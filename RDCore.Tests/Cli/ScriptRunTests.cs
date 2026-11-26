@@ -389,6 +389,20 @@ public sealed class ScriptRunTests
         Assert.AreEqual(string.Empty, output);
     }
 
+    // the build section tells the script and the procedure of the clash above apart as the refusal says: Module.(Script) and Module.Procedure.
+    [TestMethod]
+    [DataRow("Backup.(Script)", "script", DisplayName = "the script, as Module.(Script)")]
+    [DataRow("Tools.Backup", "procedure", DisplayName = "the procedure, as Module.Procedure")]
+    public async Task AnEntryPoint_ThatNamesItsModule_StartsAtTheScriptOrTheProcedure(string entryPoint, string expected)
+    {
+        const string tools = "Attribute VB_Name = \"Tools\"\r\nPublic Sub Backup()\r\n    Debug.Print \"procedure\"\r\nEnd Sub\r\n";
+        var (exit, output, error) = await RunInProjectAsync(null, [("Backup.vbs", "Debug.Print \"script\"\r\n"), ("Tools.bas", tools)],
+            build: $$"""{ "entryPoint": "{{entryPoint}}" }""");
+
+        Assert.AreEqual(ProgramRunner.Completed, exit, error);
+        Assert.AreEqual(Lines(expected), output);
+    }
+
     // the message of a culture, given its candidates; a French one that is the English one would test nothing.
     private static string Expected(string culture, string name, string candidates)
     {
