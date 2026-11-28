@@ -25,7 +25,7 @@ The output list these nodes carry is described in [5.4.5.8.1 Output Lists](#5458
 ### The bare `Print`
 
 Whether there is a bare `Print` at all is the language's to say
-([`SupportedLanguage.HasBarePrint`](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Workspace.SupportedLanguage.html)):
+([`SupportedLanguage.HasBarePrint`](https://rubberduck-vba.github.io/RDCore.SDK.Protocols/api/RDCore.SDK.Workspace.SupportedLanguage.html)):
 
 |Language|A `Print` with no file number|
 |---|---|

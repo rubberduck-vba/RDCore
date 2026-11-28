@@ -69,7 +69,7 @@ End Class
 
 |Type or member|Role|
 |---|---|
-|[`FileBlocks`](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Workspace.FileBlocks.html)|Finds the blocks of a file's text.|
+|[`FileBlocks`](https://rubberduck-vba.github.io/RDCore.SDK.Protocols/api/RDCore.SDK.Workspace.FileBlocks.html)|Finds the blocks of a file's text.|
 |[`ModuleParseResult.BlockModules`](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.AST.ModuleParseResult.html)|The module of each block: its name, kind, address, range and tree.|
 |[`RDCoreDocument`](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Workspace.RDCoreDocument.html)|Maps a file to its modules and back: `BlockUri`, `FileOf`, `ModuleAt`.|
 |[`BlockBoundaryTriviaNode`](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.AST.Abstract.BlockBoundaryTriviaNode.html)|A block's header or end line, before its comment, as trivia of the file.|
