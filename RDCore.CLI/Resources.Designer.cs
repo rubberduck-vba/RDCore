@@ -2231,5 +2231,329 @@ namespace RDCore.CLI {
                 return ResourceManager.GetString("BenchMsVba_Written", resourceCulture);
             }
         }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to An extension package to install into this platform: the .zip an extension&apos;s release attaches..
+        /// </summary>
+        public static string Install_PackageHelp {
+            get {
+                return ResourceManager.GetString("Install_PackageHelp", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Installs an extension package of a version earlier than the installed one..
+        /// </summary>
+        public static string Install_ForceHelp {
+            get {
+                return ResourceManager.GetString("Install_ForceHelp", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to --path-only and --no-modify-path install the platform: an extension package is installed without them..
+        /// </summary>
+        public static string Install_PackageWithPlatformOptions {
+            get {
+                return ResourceManager.GetString("Install_PackageWithPlatformOptions", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to rdc install installs an extension into the platform rdc runs from, and this is not one: {0}.
+        /// </summary>
+        public static string Install_ExtensionNoPlatform {
+            get {
+                return ResourceManager.GetString("Install_ExtensionNoPlatform", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to No extension package is at {0}..
+        /// </summary>
+        public static string Install_PackageNotFound {
+            get {
+                return ResourceManager.GetString("Install_PackageNotFound", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to {0} cannot be read as an extension package: {1}.
+        /// </summary>
+        public static string Install_PackageUnreadable {
+            get {
+                return ResourceManager.GetString("Install_PackageUnreadable", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to {0} is not an extension package: it holds no extension.manifest.json at its root..
+        /// </summary>
+        public static string Install_ExtensionNotAPackage {
+            get {
+                return ResourceManager.GetString("Install_ExtensionNotAPackage", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to {0} is not an extension this platform loads. To allow it: rdc config Platform.Extensions.Allowed {0}.
+        /// </summary>
+        public static string Install_ExtensionNotAllowed {
+            get {
+                return ResourceManager.GetString("Install_ExtensionNotAllowed", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to {0} {1} is installed in {2}..
+        /// </summary>
+        public static string Install_ExtensionInstalled {
+            get {
+                return ResourceManager.GetString("Install_ExtensionInstalled", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to {0} {1} is installed in {2}, in place of {3}..
+        /// </summary>
+        public static string Install_ExtensionReplaced {
+            get {
+                return ResourceManager.GetString("Install_ExtensionReplaced", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to {0} would write a file outside the extension&apos;s folder: it is not installed..
+        /// </summary>
+        public static string Install_ExtensionUnsafeEntry {
+            get {
+                return ResourceManager.GetString("Install_ExtensionUnsafeEntry", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to The title of {0}, &apos;{1}&apos;, is not the name of a folder: it is not installed..
+        /// </summary>
+        public static string Install_ExtensionNotAFolderName {
+            get {
+                return ResourceManager.GetString("Install_ExtensionNotAFolderName", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to {0} is the extension this platform bundles: it is not installed from a package..
+        /// </summary>
+        public static string Install_ExtensionIsTheCoreExtension {
+            get {
+                return ResourceManager.GetString("Install_ExtensionIsTheCoreExtension", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to {0} holds no executable named &apos;{1}&apos; at its root..
+        /// </summary>
+        public static string Install_ExtensionExecutableMissing {
+            get {
+                return ResourceManager.GetString("Install_ExtensionExecutableMissing", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to The executable in {0} is not the one its manifest describes: it changed after the extension was described..
+        /// </summary>
+        public static string Install_ExtensionFileHashMismatch {
+            get {
+                return ResourceManager.GetString("Install_ExtensionFileHashMismatch", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to The files in {0} are not the ones its manifest lists: a file is missing, changed, held twice or not listed, or the manifest lists none..
+        /// </summary>
+        public static string Install_ExtensionContentMismatch {
+            get {
+                return ResourceManager.GetString("Install_ExtensionContentMismatch", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to {0} is for {1}, and this platform runs on {2}: install the package for {2}..
+        /// </summary>
+        public static string Install_ExtensionOtherRuntime {
+            get {
+                return ResourceManager.GetString("Install_ExtensionOtherRuntime", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to {0} {1} is built on RDCore.SDK {2}, and this platform is on {3}: install a build of it for {3}..
+        /// </summary>
+        public static string Install_ExtensionIncompatibleSdk {
+            get {
+                return ResourceManager.GetString("Install_ExtensionIncompatibleSdk", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to {0} {1} is installed, and the package holds {2}, an earlier version. Add --force to install it..
+        /// </summary>
+        public static string Install_ExtensionOlder {
+            get {
+                return ResourceManager.GetString("Install_ExtensionOlder", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to {0} is in use: stop the platform, then try again..
+        /// </summary>
+        public static string Install_ExtensionInUse {
+            get {
+                return ResourceManager.GetString("Install_ExtensionInUse", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to {0} {1} is carried into {2}..
+        /// </summary>
+        public static string Install_ExtensionCarried {
+            get {
+                return ResourceManager.GetString("Install_ExtensionCarried", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to {0} {1} stays in the version it was installed in: {2} runs on another RDCore.SDK than {3}, or on another system than {4}. Install a build of it for {2}..
+        /// </summary>
+        public static string Install_ExtensionLeftBehind {
+            get {
+                return ResourceManager.GetString("Install_ExtensionLeftBehind", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Removes an installed extension from this platform..
+        /// </summary>
+        public static string Uninstall_Summary {
+            get {
+                return ResourceManager.GetString("Uninstall_Summary", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Uninstall.
+        /// </summary>
+        public static string Uninstall_Title {
+            get {
+                return ResourceManager.GetString("Uninstall_Title", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to The title of the extension to remove, the name of its folder, such as RDCore.Web..
+        /// </summary>
+        public static string Uninstall_TitleHelp {
+            get {
+                return ResourceManager.GetString("Uninstall_TitleHelp", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to {0} is removed from {1}..
+        /// </summary>
+        public static string Uninstall_Removed {
+            get {
+                return ResourceManager.GetString("Uninstall_Removed", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to No extension {0} is installed in {1}..
+        /// </summary>
+        public static string Uninstall_NotInstalled {
+            get {
+                return ResourceManager.GetString("Uninstall_NotInstalled", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to {0} is the extension this platform bundles: it is not removed..
+        /// </summary>
+        public static string Uninstall_CoreExtension {
+            get {
+                return ResourceManager.GetString("Uninstall_CoreExtension", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Lists the extensions of this platform, and whether it loads each one..
+        /// </summary>
+        public static string Extensions_Summary {
+            get {
+                return ResourceManager.GetString("Extensions_Summary", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Extensions.
+        /// </summary>
+        public static string Extensions_Title {
+            get {
+                return ResourceManager.GetString("Extensions_Title", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to No extension is in {0}..
+        /// </summary>
+        public static string Extensions_None {
+            get {
+                return ResourceManager.GetString("Extensions_None", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to {0}: its manifest, {1}, cannot be read..
+        /// </summary>
+        public static string Extensions_Unreadable {
+            get {
+                return ResourceManager.GetString("Extensions_Unreadable", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to bundled.
+        /// </summary>
+        public static string Extensions_Bundled {
+            get {
+                return ResourceManager.GetString("Extensions_Bundled", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to installed.
+        /// </summary>
+        public static string Extensions_Installed {
+            get {
+                return ResourceManager.GetString("Extensions_Installed", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to {0} {1}, {2}, built on RDCore.SDK {3}: loaded..
+        /// </summary>
+        public static string Extensions_Loaded {
+            get {
+                return ResourceManager.GetString("Extensions_Loaded", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to {0} {1}, {2}, built on RDCore.SDK {3}: not loaded. The language server&apos;s log says why..
+        /// </summary>
+        public static string Extensions_NotLoaded {
+            get {
+                return ResourceManager.GetString("Extensions_NotLoaded", resourceCulture);
+            }
+        }
     }
 }

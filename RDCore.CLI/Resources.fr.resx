@@ -982,4 +982,112 @@
   <data name="BenchMsVba_Written" xml:space="preserve">
     <value>{0} cas du corpus et {1} chiffres d&apos;automatisation d&apos;Excel écrits dans {2}.</value>
   </data>
+  <data name="Install_PackageHelp" xml:space="preserve">
+    <value>Un paquet d&apos;extension à installer dans cette plateforme : le .zip que joint la publication d&apos;une extension.</value>
+  </data>
+  <data name="Install_ForceHelp" xml:space="preserve">
+    <value>Installe un paquet d&apos;extension d&apos;une version antérieure à celle qui est installée.</value>
+  </data>
+  <data name="Install_PackageWithPlatformOptions" xml:space="preserve">
+    <value>--path-only et --no-modify-path installent la plateforme : un paquet d&apos;extension s&apos;installe sans eux.</value>
+  </data>
+  <data name="Install_ExtensionNoPlatform" xml:space="preserve">
+    <value>rdc install installe une extension dans la plateforme d&apos;où rdc est lancé, et ce n&apos;en est pas une : {0}</value>
+  </data>
+  <data name="Install_PackageNotFound" xml:space="preserve">
+    <value>Aucun paquet d&apos;extension ne se trouve à {0}.</value>
+  </data>
+  <data name="Install_PackageUnreadable" xml:space="preserve">
+    <value>{0} ne peut être lu comme un paquet d&apos;extension : {1}</value>
+  </data>
+  <data name="Install_ExtensionNotAPackage" xml:space="preserve">
+    <value>{0} n&apos;est pas un paquet d&apos;extension : il ne contient aucun extension.manifest.json à sa racine.</value>
+  </data>
+  <data name="Install_ExtensionNotAllowed" xml:space="preserve">
+    <value>{0} n&apos;est pas une extension que cette plateforme charge. Pour l&apos;autoriser : rdc config Platform.Extensions.Allowed {0}</value>
+  </data>
+  <data name="Install_ExtensionInstalled" xml:space="preserve">
+    <value>{0} {1} est installée dans {2}.</value>
+  </data>
+  <data name="Install_ExtensionReplaced" xml:space="preserve">
+    <value>{0} {1} est installée dans {2}, à la place de {3}.</value>
+  </data>
+  <data name="Install_ExtensionUnsafeEntry" xml:space="preserve">
+    <value>{0} écrirait un fichier hors du dossier de l&apos;extension : elle n&apos;est pas installée.</value>
+  </data>
+  <data name="Install_ExtensionNotAFolderName" xml:space="preserve">
+    <value>Le titre de {0}, « {1} », n&apos;est pas un nom de dossier : elle n&apos;est pas installée.</value>
+  </data>
+  <data name="Install_ExtensionIsTheCoreExtension" xml:space="preserve">
+    <value>{0} est l&apos;extension que fournit cette plateforme : elle ne s&apos;installe pas d&apos;un paquet.</value>
+  </data>
+  <data name="Install_ExtensionExecutableMissing" xml:space="preserve">
+    <value>{0} ne contient aucun exécutable nommé « {1} » à sa racine.</value>
+  </data>
+  <data name="Install_ExtensionFileHashMismatch" xml:space="preserve">
+    <value>L&apos;exécutable de {0} n&apos;est pas celui que décrivent ses métadonnées (manifest) : il a changé depuis la description de l&apos;extension.</value>
+  </data>
+  <data name="Install_ExtensionContentMismatch" xml:space="preserve">
+    <value>Les fichiers de {0} ne sont pas ceux que listent ses métadonnées (manifest) : un fichier est absent, modifié, en double ou non listé, ou les métadonnées n&apos;en listent aucun.</value>
+  </data>
+  <data name="Install_ExtensionOtherRuntime" xml:space="preserve">
+    <value>{0} est pour {1}, et cette plateforme tourne sur {2} : installez le paquet pour {2}.</value>
+  </data>
+  <data name="Install_ExtensionIncompatibleSdk" xml:space="preserve">
+    <value>{0} {1} est construite sur RDCore.SDK {2}, et cette plateforme est sur {3} : installez-en une version pour {3}.</value>
+  </data>
+  <data name="Install_ExtensionOlder" xml:space="preserve">
+    <value>{0} {1} est installée, et le paquet contient {2}, une version antérieure. Ajoutez --force pour l&apos;installer.</value>
+  </data>
+  <data name="Install_ExtensionInUse" xml:space="preserve">
+    <value>{0} est en cours d&apos;utilisation : arrêtez la plateforme, puis réessayez.</value>
+  </data>
+  <data name="Install_ExtensionCarried" xml:space="preserve">
+    <value>{0} {1} est reportée dans {2}.</value>
+  </data>
+  <data name="Install_ExtensionLeftBehind" xml:space="preserve">
+    <value>{0} {1} reste dans la version où elle a été installée : {2} tourne sur un autre RDCore.SDK que {3}, ou sur un autre système que {4}. Installez-en une version pour {2}.</value>
+  </data>
+  <data name="Uninstall_Summary" xml:space="preserve">
+    <value>Retire une extension installée de cette plateforme.</value>
+  </data>
+  <data name="Uninstall_Title" xml:space="preserve">
+    <value>Désinstallation</value>
+  </data>
+  <data name="Uninstall_TitleHelp" xml:space="preserve">
+    <value>Le titre de l&apos;extension à retirer, le nom de son dossier, comme RDCore.Web.</value>
+  </data>
+  <data name="Uninstall_Removed" xml:space="preserve">
+    <value>{0} est retirée de {1}.</value>
+  </data>
+  <data name="Uninstall_NotInstalled" xml:space="preserve">
+    <value>Aucune extension {0} n&apos;est installée dans {1}.</value>
+  </data>
+  <data name="Uninstall_CoreExtension" xml:space="preserve">
+    <value>{0} est l&apos;extension que fournit cette plateforme : elle n&apos;est pas retirée.</value>
+  </data>
+  <data name="Extensions_Summary" xml:space="preserve">
+    <value>Liste les extensions de cette plateforme, et si elle charge chacune.</value>
+  </data>
+  <data name="Extensions_Title" xml:space="preserve">
+    <value>Extensions</value>
+  </data>
+  <data name="Extensions_None" xml:space="preserve">
+    <value>Aucune extension ne se trouve dans {0}.</value>
+  </data>
+  <data name="Extensions_Unreadable" xml:space="preserve">
+    <value>{0} : ses métadonnées (manifest), {1}, ne peuvent être lues.</value>
+  </data>
+  <data name="Extensions_Bundled" xml:space="preserve">
+    <value>fournie</value>
+  </data>
+  <data name="Extensions_Installed" xml:space="preserve">
+    <value>installée</value>
+  </data>
+  <data name="Extensions_Loaded" xml:space="preserve">
+    <value>{0} {1}, {2}, construite sur RDCore.SDK {3} : chargée.</value>
+  </data>
+  <data name="Extensions_NotLoaded" xml:space="preserve">
+    <value>{0} {1}, {2}, construite sur RDCore.SDK {3} : non chargée. Le journal du serveur de langage en donne la raison.</value>
+  </data>
 </root>

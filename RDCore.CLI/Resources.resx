@@ -992,4 +992,112 @@
   <data name="BenchMsVba_Written" xml:space="preserve">
     <value>{0} corpus cases and {1} Excel automation figures written to {2}.</value>
   </data>
+  <data name="Install_PackageHelp" xml:space="preserve">
+    <value>An extension package to install into this platform: the .zip an extension&apos;s release attaches.</value>
+  </data>
+  <data name="Install_ForceHelp" xml:space="preserve">
+    <value>Installs an extension package of a version earlier than the installed one.</value>
+  </data>
+  <data name="Install_PackageWithPlatformOptions" xml:space="preserve">
+    <value>--path-only and --no-modify-path install the platform: an extension package is installed without them.</value>
+  </data>
+  <data name="Install_ExtensionNoPlatform" xml:space="preserve">
+    <value>rdc install installs an extension into the platform rdc runs from, and this is not one: {0}</value>
+  </data>
+  <data name="Install_PackageNotFound" xml:space="preserve">
+    <value>No extension package is at {0}.</value>
+  </data>
+  <data name="Install_PackageUnreadable" xml:space="preserve">
+    <value>{0} cannot be read as an extension package: {1}</value>
+  </data>
+  <data name="Install_ExtensionNotAPackage" xml:space="preserve">
+    <value>{0} is not an extension package: it holds no extension.manifest.json at its root.</value>
+  </data>
+  <data name="Install_ExtensionNotAllowed" xml:space="preserve">
+    <value>{0} is not an extension this platform loads. To allow it: rdc config Platform.Extensions.Allowed {0}</value>
+  </data>
+  <data name="Install_ExtensionInstalled" xml:space="preserve">
+    <value>{0} {1} is installed in {2}.</value>
+  </data>
+  <data name="Install_ExtensionReplaced" xml:space="preserve">
+    <value>{0} {1} is installed in {2}, in place of {3}.</value>
+  </data>
+  <data name="Install_ExtensionUnsafeEntry" xml:space="preserve">
+    <value>{0} would write a file outside the extension&apos;s folder: it is not installed.</value>
+  </data>
+  <data name="Install_ExtensionNotAFolderName" xml:space="preserve">
+    <value>The title of {0}, &apos;{1}&apos;, is not the name of a folder: it is not installed.</value>
+  </data>
+  <data name="Install_ExtensionIsTheCoreExtension" xml:space="preserve">
+    <value>{0} is the extension this platform bundles: it is not installed from a package.</value>
+  </data>
+  <data name="Install_ExtensionExecutableMissing" xml:space="preserve">
+    <value>{0} holds no executable named &apos;{1}&apos; at its root.</value>
+  </data>
+  <data name="Install_ExtensionFileHashMismatch" xml:space="preserve">
+    <value>The executable in {0} is not the one its manifest describes: it changed after the extension was described.</value>
+  </data>
+  <data name="Install_ExtensionContentMismatch" xml:space="preserve">
+    <value>The files in {0} are not the ones its manifest lists: a file is missing, changed, held twice or not listed, or the manifest lists none.</value>
+  </data>
+  <data name="Install_ExtensionOtherRuntime" xml:space="preserve">
+    <value>{0} is for {1}, and this platform runs on {2}: install the package for {2}.</value>
+  </data>
+  <data name="Install_ExtensionIncompatibleSdk" xml:space="preserve">
+    <value>{0} {1} is built on RDCore.SDK {2}, and this platform is on {3}: install a build of it for {3}.</value>
+  </data>
+  <data name="Install_ExtensionOlder" xml:space="preserve">
+    <value>{0} {1} is installed, and the package holds {2}, an earlier version. Add --force to install it.</value>
+  </data>
+  <data name="Install_ExtensionInUse" xml:space="preserve">
+    <value>{0} is in use: stop the platform, then try again.</value>
+  </data>
+  <data name="Install_ExtensionCarried" xml:space="preserve">
+    <value>{0} {1} is carried into {2}.</value>
+  </data>
+  <data name="Install_ExtensionLeftBehind" xml:space="preserve">
+    <value>{0} {1} stays in the version it was installed in: {2} runs on another RDCore.SDK than {3}, or on another system than {4}. Install a build of it for {2}.</value>
+  </data>
+  <data name="Uninstall_Summary" xml:space="preserve">
+    <value>Removes an installed extension from this platform.</value>
+  </data>
+  <data name="Uninstall_Title" xml:space="preserve">
+    <value>Uninstall</value>
+  </data>
+  <data name="Uninstall_TitleHelp" xml:space="preserve">
+    <value>The title of the extension to remove, the name of its folder, such as RDCore.Web.</value>
+  </data>
+  <data name="Uninstall_Removed" xml:space="preserve">
+    <value>{0} is removed from {1}.</value>
+  </data>
+  <data name="Uninstall_NotInstalled" xml:space="preserve">
+    <value>No extension {0} is installed in {1}.</value>
+  </data>
+  <data name="Uninstall_CoreExtension" xml:space="preserve">
+    <value>{0} is the extension this platform bundles: it is not removed.</value>
+  </data>
+  <data name="Extensions_Summary" xml:space="preserve">
+    <value>Lists the extensions of this platform, and whether it loads each one.</value>
+  </data>
+  <data name="Extensions_Title" xml:space="preserve">
+    <value>Extensions</value>
+  </data>
+  <data name="Extensions_None" xml:space="preserve">
+    <value>No extension is in {0}.</value>
+  </data>
+  <data name="Extensions_Unreadable" xml:space="preserve">
+    <value>{0}: its manifest, {1}, cannot be read.</value>
+  </data>
+  <data name="Extensions_Bundled" xml:space="preserve">
+    <value>bundled</value>
+  </data>
+  <data name="Extensions_Installed" xml:space="preserve">
+    <value>installed</value>
+  </data>
+  <data name="Extensions_Loaded" xml:space="preserve">
+    <value>{0} {1}, {2}, built on RDCore.SDK {3}: loaded.</value>
+  </data>
+  <data name="Extensions_NotLoaded" xml:space="preserve">
+    <value>{0} {1}, {2}, built on RDCore.SDK {3}: not loaded. The language server&apos;s log says why.</value>
+  </data>
 </root>
