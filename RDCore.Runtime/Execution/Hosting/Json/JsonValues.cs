@@ -1,4 +1,5 @@
 using RDCore.Runtime.Execution.External.Scripting;
+using RDCore.Runtime.Execution.Frames;
 using RDCore.Runtime.LanguageCore.Errors;
 using RDCore.Runtime.LanguageCore.StdLib.Abstract;
 using RDCore.Runtime.Semantics;
@@ -33,6 +34,7 @@ namespace RDCore.Runtime.Execution.Hosting.Json;
 //   Date                   ISO 8601 text to the second, with no offset (2026-11-26T14:30:00); any other text, one with an offset or a zone
 //                          included, is 13. In a Variant, such text stays a String.
 //   Currency, Decimal      a number, every digit of it.
+//   LongPtr                a number, as the type it is an alias of (MS-VBAL §2.2): LongLong in a 64-bit environment, Long in a 32-bit one.
 //   Empty, Null, Nothing   null; null is Null in a Variant, Nothing in an object, 13 in an array or a UDT, 94 in any other type (MS-VBAL
 //                          §5.5.1.2.10; a fixed-size array is not a let target, for null as for any value).
 //   Collection             an array of its members; a JSON array is a New Collection of its elements, each what a Variant holds of it.
@@ -126,6 +128,7 @@ internal sealed partial class JsonValues(
         VBIntegerValue integer => JsonValue.Create(integer.Value),
         VBLongValue @long => JsonValue.Create(@long.Value),
         VBLongLongValue longLong => JsonValue.Create(longLong.Value),
+        VBLongPtrValue pointer => JsonValue.Create(pointer.Value),
         VBSingleValue single => float.IsFinite(single.Value) ? JsonValue.Create(single.Value) : throw NoNumber(),
         VBDoubleValue @double => double.IsFinite(@double.Value) ? JsonValue.Create(@double.Value) : throw NoNumber(),
         VBCurrencyValue currency => JsonValue.Create(currency.Value.Value),
@@ -234,6 +237,9 @@ internal sealed partial class JsonValues(
         },
         // MS-VBAL §5.2.3.4: a member of an enumeration is a Long.
         VBEnumType => In(json, VBLongType.TypeInfo),
+        // MS-VBAL §2.2: a LongPtr is the type it is an alias of, LongLong in a 64-bit environment and Long in a 32-bit one, and is as wide as it.
+        VBLongPtrType_x64 => new VBLongPtrValue(((VBLongLongValue)In(json, ScalarPayload.AliasOf(declared))).Value),
+        VBLongPtrType_x86 => new VBLongPtrValue(((VBLongValue)In(json, ScalarPayload.AliasOf(declared))).Value),
         // MS-VBAL §5.5.1.2.10: Null let to a resizable array or a UDT is 13, the last arm's error; to any other type, 94. A fixed-size array,
         // which is not a let target, is 13 too.
         _ when json is null && declared is not (VBArrayType or VBUserDefinedType)
