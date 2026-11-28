@@ -53,7 +53,11 @@ jobs:
    - name: Build (Debug)
      run: dotnet build RDCore.slnx --configuration Debug
 
-   - name: Test (Debug) + coverage
+   # the Debug run interprets every procedure, and the Release run is the platform's default engine, Compiled, as a release build runs: both engines
+   # are tested. The coverage of the badge is the Debug run's, the interpreter's.
+   - name: Test (Debug, interpreted) + coverage
+     env:
+      RDCORE_ENGINE: Interpreter
      run: |
        dotnet tool install --global dotnet-coverage
        dotnet-coverage collect \
@@ -63,10 +67,7 @@ jobs:
    - name: Build (Release)
      run: dotnet build RDCore.slnx --configuration Release
 
-   # the Debug run is the platform's default engine, Compiled; the Release run interprets every procedure, so both engines are tested.
-   - name: Test (Release, interpreted)
-     env:
-      RDCORE_ENGINE: Interpreter
+   - name: Test (Release, compiled)
      run: dotnet test RDCore.slnx --configuration Release --no-build --verbosity normal --blame-hang-timeout 10m
 
    # what --blame-hang-timeout leaves when a test hangs: the sequence file (the tests each test host ran, the last of them
@@ -82,8 +83,8 @@ jobs:
       if-no-files-found: ignore
       retention-days: 3
 
+   # the badge files are written on every run, so a pull request's run shows them; only a push to main publishes them (the badge job).
    - name: Coverage badge
-     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
      run: |
        dotnet tool install --global dotnet-reportgenerator-globaltool
        # product code only: our own assemblies (not the tests, not the third-party ones that dotnet-coverage also
@@ -114,7 +115,6 @@ jobs:
        done
 
    - name: Upload coverage badges
-     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
      with:
       name: coverage-badges
@@ -162,28 +162,29 @@ jobs:
    - name: Build (Debug)
      run: dotnet build RDCore.slnx --configuration Debug
 
-   - name: Test (Debug)
+   # as on Linux: Debug interpreted, Release compiled
+   - name: Test (Debug, interpreted)
      if: runner.os != 'macOS'
+     env:
+      RDCORE_ENGINE: Interpreter
      run: dotnet test RDCore.slnx --configuration Debug --no-build --verbosity normal --blame-hang-timeout 10m
 
-   - name: Test (Debug, Wide)
+   - name: Test (Debug, interpreted, Wide)
      if: runner.os == 'macOS'
+     env:
+      RDCORE_ENGINE: Interpreter
      shell: pwsh
      run: ./tools/ci/Invoke-WideTests.ps1 -Configuration Debug
 
    - name: Build (Release)
      run: dotnet build RDCore.slnx --configuration Release
 
-   - name: Test (Release, interpreted)
+   - name: Test (Release, compiled)
      if: runner.os != 'macOS'
-     env:
-      RDCORE_ENGINE: Interpreter
      run: dotnet test RDCore.slnx --configuration Release --no-build --verbosity normal --blame-hang-timeout 10m
 
-   - name: Test (Release, interpreted, Wide)
+   - name: Test (Release, compiled, Wide)
      if: runner.os == 'macOS'
-     env:
-      RDCORE_ENGINE: Interpreter
      shell: pwsh
      run: ./tools/ci/Invoke-WideTests.ps1 -Configuration Release
 
