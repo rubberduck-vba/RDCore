@@ -154,7 +154,7 @@ jobs:
       dotnet-version: 11.0
 
    # ANTLR 4.6.6 (RDCore.Parsing) runs the Java tool at build time: the same Java on every system
-   - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
+   - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
      with:
       distribution: temurin
       java-version: '21'
@@ -221,7 +221,7 @@ jobs:
      with:
       dotnet-version: 11.0
 
-   - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
+   - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
      with:
       distribution: temurin
       java-version: '21'
