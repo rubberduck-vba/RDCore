@@ -827,7 +827,7 @@
     <value>Détails du niveau :</value>
   </data>
   <data name="Install_Summary" xml:space="preserve">
-    <value>Installe cette plateforme pour vous, et met rdc dans votre PATH.</value>
+    <value>Installe cette plateforme pour vous et met rdc dans votre PATH, ou y installe un paquet d&apos;extension.</value>
   </data>
   <data name="Install_Title" xml:space="preserve">
     <value>Installation</value>
@@ -1046,7 +1046,7 @@
     <value>{0} {1} est reportée dans {2}.</value>
   </data>
   <data name="Install_ExtensionLeftBehind" xml:space="preserve">
-    <value>{0} {1} reste dans la version où elle a été installée : {2} tourne sur un autre RDCore.SDK que {3}, ou sur un autre système que {4}. Installez-en une version pour {2}.</value>
+    <value>{0} {1} reste dans la version où elle a été installée : {2} tourne sur un RDCore.SDK hors de {3}, ou sur un système autre que {4}. Installez-en une version pour {2}.</value>
   </data>
   <data name="Uninstall_Summary" xml:space="preserve">
     <value>Retire une extension installée de cette plateforme.</value>
@@ -1067,7 +1067,7 @@
     <value>{0} est l&apos;extension que fournit cette plateforme : elle n&apos;est pas retirée.</value>
   </data>
   <data name="Extensions_Summary" xml:space="preserve">
-    <value>Liste les extensions de cette plateforme, et si elle charge chacune.</value>
+    <value>Liste les extensions de cette plateforme, et indique si elle charge chacune d&apos;elles.</value>
   </data>
   <data name="Extensions_Title" xml:space="preserve">
     <value>Extensions</value>
