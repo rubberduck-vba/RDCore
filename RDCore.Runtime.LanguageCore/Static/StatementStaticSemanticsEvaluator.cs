@@ -59,6 +59,7 @@ public static class StatementStaticSemanticsEvaluator
             IsFullyAnalyzed = errors.IsEmpty && ExpressionCoverage.IsCovered(block, options, facts),
             Arguments = argumentFacts,
             DeferredSymbols = deferred,
+            DeferredMembers = DeferredMemberAnalysis.Of(block, expressions, argumentFacts),
         };
     }
 
