@@ -30,11 +30,19 @@ public sealed class ObjectCreationFactTests
         ],
     };
 
+    // a library whose name is not the first part of the identifiers of its classes, as VBScript_RegExp_55 describes VBScript.RegExp.
+    private static readonly LibraryDescription Kitchen = new()
+    {
+        Name = "KitchenWare_10",
+        Classes = [new ClassDescription { Name = "Kettle", ProgId = "Kitchen.Kettle", IsCreatable = true }],
+    };
+
     // what the facts of Main say the CreateObject calls of its body create, in order.
     private static async Task<ObjectCreationFact?[]> CreatesAsync(string[] references, params string[] lines)
     {
         var source = $"Attribute VB_Name = \"Program\"\r\nPrivate Const Id As String = \"Lab.Shelf\"\r\nPublic Sub Main()\r\nDim o As Object\r\n{string.Join("\r\n", lines)}\r\nEnd Sub\r\n";
-        var payload = await ModuleWorkspace.SemanticsAsync([], source, libraries: new ModuleWorkspace.WorkspaceLibraries(references, new InMemoryLibrarySource(Lab)));
+        var libraries = new ModuleWorkspace.WorkspaceLibraries(references, new InMemoryLibrarySource(Lab, Kitchen));
+        var payload = await ModuleWorkspace.SemanticsAsync([], source, libraries: libraries);
         var procedure = payload.Modules.Single().Procedures.Single();
 
         Assert.IsEmpty(procedure.CompileErrors, "a fact for tooling is never a compile error");
@@ -66,6 +74,14 @@ public sealed class ObjectCreationFactTests
         => Assert.AreEqual(
             new ObjectCreationFact("Lab.Burner", "Lab", "BunsenBurner", source),
             (await CreatesAsync(references, "Set o = CreateObject(\"Lab.Burner\")")).Single());
+
+    [TestMethod]
+    [DataRow(new[] { "KitchenWare_10" }, ObjectClassSource.ReferencedLibrary, DisplayName = "referenced")]
+    [DataRow(new string[0], ObjectClassSource.UnreferencedLibrary, DisplayName = "not referenced")]
+    public async Task AClassOfALibraryNamedOtherwiseThanItsIdentifier_IsKnownFromThatLibrary(string[] references, ObjectClassSource source)
+        => Assert.AreEqual(
+            new ObjectCreationFact("Kitchen.Kettle", "KitchenWare_10", "Kettle", source),
+            (await CreatesAsync(references, "Set o = CreateObject(\"Kitchen.Kettle\")")).Single());
 
     [TestMethod]
     public async Task AnIdentifierThatIsAConstant_IsTheConstantsValue()
