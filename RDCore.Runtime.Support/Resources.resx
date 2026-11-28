@@ -252,6 +252,57 @@
   <data name="Host_NoSuchProcedure" xml:space="preserve">
     <value>{0} declares no public procedure named {1}</value>
   </data>
+  <data name="Host_NoSuchLibraryModule" xml:space="preserve">
+    <value>the program references no RD-VBA library with a standard module named {0}</value>
+  </data>
+  <data name="Host_NoClassToMake" xml:space="preserve">
+    <value>the program has no class named {0} to make an object of</value>
+  </data>
+  <data name="Host_NoSuchInterface" xml:space="preserve">
+    <value>the program and its libraries have no class named {0} to be a hook's interface</value>
+  </data>
+  <data name="Host_CallOutOfPlace" xml:space="preserve">
+    <value>The call {0} is a guard or a result call, so it must have a procedure and cannot be machine-held.</value>
+  </data>
+  <data name="Host_NewWithArguments" xml:space="preserve">
+    <value>The call {0} makes a new object, and cannot take arguments.</value>
+  </data>
+  <data name="Host_ArgumentOutOfPlace" xml:space="preserve">
+    <value>The argument {0} passes an error or the run's value, which only the error hook or a result call takes.</value>
+  </data>
+  <data name="Host_AnswerNotAnObject_Verbose" xml:space="preserve">
+    <value>{0} returned a value that is neither an object nor Nothing.</value>
+  </data>
+  <data name="Host_ResultNotVariant_Verbose" xml:space="preserve">
+    <value>The run's value is not an object, and the parameter {0} it is passed to is not a Variant.</value>
+  </data>
+  <data name="Host_NoSuchFunction" xml:space="preserve">
+    <value>{0} declares no public function named {1}</value>
+  </data>
+  <data name="Host_NoDefaultInstance" xml:space="preserve">
+    <value>the program has no class named {0} with a default instance to run a factory on</value>
+  </data>
+  <data name="Host_CallNamedTwice" xml:space="preserve">
+    <value>Two calls of the invocation are named {0}.</value>
+  </data>
+  <data name="Host_NoEarlierCall" xml:space="preserve">
+    <value>The argument {0} names the call {1}, and no call made before it has that name.</value>
+  </data>
+  <data name="Host_CallReturnedNoObject_Verbose" xml:space="preserve">
+    <value>The function {1} of {0} returned a value that is not an object.</value>
+  </data>
+  <data name="Host_CallValueNotParameterType_Verbose" xml:space="preserve">
+    <value>The value of the call {0} is not of the type of the parameter {1}.</value>
+  </data>
+  <data name="Host_FactoryReturnedNothing_Verbose" xml:space="preserve">
+    <value>The factory {1} of the class {0} returned Nothing.</value>
+  </data>
+  <data name="Host_FactoryReturnedNoObject_Verbose" xml:space="preserve">
+    <value>The factory {1} of the class {0} returned a value that is not an object.</value>
+  </data>
+  <data name="Host_ObjectHasNoProcedure_Verbose" xml:space="preserve">
+    <value>The object the factory {0} returned has no public procedure named {1}.</value>
+  </data>
   <data name="Host_TheProgramEnded" xml:space="preserve">
     <value>the program ended with an End statement</value>
   </data>

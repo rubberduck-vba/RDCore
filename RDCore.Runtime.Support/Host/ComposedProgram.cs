@@ -4,6 +4,7 @@ using RDCore.External;
 using RDCore.Runtime.Semantics;
 using RDCore.Runtime.Support.Build;
 using RDCore.Runtime.Support.Host.Handlers;
+using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Platform.Components;
 using RDCore.SDK.Platform.Protocol;
 using RDCore.SDK.Runtime.Abstract.Execution;
@@ -74,10 +75,16 @@ internal sealed record class ProgramServices(
 
 // a program composed once, which makes as many machines as its host runs at once, concurrently. The session it was composed in (loaded), when it is given,
 // is the first machine's: nothing ran in it. Every other machine has a session of its own, composed again from the image. Disposing the program disposes
-// that first session if no machine took it, and no machine.
+// that first session if no machine took it, and no machine. The JSON schemas read the symbols of a session of their own, composed at the first call and
+// disposed with the program: a machine's session is its machine's, and goes with it.
 internal sealed class ComposedProgram(ProgramCompositionImage image, ProgramServices services, EnvironmentSessionProvider? loaded = null) : IComposedProgram
 {
+    private static readonly IReadOnlyDictionary<string, System.Text.Json.Nodes.JsonNode?> NoArguments
+        = new Dictionary<string, System.Text.Json.Nodes.JsonNode?>();
+
+    private readonly SemaphoreSlim _composingSymbols = new(1, 1);
     private EnvironmentSessionProvider? _loaded = loaded;
+    private EnvironmentSessionProvider? _symbols;
     private int _disposed;
 
     public IReadOnlyList<RDCoreDocument> Documents => image.Documents;
@@ -91,14 +98,38 @@ internal sealed class ComposedProgram(ProgramCompositionImage image, ProgramServ
         return new ProgramMachine(provider, errorDetails, ownsSession: true);
     }
 
-    public ValueTask DisposeAsync()
+    public async ValueTask<ProgramJsonSchemas?> JsonSchemasAsync(string referencePrefix, CancellationToken cancellationToken)
+    {
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
+        IRuntimeSession session;
+        await _composingSymbols.WaitAsync(cancellationToken);
+        try
+        {
+            ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
+            session = (_symbols ??= await ComposeAsync(new ErrorDetailsRecorder(), cancellationToken)).Session;
+        }
+        finally
+        {
+            _composingSymbols.Release();
+        }
+
+        return new ProgramJsonSchemas(
+            (module, procedure) => ProgramMachine.ProcedureOf(session, new ProgramInvocation(module, procedure, NoArguments), out _, out _),
+            type => session.Symbols.TryGetModule(type.Symbol.Uri, out var found) ? found as VBClassModuleSymbol : null,
+            referencePrefix);
+    }
+
+    public async ValueTask DisposeAsync()
     {
         if (Interlocked.Exchange(ref _disposed, 1) == 0)
         {
             Interlocked.Exchange(ref _loaded, null)?.Dispose();
-        }
 
-        return ValueTask.CompletedTask;
+            // a call composing the symbols' session sees the program disposed once it has it, and this waits for it to have it.
+            await _composingSymbols.WaitAsync();
+            Interlocked.Exchange(ref _symbols, null)?.Dispose();
+            _composingSymbols.Release();
+        }
     }
 
     // a session composed for the project and each definition defined in it again, in the order it was defined in the first, then its code swept as the
