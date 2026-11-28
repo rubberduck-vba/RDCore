@@ -213,6 +213,12 @@
   <data name="ImplicitVariantDeclaration_Fix" xml:space="preserve">
     <value>Declare '{0}' As Variant</value>
   </data>
+  <data name="ImplicitVariantDeclaration_FixAs" xml:space="preserve">
+    <value>Declare '{0}' As {1}, the type of every value the code gives it</value>
+  </data>
+  <data name="ImplicitConstantType_Fix" xml:space="preserve">
+    <value>Declare '{0}' As {1}, the type of its value</value>
+  </data>
   <data name="ImplicitDeclarationsEnabled_Fix" xml:space="preserve">
     <value>Write Option Explicit, and a Dim for each implicit variable</value>
   </data>

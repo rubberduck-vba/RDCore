@@ -121,10 +121,11 @@ public static class NameCandidates
             .Distinct(StringComparer.OrdinalIgnoreCase)];
 
     // a class of a type library by its library's name and its own: Scripting.Dictionary.
-    private static string ClassNameOf(VBClassType type)
+    internal static string ClassNameOf(VBClassType type)
         => type.Symbol.GetProperty(SymbolProperties.Library) is { Length: > 0 } library ? $"{library}.{type.Name}" : type.Name;
 
-    private static (ProcedureSemanticModel Model, InstructionList Instructions) Analyze(
+    // the static pass and the lowered body of a procedure, which the flow analyses read.
+    internal static (ProcedureSemanticModel Model, InstructionList Instructions) Analyze(
         RenameContext context, RenameModule source, MemberDeclarationNode procedure, LexicalScope scope)
     {
         var block = new StatementBlock([.. procedure.Children]);
