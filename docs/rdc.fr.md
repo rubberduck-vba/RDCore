@@ -1,7 +1,7 @@
 # Le _shell_ et les commandes rdc
 <sup>_This document is available in [English](rdc.html)_</sup>
 
-`rdc.exe`, dans le dossier `RDCore.CLI` de la plateforme, est le programme en ligne de commande de RDCore. Lancé seul, il ouvre le _shell_ RD-VBA.
+`rdc.exe`, à la racine de la plateforme à côté de `rdcore.json`, est le programme en ligne de commande de RDCore. Lancé seul, il ouvre le _shell_ RD-VBA.
 Avec une commande, il exécute cette commande et se termine.
 
 |Ligne de commande|Ce qu'elle fait|
@@ -107,6 +107,9 @@ est un module, et un seul `.vbp` qui s'y trouve en fait un projet VB6 (voir [**R
 
 Dans une console, une commande commence par l'écran d'accueil de la plateforme. Une sortie redirigée vers un fichier ou un tube n'en a pas : elle ne contient que ce que la commande écrit.
 
+`rdc` s'exécute sur la plateforme de son propre dossier, qui contient `rdcore.json`. Avec n'importe quelle commande, `--platform-root <chemin>` indique la
+racine d'une autre plateforme.
+
 ### Exécuter un programme
 
 `rdc run` exécute le point d'entrée du programme :
@@ -197,7 +200,7 @@ Le complément de l'IDE installe la plateforme au même endroit : chacun utilise
   aucune version n'est supprimée.
 - Il fait de cette version la version courante, à moins que la version courante soit plus récente.
 - Il met le `rdc` de la version courante dans votre PATH, à la place de celui d'une version antérieure. Sous Windows, il ajoute le dossier
-  `RDCore.CLI` de la version à votre `Path` d'utilisateur. Sous Linux et macOS, il crée le lien `~/.local/bin/rdc` vers celui-ci; quand
+  de la version à votre `Path` d'utilisateur. Sous Linux et macOS, il crée le lien `~/.local/bin/rdc` vers celui-ci; quand
   `~/.local/bin` n'est pas dans votre PATH, il ajoute à `~/.profile` (Linux) ou à `~/.zprofile` (macOS) un bloc de lignes qui l'y met. Ouvrez un
   nouveau terminal pour l'utiliser.
 
