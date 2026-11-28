@@ -1,6 +1,7 @@
 using System.Threading.Channels;
 using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
+using OmniSharp.Extensions.LanguageServer.Protocol;
 using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using RDCore.LanguageServer;
 using RDCore.LanguageServer.Diagnostics;
@@ -130,7 +131,9 @@ public sealed class ProjectModulesDiagnosticsTests
         await Sut().GetPhaseAsync(Orders.Id.Uri.ToUri(), AnalysisPhase.Static, CancellationToken.None);
 
         var sent = _sent.Single();
-        Assert.AreEqual((new Uri(Path.Combine(Root, ProjectFile.FileName)), AnalysisPhase.Static), (sent.ProjectFile, sent.Phase));
+        // the project file is named on the wire the way its modules are: an absolute file: URI on every platform.
+        Assert.AreEqual((DocumentUri.FromFileSystemPath(Path.Combine(Root, ProjectFile.FileName)).ToUri(), AnalysisPhase.Static), (sent.ProjectFile, sent.Phase));
+        Assert.IsTrue(sent.ProjectFile.IsAbsoluteUri);
         CollectionAssert.AreEquivalent(
             new[] { (Orders.Id.Uri.ToUri(), 1, ModuleType.ClassModule, "OrderService"), (Helpers.Id.Uri.ToUri(), 3, ModuleType.StdModule, "Helpers") },
             sent.Modules.Select(module => (module.DocumentUri, module.SourceVersion, module.ModuleKind!.Value, module.ModuleName)).ToArray());

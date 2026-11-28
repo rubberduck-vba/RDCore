@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Logging;
+using OmniSharp.Extensions.LanguageServer.Protocol;
 using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using RDCore.LanguageServer.Debugging;
 using RDCore.LanguageServer.Parsing;
@@ -599,7 +600,7 @@ internal sealed class DocumentDiagnosticsService(
             }
 
             var project = projects?.Projects.FirstOrDefault(each => WorkspacePaths.Same(each.Root, root))?.Project.ProjectInfo ?? new RDCoreProject();
-            var json = PlatformJson.Serialize(new DiagnoseProjectModulesPayload(new Uri(Path.Combine(root, ProjectFile.FileName)), project, payloads, phase)
+            var json = PlatformJson.Serialize(new DiagnoseProjectModulesPayload(DocumentUri.FromFileSystemPath(Path.Combine(root, ProjectFile.FileName)).ToUri(), project, payloads, phase)
             {
                 DisabledCodes = [.. Disabled],
             });
