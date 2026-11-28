@@ -14,6 +14,9 @@ internal static class CommandNames
     public static (string Name, string Alias) ConfigCommand = ("config", "configure");
     public static (string Name, string Alias) ImportProjectCommand = ("import", "i");
     public const string InstallCommand = "install";
+    public const string UninstallCommand = "uninstall";
+    public const string ExtensionsCommand = "extensions";
+    public const string PublishExtensionCommand = "publish-ext";
     public const string McpCommand = "mcp";
     public static (string Name, string Alias) SplashCommand = ("splash", "s");
 }

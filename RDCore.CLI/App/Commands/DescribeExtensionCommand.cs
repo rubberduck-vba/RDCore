@@ -25,6 +25,9 @@ internal sealed class DescribeExtensionOptions
 
     [Option("unsafe-dev-mode", Hidden = true, HelpText = "Allow describing an unsigned local build.")]
     public bool UnsafeDevMode { get; set; }
+
+    [Option("rid", HelpText = "The runtime identifier the extension was published for, such as win-x64, which the manifest records.")]
+    public string? RuntimeIdentifier { get; set; }
 }
 
 /// <summary>
@@ -76,7 +79,7 @@ internal sealed class DescribeExtensionCommand(
         }
 
         var description = args.Description ?? Resources.Extension_DefaultDescription;
-        if (provider.Describe(args.Name, description) is not ExtensionInfo info)
+        if (provider.Describe(args.Name, description, args.RuntimeIdentifier) is not ExtensionInfo info)
         {
             Write(MessageKind.Error, Resources.DescribeExtension_Failed, args.Name);
             return 1;
