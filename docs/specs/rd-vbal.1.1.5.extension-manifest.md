@@ -7,7 +7,7 @@ The extension manifest is a small text file in a human-readable JSON serialized 
 By default, the environment host may restrict capabilities requested by **unsigned or untrusted extensions**. Users may override these default restrictions through configuration or development modes.
 
 > [!NOTE]
-> **Not implemented.** A manifest is not signed. Its `FileHash` binds it to the extension's executable; nothing binds it to its publisher.
+> **Not implemented.** A manifest is not signed. Its `FileHashes` bind it to the files of the extension's folder; nothing binds it to its publisher.
 
 ## 1.1.5.1 Schema
 
@@ -21,6 +21,7 @@ By default, the environment host may restrict capabilities requested by **unsign
     "PublisherWebUrl": "url-string",
     "Description": "string",
     "FileHash": "string",
+    "FileHashes": { "path": "string" },
     "Capabilities": [ { "Name": "string", "IsSupported": true } ],
     "DiagnosticPrefix": null,
     "SdkVersion": "version-string",
@@ -39,6 +40,7 @@ By default, the environment host may restrict capabilities requested by **unsign
 |`PublisherWebUrl`|A reasonably short website URL provided by the publisher.|
 |`Description`|A short description of the extension.|
 |`FileHash`|The Base64-encoded `SHA512` file hash of the extension executable (.exe) file. It **must** be identical to the file hash of the discovered extension executable (.exe).|
+|`FileHashes`|The Base64-encoded `SHA512` file hash of each file of the extension's folder, the executable among them, by its path relative to the folder with `/` between its folders, recorded by `rdc.exe describe-ext`. Every file but the manifest is listed. The folder **must** hold exactly these files, each with its hash ([`ExtensionFileHashes`](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Platform.ExtensionFileHashes.html)).|
 |`Capabilities`|The platform capabilities the extension advertises, recorded by `rdc.exe describe-ext`. Each entry names a capability (`Name`) and whether it is supported (`IsSupported`, `true` by default). The host ignores an entry whose `IsSupported` is `false`.|
 |`DiagnosticPrefix`|The three-letter prefix of the extension's diagnostic codes, recorded by `rdc.exe describe-ext` from the extension's [`DiagnosticPrefixAttribute`](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Extensibility.DiagnosticPrefixAttribute.html) ([**RD-VBAL §1.1.4** Declaring a Prefix](rd-vbal.1.1.4.core-diagnostics.md#declaring-a-prefix)). `null` for none.|
 |`SdkVersion`|The version of `RDCore.SDK` the extension was built against, recorded by `rdc.exe describe-ext` from the extension assembly's reference to `RDCore.SDK`. `null` when the manifest does not say.|
@@ -67,6 +69,7 @@ An extension manifest discovered under the platform's `./extensions` folder must
 |The `Title` in the extension manifest mismatches the folder location the manifest was discovered in.|`LocationMismatch`|
 |The extension executable (.exe) named in the manifest is not found in the same folder as the manifest file.|`FileNotFound`|
 |The `FileHash` in the manifest mismatches the `SHA512` file hash of the extension executable (.exe).|`FileHashMismatch`|
+|The extension's folder does not hold exactly the files its manifest's `FileHashes` lists, each with its hash: a file is missing, changed or not listed, or the manifest lists none. `rdc.exe describe-ext --overwrite` lists them again.|`ContentMismatch`|
 
 The validation flags are documented by [ExtensionValidationFlags](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Extensibility.ExtensionValidationFlags.html).
 
