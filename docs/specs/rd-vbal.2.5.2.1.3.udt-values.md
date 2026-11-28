@@ -14,11 +14,11 @@ A UDT has location identity. A UDT is never copied by value at the level of its 
 
 ## Field Store
 
-A UDT value is a view of its **field store**, a [RecordBlock](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.Values.Intrinsic.RecordBlock.html): the storage of one record, laid out in **declaration order** by the type's [RecordShape](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.Values.Intrinsic.RecordShape.html).
+A UDT value is a view of its **field store**, a [ValueBlock](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.Values.Intrinsic.ValueBlock.html): the storage of one record, laid out in **declaration order** by the type's [RecordShape](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.Values.Intrinsic.RecordShape.html).
 
 |Field|Held in the block|
 |---|---|
-|`Byte`, `Integer`, `Boolean`, `Long`, `LongLong`, `LongPtr`, `Single`, `Double`, `Currency`, `Date`, an `Enum`|As bytes, read and written through the field's [RecordBytesCell](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.Values.Intrinsic.RecordBytesCell.html).|
+|`Byte`, `Integer`, `Boolean`, `Long`, `LongLong`, `LongPtr`, `Single`, `Double`, `Currency`, `Date`, an `Enum`|As bytes, read and written through the field's [BlockBytesCell](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.Values.Intrinsic.BlockBytesCell.html).|
 |A nested UDT|Inline: its bytes and slots are the outer record's own, and the nested UDT value is a view of the same block.|
 |Any other field: a `String` (fixed-length or not), an object, a `Variant`, an array, a `Decimal`|In a reference slot, as a value in a cell of its own.|
 
