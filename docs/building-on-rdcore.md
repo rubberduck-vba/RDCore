@@ -176,7 +176,7 @@ Either way, the application configures its LSP _capabilities_, and the _handlers
 
 ### Capabilities
 
-The language server brings up each extension that has a valid _manifest_, and starts an _LSP handshake_ with it. The extension's initialization parameters must state every **capability** it has: those the protocol (LSP) defines, and those the _environment host_ defines. An extension advertises a platform capability such as [`CliCommand`](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Client.CliCommand.html) with an assembly attribute:
+The language server brings up each extension that has a valid _manifest_, and starts an _LSP handshake_ with it. The extension's initialization parameters must state every **capability** it has: those the protocol (LSP) defines, and those the _environment host_ defines. An extension advertises a platform capability such as [`CliCommand`](https://rubberduck-vba.github.io/RDCore.SDK.Protocols/api/RDCore.SDK.Client.CliCommand.html) with an assembly attribute:
 
 ```csharp
 [assembly: ProvidesCorePlatformClientCapability<CliCommand>]
