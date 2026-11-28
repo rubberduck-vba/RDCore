@@ -11,7 +11,7 @@ The language core states what it infers as facts of a procedure's semantic model
 ([**RD-VBAL §2.0.2** Client-Server Capabilities](rd-vbal.2.0.2.client-server-capabilities.md)).
 
 > [!NOTE]
-> **Not implemented.** Declaring a variable declared `As Object` as the one class it holds, and generating a module or a member from its uses.
+> **Not implemented.** Generating a module or a member from its uses.
 
 ---
 ## The Model
@@ -146,6 +146,27 @@ raises no new diagnostic: while **RDC00201** _Integer data type_ is enabled, a l
 of an `Integer` value has no fix.
 
 ---
+## 2.4.4.5 Declaring an Object as Its Class
+
+The refactoring _Declare As Class_ (`refactor.rewrite.declareAsClass`) declares a local `As Object` or `As Variant` as the one class the code `Set`s it
+to, written with the name of its library: `Dim d As Scripting.Dictionary`. A class of the project is written with its name. Asked on a `CreateObject`
+call that **RDC00311** _Early binding opportunity_ reports, it also writes the call as `New Scripting.Dictionary`; it is that diagnostic's preferred fix.
+
+It is offered on the local's declaration, or on the call, when every `Set` of the local gives an object of one class or `Nothing`. It is refused, with
+the line that says why, when:
+
+|Situation|Why|
+|---|---|
+|The `Set` statements give objects of two classes, or one of no known class.|The local may hold an object of another class.|
+|The local is passed to a `ByRef` parameter of the project, or to a member bound when the code runs.|The procedure may `Set` it to another object.|
+|The local is the control variable of a `For Each` loop.|The loop `Set`s it to each element.|
+|A `Variant` is written by a statement other than `Set`, or a read can find it `Empty`.|A variable of a class holds an object or `Nothing`, and nothing else.|
+|A `Variant` is `Static`, or its writes are not all known.|What it holds is not known.|
+
+The module as the edit leaves it is compiled again: a member of the class that the code uses and the class does not have is a compile error, and refuses
+the edit, as does a name that would refer to something else.
+
+---
 ## Implementation
 
 |Type or member|Role|
@@ -157,6 +178,8 @@ of an `Integer` value has no fix.
 |`ObjectClassInference`|The classes an `Object` or a `Variant` may hold, from the project's `Set` statements.|
 |`NameCandidates`|What a hover says a name may hold ([**RD-VBAL §2.0.2**](rd-vbal.2.0.2.client-server-capabilities.md#textdocumenthover)).|
 |`MaterializedTypes`|The type the fixes of **RDC00106** and **RDC00128** declare a local as.|
+|`DeclareAsClassPlanner`|The class a local is declared as, the edits, or why it is refused.|
+|`DeclareAsClassService`|The refactoring, verified on the module the edits leave.|
 
 ---
 ## Tests
@@ -171,3 +194,4 @@ of an `Integer` value has no fix.
 |The members of the inferred classes, marked inferred|`CompletionServiceTests`|
 |The type the fixes of **RDC00106** and **RDC00117** declare|`MaterializedTypeFixTests`|
 |The type the fix of **RDC00128** declares|`UndeclaredVariableAnalyzerTests`|
+|Declare As Class: each offer runs the same program and raises no new diagnostic; each refusal and where|`DeclareAsClassServiceTests`|
