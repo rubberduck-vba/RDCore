@@ -27,7 +27,7 @@
     <value>The document has changed since the declaration was offered: ask for it again.</value>
   </data>
   <data name="DeclareAsClassRefusal_SeveralClasses" xml:space="preserve">
-    <value>'{0}' is not declared as a class: it is Set to objects of more than one, {2}.</value>
+    <value>'{0}' is not declared as a class: it is Set to objects of more than one class, {2}.</value>
   </data>
   <data name="DeclareAsClassRefusal_UnknownClass" xml:space="preserve">
     <value>'{0}' is not declared as a class: the Set statement on line {1} gives it an object whose class is not known.</value>

@@ -33,7 +33,7 @@
     <value>« {0} » n'est pas déclarée comme une classe : l'instruction Set de la ligne {1} lui donne un objet dont la classe n'est pas connue.</value>
   </data>
   <data name="DeclareAsClassRefusal_PassedByReference" xml:space="preserve">
-    <value>« {0} » n'est pas déclarée comme une classe : la procédure à qui la ligne {1} la passe peut lui assigner un objet d'une autre classe.</value>
+    <value>« {0} » n'est pas déclarée comme une classe : la procédure à laquelle la ligne {1} la passe peut lui assigner un objet d'une autre classe.</value>
   </data>
   <data name="DeclareAsClassRefusal_ForEachControl" xml:space="preserve">
     <value>« {0} » n'est pas déclarée comme une classe : la boucle For Each de la ligne {1} l'assigne par Set à chaque élément.</value>
@@ -42,7 +42,7 @@
     <value>« {0} » n'est pas déclarée comme une classe : l'instruction de la ligne {1} peut donner au Variant une valeur qui n'est pas un objet.</value>
   </data>
   <data name="DeclareAsClassRefusal_ReadsEmpty" xml:space="preserve">
-    <value>« {0} » n'est pas déclarée comme une classe : la lecture de la ligne {1} peut trouver le Variant Empty, jamais le cas d'une classe.</value>
+    <value>« {0} » n'est pas déclarée comme une classe : la lecture de la ligne {1} peut trouver le Variant Empty, ce que n'est jamais une variable d'une classe.</value>
   </data>
   <data name="DeclareAsClassRefusal_NotKnown" xml:space="preserve">
     <value>« {0} » n'est pas déclarée comme une classe : les valeurs que le code donne au Variant ne sont pas toutes connues.</value>
