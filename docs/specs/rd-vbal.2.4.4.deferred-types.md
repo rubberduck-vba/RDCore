@@ -11,7 +11,7 @@ The language core states what it infers as facts of a procedure's semantic model
 ([**RD-VBAL §2.0.2** Client-Server Capabilities](rd-vbal.2.0.2.client-server-capabilities.md)).
 
 > [!NOTE]
-> **Not implemented.** Declaring a deferred type from its candidates (materializing it), and generating a module or a member from its uses.
+> **Not implemented.** Declaring an `Object` or a `Variant` as the one class it holds, and generating a module or a member from its uses.
 
 ---
 ## The Model
@@ -78,7 +78,8 @@ static pass only.
 ### Variant Subtypes
 
 [`VariantSubtypes`](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Semantics.Flow.VariantSubtypes.html) lists the subtypes a `Variant`
-may hold, by name, and says whether the list is complete. `OnlySubtype` is the subtype of a complete list of one.
+may hold, by name, and says whether the list is complete. `OnlySubtype` is the subtype of a complete list of one. `Resolve` is the type a declaration can
+state for a complete list, by the rules of `IVBInferableTypeExtensions.Resolve` above; it gives none for `Variant`, and for `Empty` or `Null` alone.
 
 - A read has the subtypes of the values that reach it along the code paths, the variable's initial `Empty` included, whatever order the branches are
   written in: after `If c Then v = 1 Else v = "a"`, a read of `v` is `Integer` or `String`.
@@ -124,6 +125,27 @@ an identifier without regard to case, and one that names no version with a class
 A class of a library the project does not reference is read from the library's description, and is never a name the code can use.
 
 ---
+## 2.4.4.4 Materializing a Deferred Type
+
+The fixes of three diagnostics write the type the code gives a declaration, when stating it changes nothing the program does:
+
+|Diagnostic|The fix declares|Otherwise|
+|---|---|---|
+|**RDC00106** _Implicit Variant declaration_, on a local|The type its writes resolve to (`Dim x As Long`).|`As Variant`.|
+|**RDC00117** _Implicit constant type_|The type of its value, when that is a literal or a negated number literal (`Const C As Long = 40000`).|No fix.|
+|**RDC00128** _Undeclared variable_|Its type character's type, or its `Def`_Type_ directive's; else the type its writes and uses resolve to.|`As Variant`.|
+
+A local is declared as the type its writes resolve to only when:
+
+- the subtype of every write is known;
+- no read can find its initial value, which a `Variant` holds as `Empty` and no other type does;
+- it is an automatic local: a `Static` local, a field and a parameter are declared `As Variant`.
+
+A `Boolean` with a number resolves to `Variant` (see [Candidates](#candidates)), so `x = True` then `x = 1` is declared `As Variant`. A code action
+raises no new diagnostic: while **RDC00201** _Integer data type_ is enabled, a local that resolves to `Integer` is declared `As Variant`, and a constant
+of an `Integer` value has no fix.
+
+---
 ## Implementation
 
 |Type or member|Role|
@@ -134,6 +156,7 @@ A class of a library the project does not reference is read from the library's d
 |`DeferredUses`|What the statements do with each name and member access, and the candidates each use gives.|
 |`ObjectClassInference`|The classes an `Object` or a `Variant` may hold, from the project's `Set` statements.|
 |`NameCandidates`|What a hover says a name may hold ([**RD-VBAL §2.0.2**](rd-vbal.2.0.2.client-server-capabilities.md#textdocumenthover)).|
+|`MaterializedTypes`|The type the fixes of **RDC00106** and **RDC00128** declare a local as.|
 
 ---
 ## Tests
@@ -146,3 +169,5 @@ A class of a library the project does not reference is read from the library's d
 |The class `CreateObject` creates, by its programmatic identifier|`ObjectCreationFactTests`|
 |What a hover says a name may hold|`CandidateHoverTests`|
 |The members of the inferred classes, marked inferred|`CompletionServiceTests`|
+|The type the fixes of **RDC00106** and **RDC00117** declare|`MaterializedTypeFixTests`|
+|The type the fix of **RDC00128** declares|`UndeclaredVariableAnalyzerTests`|
