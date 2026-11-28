@@ -835,7 +835,7 @@
     <value>Frame details:</value>
   </data>
   <data name="Install_Summary" xml:space="preserve">
-    <value>Installs this platform for you, and puts rdc on your PATH.</value>
+    <value>Installs this platform for you and puts rdc on your PATH, or installs an extension package into it.</value>
   </data>
   <data name="Install_Title" xml:space="preserve">
     <value>Install</value>
@@ -1056,7 +1056,7 @@
     <value>{0} {1} is carried into {2}.</value>
   </data>
   <data name="Install_ExtensionLeftBehind" xml:space="preserve">
-    <value>{0} {1} stays in the version it was installed in: {2} runs on another RDCore.SDK than {3}, or on another system than {4}. Install a build of it for {2}.</value>
+    <value>{0} {1} stays in the version it was installed in: {2} runs on an RDCore.SDK outside {3}, or on a system other than {4}. Install a build of it for {2}.</value>
   </data>
   <data name="Uninstall_Summary" xml:space="preserve">
     <value>Removes an installed extension from this platform.</value>

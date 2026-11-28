@@ -96,8 +96,11 @@ without a `.rdproj` is read as an editor reads it: every module file under it, a
 |`rdc compilation [<path>]`|`cc`|Says, for each procedure, whether it runs compiled, what keeps it in the interpreter, and what the interpreter runs for it when it is compiled.|
 |`rdc bench [<path>]`|`b`|Times a workspace: its parse, its load, its analysis, then each `Public Sub Bench*()` of its standard modules, run by the configured execution engine, with what each case allocates.|
 |`rdc bench-msvba`|`bm`|Writes the MS-VBA reference figures of the benchmark (`msvba.json`, or the file `--out` names). It runs the built-in corpus and the Excel automation cases in MS-VBA, in a hidden Excel, and in RD-VBA, in alternated rounds on this machine (`--rounds`, 5; the first `--excel-rounds`, 3, with the Excel automation cases), runs each case `--runs` times a round (7; `--excel-runs`, 5, for an Excel automation case), and keeps the fastest run of each case on each side. It needs Windows, Excel, and Excel's "Trust access to the VBA project object model" setting.|
-|`rdc describe-ext <extension>`|`x`|Writes the manifest of a platform extension (see [Building on RDCore](building-on-rdcore.md)).|
+|`rdc describe-ext <extension>`|`x`|Writes the manifest of a platform extension (see [Building on RDCore](building-on-rdcore.md)). `--rid` records the runtime identifier the extension was published for, such as `win-x64`.|
 |`rdc install`||Installs the platform `rdc` runs from for your user account, and puts `rdc` on your PATH (below). It takes no workspace.|
+|`rdc install <package>`||Installs an extension package, the `.zip` an extension's release attaches, into the platform `rdc` runs from (below).|
+|`rdc uninstall <title>`||Removes an installed extension from the platform `rdc` runs from. The extension the platform bundles is not removed.|
+|`rdc extensions`||Lists the extensions of the platform `rdc` runs from, each with its version and the RDCore.SDK it was built on, and whether the platform loads it.|
 |`rdc splash`|`s`|Writes the platform's splash as plain text, whether its output is a console or not. It takes no workspace.|
 
 On a console, a command starts with the platform's splash. Output redirected to a file or a pipe has none, so it holds only what the command writes.
@@ -189,6 +192,8 @@ platform in the same place, so each one uses what the other installed.
 - It copies the platform into `RDCore/Platform/versions/<version>/` in your local application data folder: `%LOCALAPPDATA%` on Windows,
   `~/.local/share` on Linux, `~/Library/Application Support` on macOS. A version that is installed already is not copied again, and no version
   is removed.
+- It copies into that version each extension installed in the current version that it can run: one built on a compatible RDCore.SDK, for the
+  same system. It names each extension it leaves behind, which stays in the version it was installed in.
 - It makes that version the current one, unless the current version is newer.
 - It puts the current version's `rdc` on your PATH, in place of an earlier version's. On Windows, it adds the version's `RDCore.CLI` folder to
   your user `Path`. On Linux and macOS, it links `~/.local/bin/rdc` to it; when `~/.local/bin` is not on your PATH, it adds a block of lines that
@@ -205,6 +210,25 @@ The exit code says how the installation went:
 |---|---|
 |`0`|The platform is installed.|
 |`1`|It is not: the folder `rdc` runs from is not a whole platform, no version is installed (`--path-only`), or `~/.local/bin/rdc` is a file of your own. The message says which.|
+|`2`|The options are not valid.|
+
+### Installing an extension
+
+`rdc install <package>` installs an extension package into the platform `rdc` runs from. The package is refused, and nothing is written,
+unless:
+
+- the platform allows the extension: `rdc config Platform.Extensions.Allowed <title>`;
+- the extension is built on an RDCore.SDK the platform can run, for the platform's system;
+- its files are the ones its manifest lists, each unchanged.
+
+A newer version replaces the installed one, and an older one is installed only with `--force`. The extension the platform bundles is not
+installed from a package. `rdc uninstall <title>` removes an installed extension. When the extension is in use, neither command
+changes it: stop the platform, then try again.
+
+|Exit code|Meaning|
+|---|---|
+|`0`|The extension is installed, or removed.|
+|`1`|It is not: the folder `rdc` runs from is not a whole platform, or the package or the extension is refused. The message says why.|
 |`2`|The options are not valid.|
 
 ---

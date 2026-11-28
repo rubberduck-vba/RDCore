@@ -1801,7 +1801,7 @@ namespace RDCore.CLI {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Installs this platform for you, and puts rdc on your PATH..
+        ///   Looks up a localized string similar to Installs this platform for you and puts rdc on your PATH, or installs an extension package into it..
         /// </summary>
         public static string Install_Summary {
             get {
@@ -2422,7 +2422,7 @@ namespace RDCore.CLI {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to {0} {1} stays in the version it was installed in: {2} runs on another RDCore.SDK than {3}, or on another system than {4}. Install a build of it for {2}..
+        ///   Looks up a localized string similar to {0} {1} stays in the version it was installed in: {2} runs on an RDCore.SDK outside {3}, or on a system other than {4}. Install a build of it for {2}..
         /// </summary>
         public static string Install_ExtensionLeftBehind {
             get {

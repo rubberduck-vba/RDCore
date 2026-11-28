@@ -101,8 +101,11 @@ est un module, et un seul `.vbp` qui s'y trouve en fait un projet VB6 (voir [**R
 |`rdc compilation [<chemin>]`|`cc`|Indique, pour chaque procédure, si elle s'exécute compilée, ce qui la garde dans l'interpréteur, et ce que l'interpréteur exécute pour elle lorsqu'elle est compilée.|
 |`rdc bench [<chemin>]`|`b`|Chronomètre un espace de travail : son analyse syntaxique, son chargement, son analyse, puis l'exécution de chaque `Public Sub Bench*()` de ses modules standard par le moteur d'exécution configuré, avec ce que chaque cas alloue.|
 |`rdc bench-msvba`|`bm`|Écrit les chiffres de référence MS-VBA des bancs d'essai (`msvba.json`, ou le fichier que nomme `--out`). Il exécute le corpus intégré et les cas d'automatisation d'Excel dans MS-VBA, dans un Excel masqué, et dans RD-VBA, en tours alternés sur cette machine (`--rounds`, 5; les `--excel-rounds` premiers, 3, avec les cas d'automatisation d'Excel), exécute chaque cas `--runs` fois par tour (7; `--excel-runs`, 5, pour un cas d'automatisation d'Excel), et retient l'exécution la plus rapide de chaque cas, de chaque côté. Il requiert Windows, Excel, et le paramètre « Accès approuvé au modèle d'objet du projet VBA » d'Excel.|
-|`rdc describe-ext <extension>`|`x`|Écrit le manifeste d'une extension de la plateforme (voir [Bâtir sur RDCore](building-on-rdcore.fr.md)).|
+|`rdc describe-ext <extension>`|`x`|Écrit le manifeste d'une extension de la plateforme (voir [Bâtir sur RDCore](building-on-rdcore.fr.md)). `--rid` y inscrit l'identificateur d'exécution pour lequel l'extension a été publiée, comme `win-x64`.|
 |`rdc install`||Installe pour votre compte d'utilisateur la plateforme d'où `rdc` est lancé, et met `rdc` dans votre PATH (ci-dessous). Elle ne prend pas d'espace de travail.|
+|`rdc install <package>`||Installe un paquet d'extension, le `.zip` que joint la publication d'une extension, dans la plateforme d'où `rdc` est lancé (ci-dessous).|
+|`rdc uninstall <title>`||Retire une extension installée de la plateforme d'où `rdc` est lancé. L'extension que fournit la plateforme n'est pas retirée.|
+|`rdc extensions`||Liste les extensions de la plateforme d'où `rdc` est lancé, chacune avec sa version et le RDCore.SDK sur lequel elle est construite, et indique si la plateforme la charge.|
 |`rdc splash`|`s`|Écrit l'écran d'accueil de la plateforme en texte brut, que sa sortie soit une console ou non. Elle ne prend pas d'espace de travail.|
 
 Dans une console, une commande commence par l'écran d'accueil de la plateforme. Une sortie redirigée vers un fichier ou un tube n'en a pas : elle ne contient que ce que la commande écrit.
@@ -195,6 +198,8 @@ Le complément de l'IDE installe la plateforme au même endroit : chacun utilise
 - Il copie la plateforme dans `RDCore/Platform/versions/<version>/` de votre dossier de données d'application locales : `%LOCALAPPDATA%` sous
   Windows, `~/.local/share` sous Linux, `~/Library/Application Support` sous macOS. Une version déjà installée n'est pas copiée de nouveau, et
   aucune version n'est supprimée.
+- Il copie dans cette version chaque extension installée dans la version courante qu'elle peut exécuter : une extension construite sur un
+  RDCore.SDK compatible, pour le même système. Il nomme chaque extension qu'il laisse de côté, qui reste dans la version où elle a été installée.
 - Il fait de cette version la version courante, à moins que la version courante soit plus récente.
 - Il met le `rdc` de la version courante dans votre PATH, à la place de celui d'une version antérieure. Sous Windows, il ajoute le dossier
   `RDCore.CLI` de la version à votre `Path` d'utilisateur. Sous Linux et macOS, il crée le lien `~/.local/bin/rdc` vers celui-ci; quand
@@ -212,6 +217,25 @@ Le code de sortie indique comment s'est passée l'installation :
 |---|---|
 |`0`|La plateforme est installée.|
 |`1`|Elle ne l'est pas : le dossier d'où `rdc` est lancé n'est pas une plateforme complète, aucune version n'est installée (`--path-only`), ou `~/.local/bin/rdc` est un de vos propres fichiers. Le message indique lequel.|
+|`2`|Les options ne sont pas valides.|
+
+### Installer une extension
+
+`rdc install <package>` installe un paquet d'extension dans la plateforme d'où `rdc` est lancé. Le paquet est refusé, et rien n'est écrit, à
+moins que :
+
+- la plateforme autorise l'extension : `rdc config Platform.Extensions.Allowed <title>`;
+- l'extension soit construite sur un RDCore.SDK que la plateforme peut exécuter, pour le système de la plateforme;
+- ses fichiers soient ceux que liste son manifeste, chacun inchangé.
+
+Une version plus récente remplace celle qui est installée, et une version antérieure ne s'installe qu'avec `--force`. L'extension que fournit
+la plateforme ne s'installe pas d'un paquet. `rdc uninstall <title>` retire une extension installée. Quand l'extension est en cours
+d'utilisation, aucune des deux commandes ne la modifie : arrêtez la plateforme, puis réessayez.
+
+|Code de sortie|Signification|
+|---|---|
+|`0`|L'extension est installée, ou retirée.|
+|`1`|Elle ne l'est pas : le dossier d'où `rdc` est lancé n'est pas une plateforme complète, ou le paquet ou l'extension est refusé. Le message indique pourquoi.|
 |`2`|Les options ne sont pas valides.|
 
 ---

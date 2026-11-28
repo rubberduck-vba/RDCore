@@ -25,6 +25,7 @@ By default, the environment host may restrict capabilities requested by **unsign
     "Capabilities": [ { "Name": "string", "IsSupported": true } ],
     "DiagnosticPrefix": null,
     "SdkVersion": "version-string",
+    "RuntimeIdentifier": "string",
     "Settings": [ { "Key": "string", "Kind": 0, "Choices": [], "Minimum": null, "Maximum": null, "Reach": 0, "IsTrustSensitive": false } ],
     "SettingDescriptions": { "en": { "key": "string" }, "fr": { "key": "string" } }
 }
@@ -44,6 +45,7 @@ By default, the environment host may restrict capabilities requested by **unsign
 |`Capabilities`|The platform capabilities the extension advertises, recorded by `rdc.exe describe-ext`. Each entry names a capability (`Name`) and whether it is supported (`IsSupported`, `true` by default). The host ignores an entry whose `IsSupported` is `false`.|
 |`DiagnosticPrefix`|The three-letter prefix of the extension's diagnostic codes, recorded by `rdc.exe describe-ext` from the extension's [`DiagnosticPrefixAttribute`](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Extensibility.DiagnosticPrefixAttribute.html) ([**RD-VBAL §1.1.4** Declaring a Prefix](rd-vbal.1.1.4.core-diagnostics.md#declaring-a-prefix)). `null` for none.|
 |`SdkVersion`|The version of `RDCore.SDK` the extension was built against, recorded by `rdc.exe describe-ext` from the extension assembly's reference to `RDCore.SDK`. `null` when the manifest does not say.|
+|`RuntimeIdentifier`|The runtime identifier the extension was published for, such as `win-x64`, recorded by `rdc.exe describe-ext --rid`. `null` when the manifest does not say. A platform whose `rdcore.json` names its system installs only a package whose manifest names the same one (`rdc install <package>`).|
 |`Settings`|The settings the extension is configured with ([`SettingDescriptor`](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Server.Configuration.SettingDescriptor.html)), recorded by `rdc.exe describe-ext` from the extension's [`ExtensionSettingsAttribute`](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Extensibility.ExtensionSettingsAttribute.html). A client offers them to a user without starting the extension ([**RD-VBAL §2.3.3** Configuration](rd-vbal.2.3.3.configuration.md)). Empty for an extension that has none.|
 |`SettingDescriptions`|The description of each setting, by its key, in each language of the platform, by its two-letter name. A description in a language the platform has none in is the first language's (`en`).|
 
