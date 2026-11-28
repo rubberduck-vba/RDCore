@@ -217,7 +217,7 @@ jobs:
       # a tag run's artifacts must outlast the approval, which can wait up to 30 days
       - name: Upload the release notes
         if: github.event_name != 'pull_request'
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-notes
           path: ${{ runner.temp }}/notes/release-notes.md
@@ -303,7 +303,7 @@ jobs:
       # what the hang leaves, as build.yml uploads it: the sequence file and the dumps of the test host and of the processes it started
       - name: Upload what a hang leaves
         if: failure() && (steps.test.outcome == 'failure' || steps.wide.outcome == 'failure')
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: blame-${{ matrix.rid }}
           path: |
@@ -336,7 +336,7 @@ jobs:
       # never from a pull request, whose build is untrusted
       - name: Upload the hosting package
         if: matrix.rid == 'linux-x64' && github.event_name != 'pull_request'
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: hosting-package
           path: ${{ runner.temp }}/nuget/
@@ -408,7 +408,7 @@ jobs:
       # a tag run's artifacts must outlast the approval, which can wait up to 30 days
       - name: Upload the release assets
         if: github.event_name != 'pull_request'
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-assets-${{ matrix.rid }}
           path: ${{ runner.temp }}/out/
@@ -418,7 +418,7 @@ jobs:
       # a pull request's build is untrusted: only its metadata leaves the runner, never the archive or the binaries
       - name: Upload the pull request metadata
         if: github.event_name == 'pull_request'
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: untrusted-pr-${{ github.event.pull_request.number }}-${{ matrix.rid }}-not-a-release
           path: |
