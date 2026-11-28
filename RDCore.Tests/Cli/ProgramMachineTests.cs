@@ -119,6 +119,9 @@ public sealed class ProgramMachineTests
         "Public Function ShadeOf(ByVal S As Shade) As Long",
         "ShadeOf = S * 10",
         "End Function",
+        "Public Function Doubled(ByVal N As LongPtr) As LongPtr",
+        "Doubled = N * 2",
+        "End Function",
         "Private Function Hidden() As Long",
         "Hidden = 1",
         "End Function",
@@ -220,6 +223,12 @@ public sealed class ProgramMachineTests
     [TestMethod]
     public Task AnEnumParameter_TakesANumber()
         => WithMachineAsync(async machine => AssertReturned("20", await Invoke(machine, "ShadeOf", """{"S":2}""")));
+
+    // MS-VBAL §2.2: a LongPtr parameter takes a number and a LongPtr Function returns one, as wide as LongLong in the 64-bit environment the workspace
+    // runs in: 3000000000 is past a Long's range.
+    [TestMethod]
+    public Task ALongPtrParameter_TakesANumber_AndALongPtrReturnedIsOne()
+        => WithMachineAsync(async machine => AssertReturned("6000000000", await Invoke(machine, "Doubled", """{"N":3000000000}""")));
 
     // the value a Function returns is JSON, as JsonValues writes it; one that has none is error 13.
     [TestMethod]

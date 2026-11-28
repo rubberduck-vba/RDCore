@@ -119,7 +119,7 @@ internal sealed class VariantCell : ICopyableBinding
 
     /// <summary>
     /// Writes a payload: the Variant holds a value of the payload's type (a Let to a Variant keeps the value's type, MS-VBAL §5.5.1.2.12), known, and boxed
-    /// when it is read as a value. A <c>LongPtr</c> is held as the type it is an alias of (<see cref="ScalarPayload.AliasOf"/>).
+    /// when it is read as a value. A <c>LongPtr</c> is held as the type it is an alias of (<see cref="IntrinsicVBTypes.AliasedTypeOf"/>).
     /// </summary>
     public void Write(ScalarPayload payload) => WriteHeld(payload.HeldByAVariant());
 
@@ -171,11 +171,11 @@ internal sealed class VariantCell : ICopyableBinding
 
     /// <summary>
     /// The runtime value of a Variant that holds <paramref name="value"/>, a value of <paramref name="type"/>: what a Let of it to a Variant makes, the
-    /// value keeping its type (MS-VBAL §5.5.1.2.12), a <c>LongPtr</c> the type it is an alias of (<see cref="ScalarPayload.AliasOf"/>).
+    /// value keeping its type (MS-VBAL §5.5.1.2.12), a <c>LongPtr</c> the type it is an alias of (<see cref="IntrinsicVBTypes.AliasedTypeOf"/>).
     /// </summary>
     public static VBRuntimeVariantValue Holding(VBType type, IRuntimeValue value)
     {
-        var held = ScalarPayload.AliasOf(type);
+        var held = IntrinsicVBTypes.AliasedTypeOf(type);
         return new(held.VarType(), held.CreateValue(new ValueBindingHandle(value)));
     }
 }
