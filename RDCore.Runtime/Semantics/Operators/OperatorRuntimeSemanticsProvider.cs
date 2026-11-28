@@ -312,8 +312,10 @@ public sealed class OperatorRuntimeSemanticsProvider : IOperatorRuntimeSemantics
         // MS-VBAL 5.6.9.2: a simple data operator - every operator but Is, which compares references - "first evaluates its operands as simple data
         // values": an object is what its default member returns (MS-VBAL 5.6.2.2), before the operation is planned on what its operands are. An operand
         // that has no value is the operation's error, which is stated as the operation's like any other.
-        var written = IsObserved ? (VBTypedValue[])operands.Clone() : null;
-        var unreadable = token != Tokens.CompareIsOp ? SimpleDataValues(session, expression, operands) : null;
+        // the operands of Is are compared as they are: none is converted, so none is stated as an object operand.
+        var isSimpleData = token != Tokens.CompareIsOp;
+        var written = IsObserved && isSimpleData ? (VBTypedValue[])operands.Clone() : null;
+        var unreadable = isSimpleData ? SimpleDataValues(session, expression, operands) : null;
         if (written is not null && _observation is { } reading)
         {
             ObserveObjectOperands(session, reading, expression, site, written, operands, unreadable);
