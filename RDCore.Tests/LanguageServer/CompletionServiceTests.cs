@@ -1329,6 +1329,20 @@ public sealed class CompletionServiceTests
         Assert.AreEqual("Function Twice(ByVal Value As Long) As Long", item.Detail);
     }
 
+    // a member the list offers because of what the code Sets the object to is marked as inferred; a member of the declared type is not.
+    [TestMethod]
+    [DataRow("Dim o As Object\r\n    Set o = CreateObject(\"Lab.Shelf\")", true, DisplayName = "an Object created by name")]
+    [DataRow("Dim o As Widget", false, DisplayName = "a declared class")]
+    public async Task AMemberOfAnInferredClass_IsMarkedAsInferred(string declaration, bool inferred)
+    {
+        var (source, position) = At($"Attribute VB_Name = \"Main\"\r\nPublic Sub Run()\r\n    {declaration}\r\n    o.|\r\nEnd Sub\r\n");
+
+        var items = (await Sut().CompleteFragmentAsync("Main", source, position, CancellationToken.None)).Items.ToArray();
+
+        Assert.IsNotEmpty(items, "the members of the class are offered");
+        Assert.IsTrue(items.All(item => item.LabelDetails?.Description is { Length: > 0 } == inferred), string.Join(", ", items.Select(item => item.Label)));
+    }
+
     // an Object Set to what CreateObject creates is known, by the list, to be of the class the identifier names: whether or not the project references its library.
     [TestMethod]
     [DataRow(new string[0], DisplayName = "not referenced")]

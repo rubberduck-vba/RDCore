@@ -754,8 +754,8 @@ internal sealed class CompletionService(
         StaticEnvironment Environment);
 
     // the members of the value of an expression: those of its declared type; or, when that is an Object or a Variant, which has none known when the code is
-    // written, those of the classes the project Sets it to an object of (ObjectClassInference) - a fact for the list, which changes nothing of what the
-    // expression is.
+    // written, those of every class the project Sets it to an object of (ObjectClassInference), each marked as inferred - a fact for the list, which changes
+    // nothing of what the expression is.
     private IReadOnlyList<CompletionCandidate> MembersOfValue(MemberSite site, ExpressionNode expression, VBType? with, VBType? type)
     {
         var context = new StaticEvaluationContext(site.Composition.Resolver, site.Scope, EnclosingWithTargetType: with, Environment: site.Environment);
@@ -787,7 +787,8 @@ internal sealed class CompletionService(
         return [.. ObjectClassInference.CandidateClassesOf(context, expression, site.Composition.ScopeTree, site.Project,
                 library => referencedLibraries.DescribedSymbolsOf(site.WorkspaceRoot, library))
             .SelectMany(CompletionCandidates.MembersOf)
-            .DistinctBy(candidate => candidate.Label, StringComparer.OrdinalIgnoreCase)];
+            .DistinctBy(candidate => candidate.Label, StringComparer.OrdinalIgnoreCase)
+            .Select(candidate => candidate with { IsInferred = true })];
     }
 
     // a block that the line is inside of: between its first line and its last.
