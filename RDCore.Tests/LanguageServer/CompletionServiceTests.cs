@@ -1329,6 +1329,20 @@ public sealed class CompletionServiceTests
         Assert.AreEqual("Function Twice(ByVal Value As Long) As Long", item.Detail);
     }
 
+    // a member the list offers because of what the code Sets the object to is marked as inferred; a member of the declared type is not.
+    [TestMethod]
+    [DataRow("Dim o As Object\r\n    Set o = CreateObject(\"Lab.Shelf\")", true, DisplayName = "an Object created by name")]
+    [DataRow("Dim o As Widget", false, DisplayName = "a declared class")]
+    public async Task AMemberOfAnInferredClass_IsMarkedAsInferred(string declaration, bool inferred)
+    {
+        var (source, position) = At($"Attribute VB_Name = \"Main\"\r\nPublic Sub Run()\r\n    {declaration}\r\n    o.|\r\nEnd Sub\r\n");
+
+        var items = (await Sut().CompleteFragmentAsync("Main", source, position, CancellationToken.None)).Items.ToArray();
+
+        Assert.IsNotEmpty(items, "the members of the class are offered");
+        Assert.IsTrue(items.All(item => item.LabelDetails?.Description is { Length: > 0 } == inferred), string.Join(", ", items.Select(item => item.Label)));
+    }
+
     // an Object Set to what CreateObject creates is known, by the list, to be of the class the identifier names: whether or not the project references its library.
     [TestMethod]
     [DataRow(new string[0], DisplayName = "not referenced")]
@@ -1407,6 +1421,130 @@ public sealed class CompletionServiceTests
                 o.|
             End Sub
             """)).Length);
+
+    // the workspace's Widget and Helpers modules, and one more.
+    private void WorkspaceAlsoHas(string file, string text)
+        => WorkspaceHas(
+            new WorkspaceDocument("Widget.cls", Root, Widget), new WorkspaceDocument("Helpers.bas", Root, Helpers), new WorkspaceDocument(file, Root, text));
+
+    [TestMethod]
+    public async Task AnObjectSetToANewObject_IsOfferedTheMembersOfItsClass()
+    {
+        var labels = await LabelsAsync("""
+            Attribute VB_Name = "Main"
+            Public Sub Run()
+                Dim o As Object
+                Set o = New Widget
+                o.|
+            End Sub
+            """);
+
+        CollectionAssert.IsSubsetOf(new[] { "Name", "Grow", "Parts" }, labels);
+        CollectionAssert.DoesNotContain(labels, "Secret");
+    }
+
+    // a name nothing declares is a variable all the same, with Option Explicit (a compile error) or without it.
+    [TestMethod]
+    [DataRow("", DisplayName = "implicit")]
+    [DataRow("Option Explicit", DisplayName = "Option Explicit")]
+    public async Task ANameNothingDeclares_IsKnownFromWhatItIsSetTo(string option)
+        => CollectionAssert.AreEquivalent(new[] { "Label", "Fill" }, await LabelsAsync($$"""
+            Attribute VB_Name = "Main"
+            {{option}}
+            Public Sub Run()
+                Set s = CreateObject("Lab.Shelf")
+                s.|
+            End Sub
+            """));
+
+    [TestMethod]
+    public async Task AWithBlockOfAnObjectCreatedByName_IsOfferedTheMembersOfItsClass()
+        => CollectionAssert.AreEquivalent(new[] { "Label", "Fill" }, await LabelsAsync("""
+            Attribute VB_Name = "Main"
+            Public Sub Run()
+                With CreateObject("Lab.Shelf")
+                    .|
+                End With
+            End Sub
+            """));
+
+    [TestMethod]
+    public async Task APublicVariableOfAnotherModule_IsKnownFromWhereverTheProjectSetsIt()
+    {
+        WorkspaceAlsoHas("State.bas", """
+            Attribute VB_Name = "State"
+            Public Current As Object
+
+            Public Sub Init()
+                Set Current = CreateObject("Lab.Burner")
+            End Sub
+            """);
+
+        CollectionAssert.AreEquivalent(new[] { "Ignite" }, await LabelsAsync("""
+            Attribute VB_Name = "Main"
+            Public Sub Run()
+                Current.|
+            End Sub
+            """));
+    }
+
+    // a function whose every Set of its own name is of a class is an object of that class, wherever it is called; one Set of what is not known says nothing.
+    [TestMethod]
+    [DataRow("Set o = MakeShelf()", "Label;Fill", DisplayName = "called")]
+    [DataRow("Set o = MakeShelf", "Label;Fill", DisplayName = "named")]
+    [DataRow("Set o = Factory.MakeShelf()", "Label;Fill", DisplayName = "qualified")]
+    [DataRow("Set o = MaybeShelf(Nothing)", "", DisplayName = "not every Set")]
+    public async Task AnObjectSetToWhatAFunctionReturns_IsKnownFromTheFunctionsSets(string assignment, string expected)
+    {
+        WorkspaceAlsoHas("Factory.bas", """
+            Attribute VB_Name = "Factory"
+            Public Function MakeShelf() As Object
+                Set MakeShelf = Nothing
+                Set MakeShelf = CreateObject("Lab.Shelf")
+            End Function
+
+            Public Function MaybeShelf(ByVal Given As Object) As Object
+                If Given Is Nothing Then
+                    Set MaybeShelf = CreateObject("Lab.Shelf")
+                Else
+                    Set MaybeShelf = Given
+                End If
+            End Function
+            """);
+
+        CollectionAssert.AreEquivalent(expected.Split(';', StringSplitOptions.RemoveEmptyEntries), await LabelsAsync($$"""
+            Attribute VB_Name = "Main"
+            Public Sub Run()
+                Dim o As Object
+                {{assignment}}
+                o.|
+            End Sub
+            """));
+    }
+
+    // a parameter is of the class every call of its procedure passes it, when they all pass the same one.
+    [TestMethod]
+    [DataRow("Lab.Shelf", "Label;Fill", DisplayName = "the same class")]
+    [DataRow("Lab.Burner", "", DisplayName = "two classes")]
+    public async Task AParameter_IsKnownFromWhatEveryCallPassesIt(string other, string expected)
+    {
+        WorkspaceAlsoHas("Caller.bas", $$"""
+            Attribute VB_Name = "Caller"
+            Public Sub Go()
+                Dim s As Object
+                Set s = CreateObject("Lab.Shelf")
+                Main.Stock s
+                Call Stock(Target:=CreateObject("{{other}}"))
+            End Sub
+            """);
+
+        CollectionAssert.AreEquivalent(expected.Split(';', StringSplitOptions.RemoveEmptyEntries), await LabelsAsync("""
+            Attribute VB_Name = "Main"
+            Public Sub Stock(ByVal Target As Object)
+                Target.|
+            End Sub
+            """));
+    }
 
     // ---- what is offered where: the module is the attribute, the lines given, and the cursor where the `|` is ----
 

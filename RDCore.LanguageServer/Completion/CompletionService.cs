@@ -11,6 +11,7 @@ using RDCore.SDK.Model;
 using RDCore.SDK.Model.AST;
 using RDCore.SDK.Model.AST.Abstract;
 using RDCore.SDK.Model.AST.Declarations;
+using RDCore.SDK.Model.AST.Expressions;
 using RDCore.SDK.Model.AST.Statements;
 using RDCore.SDK.Model.Source;
 using RDCore.SDK.Model.Symbols;
@@ -30,6 +31,7 @@ using RDCore.SDK.Server.Configuration;
 using RDCore.SDK.Workspace;
 using RDCore.SDK.Workspace.Forms;
 using RDCore.Symbols;
+using ProjectModules = System.Collections.Generic.IReadOnlyList<(System.Uri Uri, RDCore.SDK.Model.AST.Declarations.ModuleNode Module)>;
 
 namespace RDCore.LanguageServer.Completion;
 
@@ -364,7 +366,7 @@ internal sealed class CompletionService(
             return Empty;
         }
 
-        var (composition, module, workspaceRoot, moduleUri, completedKind) = composed;
+        var (composition, module, workspaceRoot, moduleUri, completedKind, project) = composed;
         var tree = composition.ScopeTree;
         var origin = CompletionCandidates.OriginAt(tree, moduleUri, new SourcePosition(line, character), module.SourceLocation.Uri);
         var candidates = context.Kind switch
@@ -372,12 +374,12 @@ internal sealed class CompletionService(
             CompletionSiteKind.Name => CompletionRules.At(tree, origin, context, placement,
                 new CompletionLanguage(completedKind.IsClass(), options.Value.Workspace.SupportedLanguage.HasBarePrint), snippets),
             CompletionSiteKind.Type or CompletionSiteKind.NewType => TypesOf(composition, origin, context),
-            _ => MembersOf(composition, workspaceRoot, moduleUri, origin, context, module, line),
+            _ => MembersOf(composition, workspaceRoot, moduleUri, origin, context, module, project, line),
         };
 
         // a member call's procedure is found in the composition with its qualifier put back in the line, which a member completed in its argument takes instead.
         var signature = call is not null && (argument is not null || !call.IsMemberAccess)
-            ? SignatureDescription.OfCall(ProcedureAt(call, composition, workspaceRoot, moduleUri, origin, module, line), composition.Resolver)
+            ? SignatureDescription.OfCall(ProcedureAt(call, composition, workspaceRoot, moduleUri, origin, module, project, line), composition.Resolver)
             : null;
 
         // after a named argument, every argument is named (MS-VBAL 5.6.13.1): nothing but the names of the parameters left is written where one starts.
@@ -507,9 +509,10 @@ internal sealed class CompletionService(
             return null;
         }
 
-        var (composition, module, workspaceRoot, moduleUri, _) = composed;
+        var (composition, module, workspaceRoot, moduleUri, _, project) = composed;
         var origin = CompletionCandidates.OriginAt(composition.ScopeTree, moduleUri, new SourcePosition(line, character), module.SourceLocation.Uri);
-        if (SignatureDescription.OfCall(ProcedureAt(site, composition, workspaceRoot, moduleUri, origin, module, line), composition.Resolver) is not { } signature)
+        var procedure = ProcedureAt(site, composition, workspaceRoot, moduleUri, origin, module, project, line);
+        if (SignatureDescription.OfCall(procedure, composition.Resolver) is not { } signature)
         {
             return null;
         }
@@ -544,9 +547,11 @@ internal sealed class CompletionService(
     // what the call being written calls: a name in the scope of the line, or a member of what its qualifier is - as a completion list after the qualifier's
     // dot would offer it. The composition is the one with the qualifier put back in the line (ComposeAsync).
     private SDK.Model.Symbols.Abstract.Symbol? ProcedureAt(
-        SignatureSite site, WorkspaceComposition composition, Uri workspaceRoot, Uri moduleUri, Uri origin, ModuleNode module, int line)
+        SignatureSite site, WorkspaceComposition composition, Uri workspaceRoot, Uri moduleUri, Uri origin, ModuleNode module, ProjectModules project,
+        int line)
         => site.IsMemberAccess
-            ? MembersOf(composition, workspaceRoot, moduleUri, origin, new CompletionSite(CompletionSiteKind.Member, Qualifier: site.Qualifier), module, line)
+            ? MembersOf(
+                composition, workspaceRoot, moduleUri, origin, new CompletionSite(CompletionSiteKind.Member, Qualifier: site.Qualifier), module, project, line)
                 .FirstOrDefault(candidate => string.Equals(candidate.Label, site.Name, StringComparison.OrdinalIgnoreCase))?.Symbol
             : composition.Resolver.ResolveValue(site.Name, SDK.Model.Symbols.Abstract.ScopeKind.Global, origin).Symbol;
 
@@ -554,7 +559,8 @@ internal sealed class CompletionService(
     // of the position - parsed and composed with the workspace; nothing when the module cannot be parsed even so. The lines keep their count, so a position
     // in the module is where it was. A document of blocks is several modules: the one completed is the module the line is in, a block's or the document's
     // own, and the others are composed with it.
-    private async Task<(WorkspaceComposition Composition, ModuleNode Module, Uri WorkspaceRoot, Uri ModuleUri, ModuleType Kind)?> ComposeAsync(
+    private async Task<(WorkspaceComposition Composition, ModuleNode Module, Uri WorkspaceRoot, Uri ModuleUri, ModuleType Kind, ProjectModules Project)?>
+        ComposeAsync(
         Uri address, string moduleName, ModuleType kind, string[] lines, LogicalLine logical, int line, string qualifier, CancellationToken token)
     {
         for (var index = logical.FirstLine; index <= logical.LastLine; index++)
@@ -603,7 +609,11 @@ internal sealed class CompletionService(
             documentHosts: isOwnProject ? null : DocumentHostsOf(root),
             directives: ParsedModule.DirectivesOf(assembled));
 
-        return (composition, syntaxTree, workspaceRoot, completed.Uri, completed.Kind);
+        // what the module's names are Set to, and what its procedures are passed, is written anywhere in the project: in the module as it is being written.
+        ProjectModules project = [(completed.Uri, syntaxTree), .. assembled
+            .Where(other => other.Uri.AbsoluteUri != completed.Uri.AbsoluteUri && other.Parse.SyntaxTree is not null)
+            .Select(other => (other.Uri, other.Parse.SyntaxTree!))];
+        return (composition, syntaxTree, workspaceRoot, completed.Uri, completed.Kind, project);
     }
 
     // the names of the conditional-compilation constants the .rdproj of the document's project defines, and the command line's for the primary project;
@@ -693,18 +703,19 @@ internal sealed class CompletionService(
             : [];
     }
 
-    // the static semantics of the qualifier, of the With blocks around the line and of what the module Sets the qualifier to recurse once for each level of
+    // the static semantics of the qualifier, of the With blocks around the line and of what the project Sets the qualifier to recurse once for each level of
     // each of them: they run on a large-stack thread, one for the list.
     private IReadOnlyList<CompletionCandidate> MembersOf(
-        WorkspaceComposition composition, Uri workspaceRoot, Uri moduleUri, Uri origin, CompletionSite context, ModuleNode module, int line)
+        WorkspaceComposition composition, Uri workspaceRoot, Uri moduleUri, Uri origin, CompletionSite context, ModuleNode module, ProjectModules project,
+        int line)
     {
         if (!LargeStackThread.IsCurrent)
         {
-            return LargeStackThread.Run(() => MembersOf(composition, workspaceRoot, moduleUri, origin, context, module, line));
+            return LargeStackThread.Run(() => MembersOf(composition, workspaceRoot, moduleUri, origin, context, module, project, line));
         }
 
         var scope = composition.ScopeTree.ScopeFor(origin);
-        var site = new MemberSite(composition, workspaceRoot, moduleUri, module, scope,
+        var site = new MemberSite(composition, workspaceRoot, moduleUri, module, project, scope,
             new StaticEnvironment(options.Value.Environment.Is64Bit) { Libraries = librarySource });
 
         // the object of the With blocks the line is in, outermost first: the expression of a nested one can start with a `.` of its own.
@@ -737,16 +748,22 @@ internal sealed class CompletionService(
         return probe is not null ? MembersOfValue(site, probe.Value, with, TypeOf(site, probe.Value, with)) : [];
     }
 
-    // where the members are listed: the composed workspace, the module being completed, and the scope of the line.
+    // where the members are listed: the composed workspace, the module being completed and the project's modules, and the scope of the line.
     private sealed record class MemberSite(
-        WorkspaceComposition Composition, Uri WorkspaceRoot, Uri ModuleUri, ModuleNode Module, LexicalScope Scope, StaticEnvironment Environment);
+        WorkspaceComposition Composition, Uri WorkspaceRoot, Uri ModuleUri, ModuleNode Module, ProjectModules Project, LexicalScope Scope,
+        StaticEnvironment Environment);
 
     // the members of the value of an expression: those of its declared type; or, when that is an Object or a Variant, which has none known when the code is
-    // written, those of the classes the module Sets it to an object of - a fact for the list, which changes nothing of what the expression is.
+    // written, those of every class the project Sets it to an object of (ObjectClassInference), each marked as inferred - a fact for the list, which changes
+    // nothing of what the expression is.
     private IReadOnlyList<CompletionCandidate> MembersOfValue(MemberSite site, ExpressionNode expression, VBType? with, VBType? type)
     {
         var context = new StaticEvaluationContext(site.Composition.Resolver, site.Scope, EnclosingWithTargetType: with, Environment: site.Environment);
-        if (type is not (VBObjectType or VBVariantType))
+
+        // a name nothing declares under Option Explicit is a compile error, and has no type: it is a variable of the procedure all the same.
+        var isUndeclared = type is null && expression is SimpleNameExpressionNode name
+            && site.Composition.Resolver.ResolveValue(name, SDK.Model.Symbols.Abstract.ScopeKind.Local, site.Scope.Uri).Symbol is null;
+        if (!isUndeclared && type is not (VBObjectType or VBVariantType))
         {
             if (type is null)
             {
@@ -767,12 +784,11 @@ internal sealed class CompletionService(
                 : CompletionCandidates.MembersOf(type);
         }
 
-        return [.. ObjectClassInference.CandidateClassesOf(context, expression, site.Composition.ScopeTree, site.ModuleUri, site.Module)
-            .Select(candidate => ObjectClassInference.ClassOf(candidate, site.Composition.Resolver, site.Scope.Uri,
-                library => referencedLibraries.DescribedSymbolsOf(site.WorkspaceRoot, library)))
-            .OfType<VBClassType>()
+        return [.. ObjectClassInference.CandidateClassesOf(context, expression, site.Composition.ScopeTree, site.Project,
+                library => referencedLibraries.DescribedSymbolsOf(site.WorkspaceRoot, library))
             .SelectMany(CompletionCandidates.MembersOf)
-            .DistinctBy(candidate => candidate.Label, StringComparer.OrdinalIgnoreCase)];
+            .DistinctBy(candidate => candidate.Label, StringComparer.OrdinalIgnoreCase)
+            .Select(candidate => candidate with { IsInferred = true })];
     }
 
     // a block that the line is inside of: between its first line and its last.

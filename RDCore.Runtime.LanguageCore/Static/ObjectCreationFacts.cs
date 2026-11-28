@@ -7,9 +7,11 @@ using RDCore.SDK.Model.Symbols.Abstract;
 using RDCore.SDK.Model.Symbols.VBProject;
 using RDCore.SDK.Model.Values.Intrinsic;
 using RDCore.SDK.Runtime.Abstract.Execution;
+using RDCore.SDK.Runtime.Libraries;
 using RDCore.SDK.Runtime.StdLib;
 using RDCore.Runtime.LanguageCore.Static.Abstract;
 using RDCore.SDK.Semantics;
+using System.Collections.Immutable;
 
 namespace RDCore.Runtime.LanguageCore.Static;
 
@@ -26,8 +28,8 @@ internal static class ObjectCreationFacts
         }
 
         // an object created on another machine is of the class that machine has.
-        if (TextOf(context, ArgumentFor(call, 0, objectClass.Name)) is not { Length: > 0 } progId
-            || ArgumentFor(call, 1, serverName.Name) is { } server && TextOf(context, server) is not { Length: 0 })
+        if (TextOf(context, ArgumentFor(call.Arguments, 0, objectClass.Name)) is not { Length: > 0 } progId
+            || ArgumentFor(call.Arguments, 1, serverName.Name) is { } server && TextOf(context, server) is not { Length: 0 })
         {
             return null;
         }
@@ -50,9 +52,8 @@ internal static class ObjectCreationFacts
             return new(progId, parts[0], referenced.Name, ObjectClassSource.ReferencedLibrary);
         }
 
-        // otherwise the library's description says which of its classes it is.
-        if (context.Environment?.Libraries is not { } libraries || !libraries.TryGet(parts[0], out var library)
-            || library.Classes.FirstOrDefault(described => described.ProgId is { } describedId && Matches(describedId, progId)) is not { } found)
+        // otherwise a library's description says which of its classes it is.
+        if (context.Environment?.Libraries is not { } libraries || !libraries.TryGetByProgId(progId, out var library, out var found))
         {
             return null;
         }
@@ -65,20 +66,15 @@ internal static class ObjectCreationFacts
     // the class of the name in the library, as the project resolves it, when it is the one the identifier names.
     private static VBClassModuleSymbol? ClassOf(StaticEvaluationContext context, string library, string name, string progId)
         => VBProjectSymbol.ResolveQualifiedType(context.Resolver, library, name, context.Scope.Uri).Symbol is VBClassModuleSymbol classModule
-            && classModule.GetProperty(SymbolProperties.ProgId) is { Length: > 0 } describedId && Matches(describedId, progId)
+            && classModule.GetProperty(SymbolProperties.ProgId) is { Length: > 0 } describedId && ProgIds.Matches(describedId, progId)
                 ? classModule
                 : null;
 
-    // the same identifier, without regard to case; or one that names no version, of the class whose identifier names one (`DAO.DBEngine`, `DAO.DBEngine.120`).
-    private static bool Matches(string described, string written)
-        => string.Equals(described, written, StringComparison.OrdinalIgnoreCase)
-        || described.Length > written.Length + 1 && described.StartsWith(written, StringComparison.OrdinalIgnoreCase) && described[written.Length] == '.'
-            && described[(written.Length + 1)..].All(character => char.IsAsciiDigit(character) || character == '.');
-
     // the argument of a parameter, given by its position or by its name.
-    private static ExpressionNode? ArgumentFor(IndexExpressionNode call, int position, string name)
-        => call.Arguments.OfType<NamedArgumentNode>().FirstOrDefault(named => string.Equals(named.Name, name, StringComparison.OrdinalIgnoreCase))?.Value
-        ?? (position < call.Arguments.Length && call.Arguments[position] is not (NamedArgumentNode or MissingArgumentNode) ? call.Arguments[position] : null);
+    internal static ExpressionNode? ArgumentFor(ImmutableArray<ExpressionNode> arguments, int position, string name)
+        => arguments.OfType<NamedArgumentNode>().FirstOrDefault(named => string.Equals(named.Name, name, StringComparison.OrdinalIgnoreCase))?.Value
+        ?? (position >= 0 && position < arguments.Length && arguments[position] is not (NamedArgumentNode or MissingArgumentNode)
+            ? arguments[position] : null);
 
     // a string literal, or the name of a constant whose value is one.
     private static string? TextOf(StaticEvaluationContext context, ExpressionNode? argument) => argument switch

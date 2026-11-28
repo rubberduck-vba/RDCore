@@ -24,12 +24,16 @@ public sealed class LetThroughDefaultMemberAnalyzerTests
             "Public Property Get Value() As Long", "Attribute Value.VB_UserMemId = 0", "Value = 7", "End Property")),
         ("MakesLeaf", ModuleWorkspace.ClassModule("MakesLeaf",
             "Public Function Make() As Leaf", "Attribute Make.VB_UserMemId = 0", "Set Make = New Leaf", "End Function")),
+        ("ToLeaf", ModuleWorkspace.ClassModule("ToLeaf",
+            "Public Property Get Child() As Leaf", "Attribute Child.VB_UserMemId = 0", "Set Child = New Leaf", "End Property",
+            "Public Sub Poke()", "Me = 5", "End Sub")),
         ("Holder", ModuleWorkspace.ClassModule("Holder",
             "Private mV As Variant",
             "Public Property Get Held() As Variant", "Held = mV", "End Property",
             "Public Property Get Kept() As Variant", "Kept = mV", "End Property",
             "Public Property Let Kept(ByVal v As Variant)", "mV = v", "End Property",
-            "Public Function Made() As Variant", "End Function")),
+            "Public Function Made() As Variant", "End Function",
+            "Public Sub Reset()", "Held = 0", "End Sub")),
         ("Bare", ModuleWorkspace.ClassModule("Bare", "Public Tag As Long")),
         ("Shelf", ModuleWorkspace.ClassModule("Shelf",
             "Private mBare As New Bare",
@@ -49,8 +53,21 @@ public sealed class LetThroughDefaultMemberAnalyzerTests
         return [.. analyzer.Analyze(new ModuleAnalysisContext(uri, new ModuleParser().Parse(uri, program), model))];
     }
 
+    // the findings of the analyzer in a class module of Classes, each with the line it is on.
+    private static async Task<(AnalyzerFinding Finding, string Line)[]> ClassFindingsAsync(IModuleAnalyzer analyzer, string className)
+    {
+        var payload = await ModuleWorkspace.SemanticsAsync(Classes, "Attribute VB_Name = \"Program\"\r\nPublic Sub Main()\r\nEnd Sub\r\n");
+        var model = payload.Modules.Single(module => module.Module.Fragment.TrimStart('#') == className);
+        var source = Classes.Single(module => module.Item1 == className).Item2;
+        var uri = new Uri(Path.Combine(ModuleWorkspace.Root, $"{className}.cls"));
+        var lines = source.Split("\r\n");
+        return [.. analyzer.Analyze(new ModuleAnalysisContext(uri, new ModuleParser().Parse(uri, source), model))
+            .Select(finding => (finding, lines[finding.Range.Start.Line]))];
+    }
+
     [TestMethod]
     [DataRow("Dim r As New ReadOnly", "r = 5", "r", DisplayName = "a Property Get default member")]
+    [DataRow("Dim t As New ToLeaf", "t = 5", "t", DisplayName = "a Property Get default member that returns an object")]
     [DataRow("Dim m As New MakesLeaf", "m = 5", "m", DisplayName = "a function default member")]
     [DataRow("Dim s As New Shelf", "s.Reader = 5", "Reader", DisplayName = "a Property Get with no Property Let that returns such a class")]
     public async Task ALetToADefaultMemberWithNoPropertyLet_IsAWarningNamingTheTarget(string declaration, string statement, string name)
@@ -67,7 +84,19 @@ public sealed class LetThroughDefaultMemberAnalyzerTests
         StringAssert.Contains(finding.Message, $"'{name}'");
     }
 
+    // Poke assigns its own object, whose default member, Child, has no Property Let.
     [TestMethod]
+    public async Task ALetToMe_IsAWarningAtMe()
+    {
+        var finding = Assert.ContainsSingle(await ClassFindingsAsync(new LetToADefaultMemberWithNoPropertyLetAnalyzer(), "ToLeaf"));
+
+        Assert.AreEqual("Me = 5", finding.Line);
+        Assert.AreEqual((0, 2), (finding.Finding.Range.Start.Character, finding.Finding.Range.End.Character));
+        Assert.AreEqual(RDCoreDiagnosticId.LetToADefaultMemberWithNoPropertyLet.ToCode(), finding.Finding.Code);
+    }
+
+    [TestMethod]
+    [DataRow("Dim t As New ToLeaf", "t.Child = 5", DisplayName = "a Property Get that returns a class whose default member has a Property Let")]
     [DataRow("Dim l As New Leaf", "l = 5", DisplayName = "a default member with a Property Let")]
     [DataRow("Dim r As New ReadOnly", "Debug.Print r", DisplayName = "a read")]
     [DataRow("Dim o As Object", "Set o = New ReadOnly: o = 5", DisplayName = "an Object")]
@@ -94,6 +123,15 @@ public sealed class LetThroughDefaultMemberAnalyzerTests
     [DataRow("Debug.Print h.Held", DisplayName = "a read")]
     public async Task ALetThatNamesAPropertyLet_IsNotReportedAsRDC11046(string statement)
         => Assert.IsEmpty(await FindingsAsync(new LetThroughAVariantGetOrFunctionAnalyzer(), "Dim h As New Holder", statement));
+
+    // Held assigns its own result (Held = mV), which MS-VBAL §5.4.3.8 allows; Reset, another member of the class, assigns Held (Held = 0).
+    [TestMethod]
+    public async Task TheResultOfAVariantGet_AssignedInItsOwnBody_IsNotReportedAsRDC11046()
+    {
+        var finding = Assert.ContainsSingle(await ClassFindingsAsync(new LetThroughAVariantGetOrFunctionAnalyzer(), "Holder"));
+
+        Assert.AreEqual("Held = 0", finding.Line);
+    }
 
     // MS-VBA (observed in Excel): each compiles, and raises 438 when it runs (91 for Nothing), as MS-VBAL §5.4.3.8 does.
     [TestMethod]

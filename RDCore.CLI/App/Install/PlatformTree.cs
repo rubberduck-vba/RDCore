@@ -34,13 +34,17 @@ internal static class PlatformTree
     /// <summary>
     /// Copies the platform tree at <paramref name="tree"/> into <paramref name="root"/> as <paramref name="version"/>, unless that version is
     /// deployed already: true when it copied it. It is copied into the version's <see cref="SharedPlatformRoot.PartialRoot"/>, then moved
-    /// into place. Call it with the root held.
+    /// into place, with the extensions of the current version it can run. Call it with the root held.
     /// </summary>
     /// <param name="root">The shared root.</param>
     /// <param name="tree">The platform tree to copy: the folder of its <c>rdcore.json</c>.</param>
     /// <param name="version">The version it is deployed as.</param>
-    public static bool Deploy(SharedPlatformRoot root, string tree, PlatformVersion version)
+    /// <param name="extensionsPath">The platform's extensions folder, relative to its root (<c>Platform.Extensions.Path</c>).</param>
+    /// <param name="carried">The extensions of the current version that were carried into the new one, and those left behind
+    /// (<see cref="ExtensionPackage.CarryForward"/>); null when nothing was deployed, or no version is current.</param>
+    public static bool Deploy(SharedPlatformRoot root, string tree, PlatformVersion version, string extensionsPath, out CarriedExtensions? carried)
     {
+        carried = null;
         if (SharedPlatformRoot.IsWhole(root.VersionRoot(version)))
         {
             return false;
@@ -51,6 +55,13 @@ internal static class PlatformTree
         {
             DeleteFolder(partial);
             CopyFolder(tree, partial);
+
+            // the extensions installed in the current version go with the platform, before the new version is moved into place.
+            if (root.Current is { } current)
+            {
+                carried = ExtensionPackage.CarryForward(Path.Combine(current.Root, extensionsPath), PlatformExtensions.Of(partial, extensionsPath));
+            }
+
             root.MoveIntoPlace(version);
         }
         finally

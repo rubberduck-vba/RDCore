@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Options;
 using NSubstitute;
 using RDCore.CLI.App.Commands;
 using RDCore.CLI.App.Install;
@@ -5,6 +6,7 @@ using RDCore.CLI.ConsoleIO;
 using RDCore.CLI.ConsoleIO.Model;
 using RDCore.SDK.Client;
 using RDCore.SDK.Platform;
+using RDCore.SDK.Server.Configuration;
 using RDCore.Tests.Client;
 using System.Diagnostics;
 
@@ -71,7 +73,7 @@ public sealed class InstallCommandTests
     }
 
     private InstallCommand Command(string tree, IConsoleMessageWriter? writer = null, string? processPath = null)
-        => new(writer ?? Substitute.For<IConsoleMessageWriter>(),
+        => new(writer ?? Substitute.For<IConsoleMessageWriter>(), Options.Create(new SdkAppOptions()),
             new InstallLocations(tree, _root, _home, processPath ?? string.Empty, OperatingSystem.IsWindows() ? _windowsPath : null));
 
     private Task<int> InstallAsync(string tree, params string[] args) => Command(tree).ExecuteAsync(args, CancellationToken.None);
@@ -228,6 +230,40 @@ public sealed class InstallCommandTests
     [TestMethod]
     public async Task PathOnlyAndNoModifyPath_AreRefusedTogether()
         => Assert.AreEqual(2, await InstallAsync(Tree("0.2.0"), "--path-only", "--no-modify-path"));
+
+    [TestMethod]
+    public async Task ANewVersion_GetsTheCurrentVersionsExtensions_ThatItCanRun()
+    {
+        await InstallAsync(Tree("0.2.0"));
+        var current = Path.Combine(Version("0.2.0"), "Extensions");
+        ExtensionFolders.Described(current, "1.0.0");
+        ExtensionFolders.Described(current, "1.0.0", ExtensionFolders.IncompatibleSdk, title: "RDCore.Other");
+        ExtensionFolders.Described(current, "1.0.0", rid: "osx-arm64", title: "RDCore.Elsewhere");
+        var messages = new List<(MessageKind Kind, string Body)>();
+
+        Assert.AreEqual(0, await Command(Tree("0.3.0"), Messages(messages)).ExecuteAsync([], CancellationToken.None));
+
+        var deployed = Path.Combine(Version("0.3.0"), "Extensions");
+        Assert.AreEqual("host 1.0.0", ExtensionFolders.Installed(deployed));
+        Assert.IsNull(ExtensionFolders.Installed(deployed, "RDCore.Other"));
+        Assert.IsNull(ExtensionFolders.Installed(deployed, "RDCore.Elsewhere"));
+        Assert.AreEqual("host 1.0.0", ExtensionFolders.Installed(current), "the current version keeps its own");
+        Assert.AreEqual(1, messages.Count(message => message.Kind == MessageKind.Success && message.Body.Contains(ExtensionFolders.Title)));
+        var warnings = messages.Where(message => message.Kind == MessageKind.Warning).Select(message => message.Body).ToArray();
+        Assert.HasCount(2, warnings);
+        Assert.IsTrue(warnings.Any(warning => warning.Contains("RDCore.Other") && warning.Contains(ExtensionFolders.IncompatibleSdk.CompatibleRange)));
+        Assert.IsTrue(warnings.Any(warning => warning.Contains("RDCore.Elsewhere") && warning.Contains("osx-arm64")));
+    }
+
+    // every message the command writes: its kind and its body.
+    private static IConsoleMessageWriter Messages(List<(MessageKind Kind, string Body)> messages)
+    {
+        var writer = Substitute.For<IConsoleMessageWriter>();
+        writer.When(w => w.WriteMessage(Arg.Any<ConsoleMessageBuilder>()))
+            .Do(call => messages.Add((call.Arg<ConsoleMessageBuilder>().Kind,
+                string.Concat(call.Arg<ConsoleMessageBuilder>().Parts.OfType<ConsoleMessageBodyPart>().Select(part => part.Body)))));
+        return writer;
+    }
 
     // the body of every error the command writes.
     private static IConsoleMessageWriter Recording(List<string> errors)

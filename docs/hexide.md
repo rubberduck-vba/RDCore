@@ -29,7 +29,7 @@ installed (see [Getting the platform](getting-started.md#getting-the-platform)),
 To build the add-in from its source instead:
 
 1. Install the platform, or build it (see [Getting the platform](getting-started.md#getting-the-platform)).
-1. Build the add-in and lay it out as a HexIDE add-in package, as its [README](https://github.com/rubberduck-vba/RDCore.HexIDE#building) says. Copy
+1. Build the add-in and lay it out as a HexIDE add-in package, as its [README](https://github.com/rubberduck-vba/RDCore.HexIDE#building-from-source) says. Copy
    the package into the `addins` folder beside HexIDE's executable.
 1. If you built the platform, point the add-in at it: in `%LOCALAPPDATA%\RDCore\HexIDE\settings.json`, set `platformRoot` to the platform's folder. With
    it set, the add-in downloads nothing.

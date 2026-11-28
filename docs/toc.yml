@@ -2,13 +2,13 @@
   href: introduction.md
 - name: Getting Started
   href: getting-started.md
-- name: The Shell and the rdc Commands
+- name: Shell
   href: rdc.md
 - name: VB6 Projects
   href: vb6-projects.md
-- name: RDCore in HexIDE
+- name: HexIDE
   href: hexide.md
-- name: Edit and Continue
+- name: Edit & Continue
   href: edit-and-continue.md
 - name: Performance
   href: performance.md
@@ -33,8 +33,6 @@
     href: benchmarks/excel-automation.md
 - name: Diagnostics
   href: diagnostics/index.md
-- name: Disabling a Diagnostic
-  href: disabling-diagnostics.md
 - name: Contributors
   items:
   - name: Building on RDCore

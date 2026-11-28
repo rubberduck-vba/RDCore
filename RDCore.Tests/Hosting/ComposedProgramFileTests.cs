@@ -1,7 +1,11 @@
 using RDCore.Runtime.Composer;
 using RDCore.Runtime.Hosting;
 using RDCore.Runtime.Support.Host;
+using RDCore.SDK.Model.Types;
 using RDCore.SDK.Platform.Protocol;
+using RDCore.SDK.Runtime.Hosting;
+using RDCore.Tests.Cli;
+using System.Text.Json.Nodes;
 using static RDCore.Tests.Composer.ComposedProject;
 
 namespace RDCore.Tests.Hosting;
@@ -27,9 +31,9 @@ public sealed class ComposedProgramFileTests
     }
 
     // the composition of the project, written to the host's folder: the image it was written from, and the file.
-    private async Task<(ProgramCompositionImage Image, string File)> WriteCompositionAsync()
+    private async Task<(ProgramCompositionImage Image, string File)> WriteCompositionAsync(string? program = null)
     {
-        var composed = await ProgramComposer.ComposeImageAsync(Write(_root), options: null, default);
+        var composed = await ProgramComposer.ComposeImageAsync(Write(_root, program), options: null, default);
         composed.Loaded.Dispose();
         var file = Path.Combine(_host, "Composed" + ComposedProgramFile.Extension);
         await File.WriteAllTextAsync(file, composed.Image.ToJson());
@@ -77,5 +81,52 @@ public sealed class ComposedProgramFileTests
 
         await Assert.ThrowsExactlyAsync<InvalidDataException>(() => ComposedProgramFile.LoadAsync(file));
         await Assert.ThrowsExactlyAsync<InvalidDataException>(() => ComposedProgramFile.LoadAsync(other));
+    }
+
+    // the JSON schemas describe the procedures a machine invokes, named in any case, as the program's symbols bind their parameters and their types.
+    [TestMethod]
+    public async Task TheJsonSchemas_AreThoseOfTheProceduresAMachineInvokes_AsTheyAreBound()
+    {
+        var (_, file) = await WriteCompositionAsync(ModuleWorkspace.StandardModule("Program",
+            "Public Count As Long",
+            "Public Sub Bump()",
+            "Count = Count + 1",
+            "End Sub",
+            "Public Function Total(ByVal A As Long, Optional ByVal B As Long) As Long",
+            "Total = A + B",
+            "End Function",
+            "Public Function Same(ByVal Tally As Counter) As Counter",
+            "Set Same = Tally",
+            "End Function"));
+        await using var program = await ComposedProgramFile.LoadAsync(file);
+
+        var schemas = (await program.JsonSchemasAsync("#/$defs/", default))!;
+        var reference = new JsonSchemaSet(_ => null);
+
+        var total = schemas.SignatureOf("program", "TOTAL")!;
+        CollectionAssert.AreEqual(new[] { ("A", false), ("B", true) }, total.Parameters.Select(p => (p.Name, p.IsOptional)).ToArray());
+        Assert.IsTrue(total.Parameters.All(p => JsonNode.DeepEquals(reference.SchemaOf(VBLongType.TypeInfo), p.Schema)));
+        Assert.IsTrue(JsonNode.DeepEquals(reference.SchemaOf(VBLongType.TypeInfo), total.Value));
+
+        var same = schemas.SignatureOf("Program", "Same")!;
+        var counter = JsonNode.Parse("""{"anyOf":[{"$ref":"#/$defs/Counter"},{"type":"null"}]}""");
+        Assert.IsTrue(JsonNode.DeepEquals(counter, same.Parameters.Single().Schema), same.Parameters.Single().Schema?.ToJsonString());
+        Assert.IsTrue(JsonNode.DeepEquals(counter, same.Value));
+        Assert.AreEqual("Counter", schemas.Definitions.Keys.Single());
+
+        Assert.IsNull(schemas.SignatureOf("Program", "Bump")!.Value);
+        Assert.IsNull(schemas.SignatureOf("Program", "Count"));
+        Assert.IsNull(schemas.SignatureOf("Missing", "Total"));
+    }
+
+    [TestMethod]
+    public async Task TheJsonSchemasOfADisposedProgram_AreRefused()
+    {
+        var (_, file) = await WriteCompositionAsync();
+        var program = await ComposedProgramFile.LoadAsync(file);
+        await program.JsonSchemasAsync("#/$defs/", default);
+        await program.DisposeAsync();
+
+        await Assert.ThrowsExactlyAsync<ObjectDisposedException>(async () => await program.JsonSchemasAsync("#/$defs/", default));
     }
 }

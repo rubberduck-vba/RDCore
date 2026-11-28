@@ -2,7 +2,9 @@ name: Test Modes
 
 # the suite again in the modes Build and Test does not run: values held boxed, and compiled code handed to the interpreter at random, each on its own
 # runner, so a branch needs none of them run locally. On Linux only: a mode changes how the engine holds values and runs code, which no system
-# changes; Build and Test runs the suite on Windows and macOS too.
+# changes; Build and Test runs the suite on Windows and macOS too. In Debug, on the platform's default engine, Compiled, as Build and Test's Release
+# run is: each mode changes how compiled code holds values or hands its procedures to the interpreter, so it has no effect where every procedure is
+# interpreted, as in Build and Test's Debug run.
 on:
  push:
   branches: [main]

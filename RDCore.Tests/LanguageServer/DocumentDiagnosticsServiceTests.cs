@@ -1200,6 +1200,24 @@ public sealed class DocumentDiagnosticsServiceTests
         Assert.AreEqual(ModuleType.StdModule, kinds[RDCoreDocument.BlockUri(file, "Helpers")]);
     }
 
+    // the file's own module is named after the file, as it says no name of its own; a block's module after its block.
+    [TestMethod]
+    public async Task EachModuleOfAFile_IsSentWithItsName()
+    {
+        BackupParses();
+        HostThatProvidesSemantics(PlatformJson.Serialize(new SemanticsPayload([])));
+        var provider = Provider("RDCore.Diagnostics", 1);
+        ProvidersAre(provider);
+        var file = BackupFile.Id.Uri.ToUri();
+
+        await Sut().GetAsync(file, previousResultId: null, CancellationToken.None);
+
+        var names = PayloadsSentTo(provider).ToDictionary(payload => payload.DocumentUri, payload => payload.ModuleName);
+        Assert.AreEqual("Backup", names[file]);
+        Assert.AreEqual("Account", names[RDCoreDocument.BlockUri(file, "Account")]);
+        Assert.AreEqual("Helpers", names[RDCoreDocument.BlockUri(file, "Helpers")]);
+    }
+
     // a document module is the project's word, which its text does not say: an export with no header is sent as one.
     [TestMethod]
     public async Task ADocumentModule_IsSentAsOne()

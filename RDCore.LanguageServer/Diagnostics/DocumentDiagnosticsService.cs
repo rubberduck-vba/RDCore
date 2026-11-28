@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Logging;
+using OmniSharp.Extensions.LanguageServer.Protocol;
 using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using RDCore.LanguageServer.Debugging;
 using RDCore.LanguageServer.Parsing;
@@ -107,7 +108,9 @@ internal sealed class DocumentDiagnosticsService(
     ILogger<DocumentDiagnosticsService> logger,
     IEditStatusMonitor? editStatus = null,
     IDisabledDiagnostics? disabled = null,
-    ModuleLiveBranches? liveBranches = null) : IDocumentDiagnosticsService
+    ModuleLiveBranches? liveBranches = null,
+    IWorkspaceProjects? projects = null,
+    IDiagnosticsPublisher? publisher = null) : IDocumentDiagnosticsService
 {
     // the codes disabled for the workspace's documents, which the providers are sent: none when nothing says.
     private IReadOnlySet<RDCoreDiagnosticCode> Disabled => disabled?.Codes ?? new HashSet<RDCoreDiagnosticCode>();
@@ -127,11 +130,16 @@ internal sealed class DocumentDiagnosticsService(
         // analyzes it and has the facts to answer for it, as it has for a module of the workspace.
         progress?.Report(new WorkProgressStep(ProgressMessages.SemanticModel, ParsedShare));
         var phase = PhaseNow(AnalysisPhase.All);
-        var semantics = await AnalyzeInHostAsync(SymbolUri.ModuleNameOf(documentUri), parseResult, phase, token);
-        // a module no project lists is the kind its text and its file say.
+        var moduleName = SymbolUri.ModuleNameOf(documentUri);
+        var semantics = await AnalyzeInHostAsync(moduleName, parseResult, phase, token);
+        // a module no project lists is the kind its text and its file say, and is named as the host has it.
         var kind = ModuleKinds.Of((DocClassType?)null, source, documentUri.IsAbsoluteUri ? documentUri.LocalPath : documentUri.OriginalString);
-        var payloadJson = PlatformJson.Serialize(
-            new DiagnoseDocumentPayload(documentUri, 0, parseResult, semantics, phase) { DisabledCodes = [.. Disabled], ModuleKind = kind });
+        var payloadJson = PlatformJson.Serialize(new DiagnoseDocumentPayload(documentUri, 0, parseResult, semantics, phase)
+        {
+            DisabledCodes = [.. Disabled],
+            ModuleKind = kind,
+            ModuleName = moduleName,
+        });
         var reports = await ProvidersAsync(providers, documentUri, [payloadJson], token, progress);
 
         return (IgnoreAnnotations.Apply(documentUri, parseResult, Aggregate(reports), phase, Disabled), providers.Length);
@@ -220,7 +228,7 @@ internal sealed class DocumentDiagnosticsService(
         var tellsEdits = isHostModule && phase.HasFlag(AnalysisPhase.Static);
 
         var providers = DiagnosticsProviders();
-        if (providers.Length == 0)
+        if (providers.Length == 0 && ProjectModulesProviders().Length == 0)
         {
             var cached = parsing.TryGetCached(documentUri, out var parsed) ? parsed : null;
             IReadOnlyList<Diagnostic> own =
@@ -238,38 +246,13 @@ internal sealed class DocumentDiagnosticsService(
         // for the runtime phase when it has evaluated the code: the phases are asked for apart so that what is ready is not kept waiting for what is not. A document
         // that is no file is no module the host has - one of the workspace may have its name - and is analyzed for its syntax alone.
         progress?.Report(new WorkProgressStep(ProgressMessages.SemanticModel, ParsedShare));
-        // the host runs the primary project, and analyzes every other project in a session of its own: a module is asked for by its address, under the root of
-        // the project that loaded it first, which is the primary project for a file the primary project lists. A document that is not a file is the client's
-        // alone, and none of the host's.
-        // A file of blocks is the text of several modules (RD-VBAL §5.1): each is analyzed on its own, from its own part of the parse and what the host found
-        // out about it, addressed by its own URI. A syntax error is in the part of the module it is in, so each is told once.
-        var file = new RDCoreDocument(documentUri, parseResult);
-        // each is the kind the workspace has it: the file's own module what the project and its text say, a block's module its block's.
-        IReadOnlyList<(Uri Uri, string Name, ModuleType Kind)> modules =
-        [
-            (documentUri, parseResult.SyntaxTree?.GetDeclaredName() ?? document.Name, ParsingClientService.ModuleTypeOf(document)),
-            .. parseResult.BlockModules.Select(block => (block.Uri, block.Name, block.Kind)).DistinctBy(block => block.Uri),
-        ];
-        // a module its project refuses, one whose name another module of the project has or whose parts make it invalid, is none the host has: what it has
-        // of that name, if anything, is another module. Only that module's semantics are left out.
         var refused = RefusedOf(document, token);
-        var root = SemanticsRootOf(document, isHostModule);
-        var payloads = await Task.WhenAll(modules.Select(async module =>
-        {
-            var semantics = refused.Values.Any(errors => errors.Any(each => string.Equals(each.ModuleName, module.Name, StringComparison.OrdinalIgnoreCase)))
-                ? null
-                : root is not null ? await SemanticsOfAsync(module.Name, SymbolUri.Module(root, module.Name), phase, token)
-                : isHostModule ? await SemanticsOfAsync(module.Name, null, phase, token)
-                : null;
-            return PlatformJson.Serialize(
-                new DiagnoseDocumentPayload(module.Uri, version, file.ParseOf(module.Uri)!, semantics, phase)
-                {
-                    DisabledCodes = [.. Disabled],
-                    ModuleKind = module.Kind,
-                });
-        }));
+        var payloads = (await ModulesOfAsync(document, parseResult, refused, phase, token)).Select(payload => PlatformJson.Serialize(payload)).ToList();
 
         var reports = await ProvidersAsync(providers, documentUri, payloads, token, progress);
+
+        // what the analyzers of the project's modules find in this one is among its findings, which are of the project as it is now.
+        var ofProject = await ProjectModulesFindingsAsync(document, phase, token);
 
         // the document moved under us while providers were running — the report would be stale, so drop it.
         var currentVersion = Resolve(documentUri)?.Version ?? 0;
@@ -282,9 +265,49 @@ internal sealed class DocumentDiagnosticsService(
 
         // what the annotations suppress is dropped once every provider has answered: the analyzers ran, and their findings are not published.
         var found = IgnoreAnnotations.Apply(documentUri, parseResult,
-            [.. Aggregate(reports), .. tellsEdits ? EditsNotApplied(document, parseResult) : [], .. RefusalsOf(refused, document, phase),
+            [.. Aggregate([.. reports, ofProject]), .. tellsEdits ? EditsNotApplied(document, parseResult) : [], .. RefusalsOf(refused, document, phase),
                 .. LeftOutOf(document, phase)], phase, Disabled);
         return DocumentDiagnosticsResult.Fresh(version, InTheTextOf(document, found), generation);
+    }
+
+    // each module of the document as a provider is sent it, at the version the document is at.
+    private async Task<IReadOnlyList<DiagnoseDocumentPayload>> ModulesOfAsync(WorkspaceDocument document, ModuleParseResult parseResult,
+        IReadOnlyDictionary<string, IReadOnlyList<(string ModuleName, VBCompileErrorInfo Error)>> refused, AnalysisPhase phase, CancellationToken token)
+    {
+        // the module is named the way the workspace sync names it when it defines it in the host. The host answers a request for the static phase at once, and
+        // one for the runtime phase when it has evaluated the code: the phases are asked for apart so that what is ready is not kept waiting for what is not. A
+        // document that is no file is no module the host has - one of the workspace may have its name - and is analyzed for its syntax alone.
+        // the host runs the primary project, and analyzes every other project in a session of its own: a module is asked for by its address, under the root of
+        // the project that loaded it first, which is the primary project for a file the primary project lists. A document that is not a file is the client's
+        // alone, and none of the host's.
+        // A file of blocks is the text of several modules (RD-VBAL §5.1): each is analyzed on its own, from its own part of the parse and what the host found
+        // out about it, addressed by its own URI. A syntax error is in the part of the module it is in, so each is told once.
+        var documentUri = document.Id.Uri.ToUri();
+        var file = new RDCoreDocument(documentUri, parseResult);
+        // each is the kind the workspace has it: the file's own module what the project and its text say, a block's module its block's.
+        IReadOnlyList<(Uri Uri, string Name, ModuleType Kind)> modules =
+        [
+            (documentUri, parseResult.SyntaxTree?.GetDeclaredName() ?? document.Name, ParsingClientService.ModuleTypeOf(document)),
+            .. parseResult.BlockModules.Select(block => (block.Uri, block.Name, block.Kind)).DistinctBy(block => block.Uri),
+        ];
+        // a module its project refuses, one whose name another module of the project has or whose parts make it invalid, is none the host has: what it has
+        // of that name, if anything, is another module. Only that module's semantics are left out.
+        var isHostModule = IsHostModule(document);
+        var root = SemanticsRootOf(document, isHostModule);
+        return await Task.WhenAll(modules.Select(async module =>
+        {
+            var semantics = refused.Values.Any(errors => errors.Any(each => string.Equals(each.ModuleName, module.Name, StringComparison.OrdinalIgnoreCase)))
+                ? null
+                : root is not null ? await SemanticsOfAsync(module.Name, SymbolUri.Module(root, module.Name), phase, token)
+                : isHostModule ? await SemanticsOfAsync(module.Name, null, phase, token)
+                : null;
+            return new DiagnoseDocumentPayload(module.Uri, document.Version, file.ParseOf(module.Uri)!, semantics, phase)
+            {
+                DisabledCodes = [.. Disabled],
+                ModuleKind = module.Kind,
+                ModuleName = module.Name,
+            };
+        }));
     }
 
     // the errors of the modules the document's project refuses, by the document each is in (ProjectModules.Refused); none for a document of no project.
@@ -499,4 +522,174 @@ internal sealed class DocumentDiagnosticsService(
     // is in place so a future edit that bumps WorkspaceDocument.Version invalidates the next pull.
     private WorkspaceDocument? Resolve(Uri documentUri)
         => documents.TryGetDocument(documentUri, out var document) ? document : null;
+
+    // what the analyzers that read every module of a project at once find (rdcore/diagnostics/projectModules, RD-VBAL §2.6.4) is a finding of one module that
+    // comes of another, which an edit of either changes. What the providers found of a project at a phase the last time they were asked: of the workspace as it
+    // was then (Stamp), by the document each is in.
+    private sealed class ProjectRun
+    {
+        public SemaphoreSlim Gate { get; } = new(1, 1);
+
+        public string? Stamp { get; set; }
+
+        public IReadOnlyDictionary<Uri, IReadOnlyList<Diagnostic>> Found { get; set; } = new Dictionary<Uri, IReadOnlyList<Diagnostic>>();
+    }
+
+    // each project's runs, by its folder and the phase.
+    private readonly Dictionary<AnalysisPhase, Dictionary<string, ProjectRun>> _projectRuns = [];
+
+    // the extensions that have analyzers of every module of a project.
+    private IRDCoreClientApp[] ProjectModulesProviders() => [.. orchestration.Extensions
+        .Where(extension => extension.ExtensionInfo?.Capabilities
+            .Any(capability => capability.Name == nameof(DiagnoseProjectModules) && capability.IsSupported) == true)];
+
+    // what the analyzers of every module of the document's project find in the document, at each phase asked for: none for a document of no project.
+    private async Task<IReadOnlyList<Diagnostic>> ProjectModulesFindingsAsync(WorkspaceDocument document, AnalysisPhase phase, CancellationToken token)
+    {
+        var providers = ProjectModulesProviders();
+        if (providers.Length == 0 || !document.IsFile || document.WorkspaceRoot.Length == 0)
+        {
+            return [];
+        }
+
+        // each phase is asked for apart, as a module's are, and each is kept apart: a pull of every phase is what the phases found, each asked for once.
+        var documentUri = document.Id.Uri.ToUri();
+        var found = new List<Diagnostic>();
+        foreach (var each in new[] { AnalysisPhase.Static, AnalysisPhase.Runtime }.Where(each => phase.HasFlag(each)))
+        {
+            var ofProject = await ProjectRunAsync(document.WorkspaceRoot, each, providers, documentUri, token);
+            found.AddRange(ofProject.GetValueOrDefault(documentUri) ?? []);
+        }
+
+        return found;
+    }
+
+    // what the providers find of a project at a phase: what they found before, when no module of it changed since and the workspace did not; otherwise they
+    // are asked again, and a module whose findings changed is told again, though it did not.
+    private async Task<IReadOnlyDictionary<Uri, IReadOnlyList<Diagnostic>>> ProjectRunAsync(
+        string root, AnalysisPhase phase, IRDCoreClientApp[] providers, Uri asking, CancellationToken token)
+    {
+        ProjectRun run;
+        lock (_projectRuns)
+        {
+            var ofPhase = _projectRuns.TryGetValue(phase, out var runs) ? runs : _projectRuns[phase] = new(WorkspacePaths.Comparer);
+            var folder = Path.GetFullPath(root);
+            run = ofPhase.TryGetValue(folder, out var known) ? known : ofPhase[folder] = new ProjectRun();
+        }
+
+        IReadOnlyList<Uri> changed;
+        await run.Gate.WaitAsync(token);
+        try
+        {
+            // a module of the project is a file it lists; its findings are of the project that loaded it first, which is the one whose diagnostics it has.
+            var modules = documents.GetAllDocuments()
+                .Where(module => module.IsFile && module.Projects.Any(project => WorkspacePaths.Same(project, root)))
+                .OrderBy(module => module.Id.Uri.ToUri().AbsoluteUri, StringComparer.Ordinal)
+                .ToList();
+            var stamp = $"{refresh.Generation}|{string.Join("|", modules.Select(module => $"{module.Id.Uri.ToUri().AbsoluteUri}@{module.Version}"))}";
+            if (stamp == run.Stamp)
+            {
+                return run.Found;
+            }
+
+            var payloads = new List<DiagnoseDocumentPayload>();
+            foreach (var module in modules)
+            {
+                var parse = await parsing.ParseDocumentAsync(module.Id.Uri.ToUri(), token);
+                payloads.AddRange(await ModulesOfAsync(module, parse, RefusedOf(module, token), phase, token));
+            }
+
+            var project = projects?.Projects.FirstOrDefault(each => WorkspacePaths.Same(each.Root, root))?.Project.ProjectInfo ?? new RDCoreProject();
+            var json = PlatformJson.Serialize(new DiagnoseProjectModulesPayload(DocumentUri.FromFileSystemPath(Path.Combine(root, ProjectFile.FileName)).ToUri(), project, payloads, phase)
+            {
+                DisabledCodes = [.. Disabled],
+            });
+            var reports = await Task.WhenAll(providers.Select(provider => ProjectModulesOfAsync(provider, root, json, token)));
+
+            // a finding is kept in the document its module is of, at the version it was found of, when the document's diagnostics are this project's.
+            var versions = modules.Where(module => WorkspacePaths.Same(module.WorkspaceRoot, root))
+                .ToDictionary(module => module.Id.Uri.ToUri(), module => module.Version);
+            var found = reports.SelectMany(report => report)
+                .Select(module => (Document: RDCoreDocument.FileOf(module.Document), Module: module))
+                .Where(each => versions.TryGetValue(each.Document, out var version) && version == each.Module.SourceVersion)
+                .GroupBy(each => each.Document)
+                .ToDictionary(group => group.Key, group => Aggregate(group.Select(each => each.Module.Diagnostics)));
+
+            var before = run.Found;
+            changed = [.. found.Keys.Union(before.Keys)
+                .Where(document => !SameFindings(before.GetValueOrDefault(document), found.GetValueOrDefault(document)))];
+            (run.Stamp, run.Found) = (stamp, found);
+        }
+        finally
+        {
+            run.Gate.Release();
+        }
+
+        Retell([.. changed.Where(document => document != asking)]);
+        return run.Found;
+    }
+
+    private async Task<IReadOnlyList<(Uri Document, int SourceVersion, IReadOnlyList<Diagnostic> Diagnostics)>> ProjectModulesOfAsync(
+        IRDCoreClientApp provider, string root, string json, CancellationToken token)
+    {
+        try
+        {
+            await provider.WaitForReadyAsync(token);
+            var response = await provider.SendRequestAsync<DiagnoseProjectModulesParams, DiagnoseProjectModulesResult>(
+                new DiagnoseProjectModulesParams { Json = json }, token);
+            return response?.Modules is { } modules
+                ? [.. modules.Select(module =>
+                    (module.Document, module.SourceVersion, ExtensionFindings.Admit(provider.ExtensionInfo, [.. module.Diagnostics], logger)))]
+                : [];
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            // one provider failing must not sink the others' diagnostics.
+            logger.LogWarning(exception, "❌ {provider} project modules diagnostics failed for {root}.", provider.ExtensionInfo?.Title ?? "extension", root);
+            return [];
+        }
+    }
+
+    private static bool SameFindings(IReadOnlyList<Diagnostic>? before, IReadOnlyList<Diagnostic>? now)
+        => (before ?? []).Select(Identity).ToHashSet().SetEquals((now ?? []).Select(Identity));
+
+    private static (OmniSharp.Extensions.LanguageServer.Protocol.Models.Range, string?, string?, string) Identity(Diagnostic diagnostic)
+        => (diagnostic.Range, diagnostic.Code?.String, diagnostic.Source, diagnostic.Message);
+
+    // the documents whose findings changed though their text did not: a client that is pushed to is told each again, and one that pulls is asked to pull again.
+    private void Retell(IReadOnlyList<Uri> others)
+    {
+        if (others.Count == 0)
+        {
+            return;
+        }
+
+        if (publisher?.IsEnabled != true)
+        {
+            refresh.Changed();
+            return;
+        }
+
+        foreach (var document in others)
+        {
+            _ = RepublishAsync(document);
+        }
+    }
+
+    private async Task RepublishAsync(Uri documentUri)
+    {
+        try
+        {
+            var result = await GetAsync(documentUri, previousResultId: null, CancellationToken.None);
+            publisher!.Publish(documentUri, Resolve(documentUri)?.Version, result.Diagnostics);
+        }
+        catch (Exception exception)
+        {
+            logger.LogWarning(exception, "❌ The findings of {uri} could not be published again.", documentUri);
+        }
+    }
 }
