@@ -77,27 +77,8 @@ public sealed class PublishExtensionCommandTests
         // what the package holds is what dotnet publish wrote, and only that: rdc install refuses a package whose files differ from its list.
         CollectionAssert.AreEquivalent(publisher.Written.Keys.ToArray(), manifest.FileHashes!.Keys.ToArray());
         Assert.IsFalse(Directory.Exists(publisher.Folder), "the published folder is not kept");
-        Assert.IsEmpty(Directory.GetFileSystemEntries(Staging), "nor its lock");
+        Assert.IsEmpty(Directory.GetFileSystemEntries(Staging), "nor the folder it was published in");
         Assert.IsNull(ExtensionFolders.Installed(Path.Combine(_tree, "Extensions")), "nothing is installed without --install");
-    }
-
-    [TestMethod]
-    public async Task AFolderARunLeft_IsDeletedByTheNextRun_AndOneARunHolds_IsNot()
-    {
-        // what a run leaves on Windows: describe loaded the extension's assembly, which stays until rdc ends.
-        foreach (var name in (string[])["left", "held"])
-        {
-            Directory.CreateDirectory(Path.Combine(Staging, name, ExtensionFolders.Title));
-            File.WriteAllText(Path.Combine(Staging, name, ExtensionFolders.Title, "RDCore.Web.Host.dll"), "assembly");
-            File.WriteAllText(Path.Combine(Staging, name + ".lock"), string.Empty);
-        }
-
-        using (new FileStream(Path.Combine(Staging, "held.lock"), FileMode.Open, FileAccess.ReadWrite, FileShare.None))
-        {
-            Assert.AreEqual(0, await PublishAsync(new FakePublisher("1.0.0.0"), Arguments()));
-        }
-
-        CollectionAssert.AreEquivalent(new[] { "held", "held.lock" }, Directory.GetFileSystemEntries(Staging).Select(Path.GetFileName).ToArray());
     }
 
     [TestMethod]

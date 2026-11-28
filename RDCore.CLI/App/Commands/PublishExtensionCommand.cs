@@ -52,7 +52,6 @@ internal sealed class PublishExtensionCommand(IConsoleMessageWriter writer, IOpt
     InstallLocations? locations = null, string? stagingRoot = null) : ICliCommand
 {
     private const string PassThroughMarker = "--";
-    private const string LockExtension = ".lock";
 
     private string StagingRoot { get; } = stagingRoot ?? Path.Combine(Path.GetTempPath(), "rdc-publish-ext");
 
@@ -107,10 +106,8 @@ internal sealed class PublishExtensionCommand(IConsoleMessageWriter writer, IOpt
         CancellationToken token)
     {
         var rid = arguments.RuntimeIdentifier ?? PlatformManifest.MachineRuntimeIdentifier;
-        SweepStaging();
         var staging = Path.Combine(StagingRoot, Guid.NewGuid().ToString("N"));
         var folder = Path.Combine(staging, arguments.Title);
-        var held = new FileStream(staging + LockExtension, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None);
         try
         {
             var exitCode = await publisher.PublishAsync(project, arguments.Configuration, rid, folder, passThrough, token);
@@ -148,70 +145,18 @@ internal sealed class PublishExtensionCommand(IConsoleMessageWriter writer, IOpt
         }
         finally
         {
-            await held.DisposeAsync();
-            if (DeleteFolder(staging))
-            {
-                DeleteLock(staging + LockExtension);
-            }
-        }
-    }
-
-    // the staging folders that no run holds: those a run could not delete, because describe loads the extension's assembly into rdc, and
-    // Windows keeps a loaded assembly's file until the process ends.
-    private void SweepStaging()
-    {
-        Directory.CreateDirectory(StagingRoot);
-        foreach (var lockFile in Directory.GetFiles(StagingRoot, "*" + LockExtension))
-        {
-            bool deleted;
+            // describe leaves no file of the folder open.
             try
             {
-                // held while the folder goes: two runs do not sweep one folder.
-                using (new FileStream(lockFile, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+                if (Directory.Exists(staging))
                 {
-                    deleted = DeleteFolder(lockFile[..^LockExtension.Length]);
+                    Directory.Delete(staging, recursive: true);
                 }
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
-                // a run holds it.
-                continue;
+                // a folder of the temporary folder; left for the system to clean.
             }
-
-            if (deleted)
-            {
-                DeleteLock(lockFile);
-            }
-        }
-    }
-
-    // false when the folder stays: the next run sweeps it.
-    private static bool DeleteFolder(string staging)
-    {
-        try
-        {
-            if (Directory.Exists(staging))
-            {
-                Directory.Delete(staging, recursive: true);
-            }
-
-            return true;
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-        {
-            return false;
-        }
-    }
-
-    private static void DeleteLock(string lockFile)
-    {
-        try
-        {
-            File.Delete(lockFile);
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-        {
-            // another run sweeping it holds it, and deletes it.
         }
     }
 
