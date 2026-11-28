@@ -670,6 +670,9 @@ public static class DeclarationUsage
 
     private static DeclarationKind? KindOf(Symbol symbol) => symbol switch
     {
+        // Me is the current instance (MS-VBAL §5.6.11), held as an implicit parameter of each member of a class: no code declares it, and nothing is
+        // said of it as a declaration.
+        VBParameterSymbol { Name: "Me", ParameterKind: ParameterKind.ImplicitByRef } => null,
         VBParameterSymbol => DeclarationKind.Parameter,
         VBLocalVariableSymbol or VBModuleFieldVariableMemberSymbol => DeclarationKind.Variable,
         VBLocalConstantSymbol or VBConstantMemberSymbol => DeclarationKind.Constant,
