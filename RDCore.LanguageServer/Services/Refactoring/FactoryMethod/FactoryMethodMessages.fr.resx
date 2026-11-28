@@ -29,7 +29,7 @@
     <value>La méthode de fabrique de « {0} » déclarerait « {1} », un nom déjà déclaré : renommez-le, puis redemandez-la.</value>
   </data>
   <data name="FactoryMethodRefusal_Conditional" xml:space="preserve">
-    <value>La méthode de fabrique de « {0} » serait écrite dans une branche d'un bloc #If, et ne serait compilée qu'avec elle.</value>
+    <value>La méthode de fabrique de « {0} » serait écrite dans une branche d'un bloc #If, et ne serait compilée que lorsque cette branche est active.</value>
   </data>
   <data name="FactoryMethodVerification_DoesNotParse" xml:space="preserve">
     <value>La méthode de fabrique de « {0} » n'est pas écrite : le module qui en résulterait ne peut pas être analysé.</value>

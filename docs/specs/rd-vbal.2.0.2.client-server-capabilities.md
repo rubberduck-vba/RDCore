@@ -598,7 +598,7 @@ Names that match alike come by name. An empty query matches every symbol. At mos
 
 ### `textDocument/codeAction`
 
-The language server answers `textDocument/codeAction` (**LSP 3.17** §Code Action Request) for the documents it holds, with the kinds `quickfix`, `refactor.rename`, `refactor.extract.method`, `refactor.extract.gosub`, `refactor.rewrite.removeParameter`, `refactor.rewrite.reorderParameters`, `refactor.move.member.up`, `refactor.move.member.down`, `refactor.move.closerToUsage`, `refactor.rewrite.encapsulateField`, `refactor.rewrite.implementInterface`, `source.sortMembers` and `source.rdcore.importProject`. A client that asks for some kinds only (`context.only`) is answered those and the kinds under them. A document whose procedures are not sorted is answered the sort, by kind, then by name. An extraction, a conversion of a `GoSub` routine, a move of a procedure, a sort, an encapsulation of a field and an implementation of an interface are the actions that can be resolved (`resolveProvider = true`, `codeAction/resolve`); every other action is complete as it is answered. A client that shows an action it cannot take (`codeAction.disabledSupport`) is also answered a refused extraction, conversion, removal of a parameter, reordering of parameters, move, move of a declaration, encapsulation or implementation, with the refusal as its `disabled.reason`, and an extraction, conversion or encapsulation that would change what the code does, with the change as its reason, when the client takes no change annotations (`changeAnnotationSupport`); one whose range holds nothing to refactor (no statement to extract, no `GoSub` routine or variable at the position, no field named at its start, no `Implements` directive or `WithEvents` variable with procedures left to write on its first line) is not answered.
+The language server answers `textDocument/codeAction` (**LSP 3.17** §Code Action Request) for the documents it holds, with the kinds `quickfix`, `refactor.rename`, `refactor.extract.method`, `refactor.extract.gosub`, `refactor.rewrite.removeParameter`, `refactor.rewrite.reorderParameters`, `refactor.move.member.up`, `refactor.move.member.down`, `refactor.move.closerToUsage`, `refactor.rewrite.encapsulateField`, `refactor.rewrite.implementInterface`, `refactor.rewrite.addFactoryMethod`, `source.sortMembers` and `source.rdcore.importProject`. A client that asks for some kinds only (`context.only`) is answered those and the kinds under them. A document whose procedures are not sorted is answered the sort, by kind, then by name. An extraction, a conversion of a `GoSub` routine, a move of a procedure, a sort, an encapsulation of a field, an implementation of an interface and a factory method are the actions that can be resolved (`resolveProvider = true`, `codeAction/resolve`); every other action is complete as it is answered. A client that shows an action it cannot take (`codeAction.disabledSupport`) is also answered a refused extraction, conversion, removal of a parameter, reordering of parameters, move, move of a declaration, encapsulation, implementation or factory method, with the refusal as its `disabled.reason`, and an extraction, conversion or encapsulation that would change what the code does, with the change as its reason, when the client takes no change annotations (`changeAnnotationSupport`); one whose range holds nothing to refactor (no statement to extract, no `GoSub` routine or variable at the position, no field named at its start, no `Implements` directive or `WithEvents` variable with procedures left to write on its first line, no `VB_PredeclaredId` or `VB_Name` attribute of a class module that has a default instance on its first line) is not answered.
 
 An analyzer states the fix of a finding with it ([`DiagnosticFixes`](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Extensibility.Diagnostics.DiagnosticFixes.html)), and the fix travels in the diagnostic's `data`, which a client sends back with the request. The platform makes the fix: an extension says what it is without knowing how the workspace is edited.
 
@@ -616,6 +616,7 @@ An analyzer states the fix of a finding with it ([`DiagnosticFixes`](https://rub
 |A move of the procedure the range is in above the procedure before it, or below the one after it, with its comments and its `Attribute` lines; the `Property Get`, `Let` and `Set` of one name written together move together. A move that would take the procedure into a branch of an `#If` block or out of one is refused.|`refactor.move.member.up`, `refactor.move.member.down`|Its `edit` is made and verified. Resolved as an extraction is; one resolved after its document has changed is refused (`RequestFailed`), with a message that asks the user to ask for the move again.|
 |An encapsulation of the `Public` field named at the start of the range, from its declaration or from a reference to it: properties named after it (a `Public` `Property Get`, and a `Friend` `Property Let` and `Property Set` in a class module, `Public` ones in a standard module), its value held by a member of a private user-defined type of its module, which the references inside the module are written through. A field declared `WithEvents`, in a branch of an `#If` block, or of a user-defined type that a reference outside the module writes, is refused.|`refactor.rewrite.encapsulateField`|As an extraction: `rdcore.refactor` for a client that expects `Refactoring`, the `edit` with the defaults, verified, for any other. When a call outside the module may write the field through a `ByRef` parameter, a change the user accepts, the edit is confirmed as an extraction's is. Resolved the same way; one resolved after its document has changed is refused (`RequestFailed`), with a message that asks the user to ask for the encapsulation again.|
 |An implementation of an interface, on a line of an `Implements` directive of a class module: a `Private` procedure for each member of the interface the class does not implement. On a line of a `WithEvents` variable's declaration, a handler for each event of its class that the class does not handle. A procedure calls the class's own `Public` member of the same name, kind, parameters and type where the class has one, and raises error 5 where it has none; a handler is an `Exit Sub` with a comment, so that no empty procedure is reported and no error reaches the code that raises the event. Procedures that would be written in a branch of an `#If` block are refused.|`refactor.rewrite.implementInterface`, preferred|Its `edit` is made and verified. It fixes the diagnostics of the range that say the directive's interface is not implemented (`VBC09329`). Resolved as an extraction is; one resolved after its document has changed is refused (`RequestFailed`), with a message that asks the user to ask for the implementation again.|
+|A factory method of a class module that has a default instance, on a line of its `VB_PredeclaredId` or `VB_Name` attribute: a `Public Function Create` that returns a new object of the class with its `Public` writable properties set from its parameters ([below](#adding-a-factory-method))|`refactor.rewrite.addFactoryMethod`|Its `edit` is made and verified. Resolved as an extraction is; one resolved after its document has changed is refused (`RequestFailed`), with a message that asks the user to ask for the factory method again. A refused one is offered disabled, as above.|
 |A move of the declaration of the variable at a position, or named by a selection on one line, to its first use ([Moving a declaration closer to its usage](#moving-a-declaration-closer-to-its-usage))|`refactor.move.closerToUsage`|`rdcore.refactor` for a client that expects `Refactoring`. For any other, its `edit`, with `Static` for a variable of a module, offered only when that changes nothing the user would have to accept.|
 
 `rdcore.rename` ([`RefactoringCommands.Rename`](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Semantics.Refactoring.RefactoringCommands.html)) is a command a client runs itself: its arguments are the URI of the document and the position of the name. The client asks its user for the new name, and sends `textDocument/rename` with it, unless the user cancels. The titles are in the language of the user interface.
@@ -669,6 +670,41 @@ A call that passes two arguments that do more than read a value is a `Change` (`
 
 > [!NOTE]
 > **Not implemented.** The parameters of an event are not reordered, with its `RaiseEvent` arguments and its handlers.
+
+#### Adding a factory method
+
+A class module that has a default instance (`Attribute VB_PredeclaredId = True`, **MS-VBAL §5.2.4.1.2**) is given a `Public Function Create`,
+written before its first procedure, or at the end of its declarations when it has none. The function holds a new object of the class in a local
+`result`, sets each `Public` writable property of the class on it from a `ByVal` parameter, and returns it.
+
+- A writable property is a `Property Let` or a `Property Set` that takes only the value, or a `Public` variable. The parameters are in the order
+  the class declares the properties.
+- A parameter has the type of its property, and is named after it with `Value` after it. An object is set with `Set`, any other value with a plain
+  assignment.
+- The function returns the interface the class implements when its module has exactly one `Implements` directive, and the class otherwise.
+- The function sets nothing on `Me` or on a variable of the module: it runs on the default instance, whose state every use of the default instance
+  shares.
+
+For a class `Order` with a `Public Quantity As Long` and a `Public Property Set Shelf(ByVal value As Collection)`:
+
+```vb
+Public Function Create(ByVal QuantityValue As Long, ByVal ShelfValue As Collection) As Order
+    Dim result As Order
+    Set result = New Order
+    result.Quantity = QuantityValue
+    Set result.Shelf = ShelfValue
+    Set Create = result
+End Function
+```
+
+|Refused|Because|
+|---|---|
+|The class declares a member named `Create`|The class would declare the name twice.|
+|A parameter's name or `result` is a name the module sees declared, or two of the factory's names are the same|The factory would hide the declared name (**MS-VBAL §5.6.10**), or declare one name twice.|
+|The function would be written in a branch of an `#If` block|It would be compiled only when that branch is live (**MS-VBAL §3.4**).|
+|The edited module does not parse, a name in it would refer to something else, or it has a compile error it did not have|The edit would change what the code means.|
+
+The refusal names the member, as it is declared.
 
 ### `rdcore/refactor/prepare`, `rdcore/refactor/checkIdentifier` and `rdcore/refactor/apply`
 

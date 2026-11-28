@@ -29,7 +29,7 @@
     <value>The factory method of '{0}' would declare '{1}', a name that is declared already: rename it, then ask again.</value>
   </data>
   <data name="FactoryMethodRefusal_Conditional" xml:space="preserve">
-    <value>The factory method of '{0}' would be written in a branch of an #If block, and be compiled only when the branch is.</value>
+    <value>The factory method of '{0}' would be written in a branch of an #If block, and be compiled only when that branch is live.</value>
   </data>
   <data name="FactoryMethodVerification_DoesNotParse" xml:space="preserve">
     <value>The factory method of '{0}' is not written: the module it would leave does not parse.</value>

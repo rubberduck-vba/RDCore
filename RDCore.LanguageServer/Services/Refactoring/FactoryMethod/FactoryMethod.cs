@@ -43,7 +43,8 @@ internal enum FactoryMethodRefusalKind
 /// </summary>
 /// <param name="ClassName">The name of the class.</param>
 /// <param name="Target">Where the attribute the factory is offered at is written.</param>
-/// <param name="Injected">The properties the factory sets on the new object, each from a parameter of its name, in the order the class declares them.</param>
+/// <param name="Injected">The properties the factory sets on the new object, in the order the class declares them, each from a parameter named after
+/// it with <c>Value</c> after it.</param>
 /// <param name="Edit">The edit that writes the factory, unindented; <see langword="null"/> when it is not written.</param>
 /// <param name="Refusal">Why it is not written; <see langword="null"/> when it is.</param>
 /// <param name="Clash">The name declared already that the refusal names; <see langword="null"/> when there is none.</param>
