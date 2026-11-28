@@ -51,7 +51,8 @@ internal sealed class CodeActionService(
     IRenameService rename, IWorkspaceDocumentService documents, IFileSystem fileSystem, IExtractMethodService extractMethod, IMoveMemberService moveMember,
     IPlatformClientCapabilitiesService clientCapabilities, OmniSharp.Extensions.JsonRpc.ISerializer serializer, IProjectFileService? projectFiles = null,
     ILibrarySource? libraries = null, IEncapsulateFieldService? encapsulateField = null, IImplementInterfaceService? implementInterface = null,
-    IMoveCloserToUsageService? closerToUsage = null, IParameterReorderService? parameterReorder = null, IInlineMemberService? inlineMember = null)
+    IMoveCloserToUsageService? closerToUsage = null, IParameterReorderService? parameterReorder = null, IInlineMemberService? inlineMember = null,
+    IFactoryMethodService? factoryMethod = null)
     : ICodeActionService
 {
     public Task<IReadOnlyList<CodeAction>> ActionsAsync(CodeActionParams request, ClientCapabilities? client, CancellationToken cancellationToken)
@@ -61,7 +62,7 @@ internal sealed class CodeActionService(
         => For(client).ResolveAsync(request, cancellationToken);
 
     private CodeActions For(ClientCapabilities? client) => new(client, rename, documents, fileSystem, extractMethod, moveMember, clientCapabilities, serializer, projectFiles, libraries, encapsulateField, implementInterface,
-        closerToUsage, parameterReorder, inlineMember);
+        closerToUsage, parameterReorder, inlineMember, factoryMethod);
 }
 
 /// <summary>
@@ -133,6 +134,11 @@ internal sealed class CodeActionService(
 /// disabled, with why, to a client that shows it so.
 /// </para>
 /// <para>
+/// The <c>VB_PredeclaredId</c> or <c>VB_Name</c> attribute of a class module that has a default instance, on a line a range starts on, is offered as a
+/// refactoring that writes the class's factory method (<see cref="IFactoryMethodService"/>). A refused one is offered disabled, with why, to a client that
+/// shows it so.
+/// </para>
+/// <para>
 /// A variable named at a position, or by a selection on one line, is offered a refactoring that moves its declaration closer to its usage
 /// (<see cref="IMoveCloserToUsageService"/>): as a command to a client that expects <see cref="SDK.Client.Refactoring"/>, and to any other as its edit, with
 /// <c>Static</c> for a variable of a module, when that changes nothing the user would have to accept.
@@ -148,7 +154,8 @@ internal sealed class CodeActions(
     IRenameService rename, IWorkspaceDocumentService documents, IFileSystem fileSystem, IExtractMethodService extractMethod, IMoveMemberService moveMember,
     IPlatformClientCapabilitiesService clientCapabilities, OmniSharp.Extensions.JsonRpc.ISerializer serializer, IProjectFileService? projectFiles = null,
     ILibrarySource? libraries = null, IEncapsulateFieldService? encapsulateField = null, IImplementInterfaceService? implementInterface = null,
-    IMoveCloserToUsageService? closerToUsage = null, IParameterReorderService? parameterReorder = null, IInlineMemberService? inlineMember = null)
+    IMoveCloserToUsageService? closerToUsage = null, IParameterReorderService? parameterReorder = null, IInlineMemberService? inlineMember = null,
+    IFactoryMethodService? factoryMethod = null)
 {
     // LSP "RequestFailed": the request is valid, and is refused.
     private const int RequestFailedCode = -32803;
@@ -412,6 +419,12 @@ internal sealed class CodeActions(
             && await ImplementInterfaceActionAsync(request.TextDocument.Uri, range, request.Context.Diagnostics, cancellationToken) is { } implementation)
         {
             actions.Add(implementation);
+        }
+
+        if (IsAsked(CodeActionHandler.RefactorAddFactoryMethod)
+            && await FactoryMethodActionAsync(request.TextDocument.Uri, range, cancellationToken) is { } factory)
+        {
+            actions.Add(factory);
         }
 
         // the variable named at a position, or by a selection on one line.
@@ -842,6 +855,68 @@ internal sealed class CodeActions(
         }
     }
 
+    // the action that writes the factory method of the class module whose attribute is on the line a range starts on; with its edit, made and verified, or
+    // without it for a client that resolves it. A refused one is offered disabled, with why, to a client that shows it so.
+    private async Task<CodeAction?> FactoryMethodActionAsync(DocumentUri lspUri, SourceRange range, CancellationToken token)
+    {
+        var documentUri = lspUri.ToUri();
+        if (factoryMethod is null || await factoryMethod.OfferAsync(documentUri, range, token) is not { } offer)
+        {
+            return null;
+        }
+
+        if (offer.Refusal is { } refusal)
+        {
+            return ShowsDisabled
+                ? new CodeAction
+                {
+                    Title = offer.Title, Kind = CodeActionHandler.RefactorAddFactoryMethod, Disabled = new CodeActionDisabled { Reason = refusal },
+                }
+                : null;
+        }
+
+        var action = new CodeAction { Title = offer.Title, Kind = CodeActionHandler.RefactorAddFactoryMethod };
+        if (ResolvesEdits)
+        {
+            int? version = documents.TryGetDocument(documentUri, out var document) ? document.Version : null;
+            return action with { Data = ResolvedData(RefactoringKinds.AddFactoryMethod, lspUri, range, version) };
+        }
+
+        return await factoryMethod.AddAsync(documentUri, range, token) is { Edits: { } edits } answer
+            && ForTheClient(LspEditOf(answer.Document, answer.Version, edits)) is { } applicable
+            ? action with { Edit = applicable }
+            : null;
+    }
+
+    // the factory method a client resolves: its edit, verified, of the version of the document it was offered for; one that is refused, or whose document has
+    // changed since, is answered an error that says why.
+    private async Task<CodeAction> ResolveFactoryMethodAsync(CodeAction action, JObject offered, CancellationToken token)
+    {
+        if (factoryMethod is null || !TryOfferedAt(offered, out var uri, out var range, out var version))
+        {
+            return action;
+        }
+
+        var answer = await factoryMethod.AddAsync(uri, range, token);
+        var refusal = answer.Edits is not null && answer.Version != version ? FactoryMethodService.DocumentChanged() : answer.Refusal;
+        if (refusal is not null || answer.Edits is null)
+        {
+            throw new RpcErrorException(RequestFailedCode, error: null!, refusal ?? string.Empty);
+        }
+
+        try
+        {
+            return action with
+            {
+                Kind = CodeActionHandler.RefactorAddFactoryMethod, Edit = LspEditOf(answer.Document, answer.Version, answer.Edits).For(client),
+            };
+        }
+        catch (WorkspaceEditNotSupportedException unsupported)
+        {
+            throw new RpcErrorException(RequestFailedCode, error: null!, unsupported.Message);
+        }
+    }
+
     // the action that moves the declaration of the variable named at a position closer to its usage. A client with a dialog of its own runs it as a
     // command, which asks the keyword of a variable of a module and the changes to accept; any other is sent the edit, with Static, when that changes
     // nothing. A refused one is offered disabled, with why, to a client that shows it so.
@@ -1094,6 +1169,7 @@ internal sealed class CodeActions(
                 (RefactoringKinds.MoveMemberUp or RefactoringKinds.MoveMemberDown or RefactoringKinds.SortMembers) and var kind => await ResolveMoveAsync(request, kind, offered, cancellationToken),
                 RefactoringKinds.EncapsulateField => await ResolveEncapsulationAsync(request, offered, cancellationToken),
                 RefactoringKinds.ImplementInterface => await ResolveImplementationAsync(request, offered, cancellationToken),
+                RefactoringKinds.AddFactoryMethod => await ResolveFactoryMethodAsync(request, offered, cancellationToken),
                 _ => request,
             }
             : request;
