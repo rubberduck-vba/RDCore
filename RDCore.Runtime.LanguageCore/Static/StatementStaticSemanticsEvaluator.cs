@@ -49,11 +49,17 @@ public static class StatementStaticSemanticsEvaluator
         var facts = new ExpressionFactCollector();
         var arguments = new ArgumentFactCollector();
         var errors = Evaluate(resolved with { Facts = facts, ArgumentFacts = arguments }, block, options, kind);
+        var expressions = facts.ToImmutable();
+        var argumentFacts = arguments.ToImmutable();
+        var deferred = DeferredSymbolAnalysis.Of(block, expressions, argumentFacts, resolved.Scope);
+        errors = DeferredSymbolAnalysis.OncePerName(errors, deferred);
         return new(procedure, errors)
         {
-            Expressions = facts.ToImmutable(),
+            Expressions = expressions,
             IsFullyAnalyzed = errors.IsEmpty && ExpressionCoverage.IsCovered(block, options, facts),
-            Arguments = arguments.ToImmutable(),
+            Arguments = argumentFacts,
+            DeferredSymbols = deferred,
+            DeferredMembers = DeferredMemberAnalysis.Of(block, expressions, argumentFacts),
         };
     }
 

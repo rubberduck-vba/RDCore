@@ -338,7 +338,7 @@ What the list offers depends on what is being written, and where. The language s
 
 Which keyword is legal where is decided by [`CompletionRules`](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.Symbols.Completion.CompletionRules.html). A `Private` member is offered only in its own module. A member a library hides (`VB_MemberFlags`) is never offered.
 
-An `Object` or a `Variant` has no members known when the code is written. For a variable of one, the list offers the members of every class the module `Set`s it to an object of with `CreateObject` and a constant identifier (`Set o = CreateObject("Scripting.Dictionary")`), wherever the module does it (`ObjectClassInference`). A class of a library the project does not reference is read from the library's description, and its names are still not names of the project. This is a fact for tooling only: the variable keeps its declared type, nothing about the class is a compile error, and the member stays late-bound when the code runs.
+An `Object` or a `Variant` has no members known when the code is written. For a variable of one, or a name nothing declares, the list offers the members of every class the project's code `Set`s it to an object of, wherever it does it (`ObjectClassInference`): `New`, `CreateObject` with a constant identifier (`Set o = CreateObject("Scripting.Dictionary")`), a function whose every `Set` of its own name gives a class, and, for a parameter, the class every call of its procedure passes it. Each such item says "inferred" in its `labelDetails.description` ([`CompletionCandidate.IsInferred`](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.Symbols.Completion.CompletionCandidate.html)), in the language of the user interface. A class of a library the project does not reference is read from the library's description, and its names are still not names of the project. This is a fact for tooling only: the variable keeps its declared type, nothing about the class is a compile error, and the member stays late-bound when the code runs.
 
 The line being typed seldom parses. The language server takes it out of the module before the module is parsed. For a member access, it puts it back as an assignment of the expression the member is accessed on, whose type comes from the static semantics. The module is composed with the rest of the workspace and the referenced libraries. Nothing of it is sent to the environment host.
 
@@ -506,9 +506,20 @@ of the workspace is.
 |A member of an `Enum`, a field of a `Type`|`Red`, `X As Long`|Its `Enum` or `Type`: `Helpers.Colour`|
 |A class or a module|`Class Class1`, `Module Helpers`|Nothing|
 
-The hover is Markdown (the declaration in a block of VBA, then what declares it and the symbol's doc string) for a client that reads Markdown
-(`hover.contentFormat`), and plain text for one that does not. "Member of" is said in the language of the user interface. No name, or a name whose meaning is
-not known (a member accessed late-bound), has no hover.
+Where a name's declaration does not say what it holds, the hover says the types it may hold a value of, after the declaration (`NameCandidates`,
+[`SymbolTexts.Candidates`](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.Symbols.SymbolTexts.html)):
+
+|Hovered|Says|
+|---|---|
+|A `Variant` local|The subtypes of the values that reach the read: `v: Integer or String`. "At least" when one of them has no known subtype: `v: at least Integer`.|
+|An `Object` or a `Variant` the code `Set`s to objects|The classes of what it is `Set` to, as completion infers them: `d: Scripting.Dictionary (inferred)`.|
+|A name nothing declares|What its uses make it, alone, with no declaration.|
+
+A name declared as any other type has no such line.
+
+The hover is Markdown (the declaration in a block of VBA, then the types it may hold, what declares the symbol and its doc string) for a client that reads
+Markdown (`hover.contentFormat`), and plain text for one that does not. "Member of", "or", "at least" and "inferred" are said in the language of the user
+interface. No name, or a name whose meaning is not known and of which nothing is inferred (a member accessed late-bound), has no hover.
 
 ### `textDocument/definition`
 
