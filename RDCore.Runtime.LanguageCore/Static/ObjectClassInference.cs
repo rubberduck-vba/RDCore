@@ -238,7 +238,7 @@ public static class ObjectClassInference
             return isSet ? Distinct(classes) : null;
         }
 
-        // a parameter is the classes its procedure Sets it to, and the class every call of the procedure passes it, when they all pass one, the same.
+        // a parameter is the classes its procedure Sets it to, and the class every call of the procedure passes it, when they all pass the same one.
         private IReadOnlyList<VBClassType>? OfParameter(VBParameterSymbol parameter)
             => Distinct(SetsOf(parameter.SemanticId, parameter.Name).Concat(PassedTo(parameter) is { } passed ? [passed] : []));
 
@@ -300,7 +300,8 @@ public static class ObjectClassInference
             }
 
             var facts = new ExpressionFactCollector();
-            ExpressionStaticSemanticsEvaluator.Evaluate(context with { Scope = scope, EnclosingWithTargetType = null, Facts = facts, Bindings = null }, callee);
+            ExpressionStaticSemanticsEvaluator.Evaluate(
+                context with { Scope = scope, EnclosingWithTargetType = null, Facts = facts, Bindings = null }, callee);
             return facts.TryGet(callee.Identity, out var fact) && fact.Binding == procedure.SemanticId;
         }
 

@@ -73,7 +73,8 @@ internal static class ObjectCreationFacts
     // the argument of a parameter, given by its position or by its name.
     internal static ExpressionNode? ArgumentFor(ImmutableArray<ExpressionNode> arguments, int position, string name)
         => arguments.OfType<NamedArgumentNode>().FirstOrDefault(named => string.Equals(named.Name, name, StringComparison.OrdinalIgnoreCase))?.Value
-        ?? (position >= 0 && position < arguments.Length && arguments[position] is not (NamedArgumentNode or MissingArgumentNode) ? arguments[position] : null);
+        ?? (position >= 0 && position < arguments.Length && arguments[position] is not (NamedArgumentNode or MissingArgumentNode)
+            ? arguments[position] : null);
 
     // a string literal, or the name of a constant whose value is one.
     private static string? TextOf(StaticEvaluationContext context, ExpressionNode? argument) => argument switch

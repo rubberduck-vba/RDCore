@@ -547,7 +547,8 @@ internal sealed class CompletionService(
     // what the call being written calls: a name in the scope of the line, or a member of what its qualifier is - as a completion list after the qualifier's
     // dot would offer it. The composition is the one with the qualifier put back in the line (ComposeAsync).
     private SDK.Model.Symbols.Abstract.Symbol? ProcedureAt(
-        SignatureSite site, WorkspaceComposition composition, Uri workspaceRoot, Uri moduleUri, Uri origin, ModuleNode module, ProjectModules project, int line)
+        SignatureSite site, WorkspaceComposition composition, Uri workspaceRoot, Uri moduleUri, Uri origin, ModuleNode module, ProjectModules project,
+        int line)
         => site.IsMemberAccess
             ? MembersOf(
                 composition, workspaceRoot, moduleUri, origin, new CompletionSite(CompletionSiteKind.Member, Qualifier: site.Qualifier), module, project, line)
