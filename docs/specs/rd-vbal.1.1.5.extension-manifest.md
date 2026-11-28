@@ -53,8 +53,8 @@ An extension declares a capability so that `rdc.exe describe-ext` records it in 
 
 |Capability|Purpose|See|
 |---|---|---|
-|[CliCommand](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Client.CliCommand.html)|The extension contributes `rdc.exe` command-mode verbs.|[**RD-VBAL §2.0.2** Client/Server Capabilities](rd-vbal.2.0.2.client-server-capabilities.md)|
-|[DiagnoseDocument](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Client.DiagnoseDocument.html)|The extension is a *diagnostics provider*.|[**RD-VBAL §2.6.5** Diagnostics Pipeline](rd-vbal.2.6.5.diagnostics-pipeline.md)|
+|[CliCommand](https://rubberduck-vba.github.io/RDCore.SDK.Protocols/api/RDCore.SDK.Client.CliCommand.html)|The extension contributes `rdc.exe` command-mode verbs.|[**RD-VBAL §2.0.2** Client/Server Capabilities](rd-vbal.2.0.2.client-server-capabilities.md)|
+|[DiagnoseDocument](https://rubberduck-vba.github.io/RDCore.SDK.Protocols/api/RDCore.SDK.Client.DiagnoseDocument.html)|The extension is a *diagnostics provider*.|[**RD-VBAL §2.6.5** Diagnostics Pipeline](rd-vbal.2.6.5.diagnostics-pipeline.md)|
 
 ## 1.1.5.2 Validation
 

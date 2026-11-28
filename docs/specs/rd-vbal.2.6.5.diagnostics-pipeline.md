@@ -4,7 +4,7 @@ The language server does not compute diagnostics itself. Diagnostics are served 
 
 ## Providers
 
-A *diagnostics provider* is a platform extension whose manifest advertises the [DiagnoseDocument](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Client.DiagnoseDocument.html) capability. The extension declares it with the assembly attribute `[assembly: ProvidesCorePlatformClientCapability<DiagnoseDocument>]` ([`ProvidesCorePlatformClientCapabilityAttribute<T>`](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Client.ProvidesCorePlatformClientCapabilityAttribute-1.html)). `rdc.exe describe-ext` records the declaration in the extension's `extension.manifest.json`; see [**RD-VBAL §1.1.5** Extension Manifest](rd-vbal.1.1.5.extension-manifest.md).
+A *diagnostics provider* is a platform extension whose manifest advertises the [DiagnoseDocument](https://rubberduck-vba.github.io/RDCore.SDK.Protocols/api/RDCore.SDK.Client.DiagnoseDocument.html) capability. The extension declares it with the assembly attribute `[assembly: ProvidesCorePlatformClientCapability<DiagnoseDocument>]` ([`ProvidesCorePlatformClientCapabilityAttribute<T>`](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Client.ProvidesCorePlatformClientCapabilityAttribute-1.html)). `rdc.exe describe-ext` records the declaration in the extension's `extension.manifest.json`; see [**RD-VBAL §1.1.5** Extension Manifest](rd-vbal.1.1.5.extension-manifest.md).
 
 The set of registered capabilities, not a hard-coded list, determines which extensions the language server asks for diagnostics.
 
