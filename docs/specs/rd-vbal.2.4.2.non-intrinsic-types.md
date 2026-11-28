@@ -111,7 +111,7 @@ A `VBHostProjectType` project can be introduced into the _RD-VBA environment_ by
 
 Additional workspace source code may be added to a host project if it is _open_ ("an open host project"). Workspace source code is added to an open host project by agents other than the host application.
 
-> An [RDCoreReference](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Workspace.RDCoreReference.html) for a reference to a `VBHostProjectType` project must have the "unremovable" flag set; see [**RD-VBAL §2.2.3** ProjectFile](rd-vbal.2.2.3.projectfile.md).
+> An [RDCoreReference](https://rubberduck-vba.github.io/RDCore.SDK.Protocols/api/RDCore.SDK.Workspace.RDCoreReference.html) for a reference to a `VBHostProjectType` project must have the "unremovable" flag set; see [**RD-VBAL §2.2.3** ProjectFile](rd-vbal.2.2.3.projectfile.md).
 
 ## 2.4.2.5 VBUnknownType
 
