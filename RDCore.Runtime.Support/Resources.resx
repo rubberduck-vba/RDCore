@@ -262,10 +262,10 @@
     <value>the program and its libraries have no class named {0} to be a hook's interface</value>
   </data>
   <data name="Host_CallOutOfPlace" xml:space="preserve">
-    <value>The call {0} is a guard or a result call: it has a procedure and is not machine-held.</value>
+    <value>The call {0} is a guard or a result call, so it must have a procedure and cannot be machine-held.</value>
   </data>
   <data name="Host_NewWithArguments" xml:space="preserve">
-    <value>The call {0} makes a new object, which takes no arguments.</value>
+    <value>The call {0} makes a new object, and cannot take arguments.</value>
   </data>
   <data name="Host_ArgumentOutOfPlace" xml:space="preserve">
     <value>The argument {0} passes an error or the run's value, which only the error hook or a result call takes.</value>

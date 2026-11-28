@@ -256,16 +256,16 @@
     <value>le programme ne référence aucune bibliothèque RD-VBA ayant un module standard nommé {0}</value>
   </data>
   <data name="Host_NoClassToMake" xml:space="preserve">
-    <value>le programme n'a aucune classe nommée {0} dont créer un objet</value>
+    <value>le programme n'a aucune classe nommée {0} dont il puisse créer un objet</value>
   </data>
   <data name="Host_NoSuchInterface" xml:space="preserve">
     <value>le programme et ses bibliothèques n'ont aucune classe nommée {0} qui puisse être l'interface d'un crochet</value>
   </data>
   <data name="Host_CallOutOfPlace" xml:space="preserve">
-    <value>L'appel {0} est une garde ou un appel de résultat : il a une procédure et n'est pas conservé par la machine.</value>
+    <value>L'appel {0} est une garde ou un appel de résultat : il doit avoir une procédure et ne peut pas être conservé par la machine.</value>
   </data>
   <data name="Host_NewWithArguments" xml:space="preserve">
-    <value>L'appel {0} crée un nouvel objet, qui ne prend aucun argument.</value>
+    <value>L'appel {0} crée un nouvel objet, et ne peut prendre aucun argument.</value>
   </data>
   <data name="Host_ArgumentOutOfPlace" xml:space="preserve">
     <value>L'argument {0} passe une erreur ou la valeur de l'exécution, que seuls le crochet d'erreur ou un appel de résultat reçoivent.</value>

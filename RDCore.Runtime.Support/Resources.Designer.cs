@@ -468,7 +468,7 @@ namespace RDCore.Runtime.Support {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to The call {0} is a guard or a result call: it has a procedure and is not machine-held..
+        ///   Looks up a localized string similar to The call {0} is a guard or a result call, so it must have a procedure and cannot be machine-held..
         /// </summary>
         public static string Host_CallOutOfPlace {
             get {
@@ -477,7 +477,7 @@ namespace RDCore.Runtime.Support {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to The call {0} makes a new object, which takes no arguments..
+        ///   Looks up a localized string similar to The call {0} makes a new object, and cannot take arguments..
         /// </summary>
         public static string Host_NewWithArguments {
             get {
