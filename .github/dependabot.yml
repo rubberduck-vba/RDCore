@@ -1,7 +1,30 @@
-# Dependabot opens a pull request each week for each action the workflows use that has a newer version, with its pinned commit and the version
-# in the comment beside it.
+# Dependabot opens pull requests each week for the packages and actions of RDCore that have a newer version: one per group below, and one per
+# package otherwise. An action is pinned by its commit, with its version in the comment beside it.
+# Left out: the RDCore.* packages, whose versions move with an RDCore release (Directory.Build.props), and ANTLR, which stays at 4.6.6: the parser is
+# generated with that version's tool, and the generated code builds on that version's runtime.
 version: 2
 updates:
+  - package-ecosystem: nuget
+    directory: /
+    schedule:
+      interval: weekly
+    ignore:
+      - dependency-name: "RDCore.*"
+      - dependency-name: "Antlr4*"
+    groups:
+      microsoft-extensions:
+        patterns:
+          - "Microsoft.Extensions.*"
+      omnisharp:
+        patterns:
+          - "OmniSharp.*"
+      avalonia:
+        patterns:
+          - "Avalonia*"
+      mstest:
+        patterns:
+          - "MSTest*"
+
   - package-ecosystem: github-actions
     directory: /
     schedule:
