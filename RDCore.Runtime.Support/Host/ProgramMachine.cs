@@ -377,8 +377,8 @@ internal sealed class ProgramMachine(EnvironmentSessionProvider provider, IError
 
     // a Public (or implicitly public) Sub, Function or Property Get of a standard module, or of a class of the program, which runs on the class's default
     // instance or on an object made for the invocation (Bind). A document module's object is its host's, a library's class has no code of the program, and
-    // a Declare is not code the program wrote.
-    private static VBTypeMemberSymbol? ProcedureOf(
+    // a Declare is not code the program wrote. The program's JSON schemas describe the same procedures (ComposedProgram.JsonSchemasAsync).
+    internal static VBTypeMemberSymbol? ProcedureOf(
         IRuntimeSession session, ProgramInvocation invocation, out VBClassModuleSymbol? classModule, out string explanation)
     {
         (classModule, explanation) = (null, string.Empty);
