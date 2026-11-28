@@ -34,9 +34,11 @@ public sealed class OwnExternalHostTests
     }
 
     // the host names its own executable as its machines' external host, and the form its machine makes is made there, in a process the host started of
-    // itself.
+    // itself: with the platform root of the process that started the host in its environment, or with none, as a host deployed on its own is started.
     [TestMethod]
-    public async Task AHostThatIsItsOwnExternalHost_MakesItsMachinesForm()
+    [DataRow(false, DisplayName = "a platform root in its environment")]
+    [DataRow(true, DisplayName = "no platform root in its environment")]
+    public async Task AHostThatIsItsOwnExternalHost_MakesItsMachinesForm(bool noRoot)
     {
         Assert.IsTrue(File.Exists(Host), $"{Host} is beside the tests");
         var composition = await ExternalHostOptionTests.WriteFormCompositionAsync(_root, _host);
@@ -48,6 +50,11 @@ public sealed class OwnExternalHostTests
             RedirectStandardError = true,
             UseShellExecute = false,
         };
+        if (noRoot)
+        {
+            _ = start.Environment.Remove(RDCore.SDK.Platform.PlatformEnvironment.RootEnvironmentVariable);
+        }
+
         using var host = Process.Start(start)!;
         try
         {
