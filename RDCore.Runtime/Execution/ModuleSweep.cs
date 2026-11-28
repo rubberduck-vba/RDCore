@@ -1,3 +1,4 @@
+using RDCore.Runtime.LanguageCore.Flow;
 using RDCore.Runtime.LanguageCore.Instructions;
 using RDCore.SDK.Model;
 using RDCore.SDK.Model.AST.Abstract;
@@ -5,6 +6,7 @@ using RDCore.SDK.Model.AST.Declarations;
 using RDCore.SDK.Model.Errors.Abstract;
 using RDCore.SDK.Model.Source;
 using RDCore.SDK.Model.Symbols.Abstract;
+using RDCore.SDK.Model.Types.Abstract;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Semantics.Facts;
 using RDCore.Runtime.Semantics;
@@ -40,10 +42,11 @@ public sealed class ModuleSweep
     private readonly IErrorDetailsRecorder _errorDetails;
     private readonly ModuleNode _syntaxTree;
     private readonly Uri _module;
+    private readonly IReadOnlyDictionary<SyntaxNodeId, VBType>? _readSubtypes;
 
     private ModuleSweep(
         IRuntimeSession analysis, Uri document, IReadOnlyList<(VBTypeMemberSymbol Procedure, InstructionList Body)> procedures,
-        IErrorDetailsRecorder errorDetails, ModuleNode syntaxTree, Uri module)
+        IErrorDetailsRecorder errorDetails, ModuleNode syntaxTree, Uri module, IReadOnlyDictionary<SyntaxNodeId, VBType>? readSubtypes)
     {
         _analysis = analysis;
         _document = document;
@@ -51,6 +54,7 @@ public sealed class ModuleSweep
         _errorDetails = errorDetails;
         _syntaxTree = syntaxTree;
         _module = module;
+        _readSubtypes = readSubtypes;
     }
 
     /// <summary>
@@ -62,10 +66,15 @@ public sealed class ModuleSweep
     /// <param name="errorDetails">Records the details of the errors the evaluation raises.</param>
     /// <param name="syntaxTree">The module's syntax tree: what the classes of the object of a late-bound member access are found in.</param>
     /// <param name="module">The address of the module's symbol.</param>
+    /// <param name="readSubtypes">
+    /// By the read's expression, the subtype of each read of a <c>Variant</c> local whose held value may not be the one reaching it, the sweep following no
+    /// path (<see cref="VariantSubtypeAnalysis"/>): the one subtype that reaches it, or <c>Variant</c> when that is not known. A read that is not here, and
+    /// every read when this is <see langword="null"/>, keeps the subtype of what the variable holds.
+    /// </param>
     public static ModuleSweep Prepare(
         IRuntimeSession session, Uri document, IReadOnlyList<(VBTypeMemberSymbol Procedure, InstructionList Body)> procedures,
-        IErrorDetailsRecorder errorDetails, ModuleNode syntaxTree, Uri module)
-        => new(RuntimeSessionComposer.ComposeForAnalysis(session), document, procedures, errorDetails, syntaxTree, module);
+        IErrorDetailsRecorder errorDetails, ModuleNode syntaxTree, Uri module, IReadOnlyDictionary<SyntaxNodeId, VBType>? readSubtypes = null)
+        => new(RuntimeSessionComposer.ComposeForAnalysis(session), document, procedures, errorDetails, syntaxTree, module, readSubtypes);
 
     /// <summary>
     /// Evaluates the procedures.
@@ -91,6 +100,7 @@ public sealed class ModuleSweep
             () => _syntaxTree.Descendants().DistinctBy(node => node.Identity).ToDictionary(node => node.Identity));
         var bodies = _procedures.ToDictionary(entry => entry.Procedure.SemanticId, entry => entry.Body);
         var pipeline = RuntimeExecutionPipeline.CreateForSweep(_analysis, bodies, _errorDetails, new FactsOfTheDocument(_document, collector), cancellation);
+        pipeline.Expressions.ReadSubtypes = _readSubtypes;
 
         foreach (var (procedure, _) in _procedures)
         {

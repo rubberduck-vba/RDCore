@@ -114,7 +114,38 @@ public sealed partial class RuntimeExpressionEvaluator
     private RuntimeSemanticsEvaluationResult ReadBoundVariable(IRuntimeSession session, BoundVariable variable, bool boundsOnly = false)
     {
         var (handle, referenced) = BindingOf(session, variable);
-        return ReadVariable(session, (ITypedSymbol)variable.Variable, handle, referenced, variable.IsAutoInstantiated, boundsOnly);
+        var read = ReadVariable(session, (ITypedSymbol)variable.Variable, handle, referenced, variable.IsAutoInstantiated, boundsOnly);
+        return boundsOnly || referenced is not null ? read : WithReadSubtype(read, variable);
+    }
+
+    /// <summary>
+    /// The subtype a read of a <c>Variant</c> variable is taken to have, when an evaluation that follows no path is told what reaches each read
+    /// (<see cref="ReadSubtypes"/>): what the variable holds is what the last write evaluated left, which need not be what reaches the read.
+    /// </summary>
+    /// <remarks>
+    /// <c>If c Then v = 1 Else v = "a"</c> leaves <c>v</c> holding <c>"a"</c> in written order, and the read after it may find either: its subtype is not
+    /// known. A read that one subtype reaches has that subtype, whatever write was evaluated last. The map names, by the read's expression, the reads whose
+    /// held value may not be the one reaching them, with <c>Variant</c> for a subtype that is not known; any other read keeps what the variable holds.
+    /// </remarks>
+    public IReadOnlyDictionary<SyntaxNodeId, VBType>? ReadSubtypes { get; set; }
+
+    private RuntimeSemanticsEvaluationResult WithReadSubtype(RuntimeSemanticsEvaluationResult read, BoundVariable variable)
+    {
+        if (ReadSubtypes is null || !read.IsSuccess || read.Result is not VBVariantValue held
+            || variable.Variable is not ITypedSymbol { ResolvedType: VBVariantType } || !ReadSubtypes.TryGetValue(variable.Name.Identity, out var subtype))
+        {
+            return read;
+        }
+
+        if (subtype is VBVariantType)
+        {
+            return RuntimeSemanticsEvaluationResult.Success(VBVariantValue.OfUnknownSubtype());
+        }
+
+        // an object is held as an object reference, of whatever class: its class is the object's, which the reference does not say.
+        return held.TypedValue.TypeInfo == subtype || (held.TypedValue is VBObjectValue && subtype is VBObjectType or VBClassType)
+            ? read
+            : RuntimeSemanticsEvaluationResult.Success(new VBVariantValue(subtype.CreateIndeterminateValue()).AsIndeterminate());
     }
 
     /// <summary>
