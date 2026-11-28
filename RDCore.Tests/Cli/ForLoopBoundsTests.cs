@@ -79,9 +79,9 @@ public sealed class ForLoopBoundsTests
     public Task AnOperandThatIsNoNumber(string setup, string clause, string expected) => AssertLoop("Dim i As Variant", setup, "i", clause, expected);
 
     [TestMethod]
-    // the type a Variant counter counts in: the widest of the start's, the end's and the step's - Byte, Integer (a Boolean too), Long, LongLong, Double (a
-    // Single and a String too), Currency, then Date and Decimal, of which the end's wins over the start's. Empty is none, and the Step 1 a loop that writes
-    // none has is not one either.
+    // the type a Variant counter counts in: the widest of the start's, the end's and the step's - Byte, Integer (a Boolean too), Long, LongLong (a LongPtr
+    // too, as the type it is an alias of in the 64-bit environment the workspace runs in, MS-VBAL §2.2), Double (a Single and a String too), Currency, then
+    // Date and Decimal, of which the end's wins over the start's. Empty is none, and the Step 1 a loop that writes none has is not one either.
     [DataRow("CByte(1) To CByte(3) Step CByte(1)", "Byte")]
     [DataRow("CByte(1) To CByte(3)", "Byte")]
     [DataRow("Empty To Empty", "Byte")]
@@ -92,6 +92,7 @@ public sealed class ForLoopBoundsTests
     [DataRow("CSng(1) To CSng(3) Step CSng(1)", "Double")]
     [DataRow("1 To 3 Step CSng(1)", "Double")]
     [DataRow("CLngLng(1) To 3", "LongLong")]
+    [DataRow("CLngPtr(1) To 3", "LongLong")]
     [DataRow("CLngLng(1) To CSng(3)", "Double")]
     [DataRow("CLngLng(1) To CCur(3)", "Currency")]
     [DataRow("1# To CCur(3)", "Currency")]

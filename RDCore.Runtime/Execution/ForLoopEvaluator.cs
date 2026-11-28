@@ -193,13 +193,13 @@ public sealed class ForLoopEvaluator(
         return widest?.Type ?? VBByteType.TypeInfo;
     }
 
-    private static (int Rank, VBType Type)? RankOf(VBTypedValue value) => value.TypeInfo switch
+    private static (int Rank, VBType Type)? RankOf(VBTypedValue value) => IntrinsicVBTypes.AliasedTypeOf(value.TypeInfo) switch
     {
         VBEmptyType => null,
         VBByteType => (1, VBByteType.TypeInfo),
         VBBooleanType or VBIntegerType => (2, VBIntegerType.TypeInfo),
-        VBLongType or VBLongPtrType_x86 => (3, VBLongType.TypeInfo),
-        VBLongLongType or VBLongPtrType_x64 => (4, VBLongLongType.TypeInfo),
+        VBLongType => (3, VBLongType.TypeInfo),
+        VBLongLongType => (4, VBLongLongType.TypeInfo),
         VBSingleType or VBDoubleType or VBStringType => (5, VBDoubleType.TypeInfo),
         VBCurrencyType => (6, VBCurrencyType.TypeInfo),
         VBDateType => (7, VBDateType.TypeInfo),

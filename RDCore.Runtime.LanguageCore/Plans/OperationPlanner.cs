@@ -23,7 +23,8 @@ public static class OperationPlanner
             return plan;
         }
 
-        plan = _binary.GetOrAdd((@operator, left, right), key => new OperationPlan(key.Operator, [key.Left, key.Right], BinaryEffectiveType(key.Operator, AliasedTypeOf(key.Left), AliasedTypeOf(key.Right))));
+        plan = _binary.GetOrAdd((@operator, left, right), key => new OperationPlan(key.Operator, [key.Left, key.Right],
+            BinaryEffectiveType(key.Operator, IntrinsicVBTypes.AliasedTypeOf(key.Left), IntrinsicVBTypes.AliasedTypeOf(key.Right))));
         _recentBinary.Add(@operator, left, right, plan);
         return plan;
     }
@@ -35,7 +36,8 @@ public static class OperationPlanner
             return plan;
         }
 
-        plan = _unary.GetOrAdd((@operator, operand), key => new OperationPlan(key.Operator, [key.Operand], UnaryEffectiveType(key.Operator, AliasedTypeOf(key.Operand))));
+        plan = _unary.GetOrAdd((@operator, operand), key => new OperationPlan(key.Operator, [key.Operand],
+            UnaryEffectiveType(key.Operator, IntrinsicVBTypes.AliasedTypeOf(key.Operand))));
         _recentUnary.Add(@operator, operand, null, plan);
         return plan;
     }
@@ -54,14 +56,6 @@ public static class OperationPlanner
     private static bool IsDeferredType(VBType type) => type is VBVariantType or VBObjectType or VBUnknownType;
 
     private static VBType ValueTypeOf(VBType declared) => declared is VBFixedStringType ? VBStringType.TypeInfo : declared;
-
-    // MS-VBAL §2.2: LongPtr is an alias, of LongLong in a 64-bit environment and of Long in a 32-bit one, and is operated on as what it is an alias of.
-    private static VBType AliasedTypeOf(VBType type) => type switch
-    {
-        VBLongPtrType_x64 => VBLongLongType.TypeInfo,
-        VBLongPtrType_x86 => VBLongType.TypeInfo,
-        _ => type,
-    };
 
     private static VBType? BinaryEffectiveType(string @operator, VBType left, VBType right) => @operator switch
     {
@@ -216,7 +210,8 @@ public static class OperationPlanner
 
     // MS-VBAL §5.6.9.5; RD-VBAL §5.6.9.5
     // kept for an analysis that states where code departs from the comparison the specification states.
-    public static VBType? SpecifiedRelationalEffectiveType(VBType left, VBType right) => TableRelationalEffectiveType(AliasedTypeOf(left), AliasedTypeOf(right));
+    public static VBType? SpecifiedRelationalEffectiveType(VBType left, VBType right)
+        => TableRelationalEffectiveType(IntrinsicVBTypes.AliasedTypeOf(left), IntrinsicVBTypes.AliasedTypeOf(right));
 
     // MS-VBA compares a String with a Byte, an Integer or a Long as Doubles, where MS-VBAL makes the effective type the number's: "2.5" = 2 is False and
     // "2.5" > 2 True, a Variant String or a declared one (observed in Excel; RD-VBAL 5.6.9.5). A declared String and a

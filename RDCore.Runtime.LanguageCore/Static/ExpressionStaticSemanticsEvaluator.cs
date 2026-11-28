@@ -679,9 +679,7 @@ public static class ExpressionStaticSemanticsEvaluator
     internal static VBType AsOperand(VBType declared) => declared switch
     {
         VBEnumType => VBLongType.TypeInfo,
-        VBLongPtrType_x64 => VBLongLongType.TypeInfo,
-        VBLongPtrType_x86 => VBLongType.TypeInfo,
-        _ => declared,
+        _ => IntrinsicVBTypes.AliasedTypeOf(declared),
     };
 
     private static StaticSemanticsEvaluationResult EvaluateUnaryOperator(

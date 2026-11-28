@@ -164,25 +164,15 @@ internal readonly record struct ScalarPayload(VBType Type, long Integral, double
             or VBLongPtrType_x64 or VBLongPtrType_x86;
 
     /// <summary>
-    /// The type a value of <paramref name="type"/> is held as outside a variable of its own: a <c>LongPtr</c>'s is the type it is an alias of (MS-VBAL §2.2),
-    /// which a <c>Variant</c> holds of it, as the let-coercion of one makes it; any other type is its own.
-    /// </summary>
-    public static VBType AliasOf(VBType type) => type switch
-    {
-        VBLongPtrType_x64 => VBLongLongType.TypeInfo,
-        VBLongPtrType_x86 => VBLongType.TypeInfo,
-        _ => type,
-    };
-
-    /// <summary>
-    /// The payload as a <c>Variant</c> holds it: of the type <see cref="AliasOf"/> gives of its type, the type a <c>LongPtr</c> is an alias of.
+    /// The payload as a <c>Variant</c> holds it: of the type <see cref="IntrinsicVBTypes.AliasedTypeOf"/> gives of its type,
+    /// the type a <c>LongPtr</c> is an alias of (MS-VBAL §2.2).
     /// </summary>
     /// <remarks>
     /// Only a payload of a <c>Long</c> or a <c>LongLong</c> kind can be of a <c>LongPtr</c>: any other is held as it is, and is not tested against either
     /// <c>LongPtr</c> type, which is not sealed (<see cref="ScalarKinds.Of"/>).
     /// </remarks>
     public ScalarPayload HeldByAVariant() => Kind is ScalarKind.Long or ScalarKind.LongLong && Type is not (VBLongType or VBLongLongType)
-        ? this with { Type = AliasOf(Type) }
+        ? this with { Type = IntrinsicVBTypes.AliasedTypeOf(Type) }
         : this;
 
     /// <summary>Whether the value is held in <see cref="Integral"/>: one of the integer types, a <c>Boolean</c> or a <c>Currency</c>.</summary>

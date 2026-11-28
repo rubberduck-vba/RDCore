@@ -35,23 +35,15 @@ public static class ConversionPlanner
         VBFixedStringType => VBStringType.TypeInfo,
         VBEnumType => VBLongType.TypeInfo,
         VBClassType => VBObjectType.TypeInfo,
-        _ => AliasedTypeOf(declared),
-    };
-
-    // MS-VBAL §2.2: LongPtr is an alias, of LongLong in a 64-bit environment and of Long in a 32-bit one.
-    private static VBType AliasedTypeOf(VBType type) => type switch
-    {
-        VBLongPtrType_x64 => VBLongLongType.TypeInfo,
-        VBLongPtrType_x86 => VBLongType.TypeInfo,
-        _ => type,
+        _ => IntrinsicVBTypes.AliasedTypeOf(declared),
     };
 
     // MS-VBAL §5.2.3.4: what is let-coerced to an enumeration is let-coerced to a Long.
-    private static VBType DestinationOf(VBType declared) => declared is VBEnumType ? VBLongType.TypeInfo : AliasedTypeOf(declared);
+    private static VBType DestinationOf(VBType declared) => declared is VBEnumType ? VBLongType.TypeInfo : IntrinsicVBTypes.AliasedTypeOf(declared);
 
     private static ConversionPlan Plan(VBType source, VBType declaredDestination)
     {
-        source = AliasedTypeOf(source);
+        source = IntrinsicVBTypes.AliasedTypeOf(source);
         var destination = DestinationOf(declaredDestination);
         var rule = source switch
         {
