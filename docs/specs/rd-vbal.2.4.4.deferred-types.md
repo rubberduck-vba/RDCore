@@ -11,7 +11,7 @@ The language core states what it infers as facts of a procedure's semantic model
 ([**RD-VBAL §2.0.2** Client-Server Capabilities](rd-vbal.2.0.2.client-server-capabilities.md)).
 
 > [!NOTE]
-> **Not implemented.** Declaring an `Object` or a `Variant` as the one class it holds, and generating a module or a member from its uses.
+> **Not implemented.** Declaring a variable declared `As Object` as the one class it holds, and generating a module or a member from its uses.
 
 ---
 ## The Model
@@ -131,7 +131,7 @@ The fixes of three diagnostics write the type the code gives a declaration, when
 
 |Diagnostic|The fix declares|Otherwise|
 |---|---|---|
-|**RDC00106** _Implicit Variant declaration_, on a local|The type its writes resolve to (`Dim x As Long`).|`As Variant`.|
+|**RDC00106** _Implicit Variant declaration_, on a local|The type its writes resolve to, a class included (`Dim x As Long`, `Dim c As Collection`).|`As Variant`.|
 |**RDC00117** _Implicit constant type_|The type of its value, when that is a literal or a negated number literal (`Const C As Long = 40000`).|No fix.|
 |**RDC00128** _Undeclared variable_|Its type character's type, or its `Def`_Type_ directive's; else the type its writes and uses resolve to.|`As Variant`.|
 
