@@ -315,7 +315,7 @@ From the highest reference precedence to the lowest, the projects a name can be 
 2. The `VBA` standard library, which every project has, though its `.rdproj` lists no reference to it
    ([**RD-VBAL §2.2.3.1** RDCoreProject](rd-vbal.2.2.3.projectfile.md#2231-rdcoreproject)).
 3. The libraries that every project of its language has, though its `.rdproj` lists no reference to them
-   ([SupportedLanguage.ImplicitReferences](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Workspace.SupportedLanguage.html)), in the order the language gives them.
+   ([SupportedLanguage.ImplicitReferences](https://rubberduck-vba.github.io/RDCore.SDK.Protocols/api/RDCore.SDK.Workspace.SupportedLanguage.html)), in the order the language gives them.
 4. `RDForms`, when a module of the project is a form ported to RDForms (a `.rdform` module), though its `.rdproj` lists no reference to it
    (`SupportedLanguage.ImplicitReferencesOf`). A language that already has `RDForms` among its implicit references keeps it in its place.
 5. The references of the `.rdproj` file of the _workspace folder_, in the order they appear in it

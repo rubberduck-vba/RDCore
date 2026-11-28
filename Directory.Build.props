@@ -4,7 +4,7 @@
     <!-- the single version source for every project; a release tag must equal v<VersionPrefix>[-suffix], the suffix passed as -p:VersionSuffix. -->
     <VersionPrefix>0.2.8</VersionPrefix>
     <!-- the RDCore.SDK package every project builds on, which brings the RDCore.SDK.Protocols package it depends on: one version for all of them. -->
-    <RDCoreSdkVersion>0.2.4-alpha</RDCoreSdkVersion>
+    <RDCoreSdkVersion>0.2.5-alpha</RDCoreSdkVersion>
     <!-- the RDCore.Forms package the RDForms form host builds on (the RDCore.Forms and RDCore.Forms.Avalonia assemblies are inside it), and the Avalonia it is
          built with: the host starts Avalonia itself. A build on packages that are not published passes their version and feed, as -p:RDCoreSdkVersion,
          -p:RDCoreFormsVersion and -p:RestoreConfigFile. -->
@@ -30,10 +30,26 @@
     <RepositoryType>git</RepositoryType>
   </PropertyGroup>
 
-  <!-- every project, its tests included, builds with no warning: a warning is an error. An advisory published against a package is a warning still, which a
-       build reports without failing - it is news of the package, not of the code built. -->
+  <!-- every project, its tests included, builds with no warning: a warning is an error. -->
   <PropertyGroup>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+
+  <!-- restore audits every package, the transitive ones included, against nuget.org's advisories of every severity: an advisory is NU1901 (low) to NU1904
+       (critical), naming the package, its version and the advisory. The fix is a version bump of the package; for a
+       transitive package, it is a PackageReference of its own at a version above the advisory. -->
+  <PropertyGroup>
+    <NuGetAudit>true</NuGetAudit>
+    <NuGetAuditMode>all</NuGetAuditMode>
+    <NuGetAuditLevel>low</NuGetAuditLevel>
+  </PropertyGroup>
+
+  <!-- in CI (GitHub Actions sets GITHUB_ACTIONS), RDCore ships with no known vulnerability in any package it uses, and an advisory fails the build.
+       Elsewhere it is a warning, which a build reports without failing: an advisory published after a commit is news of a package, not of the code. -->
+  <PropertyGroup Condition="'$(GITHUB_ACTIONS)' == 'true'">
+    <WarningsAsErrors>$(WarningsAsErrors);NU1901;NU1902;NU1903;NU1904</WarningsAsErrors>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(GITHUB_ACTIONS)' != 'true'">
     <WarningsNotAsErrors>$(WarningsNotAsErrors);NU1901;NU1902;NU1903;NU1904</WarningsNotAsErrors>
   </PropertyGroup>
 
