@@ -106,7 +106,8 @@ internal sealed class DocumentDiagnosticsService(
     IWorkspaceRefresh refresh,
     ILogger<DocumentDiagnosticsService> logger,
     IEditStatusMonitor? editStatus = null,
-    IDisabledDiagnostics? disabled = null) : IDocumentDiagnosticsService
+    IDisabledDiagnostics? disabled = null,
+    ModuleLiveBranches? liveBranches = null) : IDocumentDiagnosticsService
 {
     // the codes disabled for the workspace's documents, which the providers are sent: none when nothing says.
     private IReadOnlySet<RDCoreDiagnosticCode> Disabled => disabled?.Codes ?? new HashSet<RDCoreDiagnosticCode>();
@@ -127,7 +128,10 @@ internal sealed class DocumentDiagnosticsService(
         progress?.Report(new WorkProgressStep(ProgressMessages.SemanticModel, ParsedShare));
         var phase = PhaseNow(AnalysisPhase.All);
         var semantics = await AnalyzeInHostAsync(SymbolUri.ModuleNameOf(documentUri), parseResult, phase, token);
-        var payloadJson = PlatformJson.Serialize(new DiagnoseDocumentPayload(documentUri, 0, parseResult, semantics, phase) { DisabledCodes = [.. Disabled] });
+        // a module no project lists is the kind its text and its file say.
+        var kind = ModuleKinds.Of((DocClassType?)null, source, documentUri.IsAbsoluteUri ? documentUri.LocalPath : documentUri.OriginalString);
+        var payloadJson = PlatformJson.Serialize(
+            new DiagnoseDocumentPayload(documentUri, 0, parseResult, semantics, phase) { DisabledCodes = [.. Disabled], ModuleKind = kind });
         var reports = await ProvidersAsync(providers, documentUri, [payloadJson], token, progress);
 
         return (IgnoreAnnotations.Apply(documentUri, parseResult, Aggregate(reports), phase, Disabled), providers.Length);
@@ -220,7 +224,10 @@ internal sealed class DocumentDiagnosticsService(
         {
             var cached = parsing.TryGetCached(documentUri, out var parsed) ? parsed : null;
             IReadOnlyList<Diagnostic> own =
-                [.. tellsEdits ? EditsNotApplied(document, cached) : [], .. RefusalsOf(RefusedOf(document, token), document, phase)];
+            [
+                .. tellsEdits ? EditsNotApplied(document, cached) : [], .. RefusalsOf(RefusedOf(document, token), document, phase),
+                .. LeftOutOf(document, phase),
+            ];
             own = cached is not null ? IgnoreAnnotations.Apply(documentUri, cached, own, phase, Disabled) : own;
             return DocumentDiagnosticsResult.Fresh(version, own.Count == 0 ? [] : InTheTextOf(document, own), generation);
         }
@@ -237,10 +244,11 @@ internal sealed class DocumentDiagnosticsService(
         // A file of blocks is the text of several modules (RD-VBAL §5.1): each is analyzed on its own, from its own part of the parse and what the host found
         // out about it, addressed by its own URI. A syntax error is in the part of the module it is in, so each is told once.
         var file = new RDCoreDocument(documentUri, parseResult);
-        IReadOnlyList<(Uri Uri, string Name)> modules =
+        // each is the kind the workspace has it: the file's own module what the project and its text say, a block's module its block's.
+        IReadOnlyList<(Uri Uri, string Name, ModuleType Kind)> modules =
         [
-            (documentUri, parseResult.SyntaxTree?.GetDeclaredName() ?? document.Name),
-            .. parseResult.BlockModules.Select(block => (block.Uri, block.Name)).DistinctBy(block => block.Uri),
+            (documentUri, parseResult.SyntaxTree?.GetDeclaredName() ?? document.Name, ParsingClientService.ModuleTypeOf(document)),
+            .. parseResult.BlockModules.Select(block => (block.Uri, block.Name, block.Kind)).DistinctBy(block => block.Uri),
         ];
         // a module its project refuses, one whose name another module of the project has or whose parts make it invalid, is none the host has: what it has
         // of that name, if anything, is another module. Only that module's semantics are left out.
@@ -254,7 +262,11 @@ internal sealed class DocumentDiagnosticsService(
                 : isHostModule ? await SemanticsOfAsync(module.Name, null, phase, token)
                 : null;
             return PlatformJson.Serialize(
-                new DiagnoseDocumentPayload(module.Uri, version, file.ParseOf(module.Uri)!, semantics, phase) { DisabledCodes = [.. Disabled] });
+                new DiagnoseDocumentPayload(module.Uri, version, file.ParseOf(module.Uri)!, semantics, phase)
+                {
+                    DisabledCodes = [.. Disabled],
+                    ModuleKind = module.Kind,
+                });
         }));
 
         var reports = await ProvidersAsync(providers, documentUri, payloads, token, progress);
@@ -270,7 +282,8 @@ internal sealed class DocumentDiagnosticsService(
 
         // what the annotations suppress is dropped once every provider has answered: the analyzers ran, and their findings are not published.
         var found = IgnoreAnnotations.Apply(documentUri, parseResult,
-            [.. Aggregate(reports), .. tellsEdits ? EditsNotApplied(document, parseResult) : [], .. RefusalsOf(refused, document, phase)], phase, Disabled);
+            [.. Aggregate(reports), .. tellsEdits ? EditsNotApplied(document, parseResult) : [], .. RefusalsOf(refused, document, phase),
+                .. LeftOutOf(document, phase)], phase, Disabled);
         return DocumentDiagnosticsResult.Fresh(version, InTheTextOf(document, found), generation);
     }
 
@@ -329,6 +342,37 @@ internal sealed class DocumentDiagnosticsService(
 
     // a core diagnostic the language server reports itself: the core extension's registry of RDC codes names it EditNotApplied.
     private static readonly RDCoreDiagnosticCode EditNotApplied = new(RDCoreDiagnosticCode.CorePrefix, 20001);
+
+    // RDC01026, MS-VBAL §3.4: each branch of the document's #If blocks that the host evaluated as not live when it last defined the module's symbols from
+    // the text as it reads now, over its whole lines: from the start of the line after its directive to the end of the line before the next one. A block
+    // written in a dead branch is in its lines; a branch of no line is none. The static phase tells them; none when the code is disabled, or what is dead is
+    // not known.
+    private IEnumerable<Diagnostic> LeftOutOf(WorkspaceDocument document, AnalysisPhase phase)
+    {
+        if (!phase.HasFlag(AnalysisPhase.Static) || Disabled.Contains(LeftOut)
+            || liveBranches?.DeadBranchesOf(document.Id.Uri.ToUri()) is not { Count: > 0 } dead)
+        {
+            yield break;
+        }
+
+        // a branch's range runs to the start of the line of the directive after it, and is of the parse: a program of the BASIC has a header its text does
+        // not.
+        var lines = document.Text.Split('\n');
+        var header = BasicProgramText.IsProgram(document.Id.Uri.GetFileSystemPath()) ? BasicProgramText.HeaderLines : 0;
+        foreach (var branch in dead.Select(location => location.Range).Where(range => !range.IsEmpty))
+        {
+            var last = branch.End.Character == 0 ? branch.End.Line - 1 : branch.End.Line;
+            var length = last - header is var line && line >= 0 && line < lines.Length ? lines[line].TrimEnd('\r').Length : 0;
+            var range = new SourceRange(new SourcePosition(branch.Start.Line, 0), new SourcePosition(last, length));
+            yield return Findings.FromAnalyzerFinding(new AnalyzerFinding(LeftOut, range, DiagnosticSeverity.Hint, DeadBranchMessages.LeftOut)
+            {
+                Tags = [DiagnosticTag.Unnecessary],
+            });
+        }
+    }
+
+    // a core diagnostic the language server reports itself: the core extension's registry of RDC codes names it CodeLeftOutByConditionalCompilation.
+    private static readonly RDCoreDiagnosticCode LeftOut = new(RDCoreDiagnosticCode.CorePrefix, 1026);
 
     private static readonly DiagnosticFactory Findings = new();
 

@@ -17,7 +17,7 @@ A _symbol_ necessarily has a `Uri` and a `Name`. A symbol also has a [ScopeKind]
 
 ### Uri
 
-The `Uri` of a symbol is a _semantic ID_ that uniquely identifies the symbol across an entire workspace. Symbol `Uri` namespaces are defined in the SDK; see [RDCoreUriNamespaces](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Extensibility.RDCoreUriNamespaces.html).
+The `Uri` of a symbol is a _semantic ID_ that uniquely identifies the symbol across an entire workspace. Symbol `Uri` namespaces are defined in the SDK; see [RDCoreUriNamespaces](https://rubberduck-vba.github.io/RDCore.SDK.Protocols/api/RDCore.SDK.Extensibility.RDCoreUriNamespaces.html).
 
 A symbol `Uri` is assembled from the _workspace root_ `Uri` and a relative `Uri`:
 
