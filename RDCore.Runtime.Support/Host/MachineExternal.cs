@@ -54,10 +54,11 @@ internal static class MachineExternal
     private static Reached Reach(string executable)
     {
         var options = Options.Create(new SdkAppOptions());
+        var platform = PlatformOf(executable);
         var host = new ExternalHost(
             () => new ExternalHostProcess(
                 new ChildConnection(
-                    new RDCoreServerProcess(new FileSystem(), PlatformEnvironment.Default, options, NullLogger<RDCoreServerProcess>.Instance),
+                    new RDCoreServerProcess(new FileSystem(), platform, options, NullLogger<RDCoreServerProcess>.Instance),
                     new RDCorePlatformDefaultTransportLayer(options),
                     NullLogger<ChildConnection>.Instance),
                 executable),
@@ -70,6 +71,21 @@ internal static class MachineExternal
             Desktop = MachinePlatform.Desktop,
         };
         return new Reached(world, host, servers);
+    }
+
+    // the platform the external host is started in. A process that is its own external host (a built program, or a host that deploys no rdc) is rooted in
+    // its own folder, which holds what it runs with, whatever root it was started with: it reads nothing of a platform's, and its external host is told the
+    // same root. A process that starts an rdc starts it in the root it was given.
+    private static IPlatformEnvironment PlatformOf(string executable)
+    {
+        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        if (Environment.ProcessPath is not { } own || !string.Equals(Path.GetFullPath(own), executable, comparison))
+        {
+            return PlatformEnvironment.Default;
+        }
+
+        _ = PlatformEnvironment.ApplyRoot(AppContext.BaseDirectory);
+        return new PlatformEnvironment(new FileSystem());
     }
 
     /// <summary>
