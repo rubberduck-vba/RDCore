@@ -1133,7 +1133,7 @@
     <value>dotnet publish de {0} s&apos;est terminé avec le code de sortie {1}; rien n&apos;a été emballé.</value>
   </data>
   <data name="PublishExtension_NoExecutable" xml:space="preserve">
-    <value>Le dossier publié ne contient pas une seule application à démarrer ({0}) : publiez le projet hôte de l&apos;extension.</value>
+    <value>Le dossier publié ne contient pas exactement une application à démarrer ({0}) : publiez le projet hôte de l&apos;extension.</value>
   </data>
   <data name="PublishExtension_DescribeFailed" xml:space="preserve">
     <value>{0} n&apos;a pas pu être décrite.</value>

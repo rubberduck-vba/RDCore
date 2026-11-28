@@ -106,6 +106,7 @@ est un module, et un seul `.vbp` qui s'y trouve en fait un projet VB6 (voir [**R
 |`rdc install <package>`||Installe un paquet d'extension, le `.zip` que joint la publication d'une extension, dans la plateforme d'où `rdc` est lancé (ci-dessous).|
 |`rdc uninstall <title>`||Retire une extension installée de la plateforme d'où `rdc` est lancé. L'extension que fournit la plateforme n'est pas retirée.|
 |`rdc extensions`||Liste les extensions de la plateforme d'où `rdc` est lancé, chacune avec sa version et le RDCore.SDK sur lequel elle est construite, et indique si la plateforme la charge.|
+|`rdc publish-ext <project> --title <Title>`||Publie le projet hôte d'une extension pour un système et l'emballe dans le paquet que prend `rdc install` (plus bas). Il faut un SDK .NET sur la machine.|
 |`rdc splash`|`s`|Écrit l'écran d'accueil de la plateforme en texte brut, que sa sortie soit une console ou non. Elle ne prend pas d'espace de travail.|
 
 Dans une console, une commande commence par l'écran d'accueil de la plateforme. Une sortie redirigée vers un fichier ou un tube n'en a pas : elle ne contient que ce que la commande écrit.
@@ -236,6 +237,29 @@ d'utilisation, aucune des deux commandes ne la modifie : arrêtez la plateforme,
 |---|---|
 |`0`|L'extension est installée, ou retirée.|
 |`1`|Elle ne l'est pas : le dossier d'où `rdc` est lancé n'est pas une plateforme complète, ou le paquet ou l'extension est refusé. Le message indique pourquoi.|
+|`2`|Les options ne sont pas valides.|
+
+### Publier une extension
+
+`rdc publish-ext <project> --title <Title>` fait le paquet d'une extension à partir de son projet hôte, le `.csproj` ou le dossier qui le
+contient. Il exécute `dotnet publish` pour un système, dépendant du framework, écrit le manifeste de l'extension comme le fait
+`rdc describe-ext`, et emballe le dossier publié dans `<Title>-<version>-<rid>.zip`. Le titre est le nom du dossier de l'extension sous le
+dossier `Extensions` de la plateforme.
+
+|Option|Effet|
+|---|---|
+|`--rid <rid>`|L'identificateur d'exécution pour lequel publier, comme `linux-x64`. Par défaut, celui de cette machine.|
+|`--configuration <name>`|La configuration de build. Par défaut, `Release`.|
+|`--output <folder>`|Le dossier où le paquet est écrit. Par défaut, le dossier courant.|
+|`--description <text>`|La description du manifeste. Par défaut, celle de l'assembly.|
+|`--install`|Installe le paquet dans la plateforme d'où `rdc` est lancé, une fois écrit, comme le fait `rdc install <package>`.|
+|`--force`|Avec `--install`, installe le paquet par-dessus une version plus récente.|
+|`-- <arguments>`|Les arguments qui suivent `--` vont à `dotnet publish`, comme des propriétés `-p:`.|
+
+|Code de sortie|Signification|
+|---|---|
+|`0`|Le paquet est écrit et, avec `--install`, installé.|
+|`1`|Il ne l'est pas : le projet est introuvable, ou `dotnet publish`, le manifeste ou l'emballage échoue. Le message indique lequel. Avec `--install`, le code de sortie est celui de `rdc install <package>`.|
 |`2`|Les options ne sont pas valides.|
 
 ---

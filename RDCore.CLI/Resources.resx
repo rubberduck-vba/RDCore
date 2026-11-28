@@ -1143,7 +1143,7 @@
     <value>dotnet publish of {0} ended with exit code {1}; nothing was packed.</value>
   </data>
   <data name="PublishExtension_NoExecutable" xml:space="preserve">
-    <value>The published folder holds no single application to start ({0}): publish the extension&apos;s host project.</value>
+    <value>The published folder does not hold exactly one application to start ({0}): publish the extension&apos;s host project.</value>
   </data>
   <data name="PublishExtension_DescribeFailed" xml:space="preserve">
     <value>{0} could not be described.</value>

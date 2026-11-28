@@ -101,6 +101,7 @@ without a `.rdproj` is read as an editor reads it: every module file under it, a
 |`rdc install <package>`||Installs an extension package, the `.zip` an extension's release attaches, into the platform `rdc` runs from (below).|
 |`rdc uninstall <title>`||Removes an installed extension from the platform `rdc` runs from. The extension the platform bundles is not removed.|
 |`rdc extensions`||Lists the extensions of the platform `rdc` runs from, each with its version and the RDCore.SDK it was built on, and whether the platform loads it.|
+|`rdc publish-ext <project> --title <Title>`||Publishes an extension's host project for one system and packs it into the package `rdc install` takes (below). It needs a .NET SDK on the machine.|
 |`rdc splash`|`s`|Writes the platform's splash as plain text, whether its output is a console or not. It takes no workspace.|
 
 On a console, a command starts with the platform's splash. Output redirected to a file or a pipe has none, so it holds only what the command writes.
@@ -229,6 +230,29 @@ changes it: stop the platform, then try again.
 |---|---|
 |`0`|The extension is installed, or removed.|
 |`1`|It is not: the folder `rdc` runs from is not a whole platform, or the package or the extension is refused. The message says why.|
+|`2`|The options are not valid.|
+
+### Publishing an extension
+
+`rdc publish-ext <project> --title <Title>` makes the package of an extension from its host project, the `.csproj` or the folder that
+holds it. It runs `dotnet publish` for one system, framework-dependent, writes the extension's manifest as `rdc describe-ext` does, and packs
+the published folder into `<Title>-<version>-<rid>.zip`. The title is the name of the extension's folder under the platform's `Extensions`
+folder.
+
+|Option|Effect|
+|---|---|
+|`--rid <rid>`|The runtime identifier to publish for, such as `linux-x64`. This machine's by default.|
+|`--configuration <name>`|The build configuration. `Release` by default.|
+|`--output <folder>`|The folder the package is written to. The current folder by default.|
+|`--description <text>`|The manifest's description. The assembly's description by default.|
+|`--install`|Installs the package into the platform `rdc` runs from once it is written, as `rdc install <package>` does.|
+|`--force`|With `--install`, installs the package over a later version.|
+|`-- <arguments>`|The arguments after `--` go to `dotnet publish`, such as `-p:` properties.|
+
+|Exit code|Meaning|
+|---|---|
+|`0`|The package is written, and with `--install`, installed.|
+|`1`|It is not: the project is not found, or `dotnet publish`, the manifest or the pack fails. The message says which. With `--install`, the exit code is the one of `rdc install <package>`.|
 |`2`|The options are not valid.|
 
 ---

@@ -2683,7 +2683,7 @@ namespace RDCore.CLI {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to The published folder holds no single application to start ({0}): publish the extension&apos;s host project..
+        ///   Looks up a localized string similar to The published folder does not hold exactly one application to start ({0}): publish the extension&apos;s host project..
         /// </summary>
         public static string PublishExtension_NoExecutable {
             get {
