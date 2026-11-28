@@ -1,8 +1,10 @@
 using RDCore.CLI.App.Mcp;
+using RDCore.LanguageServer.Assistant;
 using RDCore.SDK.Assistant;
 using RDCore.SDK.Platform;
 using RDCore.Tests.Client;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO.Abstractions.TestingHelpers;
 using System.Text;
 using System.Text.Json.Nodes;
@@ -104,13 +106,27 @@ public sealed class McpCommandTests
             Assert.AreEqual(McpToolServer.ProtocolVersion, (string)initialized["result"]!["protocolVersion"]!);
             await rdc.StandardInput.WriteAsync("""{"jsonrpc":"2.0","method":"notifications/initialized"}""" + "\n");
 
+            static string FindTwice(int id)
+                => """{"jsonrpc":"2.0","id":""" + id.ToString(CultureInfo.InvariantCulture)
+                    + ""","method":"tools/call","params":{"name":"find_symbol","arguments":{"query":"Twice"}}}""";
+
             var listed = await AskAsync("""{"jsonrpc":"2.0","id":2,"method":"tools/list"}""");
             var names = listed["result"]!["tools"]!.AsArray().Select(tool => (string)tool!["name"]!).ToList();
             CollectionAssert.IsSubsetOf(new[] { CoreAssistantTools.GetDiagnostics, CoreAssistantTools.FindSymbol, CoreAssistantTools.References, CoreAssistantTools.Definition }, names);
 
-            var found = await AskAsync("""{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"find_symbol","arguments":{"query":"Twice"}}}""");
-            // asked right after start, and answered from the workspace once it is loaded.
-            Assert.AreEqual(3, (int)found["id"]!);
+            // asked right after start, and answered from the workspace once it is loaded. A tool asked before the workspace is defined may be answered that
+            // it is still loading, which tells the assistant to ask again: the test asks again on that answer, and on no other, so that what it checks is the
+            // answer of the loaded workspace, however long the load takes.
+            string[] loading = [.. new[] { "en", "fr" }.Select(language
+                => AssistantToolTexts.ResourceManager.GetString(nameof(AssistantToolTexts.WorkspaceLoading), new CultureInfo(language))!)];
+            var id = 3;
+            var found = await AskAsync(FindTwice(id));
+            while (found["result"]?["isError"] is { } refused && (bool)refused && loading.Contains((string?)found["result"]!["content"]![0]!["text"]))
+            {
+                found = await AskAsync(FindTwice(++id));
+            }
+
+            Assert.AreEqual(id, (int)found["id"]!);
             Assert.IsFalse((bool)found["result"]!["isError"]!, found.ToJsonString());
             var symbol = found["result"]!["structuredContent"]!["symbols"]!.AsArray().Single()!;
             Assert.AreEqual("Twice", (string?)symbol["name"], found.ToJsonString());
