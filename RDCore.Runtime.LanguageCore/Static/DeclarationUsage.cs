@@ -16,7 +16,6 @@ using RDCore.SDK.Workspace.Forms;
 using System.Collections.Immutable;
 using System.Text.RegularExpressions;
 using RDCore.SDK.Semantics;
-using ExpressionClassification = RDCore.SDK.Semantics.ExpressionClassification;
 
 namespace RDCore.Runtime.LanguageCore.Static;
 
