@@ -312,31 +312,28 @@ public sealed class ProgramExecution(IEnvironmentSessionProvider provider, ILogg
         => StartAsync(pipeline, entryPoint, debug: false, token, immediate: false, streamOutput: false, unattended, new ProgramStart(arguments, printed));
 
     /// <summary>
-    /// Runs one procedure of the program by itself, as a host that serves the program's procedures calls one: not under a debugger, with nobody to answer a
-    /// dialog, its arguments made in the session as it starts, and what it returned taken where it ran.
+    /// Runs procedures of the program as one run of a host that serves the program's procedures: not under a debugger, with nobody to answer a dialog, each
+    /// called by <paramref name="invocation"/> through <see cref="InvocationCalls"/>, with arguments it makes in the session, and what each returned taken
+    /// where it ran.
     /// </summary>
-    /// <param name="pipeline">What runs it. Composed for this invocation with <paramref name="token"/>: the invocation is interrupted through it.</param>
-    /// <param name="procedure">The procedure to run.</param>
-    /// <param name="bind">
-    /// Makes the arguments, one for each parameter of <paramref name="procedure"/>, before it runs; or gives the run-time error that refuses the invocation,
-    /// which code it runs to make them may raise (an object's <c>Class_Initialize</c> or <c>Property Let</c>). What it makes is held until the invocation is
-    /// over, as a statement holds the objects it makes.
-    /// </param>
-    /// <param name="returned">
-    /// Takes the value the procedure returned, before anything else runs in the session; gives the run-time error the value is instead, when it cannot be
-    /// taken, which code it runs to take it may raise (an object's <c>Property Get</c>). A <c>Sub</c> returns no value, and is not given to it.
+    /// <param name="pipeline">What runs them. Composed for this invocation with <paramref name="token"/>: the invocation is interrupted through it.</param>
+    /// <param name="first">The first procedure the run calls.</param>
+    /// <param name="invocation">
+    /// Calls the procedures, one after the other, and stops at the first that ends the run (<see cref="InvocationCalls.TryCall"/>); or gives the run-time
+    /// error that refuses the invocation, which code it runs to make the arguments or to take a value may raise (an object's <c>Class_Initialize</c> or
+    /// <c>Property Get</c>). The objects it makes as temporaries are held until the invocation is over, as a statement holds the objects it makes.
     /// </param>
     /// <param name="token">The cancellation of the invocation, which <paramref name="pipeline"/> was composed with.</param>
     /// <returns>
-    /// How it ended, as a run ends. An invocation that its arguments refuse, or whose value cannot be taken, ends as a run-time error that ends nothing: the
-    /// session is as the procedure left it. An <c>End</c> in code that making the arguments or taking the value runs ends the invocation as one in the
-    /// procedure does. An invocation while a program runs is refused, and a program that is suspended is let go of.
+    /// How it ended, as a run ends. An invocation that is refused ends as a run-time error that ends nothing: the session is as the procedures left it. An
+    /// <c>End</c> in code that making the arguments or taking a value runs ends the invocation as one in a procedure does. An invocation while a program
+    /// runs is refused, and a program that is suspended is let go of.
     /// </returns>
     public Task<ExecuteResult> InvokeAsync(
-        RuntimeExecutionPipeline pipeline, VBTypeMemberSymbol procedure, Func<IRuntimeSession, (IRuntimeValue[]? Arguments, IVBRaisableError? Refusal)> bind,
-        Func<VBTypedValue, IVBRaisableError?> returned, CancellationToken token)
-        => StartAsync(pipeline, procedure, debug: false, token, immediate: false, streamOutput: false, unattended: true, started: null,
-            invoked: session => InvokeToTheEnd(session, pipeline, procedure, bind, returned, token));
+        RuntimeExecutionPipeline pipeline, VBTypeMemberSymbol first, Func<IRuntimeSession, InvocationCalls, IVBRaisableError?> invocation,
+        CancellationToken token)
+        => StartAsync(pipeline, first, debug: false, token, immediate: false, streamOutput: false, unattended: true, started: null,
+            invoked: session => InvokeToTheEnd(session, pipeline, invocation, token));
 
     // what a command line starts a program with, and where it says what the program prints.
     private sealed record class ProgramStart(IReadOnlyList<string> Arguments, Action<string> Printed);
@@ -1084,7 +1081,21 @@ public sealed class ProgramExecution(IEnvironmentSessionProvider provider, ILogg
     public Task<ExecuteResult> ResetAsync(RuntimeExecutionPipeline pipeline, CancellationToken token)
         => ResetCoreAsync(pipeline.Expressions.Bindings, token);
 
-    private Task<ExecuteResult> ResetCoreAsync(ICallableBindingFactory? terminates, CancellationToken token)
+    /// <summary>
+    /// Resets the session as <see cref="ResetAsync(RuntimeExecutionPipeline, CancellationToken)"/> does, once <paramref name="first"/> has let go of
+    /// what the host holds of the program, in the same turn: the <c>Terminate</c> of an object it lets go of runs as one of a module variable does.
+    /// </summary>
+    /// <param name="pipeline">What runs the <c>Terminate</c> handlers: composed with <paramref name="token"/>.</param>
+    /// <param name="token">Cuts the reset short, as it does for the other.</param>
+    /// <param name="first">
+    /// Lets go of what the host holds, before the module variables are let go of. An error a <c>Terminate</c> it runs leaves unhandled is the reset's, and
+    /// the module variables are then let go of with the wipe, running no <c>Terminate</c>.
+    /// </param>
+    /// <returns>As the other returns.</returns>
+    public Task<ExecuteResult> ResetAsync(RuntimeExecutionPipeline pipeline, CancellationToken token, Action<IRuntimeSession> first)
+        => ResetCoreAsync(pipeline.Expressions.Bindings, token, first);
+
+    private Task<ExecuteResult> ResetCoreAsync(ICallableBindingFactory? terminates, CancellationToken token, Action<IRuntimeSession>? first = null)
     {
         var session = provider.Session;
         lock (_sync)
@@ -1122,17 +1133,17 @@ public sealed class ProgramExecution(IEnvironmentSessionProvider provider, ILogg
             session.Lifecycle = new ClassLifecycle(session, terminates);
         }
 
-        return OffTheConnectionAsync(() => ResetToTheStart(session, token));
+        return OffTheConnectionAsync(() => ResetToTheStart(session, token, first));
     }
 
     // the error a Terminate left unhandled is reported before the wipe clears the session's error state, which says where it was raised.
-    private ExecuteResult ResetToTheStart(IRuntimeSession session, CancellationToken token)
+    private ExecuteResult ResetToTheStart(IRuntimeSession session, CancellationToken token, Action<IRuntimeSession>? first)
     {
         var output = new RuntimeOutputBuffer();
         provider.Output.Target = output;
         try
         {
-            var unhandled = SessionWipe.Release(session);
+            var unhandled = ReleasedFirst(session, first) ?? SessionWipe.Release(session);
             var result = token.IsCancellationRequested
                 ? new ExecuteResult { Outcome = ExecutionOutcome.Interrupted, Output = output.Lines, ErrorMessage = Resources.Host_TheProgramWasInterrupted }
                 : unhandled is not null
@@ -1154,6 +1165,21 @@ public sealed class ProgramExecution(IEnvironmentSessionProvider provider, ILogg
         {
             Finished(session);
         }
+    }
+
+    // what the host holds is let go of on an empty stack, as the module variables are (SessionWipe.Release); the error a Terminate it ran left unhandled
+    // stops the release there, as one of a module variable's does.
+    private static IVBRaisableError? ReleasedFirst(IRuntimeSession session, Action<IRuntimeSession>? first)
+    {
+        if (first is null)
+        {
+            return null;
+        }
+
+        SessionWipe.Abandon(session);
+        session.Errors.ClearUntrappable();
+        first(session);
+        return session.Errors.Untrappable;
     }
 
     // a step into is due at the very next instruction, whichever procedure it is in: that is a pause. A program that was started and is not executing yet - it
@@ -1236,8 +1262,7 @@ public sealed class ProgramExecution(IEnvironmentSessionProvider provider, ILogg
     }
 
     private ExecuteResult InvokeToTheEnd(
-        IRuntimeSession session, RuntimeExecutionPipeline pipeline, VBTypeMemberSymbol procedure,
-        Func<IRuntimeSession, (IRuntimeValue[]? Arguments, IVBRaisableError? Refusal)> bind, Func<VBTypedValue, IVBRaisableError?> returned,
+        IRuntimeSession session, RuntimeExecutionPipeline pipeline, Func<IRuntimeSession, InvocationCalls, IVBRaisableError?> invocation,
         CancellationToken token)
     {
         var output = new RuntimeOutputBuffer();
@@ -1248,36 +1273,24 @@ public sealed class ProgramExecution(IEnvironmentSessionProvider provider, ILogg
             // go of when it is over: one the program kept nothing of is destroyed then. An End lets go of everything, and so does an error nothing handles,
             // which ends the run.
             var temporaries = session.Objects.TemporaryCount;
-            var (arguments, refusal) = bind(session);
+            var calls = new InvocationCalls(pipeline, token);
+            var refusal = invocation(session, calls);
+            if (calls.Ended is { } ended)
+            {
+                return ReportEnd(ended, session, output, token);
+            }
+
             if (session.Halt.Pending is not null)
             {
-                // what ran to make them ended the program: the halt is reported before anything of the invocation is.
+                // code that making the arguments or taking a value ran ended the program: the halt is reported before anything of the invocation is.
                 return ReportEnd(RuntimeSemanticsEvaluationResult.InternalError(), session, output, token);
             }
 
-            if (refusal is not null)
-            {
-                ObjectReferences.ReleaseTemporaries(session, temporaries);
-                return Refusal(refusal, output);
-            }
-
-            var invocation = pipeline.RunProgram(procedure, session.Symbols.Resolver, arguments!, token);
-            // the value is converted after the procedure has run, and a conversion can run more of the program (an object's Property Get): an End in it
-            // ends the invocation as an End in the procedure does.
-            var untaken = invocation is { IsSuccess: true, Result: { } value } && session.Halt.Pending is null && procedure is VBReturningMemberSymbol
-                ? returned(value)
-                : null;
-            if (invocation.IsSuccess && session.Halt.Pending is null)
-            {
-                ObjectReferences.ReleaseTemporaries(session, temporaries);
-            }
-
-            if (untaken is not null && session.Halt.Pending is null)
-            {
-                return Refusal(untaken, output);
-            }
-
-            return ReportEnd(invocation, session, output, token);
+            // letting go of the temporaries runs a Terminate, which can end the program as code does: the halt is reported as the run's end.
+            ObjectReferences.ReleaseTemporaries(session, temporaries);
+            return refusal is not null && session.Halt.Pending is null
+                ? Refusal(refusal, output)
+                : ReportEnd(calls.Last ?? RuntimeSemanticsEvaluationResult.InternalError(), session, output, token);
         }
         finally
         {

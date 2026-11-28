@@ -439,7 +439,160 @@ namespace RDCore.Runtime.Support {
                 return ResourceManager.GetString("Host_NoSuchProcedure", resourceCulture);
             }
         }
-        
+
+        /// <summary>
+        ///   Looks up a localized string similar to the program references no RD-VBA library with a standard module named {0}.
+        /// </summary>
+        public static string Host_NoSuchLibraryModule {
+            get {
+                return ResourceManager.GetString("Host_NoSuchLibraryModule", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to the program has no class named {0} to make an object of.
+        /// </summary>
+        public static string Host_NoClassToMake {
+            get {
+                return ResourceManager.GetString("Host_NoClassToMake", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to the program and its libraries have no class named {0} to be a hook's interface.
+        /// </summary>
+        public static string Host_NoSuchInterface {
+            get {
+                return ResourceManager.GetString("Host_NoSuchInterface", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The call {0} is a guard or a result call: it has a procedure and is not machine-held..
+        /// </summary>
+        public static string Host_CallOutOfPlace {
+            get {
+                return ResourceManager.GetString("Host_CallOutOfPlace", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The call {0} makes a new object, which takes no arguments..
+        /// </summary>
+        public static string Host_NewWithArguments {
+            get {
+                return ResourceManager.GetString("Host_NewWithArguments", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The argument {0} passes an error or the run's value, which only the error hook or a result call takes..
+        /// </summary>
+        public static string Host_ArgumentOutOfPlace {
+            get {
+                return ResourceManager.GetString("Host_ArgumentOutOfPlace", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to {0} returned a value that is neither an object nor Nothing..
+        /// </summary>
+        public static string Host_AnswerNotAnObject_Verbose {
+            get {
+                return ResourceManager.GetString("Host_AnswerNotAnObject_Verbose", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The run's value is not an object, and the parameter {0} it is passed to is not a Variant..
+        /// </summary>
+        public static string Host_ResultNotVariant_Verbose {
+            get {
+                return ResourceManager.GetString("Host_ResultNotVariant_Verbose", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to {0} declares no public function named {1}.
+        /// </summary>
+        public static string Host_NoSuchFunction {
+            get {
+                return ResourceManager.GetString("Host_NoSuchFunction", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to the program has no class named {0} with a default instance to run a factory on.
+        /// </summary>
+        public static string Host_NoDefaultInstance {
+            get {
+                return ResourceManager.GetString("Host_NoDefaultInstance", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Two calls of the invocation are named {0}..
+        /// </summary>
+        public static string Host_CallNamedTwice {
+            get {
+                return ResourceManager.GetString("Host_CallNamedTwice", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The argument {0} names the call {1}, and no call made before it has that name..
+        /// </summary>
+        public static string Host_NoEarlierCall {
+            get {
+                return ResourceManager.GetString("Host_NoEarlierCall", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The function {1} of {0} returned a value that is not an object..
+        /// </summary>
+        public static string Host_CallReturnedNoObject_Verbose {
+            get {
+                return ResourceManager.GetString("Host_CallReturnedNoObject_Verbose", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The value of the call {0} is not of the type of the parameter {1}..
+        /// </summary>
+        public static string Host_CallValueNotParameterType_Verbose {
+            get {
+                return ResourceManager.GetString("Host_CallValueNotParameterType_Verbose", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The factory {1} of the class {0} returned Nothing..
+        /// </summary>
+        public static string Host_FactoryReturnedNothing_Verbose {
+            get {
+                return ResourceManager.GetString("Host_FactoryReturnedNothing_Verbose", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The factory {1} of the class {0} returned a value that is not an object..
+        /// </summary>
+        public static string Host_FactoryReturnedNoObject_Verbose {
+            get {
+                return ResourceManager.GetString("Host_FactoryReturnedNoObject_Verbose", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The object the factory {0} returned has no public procedure named {1}..
+        /// </summary>
+        public static string Host_ObjectHasNoProcedure_Verbose {
+            get {
+                return ResourceManager.GetString("Host_ObjectHasNoProcedure_Verbose", resourceCulture);
+            }
+        }
+
         /// <summary>
         ///   Looks up a localized string similar to the program ended with an End statement.
         /// </summary>
