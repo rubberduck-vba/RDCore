@@ -3,7 +3,7 @@
 > [!NOTE]
 > This specification may be incomplete at this time.
 
-RD-VBA discovers a _file system folder_ as a _workspace folder_ when the folder contains a text file named `.rdproj` that can be successfully _deserialized_ into a [`ProjectFile`](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Workspace.ProjectFile.html). That folder is then the _root_ of that _workspace folder_.
+RD-VBA discovers a _file system folder_ as a _workspace folder_ when the folder contains a text file named `.rdproj` that can be successfully _deserialized_ into a [`ProjectFile`](https://rubberduck-vba.github.io/RDCore.SDK.Protocols/api/RDCore.SDK.Workspace.ProjectFile.html). That folder is then the _root_ of that _workspace folder_.
 
 A folder that contains no `.rdproj` is the project it holds: RD-VBA synthesizes one in memory ([`IProjectFileLoader.LoadOrSynthesizeAsync`](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Workspace.IProjectFileLoader.html)), and opening the folder writes nothing into it.
 
@@ -76,7 +76,7 @@ Who is asked:
 
 ## 2.2.3.1 RDCoreProject
 
-[`RDCoreProject`](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Workspace.RDCoreProject.html) is a _serializable_ model representing an RD-VBA _project_.
+[`RDCoreProject`](https://rubberduck-vba.github.io/RDCore.SDK.Protocols/api/RDCore.SDK.Workspace.RDCoreProject.html) is a _serializable_ model representing an RD-VBA _project_.
 
 ```javascript
 {
@@ -100,9 +100,9 @@ Who is asked:
 |`OtherFiles`|array of [`RDCoreFile`](#2234-rdcorefile)|Any non-source files included in the project.|
 |`Folders`|array of `string`|The names of all the folders in the project, whether they contain source code files or not.|
 |`SourceProject`|`string`, optional|The Visual Basic 6 project (`.vbp`) the project was imported from, by its path relative to the folder of the `.rdproj`. The import writes it, a second import of the project keeps it, and nothing else changes it. It is what makes a project an _imported_ one: a `.vbp` next to a `.rdproj` that does not record it is not an import. Absent for a project that was not imported.|
-|`build`|object, optional|What the project builds into, and where its program starts ([`ProjectBuild`](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Workspace.ProjectBuild.html)). Its `outputType`, read in any case, is `Application`, a program, `ConsoleApplication`, a console program, or `Library`, which is not run. Any other value, or none, is `Application`. A console program starts as any program does, and its run gets the console's user interface: `InputBox` prompts and `MsgBox` shows its message in the console, as the `rdc` shell does. Its `entryPoint` is the procedure `rdc run` and `rdc build` start the program at, as `Module.Procedure` or `Procedure`. With none, the program starts at the `Sub Main` of the one standard module that declares one. A `build` that is not an object is no section. Absent for a program that starts at its `Sub Main`. Added in the format `1.1`. `ConsoleApplication` is in the format `1.2`: an RDCore of the format `1.1` reads it, and writes it, as `Application`.|
+|`build`|object, optional|What the project builds into, and where its program starts ([`ProjectBuild`](https://rubberduck-vba.github.io/RDCore.SDK.Protocols/api/RDCore.SDK.Workspace.ProjectBuild.html)). Its `outputType`, read in any case, is `Application`, a program, `ConsoleApplication`, a console program, or `Library`, which is not run. Any other value, or none, is `Application`. A console program starts as any program does, and its run gets the console's user interface: `InputBox` prompts and `MsgBox` shows its message in the console, as the `rdc` shell does. Its `entryPoint` is the procedure `rdc run` and `rdc build` start the program at, as `Module.Procedure` or `Procedure`. With none, the program starts at the `Sub Main` of the one standard module that declares one. A `build` that is not an object is no section. Absent for a program that starts at its `Sub Main`. Added in the format `1.1`. `ConsoleApplication` is in the format `1.2`: an RDCore of the format `1.1` reads it, and writes it, as `Application`.|
 |`KeepSystemTheme`|`boolean`, optional|Whether the program's forms follow the system's theme (`true`) or stay light, as Visual Basic 6.0 shows them (`false`). It is the program's `App.KeepSystemTheme` when the program starts ([**RD-VBAL §6.3**](rd-vbal.6.3.vb-app-object.md)), and the program can change it as it runs. Any value other than the JSON `true`, such as `"true"` or `1`, is `false`, and a project file is never refused for it. Written only when it is `true`. Added in the format `1.2`.|
-|`Make`|object, optional|What Visual Basic 6.0's Make tab has ([`ProjectMake`](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Workspace.ProjectMake.html)): the program's `Title`, its version as `Major`, `Minor` and `Revision`, and its six version strings `Comments`, `CompanyName`, `FileDescription`, `LegalCopyright`, `LegalTrademarks` and `ProductName`, each named as the `App` property that gives it. Each member is optional, and written only when it is set. A version number is read only as a whole number from 0 to 9999, the range Visual Basic 6.0 takes, and a title or a version string only as a string; any other value is ignored, and a project file is never refused for it. A `Make` that is not an object is ignored. A member the platform does not know is kept. Absent for a project that has none. Added in the format `1.2`.|
+|`Make`|object, optional|What Visual Basic 6.0's Make tab has ([`ProjectMake`](https://rubberduck-vba.github.io/RDCore.SDK.Protocols/api/RDCore.SDK.Workspace.ProjectMake.html)): the program's `Title`, its version as `Major`, `Minor` and `Revision`, and its six version strings `Comments`, `CompanyName`, `FileDescription`, `LegalCopyright`, `LegalTrademarks` and `ProductName`, each named as the `App` property that gives it. Each member is optional, and written only when it is set. A version number is read only as a whole number from 0 to 9999, the range Visual Basic 6.0 takes, and a title or a version string only as a string; any other value is ignored, and a project file is never refused for it. A `Make` that is not an object is ignored. A member the platform does not know is kept. Absent for a project that has none. Added in the format `1.2`.|
 
 > [!IMPORTANT]
 > The `Name` of a project **must** be a valid _identifier name_. It **should not** be `VBA`, or any other _reserved identifier_ name.
@@ -113,7 +113,7 @@ The _standard library_ symbols are present in a project whether or not its `.rdp
 
 ## 2.2.3.2 RDCoreReference
 
-[`RDCoreReference`](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Workspace.RDCoreReference.html) describes a _reference_ within a _project_.
+[`RDCoreReference`](https://rubberduck-vba.github.io/RDCore.SDK.Protocols/api/RDCore.SDK.Workspace.RDCoreReference.html) describes a _reference_ within a _project_.
 
 ```javascript
 {
@@ -174,7 +174,7 @@ The order in which project references appear in the `.rdproj` file of a _workspa
 
 ## 2.2.3.3 RDCoreModule
 
-[`RDCoreModule`](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Workspace.RDCoreModule.html) describes the modules (source files) of a _workspace folder_. A standard or class module is its path, relative to the root; a document module is an object that also says its document:
+[`RDCoreModule`](https://rubberduck-vba.github.io/RDCore.SDK.Protocols/api/RDCore.SDK.Workspace.RDCoreModule.html) describes the modules (source files) of a _workspace folder_. A standard or class module is its path, relative to the root; a document module is an object that also says its document:
 
 ```javascript
 "Modules": [
@@ -203,7 +203,7 @@ A module's name is its `VB_Name` _attribute_ (see [**RD-VBAL §3.1.1** Attribute
 > [!NOTE]
 > This `enum` type is an extension point: it is intended to be extended as additional _document modules_ are explicitly supported.
 
-The [`DocClassType`](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Workspace.DocClassType.html) enumeration defines constants that map _document modules_ to the class of the host library their document is an object of ([`ModuleKinds.HostClassOf`](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Workspace.ModuleKinds.html)):
+The [`DocClassType`](https://rubberduck-vba.github.io/RDCore.SDK.Protocols/api/RDCore.SDK.Workspace.DocClassType.html) enumeration defines constants that map _document modules_ to the class of the host library their document is an object of ([`ModuleKinds.HostClassOf`](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Workspace.ModuleKinds.html)):
 
 |Name|Value|Host class|
 |---|---|---|
@@ -231,7 +231,7 @@ RD-VBA is not hosted: it runs VBA outside of any host application, and automates
 
 ## 2.2.3.4 RDCoreFile
 
-[`RDCoreFile`](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Workspace.RDCoreFile.html) describes additional (non-source) files contained in a _workspace folder_, but not necessarily given to a _language server_ for processing.
+[`RDCoreFile`](https://rubberduck-vba.github.io/RDCore.SDK.Protocols/api/RDCore.SDK.Workspace.RDCoreFile.html) describes additional (non-source) files contained in a _workspace folder_, but not necessarily given to a _language server_ for processing.
 
 > [!TIP]
 > For example, an `RDCoreProject` could include `README.md`, `CONTRIBUTING.md`, and `LICENCE.md` text/markdown files as `RDCoreFile` entries. These files would always be bundled with the project, but ignored by the RD-VBA _language core_.
