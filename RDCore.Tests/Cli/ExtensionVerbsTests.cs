@@ -28,17 +28,7 @@ public sealed class ExtensionVerbsTests
     public void Initialize()
     {
         _folder = Path.Combine(Path.GetTempPath(), "RDCore", "extension-verbs", Guid.NewGuid().ToString("N"));
-        _tree = Path.Combine(_folder, "tree");
-        Directory.CreateDirectory(Path.Combine(_tree, "RDCore.LanguageServer"));
-        var exe = OperatingSystem.IsWindows() ? ".exe" : string.Empty;
-        File.WriteAllText(Path.Combine(_tree, "RDCore.LanguageServer", "RDCore.LanguageServer" + exe), "server");
-        File.WriteAllText(Path.Combine(_tree, "rdcore.json"), $$"""
-            {
-              "platformVersion": "0.2.0",
-              "rid": "{{ExtensionFolders.Rid}}",
-              "langService": "RDCore.LanguageServer/RDCore.LanguageServer{{exe}}"
-            }
-            """);
+        _tree = ExtensionFolders.Tree(_folder);
         _options = new SdkAppOptions();
         _options.Platform.Extensions.Allowed.Add(ExtensionFolders.Title);
         _messages = [];

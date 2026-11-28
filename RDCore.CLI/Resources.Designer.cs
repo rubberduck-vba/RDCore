@@ -2555,5 +2555,167 @@ namespace RDCore.CLI {
                 return ResourceManager.GetString("Extensions_NotLoaded", resourceCulture);
             }
         }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Publishes an extension&apos;s host project for one system, describes it and packs it into the package rdc install takes..
+        /// </summary>
+        public static string PublishExtension_Summary {
+            get {
+                return ResourceManager.GetString("PublishExtension_Summary", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Publish extension.
+        /// </summary>
+        public static string PublishExtension_Title {
+            get {
+                return ResourceManager.GetString("PublishExtension_Title", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to The extension&apos;s host project: its .csproj, or the folder that holds it..
+        /// </summary>
+        public static string PublishExtension_ProjectHelp {
+            get {
+                return ResourceManager.GetString("PublishExtension_ProjectHelp", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to The extension&apos;s title, such as RDCore.Web: the name of its folder under the platform&apos;s Extensions folder..
+        /// </summary>
+        public static string PublishExtension_TitleHelp {
+            get {
+                return ResourceManager.GetString("PublishExtension_TitleHelp", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to A short description of the extension. Falls back to the assembly description..
+        /// </summary>
+        public static string PublishExtension_DescriptionHelp {
+            get {
+                return ResourceManager.GetString("PublishExtension_DescriptionHelp", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to The runtime identifier to publish for, such as linux-x64. Defaults to this machine&apos;s..
+        /// </summary>
+        public static string PublishExtension_RidHelp {
+            get {
+                return ResourceManager.GetString("PublishExtension_RidHelp", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to The build configuration to publish..
+        /// </summary>
+        public static string PublishExtension_ConfigurationHelp {
+            get {
+                return ResourceManager.GetString("PublishExtension_ConfigurationHelp", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to The folder the package is written to. Defaults to the current folder..
+        /// </summary>
+        public static string PublishExtension_OutputHelp {
+            get {
+                return ResourceManager.GetString("PublishExtension_OutputHelp", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Installs the package into the platform rdc runs from once it is written..
+        /// </summary>
+        public static string PublishExtension_InstallHelp {
+            get {
+                return ResourceManager.GetString("PublishExtension_InstallHelp", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to With --install, installs the package even when its version is earlier than the installed one..
+        /// </summary>
+        public static string PublishExtension_ForceHelp {
+            get {
+                return ResourceManager.GetString("PublishExtension_ForceHelp", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to --force applies to --install: add --install, or leave --force out..
+        /// </summary>
+        public static string PublishExtension_ForceWithoutInstall {
+            get {
+                return ResourceManager.GetString("PublishExtension_ForceWithoutInstall", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to There is no project at {0}..
+        /// </summary>
+        public static string PublishExtension_ProjectNotFound {
+            get {
+                return ResourceManager.GetString("PublishExtension_ProjectNotFound", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to {0} is not an extension title: a title is the name of one folder..
+        /// </summary>
+        public static string PublishExtension_NotATitle {
+            get {
+                return ResourceManager.GetString("PublishExtension_NotATitle", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to dotnet publish of {0} ended with exit code {1}; nothing was packed..
+        /// </summary>
+        public static string PublishExtension_PublishFailed {
+            get {
+                return ResourceManager.GetString("PublishExtension_PublishFailed", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to The published folder holds no single application to start ({0}): publish the extension&apos;s host project..
+        /// </summary>
+        public static string PublishExtension_NoExecutable {
+            get {
+                return ResourceManager.GetString("PublishExtension_NoExecutable", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to {0} could not be described..
+        /// </summary>
+        public static string PublishExtension_DescribeFailed {
+            get {
+                return ResourceManager.GetString("PublishExtension_DescribeFailed", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to The published folder of {0} could not be packed: {1}..
+        /// </summary>
+        public static string PublishExtension_PackFailed {
+            get {
+                return ResourceManager.GetString("PublishExtension_PackFailed", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Packed {0} {1} for {2}: {3}.
+        /// </summary>
+        public static string PublishExtension_Packed {
+            get {
+                return ResourceManager.GetString("PublishExtension_Packed", resourceCulture);
+            }
+        }
     }
 }

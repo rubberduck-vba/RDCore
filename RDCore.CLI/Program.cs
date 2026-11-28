@@ -533,6 +533,8 @@ internal class RDCoreConsoleCommandHost : AppHost<RDCoreConsoleCommandApp>
             .AddSingleton<ICliCommand, InstallCommand>()
             .AddSingleton<ICliCommand, UninstallCommand>()
             .AddSingleton<ICliCommand, ExtensionsCommand>()
+            .AddSingleton<IExtensionPublisher, DotnetExtensionPublisher>()
+            .AddSingleton<ICliCommand, PublishExtensionCommand>()
             .AddSingleton<ICliCommand, SplashCommand>()
             .AddSingleton<IPlatformSettings, PlatformSettings>()
             .AddSingleton(_ => RubberduckIndenterSettingsReader.ForThisMachine())

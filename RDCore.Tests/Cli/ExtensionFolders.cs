@@ -19,6 +19,28 @@ internal static class ExtensionFolders
     public static string Executable => "RDCore.Web.Host" + (OperatingSystem.IsWindows() ? ".exe" : string.Empty);
 
     /// <summary>
+    /// A platform tree in <paramref name="folder"/>, as <c>rdc</c> runs from one: <c>rdcore.json</c>, naming the tests' system, and the
+    /// language server it names.
+    /// </summary>
+    /// <param name="folder">The test's folder.</param>
+    /// <returns>The tree.</returns>
+    public static string Tree(string folder)
+    {
+        var tree = Path.Combine(folder, "tree");
+        Directory.CreateDirectory(Path.Combine(tree, "RDCore.LanguageServer"));
+        var exe = OperatingSystem.IsWindows() ? ".exe" : string.Empty;
+        File.WriteAllText(Path.Combine(tree, "RDCore.LanguageServer", "RDCore.LanguageServer" + exe), "server");
+        File.WriteAllText(Path.Combine(tree, "rdcore.json"), $$"""
+            {
+              "platformVersion": "0.2.0",
+              "rid": "{{Rid}}",
+              "langService": "RDCore.LanguageServer/RDCore.LanguageServer{{exe}}"
+            }
+            """);
+        return tree;
+    }
+
+    /// <summary>
     /// A described extension in <paramref name="extensionsFolder"/>: its executable, a library, and a manifest that lists both; built on
     /// the RDCore.SDK this <c>rdc</c> runs with, for the tests' platforms, unless the test says otherwise.
     /// </summary>

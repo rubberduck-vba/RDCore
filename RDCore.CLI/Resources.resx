@@ -1100,4 +1100,58 @@
   <data name="Extensions_NotLoaded" xml:space="preserve">
     <value>{0} {1}, {2}, built on RDCore.SDK {3}: not loaded. The language server&apos;s log says why.</value>
   </data>
+  <data name="PublishExtension_Summary" xml:space="preserve">
+    <value>Publishes an extension&apos;s host project for one system, describes it and packs it into the package rdc install takes.</value>
+  </data>
+  <data name="PublishExtension_Title" xml:space="preserve">
+    <value>Publish extension</value>
+  </data>
+  <data name="PublishExtension_ProjectHelp" xml:space="preserve">
+    <value>The extension&apos;s host project: its .csproj, or the folder that holds it.</value>
+  </data>
+  <data name="PublishExtension_TitleHelp" xml:space="preserve">
+    <value>The extension&apos;s title, such as RDCore.Web: the name of its folder under the platform&apos;s Extensions folder.</value>
+  </data>
+  <data name="PublishExtension_DescriptionHelp" xml:space="preserve">
+    <value>A short description of the extension. Falls back to the assembly description.</value>
+  </data>
+  <data name="PublishExtension_RidHelp" xml:space="preserve">
+    <value>The runtime identifier to publish for, such as linux-x64. Defaults to this machine&apos;s.</value>
+  </data>
+  <data name="PublishExtension_ConfigurationHelp" xml:space="preserve">
+    <value>The build configuration to publish.</value>
+  </data>
+  <data name="PublishExtension_OutputHelp" xml:space="preserve">
+    <value>The folder the package is written to. Defaults to the current folder.</value>
+  </data>
+  <data name="PublishExtension_InstallHelp" xml:space="preserve">
+    <value>Installs the package into the platform rdc runs from once it is written.</value>
+  </data>
+  <data name="PublishExtension_ForceHelp" xml:space="preserve">
+    <value>With --install, installs the package even when its version is earlier than the installed one.</value>
+  </data>
+  <data name="PublishExtension_ForceWithoutInstall" xml:space="preserve">
+    <value>--force applies to --install: add --install, or leave --force out.</value>
+  </data>
+  <data name="PublishExtension_ProjectNotFound" xml:space="preserve">
+    <value>There is no project at {0}.</value>
+  </data>
+  <data name="PublishExtension_NotATitle" xml:space="preserve">
+    <value>{0} is not an extension title: a title is the name of one folder.</value>
+  </data>
+  <data name="PublishExtension_PublishFailed" xml:space="preserve">
+    <value>dotnet publish of {0} ended with exit code {1}; nothing was packed.</value>
+  </data>
+  <data name="PublishExtension_NoExecutable" xml:space="preserve">
+    <value>The published folder holds no single application to start ({0}): publish the extension&apos;s host project.</value>
+  </data>
+  <data name="PublishExtension_DescribeFailed" xml:space="preserve">
+    <value>{0} could not be described.</value>
+  </data>
+  <data name="PublishExtension_PackFailed" xml:space="preserve">
+    <value>The published folder of {0} could not be packed: {1}.</value>
+  </data>
+  <data name="PublishExtension_Packed" xml:space="preserve">
+    <value>Packed {0} {1} for {2}: {3}</value>
+  </data>
 </root>
