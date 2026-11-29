@@ -1,7 +1,7 @@
 # The shell and the rdc commands
 <sup>_Ce document est disponible en [français](rdc.fr.html)_</sup>
 
-`rdc.exe`, in the `RDCore.CLI` folder of the platform, is RDCore's command-line program. Started alone, it opens the RD-VBA shell. Given a command, it
+`rdc.exe`, at the root of the platform beside `rdcore.json`, is RDCore's command-line program. Started alone, it opens the RD-VBA shell. Given a command, it
 runs that command and exits.
 
 |Command line|What it does|
@@ -106,6 +106,8 @@ without a `.rdproj` is read as an editor reads it: every module file under it, a
 
 On a console, a command starts with the platform's splash. Output redirected to a file or a pipe has none, so it holds only what the command writes.
 
+`rdc` runs on the platform of its own folder, which holds `rdcore.json`. With any command, `--platform-root <path>` names another platform root.
+
 ### Running a program
 
 `rdc run` runs the program's entry point:
@@ -196,7 +198,7 @@ platform in the same place, so each one uses what the other installed.
 - It copies into that version each extension installed in the current version that it can run: one built on a compatible RDCore.SDK, for the
   same system. It names each extension it leaves behind, which stays in the version it was installed in.
 - It makes that version the current one, unless the current version is newer.
-- It puts the current version's `rdc` on your PATH, in place of an earlier version's. On Windows, it adds the version's `RDCore.CLI` folder to
+- It puts the current version's `rdc` on your PATH, in place of an earlier version's. On Windows, it adds the version's folder to
   your user `Path`. On Linux and macOS, it links `~/.local/bin/rdc` to it; when `~/.local/bin` is not on your PATH, it adds a block of lines that
   puts it there to `~/.profile` (Linux) or `~/.zprofile` (macOS). Open a new terminal to use it.
 

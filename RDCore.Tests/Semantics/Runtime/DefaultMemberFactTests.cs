@@ -53,6 +53,18 @@ public sealed class DefaultMemberFactTests
         Assert.IsNull(conversion.Error);
     }
 
+    // Is compares references (MS-VBAL §5.6.9.2 leaves it out of the simple data operators): its operands are not let-coerced.
+    [TestMethod]
+    [DataRow("Debug.Print h Is Nothing", DisplayName = "the left operand")]
+    [DataRow("Debug.Print Nothing Is h", DisplayName = "the right operand")]
+    public async Task AnObjectThatIsAnOperandOfIs_IsNotConverted(string statement)
+    {
+        var facts = await FactsOfAsync("Dim h As New Holder", statement);
+
+        Assert.IsEmpty(facts.Conversions.Where(fact => fact.Flags.HasFlag(ConversionSemanticFlags.ObjectOperand)),
+            string.Join("; ", facts.Conversions.Select(fact => $"{fact.Source.Name}->{fact.Destination.Name} {fact.Flags}")));
+    }
+
     // Twice reads and assigns its own object through Me, which names the object, not a variable the module declares.
     [TestMethod]
     public async Task TheMeOfAMemberOfAClass_IsNotADeclarationOfTheModule()

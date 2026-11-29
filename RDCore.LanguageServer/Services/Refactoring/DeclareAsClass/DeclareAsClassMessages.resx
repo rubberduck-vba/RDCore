@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <!-- Declare As Class: {0} is the local; {1} is the line, from 1, of a refusal, and the class it would be declared as, of a verification;
+       {2} is the classes a refusal names, and what a verification found. -->
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="DeclareAsClass_Title" xml:space="preserve">
+    <value>Declare '{0}' as '{1}'</value>
+  </data>
+  <data name="DeclareAsClass_TitleOfNoClass" xml:space="preserve">
+    <value>Declare '{0}' as its class</value>
+  </data>
+  <data name="DeclareAsClass_Nothing" xml:space="preserve">
+    <value>There is nothing to declare here: no local declared Object or Variant that is Set to an object of a known class.</value>
+  </data>
+  <data name="DeclareAsClass_DocumentChanged" xml:space="preserve">
+    <value>The document has changed since the declaration was offered: ask for it again.</value>
+  </data>
+  <data name="DeclareAsClassRefusal_SeveralClasses" xml:space="preserve">
+    <value>'{0}' is not declared as a class: it is Set to objects of more than one class, {2}.</value>
+  </data>
+  <data name="DeclareAsClassRefusal_UnknownClass" xml:space="preserve">
+    <value>'{0}' is not declared as a class: the Set statement on line {1} gives it an object whose class is not known.</value>
+  </data>
+  <data name="DeclareAsClassRefusal_PassedByReference" xml:space="preserve">
+    <value>'{0}' is not declared as a class: on line {1}, it is passed to a procedure that may Set it to an object of another class.</value>
+  </data>
+  <data name="DeclareAsClassRefusal_ForEachControl" xml:space="preserve">
+    <value>'{0}' is not declared as a class: the For Each loop on line {1} Sets it to each element.</value>
+  </data>
+  <data name="DeclareAsClassRefusal_NotAnObjectWrite" xml:space="preserve">
+    <value>'{0}' is not declared as a class: the statement on line {1} may give the Variant a value that is not an object.</value>
+  </data>
+  <data name="DeclareAsClassRefusal_ReadsEmpty" xml:space="preserve">
+    <value>'{0}' is not declared as a class: the read on line {1} may find the Variant Empty, which a variable of a class never is.</value>
+  </data>
+  <data name="DeclareAsClassRefusal_NotKnown" xml:space="preserve">
+    <value>'{0}' is not declared as a class: not every value the code gives the Variant is known.</value>
+  </data>
+  <data name="DeclareAsClassVerification_DoesNotParse" xml:space="preserve">
+    <value>'{0}' is not declared as '{1}': the module that would result does not parse.</value>
+  </data>
+  <data name="DeclareAsClassVerification_Rebinds" xml:space="preserve">
+    <value>'{0}' is not declared as '{1}': the name at {2} would refer to something else.</value>
+  </data>
+  <data name="DeclareAsClassVerification_NameDoesNotBind" xml:space="preserve">
+    <value>'{0}' is not declared as '{1}': the name '{2}' would bind to nothing that is declared.</value>
+  </data>
+  <data name="DeclareAsClassVerification_NewCompileError" xml:space="preserve">
+    <value>'{0}' is not declared as '{1}': the module would have a compile error it does not have: {2}</value>
+  </data>
+</root>

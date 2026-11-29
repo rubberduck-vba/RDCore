@@ -52,7 +52,7 @@ internal sealed class CodeActionService(
     IPlatformClientCapabilitiesService clientCapabilities, OmniSharp.Extensions.JsonRpc.ISerializer serializer, IProjectFileService? projectFiles = null,
     ILibrarySource? libraries = null, IEncapsulateFieldService? encapsulateField = null, IImplementInterfaceService? implementInterface = null,
     IMoveCloserToUsageService? closerToUsage = null, IParameterReorderService? parameterReorder = null, IInlineMemberService? inlineMember = null,
-    IFactoryMethodService? factoryMethod = null)
+    IFactoryMethodService? factoryMethod = null, IDeclareAsClassService? declareAsClass = null)
     : ICodeActionService
 {
     public Task<IReadOnlyList<CodeAction>> ActionsAsync(CodeActionParams request, ClientCapabilities? client, CancellationToken cancellationToken)
@@ -62,7 +62,7 @@ internal sealed class CodeActionService(
         => For(client).ResolveAsync(request, cancellationToken);
 
     private CodeActions For(ClientCapabilities? client) => new(client, rename, documents, fileSystem, extractMethod, moveMember, clientCapabilities, serializer, projectFiles, libraries, encapsulateField, implementInterface,
-        closerToUsage, parameterReorder, inlineMember, factoryMethod);
+        closerToUsage, parameterReorder, inlineMember, factoryMethod, declareAsClass);
 }
 
 /// <summary>
@@ -155,7 +155,7 @@ internal sealed class CodeActions(
     IPlatformClientCapabilitiesService clientCapabilities, OmniSharp.Extensions.JsonRpc.ISerializer serializer, IProjectFileService? projectFiles = null,
     ILibrarySource? libraries = null, IEncapsulateFieldService? encapsulateField = null, IImplementInterfaceService? implementInterface = null,
     IMoveCloserToUsageService? closerToUsage = null, IParameterReorderService? parameterReorder = null, IInlineMemberService? inlineMember = null,
-    IFactoryMethodService? factoryMethod = null)
+    IFactoryMethodService? factoryMethod = null, IDeclareAsClassService? declareAsClass = null)
 {
     // LSP "RequestFailed": the request is valid, and is refused.
     private const int RequestFailedCode = -32803;
@@ -222,6 +222,18 @@ internal sealed class CodeActions(
                     && (await RefactoringActionAsync(request.TextDocument.Uri, fixes.Refactoring.Kind, diagnosed, cancellationToken)).Action is { } refactoring)
                 {
                     actions.Add(refactoring with { Diagnostics = new Container<Diagnostic>(diagnostic) });
+                }
+            }
+
+            // a CreateObject call of a class the project references is declared as its class, and written as New, preferred.
+            if (fixes?.Refactoring?.Kind is RefactoringKinds.DeclareAsClass && IsAsked(CodeActionHandler.RefactorDeclareAsClass))
+            {
+                var diagnosed = new SourceRange(
+                    diagnostic.Range.Start.Line, diagnostic.Range.Start.Character, diagnostic.Range.End.Line, diagnostic.Range.End.Character);
+                if (refactored.Add((RefactoringKinds.DeclareAsClass, diagnosed))
+                    && await DeclareAsClassActionAsync(request.TextDocument.Uri, diagnosed, cancellationToken) is { } declaration)
+                {
+                    actions.Add(declaration with { Diagnostics = new Container<Diagnostic>(diagnostic), IsPreferred = declaration.Disabled is null });
                 }
             }
 
@@ -432,6 +444,14 @@ internal sealed class CodeActions(
             && await CloserToUsageActionAsync(request.TextDocument.Uri, range.Start, cancellationToken) is { } moved)
         {
             actions.Add(moved);
+        }
+
+        // the local declared on a line, or the one a CreateObject call there is Set to: one action, whichever range asks it.
+        if (range.Start.Line == range.End.Line && IsAsked(CodeActionHandler.RefactorDeclareAsClass)
+            && await DeclareAsClassActionAsync(request.TextDocument.Uri, range, cancellationToken) is { } declared
+            && !actions.Any(action => action.Kind == CodeActionHandler.RefactorDeclareAsClass && action.Title == declared.Title))
+        {
+            actions.Add(declared);
         }
 
         return [.. actions.Where(action => IsAsked(action.Kind))];
@@ -829,6 +849,65 @@ internal sealed class CodeActions(
             : null;
     }
 
+    // the action that declares the local at a range as the class of its objects: with its edit, made and verified, or without it for a client that resolves
+    // it. A refused one is offered disabled, with why, to a client that shows it so.
+    private async Task<CodeAction?> DeclareAsClassActionAsync(DocumentUri lspUri, SourceRange range, CancellationToken token)
+    {
+        var documentUri = lspUri.ToUri();
+        if (declareAsClass is null || await declareAsClass.OfferAsync(documentUri, range, token) is not { } offer)
+        {
+            return null;
+        }
+
+        if (offer.Refusal is { } refusal)
+        {
+            return ShowsDisabled
+                ? new CodeAction
+                {
+                    Title = offer.Title, Kind = CodeActionHandler.RefactorDeclareAsClass, Disabled = new CodeActionDisabled { Reason = refusal },
+                }
+                : null;
+        }
+
+        var action = new CodeAction { Title = offer.Title, Kind = CodeActionHandler.RefactorDeclareAsClass };
+        if (ResolvesEdits)
+        {
+            int? version = documents.TryGetDocument(documentUri, out var document) ? document.Version : null;
+            return action with { Data = ResolvedData(RefactoringKinds.DeclareAsClass, lspUri, range, version) };
+        }
+
+        return await declareAsClass.DeclareAsync(documentUri, range, token) is { Edits: { } edits } answer
+            && ForTheClient(LspEditOf(answer.Document, answer.Version, edits)) is { } applicable
+            ? action with { Edit = applicable }
+            : null;
+    }
+
+    // the declaration a client resolves: its edit, verified, of the version of the document it was offered for; one that is refused, or whose document has
+    // changed since, is answered an error that says why.
+    private async Task<CodeAction> ResolveDeclarationAsync(CodeAction action, JObject offered, CancellationToken token)
+    {
+        if (declareAsClass is null || !TryOfferedAt(offered, out var uri, out var range, out var version))
+        {
+            return action;
+        }
+
+        var answer = await declareAsClass.DeclareAsync(uri, range, token);
+        var refusal = answer.Edits is not null && answer.Version != version ? DeclareAsClassService.DocumentChanged() : answer.Refusal;
+        if (refusal is not null || answer.Edits is null)
+        {
+            throw new RpcErrorException(RequestFailedCode, error: null!, refusal ?? string.Empty);
+        }
+
+        try
+        {
+            return action with { Kind = CodeActionHandler.RefactorDeclareAsClass, Edit = LspEditOf(answer.Document, answer.Version, answer.Edits).For(client) };
+        }
+        catch (WorkspaceEditNotSupportedException unsupported)
+        {
+            throw new RpcErrorException(RequestFailedCode, error: null!, unsupported.Message);
+        }
+    }
+
     // the implementation a client resolves: its edit, verified, of the version of the document it was offered for; one that is refused, or whose document has
     // changed since, is answered an error that says why.
     private async Task<CodeAction> ResolveImplementationAsync(CodeAction action, JObject offered, CancellationToken token)
@@ -1170,6 +1249,7 @@ internal sealed class CodeActions(
                 RefactoringKinds.EncapsulateField => await ResolveEncapsulationAsync(request, offered, cancellationToken),
                 RefactoringKinds.ImplementInterface => await ResolveImplementationAsync(request, offered, cancellationToken),
                 RefactoringKinds.AddFactoryMethod => await ResolveFactoryMethodAsync(request, offered, cancellationToken),
+                RefactoringKinds.DeclareAsClass => await ResolveDeclarationAsync(request, offered, cancellationToken),
                 _ => request,
             }
             : request;

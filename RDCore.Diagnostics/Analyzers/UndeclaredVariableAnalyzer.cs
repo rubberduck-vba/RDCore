@@ -9,6 +9,7 @@ using RDCore.SDK.Model.AST.Expressions;
 using RDCore.SDK.Model.Source;
 using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Model.Types;
+using RDCore.SDK.Platform.Protocol;
 
 namespace RDCore.Diagnostics.Analyzers;
 
@@ -26,8 +27,9 @@ namespace RDCore.Diagnostics.Analyzers;
 /// <para>
 /// The fix declares the variable with a <c>Dim</c> before the first statement of its procedure, of the type it already has: the type of the character its
 /// first use is written with (<see cref="IntrinsicVBTypes.TryResolveTypeHint"/>), or else of the <c>Def</c><em>Type</em> directive that covers its name, or
-/// else <c>Variant</c>. The program does the same: a local exists from the start of its procedure, wherever it is declared. It is not offered for a procedure
-/// whose body starts on the line of its declaration.
+/// else the type its writes and its uses resolve to (<strong>RD-VBAL §2.4.4</strong>) when that changes nothing the program does, or else <c>Variant</c>.
+/// The program does the same: a local exists from the start of its procedure, wherever it is declared. It is not offered for a procedure whose body starts
+/// on the line of its declaration.
 /// </para>
 /// </remarks>
 internal sealed class UndeclaredVariableAnalyzer : IModuleAnalyzer
@@ -43,13 +45,24 @@ internal sealed class UndeclaredVariableAnalyzer : IModuleAnalyzer
                 RDCoreDiagnosticId.UndeclaredVariable.ToCode(), declaration.Location.Range, DiagnosticSeverity.Warning,
                 AnalyzerMessages.Format(RDCoreDiagnosticsResources.UndeclaredVariable_Message, declaration.Name))
             {
-                Fixes = module is not null && FixOf(context.ParseResult, module, declaration.Name, declaration.Location.Range) is { } fix
+                Fixes = module is not null
+                    && FixOf(context.ParseResult, module, declaration.Name, declaration.Location.Range, InferredTypeOf(context, declaration)) is { } fix
                     ? new DiagnosticFixes { Edits = [fix] }
                     : null,
             });
     }
 
-    private static EditFix? FixOf(ModuleParseResult parse, ModuleNode module, string name, SourceRange firstUse)
+    // the type its writes and its uses give it (MaterializedTypes), its uses being those its procedure states of the name (DeferredSymbolFact).
+    private static string? InferredTypeOf(ModuleAnalysisContext context, DeclarationFactDto declaration)
+    {
+        var uses = context.Semantics!.Procedures
+            .SelectMany(procedure => procedure.DeferredSymbols ?? [])
+            .FirstOrDefault(symbol => symbol.Location.Range.Start.Equals(declaration.Location.Range.Start)
+                && string.Equals(symbol.Name, declaration.Name, StringComparison.OrdinalIgnoreCase));
+        return MaterializedTypes.Of(context, declaration, uses?.Candidates);
+    }
+
+    private static EditFix? FixOf(ModuleParseResult parse, ModuleNode module, string name, SourceRange firstUse, string? inferred)
     {
         if (module.Descendants().OfType<MemberDeclarationNode>().FirstOrDefault(member => Within(member.SourceLocation.Range, firstUse.Start)) is not { } procedure)
         {
@@ -69,6 +82,7 @@ internal sealed class UndeclaredVariableAnalyzer : IModuleAnalyzer
         var hint = procedure.Descendants().OfType<SimpleNameExpressionNode>().FirstOrDefault(use => use.Location.Range.Start.Equals(firstUse.Start))?.TypeHint;
         var type = (!string.IsNullOrEmpty(hint) && IntrinsicVBTypes.TryResolveTypeHint(hint, out var hinted) ? hinted.Name : null)
             ?? TypeDefDirectiveNode.Covering(module.Children.OfType<TypeDefDirectiveNode>(), name)?.TypeName
+            ?? inferred
             ?? VBTypeNames.VBVariant;
         return LineEdits.InsertLinesBefore(parse, first, [$"Dim {name} As {type}"]) is { } declaration
             ? SyntaxEdits.Fix(AnalyzerMessages.Format(RDCoreDiagnosticsResources.UndeclaredVariable_Fix, name, type), declaration)

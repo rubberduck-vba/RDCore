@@ -51,6 +51,7 @@ public sealed class DefaultMemberAccessAnalyzerTests
         "ReadAnUnboundObjectAfterAnError|Dim v As Object|Set v = New Holder|x = CLng(\"abc\") + v",
         "ReadAnObjectAfterAnErrorStatement|Dim h As New Holder|Error 5|x = h",
         "ReadAnObjectOfAClassWithNoDefaultMember|Dim p As New Plain|x = p",
+        "CompareAnObjectWithIs|Dim h As New Holder|Dim h2 As New Holder|x = h Is h2",
         "AssignWhatAPropertyReturns|Dim o As New Outer|o.Inner = 5",
         "LetWhatAPropertyReturns|Dim o As New Outer|Let o.Inner = 6",
         "AssignWhatAPropertyReturnsGivenNoArgument|Dim o As New Outer|o.Inner() = 8",
@@ -158,7 +159,7 @@ public sealed class DefaultMemberAccessAnalyzerTests
             string.Join(Environment.NewLine,
                 Findings(new ImplicitDefaultMemberAccessAnalyzer(), RDCoreDiagnosticId.ImplicitDefaultMemberAccess, DiagnosticSeverity.Information)),
             "what a member returns included, and not an Object, a Variant, a member named (the default member included), an object assigned to an object, "
-            + "nor a class with no default member to assign or a function; Nothing and a parameter too");
+            + "an operand of Is, nor a class with no default member to assign or a function; Nothing and a parameter too");
 
     [TestMethod]
     public void AnObjectUsedAsAValue_HasADefaultMemberKnownOnlyAtRunTime()

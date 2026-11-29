@@ -378,6 +378,24 @@ namespace RDCore.Diagnostics.Model {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to Declare &apos;{0}&apos; As {1}, the type of every value the code gives it.
+        /// </summary>
+        public static string ImplicitVariantDeclaration_FixAs {
+            get {
+                return ResourceManager.GetString("ImplicitVariantDeclaration_FixAs", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Declare &apos;{0}&apos; As {1}, the type of its value.
+        /// </summary>
+        public static string ImplicitConstantType_Fix {
+            get {
+                return ResourceManager.GetString("ImplicitConstantType_Fix", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to Write Option Explicit, and a Dim for each implicit variable.
         /// </summary>
         public static string ImplicitDeclarationsEnabled_Fix {

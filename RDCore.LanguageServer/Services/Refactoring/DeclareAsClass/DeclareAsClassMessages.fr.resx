@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <!-- Declare As Class: {0} is the local; {1} is the line, from 1, of a refusal, and the class it would be declared as, of a verification;
+       {2} is the classes a refusal names, and what a verification found. -->
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="DeclareAsClass_Title" xml:space="preserve">
+    <value>Déclarer « {0} » comme « {1} »</value>
+  </data>
+  <data name="DeclareAsClass_TitleOfNoClass" xml:space="preserve">
+    <value>Déclarer « {0} » comme sa classe</value>
+  </data>
+  <data name="DeclareAsClass_Nothing" xml:space="preserve">
+    <value>Il n'y a rien à déclarer ici : aucune variable locale déclarée Object ou Variant n'est assignée par Set à un objet d'une classe connue.</value>
+  </data>
+  <data name="DeclareAsClass_DocumentChanged" xml:space="preserve">
+    <value>Le document a changé depuis que la déclaration a été proposée : redemandez-la.</value>
+  </data>
+  <data name="DeclareAsClassRefusal_SeveralClasses" xml:space="preserve">
+    <value>« {0} » n'est pas déclarée comme une classe : elle est assignée par Set à des objets de plus d'une classe, {2}.</value>
+  </data>
+  <data name="DeclareAsClassRefusal_UnknownClass" xml:space="preserve">
+    <value>« {0} » n'est pas déclarée comme une classe : l'instruction Set de la ligne {1} lui donne un objet dont la classe n'est pas connue.</value>
+  </data>
+  <data name="DeclareAsClassRefusal_PassedByReference" xml:space="preserve">
+    <value>« {0} » n'est pas déclarée comme une classe : la procédure à laquelle la ligne {1} la passe peut lui assigner un objet d'une autre classe.</value>
+  </data>
+  <data name="DeclareAsClassRefusal_ForEachControl" xml:space="preserve">
+    <value>« {0} » n'est pas déclarée comme une classe : la boucle For Each de la ligne {1} l'assigne par Set à chaque élément.</value>
+  </data>
+  <data name="DeclareAsClassRefusal_NotAnObjectWrite" xml:space="preserve">
+    <value>« {0} » n'est pas déclarée comme une classe : l'instruction de la ligne {1} peut donner au Variant une valeur qui n'est pas un objet.</value>
+  </data>
+  <data name="DeclareAsClassRefusal_ReadsEmpty" xml:space="preserve">
+    <value>« {0} » n'est pas déclarée comme une classe : la lecture de la ligne {1} peut trouver le Variant Empty, ce que n'est jamais une variable d'une classe.</value>
+  </data>
+  <data name="DeclareAsClassRefusal_NotKnown" xml:space="preserve">
+    <value>« {0} » n'est pas déclarée comme une classe : les valeurs que le code donne au Variant ne sont pas toutes connues.</value>
+  </data>
+  <data name="DeclareAsClassVerification_DoesNotParse" xml:space="preserve">
+    <value>« {0} » n'est pas déclarée comme « {1} » : le module qui en résulterait ne s'analyse pas.</value>
+  </data>
+  <data name="DeclareAsClassVerification_Rebinds" xml:space="preserve">
+    <value>« {0} » n'est pas déclarée comme « {1} » : le nom à {2} désignerait autre chose.</value>
+  </data>
+  <data name="DeclareAsClassVerification_NameDoesNotBind" xml:space="preserve">
+    <value>« {0} » n'est pas déclarée comme « {1} » : le nom « {2} » ne désignerait rien de déclaré.</value>
+  </data>
+  <data name="DeclareAsClassVerification_NewCompileError" xml:space="preserve">
+    <value>« {0} » n'est pas déclarée comme « {1} » : le module aurait une erreur de compilation qu'il n'a pas : {2}</value>
+  </data>
+</root>
