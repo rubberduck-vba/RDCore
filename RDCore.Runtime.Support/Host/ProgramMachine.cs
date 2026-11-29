@@ -2,6 +2,7 @@ using RDCore.Runtime.Execution;
 using RDCore.Runtime.Execution.Hosting.Json;
 using RDCore.Runtime.LanguageCore.Errors;
 using RDCore.Runtime.Semantics;
+using RDCore.SDK.Extensibility.Libraries;
 using RDCore.SDK.Model;
 using RDCore.SDK.Model.Errors;
 using RDCore.SDK.Model.Errors.Abstract;
@@ -210,8 +211,9 @@ internal sealed class ProgramMachine(EnvironmentSessionProvider provider, IError
     }
 
     // a call of the invocation, found before anything runs: the function it calls, run on the default instance of Class when it has one; with no function,
-    // a new object of Class, or, with no class either, the value the machine holds for it already, which is not made again.
-    private sealed record class PlannedCall(ProgramCall Call, VBTypeMemberSymbol? Function, VBClassModuleSymbol? Class);
+    // a new object of Class, or, with no class either, the value the machine holds for it already, which is not made again. OfAnExtension: the function is
+    // of a library of an extension, whose provider answers it.
+    private sealed record class PlannedCall(ProgramCall Call, VBTypeMemberSymbol? Function, VBClassModuleSymbol? Class, bool OfAnExtension = false);
 
     // a hook, found before anything runs: the interface, and its member, which the object calls its own implementation of.
     private sealed record class PlannedHook(ProgramHookCall Hook, VBClassModuleSymbol Interface, VBTypeMemberSymbol Member);
@@ -236,8 +238,9 @@ internal sealed class ProgramMachine(EnvironmentSessionProvider provider, IError
         }
 
         PlannedHook? before = null, onError = null;
-        if (invocation.BeforeProcedure is { } beforeHook && (before = HookOf(session, beforeHook, out explanation)) is null
-            || invocation.OnError is { } errorHook && (onError = HookOf(session, errorHook, out explanation)) is null)
+        var extensions = provider.Outside.ExtensionLibraries;
+        if (invocation.BeforeProcedure is { } beforeHook && (before = HookOf(session, beforeHook, extensions, out explanation)) is null
+            || invocation.OnError is { } errorHook && (onError = HookOf(session, errorHook, extensions, out explanation)) is null)
         {
             return null;
         }
@@ -281,7 +284,7 @@ internal sealed class ProgramMachine(EnvironmentSessionProvider provider, IError
                 continue;
             }
 
-            if (CallOf(session, call, out explanation) is not { } found)
+            if (CallOf(session, call, provider.Outside.ExtensionLibraries, out explanation) is not { } found)
             {
                 return null;
             }
@@ -292,12 +295,13 @@ internal sealed class ProgramMachine(EnvironmentSessionProvider provider, IError
         return planned;
     }
 
-    // a function of a standard module, the program's or an RD-VBA library's (Library.Module); a function of a predeclared class of the program, run on its
-    // default instance; or, with no procedure, a new object of a class of the program.
-    private static PlannedCall? CallOf(IRuntimeSession session, ProgramCall call, out string explanation)
+    // a function of a standard module, the program's, an RD-VBA library's or a library's of one of the extensions (Library.Module); a function of a
+    // predeclared class of the program, run on its default instance; or, with no procedure, a new object of a class of the program.
+    private static PlannedCall? CallOf(
+        IRuntimeSession session, ProgramCall call, IReadOnlyList<LoadedExtensionLibrary> extensions, out string explanation)
     {
         explanation = string.Empty;
-        var module = ModuleNamed(session, call.Module, out var ofALibrary);
+        var module = ModuleNamed(session, call.Module, extensions, out var ofALibrary);
         if (ofALibrary && module is not VBStandardModuleSymbol)
         {
             explanation = Verbose(Resources.Host_NoSuchLibraryModule, call.Module);
@@ -334,14 +338,15 @@ internal sealed class ProgramMachine(EnvironmentSessionProvider provider, IError
             return null;
         }
 
-        return new PlannedCall(call, function, classModule);
+        return new PlannedCall(call, function, classModule, OfAnExtension: ofALibrary && IsOfAnExtension(module, extensions));
     }
 
     // the interface, a class of the program or of a library (Library.Class), and its member, a function.
-    private static PlannedHook? HookOf(IRuntimeSession session, ProgramHookCall hook, out string explanation)
+    private static PlannedHook? HookOf(
+        IRuntimeSession session, ProgramHookCall hook, IReadOnlyList<LoadedExtensionLibrary> extensions, out string explanation)
     {
         explanation = string.Empty;
-        if (ModuleNamed(session, hook.Interface, out _) is not VBClassModuleSymbol @interface)
+        if (ModuleNamed(session, hook.Interface, extensions, out _) is not VBClassModuleSymbol @interface)
         {
             explanation = Verbose(Resources.Host_NoSuchInterface, hook.Interface);
             return null;
@@ -357,8 +362,10 @@ internal sealed class ProgramMachine(EnvironmentSessionProvider provider, IError
     }
 
     // a module by the name a host gives it: the program's own, or Library.Module, a module of a library the program references whose code runs in the
-    // session (an RD-VBA project's), private modules included. Names are compared as RD-VBA compares them.
-    private static VBModuleSymbol? ModuleNamed(IRuntimeSession session, string name, out bool ofALibrary)
+    // session (an RD-VBA project's), private modules included, or one of a library of the extensions, whose provider answers its calls. Names are compared
+    // as RD-VBA compares them.
+    private static VBModuleSymbol? ModuleNamed(
+        IRuntimeSession session, string name, IReadOnlyList<LoadedExtensionLibrary> extensions, out bool ofALibrary)
     {
         var dot = name.IndexOf('.', StringComparison.Ordinal);
         ofALibrary = dot >= 0;
@@ -371,9 +378,13 @@ internal sealed class ProgramMachine(EnvironmentSessionProvider provider, IError
         return session.Symbols is SessionSymbols { Table: var table }
             ? table.All().OfType<VBModuleSymbol>().FirstOrDefault(module => module.Name.Equals(moduleName, StringComparison.OrdinalIgnoreCase)
                 && string.Equals(module.GetProperty(SymbolProperties.Library), library, StringComparison.OrdinalIgnoreCase)
-                && (module is VBClassModuleSymbol || module.GetProperty(SymbolProperties.OfSourceProject)))
+                && (module is VBClassModuleSymbol || module.GetProperty(SymbolProperties.OfSourceProject) || IsOfAnExtension(module, extensions)))
             : null;
     }
+
+    private static bool IsOfAnExtension(Symbol module, IReadOnlyList<LoadedExtensionLibrary> extensions)
+        => module.GetProperty(SymbolProperties.Library) is { } library
+            && extensions.Any(extension => string.Equals(extension.Library.Name, library, StringComparison.OrdinalIgnoreCase));
 
     // a Public (or implicitly public) Sub, Function or Property Get of a standard module, or of a class of the program, which runs on the class's default
     // instance or on an object made for the invocation (Bind). A document module's object is its host's, a library's class has no code of the program, and
@@ -402,9 +413,12 @@ internal sealed class ProgramMachine(EnvironmentSessionProvider provider, IError
 
     private static bool IsOfALibrary(Symbol module) => module.GetProperty(SymbolProperties.Library) is not null;
 
-    // a Public (or implicitly public) Property Get or Function, or Sub, of a module, none of them a Declare.
+    // a Public (or implicitly public) Property Get or Function, or Sub, of a module, none of them a Declare. The members of a class of a library whose code
+    // is not in the session (an extension's) are those of its description, which its class holds.
     private static VBTypeMemberSymbol? PublicProcedureOf(IRuntimeSession session, Symbol module, string name, bool functionsOnly)
-        => session.Symbols.MembersOf(module.Uri).FirstOrDefault(member =>
+        => (module is VBClassModuleSymbol classModule && IsOfALibrary(module) && !module.GetProperty(SymbolProperties.OfSourceProject)
+                ? classModule.DefaultInterfaceMembers.AsEnumerable()
+                : session.Symbols.MembersOf(module.Uri)).FirstOrDefault(member =>
             member.Name.Equals(name, StringComparison.OrdinalIgnoreCase)
             && member.AccessModifier is AccessModifier.Public or AccessModifier.Implicit
             && member is VBPropertyGetMemberSymbol
@@ -747,7 +761,9 @@ internal sealed class ProgramMachine(EnvironmentSessionProvider provider, IError
             return false;
         }
 
-        return calls.TryCall(session, function, arguments!, out value);
+        return planned.OfAnExtension
+            ? calls.TryCallLibrary(session, function, arguments!, out value)
+            : calls.TryCall(session, function, arguments!, out value);
     }
 
     private static bool TryHook(

@@ -6,6 +6,8 @@ using RDCore.CLI.ConsoleIO;
 using RDCore.CLI.ConsoleIO.Model;
 using RDCore.Runtime.Hosting;
 using RDCore.Runtime.Semantics;
+using RDCore.Runtime.Support.Host;
+using RDCore.SDK.Extensibility.Libraries;
 using RDCore.SDK.Runtime;
 using RDCore.SDK.Runtime.Libraries;
 using System.IO.Abstractions;
@@ -27,7 +29,8 @@ public sealed class ComposeCommandTests
     [TestCleanup]
     public void DeleteProjectFolder() => Directory.Delete(_root, recursive: true);
 
-    private static (ComposeCommand Command, List<(MessageKind Kind, string Body)> Messages) Command()
+    // extensions: the libraries of the platform's extensions, whose descriptions the platform's libraries hold after its own, as rdc's do.
+    private static (ComposeCommand Command, List<(MessageKind Kind, string Body)> Messages) Command(ExtensionLibraries? extensions = null)
     {
         var fileSystem = new FileSystem();
         var messages = new List<(MessageKind Kind, string Body)>();
@@ -37,10 +40,40 @@ public sealed class ComposeCommandTests
             var message = call.Arg<ConsoleMessageBuilder>();
             messages.Add((message.Kind, string.Concat(message.Parts.OfType<ConsoleMessageBodyPart>().Select(part => part.Body))));
         });
-        var libraries = new DirectoryLibrarySource(fileSystem, string.Empty);
+        ILibrarySource libraries = extensions is null
+            ? new DirectoryLibrarySource(fileSystem, string.Empty)
+            : new CompositeLibrarySource(new DirectoryLibrarySource(fileSystem, string.Empty), extensions);
         var runner = new BenchRunner(
             RuntimeEnvironmentProfile.Default, fileSystem, Substitute.For<IErrorDetailsRecorder>(), NullLoggerFactory.Instance, libraries);
-        return (new ComposeCommand(writer, fileSystem, runner, libraries, NullLoggerFactory.Instance), messages);
+        return (new ComposeCommand(writer, fileSystem, runner, libraries, NullLoggerFactory.Instance, extensions: extensions), messages);
+    }
+
+    // a project that references the library of an extension: the composition names it, its description is written beside it, and a host that gives the
+    // library's code runs the program, which calls it.
+    [TestMethod]
+    public async Task TheComposition_OfAProjectThatReferencesTheLibraryOfAnExtension_NamesIt_AndAHostThatGivesItRunsIt()
+    {
+        var extensions = ProbeLibrary.Installed();
+        File.WriteAllText(Path.Combine(_root, "Program.bas"), ModuleWorkspace.StandardModule("Program",
+            "Public Function Same(ByVal Left As String, ByVal Right As String) As Boolean",
+            "Same = Probe.SameText(Left, Right)",
+            "End Function"));
+        File.WriteAllText(Path.Combine(_root, RDCore.SDK.Workspace.ProjectFile.FileName), $$"""
+            { "Version": "1.3", "ProjectInfo": { "Name": "App", "Modules": [ { "RelativeUri": "Program.bas" } ],
+              "References": [ { "Name": "{{ProbeLibrary.Name}}" } ] } }
+            """);
+        var (command, messages) = Command(extensions);
+
+        Assert.AreEqual(0, await command.ExecuteAsync([_root], CancellationToken.None), string.Join("; ", messages));
+
+        var folder = Path.Combine(_root, "bin", "Debug");
+        var file = Path.Combine(folder, "App" + ComposedProgramFile.Extension);
+        var image = ProgramCompositionImage.Of(await File.ReadAllTextAsync(file), file);
+        CollectionAssert.AreEqual(new[] { ProbeLibrary.Name }, image.ExtensionLibraries.ToArray());
+        Assert.IsTrue(File.Exists(Path.Combine(folder, RDCore.SDK.Platform.PlatformEnvironment.SymbolsDirectory, ProbeLibrary.Name + ".json")));
+        await using var program = await ComposedProgramFile.LoadAsync(file, new ComposedProgramOptions { ExtensionLibraries = extensions.Factories });
+        await using var machine = await program.CreateMachineAsync(default);
+        AssertReturned("true", await Invoke(machine, "Same", """{"Left":"duck","Right":"duck"}"""));
     }
 
     // written to bin/<configuration>/ of the workspace, named as its project, the composition loads with no parser, and a machine of it runs the program.

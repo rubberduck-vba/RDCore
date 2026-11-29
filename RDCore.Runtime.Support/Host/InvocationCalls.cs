@@ -45,6 +45,28 @@ public sealed class InvocationCalls(RuntimeExecutionPipeline pipeline, Cancellat
     }
 
     /// <summary>
+    /// Calls one procedure of a library whose code is not in the session, such as a library of an extension, as a call of the program calls it: through
+    /// the session's bindings (<see cref="IRuntimeSession.Callables"/>), which give the call to the library's provider. It ends the run as
+    /// <see cref="TryCall"/> does.
+    /// </summary>
+    /// <param name="session">The session it runs in.</param>
+    /// <param name="procedure">The procedure.</param>
+    /// <param name="arguments">One for each of its parameters.</param>
+    /// <param name="value">What it returned: <see langword="null"/> for a <c>Sub</c>, and when it ended the run.</param>
+    /// <returns><see langword="false"/> when it ended the run (<see cref="Ended"/>): nothing else is called after it.</returns>
+    /// <exception cref="InvalidOperationException">A call ended the run already, or no pipeline was composed for the session.</exception>
+    public bool TryCallLibrary(IRuntimeSession session, VBTypeMemberSymbol procedure, IRuntimeValue[] arguments, out VBTypedValue? value)
+    {
+        if (Ended is not null)
+        {
+            throw new InvalidOperationException("a call ended the run already");
+        }
+
+        var bindings = session.Callables ?? throw new InvalidOperationException("no pipeline was composed for the session");
+        return Taken(bindings.ForMember(procedure).Call(session.Symbols.Resolver, arguments), session, procedure, out value);
+    }
+
+    /// <summary>
     /// Runs one procedure as <see cref="TryCall"/> does, and catches a run-time error that it leaves unhandled, as the error handler of a caller does: the
     /// run goes on. An internal error, a halt, or an error that cannot be trapped (<see cref="ISessionErrorState.Untrappable"/>) ends the run as it does
     /// for <see cref="TryCall"/>.

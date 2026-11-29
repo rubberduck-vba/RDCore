@@ -37,6 +37,12 @@ var result = await machine.InvokeAsync(new ProgramInvocation("Program", "Total",
 
 Disposing the program disposes none of its machines.
 
+## Libraries of extensions
+
+A project can reference a library that an extension of the platform provides. `rdc compose` writes its description in `Symbols` with the others, and the composition names it, but its code is not in the composition: the host gives it. `ComposedProgramOptions.ExtensionLibraries` lists each library with the factory that makes its provider in every machine's session (`LoadedExtensionLibrary`, of RDCore.SDK). `LoadAsync` throws `InvalidOperationException`, naming the library, for a composition that names a library the host does not give.
+
+A call of an invocation (`ProgramCall`) can name a standard module of such a library as `Library.Module`, and a hook (`ProgramHookCall`) an interface of the library as `Library.Interface`: a class of the program that implements it runs as the hook. An object of a class of the library becomes, in a result, a JSON object of the `Public Property Get`s its library describes, and `Nothing` becomes `null`. Only the library makes its objects: a JSON argument never becomes one.
+
 ## The outside world
 
 A machine makes its forms, the objects of automation servers and its native calls in an external host, a process started the first time a machine needs it. `ComposedProgramOptions.ExternalHost` names its executable: `rdc`, run in external mode as `rdc run` runs a program, or the host itself. It is the `rdc` beside the host's own assemblies when it is not given.

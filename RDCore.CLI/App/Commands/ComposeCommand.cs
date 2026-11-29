@@ -6,6 +6,7 @@ using RDCore.CLI.ConsoleIO;
 using RDCore.CLI.ConsoleIO.Model;
 using RDCore.Runtime.Composer;
 using RDCore.Runtime.Support.Host;
+using RDCore.SDK.Extensibility.Libraries;
 using RDCore.SDK.Platform;
 using RDCore.SDK.Runtime;
 using RDCore.SDK.Runtime.Abstract.Execution;
@@ -29,9 +30,11 @@ internal sealed class ComposeCommandOptions
 }
 
 // rdc compose [path]: the workspace composed as a host composes it from its files, written for a host that has no parser (RDCore.Runtime.Hosting), with
-// the descriptions of the libraries its project references in the Symbols folder beside it, where the host reads them.
+// the descriptions of the libraries its project references in the Symbols folder beside it, where the host reads them. The composition names those of
+// them that the platform's extensions provide (extensions), whose code the host that loads it gives.
 internal sealed class ComposeCommand(
-    IConsoleMessageWriter writer, IFileSystem fileSystem, BenchRunner runner, ILibrarySource libraries, ILoggerFactory loggers, ProgramOutput? output = null)
+    IConsoleMessageWriter writer, IFileSystem fileSystem, BenchRunner runner, ILibrarySource libraries, ILoggerFactory loggers, ProgramOutput? output = null,
+    ExtensionLibraries? extensions = null)
     : ICliCommand
 {
     private ProgramOutput Output => output ?? new ProgramOutput(fileSystem, AppContext.BaseDirectory);
@@ -55,6 +58,7 @@ internal sealed class ComposeCommand(
             Environment = RuntimeEnvironmentProfile.Of(runner.Environment) with { Configuration = options.Configuration },
             Workspace = runner.Workspace,
             Loggers = loggers,
+            ExtensionLibraries = extensions?.Factories,
         };
         ProgramCompositionImage image;
         IReadOnlyList<LibraryDescription> referenced;

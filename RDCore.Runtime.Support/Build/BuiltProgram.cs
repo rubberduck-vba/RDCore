@@ -7,6 +7,8 @@ using RDCore.Runtime.Execution;
 using RDCore.Runtime.Execution.External.Application;
 using RDCore.Runtime.Semantics;
 using RDCore.SDK.Client;
+using RDCore.SDK.Extensibility;
+using RDCore.SDK.Extensibility.Libraries;
 using RDCore.SDK.Model.AST.Declarations;
 using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Model.Symbols.Abstract;
@@ -16,6 +18,7 @@ using RDCore.SDK.Platform.Protocol;
 using RDCore.SDK.Runtime;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Runtime.Libraries;
+using RDCore.SDK.Server.Configuration;
 using RDCore.SDK.Workspace;
 using System.IO.Abstractions;
 using System.Reflection;
@@ -63,6 +66,13 @@ internal sealed record class BuiltProgramImage(
     IReadOnlyList<BuiltModule> Modules, bool NativeDialogs = false)
 {
     public const string ResourceName = "RDCore.Program.json";
+
+    // the extensions whose folders the build copied into the program's Extensions folder, by their titles: the program loads their libraries from there,
+    // as the platform loads them (ExtensionLibraries), and allows no other.
+    public IReadOnlyList<string> Extensions { get; init; } = [];
+
+    // the libraries the project references that those extensions provide, by their names: a program that finds one of them missing is refused.
+    public IReadOnlyList<string> ExtensionLibraries { get; init; } = [];
 }
 
 // what Program.Main of a built program's assembly calls, with that assembly. Public: the built assembly can only call public members.
@@ -130,14 +140,14 @@ public static class BuiltProgram
         return $@"Local\RDCore.App.{Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(path)))}";
     }
 
-    // keys: the console's, unless a test types them; the dialogs are then drawn on output. libraries: the program's own folder's, unless a test runs the
-    // program from a folder that is not the process's.
+    // keys: the console's, unless a test types them; the dialogs are then drawn on output. libraries and extensions: the program's own folder's, unless a
+    // test runs the program from a folder that is not the process's.
     internal static async Task<int> RunAsync(Assembly program, string[] args, TextWriter output, TextWriter error, CancellationToken token, IConsoleKeys? keys = null,
-        ILibrarySource? libraries = null)
+        ILibrarySource? libraries = null, IReadOnlyList<LoadedExtensionLibrary>? extensions = null)
     {
         try
         {
-            return await RunImageAsync(program, args, output, error, token, keys, libraries);
+            return await RunImageAsync(program, args, output, error, token, keys, libraries, extensions);
         }
         catch (InvalidDataException exception)
         {
@@ -148,17 +158,25 @@ public static class BuiltProgram
 
     // the image replayed, the assembly bound, and the entry point run on the runner rdc run runs a workspace with.
     private static async Task<int> RunImageAsync(Assembly program, string[] args, TextWriter output, TextWriter error, CancellationToken token, IConsoleKeys? keys,
-        ILibrarySource? libraries)
+        ILibrarySource? libraries, IReadOnlyList<LoadedExtensionLibrary>? extensions)
     {
         var image = ImageOf(program);
         var errorDetails = new ErrorDetailsRecorder();
 
         var fileSystem = new FileSystem();
+        extensions ??= ExtensionLibrariesOf(image, fileSystem);
+        if (image.ExtensionLibraries.FirstOrDefault(name => !extensions.Any(
+            extension => string.Equals(extension.Library.Name, name, StringComparison.OrdinalIgnoreCase))) is { } missing)
+        {
+            throw new InvalidDataException($"{program.GetName().Name} calls the library '{missing}' of an extension, which its folder does not hold.");
+        }
+
+        var world = ProgramDialogs.DialogsOf(image.Project.Build, image.NativeDialogs, () => ConsoleDialogsOf(keys, output)) is { } dialogs
+            ? MachineExternal.World with { Interaction = dialogs }
+            : null;
         using var provider = new EnvironmentSessionProvider(image.Environment.Profile, fileSystem, NullLogger<EnvironmentSessionProvider>.Instance,
             libraries ?? new DirectoryLibrarySource(fileSystem, Path.Combine(AppContext.BaseDirectory, LibrariesFolder)),
-            ProgramDialogs.DialogsOf(image.Project.Build, image.NativeDialogs, () => ConsoleDialogsOf(keys, output)) is { } dialogs
-                ? MachineExternal.World with { Interaction = dialogs }
-                : null);
+            extensions.Count > 0 ? (world ?? MachineExternal.World) with { ExtensionLibraries = extensions } : world);
         provider.Compose(image.Project, image.Root, image.Modules.GroupBy(module => module.RelativeUri, StringComparer.Ordinal).ToDictionary(
             file => file.Key, IReadOnlyList<DeclaredModule> (file) =>
                 [.. file.Select(module => new DeclaredModule(module.Name, module.Kind, module.IsBlock) { IsPartial = module.IsPartial })],
@@ -196,6 +214,24 @@ public static class BuiltProgram
         => keys is not null ? new ConsoleUserInteraction(keys, output)
             : ConsoleUserInteraction.OfTheConsole(new SystemConsoleKeys(),
                 ansi: !global::System.Console.IsOutputRedirected && Environment.GetEnvironmentVariable("TERM") is { Length: > 0 } and not "dumb");
+
+    // the libraries of the extensions the build copied into the program's folder, which is its platform root: discovered, checked and loaded as the
+    // platform does its own (ExtensionsClient, ExtensionLibraries), with only the extensions the image names allowed.
+    private static IReadOnlyList<LoadedExtensionLibrary> ExtensionLibrariesOf(BuiltProgramImage image, IFileSystem fileSystem)
+    {
+        if (image.Extensions.Count == 0)
+        {
+            return [];
+        }
+
+        var settings = new SdkAppOptions();
+        settings.Platform.Extensions.Allowed = [.. image.Extensions];
+        var options = Microsoft.Extensions.Options.Options.Create(settings);
+        var environment = PlatformEnvironment.Default;
+        var discovery = new ExtensionsClient(
+            options, new ExtensionManifestValidationService(options, fileSystem, environment), fileSystem, environment, NullLogger<ExtensionsClient>.Instance);
+        return new ExtensionLibraries(discovery, options, environment, fileSystem, NullLogger<ExtensionLibraries>.Instance).Factories;
+    }
 
     internal static BuiltProgramImage ImageOf(Assembly program)
     {

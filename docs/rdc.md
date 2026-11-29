@@ -91,6 +91,7 @@ without a `.rdproj` is read as an editor reads it: every module file under it, a
 |`rdc import <path>`|`i`|Makes the `.rdproj` of a VB6 project, next to its `.vbp` (see [VB6 projects](vb6-projects.md)). `--force` replaces an existing `.rdproj`.|
 |`rdc run [<options>] [<path>] [<arguments>]`|`r`|Runs the workspace's program (below). What follows the path is the program's command line, which `Command$` returns.|
 |`rdc build [<path>]`|`bd`|Builds the workspace into a program: its executable, and the runtime it runs on (below).|
+|`rdc compose [<path>]`|`co`|Composes the workspace for a host that runs it with no parser: writes `bin/<configuration>/<project>.rdcomposition`, or the file `--output` names, with the descriptions of the libraries its project references in `Symbols` beside it. The composition names the libraries of extensions the project references, whose code the host gives (see [RDCore.Runtime.Hosting](https://github.com/rubberduck-vba/RDCore/blob/main/RDCore.Runtime.Hosting/README.md)).|
 |`rdc config`|`configure`|Shows the platform's settings and sets them, as the shell's `CONFIG` does, without starting the platform.|
 |`rdc export-library <library>`|`xl`|Describes a type library of this machine (a file such as `scrrun.dll`, its identifier, or its name) as a file a project can reference by name. `--dependencies` describes the libraries it depends on too.|
 |`rdc compilation [<path>]`|`cc`|Says, for each procedure, whether it runs compiled, what keeps it in the interpreter, and what the interpreter runs for it when it is compiled.|
@@ -178,6 +179,11 @@ runs no executable that is not signed. The signature has no certificate: it is n
 
 The program's folder holds, in `Symbols`, a description of each library its project references, and of each library those depend on. The program
 reads them from there, wherever the folder is.
+
+When the project references a library that an extension of the platform provides, the folder also holds, in `Extensions`, that extension's folder as
+the platform has it: its manifest and the files the manifest lists. The program loads the library from there, as the platform does, and loads no other
+extension. A program whose folder does not hold it does not run, and its error names the library. Building it again into a folder that held an
+extension the program does not reference removes it.
 
 When the project has a Visual Basic 6.0 form, the folder also holds RDForms, which shows the program's forms, and the native libraries RDForms draws
 with for the program's runtime. A program with no such form is built without them, and building it again into a folder that held them removes them.

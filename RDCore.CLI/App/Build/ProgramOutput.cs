@@ -93,6 +93,28 @@ internal sealed class ProgramOutput(IFileSystem fileSystem, string runtimeFolder
         }
     }
 
+    // the folders of the extensions whose libraries the program calls (titles), each copied as it is from the platform's extensions folder (installed) into
+    // the program's extensions folder (extensions): its manifest and every file it vouches for, so that the program checks them as the platform does. An
+    // extension an earlier build of the folder copied, and that the program no longer calls, is not left there.
+    public void WriteExtensions(string extensions, string installed, IReadOnlyList<string> titles)
+    {
+        if (fileSystem.Directory.Exists(extensions))
+        {
+            fileSystem.Directory.Delete(extensions, recursive: true);
+        }
+
+        foreach (var title in titles)
+        {
+            var from = fileSystem.Path.Combine(installed, title);
+            foreach (var file in fileSystem.Directory.EnumerateFiles(from, "*", SearchOption.AllDirectories))
+            {
+                var to = fileSystem.Path.Combine(extensions, title, fileSystem.Path.GetRelativePath(from, file));
+                _ = fileSystem.Directory.CreateDirectory(fileSystem.Path.GetDirectoryName(to)!);
+                fileSystem.File.Copy(file, to, overwrite: true);
+            }
+        }
+    }
+
     // what .NET runs the program on: what it runs rdc on, as rdc's own runtime configuration says, so the runtime's assemblies find what they were built
     // against; the shared framework of the version rdc runs on when rdc has none.
     private string RuntimeConfiguration()
