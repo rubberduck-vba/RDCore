@@ -215,6 +215,7 @@ internal sealed class CoreLanguageServerApp(
         services.AddSingleton(_ => ExternalServices.GetRequiredService<IEncapsulateFieldService>());
         services.AddSingleton(_ => ExternalServices.GetRequiredService<IImplementInterfaceService>());
         services.AddSingleton(_ => ExternalServices.GetRequiredService<IDeclareAsClassService>());
+        services.AddSingleton(_ => ExternalServices.GetRequiredService<IGenerateFromUseService>());
         services.AddSingleton(_ => ExternalServices.GetRequiredService<IClientVerbRegistry>());
         services.AddSingleton(_ => ExternalServices.GetRequiredService<IWorkProgressReporter>());
         services.AddSingleton(_ => ExternalServices.GetRequiredService<IWorkspaceDocumentService>());
@@ -244,7 +245,7 @@ internal sealed class CoreLanguageServerApp(
             ExternalServices.GetService<RDCore.SDK.Runtime.Libraries.ILibrarySource>(), ExternalServices.GetService<IEncapsulateFieldService>(),
             ExternalServices.GetService<IImplementInterfaceService>(), ExternalServices.GetService<IMoveCloserToUsageService>(),
             ExternalServices.GetService<IParameterReorderService>(), ExternalServices.GetService<IInlineMemberService>(),
-            ExternalServices.GetService<IDeclareAsClassService>()));
+            ExternalServices.GetService<IDeclareAsClassService>(), ExternalServices.GetService<IGenerateFromUseService>()));
         services.AddSingleton(provider => new Assistant.FixToolEdits(ExternalServices.GetRequiredService<Assistant.AssistantDocuments>(),
             ExternalServices.GetRequiredService<IDocumentDiagnosticsService>(), ExternalServices.GetRequiredService<IDocumentLifecycleService>(),
             provider.GetRequiredService<ICodeActionService>(), ExternalServices.GetRequiredService<IWorkspaceDocumentService>(),

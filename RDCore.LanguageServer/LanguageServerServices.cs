@@ -95,6 +95,7 @@ internal static class LanguageServerServices
             .AddSingleton<RDCore.LanguageServer.Refactoring.IImplementInterfaceService, RDCore.LanguageServer.Refactoring.ImplementInterfaceService>()
             .AddSingleton<RDCore.LanguageServer.Refactoring.IMoveCloserToUsageService, RDCore.LanguageServer.Refactoring.MoveCloserToUsageService>()
             .AddSingleton<RDCore.LanguageServer.Refactoring.IDeclareAsClassService, RDCore.LanguageServer.Refactoring.DeclareAsClassService>()
+            .AddSingleton<RDCore.LanguageServer.Refactoring.IGenerateFromUseService, RDCore.LanguageServer.Refactoring.GenerateFromUseService>()
             .AddSingleton<RDCore.LanguageServer.Refactoring.IParameterReorderService, RDCore.LanguageServer.Refactoring.ParameterReorderService>()
             .AddSingleton<RDCore.LanguageServer.Refactoring.IInlineMemberService, RDCore.LanguageServer.Refactoring.InlineMemberService>()
             .AddSingleton<IDocumentDiagnosticsService, DocumentDiagnosticsService>()
