@@ -111,6 +111,13 @@ est un module, et un seul `.vbp` qui s'y trouve en fait un projet VB6 (voir [**R
 
 Dans une console, une commande commence par l'écran d'accueil de la plateforme. Une sortie redirigée vers un fichier ou un tube n'en a pas : elle ne contient que ce que la commande écrit.
 
+Un verbe que déclare une extension de la plateforme (les `Verbs` de son manifeste, avec la capacité `CliCommand`) est aussi une commande de `rdc`,
+listée à côté de celles-ci. `rdc <verb> <workspace> [arguments]`, ou `rdc <verb> [arguments]` dans le dossier de l'espace de travail pour un verbe dont
+l'espace de travail est le dossier courant, démarre la plateforme avec cet espace de travail chargé, fait exécuter le verbe par l'extension et écrit ce
+que le verbe écrit, au fur et à mesure. `rdc` arrête ensuite la plateforme et se termine avec le code de sortie du verbe. Une ligne de commande qui ne
+nomme aucun dossier d'espace de travail là où le verbe en demande un, ou un dossier qui n'existe pas, est refusée avec le code de sortie 2 avant le
+démarrage de la plateforme. Un verbe propre à `rdc` du même nom est celui qui s'exécute.
+
 `rdc` s'exécute sur la plateforme de son propre dossier, qui contient `rdcore.json`. Avec n'importe quelle commande, `--platform-root <chemin>` indique la
 racine d'une autre plateforme.
 

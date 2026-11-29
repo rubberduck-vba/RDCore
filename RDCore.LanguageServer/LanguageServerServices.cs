@@ -46,7 +46,10 @@ internal static class LanguageServerServices
             .AddTransient<IHealthCheckService<RDCoreServerProxy>, HealthCheckService<RDCoreServerProxy>>()
             .AddSingleton<IRDCoreServerProxyFactory, RDCoreServerProxyFactory>()
             .AddSingleton<IPlatformCompositionService, PlatformCompositionService>()
-            .AddSingleton<IPlatformOrchestrationService, PlatformOrchestrationService>();
+            .AddSingleton<IPlatformOrchestrationService, PlatformOrchestrationService>()
+            .AddSingleton<Runtime.IHostProgramLane>(_ => new Runtime.HostProgramLane())
+            .AddSingleton<Runtime.IRunSessionBroker, Runtime.RunSessionBroker>()
+            .AddSingleton<Runtime.ICliOutputRelay, Runtime.CliOutputRelay>();
 
         // workspace loader: the project file, its documents, and their load-state machine.
         // IFileSystem is already registered by AppHost; the workspace services take the split

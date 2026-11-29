@@ -17,7 +17,9 @@ namespace RDCore.CLI.Host.Handlers;
 internal sealed class HostDiscardHandler(
     IEnvironmentSessionProvider sessionProvider,
     IProjectAnalysisSessions analyses,
-    ILogger<HostDiscardHandler> logger) : RDCoreRequestHandler<HostDiscardParams, DiscardResult>
+    ILogger<HostDiscardHandler> logger,
+    // the run sessions of the host: one opened after the module goes has none of it.
+    RunSessions? runs = null) : RDCoreRequestHandler<HostDiscardParams, DiscardResult>
 {
     protected override async Task<DiscardResult> HandleAsync(HostDiscardParams request, CancellationToken token)
     {
@@ -63,6 +65,7 @@ internal sealed class HostDiscardHandler(
         SessionWipe.Abandon(session);
         var discarded = new ModuleUnloader(session, sessionProvider.Image).Unload(request.ModuleUri);
         HeldDefinitions.Discarded(session, request.ModuleName);
+        runs?.Discarded(session, request.ModuleName);
 
         // what the module held is released, and was allocated after the rest of the program's: the free memory at the end of the space is unused again.
         session.Memory.Reclaim();

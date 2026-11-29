@@ -240,6 +240,24 @@
   <data name="Host_ArgumentNotOptional_Verbose" xml:space="preserve">
     <value>Le paramètre {0} de {1} n'est pas Optional.</value>
   </data>
+  <data name="Host_TooManyArguments_Verbose" xml:space="preserve">
+    <value>{0} prend {1} argument(s), et en reçoit {2}.</value>
+  </data>
+  <data name="Host_ArgumentNotAValue_Verbose" xml:space="preserve">
+    <value>L'argument du paramètre {0} n'est pas une valeur du type qu'il nomme ({1}).</value>
+  </data>
+  <data name="Host_RunSessionNotOpen" xml:space="preserve">
+    <value>la session d'exécution {0} n'est pas ouverte</value>
+  </data>
+  <data name="Host_ProjectNotLoaded" xml:space="preserve">
+    <value>le projet {0} n'est pas celui que l'hôte a chargé</value>
+  </data>
+  <data name="Host_FakesNotApplied" xml:space="preserve">
+    <value>cet hôte n'applique pas de substituts</value>
+  </data>
+  <data name="Host_ProcedureNotPublic" xml:space="preserve">
+    <value>{0}.{1} est Private : une exécution l'appelle de l'extérieur de son module, d'où seule une procédure Public peut être appelée</value>
+  </data>
   <data name="Host_InitializeEnded_Verbose" xml:space="preserve">
     <value>L'objet de la classe {0} sur lequel la procédure est invoquée n'a pas été initialisé.</value>
   </data>

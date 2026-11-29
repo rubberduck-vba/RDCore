@@ -1,0 +1,262 @@
+using OmniSharp.Extensions.JsonRpc;
+using RDCore.Runtime.LanguageCore.Errors;
+using RDCore.Runtime.Support.Host;
+using RDCore.SDK.Platform.Components;
+using RDCore.SDK.Platform.Protocol;
+using RDCore.Tests.Platform;
+using static RDCore.Tests.Cli.ModuleWorkspace;
+
+namespace RDCore.Tests.Cli;
+
+/// <summary>
+/// The run sessions of the environment host (<see cref="RunSessions"/>, <c>rdcore/host/runSession/*</c>): procedures of the project the host runs, each run
+/// unattended in a session of its own, which keeps its module-level state from one run to the next until an <c>End</c> resets it.
+/// </summary>
+[TestClass]
+public sealed class RunSessionsTests
+{
+    // a cap on a hang, not a budget: each wait is on the run itself.
+    private static readonly TimeSpan Patience = TimeSpan.FromMinutes(2);
+
+    private static readonly string[] TestsLines =
+    [
+        "Option Explicit",
+        "Private count As Long",
+        "Public Sub Bump()",
+        "    count = count + 1",
+        "End Sub",
+        "Public Sub Show()",
+        "    Debug.Print count",
+        "End Sub",
+        "Public Sub Twice(ByVal n As Long)",
+        "    Debug.Print n * 2",
+        "End Sub",
+        "Public Sub Fail()",
+        "    count = count + 10",
+        "    Err.Raise 1001",
+        "End Sub",
+        "Public Sub Quit()",
+        "    End",
+        "End Sub",
+        "Public Sub Marks()",
+        "    Probe.Mark \"first\"",
+        "    Probe.Mark \"second\"",
+        "End Sub",
+        "Public Sub Hold()",
+        "    Probe.Hold",
+        "End Sub",
+        "Private Sub Hidden()",
+        "    Debug.Print \"hidden\"",
+        "End Sub",
+    ];
+
+    private static readonly (string Name, string Source)[] Modules = [("Tests", StandardModule("Tests", TestsLines))];
+
+    private static readonly string Program = StandardModule("Program", "Public Sub Main()", "End Sub");
+
+    private static HostRunSessionExecuteParams Run(string session, string procedure, params RunValue[] arguments)
+        => new() { SessionId = session, ModuleName = "Tests", EntryPoint = procedure, Arguments = arguments };
+
+    private static Task WithRunSessionsAsync(Func<EnvironmentSessionProvider, RunSessions, Task> inspect, ProbeLibrary? probe = null)
+        => ModuleWorkspace.WithRunSessionsAsync(Modules, Program, inspect, (probe ?? new ProbeLibrary()).Libraries);
+
+    private static Task WithRunSessionsAsync(Func<RunSessions, Task> inspect, ProbeLibrary? probe = null)
+        => WithRunSessionsAsync((_, runs) => inspect(runs), probe);
+
+    private static async Task<HostRunSessionExecuteResult> CompletedAsync(RunSessions runs, HostRunSessionExecuteParams request)
+    {
+        var ran = await runs.ExecuteAsync(request, CancellationToken.None).WaitAsync(Patience);
+        Assert.AreEqual(ExecutionOutcome.Completed, ran.Outcome, $"{request.EntryPoint}: {ran.ErrorMessage} {string.Join("; ", ran.Diagnostics ?? [])}");
+        return ran;
+    }
+
+    // MS-VBAL §5.5.1.2: a data row's value is Let-coerced to the parameter's declared type, as an assignment of it would be.
+    [TestMethod]
+    public async Task ARunSession_RunsAProcedureOfTheProject_WithItsArgumentLetCoercedToTheParameter()
+        => await WithRunSessionsAsync(async runs =>
+        {
+            var session = await runs.OpenAsync(ProjectUri, CancellationToken.None);
+
+            var ran = await CompletedAsync(runs, Run(session, "Twice", new RunValue("String", "21")));
+
+            CollectionAssert.AreEqual(new[] { "42" }, ran.Output.Select(line => line.Trim()).ToArray());
+            Assert.IsFalse(ran.SessionReset);
+        });
+
+    [TestMethod]
+    public async Task ARunSession_KeepsItsModuleLevelState_FromOneRunToTheNext()
+        => await WithRunSessionsAsync(async runs =>
+        {
+            var session = await runs.OpenAsync(ProjectUri, CancellationToken.None);
+            _ = await CompletedAsync(runs, Run(session, "Bump"));
+            _ = await CompletedAsync(runs, Run(session, "Bump"));
+
+            var shown = await CompletedAsync(runs, Run(session, "Show"));
+
+            CollectionAssert.AreEqual(new[] { "2" }, shown.Output.Select(line => line.Trim()).ToArray());
+        });
+
+    [TestMethod]
+    public async Task TwoRunSessions_AreSessionsApart()
+        => await WithRunSessionsAsync(async runs =>
+        {
+            var bumped = await runs.OpenAsync(ProjectUri, CancellationToken.None);
+            var other = await runs.OpenAsync(ProjectUri, CancellationToken.None);
+            _ = await CompletedAsync(runs, Run(bumped, "Bump"));
+
+            var shown = await CompletedAsync(runs, Run(other, "Show"));
+
+            CollectionAssert.AreEqual(new[] { "0" }, shown.Output.Select(line => line.Trim()).ToArray());
+        });
+
+    // the runner is the caller of the procedure, and handles its error: the module's state is as the procedure left it.
+    [TestMethod]
+    public async Task AnErrorNothingHandles_EndsOnlyTheProcedure_AndTheSessionIsKept()
+        => await WithRunSessionsAsync(async runs =>
+        {
+            var session = await runs.OpenAsync(ProjectUri, CancellationToken.None);
+
+            var failed = await runs.ExecuteAsync(Run(session, "Fail"), CancellationToken.None).WaitAsync(Patience);
+            var shown = await CompletedAsync(runs, Run(session, "Show"));
+
+            Assert.AreEqual(ExecutionOutcome.RuntimeError, failed.Outcome, failed.ErrorMessage);
+            Assert.AreEqual(1001, failed.ErrorNumber);
+            Assert.IsFalse(failed.SessionReset);
+            CollectionAssert.AreEqual(new[] { "10" }, shown.Output.Select(line => line.Trim()).ToArray());
+        });
+
+    [TestMethod]
+    public async Task AnEnd_HaltsTheRun_AndResetsTheSession()
+        => await WithRunSessionsAsync(async runs =>
+        {
+            var session = await runs.OpenAsync(ProjectUri, CancellationToken.None);
+            _ = await CompletedAsync(runs, Run(session, "Bump"));
+
+            var ended = await runs.ExecuteAsync(Run(session, "Quit"), CancellationToken.None).WaitAsync(Patience);
+            var shown = await CompletedAsync(runs, Run(session, "Show"));
+
+            Assert.AreEqual(ExecutionOutcome.Halted, ended.Outcome, ended.ErrorMessage);
+            Assert.IsTrue(ended.SessionReset);
+            CollectionAssert.AreEqual(new[] { "0" }, shown.Output.Select(line => line.Trim()).ToArray());
+        });
+
+    // what a provider of an extension's library reports is the run's, in the order of the calls, where each call is written; the next run starts with none.
+    [TestMethod]
+    public async Task WhatALibraryReports_IsInTheRunsAnswer_InCallOrder_AtEachCallsLine()
+        => await WithRunSessionsAsync(async runs =>
+        {
+            var session = await runs.OpenAsync(ProjectUri, CancellationToken.None);
+
+            var marked = await CompletedAsync(runs, Run(session, "Marks"));
+            var next = await CompletedAsync(runs, Run(session, "Show"));
+
+            // the module's source starts with its name, then the lines the test writes.
+            int LineOf(string text) => Array.FindIndex(TestsLines, line => line.Contains(text, StringComparison.Ordinal)) + 1;
+            CollectionAssert.AreEqual(
+                new[] { ("Passed", "first", "Tests", LineOf("\"first\"")), ("Passed", "second", "Tests", LineOf("\"second\"")) },
+                marked.Reports.Select(report => (report.Kind, report.Message, report.ModuleName, report.Line)).ToArray());
+            Assert.IsEmpty(next.Reports);
+        });
+
+    // MS-VBAL §5.3.1.1: a Private procedure is accessible only within its module, and the runner calls from outside it.
+    [TestMethod]
+    public async Task ARunOfAPrivateProcedure_IsRefused_NamingTheProcedure()
+        => await WithRunSessionsAsync(async runs =>
+        {
+            var session = await runs.OpenAsync(ProjectUri, CancellationToken.None);
+
+            var ran = await runs.ExecuteAsync(Run(session, "Hidden"), CancellationToken.None).WaitAsync(Patience);
+
+            Assert.AreEqual(ExecutionOutcome.Refused, ran.Outcome, ran.ErrorMessage);
+            StringAssert.Contains(ran.ErrorMessage, "Tests.Hidden");
+            Assert.IsEmpty(ran.Output);
+        });
+
+    // the module's scope resolves the name of another module's public procedure too, and that procedure is not one of the module the run names.
+    [TestMethod]
+    public async Task ARunOfAnotherModulesProcedure_IsNotFound()
+        => await WithRunSessionsAsync(async runs =>
+        {
+            var session = await runs.OpenAsync(ProjectUri, CancellationToken.None);
+
+            var ran = await runs.ExecuteAsync(Run(session, "Bump") with { ModuleName = "Program" }, CancellationToken.None).WaitAsync(Patience);
+
+            Assert.AreEqual(ExecutionOutcome.NotFound, ran.Outcome, ran.ErrorMessage);
+            Assert.IsEmpty(ran.Output);
+        });
+
+    [TestMethod]
+    public async Task ARunGivenMoreArgumentsThanTheProcedureTakes_IsAWrongNumberOfArguments()
+        => await WithRunSessionsAsync(async runs =>
+        {
+            var session = await runs.OpenAsync(ProjectUri, CancellationToken.None);
+
+            var ran = await runs.ExecuteAsync(Run(session, "Bump", new RunValue("Long", "1")), CancellationToken.None).WaitAsync(Patience);
+
+            Assert.AreEqual(ExecutionOutcome.RuntimeError, ran.Outcome, ran.ErrorMessage);
+            Assert.AreEqual((int)VBRuntimeErrorId.WrongNumberOfArgumentsOrInvalidPropertyAssignment, ran.ErrorNumber);
+        });
+
+    [TestMethod]
+    public async Task ARunSession_IsUnknown_OnceTheProjectIsComposedAgain()
+        => await WithRunSessionsAsync(async (shell, runs) =>
+        {
+            var session = await runs.OpenAsync(ProjectUri, CancellationToken.None);
+
+            shell.Compose(shell.Composed!.Project, shell.Composed.WorkspaceRoot);
+            var refused = await Assert.ThrowsExactlyAsync<RpcErrorException>(() => runs.ExecuteAsync(Run(session, "Show"), CancellationToken.None));
+
+            Assert.AreEqual(RDCoreComponentErrors.UnknownSession, refused.Code);
+        });
+
+    [TestMethod]
+    public async Task AClosedRunSession_IsUnknown()
+        => await WithRunSessionsAsync(async runs =>
+        {
+            var session = await runs.OpenAsync(ProjectUri, CancellationToken.None);
+
+            Assert.IsTrue(runs.Close(session));
+            var refused = await Assert.ThrowsExactlyAsync<RpcErrorException>(() => runs.ExecuteAsync(Run(session, "Show"), CancellationToken.None));
+
+            Assert.AreEqual(RDCoreComponentErrors.UnknownSession, refused.Code);
+            Assert.IsFalse(runs.Close(session));
+        });
+
+    [TestMethod]
+    public async Task AProjectTheHostDoesNotRun_IsNotLoaded()
+        => await WithRunSessionsAsync(async runs =>
+        {
+            var elsewhere = Wire.FileUri(Path.Combine(Root, "elsewhere", Path.GetFileName(ProjectUri.LocalPath)));
+
+            var refused = await Assert.ThrowsExactlyAsync<RpcErrorException>(() => runs.OpenAsync(elsewhere, CancellationToken.None));
+
+            Assert.AreEqual(RDCoreComponentErrors.ProjectNotLoaded, refused.Code);
+        });
+
+    // one program runs on the host at a time: a run while another run session's waits on a library is refused, and the first goes on.
+    [TestMethod]
+    public async Task ARunWhileAnotherRuns_IsRefused_AsTheHostIsBusy()
+    {
+        var probe = new ProbeLibrary();
+        await WithRunSessionsAsync(async runs =>
+        {
+            var holding = await runs.OpenAsync(ProjectUri, CancellationToken.None);
+            var other = await runs.OpenAsync(ProjectUri, CancellationToken.None);
+            var held = Task.Run(() => runs.ExecuteAsync(Run(holding, "Hold"), CancellationToken.None));
+            RpcErrorException refused;
+            try
+            {
+                await probe.Held.Task.WaitAsync(Patience);
+                refused = await Assert.ThrowsExactlyAsync<RpcErrorException>(() => runs.ExecuteAsync(Run(other, "Show"), CancellationToken.None));
+            }
+            finally
+            {
+                // the held run goes on whatever the test found, so that nothing is left waiting.
+                probe.Release.Set();
+            }
+
+            Assert.AreEqual(RDCoreComponentErrors.HostBusy, refused.Code);
+            Assert.AreEqual(ExecutionOutcome.Completed, (await held.WaitAsync(Patience)).Outcome);
+        }, probe);
+    }
+}

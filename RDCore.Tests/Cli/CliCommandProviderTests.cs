@@ -3,6 +3,8 @@ using NSubstitute;
 using RDCore.CLI.App.Commands;
 using RDCore.SDK.Client;
 using RDCore.SDK.Extensibility;
+using RDCore.SDK.Extensibility.Commands;
+using System.IO.Abstractions.TestingHelpers;
 
 namespace RDCore.Tests.Cli;
 
@@ -39,18 +41,26 @@ public sealed class CliCommandProviderTests
         CollectionAssert.AreEquivalent(commands, sut.GetCommands().ToArray());
     }
 
+    // the manifest's verbs become commands only for an extension that declares the CliCommand capability.
     [TestMethod]
-    public void Extension_Probes_Discover_AndSurfacesNoVerbsYet()
+    public void Extension_VerbsOfAnExtensionDeclaringCliCommand_AreCommands()
     {
         var extensions = Substitute.For<IExtensionsProvider>();
         extensions.Discover().Returns(
         [
-            Extension(new PlatformExtensionServerCapability(nameof(CliCommand))),
-            Extension(new PlatformExtensionServerCapability("SomethingElse")),
+            Extension(new PlatformExtensionServerCapability(nameof(CliCommand))) with { Verbs = [Verb("test", "t")] },
+            Extension(new PlatformExtensionServerCapability("SomethingElse")) with { Verbs = [Verb("other")] },
+            Extension(new PlatformExtensionServerCapability(nameof(CliCommand), IsSupported: false)) with { Verbs = [Verb("unsupported")] },
         ]);
-        var sut = new ExtensionCliCommandProvider(extensions, NullLogger<ExtensionCliCommandProvider>.Instance);
+        var sut = new ExtensionCliCommandProvider(extensions, new MockFileSystem(), NullLogger<ExtensionCliCommandProvider>.Instance);
 
-        Assert.AreEqual(0, sut.GetCommands().Count());
-        extensions.Received(1).Discover();
+        var command = Assert.ContainsSingle(sut.GetCommands());
+        Assert.IsInstanceOfType<ExtensionVerbCommand>(command);
+        Assert.AreEqual("test", command.Name);
+        CollectionAssert.AreEqual(new[] { "t" }, command.Aliases.ToArray());
+        Assert.AreEqual("Runs test.", command.Summary);
     }
+
+    private static ExtensionVerb Verb(string name, params string[] aliases)
+        => new() { Name = name, Aliases = aliases, Summaries = new() { ["en"] = $"Runs {name}." } };
 }

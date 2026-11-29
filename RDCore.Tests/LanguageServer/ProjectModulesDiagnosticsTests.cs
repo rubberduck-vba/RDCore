@@ -139,6 +139,25 @@ public sealed class ProjectModulesDiagnosticsTests
             sent.Modules.Select(module => (module.DocumentUri, module.SourceVersion, module.ModuleKind!.Value, module.ModuleName)).ToArray());
     }
 
+    // what an extension asks for when no document is diagnosed (rdcore/workspace/modules): the same payload, a project at a time, and no provider is asked.
+    [TestMethod]
+    public async Task TheModulesOfEachProject_AreThoseAProviderIsSent_AndNoProviderIsAsked()
+    {
+        Helpers = Helpers with { Version = 3 };
+        WorkspaceHas(Orders, Helpers, new WorkspaceDocument("src/Other.bas", OtherRoot, HelpersText));
+
+        var projects = await Sut().ProjectModulesAsync(AnalysisPhase.Static, CancellationToken.None);
+
+        static Uri ProjectFileOf(string root) => DocumentUri.FromFileSystemPath(Path.Combine(root, ProjectFile.FileName)).ToUri();
+        CollectionAssert.AreEquivalent(new[] { ProjectFileOf(Root), ProjectFileOf(OtherRoot) }, projects.Select(project => project.ProjectFile).ToArray());
+        var root = projects.Single(project => project.ProjectFile == ProjectFileOf(Root));
+        Assert.AreEqual(AnalysisPhase.Static, root.Phase);
+        CollectionAssert.AreEquivalent(
+            new[] { (Orders.Id.Uri.ToUri(), 1, "OrderService"), (Helpers.Id.Uri.ToUri(), 3, "Helpers") },
+            root.Modules.Select(module => (module.DocumentUri, module.SourceVersion, module.ModuleName)).ToArray());
+        Assert.IsEmpty(_sent);
+    }
+
     [TestMethod]
     public async Task TheProject_IsAskedAgain_OnlyOnceAModuleOfItChanged()
     {
