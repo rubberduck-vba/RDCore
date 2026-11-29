@@ -183,7 +183,7 @@ dépendent. Le programme les lit à partir de là, où que soit le dossier.
 Quand le projet référence une bibliothèque que fournit une extension de la plateforme, le dossier contient aussi, dans `Extensions`, le dossier de
 cette extension tel que la plateforme l'a : son manifeste et les fichiers que le manifeste liste. Le programme charge la bibliothèque à partir de là,
 comme la plateforme, et ne charge aucune autre extension. Un programme dont le dossier ne la contient pas ne s'exécute pas, et son erreur nomme la
-bibliothèque. Le construire à nouveau retire une extension que le programme ne référence plus.
+bibliothèque. Le construire à nouveau dans un dossier qui contenait une extension que le programme ne référence pas la retire.
 
 Quand le projet a un formulaire Visual Basic 6.0, le dossier contient aussi RDForms, qui affiche les formulaires du programme, et les bibliothèques
 natives avec lesquelles RDForms dessine, pour la plateforme du programme. Un programme sans formulaire de ce genre est construit sans eux, et le

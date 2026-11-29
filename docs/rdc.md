@@ -176,8 +176,8 @@ reads them from there, wherever the folder is.
 
 When the project references a library that an extension of the platform provides, the folder also holds, in `Extensions`, that extension's folder as
 the platform has it: its manifest and the files the manifest lists. The program loads the library from there, as the platform does, and loads no other
-extension. A program whose folder does not hold it does not run, and its error names the library. Building it again removes an extension the program
-no longer references.
+extension. A program whose folder does not hold it does not run, and its error names the library. Building it again into a folder that held an
+extension the program does not reference removes it.
 
 When the project has a Visual Basic 6.0 form, the folder also holds RDForms, which shows the program's forms, and the native libraries RDForms draws
 with for the program's runtime. A program with no such form is built without them, and building it again into a folder that held them removes them.
