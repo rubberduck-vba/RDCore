@@ -107,7 +107,7 @@ public sealed class GenerateFromUseServiceTests
     }
 
     // what the analyzers find in a module of the workspace, by its name.
-    private static async Task<string[]> FindingsOfAsync(string program, (string Name, string Source)[] classes, string module)
+    private static async Task<(string Text, SourceRange Range)[]> FindingsOfAsync(string program, (string Name, string Source)[] classes, string module)
     {
         var payload = await ModuleWorkspace.SemanticsAsync(classes, program);
         var model = payload.Modules.Single(each => each.Module.Fragment.TrimStart('#') == module);
@@ -115,16 +115,24 @@ public sealed class GenerateFromUseServiceTests
         var uri = new Uri(Path.Combine(ModuleWorkspace.Root, module + extension));
         var source = module == "Program" ? program : classes.Single(each => each.Name == module).Source;
         return [.. CodeActionFixture.FindingsOf(new ModuleAnalysisContext(uri, new ModuleParser().Parse(uri, source), model))
-            .Select(finding => $"{finding.Code}: {finding.Message}")];
+            .Select(finding => ($"{finding.Code}: {finding.Message}", finding.Range))];
+    }
+
+    // whether a range is a parameter of a generated stub: on the line of a procedure's header, which the stub's body follows.
+    private static bool IsStubParameter(string source, SourceRange range)
+    {
+        var lines = source.ReplaceLineEndings("\n").Split('\n');
+        var header = lines[range.Start.Line];
+        var open = header.IndexOf('(');
+        return range.Start.Line + 1 < lines.Length && lines[range.Start.Line + 1] == $"    Err.Raise 5 '{Todo}"
+            && open >= 0 && open < range.Start.Character && range.End.Character <= header.LastIndexOf(')');
     }
 
     // what is made at a range: the edits of each document, applied to the program and the classes; the project then compiles, which it did not, and its
-    // modules raise nothing new but RDC01023, on a ByRef parameter of the stub.
+    // modules raise nothing new but RDC01013 and RDC01023, on the parameters of the stub.
     private static async Task<(string Program, (string Name, string Source)[] Classes)> AssertGeneratedAsync(
         string program, SourceRange at, (string Name, string Source)[]? modules = null, bool integerReported = true)
     {
-        // the user disabled RDC00201, which the fixture's analyzers report all the same.
-        string[] allowed = integerReported ? [.. StubCodes] : [.. StubCodes, "RDC00201"];
         Assert.IsNotEmpty(await ModuleWorkspace.LoadErrorsAsync(Classes, modules ?? [], program), "the premise: the program does not compile");
         var answer = await Workspace(program, modules, integerReported).Service.GenerateAsync(Document("Program.bas"), at, CancellationToken.None);
         Assert.IsNull(answer.Refusal, answer.Refusal);
@@ -140,10 +148,16 @@ public sealed class GenerateFromUseServiceTests
 
         foreach (var module in new[] { "Program" }.Concat(Classes.Select(each => each.Name)))
         {
-            var said = (await FindingsOfAsync(program, Classes, module)).ToList();
-            var appeared = (await FindingsOfAsync(generated, classes, module)).Where(each => !said.Remove(each)).ToArray();
-            Assert.IsTrue(appeared.All(each => allowed.Any(code => each.StartsWith(code + ":", StringComparison.Ordinal))),
-                $"nothing new is found in {module} but {string.Join(", ", allowed)}: {string.Join(" | ", appeared)}");
+            var source = module == "Program" ? generated : classes.Single(each => each.Name == module).Source;
+            var said = (await FindingsOfAsync(program, Classes, module)).Select(each => each.Text).ToList();
+            var appeared = (await FindingsOfAsync(generated, classes, module)).Where(each => !said.Remove(each.Text)).ToArray();
+            bool Allowed((string Text, SourceRange Range) finding)
+                => StubCodes.Any(code => finding.Text.StartsWith(code + ":", StringComparison.Ordinal)) && IsStubParameter(source, finding.Range)
+                    // the user disabled RDC00201, which the fixture's analyzers report all the same.
+                    || !integerReported && finding.Text.StartsWith("RDC00201:", StringComparison.Ordinal);
+            Assert.IsTrue(appeared.All(Allowed),
+                $"nothing new is found in {module} but {string.Join(", ", StubCodes)} on the stub's parameters: "
+                + string.Join(" | ", appeared.Select(each => $"{each.Text} at {each.Range}")));
         }
 
         return (generated, classes);
@@ -200,6 +214,11 @@ public sealed class GenerateFromUseServiceTests
         StringAssert.EndsWith(generated.ReplaceLineEndings("\n"), string.Join("\n", [
             "End Sub", "", "Private Sub Report(ByRef title As String, ByVal count As Long, ByVal thirdValue As Long)", $"    Err.Raise 5 '{Todo}",
             "End Sub", ""]));
+
+        // what the stub raises until its body is written, on its parameters only: the check of AssertGeneratedAsync is not vacuous.
+        var raised = (await FindingsOfAsync(generated, Classes, "Program")).Where(each => IsStubParameter(generated, each.Range))
+            .Select(each => each.Text[..each.Text.IndexOf(':')]).ToArray();
+        CollectionAssert.IsSubsetOf(StubCodes, raised, string.Join(", ", raised));
     }
 
     [TestMethod]
