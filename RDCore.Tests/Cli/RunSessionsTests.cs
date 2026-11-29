@@ -45,6 +45,9 @@ public sealed class RunSessionsTests
         "Public Sub Hold()",
         "    Probe.Hold",
         "End Sub",
+        "Private Sub Hidden()",
+        "    Debug.Print \"hidden\"",
+        "End Sub",
     ];
 
     private static readonly (string Name, string Source)[] Modules = [("Tests", StandardModule("Tests", TestsLines))];
@@ -153,6 +156,33 @@ public sealed class RunSessionsTests
                 new[] { ("Passed", "first", "Tests", LineOf("\"first\"")), ("Passed", "second", "Tests", LineOf("\"second\"")) },
                 marked.Reports.Select(report => (report.Kind, report.Message, report.ModuleName, report.Line)).ToArray());
             Assert.IsEmpty(next.Reports);
+        });
+
+    // MS-VBAL §5.3.1.1: a Private procedure is accessible only within its module, and the runner calls from outside it.
+    [TestMethod]
+    public async Task ARunOfAPrivateProcedure_IsRefused_NamingTheProcedure()
+        => await WithRunSessionsAsync(async runs =>
+        {
+            var session = await runs.OpenAsync(ProjectUri, CancellationToken.None);
+
+            var ran = await runs.ExecuteAsync(Run(session, "Hidden"), CancellationToken.None).WaitAsync(Patience);
+
+            Assert.AreEqual(ExecutionOutcome.Refused, ran.Outcome, ran.ErrorMessage);
+            StringAssert.Contains(ran.ErrorMessage, "Tests.Hidden");
+            Assert.IsEmpty(ran.Output);
+        });
+
+    // the module's scope resolves the name of another module's public procedure too, and that procedure is not one of the module the run names.
+    [TestMethod]
+    public async Task ARunOfAnotherModulesProcedure_IsNotFound()
+        => await WithRunSessionsAsync(async runs =>
+        {
+            var session = await runs.OpenAsync(ProjectUri, CancellationToken.None);
+
+            var ran = await runs.ExecuteAsync(Run(session, "Bump") with { ModuleName = "Program" }, CancellationToken.None).WaitAsync(Patience);
+
+            Assert.AreEqual(ExecutionOutcome.NotFound, ran.Outcome, ran.ErrorMessage);
+            Assert.IsEmpty(ran.Output);
         });
 
     [TestMethod]

@@ -255,6 +255,9 @@
   <data name="Host_FakesNotApplied" xml:space="preserve">
     <value>this host does not apply fakes</value>
   </data>
+  <data name="Host_ProcedureNotPublic" xml:space="preserve">
+    <value>{0}.{1} is Private: a run calls it from outside its module, and only a Public procedure is called from there</value>
+  </data>
   <data name="Host_InitializeEnded_Verbose" xml:space="preserve">
     <value>The object of the class {0} that the procedure is invoked on was not initialized.</value>
   </data>

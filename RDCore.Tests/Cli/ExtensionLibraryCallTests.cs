@@ -1,3 +1,6 @@
+using Microsoft.Extensions.Logging.Abstractions;
+using RDCore.CLI.Host.Handlers;
+using RDCore.SDK.Platform.Components;
 using RDCore.SDK.Platform.Protocol;
 using static RDCore.Tests.Cli.ModuleWorkspace;
 
@@ -32,6 +35,21 @@ public sealed class ExtensionLibraryCallTests
         Assert.AreEqual(ExecutionOutcome.RuntimeError, ran.Outcome, ran.ErrorMessage);
         StringAssert.Contains(ran.ErrorVerbose, $"'{ProbeLibrary.Name}'");
     }
+
+    // a debugger runs the program in the environment host's own session, as the debug adapter's launch does: the library answers there too, once the
+    // program goes on from where it waited.
+    [TestMethod]
+    public async Task AProcedureOfAnExtensionsLibrary_AnswersACallOfAProgramUnderTheDebugger()
+        => await InspectAsync([], Program("Text", "Stop", "Debug.Print Probe.SameText(\"duck\", \"DUCK\")"), async (provider, first, _) =>
+        {
+            Assert.AreEqual(ExecutionOutcome.Suspended, first.Outcome, first.ErrorMessage);
+
+            var resumed = await new HostDebugResumeHandler(provider, NullLogger<HostDebugResumeHandler>.Instance)
+                .Handle(new HostDebugResumeParams(), CancellationToken.None).WaitAsync(TimeSpan.FromMinutes(2));
+
+            Assert.AreEqual(ExecutionOutcome.Completed, resumed.Outcome, resumed.ErrorMessage);
+            CollectionAssert.AreEqual(new[] { "True" }, resumed.Output.Select(line => line.Trim()).ToArray());
+        }, debug: true, libraries: new ProbeLibrary().Libraries);
 
     // a program that handles the error goes on, as it goes on after any error it handles.
     [TestMethod]

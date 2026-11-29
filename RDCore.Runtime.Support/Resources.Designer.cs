@@ -450,6 +450,16 @@ namespace RDCore.Runtime.Support {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to {0}.{1} is Private: a run calls it from outside its module, and only a Public procedure is called
+        ///   from there.
+        /// </summary>
+        public static string Host_ProcedureNotPublic {
+            get {
+                return ResourceManager.GetString("Host_ProcedureNotPublic", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to The object of the class {0} that the procedure is invoked on was not initialized..
         /// </summary>
         public static string Host_InitializeEnded_Verbose {

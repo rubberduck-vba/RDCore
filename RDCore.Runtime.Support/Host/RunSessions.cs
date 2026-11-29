@@ -11,6 +11,7 @@ using RDCore.Runtime.LanguageCore.Errors;
 using RDCore.Runtime.Semantics;
 using RDCore.Runtime.Semantics.LetCoercion;
 using RDCore.Runtime.Support.Host.Handlers;
+using RDCore.SDK.Model;
 using RDCore.SDK.Model.Errors;
 using RDCore.SDK.Model.Errors.Abstract;
 using RDCore.SDK.Model.Source;
@@ -316,9 +317,22 @@ public sealed class RunSessions(
                 return Answer(NotFound(Verbose(Resources.Host_NoSuchModule, request.ModuleName)), reports, reset: false);
             }
 
-            if (!session.Symbols.TryResolveValue(request.EntryPoint, module, out var entry) || entry is not VBTypeMemberSymbol procedure)
+            // a name the module's scope resolves to another module's procedure is not a procedure of the module.
+            if (!session.Symbols.TryResolveValue(request.EntryPoint, module, out var entry) || entry is not VBTypeMemberSymbol procedure
+                || !string.Equals(SymbolUri.ModuleNameOf(procedure.Uri), module.Name, StringComparison.OrdinalIgnoreCase))
             {
                 return Answer(NotFound(Verbose(Resources.Host_NoSuchProcedure, module.Name, request.EntryPoint)), reports, reset: false);
+            }
+
+            // MS-VBAL §5.3.1.1: a Private procedure is accessible only within its module, and the runner calls from outside it (a procedure without a scope
+            // is public).
+            if (procedure.AccessModifier is AccessModifier.Private)
+            {
+                return Answer(new ExecuteResult
+                {
+                    Outcome = ExecutionOutcome.Refused,
+                    ErrorMessage = Verbose(Resources.Host_ProcedureNotPublic, module.Name, procedure.Name),
+                }, reports, reset: false);
             }
 
             // a module that failed to load has none of its code: the run is refused, as a run in the shell's session is.
