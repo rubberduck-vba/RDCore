@@ -1747,6 +1747,74 @@ public sealed class BuildCommandTests
         }
     }
 
+    // a program that references the library of an extension, built into a folder of its own and started there: it finds the extension in the folder its
+    // build copied, checks it and loads it as the platform does, and its call compares as the calling module does (MS-VBAL §5.6.9.5). Without the
+    // extension's folder it does not run, and its error names the library.
+    [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
+    public async Task TheBuiltProgram_StartedInItsOwnFolder_LoadsTheLibraryOfAnExtensionItsBuildCopied_AndDoesNotRunWithoutIt()
+    {
+        CompiledExecutionTests.RequirePayloads();
+        var workspace = Directory.CreateTempSubdirectory("rdcore-build-ext-");
+        var folder = Path.Combine(workspace.FullName, "out");
+        try
+        {
+            File.WriteAllText(Path.Combine(workspace.FullName, "Program.bas"),
+                Module("Program", "Option Compare Text", "Public Sub Main()", "    Debug.Print Probe.SameText(\"duck\", \"DUCK\")", "End Sub"));
+            File.WriteAllText(Path.Combine(workspace.FullName, ".rdproj"), $$"""
+                { "Version": "1.3", "ProjectInfo": { "Name": "Hello", "Modules": [ { "RelativeUri": "Program.bas" } ],
+                  "References": [ { "Name": "{{ProbeLibrary.Name}}" } ] } }
+                """);
+            var extensions = ProbeLibrary.Installed();
+            var title = extensions.Factories.Single().Extension;
+            var installed = Path.Combine(workspace.FullName, "platform", "Extensions");
+            ProbeLibrary.Publish(installed, title);
+            var platform = Substitute.For<RDCore.SDK.Platform.IPlatformEnvironment>();
+            platform.Resolve(Arg.Any<string>()).Returns(installed);
+
+            var fileSystem = new System.IO.Abstractions.FileSystem();
+            var libraries = new RDCore.SDK.Runtime.Libraries.CompositeLibrarySource(
+                new RDCore.SDK.Runtime.Libraries.DirectoryLibrarySource(fileSystem, string.Empty), extensions);
+            var runner = new BenchRunner(RuntimeEnvironmentProfile.Default, fileSystem, Substitute.For<IErrorDetailsRecorder>(), NullLoggerFactory.Instance,
+                libraries);
+            var command = new BuildCommand(Substitute.For<IConsoleMessageWriter>(), fileSystem, new ProjectFileLoader(fileSystem), runner,
+                extensions: extensions, platform: platform);
+            Assert.AreEqual(0, await command.ExecuteAsync([workspace.FullName, "--name", "Hello", "--output", folder], CancellationToken.None));
+
+            // the extension's folder is moved out before the program first runs, so that no process has held it.
+            var copied = Path.Combine(folder, "Extensions", title);
+            var kept = Path.Combine(workspace.FullName, "kept");
+            Directory.Move(copied, kept);
+            var refused = await StartAsync(folder);
+            Assert.AreEqual(ProgramRunner.Refused, refused.Exit, refused.Error);
+            StringAssert.Contains(refused.Error, $"'{ProbeLibrary.Name}'");
+
+            Directory.Move(kept, copied);
+            var run = await StartAsync(folder);
+            Assert.AreEqual(0, run.Exit, run.Error);
+            Assert.AreEqual("True", run.Output.Trim(), run.Error);
+        }
+        finally
+        {
+            await DeleteAsync(workspace);
+        }
+    }
+
+    // the program in folder, started there as its user starts it, with no platform root in its environment.
+    private static async Task<(int Exit, string Output, string Error)> StartAsync(string folder)
+    {
+        var start = new System.Diagnostics.ProcessStartInfo(Path.Combine(folder, "Hello.exe"))
+        {
+            RedirectStandardOutput = true, RedirectStandardError = true, WorkingDirectory = folder,
+        };
+        start.Environment.Remove(RDCore.SDK.Platform.PlatformEnvironment.RootEnvironmentVariable);
+        using var process = System.Diagnostics.Process.Start(start)!;
+        var output = process.StandardOutput.ReadToEndAsync();
+        var error = await process.StandardError.ReadToEndAsync();
+        await process.WaitForExitAsync();
+        return (process.ExitCode, await output, error);
+    }
+
     private static readonly string ProgramForm = string.Join("\r\n",
         "VERSION 5.00",
         "Begin VB.Form Form1 ",

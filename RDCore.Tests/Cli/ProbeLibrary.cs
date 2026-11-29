@@ -95,25 +95,42 @@ internal sealed class ProbeLibrary : IExtensionLibraryFactory
         {
             [Path.Combine(folder, Name + ".json")] = new(LibraryJson.Write(Description)),
         });
-        var library = new ExtensionLibrary(Name, Name + ".json", Path.GetFileName(assembly), typeof(ProbeLibrary).FullName!);
         var provider = Substitute.For<IExtensionsProvider>();
-        provider.Discover().Returns([new ExtensionInfo
-        {
-            Name = title,
-            Title = title,
-            Version = new Version(1, 0),
-            Publisher = "RDCore.Tests",
-            PublisherWebUrl = "https://rubberduckvba.ca",
-            Description = "The extension of the tests.",
-            FileHash = string.Empty,
-            Capabilities = [],
-            SdkVersion = ExtensionManifestValidationService.SdkVersion,
-            Libraries = [library],
-        }]);
+        provider.Discover().Returns([ManifestOf(title, title, string.Empty, hashes: null)]);
         var environment = Substitute.For<IPlatformEnvironment>();
         environment.Resolve(Arg.Any<string>()).Returns(Path.GetDirectoryName(folder)!);
         return new ExtensionLibraries(provider, Options.Create(new SdkAppOptions()), environment, descriptions, NullLogger<ExtensionLibraries>.Instance);
     }
+
+    // the probe's extension published into extensions as a platform installs one, in the folder title: the tests' assembly, which holds the factory, the
+    // library's description, and a manifest that names the assembly and the hash of every file of the folder, as the platform checks them.
+    public static string Publish(string extensions, string title)
+    {
+        var folder = Directory.CreateDirectory(Path.Combine(extensions, title)).FullName;
+        var assembly = Path.GetFileName(typeof(ProbeLibrary).Assembly.Location);
+        File.Copy(typeof(ProbeLibrary).Assembly.Location, Path.Combine(folder, assembly));
+        File.WriteAllText(Path.Combine(folder, Name + ".json"), LibraryJson.Write(Description));
+        var hashes = ExtensionFileHashes.Of(folder);
+        var manifest = ManifestOf(title, assembly, hashes[assembly], hashes);
+        File.WriteAllText(Path.Combine(folder, new SdkAppOptions().Platform.Extensions.Manifest), System.Text.Json.JsonSerializer.Serialize(manifest));
+        return folder;
+    }
+
+    // the manifest of the probe's extension, whose file is name and whose files are those hashes list.
+    private static ExtensionInfo ManifestOf(string title, string name, string fileHash, IReadOnlyDictionary<string, string>? hashes) => new()
+    {
+        Name = name,
+        Title = title,
+        Version = new Version(1, 0),
+        Publisher = "RDCore.Tests",
+        PublisherWebUrl = "https://rubberduckvba.ca",
+        Description = "The extension of the tests.",
+        FileHash = fileHash,
+        FileHashes = hashes,
+        Capabilities = [],
+        SdkVersion = ExtensionManifestValidationService.SdkVersion,
+        Libraries = [new ExtensionLibrary(Name, Name + ".json", Path.GetFileName(typeof(ProbeLibrary).Assembly.Location), typeof(ProbeLibrary).FullName!)],
+    };
 
     // the title of the extension that provides the probe.
     public const string Extension = "Probes";
