@@ -102,7 +102,8 @@ internal interface IProgramDebugService
 internal sealed class ProgramDebugService(
     IPlatformOrchestrationService orchestration,
     IParsingClientService parsing,
-    IOptions<SdkAppOptions> options) : IProgramDebugService
+    IOptions<SdkAppOptions> options,
+    Runtime.IHostProgramLane? lane = null) : IProgramDebugService
 {
     public async Task<ExecuteResult> ResumeAsync(StepKind? step, CancellationToken token)
     {
@@ -112,6 +113,7 @@ internal sealed class ProgramDebugService(
         }
 
         await environment.WaitForReadyAsync(token);
+        using var shellRun = lane?.ShellRun();
         return await environment.SendRequestAsync<HostDebugResumeParams, ExecuteResult>(new HostDebugResumeParams { Step = step }, token);
     }
 

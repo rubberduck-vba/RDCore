@@ -80,6 +80,13 @@ internal interface IDocumentDiagnosticsService
     /// <returns>The module's semantics; <see langword="null"/> when the host does not have the document as a module, the document has no such block, or the
     /// host could not answer.</returns>
     Task<ModuleSemanticsDto?> SemanticsAsync(Uri module, CancellationToken token);
+
+    /// <summary>
+    /// The modules of each project of the workspace, the primary one first, as a provider is sent them when the project is diagnosed.
+    /// </summary>
+    /// <param name="phase">The phase of the analysis whose facts each module carries.</param>
+    /// <param name="token">A token that cancels the request.</param>
+    Task<IReadOnlyList<DiagnoseProjectModulesPayload>> ProjectModulesAsync(AnalysisPhase phase, CancellationToken token);
 }
 
 /// <summary>
@@ -564,6 +571,44 @@ internal sealed class DocumentDiagnosticsService(
         return found;
     }
 
+    public async Task<IReadOnlyList<DiagnoseProjectModulesPayload>> ProjectModulesAsync(AnalysisPhase phase, CancellationToken token)
+    {
+        // the projects the workspace loaded, the primary one first; without a project list, the folders its documents are modules of.
+        IEnumerable<string> roots = projects?.Projects.Select(project => project.Root)
+            ?? documents.GetAllDocuments().Where(module => module.IsFile).SelectMany(module => module.Projects);
+        var payloads = new List<DiagnoseProjectModulesPayload>();
+        foreach (var root in roots.Distinct(WorkspacePaths.Comparer))
+        {
+            payloads.Add(await ProjectPayloadAsync(root, ModulesOfProject(root), phase, token));
+        }
+
+        return payloads;
+    }
+
+    // a module of the project is a file it lists; its findings are of the project that loaded it first, which is the one whose diagnostics it has.
+    private List<WorkspaceDocument> ModulesOfProject(string root)
+        => [.. documents.GetAllDocuments()
+            .Where(module => module.IsFile && module.Projects.Any(project => WorkspacePaths.Same(project, root)))
+            .OrderBy(module => module.Id.Uri.ToUri().AbsoluteUri, StringComparer.Ordinal)];
+
+    // the project's modules as a provider is sent them, each at the version it is at.
+    private async Task<DiagnoseProjectModulesPayload> ProjectPayloadAsync(string root, IReadOnlyList<WorkspaceDocument> modules, AnalysisPhase phase,
+        CancellationToken token)
+    {
+        var payloads = new List<DiagnoseDocumentPayload>();
+        foreach (var module in modules)
+        {
+            var parse = await parsing.ParseDocumentAsync(module.Id.Uri.ToUri(), token);
+            payloads.AddRange(await ModulesOfAsync(module, parse, RefusedOf(module, token), phase, token));
+        }
+
+        var project = projects?.Projects.FirstOrDefault(each => WorkspacePaths.Same(each.Root, root))?.Project.ProjectInfo ?? new RDCoreProject();
+        return new DiagnoseProjectModulesPayload(DocumentUri.FromFileSystemPath(Path.Combine(root, ProjectFile.FileName)).ToUri(), project, payloads, phase)
+        {
+            DisabledCodes = [.. Disabled],
+        };
+    }
+
     // what the providers find of a project at a phase: what they found before, when no module of it changed since and the workspace did not; otherwise they
     // are asked again, and a module whose findings changed is told again, though it did not.
     private async Task<IReadOnlyDictionary<Uri, IReadOnlyList<Diagnostic>>> ProjectRunAsync(
@@ -581,29 +626,14 @@ internal sealed class DocumentDiagnosticsService(
         await run.Gate.WaitAsync(token);
         try
         {
-            // a module of the project is a file it lists; its findings are of the project that loaded it first, which is the one whose diagnostics it has.
-            var modules = documents.GetAllDocuments()
-                .Where(module => module.IsFile && module.Projects.Any(project => WorkspacePaths.Same(project, root)))
-                .OrderBy(module => module.Id.Uri.ToUri().AbsoluteUri, StringComparer.Ordinal)
-                .ToList();
+            var modules = ModulesOfProject(root);
             var stamp = $"{refresh.Generation}|{string.Join("|", modules.Select(module => $"{module.Id.Uri.ToUri().AbsoluteUri}@{module.Version}"))}";
             if (stamp == run.Stamp)
             {
                 return run.Found;
             }
 
-            var payloads = new List<DiagnoseDocumentPayload>();
-            foreach (var module in modules)
-            {
-                var parse = await parsing.ParseDocumentAsync(module.Id.Uri.ToUri(), token);
-                payloads.AddRange(await ModulesOfAsync(module, parse, RefusedOf(module, token), phase, token));
-            }
-
-            var project = projects?.Projects.FirstOrDefault(each => WorkspacePaths.Same(each.Root, root))?.Project.ProjectInfo ?? new RDCoreProject();
-            var json = PlatformJson.Serialize(new DiagnoseProjectModulesPayload(DocumentUri.FromFileSystemPath(Path.Combine(root, ProjectFile.FileName)).ToUri(), project, payloads, phase)
-            {
-                DisabledCodes = [.. Disabled],
-            });
+            var json = PlatformJson.Serialize(await ProjectPayloadAsync(root, modules, phase, token));
             var reports = await Task.WhenAll(providers.Select(provider => ProjectModulesOfAsync(provider, root, json, token)));
 
             // a finding is kept in the document its module is of, at the version it was found of, when the document's diagnostics are this project's.

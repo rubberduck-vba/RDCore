@@ -154,6 +154,7 @@ internal sealed class CoreLanguageServerApp(
         builder.WithHandler<CodeLensHandler>();
         builder.WithHandler<SessionStatusHandler>();
         builder.WithHandler<SessionExecuteHandler>();
+        builder.WithHandler<Runtime.CliVerbExecuteHandler>();
         builder.WithHandler<SessionDiscardHandler>();
         builder.WithHandler<SessionDebugResumeHandler>();
         builder.WithHandler<SessionDebugPauseHandler>();
@@ -224,6 +225,7 @@ internal sealed class CoreLanguageServerApp(
         services.AddSingleton(_ => ExternalServices.GetRequiredService<ISymbolResolver>());
         services.AddSingleton(_ => ExternalServices.GetRequiredService<IPlatformOrchestrationService>());
         services.AddSingleton(_ => ExternalServices.GetRequiredService<IProgramDebugService>());
+        services.AddSingleton(_ => ExternalServices.GetRequiredService<Runtime.IHostProgramLane>());
         services.AddSingleton(_ => ExternalServices.GetRequiredService<ISymbolSyncService>());
         services.AddSingleton(_ => ExternalServices.GetRequiredService<IWorkspaceReloadService>());
         services.AddSingleton(_ => ExternalServices.GetRequiredService<IWorkspaceFileOperationService>());
@@ -387,6 +389,9 @@ internal sealed class CoreLanguageServerApp(
         // and so are the stops of the handlers of events that run while no program runs, if it takes them.
         stops.Attach(new LanguageServerSessionStopClient(server));
 
+        // and what the verbs of the extensions write, as the client runs them.
+        ExternalServices.GetRequiredService<Runtime.ICliOutputRelay>().Attach(server);
+
         // and the progress of the work the server does is reported to it, if it shows it.
         progress.Attach(server.WorkDoneManager);
 
@@ -454,6 +459,15 @@ internal sealed class CoreLanguageServerApp(
         catch (Exception exception)
         {
             LogIfEnabled(LogLevel.Warning, $"🧩 {label} extension could not be brought up:\n{exception}");
+        }
+        finally
+        {
+            // the run sessions an extension opened end with it: the host keeps none of an extension that is gone. At shutdown the host goes too, and the
+            // cancelled token closes nothing.
+            if (extension.ExtensionInfo is { } exited && ExternalServices.GetService<Runtime.IRunSessionBroker>() is { } broker)
+            {
+                await broker.ExtensionExitedAsync(exited, token);
+            }
         }
     }
 
