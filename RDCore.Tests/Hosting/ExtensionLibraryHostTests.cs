@@ -36,20 +36,50 @@ public sealed class ExtensionLibraryHostTests
         Directory.Delete(_host, recursive: true);
     }
 
-    // the program compares text without case (MS-VBAL §5.6.9.5) through the library, which compares as the code that calls it does.
+    // the program compares text without case (MS-VBAL §5.6.9.5) through the library, which compares as the code that calls it does. Hooks says what
+    // the program's class is of the library's interfaces (MS-VBAL §5.6.7), and what its implementation answers through a variable of the interface.
     private static readonly string Program = ModuleWorkspace.StandardModule("Program",
         "Option Compare Text",
         "Public Function Same(ByVal Left As String, ByVal Right As String) As Boolean",
         "Same = Probe.SameText(Left, Right)",
+        "End Function",
+        "Public Function Hooks() As String",
+        "Dim c As New Controller",
+        "Dim h As Probe.IHook",
+        "Set h = c",
+        "Hooks = (TypeOf c Is Probe.IHook) & \":\" & (TypeOf c Is Probe.IMarker) & \":\" & (h.Check(\"go\") Is Nothing) & \":\" _",
+        "    & (h.Check(\"stop\") Is Nothing)",
+        "End Function",
+        "Public Function MadePoint(ByVal Label As String) As Object",
+        "Set MadePoint = Probe.MakePoint(Label)",
         "End Function");
+
+    // MS-VBAL §5.2.4.2: a class of the program that implements the library's interfaces, the one with a member and the one with none. Its hook answers
+    // for Hello when it is asked to stop.
+    private static readonly string Controller = ModuleWorkspace.ClassModule("Controller",
+        "Implements Probe.IHook",
+        "Implements Probe.IMarker",
+        "Private Function IHook_Check(ByVal Name As String) As Object",
+        "If Name = \"stop\" Then Set IHook_Check = New Answer Else Set IHook_Check = Nothing",
+        "End Function",
+        "Public Function Hello() As String",
+        "Hello = \"hello\"",
+        "End Function");
+
+    private static readonly string Answer = ModuleWorkspace.ClassModule("Answer",
+        "Public Property Get Text() As String",
+        "Text = \"answered\"",
+        "End Property");
 
     // the project, which references the library, and the description of the library in a folder of its own: the project's folder.
     private string WriteProject()
     {
         File.WriteAllText(Path.Combine(_root, "Program.bas"), Program);
+        File.WriteAllText(Path.Combine(_root, "Controller.cls"), Controller);
+        File.WriteAllText(Path.Combine(_root, "Answer.cls"), Answer);
         File.WriteAllText(Path.Combine(_root, ProjectFile.FileName), $$"""
-            { "Version": "1.3", "ProjectInfo": { "Name": "App", "Modules": [ { "RelativeUri": "Program.bas" } ],
-              "References": [ { "Name": "{{ProbeLibrary.Name}}" } ] } }
+            { "Version": "1.3", "ProjectInfo": { "Name": "App", "Modules": [ { "RelativeUri": "Program.bas" }, { "RelativeUri": "Controller.cls" },
+              { "RelativeUri": "Answer.cls" } ], "References": [ { "Name": "{{ProbeLibrary.Name}}" } ] } }
             """);
         var symbols = Directory.CreateDirectory(Path.Combine(_root, "symbols")).FullName;
         File.WriteAllText(Path.Combine(symbols, ProbeLibrary.Name + ".json"), LibraryJson.Write(ProbeLibrary.Description));
@@ -141,5 +171,60 @@ public sealed class ExtensionLibraryHostTests
 
         Assert.AreEqual(ExecutionOutcome.Completed, result.Outcome, result.ErrorMessage);
         Assert.AreEqual("true", result.Value?.ToJsonString());
+    }
+
+    // MS-VBAL §5.2.4.2, §5.6.7: the class implements both of the library's interfaces, TypeOf says so, and a call through a variable of the interface
+    // runs the class's implementation, which the library's provider is not asked for.
+    [TestMethod]
+    public async Task AClassOfTheProgram_ImplementsTheInterfacesOfTheLibraryOfAnExtension()
+    {
+        var (_, file) = await WriteCompositionAsync();
+        await using var program = await ComposedProgramFile.LoadAsync(file, new ComposedProgramOptions { ExtensionLibraries = new ProbeLibrary().Loaded });
+        await using var machine = await program.CreateMachineAsync(default);
+
+        var result = await machine.InvokeAsync(
+            new ProgramInvocation("Program", "Hooks", new Dictionary<string, JsonNode?>(StringComparer.Ordinal)), default).WaitAsync(Patience);
+
+        Assert.AreEqual(ExecutionOutcome.Completed, result.Outcome, result.ErrorMessage);
+        Assert.AreEqual("\"True:True:True:False\"", result.Value?.ToJsonString());
+    }
+
+    // an object the library made is the JSON object of the Property Gets its library describes, each answered by the library's provider, an object among
+    // them converted as its own is, and Nothing as null; its method is not called.
+    [TestMethod]
+    public async Task AnObjectOfTheLibraryOfAnExtension_IsTheJsonObjectOfItsPropertyGets()
+    {
+        var (_, file) = await WriteCompositionAsync();
+        await using var program = await ComposedProgramFile.LoadAsync(file, new ComposedProgramOptions { ExtensionLibraries = new ProbeLibrary().Loaded });
+        await using var machine = await program.CreateMachineAsync(default);
+
+        var result = await machine.InvokeAsync(new ProgramInvocation("Program", "MadePoint", new Dictionary<string, JsonNode?>(StringComparer.Ordinal)
+        {
+            ["Label"] = JsonValue.Create("duck"),
+        }), default).WaitAsync(Patience);
+
+        Assert.AreEqual(ExecutionOutcome.Completed, result.Outcome, result.ErrorMessage);
+        Assert.AreEqual("""{"Label":"duck","Size":4,"Next":{"Label":"next","Size":4,"Next":null}}""", result.Value?.ToJsonString());
+    }
+
+    // a hook of the invocation names the library's interface: the class's implementation runs before its procedure, and an object it returns answers for
+    // the procedure, as the run's value; Nothing lets the procedure run.
+    [TestMethod]
+    [DataRow("go", "\"hello\"", DisplayName = "Nothing: the procedure runs")]
+    [DataRow("stop", "{\"Text\":\"answered\"}", DisplayName = "an object: it answers for the procedure")]
+    public async Task AHookOfTheInvocation_OnAnInterfaceOfTheLibraryOfAnExtension_RunsTheClasssImplementation(string name, string expected)
+    {
+        var (_, file) = await WriteCompositionAsync();
+        await using var program = await ComposedProgramFile.LoadAsync(file, new ComposedProgramOptions { ExtensionLibraries = new ProbeLibrary().Loaded });
+        await using var machine = await program.CreateMachineAsync(default);
+
+        var invocation = new ProgramInvocation("Controller", "Hello", new Dictionary<string, JsonNode?>(StringComparer.Ordinal))
+        {
+            BeforeProcedure = new ProgramHookCall($"{ProbeLibrary.Name}.IHook", "Check", [new ProgramValueArgument("Name", JsonValue.Create(name))]),
+        };
+        var result = await machine.InvokeAsync(invocation, default).WaitAsync(Patience);
+
+        Assert.AreEqual(ExecutionOutcome.Completed, result.Outcome, result.ErrorMessage);
+        Assert.AreEqual(expected, result.Value?.ToJsonString());
     }
 }

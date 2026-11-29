@@ -144,7 +144,8 @@ public sealed class BuildCommandTests
         => Command(fileSystem, settings: settings, hasHost: true);
 
     private static (BuildCommand Command, List<(MessageKind Kind, string Text)> Messages) Command(MockFileSystem fileSystem, bool hasHost = true,
-        RDCore.SDK.Runtime.Libraries.ILibrarySource? libraries = null, AppOptions? settings = null, IOptions<SdkAppOptions>? workspace = null)
+        RDCore.SDK.Runtime.Libraries.ILibrarySource? libraries = null, AppOptions? settings = null, IOptions<SdkAppOptions>? workspace = null,
+        RDCore.SDK.Extensibility.Libraries.ExtensionLibraries? extensions = null, RDCore.SDK.Platform.IPlatformEnvironment? platform = null)
     {
         var messages = new List<(MessageKind, string)>();
         var writer = Substitute.For<IConsoleMessageWriter>();
@@ -156,7 +157,8 @@ public sealed class BuildCommandTests
         var runner = new BenchRunner(RuntimeEnvironmentProfile.Default, fileSystem, Substitute.For<IErrorDetailsRecorder>(), NullLoggerFactory.Instance,
             libraries ?? new RDCore.SDK.Runtime.Libraries.DirectoryLibrarySource(fileSystem, string.Empty), workspace);
         return (new BuildCommand(writer, fileSystem, new ProjectFileLoader(fileSystem), runner, new ProgramOutput(fileSystem, Runtime),
-            runtime => !hasHost ? null : MacOSSignature.IsNeeded(runtime) ? MacHost : Host, settings is null ? null : Options.Create(settings)), messages);
+            runtime => !hasHost ? null : MacOSSignature.IsNeeded(runtime) ? MacHost : Host, settings is null ? null : Options.Create(settings), extensions,
+            platform), messages);
     }
 
     [TestMethod]
@@ -729,6 +731,68 @@ public sealed class BuildCommandTests
         var symbols = Path.Combine(Root, "bin", "Debug", AppHost.CurrentRuntime, BuiltProgram.LibrariesFolder);
         CollectionAssert.IsSubsetOf(new[] { "MSForms.json", "stdole.json" },
             fileSystem.Directory.GetFiles(symbols).Select(Path.GetFileName).ToArray(), "the program's folder holds the libraries its project references, and theirs");
+    }
+
+    // a project that references the library of an extension of the platform: the build copies the extension's folder, as it is, into the program's
+    // Extensions folder, and names the extension and its library in the program, which calls the library's provider. A program that finds the library
+    // missing is refused, naming it.
+    [TestMethod]
+    public async Task TheBuiltProgram_CallsTheLibraryOfAnExtension_WhoseFolderItsBuildCopied()
+    {
+        CompiledExecutionTests.RequirePayloads();
+        var fileSystem = Files(("Program.bas", Module("Program", "Public Sub Main()", "    Debug.Print Probe.SameText(\"duck\", \"duck\")", "End Sub")));
+        fileSystem.File.WriteAllText(Path.Combine(Root, ".rdproj"), $$"""
+            { "Version": "1.3", "ProjectInfo": { "Name": "Hello", "Modules": [ { "RelativeUri": "Program.bas" } ],
+              "References": [ { "Name": "{{ProbeLibrary.Name}}" } ] } }
+            """);
+        var extensions = ProbeLibrary.Installed();
+        var title = extensions.Factories.Single().Extension;
+        var installed = Path.Combine(Platform, "Extensions");
+        string[] files = ["extension.manifest.json", "Probe.json", Path.Combine("fr", "Probes.resources.dll")];
+        foreach (var file in files)
+        {
+            fileSystem.AddFile(Path.Combine(installed, title, file), new MockFileData($"the extension's {file}"));
+        }
+
+        var platform = Substitute.For<RDCore.SDK.Platform.IPlatformEnvironment>();
+        platform.Resolve(Arg.Any<string>()).Returns(installed);
+        var libraries = new RDCore.SDK.Runtime.Libraries.CompositeLibrarySource(
+            new RDCore.SDK.Runtime.Libraries.DirectoryLibrarySource(fileSystem, string.Empty), extensions);
+        var (command, messages) = Command(fileSystem, libraries: libraries, extensions: extensions, platform: platform);
+
+        Assert.AreEqual(0, await command.ExecuteAsync([Root], CancellationToken.None), string.Join("; ", messages.Select(message => message.Text)));
+
+        var folder = Path.Combine(Root, "bin", "Debug", AppHost.CurrentRuntime);
+        foreach (var file in files)
+        {
+            Assert.AreEqual($"the extension's {file}", fileSystem.File.ReadAllText(Path.Combine(folder, "Extensions", title, file)), file);
+        }
+
+        var context = new AssemblyLoadContext("built program", isCollectible: true);
+        try
+        {
+            var assembly = context.LoadFromStream(new MemoryStream(fileSystem.File.ReadAllBytes(Path.Combine(folder, "Hello.dll"))));
+            var image = BuiltProgram.ImageOf(assembly);
+            CollectionAssert.AreEqual(new[] { title }, image.Extensions.ToArray());
+            CollectionAssert.AreEqual(new[] { ProbeLibrary.Name }, image.ExtensionLibraries.ToArray());
+
+            var own = new RDCore.SDK.Runtime.Libraries.DirectoryLibrarySource(fileSystem, Path.Combine(folder, BuiltProgram.LibrariesFolder));
+            var output = new StringWriter();
+            var error = new StringWriter();
+            var exit = await BuiltProgram.RunAsync(assembly, [], output, error, CancellationToken.None, libraries: own,
+                extensions: extensions.Factories);
+            Assert.AreEqual(0, exit, error.ToString());
+            Assert.AreEqual("True", output.ToString().Trim(), error.ToString());
+
+            var missing = new StringWriter();
+            Assert.AreEqual(ProgramRunner.Refused, await BuiltProgram.RunAsync(assembly, [], new StringWriter(), missing, CancellationToken.None,
+                libraries: own, extensions: []));
+            StringAssert.Contains(missing.ToString(), $"'{ProbeLibrary.Name}'");
+        }
+        finally
+        {
+            context.Unload();
+        }
     }
 
     // a Release build is written to its own folder, and its program ends at a Stop, as an End ends it: Debug.Print is kept.

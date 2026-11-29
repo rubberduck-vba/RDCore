@@ -7,6 +7,7 @@ using RDCore.SDK.Extensibility;
 using RDCore.SDK.Extensibility.Libraries;
 using RDCore.SDK.Platform;
 using RDCore.SDK.Server.Configuration;
+using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Model.Symbols.Abstract;
 using RDCore.SDK.Model.Values.Intrinsic;
 using RDCore.SDK.Model.Values.Runtime;
@@ -26,10 +27,31 @@ internal sealed class ProbeLibrary : IExtensionLibraryFactory
 {
     public const string Name = "Probe";
 
-    // the module's procedures, as the extension's library description declares them.
+    // the module's procedures, as the extension's library description declares them, and the interfaces a class of a program implements: IHook, whose
+    // Check a host calls as a hook, and IMarker, which has no member.
     public static readonly LibraryDescription Description = new()
     {
         Name = Name,
+        Classes =
+        [
+            new ClassDescription
+            {
+                Name = "IHook",
+                Members = [new MemberDescription { Name = "Check", Kind = MemberKind.Method, Type = "Object", Parameters = [Text("Name")] }],
+            },
+            new ClassDescription { Name = "IMarker" },
+            new ClassDescription
+            {
+                Name = "Point",
+                Members =
+                [
+                    new MemberDescription { Name = "Label", Kind = MemberKind.PropertyGet, Type = "String" },
+                    new MemberDescription { Name = "Size", Kind = MemberKind.PropertyGet, Type = "Long" },
+                    new MemberDescription { Name = "Move", Kind = MemberKind.Method },
+                    new MemberDescription { Name = "Next", Kind = MemberKind.PropertyGet, Type = "Point" },
+                ],
+            },
+        ],
         Modules =
         [
             new ModuleDescription
@@ -41,6 +63,7 @@ internal sealed class ProbeLibrary : IExtensionLibraryFactory
                     new MemberDescription { Name = "SameText", Kind = MemberKind.Method, Type = "Boolean", Parameters = [Text("Left"), Text("Right")] },
                     new MemberDescription { Name = "Boom", Kind = MemberKind.Method },
                     new MemberDescription { Name = "Hold", Kind = MemberKind.Method },
+                    new MemberDescription { Name = "MakePoint", Kind = MemberKind.Method, Type = "Point", Parameters = [Text("Label")] },
                 ],
             },
         ],
@@ -95,19 +118,47 @@ internal sealed class ProbeLibrary : IExtensionLibraryFactory
     // the title of the extension that provides the probe.
     public const string Extension = "Probes";
 
-    public IExternalCallProvider Create(IRuntimeSession session, IExtensionRuntime runtime) => new Provider(this, runtime);
+    public IExternalCallProvider Create(IRuntimeSession session, IExtensionRuntime runtime) => new Provider(this, session, runtime);
 
     private static ParameterDescription Text(string name) => new() { Name = name, Type = "String", IsByVal = true };
 
-    private sealed class Provider(ProbeLibrary library, IExtensionRuntime runtime) : IExternalCallProvider
+    // what an object of the library's Point class is to its provider: its label, and the point after it, which has none.
+    private sealed record class Point(string Label, Point? Next);
+
+    // the Probe module's members, and those of a Point, which a call of Move fails, as a call the probe does not expect does.
+    private sealed class Provider(ProbeLibrary library, IRuntimeSession session, IExtensionRuntime runtime) : IExternalCallProvider, IExternalObjectOwner
     {
+        // a point holds nothing to let go of when its last reference does.
+        public void Release(object handle)
+        {
+        }
+
         public bool CanDispatch(ExternalCallRequest request)
-            => request.Member.GetProperty(SymbolProperties.ExternalTarget) is { } target && target.StartsWith($"{Name}.Probe.", StringComparison.Ordinal);
+            => request.Member.GetProperty(SymbolProperties.ExternalTarget) is { } target
+                && (target.StartsWith($"{Name}.Probe.", StringComparison.Ordinal) || target.StartsWith($"{Name}.Point.", StringComparison.Ordinal));
 
         public RuntimeSemanticsEvaluationResult Dispatch(ExternalCallRequest request, IRuntimeSymbolResolver resolver)
         {
+            if (request.Member.GetProperty(SymbolProperties.ExternalTarget)!.StartsWith($"{Name}.Point.", StringComparison.Ordinal))
+            {
+                var point = request.Arguments is [VBRuntimeValue<VBRuntimeObjectId> { StoredValue: var receiver }, ..]
+                    && session.ExternalObjects.TryGet(receiver, out var owner, out var handle) && ReferenceEquals(owner, this)
+                    ? (Point)handle
+                    : throw new InvalidOperationException("the probe was given an object that is not its own");
+                return request.Member.Name switch
+                {
+                    "Label" => RuntimeSemanticsEvaluationResult.Success(new VBStringValue(point.Label)),
+                    "Size" => RuntimeSemanticsEvaluationResult.Success(new VBLongValue(point.Label.Length)),
+                    "Next" => point.Next is { } next ? ObjectOf(resolver, next) :RuntimeSemanticsEvaluationResult.Success(VBObjectValue.Nothing),
+                    _ => throw new InvalidOperationException("the probe failed"),
+                };
+            }
+
             switch (request.Member.Name)
             {
+                case "MakePoint":
+                    return ObjectOf(resolver, new Point(TextOf(request.Arguments[0]), new Point("next", null)));
+
                 case "Mark":
                     runtime.Report("Passed", TextOf(request.Arguments[0]), request.CallSite);
                     return RuntimeSemanticsEvaluationResult.Success(new VBEmptyValue());
@@ -123,6 +174,18 @@ internal sealed class ProbeLibrary : IExtensionLibraryFactory
                 default:
                     throw new InvalidOperationException("the probe failed");
             }
+        }
+
+        // a new object of the session, of the library's Point class, bound to the point: the library makes its objects as a provider does. The class is
+        // found by its name, since a member of Point that returns a Point names a class that was being read, which no type resolves to.
+        private RuntimeSemanticsEvaluationResult ObjectOf(IRuntimeSymbolResolver resolver, Point point)
+        {
+            var declared = VBProjectSymbol.ResolveQualifiedType(resolver, Name, nameof(Point), StaticSymbol.GlobalUri).Symbol as VBClassModuleSymbol
+                ?? throw new InvalidOperationException("the probe's session has no Point class");
+            var identity = session.Objects.CreateObject();
+            session.Symbols.CreateInstance(identity, declared);
+            session.ExternalObjects.Bind(identity, this, point);
+            return RuntimeSemanticsEvaluationResult.Success(new VBObjectValue(identity));
         }
 
         private static string TextOf(IRuntimeValue argument)

@@ -413,9 +413,12 @@ internal sealed class ProgramMachine(EnvironmentSessionProvider provider, IError
 
     private static bool IsOfALibrary(Symbol module) => module.GetProperty(SymbolProperties.Library) is not null;
 
-    // a Public (or implicitly public) Property Get or Function, or Sub, of a module, none of them a Declare.
+    // a Public (or implicitly public) Property Get or Function, or Sub, of a module, none of them a Declare. The members of a class of a library whose code
+    // is not in the session (an extension's) are those of its description, which its class holds.
     private static VBTypeMemberSymbol? PublicProcedureOf(IRuntimeSession session, Symbol module, string name, bool functionsOnly)
-        => session.Symbols.MembersOf(module.Uri).FirstOrDefault(member =>
+        => (module is VBClassModuleSymbol classModule && IsOfALibrary(module) && !module.GetProperty(SymbolProperties.OfSourceProject)
+                ? classModule.DefaultInterfaceMembers.AsEnumerable()
+                : session.Symbols.MembersOf(module.Uri)).FirstOrDefault(member =>
             member.Name.Equals(name, StringComparison.OrdinalIgnoreCase)
             && member.AccessModifier is AccessModifier.Public or AccessModifier.Implicit
             && member is VBPropertyGetMemberSymbol
