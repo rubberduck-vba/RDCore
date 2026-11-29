@@ -106,6 +106,8 @@ without a `.rdproj` is read as an editor reads it: every module file under it, a
 
 On a console, a command starts with the platform's splash. Output redirected to a file or a pipe has none, so it holds only what the command writes.
 
+A verb that an extension of the platform declares (its manifest's `Verbs`, with the `CliCommand` capability) is a command of `rdc` too, listed beside these. `rdc <verb> <workspace> [arguments]`, or `rdc <verb> [arguments]` in the workspace's folder for a verb whose workspace is the current folder, brings the platform up with that workspace loaded, has the extension run the verb, and writes what the verb writes as it comes. `rdc` then tears the platform down and ends with the verb's exit code. A command line that names no workspace folder where the verb needs one, or a folder that does not exist, is refused with exit code 2 before the platform starts. A verb of `rdc`'s own of the same name is the one that runs.
+
 `rdc` runs on the platform of its own folder, which holds `rdcore.json`. With any command, `--platform-root <path>` names another platform root.
 
 ### Running a program
