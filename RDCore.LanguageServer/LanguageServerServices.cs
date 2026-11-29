@@ -49,7 +49,8 @@ internal static class LanguageServerServices
             .AddSingleton<IPlatformOrchestrationService, PlatformOrchestrationService>()
             .AddSingleton<Runtime.IHostProgramLane>(_ => new Runtime.HostProgramLane())
             .AddSingleton<Runtime.IRunSessionBroker, Runtime.RunSessionBroker>()
-            .AddSingleton<Runtime.ICliOutputRelay, Runtime.CliOutputRelay>();
+            .AddSingleton<Runtime.ICliOutputRelay, Runtime.CliOutputRelay>()
+            .AddSingleton<Runtime.IExtensionClientRequestRelay, Runtime.ExtensionClientRequestRelay>();
 
         // workspace loader: the project file, its documents, and their load-state machine.
         // IFileSystem is already registered by AppHost; the workspace services take the split
