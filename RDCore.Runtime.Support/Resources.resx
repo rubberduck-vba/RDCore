@@ -244,7 +244,7 @@
     <value>{0} takes {1} argument(s), and is given {2}.</value>
   </data>
   <data name="Host_ArgumentNotAValue_Verbose" xml:space="preserve">
-    <value>The argument of the parameter {0} is no value of the type it names ({1}).</value>
+    <value>The argument of the parameter {0} is not a value of the type it names ({1}).</value>
   </data>
   <data name="Host_RunSessionNotOpen" xml:space="preserve">
     <value>the run session {0} is not open</value>

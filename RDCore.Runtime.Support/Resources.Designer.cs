@@ -414,7 +414,7 @@ namespace RDCore.Runtime.Support {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to The argument of the parameter {0} is no value of the type it names ({1})..
+        ///   Looks up a localized string similar to The argument of the parameter {0} is not a value of the type it names ({1})..
         /// </summary>
         public static string Host_ArgumentNotAValue_Verbose {
             get {

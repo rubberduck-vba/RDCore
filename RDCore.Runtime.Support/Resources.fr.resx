@@ -244,7 +244,7 @@
     <value>{0} prend {1} argument(s), et en reçoit {2}.</value>
   </data>
   <data name="Host_ArgumentNotAValue_Verbose" xml:space="preserve">
-    <value>L'argument du paramètre {0} n'est aucune valeur du type qu'il nomme ({1}).</value>
+    <value>L'argument du paramètre {0} n'est pas une valeur du type qu'il nomme ({1}).</value>
   </data>
   <data name="Host_RunSessionNotOpen" xml:space="preserve">
     <value>la session d'exécution {0} n'est pas ouverte</value>
