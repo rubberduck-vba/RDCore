@@ -96,6 +96,7 @@ est un module, et un seul `.vbp` qui s'y trouve en fait un projet VB6 (voir [**R
 |`rdc import <chemin>`|`i`|Crée le `.rdproj` d'un projet VB6, à côté de son `.vbp` (voir [Projets VB6](vb6-projects.fr.md)). `--force` remplace un `.rdproj` existant.|
 |`rdc run [<options>] [<chemin>] [<arguments>]`|`r`|Exécute le programme de l'espace de travail (ci-dessous). Ce qui suit le chemin est la ligne de commande du programme, que retourne `Command$`.|
 |`rdc build [<chemin>]`|`bd`|Construit un programme à partir de l'espace de travail : son exécutable et le _runtime_ sur lequel il s'exécute (ci-dessous).|
+|`rdc compose [<chemin>]`|`co`|Compose l'espace de travail pour un hôte qui l'exécute sans analyseur syntaxique : écrit `bin/<configuration>/<projet>.rdcomposition`, ou le fichier que nomme `--output`, avec les descriptions des bibliothèques que son projet référence dans `Symbols` à côté. La composition nomme les bibliothèques d'extensions que le projet référence, dont l'hôte donne le code (voir [RDCore.Runtime.Hosting](https://github.com/rubberduck-vba/RDCore/blob/main/RDCore.Runtime.Hosting/README.fr.md)).|
 |`rdc config`|`configure`|Affiche les paramètres de la plateforme et les modifie, comme le `CONFIG` du _shell_, sans démarrer la plateforme.|
 |`rdc export-library <bibliothèque>`|`xl`|Décrit une bibliothèque de types de cette machine (un fichier comme `scrrun.dll`, son identifiant ou son nom) dans un fichier qu'un projet peut référencer par son nom. `--dependencies` décrit aussi les bibliothèques dont elle dépend.|
 |`rdc compilation [<chemin>]`|`cc`|Indique, pour chaque procédure, si elle s'exécute compilée, ce qui la garde dans l'interpréteur, et ce que l'interpréteur exécute pour elle lorsqu'elle est compilée.|
@@ -185,6 +186,11 @@ doté d'une puce Apple n'exécute aucun exécutable qui n'est pas signé. La sig
 
 Le dossier du programme contient, dans `Symbols`, une description de chaque bibliothèque que son projet référence, et de chaque bibliothèque dont elles
 dépendent. Le programme les lit à partir de là, où que soit le dossier.
+
+Quand le projet référence une bibliothèque que fournit une extension de la plateforme, le dossier contient aussi, dans `Extensions`, le dossier de
+cette extension tel que la plateforme l'a : son manifeste et les fichiers que le manifeste liste. Le programme charge la bibliothèque à partir de là,
+comme la plateforme, et ne charge aucune autre extension. Un programme dont le dossier ne la contient pas ne s'exécute pas, et son erreur nomme la
+bibliothèque. Le construire à nouveau dans un dossier qui contenait une extension que le programme ne référence pas la retire.
 
 Quand le projet a un formulaire Visual Basic 6.0, le dossier contient aussi RDForms, qui affiche les formulaires du programme, et les bibliothèques
 natives avec lesquelles RDForms dessine, pour la plateforme du programme. Un programme sans formulaire de ce genre est construit sans eux, et le
