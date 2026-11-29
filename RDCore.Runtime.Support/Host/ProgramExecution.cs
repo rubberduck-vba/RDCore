@@ -324,6 +324,10 @@ public sealed class ProgramExecution(IEnvironmentSessionProvider provider, ILogg
     /// <c>Property Get</c>). The objects it makes as temporaries are held until the invocation is over, as a statement holds the objects it makes.
     /// </param>
     /// <param name="token">The cancellation of the invocation, which <paramref name="pipeline"/> was composed with.</param>
+    /// <param name="keepsSession">
+    /// Whether an error nothing handles ends only the invocation, the session kept as the procedures left it, as a caller that handles the error keeps it:
+    /// a run session's runner (<see cref="RunSessions"/>). Otherwise it ends the run as an <c>End</c> does.
+    /// </param>
     /// <returns>
     /// How it ended, as a run ends. An invocation that is refused ends as a run-time error that ends nothing: the session is as the procedures left it. An
     /// <c>End</c> in code that making the arguments or taking a value runs ends the invocation as one in a procedure does. An invocation while a program
@@ -331,9 +335,9 @@ public sealed class ProgramExecution(IEnvironmentSessionProvider provider, ILogg
     /// </returns>
     public Task<ExecuteResult> InvokeAsync(
         RuntimeExecutionPipeline pipeline, VBTypeMemberSymbol first, Func<IRuntimeSession, InvocationCalls, IVBRaisableError?> invocation,
-        CancellationToken token)
+        CancellationToken token, bool keepsSession = false)
         => StartAsync(pipeline, first, debug: false, token, immediate: false, streamOutput: false, unattended: true, started: null,
-            invoked: session => InvokeToTheEnd(session, pipeline, invocation, token));
+            invoked: session => InvokeToTheEnd(session, pipeline, invocation, token, keepsSession));
 
     // what a command line starts a program with, and where it says what the program prints.
     private sealed record class ProgramStart(IReadOnlyList<string> Arguments, Action<string> Printed);
@@ -1263,7 +1267,7 @@ public sealed class ProgramExecution(IEnvironmentSessionProvider provider, ILogg
 
     private ExecuteResult InvokeToTheEnd(
         IRuntimeSession session, RuntimeExecutionPipeline pipeline, Func<IRuntimeSession, InvocationCalls, IVBRaisableError?> invocation,
-        CancellationToken token)
+        CancellationToken token, bool keepsSession)
     {
         var output = new RuntimeOutputBuffer();
         provider.Output.Target = output;
@@ -1277,7 +1281,7 @@ public sealed class ProgramExecution(IEnvironmentSessionProvider provider, ILogg
             var refusal = invocation(session, calls);
             if (calls.Ended is { } ended)
             {
-                return ReportEnd(ended, session, output, token);
+                return ReportEnd(ended, session, output, token, wipes: !keepsSession);
             }
 
             if (session.Halt.Pending is not null)
@@ -1290,7 +1294,7 @@ public sealed class ProgramExecution(IEnvironmentSessionProvider provider, ILogg
             ObjectReferences.ReleaseTemporaries(session, temporaries);
             return refusal is not null && session.Halt.Pending is null
                 ? Refusal(refusal, output)
-                : ReportEnd(calls.Last ?? RuntimeSemanticsEvaluationResult.InternalError(), session, output, token);
+                : ReportEnd(calls.Last ?? RuntimeSemanticsEvaluationResult.InternalError(), session, output, token, wipes: !keepsSession);
         }
         finally
         {
@@ -1486,12 +1490,12 @@ public sealed class ProgramExecution(IEnvironmentSessionProvider provider, ILogg
     }
 
     // what the invoker answered of a program that is over: one that ended on an error nothing handled, or on an internal error, ends as an End ends it - the
-    // session is wiped, once the error is reported with where it was raised and its stack trace.
+    // session is wiped, once the error is reported with where it was raised and its stack trace - unless the caller handles the error (wipes: false).
     private ExecuteResult ReportEnd(
-        RuntimeSemanticsEvaluationResult invocation, IRuntimeSession session, RuntimeOutputBuffer output, CancellationToken token)
+        RuntimeSemanticsEvaluationResult invocation, IRuntimeSession session, RuntimeOutputBuffer output, CancellationToken token, bool wipes = true)
     {
         var result = Report(invocation, session, output, token);
-        if (result.Outcome is ExecutionOutcome.RuntimeError or ExecutionOutcome.NotImplemented)
+        if (wipes && result.Outcome is ExecutionOutcome.RuntimeError or ExecutionOutcome.NotImplemented)
         {
             SessionWipe.End(session);
         }

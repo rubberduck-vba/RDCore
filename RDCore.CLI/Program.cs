@@ -640,10 +640,14 @@ internal class RDCoreConsoleEnvironmentHost : RDCorePlatformServerHost<RDCoreCon
                     Forms = servers,
                     Interaction = MachinePlatform.Interaction,
                     Desktop = MachinePlatform.Desktop,
+                    // the libraries the platform's extensions provide run in this process, each extension's in a load context of its own.
+                    ExtensionLibraries = provider.GetRequiredService<RDCore.SDK.Extensibility.Libraries.ExtensionLibraries>().Factories,
                 };
             })
             .AddSingleton<IEnvironmentSessionProvider, EnvironmentSessionProvider>()
             .AddSingleton<IProjectAnalysisSessions, ProjectAnalysisSessions>()
+            // the sessions a test runner and the assistant run the project's procedures in, apart from the shell's.
+            .AddSingleton<RunSessions>()
             // the annotations the platform's extensions declare, which say the members an extension calls from outside the project.
             .AddSingleton<IHostExtensionAnnotations, HostExtensionAnnotations>();
     }
@@ -670,6 +674,9 @@ internal class RDCoreConsoleEnvironmentHostApp(
             .WithHandler<HostExecuteHandler>()
             .WithHandler<HostEntryPointsHandler>()
             .WithHandler<HostDiscardHandler>()
+            .WithHandler<HostRunSessionOpenHandler>()
+            .WithHandler<HostRunSessionExecuteHandler>()
+            .WithHandler<HostRunSessionCloseHandler>()
             .WithHandler<HostProjectReloadHandler>()
             .WithHandler<HostProjectAnalyzeHandler>()
             .WithHandler<HostProjectReleaseHandler>()
@@ -694,6 +701,7 @@ internal class RDCoreConsoleEnvironmentHostApp(
         => services
             .AddSingleton(sessionProvider)
             .AddSingleton(_ => ExternalServices.GetRequiredService<IProjectAnalysisSessions>())
+            .AddSingleton(_ => ExternalServices.GetRequiredService<RunSessions>())
             .AddSingleton(_ => ExternalServices.GetRequiredService<IHostExtensionAnnotations>())
             .AddSingleton(projectFileLoader)
             .AddSingleton(_ => ExternalServices.GetRequiredService<IOptions<SdkAppOptions>>())

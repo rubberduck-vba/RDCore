@@ -403,7 +403,52 @@ namespace RDCore.Runtime.Support {
                 return ResourceManager.GetString("Host_ArgumentNotOptional_Verbose", resourceCulture);
             }
         }
-        
+
+        /// <summary>
+        ///   Looks up a localized string similar to {0} takes {1} argument(s), and is given {2}..
+        /// </summary>
+        public static string Host_TooManyArguments_Verbose {
+            get {
+                return ResourceManager.GetString("Host_TooManyArguments_Verbose", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The argument of the parameter {0} is no value of the type it names ({1})..
+        /// </summary>
+        public static string Host_ArgumentNotAValue_Verbose {
+            get {
+                return ResourceManager.GetString("Host_ArgumentNotAValue_Verbose", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to the run session {0} is not open.
+        /// </summary>
+        public static string Host_RunSessionNotOpen {
+            get {
+                return ResourceManager.GetString("Host_RunSessionNotOpen", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to the project {0} is not the one the host has loaded.
+        /// </summary>
+        public static string Host_ProjectNotLoaded {
+            get {
+                return ResourceManager.GetString("Host_ProjectNotLoaded", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to this host does not apply fakes.
+        /// </summary>
+        public static string Host_FakesNotApplied {
+            get {
+                return ResourceManager.GetString("Host_FakesNotApplied", resourceCulture);
+            }
+        }
+
         /// <summary>
         ///   Looks up a localized string similar to The object of the class {0} that the procedure is invoked on was not initialized..
         /// </summary>

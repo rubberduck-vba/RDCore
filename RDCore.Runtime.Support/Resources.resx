@@ -240,6 +240,21 @@
   <data name="Host_ArgumentNotOptional_Verbose" xml:space="preserve">
     <value>The parameter {0} of {1} is not Optional.</value>
   </data>
+  <data name="Host_TooManyArguments_Verbose" xml:space="preserve">
+    <value>{0} takes {1} argument(s), and is given {2}.</value>
+  </data>
+  <data name="Host_ArgumentNotAValue_Verbose" xml:space="preserve">
+    <value>The argument of the parameter {0} is no value of the type it names ({1}).</value>
+  </data>
+  <data name="Host_RunSessionNotOpen" xml:space="preserve">
+    <value>the run session {0} is not open</value>
+  </data>
+  <data name="Host_ProjectNotLoaded" xml:space="preserve">
+    <value>the project {0} is not the one the host has loaded</value>
+  </data>
+  <data name="Host_FakesNotApplied" xml:space="preserve">
+    <value>this host does not apply fakes</value>
+  </data>
   <data name="Host_InitializeEnded_Verbose" xml:space="preserve">
     <value>The object of the class {0} that the procedure is invoked on was not initialized.</value>
   </data>

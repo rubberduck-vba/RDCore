@@ -65,6 +65,12 @@ public sealed record class ExternalWorld(IAutomationServer Automation, INativeLi
     public string CommandLine { get; init; } = string.Empty;
 
     /// <summary>
+    /// The libraries the platform's extensions provide, whose calls the providers their factories make run, in the order they are asked. None unless the
+    /// host says otherwise.
+    /// </summary>
+    public IReadOnlyList<RDCore.SDK.Extensibility.Libraries.LoadedExtensionLibrary> ExtensionLibraries { get; init; } = [];
+
+    /// <summary>
     /// The outside world of a runtime that reaches none of it.
     /// </summary>
     public static ExternalWorld None { get; } = new(UnavailableAutomationServer.Instance, UnavailableNativeLibraryHost.Instance);

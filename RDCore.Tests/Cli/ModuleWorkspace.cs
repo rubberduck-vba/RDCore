@@ -310,6 +310,24 @@ internal static class ModuleWorkspace
         => RunCoreAsync(classes, program, errorsOnly: true, afterLoading: inspect);
 
     /// <summary>
+    /// Loads the workspace like <see cref="LoadErrorsAsync"/>, with the host's run sessions given what the session is given, as the environment host gives
+    /// them, and hands the session provider and the run sessions to <paramref name="inspect"/>.
+    /// </summary>
+    /// <param name="modules">The standard modules of the workspace other than <c>Program</c> (<see cref="StandardModule"/>).</param>
+    /// <param name="program">The source of the <c>Program</c> standard module.</param>
+    /// <param name="inspect">Given the session provider and the run sessions, once every module is loaded.</param>
+    /// <param name="libraries">The libraries the project references; only the standard library when omitted.</param>
+    public static Task WithRunSessionsAsync(
+        IReadOnlyList<(string Name, string Source)> modules, string program, Func<EnvironmentSessionProvider, RunSessions, Task> inspect,
+        WorkspaceLibraries? libraries = null)
+        => RunCoreAsync([], program, errorsOnly: true, modules: modules, libraries: libraries, withRuns: inspect);
+
+    /// <summary>
+    /// The project file of the workspace every run loads, which a client names the project by.
+    /// </summary>
+    public static Uri ProjectUri => Wire.FileUri(Path.Combine(Root, ProjectFile.FileName));
+
+    /// <summary>
     /// Loads the workspace like <see cref="LoadErrorsAsync"/>, then runs a procedure of a module of the client's own, which the project does not list
     /// (<see cref="DefineSymbolsParams.SessionModule"/>), as the language server runs a line a shell attached to the workspace sends: its symbols are bound
     /// among the project's modules and defined in the session, and the host runs it from its parse.
@@ -500,7 +518,8 @@ internal static class ModuleWorkspace
         VBBuildConfiguration configuration = VBBuildConfiguration.Debug, VBExecutionEngine? engine = null,
         bool releaseDropsDebugStatements = false, IReadOnlyList<(string Name, string Source, DocClassType? Super)>? documents = null, bool unattended = false,
         bool syntaxErrors = false, Func<RuntimeEnvironmentProfile, RuntimeEnvironmentProfile>? environment = null,
-        IHostInteractionChannel? interaction = null, IReadOnlyDictionary<string, string>? constants = null, ProjectBuild? build = null)
+        IHostInteractionChannel? interaction = null, IReadOnlyDictionary<string, string>? constants = null, ProjectBuild? build = null,
+        Func<EnvironmentSessionProvider, RunSessions, Task>? withRuns = null)
     {
         // the engine a test asks for is the one that runs its program, whichever the suite runs every other with: the program's runs, and what the test does
         // with the session while it waits, are in this flow.
@@ -544,16 +563,23 @@ internal static class ModuleWorkspace
             Is64Bit: true, 0, 1252, false, SourceLanguage: language, AllowAutomation: libraries?.AllowAutomation ?? true, Configuration: configuration,
             ExecutionEngine: engine ?? RDCore.SDK.Server.Configuration.SdkEnvironmentOptions.DefaultExecutionEngine,
             ReleaseDropsDebugStatements: releaseDropsDebugStatements);
+        var hostProfile = environment?.Invoke(profile) ?? profile;
+        var moduleFiles = new MockFileSystem(files);
+        // a test that brings its own servers brings no libraries of its own: those are the machine's still.
+        var outside = libraries?.Outside ?? (libraries?.Automation is { } automation ? MachineExternal.World with { Automation = automation } : null);
         // let go of once the test has the run's result: the files its program left open close with the session.
         using var sessionProvider = new EnvironmentSessionProvider(
-            environment?.Invoke(profile) ?? profile,
-            new MockFileSystem(files), NullLogger<EnvironmentSessionProvider>.Instance, libraries?.Source,
-            // a test that brings its own servers brings no libraries of its own: those are the machine's still.
-            libraries?.Outside ?? (libraries?.Automation is { } automation ? MachineExternal.World with { Automation = automation } : null),
+            hostProfile, moduleFiles, NullLogger<EnvironmentSessionProvider>.Instance, libraries?.Source, outside,
             // the real disk: the programs these tests run do their file I/O on real temporary files, which the modules' file system does not hold.
             sessionFileSystem: new System.IO.Abstractions.FileSystem());
         var workspaceRoot = Wire.FileUri(Root);
         sessionProvider.Compose(project.ProjectInfo, workspaceRoot);
+
+        // the run sessions of the host, given what the session is given as the environment host gives them, for a test that opens them.
+        using var runs = withRuns is null
+            ? null
+            : new RunSessions(
+                sessionProvider, hostProfile, moduleFiles, NullLoggerFactory.Instance, Substitute.For<IErrorDetailsRecorder>(), libraries?.Source, outside);
 
         // the language server binds the workspace's names among the libraries the project references, as the host's session has them.
         var librarySymbols = libraries is null
@@ -562,7 +588,7 @@ internal static class ModuleWorkspace
                 workspaceRoot, LibrarySymbolProvider.Load(libraries.Source, project.ProjectInfo, language)).ProvideSymbols()];
         var parsed = await DefineAsync(sessionProvider, project.ProjectInfo.Name,
             [.. allModules.Select(module => (module.Name, module.Extension, module.Type, module.Source))], forms, librarySymbols, documentHosts: supers,
-            syntaxErrors: syntaxErrors);
+            syntaxErrors: syntaxErrors, runs: runs);
 
         foreach (var module in parsed)
         {
@@ -581,6 +607,11 @@ internal static class ModuleWorkspace
             if (afterLoading is not null)
             {
                 await afterLoading(sessionProvider);
+            }
+
+            if (withRuns is not null)
+            {
+                await withRuns(sessionProvider, runs!);
             }
 
             return [.. loadErrors];
@@ -686,7 +717,8 @@ internal static class ModuleWorkspace
     private static async Task<(string Name, Uri Uri, ModuleParseResult Parse, IReadOnlyList<string> CodeErrors)[]> DefineAsync(
         EnvironmentSessionProvider sessionProvider, string projectName, (string Name, string Extension, ModuleType Type, string Source)[] modules,
         IReadOnlyList<(string Name, string Source, FormDescriptor Designer)>? forms, IReadOnlyList<RDCore.SDK.Model.Symbols.Abstract.Symbol>? librarySymbols,
-        IReadOnlyCollection<string>? only = null, IReadOnlyDictionary<string, DocClassType>? documentHosts = null, bool syntaxErrors = false)
+        IReadOnlyCollection<string>? only = null, IReadOnlyDictionary<string, DocClassType>? documentHosts = null, bool syntaxErrors = false,
+        RunSessions? runs = null)
     {
         var workspaceRoot = Wire.FileUri(Root);
         var parsed = modules.Select(module =>
@@ -712,7 +744,8 @@ internal static class ModuleWorkspace
             foreach (var module in parsed)
             {
                 var symbols = new SyntaxTreeSymbolProvider(workspaceRoot, module.Uri, module.Module.Type, module.Parse, resolver, withImplicitDeclarations: true).ProvideSymbols();
-                await new DefineSymbolsHandler(sessionProvider, NSubstitute.Substitute.For<RDCore.Runtime.Support.Host.IProjectAnalysisSessions>(), Substitute.For<IErrorDetailsRecorder>(), NullLogger<DefineSymbolsHandler>.Instance)
+                await new DefineSymbolsHandler(sessionProvider, NSubstitute.Substitute.For<RDCore.Runtime.Support.Host.IProjectAnalysisSessions>(),
+                        Substitute.For<IErrorDetailsRecorder>(), NullLogger<DefineSymbolsHandler>.Instance, runs)
                     .Handle(Wire.RoundTrip(new DefineSymbolsParams
                     {
                         WorkspaceRoot = workspaceRoot,
@@ -732,7 +765,8 @@ internal static class ModuleWorkspace
         var defined = new List<(string Name, Uri Uri, ModuleParseResult Parse, IReadOnlyList<string> CodeErrors)>();
         foreach (var module in parsed)
         {
-            var loaded = await new DefineSymbolsHandler(sessionProvider, NSubstitute.Substitute.For<RDCore.Runtime.Support.Host.IProjectAnalysisSessions>(), Substitute.For<IErrorDetailsRecorder>(), NullLogger<DefineSymbolsHandler>.Instance)
+            var loaded = await new DefineSymbolsHandler(sessionProvider, NSubstitute.Substitute.For<RDCore.Runtime.Support.Host.IProjectAnalysisSessions>(),
+                    Substitute.For<IErrorDetailsRecorder>(), NullLogger<DefineSymbolsHandler>.Instance, runs)
                 .Handle(new DefineSymbolsParams
                 {
                     WorkspaceRoot = workspaceRoot,
