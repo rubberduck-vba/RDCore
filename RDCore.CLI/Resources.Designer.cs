@@ -176,6 +176,24 @@ namespace RDCore.CLI {
                 return ResourceManager.GetString("Mcp_Usage", resourceCulture);
             }
         }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Usage: rdc {0} &lt;workspace&gt; [arguments]. The workspace is a folder, with or without a .rdproj..
+        /// </summary>
+        public static string ExtensionVerb_Usage {
+            get {
+                return ResourceManager.GetString("ExtensionVerb_Usage", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The workspace folder &quot;{0}&quot; does not exist..
+        /// </summary>
+        public static string ExtensionVerb_NoSuchWorkspace {
+            get {
+                return ResourceManager.GetString("ExtensionVerb_NoSuchWorkspace", resourceCulture);
+            }
+        }
         
         /// <summary>
         ///   Looks up a localized string similar to The workspace folder &quot;{0}&quot; does not exist..

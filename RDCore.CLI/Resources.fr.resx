@@ -1153,4 +1153,10 @@
   <data name="PublishExtension_Packed" xml:space="preserve">
     <value>{0} {1} emballée pour {2} : {3}</value>
   </data>
+  <data name="ExtensionVerb_Usage" xml:space="preserve">
+    <value>Utilisation : rdc {0} &lt;espace de travail&gt; [arguments]. L'espace de travail est un dossier, avec ou sans fichier .rdproj.</value>
+  </data>
+  <data name="ExtensionVerb_NoSuchWorkspace" xml:space="preserve">
+    <value>Le dossier d'espace de travail « {0} » n'existe pas.</value>
+  </data>
 </root>

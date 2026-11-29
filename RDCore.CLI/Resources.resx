@@ -1163,4 +1163,12 @@
   <data name="PublishExtension_Packed" xml:space="preserve">
     <value>Packed {0} {1} for {2}: {3}</value>
   </data>
+  <data name="ExtensionVerb_Usage" xml:space="preserve">
+    <value>Usage: rdc {0} &lt;workspace&gt; [arguments]. The workspace is a folder, with or without a .rdproj.</value>
+    <comment>{0}: the verb.</comment>
+  </data>
+  <data name="ExtensionVerb_NoSuchWorkspace" xml:space="preserve">
+    <value>The workspace folder "{0}" does not exist.</value>
+    <comment>{0}: the full path of the folder.</comment>
+  </data>
 </root>
