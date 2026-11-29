@@ -37,6 +37,12 @@ var result = await machine.InvokeAsync(new ProgramInvocation("Program", "Total",
 
 Disposer le programme ne dispose aucune de ses machines.
 
+## Bibliothèques d'extensions
+
+Un projet peut référencer une bibliothèque que fournit une extension de la plateforme. `rdc compose` écrit sa description dans `Symbols` avec les autres, et la composition la nomme, mais son code n'est pas dans la composition : l'hôte le donne. `ComposedProgramOptions.ExtensionLibraries` liste chaque bibliothèque avec la fabrique qui crée son fournisseur dans la session de chaque machine (`LoadedExtensionLibrary`, de RDCore.SDK). `LoadAsync` lève `InvalidOperationException`, en nommant la bibliothèque, pour une composition qui nomme une bibliothèque que l'hôte ne donne pas.
+
+Un appel d'une invocation (`ProgramCall`) peut nommer un module standard d'une telle bibliothèque comme `Library.Module`, et un crochet (`ProgramHookCall`) une interface de la bibliothèque comme `Library.Interface` : une classe du programme qui l'implémente s'exécute comme crochet. Un objet d'une classe de la bibliothèque devient, dans un résultat, un objet JSON des `Public Property Get` que décrit sa bibliothèque, et `Nothing` devient `null`. Seule la bibliothèque crée ses objets : un argument JSON n'en devient jamais un.
+
 ## Le monde extérieur
 
 Une machine crée ses formulaires, les objets des serveurs d'automatisation et ses appels natifs dans un hôte externe, un processus démarré la première fois qu'une machine en a besoin. `ComposedProgramOptions.ExternalHost` nomme son exécutable : `rdc`, exécuté en mode externe comme `rdc run` exécute un programme, ou l'hôte lui-même. C'est le `rdc` à côté des assemblys de l'hôte lorsqu'il n'est pas donné.
