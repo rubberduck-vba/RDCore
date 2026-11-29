@@ -22,6 +22,14 @@ using RDCore.Runtime.LanguageCore.Errors;
 namespace RDCore.Runtime.Support.Host;
 
 /// <summary>
+/// What a session was composed from (<see cref="IEnvironmentSessionProvider.Composed"/>).
+/// </summary>
+/// <param name="Project">The <c>.rdproj</c> project structure.</param>
+/// <param name="WorkspaceRoot">The root the project's modules are relative to, and addressed under.</param>
+/// <param name="Environment">The environment the session runs in, in the language it was composed in.</param>
+public sealed record class ComposedProject(RDCoreProject Project, Uri WorkspaceRoot, IRuntimeEnvironmentProfile Environment);
+
+/// <summary>
 /// Owns the environment host's single <see cref="IRuntimeSession"/>. The session is composed once,
 /// when the language server sends the LSP <c>initialize</c> carrying the workspace root, from the
 /// <c>.rdproj</c> project structure and its precompiler constants. Member symbols are added
@@ -49,6 +57,12 @@ public interface IEnvironmentSessionProvider
     /// The root the session was composed under, which its modules are addressed under; <see langword="null"/> before <see cref="Compose"/> has run.
     /// </summary>
     Uri? WorkspaceRoot { get; }
+
+    /// <summary>
+    /// The project the session was composed from, the root it was composed under, and the environment it was composed for; <see langword="null"/> before
+    /// <see cref="Compose"/> has run. What a run session is composed from (<see cref="RunSessions"/>).
+    /// </summary>
+    ComposedProject? Composed { get; }
 
     /// <summary>
     /// The current directory the composed session started in: its workspace root, or the environment host's directory when the session does not start
@@ -186,6 +200,9 @@ public sealed class EnvironmentSessionProvider(
     public Uri? WorkspaceRoot { get; private set; }
 
     /// <inheritdoc/>
+    public ComposedProject? Composed { get; private set; }
+
+    /// <inheritdoc/>
     public string? StartingDirectory { get; private set; }
 
     /// <inheritdoc/>
@@ -311,6 +328,7 @@ public sealed class EnvironmentSessionProvider(
         Execution.SessionStopsChanged();
         ProjectName = project.Name;
         WorkspaceRoot = workspaceRoot;
+        Composed = new ComposedProject(project, workspaceRoot, _environment);
         ModuleCount = moduleCount;
         // App says the program is the workspace project, run from its folder; a built program says otherwise once it is composed.
         SessionApplication.Of(_session).Runs(project.Name, FolderOf(workspaceRoot) ?? string.Empty);
