@@ -63,6 +63,10 @@ internal sealed record class BuiltProgramImage(
     IReadOnlyList<BuiltModule> Modules, bool NativeDialogs = false)
 {
     public const string ResourceName = "RDCore.Program.json";
+
+    // the projects of the workspace the project references, with which the session is composed as the build composed it: each one's code binds against its
+    // own references (MS-VBAL §4.1). An image that does not say has none.
+    public IReadOnlyList<ReferencedProject> ReferencedProjects { get; init; } = [];
 }
 
 // what Program.Main of a built program's assembly calls, with that assembly. Public: the built assembly can only call public members.
@@ -162,7 +166,7 @@ public static class BuiltProgram
         provider.Compose(image.Project, image.Root, image.Modules.GroupBy(module => module.RelativeUri, StringComparer.Ordinal).ToDictionary(
             file => file.Key, IReadOnlyList<DeclaredModule> (file) =>
                 [.. file.Select(module => new DeclaredModule(module.Name, module.Kind, module.IsBlock) { IsPartial = module.IsPartial })],
-            StringComparer.Ordinal));
+            StringComparer.Ordinal), image.ReferencedProjects);
         // App is the program's executable, or its assembly when it runs with dotnet; it is another instance when one of the same executable holds its name.
         var executable = ExecutableOf(program) ?? Path.Combine(AppContext.BaseDirectory, program.GetName().Name!);
         using var instance = new Mutex(initiallyOwned: false, InstanceName(executable), out var first);

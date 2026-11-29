@@ -6,8 +6,9 @@ using System.Runtime.CompilerServices;
 namespace RDCore.Runtime.LanguageCore.Symbols;
 
 // the project code is of, as a lookup from a scope sees it: the root of its project scope, and the library its module is tagged with, none for the
-// session's own project.
-internal readonly record struct ProjectOrigin(Uri? Project, string? Library);
+// session's own project. Priorities: the precedence its own project's references give each library (LibraryReferences.ReferencedBy); none when the
+// libraries rank as the session's references rank them.
+internal readonly record struct ProjectOrigin(Uri? Project, string? Library, IReadOnlyDictionary<string, int>? Priorities = null);
 
 // MS-VBAL §4.1, §5.6.10: what the code of one project of a scope tree sees of another's. A project reference gives the referencing project the public
 // entities of the project it names: a Public or Global variable, constant, procedure, user-defined type or Enum of a procedural module that is not a
@@ -17,6 +18,7 @@ internal readonly record struct ProjectOrigin(Uri? Project, string? Library);
 // The names of a project the session's project references are tagged with that project's name (SymbolProperties.Library), and its modules are under a
 // root of their own; a type library's are under the session's root, where every project symbol is. The session's own names are tagged with no library,
 // and the code of a referenced project sees none of them: no project references the session's (§4.1, a project's references are its own).
+// A type library is seen from the code of the projects that reference it (LibraryReferences.ReferencedBy), and ranked as each one's references rank it.
 internal sealed class ScopeTreeProjects
 {
     private static readonly ConditionalWeakTable<ScopeTree, ScopeTreeProjects> Trees = new();
@@ -25,6 +27,8 @@ internal sealed class ScopeTreeProjects
     private readonly Dictionary<string, VBEnumMemberSymbol> _enums;
     private readonly HashSet<string> _roots;
     private readonly HashSet<string> _referencedRoots;
+    private readonly Dictionary<string, IReadOnlyDictionary<string, int>> _libraries;
+    private readonly Dictionary<string, IReadOnlyDictionary<string, int>> _priorities;
 
     private ScopeTreeProjects(ScopeTree tree)
     {
@@ -44,6 +48,20 @@ internal sealed class ScopeTreeProjects
             .Where(root => !named.Contains(root)
                 && _modules.Values.Where(module => SameRoot(module.WorkspaceRoot.AbsoluteUri, root)).All(module => LibraryOf(module) is not null))
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        // each type library that says which projects reference it, by its name; and, by project, the precedence its references give each library.
+        _libraries = global.OfType<VBProjectSymbol>()
+            .Where(project => LibraryOf(project) is not null && project.TryGetProperty(LibraryReferences.ReferencedBy, out _))
+            .GroupBy(project => LibraryOf(project)!, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(group => group.Key, group => (IReadOnlyDictionary<string, int>)group.First().GetProperty(LibraryReferences.ReferencedBy)!,
+                StringComparer.OrdinalIgnoreCase);
+        _priorities = _libraries
+            .SelectMany(library => library.Value.Select(project => (Project: project.Key, Library: library.Key, Priority: project.Value)))
+            .Where(each => each.Project != LibraryReferences.SessionProject)
+            .GroupBy(each => each.Project, StringComparer.Ordinal)
+            .ToDictionary(group => group.Key,
+                group => (IReadOnlyDictionary<string, int>)group.ToDictionary(each => each.Library, each => each.Priority, StringComparer.OrdinalIgnoreCase),
+                StringComparer.Ordinal);
     }
 
     public static ScopeTreeProjects Of(ScopeTree tree) => Trees.GetValue(tree, static each => new ScopeTreeProjects(each));
@@ -57,7 +75,8 @@ internal sealed class ScopeTreeProjects
                 ? declared
                 : null;
 
-        return new ProjectOrigin(project, module is null ? null : LibraryOf(module));
+        var library = module is null ? null : LibraryOf(module);
+        return new ProjectOrigin(project, library, library is not null && _priorities.TryGetValue(library, out var priorities) ? priorities : null);
     }
 
     // a name of the origin's own project.
@@ -72,6 +91,12 @@ internal sealed class ScopeTreeProjects
         if (IsOwn(candidate, origin))
         {
             return true;
+        }
+
+        // a type library's name, from the code of a project of the session: seen when that project references the library.
+        if (origin.Project is not null && LibraryOf(candidate) is { } library && _libraries.TryGetValue(library, out var referencedBy))
+        {
+            return referencedBy.ContainsKey(origin.Library ?? LibraryReferences.SessionProject);
         }
 
         var root = candidate.WorkspaceRoot.AbsoluteUri;

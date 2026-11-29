@@ -115,7 +115,10 @@ internal sealed class BuildCommand(IConsoleMessageWriter writer, IFileSystem fil
                 IsBlock = declared.IsBlock,
                 IsPartial = declared.IsPartial,
             }))],
-            NativeDialogs: settings?.Value.NativeDialogs ?? false);
+            NativeDialogs: settings?.Value.NativeDialogs ?? false)
+        {
+            ReferencedProjects = built.Provider.Composed?.ReferencedProjects ?? [],
+        };
         builder.AddResource(BuiltProgramImage.ResourceName, Encoding.UTF8.GetBytes(PlatformJson.Serialize(image)));
 
         using var assembly = new MemoryStream();

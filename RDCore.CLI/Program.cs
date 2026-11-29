@@ -704,6 +704,7 @@ internal class RDCoreConsoleEnvironmentHostApp(
             .AddSingleton(_ => ExternalServices.GetRequiredService<RunSessions>())
             .AddSingleton(_ => ExternalServices.GetRequiredService<IHostExtensionAnnotations>())
             .AddSingleton(projectFileLoader)
+            .AddSingleton(_ => ExternalServices.GetRequiredService<IFileSystem>())
             .AddSingleton(_ => ExternalServices.GetRequiredService<IOptions<SdkAppOptions>>())
             .AddSingleton(_ => ExternalServices.GetRequiredService<IErrorDetailsRecorder>());
 
@@ -756,8 +757,11 @@ internal class RDCoreConsoleEnvironmentHostApp(
                 project = new ProjectFile(root, new RDCoreProject { Name = RDCoreProject.DefaultName });
             }
 
-            // the constants of the command line are the project's, over those of its file.
-            sessionProvider.Compose(workspace.WithDefines(project.ProjectInfo), SymbolUri.Root(project.Uri));
+            // the constants of the command line are the project's, over those of its file. The code of each project it references binds against that
+            // project's own references, which the session holds too.
+            var referenced = await WorkspaceProjects.OfHostAsync(ExternalServices.GetRequiredService<IFileSystem>(), projectFileLoader, root,
+                project.ProjectInfo, ExternalServices.GetRequiredService<ILogger<RDCoreConsoleEnvironmentHostApp>>());
+            sessionProvider.Compose(workspace.WithDefines(project.ProjectInfo), SymbolUri.Root(project.Uri), referenced);
             LogIfEnabled(LogLevel.Information, "✅ Runtime session composed from the workspace project");
         }
         catch (Exception exception)

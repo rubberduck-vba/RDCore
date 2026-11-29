@@ -493,6 +493,21 @@ public sealed class BuildCommandTests
         }
     }
 
+    // MS-VBAL §4.1: the built program binds the code of the project it references against that project's own references, as rdc run does: the program's
+    // folder holds the descriptions of the libraries only that project references, and the program's session is composed with them.
+    [TestMethod]
+    public async Task TheBuiltProgramOfAProjectThatReferencesAProject_BindsItsCodeAgainstThatProjectsOwnReferences()
+    {
+        CompiledExecutionTests.RequirePayloads();
+        var fileSystem = ProjectOwnReferenceTests.Workspace(Root, fileSystem: Files());
+
+        var (exit, output, error) = await BuildAndRunFromAsync(
+            fileSystem, ProjectOwnReferenceTests.Libraries, Path.Combine(Root, "NavalConsole"), Output, "Naval", "--output", Output);
+
+        Assert.AreEqual(0, exit, error);
+        CollectionAssert.AreEqual(ProjectOwnReferenceTests.Printed, output, string.Join("|", output));
+    }
+
     // a Stop between two lines it prints, each a call that compiled code runs.
     private static readonly string Stops = Module("Program",
         "Public Sub Main()",

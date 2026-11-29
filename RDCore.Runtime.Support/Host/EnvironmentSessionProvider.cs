@@ -27,7 +27,18 @@ namespace RDCore.Runtime.Support.Host;
 /// <param name="Project">The <c>.rdproj</c> project structure.</param>
 /// <param name="WorkspaceRoot">The root the project's modules are relative to, and addressed under.</param>
 /// <param name="Environment">The environment the session runs in, in the language it was composed in.</param>
-public sealed record class ComposedProject(RDCoreProject Project, Uri WorkspaceRoot, IRuntimeEnvironmentProfile Environment);
+public sealed record class ComposedProject(RDCoreProject Project, Uri WorkspaceRoot, IRuntimeEnvironmentProfile Environment)
+{
+    /// <summary>
+    /// The projects of the workspace the project references, whose libraries the session holds for their code.
+    /// </summary>
+    public IReadOnlyList<ReferencedProject> ReferencedProjects { get; init; } = [];
+
+    /// <summary>
+    /// The libraries the session holds: the ones the project references, then the ones only a referenced project references.
+    /// </summary>
+    public IReadOnlyList<LibraryDescription> Libraries { get; init; } = [];
+}
 
 /// <summary>
 /// Owns the environment host's single <see cref="IRuntimeSession"/>. The session is composed once,
@@ -145,16 +156,22 @@ public interface IEnvironmentSessionProvider
     /// </remarks>
     /// <param name="project">The <c>.rdproj</c> project structure.</param>
     /// <param name="workspaceRoot">The workspace root the project's modules are relative to.</param>
-    IRuntimeSession Compose(RDCoreProject project, Uri workspaceRoot);
+    /// <param name="referencedProjects">
+    /// The projects of the workspace the project references (MS-VBAL §4.1): the session holds the libraries each of them references, which their code
+    /// binds against, and which the code of no other project sees. None when omitted.
+    /// </param>
+    IRuntimeSession Compose(RDCoreProject project, Uri workspaceRoot, IReadOnlyList<ReferencedProject>? referencedProjects = null);
 
     /// <summary>
-    /// Composes the session as <see cref="Compose(RDCoreProject, Uri)"/> does, in a language the project is written in from then on: its libraries, the
-    /// implicit references of the language among them, are that language's. Every session composed after it is of that language.
+    /// Composes the session as <see cref="Compose(RDCoreProject, Uri, IReadOnlyList{ReferencedProject})"/> does, in a language the project is written in
+    /// from then on: its libraries, the implicit references of the language among them, are that language's. Every session composed after it is of that
+    /// language.
     /// </summary>
     /// <param name="project">The <c>.rdproj</c> project structure.</param>
     /// <param name="workspaceRoot">The workspace root the project's modules are relative to.</param>
     /// <param name="language">The language the project is written in.</param>
-    IRuntimeSession Compose(RDCoreProject project, Uri workspaceRoot, SupportedLanguage language);
+    /// <param name="referencedProjects">The projects of the workspace the project references; none when omitted.</param>
+    IRuntimeSession Compose(RDCoreProject project, Uri workspaceRoot, SupportedLanguage language, IReadOnlyList<ReferencedProject>? referencedProjects = null);
 
     /// <summary>
     /// The module symbols a project lists, each a standard module or a class as <see cref="Compose"/> composes it, without composing anything: what a project
@@ -288,10 +305,12 @@ public sealed class EnvironmentSessionProvider(
             .ProvideSymbols().OfType<VBModuleSymbol>()];
 
     /// <inheritdoc/>
-    public IRuntimeSession Compose(RDCoreProject project, Uri workspaceRoot) => Compose(project, workspaceRoot, known: null);
+    public IRuntimeSession Compose(RDCoreProject project, Uri workspaceRoot, IReadOnlyList<ReferencedProject>? referencedProjects = null)
+        => Compose(project, workspaceRoot, known: null, referencedProjects);
 
     /// <inheritdoc/>
-    public IRuntimeSession Compose(RDCoreProject project, Uri workspaceRoot, SupportedLanguage language)
+    public IRuntimeSession Compose(
+        RDCoreProject project, Uri workspaceRoot, SupportedLanguage language, IReadOnlyList<ReferencedProject>? referencedProjects = null)
     {
         ArgumentNullException.ThrowIfNull(language);
         if (language.Id != _environment.Language.Id)
@@ -299,12 +318,12 @@ public sealed class EnvironmentSessionProvider(
             _environment = RDCore.SDK.Runtime.RuntimeEnvironmentProfile.Of(_environment) with { SourceLanguage = language };
         }
 
-        return Compose(project, workspaceRoot, known: null);
+        return Compose(project, workspaceRoot, known: null, referencedProjects);
     }
 
     /// <summary>
-    /// Composes the session as <see cref="Compose(RDCoreProject, Uri)"/> does, the name and the kind of each module in <paramref name="known"/> given rather
-    /// than read from its source: a built program's, whose sources are not where it runs.
+    /// Composes the session as <see cref="Compose(RDCoreProject, Uri, IReadOnlyList{ReferencedProject})"/> does, the name and the kind of each module in
+    /// <paramref name="known"/> given rather than read from its source: a built program's, whose sources are not where it runs.
     /// </summary>
     /// <param name="project">The <c>.rdproj</c> project structure.</param>
     /// <param name="workspaceRoot">The workspace root the project's modules are relative to.</param>
@@ -312,14 +331,17 @@ public sealed class EnvironmentSessionProvider(
     /// The modules of each file whose source is not read (<see cref="ModuleKinds.ModulesOf(RDCoreModule, string?, SdkWorkspaceOptions)"/>), by its
     /// <c>RelativeUri</c> in the project.
     /// </param>
-    public IRuntimeSession Compose(RDCoreProject project, Uri workspaceRoot, IReadOnlyDictionary<string, IReadOnlyList<DeclaredModule>>? known)
+    /// <param name="referencedProjects">The projects of the workspace the project references; none when omitted.</param>
+    public IRuntimeSession Compose(RDCoreProject project, Uri workspaceRoot, IReadOnlyDictionary<string, IReadOnlyList<DeclaredModule>>? known,
+        IReadOnlyList<ReferencedProject>? referencedProjects = null)
     {
         // a reload starts where the host did, as at start-up, and not where the session it replaces left the process.
         LeaveSession();
 
         _world = ComposeWorld(project, workspaceRoot);
         var (session, referenced, constants, moduleCount) = ComposeSession(
-            _environment, fileSystem, librarySource, logger, project, workspaceRoot, Output, known, sessionFileSystem ?? fileSystem, _workspace);
+            _environment, fileSystem, librarySource, logger, project, workspaceRoot, Output, known, sessionFileSystem ?? fileSystem, _workspace,
+            referencedProjects);
         _session = session;
         // an event that something outside the workspace raises while no program runs prints where this host says: said as it is printed, and kept.
         _session.Turn.EventScope = BeginEvent;
@@ -328,7 +350,11 @@ public sealed class EnvironmentSessionProvider(
         Execution.SessionStopsChanged();
         ProjectName = project.Name;
         WorkspaceRoot = workspaceRoot;
-        Composed = new ComposedProject(project, workspaceRoot, _environment);
+        Composed = new ComposedProject(project, workspaceRoot, _environment)
+        {
+            ReferencedProjects = referencedProjects ?? [],
+            Libraries = referenced.Libraries,
+        };
         ModuleCount = moduleCount;
         // App says the program is the workspace project, run from its folder; a built program says otherwise once it is composed.
         SessionApplication.Of(_session).Runs(project.Name, FolderOf(workspaceRoot) ?? string.Empty);
@@ -377,14 +403,18 @@ public sealed class EnvironmentSessionProvider(
     /// </param>
     /// <param name="sessionFileSystem">What the session's file statements act on; omitted, the real file system.</param>
     /// <param name="workspace">The workspace's settings, which say the files that declare modules in blocks; omitted, the defaults.</param>
+    /// <param name="referencedProjects">
+    /// The projects of the workspace the project references: the session holds the libraries each references too, seen from its own code only
+    /// (<see cref="ReferencedProjectLibraries"/>). None when omitted.
+    /// </param>
     /// <returns>
-    /// The session, the libraries it references, how many precompiler constants it has (built-ins included), and how many modules the project's files
+    /// The session, the libraries it holds, how many precompiler constants it has (built-ins included), and how many modules the project's files
     /// declare (a block of a file is one).
     /// </returns>
     internal static (IRuntimeSession Session, ReferencedLibraries Referenced, int Constants, int Modules) ComposeSession(
         IRuntimeEnvironmentProfile environment, IFileSystem fileSystem, ILibrarySource? librarySource, ILogger logger, RDCoreProject project, Uri workspaceRoot,
         RuntimeOutputRouter output, IReadOnlyDictionary<string, IReadOnlyList<DeclaredModule>>? known = null, IFileSystem? sessionFileSystem = null,
-        SdkWorkspaceOptions? workspace = null)
+        SdkWorkspaceOptions? workspace = null, IReadOnlyList<ReferencedProject>? referencedProjects = null)
     {
         var configuration = new ConfigurationSymbolProvider(environment, project);
         var modules = new ProjectSymbolProvider(workspaceRoot, project, fileSystem, known, environment.AnsiCodePage, workspace);
@@ -401,7 +431,13 @@ public sealed class EnvironmentSessionProvider(
                 problem.Name, problem.Kind, problem.Related.IsEmpty ? string.Empty : ": " + string.Join(problem.Kind == LibraryProblemKind.Cyclic ? " → " : ", ", problem.Related));
         }
 
-        var libraries = new LibrarySymbolProvider(workspaceRoot, referenced, environment.Is64Bit);
+        // a project that references projects of its workspace: their code binds against their own references, which the session holds too.
+        ISymbolProvider libraries = new LibrarySymbolProvider(workspaceRoot, referenced, environment.Is64Bit);
+        if (referencedProjects is { Count: > 0 })
+        {
+            (referenced, libraries) = ReferencedProjectLibraries.Of(
+                source, project, referenced, referencedProjects, environment.Language, workspaceRoot, environment.Is64Bit);
+        }
 
         // the descriptions of the libraries it does not reference are there for what tooling knows of an object created by name, and for nothing else. The
         // project's build section names the procedure a run of the project starts with.

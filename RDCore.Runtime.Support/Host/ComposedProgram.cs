@@ -31,6 +31,10 @@ internal sealed record class ProgramCompositionImage(
 
     public int FormatVersion { get; init; } = CurrentFormatVersion;
 
+    // the projects of the workspace the project references, with which each machine's session is composed: each one's code binds against its own
+    // references (MS-VBAL §4.1). A composition that does not say has none.
+    public IReadOnlyList<ReferencedProject> ReferencedProjects { get; init; } = [];
+
     [System.Text.Json.Serialization.JsonIgnore]
     public IRuntimeEnvironmentProfile Profile => Environment.Profile with { ExecutionEngine = ExecutionEngine };
 
@@ -142,7 +146,7 @@ internal sealed class ComposedProgram(ProgramCompositionImage image, ProgramServ
             options: services.Options);
         try
         {
-            provider.Compose(image.Project, image.Root, image.Known);
+            provider.Compose(image.Project, image.Root, image.Known, image.ReferencedProjects);
             var define = new DefineSymbolsHandler(
                 provider,
                 new ProjectAnalysisSessions(

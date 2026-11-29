@@ -7,6 +7,7 @@ using RDCore.SDK.Platform.Protocol;
 using RDCore.SDK.Server.Configuration;
 using RDCore.SDK.Workspace;
 using RDCore.SDK.Platform.Components;
+using System.IO.Abstractions;
 
 namespace RDCore.CLI.Host.Handlers;
 
@@ -25,7 +26,9 @@ internal sealed class HostProjectReloadHandler(
     IEnvironmentSessionProvider sessionProvider,
     IProjectFileLoader projectFileLoader,
     IOptions<SdkAppOptions> options,
-    ILogger<HostProjectReloadHandler> logger) : RDCoreRequestHandler<HostProjectReloadParams, HostProjectReloadResult>
+    ILogger<HostProjectReloadHandler> logger,
+    // where the projects the project references are read; omitted, the machine's file system.
+    IFileSystem? fileSystem = null) : RDCoreRequestHandler<HostProjectReloadParams, HostProjectReloadResult>
 {
     protected override async Task<HostProjectReloadResult> HandleAsync(HostProjectReloadParams request, CancellationToken token)
     {
@@ -62,7 +65,9 @@ internal sealed class HostProjectReloadHandler(
             return new HostProjectReloadResult { IsProgramRunning = true };
         }
 
-        sessionProvider.Compose(workspace.WithDefines(project.ProjectInfo), SymbolUri.Root(project.Uri), language);
+        // the projects it references are read again too: their own references are the libraries their code binds against.
+        var referenced = await WorkspaceProjects.OfHostAsync(fileSystem ?? new FileSystem(), projectFileLoader, root, project.ProjectInfo, logger, token);
+        sessionProvider.Compose(workspace.WithDefines(project.ProjectInfo), SymbolUri.Root(project.Uri), language, referenced);
 
         if (logger.IsEnabled(LogLevel.Information))
         {

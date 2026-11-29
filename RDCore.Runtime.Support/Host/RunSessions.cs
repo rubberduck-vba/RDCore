@@ -108,7 +108,7 @@ public sealed class RunSessions(
             composed.Environment, fileSystem, loggers.CreateLogger<EnvironmentSessionProvider>(), librarySource, outside, options: options);
         try
         {
-            provider.Compose(composed.Project, composed.WorkspaceRoot);
+            provider.Compose(composed.Project, composed.WorkspaceRoot, composed.ReferencedProjects);
 
             // the code is defined as the language server defined it in the shell's session, by the handler that defined it there.
             var define = new DefineSymbolsHandler(

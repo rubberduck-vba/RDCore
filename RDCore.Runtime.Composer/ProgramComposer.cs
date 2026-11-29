@@ -143,7 +143,10 @@ public static class ProgramComposer
             declared => new BuiltModule(module.RelativePath, declared.Name, declared.Kind) { IsBlock = declared.IsBlock, IsPartial = declared.IsPartial }))
             .ToArray();
         var image = new ProgramCompositionImage(
-            workspace.Project, workspace.RootUri, environment, language.ExecutionEngine, modules, definitions, loaded.Documents);
+            workspace.Project, workspace.RootUri, environment, language.ExecutionEngine, modules, definitions, loaded.Documents)
+        {
+            ReferencedProjects = loaded.Provider.Composed?.ReferencedProjects ?? [],
+        };
         return (image, services, loaded.Provider, loaded.Libraries);
     }
 }
