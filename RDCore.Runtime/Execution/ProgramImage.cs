@@ -26,7 +26,7 @@ public sealed class ProgramImage : IReadOnlyDictionary<SemanticId, InstructionLi
     private volatile ImmutableDictionary<SemanticId, InstructionList> _procedures = ImmutableDictionary<SemanticId, InstructionList>.Empty;
     private ImmutableDictionary<string, ImmutableArray<SemanticId>> _modules = ImmutableDictionary<string, ImmutableArray<SemanticId>>.Empty;
 
-    private volatile ImmutableDictionary<string, FormDescriptor> _forms = ImmutableDictionary.Create<string, FormDescriptor>(StringComparer.OrdinalIgnoreCase);
+    private volatile ImmutableDictionary<string, FormDescriptor> _forms = ImmutableDictionary.Create<string, FormDescriptor>(StringComparer.Ordinal);
 
     /// <summary>
     /// What the semantic analysis pass found out about the code of the session: the model of each module, as of the last time it was loaded.
@@ -66,21 +66,23 @@ public sealed class ProgramImage : IReadOnlyDictionary<SemanticId, InstructionLi
     }
 
     /// <summary>
-    /// What the designers of the session's forms declare, by the name of the form's module: what a form is created from - its state, its caption, where it starts
-    /// up - when the program first uses it.
+    /// What the designers of the session's forms declare, by the address of the form's module (its <see cref="Uri.AbsoluteUri"/>, which holds its name): what
+    /// a form is created from - its state, its caption, where it starts up - when the program first uses it. A referenced project's module of a form's name is
+    /// another module.
     /// </summary>
     public IReadOnlyDictionary<string, FormDescriptor> Forms => _forms;
 
     /// <summary>
     /// Keeps what a form module's designer declares, replacing what was kept for it before; a module that is no form is forgotten as one.
     /// </summary>
-    /// <param name="module">The name of the module.</param>
+    /// <param name="module">The <see cref="Symbol.Uri"/> of the module.</param>
     /// <param name="designer">What its designer declares; <see langword="null"/> for a module that is no form.</param>
-    public void DefineForm(string module, FormDescriptor? designer)
+    public void DefineForm(Uri module, FormDescriptor? designer)
     {
+        ArgumentNullException.ThrowIfNull(module);
         lock (_loading)
         {
-            _forms = designer is null ? _forms.Remove(module) : _forms.SetItem(module, designer);
+            _forms = designer is null ? _forms.Remove(module.AbsoluteUri) : _forms.SetItem(module.AbsoluteUri, designer);
         }
     }
 
