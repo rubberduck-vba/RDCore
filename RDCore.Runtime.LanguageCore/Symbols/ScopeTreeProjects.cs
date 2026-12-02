@@ -66,6 +66,15 @@ internal sealed class ScopeTreeProjects
 
     public static ScopeTreeProjects Of(ScopeTree tree) => Trees.GetValue(tree, static each => new ScopeTreeProjects(each));
 
+    // the origin of the code of the referenced project of a name, as its own code sees: its root, its name, and the precedence its own references give each
+    // library; null when no referenced project has the name.
+    public ProjectOrigin? OriginOfProject(string library)
+    {
+        var root = _modules.Values.FirstOrDefault(module => string.Equals(LibraryOf(module), library, StringComparison.Ordinal)
+            && _referencedRoots.Contains(module.WorkspaceRoot.AbsoluteUri))?.WorkspaceRoot;
+        return root is null ? null : new ProjectOrigin(root, library, _priorities.TryGetValue(library, out var priorities) ? priorities : null);
+    }
+
     public ProjectOrigin OriginOf(IEnumerable<LexicalScope> origin)
     {
         var scopes = origin as IReadOnlyCollection<LexicalScope> ?? [.. origin];

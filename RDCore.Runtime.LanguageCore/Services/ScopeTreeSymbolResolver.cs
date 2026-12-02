@@ -139,10 +139,16 @@ public sealed class ScopeTreeSymbolResolver(ScopeTree scopeTree) : ISymbolResolv
         => ResolveProjectType(project, name, _projects.OriginOf(scopeTree.ScopeFor(handle).SelfAndAncestors()));
 
     // the types of another project are looked up from where its project symbol is, and what is seen of them is what the code that names them sees: a type
-    // library that the code's own project references (MS-VBAL §4.1).
+    // library that the code's own project references (MS-VBAL §4.1). With no code that names it (a class found again by its library and its name), a type
+    // of a referenced project is found as its own project's code finds it: a class it does not expose is still that project's class.
     private SymbolResolutionResult ResolveProjectType(VBProjectSymbol project, string name, ProjectOrigin? from)
     {
         var library = project.GetProperty(SymbolProperties.Library) ?? string.Empty;
+        if (from is not { Project: not null } && library.Length > 0)
+        {
+            from = _projects.OriginOfProject(library) ?? from;
+        }
+
         var own = from is { Project: { } ownProject, Library: { } ownLibrary } && string.Equals(ownLibrary, library, StringComparison.Ordinal)
             ? ownProject
             : null;
