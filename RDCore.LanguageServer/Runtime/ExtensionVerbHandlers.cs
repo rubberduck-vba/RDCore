@@ -45,28 +45,18 @@ internal sealed class ExtensionCliOutputHandler(ICliOutputRelay relay) : IJsonRp
 internal sealed class CliVerbExecuteHandler(IPlatformOrchestrationService orchestration, IWorkspaceDocumentService documents, ISymbolSyncService symbols)
     : IJsonRpcRequestHandler<CliExecuteParams, CliExecuteResult>
 {
-    // LSP "RequestFailed": a refusal whose message reaches the client as it is, where JSON-RPC's own codes are answered with their own.
-    private const int RequestFailedCode = -32803;
-
     public async Task<CliExecuteResult> Handle(CliExecuteParams request, CancellationToken cancellationToken)
     {
         var extension = orchestration.Extensions.FirstOrDefault(extension => extension.ExtensionInfo?.Verbs.Any(verb => verb.IsCalled(request.Verb)) == true)
-            ?? throw new RpcErrorException(RequestFailedCode, error: null!, $"No extension of the platform has the verb '{request.Verb}'.");
+            ?? throw new RpcErrorException(ErrorCodes.RequestFailed, error: null!, $"No extension of the platform has the verb '{request.Verb}'.");
         if (documents.WorkspaceRoot.Length > 0)
         {
             await symbols.WorkspaceDefinedAsync(cancellationToken);
         }
 
         await extension.WaitForReadyAsync(cancellationToken);
-        try
-        {
-            return await extension.SendRequestAsync<CliExecuteParams, CliExecuteResult>(request, cancellationToken);
-        }
-        catch (RequestException refused)
-        {
-            // the extension's refusal is the client's: the same code, and the same reason.
-            throw new RpcErrorException(refused.ErrorCode, error: null!, refused.Message);
-        }
+        // the extension's refusal is the client's: the same code, and the same reason.
+        return await extension.SendRequestAsync<CliExecuteParams, CliExecuteResult>(request, cancellationToken).RelayedAsync();
     }
 }
 

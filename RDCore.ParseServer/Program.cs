@@ -26,36 +26,7 @@ namespace RDCore.ParseServer;
 
 public class Program
 {
-    public static async Task<int> Main(string[] args)
-    {
-        var host = new RDCoreParserAppHost();
-        int code;
-        try
-        {
-            code = await host.RunAsync(args);
-        }
-        catch (Exception exception)
-        {
-            // a server's standard output is no one's to read (AppHost.WritesToConsole): what it says as it fails goes to its standard error.
-            await Console.Error.WriteLineAsync(exception.ToString());
-            code = -1;
-        }
-
-        // the shutdown sequence is bounded and returns promptly; this only guards against a wedged
-        // background thread keeping the process alive past a clean exit.
-        ProcessWatchdog.Arm(code);
-
-        try
-        {
-            host.Dispose();
-        }
-        catch (Exception exception)
-        {
-            await Console.Error.WriteLineAsync(exception.ToString());
-        }
-
-        return code;
-    }
+    public static Task<int> Main(string[] args) => new RDCoreParserAppHost().RunMainAsync(args);
 }
 
 public class RDCoreParserAppHost : RDCorePlatformServerHost<RDCoreParserApp>

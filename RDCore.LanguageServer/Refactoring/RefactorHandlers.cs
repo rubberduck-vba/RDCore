@@ -105,19 +105,13 @@ file static class RefactorRequests
     // JSON-RPC 2.0 "Invalid Params".
     private const int InvalidParamsCode = -32602;
 
-    // JSON-RPC 2.0 "Invalid Request".
-    private const int InvalidRequestCode = -32600;
-
     // Encapsulate Field is served when its service is, by prepare, checkIdentifier and apply; Move Closer To Usage, Reorder Parameters and Inline Member, by
     // prepare and apply: they ask no name to check.
     public static void Check(
         IPlatformClientCapabilitiesService clientCapabilities, string kind, Uri? document, IEncapsulateFieldService? encapsulateField = null,
         IMoveCloserToUsageService? closerToUsage = null, IParameterReorderService? parameterReorder = null, IInlineMemberService? inlineMember = null)
     {
-        if (!clientCapabilities.Expects(capabilities => capabilities.Refactoring))
-        {
-            throw new RpcErrorException(InvalidRequestCode, error: null!, $"The client did not advertise the '{nameof(SDK.Client.Refactoring)}' platform capability.");
-        }
+        clientCapabilities.Require(capabilities => capabilities.Refactoring);
 
         var served = kind is RefactoringKinds.ExtractMethod or RefactoringKinds.ConvertGoSub
             || (kind == RefactoringKinds.EncapsulateField && encapsulateField is not null)

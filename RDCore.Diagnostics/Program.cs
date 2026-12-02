@@ -25,9 +25,5 @@ namespace RDCore.Diagnostics;
 
 public class Program
 {
-    public static async Task<int> Main(string[] args)
-    {
-        using var host = new CoreDiagnosticsAppHost();        
-        return await host.RunAsync(args);
-    }
+    public static Task<int> Main(string[] args) => new CoreDiagnosticsAppHost().RunMainAsync(args);
 }

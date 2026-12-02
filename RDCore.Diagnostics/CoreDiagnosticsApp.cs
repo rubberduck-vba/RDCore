@@ -7,6 +7,7 @@ using OmniSharp.Extensions.LanguageServer.Protocol.Server;
 using RDCore.Diagnostics.Analyzers;
 using RDCore.Diagnostics.Handlers;
 using RDCore.SDK.Client;
+using RDCore.SDK.Extensibility;
 using RDCore.SDK.Model.Diagnostics;
 using RDCore.SDK.Server;
 using RDCore.SDK.Server.Configuration;
@@ -37,10 +38,9 @@ internal class CoreDiagnosticsApp(
     IHealthCheckService<CoreDiagnosticsApp> healthCheckService,
     ILanguageServerProtocolTransportLayer transportLayer,
     ILogger<CoreDiagnosticsApp> logger)
-: RDCoreServerApp(options, serverStateProvider, healthCheckService, transportLayer, logger)
+: RDCoreExtensionServerApp(options, serverStateProvider, healthCheckService, transportLayer, logger)
 {
-    public override CoreServerComponent PlatformComponent => CoreServerComponent.Extension;
-
+    // the core extension's analyzers are built by the container, with the options the host configured: it registers them itself.
     protected override void ConfigureHandlers(IRDCoreLSPHandlerConfigurationBuilder builder)
     {
         builder.WithHandler<DiagnoseDocumentHandler>();
@@ -201,13 +201,5 @@ internal class CoreDiagnosticsApp(
 
         // every project analyzer, which the project handler calls for each project of the workspace.
         services.AddSingleton<IProjectAnalyzer, DefaultProjectNameAnalyzer>();
-    }
-
-    protected override void Dispose(bool disposing)
-    {
-    }
-
-    protected override void RegisterServerCapabilities(ILanguageServer server, ClientCapabilities clientCapabilities)
-    {
     }
 }

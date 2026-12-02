@@ -32,7 +32,7 @@ internal sealed class ExtensionCliCommandProvider(IExtensionsProvider extensions
     {
         foreach (var extension in extensions.Discover())
         {
-            if (!extension.Capabilities.Any(capability => capability.Name == nameof(CliCommand) && capability.IsSupported))
+            if (!extension.Provides<CliCommand>())
             {
                 continue;
             }

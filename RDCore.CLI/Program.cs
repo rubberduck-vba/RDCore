@@ -99,16 +99,14 @@ public class Program
             // the process that makes the calls a program makes to the outside world.
             if (string.Equals(mode, RDCoreServerProcess.ExternalMode, StringComparison.OrdinalIgnoreCase))
             {
-                using var externalHost = new MachineExternalHost("RDCore.ExternalHost.log");
-                return await externalHost.RunAsync(args);
+                return await new MachineExternalHost("RDCore.ExternalHost.log").RunMainAsync(args);
             }
 
             // RDCORE_MODE=host (set by the language server when it launches rdc.exe): run as the RD-VBA
             // environment host, an LSP server. Otherwise rdc.exe is an LSP client (a workspace URI is required).
             if (string.Equals(mode, RDCoreServerProcess.HostMode, StringComparison.OrdinalIgnoreCase))
             {
-                using var environmentHost = new RDCoreConsoleEnvironmentHost();
-                return await environmentHost.RunAsync(args);
+                return await new RDCoreConsoleEnvironmentHost().RunMainAsync(args);
             }
 
             // a leading non-option token is a command verb (e.g. rdc.exe describe-ext …): command mode,

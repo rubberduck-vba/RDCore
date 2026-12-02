@@ -174,11 +174,9 @@ internal sealed class CoreLanguageServerApp(
         builder.WithHandler<SessionCommandsHandler>();
         builder.WithHandler<SessionPeekHandler>();
         builder.WithHandler<SessionPokeHandler>();
-        // what hover and the outline know, as data; and the tools an assistant calls, for a client that advertises them.
+        // what hover and the outline know, as data. The SDK serves the tools an assistant calls, of the catalog registered below.
         builder.WithHandler<Symbols.SemanticsDescribeHandler>();
         builder.WithHandler<Symbols.SemanticsOutlineHandler>();
-        builder.WithHandler<Assistant.ToolsListHandler>();
-        builder.WithHandler<Assistant.ToolsCallHandler>();
 
         // the lifecycle of the documents a client has open.
         builder.WithHandler<DidOpenTextDocumentHandler>();
