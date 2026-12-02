@@ -3,12 +3,12 @@
 The role of _semantics_ is to encode the _meaning_ of the language into a set of deterministic rules and specified
 sequences of operations.
 
-**RDCore.SDK** defines two types of _abstract semantics_:
+RD-VBA defines two types of _abstract semantics_:
 
 |Semantics|Defined by|Availability to the _semantic analysis layer_|
 |---|---|---|
 |_Static semantics_ ([**§5.0.1**](#501-static-semantics))|`IStaticSemantics`|Fully available.|
-|_Runtime semantics_ ([**§5.0.2**](#502-runtime-semantics))|[IRuntimeSemantics&lt;,&gt;](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Runtime.Abstract.IRuntimeSemantics-2.html)|Partially available, for simulated execution pipelines.|
+|_Runtime semantics_ ([**§5.0.2**](#502-runtime-semantics))|`IRuntimeSemantics<TContext, TFlags>` (RDCore.Runtime)|Partially available, for simulated execution pipelines.|
 
 _Static semantics_ are effective in _design-time_. _Runtime semantics_ are generally unavailable in a _static
 context_.

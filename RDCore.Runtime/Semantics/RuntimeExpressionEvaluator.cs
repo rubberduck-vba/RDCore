@@ -45,6 +45,7 @@ using RDCore.Runtime.LanguageCore.Static.Abstract;
 using System.Collections.Immutable;
 using RDCore.Runtime.LanguageCore.Errors;
 using RDCore.Runtime.LanguageCore.Symbols;
+using RDCore.Runtime.Semantics.SetCoercion;
 
 namespace RDCore.Runtime.Semantics;
 

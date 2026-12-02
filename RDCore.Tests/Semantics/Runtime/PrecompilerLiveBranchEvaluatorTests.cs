@@ -19,6 +19,7 @@ using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Runtime.Shared;
 using RDCore.SDK.Semantics;
 using System.Collections.Immutable;
+using RDCore.Runtime.Semantics.Abstract;
 
 namespace RDCore.Tests.Semantics.Runtime;
 

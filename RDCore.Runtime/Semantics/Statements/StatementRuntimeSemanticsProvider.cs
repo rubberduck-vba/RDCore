@@ -24,6 +24,7 @@ using RDCore.SDK.Semantics;
 using RDCore.Runtime.LanguageCore.Errors;
 using RDCore.Runtime.LanguageCore.Static;
 using System.Collections.Immutable;
+using RDCore.Runtime.Semantics.SetCoercion;
 
 namespace RDCore.Runtime.Semantics.Statements;
 

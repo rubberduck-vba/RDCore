@@ -19,6 +19,7 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using RDCore.Runtime.LanguageCore.Errors;
+using RDCore.Runtime.Semantics.Abstract;
 
 namespace RDCore.Runtime.Semantics.LetCoercion;
 

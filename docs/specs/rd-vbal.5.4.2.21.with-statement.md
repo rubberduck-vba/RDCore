@@ -44,7 +44,7 @@ The executor runs the `With` instruction as follows:
 1. The header expression (the target) is evaluated once.
 2. The target is Set-coerced or Let-coerced:
    - a class-valued target is Set-assigned through
-     [ISetCoercionRuntimeSemantics](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Runtime.Abstract.ISetCoercionRuntimeSemantics.html)
+     `ISetCoercionRuntimeSemantics`
      ([**RD-VBAL §5.5.2.2** Runtime semantics](rd-vbal.5.5.2.2.runtime-semantics.md));
    - a UDT-valued target is Let-assigned through `ILetCoercionRuntimeSemanticsProvider.EvaluateLetCoercionSemantics`
      directly.

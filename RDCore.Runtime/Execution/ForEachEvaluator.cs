@@ -15,6 +15,7 @@ using RDCore.SDK.Model.Values.Meta;
 using RDCore.SDK.Runtime.Abstract;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Runtime.Shared;
+using RDCore.Runtime.Semantics.SetCoercion;
 
 namespace RDCore.Runtime.Execution;
 
