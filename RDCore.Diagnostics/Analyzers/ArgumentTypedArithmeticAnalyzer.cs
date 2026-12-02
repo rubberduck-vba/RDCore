@@ -49,7 +49,7 @@ internal sealed class ArgumentTypedArithmeticAnalyzer : IModuleAnalyzer
                 && called.Flags.HasFlag(ValueExpressionSemanticFlags.ProcedureCall | ValueExpressionSemanticFlags.BoundToLibrary)
                 && ArgumentTyped.Contains(SymbolUri.QualifiedNameOf(binding))
                 && facts.TryGetValue((only is NamedArgumentNode named ? named.Value : only).Identity, out var argument)
-                && argument.DeclaredType is { } type && Numeric.Contains(type);
+                && argument is { IsArray: false, DeclaredType: { } type } && Numeric.Contains(type);
 
         // the finding is about the operator, located at its token: the operations of a chain (`Fix(a) * 7000 + Fix(b)`) begin at the same position.
         return module.Descendants().OfType<VBBinaryOperatorExpressionNode>()

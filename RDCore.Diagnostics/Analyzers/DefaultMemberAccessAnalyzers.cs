@@ -93,7 +93,7 @@ internal static class DefaultMemberAccesses
             // a class's default member is the member access of the target that the code does not name; an Object has none to state before it runs. A target
             // that names the default member (`label.Caption = text`, `.Value = x` in a With block) assigns that member, and no object: the host states the
             // access of a member that is the default one as a default member's access, named or not.
-            var unbound = IsUnbound(target.DeclaredType);
+            var unbound = !target.IsArray && IsUnbound(target.DeclaredType);
             // the default member of an object given the target's argument list (b(1) = 5) is RDC00121's. Where the runtime pass states no access at the
             // target, as of a target that is Nothing or a parameter, the static facts give the default member of the target's class.
             var found = unbound ? null : accesses.FirstOrDefault(access => access.Location.Range == targetRange
@@ -161,7 +161,7 @@ internal static class DefaultMemberAccesses
         var candidates = procedure.Expressions
             .Where(fact => !fact.Flags.HasFlag(ValueExpressionSemanticFlags.AssignmentTarget) && !targets.Contains(fact.Location.Range)
                 && conversion.Location.Range.Contains(fact.Location.Range)
-                && HoldsAnObject(fact.DeclaredType))
+                && !fact.IsArray && HoldsAnObject(fact.DeclaredType))
             .ToArray();
         return candidates.FirstOrDefault(fact => !candidates.Any(other => other != fact && other.Location.Range.Contains(fact.Location.Range)));
     }
