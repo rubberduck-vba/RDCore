@@ -397,8 +397,9 @@ public sealed class ReferencedClassMemberTests
         Assert.IsTrue(errors.Any(error => IsOf(error, "Program", "Plot")), string.Join("; ", errors));
     }
 
-    // MS-VBAL §5.3.1.1: the Me of a member of the referenced project's class Gauge is an object of that class, which the project's class of the same name
-    // does not change. The evaluation of each member reads a field of Me, and sets Me to the member's result of the class: none raises an error.
+    // MS-VBAL §5.3.1, §5.6.11: the Me of a member of the referenced project's class Gauge is an object of that class, which the project's class of the
+    // same name does not change. The evaluation of Level reads a field of Me, and the evaluation of Self sets its result, of the class, to Me: neither
+    // raises an error.
     [TestMethod]
     public async Task TheMeOfAReferencedProjectsClass_NamedAsAClassOfTheProject_IsAnObjectOfItsOwnClass_InTheFactsOfItsCode()
     {
