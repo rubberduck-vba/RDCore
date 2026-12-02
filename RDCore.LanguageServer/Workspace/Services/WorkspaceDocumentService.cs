@@ -88,12 +88,6 @@ internal interface IWorkspaceDocumentService
     Task<bool> TryLoadAsync(TextDocumentIdentifier id);
     Task<bool> TrySaveAsync(TextDocumentIdentifier id);
     bool Unload(TextDocumentIdentifier id);
-    /// <summary>
-    /// Takes a document out of the workspace, whatever was made of it - loaded, missing, or unreadable - and stops tracking it: the project file no longer
-    /// lists it. A document the client has open is the client's, and stays.
-    /// </summary>
-    /// <returns><see langword="false"/> when the document is open, or was not in the workspace.</returns>
-    bool Remove(TextDocumentIdentifier id);
 
     /// <summary>
     /// Makes a document one that is to be read from disk again: it is tracked as <c>Unloaded</c>, whatever state it was in. A document the client has open is the client's,
@@ -464,21 +458,6 @@ internal class WorkspaceDocumentService(IDocumentStateProvider documentStateProv
 
         logger.LogDebug("🐛 Workspace document could not be unloaded.");
         return false;
-    }
-
-    public bool Remove(TextDocumentIdentifier id)
-    {
-        using (Locked())
-        {
-            if (IsOpen(id))
-            {
-                logger.LogInformation("📌 Workspace document is open in the client, and stays.");
-                return false;
-            }
-
-            documentStateProvider.Forget(id);
-            return _documents.TryRemove(id, out _);
-        }
     }
 
     public void Leave(TextDocumentIdentifier id, string projectRoot)

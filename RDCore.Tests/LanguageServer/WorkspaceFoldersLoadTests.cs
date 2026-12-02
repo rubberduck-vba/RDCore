@@ -136,6 +136,23 @@ public sealed class WorkspaceFoldersLoadTests
         Assert.HasCount(3, loaded.Documents.GetAllDocuments(), "Main, Lib and Util: one document for the file both list");
     }
 
+    // a reload of the primary project's file lets go of a file it no longer lists as the workspace's folders do: a file another project lists stays its module.
+    [TestMethod]
+    public async Task AFileTwoProjectsList_ThatThePrimaryProjectDrops_StaysAModuleOfTheOther()
+    {
+        var files = Files();
+        var loaded = await new Loaded(files).LoadAsync(App, App, Shared, Lib);
+        loaded.FileOperations(files, Substitute.For<IProjectFileWriter>());
+        files.AddFile(Path.Combine(App, ProjectFile.FileName), ProjectOf(App, "App", "Main.bas"));
+
+        await loaded.Reload!.ReloadAsync(CancellationToken.None);
+
+        CollectionAssert.AreEqual(new[] { "Main" }, loaded.Names(App));
+        CollectionAssert.AreEqual(new[] { "Lib", "Util" }, loaded.Names(Lib), "Lib lists Util still");
+        Assert.IsTrue(loaded.Documents.TryGetDocument(new Uri(Util), out var util));
+        CollectionAssert.AreEqual(new[] { Lib }, util.Projects.ToArray());
+    }
+
     [TestMethod]
     public async Task AFileNoFolderOfTheWorkspaceHolds_IsRefused_AndSaidSo()
     {
