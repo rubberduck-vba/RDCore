@@ -242,7 +242,8 @@ internal sealed class InlineMemberService(IRenameService rename, IParsingClientS
             var (text, parse) = texts[calleeKey];
             if (parse.SyntaxTree?.Children.OfType<MemberDeclarationNode>().FirstOrDefault(member => member.MemberKind == target.Declaration.MemberKind
                     && member.Name.Equals(target.Declaration.Name, StringComparison.OrdinalIgnoreCase)) is not { } declaration
-                || await EditedAsync(part, calleeKey, text, [MemberEdits.Remove(text, MemberEdits.Extent(parse, text, declaration))], token, indent: false)
+                || await EditedAsync(
+                    part, calleeKey, text, [MemberEdits.Remove(parse, text, MemberEdits.Extent(parse, text, declaration))], token, indent: false)
                     is not { } removed)
             {
                 return new(null, NotVerified(chosen[0], InlineRefusal.Format("InlineMember_Verification_DoesNotParse", null), locate));

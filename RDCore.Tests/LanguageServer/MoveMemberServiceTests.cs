@@ -225,7 +225,7 @@ public sealed class MoveMemberServiceTests
     {
         var parse = new ModuleParser().Parse(Document, Module);
         var plan = MemberMoves.Plan(parse, Module, At(5, 4), MemberMoveDirection.Down)!;
-        var moved = DeclarationEdits.ApplyTo(Module, MemberMoves.Edits(Module, plan));
+        var moved = DeclarationEdits.ApplyTo(Module, MemberMoves.Edits(parse, Module, plan));
         var intoTheBlock = Declarations + ValueText + "\r\n#If VBA7 Then\r\n" + FirstText + "\r\nPublic Sub Second()\r\nEnd Sub\r\n\r\nPublic Sub Third()\r\nEnd Sub\r\n#End If\r\n\r\nPublic Sub Last()\r\nEnd Sub\r\n";
 
         Assert.IsTrue(MemberMoves.Verify(plan, new ModuleParser().Parse(Document, moved)));

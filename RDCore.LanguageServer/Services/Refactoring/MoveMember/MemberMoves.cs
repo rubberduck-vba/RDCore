@@ -97,8 +97,8 @@ internal static class MemberMoves
     /// <summary>
     /// The edits of the module that move the procedure (<see cref="MemberEdits.Move"/>): its removal, and its text written past the other one.
     /// </summary>
-    public static IReadOnlyList<RefactorTextEdit> Edits(string text, MemberMovePlan plan)
-        => MemberEdits.Move(text, plan.Units[plan.Moved].Extent, plan.Units[plan.Passed].Extent, after: plan.Direction is MemberMoveDirection.Down);
+    public static IReadOnlyList<RefactorTextEdit> Edits(ModuleParseResult parse, string text, MemberMovePlan plan)
+        => MemberEdits.Move(parse, text, plan.Units[plan.Moved].Extent, plan.Units[plan.Passed].Extent, after: plan.Direction is MemberMoveDirection.Down);
 
     /// <summary>
     /// Whether the module, moved, is the module as the plan moves it: it parses, it has the procedures it had, in the order the move leaves them, and each is
