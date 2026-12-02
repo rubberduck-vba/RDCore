@@ -48,7 +48,8 @@ public sealed class InlayHintHandlerTests
             Workspace = new SdkWorkspaceOptions { WorkspaceUri = Root, Language = "vba" },
             InlayHints = sites ?? new SdkInlayHintOptions(),
         });
-        return new InlayHintHandler(new RenameService(documents, parsing, new IntrinsicSymbolResolver(), libraries, options, NullLogger<RenameService>.Instance, OneProject.Registry()),
+        return new InlayHintHandler(new RenameService(documents, parsing, OneProject.Composer(documents, parsing, libraries, options), libraries, options,
+            NullLogger<RenameService>.Instance, OneProject.Registry()),
             options);
     }
 

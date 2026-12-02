@@ -100,7 +100,8 @@ public sealed class ExtractMethodFormCodeTests
             => [.. new LibrarySymbolProvider(call.Arg<Uri>(), ReferencedLibraries.Load(new InMemoryLibrarySource(), [], [StandardLibrary.LibraryName]))
                 .ProvideSymbols()]);
         _rename = new RenameService(
-            documents, _parsing, new IntrinsicSymbolResolver(), libraries, _options, NullLogger<RenameService>.Instance, OneProject.Registry());
+            documents, _parsing, OneProject.Composer(documents, _parsing, libraries, _options), libraries, _options, NullLogger<RenameService>.Instance,
+            OneProject.Registry());
     }
 
     private static Uri DocumentOf(string file) => DocumentUri.From(Path.Combine(Root, file)).ToUri();

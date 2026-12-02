@@ -118,7 +118,8 @@ public sealed class CompletionServiceTests
         var options = Options.Create(
             new SdkAppOptions { Workspace = new SdkWorkspaceOptions { WorkspaceUri = Root, Language = language }, Formatting = _formatting });
         return new CompletionService(
-            _documents, _parsing, new IntrinsicSymbolResolver(), libraries, source, _verbs, options, NullLogger<CompletionService>.Instance, _projects);
+            _documents, _parsing, OneProject.Composer(_documents, _parsing, libraries, options, _projects), libraries, source, _verbs, options,
+            NullLogger<CompletionService>.Instance, _projects);
     }
 
     private readonly ClientVerbRegistry _verbs = new();
@@ -1115,7 +1116,8 @@ public sealed class CompletionServiceTests
         libraries.SymbolsUnder(Arg.Any<Uri>()).Returns(symbols);
         var compositions = new WorkspaceCompositionCache();
         var options = Options.Create(new SdkAppOptions { Workspace = new SdkWorkspaceOptions { WorkspaceUri = Root, Language = "vba" } });
-        var sut = new CompletionService(_documents, _parsing, new IntrinsicSymbolResolver(), libraries, source, _verbs, options, NullLogger<CompletionService>.Instance, OneProject.Registry(), compositions);
+        var sut = new CompletionService(_documents, _parsing, OneProject.Composer(_documents, _parsing, libraries, options), libraries, source, _verbs, options,
+            NullLogger<CompletionService>.Instance, OneProject.Registry(), compositions);
 
         async Task<string[]> CompleteAsync(string module)
         {

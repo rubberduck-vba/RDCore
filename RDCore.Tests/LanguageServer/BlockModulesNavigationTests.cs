@@ -82,8 +82,12 @@ public sealed class BlockModulesNavigationTests
     }
 
     private RenameService Rename()
-        => new(_documents, _parsing, new IntrinsicSymbolResolver(), Libraries(new InMemoryLibrarySource()), _options, NullLogger<RenameService>.Instance,
-            OneProject.Registry());
+    {
+        var libraries = Libraries(new InMemoryLibrarySource());
+        var projects = OneProject.Registry();
+        return new(_documents, _parsing, OneProject.Composer(_documents, _parsing, libraries, _options, projects), libraries, _options,
+            NullLogger<RenameService>.Instance, projects);
+    }
 
     private async Task<RenameWorkspace> ComposedAsync() => (await Rename().ComposeAsync(CancellationToken.None))!;
 
@@ -172,7 +176,8 @@ public sealed class BlockModulesNavigationTests
     {
         var source = new InMemoryLibrarySource();
         var libraries = Libraries(source);
-        var sut = new CompletionService(_documents, _parsing, new IntrinsicSymbolResolver(), libraries, source, new ClientVerbRegistry(), _options,
+        var sut = new CompletionService(_documents, _parsing, OneProject.Composer(_documents, _parsing, libraries, _options), libraries, source,
+            new ClientVerbRegistry(), _options,
             NullLogger<CompletionService>.Instance, OneProject.Registry());
         return [.. (await sut.CompleteDocumentAsync(Document, new Position(line, character), CancellationToken.None)).Items.Select(item => item.Label)];
     }

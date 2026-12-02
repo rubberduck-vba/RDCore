@@ -119,13 +119,13 @@ internal sealed record class WorkspaceLens(LspRange Range, SymbolLensKind Kind, 
 
 /// <inheritdoc cref="IRenameService"/>
 /// <remarks>
-/// The workspace is composed from the parse of each document as the server holds it - the text the client last sent - with the libraries the project references,
-/// as the symbols of the workspace are (<see cref="WorkspaceSymbolResolver"/>).
+/// The workspace is composed from the parse of each document as the server holds it - the text the client last sent - each project among the libraries and the
+/// projects it references, as the symbols of the workspace are (<see cref="IReferencedProjectService.Compose"/>).
 /// </remarks>
 internal sealed class RenameService(
     IWorkspaceDocumentService documents,
     IParsingClientService parsing,
-    ISymbolResolver resolver,
+    IReferencedProjectService referencedProjects,
     IReferencedLibraryService referencedLibraries,
     IOptions<SdkAppOptions> options,
     ILogger<RenameService> logger,
@@ -167,10 +167,10 @@ internal sealed class RenameService(
         }
 
         // the project the server runs, then the others: each is composed of its own modules, so that a name resolves in the project of the module that writes it.
-        List<RenameWorkspace.ProjectPart> parts = [await ComposeProjectAsync(documents.WorkspaceRoot, primary: true, workspaceProjects.Projects.FirstOrDefault()?.Project.ProjectInfo.Name, token)];
+        List<RenameWorkspace.ProjectPart> parts = [await ComposeProjectAsync(documents.WorkspaceRoot, token)];
         foreach (var other in workspaceProjects.Projects.Skip(1))
         {
-            parts.Add(await ComposeProjectAsync(other.Root, primary: false, other.Project.ProjectInfo.Name, token));
+            parts.Add(await ComposeProjectAsync(other.Root, token));
         }
 
         return new RenameWorkspace(parts)
@@ -215,7 +215,7 @@ internal sealed class RenameService(
             : null;
     }
 
-    private async Task<RenameWorkspace.ProjectPart> ComposeProjectAsync(string root, bool primary, string? name, CancellationToken token)
+    private async Task<RenameWorkspace.ProjectPart> ComposeProjectAsync(string root, CancellationToken token)
     {
         var workspaceRoot = SymbolUri.Root(root);
         var modules = new List<RenameWorkspace.DocumentModule>();
@@ -244,20 +244,10 @@ internal sealed class RenameService(
             }
         }
 
-        // the libraries a project references are the primary project's: another project sees the standard library, and its own modules.
-        var projectName = string.IsNullOrEmpty(name) ? null : name;
-        var implicitScope = options.Value.Workspace.SupportedLanguage.ImplicitDeclarationScope;
-        var libraries = primary ? referencedLibraries.SymbolsUnder(workspaceRoot) : null;
-        var documentHosts = modules.Where(module => module.Document.Super is not null && module.Range is null)
-            .GroupBy(module => SymbolUri.ModuleNameOf(module.Module), StringComparer.OrdinalIgnoreCase)
-            .ToDictionary(group => group.Key, group => group.First().Document.Super!.Value, StringComparer.OrdinalIgnoreCase);
         // the project is composed of the modules its parts assemble, as the host composes it: one module at each address, each symbol written in its part's
-        // document (WorkspaceSymbol.DocumentUri).
+        // document (WorkspaceSymbol.DocumentUri), its names bound among what it references.
         var (assembled, _) = ParsedModule.Assemble(workspaceRoot, parts);
-        var composition = _compositions.GetOrCompose(
-            workspaceRoot, [.. assembled.Select(module => (module.Uri, module.Kind, module.Parse))], resolver,
-            projectName: projectName, implicitScope: implicitScope, libraries: libraries, documentHosts: documentHosts,
-            directives: ParsedModule.DirectivesOf(assembled));
+        var composition = referencedProjects.Compose(workspaceRoot, root, assembled, _compositions, token);
 
         // the project again, some of its parts parsed from other texts (by the key of each, RenameModule.Key): what an edit of them would be composed as,
         // which the cache does not keep.
@@ -265,10 +255,7 @@ internal sealed class RenameService(
         {
             var (reassembled, _) = ParsedModule.Assemble(workspaceRoot, modules.Select(module
                 => edited.TryGetValue(module.Key, out var parse) ? module.Part! with { Parse = parse } : module.Part!));
-            return WorkspaceSymbolResolver.ComposeWithScopes(
-                workspaceRoot, [.. reassembled.Select(module => (module.Uri, module.Kind, module.Parse))], resolver,
-                projectName: projectName, implicitScope: implicitScope, libraries: libraries, documentHosts: documentHosts,
-                directives: ParsedModule.DirectivesOf(reassembled));
+            return referencedProjects.Compose(workspaceRoot, root, reassembled);
         }
 
         var context = new RenameContext(composition.Resolver, composition.ScopeTree,
