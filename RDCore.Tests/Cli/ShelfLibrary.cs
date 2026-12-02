@@ -1,0 +1,138 @@
+using RDCore.External;
+using RDCore.Runtime.Support.Host;
+using RDCore.SDK.Extensibility.Libraries;
+using RDCore.SDK.Model.Symbols.Abstract;
+using RDCore.SDK.Model.Types;
+using RDCore.SDK.Model.Values.Abstract;
+using RDCore.SDK.Model.Values.Intrinsic;
+using RDCore.SDK.Runtime;
+using RDCore.SDK.Runtime.Abstract.Execution;
+using RDCore.SDK.Runtime.Libraries;
+using RDCore.SDK.Runtime.Shared;
+using RDCore.Tests.Runtime.Libraries;
+
+namespace RDCore.Tests.Cli;
+
+/// <summary>
+/// A library of the tests whose objects are its own (<see cref="IExtensionRuntime.Wrap"/>): a <c>Box</c> holds what it is packed with and has a label,
+/// the <c>Shelf</c> module packs, opens and labels boxes, and the library is told of each box the session lets go.
+/// </summary>
+internal sealed class ShelfLibrary : IExtensionLibraryFactory
+{
+    public const string Name = "Shelf";
+
+    private static readonly LibraryDescription Description = new()
+    {
+        Name = Name,
+        Classes =
+        [
+            new ClassDescription
+            {
+                Name = "Box",
+                Members =
+                [
+                    new MemberDescription { Name = "Label", Kind = MemberKind.PropertyGet, Type = "String" },
+                    new MemberDescription { Name = "Content", Kind = MemberKind.PropertyGet, Type = "Variant" },
+                    new MemberDescription { Name = "Shake", Kind = MemberKind.Method },
+                ],
+            },
+        ],
+        Modules =
+        [
+            new ModuleDescription
+            {
+                Name = "Shelf",
+                Members =
+                [
+                    new MemberDescription
+                    {
+                        Name = "Labelled", Kind = MemberKind.Method, Type = "Box", Parameters = [new() { Name = "Label", Type = "String", IsByVal = true }],
+                    },
+                    new MemberDescription { Name = "Pack", Kind = MemberKind.Method, Type = "Box", Parameters = [new() { Name = "Item", IsByVal = true }] },
+                    new MemberDescription { Name = "Open", Kind = MemberKind.Method, Type = "Variant", Parameters = [new() { Name = "Item", IsByVal = true }] },
+                    new MemberDescription { Name = "Same", Kind = MemberKind.Method, Type = "Box" },
+                    new MemberDescription { Name = "Twin", Kind = MemberKind.Method, Type = "Box" },
+                    new MemberDescription { Name = "Crate", Kind = MemberKind.Method, Type = "Object" },
+                    new MemberDescription { Name = "Witness", Kind = MemberKind.Method },
+                ],
+            },
+        ],
+    };
+
+    // the one box Shelf.Same gives every time.
+    private readonly Box _same = new("same", VBEmptyValue.Empty);
+
+    // the boxes the session let go of, as the library is told of them.
+    public List<object> Released { get; } = [];
+
+    // for each call of Shelf.Witness, whether the thread that made it ran an event of the program: code that runs with the turn while the program gave it up.
+    public List<bool> Witnessed { get; } = [];
+
+    public ModuleWorkspace.WorkspaceLibraries Libraries => new(
+        [Name], new InMemoryLibrarySource(Description),
+        Outside: MachineExternal.World with
+        {
+            ExtensionLibraries =
+            [
+                new LoadedExtensionLibrary("Shelves", new ExtensionLibrary(Name, "A library of the tests.", "RDCore.Tests.dll", nameof(ShelfLibrary)), this),
+            ],
+        });
+
+    public IExternalCallProvider Create(IRuntimeSession session, IExtensionRuntime runtime) => new Provider(this, session, runtime);
+
+    // a box is a record: two boxes of the same label and content are equal, and are two objects all the same.
+    private sealed record class Box(string Label, VBTypedValue Content)
+    {
+        public VBTypedValue Content { get; set; } = Content;
+    }
+
+    private sealed class Provider(ShelfLibrary library, IRuntimeSession session, IExtensionRuntime runtime) : IExternalCallProvider
+    {
+        public bool CanDispatch(ExternalCallRequest request)
+            => LibrarySymbolReader.TryParseExternalTarget(request.Member.GetProperty(SymbolProperties.ExternalTarget), out var target) && target.Is(Name);
+
+        public RuntimeSemanticsEvaluationResult Dispatch(ExternalCallRequest request, IRuntimeSymbolResolver resolver)
+        {
+            var call = new ExtensionCall(request, resolver, runtime);
+            return (call.Target!.Owner, call.Target.Member) switch
+            {
+                ("Shelf", "Labelled") => Wrapped(new Box(Text(call, 0), VBEmptyValue.Empty)),
+                ("Shelf", "Pack") => Packed(call.Value(0) ?? VBEmptyValue.Empty),
+                ("Shelf", "Open") => call.TryHandle<Box>(0, out var box) ? Success(box.Content) : call.InvalidArgument("the item is not a box"),
+                ("Shelf", "Same") => Wrapped(library._same),
+                ("Shelf", "Twin") => Wrapped(new Box("twin", VBEmptyValue.Empty)),
+                ("Shelf", "Crate") => Success(runtime.Wrap(new object(), "Crate")),
+                ("Shelf", "Witness") => Witness(),
+                ("Box", var member) when call.Receiver is { } receiver && runtime.TryUnwrap<Box>(receiver, out var self) => member switch
+                {
+                    "Label" => Success(new VBStringValue(self.Label)),
+                    "Content" => Success(self.Content),
+                    _ => call.NotSupported(),
+                },
+                _ => call.NotSupported(),
+            };
+        }
+
+        private RuntimeSemanticsEvaluationResult Witness()
+        {
+            library.Witnessed.Add(session.Turn.RunsAnEventOfTheProgram);
+            return Success(VBEmptyValue.Empty);
+        }
+
+        private RuntimeSemanticsEvaluationResult Wrapped(Box box) => Success(runtime.Wrap(box, "Box", library.Released.Add));
+
+        // what a box is packed with is kept for it: the box is made first, and then holds its content.
+        private RuntimeSemanticsEvaluationResult Packed(VBTypedValue item)
+        {
+            var box = new Box("packed", VBEmptyValue.Empty);
+            var wrapped = runtime.Wrap(box, "Box", library.Released.Add);
+            box.Content = runtime.Hold(box, item);
+            return Success(wrapped);
+        }
+
+        private static string Text(ExtensionCall call, int position)
+            => call.Coerce(position, VBStringType.TypeInfo) is { IsSuccess: true, Result: VBStringValue text } ? text.Value : string.Empty;
+
+        private static RuntimeSemanticsEvaluationResult Success(VBTypedValue value) => RuntimeSemanticsEvaluationResult.Success(value);
+    }
+}
