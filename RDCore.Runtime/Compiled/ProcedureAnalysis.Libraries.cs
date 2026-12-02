@@ -199,10 +199,11 @@ internal sealed partial class ProcedureAnalysis
         => symbol is VBFunctionMemberSymbol or VBPropertyGetMemberSymbol && symbol.GetProperty(SymbolProperties.ExternalTarget) is { } target && CompiledLibraryFunctions.ContainsKey(target)
             && StandardLibrary.IsLibraryMember(symbol);
 
-    // whether symbol is a function of the standard library compiled code calls that keeps nothing from call to call (all of them but Rnd): a call of it
-    // calls nothing of the workspace, and the interpreter makes it again when the instruction is handed to it.
+    // whether symbol is a function of the standard library compiled code calls that keeps nothing from call to call (all of them but Rnd), or one whose
+    // text it writes (Chr$) or that it calls in a typed form (ChrW$, HasTypedForm), which keep nothing either: a call of it calls nothing of the workspace,
+    // and the interpreter makes it again when the instruction is handed to it.
     private static bool KeepsNothing(Symbol symbol)
-        => IsVariantLibrary(symbol) || IsVariantTextLibrary(symbol)
+        => IsVariantLibrary(symbol) || IsVariantTextLibrary(symbol) || IsChrString(symbol) || HasTypedForm(symbol)
             || IsCompiledLibrary(symbol) && !CompiledLibraryFunctions[symbol.GetProperty(SymbolProperties.ExternalTarget)!];
 
     // a call of a function of the standard library (IsCompiledLibrary), written with its arguments, or by its name when it is given none, as the

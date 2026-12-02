@@ -39,6 +39,11 @@ internal sealed partial class ProcedureAnalysis
                 [.. marked.Declaration.GetParameters().Select(parameter => marked.Intrinsic.LetCoerces || parameter.ParameterType != typeof(VBVariantValue))]))
         .ToImmutableDictionary(group => group.Key, group => group.ToImmutableArray(), StringComparer.Ordinal);
 
+    // whether symbol is a function of the library that has a typed form: one that reads its arguments, and the session's clock or code page, and keeps
+    // nothing from call to call.
+    private static bool HasTypedForm(Symbol symbol)
+        => StandardLibrary.IsLibraryMember(symbol) && symbol.GetProperty(SymbolProperties.ExternalTarget) is { } target && Intrinsics.ContainsKey(target);
+
     // the member a typed form is of, as its module declares it: the one of its name that returns a value, a function or a property's Get, which is one of
     // two members of that name where the property also has a Let (Time).
     private static MethodInfo DeclarationOf(StdLibIntrinsicAttribute intrinsic)
