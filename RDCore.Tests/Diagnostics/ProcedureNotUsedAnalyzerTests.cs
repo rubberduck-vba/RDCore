@@ -241,6 +241,32 @@ public sealed class ProcedureNotUsedAnalyzerTests
         Assert.AreEqual(ModuleWorkspace.StandardModule("Helpers", remaining), fix.Edits.ApplyTo(source));
     }
 
+    // a row's lines are the whole of Helpers, joined by '|', where an empty one is a blank line: Unused is the procedure the fix removes, and `expected` the
+    // lines that stay.
+    [TestMethod]
+    [DataRow("Public Sub Used()|End Sub||Private Sub Unused()|End Sub||Private Sub Other()|End Sub",
+        "Public Sub Used()|End Sub||Private Sub Other()|End Sub", DisplayName = "between two members: one blank line stays")]
+    [DataRow("Option Explicit|Private count As Long||Private Sub Unused()|End Sub||Public Sub Used()|End Sub",
+        "Option Explicit|Private count As Long||Public Sub Used()|End Sub", DisplayName = "the first member after the declarations: one blank line stays")]
+    [DataRow("Public Sub Used()|End Sub||Private Sub Unused()|End Sub",
+        "Public Sub Used()|End Sub", DisplayName = "the last member of the module: no blank line stays")]
+    [DataRow("Public Sub Used()|End Sub|Private Sub Unused()|End Sub|Private Sub Other()|End Sub",
+        "Public Sub Used()|End Sub|Private Sub Other()|End Sub", DisplayName = "no blank line around it: none goes")]
+    [DataRow("Public Sub Used()|End Sub||'@Description \"Never called\"|Private Sub Unused()|Attribute Unused.VB_Description = \"Never called\"|End Sub"
+        + "||Private Sub Other()|End Sub",
+        "Public Sub Used()|End Sub||Private Sub Other()|End Sub", DisplayName = "with its annotation and its attribute")]
+    [DataRow("Public Sub Used()|End Sub||' a note|Private Sub Unused()|End Sub||Private Sub Other()|End Sub",
+        "Public Sub Used()|End Sub||' a note||Private Sub Other()|End Sub", DisplayName = "a comment above it stays, and the blank lines around it")]
+    public async Task TheFix_LeavesTheModuleAsIfTheProcedureHadNeverBeenWritten(string lines, string expected)
+    {
+        var project = ProjectOf() with { Modules = [("Helpers", ModuleWorkspace.StandardModule("Helpers", lines.Split('|')))] };
+        var (findings, source) = await FindingsAsync(project, "Helpers");
+
+        var finding = findings.Single(finding => NamesAt([finding], source).Single() == "Unused");
+        var fix = Assert.ContainsSingle(finding.Fixes!.Edits);
+        Assert.AreEqual(ModuleWorkspace.StandardModule("Helpers", expected.Split('|')), fix.Edits.ApplyTo(source));
+    }
+
     [TestMethod]
     public async Task TheFix_IsNotOffered_WhenALineOfTheProcedureHoldsSomethingElse()
     {
