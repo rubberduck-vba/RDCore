@@ -98,18 +98,20 @@ public sealed class ExtensionClientRequestRelayTests
     }
 
     [TestMethod]
-    [DataRow("rdcore/test/", DisplayName = "the same prefix")]
-    [DataRow("rdcore/test/unit/", DisplayName = "a prefix under the first's")]
-    [DataRow("rdcore/", DisplayName = "a prefix over the first's")]
-    public void AProtocolWhosePrefixOverlapsOneRelayedBeforeIt_IsNotRelayed_AndTheFirstIs(string prefix)
+    [DataRow("rdcore/test/", "rdcore/test/", DisplayName = "the same prefix")]
+    [DataRow("rdcore/test/", "rdcore/test/unit/", DisplayName = "a prefix under the first's")]
+    [DataRow("rdcore/test/unit/", "rdcore/test/", DisplayName = "a prefix over the first's")]
+    public void AProtocolWhosePrefixOverlapsOneRelayedBeforeIt_IsNotRelayed_AndTheFirstIs(string firsts, string seconds)
     {
-        var first = Extension("First", Protocol("rdcore/test/", ["rdcore/test/run"]));
-        var second = Extension("Second", Protocol(prefix, [prefix + "other"]), Protocol("rdcore/coverage/", ["rdcore/coverage/report"]));
+        // each prefix is one an extension may take: only the overlap refuses the second.
+        Assert.IsNull(ClientRequestPrefixes.RefusalOf(seconds));
+        var first = Extension("First", Protocol(firsts, [firsts + "run"]));
+        var second = Extension("Second", Protocol(seconds, [seconds + "other"]), Protocol("rdcore/coverage/", ["rdcore/coverage/report"]));
         var server = new Handlers();
 
         Relay(first, second).Configure(server);
 
-        CollectionAssert.AreEquivalent(new[] { "rdcore/test/run", "rdcore/coverage/report" }, server.Requests.Keys,
+        CollectionAssert.AreEquivalent(new[] { firsts + "run", "rdcore/coverage/report" }, server.Requests.Keys,
             "the second extension's other protocol is relayed");
     }
 
