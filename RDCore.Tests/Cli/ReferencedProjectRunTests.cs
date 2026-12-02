@@ -106,6 +106,33 @@ public sealed class ReferencedProjectRunTests
         CollectionAssert.AreEqual(Printed, output, string.Join("|", output));
     }
 
+    // MS-VBAL §5.2.4.1.1, §5.6.11: a class a referenced project does not expose is a class of its own project's code: its default instance, a New of it, and
+    // Me in it are that class, and not a class of the referencing project with the same name.
+    [TestMethod]
+    public async Task AClassAReferencedProjectDoesNotExpose_IsAClassOfItsOwnCode_AndNotTheSessionsNamesake()
+    {
+        var fleet = ModuleWorkspace.ClassModule("Fleet", "Attribute VB_PredeclaredId = True", "Attribute VB_Exposed = False", "Option Explicit",
+            "Private mSize As Long",
+            "Public Function Create(ByVal Size As Long) As Fleet", "    With New Fleet", "        .Init Size", "        Set Create = .Self", "    End With",
+            "End Function",
+            "Public Sub Init(ByVal Size As Long)", "    mSize = Size", "End Sub",
+            "Public Property Get Self() As Fleet", "    Set Self = Me", "End Property",
+            "Public Property Get Size() As Long", "    Size = mSize", "End Property");
+        var ports = ModuleWorkspace.StandardModule("Ports", "Option Explicit", "Public Function FleetSize() As Long", "    FleetSize = Fleet.Create(5).Size",
+            "End Function");
+        var namesake = ModuleWorkspace.ClassModule("Fleet", "Option Explicit", "Public Property Get Kind() As String", "    Kind = \"own\"", "End Property");
+        var program = ModuleWorkspace.StandardModule("Program", "Option Explicit", "Public Sub Main()", "    Debug.Print FleetSize()", "End Sub");
+        var fileSystem = new MockFileSystem();
+        WriteWorkspace(fileSystem, Root, ["NavalConsole", "NavalLib"],
+            ("NavalConsole", "NavalConsole", ["NavalLib"], [("Program.bas", program), ("Fleet.cls", namesake)]),
+            ("NavalLib", "NavalLib", [], [("Fleet.cls", fleet), ("Ports.bas", ports)]));
+
+        var (exit, output, error) = await RunAsync(fileSystem);
+
+        Assert.AreEqual(0, exit, error);
+        CollectionAssert.AreEqual(new[] { "5" }, output, string.Join("|", output));
+    }
+
     [TestMethod]
     public async Task AReferenceThatNoProjectOfTheWorkspaceHas_RefusesTheRun_NamingTheReference()
     {

@@ -1,3 +1,4 @@
+using RDCore.Runtime.Support.Host;
 using RDCore.SDK.Model.AST.Declarations;
 using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Server.Configuration;
@@ -136,58 +137,14 @@ internal sealed record class ProgramWorkspace(string Root, RDCoreProject Project
         };
     }
 
-    // RD-VBAL §2.2.3.2: a reference to a project names the one project of the workspace with that name (ProjectReferences), among the folders the
-    // .rdworkspace lists (WorkspaceFolderList.Read); with no .rdworkspace, the project is the workspace's only one. A reference that names no project, or
-    // more than one, refuses the load, naming it. A reference to the project itself closes a circle of references, and gives no names.
+    // the projects of the workspace the project references (WorkspaceProjects.ReferencedAsync): a reference that names no project, or more than one, refuses
+    // the load, naming it.
     private static async Task<IReadOnlyList<ReferencedProgramWorkspace>> ReferencedAsync(
         IFileSystem fileSystem, IProjectFileLoader projects, string root, RDCoreProject project, int ansiCodePage, SdkWorkspaceOptions options,
         CancellationToken token)
-    {
-        if (!project.ProjectReferences.Any())
-        {
-            return [];
-        }
-
-        var workspace = new List<(string Root, RDCoreProject Project)>();
-        foreach (var folder in WorkspaceFolderList.Read(fileSystem, root)?.Folders ?? [])
-        {
-            if (WorkspacePaths.Same(folder.Path, root))
-            {
-                workspace.Add((root, project));
-            }
-            else if (projects.TryLocate(folder.Path, out _))
-            {
-                workspace.Add((folder.Path, (await projects.LoadAsync(folder.Path, token)).ProjectInfo));
-            }
-        }
-
-        if (!workspace.Any(each => WorkspacePaths.Same(each.Root, root)))
-        {
-            workspace.Insert(0, (root, project));
-        }
-
-        var resolutions = ProjectReferences.Of(project, [.. workspace.Select(each => each.Project)]);
-        var refused = resolutions.Where(resolution => !resolution.IsResolved).Select(resolution => resolution.ToMessage(project.Name)).ToArray();
-        if (refused.Length > 0)
-        {
-            throw new InvalidOperationException(string.Join(Environment.NewLine, refused));
-        }
-
-        var referenced = new List<ReferencedProgramWorkspace>();
-        foreach (var resolution in resolutions)
-        {
-            var (folder, info) = workspace[resolution.Index];
-            var again = referenced.Any(each => string.Equals(each.Name, resolution.Reference.Name, StringComparison.OrdinalIgnoreCase));
-            if (WorkspacePaths.Same(folder, root) || again)
-            {
-                continue;
-            }
-
-            referenced.Add(new ReferencedProgramWorkspace(resolution.Reference.Name, Compose(fileSystem, folder, info, info.Modules, ansiCodePage, options)));
-        }
-
-        return referenced;
-    }
+        => [.. (await WorkspaceProjects.ReferencedAsync(fileSystem, projects, root, project, token))
+            .Select(each => new ReferencedProgramWorkspace(
+                each.Name, Compose(fileSystem, each.Root, each.Project, each.Project.Modules, ansiCodePage, options)))];
 
     // the project lists the modules by where they are, and says which are document modules; the session reads the same files, in their own encoding, a form's
     // companion file with its module as the language server reads it, and the standard library is referenced first, as it always is.

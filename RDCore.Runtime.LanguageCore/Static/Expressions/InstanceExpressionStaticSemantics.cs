@@ -26,13 +26,19 @@ public sealed record class InstanceExpressionStaticSemantics : IStaticSemantics
 
         var moduleScope = context.Scope.SelfAndAncestors().FirstOrDefault(scope => scope.Kind == LexicalScopeKind.Module);
         var moduleName = moduleScope is null ? null : SymbolUri.ModuleNameOf(moduleScope.Uri);
-        // looked up from the global scope, in the type binding context: a module is bound by its own name
-        // there, so a member of the class named like the class cannot hide it.
-        var module = moduleName is null ? null : context.Resolver.ResolveType(moduleName, ScopeKind.Global, StaticSymbol.GlobalUri).Symbol;
+        // looked up in the type binding context, where a module is bound by its own name, so a member of the class named like the class cannot hide it: from
+        // the module's own scope, where a class of a referenced project is its project's own whether it is exposed or not (MS-VBAL §5.2.4.1.1), then from the
+        // global scope. The module is the one the code is in, and not a module of another project with the same name.
+        var module = moduleName is null ? null
+            : ModuleAt(context.Resolver.ResolveType(moduleName, ScopeKind.Global, moduleScope!.Uri).Symbol, moduleScope.Uri)
+                ?? ModuleAt(context.Resolver.ResolveType(moduleName, ScopeKind.Global, StaticSymbol.GlobalUri).Symbol, moduleScope.Uri);
 
         return module is VBClassModuleSymbol classModule
             ? StaticSemanticsEvaluationResult.Success(VBClassType.Of(classModule))
             : StaticSemanticsEvaluationResult.Error(VBCompileErrorInfo.For(VBCompileErrorId.InvalidUseOfMe, expression.Location,
                 "'Me' is only valid within a class module."));
     }
+
+    private static Symbol? ModuleAt(Symbol? found, Uri module)
+        => found is not null && string.Equals(found.Uri.AbsoluteUri, module.AbsoluteUri, StringComparison.OrdinalIgnoreCase) ? found : null;
 }

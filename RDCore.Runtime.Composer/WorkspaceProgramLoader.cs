@@ -56,7 +56,8 @@ internal sealed class WorkspaceProgramLoader(
             profile, fileSystem, loggers.CreateLogger<EnvironmentSessionProvider>(), libraries, outside, options: options);
         try
         {
-            provider.Compose(workspace.Project, root);
+            provider.Compose(
+                workspace.Project, root, [.. workspace.ReferencedProjects.Select(each => new ReferencedProject(each.Name, each.Workspace.Project))]);
             return await LoadAsync(provider, workspace, root, token, definitions);
         }
         catch
@@ -151,7 +152,9 @@ internal sealed class WorkspaceProgramLoader(
         await provider.Image.Semantics.WhenAllEvaluatedAsync(token);
         var sweepTime = stopwatch.Elapsed;
 
-        return new LoadedProgram(provider, loaded, parseTime, symbolsTime, loadTime, sweepTime, problems, referenced.Libraries, documents);
+        // the libraries are the session's: a referenced project's own references are among them, and a built program composes its session with them too.
+        return new LoadedProgram(
+            provider, loaded, parseTime, symbolsTime, loadTime, sweepTime, problems, provider.Composed?.Libraries ?? referenced.Libraries, documents);
     }
 
     // the modules of a workspace that parse, addressed under root; what keeps one from parsing is a problem, named with the prefix (its project's, for a
