@@ -115,12 +115,19 @@ internal sealed class DefineSymbolsHandler(
             else
             {
                 // then they are bound: a field of a type of another module, or of a type its own module declares after it, names a type that exists now.
-                var boundTypes = DefineSymbols(session, types, unresolvedTypeNames, replace: true, isDead);
+                var declared = new HashSet<string>(StringComparer.Ordinal);
+                var boundTypes = DefineSymbols(session, types, unresolvedTypeNames, replace: true, isDead, declared);
                 var rest = request with { Symbols = [.. request.Symbols.Where(descriptor => !IsTypeDeclaration(descriptor))] };
-                var bound = DefineSymbols(session, rest, unresolvedTypeNames, replace: request.Replace, isDead);
+                var bound = DefineSymbols(session, rest, unresolvedTypeNames, replace: request.Replace, isDead, declared);
                 // a type the declare phase defined is the one this request binds, not one it skipped.
                 (defined, replaced, merged, skipped) = (declaredTypes.Defined + bound.Defined, boundTypes.Replaced + bound.Replaced,
                     declaredTypes.Merged + bound.Merged, bound.Skipped);
+
+                // what the module declares as its code reads: a name only an earlier definition declared stays defined, and is not a declaration of its code.
+                if ((request.ModuleUri ?? (session.Symbols.TryGetModule(request.ModuleName, out var named) ? named.Uri : null)) is { } declaringModule)
+                {
+                    target.Image.Declare(declaringModule, declared);
+                }
 
                 // a class module's symbol is composed from a project without being read; what makes it the class its members declare, and the one that
                 // implements the interfaces its directives name, is this, once its members are bound. A module that is not a class has nothing to compose.
@@ -222,7 +229,8 @@ internal sealed class DefineSymbolsHandler(
     // Property Get/Let/Set, and an Enum, a Type or an Event beside a namesake of the module, have identities of their own (Symbol.UriSuffix), so they stay
     // distinct.
     private static (int Defined, int Replaced, int Merged, List<string> Skipped) DefineSymbols(
-        IRuntimeSession session, DefineSymbolsParams request, HashSet<string> unresolvedTypeNames, bool replace, Func<SourceLocation, bool>? isDead)
+        IRuntimeSession session, DefineSymbolsParams request, HashSet<string> unresolvedTypeNames, bool replace, Func<SourceLocation, bool>? isDead,
+        HashSet<string>? declarations = null)
     {
         var (defined, replaced, merged, skipped) = (0, 0, 0, new List<string>());
 
@@ -269,6 +277,8 @@ internal sealed class DefineSymbolsHandler(
                 skipped.Add(symbol.Name);
                 continue;
             }
+
+            declarations?.Add(uri);
 
             if (session.Symbols.TryDefine(symbol, symbol.ScopeKind))
             {

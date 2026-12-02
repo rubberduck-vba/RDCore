@@ -3,6 +3,7 @@ using System.Collections.Immutable;
 using System.Text.Json.Serialization.Metadata;
 using RDCore.Runtime.LanguageCore.Instructions;
 using RDCore.SDK.Model.Symbols.Abstract;
+using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Workspace.Forms;
 
 namespace RDCore.Runtime.Execution;
@@ -27,6 +28,9 @@ public sealed class ProgramImage : IReadOnlyDictionary<SemanticId, InstructionLi
     private ImmutableDictionary<string, ImmutableArray<SemanticId>> _modules = ImmutableDictionary<string, ImmutableArray<SemanticId>>.Empty;
 
     private volatile ImmutableDictionary<string, FormDescriptor> _forms = ImmutableDictionary.Create<string, FormDescriptor>(StringComparer.OrdinalIgnoreCase);
+
+    // the identities of what each module declared when it was last defined, by the module's.
+    private volatile ImmutableDictionary<string, ImmutableHashSet<string>> _declared = ImmutableDictionary<string, ImmutableHashSet<string>>.Empty;
 
     /// <summary>
     /// What the semantic analysis pass found out about the code of the session: the model of each module, as of the last time it was loaded.
@@ -113,6 +117,7 @@ public sealed class ProgramImage : IReadOnlyDictionary<SemanticId, InstructionLi
     {
         lock (_loading)
         {
+            _declared = _declared.Remove(moduleUri.AbsoluteUri);
             if (!_modules.TryGetValue(moduleUri.AbsoluteUri, out var previous))
             {
                 return false;
@@ -122,6 +127,37 @@ public sealed class ProgramImage : IReadOnlyDictionary<SemanticId, InstructionLi
             _modules = _modules.Remove(moduleUri.AbsoluteUri);
             return true;
         }
+    }
+
+    /// <summary>
+    /// Records what a module declares as its code now reads: the declarations its definition defined.
+    /// </summary>
+    /// <remarks>
+    /// Defining a module again leaves defined every name an earlier definition of it declared (<see cref="ModuleUnloader"/>), and a program's variables
+    /// outlive the program by them; what the code of the module declares is this.
+    /// </remarks>
+    /// <param name="moduleUri">The <see cref="Symbol.Uri"/> of the module symbol.</param>
+    /// <param name="declarations">The <see cref="Symbol.Uri"/> of each declaration the definition defined.</param>
+    public void Declare(Uri moduleUri, IEnumerable<string> declarations)
+    {
+        lock (_loading)
+        {
+            _declared = _declared.SetItem(moduleUri.AbsoluteUri, [.. declarations]);
+        }
+    }
+
+    /// <summary>
+    /// The members of a module that its code declares: of the session's members of the module, those its last definition declared (<see cref="Declare"/>).
+    /// </summary>
+    /// <param name="session">The session the module is defined in.</param>
+    /// <param name="moduleUri">The <see cref="Symbol.Uri"/> of the module symbol.</param>
+    /// <returns>The members; every member the session has of the module when no definition of it was recorded.</returns>
+    public IReadOnlyList<VBTypeMemberSymbol> MembersOf(IRuntimeSession session, Uri moduleUri)
+    {
+        var members = session.Symbols.MembersOf(moduleUri);
+        return _declared.TryGetValue(moduleUri.AbsoluteUri, out var declared)
+            ? [.. members.Where(member => declared.Contains(member.Uri.ToString()))]
+            : members;
     }
 
     /// <summary>

@@ -106,7 +106,7 @@ public sealed class ModuleLoader(IRuntimeSession session, ProgramImage image, IE
         var written = syntaxTree;
         syntaxTree = WithLiveHeaders(syntaxTree, deadRanges);
 
-        var members = session.Symbols.MembersOf(module.Uri);
+        var members = image.MembersOf(session, module.Uri);
         // what a constant's value raises when it is evaluated statically is a compile error of the module (MS-VBA: Overflow, Division by zero).
         var constantErrors = pipeline.Expressions.FoldConstants(session, ConstantsOf(session, syntaxTree, module, members));
 

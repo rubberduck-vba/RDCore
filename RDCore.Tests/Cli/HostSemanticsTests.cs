@@ -1,6 +1,12 @@
 using RDCore.SDK.Semantics;
 using RDCore.SDK.Semantics.Flags;
 using RDCore.Runtime.LanguageCore.Errors;
+using NSubstitute;
+using RDCore.CLI.Host.Handlers;
+using RDCore.Runtime.Support.Host;
+using RDCore.SDK.Model.AST.Declarations;
+using RDCore.SDK.Platform.Components;
+using RDCore.SDK.Platform.Protocol;
 
 namespace RDCore.Tests.Cli;
 
@@ -31,6 +37,40 @@ public sealed class HostSemanticsTests
         var payload = await ModuleWorkspace.SemanticsAsync([Widget], Program("Public Sub Main()", "End Sub"), "program");
 
         Assert.AreEqual("Program", payload.Modules.Single().Module.Fragment.TrimStart('#'));
+    }
+
+    // a module is defined again as the language server defines a file that changed on disk. The session keeps every name the module no longer declares
+    // (ModuleUnloader), and the model of the module is of its code as it now reads.
+    [TestMethod]
+    [DataRow("Private Sub Unused()|End Sub", DisplayName = "a procedure")]
+    [DataRow("Private Const Unused As Long = 1", DisplayName = "a constant")]
+    [DataRow("Private Unused As Long", DisplayName = "a variable")]
+    public async Task ADeclarationTheModuleNoLongerHas_IsNotInItsModel_OnceItIsDefinedAgain(string declaration)
+    {
+        string[] main = ["Public Sub Main()", "End Sub"];
+        string[] before = [], after = [], kept = [];
+        await ModuleWorkspace.WithHostAsync([], Program([.. declaration.Split('|'), .. main]), async provider =>
+        {
+            before = await DeclaredAsync(provider);
+            _ = await ModuleWorkspace.ReloadAsync(provider, ("Program", ModuleType.StdModule, Program(main)));
+            after = await DeclaredAsync(provider);
+            kept = provider.Session.Symbols.TryGetModule("Program", out var module)
+                ? [.. provider.Session.Symbols.MembersOf(module.Uri).Select(member => member.Name)]
+                : [];
+        });
+
+        CollectionAssert.Contains(before, "Unused", "the module declared it");
+        CollectionAssert.Contains(kept, "Unused", "the session keeps a name the module no longer declares");
+        CollectionAssert.DoesNotContain(after, "Unused");
+        CollectionAssert.Contains(after, "Main");
+    }
+
+    private static async Task<string[]> DeclaredAsync(EnvironmentSessionProvider provider)
+    {
+        var result = await new HostSemanticsHandler(provider, Substitute.For<IProjectAnalysisSessions>())
+            .Handle(new HostSemanticsParams { ModuleName = "Program" }, CancellationToken.None);
+        var model = PlatformJson.Deserialize<SemanticsPayload>(result.Json)!.Modules.Single();
+        return [.. model.Declarations.Select(fact => fact.Name)];
     }
 
     [TestMethod]
