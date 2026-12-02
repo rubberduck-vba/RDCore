@@ -72,6 +72,8 @@ internal sealed partial class ProcedureAnalysis
             BoundName { Symbol: var symbol } => IsTextConstant(node, symbol),
             BoundQualifiedName { Member: var member } => IsTextConstant(node, member),
             BoundBinary { Plan: { IsDeferred: false, EffectiveType: VBStringType } or { IsDeferred: true, Operator: Tokens.ConcatOp } } => true,
+            // the typed form of a function of the library that returns a String, given the types of its arguments (IntrinsicTextOf): ChrW$ of a Long.
+            BoundCall typed when IntrinsicTextOf(typed) is not null => true,
             BoundCall { Procedure: var called } => IsChrString(called) || IsTypeName(called) || IsTextLibrary(called) || IsVariantTextLibrary(called),
             BoundMember member => ErrTextOf(member) is not null || MemberTextOf(member) is not null,
             _ => false,

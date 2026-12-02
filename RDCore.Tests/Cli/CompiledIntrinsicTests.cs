@@ -640,6 +640,37 @@ public sealed class CompiledIntrinsicTests
             "    Made = R",
             "End Function"), [("Made", 0)]);
 
+    // MS-VBAL §6.1.2.11.1.1, §6.1.2.11.1.3, §6.1.2.11.1.4 and §6.1.2.11.1.6: AscW of ChrW$ and Asc of Chr$, the one call given to the other, are compiled
+    // as each is alone: neither keeps anything, so the instruction calls nothing of the workspace. A code outside -32,768 to 65,535 raises 5: the
+    // interpreter's.
+    [TestMethod]
+    public async Task AChrGivenToAnotherFunctionOfTheLibrary_IsCompiled()
+        => await AssertAlikeAsync(Program(
+            "Public Sub Main()",
+            "    Debug.Print Wide(300)",
+            "    Debug.Print Narrow(32, 126)",
+            "    Debug.Print Wrong(65536)",
+            "End Sub",
+            "Private Function Wide(ByVal N As Long) As Long",
+            "    Dim K As Long, R As Long",
+            "    For K = 0 To N",
+            "        R = R + AscW(ChrW$(K)) + AscW(ChrW$(-K - 1))",
+            "    Next",
+            "    Wide = R",
+            "End Function",
+            "Private Function Narrow(ByVal First As Long, ByVal Last As Long) As Long",
+            "    Dim L As Long, R As Long",
+            "    For L = First To Last",
+            "        R = R + Asc(Chr$(L))",
+            "    Next",
+            "    Narrow = R",
+            "End Function",
+            "Private Function Wrong(ByVal C As Long) As Long",
+            "    On Error Resume Next",
+            "    Wrong = AscW(ChrW$(C))",
+            "    Wrong = Wrong + Err.Number",
+            "End Function"), [("Wide", 0), ("Narrow", 0), ("Wrong", 1)]);
+
     // MS-VBAL §6.1.2.4.2.2 to §6.1.2.4.2.4: Now, Date and Time, named with no arguments, qualified or not, or with an empty list, assigned to a Date and to
     // a Variant, each read from the session's clock: what Read adds up depends only on how they relate, which is the same on each run, and Main prints the
     // subtype each returns, a Date (MS-VBAL §6.1.2.7.1.13).
