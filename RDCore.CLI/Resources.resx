@@ -895,7 +895,7 @@
     <value>Serves the tools of RDCore to an assistant, as a Model Context Protocol server over standard input and output.</value>
   </data>
   <data name="Mcp_Usage" xml:space="preserve">
-    <value>Usage: rdc mcp --workspace &lt;path&gt;. The workspace is a folder, with or without a .rdproj.</value>
+    <value>Usage: rdc mcp --workspace &lt;path&gt; [options]. The workspace is a folder, with or without a .rdproj; the options are a client's (--language vb6).</value>
   </data>
   <data name="Mcp_NoSuchWorkspace" xml:space="preserve">
     <value>The workspace folder "{0}" does not exist.</value>

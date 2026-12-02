@@ -169,7 +169,7 @@ namespace RDCore.CLI {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Usage: rdc mcp --workspace &lt;path&gt;. The workspace is a folder, with or without a .rdproj..
+        ///   Looks up a localized string similar to Usage: rdc mcp --workspace &lt;path&gt; [options]. The workspace is a folder, with or without a .rdproj; the options are a client's (--language vb6)..
         /// </summary>
         public static string Mcp_Usage {
             get {

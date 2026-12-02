@@ -1,13 +1,13 @@
 using RDCore.CLI.App.Commands;
+using RDCore.SDK.Server.Configuration;
 using System.IO.Abstractions;
 
 namespace RDCore.CLI.App.Mcp;
 
-// rdc mcp --workspace <path>: the platform brought up against the workspace, and its tools served over standard input and output to an assistant's host.
+// rdc mcp --workspace <path> [options]: the platform brought up against the workspace, and its tools served over standard input and output to an assistant's
+// host. The options are a client's, as the shell takes them (--language vb6).
 internal sealed class McpCommand(IFileSystem fileSystem, TextWriter? error = null) : ICliCommand
 {
-    private const string WorkspaceSwitch = "--workspace";
-
     // what the command exits with when its command line is not one it runs.
     public const int Refused = 2;
 
@@ -32,16 +32,12 @@ internal sealed class McpCommand(IFileSystem fileSystem, TextWriter? error = nul
             return Refused;
         }
 
+        // the host reads the same command line, its options with the workspace.
         using var host = new RDCoreMcpClientHost(workspace, McpStandardStreams.Input, McpStandardStreams.Output);
-        return await host.RunAsync([WorkspaceSwitch, workspace]);
+        return await host.RunAsync([.. args]);
     }
 
-    // --workspace <path> or --workspace=<path>, and nothing else.
-    internal static string? WorkspaceOf(IReadOnlyList<string> args) => args switch
-    {
-        [WorkspaceSwitch, var path] when path.Length > 0 && !path.StartsWith('-') => path,
-        [var single] when single.StartsWith(WorkspaceSwitch + "=", StringComparison.Ordinal) && single.Length > WorkspaceSwitch.Length + 1
-            => single[(WorkspaceSwitch.Length + 1)..],
-        _ => null,
-    };
+    // the workspace of a client's command line (SdkCommandLine), which the command needs; null when it names none or does not parse.
+    internal static string? WorkspaceOf(IReadOnlyList<string> args)
+        => SdkCommandLine.Parse([.. args]) is { WorkspaceUri: { Length: > 0 } workspace } ? workspace : null;
 }
