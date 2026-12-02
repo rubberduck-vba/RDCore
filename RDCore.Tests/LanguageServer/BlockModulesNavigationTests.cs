@@ -210,8 +210,7 @@ public sealed class BlockModulesNavigationTests
         var answer = await new MoveMemberService(Rename(), _parsing)
             .MoveAsync(LedgerDocument, new SourceRange(7, 12, 7, 12), MemberMoveDirection.Up, CancellationToken.None);
 
-        // the lines the move leaves, blank lines aside: a member removed from the end of a block keeps the blank line above it, as at the end of an #If
-        // branch (MemberEdits.Remove).
+        // the lines the move leaves, blank lines aside: which blank lines a move leaves is MemberEdits' rule, and its tests' to pin.
         static string[] Written(string text) => [.. text.Split("\r\n").Where(line => line.Length > 0)];
         Assert.IsNotNull(answer.Edits, answer.Refusal);
         CollectionAssert.AreEqual(Written(LedgerSorted), Written(DeclarationEdits.ApplyTo(Ledger, answer.Edits)));
