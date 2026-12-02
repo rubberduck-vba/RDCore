@@ -639,6 +639,27 @@ public class InlineCallTests
         Assert.AreEqual(InlineRefusalKind.OptionBase, refusal?.Kind);
     }
 
+    // Array gives an array from the Option Base of the module the call is written in (MS-VBAL §5.2.1.2).
+    [TestMethod]
+    public void AnArrayCall_UnderAnotherOptionBase_IsRefused()
+    {
+        var (_, _, refusal) = Inlined("Show", string.Empty, "Show",
+            modules: [Helpers("Option Base 1", "Public Sub Show()", "    Debug.Print LBound(Array(10, 20))",
+                "End Sub")]);
+        Assert.AreEqual(InlineRefusalKind.OptionBase, refusal?.Kind);
+    }
+
+    // VBA.Array gives an array from 0 whatever the module's Option Base: the body means the same in the caller's module.
+    [TestMethod]
+    public async Task AQualifiedVBAArrayCall_UnderAnotherOptionBase_IsInlined()
+    {
+        var (before, after, module) = await BeforeAndAfterAsync("Show", string.Empty, "Show",
+            modules: [Helpers("Option Base 1", "Public Sub Show()", "    Debug.Print LBound(VBA.Array(10, 20))",
+                "End Sub")]);
+        Assert.AreEqual(before, after, module);
+        StringAssert.Contains(module, "VBA.Array(10, 20)");
+    }
+
     [TestMethod]
     public async Task ABodyWithoutArrays_UnderAnotherOptionBase_IsInlined()
     {
