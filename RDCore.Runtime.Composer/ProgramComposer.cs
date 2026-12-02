@@ -3,6 +3,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using RDCore.Runtime.Semantics;
 using RDCore.Runtime.Support.Build;
 using RDCore.Runtime.Support.Host;
+using RDCore.SDK.Extensibility.Libraries;
 using RDCore.SDK.Platform.Components;
 using RDCore.SDK.Runtime;
 using RDCore.SDK.Runtime.Abstract.Execution;
@@ -51,6 +52,14 @@ public sealed record class ProgramCompositionOptions
     /// the machines of every program given the same executable share one external host.
     /// </summary>
     public string? ExternalHost { get; init; }
+
+    /// <summary>
+    /// The libraries of extensions the machines call, each with the factory that makes its provider in every machine's session
+    /// (<see cref="IExtensionLibraryFactory"/>). Their descriptions are found as those of any library the project references: in
+    /// <see cref="LibrariesFolder"/>. The composition names the ones the project references, which a host that loads it gives again. None when it is not
+    /// given.
+    /// </summary>
+    public IReadOnlyList<LoadedExtensionLibrary>? ExtensionLibraries { get; init; }
 }
 
 /// <summary>
@@ -112,7 +121,7 @@ public static class ProgramComposer
         var workspaceOptions = options.Workspace ?? new SdkWorkspaceOptions();
         var services = new ProgramServices(
             fileSystem, libraries, loggers, Microsoft.Extensions.Options.Options.Create(new SdkAppOptions { Workspace = workspaceOptions }),
-            options.ExternalHost is { } executable ? MachineExternal.WorldOf(executable) : null);
+            ProgramServices.WorldOf(options.ExternalHost, options.ExtensionLibraries));
 
         // a project file is read as the folder it is in, which is its project's: a file is otherwise a module.
         var full = fileSystem.Path.GetFullPath(path);
@@ -143,7 +152,10 @@ public static class ProgramComposer
             declared => new BuiltModule(module.RelativePath, declared.Name, declared.Kind) { IsBlock = declared.IsBlock, IsPartial = declared.IsPartial }))
             .ToArray();
         var image = new ProgramCompositionImage(
-            workspace.Project, workspace.RootUri, environment, language.ExecutionEngine, modules, definitions, loaded.Documents);
+            workspace.Project, workspace.RootUri, environment, language.ExecutionEngine, modules, definitions, loaded.Documents)
+        {
+            ExtensionLibraries = ProgramServices.ExtensionLibrariesOf(loaded.Libraries, options.ExtensionLibraries),
+        };
         return (image, services, loaded.Provider, loaded.Libraries);
     }
 }

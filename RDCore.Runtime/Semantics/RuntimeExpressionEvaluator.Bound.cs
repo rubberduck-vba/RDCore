@@ -114,7 +114,38 @@ public sealed partial class RuntimeExpressionEvaluator
     private RuntimeSemanticsEvaluationResult ReadBoundVariable(IRuntimeSession session, BoundVariable variable, bool boundsOnly = false)
     {
         var (handle, referenced) = BindingOf(session, variable);
-        return ReadVariable(session, (ITypedSymbol)variable.Variable, handle, referenced, variable.IsAutoInstantiated, boundsOnly);
+        var read = ReadVariable(session, (ITypedSymbol)variable.Variable, handle, referenced, variable.IsAutoInstantiated, boundsOnly);
+        return boundsOnly || referenced is not null ? read : WithReadSubtype(read, variable);
+    }
+
+    /// <summary>
+    /// The subtype a read of a <c>Variant</c> variable is taken to have, when an evaluation that follows no path is told what reaches each read
+    /// (<see cref="ReadSubtypes"/>): what the variable holds is what the last write evaluated left, which need not be what reaches the read.
+    /// </summary>
+    /// <remarks>
+    /// <c>If c Then v = 1 Else v = "a"</c> leaves <c>v</c> holding <c>"a"</c> in written order, and the read after it may find either: its subtype is not
+    /// known. A read that one subtype reaches has that subtype, whatever write was evaluated last. The map names, by the read's expression, the reads whose
+    /// held value may not be the one reaching them, with <c>Variant</c> for a subtype that is not known; any other read keeps what the variable holds.
+    /// </remarks>
+    public IReadOnlyDictionary<SyntaxNodeId, VBType>? ReadSubtypes { get; set; }
+
+    private RuntimeSemanticsEvaluationResult WithReadSubtype(RuntimeSemanticsEvaluationResult read, BoundVariable variable)
+    {
+        if (ReadSubtypes is null || !read.IsSuccess || read.Result is not VBVariantValue held
+            || variable.Variable is not ITypedSymbol { ResolvedType: VBVariantType } || !ReadSubtypes.TryGetValue(variable.Name.Identity, out var subtype))
+        {
+            return read;
+        }
+
+        if (subtype is VBVariantType)
+        {
+            return RuntimeSemanticsEvaluationResult.Success(VBVariantValue.OfUnknownSubtype());
+        }
+
+        // an object is held as an object reference, of whatever class: its class is the object's, which the reference does not say.
+        return held.TypedValue.TypeInfo == subtype || (held.TypedValue is VBObjectValue && subtype is VBObjectType or VBClassType)
+            ? read
+            : RuntimeSemanticsEvaluationResult.Success(new VBVariantValue(subtype.CreateIndeterminateValue()).AsIndeterminate());
     }
 
     /// <summary>
@@ -194,9 +225,19 @@ public sealed partial class RuntimeExpressionEvaluator
     internal bool TryConvertUnobserved(VBTypedValue value, VBType destination, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out VBTypedValue? converted)
     {
         converted = null;
-        return Observation is null && !AssumesVariables && Plans.PlanExecutor.IsPlannedDestination(destination)
-            && Plans.PlanExecutor.TryConvert(value, destination, out converted);
+        return IsUnobserved && Plans.PlanExecutor.IsPlannedDestination(destination) && Plans.PlanExecutor.TryConvert(value, destination, out converted);
     }
+
+    // a known record let to a target of its own type, when nothing observes the evaluation: the target's record is let the record itself, and takes a copy
+    // of it (VBUserDefinedTypeValue.TryLetFrom), which is what the record's let-coercion would make of it first (MS-VBAL §5.5.1.2.8).
+    internal bool LetsRecordUncoerced(
+        VBTypedValue value, VBType destination, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out VBUserDefinedTypeValue? record)
+    {
+        record = IsUnobserved && value is VBUserDefinedTypeValue { IsIndeterminate: false } known && Equals(known.TypeInfo, destination) ? known : null;
+        return record is not null;
+    }
+
+    private bool IsUnobserved => Observation is null && !AssumesVariables;
 
     /// <summary>
     /// Let-assigns a value to the variable a name is bound to: through its slot, by the plan of its let-coercion

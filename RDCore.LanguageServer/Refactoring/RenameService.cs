@@ -13,6 +13,7 @@ using RDCore.SDK.Model.AST.Declarations;
 using RDCore.SDK.Model.Source;
 using RDCore.SDK.Model.Symbols.Abstract;
 using RDCore.SDK.Runtime.Abstract.Execution;
+using RDCore.SDK.Runtime.Libraries;
 using RDCore.SDK.Semantics.Refactoring;
 using RDCore.Runtime.LanguageCore.Static;
 using RDCore.Runtime.LanguageCore.Static.Abstract;
@@ -131,7 +132,8 @@ internal sealed class RenameService(
     IWorkspaceProjects workspaceProjects,
     WorkspaceCompositionCache? compositions = null,
     StagedFiles? stagedFiles = null,
-    ModuleLiveBranches? liveBranches = null) : IRenameService
+    ModuleLiveBranches? liveBranches = null,
+    ILibrarySource? librarySource = null) : IRenameService
 {
     // the workspace as it was composed last, for as long as no document changed: a prepared rename, the rename and the code actions of a line are of one.
     private readonly WorkspaceCompositionCache _compositions = compositions ?? new();
@@ -174,6 +176,8 @@ internal sealed class RenameService(
         return new RenameWorkspace(parts)
         {
             IsOpen = documents.IsOpen, ProjectFileEdit = ProjectFileEditOf, Stage = stagedFiles is null ? null : stagedFiles.Stage,
+            Libraries = librarySource,
+            Described = library => referencedLibraries.DescribedSymbolsOf(SymbolUri.Root(documents.WorkspaceRoot), library),
         };
     }
 
@@ -319,6 +323,12 @@ internal sealed class RenameWorkspace
 
     // whether the client has the document open, and so knows its version: an edit of a document it has not opened names no version.
     internal Func<TextDocumentIdentifier, bool> IsOpen { get; init; } = static _ => true;
+
+    // what the workspace's libraries describe: the class CreateObject creates by its ProgID, and the symbols of a library's description by its name. A hover
+    // says the classes an object may be of from them (NameCandidates).
+    internal ILibrarySource? Libraries { get; init; }
+
+    internal Func<string, IReadOnlyList<Symbol>>? Described { get; init; }
 
     // the edit that renames the workspace's project of a name in its project file, given the project and its new name; none by default.
     internal Func<string, string, TextDocumentEdit?> ProjectFileEdit { get; init; } = static (_, _) => null;
@@ -907,9 +917,35 @@ internal sealed class RenameWorkspace
     /// <summary>
     /// What a hover over the name at a position of a document says of its symbol (<see cref="SymbolHover"/>), and where the name is written.
     /// </summary>
-    /// <returns>The hover; <see langword="null"/> where no name is written, or where what the name refers to is not known.</returns>
+    /// <returns>
+    /// The hover, with the types the name may hold a value of where its declaration does not say (<see cref="NameCandidates"/>); <see langword="null"/>
+    /// where no name is written, or where neither what the name refers to nor what it may hold is known.
+    /// </returns>
     public (SymbolHover Hover, LspRange Range)? Hover(Uri documentUri, Position position)
-        => SymbolAt(documentUri, position) is { } named ? (SymbolHover.Of(named.Symbol), named.Range) : null;
+    {
+        if (ModuleAt(documentUri, position) is not { } module)
+        {
+            return null;
+        }
+
+        var context = PartOf(module).Context;
+        if (Libraries is { } libraries)
+        {
+            context = context with { Environment = (context.Environment ?? new StaticEnvironment(true)) with { Libraries = libraries } };
+        }
+
+        var at = module.ToModulePosition(position);
+        var candidates = NameCandidates.At(context, module.Module, at, module.WrittenIn, Described);
+        if (RenameBinding.SymbolAt(context, module.Module, at, module.WrittenIn) is { } named)
+        {
+            return (SymbolHover.Of(named.Symbol) with { Candidates = candidates }, module.ToTextRange(named.Origin));
+        }
+
+        // a name nothing declares has no declaration to say: what its uses make it is all there is.
+        return candidates is not null && module.IsInText(candidates.Range.Start)
+            ? (SymbolHover.Undeclared(candidates), module.ToTextRange(candidates.Range))
+            : null;
+    }
 
     /// <summary>
     /// The symbol the name at a position of a document refers to, and where the name is written.

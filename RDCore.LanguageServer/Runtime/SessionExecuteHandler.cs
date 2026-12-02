@@ -41,7 +41,8 @@ internal sealed class SessionExecuteHandler(
     IWorkspaceDocumentService documents,
     IReferencedLibraryService libraries,
     ILogger<SessionExecuteHandler> logger,
-    IEditStatusMonitor? editStatus = null)
+    IEditStatusMonitor? editStatus = null,
+    IHostProgramLane? lane = null)
     : RDCoreRequestHandler<SessionExecuteRequest, ExecuteResult>
 {
     /// <summary>JSON-RPC 2.0 "Invalid Request".</summary>
@@ -95,17 +96,23 @@ internal sealed class SessionExecuteHandler(
         moduleUri = await symbols.SyncModuleAsync(request.ModuleName, parseResult, token, request.SessionModule);
 
         await environment.WaitForReadyAsync(token);
-        var result = await environment.SendRequestAsync<HostExecuteParams, ExecuteResult>(new HostExecuteParams
-        {
-            Json = PlatformJson.Serialize(new HostExecutePayload(moduleUri, parseResult)),
-            ModuleName = request.ModuleName,
-            EntryPoint = request.EntryPoint,
-            Debug = request.Debug,
-            Immediate = request.Immediate,
+        ExecuteResult result;
 
-            // nobody answers the dialogs of a client that runs unattended: a dialog fails the run.
-            Unattended = clientCapabilities.Expects(capabilities => capabilities.Unattended),
-        }, token);
+        // the shell's program goes to the host at once; an extension's run waits for it to end.
+        using (lane?.ShellRun())
+        {
+            result = await environment.SendRequestAsync<HostExecuteParams, ExecuteResult>(new HostExecuteParams
+            {
+                Json = PlatformJson.Serialize(new HostExecutePayload(moduleUri, parseResult)),
+                ModuleName = request.ModuleName,
+                EntryPoint = request.EntryPoint,
+                Debug = request.Debug,
+                Immediate = request.Immediate,
+
+                // nobody answers the dialogs of a client that runs unattended: a dialog fails the run.
+                Unattended = clientCapabilities.Expects(capabilities => capabilities.Unattended),
+            }, token);
+        }
 
         if (logger.IsEnabled(LogLevel.Information))
         {

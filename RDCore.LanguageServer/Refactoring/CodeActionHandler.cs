@@ -20,7 +20,8 @@ internal sealed class CodeActionHandler(
     IRenameService rename, IWorkspaceDocumentService documents, IFileSystem fileSystem, IExtractMethodService extractMethod, IMoveMemberService moveMember,
     IPlatformClientCapabilitiesService clientCapabilities, OmniSharp.Extensions.JsonRpc.ISerializer serializer, IProjectFileService? projectFiles = null,
     ILibrarySource? libraries = null, IEncapsulateFieldService? encapsulateField = null, IImplementInterfaceService? implementInterface = null,
-    IMoveCloserToUsageService? closerToUsage = null, IParameterReorderService? parameterReorder = null, IInlineMemberService? inlineMember = null)
+    IMoveCloserToUsageService? closerToUsage = null, IParameterReorderService? parameterReorder = null, IInlineMemberService? inlineMember = null,
+    IFactoryMethodService? factoryMethod = null, IDeclareAsClassService? declareAsClass = null)
     : CodeActionHandlerBase
 {
     /// <summary>
@@ -80,9 +81,19 @@ internal sealed class CodeActionHandler(
     public static readonly CodeActionKind RefactorImplementInterface = new(RefactoringKinds.ImplementInterface);
 
     /// <summary>
+    /// The kind of the action that writes the factory method of a class module that has a default instance (<see cref="RefactoringKinds.AddFactoryMethod"/>).
+    /// </summary>
+    public static readonly CodeActionKind RefactorAddFactoryMethod = new(RefactoringKinds.AddFactoryMethod);
+
+    /// <summary>
     /// The kind of the action that moves the declaration of a variable closer to its usage (<see cref="RefactoringKinds.MoveCloserToUsage"/>).
     /// </summary>
     public static readonly CodeActionKind RefactorMoveCloserToUsage = new(RefactoringKinds.MoveCloserToUsage);
+
+    /// <summary>
+    /// The kind of the action that declares a local as the class of its objects (<see cref="RefactoringKinds.DeclareAsClass"/>).
+    /// </summary>
+    public static readonly CodeActionKind RefactorDeclareAsClass = new(RefactoringKinds.DeclareAsClass);
 
     /// <summary>
     /// The kind of the action that imports a VB6 project: a source action of the whole workspace (<see cref="RefactoringKinds.ImportProject"/>).
@@ -90,7 +101,7 @@ internal sealed class CodeActionHandler(
     public static readonly CodeActionKind SourceImportProject = new(RefactoringKinds.ImportProject);
 
     private readonly CodeActionService _actions = new(rename, documents, fileSystem, extractMethod, moveMember, clientCapabilities, serializer, projectFiles, libraries, encapsulateField, implementInterface,
-        closerToUsage, parameterReorder, inlineMember);
+        closerToUsage, parameterReorder, inlineMember, factoryMethod, declareAsClass);
 
     // what the client said it can do, as it initialized: a rename's edits are sent in the form it applies.
     private ClientCapabilities? _client;
@@ -108,7 +119,8 @@ internal sealed class CodeActionHandler(
             CodeActionKinds = new Container<CodeActionKind>(
                 CodeActionKind.QuickFix, RefactorRename, RefactorExtractMethod, RefactorConvertGoSub, RefactorRemoveParameter, RefactorReorderParameters,
                 RefactorInlineMember, RefactorMoveMemberUp, RefactorMoveMemberDown,
-                SourceSortMembers, RefactorEncapsulateField, RefactorImplementInterface, RefactorMoveCloserToUsage, SourceImportProject),
+                SourceSortMembers, RefactorEncapsulateField, RefactorImplementInterface, RefactorAddFactoryMethod, RefactorMoveCloserToUsage, RefactorDeclareAsClass,
+                SourceImportProject),
             ResolveProvider = true,
         };
     }

@@ -234,8 +234,12 @@ public sealed class ExtensionManifestValidationServiceTests
         Description = "",
         FileHash = fileHash,
         Capabilities = [],
-        // the platform's own SDK version, so that the file hash is the only thing these rows read.
+        // the platform's own SDK version, and the folder's one file listed as it is, so that the file hash is the only thing these rows read.
         SdkVersion = ExtensionManifestValidationService.SdkVersion,
+        FileHashes = new Dictionary<string, string>
+        {
+            ["RDCore.Diagnostics.exe"] = Convert.ToBase64String(System.Security.Cryptography.SHA512.HashData(Executable)),
+        },
     };
 
     [TestMethod]

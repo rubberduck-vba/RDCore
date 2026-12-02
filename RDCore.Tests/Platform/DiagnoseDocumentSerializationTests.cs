@@ -112,4 +112,57 @@ public sealed class DiagnoseDocumentSerializationTests
         Assert.AreEqual(DiagnosticSeverity.Error, first.Severity);
         Assert.AreEqual(new Range(new Position(3, 0), new Position(3, 5)), first.Range);
     }
+
+    [TestMethod]
+    public void DiagnoseProjectModulesPayload_RoundTripsEachModuleWithItsAstAndKind()
+    {
+        var orders = new Uri("file:///c:/ws/Orders.cls");
+        var helpers = new Uri("file:///c:/ws/Helpers.bas");
+        var original = new DiagnoseProjectModulesPayload(new Uri("file:///c:/ws/.rdproj"), new RDCore.SDK.Workspace.RDCoreProject { Name = "Billing" },
+        [
+            new DiagnoseDocumentPayload(orders, 3, new ModuleParser().Parse(orders, CleanModule)) { ModuleKind = ModuleType.ClassModule },
+            new DiagnoseDocumentPayload(helpers, 5, new ModuleParser().Parse(helpers, SplitConditionalModule)) { ModuleKind = ModuleType.StdModule },
+        ], AnalysisPhase.Static)
+        { DisabledCodes = [new RDCoreDiagnosticCode("XYZ", 5)] };
+
+        var once = PlatformJson.Deserialize<DiagnoseProjectModulesPayload>(PlatformJson.Serialize(original));
+
+        Assert.AreEqual(PlatformJson.Serialize(original), PlatformJson.Serialize(once), "serialization is not stable across a round trip");
+        Assert.AreEqual(("Billing", AnalysisPhase.Static, "XYZ00005"), (once.Project.Name, once.Phase, once.DisabledCodes.Single().ToString()));
+        CollectionAssert.AreEqual(
+            new object[] { (orders, 3, ModuleType.ClassModule, true), (helpers, 5, ModuleType.StdModule, false) },
+            once.Modules
+                .Select(module => (object)(module.DocumentUri, module.SourceVersion, module.ModuleKind!.Value, module.ParseResult.IsSuccess))
+                .ToArray());
+        Assert.IsNotNull(once.Modules[1].ParseResult.SyntaxTree, "the polymorphic AST of each module must survive the round trip");
+    }
+
+    [TestMethod]
+    public void DiagnoseProjectModulesResult_RoundTripsThroughTheLspSerializer()
+    {
+        var original = new DiagnoseProjectModulesResult
+        {
+            Modules = new Container<ModuleDiagnostics>(
+                new ModuleDiagnostics
+                {
+                    Document = new Uri("file:///c:/ws/Orders.cls"),
+                    SourceVersion = 3,
+                    Diagnostics = new Container<Diagnostic>(new Diagnostic
+                    {
+                        Code = new DiagnosticCode("XYZ00005"),
+                        Severity = DiagnosticSeverity.Error,
+                        Message = "Twice.",
+                        Range = new Range(new Position(2, 0), new Position(2, 4)),
+                    }),
+                }),
+        };
+
+        var result = LspSerializer.Instance.DeserializeObject<DiagnoseProjectModulesResult>(LspSerializer.Instance.SerializeObject(original));
+
+        var module = result.Modules.Single();
+        Assert.AreEqual((new Uri("file:///c:/ws/Orders.cls"), 3), (module.Document, module.SourceVersion));
+        var diagnostic = module.Diagnostics.Single();
+        Assert.AreEqual(("XYZ00005", "Twice."), (diagnostic.Code!.Value.String, diagnostic.Message));
+        Assert.AreEqual(new Range(new Position(2, 0), new Position(2, 4)), diagnostic.Range);
+    }
 }

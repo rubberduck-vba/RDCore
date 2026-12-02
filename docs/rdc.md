@@ -1,7 +1,7 @@
 # The shell and the rdc commands
 <sup>_Ce document est disponible en [français](rdc.fr.html)_</sup>
 
-`rdc.exe`, in the `RDCore.CLI` folder of the platform, is RDCore's command-line program. Started alone, it opens the RD-VBA shell. Given a command, it
+`rdc.exe`, at the root of the platform beside `rdcore.json`, is RDCore's command-line program. Started alone, it opens the RD-VBA shell. Given a command, it
 runs that command and exits.
 
 |Command line|What it does|
@@ -91,16 +91,29 @@ without a `.rdproj` is read as an editor reads it: every module file under it, a
 |`rdc import <path>`|`i`|Makes the `.rdproj` of a VB6 project, next to its `.vbp` (see [VB6 projects](vb6-projects.md)). `--force` replaces an existing `.rdproj`.|
 |`rdc run [<options>] [<path>] [<arguments>]`|`r`|Runs the workspace's program (below). What follows the path is the program's command line, which `Command$` returns.|
 |`rdc build [<path>]`|`bd`|Builds the workspace into a program: its executable, and the runtime it runs on (below).|
+|`rdc compose [<path>]`|`co`|Composes the workspace for a host that runs it with no parser: writes `bin/<configuration>/<project>.rdcomposition`, or the file `--output` names, with the descriptions of the libraries its project references in `Symbols` beside it. The composition names the libraries of extensions the project references, whose code the host gives (see [RDCore.Runtime.Hosting](https://github.com/rubberduck-vba/RDCore/blob/main/RDCore.Runtime.Hosting/README.md)).|
 |`rdc config`|`configure`|Shows the platform's settings and sets them, as the shell's `CONFIG` does, without starting the platform.|
 |`rdc export-library <library>`|`xl`|Describes a type library of this machine (a file such as `scrrun.dll`, its identifier, or its name) as a file a project can reference by name. `--dependencies` describes the libraries it depends on too.|
 |`rdc compilation [<path>]`|`cc`|Says, for each procedure, whether it runs compiled, what keeps it in the interpreter, and what the interpreter runs for it when it is compiled.|
 |`rdc bench [<path>]`|`b`|Times a workspace: its parse, its load, its analysis, then each `Public Sub Bench*()` of its standard modules, run by the configured execution engine, with what each case allocates.|
 |`rdc bench-msvba`|`bm`|Writes the MS-VBA reference figures of the benchmark (`msvba.json`, or the file `--out` names). It runs the built-in corpus and the Excel automation cases in MS-VBA, in a hidden Excel, and in RD-VBA, in alternated rounds on this machine (`--rounds`, 5; the first `--excel-rounds`, 3, with the Excel automation cases), runs each case `--runs` times a round (7; `--excel-runs`, 5, for an Excel automation case), and keeps the fastest run of each case on each side. It needs Windows, Excel, and Excel's "Trust access to the VBA project object model" setting.|
-|`rdc describe-ext <extension>`|`x`|Writes the manifest of a platform extension (see [Building on RDCore](building-on-rdcore.md)).|
+|`rdc describe-ext <extension>`|`x`|Writes the manifest of a platform extension (see [Building on RDCore](building-on-rdcore.md)). `--rid` records the runtime identifier the extension was published for, such as `win-x64`.|
 |`rdc install`||Installs the platform `rdc` runs from for your user account, and puts `rdc` on your PATH (below). It takes no workspace.|
+|`rdc install <package>`||Installs an extension package, the `.zip` an extension's release attaches, into the platform `rdc` runs from (below).|
+|`rdc uninstall <title>`||Removes an installed extension from the platform `rdc` runs from. The extension the platform bundles is not removed.|
+|`rdc extensions`||Lists the extensions of the platform `rdc` runs from, each with its version and the RDCore.SDK it was built on, and whether the platform loads it.|
+|`rdc publish-ext <project> --title <Title>`||Publishes an extension's host project for one system and packs it into the package `rdc install` takes (below). It needs a .NET SDK on the machine.|
 |`rdc splash`|`s`|Writes the platform's splash as plain text, whether its output is a console or not. It takes no workspace.|
 
 On a console, a command starts with the platform's splash. Output redirected to a file or a pipe has none, so it holds only what the command writes.
+
+A verb that an extension of the platform declares (its manifest's `Verbs`, with the `CliCommand` capability) is a command of `rdc` too, listed beside
+these. `rdc <verb> <workspace> [arguments]`, or `rdc <verb> [arguments]` in the workspace's folder for a verb whose workspace is the current folder,
+brings the platform up with that workspace loaded, has the extension run the verb, and writes what the verb writes as it comes. `rdc` then tears the
+platform down and ends with the verb's exit code. A command line that names no workspace folder where the verb needs one, or a folder that does not
+exist, is refused with exit code 2 before the platform starts. A verb of `rdc`'s own of the same name is the one that runs.
+
+`rdc` runs on the platform of its own folder, which holds `rdcore.json`. With any command, `--platform-root <path>` names another platform root.
 
 ### Running a program
 
@@ -167,6 +180,11 @@ runs no executable that is not signed. The signature has no certificate: it is n
 The program's folder holds, in `Symbols`, a description of each library its project references, and of each library those depend on. The program
 reads them from there, wherever the folder is.
 
+When the project references a library that an extension of the platform provides, the folder also holds, in `Extensions`, that extension's folder as
+the platform has it: its manifest and the files the manifest lists. The program loads the library from there, as the platform does, and loads no other
+extension. A program whose folder does not hold it does not run, and its error names the library. Building it again into a folder that held an
+extension the program does not reference removes it.
+
 When the project has a Visual Basic 6.0 form, the folder also holds RDForms, which shows the program's forms, and the native libraries RDForms draws
 with for the program's runtime. A program with no such form is built without them, and building it again into a folder that held them removes them.
 
@@ -189,8 +207,10 @@ platform in the same place, so each one uses what the other installed.
 - It copies the platform into `RDCore/Platform/versions/<version>/` in your local application data folder: `%LOCALAPPDATA%` on Windows,
   `~/.local/share` on Linux, `~/Library/Application Support` on macOS. A version that is installed already is not copied again, and no version
   is removed.
+- It copies into that version each extension installed in the current version that it can run: one built on a compatible RDCore.SDK, for the
+  same system. It names each extension it leaves behind, which stays in the version it was installed in.
 - It makes that version the current one, unless the current version is newer.
-- It puts the current version's `rdc` on your PATH, in place of an earlier version's. On Windows, it adds the version's `RDCore.CLI` folder to
+- It puts the current version's `rdc` on your PATH, in place of an earlier version's. On Windows, it adds the version's folder to
   your user `Path`. On Linux and macOS, it links `~/.local/bin/rdc` to it; when `~/.local/bin` is not on your PATH, it adds a block of lines that
   puts it there to `~/.profile` (Linux) or `~/.zprofile` (macOS). Open a new terminal to use it.
 
@@ -205,6 +225,48 @@ The exit code says how the installation went:
 |---|---|
 |`0`|The platform is installed.|
 |`1`|It is not: the folder `rdc` runs from is not a whole platform, no version is installed (`--path-only`), or `~/.local/bin/rdc` is a file of your own. The message says which.|
+|`2`|The options are not valid.|
+
+### Installing an extension
+
+`rdc install <package>` installs an extension package into the platform `rdc` runs from. The package is refused, and nothing is written,
+unless:
+
+- the platform allows the extension: `rdc config Platform.Extensions.Allowed <title>`;
+- the extension is built on an RDCore.SDK the platform can run, for the platform's system;
+- its files are the ones its manifest lists, each unchanged.
+
+A newer version replaces the installed one, and an older one is installed only with `--force`. The extension the platform bundles is not
+installed from a package. `rdc uninstall <title>` removes an installed extension. When the extension is in use, neither command
+changes it: stop the platform, then try again.
+
+|Exit code|Meaning|
+|---|---|
+|`0`|The extension is installed, or removed.|
+|`1`|It is not: the folder `rdc` runs from is not a whole platform, or the package or the extension is refused. The message says why.|
+|`2`|The options are not valid.|
+
+### Publishing an extension
+
+`rdc publish-ext <project> --title <Title>` makes the package of an extension from its host project, the `.csproj` or the folder that
+holds it. It runs `dotnet publish` for one system, framework-dependent, writes the extension's manifest as `rdc describe-ext` does, and packs
+the published folder into `<Title>-<version>-<rid>.zip`. The title is the name of the extension's folder under the platform's `Extensions`
+folder.
+
+|Option|Effect|
+|---|---|
+|`--rid <rid>`|The runtime identifier to publish for, such as `linux-x64`. This machine's by default.|
+|`--configuration <name>`|The build configuration. `Release` by default.|
+|`--output <folder>`|The folder the package is written to. The current folder by default.|
+|`--description <text>`|The manifest's description. The assembly's description by default.|
+|`--install`|Installs the package into the platform `rdc` runs from once it is written, as `rdc install <package>` does.|
+|`--force`|With `--install`, installs the package over a later version.|
+|`-- <arguments>`|The arguments after `--` go to `dotnet publish`, such as `-p:` properties.|
+
+|Exit code|Meaning|
+|---|---|
+|`0`|The package is written, and with `--install`, installed.|
+|`1`|It is not: the project is not found, or `dotnet publish`, the manifest or the pack fails. The message says which. With `--install`, the exit code is the one of `rdc install <package>`.|
 |`2`|The options are not valid.|
 
 ---

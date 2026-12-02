@@ -2,6 +2,8 @@ using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using RDCore.Diagnostics.Model;
 using RDCore.SDK.Semantics;
 using RDCore.SDK.Extensibility.Diagnostics;
+using RDCore.SDK.Platform.Protocol;
+using RDCore.SDK.Semantics.Refactoring;
 
 namespace RDCore.Diagnostics.Analyzers;
 
@@ -23,5 +25,9 @@ internal sealed class EarlyBindingOpportunityAnalyzer : IModuleAnalyzer
             .Where(fact => fact.Creates is { Source: ObjectClassSource.ReferencedLibrary })
             .Select(fact => new AnalyzerFinding(
                 RDCoreDiagnosticId.EarlyBindingOpportunity.ToCode(), fact.Location.Range, DiagnosticSeverity.Information,
-                string.Format(RDCoreDiagnosticsResources.EarlyBindingOpportunity_Message, fact.Creates!.ProgId, fact.Creates.Library, fact.Creates.ClassName)));
+                string.Format(RDCoreDiagnosticsResources.EarlyBindingOpportunity_Message, fact.Creates!.ProgId, fact.Creates.Library, fact.Creates.ClassName))
+            {
+                // the language server declares the local the call is Set to as the class, and writes the call as New, when nothing it does changes.
+                Fixes = new DiagnosticFixes { Refactoring = new RefactoringFix { Kind = RefactoringKinds.DeclareAsClass } },
+            });
 }

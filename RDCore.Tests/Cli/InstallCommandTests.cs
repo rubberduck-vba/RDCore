@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Options;
 using NSubstitute;
 using RDCore.CLI.App.Commands;
 using RDCore.CLI.App.Install;
@@ -5,6 +6,7 @@ using RDCore.CLI.ConsoleIO;
 using RDCore.CLI.ConsoleIO.Model;
 using RDCore.SDK.Client;
 using RDCore.SDK.Platform;
+using RDCore.SDK.Server.Configuration;
 using RDCore.Tests.Client;
 using System.Diagnostics;
 
@@ -50,20 +52,19 @@ public sealed class InstallCommandTests
         }
     }
 
-    // a platform tree as a release archive unpacks: rdcore.json, the language server it names, and rdc.
+    // a platform tree as a release archive unpacks: rdcore.json, rdc beside it, and the language server it names in its own folder.
     private string Tree(string version, string name = "tree")
     {
         var tree = Path.Combine(_folder, name + "-" + version);
         Directory.CreateDirectory(Path.Combine(tree, "RDCore.LanguageServer"));
-        Directory.CreateDirectory(Path.Combine(tree, "RDCore.CLI"));
         var exe = OperatingSystem.IsWindows() ? ".exe" : string.Empty;
         File.WriteAllText(Path.Combine(tree, "RDCore.LanguageServer", "RDCore.LanguageServer" + exe), "server");
-        File.WriteAllText(Path.Combine(tree, "RDCore.CLI", "rdc" + exe), "rdc " + version);
+        File.WriteAllText(Path.Combine(tree, "rdc" + exe), "rdc " + version);
         File.WriteAllText(Path.Combine(tree, "rdcore.json"), $$"""
             {
               "platformVersion": "{{version}}",
               "rid": "{{(OperatingSystem.IsWindows() ? "win-x64" : "linux-x64")}}",
-              "hostService": "RDCore.CLI/rdc{{exe}}",
+              "hostService": "rdc{{exe}}",
               "langService": "RDCore.LanguageServer/RDCore.LanguageServer{{exe}}"
             }
             """);
@@ -71,7 +72,7 @@ public sealed class InstallCommandTests
     }
 
     private InstallCommand Command(string tree, IConsoleMessageWriter? writer = null, string? processPath = null)
-        => new(writer ?? Substitute.For<IConsoleMessageWriter>(),
+        => new(writer ?? Substitute.For<IConsoleMessageWriter>(), Options.Create(new SdkAppOptions()),
             new InstallLocations(tree, _root, _home, processPath ?? string.Empty, OperatingSystem.IsWindows() ? _windowsPath : null));
 
     private Task<int> InstallAsync(string tree, params string[] args) => Command(tree).ExecuteAsync(args, CancellationToken.None);
@@ -80,7 +81,7 @@ public sealed class InstallCommandTests
 
     private string Version(string version) => Path.Combine(_root, "versions", version);
 
-    private string RdcOf(string version) => Path.Combine(Version(version), "RDCore.CLI", OperatingSystem.IsWindows() ? "rdc.exe" : "rdc");
+    private string RdcOf(string version) => Path.Combine(Version(version), OperatingSystem.IsWindows() ? "rdc.exe" : "rdc");
 
     // what the user's PATH leads to: the folder in the Windows Path, or what ~/.local/bin/rdc links to.
     private string? OnPath()
@@ -164,7 +165,7 @@ public sealed class InstallCommandTests
     {
         await InstallAsync(Tree("0.2.0"));
         var second = Tree("0.2.0", "other");
-        File.WriteAllText(Path.Combine(second, "RDCore.CLI", OperatingSystem.IsWindows() ? "rdc.exe" : "rdc"), "another build");
+        File.WriteAllText(Path.Combine(second, OperatingSystem.IsWindows() ? "rdc.exe" : "rdc"), "another build");
 
         Assert.AreEqual(0, await InstallAsync(second));
 
@@ -176,7 +177,7 @@ public sealed class InstallCommandTests
     public async Task AVersionFolderThatIsNoWholePlatform_IsDeployedAgain()
     {
         // what is left of a deployment someone broke: a folder of the version, without its language server.
-        Directory.CreateDirectory(Path.Combine(Version("0.2.0"), "RDCore.CLI"));
+        Directory.CreateDirectory(Version("0.2.0"));
         File.WriteAllText(Path.Combine(Version("0.2.0"), "rdcore.json"), """{"platformVersion":"0.2.0","langService":"RDCore.LanguageServer/RDCore.LanguageServer"}""");
 
         Assert.AreEqual(0, await InstallAsync(Tree("0.2.0")));
@@ -228,6 +229,40 @@ public sealed class InstallCommandTests
     [TestMethod]
     public async Task PathOnlyAndNoModifyPath_AreRefusedTogether()
         => Assert.AreEqual(2, await InstallAsync(Tree("0.2.0"), "--path-only", "--no-modify-path"));
+
+    [TestMethod]
+    public async Task ANewVersion_GetsTheCurrentVersionsExtensions_ThatItCanRun()
+    {
+        await InstallAsync(Tree("0.2.0"));
+        var current = Path.Combine(Version("0.2.0"), "Extensions");
+        ExtensionFolders.Described(current, "1.0.0");
+        ExtensionFolders.Described(current, "1.0.0", ExtensionFolders.IncompatibleSdk, title: "RDCore.Other");
+        ExtensionFolders.Described(current, "1.0.0", rid: "osx-arm64", title: "RDCore.Elsewhere");
+        var messages = new List<(MessageKind Kind, string Body)>();
+
+        Assert.AreEqual(0, await Command(Tree("0.3.0"), Messages(messages)).ExecuteAsync([], CancellationToken.None));
+
+        var deployed = Path.Combine(Version("0.3.0"), "Extensions");
+        Assert.AreEqual("host 1.0.0", ExtensionFolders.Installed(deployed));
+        Assert.IsNull(ExtensionFolders.Installed(deployed, "RDCore.Other"));
+        Assert.IsNull(ExtensionFolders.Installed(deployed, "RDCore.Elsewhere"));
+        Assert.AreEqual("host 1.0.0", ExtensionFolders.Installed(current), "the current version keeps its own");
+        Assert.AreEqual(1, messages.Count(message => message.Kind == MessageKind.Success && message.Body.Contains(ExtensionFolders.Title)));
+        var warnings = messages.Where(message => message.Kind == MessageKind.Warning).Select(message => message.Body).ToArray();
+        Assert.HasCount(2, warnings);
+        Assert.IsTrue(warnings.Any(warning => warning.Contains("RDCore.Other") && warning.Contains(ExtensionFolders.IncompatibleSdk.CompatibleRange)));
+        Assert.IsTrue(warnings.Any(warning => warning.Contains("RDCore.Elsewhere") && warning.Contains("osx-arm64")));
+    }
+
+    // every message the command writes: its kind and its body.
+    private static IConsoleMessageWriter Messages(List<(MessageKind Kind, string Body)> messages)
+    {
+        var writer = Substitute.For<IConsoleMessageWriter>();
+        writer.When(w => w.WriteMessage(Arg.Any<ConsoleMessageBuilder>()))
+            .Do(call => messages.Add((call.Arg<ConsoleMessageBuilder>().Kind,
+                string.Concat(call.Arg<ConsoleMessageBuilder>().Parts.OfType<ConsoleMessageBodyPart>().Select(part => part.Body)))));
+        return writer;
+    }
 
     // the body of every error the command writes.
     private static IConsoleMessageWriter Recording(List<string> errors)
@@ -432,7 +467,7 @@ public sealed class InstallCommandTests
 
         var link = Path.Combine(_home, ".local", "bin", "rdc");
         Directory.CreateDirectory(Path.GetDirectoryName(link)!);
-        File.CreateSymbolicLink(link, Path.Combine(TestPlatformRoot.Directory, "Platform", "rdc"));
+        File.CreateSymbolicLink(link, TestPlatformRoot.Rdc);
 
         var start = new ProcessStartInfo(link, ["no-such-command"]) { RedirectStandardOutput = true, RedirectStandardError = true, WorkingDirectory = _home };
         using var process = Process.Start(start)!;

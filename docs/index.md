@@ -1,10 +1,12 @@
 # RDCore user documentation
 <sup>_Ce document est disponible en [français](index.fr.html)_</sup>
 
----
-## Welcome!
+![VIVAT CUCUMIS](images/vivat-cucumis-stonecore.png)
+<h6 align='center'>V I V A T ❤️ C U C U M I S ™</h6>
+<p align='center'><small><a href='https://rubberduckvba.ca'>rubberduckvba.ca</a></small></p>
+<hr/>
 
-![VIVAT CUCUMIS™](images/vivat-cucumis-stonecore.png)
+## Welcome!
 
 **RDCore** ("Rubberduck Core") is the spiritual successor to **Rubberduck VBA**™, the popular _legacy_ open-source project (2015-2025, now [archived](https://github.com/rubberduck-vba/Rubberduck)).
 

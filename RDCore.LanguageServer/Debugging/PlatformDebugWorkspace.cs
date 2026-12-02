@@ -228,6 +228,7 @@ internal sealed class PlatformDebugWorkspace(
         // the symbols of the workspace were defined under this address; the same declaration addressed another way is another declaration. A block's module is
         // run on its own part of its file's parse, as it was defined.
         var moduleUri = SymbolUri.Module(documents.WorkspaceRoot, moduleName);
+        using var shellRun = ShellRun();
         return await environment.SendRequestAsync<HostExecuteParams, ExecuteResult>(new HostExecuteParams
         {
             Json = PlatformJson.Serialize(new HostExecutePayload(moduleUri, parse)),
@@ -239,6 +240,9 @@ internal sealed class PlatformDebugWorkspace(
                 is RDCore.SDK.Server.Services.IPlatformClientCapabilitiesService expected && expected.Expects(capabilities => capabilities.Unattended),
         }, token);
     }
+
+    // the debug program is the shell's: it goes to the host at once, and an extension's run waits for it to end.
+    private IDisposable? ShellRun() => (services.GetService(typeof(Runtime.IHostProgramLane)) as Runtime.IHostProgramLane)?.ShellRun();
 
     // the module a statement of the debug console runs in, and the procedure that is the statement.
     private const string ConsoleModule = "DebugConsole";
@@ -268,6 +272,7 @@ internal sealed class PlatformDebugWorkspace(
         moduleUri = await symbols.SyncModuleAsync(ConsoleModule, parse, token, sessionModule: true);
         var environment = orchestration.RuntimeEnvironment;
         await environment.WaitForReadyAsync(token);
+        using var shellRun = ShellRun();
         return await environment.SendRequestAsync<HostExecuteParams, ExecuteResult>(new HostExecuteParams
         {
             Json = PlatformJson.Serialize(new HostExecutePayload(moduleUri, parse)),

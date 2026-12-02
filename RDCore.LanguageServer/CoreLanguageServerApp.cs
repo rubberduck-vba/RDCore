@@ -154,6 +154,7 @@ internal sealed class CoreLanguageServerApp(
         builder.WithHandler<CodeLensHandler>();
         builder.WithHandler<SessionStatusHandler>();
         builder.WithHandler<SessionExecuteHandler>();
+        builder.WithHandler<Runtime.CliVerbExecuteHandler>();
         builder.WithHandler<SessionDiscardHandler>();
         builder.WithHandler<SessionDebugResumeHandler>();
         builder.WithHandler<SessionDebugPauseHandler>();
@@ -214,6 +215,8 @@ internal sealed class CoreLanguageServerApp(
         services.AddSingleton(_ => ExternalServices.GetRequiredService<IMoveMemberService>());
         services.AddSingleton(_ => ExternalServices.GetRequiredService<IEncapsulateFieldService>());
         services.AddSingleton(_ => ExternalServices.GetRequiredService<IImplementInterfaceService>());
+        services.AddSingleton(_ => ExternalServices.GetRequiredService<IFactoryMethodService>());
+        services.AddSingleton(_ => ExternalServices.GetRequiredService<IDeclareAsClassService>());
         services.AddSingleton(_ => ExternalServices.GetRequiredService<IClientVerbRegistry>());
         services.AddSingleton(_ => ExternalServices.GetRequiredService<IWorkProgressReporter>());
         services.AddSingleton(_ => ExternalServices.GetRequiredService<IWorkspaceDocumentService>());
@@ -222,6 +225,7 @@ internal sealed class CoreLanguageServerApp(
         services.AddSingleton(_ => ExternalServices.GetRequiredService<ISymbolResolver>());
         services.AddSingleton(_ => ExternalServices.GetRequiredService<IPlatformOrchestrationService>());
         services.AddSingleton(_ => ExternalServices.GetRequiredService<IProgramDebugService>());
+        services.AddSingleton(_ => ExternalServices.GetRequiredService<Runtime.IHostProgramLane>());
         services.AddSingleton(_ => ExternalServices.GetRequiredService<ISymbolSyncService>());
         services.AddSingleton(_ => ExternalServices.GetRequiredService<IWorkspaceReloadService>());
         services.AddSingleton(_ => ExternalServices.GetRequiredService<IWorkspaceFileOperationService>());
@@ -242,7 +246,8 @@ internal sealed class CoreLanguageServerApp(
             provider.GetRequiredService<OmniSharp.Extensions.JsonRpc.ISerializer>(), ExternalServices.GetService<IProjectFileService>(),
             ExternalServices.GetService<RDCore.SDK.Runtime.Libraries.ILibrarySource>(), ExternalServices.GetService<IEncapsulateFieldService>(),
             ExternalServices.GetService<IImplementInterfaceService>(), ExternalServices.GetService<IMoveCloserToUsageService>(),
-            ExternalServices.GetService<IParameterReorderService>(), ExternalServices.GetService<IInlineMemberService>()));
+            ExternalServices.GetService<IParameterReorderService>(), ExternalServices.GetService<IInlineMemberService>(),
+            ExternalServices.GetService<IFactoryMethodService>(), ExternalServices.GetService<IDeclareAsClassService>()));
         services.AddSingleton(provider => new Assistant.FixToolEdits(ExternalServices.GetRequiredService<Assistant.AssistantDocuments>(),
             ExternalServices.GetRequiredService<IDocumentDiagnosticsService>(), ExternalServices.GetRequiredService<IDocumentLifecycleService>(),
             provider.GetRequiredService<ICodeActionService>(), ExternalServices.GetRequiredService<IWorkspaceDocumentService>(),
@@ -292,12 +297,12 @@ internal sealed class CoreLanguageServerApp(
     /// </summary>
     private async Task LoadWorkspaceAsync(ILanguageServer server, InitializeParams request, CancellationToken cancellationToken)
     {
-        // the folders a client gives (LSP 3.17 workspaceFolders); the server is started on the first, or on rootUri when it gives none.
+        // the folders a client gives (LSP 3.17 workspaceFolders), and the workspace's root as the SDK takes it: the folder the client opened, or else the one
+        // the server was started on (--workspace), which a client that opens no folder gets loaded.
         var folders = (request.WorkspaceFolders ?? []).Select(folder => folder.Uri.GetFileSystemPath()).ToList();
-        var root = request.RootUri?.GetFileSystemPath() ?? folders.FirstOrDefault();
-        if (root is null)
+        if (WorkspaceRoot is not { } root)
         {
-            LogIfEnabled(LogLevel.Warning, "No RootUri in the initialize request; workspace will not be loaded.");
+            LogIfEnabled(LogLevel.Warning, "Neither the initialize request nor --workspace names a folder; no workspace is loaded.");
             return;
         }
 
@@ -384,6 +389,9 @@ internal sealed class CoreLanguageServerApp(
         // and so are the stops of the handlers of events that run while no program runs, if it takes them.
         stops.Attach(new LanguageServerSessionStopClient(server));
 
+        // and what the verbs of the extensions write, as the client runs them.
+        ExternalServices.GetRequiredService<Runtime.ICliOutputRelay>().Attach(server);
+
         // and the progress of the work the server does is reported to it, if it shows it.
         progress.Attach(server.WorkDoneManager);
 
@@ -451,6 +459,15 @@ internal sealed class CoreLanguageServerApp(
         catch (Exception exception)
         {
             LogIfEnabled(LogLevel.Warning, $"🧩 {label} extension could not be brought up:\n{exception}");
+        }
+        finally
+        {
+            // the run sessions an extension opened end with it: the host keeps none of an extension that is gone. At shutdown the host goes too, and the
+            // cancelled token closes nothing.
+            if (extension.ExtensionInfo is { } exited && ExternalServices.GetService<Runtime.IRunSessionBroker>() is { } broker)
+            {
+                await broker.ExtensionExitedAsync(exited, token);
+            }
         }
     }
 

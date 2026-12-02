@@ -1,5 +1,7 @@
 - name: Overview
   href: index.md
+- name: Disabling a Diagnostic
+  href: ../disabling-diagnostics.md
 - name: "VBC00001: Syntax error"
   href: vbc00001.md
 - name: "VBC00042: Numeric literal overflow"
@@ -600,6 +602,8 @@
   href: rdc01024.md
 - name: "RDC01025: Procedure not used"
   href: rdc01025.md
+- name: "RDC01026: Code left out by conditional compilation"
+  href: rdc01026.md
 - name: "RDC11005: Bitwise operator"
   href: rdc11005.md
 - name: "RDC11006: Ambiguous concatenation"

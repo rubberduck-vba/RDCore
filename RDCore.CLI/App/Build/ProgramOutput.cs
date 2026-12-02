@@ -6,12 +6,23 @@ using System.Reflection.PortableExecutable;
 
 namespace RDCore.CLI.App.Build;
 
-// a built program's folder; the license terms it carries are those of the platform rdc runs from, whose root holds its runtime folder (ProgramNotices).
+// a built program's folder. What it runs on is copied from the runtime folder, and the license terms it carries are those of the platform at platformRoot
+// (ProgramNotices), the folder rdc sits in, beside rdcore.json and the platform's notices: the runtime folder itself unless it is named.
 internal sealed class ProgramOutput(IFileSystem fileSystem, string runtimeFolder, string? platformRoot = null)
 {
     private const string RdcName = "rdc";
 
+    // the folder beside a published rdc that holds what the programs it builds run on, as files: rdc is one file, its own assemblies in it.
+    public const string ShippedRuntimeFolder = "runtime";
+
     public string RuntimeFolder => runtimeFolder;
+
+    // the runtime folder of the rdc in rdcFolder: its own folder when the assembly a built program calls into is a file there, as in its build output and
+    // in a test run, and the one it ships beside it otherwise, when it is one file and its assemblies are in it.
+    public static string RuntimeFolderOf(IFileSystem fileSystem, string rdcFolder)
+        => fileSystem.File.Exists(fileSystem.Path.Combine(rdcFolder, $"{SupportName}.dll"))
+            ? rdcFolder
+            : fileSystem.Path.Combine(rdcFolder, ShippedRuntimeFolder);
 
     public bool IsTaken(string program)
         => fileSystem.File.Exists(fileSystem.Path.Combine(runtimeFolder, $"{program}.dll")) || string.Equals(program, RdcName, StringComparison.OrdinalIgnoreCase);
@@ -51,7 +62,8 @@ internal sealed class ProgramOutput(IFileSystem fileSystem, string runtimeFolder
             }
         }
 
-        var lacking = new ProgramNotices(fileSystem, PlatformRoot).Write(folder, program, closure, [.. natives.Select(native => native.Name)], host,
+        var lacking = new ProgramNotices(fileSystem, platformRoot ?? runtimeFolder).Write(folder, program, closure, [.. natives.Select(native => native.Name)],
+            host,
             executable is null ? null : fileSystem.Path.GetFileName(executable), runtime);
         return (executable, lacking);
     }
@@ -81,8 +93,27 @@ internal sealed class ProgramOutput(IFileSystem fileSystem, string runtimeFolder
         }
     }
 
-    // the folder of the platform's rdcore.json, as rdc install has it: the one that holds the runtime folder.
-    private string PlatformRoot => platformRoot ?? fileSystem.Path.GetDirectoryName(fileSystem.Path.TrimEndingDirectorySeparator(runtimeFolder)) ?? runtimeFolder;
+    // the folders of the extensions whose libraries the program calls (titles), each copied as it is from the platform's extensions folder (installed) into
+    // the program's extensions folder (extensions): its manifest and every file it vouches for, so that the program checks them as the platform does. An
+    // extension an earlier build of the folder copied, and that the program no longer calls, is not left there.
+    public void WriteExtensions(string extensions, string installed, IReadOnlyList<string> titles)
+    {
+        if (fileSystem.Directory.Exists(extensions))
+        {
+            fileSystem.Directory.Delete(extensions, recursive: true);
+        }
+
+        foreach (var title in titles)
+        {
+            var from = fileSystem.Path.Combine(installed, title);
+            foreach (var file in fileSystem.Directory.EnumerateFiles(from, "*", SearchOption.AllDirectories))
+            {
+                var to = fileSystem.Path.Combine(extensions, title, fileSystem.Path.GetRelativePath(from, file));
+                _ = fileSystem.Directory.CreateDirectory(fileSystem.Path.GetDirectoryName(to)!);
+                fileSystem.File.Copy(file, to, overwrite: true);
+            }
+        }
+    }
 
     // what .NET runs the program on: what it runs rdc on, as rdc's own runtime configuration says, so the runtime's assemblies find what they were built
     // against; the shared framework of the version rdc runs on when rdc has none.

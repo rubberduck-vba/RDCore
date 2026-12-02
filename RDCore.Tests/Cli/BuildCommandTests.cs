@@ -35,7 +35,8 @@ public sealed class BuildCommandTests
 {
     private static readonly string Root = Path.Combine(Path.GetTempPath(), "rdcore-build-ws");
     private static readonly string Platform = Path.Combine(Path.GetTempPath(), "rdcore-build-platform");
-    private static readonly string Runtime = Path.Combine(Platform, "RDCore.CLI");
+    // rdc's runtime folder: the platform's root, where rdc is, beside the platform's notices.
+    private static readonly string Runtime = Platform;
     private static readonly string Host = Path.Combine(Path.GetTempPath(), "rdcore-build-dotnet", "packs", "Microsoft.NETCore.App.Host.win-x64", "10.0.11",
         "runtimes", "win-x64", "native", "apphost.exe");
     // a macOS runtime's host is a Mach-O, which rdc build signs: the host of the Microsoft.NETCore.App.Host.osx-arm64 package, which the tests' project
@@ -143,7 +144,8 @@ public sealed class BuildCommandTests
         => Command(fileSystem, settings: settings, hasHost: true);
 
     private static (BuildCommand Command, List<(MessageKind Kind, string Text)> Messages) Command(MockFileSystem fileSystem, bool hasHost = true,
-        RDCore.SDK.Runtime.Libraries.ILibrarySource? libraries = null, AppOptions? settings = null, IOptions<SdkAppOptions>? workspace = null)
+        RDCore.SDK.Runtime.Libraries.ILibrarySource? libraries = null, AppOptions? settings = null, IOptions<SdkAppOptions>? workspace = null,
+        RDCore.SDK.Extensibility.Libraries.ExtensionLibraries? extensions = null, RDCore.SDK.Platform.IPlatformEnvironment? platform = null)
     {
         var messages = new List<(MessageKind, string)>();
         var writer = Substitute.For<IConsoleMessageWriter>();
@@ -155,7 +157,8 @@ public sealed class BuildCommandTests
         var runner = new BenchRunner(RuntimeEnvironmentProfile.Default, fileSystem, Substitute.For<IErrorDetailsRecorder>(), NullLoggerFactory.Instance,
             libraries ?? new RDCore.SDK.Runtime.Libraries.DirectoryLibrarySource(fileSystem, string.Empty), workspace);
         return (new BuildCommand(writer, fileSystem, new ProjectFileLoader(fileSystem), runner, new ProgramOutput(fileSystem, Runtime),
-            runtime => !hasHost ? null : MacOSSignature.IsNeeded(runtime) ? MacHost : Host, settings is null ? null : Options.Create(settings)), messages);
+            runtime => !hasHost ? null : MacOSSignature.IsNeeded(runtime) ? MacHost : Host, settings is null ? null : Options.Create(settings), extensions,
+            platform), messages);
     }
 
     [TestMethod]
@@ -728,6 +731,68 @@ public sealed class BuildCommandTests
         var symbols = Path.Combine(Root, "bin", "Debug", AppHost.CurrentRuntime, BuiltProgram.LibrariesFolder);
         CollectionAssert.IsSubsetOf(new[] { "MSForms.json", "stdole.json" },
             fileSystem.Directory.GetFiles(symbols).Select(Path.GetFileName).ToArray(), "the program's folder holds the libraries its project references, and theirs");
+    }
+
+    // a project that references the library of an extension of the platform: the build copies the extension's folder, as it is, into the program's
+    // Extensions folder, and names the extension and its library in the program, which calls the library's provider. A program that finds the library
+    // missing is refused, naming it.
+    [TestMethod]
+    public async Task TheBuiltProgram_CallsTheLibraryOfAnExtension_WhoseFolderItsBuildCopied()
+    {
+        CompiledExecutionTests.RequirePayloads();
+        var fileSystem = Files(("Program.bas", Module("Program", "Public Sub Main()", "    Debug.Print Probe.SameText(\"duck\", \"duck\")", "End Sub")));
+        fileSystem.File.WriteAllText(Path.Combine(Root, ".rdproj"), $$"""
+            { "Version": "1.3", "ProjectInfo": { "Name": "Hello", "Modules": [ { "RelativeUri": "Program.bas" } ],
+              "References": [ { "Name": "{{ProbeLibrary.Name}}" } ] } }
+            """);
+        var extensions = ProbeLibrary.Installed();
+        var title = extensions.Factories.Single().Extension;
+        var installed = Path.Combine(Platform, "Extensions");
+        string[] files = ["extension.manifest.json", "Probe.json", Path.Combine("fr", "Probes.resources.dll")];
+        foreach (var file in files)
+        {
+            fileSystem.AddFile(Path.Combine(installed, title, file), new MockFileData($"the extension's {file}"));
+        }
+
+        var platform = Substitute.For<RDCore.SDK.Platform.IPlatformEnvironment>();
+        platform.Resolve(Arg.Any<string>()).Returns(installed);
+        var libraries = new RDCore.SDK.Runtime.Libraries.CompositeLibrarySource(
+            new RDCore.SDK.Runtime.Libraries.DirectoryLibrarySource(fileSystem, string.Empty), extensions);
+        var (command, messages) = Command(fileSystem, libraries: libraries, extensions: extensions, platform: platform);
+
+        Assert.AreEqual(0, await command.ExecuteAsync([Root], CancellationToken.None), string.Join("; ", messages.Select(message => message.Text)));
+
+        var folder = Path.Combine(Root, "bin", "Debug", AppHost.CurrentRuntime);
+        foreach (var file in files)
+        {
+            Assert.AreEqual($"the extension's {file}", fileSystem.File.ReadAllText(Path.Combine(folder, "Extensions", title, file)), file);
+        }
+
+        var context = new AssemblyLoadContext("built program", isCollectible: true);
+        try
+        {
+            var assembly = context.LoadFromStream(new MemoryStream(fileSystem.File.ReadAllBytes(Path.Combine(folder, "Hello.dll"))));
+            var image = BuiltProgram.ImageOf(assembly);
+            CollectionAssert.AreEqual(new[] { title }, image.Extensions.ToArray());
+            CollectionAssert.AreEqual(new[] { ProbeLibrary.Name }, image.ExtensionLibraries.ToArray());
+
+            var own = new RDCore.SDK.Runtime.Libraries.DirectoryLibrarySource(fileSystem, Path.Combine(folder, BuiltProgram.LibrariesFolder));
+            var output = new StringWriter();
+            var error = new StringWriter();
+            var exit = await BuiltProgram.RunAsync(assembly, [], output, error, CancellationToken.None, libraries: own,
+                extensions: extensions.Factories);
+            Assert.AreEqual(0, exit, error.ToString());
+            Assert.AreEqual("True", output.ToString().Trim(), error.ToString());
+
+            var missing = new StringWriter();
+            Assert.AreEqual(ProgramRunner.Refused, await BuiltProgram.RunAsync(assembly, [], new StringWriter(), missing, CancellationToken.None,
+                libraries: own, extensions: []));
+            StringAssert.Contains(missing.ToString(), $"'{ProbeLibrary.Name}'");
+        }
+        finally
+        {
+            context.Unload();
+        }
     }
 
     // a Release build is written to its own folder, and its program ends at a Stop, as an End ends it: Debug.Print is kept.
@@ -1675,6 +1740,182 @@ public sealed class BuildCommandTests
 
             Assert.AreEqual(0, process.ExitCode, error);
             Assert.AreEqual(printed, output.Trim());
+        }
+        finally
+        {
+            await DeleteAsync(workspace);
+        }
+    }
+
+    // a program that references the library of an extension, built into a folder of its own and started there: it finds the extension in the folder its
+    // build copied, checks it and loads it as the platform does, and its call compares as the calling module does (MS-VBAL §5.6.9.5). Without the
+    // extension's folder it does not run, and its error names the library.
+    [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
+    public async Task TheBuiltProgram_StartedInItsOwnFolder_LoadsTheLibraryOfAnExtensionItsBuildCopied_AndDoesNotRunWithoutIt()
+    {
+        CompiledExecutionTests.RequirePayloads();
+        var workspace = Directory.CreateTempSubdirectory("rdcore-build-ext-");
+        var folder = Path.Combine(workspace.FullName, "out");
+        try
+        {
+            File.WriteAllText(Path.Combine(workspace.FullName, "Program.bas"),
+                Module("Program", "Option Compare Text", "Public Sub Main()", "    Debug.Print Probe.SameText(\"duck\", \"DUCK\")", "End Sub"));
+            File.WriteAllText(Path.Combine(workspace.FullName, ".rdproj"), $$"""
+                { "Version": "1.3", "ProjectInfo": { "Name": "Hello", "Modules": [ { "RelativeUri": "Program.bas" } ],
+                  "References": [ { "Name": "{{ProbeLibrary.Name}}" } ] } }
+                """);
+            var extensions = ProbeLibrary.Installed();
+            var title = extensions.Factories.Single().Extension;
+            var installed = Path.Combine(workspace.FullName, "platform", "Extensions");
+            ProbeLibrary.Publish(installed, title);
+            var platform = Substitute.For<RDCore.SDK.Platform.IPlatformEnvironment>();
+            platform.Resolve(Arg.Any<string>()).Returns(installed);
+
+            var fileSystem = new System.IO.Abstractions.FileSystem();
+            var libraries = new RDCore.SDK.Runtime.Libraries.CompositeLibrarySource(
+                new RDCore.SDK.Runtime.Libraries.DirectoryLibrarySource(fileSystem, string.Empty), extensions);
+            var runner = new BenchRunner(RuntimeEnvironmentProfile.Default, fileSystem, Substitute.For<IErrorDetailsRecorder>(), NullLoggerFactory.Instance,
+                libraries);
+            var command = new BuildCommand(Substitute.For<IConsoleMessageWriter>(), fileSystem, new ProjectFileLoader(fileSystem), runner,
+                extensions: extensions, platform: platform);
+            Assert.AreEqual(0, await command.ExecuteAsync([workspace.FullName, "--name", "Hello", "--output", folder], CancellationToken.None));
+
+            // the extension's folder is moved out before the program first runs, so that no process has held it.
+            var copied = Path.Combine(folder, "Extensions", title);
+            var kept = Path.Combine(workspace.FullName, "kept");
+            Directory.Move(copied, kept);
+            var refused = await StartAsync(folder);
+            Assert.AreEqual(ProgramRunner.Refused, refused.Exit, refused.Error);
+            StringAssert.Contains(refused.Error, $"'{ProbeLibrary.Name}'");
+
+            Directory.Move(kept, copied);
+            var run = await StartAsync(folder);
+            Assert.AreEqual(0, run.Exit, run.Error);
+            Assert.AreEqual("True", run.Output.Trim(), run.Error);
+        }
+        finally
+        {
+            await DeleteAsync(workspace);
+        }
+    }
+
+    // the program in folder, started there as its user starts it, with no platform root in its environment.
+    private static async Task<(int Exit, string Output, string Error)> StartAsync(string folder)
+    {
+        var start = new System.Diagnostics.ProcessStartInfo(Path.Combine(folder, "Hello.exe"))
+        {
+            RedirectStandardOutput = true, RedirectStandardError = true, WorkingDirectory = folder,
+        };
+        start.Environment.Remove(RDCore.SDK.Platform.PlatformEnvironment.RootEnvironmentVariable);
+        using var process = System.Diagnostics.Process.Start(start)!;
+        var output = process.StandardOutput.ReadToEndAsync();
+        var error = await process.StandardError.ReadToEndAsync();
+        await process.WaitForExitAsync();
+        return (process.ExitCode, await output, error);
+    }
+
+    private static readonly string ProgramForm = string.Join("\r\n",
+        "VERSION 5.00",
+        "Begin VB.Form Form1 ",
+        "   Caption         =   \"Form1\"",
+        "   ClientHeight    =   3195",
+        "   Begin VB.TextBox Text1 ",
+        "      TabIndex        =   0",
+        "      Text            =   \"Text1\"",
+        "   End",
+        "End",
+        "Attribute VB_Name = \"Form1\"",
+        "Attribute VB_GlobalNameSpace = False",
+        "Attribute VB_Creatable = False",
+        "Attribute VB_PredeclaredId = True",
+        "Attribute VB_Exposed = False",
+        "Option Explicit",
+        "Private Sub Form_Load()",
+        "    Debug.Print \"Load\"",
+        "End Sub",
+        "Private Sub Form_Unload(Cancel As Integer)",
+        "    Debug.Print \"Unload\"",
+        "End Sub",
+        string.Empty);
+
+    // what a built program runs on is copied from the folder that holds the assembly it calls into as a file: rdc's own folder when it is there, as in rdc's
+    // build output, and the runtime folder beside rdc otherwise, when rdc is one file and holds that assembly in it.
+    [TestMethod]
+    [DataRow(true, DisplayName = "the assembly a file beside rdc")]
+    [DataRow(false, DisplayName = "rdc one file, its runtime folder beside it")]
+    public void WhatABuiltProgramRunsOn_IsCopiedFromTheFolderThatHoldsItsAssemblyAsAFile(bool besideRdc)
+    {
+        var fileSystem = new MockFileSystem();
+        var rdc = fileSystem.Path.Combine(fileSystem.Path.GetTempPath(), "platform");
+        var runtime = fileSystem.Path.Combine(rdc, ProgramOutput.ShippedRuntimeFolder);
+        fileSystem.AddFile(fileSystem.Path.Combine(rdc, "rdc.exe"), new MockFileData([1]));
+        fileSystem.AddFile(fileSystem.Path.Combine(runtime, $"{ProgramOutput.SupportName}.dll"), new MockFileData([1]));
+        if (besideRdc)
+        {
+            fileSystem.AddFile(fileSystem.Path.Combine(rdc, $"{ProgramOutput.SupportName}.dll"), new MockFileData([1]));
+        }
+
+        Assert.AreEqual(besideRdc ? rdc : runtime, ProgramOutput.RuntimeFolderOf(fileSystem, rdc));
+    }
+
+    // a program with a Visual Basic 6.0 form, built into a folder of its own and started there, unattended, with no platform root in its environment or with
+    // one that names a folder that is not there: its folder is its root, and the form is loaded by its external host, which is its own executable. What it
+    // runs on is copied from rdc's own folder, as from an rdc whose assemblies are files, or from a folder of a platform beside rdc, as from the runtime
+    // folder a single-file rdc ships (ProgramOutput.ShippedRuntimeFolder).
+    [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
+    [DataRow(false, false, DisplayName = "no root in its environment, built from rdc's folder")]
+    [DataRow(true, true, DisplayName = "a root in its environment that is not there, built from a runtime folder of a platform")]
+    public async Task TheBuiltProgramWithAForm_StartedInItsOwnFolder_RunsOnWhatTheFolderHolds(bool givenAnotherRoot, bool fromShippedRuntime)
+    {
+        CompiledExecutionTests.RequirePayloads();
+        var workspace = Directory.CreateTempSubdirectory("rdcore-build-forms-");
+        var folder = Path.Combine(workspace.FullName, "out");
+        try
+        {
+            File.WriteAllText(Path.Combine(workspace.FullName, "Form1.frm"), ProgramForm);
+            File.WriteAllText(Path.Combine(workspace.FullName, "Program.bas"), Module("Program", "Public Sub Main()", "    Dim f As Form1",
+                "    Set f = New Form1", "    Load f", "    f.Text1.Text = \"probe\"",
+                "    Debug.Print f.Text1.Text", "    Unload f", "    Debug.Print \"end\"",
+                "End Sub"));
+            File.WriteAllText(Path.Combine(workspace.FullName, ".rdproj"), """
+                { "Version": "0.1.0", "ProjectInfo": { "Name": "Hello", "Modules": [ { "RelativeUri": "Program.bas" }, { "RelativeUri": "Form1.frm" } ],
+                  "References": [ { "Name": "VB" }, { "Name": "VBRUN" } ] } }
+                """);
+            var fileSystem = new System.IO.Abstractions.FileSystem();
+            var writer = Substitute.For<IConsoleMessageWriter>();
+            var runner = new BenchRunner(RuntimeEnvironmentProfile.Default, fileSystem, Substitute.For<IErrorDetailsRecorder>(), NullLoggerFactory.Instance,
+                RDCore.Tests.Runtime.Libraries.ShippedLibrariesTests.Platform);
+            // the test platform root holds the components this test run built, as a runtime folder of a platform holds what rdc was published with.
+            var platform = RDCore.Tests.Client.TestPlatformRoot.Directory;
+            var shipped = fromShippedRuntime ? new ProgramOutput(fileSystem, platform, platform) : null;
+            var command = new BuildCommand(writer, fileSystem, new ProjectFileLoader(fileSystem), runner, shipped);
+            Assert.AreEqual(0, await command.ExecuteAsync([workspace.FullName, "--name", "Hello", "--output", folder], CancellationToken.None));
+            Assert.IsFalse(File.Exists(Path.Combine(folder, "rdc.exe")), "the program's folder holds no rdc");
+            Assert.IsFalse(File.Exists(Path.Combine(folder, RDCore.SDK.Platform.PlatformManifest.FileName)), "the program's folder holds no platform");
+
+            var start = new System.Diagnostics.ProcessStartInfo(Path.Combine(folder, "Hello.exe"))
+            {
+                ArgumentList = { "--unattended" },
+                RedirectStandardOutput = true, RedirectStandardError = true, WorkingDirectory = folder,
+            };
+            start.Environment.Remove(RDCore.SDK.Platform.PlatformEnvironment.RootEnvironmentVariable);
+            if (givenAnotherRoot)
+            {
+                start.Environment[RDCore.SDK.Platform.PlatformEnvironment.RootEnvironmentVariable] = Path.Combine(workspace.FullName, "no-platform");
+            }
+
+            using var process = System.Diagnostics.Process.Start(start)!;
+            var output = process.StandardOutput.ReadToEndAsync();
+            var error = await process.StandardError.ReadToEndAsync();
+            await process.WaitForExitAsync();
+            var printed = (await output).Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+
+            var context = $"{string.Join("\n", printed)}\n{error}";
+            Assert.AreEqual(0, process.ExitCode, context);
+            CollectionAssert.AreEqual(new[] { "Load", "probe", "Unload", "end" }, printed, context);
+            Assert.IsFalse(Directory.Exists(Path.Combine(workspace.FullName, "no-platform")), "the program writes nothing under the root it was not given");
         }
         finally
         {

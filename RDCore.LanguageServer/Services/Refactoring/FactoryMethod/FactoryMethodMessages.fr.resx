@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <!-- Ajouter une méthode de fabrique : {0} est la classe; {1} est le nom de la fabrique, le nom qui désignerait autre chose, ou la nouvelle erreur. -->
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="FactoryMethod_Title" xml:space="preserve">
+    <value>Ajouter une méthode de fabrique à « {0} »</value>
+  </data>
+  <data name="FactoryMethod_Nothing" xml:space="preserve">
+    <value>Il n'y a pas de méthode de fabrique à ajouter ici : l'attribut n'est pas celui d'un module de classe qui a une instance par défaut.</value>
+  </data>
+  <data name="FactoryMethod_DocumentChanged" xml:space="preserve">
+    <value>Le document a changé depuis que la méthode de fabrique a été proposée : redemandez-la.</value>
+  </data>
+  <data name="FactoryMethodRefusal_NameTaken" xml:space="preserve">
+    <value>« {0} » déclare déjà un membre nommé « {1} ».</value>
+  </data>
+  <data name="FactoryMethodRefusal_NameClash" xml:space="preserve">
+    <value>La méthode de fabrique de « {0} » déclarerait « {1} », un nom déjà déclaré : renommez-le, puis redemandez-la.</value>
+  </data>
+  <data name="FactoryMethodRefusal_Conditional" xml:space="preserve">
+    <value>La méthode de fabrique de « {0} » serait écrite dans une branche d'un bloc #If, et ne serait compilée que lorsque cette branche est active.</value>
+  </data>
+  <data name="FactoryMethodVerification_DoesNotParse" xml:space="preserve">
+    <value>La méthode de fabrique de « {0} » n'est pas écrite : le module qui en résulterait ne peut pas être analysé.</value>
+  </data>
+  <data name="FactoryMethodVerification_Rebinds" xml:space="preserve">
+    <value>La méthode de fabrique de « {0} » n'est pas écrite : « {1} » ne désignerait plus ce qu'il désigne maintenant.</value>
+  </data>
+  <data name="FactoryMethodVerification_NewError" xml:space="preserve">
+    <value>La méthode de fabrique de « {0} » n'est pas écrite : le module qui en résulterait aurait une nouvelle erreur de compilation : {1}</value>
+  </data>
+</root>

@@ -6,10 +6,12 @@ using RDCore.Runtime.Semantics.Conversion;
 using RDCore.Runtime.StdLib;
 using RDCore.SDK.Model.Errors;
 using RDCore.SDK.Model.Errors.Abstract;
+using RDCore.SDK.Model.Source;
 using RDCore.SDK.Model.Types;
 using RDCore.SDK.Model.Types.Abstract;
 using RDCore.SDK.Model.Types.Complex;
 using RDCore.SDK.Model.Symbols;
+using RDCore.SDK.Model.Symbols.Abstract;
 using RDCore.SDK.Model.Values;
 using RDCore.SDK.Model.Values.Abstract;
 using RDCore.SDK.Model.Values.Intrinsic;
@@ -32,18 +34,24 @@ namespace RDCore.Runtime.Execution.Hosting.Json;
 //   Date                   ISO 8601 text to the second, with no offset (2026-11-26T14:30:00); any other text, one with an offset or a zone
 //                          included, is 13. In a Variant, such text stays a String.
 //   Currency, Decimal      a number, every digit of it.
+//   LongPtr                a number, as the type it is an alias of (MS-VBAL §2.2): LongLong in a 64-bit environment, Long in a 32-bit one.
 //   Empty, Null, Nothing   null; null is Null in a Variant, Nothing in an object, 13 in an array or a UDT, 94 in any other type (MS-VBAL
 //                          §5.5.1.2.10; a fixed-size array is not a let target, for null as for any value).
 //   Collection             an array of its members; a JSON array is a New Collection of its elements, each what a Variant holds of it.
 //   an instance            of a class of the workspace: an object of its public members, read as CallByName reads them (JsonValues.Instances.cs); a
 //                          JSON object is a New object of the class, given each key's value as CallByName gives a member one.
+//   an object              of a class of a library of an extension: an object of the public Property Gets its library describes, each read as CallByName
+//                          reads it, which its library's provider answers. A JSON object is not one: the library makes its objects.
 //                          Any other object is 13.
 //   a number in a Variant  what a literal of the same digits is (MS-VBAL §3.3.2): Integer, then Long, then Double past Long's magnitude; with a fraction or
 //                          an exponent, Double.
 //
 // Into any other type, a JSON value is let-coerced from that value of the language, as an assignment is (MS-VBAL §5.5.1.2), with the errors it raises:
 // 13 for text that is not a number, 6 past the type's range. A value that has no conversion at all, either way, is 13.
-internal sealed partial class JsonValues(IRuntimeSession session, IRuntimeSymbolResolver resolver)
+//
+// The rules say what a key or a member of a class that does not match raises (JsonMemberRules), and an error the conversion refuses is raised at the site.
+internal sealed partial class JsonValues(
+    IRuntimeSession session, IRuntimeSymbolResolver resolver, JsonMemberRules rules = default, SourceLocation site = default)
 {
     private const string Moment = "yyyy'-'MM'-'dd'T'HH':'mm':'ss";
 
@@ -64,7 +72,7 @@ internal sealed partial class JsonValues(IRuntimeSession session, IRuntimeSymbol
         }
         catch (Refused refused)
         {
-            return VBRuntimeErrorInfo.For(refused.Error, default, refused.Message);
+            return VBRuntimeErrorInfo.For(refused.Error, site, refused.Message);
         }
         catch (Raised raised)
         {
@@ -84,7 +92,27 @@ internal sealed partial class JsonValues(IRuntimeSession session, IRuntimeSymbol
         }
         catch (Refused refused)
         {
-            return VBRuntimeErrorInfo.For(refused.Error, default, refused.Message);
+            return VBRuntimeErrorInfo.For(refused.Error, site, refused.Message);
+        }
+        catch (Raised raised)
+        {
+            return raised.Error;
+        }
+    }
+
+    // into, an object of a class of the workspace, filled from json, a JSON object: each key gives its value to the member it names, and a member no key
+    // names keeps its value. The error it is instead, as FromJson's is; any other object, or any other JSON value, is 13.
+    public IVBRaisableError? FromJson(JsonNode? json, VBObjectValue into, out VBTypedValue? value)
+    {
+        value = null;
+        try
+        {
+            value = Into(json, into);
+            return null;
+        }
+        catch (Refused refused)
+        {
+            return VBRuntimeErrorInfo.For(refused.Error, site, refused.Message);
         }
         catch (Raised raised)
         {
@@ -102,6 +130,7 @@ internal sealed partial class JsonValues(IRuntimeSession session, IRuntimeSymbol
         VBIntegerValue integer => JsonValue.Create(integer.Value),
         VBLongValue @long => JsonValue.Create(@long.Value),
         VBLongLongValue longLong => JsonValue.Create(longLong.Value),
+        VBLongPtrValue pointer => JsonValue.Create(pointer.Value),
         VBSingleValue single => float.IsFinite(single.Value) ? JsonValue.Create(single.Value) : throw NoNumber(),
         VBDoubleValue @double => double.IsFinite(@double.Value) ? JsonValue.Create(@double.Value) : throw NoNumber(),
         VBCurrencyValue currency => JsonValue.Create(currency.Value.Value),
@@ -165,7 +194,8 @@ internal sealed partial class JsonValues(IRuntimeSession session, IRuntimeSymbol
                 return members;
             }
 
-            if (instance is not null && IsWorkspaceClass(instance.ClassModule))
+            if (instance is not null && (IsWorkspaceClass(instance.ClassModule)
+                || External.Extensions.SessionExtensionLibraries.Provides(session, instance.ClassModule.GetProperty(SymbolProperties.Library))))
             {
                 return OutInstance(reference, instance.ClassModule, way);
             }
@@ -210,6 +240,9 @@ internal sealed partial class JsonValues(IRuntimeSession session, IRuntimeSymbol
         },
         // MS-VBAL §5.2.3.4: a member of an enumeration is a Long.
         VBEnumType => In(json, VBLongType.TypeInfo),
+        // MS-VBAL §2.2: a LongPtr is the type it is an alias of, LongLong in a 64-bit environment and Long in a 32-bit one, and is as wide as it.
+        VBLongPtrType_x64 => new VBLongPtrValue(((VBLongLongValue)In(json, IntrinsicVBTypes.AliasedTypeOf(declared))).Value),
+        VBLongPtrType_x86 => new VBLongPtrValue(((VBLongValue)In(json, IntrinsicVBTypes.AliasedTypeOf(declared))).Value),
         // MS-VBAL §5.5.1.2.10: Null let to a resizable array or a UDT is 13, the last arm's error; to any other type, 94. A fixed-size array,
         // which is not a let target, is 13 too.
         _ when json is null && declared is not (VBArrayType or VBUserDefinedType)

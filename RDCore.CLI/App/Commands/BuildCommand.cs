@@ -7,7 +7,11 @@ using RDCore.CLI.ConsoleIO;
 using RDCore.CLI.ConsoleIO.Model;
 using RDCore.Runtime.Compiled;
 using RDCore.Runtime.Support.Build;
+using RDCore.Runtime.Support.Host;
+using RDCore.SDK.Extensibility.Libraries;
+using RDCore.SDK.Platform;
 using RDCore.SDK.Platform.Protocol;
+using RDCore.SDK.Server.Configuration;
 using RDCore.SDK.Runtime;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Workspace;
@@ -21,28 +25,34 @@ namespace RDCore.CLI.App.Commands;
 
 internal sealed class BuildCommandOptions
 {
-    [Value(0, MetaName = "path", Required = false, HelpText = "A workspace folder (with or without a .rdproj), or a module file. The current folder when omitted.")]
+    [Value(0, MetaName = "path", Required = false, HelpText = nameof(Resources.Build_PathHelp), ResourceType = typeof(Resources))]
     public string? Path { get; set; }
 
-    [Option('o', "output", Required = false, HelpText = "The folder the program is written into. bin/<configuration>/<runtime>/ in the workspace when omitted.")]
+    [Option('o', "output", Required = false, HelpText = nameof(Resources.Build_OutputHelp), ResourceType = typeof(Resources))]
     public string? Output { get; set; }
 
-    [Option('n', "name", Required = false, HelpText = "The program's name. The project's when omitted.")]
+    [Option('n', "name", Required = false, HelpText = nameof(Resources.Build_NameHelp), ResourceType = typeof(Resources))]
     public string? Name { get; set; }
 
-    [Option('c', "configuration", Required = false, Default = VBBuildConfiguration.Debug, HelpText = "Debug or Release.")]
+    [Option('c', "configuration", Required = false, Default = VBBuildConfiguration.Debug, HelpText = nameof(Resources.Build_ConfigurationHelp),
+        ResourceType = typeof(Resources))]
     public VBBuildConfiguration Configuration { get; set; }
 
-    [Option('r', "runtime", Required = false, HelpText = "The runtime identifier of the platform the program is built for (win-x64, linux-x64). rdc's when omitted.")]
+    [Option('r', "runtime", Required = false, HelpText = nameof(Resources.Build_RuntimeHelp), ResourceType = typeof(Resources))]
     public string? Runtime { get; set; }
 }
 
 // rdc build [path]: the workspace loaded as rdc bench loads it, each procedure compiled as its first call would compile it, and the load itself kept in the
-// assembly, which the program replays when it runs: a built program runs with no parser.
+// assembly, which the program replays when it runs: a built program runs with no parser. The libraries of the platform's extensions (extensions) that the
+// project references run in the program as they run in the platform: their extensions' folders, under the platform's (platform, platformSettings), are
+// copied into the program's, which the program loads them from.
 internal sealed class BuildCommand(IConsoleMessageWriter writer, IFileSystem fileSystem, IProjectFileLoader projects, BenchRunner runner,
-    ProgramOutput? output = null, Func<string, string?>? hosts = null, IOptions<AppOptions>? settings = null) : ICliCommand
+    ProgramOutput? output = null, Func<string, string?>? hosts = null, IOptions<AppOptions>? settings = null, ExtensionLibraries? extensions = null,
+    IPlatformEnvironment? platform = null, IOptions<SdkAppOptions>? platformSettings = null) : ICliCommand
 {
-    private ProgramOutput Output => output ?? new ProgramOutput(fileSystem, AppContext.BaseDirectory);
+    private ProgramOutput Output
+        => output
+            ?? new ProgramOutput(fileSystem, ProgramOutput.RuntimeFolderOf(fileSystem, AppContext.BaseDirectory), AppContext.BaseDirectory);
 
     public string Name => CommandNames.BuildCommand.Name;
     public IReadOnlyList<string> Aliases => [CommandNames.BuildCommand.Alias];
@@ -104,6 +114,10 @@ internal sealed class BuildCommand(IConsoleMessageWriter writer, IFileSystem fil
             return Error(refusal!);
         }
 
+        var loaded = extensions?.Factories ?? [];
+        var called = ProgramServices.ExtensionLibrariesOf(built.Libraries, loaded);
+        string[] copied = [.. loaded.Where(extension => called.Contains(extension.Library.Name, StringComparer.OrdinalIgnoreCase))
+            .Select(extension => extension.Extension).Distinct(StringComparer.OrdinalIgnoreCase)];
         builder.DefineEntryPoint(typeof(BuiltProgram).GetMethod(nameof(BuiltProgram.Run))!);
         var image = new BuiltProgramImage(workspace.Project, workspace.RootUri, BuiltEnvironment.Of(built.Environment), entryPoint.Module,
             entryPoint.Procedure.Name, built.Definitions,
@@ -112,7 +126,11 @@ internal sealed class BuildCommand(IConsoleMessageWriter writer, IFileSystem fil
                 IsBlock = declared.IsBlock,
                 IsPartial = declared.IsPartial,
             }))],
-            NativeDialogs: settings?.Value.NativeDialogs ?? false);
+            NativeDialogs: settings?.Value.NativeDialogs ?? false)
+        {
+            Extensions = copied,
+            ExtensionLibraries = called,
+        };
         builder.AddResource(BuiltProgramImage.ResourceName, Encoding.UTF8.GetBytes(PlatformJson.Serialize(image)));
 
         using var assembly = new MemoryStream();
@@ -121,6 +139,12 @@ internal sealed class BuildCommand(IConsoleMessageWriter writer, IFileSystem fil
         var folder = options.Output ?? fileSystem.Path.Combine(workspace.Root, "bin", options.Configuration.ToString(), runtime);
         var (executable, lacking) = Output.Write(folder, name, assembly.ToArray(), pdb.ToArray(), (hosts ?? (rid => AppHost.Find(rid)))(runtime), runtime,
             built.Libraries, hostsForms: built.Provider.Image.Forms.Values.Any(form => form.HasVisualBasic6FormModel));
+
+        // the program's folder is its platform root, and its extensions folder is where a platform's is by default.
+        var installed = copied.Length == 0
+            ? string.Empty
+            : (platform ?? PlatformEnvironment.Default).Resolve((platformSettings?.Value ?? new SdkAppOptions()).Platform.Extensions.Path);
+        Output.WriteExtensions(fileSystem.Path.Combine(folder, new SdkAppOptions().Platform.Extensions.Path), installed, copied);
 
         if (executable is null)
         {

@@ -4,7 +4,7 @@ The language server does not compute diagnostics itself. Diagnostics are served 
 
 ## Providers
 
-A *diagnostics provider* is a platform extension whose manifest advertises the [DiagnoseDocument](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Client.DiagnoseDocument.html) capability. The extension declares it with the assembly attribute `[assembly: ProvidesCorePlatformClientCapability<DiagnoseDocument>]` ([`ProvidesCorePlatformClientCapabilityAttribute<T>`](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Client.ProvidesCorePlatformClientCapabilityAttribute-1.html)). `rdc.exe describe-ext` records the declaration in the extension's `extension.manifest.json`; see [**RD-VBAL §1.1.5** Extension Manifest](rd-vbal.1.1.5.extension-manifest.md).
+A *diagnostics provider* is a platform extension whose manifest advertises the [DiagnoseDocument](https://rubberduck-vba.github.io/RDCore.SDK.Protocols/api/RDCore.SDK.Client.DiagnoseDocument.html) capability. The extension declares it with the assembly attribute `[assembly: ProvidesCorePlatformClientCapability<DiagnoseDocument>]` ([`ProvidesCorePlatformClientCapabilityAttribute<T>`](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Client.ProvidesCorePlatformClientCapabilityAttribute-1.html)). `rdc.exe describe-ext` records the declaration in the extension's `extension.manifest.json`; see [**RD-VBAL §1.1.5** Extension Manifest](rd-vbal.1.1.5.extension-manifest.md).
 
 The set of registered capabilities, not a hard-coded list, determines which extensions the language server asks for diagnostics.
 
@@ -29,8 +29,7 @@ The language server owns the document and parser state and pushes them down to t
 
 Each diagnostics provider projects its own findings to LSP `Diagnostic`s through [ICoreDiagnosticsFactory](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.Diagnostics.ICoreDiagnosticsFactory.html).
 
-> [!NOTE]
-> **Not implemented.** Proactive push of diagnostics (`textDocument/publishDiagnostics`) and workspace-wide diagnostics (`workspace/diagnostic`) are not implemented. Diagnostics are served by the document pull only.
+The language server also answers `workspace/diagnostic`, and pushes diagnostics (`textDocument/publishDiagnostics`) to a client that does not pull them.
 
 ## rdcore/diagnostics/document
 
@@ -41,10 +40,23 @@ Each diagnostics provider projects its own findings to LSP `Diagnostic`s through
 
 The editor edge of the diagnostics pipeline stays plain LSP throughout. Only the language-server-to-provider hop is an RDCore request.
 
-The `rdcore/diagnostics/document` request carries the parse result ([DiagnoseDocumentPayload](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Extensibility.Diagnostics.DiagnoseDocumentPayload.html)) as a [PlatformJson](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Platform.Protocol.PlatformJson.html) string, because the syntax tree is polymorphic.
+The `rdcore/diagnostics/document` request carries the parse result ([DiagnoseDocumentPayload](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Extensibility.Diagnostics.DiagnoseDocumentPayload.html)) as a [PlatformJson](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Platform.Protocol.PlatformJson.html) string, because the syntax tree is polymorphic. It also carries the module's kind (`ModuleKind`), as the project and the module's text say: each module of a file of blocks has its own, and a document module is sent as one.
 
 > [!NOTE]
 > **Not implemented.** The `rdcore/diagnostics/document` request does not carry a `SemanticContext` (resolver output). It carries the parse result.
+
+## rdcore/diagnostics/projectModules
+
+|Hop|Protocol|
+|---|---|
+|Language server → diagnostics provider|RDCore request `rdcore/diagnostics/projectModules` ([DiagnoseProjectModulesParams](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Extensibility.Diagnostics.DiagnoseProjectModulesParams.html), answered by a [DiagnoseProjectModulesResult](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Extensibility.Diagnostics.DiagnoseProjectModulesResult.html))|
+
+A provider that declares the `DiagnoseProjectModules` capability has analyzers that read every module of a project at once ([IProjectModulesAnalyzer](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Extensibility.Diagnostics.IProjectModulesAnalyzer.html)). The request carries the project file, what it declares, and every module of the project, each as `rdcore/diagnostics/document` carries it. The provider answers with the diagnostics of each module that has some, and the version of the module they were found of.
+
+- The diagnostics of a document include what these analyzers find in it, and its `'@Ignore` annotations apply to them.
+- A project is asked again, at each phase, once any module of it changes or the workspace does. Until then, its last answer is used.
+- A module whose findings changed while its text did not is published again to a client that is pushed diagnostics, and a client that pulls is asked to pull again. A finding that is gone is cleared from its module.
+- A module that several projects list has the findings of the project that loaded it first.
 
 ## Result Identity and Staleness
 

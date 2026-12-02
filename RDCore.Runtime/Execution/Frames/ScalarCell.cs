@@ -1,6 +1,7 @@
 using RDCore.Runtime.Compiled;
 using RDCore.SDK.Model.Types;
 using RDCore.SDK.Model.Types.Abstract;
+using RDCore.SDK.Model.Types.Complex;
 using RDCore.SDK.Model.Values.Abstract;
 using RDCore.SDK.Model.Values.Bindings;
 using RDCore.SDK.Model.Values.Intrinsic;
@@ -163,25 +164,15 @@ internal readonly record struct ScalarPayload(VBType Type, long Integral, double
             or VBLongPtrType_x64 or VBLongPtrType_x86;
 
     /// <summary>
-    /// The type a value of <paramref name="type"/> is held as outside a variable of its own: a <c>LongPtr</c>'s is the type it is an alias of (MS-VBAL §2.2),
-    /// which a <c>Variant</c> holds of it, as the let-coercion of one makes it; any other type is its own.
-    /// </summary>
-    public static VBType AliasOf(VBType type) => type switch
-    {
-        VBLongPtrType_x64 => VBLongLongType.TypeInfo,
-        VBLongPtrType_x86 => VBLongType.TypeInfo,
-        _ => type,
-    };
-
-    /// <summary>
-    /// The payload as a <c>Variant</c> holds it: of the type <see cref="AliasOf"/> gives of its type, the type a <c>LongPtr</c> is an alias of.
+    /// The payload as a <c>Variant</c> holds it: of the type <see cref="IntrinsicVBTypes.AliasedTypeOf"/> gives of its type,
+    /// the type a <c>LongPtr</c> is an alias of (MS-VBAL §2.2).
     /// </summary>
     /// <remarks>
     /// Only a payload of a <c>Long</c> or a <c>LongLong</c> kind can be of a <c>LongPtr</c>: any other is held as it is, and is not tested against either
     /// <c>LongPtr</c> type, which is not sealed (<see cref="ScalarKinds.Of"/>).
     /// </remarks>
     public ScalarPayload HeldByAVariant() => Kind is ScalarKind.Long or ScalarKind.LongLong && Type is not (VBLongType or VBLongLongType)
-        ? this with { Type = AliasOf(Type) }
+        ? this with { Type = IntrinsicVBTypes.AliasedTypeOf(Type) }
         : this;
 
     /// <summary>Whether the value is held in <see cref="Integral"/>: one of the integer types, a <c>Boolean</c> or a <c>Currency</c>.</summary>
@@ -189,6 +180,37 @@ internal readonly record struct ScalarPayload(VBType Type, long Integral, double
 
     /// <summary>Whether the value is not zero: what it is let-coerced to a <c>Boolean</c> as (MS-VBAL §5.5.1.2.2, §5.5.1.2.3).</summary>
     public bool IsTrue => IsIntegral ? Integral != 0 : Floating != 0;
+
+    /// <summary>
+    /// The type of the payload of an element of <paramref name="array"/> held as bytes (<see cref="VBArrayValue.ElementEncoding"/>): the element type, an
+    /// enumeration's being <c>Long</c> (MS-VBAL §5.2.3.4); <see langword="null"/> when the elements are held in cells.
+    /// </summary>
+    public static VBType? ElementTypeOf(VBArrayValue array)
+        => array.ElementEncoding == RecordFieldEncoding.None ? null : VBEnumType.AsDeclaredType(array.ItemType);
+
+    /// <summary>
+    /// The payload of the element at <paramref name="flatIndex"/> of <paramref name="array"/>, held as bytes, read where the array holds it: no cell is
+    /// made of the element.
+    /// </summary>
+    /// <returns><see langword="false"/> when the elements are held in cells, or there is no element at the index.</returns>
+    public static bool TryOfElement(VBArrayValue array, int flatIndex, out ScalarPayload payload)
+    {
+        if (ElementTypeOf(array) is { } type && array.TryReadElementAt(flatIndex, array.ElementEncoding, out var integral, out var floating))
+        {
+            payload = new ScalarPayload(type, integral, floating);
+            return true;
+        }
+
+        payload = default;
+        return false;
+    }
+
+    /// <summary>
+    /// Let-assigns the payload, of the element type (<see cref="ElementTypeOf"/>), to the element at <paramref name="flatIndex"/> of
+    /// <paramref name="array"/>, held as bytes, where the array holds it: a cell made of the element reads it.
+    /// </summary>
+    /// <returns><see langword="false"/> when the elements are held in cells, or there is no element at the index.</returns>
+    public bool TryWriteElement(VBArrayValue array, int flatIndex) => array.TryWriteElementAt(flatIndex, array.ElementEncoding, Integral, Floating);
 
     /// <summary>
     /// The payload of <paramref name="value"/>, a runtime value of <paramref name="type"/>.

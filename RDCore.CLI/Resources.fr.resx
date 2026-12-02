@@ -827,7 +827,7 @@
     <value>Détails du niveau :</value>
   </data>
   <data name="Install_Summary" xml:space="preserve">
-    <value>Installe cette plateforme pour vous, et met rdc dans votre PATH.</value>
+    <value>Installe cette plateforme pour vous et met rdc dans votre PATH, ou y installe un paquet d&apos;extension.</value>
   </data>
   <data name="Install_Title" xml:space="preserve">
     <value>Installation</value>
@@ -913,6 +913,39 @@
   <data name="BenchMsVba_ExcelRunsHelp" xml:space="preserve">
     <value>Le nombre d&apos;exécutions de chaque cas d&apos;automatisation d&apos;Excel par tour.</value>
   </data>
+  <data name="Build_PathHelp" xml:space="preserve">
+    <value>Un dossier d'espace de travail (avec ou sans .rdproj), ou un fichier de module. Le dossier courant s'il est omis.</value>
+  </data>
+  <data name="Build_OutputHelp" xml:space="preserve">
+    <value>Le dossier où le programme est écrit. bin/&lt;configuration&gt;/&lt;runtime&gt;/ dans l'espace de travail s'il est omis.</value>
+  </data>
+  <data name="Build_NameHelp" xml:space="preserve">
+    <value>Le nom du programme. Celui du projet s'il est omis.</value>
+  </data>
+  <data name="Build_ConfigurationHelp" xml:space="preserve">
+    <value>Debug ou Release.</value>
+  </data>
+  <data name="Build_RuntimeHelp" xml:space="preserve">
+    <value>L'identifiant de runtime de la plateforme pour laquelle le programme est construit (win-x64, linux-x64). Celui de rdc s'il est omis.</value>
+  </data>
+  <data name="Run_PathHelp" xml:space="preserve">
+    <value>Un dossier d'espace de travail (avec ou sans .rdproj), ou un fichier de module : un fichier que liste le .rdproj de son dossier exécute ce projet à partir de son module. Le dossier courant s'il est omis.</value>
+  </data>
+  <data name="Run_ConfigurationHelp" xml:space="preserve">
+    <value>Debug ou Release.</value>
+  </data>
+  <data name="Run_UnattendedHelp" xml:space="preserve">
+    <value>Personne ne répond aux boîtes de dialogue : un MsgBox ou un InputBox fait échouer l'exécution.</value>
+  </data>
+  <data name="Compose_PathHelp" xml:space="preserve">
+    <value>Un dossier d'espace de travail (avec ou sans .rdproj), ou un fichier de module. Le dossier courant s'il est omis.</value>
+  </data>
+  <data name="Compose_OutputHelp" xml:space="preserve">
+    <value>Le fichier de la composition. bin/&lt;configuration&gt;/&lt;project&gt;.rdcomposition dans l'espace de travail s'il est omis.</value>
+  </data>
+  <data name="Compose_ConfigurationHelp" xml:space="preserve">
+    <value>Debug ou Release.</value>
+  </data>
   <data name="BenchMsVba_BadCounts" xml:space="preserve">
     <value>--rounds, --runs et --excel-runs doivent valoir au moins 1, et --excel-rounds entre 0 et --rounds.</value>
   </data>
@@ -957,5 +990,173 @@
   </data>
   <data name="BenchMsVba_Written" xml:space="preserve">
     <value>{0} cas du corpus et {1} chiffres d&apos;automatisation d&apos;Excel écrits dans {2}.</value>
+  </data>
+  <data name="Install_PackageHelp" xml:space="preserve">
+    <value>Un paquet d&apos;extension à installer dans cette plateforme : le .zip que joint la publication d&apos;une extension.</value>
+  </data>
+  <data name="Install_ForceHelp" xml:space="preserve">
+    <value>Installe un paquet d&apos;extension d&apos;une version antérieure à celle qui est installée.</value>
+  </data>
+  <data name="Install_PackageWithPlatformOptions" xml:space="preserve">
+    <value>--path-only et --no-modify-path installent la plateforme : un paquet d&apos;extension s&apos;installe sans eux.</value>
+  </data>
+  <data name="Install_ExtensionNoPlatform" xml:space="preserve">
+    <value>rdc install installe une extension dans la plateforme d&apos;où rdc est lancé, et ce n&apos;en est pas une : {0}</value>
+  </data>
+  <data name="Install_PackageNotFound" xml:space="preserve">
+    <value>Aucun paquet d&apos;extension ne se trouve à {0}.</value>
+  </data>
+  <data name="Install_PackageUnreadable" xml:space="preserve">
+    <value>{0} ne peut être lu comme un paquet d&apos;extension : {1}</value>
+  </data>
+  <data name="Install_ExtensionNotAPackage" xml:space="preserve">
+    <value>{0} n&apos;est pas un paquet d&apos;extension : il ne contient aucun extension.manifest.json à sa racine.</value>
+  </data>
+  <data name="Install_ExtensionNotAllowed" xml:space="preserve">
+    <value>{0} n&apos;est pas une extension que cette plateforme charge. Pour l&apos;autoriser : rdc config Platform.Extensions.Allowed {0}</value>
+  </data>
+  <data name="Install_ExtensionInstalled" xml:space="preserve">
+    <value>{0} {1} est installée dans {2}.</value>
+  </data>
+  <data name="Install_ExtensionReplaced" xml:space="preserve">
+    <value>{0} {1} est installée dans {2}, à la place de {3}.</value>
+  </data>
+  <data name="Install_ExtensionUnsafeEntry" xml:space="preserve">
+    <value>{0} écrirait un fichier hors du dossier de l&apos;extension : elle n&apos;est pas installée.</value>
+  </data>
+  <data name="Install_ExtensionNotAFolderName" xml:space="preserve">
+    <value>Le titre de {0}, « {1} », n&apos;est pas un nom de dossier : elle n&apos;est pas installée.</value>
+  </data>
+  <data name="Install_ExtensionIsTheCoreExtension" xml:space="preserve">
+    <value>{0} est l&apos;extension que fournit cette plateforme : elle ne s&apos;installe pas d&apos;un paquet.</value>
+  </data>
+  <data name="Install_ExtensionExecutableMissing" xml:space="preserve">
+    <value>{0} ne contient aucun exécutable nommé « {1} » à sa racine.</value>
+  </data>
+  <data name="Install_ExtensionFileHashMismatch" xml:space="preserve">
+    <value>L&apos;exécutable de {0} n&apos;est pas celui que décrivent ses métadonnées (manifest) : il a changé depuis la description de l&apos;extension.</value>
+  </data>
+  <data name="Install_ExtensionContentMismatch" xml:space="preserve">
+    <value>Les fichiers de {0} ne sont pas ceux que listent ses métadonnées (manifest) : un fichier est absent, modifié, en double ou non listé, ou les métadonnées n&apos;en listent aucun.</value>
+  </data>
+  <data name="Install_ExtensionOtherRuntime" xml:space="preserve">
+    <value>{0} est pour {1}, et cette plateforme tourne sur {2} : installez le paquet pour {2}.</value>
+  </data>
+  <data name="Install_ExtensionIncompatibleSdk" xml:space="preserve">
+    <value>{0} {1} est construite sur RDCore.SDK {2}, et cette plateforme est sur {3} : installez-en une version pour {3}.</value>
+  </data>
+  <data name="Install_ExtensionOlder" xml:space="preserve">
+    <value>{0} {1} est installée, et le paquet contient {2}, une version antérieure. Ajoutez --force pour l&apos;installer.</value>
+  </data>
+  <data name="Install_ExtensionInUse" xml:space="preserve">
+    <value>{0} est en cours d&apos;utilisation : arrêtez la plateforme, puis réessayez.</value>
+  </data>
+  <data name="Install_ExtensionCarried" xml:space="preserve">
+    <value>{0} {1} est reportée dans {2}.</value>
+  </data>
+  <data name="Install_ExtensionLeftBehind" xml:space="preserve">
+    <value>{0} {1} reste dans la version où elle a été installée : {2} tourne sur un RDCore.SDK hors de {3}, ou sur un système autre que {4}. Installez-en une version pour {2}.</value>
+  </data>
+  <data name="Uninstall_Summary" xml:space="preserve">
+    <value>Retire une extension installée de cette plateforme.</value>
+  </data>
+  <data name="Uninstall_Title" xml:space="preserve">
+    <value>Désinstallation</value>
+  </data>
+  <data name="Uninstall_TitleHelp" xml:space="preserve">
+    <value>Le titre de l&apos;extension à retirer, le nom de son dossier, comme RDCore.Web.</value>
+  </data>
+  <data name="Uninstall_Removed" xml:space="preserve">
+    <value>{0} est retirée de {1}.</value>
+  </data>
+  <data name="Uninstall_NotInstalled" xml:space="preserve">
+    <value>Aucune extension {0} n&apos;est installée dans {1}.</value>
+  </data>
+  <data name="Uninstall_CoreExtension" xml:space="preserve">
+    <value>{0} est l&apos;extension que fournit cette plateforme : elle n&apos;est pas retirée.</value>
+  </data>
+  <data name="Extensions_Summary" xml:space="preserve">
+    <value>Liste les extensions de cette plateforme, et indique si elle charge chacune d&apos;elles.</value>
+  </data>
+  <data name="Extensions_Title" xml:space="preserve">
+    <value>Extensions</value>
+  </data>
+  <data name="Extensions_None" xml:space="preserve">
+    <value>Aucune extension ne se trouve dans {0}.</value>
+  </data>
+  <data name="Extensions_Unreadable" xml:space="preserve">
+    <value>{0} : ses métadonnées (manifest), {1}, ne peuvent être lues.</value>
+  </data>
+  <data name="Extensions_Bundled" xml:space="preserve">
+    <value>fournie</value>
+  </data>
+  <data name="Extensions_Installed" xml:space="preserve">
+    <value>installée</value>
+  </data>
+  <data name="Extensions_Loaded" xml:space="preserve">
+    <value>{0} {1}, {2}, construite sur RDCore.SDK {3} : chargée.</value>
+  </data>
+  <data name="Extensions_NotLoaded" xml:space="preserve">
+    <value>{0} {1}, {2}, construite sur RDCore.SDK {3} : non chargée. Le journal du serveur de langage en donne la raison.</value>
+  </data>
+  <data name="PublishExtension_Summary" xml:space="preserve">
+    <value>Publie le projet hôte d&apos;une extension pour un système, le décrit et l&apos;emballe dans le paquet que prend rdc install.</value>
+  </data>
+  <data name="PublishExtension_Title" xml:space="preserve">
+    <value>Publication d&apos;extension</value>
+  </data>
+  <data name="PublishExtension_ProjectHelp" xml:space="preserve">
+    <value>Le projet hôte de l&apos;extension : son .csproj, ou le dossier qui le contient.</value>
+  </data>
+  <data name="PublishExtension_TitleHelp" xml:space="preserve">
+    <value>Le titre de l&apos;extension, comme RDCore.Web : le nom de son dossier sous le dossier Extensions de la plateforme.</value>
+  </data>
+  <data name="PublishExtension_DescriptionHelp" xml:space="preserve">
+    <value>Une courte description de l&apos;extension. À défaut, celle de l&apos;assembly.</value>
+  </data>
+  <data name="PublishExtension_RidHelp" xml:space="preserve">
+    <value>L&apos;identificateur d&apos;exécution pour lequel publier, comme linux-x64. Par défaut, celui de cette machine.</value>
+  </data>
+  <data name="PublishExtension_ConfigurationHelp" xml:space="preserve">
+    <value>La configuration de build à publier.</value>
+  </data>
+  <data name="PublishExtension_OutputHelp" xml:space="preserve">
+    <value>Le dossier où le paquet est écrit. Par défaut, le dossier courant.</value>
+  </data>
+  <data name="PublishExtension_InstallHelp" xml:space="preserve">
+    <value>Installe le paquet dans la plateforme d&apos;où rdc s&apos;exécute, une fois écrit.</value>
+  </data>
+  <data name="PublishExtension_ForceHelp" xml:space="preserve">
+    <value>Avec --install, installe le paquet même quand sa version est antérieure à celle qui est installée.</value>
+  </data>
+  <data name="PublishExtension_ForceWithoutInstall" xml:space="preserve">
+    <value>--force s&apos;applique à --install : ajoutez --install, ou retirez --force.</value>
+  </data>
+  <data name="PublishExtension_ProjectNotFound" xml:space="preserve">
+    <value>Il n&apos;y a pas de projet à {0}.</value>
+  </data>
+  <data name="PublishExtension_NotATitle" xml:space="preserve">
+    <value>{0} n&apos;est pas un titre d&apos;extension : un titre est le nom d&apos;un dossier.</value>
+  </data>
+  <data name="PublishExtension_PublishFailed" xml:space="preserve">
+    <value>dotnet publish de {0} s&apos;est terminé avec le code de sortie {1}; rien n&apos;a été emballé.</value>
+  </data>
+  <data name="PublishExtension_NoExecutable" xml:space="preserve">
+    <value>Le dossier publié ne contient pas exactement une application à démarrer ({0}) : publiez le projet hôte de l&apos;extension.</value>
+  </data>
+  <data name="PublishExtension_DescribeFailed" xml:space="preserve">
+    <value>{0} n&apos;a pas pu être décrite.</value>
+  </data>
+  <data name="PublishExtension_PackFailed" xml:space="preserve">
+    <value>Le dossier publié de {0} n&apos;a pas pu être emballé : {1}.</value>
+  </data>
+  <data name="PublishExtension_Packed" xml:space="preserve">
+    <value>{0} {1} emballée pour {2} : {3}</value>
+  </data>
+  <data name="ExtensionVerb_Usage" xml:space="preserve">
+    <value>Utilisation : rdc {0} &lt;espace de travail&gt; [arguments]. L'espace de travail est un dossier, avec ou sans fichier .rdproj.</value>
+  </data>
+  <data name="ExtensionVerb_NoSuchWorkspace" xml:space="preserve">
+    <value>Le dossier d'espace de travail « {0} » n'existe pas.</value>
   </data>
 </root>

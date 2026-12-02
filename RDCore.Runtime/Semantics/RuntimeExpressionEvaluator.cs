@@ -955,10 +955,28 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
     internal static RuntimeSemanticsEvaluationResult CreateObject(IRuntimeSession session, VBClassModuleSymbol classModule)
         => Initialized(session, NewExpressionRuntimeSemantics.Create(session, classModule, default));
 
+    // the object the default instance of a predeclared class holds, for a member a host invokes on it (ProgramMachine), as a reference to the class's name
+    // reads it: made by this reference when it holds none, and initialized then (MS-VBAL §5.2.4.1.2, §2.5.1). The variable keeps it, and the invocation
+    // does not hold it.
+    internal static RuntimeSemanticsEvaluationResult DefaultInstanceOf(IRuntimeSession session, VBClassModuleSymbol classModule)
+    {
+        var resolver = session.Symbols.Resolver;
+        var instance = new VBPredeclaredInstanceSymbol(classModule);
+        if (!resolver.TryGetAddress(instance, out var address) || !resolver.TryRead(address, out var handle))
+        {
+            return RuntimeSemanticsEvaluationResult.InternalError();
+        }
+
+        return DeclaredValues.Of(instance.ResolvedType, handle.ForReading()) is VBObjectValue held && !held.IsNothing()
+            ? RuntimeSemanticsEvaluationResult.Success(held)
+            : AutoInstantiate(session, handle, classModule, isDefaultInstance: true);
+    }
+
     private static RuntimeSemanticsEvaluationResult Initialized(IRuntimeSession session, RuntimeSemanticsEvaluationResult created)
     {
         // the new object is the value of the expression, which the statement holds until it is over (ObjectReferences.HoldTemporarily): whatever
-        // it is assigned to holds it by then, and one nothing kept - `Call (New Widget).Run` - is destroyed then. Its Initialize runs on a live object.
+        // it is assigned to holds it by then, and one nothing kept - `Use New Widget`, a New passed as an argument that the callee does not keep - is
+        // destroyed then. Its Initialize runs on a live object.
         if (created is { IsSuccess: true, Result: VBObjectValue made })
         {
             ObjectReferences.HoldTemporarily(session, made);
@@ -1075,10 +1093,20 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
             return (refused, true);
         }
 
-        return returnsToBeIndexed
-            ? (InvokeProcedure(session, context, found.Member, [], found.Receiver, call: qualified), false)
-            : (InvokeProcedure(session, context, found.Member, indexExpression.Arguments, found.Receiver, reachedThrough: ReachedThrough(qualified, context),
-                call: indexExpression), true);
+        if (!returnsToBeIndexed)
+        {
+            return (InvokeProcedure(session, context, found.Member, indexExpression.Arguments, found.Receiver,
+                reachedThrough: ReachedThrough(qualified, context), call: indexExpression), true);
+        }
+
+        // called late, on an Object or a Variant, the arguments go to IDispatch with the member: an object it returns takes them, at its default member, and
+        // what is not an object is error 451, as of a default member (CallDefaultMember; recorded in Excel).
+        var returned = InvokeProcedure(session, context, found.Member, [], found.Receiver, call: qualified);
+        return returned.IsSuccess && UnwrappedOwner(returned.Result!) is not VBObjectValue
+            && DeclaredTypeOfOwner(session, context, qualified.Owner ?? context.EnclosingWithTargetExpression) is VBObjectType or VBVariantType
+                ? (RuntimeSemanticsEvaluationResult.Error(VBRuntimeErrorInfo.For(VBRuntimeErrorId.PropertyLetNotDefinedPropertyGetDidNotReturnObject,
+                    indexExpression.Location, string.Format(Exceptions.VBMemberAccess_TakesNoArguments_Verbose, qualified.Member.IdentifierName))), true)
+                : (returned, false);
     }
 
     private RuntimeSemanticsEvaluationResult AccessMember(

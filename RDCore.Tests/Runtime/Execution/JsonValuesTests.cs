@@ -341,6 +341,50 @@ public sealed class JsonValuesTests
     public void AJsonValue_ThatNoLongIs_IsTheErrorOfItsLetCoercion(string json, VBRuntimeErrorId expected)
         => AssertError(expected, Value(json, _ => VBLongType.TypeInfo).Error);
 
+    // MS-VBAL §2.2: a LongPtr is let-coerced as the type it is an alias of, LongLong in a 64-bit environment and Long in a 32-bit one, and is a LongPtr
+    // as wide as it.
+    [TestMethod]
+    [DataRow(true, "\"12\"", 12L, DisplayName = "64-bit, text")]
+    [DataRow(true, "true", -1L, DisplayName = "64-bit, a Boolean")]
+    [DataRow(true, "3000000000", 3000000000L, DisplayName = "64-bit, past a Long's range")]
+    [DataRow(false, "\"12\"", 12L, DisplayName = "32-bit, text")]
+    [DataRow(false, "true", -1L, DisplayName = "32-bit, a Boolean")]
+    public void AJsonValue_ForALongPtr_IsLetCoercedAsTheTypeItIsAnAliasOf(bool is64Bit, string json, long expected)
+    {
+        VBType declared = is64Bit ? VBLongPtrType_x64.TypeInfo : VBLongPtrType_x86.TypeInfo;
+
+        var pointer = (VBLongPtrValue)Converted(json, declared);
+
+        Assert.AreEqual(expected, pointer.Value);
+        Assert.AreEqual(declared, pointer.TypeInfo);
+        Assert.AreEqual(is64Bit ? sizeof(long) : sizeof(int), pointer.Size);
+    }
+
+    [TestMethod]
+    [DataRow(true, "\"abc\"", VBRuntimeErrorId.TypeMismatch, DisplayName = "64-bit, text that is not a number")]
+    [DataRow(false, "\"abc\"", VBRuntimeErrorId.TypeMismatch, DisplayName = "32-bit, text that is not a number")]
+    [DataRow(false, "3000000000", VBRuntimeErrorId.Overflow, DisplayName = "32-bit, past a Long's range")]
+    public void AJsonValue_ThatNoLongPtrIs_IsTheErrorOfItsLetCoercion(bool is64Bit, string json, VBRuntimeErrorId expected)
+        => AssertError(expected, Value(json, _ => is64Bit ? VBLongPtrType_x64.TypeInfo : VBLongPtrType_x86.TypeInfo).Error);
+
+    // MS-VBAL §2.2: a LongPtr is a number, whichever width it is.
+    [TestMethod]
+    [DataRow(true, "3000000000", DisplayName = "64-bit")]
+    [DataRow(false, "-5", DisplayName = "32-bit")]
+    public void ALongPtr_IsItsJsonNumber(bool is64Bit, string expected)
+    {
+        string? written = null;
+        RuntimeSourceHarness.Run(fileSystem: null, [], output: null, standardLibrary: true, session =>
+        {
+            var pointer = is64Bit ? new VBLongPtrValue(3000000000L) : new VBLongPtrValue(-5);
+            var error = new JsonValues(session, session.Symbols.Resolver).ToJson(pointer, out var json);
+            Assert.IsNull(error, error?.Verbose);
+            written = json?.ToJsonString();
+        }, "Debug.Print 1");
+
+        Assert.AreEqual(expected, written);
+    }
+
     // the scalars: a Single as its own shortest digits, and a String's quotes escaped.
     [TestMethod]
     [DataRow("V = CByte(7)", "7")]

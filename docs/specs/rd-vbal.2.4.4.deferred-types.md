@@ -1,145 +1,197 @@
 # 2.4.4 Deferred Types
 
-The RD-VBA type system defines a category of _deferred_ data types.
+A _deferred type_ is a type that no statement declares, inferred from how the code uses what has it. The types the code gives it are its _candidates_.
+Deferred types are an RD-VBA addition, a language core extension for tooling
+([**RD-VBAL §1.1.2** Language Core Extensions](rd-vbal.1.1.2.language-core-extensions.md)).
+
+An inferred type is never a declaration. The runtime never reads one: a variable keeps its declared type, and a member of an `Object` or a `Variant`
+stays late-bound when the code runs. Inference is a property of the model, and no option turns it on or off.
+
+The language core states what it infers as facts of a procedure's semantic model, and hover and completion read them
+([**RD-VBAL §2.0.2** Client-Server Capabilities](rd-vbal.2.0.2.client-server-capabilities.md)).
 
 > [!NOTE]
-> **Not implemented.** Deferred types are not in use.
+> **Not implemented.** Generating a module or a member from its uses.
 
-Deferred types address late-bound and other cases where MS-VBA would fail to resolve a valid compile-time data type.
+---
+## The Model
 
-Using late binding and _duck typing_ to introduce and surface inherent deferred types to _design-time_ symbols is a valid _language core extension_. Surfacing deferred types to design-time symbols enables LSP-level enhanced capabilities, notably around auto-completion lists; see [**RD-VBAL §1.1.2** Language Core Extensions](rd-vbal.1.1.2.language-core-extensions.md).
-
-A _deferred type_ is a valid RD-VBA data type representing an _undefined_ type. An undefined type is a _workspace-defined_ data type that does not have any associated source code.
-
-A deferred type may statically be one of the following data types:
-
-- [VBVariantType](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.Types.VBVariantType.html)
-- [VBObjectType](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.Types.VBObjectType.html)
-
-## Unresolved Names
-
-The static-semantics layer consumes `ModuleDirectives` to decide whether an _unresolved_ simple name is a deferred `VBUnknownType` or a **VBC09302** _Variable not defined_ compile-time error; see [**RD-VBAL §2.3.1.3** Name Resolution](rd-vbal.2.3.1.3.name-resolution.md).
-
-RD-VBA defers the actual type guess for an unresolved name to a later type-inference pass (`IVBInferableType`), rather than deciding it in the simple-name-expression rule; see [**RD-VBAL §5.6.10** Simple Name Expressions](rd-vbal.5.6.10.simple-name-expressions.md).
-
-## Deferred Names
-
-|Deferred symbol|Name|
+|Type|What it is|
 |---|---|
-|Deferred type|A _candidate name_. The candidate name can change depending on how the deferred type is being used.|
-|Deferred member|The _identifier name_ identifying the member in the workspace source code.|
-|Deferred parameter|`Arg` followed by its 1-based position in the _deferred member signature_: the first parameter is `Arg1`, the second is `Arg2`, and so on.|
+|[`IVBInferableType`](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.Types.Complex.IVBInferableType.html)|A type inferred from the code: its `CandidateTypes`.|
+|[`IVBDeferrableTypeMember`](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.Types.Complex.IVBDeferrableTypeMember.html)|A member no statement declares: its candidates are the types of its value.|
+|[`VBDeferredType`](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.Types.Complex.VBDeferredType.html)|A type of a module no statement declares, with the `Members` the code uses of it. It is hidden.|
+|[`VBDeferredTypeMemberSymbol`](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.Symbols.VBProject.VBDeferredTypeMemberSymbol.html)|A member of a deferred type: its type is [`VBUnknownType`](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.Types.VBUnknownType.html), and its candidates are the types the code gives its value.|
 
-Deferred members resolve as follows:
+### Candidates
 
-- Any two symbols should be resolved to the same deferred member if the resolved _qualifying module_ is the same for both symbols.
-- Without a qualifier, a deferred symbol is deemed to be an _undeclared local variable_, as per MS-VBAL scoping rules.
-- If a global-scope deferred symbol with the same identifier name exists, an unqualified deferred symbol (an undeclared local variable) should resolve to the global-scope deferred symbol ([**RD-VBAL §2.3.1.3** Name Resolution](rd-vbal.2.3.1.3.name-resolution.md)).
+[`IVBInferableTypeExtensions`](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.Types.Complex.IVBInferableTypeExtensions.html)
+adds and resolves candidates:
 
-Deferred parameters are also defined from _named arguments_:
+- `MergeCandidate` adds a candidate as it is: an `Integer` stays an `Integer`. The candidates of another inferable type are merged in, rather than that
+  type itself. A class that no module declares is added as itself.
+- `Resolve` picks one type:
 
-- If a call site supplies a named argument that is not a defined deferred parameter, a deferred parameter with that name is defined at the end of the deferred member signature.
-- Multiple deferred parameters defined from unmatched named arguments are materialized in alphabetical order.
-- A deferred parameter defined from an unmatched named argument is deemed `Optional`.
+|Candidates|Resolve to|
+|---|---|
+|None|`null`.|
+|One|That one.|
+|Several, each `Double`, `Single`, `Long`, `Integer` or `Byte`|The widest of them.|
+|Several, each `Object` or a class|`Object`.|
+|Any other mix|`Variant`. `Boolean`, `String`, `Date`, `Currency`, `Decimal`, `LongLong`, a record and an `Enum` resolve to themselves only alone.|
 
-## Member Ownership
+A `Boolean` is never widened to a number, which would change the value the code gives it.
 
-Deferred types cannot implement [IVBMemberOwnerType](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.Types.Abstract.IVBMemberOwnerType.html), because the related symbols are _unbound_.
-
-Deferred types implement `IVBInferableType` instead of `IVBMemberOwnerType`. `IVBInferableType` exposes an immutable hashset of _candidate types_ that would be legal to materialize the deferred type with.
-
+---
 ## 2.4.4.1 VBDeferredModuleType
 
-`VBDeferredModuleType` represents a deferred [VBStdModuleType](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.Types.Complex.VBStdModuleType.html).
+[`VBDeferredModuleType`](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.Types.Complex.VBDeferredModuleType.html) is a standard
+module that no module declares, inferred from the procedures the code calls of it.
 
-A deferred member is presumed to belong to a deferred module, unless the deferred member is qualified:
-
-|Deferred member|Owner|
-|---|---|
-|Unqualified|A deferred module.|
-|Qualified; the resolved module has a _bound symbol_|The resolved module type's `IVBMemberOwnerType.DeferredMembers` array.|
-|Qualified; the qualifying module symbol is _unbound_|The named deferred module the qualifier denotes.|
-
-Only one unnamed deferred module may be _semantically_ (but not _statically_) defined at any given time in a _source project_.
-
+---
 ## 2.4.4.2 VBDeferredClassType
 
-`VBDeferredClassType` represents a deferred [VBClassType](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.Types.Complex.VBClassType.html).
+[`VBDeferredClassType`](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.Types.Complex.VBDeferredClassType.html) is a class that
+no class module declares, inferred from the members the code accesses on its objects. A variable of it holds an object reference and is `Nothing` until
+it is set, as a variable of a declared class is.
 
-Deferred class types cannot be presumed to have a _default instance_. A default instance is set by a `VB_PredeclaredId` module attribute with the value `True`; see [**RD-VBAL §3.1.1** Attributes](rd-vbal.3.1.1.attributes.md) and [**RD-VBAL §5.2.4** Class Module Declarations](rd-vbal.5.2.4.class-module-declarations.md).
+A deferred class has no default instance. Only a `VB_PredeclaredId` attribute set to `True` gives a class one
+([**RD-VBAL §3.1.1** Attributes](rd-vbal.3.1.1.attributes.md), [**RD-VBAL §5.2.4** Class Module Declarations](rd-vbal.5.2.4.class-module-declarations.md)).
 
-A deferred class is semantically defined when an _unbound member call_ is made against an _object variable_ of a class type that may or may not be defined in the workspace source code.
+---
+## 2.4.4.3 What the Language Core Infers
 
-The default name of a deferred class is the word `Class` followed by a number, taken in numerical order until the class name is unique in the workspace: `Class1`, unless a `Class1` module already exists in the workspace, in which case `Class2`, and so on.
+Each fact is on a procedure's [`ProcedureSemanticModel`](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Semantics.ProcedureSemanticModel.html),
+or on a declaration's [`DeclarationFact`](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Semantics.DeclarationFact.html), and travels
+in [`SemanticsPayload`](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Platform.Protocol.SemanticsPayload.html).
 
-> [!WARNING]
-> The names of any deferred type defined in workspace source code must be considered "in use" for all operations involving the naming of a module, including the addition of new (bound) modules to the workspace or project.
-
-## 2.4.4.3 VBDeferredTypeDesc
-
-`VBDeferredTypeDesc` represents (describes) a `VBDeferredType` within the type system.
-
-A value of the `VBDeferredTypeDesc` meta type, a `VBDeferredTypeDescValue`, is used in the implementation of the `Is` relational operator; see [**RD-VBAL §5.6.9.7** Is Operator](rd-vbal.5.6.9.7.is-operator.md). The `Is` operator uses a deferred type descriptor value because its semantics demand knowledge of a _data type_ where a _value_ is normally required.
-
-> [!NOTE]
-> **Not implemented.** None of the other deferred descriptor types are in use.
-
-All deferred descriptor types inherit the corresponding non-deferred descriptor type ([**RD-VBAL §2.4.3** Meta and Advanced Types](rd-vbal.2.4.3.meta-and-advanced-types.md)). A deferred descriptor type that describes a _type_ explicitly _shadows_ (hides) the static `TypeInfo` property of the non-deferred descriptor type it inherits.
-
-## 2.4.4.4 VBDeferredMemberDesc
-
-`VBDeferredMemberDesc` is a descriptor that represents (describes) any `VBDeferredTypeMemberSymbol`.
-
-RD-VBAL groups the following descriptors under `VBDeferredMemberDesc`:
-
-|Section|Descriptor|
-|---|---|
-|[§2.4.4.4.1](#24441-vbdeferredprocedurememberdesc)|`VBDeferredProcedureMemberDesc`|
-|[§2.4.4.4.2](#24442-vbdeferredpropertyletproceduredesc)|`VBDeferredPropertyLetProcedureDesc`|
-|[§2.4.4.4.3](#24443-vbdeferredpropertysetproceduredesc)|`VBDeferredPropertySetProcedureDesc`|
-|[§2.4.4.4.4](#24444-vbdeferredfunctionproceduredesc)|`VBDeferredFunctionProcedureDesc`|
-
-### 2.4.4.4.1 VBDeferredProcedureMemberDesc
-
-`VBDeferredProcedureMemberDesc` is a descriptor that represents (describes) a _non-returning_ deferred procedure member symbol (a `VBDeferredTypeMemberSymbol`).
-
-### 2.4.4.4.2 VBDeferredPropertyLetProcedureDesc
-
-`VBDeferredPropertyLetProcedureDesc` is a descriptor that represents (describes) a deferred `Property Let` member.
-
-### 2.4.4.4.3 VBDeferredPropertySetProcedureDesc
-
-`VBDeferredPropertySetProcedureDesc` is a descriptor that represents (describes) a deferred `Property Set` member.
-
-### 2.4.4.4.4 VBDeferredFunctionProcedureDesc
-
-`VBDeferredFunctionProcedureDesc` is a descriptor that represents (describes) a deferred `Function` member.
-
-### Deferred Parameters
-
-The parameters of a deferred member are [VBParameterSymbol](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.Symbols.VBProject.VBParameterSymbol.html)s, as the parameters of any member are; see [**RD-VBAL §2.4.3.2** VBMemberDesc](rd-vbal.2.4.3.meta-and-advanced-types.md#2432-vbmemberdesc).
-
-Deferred parameters are inferred from the arguments provided at the call sites of deferred members.
-
-The data type of a deferred parameter depends on how many call sites supply an argument for the parameter. It also depends on the data types of the arguments supplied for it at the call sites:
-
-|Call-site arguments|Deferred parameter data type|Parameter|
+|Fact|Where|Of|
 |---|---|---|
-|Only [VBBooleanValue](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.Values.Intrinsic.VBBooleanValue.html) arguments|[VBBooleanType](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.Types.VBBooleanType.html)|`ByVal`|
-|Only [VBObjectValue](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.Values.Intrinsic.VBObjectValue.html) arguments|`VBObjectType`|`ByVal`|
-|Only `VBObjectValue` arguments whose class type is resolvable (whether deferred or not)|That specific class type|`ByVal`|
-|Any number of `VBStringType` (string) arguments|[VBStringType](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.Types.VBStringType.html)|`ByVal`|
-|Any number of `VBEnumType` (enum) arguments|[VBIntegerType](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.Types.VBIntegerType.html)|`ByVal`|
-|Any number of `IIntegralNumericType` arguments|The largest of the _candidate types_|`ByVal`|
-|Any number of `IFixedPointNumericType` arguments|[VBCurrencyType](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.Types.VBCurrencyType.html)|`ByVal`|
-|Any number of `IFloatingPointNumericType` arguments|[VBDoubleType](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.Types.VBDoubleType.html)|`ByVal`|
-|A specific [VBUserDefinedTypeValue](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.Values.Intrinsic.VBUserDefinedTypeValue.html)|The data type of the specified UDT|`ByRef`|
-|Any number of [VBArrayValue](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.Values.Intrinsic.VBArrayValue.html) arguments|`Variant`|`ByRef`|
-|Mixed-bag (heterogeneous) arguments|`Variant`|`ByRef`|
+|The subtypes of a `Variant` local at a read|`ProcedureSemanticModel.VariantReads` ([`VariantReadFact`](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Semantics.Flow.VariantReadFact.html))|Each read of a `Variant` automatic local.|
+|The subtypes its writes give a `Variant` local|`DeclarationFact.AssignedSubtypes`|A `Variant` local; `null` for any other declaration.|
+|A name nothing declares|`ProcedureSemanticModel.DeferredSymbols` ([`DeferredSymbolFact`](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Semantics.DeferredSymbolFact.html))|Each such name of the procedure.|
+|A member no declared type has|`ProcedureSemanticModel.DeferredMembers` ([`DeferredMemberFact`](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Semantics.DeferredMemberFact.html))|Each member accessed late-bound, or not found.|
 
-A deferred `ByVal` parameter is _passed by value_. A deferred `ByRef` parameter must be _passed by reference_.
+Undeclared names and late-bound members are stated in a procedure that has compile errors too, and their candidates come from the declared types of the
+static pass only.
 
-> [!NOTE]
-> A deferred parameter inferred as `Variant` (from array or heterogeneous arguments) may not be materializable.
+### Variant Subtypes
 
-A deferred parameter inferred as `Variant` should issue _semantic flags_ as appropriate, to signal the case to any listening language-level extensions; see [**RD-VBAL §1.1.3** Core Semantic Flags](rd-vbal.1.1.3.core-semantic-flags.md).
+[`VariantSubtypes`](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Semantics.Flow.VariantSubtypes.html) lists the subtypes a `Variant`
+may hold, by name, and says whether the list is complete. `OnlySubtype` is the subtype of a complete list of one. `Resolve` is the type a declaration can
+state for a complete list, by the rules of `IVBInferableTypeExtensions.Resolve` above; it gives none for `Variant`, and for `Empty` or `Null` alone.
+
+- A read has the subtypes of the values that reach it along the code paths, the variable's initial `Empty` included, whatever order the branches are
+  written in: after `If c Then v = 1 Else v = "a"`, a read of `v` is `Integer` or `String`.
+- A write whose value is a `Variant`, a loop's control variable, an argument passed by reference and a file statement's input give a subtype that is not
+  known. The list is incomplete.
+- A write that no path reaches, such as one after a `GoTo`, reaches no read.
+- Nothing is stated for a procedure whose paths the analysis cannot follow exactly. An empty list says nothing about the reads.
+
+### Undeclared Names
+
+A name nothing declares is a **VBC09302** _Variable not defined_ error under `Option Explicit`, reported once per name in a procedure, at its first use.
+Without `Option Explicit`, it is an implicitly-defined `Variant` local (**MS-VBAL §5.6.10**); see
+[**RD-VBAL §2.3.1.3** Name Resolution](rd-vbal.2.3.1.3.name-resolution.md). Either way, the `DeferredSymbolFact` states:
+
+- the name, where it is first used, and every use ([`DeferredUseFact`](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Semantics.DeferredUseFact.html)),
+  of kind `Read`, `Let`, `Set`, `Call` or `MemberAccess`;
+- its candidates: the value a `Let` or a `Set` assigns, the class a `Set` makes with `New`, a `For` loop's start value, the variable a read is assigned
+  to, and the parameter it is passed to. A call states the declared type of each of its arguments;
+- the type they resolve to.
+
+### Late-Bound Members
+
+A `DeferredMemberFact` states a member accessed on a receiver that is a name: a variable declared `Object` or `Variant`, a name nothing declares, or a
+variable of a class of the project that declares no member of that name (**MS-VBAL §5.6.12**). It holds the receiver's name and declared type, the
+member's name, every access (its value read, a value assigned to it, a call with its argument types, or a member of what it returns), and the candidates
+of its value with the type they resolve to. What a `With` block's target or another member gives is not a receiver.
+
+### Candidate Classes
+
+The classes an `Object` or a `Variant` may hold come from what the project's code `Set`s it to (`ObjectClassInference`), by bindings only:
+
+|Inferred|Classes|
+|---|---|
+|A variable, a field, a name nothing declares|Every class its `Set` statements give it, in any module for a `Public` one.|
+|A function|The classes of its `Set` statements of its own name, when every one of them gives a class.|
+|A parameter|The classes its procedure `Set`s it to, and the class every call of its procedure passes it, when they all pass the same one.|
+|A value|The class `New` makes, or the class `CreateObject` creates by its programmatic identifier ([`ObjectCreationFact`](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Semantics.ObjectCreationFact.html)), the target of a `With` block included.|
+
+[`ILibrarySource.TryGetByProgId`](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Runtime.Libraries.ILibrarySource.html) finds the class
+an identifier names: first in the library its first part names, then in every other described library (`VBScript.RegExp` is a class of
+`VBScript_RegExp_55`). [`ProgIds.Matches`](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Runtime.Libraries.ProgIds.html) matches
+an identifier without regard to case, and one that names no version with a class whose identifier names one (`DAO.DBEngine` for `DAO.DBEngine.120`).
+A class of a library the project does not reference is read from the library's description, and is never a name the code can use.
+
+---
+## 2.4.4.4 Materializing a Deferred Type
+
+The fixes of three diagnostics write the type the code gives a declaration, when stating it changes nothing the program does:
+
+|Diagnostic|The fix declares|Otherwise|
+|---|---|---|
+|**RDC00106** _Implicit Variant declaration_, on a local|The type its writes resolve to, a class included (`Dim x As Long`, `Dim c As Collection`).|`As Variant`.|
+|**RDC00117** _Implicit constant type_|The type of its value, when that is a literal or a negated number literal (`Const C As Long = 40000`).|No fix.|
+|**RDC00128** _Undeclared variable_|Its type character's type, or its `Def`_Type_ directive's; else the type its writes and uses resolve to.|`As Variant`.|
+
+A local is declared as the type its writes resolve to only when:
+
+- the subtype of every write is known;
+- no read can find its initial value, which a `Variant` holds as `Empty` and no other type does;
+- it is an automatic local: a `Static` local, a field and a parameter are declared `As Variant`.
+
+A `Boolean` with a number resolves to `Variant` (see [Candidates](#candidates)), so `x = True` then `x = 1` is declared `As Variant`. A code action
+raises no new diagnostic: while **RDC00201** _Integer data type_ is enabled, a local that resolves to `Integer` is declared `As Variant`, and a constant
+of an `Integer` value has no fix.
+
+---
+## 2.4.4.5 Declaring an Object as Its Class
+
+The refactoring _Declare As Class_ (`refactor.rewrite.declareAsClass`) declares a local `As Object` or `As Variant` as the one class the code `Set`s it
+to, written with the name of its library: `Dim d As Scripting.Dictionary`. A class of the project is written with its name. Asked on a `CreateObject`
+call that **RDC00311** _Early binding opportunity_ reports, it also writes the call as `New Scripting.Dictionary`; it is that diagnostic's preferred fix.
+
+It is offered on the local's declaration, or on the call, when every `Set` of the local gives an object of one class or `Nothing`. It is refused, with
+the line that says why, when:
+
+|Situation|Why|
+|---|---|
+|The `Set` statements give objects of two classes, or one of no known class.|The local may hold an object of another class.|
+|The local is passed to a `ByRef` parameter of the project, or to a member bound when the code runs.|The procedure may `Set` it to another object.|
+|The local is the control variable of a `For Each` loop.|The loop `Set`s it to each element.|
+|A `Variant` is written by a statement other than `Set`, or a read can find it `Empty`.|A variable of a class holds an object or `Nothing`, and nothing else.|
+|A `Variant` is `Static`, or its writes are not all known.|What it holds is not known.|
+
+The module as the edit leaves it is compiled again: a member of the class that the code uses and the class does not have is a compile error, and refuses
+the edit, as does a name that would refer to something else.
+
+---
+## Implementation
+
+|Type or member|Role|
+|---|---|
+|`VariantSubtypeAnalysis`|The subtypes of each `Variant` local, at each read and over its writes.|
+|`DeferredSymbolAnalysis`|The facts of the names nothing declares, and **VBC09302** once per name.|
+|`DeferredMemberAnalysis`|The facts of the members no declared type has.|
+|`DeferredUses`|What the statements do with each name and member access, and the candidates each use gives.|
+|`ObjectClassInference`|The classes an `Object` or a `Variant` may hold, from the project's `Set` statements.|
+|`NameCandidates`|What a hover says a name may hold ([**RD-VBAL §2.0.2**](rd-vbal.2.0.2.client-server-capabilities.md#textdocumenthover)).|
+|`MaterializedTypes`|The type the fixes of **RDC00106** and **RDC00128** declare a local as.|
+|`DeclareAsClassPlanner`|The class a local is declared as, the edits, or why it is refused.|
+|`DeclareAsClassService`|The refactoring, verified on the module the edits leave.|
+
+---
+## Tests
+
+|Rule|Tests|
+|---|---|
+|A `Variant` local's subtypes at each read and over its writes|`VariantReadSubtypeTests`|
+|The uses and candidates of a name nothing declares; **VBC09302** once per name|`DeferredSymbolFactTests`|
+|The accesses and candidates of a late-bound member|`DeferredMemberFactTests`|
+|The class `CreateObject` creates, by its programmatic identifier|`ObjectCreationFactTests`|
+|What a hover says a name may hold|`CandidateHoverTests`|
+|The members of the inferred classes, marked inferred|`CompletionServiceTests`|
+|The type the fixes of **RDC00106** and **RDC00117** declare|`MaterializedTypeFixTests`|
+|The type the fix of **RDC00128** declares|`UndeclaredVariableAnalyzerTests`|
+|Declare As Class: each offer runs the same program and raises no new diagnostic; each refusal and where|`DeclareAsClassServiceTests`|

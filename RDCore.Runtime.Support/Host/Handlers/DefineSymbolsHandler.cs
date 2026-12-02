@@ -36,7 +36,9 @@ internal sealed class DefineSymbolsHandler(
     IEnvironmentSessionProvider sessionProvider,
     IProjectAnalysisSessions analyses,
     IErrorDetailsRecorder errorDetails,
-    ILogger<DefineSymbolsHandler> logger) : RDCoreRequestHandler<DefineSymbolsParams, DefineSymbolsResult>
+    ILogger<DefineSymbolsHandler> logger,
+    // the run sessions of the host, which are given what the runtime session is; none for a host that opens none.
+    RunSessions? runs = null) : RDCoreRequestHandler<DefineSymbolsParams, DefineSymbolsResult>
 {
     // what the machines of a composed program have in common, when the definitions are a composed program's: none otherwise.
     internal CompositionReplay? Replay { get; init; }
@@ -69,6 +71,7 @@ internal sealed class DefineSymbolsHandler(
         var result = HeldDefinitions.Define(session, key, request.Library is null ? request.ModuleName : string.Empty,
             loadsCode ? defined => [.. defined.CodeErrors] : null, () => Define(target, request), () => [.. Define(target, request).CodeErrors],
             loadedAs: request.Library is { } library ? $"{library}.{request.ModuleName}" : null);
+        runs?.Defined(session, key, request);
 
         // told once it is made: a statement typed at a stop from now on is given what the code as edited declares.
         ProgramEdits.Edited(session);

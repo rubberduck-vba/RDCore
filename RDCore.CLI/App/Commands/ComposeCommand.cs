@@ -6,6 +6,7 @@ using RDCore.CLI.ConsoleIO;
 using RDCore.CLI.ConsoleIO.Model;
 using RDCore.Runtime.Composer;
 using RDCore.Runtime.Support.Host;
+using RDCore.SDK.Extensibility.Libraries;
 using RDCore.SDK.Platform;
 using RDCore.SDK.Runtime;
 using RDCore.SDK.Runtime.Abstract.Execution;
@@ -17,21 +18,23 @@ namespace RDCore.CLI.App.Commands;
 
 internal sealed class ComposeCommandOptions
 {
-    [Value(0, MetaName = "path", Required = false,
-        HelpText = "A workspace folder (with or without a .rdproj), or a module file. The current folder when omitted.")]
+    [Value(0, MetaName = "path", Required = false, HelpText = nameof(Resources.Compose_PathHelp), ResourceType = typeof(Resources))]
     public string? Path { get; set; }
 
-    [Option('o', "output", Required = false, HelpText = "The composition file. bin/<configuration>/<project>.rdcomposition in the workspace when omitted.")]
+    [Option('o', "output", Required = false, HelpText = nameof(Resources.Compose_OutputHelp), ResourceType = typeof(Resources))]
     public string? Output { get; set; }
 
-    [Option('c', "configuration", Required = false, Default = VBBuildConfiguration.Debug, HelpText = "Debug or Release.")]
+    [Option('c', "configuration", Required = false, Default = VBBuildConfiguration.Debug, HelpText = nameof(Resources.Compose_ConfigurationHelp),
+        ResourceType = typeof(Resources))]
     public VBBuildConfiguration Configuration { get; set; }
 }
 
 // rdc compose [path]: the workspace composed as a host composes it from its files, written for a host that has no parser (RDCore.Runtime.Hosting), with
-// the descriptions of the libraries its project references in the Symbols folder beside it, where the host reads them.
+// the descriptions of the libraries its project references in the Symbols folder beside it, where the host reads them. The composition names those of
+// them that the platform's extensions provide (extensions), whose code the host that loads it gives.
 internal sealed class ComposeCommand(
-    IConsoleMessageWriter writer, IFileSystem fileSystem, BenchRunner runner, ILibrarySource libraries, ILoggerFactory loggers, ProgramOutput? output = null)
+    IConsoleMessageWriter writer, IFileSystem fileSystem, BenchRunner runner, ILibrarySource libraries, ILoggerFactory loggers, ProgramOutput? output = null,
+    ExtensionLibraries? extensions = null)
     : ICliCommand
 {
     private ProgramOutput Output => output ?? new ProgramOutput(fileSystem, AppContext.BaseDirectory);
@@ -55,6 +58,7 @@ internal sealed class ComposeCommand(
             Environment = RuntimeEnvironmentProfile.Of(runner.Environment) with { Configuration = options.Configuration },
             Workspace = runner.Workspace,
             Loggers = loggers,
+            ExtensionLibraries = extensions?.Factories,
         };
         ProgramCompositionImage image;
         IReadOnlyList<LibraryDescription> referenced;

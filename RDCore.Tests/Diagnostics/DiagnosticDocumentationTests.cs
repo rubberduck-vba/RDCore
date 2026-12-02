@@ -69,13 +69,13 @@ public sealed class DiagnosticDocumentationTests
     }
 
     // an entry is a title and the page it links to, a line each: a line that is neither (two entries run together, `href: a.md- name: B`) is a toc docfx
-    // cannot read, and the site is not built at all.
+    // cannot read, and the site is not built at all. A page may be one of the site's top-level pages (`../page.md`).
     [TestMethod]
     public void EveryLineOfTheTableOfContents_IsATitleOrAPage()
     {
         var malformed = File.ReadAllLines(Path.Combine(Diagnostics(), "toc.yml"))
             .Where(line => line.Length > 0 && !line.StartsWith("- name: ", StringComparison.Ordinal)
-                && !System.Text.RegularExpressions.Regex.IsMatch(line, @"^  href: [A-Za-z0-9._-]+\.md$"))
+                && !System.Text.RegularExpressions.Regex.IsMatch(line, @"^  href: (\.\./)?[A-Za-z0-9_-][A-Za-z0-9._-]*\.md$"))
             .ToArray();
 
         Assert.IsEmpty(malformed, $"not an entry of toc.yml: {string.Join(" | ", malformed)}");
@@ -188,6 +188,7 @@ public sealed class DiagnosticDocumentationTests
         (RDCoreDiagnosticId.ConstantNotUsed, 1015),
         (RDCoreDiagnosticId.LineLabelNotUsed, 1016),
         (RDCoreDiagnosticId.WriteOnlyProperty, 1017),
+        (RDCoreDiagnosticId.CodeLeftOutByConditionalCompilation, 1026),
         (RDCoreDiagnosticId.SetThroughACallFails, 11012),
         (RDCoreDiagnosticId.ArgumentTypedArithmeticOverflow, 11018),
         (RDCoreDiagnosticId.IgnoredTypeCharacter, 11019),

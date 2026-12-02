@@ -1,9 +1,11 @@
 using CommandLine;
+using Microsoft.Extensions.Options;
 using RDCore.CLI.App.Install;
 using RDCore.CLI.ConsoleIO;
 using RDCore.CLI.ConsoleIO.Model;
 using RDCore.SDK.Client;
 using RDCore.SDK.Platform;
+using RDCore.SDK.Server.Configuration;
 
 namespace RDCore.CLI.App.Commands;
 
@@ -17,6 +19,12 @@ internal sealed class InstallOptions
 
     [Option("no-modify-path", HelpText = nameof(Resources.Install_NoModifyPathHelp), ResourceType = typeof(Resources), SetName = "deploy")]
     public bool NoModifyPath { get; set; }
+
+    [Value(0, MetaName = "package", HelpText = nameof(Resources.Install_PackageHelp), ResourceType = typeof(Resources))]
+    public string? Package { get; set; }
+
+    [Option("force", HelpText = nameof(Resources.Install_ForceHelp), ResourceType = typeof(Resources))]
+    public bool Force { get; set; }
 }
 
 /// <summary>
@@ -32,9 +40,11 @@ internal sealed record InstallLocations(string Tree, string Root, string Home, s
     /// <summary>
     /// This user's: the tree <c>rdc</c> runs from, the shared root, the home folder, and the user's own <c>Path</c>.
     /// </summary>
+    // the tree is the one rdc runs from, its own folder, beside its rdcore.json, and never the root --platform-root names: what is installed is the
+    // platform this rdc is part of, whole, and a root named for this run (a test's, an IDE launcher's) is not a tree to deploy.
     public static InstallLocations ForThisUser()
         => new(
-            Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory))!,
+            Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory),
             SharedPlatformRoot.ForThisUser,
             Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
             Environment.GetEnvironmentVariable("PATH"),
@@ -43,13 +53,18 @@ internal sealed record InstallLocations(string Tree, string Root, string Home, s
 
 /// <summary>
 /// Installs the platform tree <c>rdc</c> runs from for the current user: deploys it into the shared root, which the IDE add-in installs
-/// into too, makes it current unless the current version is newer, and puts the current version's <c>rdc</c> on the user's PATH.
+/// into too, with the extensions of the current version it can run, makes it current unless the current version is newer, and puts the
+/// current version's <c>rdc</c> on the user's PATH. Given an extension package, installs the extension into the platform <c>rdc</c> runs
+/// from instead.
 /// </summary>
 /// <param name="writer">Where the messages are written.</param>
+/// <param name="options">The platform's settings: its extensions folder, and the extensions it allows.</param>
 /// <param name="locations">Where it installs from and to; this user's by default.</param>
-internal sealed class InstallCommand(IConsoleMessageWriter writer, InstallLocations? locations = null) : ICliCommand
+internal sealed class InstallCommand(IConsoleMessageWriter writer, IOptions<SdkAppOptions> options, InstallLocations? locations = null) : ICliCommand
 {
     private InstallLocations Locations { get; } = locations ?? InstallLocations.ForThisUser();
+
+    private string ExtensionsPath => options.Value.Platform.Extensions.Path;
 
     public string Name => CommandNames.InstallCommand;
     public IReadOnlyList<string> Aliases => [];
@@ -64,10 +79,21 @@ internal sealed class InstallCommand(IConsoleMessageWriter writer, InstallLocati
             return 2;
         }
 
-        var options = parsed.Value;
+        var arguments = parsed.Value;
+        if (arguments.Package is { } package)
+        {
+            if (arguments.PathOnly || arguments.NoModifyPath)
+            {
+                Write(MessageKind.Error, Resources.Install_PackageWithPlatformOptions);
+                return 2;
+            }
+
+            return await InstallPackageAsync(package, arguments.Force, token);
+        }
+
         var root = new SharedPlatformRoot(Locations.Root);
         PlatformVersion? version = null;
-        if (!options.PathOnly && !TryReadTree(out version))
+        if (!arguments.PathOnly && !TryReadTree(out version))
         {
             return 1;
         }
@@ -78,7 +104,7 @@ internal sealed class InstallCommand(IConsoleMessageWriter writer, InstallLocati
             Deploy(root, version);
         }
 
-        if (options.NoModifyPath)
+        if (arguments.NoModifyPath)
         {
             return 0;
         }
@@ -90,6 +116,80 @@ internal sealed class InstallCommand(IConsoleMessageWriter writer, InstallLocati
         }
 
         return PutOnPath(root, current) ? 0 : 1;
+    }
+
+    // an extension package goes into the platform rdc runs from: the current version for the rdc on PATH, a development tree from one.
+    private async Task<int> InstallPackageAsync(string package, bool force, CancellationToken token)
+    {
+        if (PlatformTree.Flaw(Locations.Tree) is { } flaw)
+        {
+            Write(MessageKind.Error, string.Format(Resources.Install_ExtensionNoPlatform, flaw));
+            return 1;
+        }
+
+        var zip = Path.GetFullPath(package);
+        if (!File.Exists(zip))
+        {
+            Write(MessageKind.Error, string.Format(Resources.Install_PackageNotFound, zip));
+            return 1;
+        }
+
+        try
+        {
+            if (ExtensionPackage.ReadManifest(zip) is not { } manifest)
+            {
+                Write(MessageKind.Error, string.Format(Resources.Install_ExtensionNotAPackage, zip));
+                return 1;
+            }
+
+            // the platform's own list, which the user's settings add to: install refuses what the language server would not load.
+            if (!options.Value.Platform.Extensions.Allowed.Contains(manifest.Title))
+            {
+                Write(MessageKind.Error, string.Format(Resources.Install_ExtensionNotAllowed, manifest.Title));
+                return 1;
+            }
+
+            var target = PlatformExtensions.Of(Locations.Tree, ExtensionsPath);
+            var root = new SharedPlatformRoot(Locations.Root);
+            using var held = await root.LockAsync(() => Write(MessageKind.Information, string.Format(Resources.Install_Waiting, root.Root)), token);
+            var installed = ExtensionPackage.List(target.ExtensionsFolder)
+                .FirstOrDefault(each => string.Equals(Path.GetFileName(each.Folder), manifest.Title, StringComparison.OrdinalIgnoreCase)).Manifest;
+            var outcome = ExtensionPackage.Install(zip, target, force);
+            Write(outcome is ExtensionInstallOutcome.Installed or ExtensionInstallOutcome.Replaced ? MessageKind.Success : MessageKind.Error,
+                MessageOf(outcome, zip, manifest, installed, target));
+            return outcome is ExtensionInstallOutcome.Installed or ExtensionInstallOutcome.Replaced ? 0 : 1;
+        }
+        catch (Exception exception) when (exception is InvalidDataException or IOException or UnauthorizedAccessException)
+        {
+            Write(MessageKind.Error, string.Format(Resources.Install_PackageUnreadable, zip, exception.Message));
+            return 1;
+        }
+    }
+
+    private static string MessageOf(ExtensionInstallOutcome outcome, string zip, ExtensionPackageManifest manifest,
+        ExtensionPackageManifest? installed, ExtensionTarget target)
+    {
+        var folder = Path.Combine(target.ExtensionsFolder, manifest.Title);
+        return outcome switch
+        {
+            ExtensionInstallOutcome.Installed => string.Format(Resources.Install_ExtensionInstalled, manifest.Title, manifest.Version, folder),
+            ExtensionInstallOutcome.Replaced => string.Format(Resources.Install_ExtensionReplaced, manifest.Title, manifest.Version, folder,
+                installed?.Version),
+            ExtensionInstallOutcome.NotAPackage => string.Format(Resources.Install_ExtensionNotAPackage, zip),
+            ExtensionInstallOutcome.UnsafeEntry => string.Format(Resources.Install_ExtensionUnsafeEntry, zip),
+            ExtensionInstallOutcome.NotAFolderName => string.Format(Resources.Install_ExtensionNotAFolderName, zip, manifest.Title),
+            ExtensionInstallOutcome.CoreExtension => string.Format(Resources.Install_ExtensionIsTheCoreExtension, manifest.Title),
+            ExtensionInstallOutcome.ExecutableMissing => string.Format(Resources.Install_ExtensionExecutableMissing, zip, manifest.Name),
+            ExtensionInstallOutcome.FileHashMismatch => string.Format(Resources.Install_ExtensionFileHashMismatch, zip),
+            ExtensionInstallOutcome.ContentMismatch => string.Format(Resources.Install_ExtensionContentMismatch, zip),
+            ExtensionInstallOutcome.OtherRuntime => string.Format(Resources.Install_ExtensionOtherRuntime, manifest.Title,
+                manifest.RuntimeIdentifier ?? "?", target.RuntimeIdentifier),
+            ExtensionInstallOutcome.IncompatibleSdk => string.Format(Resources.Install_ExtensionIncompatibleSdk, manifest.Title, manifest.Version,
+                manifest.SdkVersion?.CompatibleRange ?? "?", target.Sdk.CompatibleRange),
+            ExtensionInstallOutcome.Older => string.Format(Resources.Install_ExtensionOlder, manifest.Title, installed?.Version, manifest.Version),
+            ExtensionInstallOutcome.InUse => string.Format(Resources.Install_ExtensionInUse, manifest.Title),
+            _ => outcome.ToString(),
+        };
     }
 
     // the tree rdc runs from: a whole platform, whose rdcore.json names its version.
@@ -117,13 +217,25 @@ internal sealed class InstallCommand(IConsoleMessageWriter writer, InstallLocati
         var folder = root.VersionRoot(version);
         var fromTheRoot = string.Equals(Path.TrimEndingDirectorySeparator(Path.GetFullPath(Locations.Tree)), Path.GetFullPath(folder),
             PlatformTree.PathComparison);
-        if (fromTheRoot || !PlatformTree.Deploy(root, Locations.Tree, version))
+        CarriedExtensions? carried = null;
+        if (fromTheRoot || !PlatformTree.Deploy(root, Locations.Tree, version, ExtensionsPath, out carried))
         {
             Write(MessageKind.Information, string.Format(Resources.Install_AlreadyDeployed, version, folder));
         }
         else
         {
             Write(MessageKind.Success, string.Format(Resources.Install_Deployed, version, folder));
+        }
+
+        foreach (var extension in carried?.Carried ?? [])
+        {
+            Write(MessageKind.Success, string.Format(Resources.Install_ExtensionCarried, extension.Title, extension.Version, version));
+        }
+
+        foreach (var extension in carried?.LeftBehind ?? [])
+        {
+            Write(MessageKind.Warning, string.Format(Resources.Install_ExtensionLeftBehind, extension.Title, extension.Version, version,
+                extension.SdkVersion?.CompatibleRange ?? "?", extension.RuntimeIdentifier ?? "?"));
         }
 
         var before = root.Current;
@@ -167,11 +279,11 @@ internal sealed class InstallCommand(IConsoleMessageWriter writer, InstallLocati
         return true;
     }
 
-    // the current version's rdc, where its rdcore.json names it: the environment host is rdc.
+    // the current version's rdc, where its rdcore.json names it: the environment host is rdc, at the root.
     private static string RdcOf(DeployedPlatform platform)
     {
         var named = RDCoreLanguageServerLaunch.ReadManifest(platform.Root).HostService;
-        var host = string.IsNullOrWhiteSpace(named) ? "RDCore.CLI/rdc" : named;
+        var host = string.IsNullOrWhiteSpace(named) ? "rdc" : named;
         var path = Path.GetFullPath(Path.Combine(platform.Root, host.Replace('\\', '/').Replace('/', Path.DirectorySeparatorChar)));
         return OperatingSystem.IsWindows() || File.Exists(path) || !path.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? path : path[..^4];
     }

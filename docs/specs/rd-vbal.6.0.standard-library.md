@@ -150,7 +150,7 @@ VB6 loads the very same `VBA` library. The `VB` library of VB6 is another thing:
 which the platform does not model.
 
 > [!NOTE]
-> **Not implemented.** The library is the same whole in every language ([SupportedLanguage](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Workspace.SupportedLanguage.html)). Where a
+> **Not implemented.** The library is the same whole in every language ([SupportedLanguage](https://rubberduck-vba.github.io/RDCore.SDK.Protocols/api/RDCore.SDK.Workspace.SupportedLanguage.html)). Where a
 > language has more or fewer members than another - VB6 has `VBA`-only members the platform does not hide from it, and a BASIC has no library of its own to
 > speak of - the intent is for the members to say which languages they belong to, with an attribute on the declaration, and not for the library to change
 > its name.

@@ -66,6 +66,21 @@ public sealed class DescribeExtensionCommandTests
     }
 
     [TestMethod]
+    [DataRow(null)]
+    [DataRow("linux-arm64")]
+    public async Task TheRuntimeIdentifier_IsTheOneGiven(string? rid)
+    {
+        var (sut, _, provider) = NewSut(unsafeDevMode: true);
+        provider.Describe("RDCore.Diagnostics.exe", Arg.Any<string>(), Arg.Any<string?>()).Returns(SampleInfo());
+        string[] args = rid is null ? ["RDCore.Diagnostics.exe"] : ["RDCore.Diagnostics.exe", "--rid", rid];
+
+        Assert.AreEqual(0, await sut.ExecuteAsync(args, CancellationToken.None));
+
+        // none given, the manifest records none.
+        provider.Received(1).Describe("RDCore.Diagnostics.exe", Arg.Any<string>(), rid);
+    }
+
+    [TestMethod]
     public async Task TheManifest_ReadsBack_WithItsId_FileHash_AndSdkVersion()
     {
         var (sut, fs, provider) = NewSut(unsafeDevMode: true);

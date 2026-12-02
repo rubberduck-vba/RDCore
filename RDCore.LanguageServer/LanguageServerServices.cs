@@ -46,7 +46,10 @@ internal static class LanguageServerServices
             .AddTransient<IHealthCheckService<RDCoreServerProxy>, HealthCheckService<RDCoreServerProxy>>()
             .AddSingleton<IRDCoreServerProxyFactory, RDCoreServerProxyFactory>()
             .AddSingleton<IPlatformCompositionService, PlatformCompositionService>()
-            .AddSingleton<IPlatformOrchestrationService, PlatformOrchestrationService>();
+            .AddSingleton<IPlatformOrchestrationService, PlatformOrchestrationService>()
+            .AddSingleton<Runtime.IHostProgramLane>(_ => new Runtime.HostProgramLane())
+            .AddSingleton<Runtime.IRunSessionBroker, Runtime.RunSessionBroker>()
+            .AddSingleton<Runtime.ICliOutputRelay, Runtime.CliOutputRelay>();
 
         // workspace loader: the project file, its documents, and their load-state machine.
         // IFileSystem is already registered by AppHost; the workspace services take the split
@@ -93,7 +96,9 @@ internal static class LanguageServerServices
             .AddSingleton<RDCore.LanguageServer.Refactoring.IMoveMemberService, RDCore.LanguageServer.Refactoring.MoveMemberService>()
             .AddSingleton<RDCore.LanguageServer.Refactoring.IEncapsulateFieldService, RDCore.LanguageServer.Refactoring.EncapsulateFieldService>()
             .AddSingleton<RDCore.LanguageServer.Refactoring.IImplementInterfaceService, RDCore.LanguageServer.Refactoring.ImplementInterfaceService>()
+            .AddSingleton<RDCore.LanguageServer.Refactoring.IFactoryMethodService, RDCore.LanguageServer.Refactoring.FactoryMethodService>()
             .AddSingleton<RDCore.LanguageServer.Refactoring.IMoveCloserToUsageService, RDCore.LanguageServer.Refactoring.MoveCloserToUsageService>()
+            .AddSingleton<RDCore.LanguageServer.Refactoring.IDeclareAsClassService, RDCore.LanguageServer.Refactoring.DeclareAsClassService>()
             .AddSingleton<RDCore.LanguageServer.Refactoring.IParameterReorderService, RDCore.LanguageServer.Refactoring.ParameterReorderService>()
             .AddSingleton<RDCore.LanguageServer.Refactoring.IInlineMemberService, RDCore.LanguageServer.Refactoring.InlineMemberService>()
             .AddSingleton<IDocumentDiagnosticsService, DocumentDiagnosticsService>()

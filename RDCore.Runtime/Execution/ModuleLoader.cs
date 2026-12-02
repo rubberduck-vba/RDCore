@@ -4,6 +4,7 @@ using RDCore.Runtime.Semantics;
 using RDCore.Runtime.Semantics.Precompiler;
 using RDCore.Runtime.Semantics.Statements;
 using RDCore.SDK.Model.AST;
+using RDCore.SDK.Model.AST.Abstract;
 using RDCore.SDK.Model.AST.Declarations;
 using RDCore.SDK.Model.AST.Expressions;
 using RDCore.SDK.Model.AST.Statements;
@@ -12,12 +13,14 @@ using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Model.Symbols.Abstract;
 using RDCore.SDK.Model.Symbols.VBProject;
 using RDCore.SDK.Model.Types;
+using RDCore.SDK.Model.Types.Abstract;
 using RDCore.SDK.Model.Values.Intrinsic;
 using RDCore.SDK.Platform;
 using RDCore.SDK.Runtime;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Semantics;
 using RDCore.SDK.Semantics.Flags;
+using RDCore.SDK.Semantics.Flow;
 using RDCore.Runtime.LanguageCore.Static;
 using RDCore.Runtime.LanguageCore.Static.Abstract;
 using RDCore.SDK.Workspace.Forms;
@@ -127,6 +130,10 @@ public sealed class ModuleLoader(IRuntimeSession session, ProgramImage image, IE
         var swept = new HashSet<SemanticId>();
         var headerErrors = ImmutableArray.CreateBuilder<VBCompileErrorInfo>();
         var unanalyzedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        // the subtypes of the module's Variant locals: the one that reaches each read that has one, which is all the sweep trusts of a read (ModuleSweep), and
+        // those the writes of each give it.
+        var readSubtypes = ImmutableDictionary.CreateBuilder<SyntaxNodeId, VBType>();
+        var assignedSubtypes = ImmutableDictionary.CreateBuilder<SemanticId, VariantSubtypes>();
         foreach (var member in written.Children.OfType<MemberDeclarationNode>())
         {
             // a procedure written once in each #If branch is the one of the live branch, and a header written once in each around one body is the live
@@ -173,10 +180,19 @@ public sealed class ModuleLoader(IRuntimeSession session, ProgramImage image, IE
                 : scope.Declarations.OfType<VBLocalVariableSymbol>().Where(local => local is { IsStatic: false } and not VBParameterSymbol)
                     .Select(local => local.SemanticId).ToHashSet();
             var (initialValueReads, unreadAssignments) = VariableFlowAnalysis.Of(model, lowering.InstructionList, session.Symbols.Scopes, automaticLocals);
+            IReadOnlySet<SemanticId> variantLocals = scope is null
+                ? new HashSet<SemanticId>()
+                : scope.Declarations.OfType<VBLocalVariableSymbol>()
+                    .Where(local => automaticLocals.Contains(local.SemanticId) && local.ResolvedType is VBVariantType)
+                    .Select(local => local.SemanticId).ToHashSet();
+            var variants = VariantSubtypeAnalysis.Of(model, lowering.InstructionList, session.Symbols.Scopes, variantLocals);
+            readSubtypes.AddRange(variants.ReadSubtypes);
+            assignedSubtypes.AddRange(variants.Assigned);
             procedureModels.Add(model with
             {
                 InitialValueReads = initialValueReads,
                 UnreadAssignments = unreadAssignments,
+                VariantReads = variants.Reads,
                 // a body that has no statement has its End statement all the same.
                 ReturnValue = ReturnValueAnalysis.Of(declaration, model, lowering.InstructionList) is { } returned
                     ? returned with { IsEmpty = lowering.InstructionList.Items.Length == 1 }
@@ -232,7 +248,10 @@ public sealed class ModuleLoader(IRuntimeSession session, ProgramImage image, IE
                 module is VBClassModuleSymbol classModule ? MemberRoles.BindingsOf(classModule, session.Symbols.Resolver, parseResult.Designer, document) : null,
                 symbol => DeclarationShadowing.Of(symbol, session.Symbols.Resolver, session.Symbols.Scopes, module.Uri), byRefArguments, declarationFacts,
                 excludedBranchNames,
-                symbol => StatementsCompiledOn(written, symbol.Name, platforms), namesInUnanalyzedCode: unanalyzedNames),
+                symbol => StatementsCompiledOn(written, symbol.Name, platforms), namesInUnanalyzedCode: unanalyzedNames,
+                classModuleOf: type => session.Symbols.TryGetModule(type.Symbol.Uri, out var found) ? found as VBClassModuleSymbol : null)
+                .Select(fact => assignedSubtypes.TryGetValue(fact.Symbol, out var subtypes) ? fact with { AssignedSubtypes = subtypes } : fact)
+                .ToImmutableArray(),
             Language = session.Environment.Language?.Id,
             Class = module is VBClassModuleSymbol declaredClass ? ClassFlagsOf(declaredClass, members) : null,
             Document = document,
@@ -247,9 +266,12 @@ public sealed class ModuleLoader(IRuntimeSession session, ProgramImage image, IE
         // kept whether or not the module loads: what is wrong with a module is what is asked after. What the language core states about the code is found out by
         // evaluating it, which only a procedure with nothing wrong with it can be, and takes longer than anything above: the model is stored now, and the
         // facts are added to it when they are ready. The evaluation is given what it needs of the session as it is at this moment, because it is not done here.
-        var sweep = sweepable.Count == 0 ? null : ModuleSweep.Prepare(session, syntaxTree.SourceLocation.Uri, sweepable, errorDetails, syntaxTree, module.Uri);
+        var sweep = sweepable.Count == 0
+            ? null
+            : ModuleSweep.Prepare(session, syntaxTree.SourceLocation.Uri, sweepable, errorDetails, syntaxTree, module.Uri, readSubtypes.ToImmutable());
+        // and the annotations above each member, which an extension may call it from outside the project by (SemanticModelStore.AcrossProject).
         image.Semantics.Store(moduleModel, sweep is null ? null : sweep.Evaluate, declarationFacts, excludedBranchNames, platforms,
-            LateBoundNames.Of(syntaxTree, moduleModel.Procedures), unanalyzedNames, byRefArguments);
+            LateBoundNames.Of(syntaxTree, moduleModel.Procedures), unanalyzedNames, byRefArguments, MemberAnnotationsOf(parseResult, written, members));
 
         return Loaded(module, procedures, moduleModel.CompileErrors, parseResult, deadRanges);
     }
@@ -428,6 +450,19 @@ public sealed class ModuleLoader(IRuntimeSession session, ProgramImage image, IE
     private static bool IsDead(SDK.Model.Source.SourceLocation location, ImmutableArray<SDK.Model.Source.SourceLocation> deadRanges)
         => deadRanges.Any(dead => dead.Uri == location.Uri
             && location.Range.Start.CompareTo(dead.Range.Start) >= 0 && location.Range.Start.CompareTo(dead.Range.End) <= 0);
+
+    // the names of the annotations of each member, as written: a member declared in two branches of a #If has the annotations of both. The annotations are
+    // bound to the declarations of the tree the parser made, whose lines they are above.
+    private static IReadOnlyDictionary<SemanticId, ImmutableArray<string>>? MemberAnnotationsOf(
+        ModuleParseResult parse, SyntaxNode written, IReadOnlyList<VBTypeMemberSymbol> members)
+    {
+        var annotated = written.Children.OfType<MemberDeclarationNode>()
+            .Select(declaration => (Member: FindMember(members, declaration), Annotations: parse.GetAnnotations(declaration)))
+            .Where(found => found is { Member: not null, Annotations.Length: > 0 })
+            .GroupBy(found => found.Member!.SemanticId)
+            .ToDictionary(group => group.Key, group => group.SelectMany(found => found.Annotations.Select(annotation => annotation.Name)).ToImmutableArray());
+        return annotated.Count == 0 ? null : annotated;
+    }
 
     // a name is not enough: the accessors of a property share one, and the declaration says which it is.
 

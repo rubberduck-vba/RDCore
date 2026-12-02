@@ -1,16 +1,42 @@
 name: Build and Test
 
+# every push and pull request to main, and each Monday: an advisory published after the last push shows on main within a week. The scheduled
+# run audits the packages and runs nothing else.
 on:
  push:
   branches: [main]
  pull_request:
   branches: [main]
+ schedule:
+  - cron: '17 6 * * 1'
 
 permissions:
  contents: read
 
 jobs:
+ # restore audits every package, the transitive ones included, against nuget.org's advisories of every severity (Directory.Build.props): in CI each
+ # vulnerable package is an error NU1901-NU1904 that names it, its version and its advisory, and the run stops here, before any build. It needs no
+ # repository setting.
+ vulnerable-packages:
+  runs-on: ubuntu-latest
+  timeout-minutes: 10
+
+  steps:
+   - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+     with:
+      persist-credentials: false
+
+   - name: Setup .NET
+     uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+     with:
+      dotnet-version: 11.0
+
+   - name: Vulnerable packages
+     run: dotnet restore RDCore.slnx --force-evaluate
+
  build-and-test:
+  needs: vulnerable-packages
+  if: github.event_name != 'schedule'
   runs-on: ubuntu-latest
   timeout-minutes: 60
 
@@ -20,14 +46,18 @@ jobs:
       persist-credentials: false
 
    - name: Setup .NET
-     uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+     uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
      with:
       dotnet-version: 11.0
 
    - name: Build (Debug)
      run: dotnet build RDCore.slnx --configuration Debug
 
-   - name: Test (Debug) + coverage
+   # the Debug run interprets every procedure, and the Release run is the platform's default engine, Compiled, as a release build runs: both engines
+   # are tested. The coverage of the badge is the Debug run's, the interpreter's.
+   - name: Test (Debug, interpreted) + coverage
+     env:
+      RDCORE_ENGINE: Interpreter
      run: |
        dotnet tool install --global dotnet-coverage
        dotnet-coverage collect \
@@ -37,17 +67,14 @@ jobs:
    - name: Build (Release)
      run: dotnet build RDCore.slnx --configuration Release
 
-   # the Debug run is the platform's default engine, Compiled; the Release run interprets every procedure, so both engines are tested.
-   - name: Test (Release, interpreted)
-     env:
-      RDCORE_ENGINE: Interpreter
+   - name: Test (Release, compiled)
      run: dotnet test RDCore.slnx --configuration Release --no-build --verbosity normal --blame-hang-timeout 10m
 
    # what --blame-hang-timeout leaves when a test hangs: the sequence file (the tests each test host ran, the last of them
    # unfinished) and the dumps of the test host and of the processes it started. A run that fails without a hang leaves none.
    - name: Upload what a hang leaves
      if: failure()
-     uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+     uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
      with:
       name: blame-ubuntu-latest
       path: |
@@ -56,8 +83,8 @@ jobs:
       if-no-files-found: ignore
       retention-days: 3
 
+   # the badge files are written on every run, so a pull request's run shows them; only a push to main publishes them (the badge job).
    - name: Coverage badge
-     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
      run: |
        dotnet tool install --global dotnet-reportgenerator-globaltool
        # product code only: our own assemblies (not the tests, not the third-party ones that dotnet-coverage also
@@ -88,23 +115,25 @@ jobs:
        done
 
    - name: Upload coverage badges
-     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-     uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+     uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
      with:
       name: coverage-badges
       path: badge/*.json
       retention-days: 7
 
  # the same two runs on Windows and macOS, without coverage: what differs from Linux there is the file system, the processes and
- # the pipes the platform starts and talks through; the language is the same. win-x64 and osx-x64 (macos-15-intel, GitHub's Intel
- # image) run for every pull request; osx-arm64 (macos-latest) runs on main only, where it is too slow to hold a pull request up.
+ # the pipes the platform starts and talks through; the language is the same. win-x64 runs for every pull request; osx-arm64
+ # (macos-latest) runs on main only, where it is too slow to hold a pull request up.
+ # osx-x64 (macos-15-intel) runs in release.yml only: at a tag, and on a pull request that changes what a release builds.
  # Windows runs the whole suite. macOS runs the tests of the Wide category, at most 1000 (tools/ci/Invoke-WideTests.ps1): a few of
  # each part of the platform, which the whole suite on Windows and Linux runs in depth.
  build-and-test-os:
+  needs: vulnerable-packages
+  if: github.event_name != 'schedule'
   strategy:
    fail-fast: false
    matrix:
-    os: ${{ fromJSON(github.event_name == 'push' && github.ref == 'refs/heads/main' && '["windows-latest", "macos-15-intel", "macos-latest"]' || '["windows-latest", "macos-15-intel"]') }}
+    os: ${{ fromJSON(github.event_name == 'push' && github.ref == 'refs/heads/main' && '["windows-latest", "macos-latest"]' || '["windows-latest"]') }}
   name: build-and-test (${{ matrix.os }})
   runs-on: ${{ matrix.os }}
   timeout-minutes: 90
@@ -120,12 +149,12 @@ jobs:
       persist-credentials: false
 
    - name: Setup .NET
-     uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+     uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
      with:
       dotnet-version: 11.0
 
    # ANTLR 4.6.6 (RDCore.Parsing) runs the Java tool at build time: the same Java on every system
-   - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
+   - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
      with:
       distribution: temurin
       java-version: '21'
@@ -133,35 +162,36 @@ jobs:
    - name: Build (Debug)
      run: dotnet build RDCore.slnx --configuration Debug
 
-   - name: Test (Debug)
+   # as on Linux: Debug interpreted, Release compiled
+   - name: Test (Debug, interpreted)
      if: runner.os != 'macOS'
+     env:
+      RDCORE_ENGINE: Interpreter
      run: dotnet test RDCore.slnx --configuration Debug --no-build --verbosity normal --blame-hang-timeout 10m
 
-   - name: Test (Debug, Wide)
+   - name: Test (Debug, interpreted, Wide)
      if: runner.os == 'macOS'
+     env:
+      RDCORE_ENGINE: Interpreter
      shell: pwsh
      run: ./tools/ci/Invoke-WideTests.ps1 -Configuration Debug
 
    - name: Build (Release)
      run: dotnet build RDCore.slnx --configuration Release
 
-   - name: Test (Release, interpreted)
+   - name: Test (Release, compiled)
      if: runner.os != 'macOS'
-     env:
-      RDCORE_ENGINE: Interpreter
      run: dotnet test RDCore.slnx --configuration Release --no-build --verbosity normal --blame-hang-timeout 10m
 
-   - name: Test (Release, interpreted, Wide)
+   - name: Test (Release, compiled, Wide)
      if: runner.os == 'macOS'
-     env:
-      RDCORE_ENGINE: Interpreter
      shell: pwsh
      run: ./tools/ci/Invoke-WideTests.ps1 -Configuration Release
 
    # as on Linux: the sequence file and the dumps a hang leaves, one artifact per system
    - name: Upload what a hang leaves
      if: failure()
-     uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+     uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
      with:
       name: blame-${{ matrix.os }}
       path: |
@@ -188,11 +218,11 @@ jobs:
       persist-credentials: false
 
    - name: Setup .NET
-     uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+     uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
      with:
       dotnet-version: 11.0
 
-   - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
+   - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
      with:
       distribution: temurin
       java-version: '21'
@@ -211,7 +241,7 @@ jobs:
 
    - name: Setup .NET (reference)
      id: reference-dotnet
-     uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+     uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
      with:
       dotnet-version: ${{ steps.reference.outputs.global-json == '' && steps.reference.outputs.dotnet || '' }}
       global-json-file: ${{ steps.reference.outputs.global-json }}
@@ -247,7 +277,7 @@ jobs:
          -RunUrl "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID" -RunNumber $env:GITHUB_RUN_NUMBER
 
    - name: Upload bench badges
-     uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+     uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
      with:
       name: bench-badges
       path: bench-badge/*.json
@@ -263,13 +293,13 @@ jobs:
    contents: write
 
   steps:
-   - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+   - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
      with:
       name: coverage-badges
       path: badge
 
    - if: needs.bench.result == 'success'
-     uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+     uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
      with:
       name: bench-badges
       path: bench-badge

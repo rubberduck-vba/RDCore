@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using RDCore.Runtime.Support.Host;
+using RDCore.SDK.Extensibility.Libraries;
 using RDCore.SDK.Platform;
 using RDCore.SDK.Runtime.Hosting;
 using RDCore.SDK.Runtime.Libraries;
@@ -29,10 +30,19 @@ public sealed record class ComposedProgramOptions
     /// <summary>
     /// The executable the machines' external host is started from: the process that makes their calls to the outside world of the machine, such as the forms
     /// they make, the automation servers they create objects of and the native libraries they call. It is <c>rdc</c>, run in external mode, as
-    /// <c>rdc run</c> runs a program. <c>rdc</c> beside the host's own assemblies when it is not given. Nothing is started until a machine reaches out, and
-    /// the machines of every program given the same executable share one external host.
+    /// <c>rdc run</c> runs a program, or the host's own executable (<see cref="ProgramExternalHost.Executable"/>) for a host that is its own external host.
+    /// <c>rdc</c> beside the host's own assemblies when it is not given. Nothing is started until a machine reaches out, and the machines of every program
+    /// given the same executable share one external host.
     /// </summary>
     public string? ExternalHost { get; init; }
+
+    /// <summary>
+    /// The libraries of extensions the machines call, each with the factory that makes its provider in every machine's session
+    /// (<see cref="IExtensionLibraryFactory"/>): a host gives the ones its own assemblies hold, so that their code is the host's own copy. Their
+    /// descriptions are read from <see cref="LibrariesFolder"/>, as those of any library the project references. Every extension library the composition
+    /// names must be given (<see cref="ComposedProgramFile.LoadAsync"/>). None when it is not given.
+    /// </summary>
+    public IReadOnlyList<LoadedExtensionLibrary>? ExtensionLibraries { get; init; }
 }
 
 /// <summary>
@@ -59,6 +69,9 @@ public static class ComposedProgramFile
     /// <returns>The program; its owner disposes it, after its machines.</returns>
     /// <exception cref="FileNotFoundException">There is no such file.</exception>
     /// <exception cref="InvalidDataException">The file is not a program composition, or is one of a format this platform does not read.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// The composition names a library of an extension that <see cref="ComposedProgramOptions.ExtensionLibraries"/> does not give; the message names it.
+    /// </exception>
     /// <exception cref="OperationCanceledException">The token was cancelled.</exception>
     public static async Task<IComposedProgram> LoadAsync(string path, ComposedProgramOptions? options = null, CancellationToken cancellationToken = default)
     {
@@ -67,10 +80,17 @@ public static class ComposedProgramFile
         var fileSystem = new FileSystem();
         var full = fileSystem.Path.GetFullPath(path);
         var image = ProgramCompositionImage.Of(await fileSystem.File.ReadAllTextAsync(full, cancellationToken), full);
+
+        // a machine that calls a library of an extension with no code for it fails at the call: the program is refused before it runs instead.
+        if (ProgramServices.NotGiven(image, options.ExtensionLibraries) is [var missing, ..])
+        {
+            throw new InvalidOperationException($"{full} calls the library '{missing}' of an extension, which the host does not give.");
+        }
+
         var folder = options.LibrariesFolder ?? fileSystem.Path.Combine(fileSystem.Path.GetDirectoryName(full)!, PlatformEnvironment.SymbolsDirectory);
         var services = new ProgramServices(
             fileSystem, PlatformLibraries.With(new DirectoryLibrarySource(fileSystem, folder)), options.Loggers ?? NullLoggerFactory.Instance,
-            Outside: options.ExternalHost is { } executable ? MachineExternal.WorldOf(executable) : null);
+            Outside: ProgramServices.WorldOf(options.ExternalHost, options.ExtensionLibraries));
         return new ComposedProgram(image, services);
     }
 }

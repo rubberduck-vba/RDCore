@@ -6,6 +6,7 @@ using RDCore.SDK.Model.Symbols.Abstract;
 using RDCore.SDK.Model.Symbols.Completion;
 using RDCore.SDK.Model.Symbols.VBProject;
 using RDCore.SDK.Model.Types;
+using RDCore.SDK.Runtime.StdLib;
 using RDCore.SDK.Workspace.Forms;
 using System.Globalization;
 
@@ -27,6 +28,12 @@ public sealed record class SymbolHover(string Declaration, string? Container, st
             container = $"{library}.{container}";
         }
 
+        // a member of the Debug object is said of the object, as code writes it (Debug.Print): its class is declared in the library's module no code names.
+        if (string.Equals(container, $"{StandardLibrary.GlobalModuleName}.{StandardLibrary.DebugObjectName}", StringComparison.OrdinalIgnoreCase))
+        {
+            container = StandardLibrary.DebugObjectName;
+        }
+
         // the class of a control array has a name no code writes, and is not said: its members are reached through the array, which says what it is.
         if (symbol.GetProperty(SymbolProperties.Library) == FormControlArray.LibraryName)
         {
@@ -42,7 +49,13 @@ public sealed record class SymbolHover(string Declaration, string? Container, st
         };
     }
 
+    // a name nothing declares: what its uses make it is all the hover says.
+    public static SymbolHover Undeclared(NameCandidate candidates) => new(string.Empty, null, null) { Candidates = candidates };
+
     public string? ControlArrayOf { get; init; }
+
+    // the types the name may hold a value of, where its declaration does not say.
+    public NameCandidate? Candidates { get; init; }
 
     // the default instance variable of a class (MS-VBAL §5.2.4.1.2), which no statement declares: it is said by its name, not by a declaration.
     public bool IsDefaultInstance { get; init; }
@@ -52,16 +65,22 @@ public sealed record class SymbolHover(string Declaration, string? Container, st
 
     public string ToMarkdown(CultureInfo? culture = null)
     {
-        var declaration = IsDefaultInstance ? SymbolTexts.DefaultInstance($"`{Declaration}`", culture) : $"```vba\n{Declaration}\n```";
+        var declaration = Declaration.Length == 0 ? null
+            : IsDefaultInstance ? SymbolTexts.DefaultInstance($"`{Declaration}`", culture) : $"```vba\n{Declaration}\n```";
         return string.Join("\n\n", PartsOf(declaration, culture));
     }
 
     public string ToPlainText(CultureInfo? culture = null)
         => string.Join("\n", PartsOf(IsDefaultInstance ? SymbolTexts.DefaultInstance(Declaration, culture) : Declaration, culture));
 
-    // what the hover says, in order: the declaration, what declares the symbol, what a control array is of, what adds it to its library, and its doc string.
-    private IEnumerable<string?> PartsOf(string declaration, CultureInfo? culture)
-        => new[] { declaration, MemberOf(culture), ArrayOf(culture), AdditionOf(culture), Documentation }.Where(part => part is { Length: > 0 });
+    // what the hover says, in order: the declaration, the types the name may hold, what declares the symbol, what a control array is of, what adds it to its
+    // library, and its doc string.
+    private IEnumerable<string?> PartsOf(string? declaration, CultureInfo? culture)
+        => new[] { declaration, CandidatesOf(culture), MemberOf(culture), ArrayOf(culture), AdditionOf(culture), Documentation }
+            .Where(part => part is { Length: > 0 });
+
+    private string? CandidatesOf(CultureInfo? culture)
+        => Candidates is { } found ? SymbolTexts.Candidates(found.Name, found.Candidates, found.IsComplete, found.IsInferred, culture) : null;
 
     private string? AdditionOf(CultureInfo? culture) => AdditionTo is null ? null : SymbolTexts.LibraryAddition(AdditionTo, culture);
 
