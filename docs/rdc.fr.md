@@ -88,7 +88,10 @@ dans un module d'un espace de travail liste de la même façon les lignes du mod
 
 Chaque commande prend un espace de travail, soit un dossier, avec ou sans `.rdproj`, soit un seul fichier de module. Sans espace de travail, elle
 travaille sur le dossier courant. Un dossier sans `.rdproj` est lu comme un éditeur le lit : chaque fichier de module qu'il contient, à toute profondeur,
-est un module, et un seul `.vbp` qui s'y trouve en fait un projet VB6 (voir [**RD-VBAL §2.2.3**](specs/rd-vbal.2.2.3.projectfile.md)).
+est un module, et un seul `.vbp` qui s'y trouve en fait un projet VB6 (voir [**RD-VBAL §2.2.3**](specs/rd-vbal.2.2.3.projectfile.md)). `rdc run`,
+`rdc build`, `rdc bench` et `rdc compose` prennent le dossier d'un `.rdworkspace` qui n'a pas de `.rdproj` à lui pour le projet principal de l'espace de
+travail, le premier dossier que charge le `.rdworkspace`, avec les projets que ce projet référence. Les autres projets de l'espace de travail ne sont pas
+chargés. Un `.rdworkspace` qui ne charge aucun de ses dossiers est refusé, avec la raison pour chacun.
 
 |Commande|Alias|Ce qu'elle fait|
 |---|---|---|
