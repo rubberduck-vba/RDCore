@@ -40,15 +40,18 @@ internal class CoreDiagnosticsApp(
     ILogger<CoreDiagnosticsApp> logger)
 : RDCoreExtensionServerApp(options, serverStateProvider, healthCheckService, transportLayer, logger)
 {
-    // the core extension's analyzers are built by the container, with the options the host configured: it registers them itself.
+    // the core extension's analyzers are built by the container, with the options the host configured: it registers them itself, and gives the base none
+    // (Analyzers), which then registers nothing of its own.
     protected override void ConfigureHandlers(IRDCoreLSPHandlerConfigurationBuilder builder)
     {
+        base.ConfigureHandlers(builder);
         builder.WithHandler<DiagnoseDocumentHandler>();
         builder.WithHandler<DiagnoseProjectHandler>();
     }
 
     protected override void ConfigureServices(IServiceCollection services)
     {
+        base.ConfigureServices(services);
         services.AddSingleton<ICoreDiagnosticsFactory, DiagnosticFactory>();
 
         // the analyzers are built by the container of the language server library, whose own AddOptions would supply an unconfigured default: it is handed the

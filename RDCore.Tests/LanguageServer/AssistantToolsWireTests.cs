@@ -37,8 +37,8 @@ namespace RDCore.Tests.LanguageServer;
 
 /// <summary>
 /// <c>rdcore/tools/list</c> and <c>rdcore/tools/call</c> over the wire, as a client of an assistant asks them: the read tools answer from the workspace with
-/// paths from its root and 1-based positions, a call the tool cannot make is a refusal the assistant reads, and a client that did not advertise the tools is
-/// not served them.
+/// paths from its root and 1-based positions, and a call the tool cannot make is a refusal the assistant reads. The SDK's handlers refuse a client that did
+/// not advertise the tools (<c>ClientCapabilityGateTests</c>).
 /// </summary>
 [TestClass]
 public sealed class AssistantToolsWireTests
@@ -276,14 +276,6 @@ public sealed class AssistantToolsWireTests
         var references = listed.Tools.Single(tool => tool.Name == CoreAssistantTools.References);
         CollectionAssert.AreEquivalent(new[] { "path", "line", "column" }, references.InputSchema["required"]!.AsArray().Select(name => (string?)name).ToArray());
         Assert.IsNotNull(references.InputSchema["properties"]!["includeDeclaration"]!["description"]);
-    }
-
-    [TestMethod]
-    [Timeout(600_000, CooperativeCancellation = true)]
-    public async Task AClientThatDidNotAdvertiseTheTools_IsNotServedThem()
-    {
-        await Assert.ThrowsAsync<Exception>(() => AskAsync<ToolsListReply>(advertised: false, new ToolsListRequest()));
-        await Assert.ThrowsAsync<Exception>(() => AskAsync<ToolCallReply>(advertised: false, new ToolCallRequest(new ToolCallParams { Name = CoreAssistantTools.GetDiagnostics })));
     }
 
     [TestMethod]
