@@ -9,7 +9,11 @@ param(
     # executables of the system it is built on.
     [string]$RuntimeIdentifier,
     # appended to the Directory.Build.props VersionPrefix, e.g. rc.1 -> 0.1.0-rc.1.
-    [string]$VersionSuffix
+    [string]$VersionSuffix,
+    # the RDCore.SDK package version to build on, when it is not the one Directory.Build.props sets (RDCoreSdkVersion), e.g. 0.2.9-local.3edc6ce.
+    [string]$SdkVersion,
+    # a package folder or feed to restore from as well, for an RDCore.SDK package that is not published; a folder is relative to the current directory.
+    [string]$Feed
 )
 
 $ErrorActionPreference = "Stop"
@@ -183,6 +187,21 @@ if ($RuntimeIdentifier)
 if ($VersionSuffix)
 {
     $PublishArguments += "-p:VersionSuffix=$VersionSuffix"
+}
+# every publish restores and builds what it publishes: each one is given the SDK package to build on, and where to find it.
+if ($SdkVersion)
+{
+    $PublishArguments += "-p:RDCoreSdkVersion=$SdkVersion"
+    Write-Host "Building on RDCore.SDK $SdkVersion."
+}
+if ($Feed)
+{
+    # a folder is given to the restore as a full path: a relative one would be taken from each project's folder.
+    if (Test-Path -LiteralPath $Feed -PathType Container)
+    {
+        $Feed = [IO.Path]::GetFullPath((Resolve-Path -LiteralPath $Feed).Path)
+    }
+    $PublishArguments += "-p:RestoreAdditionalProjectSources=$Feed"
 }
 # deterministic source paths (/_/...) in the PDBs; only meaningful on a CI checkout.
 if ($env:GITHUB_ACTIONS -eq "true")
