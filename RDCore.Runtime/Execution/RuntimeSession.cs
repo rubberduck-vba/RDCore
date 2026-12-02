@@ -1056,11 +1056,9 @@ internal sealed class SessionSymbols(ISessionStorage storage, RuntimeCallStack c
     public bool TryComposeClassModule(
         string moduleName, ImmutableArray<string> implementedInterfaceNames, ImmutableArray<SourceLocation> implementedInterfaceLocations = default)
     {
-        // a class of the session's own project before a referenced project's of the same name.
-        var named = table.All().OfType<VBClassModuleSymbol>()
-            .Where(candidate => string.Equals(candidate.Name, moduleName, StringComparison.OrdinalIgnoreCase)).ToList();
-        var module = named.Find(candidate => candidate.GetProperty(SymbolProperties.Library) is null) ?? named.FirstOrDefault();
-        return module is not null && Compose(module, implementedInterfaceNames, implementedInterfaceLocations);
+        // the module of the name is the session's own project's before a referenced project's; when it is no class, there is nothing to compose.
+        return table.TryGetModule(moduleName, out var module) && module is VBClassModuleSymbol classModule
+            && Compose(classModule, implementedInterfaceNames, implementedInterfaceLocations);
     }
 
     public bool TryComposeClassModule(
@@ -1068,9 +1066,8 @@ internal sealed class SessionSymbols(ISessionStorage storage, RuntimeCallStack c
     {
         ArgumentNullException.ThrowIfNull(moduleUri);
 
-        var module = table.All().OfType<VBClassModuleSymbol>()
-            .FirstOrDefault(candidate => string.Equals(candidate.Uri.AbsoluteUri, moduleUri.AbsoluteUri, StringComparison.Ordinal));
-        return module is not null && Compose(module, implementedInterfaceNames, implementedInterfaceLocations);
+        return table.TryGetModule(moduleUri, out var module) && module is VBClassModuleSymbol classModule
+            && Compose(classModule, implementedInterfaceNames, implementedInterfaceLocations);
     }
 
     private bool Compose(
