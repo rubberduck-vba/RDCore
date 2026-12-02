@@ -2,6 +2,7 @@ using RDCore.Runtime.LanguageCore.Services;
 using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Model.Symbols.Abstract;
 using RDCore.SDK.Model.Symbols.VBProject;
+using RDCore.SDK.Platform.Protocol;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Semantics;
 using RDCore.SDK.Workspace.Forms;
@@ -34,9 +35,13 @@ public static class DeclarationShadowing
         };
 
         return hidden is not null && hidden.SemanticId != declared.SemanticId
-            ? new HiddenDeclaration(hidden.Uri, QualifiedNameOf(hidden))
+            ? new HiddenDeclaration(hidden.Uri, QualifiedNameOf(hidden), KindOf(hidden))
             : null;
     }
+
+    // a class's default instance is named by its class's name, and is the class to the code that names it (HiddenDeclaration.Kind).
+    private static DescribedSymbolKind KindOf(Symbol symbol)
+        => DescribedSymbols.KindOf(symbol is VBPredeclaredInstanceSymbol { ClassModule: var classModule } ? classModule : symbol);
 
     // the symbol as code names it, after the module or library that declares it.
     private static string QualifiedNameOf(Symbol symbol)

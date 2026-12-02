@@ -29,7 +29,16 @@ internal sealed class ShadowedDeclarationAnalyzer : IModuleAnalyzer
                 RDCoreDiagnosticId.ShadowedDeclaration.ToCode(), declaration.Location.Range, DiagnosticSeverity.Information,
                 AnalyzerMessages.Format(
                     IsLocal(context, declaration) ? RDCoreDiagnosticsResources.ShadowedDeclaration_Message : RDCoreDiagnosticsResources.ShadowedDeclaration_ModuleMessage,
-                    declaration.Name, declaration.Hides!.QualifiedName)));
+                    declaration.Name, KindOf(declaration.Kind), declaration.Hides!.QualifiedName, KindOf(declaration.Hides.Kind))));
+
+    // what a declaration is, in the reader's language, its article included: the two are often named alike (a property PlayerFactory hides the class
+    // PlayerFactory), and their kinds are what tells them apart. A kind of declaration has the name of the kind of symbol it is.
+    private static string KindOf(DeclarationKind kind) => KindOf(kind.ToString());
+
+    private static string KindOf(DescribedSymbolKind kind) => KindOf(kind.ToString());
+
+    private static string KindOf(string kind)
+        => RDCoreDiagnosticsResources.ResourceManager.GetString($"ShadowedDeclaration_Kind_{kind}", RDCoreDiagnosticsResources.Culture) ?? kind;
 
     // a parameter, or a variable or a constant that a procedure declares.
     private static bool IsLocal(ModuleAnalysisContext context, DeclarationFactDto declaration)

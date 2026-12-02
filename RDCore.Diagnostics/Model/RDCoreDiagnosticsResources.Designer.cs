@@ -648,7 +648,7 @@ namespace RDCore.Diagnostics.Model {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to &apos;{0}&apos; hides &apos;{1}&apos;: in this procedure, the name means &apos;{0}&apos;, and &apos;{1}&apos; everywhere else. Give &apos;{0}&apos; a name of its own..
+        ///   Looks up a localized string similar to &apos;{0}&apos;, {1}, hides &apos;{2}&apos;, {3}: in this procedure, the name means the one declared here, and &apos;{2}&apos; everywhere else. Give &apos;{0}&apos; a name of its own..
         /// </summary>
         public static string ShadowedDeclaration_Message {
             get {
@@ -657,11 +657,128 @@ namespace RDCore.Diagnostics.Model {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to &apos;{0}&apos; hides &apos;{1}&apos;: wherever &apos;{0}&apos; is in scope, the name means &apos;{0}&apos;. Give &apos;{0}&apos; a name of its own..
+        ///   Looks up a localized string similar to &apos;{0}&apos;, {1}, hides &apos;{2}&apos;, {3}: wherever &apos;{0}&apos; is in scope, the name means the one declared here. Give &apos;{0}&apos; a name of its own..
         /// </summary>
         public static string ShadowedDeclaration_ModuleMessage {
             get {
                 return ResourceManager.GetString("ShadowedDeclaration_ModuleMessage", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to a module.
+        /// </summary>
+        public static string ShadowedDeclaration_Kind_Module {
+            get {
+                return ResourceManager.GetString("ShadowedDeclaration_Kind_Module", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to a class.
+        /// </summary>
+        public static string ShadowedDeclaration_Kind_Class {
+            get {
+                return ResourceManager.GetString("ShadowedDeclaration_Kind_Class", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to a procedure.
+        /// </summary>
+        public static string ShadowedDeclaration_Kind_Procedure {
+            get {
+                return ResourceManager.GetString("ShadowedDeclaration_Kind_Procedure", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to a property.
+        /// </summary>
+        public static string ShadowedDeclaration_Kind_Property {
+            get {
+                return ResourceManager.GetString("ShadowedDeclaration_Kind_Property", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to an event.
+        /// </summary>
+        public static string ShadowedDeclaration_Kind_Event {
+            get {
+                return ResourceManager.GetString("ShadowedDeclaration_Kind_Event", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to a variable.
+        /// </summary>
+        public static string ShadowedDeclaration_Kind_Variable {
+            get {
+                return ResourceManager.GetString("ShadowedDeclaration_Kind_Variable", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to a parameter.
+        /// </summary>
+        public static string ShadowedDeclaration_Kind_Parameter {
+            get {
+                return ResourceManager.GetString("ShadowedDeclaration_Kind_Parameter", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to a constant.
+        /// </summary>
+        public static string ShadowedDeclaration_Kind_Constant {
+            get {
+                return ResourceManager.GetString("ShadowedDeclaration_Kind_Constant", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to a user-defined type.
+        /// </summary>
+        public static string ShadowedDeclaration_Kind_Type {
+            get {
+                return ResourceManager.GetString("ShadowedDeclaration_Kind_Type", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to a member of a user-defined type.
+        /// </summary>
+        public static string ShadowedDeclaration_Kind_TypeMember {
+            get {
+                return ResourceManager.GetString("ShadowedDeclaration_Kind_TypeMember", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to an enumeration.
+        /// </summary>
+        public static string ShadowedDeclaration_Kind_Enum {
+            get {
+                return ResourceManager.GetString("ShadowedDeclaration_Kind_Enum", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to a member of an enumeration.
+        /// </summary>
+        public static string ShadowedDeclaration_Kind_EnumMember {
+            get {
+                return ResourceManager.GetString("ShadowedDeclaration_Kind_EnumMember", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to a control.
+        /// </summary>
+        public static string ShadowedDeclaration_Kind_Control {
+            get {
+                return ResourceManager.GetString("ShadowedDeclaration_Kind_Control", resourceCulture);
             }
         }
 

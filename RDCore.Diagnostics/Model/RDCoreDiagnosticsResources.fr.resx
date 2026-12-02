@@ -301,10 +301,49 @@
     <value>Remplacer 'IsMissing({0})' par False</value>
   </data>
   <data name="ShadowedDeclaration_Message" xml:space="preserve">
-    <value>'{0}' masque '{1}' : dans cette procédure, le nom désigne '{0}', et '{1}' partout ailleurs. Donnez à '{0}' un nom bien à lui.</value>
+    <value>'{0}', {1}, masque '{2}', {3} : dans cette procédure, le nom désigne ce qui est déclaré ici, et '{2}' partout ailleurs. Donnez à '{0}' un nom bien à lui.</value>
   </data>
   <data name="ShadowedDeclaration_ModuleMessage" xml:space="preserve">
-    <value>'{0}' masque '{1}' : partout où '{0}' est visible, le nom désigne '{0}'. Donnez à '{0}' un nom bien à lui.</value>
+    <value>'{0}', {1}, masque '{2}', {3} : partout où '{0}' est visible, le nom désigne ce qui est déclaré ici. Donnez à '{0}' un nom bien à lui.</value>
+  </data>
+  <data name="ShadowedDeclaration_Kind_Module" xml:space="preserve">
+    <value>un module</value>
+  </data>
+  <data name="ShadowedDeclaration_Kind_Class" xml:space="preserve">
+    <value>une classe</value>
+  </data>
+  <data name="ShadowedDeclaration_Kind_Procedure" xml:space="preserve">
+    <value>une procédure</value>
+  </data>
+  <data name="ShadowedDeclaration_Kind_Property" xml:space="preserve">
+    <value>une propriété</value>
+  </data>
+  <data name="ShadowedDeclaration_Kind_Event" xml:space="preserve">
+    <value>un événement</value>
+  </data>
+  <data name="ShadowedDeclaration_Kind_Variable" xml:space="preserve">
+    <value>une variable</value>
+  </data>
+  <data name="ShadowedDeclaration_Kind_Parameter" xml:space="preserve">
+    <value>un paramètre</value>
+  </data>
+  <data name="ShadowedDeclaration_Kind_Constant" xml:space="preserve">
+    <value>une constante</value>
+  </data>
+  <data name="ShadowedDeclaration_Kind_Type" xml:space="preserve">
+    <value>un type défini par l'utilisateur</value>
+  </data>
+  <data name="ShadowedDeclaration_Kind_TypeMember" xml:space="preserve">
+    <value>un membre d'un type défini par l'utilisateur</value>
+  </data>
+  <data name="ShadowedDeclaration_Kind_Enum" xml:space="preserve">
+    <value>une énumération</value>
+  </data>
+  <data name="ShadowedDeclaration_Kind_EnumMember" xml:space="preserve">
+    <value>un membre d'une énumération</value>
+  </data>
+  <data name="ShadowedDeclaration_Kind_Control" xml:space="preserve">
+    <value>un contrôle</value>
   </data>
   <data name="ImplementedInterfaceMember_Fix" xml:space="preserve">
     <value>Retirer le code des membres de &apos;{0}&apos; : un objet créé à partir de &apos;{0}&apos; lui-même ne l&apos;exécute plus</value>
