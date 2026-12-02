@@ -4,6 +4,7 @@ using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Server.Configuration;
 using RDCore.SDK.Workspace;
 using RDCore.SDK.Workspace.Forms;
+using System.Globalization;
 using System.IO.Abstractions;
 
 namespace RDCore.Runtime.Composer;
@@ -125,7 +126,8 @@ internal sealed record class ProgramWorkspace(string Root, RDCoreProject Project
 
         if (!fileSystem.Directory.Exists(full))
         {
-            throw new FileNotFoundException($"'{path}' is neither a module file nor a folder.", path);
+            var message = string.Format(CultureInfo.CurrentUICulture, Resources.ProgramWorkspace_NeitherModuleNorFolder, path);
+            throw new FileNotFoundException(message, path);
         }
 
         // RD-VBAL §2.2.3: the root of a workspace is no project. The program is its primary project (WorkspaceFolderList.Primary, the first folder its
@@ -135,7 +137,7 @@ internal sealed record class ProgramWorkspace(string Root, RDCoreProject Project
             return listed.Primary is { } primary
                 ? await LoadAsync(fileSystem, projects, primary.Path, token, language, ansiCodePage, workspace: workspace)
                 : throw new InvalidOperationException(string.Join(Environment.NewLine,
-                    [$"'{path}' is a workspace that loads none of the folders its {WorkspaceFile.FileName} lists: it has no project to run.",
+                    [string.Format(CultureInfo.CurrentUICulture, Resources.ProgramWorkspace_NoProjectToRun, path, WorkspaceFile.FileName),
                      .. listed.Refused.Select(refused => refused.ToMessage(listed.WorkspaceFilePath))]));
         }
 
