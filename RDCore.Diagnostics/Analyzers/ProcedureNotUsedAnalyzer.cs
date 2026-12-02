@@ -1,6 +1,5 @@
 using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using RDCore.Diagnostics.Model;
-using RDCore.SDK.Extensibility.Annotations;
 using RDCore.SDK.Extensibility.Diagnostics;
 using RDCore.SDK.Model;
 using RDCore.SDK.Model.AST;
@@ -22,8 +21,8 @@ namespace RDCore.Diagnostics.Analyzers;
 /// procedure can be called by another project or by the host that runs the project. The host counts no <c>Private</c> one that a string of the project
 /// names, which a host can call back by its name. A procedure with a role is called by no expression: the entry point, the handler of an event and
 /// the implementation of an interface member are not found here. A call of a procedure in its own code (a recursion) does not use it. The fix removes
-/// every accessor of the property, or the procedure, when nothing else is written on their lines, with their attributes and the annotations above them;
-/// the module's own annotations above its first procedure stay.
+/// every accessor of the property, or the procedure, when nothing else is written on their lines, with their attributes and the annotations
+/// bound to them.
 /// </remarks>
 internal sealed class ProcedureNotUsedAnalyzer : IModuleAnalyzer
 {
@@ -76,25 +75,13 @@ internal sealed class ProcedureNotUsedAnalyzer : IModuleAnalyzer
             : SyntaxEdits.Fix(AnalyzerMessages.Format(RDCoreDiagnosticsResources.ProcedureNotUsed_Fix, fact.Name), [.. declared.OfType<TextEdit>()]);
     }
 
-    // what each annotation of the core annotates, by its name.
-    private static readonly IReadOnlyDictionary<string, AnnotationTargets> CoreTargets =
-        new CoreAnnotations().Declarations.ToDictionary(declaration => declaration.Name, declaration => declaration.Targets, StringComparer.OrdinalIgnoreCase);
-
-    // a member and the lines of its own annotations above it ('@Description, '@Obsolete): left behind, they would annotate nothing, or the member after them.
-    // Above the first procedure, those lines are the declarations section's last too (Annotations.GetModuleAnnotations): an annotation there that annotates
-    // no member ('@Folder, '@ModuleDescription), or that the core does not declare, is the module's, and stays with every line above it.
+    // a member and the lines of the annotations above it ('@Description): left behind, they would annotate nothing, or the member after them.
     private static SourceRange WithItsAnnotations(ModuleParseResult parse, MemberDeclarationNode member)
     {
         var range = member.SourceLocation.Range;
-        var above = parse.GetAnnotations(member);
-        var ofTheModule = parse.GetModuleAnnotations();
-        var kept = above
-            .Where(annotation => ofTheModule.Contains(annotation)
-                && !(CoreTargets.TryGetValue(annotation.Name, out var targets) && targets.HasFlag(AnnotationTargets.Member)))
-            .Select(annotation => annotation.SourceLocation.Range.Start.Line)
-            .DefaultIfEmpty(-1)
-            .Max();
-        var own = above.Select(annotation => annotation.SourceLocation.Range.Start.Line).Where(line => line > kept).ToArray();
-        return own is [] ? range : new SourceRange(new SourcePosition(own.Min(), 0), range.End);
+        var annotations = parse.GetAnnotations(member);
+        return annotations.IsEmpty
+            ? range
+            : new SourceRange(new SourcePosition(annotations.Min(annotation => annotation.SourceLocation.Range.Start.Line), 0), range.End);
     }
 }
