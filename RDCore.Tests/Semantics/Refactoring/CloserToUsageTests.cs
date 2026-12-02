@@ -261,6 +261,17 @@ public sealed class CloserToUsageTests
     }
 
     [TestMethod]
+    public void TheRefusal_NamesAnotherModule_AsItsNameIsWritten()
+    {
+        var globals = Globals + "\r\nPublic Sub Add()\r\n    gCount = gCount + 1\r\nEnd Sub\r\n";
+        var screen = Tallies.Replace("\"Program\"", "\"Écran\"", StringComparison.Ordinal);
+        var (_, refusal) = ComposeAll(("Globals", ModuleType.StdModule, globals), ("Écran", ModuleType.StdModule, screen)).Prepare("Globals", "gCount");
+
+        Assert.AreEqual(CloserToUsageRefusalKind.SeveralProcedures, refusal?.Kind);
+        Assert.AreEqual("Add, Écran.Tally", refusal?.Procedure);
+    }
+
+    [TestMethod]
     public void APublicVariable_WhoseProcedureNamesAnotherOfItsName_IsRefused()
     {
         var program = Tallies.Replace("Option Explicit\r\n", "Option Explicit\r\nPrivate gCount As Long\r\n", StringComparison.Ordinal)
