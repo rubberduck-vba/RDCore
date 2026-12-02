@@ -11,6 +11,7 @@ using RDCore.SDK.Model.Types;
 using RDCore.SDK.Model.Types.Abstract;
 using RDCore.SDK.Model.Types.Complex;
 using RDCore.SDK.Model.Symbols;
+using RDCore.SDK.Model.Symbols.Abstract;
 using RDCore.SDK.Model.Values;
 using RDCore.SDK.Model.Values.Abstract;
 using RDCore.SDK.Model.Values.Intrinsic;
@@ -39,6 +40,8 @@ namespace RDCore.Runtime.Execution.Hosting.Json;
 //   Collection             an array of its members; a JSON array is a New Collection of its elements, each what a Variant holds of it.
 //   an instance            of a class of the workspace: an object of its public members, read as CallByName reads them (JsonValues.Instances.cs); a
 //                          JSON object is a New object of the class, given each key's value as CallByName gives a member one.
+//   an object              of a class of a library of an extension: an object of the public Property Gets its library describes, each read as CallByName
+//                          reads it, which its library's provider answers. A JSON object is not one: the library makes its objects.
 //                          Any other object is 13.
 //   a number in a Variant  what a literal of the same digits is (MS-VBAL §3.3.2): Integer, then Long, then Double past Long's magnitude; with a fraction or
 //                          an exponent, Double.
@@ -191,7 +194,8 @@ internal sealed partial class JsonValues(
                 return members;
             }
 
-            if (instance is not null && IsWorkspaceClass(instance.ClassModule))
+            if (instance is not null && (IsWorkspaceClass(instance.ClassModule)
+                || External.Extensions.SessionExtensionLibraries.Provides(session, instance.ClassModule.GetProperty(SymbolProperties.Library))))
             {
                 return OutInstance(reference, instance.ClassModule, way);
             }

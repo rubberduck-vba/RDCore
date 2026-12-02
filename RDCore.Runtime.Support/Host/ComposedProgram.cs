@@ -4,6 +4,7 @@ using RDCore.External;
 using RDCore.Runtime.Semantics;
 using RDCore.Runtime.Support.Build;
 using RDCore.Runtime.Support.Host.Handlers;
+using RDCore.SDK.Extensibility.Libraries;
 using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Platform.Components;
 using RDCore.SDK.Platform.Protocol;
@@ -23,11 +24,15 @@ internal sealed record class ProgramCompositionImage(
     RDCoreProject Project, Uri Root, BuiltEnvironment Environment, VBExecutionEngine ExecutionEngine, IReadOnlyList<BuiltModule> Modules,
     IReadOnlyList<DefineSymbolsParams> Definitions, IReadOnlyList<RDCoreDocument> Documents)
 {
-    // the version of the format this platform writes, and the only one it reads.
-    public const int CurrentFormatVersion = 1;
+    // the version of the format this platform writes, and the only one it reads. Version 2 names the extension libraries the project references.
+    public const int CurrentFormatVersion = 2;
 
     // the extension of a composition file, as rdc compose names it.
     public const string Extension = ".rdcomposition";
+
+    // the libraries the project references that an extension provides: their code is not in the platform, and a host gives it to every machine
+    // (ExternalWorld.ExtensionLibraries). Their descriptions are among the libraries written beside the composition.
+    public IReadOnlyList<string> ExtensionLibraries { get; init; } = [];
 
     public int FormatVersion { get; init; } = CurrentFormatVersion;
 
@@ -75,7 +80,28 @@ internal sealed record class ProgramCompositionImage(
 // what the machines of a composed program use where they run: the file system their sessions act on, the libraries the project references, what they log
 // to, the workspace's settings (the defaults when none are given), and the outside world of the machine they reach (MachineExternal.World when none is).
 internal sealed record class ProgramServices(
-    IFileSystem FileSystem, ILibrarySource Libraries, ILoggerFactory Loggers, IOptions<SdkAppOptions>? Options = null, ExternalWorld? Outside = null);
+    IFileSystem FileSystem, ILibrarySource Libraries, ILoggerFactory Loggers, IOptions<SdkAppOptions>? Options = null, ExternalWorld? Outside = null)
+{
+    // the outside world of the machines: the external host's of the executable given, or the machine's, with the libraries of extensions a host gives
+    // (none: the world as it is, which has none).
+    public static ExternalWorld? WorldOf(string? externalHost, IReadOnlyList<LoadedExtensionLibrary>? extensions)
+    {
+        var world = externalHost is { } executable ? MachineExternal.WorldOf(executable) : null;
+        return extensions is { Count: > 0 } ? (world ?? MachineExternal.World) with { ExtensionLibraries = extensions } : world;
+    }
+
+    // the libraries the project references that are libraries of the extensions given, by their names, in the order of the references.
+    public static IReadOnlyList<string> ExtensionLibrariesOf(IReadOnlyList<LibraryDescription> referenced, IReadOnlyList<LoadedExtensionLibrary>? extensions)
+        => extensions is null
+            ? []
+            : [.. referenced.Select(library => library.Name)
+                .Where(name => extensions.Any(extension => string.Equals(extension.Library.Name, name, StringComparison.OrdinalIgnoreCase)))];
+
+    // the extension libraries a composition names that the host does not give: its machines could not call them.
+    public static IReadOnlyList<string> NotGiven(ProgramCompositionImage image, IReadOnlyList<LoadedExtensionLibrary>? extensions)
+        => [.. image.ExtensionLibraries.Where(
+            name => extensions?.Any(extension => string.Equals(extension.Library.Name, name, StringComparison.OrdinalIgnoreCase)) != true)];
+}
 
 // a program composed once, which makes as many machines as its host runs at once, concurrently. The session it was composed in (loaded), when it is given,
 // is the first machine's: nothing ran in it. Every other machine has a session of its own, composed again from the image. Disposing the program disposes
