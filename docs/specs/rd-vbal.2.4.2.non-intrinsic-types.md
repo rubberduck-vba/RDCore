@@ -79,39 +79,16 @@ RD-VBAL discards the "data member" terminology for collection elements, because 
 
 Regardless of the error message content, RD-VBA must still raise the MS-VBA equivalent error code (e.g. VBR00461 `MethodOrDataMemberNotFound`) in the relevant contexts; see [**RD-VBAL §2.6.3** Runtime Errors](rd-vbal.2.6.3.runtime-errors.md).
 
-## 2.4.2.4 VBProjectType
+## 2.4.2.4 Projects
 
-The symbol at the top of the _abstract syntax tree_ (AST) of an entire VBA project is of a type inherited from `VBProjectType`.
+A project has no data type. Each project of [**MS-VBAL §4.1** Projects](https://learn.microsoft.com/en-us/openspecs/microsoft_general_purpose_programming_languages/ms-vbal/4cd406c7-1ade-4522-8d7b-933183059ac7) is a symbol, a [VBProjectSymbol](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.Symbols.VBProjectSymbol.html), and a namespace of the type binding context: `Project.ClassName` resolves `Project` to a project symbol, then `ClassName` among that project's modules.
 
-The types inherited from `VBProjectType` correspond to the _project types_ defined in [**MS-VBAL §4.1** Projects](https://learn.microsoft.com/en-us/openspecs/microsoft_general_purpose_programming_languages/ms-vbal/4cd406c7-1ade-4522-8d7b-933183059ac7); see also [**RD-VBAL §4.0** Program Structure and Organization](rd-vbal.4.0.program-structure.md).
-
-|Project type|Section|
+|Project|Symbol|
 |---|---|
-|[VBSourceProjectType](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.Types.Complex.VBSourceProjectType.html)|[§2.4.2.4.1](#24241-vbsourceprojecttype)|
-|[VBLibraryProjectType](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.Types.Complex.VBLibraryProjectType.html)|[§2.4.2.4.2](#24242-vblibraryprojecttype)|
-|[VBHostProjectType](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.Types.Complex.VBHostProjectType.html)|[§2.4.2.4.3](#24243-vbhostprojecttype)|
+|The source project: a workspace folder (`.rdproj`); see [**RD-VBAL §2.2** RDPROJ Structure](rd-vbal.2.2.rdproj-structure.md).|A project symbol with no `Library` property.|
+|A referenced library.|A project symbol named for the library, its `Library` property set to that name, as are the symbols it declares.|
 
-### 2.4.2.4.1 VBSourceProjectType
-
-`VBSourceProjectType` corresponds to the RD-VBA _workspace folder_ (`.rdproj`) content; see [**RD-VBAL §2.2** RDPROJ Structure](rd-vbal.2.2.rdproj-structure.md).
-
-`VBSourceProjectType` represents the workspace source code of a VBA project.
-
-### 2.4.2.4.2 VBLibraryProjectType
-
-`VBLibraryProjectType` corresponds to a _referenced library_. A library project is referenced by a `VBSourceProjectType` (_source project_).
-
-A `VBLibraryProjectType` project is defined in an implementation-defined manner. It exposes the types and members of the library to RD-VBA source code through the means available to any other VBA source code.
-
-Through these means, workspace source code manipulates the library's objects and members as if they were defined in VBA source code. The library itself may or may not have been compiled from VBA source code.
-
-### 2.4.2.4.3 VBHostProjectType
-
-A `VBHostProjectType` project can be introduced into the _RD-VBA environment_ by the _host_ (rdc.exe) in an implementation-defined manner.
-
-Additional workspace source code may be added to a host project if it is _open_ ("an open host project"). Workspace source code is added to an open host project by agents other than the host application.
-
-> An [RDCoreReference](https://rubberduck-vba.github.io/RDCore.SDK.Protocols/api/RDCore.SDK.Workspace.RDCoreReference.html) for a reference to a `VBHostProjectType` project must have the "unremovable" flag set; see [**RD-VBAL §2.2.3** ProjectFile](rd-vbal.2.2.3.projectfile.md).
+A library exposes its types and members to RD-VBA source code as a VBA project does, whether or not it was compiled from VBA source code. See also [**RD-VBAL §4.0** Program Structure and Organization](rd-vbal.4.0.program-structure.md).
 
 ## 2.4.2.5 VBUnknownType
 
