@@ -43,7 +43,8 @@ internal sealed record class ReferencedProgramWorkspace(string Name, ProgramWork
 /// <remarks>
 /// A folder with a <c>.rdproj</c> is the project it describes: its modules, its references and its precompiler constants. A folder with none is the project
 /// the language server makes of it (<see cref="IProjectFileLoader.LoadOrSynthesizeAsync"/>): every file under it that is written in the language, and a single
-/// file is a project of that one module.
+/// file is a project of that one module. The root of a workspace, a folder with a <c>.rdworkspace</c> and no <c>.rdproj</c>, is its primary project
+/// (<see cref="WorkspaceFolderList.Primary"/>, <strong>RD-VBAL §2.2.3</strong>).
 /// </remarks>
 /// <param name="Root">The absolute path of the root of the workspace.</param>
 /// <param name="Project">The project: what the session is composed from.</param>
@@ -125,6 +126,17 @@ internal sealed record class ProgramWorkspace(string Root, RDCoreProject Project
         if (!fileSystem.Directory.Exists(full))
         {
             throw new FileNotFoundException($"'{path}' is neither a module file nor a folder.", path);
+        }
+
+        // RD-VBAL §2.2.3: the root of a workspace is no project. The program is its primary project (WorkspaceFolderList.Primary, the first folder its
+        // .rdworkspace loads), with the projects that one references; every other project of the workspace is analyzed and not run.
+        if (!projects.TryLocate(full, out _) && WorkspaceFolderList.Read(fileSystem, full) is { } listed && WorkspacePaths.Same(listed.Root, full))
+        {
+            return listed.Primary is { } primary
+                ? await LoadAsync(fileSystem, projects, primary.Path, token, language, ansiCodePage, workspace: workspace)
+                : throw new InvalidOperationException(string.Join(Environment.NewLine,
+                    [$"'{path}' is a workspace that loads none of the folders its {WorkspaceFile.FileName} lists: it has no project to run.",
+                     .. listed.Refused.Select(refused => refused.ToMessage(listed.WorkspaceFilePath))]));
         }
 
         // a folder with no .rdproj is a project of its own, with no references.
