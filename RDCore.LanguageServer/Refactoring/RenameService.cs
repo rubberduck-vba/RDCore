@@ -238,7 +238,9 @@ internal sealed class RenameService(
             {
                 if (module.Parse.SyntaxTree is not null)
                 {
-                    modules.Add(new(document, module.Uri, module.Kind, module.Parse, source) { Range = module.Range, Part = part });
+                    // a block's module is named in its header, where its name is written (BlockModule.NameRange).
+                    var nameRange = module.Range is { } block ? parse.BlockModules.FirstOrDefault(written => written.Range == block)?.NameRange : null;
+                    modules.Add(new(document, module.Uri, module.Kind, module.Parse, source) { Range = module.Range, NameRange = nameRange, Part = part });
                     parts.Add(part);
                 }
             }
@@ -272,7 +274,11 @@ internal sealed class RenameService(
         }
 
         var context = new RenameContext(composition.Resolver, composition.ScopeTree,
-            [.. modules.Select(module => new RenameModule(module.Module, module.Parse.SyntaxTree!, module.Source, module.Parse.Designer))],
+            [.. modules.Select(module => new RenameModule(module.Module, module.Parse.SyntaxTree!, module.Source, module.Parse.Designer)
+            {
+                IsBlock = module.Range is not null,
+                HeaderName = module.NameRange,
+            })],
             new StaticEnvironment(options.Value.Environment.Is64Bit))
         {
             DeadTestOf = parse => liveBranches?.DeadTestFor(parse),
@@ -371,8 +377,9 @@ internal sealed class RenameWorkspace
             return preparation;
         }
 
-        // a block's module is not a rename target: it is named in its header, and the VB_Name attribute and the name of the file are its file's own module's.
-        if (part.Modules.Any(candidate => candidate.Range is not null && target.Symbols.Contains(new SemanticId(candidate.Module))))
+        // a block's module is named in its header: one whose header's name is not found is not a rename target.
+        if (part.Modules.Any(candidate
+            => candidate.Range is not null && candidate.NameRange is null && target.Symbols.Contains(new SemanticId(candidate.Module))))
         {
             return new(null, new RenameRefusal(RenameRefusalKind.NoName, target.Name));
         }
@@ -458,9 +465,9 @@ internal sealed class RenameWorkspace
         }
 
         // a module's file named after it is renamed with it, after its text is edited (LSP 3.17 RenameFile); the module is named by its VB_Name, so a client
-        // that does not rename files is sent the rest of the edit (RenameHandler).
+        // that does not rename files is sent the rest of the edit (RenameHandler). The file of a block's module is its file's own module's, and stays.
         if (plan.Module is { } renamedModule && part.Modules.FirstOrDefault(candidate => candidate.Module.AbsoluteUri == renamedModule.AbsoluteUri) is { } file
-            && FileRenameOf(file, target.Name, newName) is { } renameFile)
+            && file.Range is null && FileRenameOf(file, target.Name, newName) is { } renameFile)
         {
             // a designer's binary file (Dialog.frx), which its text names, is renamed with it, then its text names the new one. Neither file is renamed over
             // one that exists: the client refuses the edit, and the text does not name a file it was not renamed to.
@@ -991,7 +998,11 @@ internal sealed class RenameWorkspace
     // document's modules are its own first, then each block's.
     private DocumentModule? ModuleOf(Uri documentUri) => ModulesOf(documentUri).FirstOrDefault();
 
-    private IReadOnlyList<DocumentModule> ModulesOf(Uri documentUri)
+    /// <summary>
+    /// The modules of a document: its own first, then each block's; none for a document of no project.
+    /// </summary>
+    /// <param name="documentUri">The document.</param>
+    internal IReadOnlyList<DocumentModule> ModulesOf(Uri documentUri)
     {
         var document = DocumentUri.From(documentUri);
         return _parts.Select(part => part.Modules.Where(module => module.Document.Id.Uri == document).ToList()).FirstOrDefault(found => found.Count > 0) ?? [];
@@ -1019,6 +1030,9 @@ internal sealed class RenameWorkspace
     {
         // the lines of a block's module, from its header to its end; null for the document's own module, which is every other line.
         public SourceRange? Range { get; init; }
+
+        // where a block's header writes its module's name; null for the document's own module, and for a header whose name is not found.
+        public SourceRange? NameRange { get; init; }
 
         // the part of its module it is, which the module is assembled from (RD-VBAL §5.1); none for a module composed of no project's documents.
         public ModulePart? Part { get; init; }

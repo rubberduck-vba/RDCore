@@ -6,14 +6,17 @@ using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using RDCore.LanguageServer.Completion;
 using RDCore.LanguageServer.Parsing;
 using RDCore.LanguageServer.Refactoring;
+using RDCore.LanguageServer.Services.Refactoring.MoveMember;
 using RDCore.LanguageServer.Symbols;
 using RDCore.LanguageServer.Workspace;
 using RDCore.LanguageServer.Workspace.Services;
 using RDCore.Parsing;
 using RDCore.SDK.Model.AST;
+using RDCore.SDK.Model.Source;
 using RDCore.SDK.Platform.Commands;
 using RDCore.SDK.Runtime.Libraries;
 using RDCore.SDK.Runtime.StdLib;
+using RDCore.SDK.Semantics.Refactoring;
 using RDCore.SDK.Server.Configuration;
 using RDCore.SDK.Workspace;
 using RDCore.Symbols;
@@ -49,6 +52,29 @@ public sealed class BlockModulesNavigationTests
         + "End Function\r\n"
         + "End Module\r\n";
 
+    // the file's own module (lines 0 to 2) and a class block of two procedures, not sorted (3 to 9).
+    private const string Ledger = "Attribute VB_Name = \"Ledger\"\r\n"
+        + "Public Sub Start()\r\n"
+        + "End Sub\r\n"
+        + "Class Entry\r\n"
+        + "Public Sub Post()\r\n"
+        + "End Sub\r\n"
+        + "\r\n"
+        + "Public Sub Clear()\r\n"
+        + "End Sub\r\n"
+        + "End Class\r\n";
+
+    private const string LedgerSorted = "Attribute VB_Name = \"Ledger\"\r\n"
+        + "Public Sub Start()\r\n"
+        + "End Sub\r\n"
+        + "Class Entry\r\n"
+        + "Public Sub Clear()\r\n"
+        + "End Sub\r\n"
+        + "\r\n"
+        + "Public Sub Post()\r\n"
+        + "End Sub\r\n"
+        + "End Class\r\n";
+
     private readonly IWorkspaceDocumentService _documents = Substitute.For<IWorkspaceDocumentService>();
     private readonly IParsingClientService _parsing = Substitute.For<IParsingClientService>();
     // a workspace that allows blocks in a module file.
@@ -57,21 +83,27 @@ public sealed class BlockModulesNavigationTests
 
     public BlockModulesNavigationTests()
     {
-        var backup = new WorkspaceDocument("Backup.bas", Root, Backup, version: 4);
+        WorkspaceDocument[] documents = [new("Backup.bas", Root, Backup, version: 4), new("Ledger.bas", Root, Ledger, version: 2)];
         _documents.WorkspaceRoot.Returns(Root);
-        _documents.GetAllDocuments().Returns([backup]);
+        _documents.GetAllDocuments().Returns(documents);
         _documents.IsOpen(Arg.Any<TextDocumentIdentifier>()).Returns(true);
-        var uri = backup.Id.Uri.ToUri();
         var parser = new ModuleParser(workspaceOptions: Options.Create(_options.Value.Workspace));
-        var parse = parser.Parse(uri, ParsingClientService.ModuleSourceOf(backup));
-        _documents.TryGetDocument(uri, out Arg.Any<WorkspaceDocument>()).Returns(call => { call[1] = backup; return true; });
-        _parsing.ParseDocumentAsync(uri, Arg.Any<CancellationToken>()).Returns(Task.FromResult(parse));
-        _parsing.TryGetCached(uri, out Arg.Any<ModuleParseResult>()).Returns(call => { call[1] = parse; return true; });
+        foreach (var document in documents)
+        {
+            var uri = document.Id.Uri.ToUri();
+            var parse = parser.Parse(uri, ParsingClientService.ModuleSourceOf(document));
+            _documents.TryGetDocument(uri, out Arg.Any<WorkspaceDocument>()).Returns(call => { call[1] = document; return true; });
+            _parsing.ParseDocumentAsync(uri, Arg.Any<CancellationToken>()).Returns(Task.FromResult(parse));
+            _parsing.TryGetCached(uri, out Arg.Any<ModuleParseResult>()).Returns(call => { call[1] = parse; return true; });
+        }
+
         _parsing.ParseFragmentAsync(Arg.Any<Uri>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
             .Returns(call => Task.FromResult(parser.Parse(call.Arg<Uri>(), call.Arg<string>())));
     }
 
     private static readonly Uri Document = DocumentUri.From(Path.Combine(Root, "Backup.bas")).ToUri();
+
+    private static readonly Uri LedgerDocument = DocumentUri.From(Path.Combine(Root, "Ledger.bas")).ToUri();
 
     private static IReferencedLibraryService Libraries(ILibrarySource source)
     {
@@ -140,18 +172,21 @@ public sealed class BlockModulesNavigationTests
             edit.Edits.Select(each => each.Range).ToArray());
     }
 
-    // a block's module is named in the block's header: an edit of the file's VB_Name, or of its name, would rename the file's own module.
+    // a block's module is named in the block's header: its rename edits that name and the names of it, and never the file's VB_Name nor the file, which
+    // name the file's own module.
     [TestMethod]
-    public async Task ABlocksModule_IsNotARenameTarget_SoNoEditIsMadeOfTheFile()
+    [DataRow(2, 18, DisplayName = "where the file's own module names it")]
+    [DataRow(10, 9, DisplayName = "at the block's header")]
+    public async Task ABlocksModule_IsRenamedInItsHeader_AndNeitherTheVbNameNorTheFileIs(int line, int character)
     {
-        // Helpers, where the file's own module names it.
-        var position = new Position(2, 18);
+        var answer = await Rename().RenameAsync(Document, new Position(line, character), "Doubles", CancellationToken.None);
 
-        var prepared = await Rename().PrepareAsync(Document, position, CancellationToken.None);
-        var renamed = await Rename().RenameAsync(Document, position, "Doubles", CancellationToken.None);
-
-        Assert.IsNull(prepared.Value, "no name to rename at the block's module");
-        Assert.IsNull(renamed.Value, "neither the VB_Name attribute nor the file is edited");
+        Assert.IsNotNull(answer.Value, answer.Refusal);
+        var changes = answer.Value.DocumentChanges!.ToList();
+        Assert.IsFalse(changes.Any(change => change.IsRenameFile), "the file keeps its name");
+        var edits = changes.Single().TextDocumentEdit!.Edits.ToList();
+        CollectionAssert.AreEquivalent(new[] { new Range(2, 16, 2, 23), new Range(10, 7, 10, 14) }, edits.Select(edit => edit.Range).ToArray());
+        Assert.IsTrue(edits.All(edit => edit.NewText == "Doubles"));
     }
 
     // the twin of the test above: the file's own module is renamed as in a file of no blocks, its VB_Name and the file both.
@@ -166,6 +201,34 @@ public sealed class BlockModulesNavigationTests
             new Range(0, 21, 0, 27));
         Assert.AreEqual(DocumentUri.From(Path.Combine(Root, "Archive.bas")).ToUri().AbsoluteUri,
             changes.Single(change => change.IsRenameFile).RenameFile!.NewUri.ToUri().AbsoluteUri);
+    }
+
+    // a procedure of a block moves among the procedures of the block's module, and the move is verified in the block of the moved text.
+    [TestMethod]
+    public async Task AProcedureOfABlock_MovesAmongTheProceduresOfItsBlock()
+    {
+        var answer = await new MoveMemberService(Rename(), _parsing)
+            .MoveAsync(LedgerDocument, new SourceRange(7, 12, 7, 12), MemberMoveDirection.Up, CancellationToken.None);
+
+        // the lines the move leaves, blank lines aside: a member removed from the end of a block keeps the blank line above it, as at the end of an #If
+        // branch (MemberEdits.Remove).
+        static string[] Written(string text) => [.. text.Split("\r\n").Where(line => line.Length > 0)];
+        Assert.IsNotNull(answer.Edits, answer.Refusal);
+        CollectionAssert.AreEqual(Written(LedgerSorted), Written(DeclarationEdits.ApplyTo(Ledger, answer.Edits)));
+    }
+
+    // each module of a document is sorted on its own: the file's own procedures are sorted already, the block's are not.
+    [TestMethod]
+    public async Task TheSortOfADocument_SortsTheProceduresOfEachOfItsModules()
+    {
+        var sut = new MoveMemberService(Rename(), _parsing);
+
+        var offered = await sut.SortOfferAsync(LedgerDocument, CancellationToken.None);
+        var answer = await sut.SortAsync(LedgerDocument, CancellationToken.None);
+
+        Assert.IsNotNull(offered, "the block's procedures are not sorted");
+        Assert.IsNotNull(answer.Edits, answer.Refusal);
+        Assert.AreEqual(LedgerSorted, DeclarationEdits.ApplyTo(Ledger, answer.Edits));
     }
 
     private async Task<string[]> CompletedAtAsync(int line, int character)
