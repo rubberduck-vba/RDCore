@@ -84,7 +84,7 @@ public sealed class ReferencedProjectRunTests
         return fileSystem;
     }
 
-    private static async Task<(int Exit, string[] Output, string Error)> RunAsync(MockFileSystem fileSystem)
+    private static async Task<(int Exit, string[] Output, string Error)> RunAsync(MockFileSystem fileSystem, string? path = null)
     {
         var output = new StringWriter();
         var error = new StringWriter();
@@ -92,7 +92,7 @@ public sealed class ReferencedProjectRunTests
             new DirectoryLibrarySource(fileSystem, string.Empty));
         var command = new RunCommand(fileSystem, new ProjectFileLoader(fileSystem), runner, Substitute.For<IErrorDetailsRecorder>(), output, error,
             new ScriptedKeys(interactive: false), Options.Create(new AppOptions()));
-        var exit = await command.ExecuteAsync([Path.Combine(Root, "NavalConsole")], CancellationToken.None);
+        var exit = await command.ExecuteAsync([path ?? Path.Combine(Root, "NavalConsole")], CancellationToken.None);
         var lines = output.ToString().Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries).Select(line => line.Trim()).ToArray();
         return (exit, lines, error.ToString());
     }
@@ -127,6 +127,58 @@ public sealed class ReferencedProjectRunTests
         Assert.AreEqual(ProgramRunner.Refused, exit);
         Assert.IsEmpty(output);
         StringAssert.Contains(error, "The project NavalConsole references the project NavalLib: more than one project of the workspace has that name");
+    }
+
+    // a test project of the program: it references the program, and has a Main of its own; with a module that does not load, nothing of a session it is
+    // loaded into runs (AModuleOfAReferencedProjectThatDoesNotLoad_RefusesTheRun_NamedAsOfItsProject).
+    private static (string Folder, string Name, string[] References, (string File, string Text)[] Modules) NavalTests()
+    {
+        var program = ModuleWorkspace.StandardModule("Program", "Option Explicit", "Public Sub Main()", "    Debug.Print \"the tests ran\"", "End Sub");
+        var broken = ModuleWorkspace.StandardModule("Broken", "Option Explicit", "Public Sub Go()", "    Undeclared = 1", "End Sub");
+        return ("NavalConsole.Tests", "NavalConsole.Tests", ["NavalConsole"],
+            [("Program.bas", program), ("Broken.bas", broken)]);
+    }
+
+    // RD-VBAL §2.2.3: the root of a workspace is no project. A run of it runs the primary project, the first folder its .rdworkspace lists, with the
+    // projects that one references: a project of the workspace that it does not reference is analyzed, and is not loaded into its session.
+    [TestMethod]
+    public async Task ARunOfTheWorkspaceRoot_RunsTheFirstProjectItLists_WithOnlyTheProjectsThatOneReferences()
+    {
+        var (exit, output, error) = await RunAsync(Naval(NavalTests()), Root);
+
+        Assert.AreEqual(0, exit, error);
+        CollectionAssert.AreEqual(Printed, output, string.Join("|", output));
+    }
+
+    [TestMethod]
+    public async Task ARunOfTheWorkspaceRoot_RunsTheProjectItListsFirst_InTheOrderOfItsWorkspaceFile()
+    {
+        var tools = ModuleWorkspace.StandardModule("Program", "Option Explicit", "Public Sub Main()", "    Debug.Print Greeting(\"tools\")", "End Sub");
+        var fileSystem = new MockFileSystem();
+        WriteWorkspace(fileSystem, Root, ["NavalTools", "NavalConsole", "NavalLib"],
+            ("NavalTools", "NavalTools", ["NavalLib"], [("Program.bas", tools)]),
+            ("NavalConsole", "NavalConsole", ["NavalLib"], [("Program.bas", Program)]),
+            ("NavalLib", "NavalLib", [], [("Greetings.bas", Greetings), ("GridCoord.cls", GridCoord)]));
+
+        var (exit, output, error) = await RunAsync(fileSystem, Root);
+
+        Assert.AreEqual(0, exit, error);
+        CollectionAssert.AreEqual(new[] { "ahoy tools" }, output, string.Join("|", output));
+    }
+
+    // the root's own modules are no project either: a workspace that loads none of the folders it lists has none to run, and says why for each.
+    [TestMethod]
+    public async Task ARunOfAWorkspaceRootThatLoadsNoFolder_IsRefused_NamingEachEntryItDoesNotLoad()
+    {
+        var program = ModuleWorkspace.StandardModule("Program", "Option Explicit", "Public Sub Main()", "    Debug.Print \"ran\"", "End Sub");
+        var fileSystem = new MockFileSystem();
+        WriteWorkspace(fileSystem, Root, ["NotThere"], ("NavalConsole", "NavalConsole", [], [("Program.bas", program)]));
+
+        var (exit, output, error) = await RunAsync(fileSystem, Root);
+
+        Assert.AreEqual(ProgramRunner.Refused, exit);
+        Assert.IsEmpty(output);
+        StringAssert.Contains(error, "NotThere");
     }
 
     // with no .rdworkspace, the folder is a workspace of its one project: a reference to another project names none.
