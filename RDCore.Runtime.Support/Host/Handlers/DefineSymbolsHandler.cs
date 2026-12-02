@@ -187,7 +187,7 @@ internal sealed class DefineSymbolsHandler(
             var trivia = PlatformJson.Deserialize<ImmutableArray<RDCore.SDK.Model.AST.Abstract.SyntaxNode>>(request.PrecompilerTriviaJson);
             var dead = trivia.IsDefaultOrEmpty
                 ? []
-                : PrecompilerLiveBranchEvaluator.Evaluate(session, RuntimeExecutionPipeline.Create(session, target.Image, errorDetails).Expressions,
+                : PrecompilerLiveBranchEvaluator.Evaluate(session, RuntimeExecutionPipeline.CreateForLoad(session, target.Image, errorDetails).Expressions,
                     new RDCore.Runtime.Semantics.RuntimeEvaluationContext(StaticSymbol.GlobalUri), trivia).DeadBranches;
             cached = (request.PrecompilerTriviaJson, constants, dead);
             evaluated[key] = cached;

@@ -82,7 +82,7 @@ public sealed class ModuleLoader(IRuntimeSession session, ProgramImage image, IE
 
         // composed before anything is lowered, because lowering needs its expression evaluator to decide
         // which #If branches are live. The invoker looks a body up at call time, so the image it holds is this same one.
-        var pipeline = RuntimeExecutionPipeline.Create(session, image, errorDetails);
+        var pipeline = RuntimeExecutionPipeline.CreateForLoad(session, image, errorDetails);
 
         // the scope is the global one because that is where the project's #Const is bound and resolved from
         // (RuntimeExpressionEvaluator.EvaluatePrecompilerConstant); the module's own are found in the trivia, and shadow them.
