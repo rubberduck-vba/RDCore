@@ -5,7 +5,6 @@ using RDCore.SDK.Model;
 using RDCore.SDK.Model.AST;
 using RDCore.SDK.Model.AST.Abstract;
 using RDCore.SDK.Model.AST.Declarations;
-using RDCore.SDK.Model.Source;
 using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Platform.Protocol;
 using RDCore.SDK.Semantics;
@@ -67,20 +66,10 @@ internal sealed class ProcedureNotUsedAnalyzer : IModuleAnalyzer
                 && (fact.Kind is DeclarationKind.Property
                     ? member.MemberKind is MemberKind.PropertyGet or MemberKind.PropertyLet or MemberKind.PropertySet
                     : member.MemberKind is MemberKind.Procedure or MemberKind.Function))
-            .Select(member => LineEdits.WholeLinesOf(parse, WithItsAnnotations(parse, member)) is { } lines ? SyntaxEdits.Remove(lines) : null)
+            .Select(member => LineEdits.WholeLinesOf(parse, member) is { } lines ? SyntaxEdits.Remove(lines) : null)
             .ToArray();
         return declared is [] || declared.Any(edit => edit is null)
             ? null
             : SyntaxEdits.Fix(AnalyzerMessages.Format(RDCoreDiagnosticsResources.ProcedureNotUsed_Fix, fact.Name), [.. declared.OfType<TextEdit>()]);
-    }
-
-    // a member and the lines of the annotations above it ('@Description): left behind, they would annotate nothing, or the member after them.
-    private static SourceRange WithItsAnnotations(ModuleParseResult parse, MemberDeclarationNode member)
-    {
-        var range = member.SourceLocation.Range;
-        var annotations = parse.GetAnnotations(member);
-        return annotations.IsEmpty
-            ? range
-            : new SourceRange(new SourcePosition(annotations.Min(annotation => annotation.SourceLocation.Range.Start.Line), 0), range.End);
     }
 }

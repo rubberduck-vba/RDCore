@@ -203,19 +203,6 @@ public sealed class ProcedureNotUsedAnalyzerTests
     }
 
     [TestMethod]
-    [DataRow("'@Description \"Never called\"|Private Sub Unused()|End Sub", 3, DisplayName = "a procedure")]
-    [DataRow("'@Description \"The size\"|Private Property Get Size() As Long|End Property"
-        + "|'@Description \"Sets it\"|Private Property Let Size(ByVal v As Long)|End Property", 6, DisplayName = "each accessor of a property")]
-    public async Task TheFix_RemovesTheAnnotationsAboveWhatItRemoves(string lines, int removed)
-    {
-        var project = ProjectOf("Helpers", lines);
-        var (findings, source) = await FindingsAsync(project, "Helpers");
-
-        var fix = Assert.ContainsSingle(Assert.ContainsSingle(findings).Fixes!.Edits);
-        Assert.AreEqual(ModuleWorkspace.StandardModule("Helpers", project.Helpers[removed..]), fix.Edits.ApplyTo(source));
-    }
-
-    [TestMethod]
     public async Task TheFix_IsNotOffered_WhenALineOfTheProcedureHoldsSomethingElse()
     {
         var (findings, _) = await FindingsAsync(ProjectOf("Helpers", "Private Sub Unused()|End Sub ' kept"), "Helpers");
