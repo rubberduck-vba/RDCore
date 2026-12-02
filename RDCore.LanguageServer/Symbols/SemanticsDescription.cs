@@ -101,8 +101,17 @@ internal sealed class SemanticsDescriptionService(
 
     public async Task<ModuleOutline?> OutlineAsync(Uri documentUri, CancellationToken token)
     {
-        if (!documents.TryGetModule(documentUri, out var document)
-            || await DocumentOutline.SymbolsOfAsync(document, parsing, resolver, options.Value, token) is not { } declared)
+        if (!documents.TryGetModule(documentUri, out var document))
+        {
+            return null;
+        }
+
+        // the types the project declares (its classes, enumerations and user-defined types) resolve in its composition, as a description's do: the language
+        // server's own resolver knows the intrinsic types only.
+        var types = await workspace.ComposeAsync(token) is { } composed && composed.DocumentOf(documentUri) is { Part.Context.Resolver: var project }
+            ? project
+            : resolver;
+        if (await DocumentOutline.SymbolsOfAsync(document, parsing, types, options.Value, token) is not { } declared)
         {
             return null;
         }
