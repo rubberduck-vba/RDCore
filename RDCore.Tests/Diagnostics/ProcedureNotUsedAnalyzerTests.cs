@@ -237,7 +237,8 @@ public sealed class ProcedureNotUsedAnalyzerTests
         var (findings, source) = await FindingsAsync(project, "Helpers");
 
         var fix = Assert.ContainsSingle(Assert.ContainsSingle(findings).Fixes!.Edits);
-        Assert.AreEqual(ModuleWorkspace.StandardModule("Helpers", [.. project.Helpers.Where((_, line) => !removed.Contains(line))]), fix.Edits.ApplyTo(source));
+        string[] remaining = [.. project.Helpers.Where((_, line) => !removed.Contains(line))];
+        Assert.AreEqual(ModuleWorkspace.StandardModule("Helpers", remaining), fix.Edits.ApplyTo(source));
     }
 
     [TestMethod]
