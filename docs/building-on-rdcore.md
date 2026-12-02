@@ -31,7 +31,7 @@ To assemble the platform tree that a preview build ships, run `PlatformPublish.p
 - With no arguments, it asks for confirmation, then publishes a Debug tree to `artifacts/rdcore-dev`.
 - `-Configuration Release -RuntimeIdentifier win-x64` matches the Windows preview build; `linux-x64`, `osx-x64` and `osx-arm64` match the Linux and macOS ones.
 - `-VersionSuffix <suffix>` adds a prerelease suffix, such as `rc.1`.
-- `-SdkVersion <version>` builds on another RDCore.SDK package than the one `Directory.Build.props` names, and `-Feed <folder or URL>` restores it from a package folder or feed as well, for one that is not published.
+- `-SdkVersion <version>` builds on another RDCore.SDK package than the one `Directory.Build.props` names, and `-Feed <folder or URL>` restores it from a package folder or feed as well, for one that is not published. A folder given to `-Feed` is relative to the current directory.
 - `-PlatformRoot <path>` picks the output folder, relative to the repository root.
 - `-Silent` skips the confirmation.
 
