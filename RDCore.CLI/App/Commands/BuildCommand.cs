@@ -128,6 +128,7 @@ internal sealed class BuildCommand(IConsoleMessageWriter writer, IFileSystem fil
             }))],
             NativeDialogs: settings?.Value.NativeDialogs ?? false)
         {
+            ReferencedProjects = built.Provider.Composed?.ReferencedProjects ?? [],
             Extensions = copied,
             ExtensionLibraries = called,
         };

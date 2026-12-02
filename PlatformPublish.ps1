@@ -9,7 +9,11 @@ param(
     # executables of the system it is built on.
     [string]$RuntimeIdentifier,
     # appended to the Directory.Build.props VersionPrefix, e.g. rc.1 -> 0.1.0-rc.1.
-    [string]$VersionSuffix
+    [string]$VersionSuffix,
+    # the RDCore.SDK package version to build on, when it is not the one Directory.Build.props sets (RDCoreSdkVersion), e.g. 0.2.9-local.3edc6ce.
+    [string]$SdkVersion,
+    # a package folder or feed to restore from as well, for an RDCore.SDK package that is not published; a folder is relative to the current directory.
+    [string]$Feed
 )
 
 $ErrorActionPreference = "Stop"
@@ -184,6 +188,21 @@ if ($VersionSuffix)
 {
     $PublishArguments += "-p:VersionSuffix=$VersionSuffix"
 }
+# every publish restores and builds what it publishes: each one is given the SDK package to build on, and where to find it.
+if ($SdkVersion)
+{
+    $PublishArguments += "-p:RDCoreSdkVersion=$SdkVersion"
+    Write-Host "Building on RDCore.SDK $SdkVersion."
+}
+if ($Feed)
+{
+    # a folder is given to the restore as a full path: a relative one would be taken from each project's folder.
+    if (Test-Path -LiteralPath $Feed -PathType Container)
+    {
+        $Feed = [IO.Path]::GetFullPath((Resolve-Path -LiteralPath $Feed).Path)
+    }
+    $PublishArguments += "-p:RestoreAdditionalProjectSources=$Feed"
+}
 # deterministic source paths (/_/...) in the PDBs; only meaningful on a CI checkout.
 if ($env:GITHUB_ACTIONS -eq "true")
 {
@@ -193,7 +212,10 @@ if ($env:GITHUB_ACTIONS -eq "true")
 # a single-file executable is one system's: rdc is published for the one the tree is, or for this one when the tree is portable. It is framework-dependent,
 # as every component is, and its natives (SkiaSharp's, for RDForms) are in it too, extracted on its first start (IncludeNativeLibrariesForSelfExtract):
 # AppContext.BaseDirectory stays the folder of rdc.exe, the platform root. RDCore.CLI.csproj sets both when given RdcSingleFile.
-$SingleFileRid = if ($RuntimeIdentifier) { $RuntimeIdentifier } else { [System.Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier }
+# Windows PowerShell 5.1 runs on .NET Framework, which has no RuntimeIdentifier: there, on Windows only, the RID is the system's architecture's (win-x64).
+$SingleFileRid = if ($RuntimeIdentifier) { $RuntimeIdentifier }
+    elseif ([System.Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier) { [System.Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier }
+    else { "win-" + [System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString().ToLowerInvariant() }
 $SingleFileArguments = @(
     "-p:RdcSingleFile=true"
 )

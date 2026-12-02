@@ -13,7 +13,8 @@ using LspRange = OmniSharp.Extensions.LanguageServer.Protocol.Models.Range;
 namespace RDCore.LanguageServer.Assistant;
 
 // the documents of the workspace as the tools name them: a path from the workspace root, and 1-based positions.
-internal sealed class AssistantDocuments(IWorkspaceDocumentService documents, ISymbolSyncService symbols)
+// A change of the files on disk (a tool's edit, as the client says it with workspace/didChangeWatchedFiles) is waited for to be defined in the host too.
+internal sealed class AssistantDocuments(IWorkspaceDocumentService documents, ISymbolSyncService symbols, IWorkspaceReloadService? reload = null)
 {
     // how long a tool waits for the workspace's first load before it says the workspace is still loading: an assistant asks again, where an answer read from
     // a half-loaded workspace would be wrong.
@@ -24,7 +25,8 @@ internal sealed class AssistantDocuments(IWorkspaceDocumentService documents, IS
     public string Root => documents.WorkspaceRoot;
 
     // waits for the workspace as the server brings it up (every document parsed and its modules defined in the host, however the bring-up ends); past
-    // LoadBound, the tool is refused with WorkspaceLoading.
+    // LoadBound, the tool is refused with WorkspaceLoading. Then for the files as they read now: a change of them read and defined in the host, or what the
+    // host says of a module is what it declared before the change.
     public async Task LoadedAsync(CancellationToken token)
     {
         try
@@ -34,6 +36,11 @@ internal sealed class AssistantDocuments(IWorkspaceDocumentService documents, IS
         catch (TimeoutException)
         {
             throw new AssistantToolRefusedException(AssistantToolTexts.WorkspaceLoading);
+        }
+
+        if (reload is not null)
+        {
+            await reload.WhenIdleAsync(token);
         }
     }
 

@@ -580,7 +580,7 @@ internal sealed class CodeActions(
             return new CodeAction
             {
                 Title = action.Title, Kind = new CodeActionKind(kind), Data = action.Data,
-                Edit = Confirmed(LspEditOf(answer), ExtractMethodService.Title(kind), changes).For(client),
+                Edit = Sendable(Confirmed(LspEditOf(answer), ExtractMethodService.Title(kind), changes)),
             };
         }
         catch (WorkspaceEditNotSupportedException unsupported)
@@ -665,7 +665,7 @@ internal sealed class CodeActions(
 
         try
         {
-            return new CodeAction { Title = action.Title, Kind = new CodeActionKind(kind), Data = action.Data, Edit = LspEditOf(answer).For(client) };
+            return new CodeAction { Title = action.Title, Kind = new CodeActionKind(kind), Data = action.Data, Edit = Sendable(LspEditOf(answer)) };
         }
         catch (WorkspaceEditNotSupportedException unsupported)
         {
@@ -785,7 +785,7 @@ internal sealed class CodeActions(
             return new CodeAction
             {
                 Title = action.Title, Kind = CodeActionHandler.RefactorEncapsulateField, Data = action.Data,
-                Edit = Confirmed(LspEditOf(answer.Edit), label, changes).For(client),
+                Edit = Sendable(Confirmed(LspEditOf(answer.Edit), label, changes)),
             };
         }
         catch (WorkspaceEditNotSupportedException unsupported)
@@ -900,7 +900,7 @@ internal sealed class CodeActions(
 
         try
         {
-            return action with { Kind = CodeActionHandler.RefactorDeclareAsClass, Edit = LspEditOf(answer.Document, answer.Version, answer.Edits).For(client) };
+            return action with { Kind = CodeActionHandler.RefactorDeclareAsClass, Edit = Sendable(LspEditOf(answer.Document, answer.Version, answer.Edits)) };
         }
         catch (WorkspaceEditNotSupportedException unsupported)
         {
@@ -926,7 +926,10 @@ internal sealed class CodeActions(
 
         try
         {
-            return action with { Kind = CodeActionHandler.RefactorImplementInterface, Edit = LspEditOf(answer.Document, answer.Version, answer.Edits).For(client) };
+            return action with
+            {
+                Kind = CodeActionHandler.RefactorImplementInterface, Edit = Sendable(LspEditOf(answer.Document, answer.Version, answer.Edits)),
+            };
         }
         catch (WorkspaceEditNotSupportedException unsupported)
         {
@@ -987,7 +990,7 @@ internal sealed class CodeActions(
         {
             return action with
             {
-                Kind = CodeActionHandler.RefactorAddFactoryMethod, Edit = LspEditOf(answer.Document, answer.Version, answer.Edits).For(client),
+                Kind = CodeActionHandler.RefactorAddFactoryMethod, Edit = Sendable(LspEditOf(answer.Document, answer.Version, answer.Edits)),
             };
         }
         catch (WorkspaceEditNotSupportedException unsupported)
@@ -1183,13 +1186,30 @@ internal sealed class CodeActions(
     {
         try
         {
-            return edit.For(client);
+            return Sendable(edit);
         }
         catch (WorkspaceEditNotSupportedException)
         {
             return null;
         }
     }
+
+    // the edit as the client is sent it. A document the client has not opened has no version the client knows, and its edits name none: they are of the
+    // file as it is on disk (LSP 3.17 OptionalVersionedTextDocumentIdentifier), as a rename's are. The language server's own version of such a document counts
+    // the changes the file watcher saw, and a client that opens no document refuses every edit that names one.
+    private WorkspaceEdit Sendable(WorkspaceEdit edit) => new WorkspaceEdit
+    {
+        Changes = edit.Changes,
+        DocumentChanges = edit.DocumentChanges is not { } changes ? null : new Container<WorkspaceEditDocumentChange>(changes.Select(change =>
+            change.TextDocumentEdit is { TextDocument: { Version: not null } versioned } text && !documents.IsOpen(new TextDocumentIdentifier(versioned.Uri))
+                ? new WorkspaceEditDocumentChange(new TextDocumentEdit
+                {
+                    TextDocument = new OptionalVersionedTextDocumentIdentifier { Uri = versioned.Uri },
+                    Edits = text.Edits,
+                })
+                : change)),
+        ChangeAnnotations = edit.ChangeAnnotations,
+    }.For(client);
 
     // the edits of a fix an analyzer made, as the edits of the version of the document they are of: a client applies them to that version only.
     private static WorkspaceEdit EditOf(DocumentUri document, int version, IEnumerable<TextEdit> edits) => new()

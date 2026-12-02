@@ -83,7 +83,9 @@ program, then says `BREAK IN`, the module and its line. A stop at an error in a 
 
 Each command takes a workspace as a folder, with or without a `.rdproj`, or as a single module file. Without one, it works on the current folder. A folder
 without a `.rdproj` is read as an editor reads it: every module file under it, at any depth, is a module, and a single `.vbp` in it makes it a VB6 project (see
-[**RD-VBAL §2.2.3**](specs/rd-vbal.2.2.3.projectfile.md)).
+[**RD-VBAL §2.2.3**](specs/rd-vbal.2.2.3.projectfile.md)). `rdc run`, `rdc build`, `rdc bench` and `rdc compose` take the folder of a `.rdworkspace`
+that has no `.rdproj` of its own as the workspace's primary project, the first folder the `.rdworkspace` loads, with the projects that project references.
+The other projects of the workspace are not loaded. A `.rdworkspace` that loads none of its folders is refused, with the reason for each one.
 
 |Command|Alias|What it does|
 |---|---|---|

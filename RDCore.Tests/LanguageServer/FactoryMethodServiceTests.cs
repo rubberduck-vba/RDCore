@@ -147,6 +147,8 @@ public sealed class FactoryMethodServiceTests
             new("Holder.cls", Root, Holder, version: 1),
         ];
         _documents.GetAllDocuments().Returns(documents);
+        // the client has them open, so their edits name the version it has.
+        _documents.IsOpen(Arg.Any<TextDocumentIdentifier>()).Returns(true);
         foreach (var document in documents)
         {
             var uri = document.Id.Uri.ToUri();

@@ -253,6 +253,22 @@ public sealed class FixToolsTests
     }
 
     [TestMethod]
+    [DataRow(true, 2, DisplayName = "open: the version the client has")]
+    [DataRow(false, null, DisplayName = "not open: the file as it is on disk")]
+    public async Task AFixApplied_NamesTheVersionOfTheDocument_OnlyWhenTheClientHasItOpen(bool open, int? version)
+    {
+        ClientApplies();
+        _documents.IsOpen(Arg.Any<TextDocumentIdentifier>()).Returns(open);
+        var fixes = await FixesAsync(new JsonObject { ["path"] = "Main.rdc" });
+
+        var applied = await CallAsync(CoreAssistantTools.ApplyFix, new JsonObject { ["fixId"] = (string?)fixes[0]!["fixId"] });
+
+        Assert.IsFalse(applied.IsError, applied.Content.Single().Text);
+        await _client.Received(1).ApplyAsync("Declare a local",
+            Arg.Is<WorkspaceEdit>(edit => edit.DocumentChanges!.Single().TextDocumentEdit!.TextDocument.Version == version), Arg.Any<CancellationToken>());
+    }
+
+    [TestMethod]
     public async Task AFixTheClientDoesNotApply_IsRefused_WithWhy()
     {
         ClientApplies();
