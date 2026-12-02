@@ -12,9 +12,6 @@ internal static class ProgramDialogs
     // whether the project is a console application, whose console is its user interface: the one place each choice of dialogs reads it from.
     public static bool IsConsole(ProjectBuild? build) => build?.IsConsoleApplication == true;
 
-    // whether the program shows the machine's own dialogs: asked for (native), and on a machine that has them.
-    public static bool ShowsNative(bool native) => ShowsNative(native, OperatingSystem.IsWindows());
-
     // whether the program shows the machine's own dialogs on a machine that is Windows, or is not.
     public static bool ShowsNative(bool native, bool windows) => native && windows;
 
@@ -30,7 +27,7 @@ internal static class ProgramDialogs
     // shown by the external host over its forms, and by the machine, or the console where the machine has none, when the external host shows none.
     public static IUserInteraction? DialogsOf(ProjectBuild? build, bool native, Func<IUserInteraction> console) => SourceOf(build, native) switch
     {
-        DialogSource.Forms => MachineExternal.FormDialogs(ShowsNative(native: true) ? MachinePlatform.Interaction : console()),
+        DialogSource.Forms => MachineExternal.FormDialogs(OperatingSystem.IsWindows() ? MachinePlatform.Interaction : console()),
         DialogSource.Machine => null,
         _ => console(),
     };

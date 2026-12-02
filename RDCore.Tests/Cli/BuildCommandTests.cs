@@ -1384,20 +1384,12 @@ public sealed class BuildCommandTests
 
     // the machine's own dialogs are Windows', shown only when the settings ask for them.
     [TestMethod]
-    [OSCondition(OperatingSystems.Windows)]
-    public void TheMachinesOwnDialogs_AreShownOnWindowsWhenAskedFor()
-    {
-        Assert.IsTrue(ProgramDialogs.ShowsNative(native: true));
-        Assert.IsFalse(ProgramDialogs.ShowsNative(native: false));
-    }
-
-    [TestMethod]
-    [OSCondition(ConditionMode.Exclude, OperatingSystems.Windows)]
-    public void TheMachinesOwnDialogs_AreNeverShownElsewhereThanOnWindows()
-    {
-        Assert.IsFalse(ProgramDialogs.ShowsNative(native: true));
-        Assert.IsFalse(ProgramDialogs.ShowsNative(native: false));
-    }
+    [DataRow(true, true, true, DisplayName = "asked for, on Windows")]
+    [DataRow(false, true, false, DisplayName = "not asked for, on Windows")]
+    [DataRow(true, false, false, DisplayName = "asked for, elsewhere")]
+    [DataRow(false, false, false, DisplayName = "not asked for, elsewhere")]
+    public void TheMachinesOwnDialogs_AreShownOnlyOnWindowsWhenAskedFor(bool native, bool windows, bool shown)
+        => Assert.AreEqual(shown, ProgramDialogs.ShowsNative(native, windows));
 
     // the project says what its user interface is: a console application's is its console, and any other program is an RDForms application.
     [TestMethod]
