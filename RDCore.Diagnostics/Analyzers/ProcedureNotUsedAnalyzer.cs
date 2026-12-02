@@ -68,20 +68,35 @@ internal sealed class ProcedureNotUsedAnalyzer : IModuleAnalyzer
                 && (fact.Kind is DeclarationKind.Property
                     ? member.MemberKind is MemberKind.PropertyGet or MemberKind.PropertyLet or MemberKind.PropertySet
                     : member.MemberKind is MemberKind.Procedure or MemberKind.Function))
-            .Select(member => LineEdits.WholeLinesOf(parse, WithItsAnnotations(parse, member)) is { } lines ? SyntaxEdits.Remove(lines) : null)
+            .Select(member => WithItsAnnotations(parse, member))
             .ToArray();
-        return declared is [] || declared.Any(edit => edit is null)
+        return declared is [] || declared.Any(edits => edits is null)
             ? null
-            : SyntaxEdits.Fix(AnalyzerMessages.Format(RDCoreDiagnosticsResources.ProcedureNotUsed_Fix, fact.Name), [.. declared.OfType<TextEdit>()]);
+            : SyntaxEdits.Fix(AnalyzerMessages.Format(RDCoreDiagnosticsResources.ProcedureNotUsed_Fix, fact.Name), [.. declared.SelectMany(edits => edits!)]);
     }
 
-    // a member and the lines of the annotations above it ('@Description): left behind, they would annotate nothing, or the member after them.
-    private static SourceRange WithItsAnnotations(ModuleParseResult parse, MemberDeclarationNode member)
+    // a member and the annotations bound to it ('@Description, '@Obsolete): left behind, they would annotate nothing, or the member after them. Their lines go
+    // with the member's, with the comments between them, unless an annotation of the module is written among them (above the first procedure): then each
+    // of the member's annotations goes on its own, and the module's stay.
+    private static TextEdit[]? WithItsAnnotations(ModuleParseResult parse, MemberDeclarationNode member)
     {
         var range = member.SourceLocation.Range;
-        var annotations = parse.GetAnnotations(member);
-        return annotations.IsEmpty
-            ? range
-            : new SourceRange(new SourcePosition(annotations.Min(annotation => annotation.SourceLocation.Range.Start.Line), 0), range.End);
+        var annotations = parse.GetAnnotations(member, CoreAnnotations.Catalogue);
+        if (annotations.IsEmpty)
+        {
+            return LineEdits.WholeLinesOf(parse, range) is { } lines ? [SyntaxEdits.Remove(lines)] : null;
+        }
+
+        var first = annotations.Min(annotation => annotation.SourceLocation.Range.Start.Line);
+        var amongThem = parse.GetModuleAnnotations(CoreAnnotations.Catalogue)
+            .Any(annotation => annotation.SourceLocation.Range.Start.Line >= first && annotation.SourceLocation.Range.Start.Line < range.Start.Line);
+        if (!amongThem)
+        {
+            return LineEdits.WholeLinesOf(parse, new SourceRange(new SourcePosition(first, 0), range.End)) is { } lines ? [SyntaxEdits.Remove(lines)] : null;
+        }
+
+        return LineEdits.WholeLinesOf(parse, range) is { } memberLines
+            ? [.. annotations.Select(annotation => SyntaxEdits.Remove(AnnotationEdits.RemovalOf(parse, annotation))), SyntaxEdits.Remove(memberLines)]
+            : null;
     }
 }

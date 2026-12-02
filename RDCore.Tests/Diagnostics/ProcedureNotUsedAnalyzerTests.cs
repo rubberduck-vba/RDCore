@@ -222,21 +222,22 @@ public sealed class ProcedureNotUsedAnalyzerTests
     }
 
     // each row's lines are the first of Helpers, so the procedure it removes is the module's first, and the annotations right above it are written where
-    // they could annotate the module too: each annotates one of them, and the lines at `kept` are the ones that stay.
+    // they could annotate the module too: each annotates one of them, and the lines at `removed` are the ones that go.
     [TestMethod]
-    [Ignore("The SDK binds an annotation right above the first procedure to both the module and the procedure.")]
-    [DataRow("'@ModuleDescription \"Helpers\"|'@Folder \"Game\"|Private Sub Unused()|End Sub", new[] { 0, 1 }, DisplayName = "the module's annotations")]
-    [DataRow("'@Folder \"Game\"|'@Description \"Never called\"|Private Sub Unused()|End Sub", new[] { 0 },
+    [DataRow("'@ModuleDescription \"Helpers\"|'@Folder \"Game\"|Private Sub Unused()|End Sub", new[] { 2, 3 }, DisplayName = "the module's annotations")]
+    [DataRow("'@Folder \"Game\"|'@Description \"Never called\"|Private Sub Unused()|End Sub", new[] { 1, 2, 3 },
         DisplayName = "the module's annotation, above the procedure's")]
-    [DataRow("'@Description \"Never called\"|'@Folder \"Game\"|Private Sub Unused()|End Sub", new[] { 1 },
+    [DataRow("'@Description \"Never called\"|'@Folder \"Game\"|Private Sub Unused()|End Sub", new[] { 0, 2, 3 },
         DisplayName = "the module's annotation, below the procedure's")]
-    public async Task TheFix_KeepsTheModulesAnnotationsAboveTheFirstProcedure(string lines, int[] kept)
+    [DataRow("'@Folder \"Game\"|'@NotDeclared|Private Sub Unused()|End Sub", new[] { 1, 2, 3 },
+        DisplayName = "an annotation the catalogue does not declare goes with the procedure")]
+    public async Task TheFix_KeepsTheModulesAnnotationsAboveTheFirstProcedure(string lines, int[] removed)
     {
         var project = ProjectOf("Helpers", lines);
         var (findings, source) = await FindingsAsync(project, "Helpers");
 
         var fix = Assert.ContainsSingle(Assert.ContainsSingle(findings).Fixes!.Edits);
-        Assert.AreEqual(ModuleWorkspace.StandardModule("Helpers", [.. kept.Select(line => project.Helpers[line])]), fix.Edits.ApplyTo(source));
+        Assert.AreEqual(ModuleWorkspace.StandardModule("Helpers", [.. project.Helpers.Where((_, line) => !removed.Contains(line))]), fix.Edits.ApplyTo(source));
     }
 
     [TestMethod]
