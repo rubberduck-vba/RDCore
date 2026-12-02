@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using RDCore.Runtime.LanguageCore.Static;
 using RDCore.Runtime.Semantics.Precompiler;
+using RDCore.SDK.Extensibility.Annotations;
 using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Model.Symbols.Abstract;
 using RDCore.SDK.Platform;
@@ -31,12 +32,13 @@ public sealed class SemanticModelStore
     private readonly Dictionary<string, Evaluation> _evaluations = [];
 
     // a module's model, the facts of the expressions of its declarations that the model was made with, the names its excluded #If branches write, the
-    // platforms each of its positions is compiled on, the names its code accesses late, the names its procedures not fully analyzed write, and what its
-    // calls do with the arguments they take by reference, and the names of the annotations of each of its members: they are read together, from one snapshot.
+    // platforms each of its positions is compiled on, the names its code accesses late, the names its procedures not fully analyzed write, what its calls
+    // do with the arguments they take by reference, and its members with the declarations their annotations are written above: they are read together,
+    // from one snapshot.
     private sealed record Stored(
         ModuleSemanticModel Model, ModuleDeclarationFacts? Declarations, IReadOnlySet<string>? ExcludedBranchNames, ModulePlatforms? Platforms,
         LateBoundNames? LateBound, IReadOnlySet<string>? UnanalyzedNames, ByRefArguments? ByRefArguments,
-        IReadOnlyDictionary<SemanticId, ImmutableArray<string>>? MemberAnnotations);
+        AnnotatedMembers? Annotated);
 
     private sealed record Evaluation(CancellationTokenSource Cancellation, Task Completion);
 
@@ -94,22 +96,21 @@ public sealed class SemanticModelStore
     /// <see langword="null"/> when that is not known. <see cref="AcrossProject"/> follows them from module to module into the procedures of the project's
     /// standard modules as well (<see cref="ByRefArguments.Flow"/>).
     /// </param>
-    /// <param name="memberAnnotations">
-    /// The names of the annotations written above each member of the module, by the member's <see cref="Symbol.SemanticId"/>, as written; a member that has
-    /// none has no entry, and <see langword="null"/> says none has. <see cref="AcrossProject"/> says which members an extension calls from outside the
-    /// project by them.
+    /// <param name="annotated">
+    /// The members of the module, each with the declaration its annotations are written above; <see langword="null"/> when that is not known.
+    /// <see cref="AcrossProject"/> says which members an extension calls from outside the project by them.
     /// </param>
     public void Store(
         ModuleSemanticModel model, Func<CancellationToken, ImmutableDictionary<SemanticId, RuntimeFacts>>? evaluate, ModuleDeclarationFacts? declarations = null,
         IReadOnlySet<string>? excludedBranchNames = null, ModulePlatforms? platforms = null, LateBoundNames? lateBound = null,
         IReadOnlySet<string>? unanalyzedNames = null, ByRefArguments? byRefArguments = null,
-        IReadOnlyDictionary<SemanticId, ImmutableArray<string>>? memberAnnotations = null)
+        AnnotatedMembers? annotated = null)
     {
         lock (_storing)
         {
             var key = model.Module.AbsoluteUri;
             _models = _models.SetItem(key,
-                new Stored(model, declarations, excludedBranchNames, platforms, lateBound, unanalyzedNames, byRefArguments, memberAnnotations));
+                new Stored(model, declarations, excludedBranchNames, platforms, lateBound, unanalyzedNames, byRefArguments, annotated));
             Stop(key);
 
             if (evaluate is not null)
@@ -279,23 +280,21 @@ public sealed class SemanticModelStore
     /// Whether the project is a library, whose members that a referencing project can use count as used by one; <see langword="false"/> when omitted.
     /// </param>
     /// <param name="membersOf">The members of a module, as the session's symbols have them; the module symbol's own when omitted.</param>
-    /// <param name="isEntryPoint">
-    /// Whether an annotation, by the name it is written under, is one that an extension declares as an entry point: a member that carries one is called from
-    /// outside the project. None is when omitted.
+    /// <param name="annotations">
+    /// The annotations the platform's extensions declare: a member that an annotation declared as an entry point annotates is called from outside the
+    /// project (<see cref="AnnotatedMembers.EntryPoints"/>). None is when omitted.
     /// </param>
     /// <remarks>
     /// The models and the facts of the expressions in their declarations are read from one snapshot. See <see cref="DeclarationUsage.AcrossProject"/>.
     /// </remarks>
     public IReadOnlyCollection<ModuleSemanticModel> AcrossProject(
         IEnumerable<VBModuleSymbol> project, SemanticId? entryPoint = null, bool isLibrary = false,
-        Func<VBModuleSymbol, IEnumerable<VBTypeMemberSymbol>>? membersOf = null, Func<string, bool>? isEntryPoint = null)
+        Func<VBModuleSymbol, IEnumerable<VBTypeMemberSymbol>>? membersOf = null, AnnotationCatalogue? annotations = null)
     {
         var snapshot = _models.Values.ToList();
-        var called = isEntryPoint is null
+        var called = annotations is null
             ? null
-            : snapshot.Where(stored => stored.MemberAnnotations is not null)
-                .SelectMany(stored => stored.MemberAnnotations!.Where(member => member.Value.Any(isEntryPoint)).Select(member => member.Key))
-                .ToHashSet();
+            : snapshot.Where(stored => stored.Annotated is not null).SelectMany(stored => stored.Annotated!.EntryPoints(annotations)).ToHashSet();
         var declarations = snapshot.Where(stored => stored.Declarations is not null)
             .ToImmutableDictionary(stored => stored.Model.Module.AbsoluteUri, stored => stored.Declarations!, StringComparer.Ordinal);
         var excluded = snapshot.Where(stored => stored.ExcludedBranchNames is { Count: > 0 })

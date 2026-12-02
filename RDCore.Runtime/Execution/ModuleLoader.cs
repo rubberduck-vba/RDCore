@@ -249,9 +249,10 @@ public sealed class ModuleLoader(IRuntimeSession session, ProgramImage image, IE
         var sweep = sweepable.Count == 0
             ? null
             : ModuleSweep.Prepare(session, syntaxTree.SourceLocation.Uri, sweepable, errorDetails, syntaxTree, module.Uri, readSubtypes.ToImmutable());
-        // and the annotations above each member, which an extension may call it from outside the project by (SemanticModelStore.AcrossProject).
+        // and each member with the declarations its annotations are above, which an extension may call it from outside the project by
+        // (SemanticModelStore.AcrossProject).
         image.Semantics.Store(moduleModel, sweep is null ? null : sweep.Evaluate, declarationFacts, excludedBranchNames, platforms,
-            LateBoundNames.Of(syntaxTree, moduleModel.Procedures), unanalyzedNames, byRefArguments, MemberAnnotationsOf(parseResult, written, members));
+            LateBoundNames.Of(syntaxTree, moduleModel.Procedures), unanalyzedNames, byRefArguments, AnnotatedMembersOf(parseResult, written, members));
 
         // what the error is, and the detail that says which of the module's statements it is about. A module with a syntax error is not loaded either, so that a
         // run of it is refused before any of it runs (RD-VBAL 2.6.1): what the parser could not read is no code - a statement it read up to the error, an
@@ -423,17 +424,20 @@ public sealed class ModuleLoader(IRuntimeSession session, ProgramImage image, IE
         => deadRanges.Any(dead => dead.Uri == location.Uri
             && location.Range.Start.CompareTo(dead.Range.Start) >= 0 && location.Range.Start.CompareTo(dead.Range.End) <= 0);
 
-    // the names of the annotations of each member, as written: a member declared in two branches of a #If has the annotations of both. The annotations are
-    // bound to the declarations of the tree the parser made, whose lines they are above.
-    private static IReadOnlyDictionary<SemanticId, ImmutableArray<string>>? MemberAnnotationsOf(
-        ModuleParseResult parse, SyntaxNode written, IReadOnlyList<VBTypeMemberSymbol> members)
+    // each member with its declarations in the tree the parser made, whose lines its annotations are above: a member declared in two branches of a #If has
+    // both. What each annotation binds to is known when the platform's catalogue asks (AnnotatedMembers.EntryPoints).
+    private static AnnotatedMembers? AnnotatedMembersOf(ModuleParseResult parse, SyntaxNode written, IReadOnlyList<VBTypeMemberSymbol> members)
     {
-        var annotated = written.Children.OfType<MemberDeclarationNode>()
-            .Select(declaration => (Member: FindMember(members, declaration), Annotations: parse.GetAnnotations(declaration)))
-            .Where(found => found is { Member: not null, Annotations.Length: > 0 })
-            .GroupBy(found => found.Member!.SemanticId)
-            .ToDictionary(group => group.Key, group => group.SelectMany(found => found.Annotations.Select(annotation => annotation.Name)).ToImmutableArray());
-        return annotated.Count == 0 ? null : annotated;
+        if (!parse.Trivia.OfType<AnnotationTriviaNode>().Any())
+        {
+            return null;
+        }
+
+        ImmutableArray<(SemanticId, SyntaxNode)> declared = [.. written.Children.OfType<MemberDeclarationNode>()
+            .Select(declaration => (Member: FindMember(members, declaration), Declaration: declaration))
+            .Where(found => found.Member is not null)
+            .Select(found => (found.Member!.SemanticId, (SyntaxNode)found.Declaration))];
+        return declared.IsEmpty ? null : new AnnotatedMembers(parse, declared);
     }
 
     // a name is not enough: the accessors of a property share one, and the declaration says which it is.
