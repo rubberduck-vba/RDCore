@@ -119,6 +119,8 @@ public sealed class DeclareAsClassServiceTests
             .. Classes.Select(each => new WorkspaceDocument(each.Name + ".cls", Root, each.Source, version: 1)),
         ];
         documents.GetAllDocuments().Returns(modules);
+        // the client has them open, so their edits name the version it has.
+        documents.IsOpen(Arg.Any<TextDocumentIdentifier>()).Returns(true);
         foreach (var module in modules)
         {
             var uri = module.Id.Uri.ToUri();
