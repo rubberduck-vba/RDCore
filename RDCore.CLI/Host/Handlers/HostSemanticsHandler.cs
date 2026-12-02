@@ -64,7 +64,7 @@ internal sealed class HostSemanticsHandler(
         // a program's Public members are counted, and a library's count as used by the projects that reference it. A member an extension calls by an
         // annotation it declares as an entry point is said to be one.
         var entryPoint = MemberRoles.EntryPointOf(session, project);
-        var models = store.AcrossProject(project, entryPoint, session.Build?.IsLibrary == true, module => session.Symbols.MembersOf(module.Uri),
+        var models = store.AcrossProject(project, entryPoint, session.Build?.IsLibrary == true, module => image.MembersOf(session, module.Uri),
                 extensionAnnotations is null ? null : extensionAnnotations.IsEntryPoint)
             .Where(model => named.Contains(model.Module.AbsoluteUri))
             .Select(store.WithNativeCalls)
