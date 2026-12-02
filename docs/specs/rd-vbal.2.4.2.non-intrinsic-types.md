@@ -10,7 +10,7 @@ The non-intrinsic types are:
 |[VBClassType](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.Types.Complex.VBClassType.html)|[§2.4.2.2](#2422-vbclasstype)|
 |Enumerable class types|[§2.4.2.3](#2423-enumerable-class-types)|
 |[VBEnumType](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.Types.Complex.VBEnumType.html)||
-|[VBProjectType](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.Types.Abstract.VBProjectType.html)|[§2.4.2.4](#2424-vbprojecttype)|
+|Projects|[§2.4.2.4](#2424-projects)|
 |[VBUnknownType](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.Types.VBUnknownType.html)|[§2.4.2.5](#2425-vbunknowntype)|
 |[VBVoidType](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.Types.Complex.VBVoidType.html)|[§2.4.2.6](#2426-vbvoidtype)|
 
