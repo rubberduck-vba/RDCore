@@ -17,6 +17,7 @@ public sealed class CoreAnnotations : IAnnotationDeclarations
 
     private const AnnotationModuleKinds NotDocument = AnnotationModuleKinds.Standard | AnnotationModuleKinds.Class | AnnotationModuleKinds.Form;
     private const AnnotationModuleKinds ClassOrForm = AnnotationModuleKinds.Class | AnnotationModuleKinds.Form;
+    internal static AnnotationCatalogue Catalogue { get; } = new([new AnnotationSet { Declarations = [.. new CoreAnnotations().Declarations] }]);
 
     /// <inheritdoc/>
     public IReadOnlyList<AnnotationDeclaration> Declarations { get; } =

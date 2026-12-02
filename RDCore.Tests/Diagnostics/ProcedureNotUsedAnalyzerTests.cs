@@ -202,17 +202,43 @@ public sealed class ProcedureNotUsedAnalyzerTests
         Assert.AreEqual(ModuleWorkspace.StandardModule("Helpers", project.Helpers[4..]), fix.Edits.ApplyTo(source));
     }
 
+    // the first `kept` lines of each row stay, and the `removed` lines after them go.
     [TestMethod]
-    [DataRow("'@Description \"Never called\"|Private Sub Unused()|End Sub", 3, DisplayName = "a procedure")]
+    [DataRow("'@Description \"Never called\"|Private Sub Unused()|End Sub", 0, 3, DisplayName = "a procedure")]
     [DataRow("'@Description \"The size\"|Private Property Get Size() As Long|End Property"
-        + "|'@Description \"Sets it\"|Private Property Let Size(ByVal v As Long)|End Property", 6, DisplayName = "each accessor of a property")]
-    public async Task TheFix_RemovesTheAnnotationsAboveWhatItRemoves(string lines, int removed)
+        + "|'@Description \"Sets it\"|Private Property Let Size(ByVal v As Long)|End Property", 0, 6, DisplayName = "each accessor of a property")]
+    [DataRow("' a note on the module|'@Obsolete \"Use Used\"|' why it is obsolete|'@Description \"Never called\"|Private Sub Unused()|End Sub", 1, 5,
+        DisplayName = "an annotation of another kind, and a comment between its annotations")]
+    [DataRow("Private Sub Unused()|Attribute Unused.VB_Description = \"Never called\"|Attribute Unused.VB_UserMemId = 0|End Sub", 0, 4,
+        DisplayName = "its attributes")]
+    public async Task TheFix_RemovesWhatComesWithTheMember(string lines, int kept, int removed)
     {
         var project = ProjectOf("Helpers", lines);
         var (findings, source) = await FindingsAsync(project, "Helpers");
 
         var fix = Assert.ContainsSingle(Assert.ContainsSingle(findings).Fixes!.Edits);
-        Assert.AreEqual(ModuleWorkspace.StandardModule("Helpers", project.Helpers[removed..]), fix.Edits.ApplyTo(source));
+        string[] remaining = [.. project.Helpers[..kept], .. project.Helpers[(kept + removed)..]];
+        Assert.AreEqual(ModuleWorkspace.StandardModule("Helpers", remaining), fix.Edits.ApplyTo(source));
+    }
+
+    // each row's lines are the first of Helpers, so the procedure it removes is the module's first, and the annotations right above it are written where
+    // they could annotate the module too: each annotates one of them, and the lines at `removed` are the ones that go.
+    [TestMethod]
+    [DataRow("'@ModuleDescription \"Helpers\"|'@Folder \"Game\"|Private Sub Unused()|End Sub", new[] { 2, 3 }, DisplayName = "the module's annotations")]
+    [DataRow("'@Folder \"Game\"|'@Description \"Never called\"|Private Sub Unused()|End Sub", new[] { 1, 2, 3 },
+        DisplayName = "the module's annotation, above the procedure's")]
+    [DataRow("'@Description \"Never called\"|'@Folder \"Game\"|Private Sub Unused()|End Sub", new[] { 0, 2, 3 },
+        DisplayName = "the module's annotation, below the procedure's")]
+    [DataRow("'@Folder \"Game\"|'@NotDeclared|Private Sub Unused()|End Sub", new[] { 1, 2, 3 },
+        DisplayName = "an annotation the catalogue does not declare goes with the procedure")]
+    public async Task TheFix_KeepsTheModulesAnnotationsAboveTheFirstProcedure(string lines, int[] removed)
+    {
+        var project = ProjectOf("Helpers", lines);
+        var (findings, source) = await FindingsAsync(project, "Helpers");
+
+        var fix = Assert.ContainsSingle(Assert.ContainsSingle(findings).Fixes!.Edits);
+        string[] remaining = [.. project.Helpers.Where((_, line) => !removed.Contains(line))];
+        Assert.AreEqual(ModuleWorkspace.StandardModule("Helpers", remaining), fix.Edits.ApplyTo(source));
     }
 
     [TestMethod]
