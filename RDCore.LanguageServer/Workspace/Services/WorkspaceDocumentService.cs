@@ -86,8 +86,6 @@ internal interface IWorkspaceDocumentService
     bool TryGetDocument(Uri documentUri, out WorkspaceDocument document);
     void Initialize(string workspaceRoot);
     Task<bool> TryLoadAsync(TextDocumentIdentifier id);
-    Task<bool> TrySaveAsync(TextDocumentIdentifier id);
-    bool Unload(TextDocumentIdentifier id);
     /// <summary>
     /// Takes a document out of the workspace, whatever was made of it - loaded, missing, or unreadable - and stops tracking it: the project file no longer
     /// lists it. A document the client has open is the client's, and stays.
@@ -119,9 +117,6 @@ internal interface IWorkspaceDocumentService
     /// <param name="id">The document.</param>
     /// <param name="projectRoot">The folder of the project that no longer lists it.</param>
     void Leave(TextDocumentIdentifier id, string projectRoot);
-    void Edit(TextDocumentIdentifier id, string text);
-    void Edit(TextDocumentIdentifier id, TextDocumentRange range, int rangeLength, string text);
-    void Create(string relativePath);
 
     /// <summary>
     /// <strong>LSP 3.17</strong> <c>textDocument/didOpen</c>: a client has opened a document, and from now on its text is the client's.
@@ -415,57 +410,6 @@ internal class WorkspaceDocumentService(IDocumentStateProvider documentStateProv
         }
     }
 
-    public void Create(string relativePath)
-    {
-        var id = new TextDocumentIdentifier(new Uri(ioPath.Combine(WorkspaceRoot, relativePath)));
-        if (_documents.ContainsKey(id))
-        {
-            logger.LogWarning("⚠️ Workspace document '{uri}' already exists and cannot be created.", relativePath);
-            throw new InvalidOperationException("Document already exists.");
-        }
-
-        var path = id.Uri.GetFileSystemPath();
-        File.Create(path);
-
-        if (logger.IsEnabled(LogLevel.Trace))
-        {
-            logger.LogTrace("Created new file '{path}'.", path);
-        }
-
-        var document = new WorkspaceDocument(relativePath, WorkspaceRoot);
-        _documents[id] = document;
-        documentStateProvider.OnDocumentLoaded(document.Id);
-
-        logger.LogInformation("Workspace document was created successfully.");
-    }
-
-    public bool Unload(TextDocumentIdentifier id)
-    {
-        if (_documents.TryGetValue(id, out var document))
-        {
-            if (logger.IsEnabled(LogLevel.Trace))
-            {
-                logger.LogTrace("Unloading workspace document '{uri}'...", document.RelativePath);
-            }
-
-            if (document.IsDirty)
-            {
-                logger.LogWarning("⚠️ Workspace document has unsaved changes being discarded.");
-            }
-
-            if (_documents.TryRemove(id, out _))
-            {
-                documentStateProvider.OnDocumentUnloaded(id);
-
-                logger.LogInformation("✅ Workspace document was unloaded successfully.");
-                return true;
-            }
-        }
-
-        logger.LogDebug("🐛 Workspace document could not be unloaded.");
-        return false;
-    }
-
     public bool Remove(TextDocumentIdentifier id)
     {
         using (Locked())
@@ -559,116 +503,6 @@ internal class WorkspaceDocumentService(IDocumentStateProvider documentStateProv
 
             return true;
         }
-    }
-
-    public void Edit(TextDocumentIdentifier id, string text)
-    {
-        using (Locked())
-        {
-            var currentState = documentStateProvider.GetCurrentState(id);
-            if (currentState is LoadedDocumentState or OpenedDocumentState
-                && _documents.TryGetValue(id, out var document) && document is WorkspaceDocument workspaceDocument)
-            {
-                if (logger.IsEnabled(LogLevel.Trace))
-                {
-                    logger.LogTrace("Editing workspace document '{uri}'...", workspaceDocument.RelativePath);
-                }
-
-                _documents[id] = workspaceDocument.WithText(text);
-            }
-            else
-            {
-                logger.LogWarning("🐛 Workspace document could not be edited because it is not in a valid state ({state}).", currentState.Value);
-                throw new InvalidDocumentStateException();
-            }
-        }
-
-        logger.LogInformation("✅ Workspace document content was updated successfully.");
-    }
-
-    public void Edit(TextDocumentIdentifier id, TextDocumentRange range, int rangeLength, string text)
-    {
-        using (Locked())
-        {
-            var currentState = documentStateProvider.GetCurrentState(id);
-            if (currentState is LoadedDocumentState or OpenedDocumentState
-                && _documents.TryGetValue(id, out var document) && document is WorkspaceDocument workspaceDocument)
-            {
-                var newText = DocumentText.Apply(workspaceDocument.Text, range, text);
-                if (logger.IsEnabled(LogLevel.Trace))
-                {
-                    logger.LogTrace("Editing workspace document '{uri}' at {range}...", workspaceDocument.RelativePath, range);
-                }
-
-                _documents[id] = workspaceDocument.WithText(newText);
-            }
-            else
-            {
-                logger.LogWarning("🐛 Workspace document could not be edited because it is not in a valid state ({state}).", currentState.Value);
-                throw new InvalidDocumentStateException();
-            }
-        }
-
-        logger.LogInformation("✅ Workspace document content was updated successfully.");
-    }
-
-    public async Task<bool> TrySaveAsync(TextDocumentIdentifier id)
-    {
-        var currentState = documentStateProvider.GetCurrentState(id);
-        if (currentState is LoadedDocumentState or OpenedDocumentState
-            && _documents.TryGetValue(id, out var document) && document is WorkspaceDocument workspaceDocument)
-        {
-            if (workspaceDocument.IsDirty)
-            {
-                try
-                {
-                    var path = ioPath.Combine(WorkspaceRoot, document.FileName);
-                    if (logger.IsEnabled(LogLevel.Trace))
-                    {
-                        logger.LogTrace("Saving file: '{path}'...", path);
-                    }
-
-                    // the file keeps its encoding and its byte order mark, and a text the encoding cannot write is not saved. A file that is not there yet is
-                    // written in UTF-8.
-                    if (ioFile.Exists(path))
-                    {
-                        var file = (await DecodeModuleAsync(path)).WithText(document.Text);
-                        await file.WriteAsync(ioFile.FileSystem, path, CancellationToken.None);
-                    }
-                    else
-                    {
-                        await ioFile.WriteAllTextAsync(path, document.Text);
-                    }
-
-                    // what was written is what is saved: a document that changed - or moved - while it was written is not.
-                    using (Locked())
-                    {
-                        if (_documents.TryGetValue(id, out var current) && string.Equals(current.Text, workspaceDocument.Text, StringComparison.Ordinal))
-                        {
-                            _documents[id] = current.AsSaved();
-                        }
-                    }
-
-                    logger.LogInformation("Workspace document was saved successfully.");
-                    return true;
-                }
-                catch (Exception exception)
-                {
-                    logger.LogWarning(exception, "❌ Workspace document could not be saved.");
-                }
-            }
-            else
-            {
-                logger.LogWarning("⚠️ Workspace document has no changes to save.");
-            }
-        }
-        else
-        {
-            logger.LogWarning("🐛 Workspace document could not be saved because it is not in a valid state ({state}).", currentState.Value);
-            throw new InvalidDocumentStateException();
-        }
-
-        return false;
     }
 
     // a form module keeps designer data in a companion file next to it (its .frx, which its text names), read with the text: it is the document's too, and no

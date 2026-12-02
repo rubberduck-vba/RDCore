@@ -76,8 +76,8 @@ public sealed class WorkspaceFolderChangesTests
             Documents = new WorkspaceDocumentService(States, NullLogger<WorkspaceDocumentService>.Instance, files.Path, files.File);
             Projects = new WorkspaceProjects(ProjectFiles);
             Loader = new WorkspaceService(
-                _state, NullLogger<WorkspaceService>.Instance, files.Path, files.File, files.Directory, ProjectFiles, Documents, States,
-                () => ProtocolSupportedLanguage.VBA, Projects, new ProjectFileLoader(files));
+                _state, NullLogger<WorkspaceService>.Instance, files.Path, files.File, ProjectFiles, Documents, States,
+                () => SupportedLanguages.RDVBA, Projects, new ProjectFileLoader(files));
 
             Parsing.ParseDocumentAsync(Arg.Any<Uri>(), Arg.Any<CancellationToken>())
                 .Returns(call => Task.FromResult(new ModuleParser().Parse((Uri)call[0], "Public Sub Foo()\r\nEnd Sub")));
