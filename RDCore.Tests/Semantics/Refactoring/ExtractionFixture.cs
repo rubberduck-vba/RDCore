@@ -51,7 +51,7 @@ internal static class ExtractionFixture
     {
         var analyzed = FlowFixture.Analyze(body, header, end, optionExplicit, declarations, classes, classModule);
         var plan = PlanOf(analyzed, range?.Start ?? new SourcePosition(first, 0), range?.End ?? new SourcePosition(last, 1));
-        var source = new ExtractionSource(analyzed.Module, analyzed.Procedure, analyzed.Model.Procedure, analyzed.Text, analyzed.Scopes);
+        var source = new ExtractionSource(analyzed.Parse, analyzed.Procedure, analyzed.Model.Procedure, analyzed.Text, analyzed.Scopes);
         var (chosen, problem) = ExtractionParameters.Choose(parameters ?? [], plan, source, name, analyzed.Context, analyzed.ModuleAddress);
         Assert.IsNull(problem, problem?.ToMessage());
         var choices = new ExtractionChoices(name) { ReturnValue = returnValue is null ? null : analyzed.Variable(returnValue), RouteExits = routeExits, Parameters = chosen, Accessibility = accessibility };
@@ -99,7 +99,7 @@ internal static class ExtractionFixture
     {
         var analyzed = FlowFixture.Analyze(body, header, end, declarations: declarations, classes: classes, classModule: classModule, modules: modules);
         var plan = PlanOf(analyzed, new SourcePosition(first, 0), new SourcePosition(last, 1));
-        var source = new ExtractionSource(analyzed.Module, analyzed.Procedure, analyzed.Model.Procedure, analyzed.Text, analyzed.Scopes);
+        var source = new ExtractionSource(analyzed.Parse, analyzed.Procedure, analyzed.Model.Procedure, analyzed.Text, analyzed.Scopes);
         return (plan, source, analyzed.Context, analyzed.ModuleAddress, analyzed);
     }
 
@@ -114,7 +114,7 @@ internal static class ExtractionFixture
     {
         var analyzed = FlowFixture.Analyze(body, header, end, declarations: declarations);
         var plan = RoutinePlanOf(analyzed, label);
-        var source = new ExtractionSource(analyzed.Module, analyzed.Procedure, analyzed.Model.Procedure, analyzed.Text, analyzed.Scopes);
+        var source = new ExtractionSource(analyzed.Parse, analyzed.Procedure, analyzed.Model.Procedure, analyzed.Text, analyzed.Scopes);
         var (chosen, problem) = ExtractionParameters.Choose([], plan, source, name, analyzed.Context, analyzed.ModuleAddress);
         Assert.IsNull(problem, problem?.ToMessage());
         var edit = ExtractMethodEdit.Of(plan, source, new ExtractionChoices(name) { Parameters = chosen });
@@ -159,7 +159,7 @@ internal static class ExtractionFixture
     {
         var analyzed = FlowFixture.Analyze(body, end: end, declarations: declarations, modules: modules);
         var plan = PlanOf(analyzed, new SourcePosition(first, 0), new SourcePosition(last, 1));
-        var source = new ExtractionSource(analyzed.Module, analyzed.Procedure, analyzed.Model.Procedure, analyzed.Text, analyzed.Scopes);
+        var source = new ExtractionSource(analyzed.Parse, analyzed.Procedure, analyzed.Model.Procedure, analyzed.Text, analyzed.Scopes);
         var choices = new ExtractionChoices(name) { ReturnValue = returnValue is null ? null : analyzed.Variable(returnValue) };
         var duplicates = ExtractionDuplicates.Find(
             plan, source, choices, analyzed.Context, analyzed.ModuleAddress, [.. (searched ?? ["Main"]).Select(FlowFixture.Analyzed.AddressOf)],

@@ -403,4 +403,69 @@ public sealed class ExtractMethodServiceTests
         var written = text.IndexOf("Private Sub Increment()\r\n    count = count + 1\r\nEnd Sub\r\n", StringComparison.Ordinal);
         Assert.IsTrue(written > 0 && written < text.LastIndexOf("End Module", StringComparison.Ordinal), text);
     }
+
+    // Run, the first procedure, has a comment and an annotation above it, and a comment after its End Sub; lines 8 and 9 leave the loop and the procedure.
+    private const string Commented =
+        "Option Explicit\r\n" +
+        "Private total As Long\r\n" +
+        "\r\n" +
+        "' Counts up to n.\r\n" +
+        "'@Description(\"Counts up to n.\")\r\n" +
+        "Public Sub Run(ByVal n As Long)\r\n" +
+        "    Dim i As Long\r\n" +
+        "    Do While i < 10\r\n" +
+        "        If i = n Then Exit Do\r\n" +
+        "        If i > n Then Exit Sub\r\n" +
+        "        i = i + 1\r\n" +
+        "    Loop\r\n" +
+        "End Sub ' counted\r\n";
+
+    // the extraction as the defaults write it, of the lines first to last of a module Main.bas of the text.
+    private async Task<string> ExtractedAsync(string text, int first, int last)
+    {
+        var service = new ExtractMethodService(RenameOf(new WorkspaceDocument("Main.bas", Root, text, version: Version)), _parsing, _options);
+        var answer = await service.ApplyAsync(Document, Lines(first, last), [Answer(ExtractMethodService.NameChoice, "Step")], [], CancellationToken.None);
+        Assert.IsNull(answer.Refusal, answer.Refusal);
+        return DeclarationEdits.ApplyTo(text, answer.Edit!.Documents.Single().Edits);
+    }
+
+    [TestMethod]
+    public async Task TheEnumOfTheExitCodes_GoesBeforeTheCommentsAndAnnotationsOfTheFirstProcedure()
+    {
+        var text = await ExtractedAsync(Commented, 8, 10);
+
+        StringAssert.Contains(text, "End Enum\r\n\r\n' Counts up to n.\r\n'@Description(\"Counts up to n.\")\r\nPublic Sub Run(ByVal n As Long)\r\n");
+    }
+
+    [TestMethod]
+    public async Task TheNewProcedure_GoesAfterTheCommentThatEndsTheLastLineOfTheSourceProcedure()
+    {
+        var text = await ExtractedAsync(Commented, 10, 10);
+
+        StringAssert.Contains(text, "End Sub ' counted\r\n\r\nPrivate Sub Step(");
+    }
+
+    // the declaration section ends in the #If branch that Run, the first procedure, is written in.
+    [TestMethod]
+    public async Task AnEnumOfExitCodes_ThatOnlyABranchOfAnIfBlockWouldCompile_IsRefused()
+    {
+        const string text =
+            "Option Explicit\r\n" +
+            "#If VBA7 Then\r\n" +
+            "Public Sub Run(ByVal n As Long)\r\n" +
+            "    Dim i As Long\r\n" +
+            "    Do While i < 10\r\n" +
+            "        If i = n Then Exit Do\r\n" +
+            "        If i > n Then Exit Sub\r\n" +
+            "        i = i + 1\r\n" +
+            "    Loop\r\n" +
+            "End Sub\r\n" +
+            "#End If\r\n";
+        var service = new ExtractMethodService(RenameOf(new WorkspaceDocument("Main.bas", Root, text, version: Version)), _parsing, _options);
+
+        var prepared = await service.PrepareAsync(Document, Lines(5, 7), CancellationToken.None);
+
+        var refusals = prepared.Notices.Where(notice => notice.Kind == RefactorNoticeKind.Refusal).Select(notice => notice.Code).ToArray();
+        CollectionAssert.Contains(refusals, "extractMethod.enumerationConditional");
+    }
 }
