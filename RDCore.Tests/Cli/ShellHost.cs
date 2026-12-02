@@ -79,7 +79,7 @@ internal sealed class ShellHost
     /// Runs the program, the way <c>RUN</c> does: defined in the session, then <c>Main</c> invoked.
     /// </summary>
     public Task<ExecuteResult> RunAsync(IEnumerable<(int Number, string Statement)> lines, bool debug = false, bool streamOutput = false)
-        => ExecuteAsync(Program(lines).ToModuleSource(), ReplProgram.EntryPointName, debug, streamOutput: streamOutput);
+        => ExecuteAsync(Program(lines).ToModuleSource(), BasicProgramText.EntryPointName, debug, streamOutput: streamOutput);
 
     /// <summary>
     /// Runs a line typed at the prompt, the way the shell does: the program and the line, as a second procedure of the module.

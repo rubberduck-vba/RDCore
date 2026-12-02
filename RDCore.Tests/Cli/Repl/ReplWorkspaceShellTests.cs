@@ -7,6 +7,7 @@ using RDCore.CLI.ConsoleIO.Model;
 using RDCore.External.Interaction;
 using RDCore.SDK.Client;
 using RDCore.SDK.Platform.Protocol;
+using RDCore.SDK.Workspace;
 using System.IO.Abstractions.TestingHelpers;
 
 namespace RDCore.Tests.Cli.Repl;
@@ -85,7 +86,7 @@ public sealed class ReplWorkspaceShellTests
         await RunAsync(attachedToWorkspace: false, "10 PRINT 1", "Main");
 
         await _platform.Received(1).ExecuteAsync(
-            Arg.Is<string>(source => source.StartsWith($"Public Sub {ReplProgram.EntryPointName}()\r\n10 PRINT 1\r\nEnd Sub\r\n", StringComparison.Ordinal)
+            Arg.Is<string>(source => source.StartsWith($"Public Sub {BasicProgramText.EntryPointName}()\r\n10 PRINT 1\r\nEnd Sub\r\n", StringComparison.Ordinal)
                 && source.Contains($"Public Sub {ReplProgram.ImmediateEntryPointName}()\r\nMain\r\n", StringComparison.Ordinal)),
             ReplProgram.ModuleName, ReplProgram.ImmediateEntryPointName, Arg.Any<CancellationToken>());
     }
