@@ -189,6 +189,30 @@ public sealed class ExtensionLibraryHostTests
         Assert.AreEqual("\"True:True:True:False\"", result.Value?.ToJsonString());
     }
 
+    // a machine made after the first loads the program's code without checking it again: its code binds the library's names and implements its interfaces
+    // as the first machine's does.
+    [TestMethod]
+    public async Task AMachineAfterTheFirst_CallsTheLibraryOfAnExtension_AndImplementsItsInterfaces_AsTheFirstDoes()
+    {
+        var (_, file) = await WriteCompositionAsync();
+        await using var program = await ComposedProgramFile.LoadAsync(file, new ComposedProgramOptions { ExtensionLibraries = new ProbeLibrary().Loaded });
+        var hooks = new ProgramInvocation("Program", "Hooks", new Dictionary<string, JsonNode?>(StringComparer.Ordinal));
+
+        var answers = new List<string?>();
+        for (var made = 0; made < 2; made++)
+        {
+            await using var machine = await program.CreateMachineAsync(default);
+            foreach (var invocation in new[] { Same("duck", "DUCK"), hooks })
+            {
+                var result = await machine.InvokeAsync(invocation, default).WaitAsync(Patience);
+                Assert.AreEqual(ExecutionOutcome.Completed, result.Outcome, result.ErrorMessage);
+                answers.Add(result.Value?.ToJsonString());
+            }
+        }
+
+        CollectionAssert.AreEqual(new[] { "true", "\"True:True:True:False\"", "true", "\"True:True:True:False\"" }, answers);
+    }
+
     // an object the library made is the JSON object of the Property Gets its library describes, each answered by the library's provider, an object among
     // them converted as its own is, and Nothing as null; its method is not called.
     [TestMethod]
