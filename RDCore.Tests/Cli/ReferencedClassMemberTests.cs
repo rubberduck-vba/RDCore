@@ -397,6 +397,33 @@ public sealed class ReferencedClassMemberTests
         Assert.IsTrue(errors.Any(error => IsOf(error, "Program", "Plot")), string.Join("; ", errors));
     }
 
+    // MS-VBAL §5.3.1.1: the Me of a member of the referenced project's class Gauge is an object of that class, which the project's class of the same name
+    // does not change. The evaluation of each member reads a field of Me, and sets Me to the member's result of the class: none raises an error.
+    [TestMethod]
+    public async Task TheMeOfAReferencedProjectsClass_NamedAsAClassOfTheProject_IsAnObjectOfItsOwnClass_InTheFactsOfItsCode()
+    {
+        var own = new Source("Gauge", ModuleType.ClassModule, ModuleWorkspace.ClassModule("Gauge", "Option Explicit", "Public Sub Polish()", "End Sub"));
+        var gauge = new Source("Gauge", ModuleType.ClassModule, ModuleWorkspace.ClassModule("Gauge", "Attribute VB_Exposed = True", "Option Explicit",
+            "Private mLevel As Long",
+            "Public Property Get Level() As Long", "    Level = mLevel + 1", "End Property",
+            "Public Function Self() As Gauge", "    Set Self = Me", "End Function"));
+        IReadOnlyList<RuntimeFacts> facts = [];
+
+        var (errors, _) = await LoadAsync([own], [NavalLib with { Modules = [.. Library, gauge] }], run: false, inspect: async provider =>
+        {
+            // the facts of the code are evaluated in the background, after the model is stored.
+            await provider.Image.Semantics.WhenAllEvaluatedAsync();
+            var model = provider.Image.Semantics.All
+                .Single(each => SymbolUri.SameRoot(each.Module, NavalLib.Root) && SymbolUri.ModuleNameOf(each.Module) == "Gauge");
+            facts = [.. model.Procedures.Select(procedure => procedure.Runtime!)];
+        });
+
+        Assert.IsEmpty(errors, string.Join("; ", errors));
+        Assert.HasCount(2, facts);
+        Assert.IsTrue(facts.All(each => each.IsFullyAnalyzed && each.Errors.IsEmpty),
+            string.Join("; ", facts.SelectMany(each => each.Errors).Select(error => error.ErrorId)));
+    }
+
     // MS-VBAL §5.6.12, §5.3.1.1: a late-bound access of an object of the referenced project's class may reach the members of its name the code of the
     // access sees: a Friend member from the code of the referenced project only.
     [TestMethod]
