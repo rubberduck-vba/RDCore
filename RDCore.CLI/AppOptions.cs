@@ -21,7 +21,10 @@ public class AppOptions
     [Setting(SettingReach.NextStart)]
     public bool ThemesEnabled { get; init; } = true;
 
-    /// <summary>Directory scanned for <c>*.theme</c> files, in addition to the built-in default.</summary>
+    /// <summary>
+    /// Directory scanned for a user's <c>*.theme</c> files, in addition to the built-in themes: relative to the platform root, or absolute. A user's theme of a
+    /// built-in theme's name replaces it.
+    /// </summary>
     [Setting(SettingReach.NextStart)]
     public string ThemesDiscoveryPath { get; init; } = "./Themes";
 

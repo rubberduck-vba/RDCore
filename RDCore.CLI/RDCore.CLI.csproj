@@ -50,19 +50,8 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- the built-in default theme is compiled in; disk themes are discovered from ThemesDiscoveryPath. -->
-    <EmbeddedResource Include="Themes\rdc-abyss.theme">
-      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
-    </EmbeddedResource>
-    <EmbeddedResource Include="Themes\rdc-dark.theme">
-      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
-    </EmbeddedResource>
-    <EmbeddedResource Include="Themes\rdc-light.theme">
-      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
-    </EmbeddedResource>
-    <EmbeddedResource Include="Themes\rdc-basic.theme">
-      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
-    </EmbeddedResource>
+    <!-- the built-in themes are compiled in; a user's themes are discovered from ThemesDiscoveryPath. -->
+    <EmbeddedResource Include="Themes\*.theme" />
     <None Update="appsettings.json">
       <CopyToOutputDirectory>Always</CopyToOutputDirectory>
     </None>
