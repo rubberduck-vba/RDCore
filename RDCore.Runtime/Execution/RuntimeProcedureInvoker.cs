@@ -106,8 +106,8 @@ public sealed class RuntimeProcedureInvoker(IRuntimeSession Session, IReadOnlyDi
 
     private Func<VBParameterSymbol, IRuntimeValue> AssumedArgument(VBTypeMemberSymbol procedure) => parameter =>
     {
-        if (parameter.Name == "Me"
-            && Session.Symbols.Resolver.ResolveType(SymbolUri.ModuleNameOf(procedure.ParentUri), ScopeKind.Global, StaticSymbol.GlobalUri).Symbol is VBClassModuleSymbol classModule)
+        // the class is the module the member is declared in, found by its address: a referenced project's class of a name the project also has is its own.
+        if (parameter.Name == "Me" && Session.Symbols.TryGetModule(procedure.ParentUri, out var module) && module is VBClassModuleSymbol classModule)
         {
             var objectId = Session.Objects.CreateObject();
             Session.Symbols.CreateInstance(objectId, classModule);
