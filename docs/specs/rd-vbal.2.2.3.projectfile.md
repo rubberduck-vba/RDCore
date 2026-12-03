@@ -149,7 +149,9 @@ A reference to a project (`IsProject`) names the one project of the workspace wh
 
 A `Friend` member is a name of its own project only. The names of what the referenced project references are not names of the project that references it. Projects that reference one another in a circle, directly or through other projects, are a circular reference of projects (`RDC31001`); the reference that closes the circle gives no names.
 
-The language server binds the names a referenced project gives, for completion and for the types that declarations name. The environment host defines them in the referencing project's session, beside the session's own modules: a `Module1` of the referenced project is another module than the session's own `Module1`, which keeps the name.
+The language server binds the names a referenced project gives in every project of the workspace: for completion, hover, go to definition, references,
+rename, and the types that declarations name. The environment host defines them in the referencing project's session, beside the session's own modules:
+a `Module1` of the referenced project is another module than the session's own `Module1`, which keeps the name.
 
 A referenced project is a source project (**MS-VBAL §4.1**): the environment host loads its code once every module of the session is defined, and runs it when the referencing project's code calls into it. Its code binds to the names its own project's modules declare, the classes it does not expose included, and to none of the referencing project's modules. What is wrong with its code refuses a run as an error in the session's own code does, and is reported under the referenced project's name.
 
