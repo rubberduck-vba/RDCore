@@ -36,14 +36,13 @@ internal static class ExpressionCoverage
 
         switch (node)
         {
-            // a label is no symbol, and what a jump names is a label.
-            case GoToStatementNode or GoSubStatementNode or OnErrorGoToStatementNode or ResumeStatementNode:
-                return;
-            case OnGoToStatementNode onGoTo:
-                Visit(onGoTo.Selector, options, facts, ref covered);
-                return;
-            case OnGoSubStatementNode onGoSub:
-                Visit(onGoSub.Selector, options, facts, ref covered);
+            // a label is not a symbol: of a jump, only what selects its label is an expression.
+            case StatementNode statement when statement.JumpTargets() is { IsEmpty: false } targets:
+                foreach (var child in statement.Children.Where(child => !targets.Any(target => ReferenceEquals(target, child))))
+                {
+                    Visit(child, options, facts, ref covered);
+                }
+
                 return;
             // the first operand of RaiseEvent names an event.
             case KeywordStatementNode { Token: Tokens.RaiseEvent } raiseEvent:

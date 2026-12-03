@@ -858,14 +858,10 @@ public sealed class SymbolBuilder(Uri workspaceRoot, Uri moduleUri, ScopeKind me
                 }
                 yield break;
 
-            // a with-relative access has no owner to walk, and a type name or a label is not a value.
+            // a with-relative access has no owner to walk, and a type name is not a value.
             case MemberAccessExpressionNode:
             case DictionaryAccessExpressionNode:
             case NewExpressionNode:
-            case GoToStatementNode:
-            case GoSubStatementNode:
-            case ResumeStatementNode:
-            case OnErrorGoToStatementNode:
                 yield break;
 
             case TypeOfIsExpressionNode typeOfIs:
@@ -875,16 +871,9 @@ public sealed class SymbolBuilder(Uri workspaceRoot, Uri moduleUri, ScopeKind me
                 }
                 yield break;
 
-            // the selector is evaluated; the labels are branch targets.
-            case OnGoToStatementNode onGoTo:
-                foreach (var name in ValueContextSimpleNames(onGoTo.Selector))
-                {
-                    yield return name;
-                }
-                yield break;
-
-            case OnGoSubStatementNode onGoSub:
-                foreach (var name in ValueContextSimpleNames(onGoSub.Selector))
+            // a label is not a value: of a jump, only what selects its label is evaluated.
+            case StatementNode statement when statement.JumpTargets() is { IsEmpty: false } targets:
+                foreach (var name in statement.Children.Where(child => !targets.Any(target => ReferenceEquals(target, child))).SelectMany(ValueContextSimpleNames))
                 {
                     yield return name;
                 }

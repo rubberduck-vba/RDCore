@@ -69,27 +69,8 @@ internal static class LabelRename
                 case LineLabelNode { NameRange: { } name } label:
                     yield return (label.Name, name, true, label.IsBracketed);
                     break;
-                case GoToStatementNode { LabelExpression: SimpleNameExpressionNode name }:
-                    yield return Reference(name);
-                    break;
-                case GoSubStatementNode { LabelExpression: SimpleNameExpressionNode name }:
-                    yield return Reference(name);
-                    break;
-                case OnErrorGoToStatementNode { LabelExpression: SimpleNameExpressionNode name }:
-                    yield return Reference(name);
-                    break;
-                case ResumeStatementNode { LabelExpression: SimpleNameExpressionNode name }:
-                    yield return Reference(name);
-                    break;
-                case OnGoToStatementNode onGoTo:
-                    foreach (var name in onGoTo.Labels.OfType<SimpleNameExpressionNode>())
-                    {
-                        yield return Reference(name);
-                    }
-
-                    break;
-                case OnGoSubStatementNode onGoSub:
-                    foreach (var name in onGoSub.Labels.OfType<SimpleNameExpressionNode>())
+                case StatementNode statement:
+                    foreach (var name in statement.JumpTargets().OfType<SimpleNameExpressionNode>())
                     {
                         yield return Reference(name);
                     }
