@@ -151,7 +151,7 @@ A `Friend` member is a name of its own project only. The names of what the refer
 
 The language server binds the names a referenced project gives, for completion and for the types that declarations name. The environment host defines them in the referencing project's session, beside the session's own modules: a `Module1` of the referenced project is another module than the session's own `Module1`, which keeps the name.
 
-A referenced project is a source project (**MS-VBAL §4.1**): the environment host loads its code once every module of the session is defined, and runs it when the referencing project's code calls into it. Its code binds to the names its own project's modules declare, the classes it does not expose included, and to none of the referencing project's modules. What is wrong with its code refuses a run as an error in the session's own code does, and is reported under the referenced project's name.
+A referenced project is a source project (**MS-VBAL §4.1**): the environment host loads its code once every module of the session is defined, and runs it when the referencing project's code calls into it. Its code binds to the names its own project's modules declare, the classes it does not expose included, and to none of the referencing project's modules. `Me` in its code is the class the code is in, even where the referencing project has a class of the same name. Its code also binds to the libraries its own project references, ranked by the precedence of its own references. A library that only the referenced project references is not a name of the referencing project's code, which needs a reference of its own to name it. What is wrong with its code refuses a run as an error in the session's own code does, and is reported under the referenced project's name.
 
 The members of an exposed class bind in the referencing project's code as the members of its own classes do (**MS-VBAL §5.6.12**): through a variable declared as the class, through a variable declared as an interface the referenced project exposes, and through the class's default instance. The environment host composes each class from its members once they are defined, by its identity, so a class of the session's own project with the same name keeps its own members. A name the class does not declare is still none of its members.
 
@@ -159,7 +159,6 @@ The default instance of an exposed class whose `VB_PredeclaredId` is `True` (**M
 
 > [!NOTE]
 > **Not implemented.**
-> - A referenced project's code binds against the references of the session's project, not its own: code that names a library only the referenced project references does not load, and the run is refused.
 > - References are not followed transitively: a session has the modules of the projects its project references, and none of the projects those reference.
 > - A referenced module that is edited while a session runs is defined again in its own project's session only: the referencing session keeps the module as it was loaded.
 > - The members of a referenced project's global class module (`VB_GlobalNamespace = True`) are not names of the referencing project.

@@ -154,6 +154,7 @@ public static class ProgramComposer
         var image = new ProgramCompositionImage(
             workspace.Project, workspace.RootUri, environment, language.ExecutionEngine, modules, definitions, loaded.Documents)
         {
+            ReferencedProjects = loaded.Provider.Composed?.ReferencedProjects ?? [],
             ExtensionLibraries = ProgramServices.ExtensionLibrariesOf(loaded.Libraries, options.ExtensionLibraries),
         };
         return (image, services, loaded.Provider, loaded.Libraries);

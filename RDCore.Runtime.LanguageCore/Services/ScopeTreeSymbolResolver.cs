@@ -113,7 +113,7 @@ public sealed class ScopeTreeSymbolResolver(ScopeTree scopeTree) : ISymbolResolv
                 ? DeclaredAs(tier).Concat(ReferencedProjectsDeclaredAs(tier, name).Where(symbol => isLeftOut is null || !isLeftOut(symbol)))
                 : DeclaredAs(tier);
             var seen = declared.Where(symbol => isCandidate(symbol) && _projects.IsSeen(symbol, from));
-            if (SelectTier(tier, ValuesOverEnumsOfEachModule(seen), from.Library) is { } result)
+            if (SelectTier(tier, ValuesOverEnumsOfEachModule(seen), from) is { } result)
             {
                 return result;
             }
@@ -138,22 +138,33 @@ public sealed class ScopeTreeSymbolResolver(ScopeTree scopeTree) : ISymbolResolv
     public SymbolResolutionResult ResolveProjectType(VBProjectSymbol project, string name, Uri handle)
         => ResolveProjectType(project, name, _projects.OriginOf(scopeTree.ScopeFor(handle).SelfAndAncestors()));
 
+    // the types of another project are looked up from where its project symbol is, and what is seen of them is what the code that names them sees: a type
+    // library that the code's own project references (MS-VBAL §4.1). With no code that names it (a class found again by its library and its name), a type
+    // of a referenced project is found as its own project's code finds it: a class it does not expose is still that project's class.
     private SymbolResolutionResult ResolveProjectType(VBProjectSymbol project, string name, ProjectOrigin? from)
     {
         var library = project.GetProperty(SymbolProperties.Library) ?? string.Empty;
-        var root = from is { Project: { } own, Library: { } ownLibrary } && string.Equals(ownLibrary, library, StringComparison.Ordinal)
-            ? own
-            : project.WorkspaceRoot;
-        return ResolveType(name, root,
-            symbol => string.Equals(symbol.GetProperty(SymbolProperties.Library) ?? string.Empty, library, StringComparison.Ordinal));
+        if (from is not { Project: not null } && library.Length > 0)
+        {
+            from = _projects.OriginOfProject(library) ?? from;
+        }
+
+        var own = from is { Project: { } ownProject, Library: { } ownLibrary } && string.Equals(ownLibrary, library, StringComparison.Ordinal)
+            ? ownProject
+            : null;
+        return ResolveType(name, own ?? project.WorkspaceRoot,
+            symbol => string.Equals(symbol.GetProperty(SymbolProperties.Library) ?? string.Empty, library, StringComparison.Ordinal),
+            own is null ? from : null);
     }
 
-    private SymbolResolutionResult ResolveType(string name, Uri handle, Func<Symbol, bool> isOfProject)
+    // seenFrom: the code that names the type, when it is not at handle; what it sees of the candidates is what is seen.
+    private SymbolResolutionResult ResolveType(string name, Uri handle, Func<Symbol, bool> isOfProject, ProjectOrigin? seenFrom = null)
     {
         var origin = scopeTree.ScopeFor(handle).SelfAndAncestors().ToArray();
         var global = origin.FirstOrDefault(lexicalScope => lexicalScope.Kind == LexicalScopeKind.Global);
         var project = origin.FirstOrDefault(lexicalScope => lexicalScope.Kind == LexicalScopeKind.Project);
         var from = _projects.OriginOf(origin);
+        var viewer = seenFrom ?? from;
         bool IsAnotherProjectsProceduralModule(Symbol symbol) => symbol is VBStandardModuleSymbol && !ScopeTreeProjects.IsOwn(symbol, from);
         (LexicalScope? Tier, Func<Symbol, bool> IsCandidate, bool Referenced)[] tiers =
         [
@@ -172,8 +183,8 @@ public sealed class ScopeTreeSymbolResolver(ScopeTree scopeTree) : ISymbolResolv
             }
 
             var declared = referenced ? tier.DeclaredAs(name).Concat(ReferencedProjectsDeclaredAs(tier, name)) : tier.DeclaredAs(name);
-            var seen = declared.Where(symbol => isCandidate(symbol) && isOfProject(symbol) && _projects.IsSeen(symbol, from));
-            if (SelectTier(tier, seen, from.Library) is { } result)
+            var seen = declared.Where(symbol => isCandidate(symbol) && isOfProject(symbol) && _projects.IsSeen(symbol, viewer));
+            if (SelectTier(tier, seen, viewer) is { } result)
             {
                 return result;
             }
@@ -196,8 +207,8 @@ public sealed class ScopeTreeSymbolResolver(ScopeTree scopeTree) : ISymbolResolv
         // of a referenced project. A library whose class is named like the library itself (Windows Script Host's IHost) is the library, as a qualifier.
         var seen = global.DeclaredAs(name).Where(symbol => IsProjectOrModule(symbol) && _projects.IsSeen(symbol, from)).ToArray();
         bool IsOfTheEnclosingProjectTier(Symbol symbol) => symbol is VBProjectSymbol || ScopeTreeProjects.IsOwn(symbol, from);
-        return SelectTier(global, seen.Where(IsOfTheEnclosingProjectTier), from.Library)
-            ?? SelectTier(global, seen.Where(symbol => !IsOfTheEnclosingProjectTier(symbol)), from.Library)
+        return SelectTier(global, seen.Where(IsOfTheEnclosingProjectTier), from)
+            ?? SelectTier(global, seen.Where(symbol => !IsOfTheEnclosingProjectTier(symbol)), from)
             ?? SymbolResolutionResult.Unbound;
     }
 
@@ -245,7 +256,7 @@ public sealed class ScopeTreeSymbolResolver(ScopeTree scopeTree) : ISymbolResolv
 
         // 1. the enclosing project names the projects it can see.
         if (library is null && global is not null
-            && SelectTier(global, global.DeclaredAs(name).Where(candidate => candidate is VBProjectSymbol && _projects.IsSeen(candidate, from)), from.Library)
+            && SelectTier(global, global.DeclaredAs(name).Where(candidate => candidate is VBProjectSymbol && _projects.IsSeen(candidate, from)), from)
                 is { } referenced)
         {
             return referenced;
@@ -253,7 +264,7 @@ public sealed class ScopeTreeSymbolResolver(ScopeTree scopeTree) : ISymbolResolv
 
         // 2. a procedural module of the project.
         if (global is not null
-            && SelectTier(global, global.DeclaredAs(name).Where(candidate => candidate is VBStandardModuleSymbol && InProject(candidate)), from.Library)
+            && SelectTier(global, global.DeclaredAs(name).Where(candidate => candidate is VBStandardModuleSymbol && InProject(candidate)), from)
                 is { } module)
         {
             return module;
@@ -267,7 +278,7 @@ public sealed class ScopeTreeSymbolResolver(ScopeTree scopeTree) : ISymbolResolv
             : projectScope.DeclaredAs(name).Concat(ReferencedProjectsDeclaredAs(projectScope, name));
         if (projectScope is not null
             && SelectTier(projectScope, ValuesOverEnumsOfEachModule(declared.Where(candidate => IsValueDeclaration(candidate) && InProject(candidate))),
-                from.Library) is { } member)
+                from) is { } member)
         {
             return member;
         }
@@ -275,7 +286,7 @@ public sealed class ScopeTreeSymbolResolver(ScopeTree scopeTree) : ISymbolResolv
         return global is not null
             && SelectTier(global,
                 global.DeclaredAs(name).Where(candidate => IsValueDeclaration(candidate) && !IsProjectOrProceduralModule(candidate) && InProject(candidate)),
-                from.Library) is { } instance
+                from) is { } instance
                 ? instance
                 : SymbolResolutionResult.Unbound;
     }
@@ -334,8 +345,9 @@ public sealed class ScopeTreeSymbolResolver(ScopeTree scopeTree) : ISymbolResolv
 
     // the first tier with at least one candidate is the selected tier (MS-VBAL §5.6.10): null when this
     // tier has none, so the caller moves on to the next one.
-    // the library of the code the lookup is from (ProjectOrigin.Library) ranks as the workspace's own: none for the session's own project's.
-    private static SymbolResolutionResult? SelectTier(LexicalScope lexicalScope, IEnumerable<Symbol> candidates, string? ownLibrary = null)
+    // the library of the code the lookup is from (ProjectOrigin.Library) ranks as the workspace's own: none for the session's own project's. The other
+    // libraries rank as that code's own project's references rank them (ProjectOrigin.Priorities).
+    private static SymbolResolutionResult? SelectTier(LexicalScope lexicalScope, IEnumerable<Symbol> candidates, ProjectOrigin? from = null)
     {
         var matches = candidates.ToArray();
         if (matches.Length == 0)
@@ -348,7 +360,7 @@ public sealed class ScopeTreeSymbolResolver(ScopeTree scopeTree) : ISymbolResolv
         // and a library that is referenced earlier one that is referenced later (MS-VBAL §4.1, RD-VBAL §2.3.1.3). Candidates of one rank are still a collision.
         if (matches.Length > 1 && lexicalScope.Kind is LexicalScopeKind.Project or LexicalScopeKind.Global)
         {
-            matches = Shadowing(matches, ownLibrary);
+            matches = Shadowing(matches, from);
         }
 
         // checked ahead of the single-match fast path too: a lone Property Let/Set with no parameters
@@ -371,11 +383,11 @@ public sealed class ScopeTreeSymbolResolver(ScopeTree scopeTree) : ISymbolResolv
             : SymbolResolutionResult.Duplicate(matches);
     }
 
-    // what shadows: the candidates of the highest reference precedence (ReferencePrecedence), as the code of ownLibrary's project ranks them.
-    private static Symbol[] Shadowing(Symbol[] candidates, string? ownLibrary)
+    // what shadows: the candidates of the highest reference precedence (ReferencePrecedence), as the code of the origin's project ranks them.
+    private static Symbol[] Shadowing(Symbol[] candidates, ProjectOrigin? from)
     {
-        var highest = candidates.Min(candidate => ReferencePrecedence.RankOf(candidate, ownLibrary));
-        return [.. candidates.Where(candidate => ReferencePrecedence.RankOf(candidate, ownLibrary) == highest)];
+        var highest = candidates.Min(candidate => ReferencePrecedence.RankOf(candidate, from?.Library, from?.Priorities));
+        return [.. candidates.Where(candidate => ReferencePrecedence.RankOf(candidate, from?.Library, from?.Priorities) == highest)];
     }
 
     // the project tier holds the names every module declares: the namesakes of one module are decided among themselves as they are inside it, and two
@@ -422,6 +434,11 @@ public sealed class ScopeTreeSymbolResolver(ScopeTree scopeTree) : ISymbolResolv
     private static bool IsTypeDeclaration(Symbol symbol) => symbol is VBUserDefinedTypeMemberSymbol or VBEnumMemberSymbol;
 
     private static bool IsProjectOrModule(Symbol symbol) => symbol is VBProjectSymbol or VBModuleSymbol || symbol.Kind is SymbolKindExt.TypeDescriptor;
+
+    // what a type name can resolve to, by ResolveType, ResolveQualifier and ResolveProjectType: each of them takes its candidates from these alone. A tree
+    // of these symbols has the scope of every module and project the whole tree has, so a type name resolved in it as seen from a module resolves to what it
+    // does in the whole tree.
+    public static bool IsTypeCandidate(Symbol symbol) => IsTypeDeclaration(symbol) || IsProjectOrModule(symbol);
 
     // MS-VBAL §5.3.1
     // one representative accessor, Get first: Symbol.CreateUri keys on the name, so Get, Let and Set share one Uri.

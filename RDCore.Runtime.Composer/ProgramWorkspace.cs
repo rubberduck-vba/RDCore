@@ -1,8 +1,10 @@
+using RDCore.Runtime.Support.Host;
 using RDCore.SDK.Model.AST.Declarations;
 using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Server.Configuration;
 using RDCore.SDK.Workspace;
 using RDCore.SDK.Workspace.Forms;
+using System.Globalization;
 using System.IO.Abstractions;
 
 namespace RDCore.Runtime.Composer;
@@ -42,7 +44,8 @@ internal sealed record class ReferencedProgramWorkspace(string Name, ProgramWork
 /// <remarks>
 /// A folder with a <c>.rdproj</c> is the project it describes: its modules, its references and its precompiler constants. A folder with none is the project
 /// the language server makes of it (<see cref="IProjectFileLoader.LoadOrSynthesizeAsync"/>): every file under it that is written in the language, and a single
-/// file is a project of that one module.
+/// file is a project of that one module. The root of a workspace, a folder with a <c>.rdworkspace</c> and no <c>.rdproj</c>, is its primary project
+/// (<see cref="WorkspaceFolderList.Primary"/>, <strong>RD-VBAL §2.2.3</strong>).
 /// </remarks>
 /// <param name="Root">The absolute path of the root of the workspace.</param>
 /// <param name="Project">The project: what the session is composed from.</param>
@@ -123,7 +126,19 @@ internal sealed record class ProgramWorkspace(string Root, RDCoreProject Project
 
         if (!fileSystem.Directory.Exists(full))
         {
-            throw new FileNotFoundException($"'{path}' is neither a module file nor a folder.", path);
+            var message = string.Format(CultureInfo.CurrentUICulture, Resources.ProgramWorkspace_NeitherModuleNorFolder, path);
+            throw new FileNotFoundException(message, path);
+        }
+
+        // RD-VBAL §2.2.3: the root of a workspace is no project. The program is its primary project (WorkspaceFolderList.Primary, the first folder its
+        // .rdworkspace loads), with the projects that one references; every other project of the workspace is analyzed and not run.
+        if (!projects.TryLocate(full, out _) && WorkspaceFolderList.Read(fileSystem, full) is { } listed && WorkspacePaths.Same(listed.Root, full))
+        {
+            return listed.Primary is { } primary
+                ? await LoadAsync(fileSystem, projects, primary.Path, token, language, ansiCodePage, workspace: workspace)
+                : throw new InvalidOperationException(string.Join(Environment.NewLine,
+                    [string.Format(CultureInfo.CurrentUICulture, Resources.ProgramWorkspace_NoProjectToRun, path, WorkspaceFile.FileName),
+                     .. listed.Refused.Select(refused => refused.ToMessage(listed.WorkspaceFilePath))]));
         }
 
         // a folder with no .rdproj is a project of its own, with no references.
@@ -136,58 +151,14 @@ internal sealed record class ProgramWorkspace(string Root, RDCoreProject Project
         };
     }
 
-    // RD-VBAL §2.2.3.2: a reference to a project names the one project of the workspace with that name (ProjectReferences), among the folders the
-    // .rdworkspace lists (WorkspaceFolderList.Read); with no .rdworkspace, the project is the workspace's only one. A reference that names no project, or
-    // more than one, refuses the load, naming it. A reference to the project itself closes a circle of references, and gives no names.
+    // the projects of the workspace the project references (WorkspaceProjects.ReferencedAsync): a reference that names no project, or more than one, refuses
+    // the load, naming it.
     private static async Task<IReadOnlyList<ReferencedProgramWorkspace>> ReferencedAsync(
         IFileSystem fileSystem, IProjectFileLoader projects, string root, RDCoreProject project, int ansiCodePage, SdkWorkspaceOptions options,
         CancellationToken token)
-    {
-        if (!project.ProjectReferences.Any())
-        {
-            return [];
-        }
-
-        var workspace = new List<(string Root, RDCoreProject Project)>();
-        foreach (var folder in WorkspaceFolderList.Read(fileSystem, root)?.Folders ?? [])
-        {
-            if (WorkspacePaths.Same(folder.Path, root))
-            {
-                workspace.Add((root, project));
-            }
-            else if (projects.TryLocate(folder.Path, out _))
-            {
-                workspace.Add((folder.Path, (await projects.LoadAsync(folder.Path, token)).ProjectInfo));
-            }
-        }
-
-        if (!workspace.Any(each => WorkspacePaths.Same(each.Root, root)))
-        {
-            workspace.Insert(0, (root, project));
-        }
-
-        var resolutions = ProjectReferences.Of(project, [.. workspace.Select(each => each.Project)]);
-        var refused = resolutions.Where(resolution => !resolution.IsResolved).Select(resolution => resolution.ToMessage(project.Name)).ToArray();
-        if (refused.Length > 0)
-        {
-            throw new InvalidOperationException(string.Join(Environment.NewLine, refused));
-        }
-
-        var referenced = new List<ReferencedProgramWorkspace>();
-        foreach (var resolution in resolutions)
-        {
-            var (folder, info) = workspace[resolution.Index];
-            var again = referenced.Any(each => string.Equals(each.Name, resolution.Reference.Name, StringComparison.OrdinalIgnoreCase));
-            if (WorkspacePaths.Same(folder, root) || again)
-            {
-                continue;
-            }
-
-            referenced.Add(new ReferencedProgramWorkspace(resolution.Reference.Name, Compose(fileSystem, folder, info, info.Modules, ansiCodePage, options)));
-        }
-
-        return referenced;
-    }
+        => [.. (await WorkspaceProjects.ReferencedAsync(fileSystem, projects, root, project, token))
+            .Select(each => new ReferencedProgramWorkspace(
+                each.Name, Compose(fileSystem, each.Root, each.Project, each.Project.Modules, ansiCodePage, options)))];
 
     // the project lists the modules by where they are, and says which are document modules; the session reads the same files, in their own encoding, a form's
     // companion file with its module as the language server reads it, and the standard library is referenced first, as it always is.

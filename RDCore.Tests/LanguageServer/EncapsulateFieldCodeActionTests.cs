@@ -88,6 +88,8 @@ public sealed class EncapsulateFieldCodeActionTests
             new WorkspaceDocument("Texts.bas", Root, Texts, version: 1), new WorkspaceDocument("Stamps.bas", Root, Stamps, version: 1),
         };
         _documents.GetAllDocuments().Returns(documents);
+        // the client has them open, so their edits name the version it has.
+        _documents.IsOpen(Arg.Any<TextDocumentIdentifier>()).Returns(true);
         foreach (var document in documents)
         {
             var uri = document.Id.Uri.ToUri();
