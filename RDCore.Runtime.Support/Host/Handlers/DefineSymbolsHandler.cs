@@ -46,7 +46,7 @@ internal sealed class DefineSymbolsHandler(
     internal CompositionReplay? Replay { get; init; }
 
     // the definitions a built or composed program recorded, defined again in a session composed as the first was, in the order they were defined in it. They
-    // loaded once: one that does not load again is a defect of the image, not of the program. The program's own project is the one the session runs, and no
+    // loaded once: one that does not load again is a defect of the image. The program's own project is the one the session runs, and no
     // other is analyzed.
     internal static async Task DefineAgainAsync(IEnvironmentSessionProvider provider, IRuntimeEnvironmentProfile profile, IFileSystem fileSystem,
         IEnumerable<DefineSymbolsParams> definitions, IErrorDetailsRecorder errorDetails, ILogger<DefineSymbolsHandler> logger, CompositionReplay? replay,
