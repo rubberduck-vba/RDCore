@@ -1252,8 +1252,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
         // a late-bound object's default member is whatever answers to DISPID_VALUE, if anything does.
         if (Execution.External.Automation.LateBinding.IsLateBound(instance.ClassModule))
         {
-            return (objectValue.RuntimeValue, Execution.External.Automation.LateBinding.MemberOf(
-                instance.ClassModule, Execution.External.Automation.LateBinding.DefaultMemberName, RDCore.External.Automation.AutomationInvocation.Get));
+            return (objectValue.RuntimeValue, ObjectDefaultMember.Of(instance.ClassModule, RDCore.External.Automation.AutomationInvocation.Get)!);
         }
 
         // the index expression (MS-VBAL §5.6.13), or the dictionary access (§5.6.14), references the default member of the class the expression is declared

@@ -25,6 +25,24 @@ namespace RDCore.Runtime.Execution;
 internal static class ObjectDefaultMember
 {
     /// <summary>
+    /// The default member of <paramref name="classModule"/>, reached the way <paramref name="invocation"/> says: the member its class marks
+    /// <c>VB_UserMemId = 0</c>, or, for a late-bound object, whatever answers to <c>DISPID_VALUE</c>.
+    /// </summary>
+    /// <remarks>
+    /// A late-bound class declares no members: what the object answers to, and with what arguments, is the object's to say. Its default member is read
+    /// or called (<see cref="RDCore.External.Automation.AutomationInvocation.Get"/>), or assigned
+    /// (<see cref="RDCore.External.Automation.AutomationInvocation.Let"/>, <see cref="RDCore.External.Automation.AutomationInvocation.Set"/>); a class
+    /// of the workspace or of a library has the one it declares, however it is reached.
+    /// </remarks>
+    /// <param name="classModule">The class of the object.</param>
+    /// <param name="invocation">How the member is reached.</param>
+    /// <returns>The default member, or <see langword="null"/> when the class has none.</returns>
+    public static VBTypeMemberSymbol? Of(VBClassModuleSymbol classModule, RDCore.External.Automation.AutomationInvocation invocation)
+        => External.Automation.LateBinding.IsLateBound(classModule)
+            ? External.Automation.LateBinding.MemberOf(classModule, External.Automation.LateBinding.DefaultMemberName, invocation)
+            : VBClassType.FromClassModule(classModule).DefaultMember;
+
+    /// <summary>
     /// Finds the default member of <paramref name="classModule"/> that can be called with no arguments.
     /// </summary>
     /// <param name="classModule">The class of the object.</param>
@@ -35,11 +53,7 @@ internal static class ObjectDefaultMember
     /// </returns>
     public static bool TryFind(VBClassModuleSymbol classModule, [NotNullWhen(true)] out VBReturningMemberSymbol? member)
     {
-        // a late-bound object's default member is whatever answers to DISPID_VALUE: whether anything does, and with what arguments, is the object's to say.
-        member = External.Automation.LateBinding.IsLateBound(classModule)
-            ? (VBReturningMemberSymbol)External.Automation.LateBinding.MemberOf(
-                classModule, External.Automation.LateBinding.DefaultMemberName, RDCore.External.Automation.AutomationInvocation.Get)
-            : VBClassType.FromClassModule(classModule).DefaultMember as VBReturningMemberSymbol;
+        member = Of(classModule, RDCore.External.Automation.AutomationInvocation.Get) as VBReturningMemberSymbol;
 
         // SymbolBuilder.BuildParameters gives every member of a class an implicit Me at slot 0; anything after it is the member's own.
         var parameters = member is null ? [] : RuntimeProcedureInvoker.GetParameters(member);
