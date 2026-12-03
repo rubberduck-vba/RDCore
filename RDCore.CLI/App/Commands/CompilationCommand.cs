@@ -12,7 +12,8 @@ namespace RDCore.CLI.App.Commands;
 
 internal sealed class CompilationCommandOptions
 {
-    [Value(0, MetaName = "path", Required = false, HelpText = "A module file, a workspace folder (with or without a .rdproj), or its .rdproj or .vbp. The built-in corpus when omitted.")]
+    [Value(0, MetaName = "path", Required = false,
+        HelpText = "A module file, a workspace folder (with or without a .rdproj), or its .rdproj or .vbp. The built-in corpus when omitted.")]
     public string? Path { get; set; }
 }
 
