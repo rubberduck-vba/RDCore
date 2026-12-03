@@ -63,7 +63,7 @@ token, which literal, which type) are carried in the diagnostic's verbose detail
 |[VBC09302](vbc09302.md)|Variable not defined|A name is used that no declaration defines, under Option Explicit|
 |[VBC09303](vbc09303.md)|Duplicate declaration in current scope|A name is declared more than once at one level of scope|
 |[VBC09304](vbc09304.md)|Invalid use of object|An object is used where a value of another kind is required|
-|[VBC09305](vbc09305.md)|Invalid ParamArray use|A ParamArray passed to a ByRef parameter of your own code|
+|[VBC09305](vbc09305.md)|Invalid ParamArray use|A ParamArray passed to a ByRef parameter of your own code, or given to ReDim or Erase|
 |[VBC09306](vbc09306.md)|Invalid ReDim|A ReDim re-dimensions a member of an object declared As Object|
 |[VBC09307](vbc09307.md)|Expected array|LBound or UBound is asked the bounds of a variable that can never hold an array|
 |[VBC09309](vbc09309.md)|Label not defined|A jump names a line label or line number the procedure does not define|
