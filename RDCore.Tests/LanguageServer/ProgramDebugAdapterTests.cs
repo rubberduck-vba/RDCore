@@ -449,6 +449,32 @@ public sealed class ProgramDebugAdapterTests
         await session.Workspace.DidNotReceive().StartAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>());
     }
 
+    // an attach brings the workspace's session up as a launch does: a platform that cannot be brought up refuses it with what was missing, and the requests a
+    // client sends beside it are answered.
+    [TestMethod]
+    public async Task AnAttach_ToAPlatformThatCannotBeBroughtUp_IsRefusedInOneLine_AndTheRequestsBesideItAreAnswered()
+    {
+        const string missing = "Could not find file 'C:\\Platform\\rdcore.json'.";
+        await using var session = new Session();
+        var opening = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        session.Workspace.OpenAsync(Arg.Any<CancellationToken>()).Returns(opening.Task);
+        await session.StartAsync();
+
+        var attach = session.SendAsync(new AttachRequestArguments());
+        var breakpoints = session.SendAsync(new SetBreakpointsArguments
+        {
+            Source = new Source { Path = Path },
+            Breakpoints = new Container<SourceBreakpoint>(new SourceBreakpoint { Line = 12 }),
+        });
+        var configured = session.SendAsync(new ConfigurationDoneArguments());
+        opening.SetException(new FileNotFoundException(missing));
+
+        var refusal = await Assert.ThrowsAsync<JsonRpcException>(() => attach);
+        Assert.AreEqual(missing, refusal.Message, "the refusal is the one line that says what is missing, with no stack trace");
+        _ = await Assert.ThrowsAsync<JsonRpcException>(() => breakpoints);
+        _ = await Assert.ThrowsAsync<JsonRpcException>(() => configured);
+    }
+
     // ---- breakpoints ----
 
     [TestMethod]
