@@ -181,7 +181,7 @@ internal sealed partial class ProcedureAnalysis
 
             // a Variant variable given to a Variant parameter is given what it holds, whatever it holds (VariantValueNode), and so is an element of an array
             // of Variants (VariantElementValueNode).
-            // a variable of another declared type is no Variant, which the library tells apart: the interpreter is given a call that has one.
+            // a variable of another declared type is measured by its size, which the library tells apart from a Variant: the interpreter takes that call.
             if (arguments[i] is not { Value: { } value } || arguments[i].Passing is not ArgumentPassing.Value
                 && !(readsByRef && arguments[i].Passing is ArgumentPassing.Reference && IsVariantInItsCell(value))
                 || (typed is { } destination ? PayloadAs(value, destination) is { } coerced ? new VariantOfNode(coerced) : null

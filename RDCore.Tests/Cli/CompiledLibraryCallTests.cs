@@ -376,7 +376,7 @@ public sealed class CompiledLibraryCallTests
 
     // MS-VBAL §6.1.2.11.1.22: Len and LenB of a String variable, a literal, Strings joined, an empty String and a null one, which compiled code gives the
     // library as a Variant holding the text; and of a Long, a Double and an Integer, the bytes each occupies, which the interpreter measures (a variable of
-    // another declared type is no Variant, and the two statements recovered are its).
+    // another declared type is measured by its size, so the interpreter takes the statements that call Len and LenB of one).
     [TestMethod]
     public async Task LenOfAStringOrOfANumber_IsCalledByCompiledCode()
     {
@@ -412,7 +412,7 @@ public sealed class CompiledLibraryCallTests
             "    Measured = Measured * 10 - U",
             "End Function"), [("Measured", 0)], walkBacks: 1);
 
-    // Len and LenB of a Variant that holds a number or a Boolean: the length of its text, as Excel gives it (oracle variant-len), not its size.
+    // Len and LenB of a Variant that holds a number or a Boolean: the length of its text, as Excel gives it, not its size.
     [TestMethod]
     public async Task LenOfAVariantHoldingANumber_IsCalledByCompiledCode()
         => await AssertAlikeAsync(Program(
