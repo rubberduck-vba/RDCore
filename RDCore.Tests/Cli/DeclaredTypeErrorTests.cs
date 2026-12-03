@@ -100,7 +100,7 @@ public sealed class DeclaredTypeErrorTests
         StringAssert.Contains(errors[0], string.Format(RDCore.Runtime.LanguageCore.Exceptions.VBCompileError_DeclaredTypeIsAProceduralModule_Verbose, "Helpers"));
     }
 
-    // a standard module Helpers, and Mod2's Types named like it and like the module Program (an Enum is no type of its module, as in Excel).
+    // a standard module Helpers, and Mod2's Types named like it and like the module Program (a module qualifies Types only, as in Excel).
     private static readonly (string, string)[] HelpersAndItsNamesake =
     [
         ("Helpers", ModuleWorkspace.StandardModule("Helpers", "Public Total As Long")),

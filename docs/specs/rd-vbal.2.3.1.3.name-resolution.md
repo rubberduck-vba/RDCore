@@ -105,7 +105,7 @@ whatever else the project or a library calls `B`. With `Public Type TRec` in bot
 type, where a bare `Collection` is the `VBA` library's class (see the note under [Lookup order](#lookup-order)).
 `Project1.Mod2.TRec` is the same type as `Mod2.TRec`.
 
-**RD-VBA differs from MS-VBAL:** an Enum type is no type of its module, as in Excel. With `Public Enum Cols` in `Mod2`,
+**RD-VBA differs from MS-VBAL:** an Enum type is named by its own name or its project's only, as in Excel. With `Public Enum Cols` in `Mod2`,
 `Mod2.Cols` and `Project1.Mod2.Cols` are the compile error _User-defined type not defined_, as is an Enum of a class
 module qualified by its class; `Cols` and `Project1.Cols` are the Enum. MS-VBAL §5.6.12 names an Enum as well.
 
