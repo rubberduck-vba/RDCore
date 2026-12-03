@@ -918,8 +918,10 @@ internal sealed class RenameWorkspace
     /// What a hover over the name at a position of a document says of its symbol (<see cref="SymbolHover"/>), and where the name is written.
     /// </summary>
     /// <returns>
-    /// The hover, with the types the name may hold a value of where its declaration does not say (<see cref="NameCandidates"/>); <see langword="null"/>
-    /// where no name is written, or where neither what the name refers to nor what it may hold is known.
+    /// The hover, with the types the name may hold a value of where its declaration does not say (<see cref="NameCandidates"/>). A member accessed on an
+    /// <c>Object</c> or a <c>Variant</c> is hovered as the member of a class the code <c>Set</c>s the object to, the one completion lists after the dot
+    /// (<see cref="RenameBinding.InferredMemberAt"/>). <see langword="null"/> where no name is written, or where neither what the name refers to nor what it
+    /// may hold is known.
     /// </returns>
     public (SymbolHover Hover, LspRange Range)? Hover(Uri documentUri, Position position)
     {
@@ -936,7 +938,9 @@ internal sealed class RenameWorkspace
 
         var at = module.ToModulePosition(position);
         var candidates = NameCandidates.At(context, module.Module, at, module.WrittenIn, Described);
-        if (RenameBinding.SymbolAt(context, module.Module, at, module.WrittenIn) is { } named)
+        // a member accessed late-bound is the one of a class the code Sets its object to, as completion lists it after the '.'.
+        if ((RenameBinding.SymbolAt(context, module.Module, at, module.WrittenIn)
+            ?? RenameBinding.InferredMemberAt(context, module.Module, at, module.WrittenIn, Described)) is { } named)
         {
             return (SymbolHover.Of(named.Symbol) with { Candidates = candidates }, module.ToTextRange(named.Origin));
         }

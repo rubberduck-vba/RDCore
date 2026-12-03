@@ -62,6 +62,31 @@ public static class RenameBinding
             : null;
     }
 
+    // the member a late-bound access names (IsLateBound), on an object of a class the project Sets it to: the one completion lists by that name after the
+    // '.' (ObjectClassInference.InferredMembersOf). What the access calls is the run's to say; null where no candidate class declares the name.
+    public static (SourceRange Origin, Symbol Symbol)? InferredMemberAt(
+        RenameContext context, Uri module, SourcePosition position, Uri? document, Func<string, IReadOnlyList<Symbol>>? described)
+    {
+        if (context.Modules.FirstOrDefault(candidate => candidate.Is(module, document)) is not { } source
+            || NameOccurrences.NameAt(source, position) is not { } name)
+        {
+            return null;
+        }
+
+        var here = NameOccurrences.Find(context, name, [source]).Occurrences.FirstOrDefault(occurrence => Contains(occurrence.Range, position));
+        if (!IsLateBound(here) || here.Node is not MemberAccessExpressionNode access || ReceiverOf(source, access) is not { } receiver)
+        {
+            return null;
+        }
+
+        var evaluation = new StaticEvaluationContext(context.Resolver, here.Scope, Environment: context.Environment);
+        return ObjectClassInference.InferredMembersOf(evaluation, receiver, context.ScopeTree, [.. context.Modules.Select(each => (each.Module, each.Syntax))],
+                described)
+            .FirstOrDefault(member => string.Equals(member.Symbol?.Name, name, StringComparison.OrdinalIgnoreCase))?.Symbol is { } symbol
+            ? (here.Range, symbol)
+            : null;
+    }
+
     // where a statement against the Debug object writes Debug or its member, which the parse keeps (DebugStatementNode): the name, and whether it is the
     // member.
     private static (SourceRange Range, string Name, bool IsMember)? DebugNameAt(RenameModule source, SourcePosition position)
@@ -170,16 +195,8 @@ public static class RenameBinding
     private static PossibleClasses? PossibleClassesOf(RenameContext context, NameOccurrence occurrence)
     {
         if (occurrence.Node is not MemberAccessExpressionNode access
-            || context.Modules.FirstOrDefault(candidate => candidate.Module.AbsoluteUri == occurrence.Module.AbsoluteUri) is not { } module)
-        {
-            return null;
-        }
-
-        var receiver = access.Owner ?? module.Syntax.Descendants().OfType<WithStatementNode>()
-            .Where(with => with.SourceLocation.Range.Start <= access.Location.Range.Start && access.Location.Range.End <= with.SourceLocation.Range.End)
-            .OrderByDescending(with => with.SourceLocation.Range.Start)
-            .FirstOrDefault()?.WithExpression;
-        if (receiver is null)
+            || context.Modules.FirstOrDefault(candidate => candidate.Module.AbsoluteUri == occurrence.Module.AbsoluteUri) is not { } module
+            || ReceiverOf(module, access) is not { } receiver)
         {
             return null;
         }
@@ -190,6 +207,13 @@ public static class RenameBinding
             .Select(source => source.ClassesOf(query))
             .OfType<PossibleClasses>());
     }
+
+    // the object a member is accessed on: the expression before the '.', or the object of the With block the access is in.
+    private static ExpressionNode? ReceiverOf(RenameModule module, MemberAccessExpressionNode access)
+        => access.Owner ?? module.Syntax.Descendants().OfType<WithStatementNode>()
+            .Where(with => with.SourceLocation.Range.Start <= access.Location.Range.Start && access.Location.Range.End <= with.SourceLocation.Range.End)
+            .OrderByDescending(with => with.SourceLocation.Range.Start)
+            .FirstOrDefault()?.WithExpression;
 
     // how near a symbol is where a name is written: the index of the first scope, from there outward, that declares it; none when no scope there does.
     internal static int ChainIndex(LexicalScope scope, Symbol symbol)
