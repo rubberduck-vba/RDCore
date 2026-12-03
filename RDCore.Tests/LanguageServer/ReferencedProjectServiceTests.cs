@@ -175,7 +175,8 @@ public sealed class ReferencedProjectServiceTests
         Assert.IsEmpty(NamesOf(Sut().LibrariesOf(SymbolUri.Root(ConsoleRoot), ConsoleRoot), "NavalLib"));
     }
 
-    // MS-VBAL 3.3.2: LongPtr is Long in a 32-bit environment and LongLong in a 64-bit one, so the library's declarations are the environment's, not the platform's.
+    // MS-VBAL §2.2: LongPtr is Long in a 32-bit environment and LongLong in a 64-bit one, so the library's declarations
+    // are read for the pointer width of the environment the project is composed for.
     [TestMethod]
     [DataRow(true)]
     [DataRow(false)]
