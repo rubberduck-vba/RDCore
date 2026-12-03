@@ -24,6 +24,10 @@ internal sealed partial class ProcedureEmitter
         }
     }
 
+    // the cell of the record or array variable a call gives by reference, onto the stack: its holder, null when the frame holds it in no cell compiled code
+    // reads.
+    private void LoadAliasCell(AliasReferenceNode alias) => _il.Emit(OpCodes.Ldloc, alias.IsArray ? _arrays[alias.Slot] : _records[alias.Slot]);
+
     // the record whose field a path names, onto the stack: the one its holder holds, then each field of it that is a record, in turn. Null when there is none,
     // which each operation of a field declines.
     private void LoadRecordOf(FieldPath field)

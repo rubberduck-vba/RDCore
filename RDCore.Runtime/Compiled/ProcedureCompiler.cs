@@ -322,7 +322,7 @@ internal sealed class ProcedureCompiler(PersistTarget? persist = null)
             Entry = body, CellSlots = analysis.CellSlots, Fields = analysis.Fields, NeedsFrame = analysis.NeedsFrame, Selects = analysis.Selects,
             Classes = analysis.Classes, News = analysis.News, EntersWithoutFrame = analysis.EntersWithoutFrame, MeSlot = analysis.MeSlot ?? -1, MemberFields = analysis.MemberFields,
             Libraries = analysis.Libraries, ArithmeticSites = analysis.ArithmeticSites, TextSlots = [.. analysis.TextSlots],
-            ObjectSlots = [.. analysis.HeldObjectSlots], ResultIsObject = analysis.ResultIsObject,
+            ObjectSlots = [.. analysis.HeldObjectSlots], AliasSlots = [.. analysis.AliasSlots], ResultIsObject = analysis.ResultIsObject,
         };
 
         // a call the body makes of itself is of the body just made.
@@ -341,7 +341,8 @@ internal sealed class ProcedureCompiler(PersistTarget? persist = null)
     // itself; through the invoker when it is not compiled, is not run by the invoker the body's own calls are, or is being compiled already (a procedure that
     // calls the one that calls it).
     // A callee whose frame holds what compiled code does not (ProcedureAnalysis.NeedsFrame) is called through the invoker, which makes it its frame; so is
-    // one given anything but scalars, Strings of variable length and objects, whose cells its activation is given (CompiledCallee.GivesWhatTheEntryTakes).
+    // one given anything but scalars, Strings of variable length, objects, and the cells of record and array variables, which its activation is given
+    // (CompiledCallee.GivesWhatTheEntryTakes).
     private DirectCall? Link(IRuntimeSession session, RuntimeExpressionEvaluator evaluator, VBTypeMemberSymbol caller, MethodInfo entry, InstructionList list,
         CompiledCallee callee, bool callerNeedsFrame)
     {

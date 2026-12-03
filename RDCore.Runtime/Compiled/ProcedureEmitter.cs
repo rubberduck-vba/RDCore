@@ -1041,6 +1041,14 @@ internal sealed partial class ProcedureEmitter
                     _il.Emit(OpCodes.Ldc_I4, i);
                     EmitSetObject(call, byValue, arguments[i]);
                 }
+
+                // a record or an array variable is given its cell, which the parameter is a second name for; one the frame holds in no cell compiled code
+                // reads is given its address, through the invoker.
+                if (direct is not null && call.Arguments[i] is AliasReferenceNode alias)
+                {
+                    LoadAliasCell(alias);
+                    _il.Emit(OpCodes.Brfalse, indirect);
+                }
             }
 
             _il.Emit(OpCodes.Ldarg_0);
@@ -1087,12 +1095,21 @@ internal sealed partial class ProcedureEmitter
                     _il.Emit(OpCodes.Ldloc, _objects[byReference.Slot]);
                     _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.TakeObjectReference))!);
                 }
+
+                // nor a record or an array: its activation is given the cell of the variable, in the slot of the parameter (CompiledCallee.AliasSlots).
+                else if (direct is not null && call.Arguments[i] is AliasReferenceNode alias)
+                {
+                    _il.Emit(OpCodes.Ldloc, callee);
+                    _il.Emit(OpCodes.Ldc_I4, _analysis.Callees[call.Callee].AliasSlots[i]);
+                    LoadAliasCell(alias);
+                    _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.TakeAlias))!);
+                }
             }
 
             _il.Emit(OpCodes.Ldloc, callee);
             for (var i = 0; i < given.Length; i++)
             {
-                if (call.Arguments[i] is not (TextArgumentNode or TextReferenceNode or ObjectArgumentNode or ObjectReferenceNode))
+                if (call.Arguments[i] is not (TextArgumentNode or TextReferenceNode or ObjectArgumentNode or ObjectReferenceNode or AliasReferenceNode))
                 {
                     Load(given[i], call.Arguments[i].Kind);
                 }
@@ -1185,9 +1202,12 @@ internal sealed partial class ProcedureEmitter
                 continue;
             }
 
-            if (call.Arguments[i] is ObjectReferenceNode variable)
+            // an object, a record or an array variable given by reference: its address. One compiled code cannot give is the interpreter's, which makes the
+            // call.
+            if (call.Arguments[i] switch { ObjectReferenceNode byObject => byObject.Slot, AliasReferenceNode byAlias => byAlias.Slot, _ => (int?)null }
+                is { } variable)
             {
-                _il.Emit(OpCodes.Ldc_I4, variable.Slot);
+                _il.Emit(OpCodes.Ldc_I4, variable);
                 _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.SetVariableReference))!);
                 _il.Emit(OpCodes.Brfalse, Fail(RecoverAt(call.Offset)));
                 continue;
@@ -1949,8 +1969,9 @@ internal sealed partial class ProcedureEmitter
             case ObjectArgumentNode { Call: { } returned }:
                 return new Operand(EmitObjectCall(returned, failure), 0, 0);
 
-            // an object is read from its cell, or given its address, as the call is made (CompiledActivation.SetObject, SetVariableReference).
-            case ObjectArgumentNode or ObjectReferenceNode:
+            // an object is read from its cell, or given its address, as the call is made (CompiledActivation.SetObject, SetVariableReference); a record or an
+            // array is given its cell, or its address, alike.
+            case ObjectArgumentNode or ObjectReferenceNode or AliasReferenceNode:
                 return default;
 
             // a String given by reference to a Variant: what its appender holds, written into its cell, which the callee is given the address of.

@@ -396,6 +396,11 @@ internal sealed record class ObjectArgumentNode(int? Slot) : PayloadNode(default
 // the variable's address, which the parameter is a second name for, as the interpreter gives it. Only an argument of a call; its Kind is not read.
 internal sealed record class ObjectReferenceNode(int Slot) : PayloadNode(default(ScalarKind));
 
+// the argument of a record or array parameter (MS-VBAL §5.3.1.11: both are passed by reference) that is a record or array variable or parameter of the
+// activation of the parameter's very type: the cell of the variable, which the parameter is a second name for, for a call made directly
+// (CompiledActivation.TakeAlias), or its address, as the interpreter gives it. Only an argument of a call; its Kind is not read.
+internal sealed record class AliasReferenceNode(int Slot, bool IsArray) : PayloadNode(default(ScalarKind));
+
 // the argument of a Variant parameter passed by reference that is a Variant variable or parameter of the activation, or a String variable or parameter of
 // it (MS-VBAL §5.3.1.11): the variable's address, which the parameter is a second name for, as the interpreter gives it
 // (CompiledActivation.SetVariantReference). A String's appender is written into its cell first (OfText), so the callee reads the String as compiled code
@@ -719,8 +724,15 @@ internal sealed record class CompiledCallee(SDK.Model.Symbols.Abstract.VBTypeMem
     public IReadOnlyList<int> ObjectSlots { get; init; } = [];
 
     /// <summary>
-    /// Whether every parameter is a scalar, a <c>String</c> of variable length or an object given in a slot of the callee's layout: what a call made
-    /// through the callee's typed entry gives.
+    /// For each parameter, the slot of the callee's layout a record or array parameter is held in, whose <see cref="Parameters"/> kind is
+    /// <see langword="null"/> (<see cref="AliasReferenceNode"/>); -1 for any other. Empty when the call has no such parameter, or is of a member of an object.
+    /// A call made directly gives the callee's activation the cell of the caller's variable in that slot (<see cref="CompiledActivation.TakeAlias"/>).
+    /// </summary>
+    public IReadOnlyList<int> AliasSlots { get; init; } = [];
+
+    /// <summary>
+    /// Whether every parameter is a scalar, or a <c>String</c> of variable length, an object, a record or an array given in a slot of the callee's layout:
+    /// what a call made through the callee's typed entry gives.
     /// </summary>
     public bool GivesWhatTheEntryTakes
     {
@@ -728,7 +740,8 @@ internal sealed record class CompiledCallee(SDK.Model.Symbols.Abstract.VBTypeMem
         {
             for (var i = 0; i < Parameters.Count; i++)
             {
-                if (Parameters[i] is null && (i >= TextSlots.Count || TextSlots[i] < 0) && (i >= ObjectSlots.Count || ObjectSlots[i] < 0))
+                if (Parameters[i] is null && (i >= TextSlots.Count || TextSlots[i] < 0) && (i >= ObjectSlots.Count || ObjectSlots[i] < 0)
+                    && (i >= AliasSlots.Count || AliasSlots[i] < 0))
                 {
                     return false;
                 }

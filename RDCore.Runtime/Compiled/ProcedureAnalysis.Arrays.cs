@@ -68,6 +68,19 @@ internal sealed partial class ProcedureAnalysis
         return array;
     }
 
+    // an array parameter held in its caller's cell (AliasSlots): an array slot from the start, which the call gives the cell of, named in the body or not.
+    private bool TryHoldArray(VBType? type, int slot, Symbol symbol)
+    {
+        if (type is not VBArrayType { ItemType: var item })
+        {
+            return false;
+        }
+
+        _arrays[slot] = ArrayOfItems(slot, item);
+        _slotSymbols[slot] = symbol;
+        return true;
+    }
+
     // an array whose elements are of item, numbered number: an element of an enumeration is a Long, held as the bytes of one (VBArrayValue.ElementEncoding).
     private CompiledArray ArrayOfItems(int number, VBType item)
         => ScalarKinds.Of(item) is { } kind ? new CompiledArray(number, ElementClass.Scalar, kind)
