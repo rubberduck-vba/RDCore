@@ -271,26 +271,21 @@ public sealed class ProgramExecution(IEnvironmentSessionProvider provider, ILogg
     /// <param name="entryPoint">The procedure to run.</param>
     /// <param name="debug">Whether the program runs under a debugger.</param>
     /// <param name="token">The cancellation of the request: for a program under a debugger it is a break, and not the end of it.</param>
-    /// <param name="immediate">
-    /// Whether the entry point is a statement typed at a prompt. While a program waits it is run alongside it, in the session as the program left it, and the program
-    /// waits still: that is how its variables are read and set at a stop. Otherwise it is a run like any other.
-    /// </param>
     /// <param name="streamOutput">
     /// Whether the program's output is said as it is printed (<see cref="IEnvironmentSessionProvider.OutputStreamed"/>), for the whole of a run under a debugger, and not
     /// kept for the answers. Ignored for a run that is not.
     /// </param>
     /// <param name="unattended">
     /// Whether nobody is there to answer a dialog the program opens, which fails the run (<see cref="IRuntimeSession.RunsUnattended"/>), for the whole of the run.
-    /// Ignored for a statement run alongside a program that waits, which runs as that program does.
     /// </param>
     /// <returns>
     /// How it ended, or where it waits. A program that is suspended is let go of, and not refused: running one is what <c>RUN</c> does, and in BASIC it starts the
     /// program over. A program that is running is refused.
     /// </returns>
     public Task<ExecuteResult> RunAsync(
-        RuntimeExecutionPipeline pipeline, VBTypeMemberSymbol entryPoint, bool debug, CancellationToken token, bool immediate = false, bool streamOutput = false,
+        RuntimeExecutionPipeline pipeline, VBTypeMemberSymbol entryPoint, bool debug, CancellationToken token, bool streamOutput = false,
         bool unattended = false)
-        => StartAsync(pipeline, entryPoint, debug, token, immediate, streamOutput, unattended, started: null);
+        => StartAsync(pipeline, entryPoint, debug, token, streamOutput, unattended, started: null);
 
     /// <summary>
     /// Runs a program from its entry point to its end as a command line starts one: not under a debugger, with the arguments it was started with, and its output
@@ -309,7 +304,7 @@ public sealed class ProgramExecution(IEnvironmentSessionProvider provider, ILogg
     public Task<ExecuteResult> RunAsync(
         RuntimeExecutionPipeline pipeline, VBTypeMemberSymbol entryPoint, IReadOnlyList<string> arguments, Action<string> printed, CancellationToken token,
         bool unattended = false)
-        => StartAsync(pipeline, entryPoint, debug: false, token, immediate: false, streamOutput: false, unattended, new ProgramStart(arguments, printed));
+        => StartAsync(pipeline, entryPoint, debug: false, token, streamOutput: false, unattended, new ProgramStart(arguments, printed));
 
     /// <summary>
     /// Runs procedures of the program as one run of a host that serves the program's procedures: not under a debugger, with nobody to answer a dialog, each
@@ -336,14 +331,14 @@ public sealed class ProgramExecution(IEnvironmentSessionProvider provider, ILogg
     public Task<ExecuteResult> InvokeAsync(
         RuntimeExecutionPipeline pipeline, VBTypeMemberSymbol first, Func<IRuntimeSession, InvocationCalls, IVBRaisableError?> invocation,
         CancellationToken token, bool keepsSession = false)
-        => StartAsync(pipeline, first, debug: false, token, immediate: false, streamOutput: false, unattended: true, started: null,
+        => StartAsync(pipeline, first, debug: false, token, streamOutput: false, unattended: true, started: null,
             invoked: session => InvokeToTheEnd(session, pipeline, invocation, token, keepsSession));
 
     // what a command line starts a program with, and where it says what the program prints.
     private sealed record class ProgramStart(IReadOnlyList<string> Arguments, Action<string> Printed);
 
     private Task<ExecuteResult> StartAsync(
-        RuntimeExecutionPipeline pipeline, VBTypeMemberSymbol entryPoint, bool debug, CancellationToken token, bool immediate, bool streamOutput, bool unattended,
+        RuntimeExecutionPipeline pipeline, VBTypeMemberSymbol entryPoint, bool debug, CancellationToken token, bool streamOutput, bool unattended,
         ProgramStart? started, Func<IRuntimeSession, ExecuteResult>? invoked = null)
     {
         var session = provider.Session;
@@ -352,12 +347,6 @@ public sealed class ProgramExecution(IEnvironmentSessionProvider provider, ILogg
             if (_state is ProgramState.Running || _alongside)
             {
                 return Task.FromResult(Refused(Resources.Host_AProgramIsRunning));
-            }
-
-            if (_state is ProgramState.Suspended && immediate)
-            {
-                _alongside = true;
-                return OffTheConnectionAsync(() => RunAlongside(session, pipeline, entryPoint, token));
             }
 
             if (_state is ProgramState.Suspended)
@@ -470,7 +459,6 @@ public sealed class ProgramExecution(IEnvironmentSessionProvider provider, ILogg
             {
                 Suspended = true,
                 Edits = [.. ProgramEdits.Since(_suspendedWith, provider.Session, provider.Image)
-                    .Where(edit => edit.Kind is not ProgramEditKind.Applies)
                     .Select(edit => new DebugEdit
                     {
                         Name = edit.Name,
@@ -1062,44 +1050,26 @@ public sealed class ProgramExecution(IEnvironmentSessionProvider provider, ILogg
     /// Resets the session to what a new session of the program is: the objects the module variables and <c>Static</c> locals hold are let go of
     /// (<see cref="SessionWipe.Release"/>), each that loses its last reference running its <c>Terminate</c>, and the session is then wiped as an <c>End</c>
     /// wipes it (<see cref="SessionWipe.End"/>). A host that runs the program once for each request resets the session between two requests, so that
-    /// nothing one request left reaches the next.
+    /// nothing one request left reaches the next. What the host holds of the program is let go of first, by <paramref name="first"/>, in the same turn:
+    /// the <c>Terminate</c> of an object it lets go of runs as one of a module variable does.
     /// </summary>
-    /// <returns>
-    /// What the <c>Terminate</c> handlers printed, and the error one left unhandled, reported as a run reports it; a refusal while a program is running.
-    /// </returns>
-    /// <remarks>
-    /// A program that waits is ended first, as a run ends it.
-    /// </remarks>
-    public Task<ExecuteResult> ResetAsync() => ResetCoreAsync(terminates: null, CancellationToken.None);
-
-    /// <summary>
-    /// Resets the session as <see cref="ResetAsync()"/> does, each <c>Terminate</c> run by <paramref name="pipeline"/>, which <paramref name="token"/>
-    /// interrupts: between two of its instructions, or before the next one runs.
-    /// </summary>
-    /// <param name="pipeline">What runs the <c>Terminate</c> handlers: composed with <paramref name="token"/>.</param>
+    /// <param name="pipeline">
+    /// What runs the <c>Terminate</c> handlers: composed with <paramref name="token"/>, which interrupts it between two of its instructions, or before the
+    /// next one runs.
+    /// </param>
     /// <param name="token">Cuts the reset short. The session is wiped all the same, and its objects are let go of with no <c>Terminate</c> run.</param>
-    /// <returns>
-    /// As <see cref="ResetAsync()"/> returns; <see cref="ExecutionOutcome.Interrupted"/> when <paramref name="token"/> cut the reset short, whatever a
-    /// <c>Terminate</c> left unhandled.
-    /// </returns>
-    public Task<ExecuteResult> ResetAsync(RuntimeExecutionPipeline pipeline, CancellationToken token)
-        => ResetCoreAsync(pipeline.Expressions.Bindings, token);
-
-    /// <summary>
-    /// Resets the session as <see cref="ResetAsync(RuntimeExecutionPipeline, CancellationToken)"/> does, once <paramref name="first"/> has let go of
-    /// what the host holds of the program, in the same turn: the <c>Terminate</c> of an object it lets go of runs as one of a module variable does.
-    /// </summary>
-    /// <param name="pipeline">What runs the <c>Terminate</c> handlers: composed with <paramref name="token"/>.</param>
-    /// <param name="token">Cuts the reset short, as it does for the other.</param>
     /// <param name="first">
     /// Lets go of what the host holds, before the module variables are let go of. An error a <c>Terminate</c> it runs leaves unhandled is the reset's, and
     /// the module variables are then let go of with the wipe, running no <c>Terminate</c>.
     /// </param>
-    /// <returns>As the other returns.</returns>
+    /// <returns>
+    /// What the <c>Terminate</c> handlers printed, and the error one left unhandled, reported as a run reports it; <see cref="ExecutionOutcome.Interrupted"/>
+    /// when <paramref name="token"/> cut the reset short, whatever a <c>Terminate</c> left unhandled; a refusal while a program is running.
+    /// </returns>
+    /// <remarks>
+    /// A program that waits is ended first, as a run ends it.
+    /// </remarks>
     public Task<ExecuteResult> ResetAsync(RuntimeExecutionPipeline pipeline, CancellationToken token, Action<IRuntimeSession> first)
-        => ResetCoreAsync(pipeline.Expressions.Bindings, token, first);
-
-    private Task<ExecuteResult> ResetCoreAsync(ICallableBindingFactory? terminates, CancellationToken token, Action<IRuntimeSession>? first = null)
     {
         var session = provider.Session;
         lock (_sync)
@@ -1132,16 +1102,16 @@ public sealed class ProgramExecution(IEnvironmentSessionProvider provider, ILogg
 
         // a Terminate runs through the session's lifecycle (ClassLifecycle), with the bindings of the pipeline it was made of, and stops where that
         // pipeline's cancellation stops it: this reset's, and not the last run's.
-        if (terminates is not null)
+        if (pipeline.Expressions.Bindings is { } bindings)
         {
-            session.Lifecycle = new ClassLifecycle(session, terminates);
+            session.Lifecycle = new ClassLifecycle(session, bindings);
         }
 
         return OffTheConnectionAsync(() => ResetToTheStart(session, token, first));
     }
 
     // the error a Terminate left unhandled is reported before the wipe clears the session's error state, which says where it was raised.
-    private ExecuteResult ResetToTheStart(IRuntimeSession session, CancellationToken token, Action<IRuntimeSession>? first)
+    private ExecuteResult ResetToTheStart(IRuntimeSession session, CancellationToken token, Action<IRuntimeSession> first)
     {
         var output = new RuntimeOutputBuffer();
         provider.Output.Target = output;
@@ -1173,13 +1143,8 @@ public sealed class ProgramExecution(IEnvironmentSessionProvider provider, ILogg
 
     // what the host holds is let go of on an empty stack, as the module variables are (SessionWipe.Release); the error a Terminate it ran left unhandled
     // stops the release there, as one of a module variable's does.
-    private static IVBRaisableError? ReleasedFirst(IRuntimeSession session, Action<IRuntimeSession>? first)
+    private static IVBRaisableError? ReleasedFirst(IRuntimeSession session, Action<IRuntimeSession> first)
     {
-        if (first is null)
-        {
-            return null;
-        }
-
         SessionWipe.Abandon(session);
         session.Errors.ClearUntrappable();
         first(session);
@@ -1198,41 +1163,6 @@ public sealed class ProgramExecution(IEnvironmentSessionProvider provider, ILogg
         }
 
         provider.Session.Halt.RequestStep(StepKind.Into, callDepth: 0);
-    }
-
-    // ---- a statement typed while the program waits ----
-
-    // Run above the activations of the program that waits, which are the session's and stay as they are. It cannot wait at a Stop of its own (the gate holds only
-    // the thread of the program), so it is stopped by one, as a run that is not under a debugger is. An End in it is the end of the program: the one that waits is
-    // ended with the session wiped, which is what End does. Called with _alongside set and nothing locked, on a thread of its own (OffTheConnectionAsync): nothing else
-    // resumes or ends the program meanwhile, and a request that asks whether one could is answered while it runs - a dialog it opens included.
-    private ExecuteResult RunAlongside(IRuntimeSession session, RuntimeExecutionPipeline pipeline, VBTypeMemberSymbol entryPoint, CancellationToken token)
-    {
-        var output = new RuntimeOutputBuffer();
-        var depth = session.CallStack.Depth;
-        provider.Output.Target = output;
-        try
-        {
-            var result = Report(pipeline.Invoker.Invoke(entryPoint, session.Symbols.Resolver, []), session, output, token);
-            if (result.Outcome is ExecutionOutcome.Halted)
-            {
-                lock (_sync)
-                {
-                    EndSuspended(session, wipe: true);
-                }
-            }
-
-            return result;
-        }
-        finally
-        {
-            provider.Output.Target = NullRuntimeOutput.Instance;
-            UnwindTo(session, depth);
-            lock (_sync)
-            {
-                _alongside = false;
-            }
-        }
     }
 
     // A statement or an expression that a Stop stopped leaves the activations it pushed on the stack, as a program that is stopped does, to be looked at. It is not a
@@ -1466,7 +1396,6 @@ public sealed class ProgramExecution(IEnvironmentSessionProvider provider, ILogg
         => _suspendedWith is null
             ? []
             : [.. ProgramEdits.Since(_suspendedWith, provider.Session, provider.Image)
-                .Where(edit => edit.Kind is not ProgramEditKind.Applies)
                 .Select(edit => $"{edit.Name} ({edit.Reason})")];
 
     // the procedures the program is in go on in their code as it was edited, from where they are; what was edited is then what the program waits with.

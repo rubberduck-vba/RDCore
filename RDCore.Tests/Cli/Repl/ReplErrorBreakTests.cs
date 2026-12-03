@@ -32,7 +32,7 @@ public sealed class ReplErrorBreakTests
         _platform.Provides<ProgramDebugging>().Returns(true);
         _platform.SetBreakpointsAsync(Arg.Any<string>(), Arg.Any<IReadOnlyList<SessionBreakpointLine>>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromResult(new DebugBreakpointsResult()));
-        _platform.ExecuteAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<bool>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
+        _platform.ExecuteAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromResult(new ExecuteResult { Outcome = ExecutionOutcome.Completed }));
         _platform.ResumeAsync(Arg.Any<StepKind?>(), Arg.Any<CancellationToken>()).Returns(Task.FromResult(new ExecuteResult { Outcome = ExecutionOutcome.Completed }));
         _platform.GetStackAsync(Arg.Any<CancellationToken>()).Returns(Task.FromResult(new DebugStackResult()));
@@ -50,7 +50,7 @@ public sealed class ReplErrorBreakTests
 
     // the program waits at a division by zero, at the line of the program that starts with this number in the source it was sent.
     private void WaitsAtAnErrorAt(int number)
-        => _platform.ExecuteAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<bool>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
+        => _platform.ExecuteAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
             .Returns(call => Task.FromResult(DivisionByZero(
                 Array.FindIndex(call.ArgAt<string>(0).Split("\r\n"), line => line.StartsWith($"{number} ", StringComparison.Ordinal)))));
 
@@ -97,7 +97,7 @@ public sealed class ReplErrorBreakTests
     public async Task TheShell_RunsWaitingAtTheErrorsNothingHandles(bool attachedToWorkspace)
     {
         var told = false;
-        _platform.ExecuteAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<bool>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
+        _platform.ExecuteAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
             .Returns(_ =>
             {
                 told = _platform.ReceivedCalls().Any(call => call.GetMethodInfo().Name == nameof(IReplPlatformClient.SetErrorBreakAsync)
@@ -155,7 +155,7 @@ public sealed class ReplErrorBreakTests
         await File.WriteAllTextAsync(path, string.Join("\r\n", "Option Explicit", "", "Public Sub Divide()", "    Dim X As Double", "    X = 1 / 0", "End Sub"));
         _platform.FindModuleAsync(Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(Task.FromResult<Uri?>(null));
         _platform.FindModuleAsync("Other", Arg.Any<CancellationToken>()).Returns(Task.FromResult<Uri?>(OtherDocument));
-        _platform.ExecuteAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<bool>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
+        _platform.ExecuteAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromResult(DivisionByZero(4)));
         _platform.GetStackAsync(Arg.Any<CancellationToken>()).Returns(Task.FromResult(new DebugStackResult
         {
@@ -185,7 +185,7 @@ public sealed class ReplErrorBreakTests
         await File.WriteAllTextAsync(path, string.Join("\r\n", "Option Explicit", "", "Public Sub Divide()", "    Dim X As Double", "    X = 1 / 0", "End Sub"));
         _platform.FindModuleAsync(Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(Task.FromResult<Uri?>(null));
         _platform.FindModuleAsync("Other", Arg.Any<CancellationToken>()).Returns(Task.FromResult<Uri?>(OtherEndedDocument));
-        _platform.ExecuteAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<bool>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
+        _platform.ExecuteAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromResult(DivisionByZero(4) with
             {
                 Outcome = ExecutionOutcome.RuntimeError,
@@ -241,7 +241,7 @@ public sealed class ReplErrorBreakTests
         try
         {
             _platform.FindModuleAsync(Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(Task.FromResult<Uri?>(null));
-            _platform.ExecuteAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<bool>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
+            _platform.ExecuteAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
                 .Returns(Task.FromResult(DivisionByZero(4) with
                 {
                     Outcome = ExecutionOutcome.RuntimeError,
@@ -263,7 +263,7 @@ public sealed class ReplErrorBreakTests
     [TestMethod]
     public async Task ARunAnErrorInTheShellsProgramEnded_SaysItByTheProgramsLineNumber()
     {
-        _platform.ExecuteAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<bool>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
+        _platform.ExecuteAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
             .Returns(call =>
             {
                 var line = Array.FindIndex(call.ArgAt<string>(0).Split("\r\n"), text => text.StartsWith("40 ", StringComparison.Ordinal));
@@ -284,7 +284,7 @@ public sealed class ReplErrorBreakTests
     [TestMethod]
     public async Task AStopThatIsNotAnError_IsStillSaidAsABreak()
     {
-        _platform.ExecuteAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<bool>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
+        _platform.ExecuteAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
             .Returns(call => Task.FromResult(new ExecuteResult
             {
                 Outcome = ExecutionOutcome.Suspended,

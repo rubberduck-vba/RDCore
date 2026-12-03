@@ -490,6 +490,9 @@
   <data name="Host_RequestCarriedNoStatement" xml:space="preserve">
     <value>la requête ne portait aucune instruction</value>
   </data>
+  <data name="Host_StatementAtAStopRunsInAFrame" xml:space="preserve">
+    <value>une instruction tapée à un arrêt s'exécute dans une activation du programme en attente (rdcore/host/debug/execute)</value>
+  </data>
   <data name="Bench_Summary" xml:space="preserve">
     <value>Chronomètre l'interpréteur sur un workspace, ou sur le corpus intégré : parsing, chargement, analyse, puis chaque cas Bench*.</value>
   </data>

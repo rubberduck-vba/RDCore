@@ -39,9 +39,9 @@ public sealed class DialogOffTheConnectionTests
     }
 
     // calls the request the way the connection calls a handler - on the thread that reads it - and says whether that thread got its task back while the program runs.
-    private static Task<ExecuteResult> Request(Func<Task<ExecuteResult>> request, WaitingClient client)
+    private static Task<TResult> Request<TResult>(Func<Task<TResult>> request, WaitingClient client)
     {
-        Task<ExecuteResult>? running = null;
+        Task<TResult>? running = null;
         var reader = new Thread(() => running = request()) { IsBackground = true, Name = "connection reader" };
         reader.Start();
 
@@ -86,7 +86,7 @@ public sealed class DialogOffTheConnectionTests
 
         var client = new WaitingClient();
         shell.Provider.Interaction = client;
-        var running = Request(() => shell.ImmediateAsync(program, "PRINT MSGBOX(\"X is \" & X, 1)", alongside: true), client);
+        var running = Request(() => shell.AtAStopAsync("PRINT MSGBOX(\"X is \" & X, 1)"), client);
         await client.Asked.Task.WaitAsync(Patience);
 
         // a request that asks about the program is answered while the dialog waits - it would wait for the statement to finish if it were still run with the lock held.
@@ -96,12 +96,12 @@ public sealed class DialogOffTheConnectionTests
         // and nothing goes on with the program, or runs beside it, until the statement is done.
         var resumed = await shell.Provider.Execution.ResumeAsync(null, CancellationToken.None).WaitAsync(Patience);
         Assert.AreEqual(ExecutionOutcome.Refused, resumed.Outcome);
-        var another = await shell.ImmediateAsync(program, "PRINT 1", alongside: true).WaitAsync(Patience);
-        Assert.AreEqual(ExecutionOutcome.Refused, another.Outcome);
+        var another = await shell.AtAStopAsync("PRINT 1").WaitAsync(Patience);
+        Assert.AreEqual(RDCore.Runtime.Support.Resources.Host_TheProgramIsRunning, another.Error);
 
         client.Answer(VBMsgBoxResult.VBOK);
         var typed = await running.WaitAsync(Patience);
-        Assert.AreEqual(ExecutionOutcome.Completed, typed.Outcome, typed.ErrorMessage);
+        Assert.IsTrue(typed.Success, typed.Error);
         CollectionAssert.AreEqual(new[] { "1" }, typed.Output.Select(line => line.Trim()).ToArray());
 
         // the program still waits where it stopped, and goes on once the statement is done.

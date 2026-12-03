@@ -77,7 +77,7 @@ public sealed class HostExecuteHandlerTests
     private static async Task<ExecuteResult> ExecuteAsync(
         (HostExecuteHandler Handler, EnvironmentSessionProvider Session, Uri WorkspaceRoot, Uri ModuleUri) composed,
         string source, string entryPoint = "Main", CancellationToken token = default,
-        ImplicitDeclarationScope implicitScope = ImplicitDeclarationScope.Procedure, bool debug = false, bool syntaxErrors = false)
+        ImplicitDeclarationScope implicitScope = ImplicitDeclarationScope.Procedure, bool debug = false, bool syntaxErrors = false, bool immediate = false)
     {
         var (handler, sessionProvider, workspaceRoot, moduleUri) = composed;
 
@@ -112,6 +112,7 @@ public sealed class HostExecuteHandlerTests
             ModuleName = ModuleName,
             EntryPoint = entryPoint,
             Debug = debug,
+            Immediate = immediate,
         }, token);
     }
 
@@ -120,6 +121,26 @@ public sealed class HostExecuteHandlerTests
 
     private static string ModuleWithDeclarations(string declarations, params string[] body)
         => $"Attribute VB_Name = \"{ModuleName}\"\r\n{declarations}\r\nPublic Sub Main()\r\n{string.Join("\r\n", body)}\r\nEnd Sub\r\n";
+
+    // a statement typed at a stop runs in an activation of the program that waits (rdcore/host/debug/execute): a request that runs one as a procedure of its
+    // own is refused, and runs nothing - the program waits where it stopped, and goes on with what it had.
+    [TestMethod]
+    public async Task AnImmediateRun_IsRefused_AndTheProgramThatWaits_WaitsStill()
+    {
+        var source = ModuleWithDeclarations("Public Total As Long", "Total = 1", "Stop", "Debug.Print Total")
+            + "Public Sub Typed()\r\nTotal = 5\r\nEnd Sub\r\n";
+        var composed = Compose(source);
+        var stopped = await ExecuteAsync(composed, source, debug: true).WaitAsync(SafetyCap);
+        Assert.AreEqual(ExecutionOutcome.Suspended, stopped.Outcome, stopped.ErrorMessage);
+
+        var typed = await ExecuteAsync(composed, source, "Typed", debug: true, immediate: true).WaitAsync(SafetyCap);
+
+        Assert.AreEqual(ExecutionOutcome.Refused, typed.Outcome);
+        Assert.AreEqual(ProgramState.Suspended, composed.Session.Execution.State);
+        var resumed = await composed.Session.Execution.ResumeAsync(null, CancellationToken.None).WaitAsync(SafetyCap);
+        Assert.AreEqual(ExecutionOutcome.Completed, resumed.Outcome, resumed.ErrorMessage);
+        CollectionAssert.AreEqual(new[] { "1" }, resumed.Output.Select(line => line.Trim()).ToArray(), "the refused procedure did not run");
+    }
 
     // an entry point that takes what the program is given as a ParamArray (ProgramEntryPoint) is run as one: given nothing, it has an empty array, under a
     // debugger or not.

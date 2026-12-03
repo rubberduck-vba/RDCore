@@ -556,6 +556,15 @@ namespace RDCore.CLI {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to a statement typed at a stop runs in a frame of the program that waits (rdcore/host/debug/execute).
+        /// </summary>
+        public static string Host_StatementAtAStopRunsInAFrame {
+            get {
+                return ResourceManager.GetString("Host_StatementAtAStopRunsInAFrame", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to A .rdproj already exists here; pass --force to overwrite..
         /// </summary>
         public static string NewWorkspace_AlreadyExists {

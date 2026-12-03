@@ -40,7 +40,7 @@ public sealed class ReplLineDebuggingTests
         _platform.Provides<ProgramDebugging>().Returns(true);
         _platform.SetBreakpointsAsync(Arg.Any<string>(), Arg.Any<IReadOnlyList<SessionBreakpointLine>>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromResult(new DebugBreakpointsResult()));
-        _platform.ExecuteAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<bool>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
+        _platform.ExecuteAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromResult(new ExecuteResult { Outcome = ExecutionOutcome.Completed }));
     }
 
@@ -70,14 +70,14 @@ public sealed class ReplLineDebuggingTests
         await shell.RunAsync(CancellationToken.None);
 
         await _platform.Received(1).ExecuteAsync(
-            program.ToImmediateModuleSource("Main"), program.Module, program.ImmediateEntryPoint, debug: true, immediate: false, Arg.Any<CancellationToken>());
+            program.ToImmediateModuleSource("Main"), program.Module, program.ImmediateEntryPoint, debug: true, Arg.Any<CancellationToken>());
     }
 
     // a line of a shell attached to a workspace calls Other.Halt, which stops at its Stop: the fifth line of the module.
     private async Task<ReplCommandContext> BreakInOtherAsync(IReplPlatformClient platform)
     {
         var program = new ReplProgram { AttachedToWorkspace = true };
-        platform.ExecuteAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<bool>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
+        platform.ExecuteAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromResult(new ExecuteResult { Outcome = ExecutionOutcome.Suspended, ErrorLine = 4 }));
         platform.GetStackAsync(Arg.Any<CancellationToken>()).Returns(Task.FromResult(new DebugStackResult
         {
@@ -190,7 +190,7 @@ public sealed class ReplLineDebuggingTests
     {
         _platform.FindModuleAsync(Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(Task.FromResult<Uri?>(null));
         var program = new ReplProgram { AttachedToWorkspace = true };
-        _platform.ExecuteAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<bool>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
+        _platform.ExecuteAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromResult(new ExecuteResult { Outcome = ExecutionOutcome.Suspended, ErrorLine = 4 }));
         _platform.GetStackAsync(Arg.Any<CancellationToken>()).Returns(Task.FromResult(new DebugStackResult { Frames = [new DebugStackFrame(0, "Halt", "Other", 4, 4)] }));
         var context = new ReplCommandContext(program, _console, _platform, new ReplDocument(program, _platform), []);
