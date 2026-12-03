@@ -89,8 +89,8 @@ public static class ProgramComposer
     /// time, each on a thread of its own.
     /// </remarks>
     /// <param name="path">
-    /// A <c>.rdproj</c> file or its folder, a <c>.vbp</c> file or its folder (the only <c>.vbp</c> in it), a folder of module files, or a module file (the
-    /// project of its folder when the folder has a <c>.rdproj</c> that lists it).
+    /// A <c>.rdproj</c> or <c>.vbp</c> file, which names its folder; a folder, with its <c>.rdproj</c>, its only <c>.vbp</c>, or neither (its module
+    /// files); or a module file (the project of its folder when the folder has a <c>.rdproj</c> that lists it).
     /// </param>
     /// <param name="options">What the program is composed with; the defaults of <see cref="ProgramCompositionOptions"/> when it is not given.</param>
     /// <param name="cancellationToken">Cancels the composition.</param>
@@ -122,14 +122,6 @@ public static class ProgramComposer
         var services = new ProgramServices(
             fileSystem, libraries, loggers, Microsoft.Extensions.Options.Options.Create(new SdkAppOptions { Workspace = workspaceOptions }),
             ProgramServices.WorldOf(options.ExternalHost, options.ExtensionLibraries));
-
-        // a project file is read as the folder it is in, which is its project's: a file is otherwise a module.
-        var full = fileSystem.Path.GetFullPath(path);
-        if (fileSystem.File.Exists(full) && (string.Equals(fileSystem.Path.GetFileName(full), ProjectFile.FileName, StringComparison.OrdinalIgnoreCase)
-            || string.Equals(fileSystem.Path.GetExtension(full), ".vbp", StringComparison.OrdinalIgnoreCase)))
-        {
-            path = fileSystem.Path.GetDirectoryName(full)!;
-        }
 
         var requested = options.Environment ?? RuntimeEnvironmentProfile.Default;
         var workspace = await ProgramWorkspace.LoadAsync(fileSystem, new ProjectFileLoader(fileSystem), path, cancellationToken,

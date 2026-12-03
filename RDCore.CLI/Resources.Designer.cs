@@ -2044,7 +2044,7 @@ namespace RDCore.CLI {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to A workspace folder (with or without a .rdproj), or a module file. The current folder when omitted..
+        ///   Looks up a localized string similar to A workspace folder (with or without a .rdproj), its .rdproj or .vbp, or a module file. The current folder when omitted..
         /// </summary>
         public static string Build_PathHelp {
             get {
@@ -2089,7 +2089,7 @@ namespace RDCore.CLI {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to A workspace folder (with or without a .rdproj), or a module file: a file the .rdproj of its folder lists runs that project from its module. The current folder when omitted..
+        ///   Looks up a localized string similar to A workspace folder (with or without a .rdproj), its .rdproj or .vbp, or a module file: a file the .rdproj of its folder lists runs that project from its module. The current folder when omitted..
         /// </summary>
         public static string Run_PathHelp {
             get {
@@ -2116,7 +2116,7 @@ namespace RDCore.CLI {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to A workspace folder (with or without a .rdproj), or a module file. The current folder when omitted..
+        ///   Looks up a localized string similar to A workspace folder (with or without a .rdproj), its .rdproj or .vbp, or a module file. The current folder when omitted..
         /// </summary>
         public static string Compose_PathHelp {
             get {

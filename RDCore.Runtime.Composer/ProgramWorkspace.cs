@@ -57,7 +57,7 @@ internal sealed record class ProgramWorkspace(string Root, RDCoreProject Project
 
     /// <summary>
     /// The module of the file the workspace was loaded from, when that file is a module of the project of its folder (<see cref="LoadAsync"/>);
-    /// <see langword="null"/> when the workspace was loaded from a folder, or from a file that is a project of its own.
+    /// <see langword="null"/> when the workspace was loaded from a folder or its project file, or from a file that is a project of its own.
     /// </summary>
     public ProgramWorkspaceModule? Given { get; init; }
 
@@ -77,11 +77,11 @@ internal sealed record class ProgramWorkspace(string Root, RDCoreProject Project
     public Uri DocumentOf(ProgramWorkspaceModule module) => new(new Uri(Path.Combine(Root, module.RelativePath)).AbsoluteUri);
 
     /// <summary>
-    /// The workspace at <paramref name="path"/>: a module file, or a folder.
+    /// The workspace at <paramref name="path"/>: a module file, a folder, or a project file (a <c>.rdproj</c> or a <c>.vbp</c>), which names its folder.
     /// </summary>
     /// <param name="fileSystem">The file system the workspace is on.</param>
     /// <param name="projects">Reads a <c>.rdproj</c>, and makes the project of a folder that has none.</param>
-    /// <param name="path">The file or the folder.</param>
+    /// <param name="path">The file or the folder; a project file is read as the folder it is in, which is its project's.</param>
     /// <param name="token">A token that cancels the reading.</param>
     /// <param name="language">The language whose files are the modules of a folder that has no <c>.rdproj</c>; RD-VBA when it is not given.</param>
     /// <param name="ansiCodePage">
@@ -104,6 +104,14 @@ internal sealed record class ProgramWorkspace(string Root, RDCoreProject Project
     {
         workspace ??= new SdkWorkspaceOptions();
         var full = fileSystem.Path.GetFullPath(path);
+
+        // a project file is read as the folder it is in, which is its project's: a file is otherwise a module.
+        if (fileSystem.File.Exists(full) && (string.Equals(fileSystem.Path.GetFileName(full), ProjectFile.FileName, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(fileSystem.Path.GetExtension(full), ".vbp", StringComparison.OrdinalIgnoreCase)))
+        {
+            full = fileSystem.Path.GetDirectoryName(full)!;
+        }
+
         if (fileSystem.File.Exists(full))
         {
             var root = fileSystem.Path.GetDirectoryName(full)!;

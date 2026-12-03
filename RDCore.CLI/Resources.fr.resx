@@ -914,7 +914,7 @@
     <value>Le nombre d&apos;exécutions de chaque cas d&apos;automatisation d&apos;Excel par tour.</value>
   </data>
   <data name="Build_PathHelp" xml:space="preserve">
-    <value>Un dossier d'espace de travail (avec ou sans .rdproj), ou un fichier de module. Le dossier courant s'il est omis.</value>
+    <value>Un dossier d'espace de travail (avec ou sans .rdproj), son .rdproj ou son .vbp, ou un fichier de module. Le dossier courant s'il est omis.</value>
   </data>
   <data name="Build_OutputHelp" xml:space="preserve">
     <value>Le dossier où le programme est écrit. bin/&lt;configuration&gt;/&lt;runtime&gt;/ dans l'espace de travail s'il est omis.</value>
@@ -929,7 +929,7 @@
     <value>L'identifiant de runtime de la plateforme pour laquelle le programme est construit (win-x64, linux-x64). Celui de rdc s'il est omis.</value>
   </data>
   <data name="Run_PathHelp" xml:space="preserve">
-    <value>Un dossier d'espace de travail (avec ou sans .rdproj), ou un fichier de module : un fichier que liste le .rdproj de son dossier exécute ce projet à partir de son module. Le dossier courant s'il est omis.</value>
+    <value>Un dossier d'espace de travail (avec ou sans .rdproj), son .rdproj ou son .vbp, ou un fichier de module : un fichier que liste le .rdproj de son dossier exécute ce projet à partir de son module. Le dossier courant s'il est omis.</value>
   </data>
   <data name="Run_ConfigurationHelp" xml:space="preserve">
     <value>Debug ou Release.</value>
@@ -938,7 +938,7 @@
     <value>Personne ne répond aux boîtes de dialogue : un MsgBox ou un InputBox fait échouer l'exécution.</value>
   </data>
   <data name="Compose_PathHelp" xml:space="preserve">
-    <value>Un dossier d'espace de travail (avec ou sans .rdproj), ou un fichier de module. Le dossier courant s'il est omis.</value>
+    <value>Un dossier d'espace de travail (avec ou sans .rdproj), son .rdproj ou son .vbp, ou un fichier de module. Le dossier courant s'il est omis.</value>
   </data>
   <data name="Compose_OutputHelp" xml:space="preserve">
     <value>Le fichier de la composition. bin/&lt;configuration&gt;/&lt;project&gt;.rdcomposition dans l'espace de travail s'il est omis.</value>

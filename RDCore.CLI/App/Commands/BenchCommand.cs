@@ -15,7 +15,7 @@ namespace RDCore.CLI.App.Commands;
 
 internal sealed class BenchCommandOptions
 {
-    [Value(0, MetaName = "path", Required = false, HelpText = "A module file, or a workspace folder (with or without a .rdproj). The built-in corpus when omitted.")]
+    [Value(0, MetaName = "path", Required = false, HelpText = "A module file, a workspace folder (with or without a .rdproj), or its .rdproj or .vbp. The built-in corpus when omitted.")]
     public string? Path { get; set; }
 
     [Option('r', "runs", Default = 3, HelpText = "How many times each case is run; the fastest and the median run are reported.")]
