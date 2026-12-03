@@ -6,9 +6,9 @@ namespace RDCore.Tests.Cli;
 
 /// <summary>
 /// <c>rdcore/host/entryPoints</c> over a workspace the host has defined as the platform defines it: where a program starts when nothing names the module, as
-/// <c>rdc run</c> starts it - the procedure the project's <c>build</c> section names, a script's code, or a <c>Sub Main</c> of a standard module that the
-/// project can call, which takes no argument or one <c>ParamArray</c>, as the session defined it - the live branch of a <c>#If</c> block's, under the
-/// project's constants.
+/// <c>rdc run</c> starts it: the procedure the project's <c>build</c> section names, a script's code, or a <c>Sub Main</c> of a standard module that the
+/// project can call, which takes no argument or one <c>ParamArray</c>. Each is as the session defined it, the live branch of a <c>#If</c> block's, under
+/// the project's constants.
 /// </summary>
 [TestClass]
 public sealed class HostEntryPointsHandlerTests
