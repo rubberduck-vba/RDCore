@@ -80,8 +80,8 @@ internal sealed class ImportProjectCommand(
         }
 
         // VB6 writes its project files in the ANSI code page of the machine.
-        var ansi = CodePagesEncodingProvider.Instance.GetEncoding(CultureInfo.CurrentCulture.TextInfo.ANSICodePage) ?? Encoding.Latin1;
-        var import = VbpProjectImporter.Import(VbpProjectImporter.Decode(await fileSystem.File.ReadAllBytesAsync(path, token), ansi),
+        var import = VbpProjectImporter.Import(
+            ModuleFileText.Decode(await fileSystem.File.ReadAllBytesAsync(path, token), CultureInfo.CurrentCulture.TextInfo.ANSICodePage).Text,
             fileSystem.Path.GetFileName(path), libraries, folder);
 
         // what the .vbp does not describe is kept; a project file that cannot be read is replaced whole, as --force says.
