@@ -1,5 +1,5 @@
 {
-  "formatVersion": 1,
+  "formatVersion": 8,
   "name": "Office",
   "description": "Microsoft Office 16.0 Object Library",
   "origin": {
@@ -14483,7 +14483,8 @@
             {
               "name": "Value",
               "type": "String",
-              "isByVal": true
+              "isByVal": true,
+              "isProcedureName": true
             }
           ]
         },
@@ -15169,7 +15170,8 @@
             {
               "name": "Value",
               "type": "String",
-              "isByVal": true
+              "isByVal": true,
+              "isProcedureName": true
             }
           ]
         },
@@ -15887,7 +15889,8 @@
             {
               "name": "Value",
               "type": "String",
-              "isByVal": true
+              "isByVal": true,
+              "isProcedureName": true
             }
           ]
         },
@@ -24323,7 +24326,8 @@
             {
               "name": "Value",
               "type": "String",
-              "isByVal": true
+              "isByVal": true,
+              "isProcedureName": true
             }
           ]
         },
@@ -25207,7 +25211,8 @@
             {
               "name": "Value",
               "type": "String",
-              "isByVal": true
+              "isByVal": true,
+              "isProcedureName": true
             }
           ]
         },

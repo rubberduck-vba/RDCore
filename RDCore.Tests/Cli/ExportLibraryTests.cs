@@ -265,8 +265,8 @@ public sealed class ExportLibraryTests
         Assert.HasCount(others.Count + 1, files.Directory.GetFiles(@"c:\out"), "one file of the library exported");
     }
 
-    // the file of the library exported before, with what a type library cannot state: Dictionary's Item stands for other members, and Count is design-time
-    // only (neither is true of Scripting: the export is told so, to see it kept).
+    // the file of the library exported before, with what a type library cannot state: Dictionary's Item stands for other members, Count is design-time
+    // only, and Exists's Key is given the name of a procedure (none is true of Scripting: the export is told so, to see it kept).
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
     public async Task AnExportThatReplacesTheFileOfItsLibrary_KeepsWhatTheFileStatesThatATypeLibraryCannot()
@@ -280,6 +280,7 @@ public sealed class ExportLibraryTests
                 {
                     { Name: "Item", Kind: MemberKind.PropertyGet } => member with { WrittenAs = new("Item", "Count") },
                     { Name: "Count" } => member with { IsDesignTimeOnly = true },
+                    { Name: "Exists" } => member with { Parameters = [.. member.Parameters.Select(parameter => parameter with { IsProcedureName = true })] },
                     _ => member,
                 })],
             })],
@@ -296,6 +297,7 @@ public sealed class ExportLibraryTests
         var item = dictionary.Members.Single(member => member is { Name: "Item", Kind: MemberKind.PropertyGet });
         Assert.AreEqual(new RDCore.SDK.Semantics.DefaultMemberNames("Item", "Count"), item.WrittenAs);
         Assert.IsTrue(dictionary.Members.Single(member => member.Name == "Count").IsDesignTimeOnly);
+        Assert.IsTrue(dictionary.Members.Single(member => member.Name == "Exists").Parameters.Single().IsProcedureName);
     }
 
     // stdole2.tlb's StdFunctions: two functions, LoadPicture's optional parameters with the defaults the library gives them.

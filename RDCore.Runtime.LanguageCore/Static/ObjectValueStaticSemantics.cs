@@ -300,6 +300,9 @@ public static class ObjectValueStaticSemantics
     public static bool ReturnsWhatArgumentsApplyTo(VBTypeMemberSymbol member)
         => member is VBFunctionMemberSymbol or VBPropertyGetMemberSymbol && !OwnParameters(ParametersOf(member)).Any();
 
+    // the parameters the arguments of a call of a member are given to, in order: its own, without the implicit Me of a member of a class.
+    internal static IReadOnlyList<VBParameterSymbol> ArgumentParametersOf(VBTypeMemberSymbol member) => [.. OwnParameters(ParametersOf(member))];
+
     // a member of a class has an implicit Me at parameter 0, which is the object the call is on and no argument of it.
     private static IEnumerable<VBParameterSymbol> OwnParameters(ImmutableArray<VBParameterSymbol> parameters)
         => parameters.Where(parameter => !(parameter.Name == "Me" && parameter.ParameterKind == ParameterKind.ImplicitByRef));

@@ -1405,7 +1405,7 @@ public static class StatementStaticSemanticsEvaluator
 
     // the accessors of the property the target names, and whatever else the module declares of the name; none when the target names no property, or names
     // the procedure it is assigned in.
-    private static VBTypeMemberSymbol[]? AccessorsOf(StaticEvaluationContext context, ExpressionNode target)
+    internal static VBTypeMemberSymbol[]? AccessorsOf(StaticEvaluationContext context, ExpressionNode target)
     {
         VBTypeMemberSymbol[] members;
         if (target is SimpleNameExpressionNode name)

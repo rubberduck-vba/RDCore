@@ -566,17 +566,12 @@ internal sealed record class NameOccurrences(IReadOnlyList<NameOccurrence> Occur
 
     private static bool Contains(SourceRange range, SourcePosition position) => range.Start <= position && position <= range.End;
 
-    // the parameters of a library's members that are given the name of a procedure to call: CallByName's, Application.Run's and MacroOptions's, OnTime's and OnKey's.
-    private static readonly IReadOnlySet<string> ProcedureNameParameters = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "ProcName", "Macro", "Procedure" };
-
-    // the property of a library's object that is given the name of a procedure to call when its control is clicked.
-    private const string OnActionProperty = "OnAction";
-
-    // the strings written at a node that name `name` to a member of a library that calls a procedure by its name: arguments of a call, or the value of OnAction.
+    // the strings written at a node that name `name` to a parameter of a library's member that is given the name of a procedure
+    // (SymbolProperties.ProcedureName): an argument of a call, or the value assigned to a property whose Property Let's value parameter is one (OnAction's).
     private static IEnumerable<NameOccurrence> NamedByStrings(
         RenameContext context, RenameModule module, SyntaxNode node, IReadOnlyList<string> lines, string name)
     {
-        var (callee, arguments, isOnAction) = node switch
+        var (callee, arguments, isAssignment) = node switch
         {
             IndexExpressionNode index => (index.Callee, index.Arguments, false),
             CallStatementNode call => (call.Callee, call.Arguments, false),
@@ -598,26 +593,29 @@ internal sealed record class NameOccurrences(IReadOnlyList<NameOccurrence> Occur
             return [];
         }
 
-        // what is called, as the static pass finds it for its own checks of the arguments: a procedure of a module, or a member of an object of a class, which
-        // for a library's class is no declaration of the scope tree.
         var scope = ScopeAt(context, module, node.SourceLocation.Range.Start);
         var evaluation = new StaticEvaluationContext(context.Resolver, scope, Environment: context.Environment);
-        var called = LargeStackThread.IsCurrent
-            ? ObjectValueStaticSemantics.MemberOfCallee(evaluation, callee)
-            : LargeStackThread.Run(() => ObjectValueStaticSemantics.MemberOfCallee(evaluation, callee));
-        if (called is null || IsDeclaredBy(context, called))
-        {
-            return [];
-        }
-
-        IReadOnlyList<SignatureParameter> parameters = isOnAction ? [] : SignatureDescription.Of(called)?.Parameters ?? [];
+        var parameters = LargeStackThread.IsCurrent
+            ? ParametersGiven(evaluation, callee, isAssignment)
+            : LargeStackThread.Run(() => ParametersGiven(evaluation, callee, isAssignment));
         return named
-            .Where(each => isOnAction
-                ? string.Equals(called.Name, OnActionProperty, StringComparison.OrdinalIgnoreCase)
-                : ParameterNameOf(each.Argument, each.Position, parameters) is { } parameter && ProcedureNameParameters.Contains(parameter))
+            .Where(each => ParameterOf(each.Argument, each.Position, parameters)?.GetProperty(SymbolProperties.ProcedureName) is true)
             .Select(each => NameInString(module, each.Literal!, lines, name, scope))
             .OfType<NameOccurrence>()
             .ToList();
+    }
+
+    // the parameters what is written at a node gives its arguments to, as the static pass finds them for its own checks of the arguments: those of what a call
+    // calls, without the object it is called on; for an assignment, the value parameter of the Property Let it calls.
+    private static IReadOnlyList<VBParameterSymbol> ParametersGiven(StaticEvaluationContext evaluation, ExpressionNode callee, bool isAssignment)
+    {
+        if (isAssignment)
+        {
+            return StatementStaticSemanticsEvaluator.AccessorsOf(evaluation, callee)?.OfType<VBPropertyLetMemberSymbol>().FirstOrDefault()
+                is { Parameters: [.., var value] } ? [value] : [];
+        }
+
+        return ObjectValueStaticSemantics.MemberOfCallee(evaluation, callee) is { } called ? ObjectValueStaticSemantics.ArgumentParametersOf(called) : [];
     }
 
     // where the name is written in the string, the last part of what it says, and what qualifies it there; none for a string the source writes over lines.
@@ -651,9 +649,11 @@ internal sealed record class NameOccurrences(IReadOnlyList<NameOccurrence> Occur
         _ => null,
     };
 
-    // the parameter an argument is given to: the one it names, or the one at its position.
-    private static string? ParameterNameOf(ExpressionNode argument, int position, IReadOnlyList<SignatureParameter> parameters)
-        => argument is NamedArgumentNode named ? named.Name : position < parameters.Count ? parameters[position].Name : null;
+    // the parameter an argument is given to: the one it names, or the one at its position (MS-VBAL §5.3.1.11).
+    private static VBParameterSymbol? ParameterOf(ExpressionNode argument, int position, IReadOnlyList<VBParameterSymbol> parameters)
+        => argument is NamedArgumentNode named
+            ? parameters.FirstOrDefault(parameter => string.Equals(parameter.Name, named.Name, StringComparison.OrdinalIgnoreCase))
+            : position < parameters.Count ? parameters[position] : null;
 
     // whether a procedure's name, as a host is given it, is `name`: bare, qualified by its module, or by its workbook too ("'Book1.xlsm'!Module1.Foo").
     private static bool NamesProcedure(string text, string name)
