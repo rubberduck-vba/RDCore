@@ -1,6 +1,7 @@
 using RDCore.SDK.Client;
 using RDCore.SDK.Platform;
 using RDCore.SDK.Platform.Protocol;
+using RDCore.SDK.Workspace;
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.IO.Pipes;
@@ -694,7 +695,7 @@ public sealed class ClientWithoutOmniSharpTests
         {
             ["source"] = program.ToModuleSource(),
             ["moduleName"] = RDCore.CLI.App.Repl.ReplProgram.ModuleName,
-            ["entryPoint"] = RDCore.CLI.App.Repl.ReplProgram.EntryPointName,
+            ["entryPoint"] = BasicProgramText.EntryPointName,
             ["debug"] = true,
         });
 

@@ -7,6 +7,7 @@ using RDCore.CLI.ConsoleIO.Model;
 using RDCore.SDK.Client;
 using RDCore.SDK.Platform.Protocol;
 using RDCore.SDK.Runtime.Abstract.Execution;
+using RDCore.SDK.Workspace;
 
 namespace RDCore.Tests.Cli.Repl;
 
@@ -271,14 +272,14 @@ public sealed class ReplErrorBreakTests
                 {
                     Outcome = ExecutionOutcome.RuntimeError,
                     ErrorModule = ReplProgram.ModuleName,
-                    StackTrace = [new ExecuteStackFrame(ReplProgram.EntryPointName, line, 0, null) { Module = ReplProgram.ModuleName }],
+                    StackTrace = [new ExecuteStackFrame(BasicProgramText.EntryPointName, line, 0, null) { Module = ReplProgram.ModuleName }],
                 });
             });
 
         await RunAsync(attachedToWorkspace: false, "RUN");
 
         _console.Received().WriteMessage(MessageKind.Error, string.Format(RDCore.CLI.Resources.Repl_RuntimeError_InLine, "RUN-TIME ERROR", 40),
-            Arg.Is<string?>(detail => detail!.Contains($"  {ReplProgram.EntryPointName} 40") && !detail.Contains($"({ReplProgram.ModuleName} line")));
+            Arg.Is<string?>(detail => detail!.Contains($"  {BasicProgramText.EntryPointName} 40") && !detail.Contains($"({ReplProgram.ModuleName} line")));
     }
 
     [TestMethod]
