@@ -79,7 +79,7 @@ namespace RDCore.LanguageServer.Debugging {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to the {0} was lost: the program cannot go on..
+        ///   Looks up a localized string similar to The {0} was lost: the program cannot go on..
         /// </summary>
         internal static string ComponentLost {
             get {
