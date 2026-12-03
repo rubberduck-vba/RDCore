@@ -2342,20 +2342,6 @@ internal sealed partial class ProcedureEmitter
                 EmitTextCompare(compared, failure);
                 return AsBoolean();
 
-            // TypeOf, as the interpreter tests it; of Nothing, which raises error 91, the interpreter's.
-            case TypeOfNode typeOf:
-            {
-                var isOf = _il.DeclareLocal(typeof(bool));
-                _il.Emit(OpCodes.Ldarg_0);
-                _il.Emit(OpCodes.Ldloc, _objects[typeOf.Slot]);
-                _il.Emit(OpCodes.Ldc_I4, typeOf.Class);
-                _il.Emit(OpCodes.Ldloca, isOf);
-                _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.TypeOf))!);
-                _il.Emit(OpCodes.Brfalse, failure);
-                _il.Emit(OpCodes.Ldloc, isOf);
-                return AsBoolean();
-            }
-
             // a comparison of Variants of the subtypes they are speculated to hold is the comparison of their payloads (TryCompare), and a Variant of the
             // subtype it is speculated to hold is true when its payload is not zero (ScalarPayload.IsTrue); one of another subtype is evaluated as any is.
             case TruthNode truth:

@@ -300,9 +300,6 @@ internal enum VariantInformation
 // operand that is the default instance of a class (LeftMade, RightMade) is compared only once it holds an object (ObjectOperations.HoldsAnObject).
 internal sealed record class IsNode(int? Left, int? Right, bool LeftMade = false, bool RightMade = false) : PayloadNode(ScalarKind.Boolean);
 
-// TypeOf of an object variable of the activation, against the class the body knows by its number (CompiledActivation.TypeOf).
-internal sealed record class TypeOfNode(int Slot, int Class) : PayloadNode(ScalarKind.Boolean);
-
 // an expression of Strings, as RuntimeExpressionEvaluator.TryEvaluateText evaluates it: to the text it is, with no value made of it.
 internal abstract record class TextNode;
 

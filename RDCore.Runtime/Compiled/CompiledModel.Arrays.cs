@@ -52,7 +52,8 @@ internal sealed record class ObjectCallOperand(ObjectCallNode Call) : ObjectOper
 // left Is right, where either is an element of an array of objects; an operand that is none is Nothing (ObjectOperations.Is, IsNothing).
 internal sealed record class ElementIsNode(ObjectOperand? Left, ObjectOperand? Right) : PayloadNode(ScalarKind.Boolean);
 
-// TypeOf of an element of an array of objects, or of an object field of a record, against the class the body knows by its number.
+// TypeOf of an object variable of the activation, an element of an array of objects or an object field of a record, against the class the body knows by
+// its number (CompiledActivation.TypeOf).
 internal sealed record class ElementTypeOfNode(ObjectOperand Element, int Class) : PayloadNode(ScalarKind.Boolean);
 
 // a Let of an element of an array of a scalar kind: its cell found first, as the interpreter finds it before it evaluates the value

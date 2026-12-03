@@ -152,13 +152,13 @@ internal sealed partial class ProcedureAnalysis
             return new FieldTypeNameTextNode(Libraries.Count - 1, field);
         }
 
-        if (call.BoundArguments is [{ Passing: ArgumentPassing.Value or ArgumentPassing.Reference, Value: { } value }] && !TryObjectArgument(value, out _))
+        if (call.BoundArguments is [{ Passing: ArgumentPassing.Value or ArgumentPassing.Reference, Value: { } value }] && !TryHeldObject(value, out _))
         {
             return LibraryVariantTextOf(call);
         }
 
         if (call.BoundArguments is not [{ Passing: ArgumentPassing.Value or ArgumentPassing.Reference, Value: { } named }]
-            || !TryObjectArgument(named, out var slot) || call.Procedure is not VBTypeMemberSymbol function)
+            || !TryHeldObject(named, out var slot) || call.Procedure is not VBTypeMemberSymbol function)
         {
             _ = Unsupported(call);
             return null;

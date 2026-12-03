@@ -945,8 +945,8 @@ internal sealed partial class ProcedureAnalysis
         }
 
         // a member of Me: the object is the activation's own, held in its Me slot.
-        if (call is { DeclaredClass: not null, Member: VBProcedureMemberSymbol or VBFunctionMemberSymbol or VBPropertyGetMemberSymbol, Owner: BoundInstance { Slot: { } me }, IsLateBound: false }
-            && MeSlot is { } meSlot && ReferenceEquals(me.Layout, _layout) && me.Index == meSlot)
+        if (call is { DeclaredClass: not null, Member: VBProcedureMemberSymbol or VBFunctionMemberSymbol or VBPropertyGetMemberSymbol, IsLateBound: false }
+            && MeSlotOf(call.Owner) is { } meSlot)
         {
             return MemberCallWith(call, result, offset, resultKind, meSlot, assigns, returnsObject, returnsText, returnsValue);
         }
@@ -1534,6 +1534,10 @@ internal sealed partial class ProcedureAnalysis
                 ? slot.Index
                 : FieldSlotOf(variable, receiver) is { } field && _objectSlots.Contains(field) ? field : null;
 
+    // Me, held in the activation's Me slot: that slot, when node is the instance of this procedure.
+    private int? MeSlotOf(BoundNode? node)
+        => node is BoundInstance { Slot: { } me } && MeSlot is { } meSlot && ReferenceEquals(me.Layout, _layout) && me.Index == meSlot ? meSlot : null;
+
     // a type whose values are object references: Object, a class or an interface.
     private static bool IsObjectType(VBType? type) => type is VBObjectType or VBClassType;
 
@@ -1548,7 +1552,7 @@ internal sealed partial class ProcedureAnalysis
             case BoundVariable variable when ObjectSlotOf(variable) is { } held:
                 slot = held;
                 return true;
-            case BoundInstance { Slot: { } me } when MeSlot is { } meSlot && ReferenceEquals(me.Layout, _layout) && me.Index == meSlot:
+            case BoundInstance when MeSlotOf(operand) is { } meSlot:
                 slot = meSlot;
                 return true;
             case BoundVariable { Variable: VBPredeclaredInstanceSymbol } instance when FieldSlotOf(instance, receiver: true) is { } made && _objectSlots.Contains(made):
@@ -1694,7 +1698,7 @@ internal sealed partial class ProcedureAnalysis
 
             // MS-VBAL §5.6.7: what TypeOf tests is the interpreter's own test (RuntimeExpressionEvaluator.IsInstanceOf).
             case BoundTypeOf { Operand: BoundVariable tested } typeOf when ObjectSlotOf(tested) is { } typed:
-                return new TypeOfNode(typed, ClassNumberOf(typeOf.Class));
+                return new ElementTypeOfNode(new ObjectSlotOperand(typed), ClassNumberOf(typeOf.Class));
 
             // of a Variant, the object it holds; one that holds no object is no instance of any class.
             case BoundTypeOf { Operand: BoundVariable tested } variantTypeOf when VariantSlotOf(tested) is { } held:

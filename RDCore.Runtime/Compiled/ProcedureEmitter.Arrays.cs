@@ -295,6 +295,7 @@ internal sealed partial class ProcedureEmitter
                 return AsBoolean();
             }
 
+            // TypeOf, as the interpreter tests it; of Nothing, which raises error 91, the interpreter's.
             case ElementTypeOfNode typeOf:
             {
                 var cell = EmitObjectOperand(typeOf.Element, failure);
