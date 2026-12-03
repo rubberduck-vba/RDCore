@@ -238,7 +238,7 @@ public static class PayloadOperations
     }
 
     /// <summary>
-    /// The operation of payloads of an integral kind <paramref name="operator"/> is - <c>+</c>, <c>-</c>, <c>*</c>, <c>\</c>, <c>Mod</c> - done in
+    /// The operation of payloads of an integral kind <paramref name="operator"/> is (<c>+</c>, <c>-</c>, <c>*</c>, <c>\</c>, <c>Mod</c>), done in
     /// <paramref name="kind"/>; <see cref="PayloadStatus.Decline"/> for any other operator.
     /// </summary>
     internal static PayloadStatus OperateIntegral(VariantOperator @operator, ScalarKind kind, long left, long right, out long result)
