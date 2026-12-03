@@ -155,7 +155,7 @@ internal sealed class BreakReplCommand : IReplCommandDescriptor
     // in a workspace, a breakpoint is on a line of one of its modules: BREAK Other 9 [condition], BREAK TOGGLE Other 9, BREAK alone, BREAK CLEAR.
     private static async Task ExecuteInWorkspaceAsync(ReplCommandContext context, string arguments, CancellationToken token)
     {
-        var breakpoints = context.Debugger.ModuleBreakpoints;
+        var breakpoints = context.Debugger.Store;
         var text = arguments.Trim();
         if (text.Length == 0)
         {
@@ -202,7 +202,7 @@ internal sealed class BreakReplCommand : IReplCommandDescriptor
             return;
         }
 
-        var where = ReplModuleBreakpoints.Where(module, line);
+        var where = ReplBreakpoints.Where(module, line);
         if (toggle)
         {
             var existed = breakpoints.TryGet(module, line, out _);

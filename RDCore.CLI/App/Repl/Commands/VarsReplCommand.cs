@@ -15,7 +15,6 @@ namespace RDCore.CLI.App.Repl.Commands;
 internal sealed class VarsReplCommand : IReplCommand
 {
     public string Name => ReplCommandNames.Vars;
-    public IReadOnlyList<string> Aliases => [];
     public string Summary => Resources.Repl_Vars_Summary;
     public (MessageKind Kind, string Message)? NeedsAWaitingProgram => (MessageKind.Warning, Resources.Repl_NotStopped);
 

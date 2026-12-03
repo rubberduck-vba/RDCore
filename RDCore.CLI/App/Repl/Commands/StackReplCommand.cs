@@ -15,7 +15,6 @@ namespace RDCore.CLI.App.Repl.Commands;
 internal sealed class StackReplCommand : IReplCommand
 {
     public string Name => ReplCommandNames.Stack;
-    public IReadOnlyList<string> Aliases => [];
     public string Summary => Resources.Repl_Stack_Summary;
     public (MessageKind Kind, string Message)? NeedsAWaitingProgram => (MessageKind.Warning, Resources.Repl_NotStopped);
 

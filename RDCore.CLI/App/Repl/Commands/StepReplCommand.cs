@@ -12,7 +12,6 @@ namespace RDCore.CLI.App.Repl.Commands;
 internal sealed class StepReplCommand : IReplCommand
 {
     public string Name => ReplCommandNames.Step;
-    public IReadOnlyList<string> Aliases => [];
     public string Summary => Resources.Repl_Step_Summary;
     public (MessageKind Kind, string Message)? NeedsAWaitingProgram => (MessageKind.Error, Resources.Repl_CantContinue);
 
