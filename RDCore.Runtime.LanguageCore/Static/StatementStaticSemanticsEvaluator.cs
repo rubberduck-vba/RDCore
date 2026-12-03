@@ -498,6 +498,11 @@ public static class StatementStaticSemanticsEvaluator
                         walk.Errors.Add(VBCompileErrorInfo.For(VBCompileErrorId.ExpectedArray, redim.Target.Location,
                             string.Format(Exceptions.VBCompileError_RedimOfAConstant_Verbose, redimensionedSymbol.Name)));
                     }
+                    else if (ParamArrayStaticSemantics.DimensionsError(context, redim.Target,
+                        redim.IsPreserve ? $"{Tokens.ReDim} {Tokens.Preserve}" : Tokens.ReDim) is { } paramArrayRedimensioned)
+                    {
+                        walk.Errors.Add(paramArrayRedimensioned);
+                    }
                     else if (RequireVariable(context, redim.Target, "The target of a ReDim statement", "5.4.3.3", walk)
                         && redimensionedSymbol is { } array
                         && array.TryGetProperty(SymbolProperties.ArrayBounds, out var fixedBounds) && !fixedBounds.IsDefaultOrEmpty)
@@ -539,10 +544,14 @@ public static class StatementStaticSemanticsEvaluator
                     walk.Errors.AddRange(elements.Errors);
 
                     // what is erased is an array: a variable of an intrinsic type other than Variant never holds one (MS-VBA: "Expected array",
-                    // Excel-verified).
+                    // Excel-verified). Nor is it a ParamArray, whose dimensions are the call's.
                     foreach (var element in elements.Errors.IsEmpty ? erase.Inputs.OfType<ExpressionNode>() : [])
                     {
-                        if (ExpressionStaticSemanticsEvaluator.Evaluate(context with { Facts = null, Bindings = null }, element).Result is VBNumericType or VBStringType or VBBooleanType or VBDateType)
+                        if (ParamArrayStaticSemantics.DimensionsError(context, element, Tokens.Erase) is { } paramArrayErased)
+                        {
+                            walk.Errors.Add(paramArrayErased);
+                        }
+                        else if (ExpressionStaticSemanticsEvaluator.Evaluate(context with { Facts = null, Bindings = null }, element).Result is VBNumericType or VBStringType or VBBooleanType or VBDateType)
                         {
                             walk.Errors.Add(VBCompileErrorInfo.For(VBCompileErrorId.ExpectedArray, element.Location, element is SimpleNameExpressionNode erased ? erased.IdentifierName : string.Empty));
                         }

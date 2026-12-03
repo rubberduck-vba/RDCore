@@ -2843,7 +2843,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
 
         // a ParamArray that collects nothing is still an array of one dimension, with no elements: UBound of it is -1 (whatever Option Base says,
         // it is 0-based), and IsMissing of it is True, as MS-VBA has it.
-        var array = new VBFixedSizeArrayValue([(0, count - 1)]);
+        var array = Execution.RuntimeProcedureInvoker.NewParamArray(count);
         for (var i = 0; i < count; i++)
         {
             var argumentNode = elementNodes.IsDefault ? argumentNodes[i] : elementNodes[i].Expression;

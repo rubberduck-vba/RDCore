@@ -42,4 +42,17 @@ public sealed class InvalidParamArrayUseTests
     [DataRow("v = p")]
     public async Task AParamArray_PassedAnyOtherWay_Compiles(string statement)
         => Assert.IsEmpty(await ErrorsOf(statement));
+
+    // MS-VBAL §5.3.1.5: a ParamArray is a resizable array of Variant, which another array is assigned to (§5.5.1.2.7); its dimensions are still the
+    // call's, which nothing gives it or takes away.
+    [TestMethod]
+    [DataRow("ReDim p(1)")]
+    [DataRow("ReDim Preserve p(1)")]
+    [DataRow("Erase p")]
+    public async Task AParamArray_GivenOtherDimensions_IsInvalidParamArrayUse(string statement)
+        => StringAssert.StartsWith(Assert.ContainsSingle(await ErrorsOf(statement)), RDCore.Runtime.LanguageCore.Exceptions.VBCompileError_InvalidParamArrayUse);
+
+    [TestMethod]
+    public async Task AParamArray_AssignedAnotherArray_Compiles()
+        => Assert.IsEmpty(await ErrorsOf("p = Array(1)"));
 }

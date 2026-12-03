@@ -56,10 +56,19 @@ public sealed class RuntimeProcedureInvoker(IRuntimeSession Session, IReadOnlyDi
     /// collects as an array with no elements, as it does in a call that passes it none (<strong>MS-VBAL §5.3.1.11</strong>).
     /// </summary>
     /// <param name="entryPoint">The procedure the program starts with.</param>
-    public static IRuntimeValue[] ProgramArguments(VBTypeMemberSymbol entryPoint)
-        => GetParameters(entryPoint) is [ParamArrayParameterSymbol]
-            ? [new VBRuntimeValue<VBRuntimeArrayValue>(new VBRuntimeArrayValue(new VBFixedSizeArrayValue([(0, -1)])))]
-            : [];
+    public static IRuntimeValue[] ProgramArguments(VBTypeMemberSymbol entryPoint) => ProgramArguments(entryPoint, []);
+
+    /// <summary>
+    /// The array a <c>ParamArray</c> collects <paramref name="count"/> arguments into, 0-based whatever <c>Option Base</c> says: a resizable array of
+    /// <c>Variant</c> (<strong>MS-VBAL §5.3.1.5</strong>), with no elements when it is given none.
+    /// </summary>
+    /// <param name="count">How many arguments it collects.</param>
+    public static VBResizableArrayValue NewParamArray(int count) => new([(0, count - 1)]);
+
+    /// <summary>
+    /// What a <c>ParamArray</c> given no argument is given: the array it collects, with no elements (<see cref="NewParamArray"/>).
+    /// </summary>
+    public static IRuntimeValue EmptyParamArray() => new VBRuntimeValue<VBRuntimeArrayValue>(new VBRuntimeArrayValue(NewParamArray(0)));
 
     /// <summary>
     /// The arguments a program's entry point is invoked with (<see cref="RDCore.SDK.Workspace.ProgramEntryPoint"/>) when the program is started with
@@ -75,7 +84,7 @@ public sealed class RuntimeProcedureInvoker(IRuntimeSession Session, IReadOnlyDi
             return [];
         }
 
-        var array = new VBFixedSizeArrayValue([(0, arguments.Count - 1)]);
+        var array = NewParamArray(arguments.Count);
         for (var i = 0; i < arguments.Count; i++)
         {
             array.TrySetElement(BindingKnowledge.NewCell(new VBVariantValue(new VBStringValue(arguments[i]))), i);

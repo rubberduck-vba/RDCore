@@ -75,7 +75,7 @@ internal static class ObjectDefaultMember
         {
             if (parameters[index] is ParamArrayParameterSymbol)
             {
-                filled[index] = new VBRuntimeValue<VBRuntimeArrayValue>(new VBRuntimeArrayValue(new VBFixedSizeArrayValue([(0, -1)])));
+                filled[index] = RuntimeProcedureInvoker.EmptyParamArray();
                 continue;
             }
 

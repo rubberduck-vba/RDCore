@@ -1534,6 +1534,15 @@ namespace RDCore.Runtime.LanguageCore {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to {0} of ParamArray {1}: a ParamArray has the dimensions of the arguments the call collected, which nothing changes. Copy it into a Variant to resize the copy..
+        /// </summary>
+        internal static string VBCompileError_InvalidParamArrayUse_Dimensions_Verbose {
+            get {
+                return ResourceManager.GetString("VBCompileError_InvalidParamArrayUse_Dimensions_Verbose", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to Nothing is no object, and so has no value: a value is expected here..
         /// </summary>
         internal static string VBCompileError_NothingIsNotAValue_Verbose {
