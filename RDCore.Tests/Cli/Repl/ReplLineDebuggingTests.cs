@@ -108,6 +108,29 @@ public sealed class ReplLineDebuggingTests
                 .Select(call => (ReplLineStyle)call.GetArguments()[2]!))
             .Select(line => (string.Concat(line.First.Select(run => run.Text)).Trim(), line.Second, line.First))];
 
+    // STACK says the line typed at the prompt as the error's stack trace does: by the procedure it runs in, at no line of a module, the module it is
+    // compiled into being the shell's own.
+    [TestMethod]
+    public async Task Stack_SaysTheLineTypedAtThePrompt_AtNoLineOfAModule()
+    {
+        var context = await BreakInOtherAsync(_platform);
+        _console.ClearReceivedCalls();
+
+        await new StackReplCommand().ExecuteAsync(context, string.Empty, CancellationToken.None);
+
+        var written = _console.ReceivedCalls()
+            .Where(call => call.GetMethodInfo().Name == nameof(IReplConsole.WriteLine) && call.GetArguments() is [string])
+            .Select(call => (string)call.GetArguments()[0]!)
+            .ToArray();
+        CollectionAssert.AreEqual(
+            new[]
+            {
+                $"#0 Halt {string.Format(RDCore.CLI.Resources.Repl_Frame_InModuleLine, "Other", 5)}",
+                $"#1 {ReplProgram.WorkspaceImmediateEntryPointName}",
+            },
+            written);
+    }
+
     [TestMethod]
     public async Task ABreakInAModuleOfTheWorkspace_IsSaidByTheModulesLine()
     {

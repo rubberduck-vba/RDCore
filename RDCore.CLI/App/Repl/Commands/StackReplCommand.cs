@@ -30,21 +30,14 @@ internal sealed class StackReplCommand : IReplCommand
         var stack = await context.Platform.GetStackAsync(token);
         foreach (var frame in stack.Frames)
         {
-            // and how it got to the line it is at, when it was by a GoSub: from the line of the last one it has not returned from, and the one before that.
-            var from = string.Concat(frame.ReturnLines.Select(line =>
-                " " + string.Format(Resources.Repl_Frame_FromGoSub, Where(context.Program, frame.Module, line))));
+            var where = ReplExecution.Where(context.Program, frame.Module, frame.Line);
+            var at = where.Length > 0 ? " " + where : string.Empty;
 
             // and, if it was an error that brought it to the handler it is in, the handler: the error itself is for the error metadata to say.
             var handler = frame.Handler is { Length: > 0 } label ? " " + string.Format(Resources.Repl_Frame_InHandler, label) : string.Empty;
-            context.Console.WriteLine($"#{frame.Id} {frame.Procedure} {Where(context.Program, frame.Module, frame.Line)}{handler}{from}".TrimEnd());
+            context.Console.WriteLine($"#{frame.Id} {frame.Procedure}{at}{handler}{ReplExecution.From(context.Program, frame.Module, frame.ReturnLines)}");
         }
 
         return ReplCommandResult.Continue;
     }
-
-    // a line of the shell's program is a line it was typed in; a line of anything else is a line of a file.
-    private static string Where(ReplProgram program, string module, int line)
-        => line < 0
-            ? string.Empty
-            : module == ReplProgram.ModuleName && program.LineNumberAt(line) is { } number ? number.ToString() : string.Format(Resources.Repl_Frame_InModuleLine, module, line + 1);
 }

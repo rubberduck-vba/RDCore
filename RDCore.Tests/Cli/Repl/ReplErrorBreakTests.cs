@@ -209,6 +209,30 @@ public sealed class ReplErrorBreakTests
             => detail!.Contains("  Divide (Other line 5)") && detail.Contains($"  {ReplProgram.WorkspaceImmediateEntryPointName}") && !detail.Contains("_Immediate line")));
     }
 
+    // an activation of a module of the workspace that is inside a GoSub came from lines of that module, which the stack trace says as STACK does.
+    [TestMethod]
+    public async Task ARunAnErrorInAGoSubOfAModuleOfTheWorkspaceEnded_SaysTheLinesItCameFrom_ByTheModulesLines()
+    {
+        _platform.FindModuleAsync(Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(Task.FromResult<Uri?>(null));
+        _platform.ExecuteAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<bool>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult(DivisionByZero(8) with
+            {
+                Outcome = ExecutionOutcome.RuntimeError,
+                ErrorModule = "Other",
+                StackTrace =
+                [
+                    new ExecuteStackFrame("Divide", 8, 4, [4]) { Module = "Other" },
+                    new ExecuteStackFrame(ReplProgram.WorkspaceImmediateEntryPointName, 1, 0, null) { Module = ReplProgram.ImmediateModuleName },
+                ],
+            }));
+
+        await RunAsync(attachedToWorkspace: true, "Divide");
+
+        var from = string.Format(RDCore.CLI.Resources.Repl_Frame_FromGoSub, string.Format(RDCore.CLI.Resources.Repl_Frame_InModuleLine, "Other", 5));
+        _console.Received().WriteMessage(MessageKind.Error, Arg.Any<string>(), Arg.Is<string?>(detail
+            => detail!.Contains($"  Divide {string.Format(RDCore.CLI.Resources.Repl_Frame_InModuleLine, "Other", 9)} {from}")));
+    }
+
     [TestMethod]
     public async Task ARunAnErrorInAModuleOfTheWorkspaceEnded_SaysEachActivationByTheModulesLines_InTheSessionsLanguage()
     {
