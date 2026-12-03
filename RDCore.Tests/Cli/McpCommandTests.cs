@@ -110,7 +110,8 @@ public sealed class McpCommandTests
         var imported = sourceProject is null ? string.Empty : $", \"SourceProject\": \"{sourceProject}\"";
         await using var session = McpSession.Start(options,
             (".rdproj", $$"""
-                { "Version": "0.1.0", "ProjectInfo": { "Name": "Probe", "Modules": [ { "RelativeUri": "Module1.bas" }, { "RelativeUri": "Form1.frm" } ]{{imported}} } }
+                { "Version": "0.1.0", "ProjectInfo": { "Name": "Probe",
+                    "Modules": [ { "RelativeUri": "Module1.bas" }, { "RelativeUri": "Form1.frm" } ]{{imported}} } }
                 """),
             ("Form1.frm", string.Join("\r\n",
                 "VERSION 5.00",

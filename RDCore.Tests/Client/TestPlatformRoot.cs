@@ -10,9 +10,9 @@ namespace RDCore.Tests.Client;
 /// <summary>
 /// A platform root as a deployment has it, for the tests that start the language server as an IDE does
 /// (<see cref="RDCore.SDK.Client.RDCoreLanguageServerLaunch"/>) and those that start <c>rdc</c>: the components this test run built, at the root, and a
-/// manifest that names them relative to it. The core extension is in its folder of the root's extensions, described and allowed as a deployment has it. <c>rdc</c> is beside the manifest, as it is in a deployment, so its root is its own folder. A launch runs only
-/// the executables under its root, so the test run's own folder is copied in, once for the run; nothing the platform runs writes to its root, and every
-/// test that starts it shares this one.
+/// manifest that names them relative to it; the core extension in its folder of the root's extensions, described and allowed as a deployment has it.
+/// <c>rdc</c> is beside the manifest, as it is in a deployment, so its root is its own folder. A launch runs only the executables under its root, so the
+/// test run's own folder is copied in, once for the run; nothing the platform runs writes to its root, and every test that starts it shares this one.
 /// </summary>
 [TestClass]
 public static class TestPlatformRoot
@@ -135,10 +135,9 @@ public static class TestPlatformRoot
             File.Copy(Path.Combine(components.FullName, file), to);
         }
 
-        File.WriteAllText(Path.Combine(root, PlatformEnvironment.SettingsFileName), new JsonObject
-        {
-            [SettingsSchema.Root] = new JsonObject { ["Platform"] = new JsonObject { ["Extensions"] = new JsonObject { ["Allowed"] = new JsonArray(extension) } } },
-        }.ToJsonString());
+        var allowed = new JsonObject { ["Extensions"] = new JsonObject { ["Allowed"] = new JsonArray(extension) } };
+        File.WriteAllText(Path.Combine(root, PlatformEnvironment.SettingsFileName),
+            new JsonObject { [SettingsSchema.Root] = new JsonObject { ["Platform"] = allowed } }.ToJsonString());
 
         var describe = new ProcessStartInfo(Path.Combine(root, AppHost("rdc")))
         {
