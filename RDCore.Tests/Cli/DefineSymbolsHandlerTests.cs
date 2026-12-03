@@ -378,6 +378,27 @@ public sealed class DefineSymbolsHandlerTests
         Assert.IsNotInstanceOfType<VBPredeclaredInstanceSymbol>(provider.Session.Symbols.Resolver.ResolveValue("Fleet", ScopeKind.Module, mod1.Uri).Symbol);
     }
 
+    // a request that names its module only means the session's own module of that name: a standard module of the session's composes nothing, and the
+    // referenced project's class of the same name keeps what its own request composed.
+    [TestMethod]
+    public async Task TheSessionsOwnStandardModule_NamedOnly_DoesNotComposeAReferencedClassOfTheSameName()
+    {
+        var (provider, handler) = WithOwnModules(OwnMod1, ("src/Fleet.bas", "Fleet", ModuleType.StdModule));
+        var libraryUri = SymbolUri.Member(NavalLibRoot, "Fleet");
+        var library = NavalLibRequest("Fleet", ModuleType.ClassModule, new ModuleDirectives(Exposed: true), Procedure("Reset"));
+        await handler.Handle(library with { ImplementedInterfaceNames = ["IShip"] }, CancellationToken.None);
+        var symbols = provider.Session.Symbols;
+        Assert.IsTrue(symbols.TryGetModule(libraryUri, out var composed) && composed is VBClassModuleSymbol);
+        CollectionAssert.AreEqual(new[] { "IShip" }, ((VBClassModuleSymbol)composed).ImplementedInterfaceNames.ToArray(),
+            "premise: its own request composed it");
+        Assert.IsTrue(symbols.TryGetModule("Fleet", out var own) && own is not VBClassModuleSymbol, "premise: the session's own Fleet is a standard module");
+
+        await handler.Handle(Request(Procedure("Run")) with { ModuleName = "Fleet" }, CancellationToken.None);
+
+        Assert.IsTrue(symbols.TryGetModule(libraryUri, out var after));
+        CollectionAssert.AreEqual(new[] { "IShip" }, ((VBClassModuleSymbol)after).ImplementedInterfaceNames.ToArray());
+    }
+
     private sealed class RecordingLogger : Microsoft.Extensions.Logging.ILogger<DefineSymbolsHandler>
     {
         public List<(Microsoft.Extensions.Logging.LogLevel Level, string Message)> Entries { get; } = [];
