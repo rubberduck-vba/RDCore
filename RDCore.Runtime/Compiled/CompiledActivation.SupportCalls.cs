@@ -10,9 +10,9 @@ public sealed partial class CompiledActivation
     /// Runs the statement at <paramref name="pc"/> as the interpreter runs it, as a support call, with every variable written into the frame: a <c>Set</c>
     /// (MS-VBAL §5.4.3.9) given what compiled code does not evaluate (a call, a member of an object, <c>New</c>) or of what it does not assign, or a call
     /// statement compiled code does not make (MS-VBAL §5.4.2.1), or a <c>ReDim</c> or an <c>Erase</c> (MS-VBAL §5.4.3.3-4) or the Let of an array to a
-    /// <c>Variant</c> (MS-VBAL §5.4.3.8), in the <c>With</c> block it is written in. Each call it makes is made once. What the statement held while it ran is let go of when it
-    /// is over, as the interpreter lets go of it before the next instruction: an object's <c>Terminate</c> runs there. The frame says the instruction is the
-    /// one being run, as it does of a call.
+    /// <c>Variant</c> (MS-VBAL §5.4.3.8), in the <c>With</c> block it is written in. Each call it makes is made once. What the statement held while it ran
+    /// is let go of when it is over, as the interpreter lets go of it before the next instruction: an object's <c>Terminate</c> runs there. The frame says
+    /// the instruction is the one being run, as it does of a call.
     /// </summary>
     /// <param name="pc">The offset of the statement.</param>
     /// <returns>
