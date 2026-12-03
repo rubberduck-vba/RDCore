@@ -152,13 +152,13 @@ public sealed class StatementOperandStaticSemanticsTests
         const string program = """
             Attribute VB_Name = "Program"
             Option Explicit
-            Private Enum E
+            Private Enum Shade
                 A
                 B
             End Enum
             Public Sub Main()
-                Dim e As E
-                For e = A To B
+                Dim counter As Shade
+                For counter = A To B
                 Next
             End Sub
             """;
