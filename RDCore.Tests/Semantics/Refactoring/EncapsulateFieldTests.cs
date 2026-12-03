@@ -335,6 +335,20 @@ public sealed class EncapsulateFieldTests
     }
 
     [TestMethod]
+    public void APrivateType_IsNoHolder_OfAVariableOfAnotherModulesTypeOfTheSameName()
+    {
+        var module1 = Header + "Private Type TState\r\n    count As Long\r\nEnd Type\r\n\r\nPrivate state As Module2.TState\r\nPublic total As Long\r\n\r\n"
+            + "Public Sub Reset()\r\n    total = 0\r\nEnd Sub\r\n";
+        var module2 = UserHeader + "Public Type TState\r\n    name As String\r\nEnd Type\r\n";
+
+        var text = Encapsulated(Compose(module1, module2), "total");
+
+        StringAssert.Contains(text, "Private Type TState\r\n    count As Long\r\nEnd Type\r\n");
+        StringAssert.Contains(text, "Private Type TModule1\r\n    total As Long\r\nEnd Type\r\n");
+        StringAssert.Contains(text, "    this.total = 0\r\n");
+    }
+
+    [TestMethod]
     public void AFieldPassedByRefOutsideAStandardModule_IsEncapsulated_AndTheCallIsReported()
     {
         var module2 = UserHeader + "Private Sub Bump(ByRef n As Long)\r\n    n = n + 1\r\nEnd Sub\r\n\r\nPublic Sub Main()\r\n    Bump count\r\nEnd Sub\r\n";
