@@ -484,7 +484,9 @@ public interface IReplCommand
     /// <summary>The command's primary name, as <c>HELP</c> lists it. Matched case-insensitively.</summary>
     string Name { get; }
 
-    /// <summary>Alternative spellings that resolve to this command; none by default.</summary>
+    /// <summary>
+    /// Alternative spellings that resolve to this command; none by default.
+    /// </summary>
     IReadOnlyList<string> Aliases => [];
 
     /// <summary>A one-line description, for <c>HELP</c>.</summary>
@@ -520,9 +522,13 @@ public interface IReplCommand
 /// </remarks>
 public interface IReplCommandDescriptor : IReplCommand
 {
-    /// <summary>The forms of the verb's arguments, as they are now: a choice can be of what the shell has at the time (its themes).</summary>
+    /// <summary>
+    /// The forms of the verb's arguments, as they are when asked: a choice can be of what the shell has at the time (its themes).
+    /// </summary>
     IReadOnlyList<IReadOnlyList<VerbArgument>> Forms { get; }
 
-    /// <summary>The verb, as the command is named, and the forms of its arguments.</summary>
+    /// <summary>
+    /// The verb, as the command is named, and the forms of its arguments.
+    /// </summary>
     VerbDescriptor Descriptor => new() { Name = Name, Aliases = Aliases, Summary = Summary, Forms = Forms };
 }
