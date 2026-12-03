@@ -287,7 +287,7 @@ itself.
 `Asc` is the code of the first character: its ASCII code below 128, and above it its code in the environment's ANSI
 code page ([**RD-VBAL §2.3.1.2** Session Services](rd-vbal.2.3.1.2.session-services.md)), where a double-byte code is
 one negative `Integer` and a character the code page lacks is the code its encoder maps it to. `AscW` is the first code
-unit, as an `Integer`, so one above U+7FFF is negative. `AscB` is the first byte of the `String`'s UTF-16LE data.
+unit, as an `Integer`, so one above U+7FFF is negative. `AscB` is the first byte of the `String`'s UTF-16LE data, as a `Byte`.
 
 A zero-length `String` is error `5` for all three. A `String` of a single byte (`ChrB(65)`) has no first character:
 `Asc` and `AscW` of it are error `5`.

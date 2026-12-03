@@ -383,7 +383,7 @@ public sealed class StdLibDispatchTests
             .OfType<VBFunctionMemberSymbol>().Single(member => member.Name == "AscB");
         var strings = Substitute.For<IStdStringsModule>();
         strings.AscB(Arg.Any<VBStringValue>())
-            .Returns(RuntimeSemanticsEvaluationResult<VBIntegerValue>.Success(new VBIntegerValue(0)));
+            .Returns(RuntimeSemanticsEvaluationResult<VBByteValue>.Success(new VBByteValue(0)));
         var dispatcher = new StdLibDispatcher(new Dictionary<Type, object> { [typeof(IStdStringsModule)] = strings });
 
         var result = dispatcher.Dispatch(
@@ -402,7 +402,7 @@ public sealed class StdLibDispatchTests
             .OfType<VBFunctionMemberSymbol>().Single(member => member.Name == "AscB");
         var strings = Substitute.For<IStdStringsModule>();
         strings.AscB(Arg.Any<VBStringValue>())
-            .Returns(RuntimeSemanticsEvaluationResult<VBIntegerValue>.Success(new VBIntegerValue(0)));
+            .Returns(RuntimeSemanticsEvaluationResult<VBByteValue>.Success(new VBByteValue(0)));
         var dispatcher = new StdLibDispatcher(new Dictionary<Type, object> { [typeof(IStdStringsModule)] = strings });
 
         var result = dispatcher.Dispatch(
