@@ -119,7 +119,7 @@ internal sealed record class WorkspaceLens(LspRange Range, SymbolLensKind Kind, 
 
 /// <inheritdoc cref="IRenameService"/>
 /// <remarks>
-/// The workspace is composed from the parse of each document as the server holds it - the text the client last sent - each project among the libraries and the
+/// The workspace is composed from the parse of each document as the server holds it (the text the client last sent), each project among the libraries and the
 /// projects it references, as the symbols of the workspace are (<see cref="IReferencedProjectService.Compose"/>).
 /// </remarks>
 internal sealed class RenameService(
