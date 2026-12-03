@@ -48,14 +48,6 @@ public sealed record class UnaryLetCoerceOperatorRuntimeSemantics(
         // program asked for all the same - the same flag BinaryLetCoerceOperatorRuntimeSemantics records.
         => builder.AddFlags(ConversionSemanticFlags.Explicit);
 
-    protected override OperatorAnalysisContext<ConversionSemanticFlags> CreateAnalysisContext(
-        SyntaxNode node,
-        DetermineOperatorEffectiveTypeResult determineOperatorEffectiveTypeResult,
-        LetCoercionAnalysisContext coercionResult,
-        RuntimeSemanticsEvaluationResult evaluationResult,
-        ConversionSemanticFlags semanticFlags)
-        => new(node.Identity, determineOperatorEffectiveTypeResult, coercionResult, evaluationResult, semanticFlags);
-
     /// <summary>
     /// MS-VBAL 5.6.6: "the declared type of a parenthesized expression is that of the enclosed
     /// expression" — always applicable, so the arithmetic table the base falls back to (which would make

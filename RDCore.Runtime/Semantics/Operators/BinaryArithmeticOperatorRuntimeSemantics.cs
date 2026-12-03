@@ -178,14 +178,6 @@ public abstract record class BinaryArithmeticOperatorRuntimeSemantics(
     protected static RuntimeSemanticsEvaluationResult Overflowed(ExpressionNode expression, VBTypedValue ieee)
         => RuntimeSemanticsEvaluationResult.Error(OnOverflow(expression, Exceptions.VBRuntimeError_ArithmeticOverflow).ErrorInfo!, ieee);
 
-    protected sealed override OperatorAnalysisContext<ArithmeticOperatorSemanticFlags> CreateAnalysisContext(
-        SyntaxNode node,
-        DetermineOperatorEffectiveTypeResult determineOperatorEffectiveTypeResult,
-        LetCoercionAnalysisContext coercionResult,
-        RuntimeSemanticsEvaluationResult evaluationResult,
-        ArithmeticOperatorSemanticFlags semanticFlags)
-        => new(node.Identity, determineOperatorEffectiveTypeResult, coercionResult, evaluationResult, semanticFlags);
-
     protected sealed override OperatorFact? CreateFact(
         string token, ExpressionNode expression, VBType? effectiveType, ArithmeticOperatorSemanticFlags flags,
         StringComparisonRules comparison, bool isValueKnown, VBErrorInfo? error)
@@ -301,7 +293,7 @@ public abstract record class BinaryArithmeticOperatorRuntimeSemantics(
         ConversionOperationSemanticContext coercionContext,
         ISemanticContextContributor<BinaryArithmeticOperatorSemanticContext, ArithmeticOperatorSemanticFlags> builder,
         ExpressionNode expression,
-        OperatorAnalysisContext<ArithmeticOperatorSemanticFlags> analysisContext,
+        OperatorAnalysisContext analysisContext,
         params VBTypedValue[] operands)
     {
         // an operand let-coerced from a fractional to a whole-number type is rounded, and the operation runs on the rounded value.
