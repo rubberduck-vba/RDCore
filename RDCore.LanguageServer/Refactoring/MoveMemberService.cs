@@ -29,7 +29,8 @@ internal interface IMoveMemberService
     Task<MemberMoveAnswer> MoveAsync(Uri documentUri, SourceRange range, MemberMoveDirection direction, CancellationToken token);
 
     /// <summary>
-    /// The title of the sort of the procedures of a document; null when they are sorted already, or when the document is of no module.
+    /// The title of the sort of the procedures of a document, each of its modules sorted on its own (its own and each block's); null when they are sorted
+    /// already, or when the document is of no module.
     /// </summary>
     Task<string?> SortOfferAsync(Uri documentUri, CancellationToken token);
 
@@ -65,7 +66,7 @@ internal sealed class MoveMemberService(IRenameService rename, IParsingClientSer
 
     public async Task<IReadOnlyList<MemberMoveOffer>> OffersAsync(Uri documentUri, SourceRange range, CancellationToken token)
     {
-        if (await ModuleOfAsync(documentUri, token) is not { } module)
+        if (await ModuleAtAsync(documentUri, range, token) is not { } module)
         {
             return [];
         }
@@ -78,7 +79,7 @@ internal sealed class MoveMemberService(IRenameService rename, IParsingClientSer
 
     public async Task<MemberMoveAnswer> MoveAsync(Uri documentUri, SourceRange range, MemberMoveDirection direction, CancellationToken token)
     {
-        if (await ModuleOfAsync(documentUri, token) is not { } module
+        if (await ModuleAtAsync(documentUri, range, token) is not { } module
             || MemberMoves.Plan(module.Parse, module.Source, range, direction) is not { } plan)
         {
             return new MemberMoveAnswer(documentUri, null, null, Format("MoveMember_Nothing"));
@@ -92,36 +93,50 @@ internal sealed class MoveMemberService(IRenameService rename, IParsingClientSer
 
         var edits = MemberMoves.Edits(module.Source, plan);
         var moved = await parsing.ParseFragmentAsync(module.Document.Id.Uri.ToUri(), DeclarationEdits.ApplyTo(module.Source, edits), token);
-        return MemberMoves.Verify(plan, moved)
+        return MemberMoves.Verify(plan, module.PartOf(moved))
             ? new MemberMoveAnswer(documentUri, version, edits, null)
             : new MemberMoveAnswer(documentUri, version, null, Format("MoveMember_VerificationFailed", plan.Units[plan.Moved].Name));
     }
 
     public async Task<string?> SortOfferAsync(Uri documentUri, CancellationToken token)
-        => await ModuleOfAsync(documentUri, token) is { } module && MemberMoves.Sort(module.Parse, module.Source).Count > 0 ? Format("SortMembers_Title") : null;
+        => (await ModulesOfAsync(documentUri, token)).Any(module => MemberMoves.Sort(module.Parse, module.Source).Count > 0)
+            ? Format("SortMembers_Title")
+            : null;
 
     public async Task<MemberMoveAnswer> SortAsync(Uri documentUri, CancellationToken token)
     {
-        if (await ModuleOfAsync(documentUri, token) is not { } module || MemberMoves.Sort(module.Parse, module.Source) is not { Count: > 0 } edits)
+        // each module of the document is sorted on its own, and each is verified in its part of the sorted text.
+        var modules = await ModulesOfAsync(documentUri, token);
+        if (modules.SelectMany(module => MemberMoves.Sort(module.Parse, module.Source)).ToList() is not { Count: > 0 } edits)
         {
             return new MemberMoveAnswer(documentUri, null, null, Format("SortMembers_Nothing"));
         }
 
-        var version = module.Document.Version;
-        var text = DeclarationEdits.ApplyTo(module.Source, edits);
-        var sorted = await parsing.ParseFragmentAsync(module.Document.Id.Uri.ToUri(), text, token);
-        return MemberMoves.VerifySort(module.Parse, sorted, text)
-            ? new MemberMoveAnswer(documentUri, version, edits, null)
-            : new MemberMoveAnswer(documentUri, version, null, Format("SortMembers_VerificationFailed"));
+        var (document, source) = (modules[0].Document, modules[0].Source);
+        var text = DeclarationEdits.ApplyTo(source, edits);
+        var sorted = await parsing.ParseFragmentAsync(document.Id.Uri.ToUri(), text, token);
+        return modules.All(module => MemberMoves.VerifySort(module.Parse, module.PartOf(sorted), text))
+            ? new MemberMoveAnswer(documentUri, document.Version, edits, null)
+            : new MemberMoveAnswer(documentUri, document.Version, null, Format("SortMembers_VerificationFailed"));
     }
 
-    // the module of a document of the workspace; null for a document of no module, and for a program, which has no procedures to move.
-    private async Task<RenameWorkspace.DocumentModule?> ModuleOfAsync(Uri documentUri, CancellationToken token)
+    // the module a range of a document is in: the block whose lines hold its start, or else the document's own module; null for a document of no module, and
+    // for a program, which has no procedures to move.
+    private async Task<RenameWorkspace.DocumentModule?> ModuleAtAsync(Uri documentUri, SourceRange range, CancellationToken token)
         => await rename.ComposeAsync(token) is { } workspace
-            && workspace.DocumentOf(documentUri) is (_, { } module)
-            && !BasicProgramText.IsProgram(module.Document.Id.Uri.GetFileSystemPath())
+            && workspace.DocumentAt(documentUri, new OmniSharp.Extensions.LanguageServer.Protocol.Models.Position(range.Start.Line, range.Start.Character))
+                is (_, { } module)
+            && !IsProgram(module)
             ? module
             : null;
+
+    // the modules of a document of the workspace, its own first, then each block's; none for a document of no module, and for a program.
+    private async Task<IReadOnlyList<RenameWorkspace.DocumentModule>> ModulesOfAsync(Uri documentUri, CancellationToken token)
+        => await rename.ComposeAsync(token) is { } workspace && workspace.ModulesOf(documentUri) is { Count: > 0 } modules && !IsProgram(modules[0])
+            ? modules
+            : [];
+
+    private static bool IsProgram(RenameWorkspace.DocumentModule module) => BasicProgramText.IsProgram(module.Document.Id.Uri.GetFileSystemPath());
 
     private static string Title(MemberMovePlan plan)
         => Format(plan.Direction is MemberMoveDirection.Up ? "MoveMember_UpTitle" : "MoveMember_DownTitle", plan.Units[plan.Moved].Name);
