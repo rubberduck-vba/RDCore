@@ -196,7 +196,7 @@ public sealed class LenAndLenBTests
         Assert.Contains("4", Run([("Rec", type)], "Debug.Print Len(Rec)")[0]);
     }
 
-    // vb6.exe: parity-029 small-misc. A Variant holding an array has no length: Len(Array(1)) is a type mismatch, not the 8 bytes of a pointer.
+    // vb6.exe: a Variant holding an array has no length, so Len(Array(1)) is a type mismatch.
     [TestMethod]
     public void Len_OfAVariantHoldingAnArray_IsError13()
         => Assert.AreEqual((int)VBRuntimeErrorId.TypeMismatch, StdStringsTestHarness.RunToError("Debug.Print Len(Array(1))"));

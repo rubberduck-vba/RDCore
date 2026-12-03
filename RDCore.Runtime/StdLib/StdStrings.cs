@@ -377,7 +377,7 @@ public sealed class StdStrings(IRuntimeSession session) : IStdStringsModule
             return Fail<VBVariantValue>(VBRuntimeErrorId.TypeMismatch, inMemory ? nameof(LenB) : nameof(Len), "Expression is an Error value, which has no length");
         }
 
-        // an array has no size to report: vb6.exe raises a type mismatch for a Variant holding one (parity-029 small-misc).
+        // an array has no size to report: vb6.exe raises a type mismatch for a Variant holding one.
         if (value is VBArrayValue)
         {
             return Fail<VBVariantValue>(VBRuntimeErrorId.TypeMismatch, inMemory ? nameof(LenB) : nameof(Len), "Expression is an array, which has no length");
@@ -2061,7 +2061,7 @@ public sealed class StdStrings(IRuntimeSession session) : IStdStringsModule
         }
 
         // two zero-length strings are equal whatever Compare is, as InStr's zero-length search takes no Compare
-        // (Excel: oracle instr-text I01; vb6.exe: parity-029 small-misc).
+        // (observed in Excel and vb6.exe).
         if (left.Value.Length == 0 && right.Value.Length == 0 && left.TrailingByte is null && right.TrailingByte is null)
         {
             return InVariant(new VBIntegerValue(0));
