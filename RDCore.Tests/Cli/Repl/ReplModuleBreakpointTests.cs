@@ -55,10 +55,10 @@ public sealed class ReplModuleBreakpointTests
     {
         var program = new ReplProgram { AttachedToWorkspace = attachedToWorkspace };
         var keys = new ScriptedKeys(interactive: false).Lines(lines);
-        var shell = new ReplShell(
-            program, _console, _platform, new ReplDocument(program, _platform),
-            new ReplCommandDispatcher([Quiet(ReplCommandNames.Splash), Quiet(ReplCommandNames.Memory), new BreakReplCommand()]), NullLogger<ReplShell>.Instance,
-            new ConsolePromptEditor(keys, new StringWriter(), () => 80));
+        var shell = ReplShells.Of(
+            program, _console, _platform,
+            new ReplCommandDispatcher([Quiet(ReplCommandNames.Splash), Quiet(ReplCommandNames.Memory), new BreakReplCommand()]),
+            keys, new ConsolePromptEditor(keys, new StringWriter(), () => 80));
         await shell.RunAsync(CancellationToken.None);
     }
 

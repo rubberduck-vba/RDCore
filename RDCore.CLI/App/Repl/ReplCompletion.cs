@@ -42,10 +42,10 @@ internal sealed class ReplCompletion(ReplProgram program, IReplPlatformClient pl
         // the arguments of a command are no VBA: nothing is offered in them unless the command describes them, and then the language server completes them as
         // its verb says, in the program it acts on.
         var typed = line[..Math.Min(cursor, line.Length)].TrimStart();
-        var verb = typed.Length > 0 && !char.IsAsciiDigit(typed[0]) ? typed[..IndexOfSeparator(typed)] : string.Empty;
-        if (verb.Length < typed.Length && commands.IsCommandName(verb))
+        var verb = typed.Length > 0 && !char.IsAsciiDigit(typed[0]) ? ReplInputParser.SplitVerb(typed) : string.Empty;
+        if (verb.Length < typed.Length && commands.TryGetCommand(verb, out var named))
         {
-            if (CommandNamed(verb) is not IReplCommandDescriptor || !platform.Provides<SessionCompletion>())
+            if (named is not IReplCommandDescriptor || !platform.Provides<SessionCompletion>())
             {
                 return [];
             }
@@ -91,7 +91,7 @@ internal sealed class ReplCompletion(ReplProgram program, IReplPlatformClient pl
     {
         // a command's arguments are no call of the program's.
         var typed = line[..Math.Min(cursor, line.Length)].TrimStart();
-        var verb = typed.Length > 0 && !char.IsAsciiDigit(typed[0]) ? typed[..IndexOfSeparator(typed)] : string.Empty;
+        var verb = typed.Length > 0 && !char.IsAsciiDigit(typed[0]) ? ReplInputParser.SplitVerb(typed) : string.Empty;
         if (verb.Length > 0 && commands.IsCommandName(verb) || !platform.Provides<SessionSignatureHelp>() || program.ToCompletionSource(line, cursor) is not { } site)
         {
             return null;
@@ -114,10 +114,10 @@ internal sealed class ReplCompletion(ReplProgram program, IReplPlatformClient pl
             return false;
         }
 
-        var verb = char.IsAsciiDigit(typed[0]) ? string.Empty : typed[..IndexOfSeparator(typed)];
-        if (verb.Length > 0 && verb.Length < typed.Length && commands.IsCommandName(verb))
+        var verb = char.IsAsciiDigit(typed[0]) ? string.Empty : ReplInputParser.SplitVerb(typed);
+        if (verb.Length > 0 && verb.Length < typed.Length && commands.TryGetCommand(verb, out var named))
         {
-            return CommandNamed(verb) is IReplCommandDescriptor;
+            return named is IReplCommandDescriptor;
         }
 
         // the language server is asked as a trigger character asks it: for the list of an Enum argument, and nothing anywhere else.
@@ -158,16 +158,6 @@ internal sealed class ReplCompletion(ReplProgram program, IReplPlatformClient pl
         {
             _registering.Release();
         }
-    }
-
-    private IReplCommand? CommandNamed(string verb)
-        => commands.Commands.FirstOrDefault(command => command.Aliases.Prepend(command.Name).Contains(verb, StringComparer.OrdinalIgnoreCase));
-
-    // a verb ends at the first whitespace, as the shell reads it (ReplInputParser).
-    private static int IndexOfSeparator(string text)
-    {
-        var index = text.AsSpan().IndexOfAny(' ', '\t');
-        return index < 0 ? text.Length : index;
     }
 
     // the first word of a line that has no number, which a command is named by.

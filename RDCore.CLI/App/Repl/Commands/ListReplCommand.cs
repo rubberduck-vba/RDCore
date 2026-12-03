@@ -29,7 +29,6 @@ namespace RDCore.CLI.App.Repl.Commands;
 internal sealed class ListReplCommand : IReplCommand
 {
     public string Name => ReplCommandNames.List;
-    public IReadOnlyList<string> Aliases => [];
     public bool WorksOnTheProgram => true;
     public string Summary => Resources.Repl_List_Summary;
 

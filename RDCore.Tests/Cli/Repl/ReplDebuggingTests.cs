@@ -51,7 +51,9 @@ public sealed class ReplDebuggingTests
 
     private Task RunAsync() => new RunReplCommand().ExecuteAsync(_context, string.Empty, CancellationToken.None);
 
-    private Task CommandAsync(IReplCommand command, string arguments = "") => command.ExecuteAsync(_context, arguments, CancellationToken.None);
+    // as the shell runs one: the dispatcher refuses a command that needs a program that waits when none does.
+    private Task CommandAsync(IReplCommand command, string arguments = "")
+        => new ReplCommandDispatcher([command]).DispatchAsync(_context, command.Name, arguments, CancellationToken.None);
 
     private int[] BreakpointLines() => [.. _context.Debugger.Breakpoints.Select(breakpoint => breakpoint.LineNumber)];
 

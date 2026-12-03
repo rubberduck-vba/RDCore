@@ -479,7 +479,7 @@ internal static class ReplExecution
         }
 
         await ListReplCommand.WriteModuleAsync(
-            context, document, text, line - around, line + around, line, context.Debugger.ModuleBreakpoints.Of(module), CancellationToken.None);
+            context, document, text, line - around, line + around, line, context.Debugger.Store.Of(module), CancellationToken.None);
     }
 
     // BASIC has always said which line it died on, and so does this: the title carries the program's own
