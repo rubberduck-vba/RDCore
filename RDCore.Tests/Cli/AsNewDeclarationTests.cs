@@ -140,8 +140,8 @@ public sealed class AsNewDeclarationTests
         => Assert.AreEqual("1|False|0|", await RunAsync(
             "Dim h As New Holder\r\nh.C.Add 1\r\nP h.C.Count\r\nSet h.C = Nothing\r\nP (h.C Is Nothing)\r\nP h.C.Count", "", "Public C As New Collection"));
 
-    // an array of a record declared As New (§5.2.3.1.3 allows it on a member): each element is a new object when it is referred to, fixed-size or
-    // resized (parity run).
+    // an array of a record declared As New (MS-VBAL §5.2.3.3: a member's array takes an As New clause): each element is a new object when it is referred to,
+    // fixed-size or resized.
     [TestMethod]
     [DataRow("Items(1) As New Thing", "")]
     [DataRow("Items() As New Thing", "ReDim x.Items(1)\r\n")]
