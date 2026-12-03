@@ -77,21 +77,21 @@ public sealed class VbpProjectImporterTests
     }
 
     [TestMethod]
-    [DataRow(@"..\Shared\Util.bas", DisplayName = "a sibling folder")]
-    [DataRow(@"..\MyProjOld\Util.bas", DisplayName = "a sibling whose name starts as the folder's")]
-    [DataRow(@"Sub\..\..\Util.bas", DisplayName = "out through a sub-folder")]
-    public void APathThatLeavesTheFolder_IsNoted(string path)
+    [DataRow(@"..\Shared\Util.bas", "../Shared/Util.bas", DisplayName = "a sibling folder")]
+    [DataRow(@"..\MyProjOld\Util.bas", "../MyProjOld/Util.bas", DisplayName = "a sibling whose name starts as the folder's")]
+    [DataRow(@"Sub\..\..\Util.bas", "../Util.bas", DisplayName = "out through a sub-folder")]
+    public void APathThatLeavesTheFolder_IsTheProjectsFile_AsVB6HasIt(string path, string expected)
     {
         var import = VbpProjectImporter.Import($"Module=Util; {path}", "MyProj.vbp", Libraries, MyProj);
 
-        Assert.IsEmpty(import.Project.Modules);
-        Assert.AreEqual((VbpImportNoteKind.OutsideProjectFolder, path), import.Notes.Select(note => (note.Kind, note.Subject)).Single());
+        CollectionAssert.AreEqual(new[] { expected }, import.Project.Modules.Select(module => module.RelativeUri).ToArray());
+        Assert.IsEmpty(import.Notes);
     }
 
     [TestMethod]
-    public void APathThatClimbsOutOfAFolderThatIsNotKnown_IsNoted_ASubFoldersIsResolved()
+    public void APathThatClimbsOutOfAFolderThatIsNotKnown_KeepsItsDots_ASubFoldersIsResolved()
     {
-        Assert.IsEmpty(ModulesOf(@"Module=Util; ..\MyProj\Util.bas", folder: null), "whether it comes back in is not known");
+        CollectionAssert.AreEqual(new[] { "../MyProj/Util.bas" }, ModulesOf(@"Module=Util; ..\MyProj\Util.bas", folder: null));
         CollectionAssert.AreEqual(new[] { "Util.bas" }, ModulesOf(@"Module=Util; Sub\..\Util.bas", folder: null));
     }
 
@@ -100,7 +100,7 @@ public sealed class VbpProjectImporterTests
     {
         var project = Import().Project;
 
-        CollectionAssert.AreEqual(new[] { "frmMain.frm", "modMain.bas", "Classes/clsThing.cls", "ctlGauge.ctl" },
+        CollectionAssert.AreEqual(new[] { "frmMain.frm", "modMain.bas", "Classes/clsThing.cls", "../Shared/modShared.bas", "ctlGauge.ctl" },
             project.Modules.Select(module => module.RelativeUri).ToArray(), "a form and a UserControl are designed modules");
         CollectionAssert.Contains(project.Folders, "Classes");
     }
@@ -256,7 +256,8 @@ public sealed class VbpProjectImporterTests
 
         var info = project.ProjectInfo;
         Assert.AreEqual("NavalBattle", info.Name);
-        CollectionAssert.AreEqual(new[] { "frmMain.frm", "modMain.bas", "Classes/clsThing.cls", "ctlGauge.ctl" }, info.Modules.Select(module => module.RelativeUri).ToArray());
+        CollectionAssert.AreEqual(
+            new[] { "frmMain.frm", "modMain.bas", "Classes/clsThing.cls", "../Shared/modShared.bas", "ctlGauge.ctl" }, info.Modules.Select(module => module.RelativeUri).ToArray());
         Assert.AreEqual(DocClassType.ExcelWorkbook, info.Modules.Single(module => module.RelativeUri == "modMain.bas").Super, "kept by its path, in any case");
         CollectionAssert.AreEqual(new[] { "stdole", "Scripting" }, info.References.Select(reference => reference.Name).ToArray(),
             "ADODB is no longer referenced, and VBA is no reference: every project has it");
@@ -346,12 +347,12 @@ public sealed class VbpProjectImporterTests
             (VbpImportNoteKind.UnresolvedReference, "Custom Library"),
             (VbpImportNoteKind.ProjectReference, @"..\Shared\Shared.vbp"),
             (VbpImportNoteKind.Control, "MSCOMCTL.OCX"),
-            (VbpImportNoteKind.OutsideProjectFolder, @"..\Shared\modShared.bas"),
             (VbpImportNoteKind.AbsolutePath, @"C:\Elsewhere\modAbsolute.bas"),
             (VbpImportNoteKind.NotAModule, "deScores.dsr"),
             (VbpImportNoteKind.Startup, "Sub Main"),
         }, import.Notes.Select(note => (note.Kind, note.Subject)).ToArray());
-        Assert.IsFalse(import.Project.Modules.Any(module => module.RelativeUri.Contains("modShared") || module.RelativeUri.Contains("modAbsolute")));
+        Assert.IsTrue(import.Project.Modules.Any(module => module.RelativeUri == "../Shared/modShared.bas"), "a file outside the folder is the project's");
+        Assert.IsFalse(import.Project.Modules.Any(module => module.RelativeUri.Contains("modAbsolute")), "no folder is known to write it relative to");
     }
 
     // what follows the first [section] is the settings of add-ins, none of the project's.
@@ -368,32 +369,30 @@ public sealed class VbpProjectImporterTests
         Assert.AreEqual("Le contrôle « MSCOMCTL.OCX » n'est pas repris : la plateforme n'héberge pas de contrôles ActiveX.", note.ToMessage(CultureInfo.GetCultureInfo("fr-CA")));
     }
 
-    // a ..\ file is a module of this project, as in VB6, when a folder of the workspace holds it; one that none holds is said so.
+    // a path that cannot be written relative to the project's folder is said so.
     [TestMethod]
-    public void AFileOutsideEveryWorkspaceFolder_IsSaidToBeSo()
+    public void APathThatCannotBeWrittenRelative_IsSaidToBeSo()
     {
-        var note = new VbpImportNote(VbpImportNoteKind.OutsideProjectFolder, @"..\Shared\Utils.bas");
+        var note = new VbpImportNote(VbpImportNoteKind.AbsolutePath, @"D:\Shared\Utils.bas");
 
-        Assert.AreEqual(@"'..\Shared\Utils.bas' is not carried over: it is outside every folder of the workspace. Open the folder it is in as a workspace folder too, and import the project again.",
+        Assert.AreEqual(
+            @"'D:\Shared\Utils.bas' is not carried over: it cannot be written relative to the project's folder, and a project file lists no absolute path.",
             note.ToMessage(CultureInfo.InvariantCulture));
-        StringAssert.Contains(note.ToMessage(CultureInfo.GetCultureInfo("fr-CA")), "hors de tous les dossiers de l'espace de travail");
+        StringAssert.Contains(note.ToMessage(CultureInfo.GetCultureInfo("fr-CA")), "relativement au dossier du projet");
     }
 
-    // the folder of the .vbp, and the folders of the workspace: one beside it (Shared) the client opened too, one (Elsewhere) it did not.
-    private static readonly string Projects = Path.Combine(Path.GetTempPath(), "rdcore-import-bounds");
+    // the folder of the .vbp, with a folder beside it (Shared) and one (Elsewhere) the platform has no other reason to know: a .vbp lists any path, as VB6.
+    private static readonly string Projects = Path.Combine(Path.GetTempPath(), "rdcore-import-paths");
     private static readonly string NavalBattle = Path.Combine(Projects, "NavalBattle");
     private static readonly string Shared = Path.Combine(Projects, "Shared");
 
-    private static bool InWorkspace(string path)
-        => new WorkspaceFolders([NavalBattle, Shared]).Contains(path);
-
-    private static VbpImport ImportBounded(string vbp, bool withWorkspace = true)
-        => VbpProjectImporter.Import(vbp, "NavalBattle.vbp", Libraries, NavalBattle, withWorkspace ? InWorkspace : null);
+    private static VbpImport ImportFromNavalBattle(string vbp)
+        => VbpProjectImporter.Import(vbp, "NavalBattle.vbp", Libraries, NavalBattle);
 
     [TestMethod]
-    public void AFileInAnotherWorkspaceFolder_IsAModuleOfTheProject_ByItsRelativePath()
+    public void AFileInAnotherFolder_IsAModuleOfTheProject_ByItsRelativePath()
     {
-        var import = ImportBounded(@"Module=Util; ..\Shared\Util.bas" + "\r\n" + @"Class=Ship; ..\Shared\Model\Ship.cls");
+        var import = ImportFromNavalBattle(@"Module=Util; ..\Shared\Util.bas" + "\r\n" + @"Class=Ship; ..\Shared\Model\Ship.cls");
 
         CollectionAssert.AreEqual(new[] { "../Shared/Util.bas", "../Shared/Model/Ship.cls" }, import.Project.Modules.Select(module => module.RelativeUri).ToArray());
         Assert.IsEmpty(import.Notes);
@@ -401,9 +400,9 @@ public sealed class VbpProjectImporterTests
     }
 
     [TestMethod]
-    public void AnAbsolutePathInAWorkspaceFolder_IsWrittenRelative_AndOneInTheProjectsOwnToo()
+    public void AnAbsolutePath_IsWrittenRelative_AndOneInTheProjectsOwnFolderToo()
     {
-        var import = ImportBounded($"Module=Util; {Path.Combine(Shared, "Util.bas")}\r\nModule=Main; {Path.Combine(NavalBattle, "Main.bas")}");
+        var import = ImportFromNavalBattle($"Module=Util; {Path.Combine(Shared, "Util.bas")}\r\nModule=Main; {Path.Combine(NavalBattle, "Main.bas")}");
 
         CollectionAssert.AreEqual(new[] { "../Shared/Util.bas", "Main.bas" }, import.Project.Modules.Select(module => module.RelativeUri).ToArray(),
             "nothing a project file lists is absolute");
@@ -411,23 +410,14 @@ public sealed class VbpProjectImporterTests
     }
 
     [TestMethod]
-    public void AFileInNoWorkspaceFolder_IsNoted_WhetherItsPathClimbsOutOrIsAbsolute()
+    public void AFileOutsideEveryFolderTheWorkspaceHas_IsTheProjectsToo_WhetherItsPathClimbsOutOrIsAbsolute()
     {
-        var absolute = Path.Combine(Projects, "Elsewhere", "Util.bas");
-        var import = ImportBounded($"Module=Util; ..\\Elsewhere\\Util.bas\r\nModule=Other; {absolute}");
+        var absolute = Path.Combine(Projects, "Elsewhere", "Other.bas");
+        var import = ImportFromNavalBattle($"Module=Util; ..\\Elsewhere\\Util.bas\r\nModule=Other; {absolute}");
 
-        Assert.IsEmpty(import.Project.Modules);
-        CollectionAssert.AreEqual(new[] { (VbpImportNoteKind.OutsideProjectFolder, @"..\Elsewhere\Util.bas"), (VbpImportNoteKind.AbsolutePath, absolute) },
-            import.Notes.Select(note => (note.Kind, note.Subject)).ToArray());
-    }
-
-    [TestMethod]
-    public void WithoutWorkspaceFolders_AFileOutsideTheProjectsFolder_IsNoted()
-    {
-        var import = ImportBounded(@"Module=Util; ..\Shared\Util.bas", withWorkspace: false);
-
-        Assert.IsEmpty(import.Project.Modules, "rdc import has no workspace folders");
-        Assert.AreEqual(VbpImportNoteKind.OutsideProjectFolder, import.Notes.Single().Kind);
+        CollectionAssert.AreEqual(
+            new[] { "../Elsewhere/Util.bas", "../Elsewhere/Other.bas" }, import.Project.Modules.Select(module => module.RelativeUri).ToArray());
+        Assert.IsEmpty(import.Notes);
     }
 
     // VB6 writes its project files in the ANSI code page of the machine.
