@@ -132,8 +132,8 @@ public sealed class ReplDebugger
     /// <param name="token">A token that cancels the request.</param>
     /// <param name="judge">
     /// Whether the platform's verdict is final: the code it holds is the program as it is typed now, because the program has just been run. A breakpoint on a line no
-    /// statement begins on is then dropped, and refused. It is not before: until the program is run the platform holds the program it ran last, and a line typed
-    /// since has no statement in it yet.
+    /// statement begins on is then dropped, and refused. It is not before: until the program is run the platform holds the program it ran last, and a line
+    /// typed since has no statement in it yet.
     /// </param>
     /// <returns>
     /// The breakpoints the platform refused, and why: those whose condition is not an expression, which are dropped whether or not the verdict is final,
