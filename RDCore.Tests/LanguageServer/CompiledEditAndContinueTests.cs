@@ -406,7 +406,8 @@ public sealed class CompiledEditAndContinueTests
             return found;
         }
 
-        public Task<IReadOnlyList<string>> ModulesDeclaringAsync(string entryPoint, CancellationToken token) => Task.FromResult<IReadOnlyList<string>>(["Program"]);
+        public Task<HostEntryPointsResult> EntryPointAsync(string? entryPoint, CancellationToken token)
+            => Task.FromResult(new HostEntryPointsResult { Module = "Program", EntryPoint = entryPoint ?? ProgramEntryPoint.Name });
 
         // the program was started in the host as the platform starts it, before the adapter was: what it answered is where it waits.
         public Task<ExecuteResult> StartAsync(string moduleName, string entryPoint, CancellationToken token) => Task.FromResult(Wire.RoundTrip(started));

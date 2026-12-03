@@ -269,37 +269,39 @@ internal static class ModuleWorkspace
     }
 
     /// <summary>
-    /// Loads the workspace like <see cref="LoadErrorsAsync"/>, and asks the host which of its modules declare a procedure the program can start with, as a
-    /// debug adapter asks of a launch that names no module.
+    /// Loads the workspace like <see cref="LoadErrorsAsync"/>, and asks the host where the program starts, as a debug adapter asks of a launch that names no
+    /// module.
     /// </summary>
     /// <param name="program">The source of the <c>Program</c> standard module.</param>
     /// <param name="classes">The class modules of the workspace.</param>
     /// <param name="modules">The standard modules of the workspace other than <c>Program</c> (<see cref="StandardModule"/>).</param>
-    /// <param name="entryPoint">The name of the procedure; <c>Main</c> when omitted.</param>
+    /// <param name="entryPoint">The procedure the launch names; where a run of the project starts when omitted.</param>
     /// <param name="libraries">The libraries the project references; only the standard library when omitted.</param>
     /// <param name="forms">The forms of the workspace, whose parse has what their designer declares.</param>
     /// <param name="documents">The document modules of the workspace (<see cref="LoadDocumentsAsync"/>).</param>
-    /// <returns>The modules the host answers with, every module of the workspace having been asked about.</returns>
-    public static async Task<string[]> EntryPointsAsync(
+    /// <param name="scripts">The scripts of the workspace, each a <c>.vbs</c> file of that name.</param>
+    /// <param name="build">The project's <c>build</c> section; none when omitted.</param>
+    /// <returns>What the host answers with, every module of the workspace having been asked about.</returns>
+    public static async Task<HostEntryPointsResult> EntryPointsAsync(
         string program, IReadOnlyList<(string Name, string Source)>? classes = null, IReadOnlyList<(string Name, string Source)>? modules = null,
-        string entryPoint = "Main", WorkspaceLibraries? libraries = null, IReadOnlyList<(string Name, string Source, FormDescriptor Designer)>? forms = null,
-        IReadOnlyList<(string Name, string Source, DocClassType? Super)>? documents = null)
+        string? entryPoint = null, WorkspaceLibraries? libraries = null, IReadOnlyList<(string Name, string Source, FormDescriptor Designer)>? forms = null,
+        IReadOnlyList<(string Name, string Source, DocClassType? Super)>? documents = null, IReadOnlyList<(string Name, string Source)>? scripts = null,
+        ProjectBuild? build = null)
     {
         string[] asked =
         [
             .. (classes ?? []).Select(module => module.Name), .. (modules ?? []).Select(module => module.Name), .. (forms ?? []).Select(module => module.Name),
-            .. (documents ?? []).Select(module => module.Name), "Program",
+            .. (documents ?? []).Select(module => module.Name), .. (scripts ?? []).Select(module => module.Name), "Program",
         ];
 
-        string[] declaring = [];
+        var answer = new HostEntryPointsResult();
         await RunCoreAsync(classes ?? [], program, errorsOnly: true, afterLoading: async sessionProvider =>
         {
-            var result = await new HostEntryPointsHandler(sessionProvider).Handle(
+            answer = await new HostEntryPointsHandler(sessionProvider).Handle(
                 new HostEntryPointsParams { EntryPoint = entryPoint, Modules = asked }, CancellationToken.None);
-            declaring = result.Modules;
-        }, libraries: libraries, modules: modules, forms: forms, documents: documents);
+        }, libraries: libraries, modules: modules, forms: forms, documents: documents, scripts: scripts, build: build);
 
-        return declaring;
+        return answer;
     }
 
     /// <summary>
@@ -519,7 +521,7 @@ internal static class ModuleWorkspace
         bool releaseDropsDebugStatements = false, IReadOnlyList<(string Name, string Source, DocClassType? Super)>? documents = null, bool unattended = false,
         bool syntaxErrors = false, Func<RuntimeEnvironmentProfile, RuntimeEnvironmentProfile>? environment = null,
         IHostInteractionChannel? interaction = null, IReadOnlyDictionary<string, string>? constants = null, ProjectBuild? build = null,
-        Func<EnvironmentSessionProvider, RunSessions, Task>? withRuns = null)
+        Func<EnvironmentSessionProvider, RunSessions, Task>? withRuns = null, IReadOnlyList<(string Name, string Source)>? scripts = null)
     {
         // the engine a test asks for is the one that runs its program, whichever the suite runs every other with: the program's runs, and what the test does
         // with the session while it waits, are in this flow.
@@ -537,6 +539,7 @@ internal static class ModuleWorkspace
             .. (forms ?? []).Select(module => (module.Name,
                 module.Designer.Kind == FormDesignerKind.RDForms ? ProjectModuleKinds.RDFormsModuleExtension[1..] : "frm", ModuleType.ClassModule, module.Source)),
             .. (modules ?? []).Select(module => (module.Name, "bas", ModuleType.StdModule, module.Source)),
+            .. (scripts ?? []).Select(module => (module.Name, "vbs", ModuleType.StdModule, module.Source)),
         ];
         (string Name, string Extension, ModuleType Type, string Source) programModule = ("Program", "bas", ModuleType.StdModule, program);
         (string Name, string Extension, ModuleType Type, string Source)[] allModules = programFirst ? [programModule, .. others] : [.. others, programModule];

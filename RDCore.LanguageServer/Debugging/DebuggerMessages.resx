@@ -52,7 +52,13 @@
     <value>No standard module of the program declares a Public Sub {0}() or a Public Sub {0}(ParamArray Args()) to start with. Declare one, or name the module that has the entry point in the launch configuration: "module".</value>
   </data>
   <data name="ModulesDeclaringTheEntryPoint" xml:space="preserve">
-    <value>More than one standard module declares a Sub {0} the program could start with: {1}. Name the one to run in the launch configuration: "module".</value>
+    <value>The program could start in more than one standard module: {0}. Name the one to run in the launch configuration: "module".</value>
+  </data>
+  <data name="NoEntryPoint" xml:space="preserve">
+    <value>The program has nowhere to start: no standard module is a script, declares a Public Sub Main() or a Public Sub Main(ParamArray Args()), or declares the procedure the project's build section names. Declare one, or name the module that has the entry point in the launch configuration: "module".</value>
+  </data>
+  <data name="LibraryIsNotRun" xml:space="preserve">
+    <value>The project is a library (its build section's outputType), which is not run. Name the module to run in the launch configuration: "module".</value>
   </data>
   <data name="NoProgramToStart" xml:space="preserve">
     <value>There is no program to start: launch first.</value>

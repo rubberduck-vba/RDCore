@@ -339,15 +339,18 @@ public sealed class ProgramDebugAdapterTests
         await started.Task.WaitAsync(Patience);
     }
 
-    // a project has no startup object: a launch that names no module runs the one that declares where the program starts.
+    // a project has no startup object: a launch that names no module runs the program from where a run of it starts, which the workspace says (rdc run's
+    // rule: the build section's entry point, a script's code, or a Sub Main), at the procedure it says.
     [TestMethod]
-    [DataRow(null, "Main", DisplayName = "no entry point named: Main")]
+    [DataRow(null, ProgramEntryPoint.ScriptName, DisplayName = "no entry point named: a script's code")]
+    [DataRow(null, "Main", DisplayName = "no entry point named: Sub Main")]
     [DataRow("Start", "Start", DisplayName = "an entry point named")]
-    public async Task ALaunch_ThatNamesNoModule_RunsTheOneModuleThatDeclaresTheEntryPoint(string? named, string entryPoint)
+    public async Task ALaunch_ThatNamesNoModule_RunsTheProgramFromWhereTheWorkspaceSaysItStarts(string? named, string entryPoint)
     {
         await using var session = new Session();
         var started = new TaskCompletionSource();
-        session.Workspace.ModulesDeclaringAsync(entryPoint, Arg.Any<CancellationToken>()).Returns(["Prog"]);
+        session.Workspace.EntryPointAsync(named, Arg.Any<CancellationToken>())
+            .Returns(new HostEntryPointsResult { Module = "Prog", EntryPoint = entryPoint });
         session.Workspace.StartAsync("Prog", entryPoint, Arg.Any<CancellationToken>()).Returns(_ =>
         {
             started.TrySetResult();
@@ -362,24 +365,26 @@ public sealed class ProgramDebugAdapterTests
     }
 
     [TestMethod]
-    public async Task ALaunch_ThatNamesNoModule_WhenNoModuleDeclaresTheEntryPoint_IsRefused_AndSaysWhatItLookedFor()
+    [DataRow(ProgramEntryPointRefusal.NotFound, DisplayName = "no entry point")]
+    [DataRow(ProgramEntryPointRefusal.Library, DisplayName = "a library")]
+    public async Task ALaunch_ThatNamesNoModule_WhenTheProgramHasNoEntryPoint_IsRefused_AndSaysToNameTheModule(ProgramEntryPointRefusal why)
     {
         await using var session = new Session();
-        session.Workspace.ModulesDeclaringAsync("Main", Arg.Any<CancellationToken>()).Returns([]);
+        session.Workspace.EntryPointAsync(null, Arg.Any<CancellationToken>()).Returns(new HostEntryPointsResult { Refusal = why });
         await session.StartAsync();
 
         var refusal = await Assert.ThrowsAsync<JsonRpcException>(() => session.SendAsync(new ProgramLaunchRequestArguments()));
 
-        StringAssert.Contains(refusal.Message, "Public Sub Main()");
         StringAssert.Contains(refusal.Message, "\"module\"");
         _ = await Assert.ThrowsAsync<JsonRpcException>(() => session.SendAsync(new ConfigurationDoneArguments()));
     }
 
     [TestMethod]
-    public async Task ALaunch_ThatNamesNoModule_WhenMoreThanOneDeclaresTheEntryPoint_IsRefused_AndNamesThem()
+    public async Task ALaunch_ThatNamesNoModule_WhenTheProgramCouldStartInMoreThanOne_IsRefused_AndNamesThem()
     {
         await using var session = new Session();
-        session.Workspace.ModulesDeclaringAsync("Main", Arg.Any<CancellationToken>()).Returns(["Données", "Prog"]);
+        session.Workspace.EntryPointAsync(null, Arg.Any<CancellationToken>())
+            .Returns(new HostEntryPointsResult { Refusal = ProgramEntryPointRefusal.Ambiguous, Candidates = ["Données", "Prog"] });
         await session.StartAsync();
 
         var refusal = await Assert.ThrowsAsync<JsonRpcException>(() => session.SendAsync(new ProgramLaunchRequestArguments()));
@@ -396,7 +401,7 @@ public sealed class ProgramDebugAdapterTests
 
         await session.LaunchAsync();
 
-        _ = session.Workspace.DidNotReceive().ModulesDeclaringAsync(Arg.Any<string>(), Arg.Any<CancellationToken>());
+        _ = session.Workspace.DidNotReceive().EntryPointAsync(Arg.Any<string?>(), Arg.Any<CancellationToken>());
     }
 
     [TestMethod]

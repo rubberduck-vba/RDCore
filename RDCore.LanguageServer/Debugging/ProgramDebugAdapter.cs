@@ -246,7 +246,8 @@ internal sealed class ProgramDebugAdapter(
             _launching = true;
         }
 
-        _entryPoint = string.IsNullOrWhiteSpace(request.EntryPoint) ? ProgramEntryPoint.Name : request.EntryPoint;
+        var named = string.IsNullOrWhiteSpace(request.EntryPoint) ? null : request.EntryPoint;
+        _entryPoint = named ?? ProgramEntryPoint.Name;
         _module = string.IsNullOrWhiteSpace(request.Module) ? null : request.Module;
 
         // a workspace that cannot be loaded, or a platform whose components cannot be brought up (no manifest), refuses the launch with what went wrong: the
@@ -266,21 +267,25 @@ internal sealed class ProgramDebugAdapter(
             throw Refusal(exception.Message);
         }
 
-        // a launch that names no module runs the program from where it starts: the one module that declares its entry point, which only the workspace's symbols
-        // tell, once it is open.
+        // a launch that names no module runs the program from where a run of it starts (rdc run): the procedure its build section names, a script's code, or
+        // its Sub Main, which only the workspace's symbols tell, once it is open.
         if (_module is null)
         {
-            var declaring = await workspace.ModulesDeclaringAsync(_entryPoint, cancellationToken);
-            if (declaring is not [var only])
+            var found = await workspace.EntryPointAsync(named, cancellationToken);
+            if (found is not { Module: { } module, EntryPoint: { } entryPoint })
             {
-                var refusal = Refusal(declaring.Count == 0
-                    ? string.Format(DebuggerMessages.NoModuleDeclaresTheEntryPoint, _entryPoint)
-                    : string.Format(DebuggerMessages.ModulesDeclaringTheEntryPoint, _entryPoint, string.Join(", ", declaring)));
+                var refusal = Refusal(found.Refusal switch
+                {
+                    ProgramEntryPointRefusal.Ambiguous => string.Format(DebuggerMessages.ModulesDeclaringTheEntryPoint, string.Join(", ", found.Candidates)),
+                    ProgramEntryPointRefusal.Library => DebuggerMessages.LibraryIsNotRun,
+                    _ when named is not null => string.Format(DebuggerMessages.NoModuleDeclaresTheEntryPoint, named),
+                    _ => DebuggerMessages.NoEntryPoint,
+                });
                 _ = _opened.TrySetException(refusal);
                 throw refusal;
             }
 
-            _module = only;
+            (_module, _entryPoint) = (module, entryPoint);
         }
 
         if (!workspace.TryGetPath(_module, out _))
