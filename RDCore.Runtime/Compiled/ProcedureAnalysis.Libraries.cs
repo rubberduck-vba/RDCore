@@ -1,6 +1,7 @@
 using RDCore.Runtime.Execution;
 using RDCore.Runtime.Execution.Frames;
 using RDCore.Runtime.LanguageCore.Binding;
+using RDCore.Runtime.LanguageCore.StdLib;
 using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Model.Symbols.Abstract;
 using RDCore.SDK.Model.Symbols.VBProject;
@@ -128,8 +129,8 @@ internal sealed partial class ProcedureAnalysis
         {
             var parameter = parameters[i];
             // a Variant parameter the library reads by reference (StdLibByRefAttribute: Len, LenB) is given a Variant by value, or a Variant variable.
-            var readsByRef = RuntimeProcedureInvoker.IsByRef(parameter.ParameterKind) && parameter.ResolvedType is VBVariantType;
-            if (parameter is ParamArrayParameterSymbol || RuntimeProcedureInvoker.IsByRef(parameter.ParameterKind) && !readsByRef
+            var readsByRef = parameter.GetProperty(StdLibSymbolProperties.ReadsByReference);
+            if (parameter is ParamArrayParameterSymbol || RuntimeProcedureInvoker.IsByRef(parameter.ParameterKind)
                 || parameter.GetProperty(SymbolProperties.PassedByAddress)
                 || i >= given && !parameter.IsOptional)
             {
