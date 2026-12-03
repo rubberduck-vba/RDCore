@@ -11,7 +11,7 @@ namespace RDCore.Tests.Runtime.StdLib;
 [TestClass]
 public sealed class StdLibStringFormTests
 {
-    private static readonly List<Symbol> Symbols = [.. new StdLibSymbolProvider(new Uri("file:///c:/ws/")).ProvideSymbols()];
+    private static readonly List<Symbol> Symbols = [.. new StdLibSymbolProvider(new Uri("file:///c:/ws/"), true).ProvideSymbols()];
 
     // the form each symbol of the name states: a property's Get and Let are two symbols.
     private static string?[] StringFormOf(string module, string name)

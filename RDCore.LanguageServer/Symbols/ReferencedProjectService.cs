@@ -200,11 +200,12 @@ internal sealed class ReferencedProjectService(
         IReadOnlyList<(Uri, ModuleType, ModuleParseResult)> parsed = [.. modules.Select(module => (module.Uri, module.Kind, module.Parse))];
         var name = NameOf(projectRoot);
         var scope = options.Value.Workspace.SupportedLanguage.ImplicitDeclarationScope;
+        var is64Bit = options.Value.Environment.Is64Bit;
         var hosts = HostsOf(modules);
         var directives = ParsedModule.DirectivesOf(modules);
         return compositions is null
-            ? WorkspaceSymbolResolver.ComposeWithScopes(workspaceRoot, parsed, resolver, name, scope, symbols, hosts, directives)
-            : compositions.GetOrCompose(workspaceRoot, parsed, resolver, name, scope, symbols, hosts, directives);
+            ? WorkspaceSymbolResolver.ComposeWithScopes(workspaceRoot, parsed, resolver, is64Bit, name, scope, symbols, hosts, directives)
+            : compositions.GetOrCompose(workspaceRoot, parsed, resolver, is64Bit, name, scope, symbols, hosts, directives);
     }
 
     // the project's name, as its project file gives it; the primary project's, which a document of no project's has too, is the server's project's. None

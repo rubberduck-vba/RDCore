@@ -28,7 +28,7 @@ public sealed class LibraryResolutionTests
         [
             Program,
             new VBClassModuleSymbol(Root, Root, "Local"),
-            .. new StdLibSymbolProvider(Root).ProvideSymbols(),
+            .. new StdLibSymbolProvider(Root, true).ProvideSymbols(),
             .. new LibrarySymbolReader(Root).Read(libraries),
         ];
 
@@ -94,7 +94,7 @@ public sealed class LibraryResolutionTests
             Program,
             new VBClassModuleSymbol(Root, Root, "Local"),
             new VBClassModuleSymbol(Root, Root, "Mine"),
-            .. new StdLibSymbolProvider(Root).ProvideSymbols(),
+            .. new StdLibSymbolProvider(Root, true).ProvideSymbols(),
             .. new LibrarySymbolProvider(Root, libraries).ProvideSymbols(),
         ];
 

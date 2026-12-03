@@ -71,12 +71,16 @@ public static class WorkspaceSymbolResolver
     /// The directives of each module that its parts state (<c>ModuleAssembly</c>), by the module's name. A module it does not name has the directives its
     /// tree states.
     /// </param>
+    /// <param name="is64Bit">
+    /// The pointer width of the environment the workspace is composed for, which the standard library's declarations are read for: <c>LongPtr</c> is
+    /// <c>LongLong</c> in a 64-bit environment and <c>Long</c> in a 32-bit one.
+    /// </param>
     public static ISymbolResolver Compose(
         Uri workspaceRoot, IEnumerable<(Uri ModuleUri, ModuleType ModuleType, ModuleParseResult Parse)> modules,
-        ISymbolResolver fallback, string? projectName = null,
+        ISymbolResolver fallback, bool is64Bit, string? projectName = null,
         ImplicitDeclarationScope implicitScope = ImplicitDeclarationScope.Procedure, IReadOnlyList<Symbol>? libraries = null,
         IReadOnlyDictionary<string, DocClassType>? documentHosts = null, IReadOnlyDictionary<string, ModuleDirectives>? directives = null)
-        => ComposeWithScopes(workspaceRoot, modules, fallback, projectName, implicitScope, libraries, documentHosts, directives).Resolver;
+        => ComposeWithScopes(workspaceRoot, modules, fallback, is64Bit, projectName, implicitScope, libraries, documentHosts, directives).Resolver;
 
     /// <summary>
     /// Composes the workspace like <see cref="Compose"/> and also returns the scope tree the resolver
@@ -84,7 +88,7 @@ public static class WorkspaceSymbolResolver
     /// </summary>
     public static WorkspaceComposition ComposeWithScopes(
         Uri workspaceRoot, IEnumerable<(Uri ModuleUri, ModuleType ModuleType, ModuleParseResult Parse)> modules,
-        ISymbolResolver fallback, string? projectName = null,
+        ISymbolResolver fallback, bool is64Bit, string? projectName = null,
         ImplicitDeclarationScope implicitScope = ImplicitDeclarationScope.Procedure, IReadOnlyList<Symbol>? libraries = null,
         IReadOnlyDictionary<string, DocClassType>? documentHosts = null, IReadOnlyDictionary<string, ModuleDirectives>? directives = null)
     {
@@ -94,12 +98,12 @@ public static class WorkspaceSymbolResolver
         // resolves — so it must not do implicit declaration, which would take every reference in every
         // procedure for an undeclared name.
         var declared = BuildSymbols(
-            workspaceRoot, parsed, fallback, projectName, withImplicitDeclarations: false, libraries: libraries, documentHosts: documentHosts,
+            workspaceRoot, parsed, fallback, projectName, is64Bit, withImplicitDeclarations: false, libraries: libraries, documentHosts: documentHosts,
             stated: directives);
         var declaredResolver = new CompositeSymbolResolver(new ScopeTreeSymbolResolver(ProjectVisibility.ScopeTreeOf(declared)), fallback);
 
         var bound = BuildSymbols(
-            workspaceRoot, parsed, declaredResolver, projectName, implicitScope: implicitScope, libraries: libraries, documentHosts: documentHosts,
+            workspaceRoot, parsed, declaredResolver, projectName, is64Bit, implicitScope: implicitScope, libraries: libraries, documentHosts: documentHosts,
             stated: directives);
         var scopeTree = ProjectVisibility.ScopeTreeOf(bound);
         var designers = parsed.Where(module => module.Parse.Designer is not null)
@@ -112,7 +116,7 @@ public static class WorkspaceSymbolResolver
     // through typeResolver.
     private static List<Symbol> BuildSymbols(
         Uri workspaceRoot, IReadOnlyList<(Uri ModuleUri, ModuleType ModuleType, ModuleParseResult Parse)> modules,
-        ISymbolResolver typeResolver, string? projectName, bool withImplicitDeclarations = true,
+        ISymbolResolver typeResolver, string? projectName, bool is64Bit, bool withImplicitDeclarations = true,
         ImplicitDeclarationScope implicitScope = ImplicitDeclarationScope.Procedure, IReadOnlyList<Symbol>? libraries = null,
         IReadOnlyDictionary<string, DocClassType>? documentHosts = null, IReadOnlyDictionary<string, ModuleDirectives>? stated = null)
     {
@@ -128,7 +132,7 @@ public static class WorkspaceSymbolResolver
 
         // the standard library and the globals the environment provides itself, so a reference to one
         // resolves instead of being taken for an undeclared name (MS-VBAL 5.6.10 would then declare it).
-        symbols.AddRange(StdLibSymbolProvider.SymbolsUnder(workspaceRoot));
+        symbols.AddRange(StdLibSymbolProvider.SymbolsUnder(workspaceRoot, is64Bit));
 
         // and the libraries the project references, which resolve the same way.
         symbols.AddRange(libraries ?? []);

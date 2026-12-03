@@ -367,7 +367,7 @@ internal static class ModuleWorkspace
                 }),
                 (moduleUri, ModuleType.StdModule, parse),
             ];
-            var resolver = WorkspaceSymbolResolver.Compose(workspaceRoot, workspace, new IntrinsicSymbolResolver(), "Project1");
+            var resolver = WorkspaceSymbolResolver.Compose(workspaceRoot, workspace, new IntrinsicSymbolResolver(), true, "Project1");
             var symbols = new SyntaxTreeSymbolProvider(workspaceRoot, moduleUri, ModuleType.StdModule, parse, resolver, withImplicitDeclarations: true).ProvideSymbols();
             foreach (var declareTypesOnly in new[] { true, false })
             {
@@ -734,7 +734,7 @@ internal static class ModuleWorkspace
         }).ToArray();
 
         var resolver = WorkspaceSymbolResolver.Compose(
-            workspaceRoot, parsed.Select(module => (module.Uri, module.Module.Type, module.Parse)), new IntrinsicSymbolResolver(), projectName,
+            workspaceRoot, parsed.Select(module => (module.Uri, module.Module.Type, module.Parse)), new IntrinsicSymbolResolver(), true, projectName,
             libraries: librarySymbols, documentHosts: documentHosts);
         if (only is not null)
         {

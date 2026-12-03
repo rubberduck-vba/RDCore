@@ -97,7 +97,7 @@ public sealed class ClassMemberRuntimeTests
         var output = new RuntimeOutputBuffer();
         var session = RuntimeSessionComposer.Compose(
             new RuntimeEnvironmentProfile(Is64Bit: true, 0, 1252, false), [],
-            [new StdLibSymbolProvider(Root), new Provider([module, box, size, grow, show, copy, bump, main])], output: output);
+            [new StdLibSymbolProvider(Root, true), new Provider([module, box, size, grow, show, copy, bump, main])], output: output);
         var pipeline = RuntimeExecutionPipeline.Create(session, bodies, Substitute.For<IErrorDetailsRecorder>());
         bodies[main.SemanticId] = Lower(body);
 

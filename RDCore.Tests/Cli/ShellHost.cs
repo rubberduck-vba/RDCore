@@ -116,7 +116,7 @@ internal sealed class ShellHost
 
         var language = SupportedLanguages.BASIC.ImplicitDeclarationScope;
         var resolver = WorkspaceSymbolResolver.Compose(
-            _workspaceRoot, [(_moduleUri, ModuleType.StdModule, parse)], new IntrinsicSymbolResolver(), implicitScope: language);
+            _workspaceRoot, [(_moduleUri, ModuleType.StdModule, parse)], new IntrinsicSymbolResolver(), true, implicitScope: language);
         var symbols = new SyntaxTreeSymbolProvider(
             _workspaceRoot, _moduleUri, ModuleType.StdModule, parse, resolver, withImplicitDeclarations: true, language).ProvideSymbols();
 

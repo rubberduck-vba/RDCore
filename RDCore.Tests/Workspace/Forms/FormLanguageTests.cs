@@ -127,7 +127,7 @@ public sealed class FormLanguageTests
         var formUri = new UriBuilder(root) { Fragment = "Form1" }.Uri;
         var parse = new ModuleParser().Parse(formUri, form) with { Designer = Designer };
         var libraries = new LibrarySymbolProvider(root, ReferencedLibraries.Load(References.Source, ["MSForms"], [])).ProvideSymbols().ToList();
-        var resolver = WorkspaceSymbolResolver.Compose(root, [(formUri, ModuleType.ClassModule, parse)], new IntrinsicSymbolResolver(), libraries: libraries);
+        var resolver = WorkspaceSymbolResolver.Compose(root, [(formUri, ModuleType.ClassModule, parse)], new IntrinsicSymbolResolver(), true, libraries: libraries);
         return Assert.IsInstanceOfType<VBClassModuleSymbol>(resolver.ResolveType("Form1", ScopeKind.Global, formUri).Symbol);
     }
 

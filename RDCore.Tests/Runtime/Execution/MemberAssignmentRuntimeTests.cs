@@ -159,7 +159,7 @@ public sealed class MemberAssignmentRuntimeTests
         var output = new RuntimeOutputBuffer();
         var session = RuntimeSessionComposer.Compose(
             new RuntimeEnvironmentProfile(Is64Bit: true, 0, 1252, false), [],
-            [new StdLibSymbolProvider(Root), new Provider([module, box, iBox, impl, size, boxLink, show, terminate, showLink, levelLet, levelGet, itemLet, partnerSet, cells, links, allocate,
+            [new StdLibSymbolProvider(Root, true), new Provider([module, box, iBox, impl, size, boxLink, show, terminate, showLink, levelLet, levelGet, itemLet, partnerSet, cells, links, allocate,
                 iSize, stored, implLet, implGet, implShow, main])],
             output: output);
         var pipeline = RuntimeExecutionPipeline.Create(session, world.Bodies, Substitute.For<IErrorDetailsRecorder>());

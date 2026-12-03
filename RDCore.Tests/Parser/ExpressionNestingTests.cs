@@ -272,7 +272,7 @@ public sealed class ExpressionNestingTests
         string[] declared = [];
         var thrown = SmallStack.Run(() =>
         {
-            var composition = WorkspaceSymbolResolver.ComposeWithScopes(Root, [(Main, ModuleType.StdModule, parse)], new IntrinsicSymbolResolver());
+            var composition = WorkspaceSymbolResolver.ComposeWithScopes(Root, [(Main, ModuleType.StdModule, parse)], new IntrinsicSymbolResolver(), true);
             declared = [.. new SyntaxTreeSymbolProvider(Root, Main, ModuleType.StdModule, parse, composition.Resolver, withImplicitDeclarations: true)
                 .ProvideSymbols().Select(symbol => symbol.Name)];
         });

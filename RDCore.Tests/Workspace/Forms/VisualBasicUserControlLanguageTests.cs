@@ -191,7 +191,7 @@ public sealed class VisualBasicUserControlLanguageTests
         var parse = new ModuleParser().Parse(ModuleUri, source) with { Designer = FormDesigner.Read(source) };
         var libraries = new LibrarySymbolProvider(RootUri, LibrarySymbolProvider.Load(Libraries.Source, [], SupportedLanguages.VB6)).ProvideSymbols().ToList();
         var composition = WorkspaceSymbolResolver.ComposeWithScopes(
-            RootUri, [(ModuleUri, ModuleType.ClassModule, parse)], new IntrinsicSymbolResolver(), libraries: libraries);
+            RootUri, [(ModuleUri, ModuleType.ClassModule, parse)], new IntrinsicSymbolResolver(), true, libraries: libraries);
         return new RenameContext(composition.Resolver, composition.ScopeTree, [new RenameModule(ModuleUri, parse.SyntaxTree!, source, parse.Designer)]);
     }
 

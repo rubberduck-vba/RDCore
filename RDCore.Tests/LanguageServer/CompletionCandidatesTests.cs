@@ -42,7 +42,7 @@ public sealed class CompletionCandidatesTests
 
     private static (ScopeTree Tree, ISymbolResolver Resolver) Compose(params (Uri Uri, ModuleType ModuleType, ModuleParseResult Parse)[] modules)
     {
-        var composition = WorkspaceSymbolResolver.ComposeWithScopes(Root, modules, new IntrinsicSymbolResolver());
+        var composition = WorkspaceSymbolResolver.ComposeWithScopes(Root, modules, new IntrinsicSymbolResolver(), true);
         return (composition.ScopeTree, composition.Resolver);
     }
 

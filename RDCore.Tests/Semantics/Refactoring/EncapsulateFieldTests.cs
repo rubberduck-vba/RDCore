@@ -40,7 +40,7 @@ public sealed class EncapsulateFieldTests
         var first = new ModuleParser().Parse(Module1, module1);
         var second = new ModuleParser().Parse(Module2, module2);
         var composition = WorkspaceSymbolResolver.ComposeWithScopes(
-            Root, [(Module1, type1, first), (Module2, ModuleType.StdModule, second)], new IntrinsicSymbolResolver());
+            Root, [(Module1, type1, first), (Module2, ModuleType.StdModule, second)], new IntrinsicSymbolResolver(), true);
         var context = new RenameContext(composition.Resolver, composition.ScopeTree,
             [new RenameModule(Module1, first.SyntaxTree!, module1), new RenameModule(Module2, second.SyntaxTree!, module2)]);
         return new(context, first, module1);
@@ -253,7 +253,7 @@ public sealed class EncapsulateFieldTests
             .Select(module => (module.Uri, module.Type, module.Text, Parse: new ModuleParser().Parse(module.Uri, module.Text)))
             .ToList();
         var composition = WorkspaceSymbolResolver.ComposeWithScopes(
-            Root, [.. modules.Select(module => (module.Uri, module.Type, module.Parse))], new IntrinsicSymbolResolver(), libraries: libraries);
+            Root, [.. modules.Select(module => (module.Uri, module.Type, module.Parse))], new IntrinsicSymbolResolver(), true, libraries: libraries);
         var context = new RenameContext(composition.Resolver, composition.ScopeTree, [.. modules.Select(module => new RenameModule(module.Uri, module.Parse.SyntaxTree!, module.Text))]);
         return new(context, modules[0].Parse, module1);
     }
