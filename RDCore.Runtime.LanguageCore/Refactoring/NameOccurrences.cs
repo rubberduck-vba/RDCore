@@ -670,7 +670,8 @@ internal sealed record class NameOccurrences(IReadOnlyList<NameOccurrence> Occur
         {
             var (node, parent) = pending.Pop();
             yield return (node, parent);
-            foreach (var child in node.ChildNodes().Reverse())
+            // what is written, the headers of a procedure in the other branches of a #If block among it: a name there is renamed and found too.
+            foreach (var child in node.WrittenChildNodes().Reverse())
             {
                 pending.Push((child, node));
             }

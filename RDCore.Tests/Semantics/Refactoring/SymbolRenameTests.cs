@@ -192,6 +192,39 @@ public sealed class SymbolRenameTests
             "End Sub"), Renamed(context, plan, "Main"));
     }
 
+    // MS-VBAL §3.4: a procedure whose header is written once in each branch of a #If block is one procedure, its name and its parameters written in each
+    // header; a rename renames each header, the branch that is not compiled too, so that whichever is compiled still declares what the body uses.
+    [TestMethod]
+    [DataRow("As LongPtr) As LongPtr", "F(", "Twice", DisplayName = "the procedure, from its first header")]
+    [DataRow("As Long) As Long", "F(", "Twice", DisplayName = "the procedure, from its other header")]
+    [DataRow("F = p", "F =", "Twice", DisplayName = "the procedure, from its body")]
+    [DataRow("As LongPtr) As LongPtr", "p As", "value", DisplayName = "a parameter, from its first header")]
+    [DataRow("F = p", "p *", "value", DisplayName = "a parameter, from the body")]
+    public void AProcedureWithAHeaderInEachBranchOfAnIfBlock_IsRenamedInEachHeader(string line, string text, string newName)
+    {
+        string[] source =
+        [
+            "#If VBA7 Then",
+            "Private Function F(ByVal p As LongPtr) As LongPtr",
+            "#Else",
+            "Private Function F(ByVal p As Long) As Long",
+            "#End If",
+            "    F = p * 2",
+            "End Function",
+            "Public Sub Main()",
+            "    Debug.Print F(21)",
+            "End Sub",
+        ];
+        var context = Compose(("Main", Module("Main", source)));
+
+        var plan = Rename(context, "Main", line, text, newName);
+
+        var renamed = newName == "Twice"
+            ? source.Select(each => each.Replace("Function F(", $"Function {newName}(").Replace("    F = ", $"    {newName} = ").Replace("Print F(", $"Print {newName}("))
+            : source.Select(each => each.Replace("ByVal p ", $"ByVal {newName} ").Replace("= p * 2", $"= {newName} * 2"));
+        Assert.AreEqual(Module("Main", [.. renamed]), Renamed(context, plan, "Main"));
+    }
+
     // MS-VBAL §5.4.2.1, §5.3.1: a function's name in its own body is its call, in a call statement however it is written, and its result elsewhere: a rename
     // renames both.
     [TestMethod]
