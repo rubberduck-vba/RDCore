@@ -427,6 +427,8 @@ A standard module, a class module, a form or another module with a designer (a u
 - in the `Implements` directives of the classes that implement it (**MS-VBAL §5.2.4.2**);
 - in the procedures bound to its members as their implementations (`IShape_Draw`, **MS-VBAL §5.3.1.9**). Only the part of their name before the underscore is renamed, where each is declared and called.
 
+The module of a block of a file is renamed in the block's header, where a rename can start too, in place of a `VB_Name` ([**RD-VBAL §5.1**](rd-vbal.5.1.module-body-structure.md)). The file's `Attribute VB_Name` and the file's name are the file's own module's, and stay.
+
 The new name is at most 31 characters, and is not the name of another module of the project, of a `Public` `Type` or `Enum` of the project, of the project, or of a library the project references (**MS-VBAL §4.2**). A procedure that implements a member must not take the name of another member of its class.
 
 A procedure bound to what it implements or handles (**MS-VBAL §5.3.1.8**, **§5.3.1.9**, **§5.3.1.10**) is renamed with it. The binding is to the symbols that declare them ([`DeclarationBinding`](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Semantics.DeclarationBinding.html)): a procedure that is only named like a handler or an implementation is bound to nothing, and keeps its name. Only the part of its name that is the renamed symbol's changes, where the procedure is declared and called:

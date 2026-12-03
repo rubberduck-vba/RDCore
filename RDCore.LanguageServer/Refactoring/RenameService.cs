@@ -998,10 +998,7 @@ internal sealed class RenameWorkspace
     // document's modules are its own first, then each block's.
     private DocumentModule? ModuleOf(Uri documentUri) => ModulesOf(documentUri).FirstOrDefault();
 
-    /// <summary>
-    /// The modules of a document: its own first, then each block's; none for a document of no project.
-    /// </summary>
-    /// <param name="documentUri">The document.</param>
+    // none for a document of no project.
     internal IReadOnlyList<DocumentModule> ModulesOf(Uri documentUri)
     {
         var document = DocumentUri.From(documentUri);
