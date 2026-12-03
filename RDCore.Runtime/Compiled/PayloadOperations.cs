@@ -358,6 +358,15 @@ public static class PayloadOperations
         _ => order >= 0,
     };
 
+    // whether Convert converts every value of from to to, short of one out of the range of to: a value of to; an integer or a Boolean, to any kind (a
+    // LongLong to a Single excepted); a Single or a Double, to a Single, a Double, a Boolean or an integer type, which it rounds. What it declines of a value
+    // in range (a Currency, a Date) the boxed coercion converts.
+    internal static bool DeclinesOnlyOutOfRange(ScalarKind from, ScalarKind to)
+        => from == to
+            || from is ScalarKind.Byte or ScalarKind.Integer or ScalarKind.Long or ScalarKind.Boolean
+            || from is ScalarKind.LongLong && to is not ScalarKind.Single
+            || from is ScalarKind.Single or ScalarKind.Double && (to is ScalarKind.Single or ScalarKind.Double or ScalarKind.Boolean || IsWholeKind(to));
+
     /// <summary>
     /// A payload of <paramref name="from"/> converted to <paramref name="to"/> (<strong>MS-VBAL §5.5.1.2.1</strong>), in three cases:
     /// <list type="bullet">
