@@ -103,7 +103,7 @@ public sealed class RuntimeSessionComposerTests
         var session = RuntimeSessionComposer.Compose(
             environment,
             new ConfigurationSymbolProvider(environment, project),
-            new StdLibSymbolProvider(WorkspaceRoot));
+            new StdLibSymbolProvider(WorkspaceRoot, true));
 
         Assert.IsTrue(session.Symbols.TryResolveValue("Debug", GlobalScope, out var debugObject));
         Assert.IsInstanceOfType<VBPredeclaredInstanceSymbol>(debugObject);

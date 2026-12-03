@@ -80,7 +80,7 @@ public sealed class ProjectAnalysisSessionTests
         var parsed = Modules.Where(module => module.Root == root).Select(module => (
             Uri: SymbolUri.Module(workspaceRoot, module.Name), module.Name,
             Parse: new ModuleParser().Parse(new Uri(Path.Combine(root, module.Name + ".bas")), module.Source))).ToList();
-        var resolver = WorkspaceSymbolResolver.Compose(workspaceRoot, parsed.Select(module => (module.Uri, ModuleType.StdModule, module.Parse)), new IntrinsicSymbolResolver());
+        var resolver = WorkspaceSymbolResolver.Compose(workspaceRoot, parsed.Select(module => (module.Uri, ModuleType.StdModule, module.Parse)), new IntrinsicSymbolResolver(), true);
 
         var define = new DefineSymbolsHandler(_runtime, _analyses, Substitute.For<IErrorDetailsRecorder>(), NullLogger<DefineSymbolsHandler>.Instance);
         foreach (var codeOnly in new[] { false, true })

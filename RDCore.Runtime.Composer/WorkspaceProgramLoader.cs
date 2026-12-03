@@ -91,9 +91,9 @@ internal sealed class WorkspaceProgramLoader(
             var modules = Parsed(each.Workspace, projectRoot, problems, $"{each.Name}.", documents: null);
             var ownLibraries = LibrarySymbolProvider.Load(libraries, each.Workspace.Project, composed.Language);
             var projectResolver = WorkspaceSymbolResolver.Compose(
-                projectRoot, modules.Select(module => (module.Uri, module.Kind, module.Parse)), new IntrinsicSymbolResolver(composed.Is64Bit), each.Name,
-                scope, [.. new LibrarySymbolProvider(projectRoot, ownLibraries, composed.Is64Bit).ProvideSymbols()], HostsOf(each.Workspace),
-                ParsedModule.DirectivesOf(modules));
+                projectRoot, modules.Select(module => (module.Uri, module.Kind, module.Parse)), new IntrinsicSymbolResolver(composed.Is64Bit),
+                composed.Is64Bit, each.Name, scope, [.. new LibrarySymbolProvider(projectRoot, ownLibraries, composed.Is64Bit).ProvideSymbols()],
+                HostsOf(each.Workspace), ParsedModule.DirectivesOf(modules));
             return new ReferencedProjectModules(each.Name, referenced.Priorities.GetValueOrDefault(each.Name), projectRoot, modules, projectResolver);
         }).ToArray();
 
@@ -105,7 +105,7 @@ internal sealed class WorkspaceProgramLoader(
 
         var resolver = WorkspaceSymbolResolver.Compose(
             root, own.Select(module => (module.Uri, module.Kind, module.Parse)), new IntrinsicSymbolResolver(composed.Is64Bit),
-            workspace.Project.Name, scope, librarySymbols, HostsOf(workspace), ParsedModule.DirectivesOf(own));
+            composed.Is64Bit, workspace.Project.Name, scope, librarySymbols, HostsOf(workspace), ParsedModule.DirectivesOf(own));
 
         var define = new DefineSymbolsHandler(
             provider, new ProjectAnalysisSessions(composed, fileSystem, loggers.CreateLogger<ProjectAnalysisSessions>(), libraries, options),

@@ -88,7 +88,7 @@ public sealed class HostExecuteHandlerTests
         // the same resolver the language server composes, so the test sees what the platform sees -
         // including the standard library and the environment's own globals.
         var workspaceResolver = WorkspaceSymbolResolver.Compose(
-            workspaceRoot, [(moduleUri, ModuleType.StdModule, parse)], new IntrinsicSymbolResolver(),
+            workspaceRoot, [(moduleUri, ModuleType.StdModule, parse)], new IntrinsicSymbolResolver(), true,
             implicitScope: implicitScope);
         var symbols = new SyntaxTreeSymbolProvider(
             workspaceRoot, moduleUri, ModuleType.StdModule, parse, workspaceResolver,

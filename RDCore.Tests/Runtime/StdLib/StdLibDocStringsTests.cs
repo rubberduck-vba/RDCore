@@ -23,7 +23,7 @@ public sealed class StdLibDocStringsTests
         try
         {
             CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(culture);
-            return [.. new StdLibSymbolProvider(new Uri("file:///c:/ws/")).ProvideSymbols()];
+            return [.. new StdLibSymbolProvider(new Uri("file:///c:/ws/"), true).ProvideSymbols()];
         }
         finally
         {

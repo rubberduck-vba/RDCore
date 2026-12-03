@@ -47,7 +47,7 @@ public sealed class ExpressionFactTests
             new Uri("file:///c:/ws/Main.bas"),
             $"Attribute VB_Name = \"Main\"\r\nOption Explicit\r\n{string.Join("\r\n", moduleLevel)}\r\nSub Run()\r\n{string.Join("\r\n", body)}\r\nEnd Sub\r\n"));
         Assert.IsTrue(main.Item3.IsSuccess, string.Join("; ", main.Item3.SyntaxErrors.Select(error => error.Verbose)));
-        var composition = WorkspaceSymbolResolver.ComposeWithScopes(Root, [.. modules, main], new IntrinsicSymbolResolver());
+        var composition = WorkspaceSymbolResolver.ComposeWithScopes(Root, [.. modules, main], new IntrinsicSymbolResolver(), true);
 
         Assert.IsTrue(composition.ScopeTree.TryGetScope(ModuleUri("Main.Run"), out var scope));
         var run = main.Item3.SyntaxTree!.Children.OfType<MemberDeclarationNode>().Single(member => member.Name == "Run");

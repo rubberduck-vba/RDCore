@@ -50,12 +50,14 @@ public sealed class WorkspaceCompositionCache(int capacity = WorkspaceCompositio
     /// <param name="libraries">The symbols of the libraries the project references.</param>
     /// <param name="documentHosts">What host document each document module is the code of, by its name.</param>
     /// <param name="directives">The directives of each module of parts, by its name, which its tree does not state.</param>
+    /// <param name="is64Bit">The pointer width of the environment the workspace is composed for.</param>
     public WorkspaceComposition GetOrCompose(
         Uri workspaceRoot, IReadOnlyList<(Uri ModuleUri, ModuleType ModuleType, ModuleParseResult Parse)> modules, ISymbolResolver fallback,
-        string? projectName = null, ImplicitDeclarationScope implicitScope = ImplicitDeclarationScope.Procedure, IReadOnlyList<Symbol>? libraries = null,
-        IReadOnlyDictionary<string, DocClassType>? documentHosts = null, IReadOnlyDictionary<string, ModuleDirectives>? directives = null)
+        bool is64Bit, string? projectName = null, ImplicitDeclarationScope implicitScope = ImplicitDeclarationScope.Procedure,
+        IReadOnlyList<Symbol>? libraries = null, IReadOnlyDictionary<string, DocClassType>? documentHosts = null,
+        IReadOnlyDictionary<string, ModuleDirectives>? directives = null)
     {
-        var key = new Key(workspaceRoot.AbsoluteUri, projectName, implicitScope, fallback, libraries, modules, documentHosts, directives);
+        var key = new Key(workspaceRoot.AbsoluteUri, projectName, implicitScope, fallback, libraries, modules, documentHosts, directives, is64Bit);
         lock (_sync)
         {
             for (var node = _recent.First; node is not null; node = node.Next)
@@ -71,7 +73,7 @@ public sealed class WorkspaceCompositionCache(int capacity = WorkspaceCompositio
 
         // a workspace is composed outside the lock: two requests that miss compose it each, and the one stored last is kept.
         var composition = WorkspaceSymbolResolver.ComposeWithScopes(
-            workspaceRoot, modules, fallback, projectName, implicitScope, libraries, documentHosts, directives);
+            workspaceRoot, modules, fallback, is64Bit, projectName, implicitScope, libraries, documentHosts, directives);
         lock (_sync)
         {
             Composed++;
@@ -89,11 +91,11 @@ public sealed class WorkspaceCompositionCache(int capacity = WorkspaceCompositio
     private sealed record class Key(
         string Root, string? ProjectName, ImplicitDeclarationScope ImplicitScope, ISymbolResolver Fallback, IReadOnlyList<Symbol>? Libraries,
         IReadOnlyList<(Uri ModuleUri, ModuleType ModuleType, ModuleParseResult Parse)> Modules, IReadOnlyDictionary<string, DocClassType>? DocumentHosts,
-        IReadOnlyDictionary<string, ModuleDirectives>? Directives)
+        IReadOnlyDictionary<string, ModuleDirectives>? Directives, bool Is64Bit)
     {
         public bool IsMadeOfTheSame(Key other)
         {
-            if (Root != other.Root || ProjectName != other.ProjectName || ImplicitScope != other.ImplicitScope
+            if (Root != other.Root || Is64Bit != other.Is64Bit ||ProjectName != other.ProjectName || ImplicitScope != other.ImplicitScope
                 || !ReferenceEquals(Fallback, other.Fallback) || !ReferenceEquals(Libraries, other.Libraries) || Modules.Count != other.Modules.Count
                 || !SameHosts(DocumentHosts, other.DocumentHosts) || !SameDirectives(Directives, other.Directives))
             {

@@ -88,7 +88,7 @@ public sealed class ControlRenameTests
             : new LibrarySymbolProvider(Root, ReferencedLibraries.Load(ShippedLibrariesTests.Platform, ["MSForms"], ["VBA"])).ProvideSymbols().ToList();
         var uri = ModuleUri(name);
         var composition = WorkspaceSymbolResolver.ComposeWithScopes(
-            Root, [(uri, ModuleType.ClassModule, parse)], new IntrinsicSymbolResolver(), libraries: libraries);
+            Root, [(uri, ModuleType.ClassModule, parse)], new IntrinsicSymbolResolver(), true, libraries: libraries);
         return new RenameContext(composition.Resolver, composition.ScopeTree, [new RenameModule(uri, parse.SyntaxTree!, source, parse.Designer)]);
     }
 

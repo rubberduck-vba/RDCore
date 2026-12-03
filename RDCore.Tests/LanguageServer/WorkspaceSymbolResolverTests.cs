@@ -35,7 +35,7 @@ public sealed class WorkspaceSymbolResolverTests
     {
         var target = Module(moduleName, moduleBody);
         var resolver = WorkspaceSymbolResolver.Compose(
-            WorkspaceRoot, [.. siblings, target], new IntrinsicSymbolResolver());
+            WorkspaceRoot, [.. siblings, target], new IntrinsicSymbolResolver(), true);
 
         return [.. new SyntaxTreeSymbolProvider(WorkspaceRoot, target.Uri, target.ModuleType, target.Parse, resolver).ProvideSymbols()];
     }
@@ -90,7 +90,7 @@ public sealed class WorkspaceSymbolResolverTests
         // up for real parsed source, not just hand-constructed symbols.
     {
         var target = ClassModule("Widget", "Public Total As Long\r\nPrivate Sub DoWork()\r\nEnd Sub\r\n");
-        var resolver = WorkspaceSymbolResolver.Compose(WorkspaceRoot, [target], new IntrinsicSymbolResolver());
+        var resolver = WorkspaceSymbolResolver.Compose(WorkspaceRoot, [target], new IntrinsicSymbolResolver(), true);
 
         var module = Assert.IsInstanceOfType<VBClassModuleSymbol>(
             resolver.ResolveType("Widget", ScopeKind.Global, target.Uri).Symbol);
@@ -108,7 +108,7 @@ public sealed class WorkspaceSymbolResolverTests
     {
         var target = ClassModule("Widget",
             "Public Sub PublicSub()\r\nEnd Sub\r\nFriend Sub FriendSub()\r\nEnd Sub\r\nPrivate Sub PrivateSub()\r\nEnd Sub\r\n");
-        var resolver = WorkspaceSymbolResolver.Compose(WorkspaceRoot, [target], new IntrinsicSymbolResolver());
+        var resolver = WorkspaceSymbolResolver.Compose(WorkspaceRoot, [target], new IntrinsicSymbolResolver(), true);
 
         var module = Assert.IsInstanceOfType<VBClassModuleSymbol>(
             resolver.ResolveType("Widget", ScopeKind.Global, target.Uri).Symbol);
@@ -124,7 +124,7 @@ public sealed class WorkspaceSymbolResolverTests
         // not the module, and must not leak into it.
     {
         var target = ClassModule("Widget", "Private Sub DoWork()\r\n    Dim i As Long\r\nEnd Sub\r\n");
-        var resolver = WorkspaceSymbolResolver.Compose(WorkspaceRoot, [target], new IntrinsicSymbolResolver());
+        var resolver = WorkspaceSymbolResolver.Compose(WorkspaceRoot, [target], new IntrinsicSymbolResolver(), true);
 
         var module = Assert.IsInstanceOfType<VBClassModuleSymbol>(
             resolver.ResolveType("Widget", ScopeKind.Global, target.Uri).Symbol);
@@ -139,7 +139,7 @@ public sealed class WorkspaceSymbolResolverTests
         // kind uniformly, so a standard module gets the same treatment as a class module.
     {
         var target = Module("Globals", "Public Total As Long\r\n");
-        var resolver = WorkspaceSymbolResolver.Compose(WorkspaceRoot, [target], new IntrinsicSymbolResolver());
+        var resolver = WorkspaceSymbolResolver.Compose(WorkspaceRoot, [target], new IntrinsicSymbolResolver(), true);
 
         var module = Assert.IsInstanceOfType<VBStandardModuleSymbol>(
             resolver.ResolveValue("Globals", ScopeKind.Global, target.Uri).Symbol);
@@ -152,7 +152,7 @@ public sealed class WorkspaceSymbolResolverTests
     public void AModuleDeclaringOptionExplicit_CarriesItOnTheSynthesizedModuleSymbol()
     {
         var target = Module("Strict", "Option Explicit\r\n");
-        var resolver = WorkspaceSymbolResolver.Compose(WorkspaceRoot, [target], new IntrinsicSymbolResolver());
+        var resolver = WorkspaceSymbolResolver.Compose(WorkspaceRoot, [target], new IntrinsicSymbolResolver(), true);
 
         var module = Assert.IsInstanceOfType<VBModuleSymbol>(
             resolver.ResolveValue("Strict", ScopeKind.Global, target.Uri).Symbol);
@@ -164,7 +164,7 @@ public sealed class WorkspaceSymbolResolverTests
     public void AModuleWithoutOptionExplicit_DoesNotCarryIt()
     {
         var target = Module("Loose", "Public Total As Long\r\n");
-        var resolver = WorkspaceSymbolResolver.Compose(WorkspaceRoot, [target], new IntrinsicSymbolResolver());
+        var resolver = WorkspaceSymbolResolver.Compose(WorkspaceRoot, [target], new IntrinsicSymbolResolver(), true);
 
         var module = Assert.IsInstanceOfType<VBModuleSymbol>(
             resolver.ResolveValue("Loose", ScopeKind.Global, target.Uri).Symbol);
@@ -176,7 +176,7 @@ public sealed class WorkspaceSymbolResolverTests
     public void AModuleDeclaringOptionPrivateModule_CarriesItOnTheSynthesizedModuleSymbol()
     {
         var target = Module("Internal", "Option Private Module\r\nPublic Total As Long\r\n");
-        var resolver = WorkspaceSymbolResolver.Compose(WorkspaceRoot, [target], new IntrinsicSymbolResolver());
+        var resolver = WorkspaceSymbolResolver.Compose(WorkspaceRoot, [target], new IntrinsicSymbolResolver(), true);
 
         var module = Assert.IsInstanceOfType<VBModuleSymbol>(
             resolver.ResolveValue("Internal", ScopeKind.Global, target.Uri).Symbol);
@@ -188,7 +188,7 @@ public sealed class WorkspaceSymbolResolverTests
     public void AModuleWithoutOptionPrivateModule_IsPublic_AndTheOtherOptionsAreNotItsConcern()
     {
         var target = Module("Open", "Option Explicit\r\nOption Base 1\r\nPublic Total As Long\r\n");
-        var resolver = WorkspaceSymbolResolver.Compose(WorkspaceRoot, [target], new IntrinsicSymbolResolver());
+        var resolver = WorkspaceSymbolResolver.Compose(WorkspaceRoot, [target], new IntrinsicSymbolResolver(), true);
 
         var module = Assert.IsInstanceOfType<VBModuleSymbol>(
             resolver.ResolveValue("Open", ScopeKind.Global, target.Uri).Symbol);
@@ -202,7 +202,7 @@ public sealed class WorkspaceSymbolResolverTests
     public void OptionPrivateModule_IsNotTakenForAnyOtherOption()
     {
         var target = Module("Quiet", "Option Explicit\r\nOption Compare Text\r\n");
-        var resolver = WorkspaceSymbolResolver.Compose(WorkspaceRoot, [target], new IntrinsicSymbolResolver());
+        var resolver = WorkspaceSymbolResolver.Compose(WorkspaceRoot, [target], new IntrinsicSymbolResolver(), true);
 
         var module = Assert.IsInstanceOfType<VBModuleSymbol>(
             resolver.ResolveValue("Quiet", ScopeKind.Global, target.Uri).Symbol);
@@ -215,7 +215,7 @@ public sealed class WorkspaceSymbolResolverTests
         // VBE's own default: a class module that declares no Attribute VB_Creatable is creatable.
     {
         var target = ClassModule("Widget", "Public Total As Long\r\n");
-        var resolver = WorkspaceSymbolResolver.Compose(WorkspaceRoot, [target], new IntrinsicSymbolResolver());
+        var resolver = WorkspaceSymbolResolver.Compose(WorkspaceRoot, [target], new IntrinsicSymbolResolver(), true);
 
         var module = Assert.IsInstanceOfType<VBClassModuleSymbol>(
             resolver.ResolveType("Widget", ScopeKind.Global, target.Uri).Symbol);
@@ -227,7 +227,7 @@ public sealed class WorkspaceSymbolResolverTests
     public void AClassModuleDeclaringVB_CreatableFalse_IsNotCreatable()
     {
         var target = ClassModule("Widget", "Attribute VB_Creatable = False\r\nPublic Total As Long\r\n");
-        var resolver = WorkspaceSymbolResolver.Compose(WorkspaceRoot, [target], new IntrinsicSymbolResolver());
+        var resolver = WorkspaceSymbolResolver.Compose(WorkspaceRoot, [target], new IntrinsicSymbolResolver(), true);
 
         var module = Assert.IsInstanceOfType<VBClassModuleSymbol>(
             resolver.ResolveType("Widget", ScopeKind.Global, target.Uri).Symbol);
@@ -240,7 +240,7 @@ public sealed class WorkspaceSymbolResolverTests
         // MS-VBAL 5.2.4.1.2: a variable named after the class, declared as that class.
     {
         var target = ClassModule("Widget", "Attribute VB_PredeclaredId = True\r\nPublic Total As Long\r\n");
-        var resolver = WorkspaceSymbolResolver.Compose(WorkspaceRoot, [target], new IntrinsicSymbolResolver());
+        var resolver = WorkspaceSymbolResolver.Compose(WorkspaceRoot, [target], new IntrinsicSymbolResolver(), true);
 
         var module = Assert.IsInstanceOfType<VBClassModuleSymbol>(resolver.ResolveType("Widget", ScopeKind.Global, target.Uri).Symbol);
         var instance = Assert.IsInstanceOfType<VBPredeclaredInstanceSymbol>(resolver.ResolveValue("Widget", ScopeKind.Global, target.Uri).Symbol);
@@ -254,7 +254,7 @@ public sealed class WorkspaceSymbolResolverTests
     public void AClassModuleThatIsNotPredeclared_HasNoDefaultInstance_AndIsNotAValue()
     {
         var target = ClassModule("Widget", "Public Total As Long\r\n");
-        var resolver = WorkspaceSymbolResolver.Compose(WorkspaceRoot, [target], new IntrinsicSymbolResolver());
+        var resolver = WorkspaceSymbolResolver.Compose(WorkspaceRoot, [target], new IntrinsicSymbolResolver(), true);
 
         Assert.IsFalse(Assert.IsInstanceOfType<VBClassModuleSymbol>(
             resolver.ResolveType("Widget", ScopeKind.Global, target.Uri).Symbol).GetProperty(SymbolProperties.PredeclaredId));
@@ -266,7 +266,7 @@ public sealed class WorkspaceSymbolResolverTests
         // MS-VBAL 6.1.1's own VB_UserMemId convention: 0 denotes the default member.
     {
         var target = ClassModule("Widget", "Public Property Get Value() As Long\r\nAttribute Value.VB_UserMemId = 0\r\nEnd Property\r\n");
-        var resolver = WorkspaceSymbolResolver.Compose(WorkspaceRoot, [target], new IntrinsicSymbolResolver());
+        var resolver = WorkspaceSymbolResolver.Compose(WorkspaceRoot, [target], new IntrinsicSymbolResolver(), true);
 
         var module = Assert.IsInstanceOfType<VBClassModuleSymbol>(resolver.ResolveType("Widget", ScopeKind.Global, target.Uri).Symbol);
         var defaultMember = VBClassType.FromClassModule(module).DefaultMember;
@@ -279,7 +279,7 @@ public sealed class WorkspaceSymbolResolverTests
     public void AClassModuleWithNoVB_UserMemIdMember_HasNoDefaultMember()
     {
         var target = ClassModule("Widget", "Public Property Get Value() As Long\r\nEnd Property\r\n");
-        var resolver = WorkspaceSymbolResolver.Compose(WorkspaceRoot, [target], new IntrinsicSymbolResolver());
+        var resolver = WorkspaceSymbolResolver.Compose(WorkspaceRoot, [target], new IntrinsicSymbolResolver(), true);
 
         var module = Assert.IsInstanceOfType<VBClassModuleSymbol>(resolver.ResolveType("Widget", ScopeKind.Global, target.Uri).Symbol);
 
@@ -291,7 +291,7 @@ public sealed class WorkspaceSymbolResolverTests
     {
         var iface = ClassModule("IShape", "Public Sub Draw()\r\nEnd Sub\r\n");
         var target = ClassModule("Widget", "Attribute VB_PredeclaredId = True\r\nImplements IShape\r\n");
-        var resolver = WorkspaceSymbolResolver.Compose(WorkspaceRoot, [iface, target], new IntrinsicSymbolResolver());
+        var resolver = WorkspaceSymbolResolver.Compose(WorkspaceRoot, [iface, target], new IntrinsicSymbolResolver(), true);
 
         var instance = Assert.IsInstanceOfType<VBPredeclaredInstanceSymbol>(resolver.ResolveValue("Widget", ScopeKind.Global, target.Uri).Symbol);
 
@@ -303,7 +303,7 @@ public sealed class WorkspaceSymbolResolverTests
     {
         var iWidget = ClassModule("IWidget", "Public Sub DoWork()\r\nEnd Sub\r\n");
         var target = ClassModule("Widget", "Implements IWidget\r\nPrivate Sub IWidget_DoWork()\r\nEnd Sub\r\n");
-        var resolver = WorkspaceSymbolResolver.Compose(WorkspaceRoot, [iWidget, target], new IntrinsicSymbolResolver());
+        var resolver = WorkspaceSymbolResolver.Compose(WorkspaceRoot, [iWidget, target], new IntrinsicSymbolResolver(), true);
 
         var module = Assert.IsInstanceOfType<VBClassModuleSymbol>(
             resolver.ResolveType("Widget", ScopeKind.Global, target.Uri).Symbol);
@@ -318,7 +318,7 @@ public sealed class WorkspaceSymbolResolverTests
         var iFoo = ClassModule("IFoo", "Public Sub DoFoo()\r\nEnd Sub\r\n");
         var iBar = ClassModule("IBar", "Public Sub DoBar()\r\nEnd Sub\r\n");
         var target = ClassModule("Widget", "Implements IFoo\r\nImplements IBar\r\n");
-        var resolver = WorkspaceSymbolResolver.Compose(WorkspaceRoot, [iFoo, iBar, target], new IntrinsicSymbolResolver());
+        var resolver = WorkspaceSymbolResolver.Compose(WorkspaceRoot, [iFoo, iBar, target], new IntrinsicSymbolResolver(), true);
 
         var module = Assert.IsInstanceOfType<VBClassModuleSymbol>(
             resolver.ResolveType("Widget", ScopeKind.Global, target.Uri).Symbol);
@@ -338,7 +338,7 @@ public sealed class WorkspaceSymbolResolverTests
         // class in this composition defers rather than errors, same convention as everywhere else.
     {
         var target = ClassModule("Widget", "Implements IDoesNotExist\r\n");
-        var resolver = WorkspaceSymbolResolver.Compose(WorkspaceRoot, [target], new IntrinsicSymbolResolver());
+        var resolver = WorkspaceSymbolResolver.Compose(WorkspaceRoot, [target], new IntrinsicSymbolResolver(), true);
 
         var module = Assert.IsInstanceOfType<VBClassModuleSymbol>(
             resolver.ResolveType("Widget", ScopeKind.Global, target.Uri).Symbol);
@@ -352,7 +352,7 @@ public sealed class WorkspaceSymbolResolverTests
         // containing the directive" - not yet reported as an error, but never resolved either.
     {
         var target = ClassModule("Widget", "Implements Widget\r\n");
-        var resolver = WorkspaceSymbolResolver.Compose(WorkspaceRoot, [target], new IntrinsicSymbolResolver());
+        var resolver = WorkspaceSymbolResolver.Compose(WorkspaceRoot, [target], new IntrinsicSymbolResolver(), true);
 
         var module = Assert.IsInstanceOfType<VBClassModuleSymbol>(
             resolver.ResolveType("Widget", ScopeKind.Global, target.Uri).Symbol);
@@ -368,7 +368,7 @@ public sealed class WorkspaceSymbolResolverTests
         var iBase = ClassModule("IBase", "Public Sub DoBase()\r\nEnd Sub\r\n");
         var iMiddle = ClassModule("IMiddle", "Implements IBase\r\nPublic Sub DoMiddle()\r\nEnd Sub\r\n");
         var target = ClassModule("Widget", "Implements IMiddle\r\n");
-        var resolver = WorkspaceSymbolResolver.Compose(WorkspaceRoot, [iBase, iMiddle, target], new IntrinsicSymbolResolver());
+        var resolver = WorkspaceSymbolResolver.Compose(WorkspaceRoot, [iBase, iMiddle, target], new IntrinsicSymbolResolver(), true);
 
         var module = Assert.IsInstanceOfType<VBClassModuleSymbol>(
             resolver.ResolveType("Widget", ScopeKind.Global, target.Uri).Symbol);
@@ -387,7 +387,7 @@ public sealed class WorkspaceSymbolResolverTests
     {
         var iA = ClassModule("IA", "Implements IB\r\n");
         var iB = ClassModule("IB", "Implements IA\r\n");
-        var resolver = WorkspaceSymbolResolver.Compose(WorkspaceRoot, [iA, iB], new IntrinsicSymbolResolver());
+        var resolver = WorkspaceSymbolResolver.Compose(WorkspaceRoot, [iA, iB], new IntrinsicSymbolResolver(), true);
 
         var moduleA = Assert.IsInstanceOfType<VBClassModuleSymbol>(
             resolver.ResolveType("IA", ScopeKind.Global, iA.Uri).Symbol);
@@ -399,7 +399,7 @@ public sealed class WorkspaceSymbolResolverTests
     public void AProjectName_SynthesizesAResolvableVBProjectSymbol()
     {
         var target = Module("Globals", "Public Total As Long\r\n");
-        var resolver = WorkspaceSymbolResolver.Compose(WorkspaceRoot, [target], new IntrinsicSymbolResolver(), projectName: "MyProject");
+        var resolver = WorkspaceSymbolResolver.Compose(WorkspaceRoot, [target], new IntrinsicSymbolResolver(), true, projectName: "MyProject");
 
         var project = Assert.IsInstanceOfType<VBProjectSymbol>(
             resolver.ResolveValue("MyProject", ScopeKind.Global, target.Uri).Symbol);

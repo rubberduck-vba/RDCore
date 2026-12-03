@@ -29,7 +29,7 @@ public sealed class CloserToUsageTests
     private static Workspace Compose(string text, ModuleType type = ModuleType.StdModule)
     {
         var parse = new ModuleParser().Parse(Module1, text);
-        var composition = WorkspaceSymbolResolver.ComposeWithScopes(Root, [(Module1, type, parse)], new IntrinsicSymbolResolver());
+        var composition = WorkspaceSymbolResolver.ComposeWithScopes(Root, [(Module1, type, parse)], new IntrinsicSymbolResolver(), true);
         var source = new RenameModule(Module1, parse.SyntaxTree!, text);
         return new(new RenameContext(composition.Resolver, composition.ScopeTree, [source]), source, parse);
     }
@@ -87,7 +87,7 @@ public sealed class CloserToUsageTests
         var parsed = modules.Select(module => (module.Name, Uri: new UriBuilder(Root) { Fragment = module.Name }.Uri, module.Type, module.Text)).ToList();
         var parses = parsed.ToDictionary(module => module.Name, module => new ModuleParser().Parse(module.Uri, module.Text));
         var composition = WorkspaceSymbolResolver.ComposeWithScopes(Root, [.. parsed.Select(module => (module.Uri, module.Type, parses[module.Name]))],
-            new IntrinsicSymbolResolver());
+            new IntrinsicSymbolResolver(), true);
         var sources = parsed.ToDictionary(module => module.Name, module => new RenameModule(module.Uri, parses[module.Name].SyntaxTree!, module.Text));
         return new(new RenameContext(composition.Resolver, composition.ScopeTree, [.. sources.Values]),
             sources.ToDictionary(each => each.Key, each => (each.Value, parses[each.Key])));

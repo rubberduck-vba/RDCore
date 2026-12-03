@@ -8,7 +8,9 @@ using RDCore.LanguageServer.Symbols;
 using RDCore.LanguageServer.Workspace;
 using RDCore.LanguageServer.Workspace.Services;
 using RDCore.Parsing;
+using RDCore.SDK.Model;
 using RDCore.SDK.Model.AST;
+using RDCore.SDK.Model.Types;
 using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Model.Symbols.Abstract;
 using RDCore.SDK.Model.Symbols.VBProject;
@@ -171,6 +173,24 @@ public sealed class ReferencedProjectServiceTests
         ProjectsAre(Project(ConsoleRoot, "NavalConsole", "NavalLib"), Project(Lib, "NavalLib"), Project(other, "NavalLib"));
 
         Assert.IsEmpty(NamesOf(Sut().LibrariesOf(SymbolUri.Root(ConsoleRoot), ConsoleRoot), "NavalLib"));
+    }
+
+    // MS-VBAL 3.3.2: LongPtr is Long in a 32-bit environment and LongLong in a 64-bit one, so the library's declarations are the environment's, not the platform's.
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public void ALibraryDeclarationOfTypeLongPtr_IsOfThePointerWidthOfTheEnvironmentTheProjectIsComposedFor(bool is64Bit)
+    {
+        var (documents, parsing) = Services();
+        var sut = new ReferencedProjectService(_libraries, _projects, documents, parsing, new IntrinsicSymbolResolver(is64Bit),
+            Microsoft.Extensions.Options.Options.Create(new SdkAppOptions { Environment = new SdkEnvironmentOptions { Is64Bit = is64Bit } }));
+        var main = _modules.Single(module => module.Document.Name == "Program.bas");
+        var modules = new[] { new ParsedModule(main.Document.Id.Uri.ToUri(), "Program", ModuleType.StdModule, main.Parse) };
+
+        var composition = sut.Compose(SymbolUri.Root(ConsoleRoot), ConsoleRoot, modules);
+
+        var clngptr = composition.Symbols!.OfType<VBFunctionMemberSymbol>().Single(symbol => symbol.Name == "CLngPtr");
+        Assert.AreEqual(is64Bit ? VBLongPtrType_x64.TypeInfo : VBLongPtrType_x86.TypeInfo, clngptr.ResolvedType);
     }
 
     [TestMethod]

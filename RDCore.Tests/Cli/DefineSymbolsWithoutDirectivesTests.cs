@@ -43,7 +43,7 @@ public sealed class DefineSymbolsWithoutDirectivesTests
 
         var moduleUri = new UriBuilder(workspaceRoot) { Fragment = name }.Uri;
         var parse = new ModuleParser().Parse(Wire.FileUri(Path.Combine(Root, $"{name}.bas")), source);
-        var resolver = WorkspaceSymbolResolver.Compose(workspaceRoot, [(moduleUri, ModuleType.StdModule, parse)], new IntrinsicSymbolResolver());
+        var resolver = WorkspaceSymbolResolver.Compose(workspaceRoot, [(moduleUri, ModuleType.StdModule, parse)], new IntrinsicSymbolResolver(), true);
         var symbols = new SyntaxTreeSymbolProvider(workspaceRoot, moduleUri, ModuleType.StdModule, parse, resolver).ProvideSymbols();
 
         var result = await new DefineSymbolsHandler(provider, NSubstitute.Substitute.For<RDCore.Runtime.Support.Host.IProjectAnalysisSessions>(), Substitute.For<IErrorDetailsRecorder>(), NullLogger<DefineSymbolsHandler>.Instance)

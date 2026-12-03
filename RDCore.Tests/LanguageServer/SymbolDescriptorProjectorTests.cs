@@ -35,7 +35,7 @@ public sealed class SymbolDescriptorProjectorTests
                 Parse: new ModuleParser().Parse(new Uri($"file:///c:/ws/src/{other.Name}.{(other.Type == ModuleType.ClassModule ? "cls" : "bas")}"), other.Source)))
             .Append((Uri: ModuleUri, Type: ModuleType.StdModule, Parse: new ModuleParser().Parse(new Uri("file:///c:/ws/src/Mod1.bas"), "Attribute VB_Name = \"Mod1\"\r\n" + source)))
             .ToArray();
-        var resolver = WorkspaceSymbolResolver.Compose(WorkspaceRoot, modules.Select(module => (module.Uri, module.Type, module.Parse)), new IntrinsicSymbolResolver());
+        var resolver = WorkspaceSymbolResolver.Compose(WorkspaceRoot, modules.Select(module => (module.Uri, module.Type, module.Parse)), new IntrinsicSymbolResolver(), true);
         var symbols = new SyntaxTreeSymbolProvider(WorkspaceRoot, ModuleUri, ModuleType.StdModule, modules[^1].Parse, resolver).ProvideSymbols();
         return [.. SymbolDescriptorProjector.Project(symbols, ModuleUri)];
     }
@@ -288,7 +288,7 @@ public sealed class SymbolDescriptorProjectorTests
             End Sub
             """);
         var resolver = WorkspaceSymbolResolver.Compose(
-            WorkspaceRoot, [(ModuleUri, ModuleType.StdModule, parseResult)], new IntrinsicSymbolResolver(),
+            WorkspaceRoot, [(ModuleUri, ModuleType.StdModule, parseResult)], new IntrinsicSymbolResolver(), true,
             libraries: new LibrarySymbolReader(WorkspaceRoot).Read([LibraryFixtures.Widgets]));
         var symbols = new SyntaxTreeSymbolProvider(WorkspaceRoot, ModuleUri, ModuleType.StdModule, parseResult, resolver).ProvideSymbols();
 
