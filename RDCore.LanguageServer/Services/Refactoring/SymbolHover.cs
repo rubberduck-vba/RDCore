@@ -21,7 +21,7 @@ public sealed record class SymbolHover(string Declaration, string? Container, st
         var container = symbol is VBModuleSymbol || dot <= 0 ? null : path[..dot];
 
         // a member of a library is a member of its module in that library: VBA.Interaction. A library's modules and classes are addressed under its name
-        // already (VBA.Interaction, Excel.Worksheet); what the module that holds a library's enumerations declares is not (_Global).
+        // already (VBA.Interaction, Excel.Worksheet); the members of _Global, the module that holds the standard library's enumerations, are not.
         if (container is not null && symbol.GetProperty(SymbolProperties.Library) is { Length: > 0 } library
             && SymbolUri.ModuleNameOf(symbol.Uri) is var first && !string.Equals(first, library, StringComparison.OrdinalIgnoreCase))
         {
