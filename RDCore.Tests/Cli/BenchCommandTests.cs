@@ -207,6 +207,39 @@ public sealed class BenchCommandTests
         CollectionAssert.AreEqual(new[] { "Tally" }, workspace.Modules.Select(module => module.Name).ToArray(), "the modules the project lists, and no others");
     }
 
+    // a project file names its folder, as rdc compose reads it: it is no module of the workspace.
+    [TestMethod]
+    public async Task AProjectFile_IsTheProjectOfItsFolder()
+    {
+        var project = new ProjectFile(Root, new RDCoreProject { Name = "Ducks", Modules = [new RDCoreModule { RelativeUri = "Tally.cls" }] });
+        var fileSystem = Files(("Cases.bas", Cases), ("Tally.cls", Tally), (ProjectFile.FileName, JsonSerializer.Serialize(project)));
+
+        var workspace = await Load(fileSystem, Path.Combine(Root, ProjectFile.FileName));
+
+        Assert.AreEqual(Root, workspace.Root);
+        Assert.AreEqual("Ducks", workspace.Project.Name);
+        Assert.IsNull(workspace.Given, "a project file is its folder's project, and no module of it");
+        CollectionAssert.AreEqual(new[] { "Tally" }, workspace.Modules.Select(module => module.Name).ToArray(), "the modules the project lists, and no others");
+    }
+
+    [TestMethod]
+    [DataRow("Probe.vbp", DisplayName = "as it is written")]
+    [DataRow("Probe.VBP", DisplayName = "in capitals")]
+    public async Task AVbp_IsTheProjectOfItsFolder(string vbp)
+    {
+        var fileSystem = Files(("Cases.bas", Cases), ("Tally.cls", Tally), (vbp, "Type=Exe"));
+
+        var folder = await Load(fileSystem);
+        var workspace = await Load(fileSystem, Path.Combine(Root, vbp));
+
+        Assert.AreEqual(Root, workspace.Root);
+        Assert.AreEqual(vbp, workspace.Project.SourceProject, "the project of the folder of the .vbp");
+        Assert.IsNull(workspace.Given, "a .vbp is its folder's project, and no module of it");
+        CollectionAssert.AreEqual(new[] { "Cases", "Tally" }, workspace.Modules.Select(module => module.Name).ToArray());
+        CollectionAssert.AreEqual(folder.Project.Modules.Select(module => module.RelativeUri).ToArray(),
+            workspace.Project.Modules.Select(module => module.RelativeUri).ToArray(), "the folder's modules");
+    }
+
     [TestMethod]
     public async Task APathThatIsNothing_IsNotFound()
         => await Assert.ThrowsExactlyAsync<FileNotFoundException>(() => Load(Files(), Path.Combine(Root, "nothing")));
