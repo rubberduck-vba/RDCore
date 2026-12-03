@@ -383,6 +383,18 @@ public sealed class StdStrings(IRuntimeSession session) : IStdStringsModule
             return Fail<VBVariantValue>(VBRuntimeErrorId.TypeMismatch, inMemory ? nameof(LenB) : nameof(Len), "Expression is an array, which has no length");
         }
 
+        // "if the variable name is a Variant, Len/LenB treats it the same as a String": a number, a Boolean or a Date a Variant holds is
+        // measured as its text, what Let-coercion to String writes. A variable declared as another type has no such text, only its size.
+        if (expression.ReferencedType is null && value is VBNumericTypedValue or VBBooleanValue or VBDateValue)
+        {
+            var text = ValueConversions.ToText(value, session.Environment.Culture, session.Environment.Regional);
+            if (text.Value is VBStringValue converted)
+            {
+                return RuntimeSemanticsEvaluationResult<VBVariantValue>.Success(
+                    new VBVariantValue(new VBLongValue(inMemory ? converted.ByteLength : converted.Length)));
+            }
+        }
+
         return RuntimeSemanticsEvaluationResult<VBVariantValue>.Success(new VBVariantValue(new VBLongValue(Length(value, inMemory))));
     }
 
