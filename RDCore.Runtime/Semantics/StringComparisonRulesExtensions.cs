@@ -199,9 +199,9 @@ public static class StringComparisonRulesExtensions
     /// <remarks>
     /// In text mode "the text of the strings is compared in a case-insensitive manner, according to the host-defined regional settings"
     /// (<strong>MS-VBAL §5.6.9.5</strong>). Every text comparison here is built from the letters of <see cref="TextModeCharacters.ComparisonLetters"/> and
-    /// this one value - the <c>Comparer</c>, and the <c>Compare</c> of <c>StrComp</c> - so <c>StrComp(a, b, vbTextCompare) = 0</c> exactly when <c>a = b</c>
+    /// this one value (the <c>Comparer</c>, and the <c>Compare</c> of <c>StrComp</c>), so <c>StrComp(a, b, vbTextCompare) = 0</c> exactly when <c>a = b</c>
     /// under <c>Option Compare Text</c>, by construction. MS-VBA's comparison also folds width, kana type, ligatures and the expanded letters, which the
-    /// letters do, and no accent (Excel: oracle text-compare-locale).
+    /// letters do, and no accent (observed in Excel).
     /// <para>
     /// 👉 <c>Like</c> and the search of <c>TryFind</c> read <see cref="TextModeCharacters.Letters"/>, the same table without the width, kana and ligatures, as
     /// MS-VBA's do.
@@ -230,7 +230,7 @@ public static class StringComparisonRulesExtensions
             ? (CultureInfo.InvariantCulture.TextInfo, TextModeCharacters.KeepsAshAndThorn(rules.EffectiveCulture))
             : (rules.EffectiveCulture.TextInfo, false);
 
-    // text mode compares the comparison letters of the two texts (Excel: oracle text-compare-locale), which the collation of the culture then orders: texts
+    // text mode compares the comparison letters of the two texts (observed in Excel), which the collation of the culture then orders: texts
     // whose letters are the same are equal, and a pair the table folds is ordered as the one text it folds to. A text of ASCII letters in the environment's
     // own comparison has nothing to fold but case, which the collation ignores: it is compared as it is.
     private static int CompareCharacters(StringComparisonRules rules, ReadOnlySpan<char> left, ReadOnlySpan<char> right)
@@ -247,8 +247,8 @@ public static class StringComparisonRulesExtensions
         }
 
         var (casing, keeps) = SearchLetters(rules);
-        // the letters are folded already, so the collation ignores no more case: the long s of U+FB05 is not an s (Excel: oracle text-compare-locale P30),
-        // where ICU's case folding would make it one. What it ignores anyway is a soft hyphen or a NUL (P32, P33).
+        // the letters are folded, so the collation ignores no more case: the long s of U+FB05 is not an s (observed in Excel), where ICU's case folding
+        // would make it one. The collation ignores a soft hyphen and a NUL, as MS-VBA's comparison does.
         return Math.Sign(compareInfo.Compare(
             TextModeCharacters.ComparisonLetters(left, casing, keeps), TextModeCharacters.ComparisonLetters(right, casing, keeps), CompareOptions.None));
     }
@@ -364,7 +364,7 @@ public static class StringComparisonRulesExtensions
     }
 
     /// <summary>
-    /// The binary mode of the <c>Comparer</c>:<see cref="CompareBinary"/> over the data of each string, <c>null</c> read as the
+    /// The binary mode of the <c>Comparer</c>: <see cref="CompareBinary"/> over the data of each string, <c>null</c> read as the
     /// zero-length string it compares equal to.
     /// </summary>
     /// <remarks>

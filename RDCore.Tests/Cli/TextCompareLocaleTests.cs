@@ -1,10 +1,10 @@
 namespace RDCore.Tests.Cli;
 
 /// <summary>
-/// What MS-VBA answers when two strings are compared as text, per operation, from the pairs of Excel: oracle text-compare-locale (en-US, 2026-12-03). The
-/// comparison group - <c>=</c>, <c>StrComp</c> with <c>vbTextCompare</c> and with a locale identifier, and a <c>Collection</c>'s keys - folds case, <c>ß</c>
-/// <c>æ</c> <c>œ</c> <c>þ</c> and also width, kana type and ligatures; the search group - <c>InStr</c>, <c>InStrRev</c>, <c>Replace</c> and <c>Like</c> -
-/// folds the first and not the second. No accent is folded by either.
+/// What MS-VBA answers when two strings are compared as text, per operation, for pairs observed in Excel (en-US). The comparison group (<c>=</c>,
+/// <c>StrComp</c> with <c>vbTextCompare</c> and with a locale identifier, and a <c>Collection</c>'s keys) folds case, <c>ß</c> <c>æ</c> <c>œ</c>
+/// <c>þ</c> and also width, kana type and ligatures; the search group (<c>InStr</c>, <c>InStrRev</c>, <c>Replace</c> and <c>Like</c>) folds the first
+/// and not the second. No accent is folded by either.
 /// </summary>
 /// <remarks>
 /// A row is a pair (id, a, b as hex code points) and what each operation of the group answers for (a, b); the pair is also run as (b, a), where the

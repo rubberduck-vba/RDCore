@@ -132,7 +132,7 @@ public sealed class CollectionClassTests
     public async Task AKeyThatIsEqualUnderTextCompare_IsError457()
         => Assert.AreEqual("457", await ErrorOfAsync("c.Add 1, \"abc\"", "c.Add 2, \"ABC\""));
 
-    // the key is the one StrComp(a, b, vbTextCompare) calls equal, and that equates "ae" and the ligature (Excel: oracle text-compare-locale P06).
+    // the key is the one StrComp(a, b, vbTextCompare) calls equal, and that equates "ae" and the ligature (observed in Excel).
     [TestMethod]
     public async Task AKeyThatIsALigatureOfAnotherUnderTextCompare_IsError457()
         => Assert.AreEqual("457", await ErrorOfAsync("c.Add 1, \"ae\"", "c.Add 2, Chr(230)"));

@@ -68,8 +68,8 @@ In text mode, characters match regardless of case:
 
   An expanded character in a list is matched by its letters too (`"ae" Like "[æ]"` is `True`). A range is a range of characters, as it is in
   binary mode: `"b" Like "[æ-c]"` raises 93.
-- Nothing else is expanded, nor ignored. `ĳ`, the ligatures `ﬀ` to `ﬆ`, `ǆ`, `ǉ`, `ǌ`, `ǳ` and `ẞ` match only themselves, although `=` compares
-  each equal to its letters in text mode. A soft hyphen, a full-width letter and katakana are characters of their own: `"a" & ChrW(173) & "b"
+- Nothing else is expanded, nor ignored. `ĳ`, the ligatures `ﬀ` to `ﬆ`, `ǆ`, `ǉ`, `ǌ`, `ǳ` and `ẞ` match only themselves (`=` reads some of them as
+  their letters: [**RD-VBAL §5.6.9.5**](rd-vbal.5.6.9.5.relational-operators.md#text-mode-letters)). A soft hyphen, a full-width letter and katakana are characters of their own: `"a" & ChrW(173) & "b"
   Like "ab"` and `ChrW(65313) Like "A"` are `False`.
 
 > [!NOTE]
