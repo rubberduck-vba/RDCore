@@ -449,29 +449,18 @@ public sealed class StdLibDispatchTests
 
     #region what a direct caller leaves out
 
-    /// <summary>A declaration of the shapes an omitted argument can have, which a substitute stands in for.</summary>
-    [StdLibModule("Omittable")]
-    public interface IStdLibOmittable
+    // a member of the library, read as the platform reads it, and a dispatcher composed with a substitute for the module that declares it, which returns
+    // Empty: the shapes an omitted argument can have are those of Split (a Variant with no default, a stated default, an Option Compare), Choose (a
+    // ParamArray) and StrComp.
+    private static (StdLibDispatcher Dispatcher, T Implementation, VBFunctionMemberSymbol Member) Library<T>(string member) where T : class
     {
-        RuntimeSemanticsEvaluationResult<VBLongValue> Split(
-            VBStringValue expression, VBVariantValue? delimiter = default, [StdLibDefault(-1)] VBLongValue? limit = default,
-            VBCompareMethod compare = VBCompareMethod.VBBinaryCompare);
-
-        RuntimeSemanticsEvaluationResult<VBLongValue> Total(VBLongValue first, params VBVariantValue[] rest);
-
-        RuntimeSemanticsEvaluationResult<VBLongValue> Same(
-            VBStringValue string1, VBStringValue string2, [StdLibOptionCompare] VBCompareMethod compare = VBCompareMethod.VBBinaryCompare);
+        var implementation = Substitute.For<T>();
+        var symbol = new StdLibSymbolReader(Root).Read().OfType<VBFunctionMemberSymbol>().Single(symbol => symbol.Name == member);
+        return (new StdLibDispatcher(new Dictionary<Type, object> { [typeof(T)] = implementation }), implementation, symbol);
     }
 
-    private static (StdLibDispatcher Dispatcher, IStdLibOmittable Implementation, VBFunctionMemberSymbol Member) Omittable(string member)
-    {
-        var implementation = Substitute.For<IStdLibOmittable>();
-        implementation.Split(default!, default, default, default).ReturnsForAnyArgs(RuntimeSemanticsEvaluationResult<VBLongValue>.Success(new VBLongValue(0)));
-        implementation.Total(default!, default!).ReturnsForAnyArgs(RuntimeSemanticsEvaluationResult<VBLongValue>.Success(new VBLongValue(0)));
-        implementation.Same(default!, default!, default).ReturnsForAnyArgs(RuntimeSemanticsEvaluationResult<VBLongValue>.Success(new VBLongValue(0)));
-        var symbol = new StdLibSymbolReader(Root).Read([typeof(IStdLibOmittable), typeof(VBCompareMethod)]).OfType<VBFunctionMemberSymbol>().Single(symbol => symbol.Name == member);
-        return (new StdLibDispatcher(new Dictionary<Type, object> { [typeof(IStdLibOmittable)] = implementation }), implementation, symbol);
-    }
+    private static RuntimeSemanticsEvaluationResult<VBVariantValue> Empty
+        => RuntimeSemanticsEvaluationResult<VBVariantValue>.Success(new VBVariantValue(VBEmptyValue.Empty));
 
     [TestMethod]
     public void AnArgumentItsCallerLeftOutOrPassedAsMissing_TakesTheDefaultItsDeclarationStates()
@@ -484,7 +473,8 @@ public sealed class StdLibDispatchTests
         var missing = new VBVariantValue(VBMissingValue.Missing).RuntimeValue;
         foreach (var arguments in new IRuntimeValue[][] { [expression], [expression, missing, missing, missing] })
         {
-            var (dispatcher, implementation, split) = Omittable("Split");
+            var (dispatcher, implementation, split) = Library<IStdStringsModule>("Split");
+            implementation.Split(default!, default, default, default).ReturnsForAnyArgs(Empty);
 
             var result = dispatcher.Dispatch(new ExternalCallRequest(split, arguments), Substitute.For<IRuntimeSymbolResolver>());
 
@@ -498,7 +488,7 @@ public sealed class StdLibDispatchTests
     public void ARequiredArgumentItsCallerLeftOut_IsRefused()
     {
         // the member was called with null for it, and failed inside.
-        var (dispatcher, implementation, split) = Omittable("Split");
+        var (dispatcher, implementation, split) = Library<IStdStringsModule>("Split");
 
         var result = dispatcher.Dispatch(new ExternalCallRequest(split, []), Substitute.For<IRuntimeSymbolResolver>());
 
@@ -511,26 +501,29 @@ public sealed class StdLibDispatchTests
     public void AParamArrayItsCallerLeftOut_IsAnEmptyArray()
     {
         // what a call from source that passes it nothing collects (MS-VBAL 5.3.1.11: bounds 0 to -1), where the member was given null.
-        var (dispatcher, implementation, total) = Omittable("Total");
+        var (dispatcher, implementation, choose) = Library<IStdInteractionModule>("Choose");
+        implementation.Choose(default!, default!).ReturnsForAnyArgs(Empty);
 
-        var result = dispatcher.Dispatch(new ExternalCallRequest(total, [new VBLongValue(1).RuntimeValue]), Substitute.For<IRuntimeSymbolResolver>());
+        var result = dispatcher.Dispatch(new ExternalCallRequest(choose, [new VBSingleValue(1).RuntimeValue]), Substitute.For<IRuntimeSymbolResolver>());
 
         Assert.IsTrue(result.IsSuccess, result.ErrorInfo?.Verbose);
-        implementation.Received().Total(Arg.Is<VBLongValue>(first => first.Value == 1), Arg.Is<VBVariantValue[]>(rest => rest != null && rest.Length == 0));
+        implementation.Received().Choose(Arg.Is<VBSingleValue>(index => index.Value == 1), Arg.Is<VBVariantValue[]>(rest => rest != null && rest.Length == 0));
     }
 
     [TestMethod]
     public void AnOptionCompareLeftOutByADirectCaller_IsTheDeclaredDefault()
     {
         // a direct caller has no calling module, so there is no Option Compare to take: the declaration's own vbBinaryCompare stands.
-        var (dispatcher, implementation, same) = Omittable("Same");
+        var (dispatcher, implementation, strComp) = Library<IStdStringsModule>("StrComp");
+        implementation.StrComp(default!, default!, default).ReturnsForAnyArgs(Empty);
 
         var result = dispatcher.Dispatch(
-            new ExternalCallRequest(same, [new VBStringValue("a").RuntimeValue, new VBStringValue("A").RuntimeValue]), Substitute.For<IRuntimeSymbolResolver>());
+            new ExternalCallRequest(strComp, [new VBStringValue("a").RuntimeValue, new VBStringValue("A").RuntimeValue]),
+            Substitute.For<IRuntimeSymbolResolver>());
 
         Assert.IsTrue(result.IsSuccess, result.ErrorInfo?.Verbose);
-        Assert.IsTrue(same.Parameters.Last().GetProperty(SymbolProperties.DefaultsToOptionCompare));
-        implementation.Received().Same(Arg.Any<VBStringValue>(), Arg.Any<VBStringValue>(), VBCompareMethod.VBBinaryCompare);
+        Assert.IsTrue(strComp.Parameters.Last().GetProperty(SymbolProperties.DefaultsToOptionCompare));
+        implementation.Received().StrComp(Arg.Any<VBVariantValue>(), Arg.Any<VBVariantValue>(), VBCompareMethod.VBBinaryCompare);
     }
 
     #endregion

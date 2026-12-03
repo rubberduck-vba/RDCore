@@ -1,4 +1,5 @@
 using RDCore.SDK.Model;
+using RDCore.Runtime.Execution;
 using RDCore.Runtime.LanguageCore.Plans;
 
 namespace RDCore.Runtime.Compiled;
@@ -24,7 +25,8 @@ internal static class VariantSpeculation
     {
         VariantSlotNode slot => speculated.TryGetValue(slot.Slot, out var kind) ? kind : null,
         VariantOfNode of when IsPlanned(of.Value.Kind) => of.Value.Kind,
-        VariantBinaryNode binary when PlanOf(binary.Token, KindOf(binary.Left, speculated), KindOf(binary.Right, speculated)) is { } plan => plan,
+        VariantBinaryNode binary
+            when PlanOf(VariantOperators.TokenOf(binary.Operator), KindOf(binary.Left, speculated), KindOf(binary.Right, speculated)) is { } plan => plan,
         _ => null,
     };
 
@@ -58,7 +60,7 @@ internal static class VariantSpeculation
     /// <returns>The subtype; <see langword="null"/> when the comparison is not one compiled code plans.</returns>
     public static ScalarKind? ComparisonOf(string token, ScalarKind? left, ScalarKind? right)
     {
-        if (left is not { } l || right is not { } r || OperatorTokens.ComparisonOf(token) is null)
+        if (left is not { } l || right is not { } r || VariantOperators.ComparisonOf(token) is null)
         {
             return null;
         }
@@ -95,35 +97,23 @@ internal static class VariantSpeculation
         var rank = 0;
         foreach (var kind in new[] { s, e, p })
         {
-            if (RankOf(kind) is not { } ranked)
+            if (ForLoopEvaluator.RankOf(ScalarKinds.TypeOf(kind)) is not { } ranked)
             {
                 return null;
             }
 
             if (ranked.Rank > rank)
             {
-                (widest, rank) = (ranked.Kind, ranked.Rank);
+                (widest, rank) = (ScalarKinds.Of(ranked.Type), ranked.Rank);
             }
         }
 
         return widest is { } counting && IsPlanned(counting) ? counting : null;
     }
 
-    // ForLoopEvaluator.RankOf, of the scalars: a Boolean counts in Integer, a Single in Double.
-    private static (int Rank, ScalarKind Kind)? RankOf(ScalarKind kind) => kind switch
-    {
-        ScalarKind.Byte => (1, ScalarKind.Byte),
-        ScalarKind.Boolean or ScalarKind.Integer => (2, ScalarKind.Integer),
-        ScalarKind.Long => (3, ScalarKind.Long),
-        ScalarKind.LongLong => (4, ScalarKind.LongLong),
-        ScalarKind.Single or ScalarKind.Double => (5, ScalarKind.Double),
-        ScalarKind.Currency => (6, ScalarKind.Currency),
-        _ => null,
-    };
-
     /// <summary>
     /// Whether the interpreter's operations on payloads of <paramref name="kind"/> are the payload operations compiled code calls: those of an integral
-    /// kind but <c>Boolean</c> (<c>OperatorTokens.OperateIntegral</c>), and a <c>Double</c>'s, the sum of two Doubles checked as finite.
+    /// kind but <c>Boolean</c> (<c>PayloadOperations.OperateIntegral</c>), and a <c>Double</c>'s, the sum of two Doubles checked as finite.
     /// </summary>
     /// <param name="kind">The subtype.</param>
     /// <returns>Whether compiled code plans operations of it.</returns>

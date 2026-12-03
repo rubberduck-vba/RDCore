@@ -13,6 +13,8 @@ using RDCore.SDK.Model.Symbols.VBProject;
 using RDCore.SDK.Model.Types;
 using RDCore.SDK.Model.Types.Abstract;
 using RDCore.Runtime.LanguageCore.Binding;
+using RDCore.Runtime.LanguageCore.StdLib.Abstract;
+using System.Collections.Immutable;
 
 namespace RDCore.Runtime.Compiled;
 
@@ -204,13 +206,17 @@ internal sealed partial class ProcedureAnalysis
     private bool IsVariantElement(BoundNode node) => ElementOf(node) is { } index && ArrayOf(index.Callee) is { Class: ElementClass.Variant };
 
     // the function of the standard library a VariantInformationNode answers for library, if it is one: IsEmpty, IsNull or VarType.
-    private static VariantInformation? VariantInformationOf(Symbol library) => library.GetProperty(SymbolProperties.ExternalTarget) switch
+    private static VariantInformation? VariantInformationOf(Symbol library)
+        => library.GetProperty(SymbolProperties.ExternalTarget) is { } target && VariantInformationFunctions.TryGetValue(target, out var information)
+            ? information
+            : null;
+
+    private static readonly ImmutableDictionary<string, VariantInformation> VariantInformationFunctions = new Dictionary<string, VariantInformation>
     {
-        "IStdInformationModule.IsEmpty/1" => VariantInformation.IsEmpty,
-        "IStdInformationModule.IsNull/1" => VariantInformation.IsNull,
-        "IStdInformationModule.VarType/1" => VariantInformation.VarType,
-        _ => null,
-    };
+        [Target<IStdInformationModule>(nameof(IStdInformationModule.IsEmpty))] = VariantInformation.IsEmpty,
+        [Target<IStdInformationModule>(nameof(IStdInformationModule.IsNull))] = VariantInformation.IsNull,
+        [Target<IStdInformationModule>(nameof(IStdInformationModule.VarType))] = VariantInformation.VarType,
+    }.ToImmutableDictionary(StringComparer.Ordinal);
 
     // whether node is a Variant compiled code reads in its cell: a Variant of the activation, or an element of an array of Variants.
     private bool IsVariantInItsCell(BoundNode node)

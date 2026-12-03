@@ -2,6 +2,7 @@ using RDCore.Runtime.Execution;
 using RDCore.Runtime.Execution.Frames;
 using RDCore.Runtime.LanguageCore.Binding;
 using RDCore.Runtime.LanguageCore.StdLib;
+using RDCore.Runtime.LanguageCore.StdLib.Abstract;
 using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Model.Symbols.Abstract;
 using RDCore.SDK.Model.Symbols.VBProject;
@@ -22,42 +23,39 @@ internal sealed partial class ProcedureAnalysis
     /// </summary>
     public List<CompiledLibraryCall> Libraries { get; } = [];
 
-    // the functions compiled code calls, each of parameters of the Variant type, of a scalar type or of the String type passed by value, and whether each
-    // keeps anything from call to call: none does but Rnd, whose seed moves at each call, so a call of it is made once in an instruction, and never again by
-    // the interpreter. Val (MS-VBAL §6.1.2.3.1.21), Asc (MS-VBAL §6.1.2.11.1.1) and AscW (MS-VBAL §6.1.2.11.1.3) take a String; Timer (MS-VBAL
-    // §6.1.2.4.2.5) reads the session's clock.
-    private static readonly ImmutableDictionary<string, bool> CompiledLibraryFunctions = new Dictionary<string, bool>
-    {
-        ["IStdConversionModule.CBool/1"] = false,
-        ["IStdConversionModule.CByte/1"] = false,
-        ["IStdConversionModule.CCur/1"] = false,
-        ["IStdConversionModule.CDate/1"] = false,
-        ["IStdConversionModule.CDbl/1"] = false,
-        ["IStdConversionModule.CInt/1"] = false,
-        ["IStdConversionModule.CLng/1"] = false,
-        ["IStdConversionModule.CLngLng/1"] = false,
-        ["IStdConversionModule.CSng/1"] = false,
-        ["IStdConversionModule.Fix/1"] = false,
-        ["IStdConversionModule.Int/1"] = false,
-        ["IStdConversionModule.Val/1"] = false,
-        ["IStdDateTimeModule.Timer/0"] = false,
-        ["IStdStringsModule.Asc/1"] = false,
-        ["IStdStringsModule.AscW/1"] = false,
-        ["IStdInformationModule.IsEmpty/1"] = false,
-        ["IStdInformationModule.IsNull/1"] = false,
-        ["IStdInformationModule.IsNumeric/1"] = false,
-        ["IStdInformationModule.IsObject/1"] = false,
-        ["IStdInformationModule.VarType/1"] = false,
-        ["IStdMathModule.Abs/1"] = false,
-        ["IStdMathModule.Atn/1"] = false,
-        ["IStdMathModule.Cos/1"] = false,
-        ["IStdMathModule.Exp/1"] = false,
-        ["IStdMathModule.Log/1"] = false,
-        ["IStdMathModule.Rnd/1"] = true,
-        ["IStdMathModule.Sin/1"] = false,
-        ["IStdMathModule.Sqr/1"] = false,
-        ["IStdMathModule.Tan/1"] = false,
-    }.ToImmutableDictionary(StringComparer.Ordinal);
+    // the key the library stamps on its member of T named name that takes arity parameters (SymbolProperties.ExternalTarget): a member renamed or given
+    // other parameters fails when the class is first used, and does not silently stop compiled code from calling it.
+    private static string Target<T>(string name, int arity = 1) => StdLibSymbolReader.ExternalTargetOf(typeof(T), name, arity);
+
+    // Rnd (MS-VBAL §6.1.2.6.1.6), whose seed moves at each call: of the functions compiled code calls, the one that keeps anything from call to call, so a
+    // call of it is made once in an instruction, and never again by the interpreter.
+    private static readonly string RndFunction = Target<IStdMathModule>(nameof(IStdMathModule.Rnd));
+
+    // the functions compiled code calls, each of parameters of the Variant type, of a scalar type or of the String type passed by value. Val (MS-VBAL
+    // §6.1.2.3.1.21), Asc (MS-VBAL §6.1.2.11.1.1) and AscW (MS-VBAL §6.1.2.11.1.3) take a String; Timer (MS-VBAL §6.1.2.4.2.5) reads the session's clock.
+    private static readonly ImmutableHashSet<string> CompiledLibraryFunctions = ImmutableHashSet.Create(StringComparer.Ordinal,
+    [
+        .. new[]
+        {
+            nameof(IStdConversionModule.CBool), nameof(IStdConversionModule.CByte), nameof(IStdConversionModule.CCur), nameof(IStdConversionModule.CDate),
+            nameof(IStdConversionModule.CDbl), nameof(IStdConversionModule.CInt), nameof(IStdConversionModule.CLng), nameof(IStdConversionModule.CLngLng),
+            nameof(IStdConversionModule.CSng), nameof(IStdConversionModule.Fix), nameof(IStdConversionModule.Int), nameof(IStdConversionModule.Val),
+        }.Select(name => Target<IStdConversionModule>(name)),
+        Target<IStdDateTimeModule>(nameof(IStdDateTimeModule.Timer), 0),
+        Target<IStdStringsModule>(nameof(IStdStringsModule.Asc)),
+        Target<IStdStringsModule>(nameof(IStdStringsModule.AscW)),
+        .. new[]
+        {
+            nameof(IStdInformationModule.IsEmpty), nameof(IStdInformationModule.IsNull), nameof(IStdInformationModule.IsNumeric),
+            nameof(IStdInformationModule.IsObject), nameof(IStdInformationModule.VarType),
+        }.Select(name => Target<IStdInformationModule>(name)),
+        .. new[]
+        {
+            nameof(IStdMathModule.Abs), nameof(IStdMathModule.Atn), nameof(IStdMathModule.Cos), nameof(IStdMathModule.Exp), nameof(IStdMathModule.Log),
+            nameof(IStdMathModule.Sin), nameof(IStdMathModule.Sqr), nameof(IStdMathModule.Tan),
+        }.Select(name => Target<IStdMathModule>(name)),
+        RndFunction,
+    ]);
 
     // the functions compiled code calls for a Variant they return, each of parameters of the Variant type or of a scalar type passed by value, and keeping
     // nothing: IIf, which is given both its parts, evaluated, the true part first (MS-VBAL §6.1.2.8.1.11); Round and Sgn; the dates made of their
@@ -66,25 +64,26 @@ internal sealed partial class ProcedureAnalysis
     // §6.1.2.4.2.2 to §6.1.2.4.2.4), which read the session's clock. One that returns Null, which no payload is, is the interpreter's call
     // (CompiledActivation.CallLibraryVariant).
     private static readonly ImmutableHashSet<string> VariantLibraryFunctions = ImmutableHashSet.Create(StringComparer.Ordinal,
-        "IStdInteractionModule.IIf/3",
-        "IStdStringsModule.Len/1",
-        "IStdStringsModule.LenB/1",
-        "IStdStringsModule.InStr/4",
-        "IStdStringsModule.StrComp/3",
-        "IStdDateTimeModule.DateAdd/3",
-        "IStdDateTimeModule.Date/0",
-        "IStdDateTimeModule.Now/0",
-        "IStdDateTimeModule.Time/0",
-        "IStdMathModule.Round/2",
-        "IStdMathModule.Sgn/1",
-        "IStdDateTimeModule.DateSerial/3",
-        "IStdDateTimeModule.TimeSerial/3",
-        "IStdDateTimeModule.Year/1",
-        "IStdDateTimeModule.Month/1",
-        "IStdDateTimeModule.Day/1",
-        "IStdDateTimeModule.Hour/1",
-        "IStdDateTimeModule.Minute/1",
-        "IStdDateTimeModule.Second/1");
+    [
+        Target<IStdInteractionModule>(nameof(IStdInteractionModule.IIf), 3),
+        Target<IStdStringsModule>(nameof(IStdStringsModule.Len)),
+        Target<IStdStringsModule>(nameof(IStdStringsModule.LenB)),
+        Target<IStdStringsModule>(nameof(IStdStringsModule.InStr), 4),
+        Target<IStdStringsModule>(nameof(IStdStringsModule.StrComp), 3),
+        Target<IStdDateTimeModule>(nameof(IStdDateTimeModule.DateAdd), 3),
+        Target<IStdDateTimeModule>(nameof(IStdDateTimeModule.Date), 0),
+        Target<IStdDateTimeModule>(nameof(IStdDateTimeModule.Now), 0),
+        Target<IStdDateTimeModule>(nameof(IStdDateTimeModule.Time), 0),
+        Target<IStdMathModule>(nameof(IStdMathModule.Round), 2),
+        Target<IStdMathModule>(nameof(IStdMathModule.Sgn)),
+        Target<IStdDateTimeModule>(nameof(IStdDateTimeModule.DateSerial), 3),
+        Target<IStdDateTimeModule>(nameof(IStdDateTimeModule.TimeSerial), 3),
+        .. new[]
+        {
+            nameof(IStdDateTimeModule.Year), nameof(IStdDateTimeModule.Month), nameof(IStdDateTimeModule.Day), nameof(IStdDateTimeModule.Hour),
+            nameof(IStdDateTimeModule.Minute), nameof(IStdDateTimeModule.Second),
+        }.Select(name => Target<IStdDateTimeModule>(name)),
+    ]);
 
     // whether symbol is a function of the standard library compiled code calls for the Variant it returns, or a property it reads (Now, a Property Get of
     // the library).
@@ -202,15 +201,15 @@ internal sealed partial class ProcedureAnalysis
 
     // whether symbol is a function of the standard library compiled code calls, or a property it reads (Timer, a Property Get of the library).
     private static bool IsCompiledLibrary(Symbol symbol)
-        => symbol is VBFunctionMemberSymbol or VBPropertyGetMemberSymbol && symbol.GetProperty(SymbolProperties.ExternalTarget) is { } target && CompiledLibraryFunctions.ContainsKey(target)
-            && StandardLibrary.IsLibraryMember(symbol);
+        => symbol is VBFunctionMemberSymbol or VBPropertyGetMemberSymbol && symbol.GetProperty(SymbolProperties.ExternalTarget) is { } target
+            && CompiledLibraryFunctions.Contains(target) && StandardLibrary.IsLibraryMember(symbol);
 
     // whether symbol is a function of the standard library compiled code calls that keeps nothing from call to call (all of them but Rnd), or one whose
     // text it writes (Chr$) or that it calls in a typed form (ChrW$, HasTypedForm), which keep nothing either: a call of it calls nothing of the workspace,
     // and the interpreter makes it again when the instruction is handed to it.
     private static bool KeepsNothing(Symbol symbol)
         => IsVariantLibrary(symbol) || IsVariantTextLibrary(symbol) || IsChrString(symbol) || HasTypedForm(symbol)
-            || IsCompiledLibrary(symbol) && !CompiledLibraryFunctions[symbol.GetProperty(SymbolProperties.ExternalTarget)!];
+            || IsCompiledLibrary(symbol) && symbol.GetProperty(SymbolProperties.ExternalTarget) != RndFunction;
 
     // a call of a function of the standard library (IsCompiledLibrary), written with its arguments, or by its name when it is given none, as the
     // interpreter makes it (LibraryArgumentsOf). What it returns is a scalar of its type, or of the type of its argument for a function typed by it
@@ -220,7 +219,7 @@ internal sealed partial class ProcedureAnalysis
     {
         var parameters = RuntimeProcedureInvoker.GetParameters(function);
         var syntax = _nesting is null ? -1 : KnownOperands.IndexOf(_nesting, node.Expression);
-        var keeps = CompiledLibraryFunctions[function.GetProperty(SymbolProperties.ExternalTarget)!];
+        var keeps = function.GetProperty(SymbolProperties.ExternalTarget) == RndFunction;
         if (bound is not { } arguments || ScalarKinds.Of(resultType ?? ReturnedType(function)) is not { } kind || _nesting is not null && syntax < 0 || keeps && syntax < 0
             || LibraryArgumentsOf(parameters, arguments) is not { } values)
         {

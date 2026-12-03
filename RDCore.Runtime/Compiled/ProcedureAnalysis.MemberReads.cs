@@ -2,6 +2,8 @@ using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Model.Symbols.Abstract;
 using RDCore.SDK.Model.Symbols.VBProject;
 using RDCore.Runtime.LanguageCore.Binding;
+using RDCore.Runtime.LanguageCore.StdLib.Abstract;
+using RDCore.SDK.Runtime.StdLib;
 
 namespace RDCore.Runtime.Compiled;
 
@@ -12,19 +14,25 @@ internal sealed partial class ProcedureAnalysis
 {
     // Err.Number (MS-VBAL §6.1.3.2.2.5), of the standard library's Err: the number of the session's error, which compiled code reads where the session
     // holds it, as the error object reads it. Err named otherwise - qualified, or a procedure of the workspace named Err - is the interpreter's.
-    private static PayloadNode? ErrNumberOf(BoundMember member) => IsErrMember(member, "Number") ? new ErrNumberNode() : null;
+    private static PayloadNode? ErrNumberOf(BoundMember member) => IsErrMember(member, ErrNumber) ? new ErrNumberNode() : null;
 
     // Err.Description and Err.Source (MS-VBAL §6.1.3.2.2.1, §6.1.3.2.2.6), of the standard library's Err: the text of the session's error, read where the
     // session holds it, as the error object reads it.
     private static TextNode? ErrTextOf(BoundMember member)
-        => IsErrMember(member, "Description") ? new ErrTextNode(Source: false)
-            : IsErrMember(member, "Source") ? new ErrTextNode(Source: true)
+        => IsErrMember(member, ErrDescription) ? new ErrTextNode(Source: false)
+            : IsErrMember(member, ErrSource) ? new ErrTextNode(Source: true)
             : null;
 
-    private static bool IsErrMember(BoundMember member, string name)
+    // the library's Err (IStdInformationModule.Err), and the members of its error object compiled code reads, by the members the library declares them as.
+    private static readonly string ErrFunction = Target<IStdInformationModule>(nameof(IStdInformationModule.Err), 0);
+    private static readonly string ErrNumber = Target<IStdErrClass>(nameof(IStdErrClass.Number), 0);
+    private static readonly string ErrDescription = Target<IStdErrClass>(nameof(IStdErrClass.Description), 0);
+    private static readonly string ErrSource = Target<IStdErrClass>(nameof(IStdErrClass.Source), 0);
+
+    private static bool IsErrMember(BoundMember member, string target)
         => member is { Owner: BoundName { Symbol: VBFunctionMemberSymbol err }, Member: VBPropertyGetMemberSymbol read, Arguments: null, IsLateBound: false }
-            && string.Equals(err.Name, "Err", StringComparison.OrdinalIgnoreCase) && string.Equals(read.Name, name, StringComparison.OrdinalIgnoreCase)
-            && err.GetProperty(SymbolProperties.ExternalTarget) is not null && read.GetProperty(SymbolProperties.ExternalTarget) is not null;
+            && StandardLibrary.IsLibraryMember(err) && err.GetProperty(SymbolProperties.ExternalTarget) == ErrFunction
+            && read.GetProperty(SymbolProperties.ExternalTarget) == target;
 
     /// <summary>
     /// The public variables of objects the body reads, by the number compiled code knows each by: each as it is written, and the kind it is read in.

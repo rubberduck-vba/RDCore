@@ -6,7 +6,7 @@ namespace RDCore.Runtime.Compiled;
 /// A binary operator compiled code applies to <c>Variant</c> operands
 /// (<see cref="VariantOperations.Binary(VariantOperator, VariantPayload, VariantPayload, out VariantPayload)"/>): an arithmetic operator
 /// (<strong>MS-VBAL §5.6.9.3</strong>), a comparison (<strong>MS-VBAL §5.6.9.5</strong>) or a logical operator (<strong>MS-VBAL §5.6.9.8</strong>).
-/// Another operator is named by its token (<see cref="VariantOperations.Binary(string, VariantPayload, VariantPayload, out VariantPayload)"/>).
+/// An operation of any other operator of a <c>Variant</c> operand is the interpreter's.
 /// </summary>
 public enum VariantOperator
 {
@@ -125,7 +125,7 @@ internal static class VariantOperators
     /// The operator <paramref name="token"/> is.
     /// </summary>
     /// <param name="token">The operator's token.</param>
-    /// <returns>The operator; <see langword="null"/> for one that is named by its token.</returns>
+    /// <returns>The operator; <see langword="null"/> for one compiled code does not apply.</returns>
     public static VariantOperator? Of(string token) => token switch
     {
         Tokens.AdditionOp => VariantOperator.Add,
@@ -175,4 +175,25 @@ internal static class VariantOperators
     /// <param name="operator">The operator, a logical operator (<see cref="IsLogical"/>).</param>
     /// <returns>The logical operator.</returns>
     public static LogicalOperator LogicalOf(VariantOperator @operator) => (LogicalOperator)(@operator - VariantOperator.And);
+
+    /// <summary>
+    /// The operator <paramref name="comparison"/> is: <see cref="ComparisonOperator"/> lists the comparisons in the order this enumeration does.
+    /// </summary>
+    /// <param name="comparison">The comparison.</param>
+    /// <returns>The operator.</returns>
+    public static VariantOperator OperatorOf(ComparisonOperator comparison) => VariantOperator.Equal + (int)comparison;
+
+    /// <summary>
+    /// The comparison <paramref name="token"/> is.
+    /// </summary>
+    /// <param name="token">An operator's token.</param>
+    /// <returns>The comparison; <see langword="null"/> for any other operator.</returns>
+    public static ComparisonOperator? ComparisonOf(string token) => Of(token) is { } @operator && IsComparison(@operator) ? ComparisonOf(@operator) : null;
+
+    /// <summary>
+    /// The logical operator <paramref name="token"/> is.
+    /// </summary>
+    /// <param name="token">An operator's token.</param>
+    /// <returns>The logical operator; <see langword="null"/> for any other operator.</returns>
+    public static LogicalOperator? LogicalOf(string token) => Of(token) is { } @operator && IsLogical(@operator) ? LogicalOf(@operator) : null;
 }

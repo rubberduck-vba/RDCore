@@ -27,29 +27,18 @@ internal sealed partial class ProcedureAnalysis
                     && !variable.Variable.GetProperty(SymbolProperties.WithEvents)
                     && variable.Variable is ITypedSymbol { ResolvedType: { } declared } && declared.Equals(argument.Parameter.ResolvedType):
                 return new ObjectReferenceNode(slot.Index);
-            case { Passing: ArgumentPassing.Value, Value: { } given } when TryObjectArgument(given, out var held):
+            case { Passing: ArgumentPassing.Value, Value: { } given } when TryHeldObject(given, out var held):
                 return new ObjectArgumentNode(held);
             default:
                 return null;
         }
     }
 
-    // what an object argument given by value holds: an object variable of the activation or an object field it reaches, Me, or Nothing (no slot).
-    private bool TryObjectArgument(BoundNode given, out int? slot)
+    // what an object argument given by value or a Set's value holds that compiled code reads: an object variable of the activation or an object field it
+    // reaches, Me, or Nothing (no slot).
+    private bool TryHeldObject(BoundNode given, out int? slot)
     {
-        slot = null;
-        switch (given)
-        {
-            case BoundVariable variable when ObjectSlotOf(variable) is { } held:
-                slot = held;
-                return true;
-            case BoundInstance { Slot: { } me } when MeSlot is { } meSlot && ReferenceEquals(me.Layout, _layout) && me.Index == meSlot:
-                slot = meSlot;
-                return true;
-            case BoundLiteral { Literal.StaticValue: VBObjectValue nothing } when nothing.IsNothing():
-                return true;
-            default:
-                return false;
-        }
+        slot = given is BoundVariable variable ? ObjectSlotOf(variable) : MeSlotOf(given);
+        return slot is not null || given is BoundLiteral { Literal.StaticValue: VBObjectValue nothing } && nothing.IsNothing();
     }
 }

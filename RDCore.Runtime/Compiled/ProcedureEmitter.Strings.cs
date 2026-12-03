@@ -68,32 +68,6 @@ internal sealed partial class ProcedureEmitter
         _il.Emit(OpCodes.Brfalse, failure);
     }
 
-    // each String's cell, as the frame holds it: none, for one held otherwise, which compiled code then reads and writes nothing of - each statement that
-    // does is the interpreter's.
-    private void EmitTextCells()
-    {
-        foreach (var (slot, cell) in _texts)
-        {
-            _il.Emit(OpCodes.Ldarg_0);
-            _il.Emit(OpCodes.Ldc_I4, slot);
-            _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.StringCellOf))!);
-            _il.Emit(OpCodes.Stloc, cell);
-        }
-    }
-
-    // each String's cell, found again: what the interpreter ran may have bound the slot to another.
-    private void EmitReloadTextCells(Label unread)
-    {
-        foreach (var (slot, cell) in _texts)
-        {
-            _il.Emit(OpCodes.Ldarg_0);
-            _il.Emit(OpCodes.Ldc_I4, slot);
-            _il.Emit(OpCodes.Ldloca, cell);
-            _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.TryReloadStringCell))!);
-            _il.Emit(OpCodes.Brfalse, unread);
-        }
-    }
-
     // the text written into the String's cell as it is; one compiled code reads or writes nothing of, the interpreter's.
     private void EmitTextLet(TextLetStep textLet)
     {

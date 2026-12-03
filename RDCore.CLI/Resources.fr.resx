@@ -550,17 +550,11 @@
   <data name="Compilation_SupportCalls" xml:space="preserve">
     <value>exécuté par l'interpréteur comme appel de soutien : {0}</value>
   </data>
-  <data name="Compilation_Reason_MemberOfAClass" xml:space="preserve">
-    <value>un membre d'une classe</value>
-  </data>
-  <data name="Compilation_Reason_ParameterByReference" xml:space="preserve">
-    <value>un paramètre ParamArray : {0}</value>
+  <data name="Compilation_Reason_NotAProcedure" xml:space="preserve">
+    <value>pas une procédure Sub, Function ou Property</value>
   </data>
   <data name="Compilation_Reason_NotAScalar" xml:space="preserve">
     <value>ni un nombre, ni un Boolean, ni une Date : {0}</value>
-  </data>
-  <data name="Compilation_Reason_StaticVariable" xml:space="preserve">
-    <value>une variable Static : {0}</value>
   </data>
   <data name="Compilation_Reason_Instruction" xml:space="preserve">
     <value>une instruction que le code compilé n'exécute pas : {0}</value>

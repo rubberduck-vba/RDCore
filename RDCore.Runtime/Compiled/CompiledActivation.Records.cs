@@ -17,21 +17,4 @@ public sealed partial class CompiledActivation
         var frame = Frame;
         return (frame.TryGetSlotCell(slot, out var cell) || frame.TryResolve(_body.SlotSymbols[slot], out cell)) && cell is IBindingHandle handle ? handle : null;
     }
-
-    /// <summary>
-    /// The holder of the record in <paramref name="slot"/> (<see cref="RecordCellOf"/>), found again after the interpreter ran an instruction or the program
-    /// waited.
-    /// </summary>
-    /// <returns><see langword="false"/> when the frame cannot be read: the activation is then the interpreter's, from where it is.</returns>
-    public bool TryReloadRecordCell(int slot, out object? cell)
-    {
-        cell = null;
-        if (FailsAccessAtRandom())
-        {
-            return false;
-        }
-
-        cell = RecordCellOf(slot);
-        return true;
-    }
 }
