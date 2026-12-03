@@ -227,7 +227,7 @@ internal sealed partial class ProcedureEmitter
 
             // the statement run by the interpreter, every variable written into the frame its bounds are read from; the error it raises is given to the
             // activation's handler as a call's is (CallFailedAt), the statement not run again. The cell of each array is found again after it; after one
-            // that may have let go of an object, every variable is read back, as after a call (EmitReadBackAfterStatement), which finds each array's too.
+            // that may have let go of an object, every variable is read back, as after a call (EmitReadBack), which finds each array's too.
             case ArrayStatementStep statement:
                 EmitSpill();
                 _il.Emit(OpCodes.Ldarg_0);
@@ -236,7 +236,7 @@ internal sealed partial class ProcedureEmitter
                 _il.Emit(OpCodes.Brfalse, CallFailedAfterSpillAt(statement.Offset));
                 if (statement.Releases)
                 {
-                    EmitReadBackAfterStatement(statement.Offset);
+                    EmitReadBack(statement.Offset + 1);
                     break;
                 }
 
