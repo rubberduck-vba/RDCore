@@ -156,16 +156,14 @@ own default-value clause ([**RD-VBAL §5.3.1.5** Parameter Lists](rd-vbal.5.3.1.
 |Is a `Compare` of the standard library that takes the calling module's `Option Compare` (`SymbolProperties.DefaultsToOptionCompare`)|`vbTextCompare` where the calling module compares as `Text`, `vbBinaryCompare` otherwise ([**RD-VBAL §6.1.2.11** Strings](rd-vbal.6.1.2.11.strings.md#compare-and-option-compare)).|
 
 A default that cannot be reduced or Let-coerced is the error of the call that omits it, and the procedure is not
-called. A call's argument binding, the call a Let-coercion makes to an object's default member (`s = o`), and the
-defaults `VarType` and the `Is` functions call a default member with all take it from the same method. An unmapped `Optional` parameter has no caller expression to alias, so it is never a
+called. A call's argument binding, the call a Let-coercion makes to an object's default member (`s = o`), the
+defaults `VarType` and the `Is` functions call a default member with, and those of a member `CallByName` calls all
+take it from the same method. An unmapped `Optional` parameter has no caller expression to alias, so it is never a
 reference binding.
 
-> [!NOTE]
-> **Not implemented.** Where `VarType`, the `Is` functions and `CallByName` call a member, a default that cannot be its
-> parameter's value (`Optional b As Byte = 300`) stands in as the type's default value, rather than raising its error.
-
 `CallByName` gives an argument it is not given what a call written in source gives it: the declared default, or Missing
-for a `Variant` that declares none, as **MS-VBA** does (recorded in Excel).
+for a `Variant` that declares none, as **MS-VBA** does (recorded in Excel). A declared default that cannot be its
+parameter's value (`Optional b As Byte = 300`) is the error of the `CallByName` call.
 
 ### Omitted Arguments and IsMissing
 
