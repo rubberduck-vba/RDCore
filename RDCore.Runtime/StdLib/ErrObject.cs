@@ -1,4 +1,5 @@
 using RDCore.Runtime.Execution;
+using RDCore.Runtime.Execution.External.Automation;
 using RDCore.Runtime.LanguageCore.StdLib.Abstract;
 using RDCore.SDK.Model.Errors;
 using RDCore.SDK.Model.Source;
@@ -42,7 +43,14 @@ public sealed class ErrObject(IRuntimeSession session, SourceLocation raiseLocat
         // "If Raise is invoked without specifying some arguments, and the property settings of the Err
         // object contain values that have not been cleared, those values serve as the values for the new
         // error" - so an omitted argument reads the property rather than resetting it.
-        var errorNumber = Convert.ToInt32(number.Handle.Value.BoxedValue);
+        // a number in VBA's facility (&H800A0005) is the error it is the low word of, and 0 or a number past 65535 is no error number at all: error 5
+        // (vb6.exe: parity-029 err-raise-zero / err-raise-hresult). The other negative numbers (vbObjectError + n, other facilities) are kept.
+        var errorNumber = AutomationErrors.ErrorOfHResult(Convert.ToInt32(number.Handle.Value.BoxedValue));
+        if (errorNumber is 0 or > 65535)
+        {
+            errorNumber = (int)VBRuntimeErrorId.InvalidProcedureCallOrArgument;
+        }
+
         // the source is the error's, which the session's error state takes from it when it is raised: given none and keeping none, the project's.
         var raisedSource = Text(source) ?? State.Source;
         State.HelpFile = Text(helpFile) ?? State.HelpFile;
