@@ -58,23 +58,6 @@ internal sealed partial class ProcedureEmitter
         _il.Emit(OpCodes.Ldloc, value);
         _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.LetMember))!);
         _il.Emit(OpCodes.Brfalse, CallFailedAfterSpillAt(let.Offset));
-
-        // asked as after a call, which the random failed accesses fail the first read-back after a wait by, whatever the seed.
-        var read = _il.DefineLabel();
-        var unread = _il.DefineLabel();
-        _il.Emit(OpCodes.Ldarg_0);
-        _il.Emit(OpCodes.Call, Activation.GetProperty(nameof(CompiledActivation.ReadsBackAfterCall))!.GetMethod!);
-        _il.Emit(OpCodes.Pop);
-        EmitReload(unread);
-        _il.Emit(OpCodes.Br, read);
-        _il.MarkLabel(unread);
-        _il.Emit(OpCodes.Ldc_I4, let.Offset + 1);
-        _il.Emit(OpCodes.Stloc, _pc);
-        _il.Emit(OpCodes.Br, _unread);
-        _il.MarkLabel(read);
-
-        _il.Emit(OpCodes.Ldarg_0);
-        _il.Emit(OpCodes.Call, Activation.GetProperty(nameof(CompiledActivation.WantsInterpreterAfterCall))!.GetMethod!);
-        _il.Emit(OpCodes.Brtrue, WalkBackAt(let.Offset + 1));
+        EmitReadBackAfterStatement(let.Offset);
     }
 }

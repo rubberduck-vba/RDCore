@@ -1134,7 +1134,7 @@ internal sealed partial class ProcedureAnalysis
 
             // a String, given its text or the cell of a String of the activation, in the slot of the callee's layout that holds the parameter
             // (CompiledCallee.TextSlots). A member of an object, which is called through its binding, is given it as the interpreter gives it
-            // (CompiledActivation.SetText, SetTextReference), to the parameter of the member the object's class invokes.
+            // (CompiledActivation.SetText, SetVariableReference), to the parameter of the member the object's class invokes.
             if (parameters[i] is not ParamArrayParameterSymbol && IsText(parameters[i].ResolvedType))
             {
                 if (TextArgumentOf(arguments[i]) is not { } text)

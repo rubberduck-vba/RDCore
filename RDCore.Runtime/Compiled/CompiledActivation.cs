@@ -12,6 +12,7 @@ using RDCore.SDK.Model.Values.Intrinsic;
 using RDCore.SDK.Model.Values.Runtime;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Runtime.Shared;
+using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 
@@ -384,7 +385,7 @@ public sealed partial class CompiledActivation : ILightActivation
     /// <summary>
     /// Whether the cell of a <c>String</c> variable is one a call made directly gives a parameter passed by reference (<see cref="TakeTextReference"/>): a
     /// <see cref="TextCell"/>, which knows the address the variable has. A parameter bound to another cell (an element of an array) is given the address,
-    /// through the invoker (<see cref="SetTextReference"/>).
+    /// through the invoker (<see cref="SetVariableReference"/>).
     /// </summary>
     /// <param name="cell">The cell of the variable given.</param>
     public static bool IsTextCell(object? cell) => cell is TextCell;
@@ -691,7 +692,7 @@ public sealed partial class CompiledActivation : ILightActivation
     /// <summary>
     /// Gives the argument at <paramref name="index"/> of the call compiled code is about to make, of a <c>String</c> parameter given Strings: the text they
     /// are (<see langword="null"/> for <c>vbNullString</c>), a <c>String</c> as the interpreter passes one by value. A <c>String</c> variable given by
-    /// reference is given with <see cref="SetTextReference"/>.
+    /// reference is given with <see cref="SetVariableReference"/>.
     /// </summary>
     /// <param name="index">The argument's position in the callee's parameter list.</param>
     /// <param name="text">The text given; <see langword="null"/> for <c>vbNullString</c>.</param>
@@ -722,15 +723,15 @@ public sealed partial class CompiledActivation : ILightActivation
     }
 
     /// <summary>
-    /// Gives the argument at <paramref name="index"/> of the call compiled code is about to make, of a <c>String</c> parameter passed by reference given
-    /// a <c>String</c> variable of the activation: the variable's address, as the interpreter passes it (MS-VBAL §5.3.1.11). The variable has one address
-    /// from then on, whichever name it is read by, so <c>VarPtr</c> of the parameter is <c>VarPtr</c> of the variable; its cell is bound at the address,
-    /// and compiled code goes on reading and writing that cell.
+    /// Gives the argument at <paramref name="index"/> of the call compiled code is about to make, of a <c>String</c> or an object parameter passed by
+    /// reference given a variable of the activation of its type: the variable's address, as the interpreter passes it (MS-VBAL §5.3.1.11). The parameter is
+    /// a second name for the variable: <c>VarPtr</c> of the parameter is <c>VarPtr</c> of the variable, and what the callee assigns or Sets it to is what
+    /// the variable holds after the call, in the cell compiled code reads it from.
     /// </summary>
     /// <param name="index">The argument's position in the callee's parameter list.</param>
     /// <param name="slot">The slot of the variable given.</param>
     /// <returns><see langword="false"/> when the variable cannot be given an address: the interpreter then makes the call.</returns>
-    public bool SetTextReference(int index, int slot)
+    public bool SetVariableReference(int index, int slot)
     {
         // a run that fails accesses at random fails this one too, so the recovery is taken. The interpreter makes the call: the arguments given for it
         // so far are let go of, as a call made lets go of them (ForgetReferences).
@@ -760,7 +761,7 @@ public sealed partial class CompiledActivation : ILightActivation
     /// Calls the procedure numbered <paramref name="callee"/> of the body with the arguments given (<see cref="SetArgument"/>, <see cref="SetReference"/>), as
     /// the interpreter calls a procedure every parameter of which is a scalar passed by value - or, when any is passed by reference, with the cell of each
     /// variable given to one, which the parameter is a second name for (<see cref="CellReference"/>; the address of a <c>String</c> variable,
-    /// <see cref="SetTextReference"/>), and the value of anything else, of which the callee
+    /// <see cref="SetVariableReference"/>), and the value of anything else, of which the callee
     /// makes a cell of its own: the instruction at <paramref name="pc"/> is the one that makes
     /// the call, which the frame says while the callee runs.
     /// </summary>
@@ -914,7 +915,7 @@ public sealed partial class CompiledActivation : ILightActivation
             // an object parameter is one of the member's too, of the very type, which what it is given is Set-coerced to (SetObject). A Variant the call
             // leaves out is one of the member's too, given what the member's parameter is given (SetOmitted), and so is one given a variable's address, passed
             // by reference as the call's is (SetVariantReference). A String of variable length is one of the member's too, given the text or the variable's
-            // address (SetText, SetTextReference). A scalar the call leaves out is given the default the member it was bound to declares, which is this
+            // address (SetText, SetVariableReference). A scalar the call leaves out is given the default the member it was bound to declares, which is this
             // member's: an implemented member declares the defaults of the interface member (MS-VBAL §5.3.1.9), and one that does not is refused before
             // the program runs.
             if (parameter is ParamArrayParameterSymbol || ScalarKinds.Of(parameter.ResolvedType) != called.Parameters[i]
@@ -1017,7 +1018,7 @@ public sealed partial class CompiledActivation : ILightActivation
 
     // the arguments as the interpreter passes them (RuntimeExpressionEvaluator.BindArguments): the cell of a variable, or a value of the parameter's type -
     // of which the callee makes a cell of its own when the parameter is passed by reference. They come after the first ones, which are the caller's to give:
-    // the object a member is called on. A String is given the text (SetText), or the address of the String variable given (SetTextReference). A Variant
+    // the object a member is called on. A String is given the text (SetText), or the address of the String variable given (SetVariableReference). A Variant
     // passed by reference given a variable of a scalar type is given its cell and the type the variable is declared as: the parameter reads the variable
     // as a Variant of that type, and what it is assigned is let-coerced to that type (MS-VBAL §5.3.1.11).
     private IRuntimeValue[] ArgumentsOf(CompiledCallee called, int first)
@@ -1301,22 +1302,20 @@ public sealed partial class CompiledActivation : ILightActivation
     }
 
     // the end of an activation of a member entered without a frame, which still has none (EnterMemberDirectly): Me let go of as the invoker lets go of it
-    // (RuntimeProcedureInvoker.PopMemberActivation) - unless the program was ended in it - while the activation is still on the stack. A Class_Terminate that
-    // runs then gives it its frame, as any call does; it is then taken off the stack with that frame, which holds Me in the same cell, let go of already.
+    // (RuntimeProcedureInvoker.PopMemberActivation), while the activation is still on the stack. A Class_Terminate that runs then gives it its frame, as any
+    // call does; it is then taken off the stack with that frame, which holds Me in the same cell, let go of already. Only a member that returned has no
+    // frame: an error, a halt or a break gives the activation its frame before it ends.
     private RuntimeExecutionOutcome EndMember(CompiledActivation callee, ValueBindingHandle me, RuntimeExecutionOutcome outcome)
     {
-        // what its variables hold is let go of before Me, as the frame lets go of them (RuntimeProcedureInvoker.ReleaseLocals).
-        var released = outcome.Kind is not (RuntimeExecutionOutcomeKind.Halt or RuntimeExecutionOutcomeKind.Break);
-        if (released)
-        {
-            callee.LetGoOfResult();
-            callee.LetGoOfObjects(me);
-        }
+        Debug.Assert(outcome.Kind is RuntimeExecutionOutcomeKind.ExitProcedure, "a member that did not return ends with its frame");
 
+        // what its variables hold is let go of before Me, as the frame lets go of them (RuntimeProcedureInvoker.ReleaseLocals).
+        callee.LetGoOfResult();
+        callee.LetGoOfObjects(me);
         outcome = _invoker.PopCompiledActivation(outcome, light: callee._frame is null);
 
         // a cell that was let go of and given to no frame, not even by a Class_Terminate run as it was let go of, is the next activation's (_spareMe).
-        if (released && callee._frame is null)
+        if (callee._frame is null)
         {
             callee._spareMe = me;
         }

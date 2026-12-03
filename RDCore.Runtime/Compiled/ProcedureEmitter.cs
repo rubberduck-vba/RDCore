@@ -1,5 +1,6 @@
 using RDCore.Runtime.Execution;
 using RDCore.SDK.Model;
+using System.Diagnostics;
 using System.Reflection;
 using System.Reflection.Emit;
 
@@ -942,10 +943,7 @@ internal sealed partial class ProcedureEmitter
         // to right, then the others, right to left; an argument that is no call, whose calls no call follows, is evaluated whole with the calls.
         var arguments = new Operand[call.Arguments.Count];
         var order = _analysis.Callees[call.Callee].Order;
-        if (order.Count != arguments.Length)
-        {
-            order = LanguageCore.Binding.ArgumentOrder.InPlace(arguments.Length);
-        }
+        Debug.Assert(order.Count == arguments.Length, "the analysis orders every argument of the call");
 
         // a call more than one of whose arguments and target hold what calls inside them returned marks what each makes, and puts it in MS-VBA's order once
         // they are evaluated (CompiledCallee.SettlesTemporaries); an argument that is a call returning an object, and the target that is one, give the call
@@ -1060,7 +1058,7 @@ internal sealed partial class ProcedureEmitter
             var outcome = _il.DeclareLocal(typeof(RuntimeExecutionOutcome));
 
             // a String variable given by reference is given its cell, which knows the address the variable has, so that the parameter finds it: one held in
-            // another cell (a parameter bound to an element of an array) is given its address, through the invoker (CompiledActivation.SetTextReference).
+            // another cell (a parameter bound to an element of an array) is given its address, through the invoker (CompiledActivation.SetVariableReference).
             for (var i = 0; i < arguments.Length; i++)
             {
                 if (direct is not null && call.Arguments[i] is TextReferenceNode)
@@ -1189,7 +1187,7 @@ internal sealed partial class ProcedureEmitter
             if (call.Arguments[i] is TextReferenceNode reference)
             {
                 _il.Emit(OpCodes.Ldc_I4, reference.Slot);
-                _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.SetTextReference))!);
+                _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.SetVariableReference))!);
                 _il.Emit(OpCodes.Brfalse, RecoverAt(call.Offset));
                 continue;
             }
@@ -1232,7 +1230,7 @@ internal sealed partial class ProcedureEmitter
             if (call.Arguments[i] is ObjectReferenceNode variable)
             {
                 _il.Emit(OpCodes.Ldc_I4, variable.Slot);
-                _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.SetObjectReference))!);
+                _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.SetVariableReference))!);
                 _il.Emit(OpCodes.Brfalse, Fail(RecoverAt(call.Offset)));
                 continue;
             }
@@ -2024,7 +2022,7 @@ internal sealed partial class ProcedureEmitter
             case ObjectArgumentNode { Call: { } returned }:
                 return new Operand(EmitObjectCall(returned, failure), 0, 0);
 
-            // an object is read from its cell, or given its address, as the call is made (CompiledActivation.SetObject, SetObjectReference).
+            // an object is read from its cell, or given its address, as the call is made (CompiledActivation.SetObject, SetVariableReference).
             case ObjectArgumentNode or ObjectReferenceNode:
                 return default;
 

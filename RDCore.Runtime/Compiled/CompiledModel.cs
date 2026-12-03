@@ -9,22 +9,22 @@ namespace RDCore.Runtime.Compiled;
 /// </summary>
 public enum IneligibilityKind
 {
-    /// <summary>A member of a class: it is called on an object, which compiled code is not given.</summary>
+    /// <summary>
+    /// A member that is no <c>Sub</c>, <c>Function</c> or <c>Property</c> procedure: compiled code compiles procedures only, of a standard module or of a
+    /// class.
+    /// </summary>
     MemberOfAClass,
 
     /// <summary>
-    /// A <c>ParamArray</c> parameter: its elements are the caller's variables, passed by reference, which compiled code holds none of. A scalar parameter
-    /// passed by reference is compiled.
+    /// A field of a record, read or assigned, of a type that is no scalar, a <c>String</c> or a <c>Variant</c>: compiled code reads and writes those fields
+    /// only. Its detail is the field.
     /// </summary>
-    ParameterByReference,
-
-    /// <summary>A parameter, a variable or a result of a type that is no scalar: compiled code holds only scalars, in locals.</summary>
     NotAScalar,
 
-    /// <summary>A <c>Static</c> variable: it outlives the activation, and compiled code keeps its variables in locals that go with it.</summary>
-    StaticVariable,
-
-    /// <summary>An instruction compiled code does not do: a <c>With</c>, a <c>Select Case</c>, a <c>For Each</c>.</summary>
+    /// <summary>
+    /// An instruction compiled code does not do, which the interpreter runs as a step of its own. Its detail is the instruction's kind, or <c>Case</c> for a
+    /// <c>Case</c> clause compiled code does not test.
+    /// </summary>
     Instruction,
 
     /// <summary>A statement compiled code does not do: a call, a <c>Set</c>, a file statement. Its detail is the statement's node.</summary>
@@ -39,7 +39,10 @@ public enum IneligibilityKind
     /// </summary>
     ForCounter,
 
-    /// <summary>A call: compiled code makes none, and a call is the interpreter's to make.</summary>
+    /// <summary>
+    /// A call compiled code does not make itself, which the interpreter makes: as a support call, or as a step of its own. Its detail is the procedure or the
+    /// statement called.
+    /// </summary>
     Call,
 
     /// <summary>
@@ -51,7 +54,10 @@ public enum IneligibilityKind
     /// <summary>A member of an object: compiled code holds no object.</summary>
     Member,
 
-    /// <summary>An element of an array, or a call of a default member: compiled code holds no array and no object.</summary>
+    /// <summary>
+    /// An element of an array compiled code does not read or write: of a rank it does not index, of an array it does not hold, or of the array a
+    /// <c>Variant</c> holds where a subscript and the value both make calls. Its detail is the rank, the bound function or the element.
+    /// </summary>
     Element,
 
     /// <summary>A name bound late, which is resolved when it is evaluated.</summary>
@@ -66,7 +72,10 @@ public enum IneligibilityKind
     /// </summary>
     ForeignVariable,
 
-    /// <summary>A literal that is no scalar - a <c>String</c>, <c>Nothing</c>, <c>Null</c>, <c>Empty</c>: compiled code holds only scalars.</summary>
+    /// <summary>
+    /// A literal of no scalar type (a <c>String</c>, <c>Nothing</c>, <c>Null</c>, <c>Empty</c>) where compiled code evaluates a scalar. Its detail is the
+    /// literal's type.
+    /// </summary>
     Literal,
 
     /// <summary>
@@ -700,7 +709,7 @@ internal sealed record class CompiledCallee(SDK.Model.Symbols.Abstract.VBTypeMem
     /// <see langword="null"/> (<see cref="TextArgumentNode"/>, <see cref="TextReferenceNode"/>); -1 for any other. Empty when the call has no
     /// <c>String</c> parameter. A call made directly gives the callee's activation its argument in that slot (<see cref="CompiledActivation.TakeText"/>,
     /// <see cref="CompiledActivation.TakeTextReference"/>). A call of a member of an object is made through its binding, which is given the argument
-    /// (<see cref="CompiledActivation.SetText"/>, <see cref="CompiledActivation.SetTextReference"/>): the slot is the one of the member it was bound to.
+    /// (<see cref="CompiledActivation.SetText"/>, <see cref="CompiledActivation.SetVariableReference"/>): the slot is the one of the member it was bound to.
     /// </summary>
     public IReadOnlyList<int> TextSlots { get; init; } = [];
 
