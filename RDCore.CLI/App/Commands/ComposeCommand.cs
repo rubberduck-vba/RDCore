@@ -55,7 +55,7 @@ internal sealed class ComposeCommand(
         var options = parsed.Value;
         var composition = new ProgramCompositionOptions
         {
-            Environment = RuntimeEnvironmentProfile.Of(runner.Environment) with { Configuration = options.Configuration },
+            Environment = runner.Environment with { Configuration = options.Configuration },
             Workspace = runner.Workspace,
             Loggers = loggers,
             ExtensionLibraries = extensions?.Factories,

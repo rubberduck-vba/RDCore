@@ -1,4 +1,5 @@
 ﻿using RDCore.SDK.Runtime.Abstract.Execution;
+using RDCore.SDK.Runtime;
 
 namespace RDCore.Runtime.Execution.External;
 
@@ -6,7 +7,7 @@ namespace RDCore.Runtime.Execution.External;
 /// The platform's own policy over automation: whether a program may create and call the objects of a referenced library at all.
 /// </summary>
 /// <remarks>
-/// 🎯 Reads the rule of <c>Automation</c> in <c>IRuntimeEnvironmentProfile.ExecutionPolicy</c>, which an administrator sets and a workspace cannot, and like
+/// 🎯 Reads the rule of <c>Automation</c> in <c>RuntimeEnvironmentProfile.ExecutionPolicy</c>, which an administrator sets and a workspace cannot, and like
 /// <see cref="DllImportPolicyInterceptor"/> it runs before any other interceptor so that nothing an extension does can let through what it refused.
 /// Creating an object is a call it sees, which is the point: <c>New Excel.Application</c> is where automation starts.
 /// <para>

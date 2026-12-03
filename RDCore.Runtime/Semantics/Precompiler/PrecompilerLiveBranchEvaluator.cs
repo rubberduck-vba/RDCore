@@ -106,7 +106,7 @@ public static class PrecompilerLiveBranchEvaluator
         }
 
         var projects = ProjectConditionalConstants.Of(session);
-        var environment = RuntimeEnvironmentProfile.Of(session.Environment);
+        var environment = session.Environment;
         var each = ImmutableArray.CreateBuilder<(CompiledPlatforms, ImmutableArray<SourceLocation>, ImmutableArray<SourceLocation>)>();
         foreach (var (platform, operatingSystem, is64Bit) in CompiledPlatformProfiles.Each)
         {

@@ -57,7 +57,7 @@ the nearest preceding numbered line. A program that numbers no lines gets `0` fo
 MS-VBA's `Erl` reports the faulting line only when every line is numbered.
 
 What RD-VBA's `Erl` counts is a setting of the environment, `ErlLineNumbering`, a member of
-[IRuntimeEnvironmentProfile](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Runtime.Abstract.Execution.IRuntimeEnvironmentProfile.html).
+[RuntimeEnvironmentProfile](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Runtime.RuntimeEnvironmentProfile.html).
 `ErlLineNumbering` is bound from `appsettings.json`, like the rest of the runtime profile
 ([**RD-VBAL §2.1** Implicit Storage](rd-vbal.2.1.implicit-storage.md)).
 

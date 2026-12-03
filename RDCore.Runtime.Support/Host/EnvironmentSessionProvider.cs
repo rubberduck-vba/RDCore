@@ -18,6 +18,7 @@ using RDCore.SDK.Server.Configuration;
 using RDCore.SDK.Workspace;
 using System.IO.Abstractions;
 using RDCore.Runtime.LanguageCore.Errors;
+using RDCore.SDK.Runtime;
 
 namespace RDCore.Runtime.Support.Host;
 
@@ -27,7 +28,7 @@ namespace RDCore.Runtime.Support.Host;
 /// <param name="Project">The <c>.rdproj</c> project structure.</param>
 /// <param name="WorkspaceRoot">The root the project's modules are relative to, and addressed under.</param>
 /// <param name="Environment">The environment the session runs in, in the language it was composed in.</param>
-public sealed record class ComposedProject(RDCoreProject Project, Uri WorkspaceRoot, IRuntimeEnvironmentProfile Environment)
+public sealed record class ComposedProject(RDCoreProject Project, Uri WorkspaceRoot, RuntimeEnvironmentProfile Environment)
 {
     /// <summary>
     /// The projects of the workspace the project references, whose libraries the session holds for their code.
@@ -184,7 +185,7 @@ public interface IEnvironmentSessionProvider
 
 /// <inheritdoc cref="IEnvironmentSessionProvider"/>
 public sealed class EnvironmentSessionProvider(
-    IRuntimeEnvironmentProfile environment,
+    RuntimeEnvironmentProfile environment,
     IFileSystem fileSystem,
     ILogger<EnvironmentSessionProvider> logger,
     ILibrarySource? librarySource = null,
@@ -199,7 +200,7 @@ public sealed class EnvironmentSessionProvider(
     private ExternalWorld? _world;
 
     // the environment the sessions are composed in: the host's, in the language the project was last composed in.
-    private IRuntimeEnvironmentProfile _environment = environment;
+    private RuntimeEnvironmentProfile _environment = environment;
 
     /// <inheritdoc/>
     public ExternalWorld Outside => _world ?? outside ?? MachineExternal.World;
@@ -315,7 +316,7 @@ public sealed class EnvironmentSessionProvider(
         ArgumentNullException.ThrowIfNull(language);
         if (language.Id != _environment.Language.Id)
         {
-            _environment = RDCore.SDK.Runtime.RuntimeEnvironmentProfile.Of(_environment) with { SourceLanguage = language };
+            _environment = _environment with { SourceLanguage = language };
         }
 
         return Compose(project, workspaceRoot, known: null, referencedProjects);
@@ -412,7 +413,7 @@ public sealed class EnvironmentSessionProvider(
     /// declare (a block of a file is one).
     /// </returns>
     internal static (IRuntimeSession Session, ReferencedLibraries Referenced, int Constants, int Modules) ComposeSession(
-        IRuntimeEnvironmentProfile environment, IFileSystem fileSystem, ILibrarySource? librarySource, ILogger logger, RDCoreProject project, Uri workspaceRoot,
+        RuntimeEnvironmentProfile environment, IFileSystem fileSystem, ILibrarySource? librarySource, ILogger logger, RDCoreProject project, Uri workspaceRoot,
         RuntimeOutputRouter output, IReadOnlyDictionary<string, IReadOnlyList<DeclaredModule>>? known = null, IFileSystem? sessionFileSystem = null,
         SdkWorkspaceOptions? workspace = null, IReadOnlyList<ReferencedProject>? referencedProjects = null)
     {

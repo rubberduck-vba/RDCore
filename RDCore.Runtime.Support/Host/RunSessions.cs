@@ -27,6 +27,7 @@ using RDCore.SDK.Platform.Protocol;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Runtime.Libraries;
 using RDCore.SDK.Server.Configuration;
+using RDCore.SDK.Runtime;
 
 namespace RDCore.Runtime.Support.Host;
 
@@ -49,7 +50,7 @@ namespace RDCore.Runtime.Support.Host;
 /// <param name="options">The workspace's settings; the defaults when <see langword="null"/>.</param>
 public sealed class RunSessions(
     IEnvironmentSessionProvider shell,
-    IRuntimeEnvironmentProfile environment,
+    RuntimeEnvironmentProfile environment,
     IFileSystem fileSystem,
     ILoggerFactory loggers,
     IErrorDetailsRecorder errorDetails,

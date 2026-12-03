@@ -211,7 +211,7 @@ copy of `vbNullString` is `vbNullString`. An assignment `u = s`, a `ByVal` argum
 **MS-VBAL §5.5.1.2.4** writes a number "using the host-defined regional decimal symbol", and a date in the regional
 Short Date and Long Time formats, and it reads a `String` as a number or a date "according to the host-defined regional
 settings". RD-VBA has one set of regional settings for both directions, as MS-VBA has the machine's: the **platform's**,
-[IRuntimeEnvironmentProfile](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Runtime.Abstract.Execution.IRuntimeEnvironmentProfile.html)`.Regional`
+[RuntimeEnvironmentProfile](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Runtime.RuntimeEnvironmentProfile.html)`.Regional`
 ([RegionalSettings](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Runtime.RegionalSettings.html)), bound from the `Environment.Regional` section of `appsettings.json`
 ([**RD-VBAL §2.1** Implicit Storage](rd-vbal.2.1.implicit-storage.md)). They are en-US unless it says otherwise, whatever the machine's culture and
 whatever the session's `Lcid`, so that a program writes `2.5` and reads `"1,000"` the same wherever it runs, and what `CStr` writes, `CDbl` and `CDate`

@@ -39,7 +39,7 @@ public sealed class ErrObjectTests
         public IEnumerable<Symbol> ProvideSymbols() => symbols;
     }
 
-    private static IRuntimeSession Session(IRuntimeEnvironmentProfile? environment = null)
+    private static IRuntimeSession Session(RuntimeEnvironmentProfile? environment = null)
         => RuntimeSessionComposer.Compose(
             environment ?? new RuntimeEnvironmentProfile(Is64Bit: true, 0, 1252, false), new Provider([]));
 
@@ -49,7 +49,7 @@ public sealed class ErrObjectTests
     /// <summary>
     /// Runs a procedure body in a frame named <paramref name="frameNames"/>' last entry, in <paramref name="environment"/>.
     /// </summary>
-    private static IRuntimeSession Run(IRuntimeEnvironmentProfile? environment, string[] frameNames, params string[] body)
+    private static IRuntimeSession Run(RuntimeEnvironmentProfile? environment, string[] frameNames, params string[] body)
     {
         var session = Session(environment);
         var pipeline = RuntimeExecutionPipeline.Create(
