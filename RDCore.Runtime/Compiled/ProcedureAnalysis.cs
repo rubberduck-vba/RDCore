@@ -906,7 +906,7 @@ internal sealed partial class ProcedureAnalysis
     // the call of a Function or a Property Get of the workspace node makes inside a statement, for what the statement does with what it returns: of a
     // function of a standard module with its arguments (CallOf), of a member of an object (MemberCallOf), of the default member of an object, where
     // defaultMembers lets it be (DefaultMemberCallOf), or of one named by itself, not the function's own result variable (BareCallOf). A member of a class of
-    // the standard library is no such call (LibraryMemberCallOf).
+    // the standard library is not such a call (LibraryMemberCallOf).
     private CallStep? CallFor(BoundNode node, int offset, CallUse use, bool defaultMembers, ScalarKind? resultKind = null)
         => node switch
         {
@@ -949,8 +949,8 @@ internal sealed partial class ProcedureAnalysis
         };
     }
 
-    // a call of a function of the Variant type, or of a scalar type, whose result the statement assigns to a Variant - a variable of the activation, or the
-    // result of its own function - as the interpreter assigns it (CallUse.Assigned). An expression that is no such call is evaluated as any is: the
+    // a call of a function of the Variant type, or of a scalar type, whose result the statement assigns to a Variant (a variable of the activation, or the
+    // result of its own function) as the interpreter assigns it (CallUse.Assigned). An expression that is not such a call is evaluated as any is: the
     // reasons this found for it are not the statement's.
     private CallStep? AssignedCallOf(BoundNode assigned, int offset)
     {
