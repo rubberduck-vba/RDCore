@@ -69,21 +69,20 @@ public sealed class SyntaxNodeSerializationTests
         static SyntaxNodeId Id(params int[] lineage) => new("file:///test.bas", [.. lineage]);
 
         // every node type that was missing a [JsonDerivedType] registration
-        var typedDecl = new VBTypedDeclarationExpressionNode(Id(0), loc, "Foo");
         var elseBlock = new ElseBlockStatementNode(Id(1), loc, new StatementBlock([]));
         var pcName = new PrecompilerNameExpressionNode(Id(2, 0), loc, "RDDEBUG");
         var pcElse = new PrecompilerElseBlockStatementNode(Id(2, 1), loc, []);
         var trivia = new PrecompilerTriviaNode(Id(2), loc, [pcName, pcElse], "#If RDDEBUG Then");
 
-        SyntaxNode module = new ModuleNode(Id(), loc, [typedDecl, elseBlock, trivia]);
+        SyntaxNode module = new ModuleNode(Id(), loc, [elseBlock, trivia]);
 
         var json = JsonSerializer.Serialize(module, Options);
         var rehydrated = JsonSerializer.Deserialize<SyntaxNode>(json, Options);
 
         Assert.IsInstanceOfType<ModuleNode>(rehydrated);
         Assert.AreEqual(json, JsonSerializer.Serialize(rehydrated, Options));
-        Assert.AreEqual(3, ((ModuleNode)rehydrated!).Children.Length);
-        Assert.IsInstanceOfType<PrecompilerTriviaNode>(((ModuleNode)rehydrated).Children[2]);
+        Assert.AreEqual(2, ((ModuleNode)rehydrated!).Children.Length);
+        Assert.IsInstanceOfType<PrecompilerTriviaNode>(((ModuleNode)rehydrated).Children[1]);
     }
 
     // one representative instance per node family that carries a property or collection element

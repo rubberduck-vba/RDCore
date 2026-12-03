@@ -133,7 +133,7 @@ internal sealed class IntegerDataTypeAnalyzer : IModuleAnalyzer
                     && parameter.ParameterKind is ParameterKind.ExplicitByVal or ParameterKind.ImplicitByVal
                     && NeverPassed(DeclarationKind.Parameter, parameter.SourceLocation.Range),
                 ConstantDeclarationNode => member?.MemberKind is not MemberKind.UserDefinedType,
-                VariableDeclarationNode or VBTypedDeclarationExpressionNode => member?.MemberKind is not MemberKind.UserDefinedType
+                VariableDeclarationNode => member?.MemberKind is not MemberKind.UserDefinedType
                     && (member is not null || _isStandardModule || holder is VariableDeclarationNode { AccessModifier: AccessModifier.Private })
                     && NeverPassed(DeclarationKind.Variable, holder.SourceLocation.Range),
                 _ => false,

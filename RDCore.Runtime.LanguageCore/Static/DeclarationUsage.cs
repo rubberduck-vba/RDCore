@@ -614,9 +614,6 @@ public static class DeclarationUsage
                 case SimpleNameExpressionNode name:
                     names.Add(Normalized(name.IdentifierName));
                     break;
-                case VBTypedDeclarationExpressionNode typed:
-                    names.Add(Normalized(typed.IdentifierName));
-                    break;
                 case RedimDeclarationNode redim:
                     names.Add(Normalized(redim.Name));
                     break;

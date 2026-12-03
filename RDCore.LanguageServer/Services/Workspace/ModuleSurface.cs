@@ -144,7 +144,7 @@ public sealed record class ModuleSurface(string Declarations, string References)
                 // a name is a name however it is cased.
                 references.Append("n:").Append(name.IdentifierName.ToUpperInvariant()).Append('\n');
             }
-            else if (node is VariableDeclarationNode or ConstantDeclarationNode or VBTypedDeclarationExpressionNode or RedimDeclarationNode)
+            else if (node is VariableDeclarationNode or ConstantDeclarationNode or RedimDeclarationNode)
             {
                 // what a body declares is no other module's to see, and decides what the body's names mean.
                 Describe(references, node);

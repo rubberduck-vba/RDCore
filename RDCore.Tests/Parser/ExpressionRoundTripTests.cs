@@ -40,7 +40,7 @@ public sealed class ExpressionRoundTripTests
     private static IEnumerable<ExpressionNode> WholeExpressionsOf(SyntaxNode tree)
         => tree.Descendants().OfType<StatementNode>().SelectMany(statement => statement.ChildNodes().OfType<ExpressionNode>())
             .Where(expression => expression is not (MissingArgumentNode or NamedArgumentNode or ByValArgumentExpressionNode or PrintOutputItemNode
-                or PrintSpcClauseNode or PrintTabClauseNode or AsTypeExpressionNode or VBTypedDeclarationExpressionNode or UnbuiltExpressionTriviaNode));
+                or PrintSpcClauseNode or PrintTabClauseNode or AsTypeExpressionNode or UnbuiltExpressionTriviaNode));
 
     [TestMethod]
     public void EveryExpressionOfTheCorpus_ParsesBackToItself()
