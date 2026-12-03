@@ -39,7 +39,7 @@ public sealed partial class CompiledActivation
 
     /// <summary>
     /// Takes what the call just made returned, of a function or a <c>Property Get</c> that returns a <c>String</c> or a <c>Variant</c>
-    /// (<see cref="CompiledCallee.ReturnsValue"/>), the argument at <paramref name="index"/> of the function or the member of the standard library numbered
+    /// (<see cref="CallUse.Value"/>), the argument at <paramref name="index"/> of the function or the member of the standard library numbered
     /// <paramref name="library"/> of the body: given to its <c>Variant</c> parameter, which takes it by value, as the interpreter gives a parameter what its
     /// argument evaluated to (<c>RuntimeExpressionEvaluator.BindArgumentValue</c>). The statement's temporaries hold what the call returned until the
     /// statement is over, as they hold what a call the interpreter makes returns.

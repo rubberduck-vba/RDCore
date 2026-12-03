@@ -57,6 +57,14 @@ public sealed class CompiledObjectCallSetTests
             "    Set G = Me.Following",
             "    Hop = G.Size",
             "End Function",
+            "Public Property Get Linked(ByVal Steps As Long) As Gadget",
+            "    If Steps = 1 Then Set Linked = mNext",
+            "End Property",
+            "Public Function HopBy(ByVal Steps As Long) As Long",
+            "    Dim G As Gadget",
+            "    Set G = Linked(Steps)",
+            "    HopBy = G.Size",
+            "End Function",
             "Private Sub Class_Terminate()",
             "    If mSize > 0 Then Debug.Print \"gone\"; mSize",
             "End Sub")),
@@ -149,6 +157,20 @@ public sealed class CompiledObjectCallSetTests
             "    Debug.Print A.Hop()",
             "    Set A = Nothing",
             "End Sub"), "Hop", calls: 2, expected: "7 ; gone 1 ; gone 7");
+
+    // a Property Get of the class whose code runs, named by itself with an argument, called on Me for the object it returns, as Me.Following is.
+    [TestMethod]
+    public async Task ASetOfWhatAPropertyOfMeGivenAnArgumentReturns_IsCompiled()
+        => await AssertCalledAsync(Program(
+            "Public Sub Main()",
+            "    Dim A As Gadget, B As Gadget",
+            "    Set A = Gadget.Create(1)",
+            "    Set B = Gadget.Create(7)",
+            "    A.Link B",
+            "    Set B = Nothing",
+            "    Debug.Print A.HopBy(1)",
+            "    Set A = Nothing",
+            "End Sub"), "HopBy", calls: 2, expected: "7 ; gone 1 ; gone 7");
 
     // a function that returns no object: Nothing, which the variable holds; an Object of a class the variable is not: error 13, raised by the Set where it is.
     [TestMethod]

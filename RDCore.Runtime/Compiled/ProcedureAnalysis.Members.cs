@@ -140,8 +140,8 @@ internal sealed partial class ProcedureAnalysis
 
         var mark = _reasons.Count;
         var value = new BoundArgument(valueParameter, ArgumentPassing.Value, assignment.Value, Bind(assignment.Value), Plan: null, Elements: []);
-        var call = CallWith(accessor, [valueParameter], [value], CallStep.NoResult, offset, resultKind: null, target with { Member = accessor, DeclaredClass = declared }, receiver,
-            assigns: false, at: null);
+        var call = CallWith(accessor, [valueParameter], [value], CallStep.NoResult, offset, CallUse.Statement, resultKind: null,
+            target with { Member = accessor, DeclaredClass = declared }, receiver, at: null);
         if (call is null)
         {
             _reasons.RemoveRange(mark, _reasons.Count - mark);

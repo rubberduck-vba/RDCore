@@ -888,18 +888,8 @@ public sealed partial class CompiledActivation : ILightActivation
         }
 
         var parameters = RuntimeProcedureInvoker.GetParameters(member);
-        var returnedType = ProcedureAnalysis.ReturnedType(member);
-        var returned = ScalarKinds.Of(returnedType);
         if (member is not (VBProcedureMemberSymbol or VBFunctionMemberSymbol or VBPropertyGetMemberSymbol) || parameters is not [{ Name: SDK.Model.Tokens.Me }, ..]
-            || parameters.Length - 1 != called.Parameters.Count
-            || member is VBPropertyGetMemberSymbol && called.Result is null && !called.AssignsResult && !called.ReturnsObject && !called.ReturnsText
-                && !called.ReturnsValue
-            || (called.ReturnsObject ? returnedType is not (SDK.Model.Types.VBObjectType or VBClassType)
-                : called.ReturnsText ? !ProcedureAnalysis.IsText(returnedType)
-                : called.ReturnsValue ? returnedType is not SDK.Model.Types.VBVariantType && !ProcedureAnalysis.IsText(returnedType)
-                : called.AssignsResult ? !ProcedureAnalysis.ReturnsAssignable(member)
-                : called.Result is { } read ? returned != read
-                : returnedType is { } discarded && returned is null && discarded is not SDK.Model.Types.VBVariantType))
+            || parameters.Length - 1 != called.Parameters.Count || !ProcedureAnalysis.Serves(member, called.Use, called.Result))
         {
             return false;
         }
@@ -973,7 +963,7 @@ public sealed partial class CompiledActivation : ILightActivation
 
         // an object, a String or a Variant, which the statement's temporaries hold (RuntimeProcedureInvoker.ReleaseLocals): compiled code takes it
         // (TakeReturnedObject, TakeReturnedValue).
-        if (called.ReturnsObject || called.ReturnsValue)
+        if (called.Use is CallUse.Object or CallUse.Value)
         {
             _returnedObject = result.Result;
             _failed = result.Result is null ? RuntimeExecutionOutcome.InternalError : null;
@@ -981,7 +971,7 @@ public sealed partial class CompiledActivation : ILightActivation
         }
 
         // a String, which compiled code takes whole (TakeReturnedText).
-        if (called.ReturnsText)
+        if (called.Use is CallUse.Text)
         {
             _returnedText = result.Result;
             _failed = result.Result is null ? RuntimeExecutionOutcome.InternalError : null;
@@ -1265,14 +1255,14 @@ public sealed partial class CompiledActivation : ILightActivation
 
         // an object, which the statement's temporaries hold since the callee returned (LetGoOfResult, RuntimeProcedureInvoker.ReleaseLocals): compiled
         // code takes it (TakeReturnedObject), as it takes what a call through the invoker returns.
-        if (called.ReturnsObject)
+        if (called.Use is CallUse.Object)
         {
             _returnedObject = ReturnedBy(callee);
             _failed = _returnedObject is null ? RuntimeExecutionOutcome.InternalError : null;
             return _returnedObject is not null;
         }
 
-        if (called.ReturnsText)
+        if (called.Use is CallUse.Text)
         {
             _returnedText = ReturnedBy(callee);
             if (_returnedText is null)
@@ -1286,7 +1276,7 @@ public sealed partial class CompiledActivation : ILightActivation
 
         if (called.Result is null)
         {
-            return AssignReturned(called, called.AssignsResult ? ReturnedBy(callee) : null);
+            return AssignReturned(called, called.Use is CallUse.Assigned ? ReturnedBy(callee) : null);
         }
 
         // a function of a scalar type returns a payload of it: its compiled code assigned it when it returned, and so did the interpreter it was handed to.
