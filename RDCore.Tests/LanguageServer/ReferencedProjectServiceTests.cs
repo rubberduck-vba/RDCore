@@ -8,8 +8,8 @@ using RDCore.LanguageServer.Symbols;
 using RDCore.LanguageServer.Workspace;
 using RDCore.LanguageServer.Workspace.Services;
 using RDCore.Parsing;
-using RDCore.SDK.Model;
 using RDCore.SDK.Model.AST;
+using RDCore.SDK.Model.AST.Declarations;
 using RDCore.SDK.Model.Types;
 using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Model.Symbols.Abstract;
@@ -184,7 +184,7 @@ public sealed class ReferencedProjectServiceTests
         var (documents, parsing) = Services();
         var sut = new ReferencedProjectService(_libraries, _projects, documents, parsing, new IntrinsicSymbolResolver(is64Bit),
             Microsoft.Extensions.Options.Options.Create(new SdkAppOptions { Environment = new SdkEnvironmentOptions { Is64Bit = is64Bit } }));
-        var main = _modules.Single(module => module.Document.Name == "Program.bas");
+        var main = _modules.Single(module => module.Document.Name == "Program");
         var modules = new[] { new ParsedModule(main.Document.Id.Uri.ToUri(), "Program", ModuleType.StdModule, main.Parse) };
 
         var composition = sut.Compose(SymbolUri.Root(ConsoleRoot), ConsoleRoot, modules);

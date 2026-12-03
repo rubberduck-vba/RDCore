@@ -95,7 +95,7 @@ public sealed class WorkspaceCompositionCache(int capacity = WorkspaceCompositio
     {
         public bool IsMadeOfTheSame(Key other)
         {
-            if (Root != other.Root || Is64Bit != other.Is64Bit ||ProjectName != other.ProjectName || ImplicitScope != other.ImplicitScope
+            if (Root != other.Root || Is64Bit != other.Is64Bit || ProjectName != other.ProjectName || ImplicitScope != other.ImplicitScope
                 || !ReferenceEquals(Fallback, other.Fallback) || !ReferenceEquals(Libraries, other.Libraries) || Modules.Count != other.Modules.Count
                 || !SameHosts(DocumentHosts, other.DocumentHosts) || !SameDirectives(Directives, other.Directives))
             {
