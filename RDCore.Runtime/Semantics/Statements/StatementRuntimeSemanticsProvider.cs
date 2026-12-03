@@ -9,12 +9,10 @@ using RDCore.SDK.Model.AST.Declarations;
 using RDCore.SDK.Model.AST.Expressions;
 using RDCore.SDK.Model.AST.Statements;
 using RDCore.SDK.Model.Errors;
-using RDCore.SDK.Model.Errors.Abstract;
 using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Model.Symbols.Abstract;
 using RDCore.SDK.Model.Symbols.VBProject;
 using RDCore.SDK.Model.Types;
-using RDCore.SDK.Model.Types.Complex;
 using RDCore.SDK.Model.Values.Abstract;
 using RDCore.SDK.Model.Values.Bindings;
 using RDCore.SDK.Model.Values.Intrinsic;
@@ -411,12 +409,6 @@ public sealed class StatementRuntimeSemanticsProvider : IStatementRuntimeSemanti
                 AssignFloatingPointValue(session, context, assignment, (VBNumericTypedValue)overflowed.Result!);
             }
 
-            if (IsCallOfDefaultMemberOfNothing(session, context, assignment, valueResult.ErrorInfo))
-            {
-                // vb6.exe leaves a Variant that is assigned `c(1)`, c being Nothing, Empty - not as it was (parity-029 default-member-param).
-                _ = _assignments.Assign(session, context, assignment, assignment.Target, assignment.Value, VBEmptyValue.Empty);
-            }
-
             return valueResult.IsInternalError ? RuntimeExecutionOutcome.InternalError : RuntimeExecutionOutcome.Error(valueResult.ErrorInfo!);
         }
 
@@ -451,14 +443,6 @@ public sealed class StatementRuntimeSemanticsProvider : IStatementRuntimeSemanti
 
         return outcome;
     }
-
-    // error 91 raised by the call itself, `c(1)` with an object variable c that is Nothing, assigned to a Variant: not one that a default member raised.
-    private bool IsCallOfDefaultMemberOfNothing(
-        IRuntimeSession session, RuntimeEvaluationContext context, AssignmentStatementNode assignment, IVBRaisableError? error)
-        => error is { ErrorId: (int)VBRuntimeErrorId.ObjectVariableOrWithBlockVariableNotSet } && Equals(error.Location, assignment.Value.Location)
-            && assignment.Value is IndexExpressionNode { Callee: var callee }
-            && _expressionEvaluator.DeclaredTypeOf(session, callee, context) is VBClassType or VBObjectType
-            && _expressionEvaluator.DeclaredTypeOf(session, assignment.Target, context) is VBVariantType;
 
     // MS-VBA assigns what IEEE 754 arithmetic made of an operation that raised an error - an infinity, a NaN - to the Single or Double variable the
     // operation is assigned to, then raises it: `s = s * 10` leaves s infinite, `d = 0 / 0` a NaN. MS-VBAL §5.6.9.3.5 says so of a division of operands

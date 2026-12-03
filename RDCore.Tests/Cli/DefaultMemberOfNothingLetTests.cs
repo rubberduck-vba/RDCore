@@ -20,11 +20,21 @@ public sealed class DefaultMemberOfNothingLetTests
             "    On Error Resume Next", string.Join("\r\n", body), "End Sub"));
 
     [TestMethod]
+    [Ignore("engines disagree: vb6.exe leaves the Variant Empty (parity-029 default-member-param), MS-VBA keeps it (Excel: oracle variant-let-failed-call X01, X02)")]
     public async Task ACallOfTheDefaultMemberOfNothingLeavesTheVariantEmpty()
     {
         var printed = await RunAsync("    x = c(1)", "    Debug.Print Err.Number & \"|\" & IsEmpty(x) & \"|\" & TypeName(x)");
 
         CollectionAssert.AreEqual(new[] { "91|True|Empty" }, printed);
+    }
+
+    [TestMethod]
+    public async Task ASetOfALongItemOfTheDefaultMemberIsTypeMismatch()
+    {
+        // Excel: oracle variant-let-failed-call X12 (vb6.exe's number is not known).
+        var printed = await RunAsync("    Set c = New Class1", "    Set x = c(3)", "    Debug.Print Err.Number & \"|\" & TypeName(x)");
+
+        CollectionAssert.AreEqual(new[] { "13|Integer" }, printed);
     }
 
     [TestMethod]
