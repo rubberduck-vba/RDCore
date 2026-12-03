@@ -69,7 +69,7 @@ namespace RDCore.Runtime.Execution;
 /// (<c>JumpTable</c>/<c>GoSubTable</c>) share one selector algorithm (<see cref="JumpTableEvaluator"/>):
 /// evaluate once, Let-coerce to <c>Integer</c>, branch to the n'th label — zero or out-of-range falls
 /// through, negative or over 255 is error 5. <c>GoSub</c> pushes the offset right after itself onto the
-/// activation's own GoSub Resumption List before branching (<see cref="CallStackFrame.PushGoSubReturn"/>);
+/// activation's own GoSub Resumption List before branching (<see cref="CallStackFrame.TryPushGoSubReturn"/>);
 /// <c>On…GoSub</c>'s successful branch does the same. <c>Return</c> pops that list
 /// (<see cref="CallStackFrame.TryPopGoSubReturn"/>) and branches there — an empty list is error 3.
 /// </para>
