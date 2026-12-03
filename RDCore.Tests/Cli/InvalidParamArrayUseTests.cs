@@ -26,7 +26,7 @@ public sealed class InvalidParamArrayUseTests
     [DataRow("Inner p")]
     [DataRow("Inner (p)")]
     [DataRow("Call Inner(p)")]
-    [DataRow("InnerArr p")]
+    [DataRow("InnerArr p", DisplayName = "Excel: oracle paramarray-resizable P7: passed on to a resizable array parameter")]
     [DataRow("InnerImplicit p")]
     [DataRow("Dim t As New Taker: t.Take p")]
     [DataRow("v = Fn(p)")]
@@ -46,13 +46,15 @@ public sealed class InvalidParamArrayUseTests
     // MS-VBAL §5.3.1.5: a ParamArray is a resizable array of Variant, which another array is assigned to (§5.5.1.2.7); its dimensions are still the
     // call's, which nothing gives it or takes away.
     [TestMethod]
-    [DataRow("ReDim p(1)")]
-    [DataRow("ReDim Preserve p(1)")]
-    [DataRow("Erase p")]
+    [DataRow("ReDim p(1)", DisplayName = "Excel: oracle paramarray-resizable P2b and P6: ReDim")]
+    [DataRow("ReDim Preserve p(1)", DisplayName = "Excel: oracle paramarray-resizable P3: ReDim Preserve")]
+    [DataRow("Erase p", DisplayName = "Excel: oracle paramarray-resizable P4: Erase")]
     public async Task AParamArray_GivenOtherDimensions_IsInvalidParamArrayUse(string statement)
-        => StringAssert.StartsWith(Assert.ContainsSingle(await ErrorsOf(statement)), RDCore.Runtime.LanguageCore.Exceptions.VBCompileError_InvalidParamArrayUse);
+        => StringAssert.StartsWith(Assert.ContainsSingle(await ErrorsOf(statement)),
+            RDCore.Runtime.LanguageCore.Exceptions.VBCompileError_InvalidParamArrayUse);
 
     [TestMethod]
     public async Task AParamArray_AssignedAnotherArray_Compiles()
-        => Assert.IsEmpty(await ErrorsOf("p = Array(1)"));
+        // Excel: oracle paramarray-resizable P1
+        =>Assert.IsEmpty(await ErrorsOf("p = Array(1)"));
 }
