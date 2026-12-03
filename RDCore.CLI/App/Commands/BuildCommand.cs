@@ -105,7 +105,7 @@ internal sealed class BuildCommand(IConsoleMessageWriter writer, IFileSystem fil
             return 1;
         }
 
-        var loaded = extensions?.Factories ?? [];
+        var loaded = extensions.Factories;
         var called = ProgramServices.ExtensionLibrariesOf(built.Libraries, loaded);
         string[] copied = [.. loaded.Where(extension => called.Contains(extension.Library.Name, StringComparer.OrdinalIgnoreCase))
             .Select(extension => extension.Extension).Distinct(StringComparer.OrdinalIgnoreCase)];
@@ -117,7 +117,7 @@ internal sealed class BuildCommand(IConsoleMessageWriter writer, IFileSystem fil
                 IsBlock = declared.IsBlock,
                 IsPartial = declared.IsPartial,
             }))],
-            NativeDialogs: settings?.Value.NativeDialogs ?? false)
+            NativeDialogs: settings.Value.NativeDialogs)
         {
             ReferencedProjects = built.Provider.Composed?.ReferencedProjects ?? [],
             Extensions = copied,
