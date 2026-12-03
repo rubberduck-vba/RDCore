@@ -14,8 +14,8 @@ namespace RDCore.Runtime.LanguageCore.Static;
 
 // MS-VBAL §5.6.12: a member of an object whose declared type is Object or Variant is bound when the access runs, and a member a class of the project does not
 // declare is a compile error. Either way, what the code does with the member is a fact for tooling (RD-VBA addition), never a declaration. A receiver is a
-// name: what a With block's target or another member gives is not one. A receiver declared As a type nothing declares states that type's name, for the code
-// action that writes the type from the uses of its members.
+// name: what a With block's target or another member gives is not one. The fact of a receiver declared As a type nothing declares names that type, as its As
+// clause writes it.
 public static class DeferredMemberAnalysis
 {
     public static ImmutableArray<DeferredMemberFact> Of(
