@@ -420,12 +420,16 @@ internal sealed partial class ProcedureEmitter
                     EmitPoll(jump.Offset);
                 }
 
+                // what the loop held let go of, whose Terminate can do anything a call does: every variable written into the frame before it and read back
+                // after it, and the activation the interpreter's at the target when it is wanted then (an error the Terminate did not handle), as after a call.
                 if (_analysis.LeavesForEach(jump.Offset, jump.Target))
                 {
+                    EmitSpill();
                     _il.Emit(OpCodes.Ldarg_0);
                     _il.Emit(OpCodes.Ldc_I4, jump.Offset);
                     _il.Emit(OpCodes.Ldc_I4, jump.Target);
                     _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.LeaveLoops))!);
+                    EmitReadBack(jump.Target);
                 }
 
                 _il.Emit(OpCodes.Br, _instructions[jump.Target]);

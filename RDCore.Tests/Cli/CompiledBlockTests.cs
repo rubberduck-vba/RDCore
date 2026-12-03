@@ -134,6 +134,41 @@ public sealed class CompiledBlockTests
             "    Left1 = I",
             "End Function"), "Left1", recoveries: 0, classes: Noisy);
 
+    // an error a Terminate leaves unhandled ends the program at the Exit For that let go of the object's last reference (MS-VBA): nothing after it runs,
+    // compiled or not. The activation is the interpreter's where the jump lands, which stops the program there.
+    [TestMethod]
+    public async Task AnErrorATerminateLeavesUnhandled_AtAnExitForOutOfAForEach_EndsTheProgramThere()
+    {
+        var run = await AssertAlikeAsync(Program(
+            "Public Sub Main()",
+            "    Debug.Print \"before\"",
+            "    Debug.Print Left1()",
+            "End Sub",
+            "Private Function Failings() As Collection",
+            "    Set Failings = New Collection",
+            "    Failings.Add New Failing",
+            "    Failings.Add New Failing",
+            "End Function",
+            "Private Function Left1() As Long",
+            "    Dim C As Collection, D As Collection, V As Variant, I As Long",
+            "    Set C = Failings()",
+            "    Set D = New Collection",
+            "    For I = 1 To 1",
+            "        For Each V In C",
+            "            Set C = D",
+            "            Exit For",
+            "        Next",
+            "        Debug.Print \"after the Exit For\"",
+            "    Next",
+            "End Function"), [("Failing", ModuleWorkspace.ClassModule("Failing", "Option Explicit",
+                "Private Sub Class_Terminate()",
+                "    Err.Raise 5",
+                "End Sub"))], "| before | 5 ");
+        var left = run["Left1"];
+        Assert.IsNotNull(left.Body, string.Join("; ", left.Reasons.Select(reason => $"{reason.Kind} {reason.Detail}")));
+        Assert.IsGreaterThan(0L, left.Body.WalkBacks, "Left1 ran on in compiled code after the Exit For");
+    }
+
     // a Return from inside a For Each to a GoSub outside it leaves the block too.
     [TestMethod]
     public async Task AReturnOutOfAForEach_LetsGoOfWhatItRead_WhereItReturns()
