@@ -55,6 +55,12 @@ internal sealed record class BuiltModule(string RelativeUri, string Name, Module
     public bool IsBlock { get; init; }
 
     public bool IsPartial { get; init; }
+
+    // the modules of each file, by its path relative to the root, as a session is composed with them (EnvironmentSessionProvider.Compose).
+    public static IReadOnlyDictionary<string, IReadOnlyList<DeclaredModule>> Known(IEnumerable<BuiltModule> modules) => modules
+        .GroupBy(module => module.RelativeUri, StringComparer.Ordinal).ToDictionary(file => file.Key, IReadOnlyList<DeclaredModule> (file) =>
+            [.. file.Select(module => new DeclaredModule(module.Name, module.Kind, module.IsBlock) { IsPartial = module.IsPartial })],
+        StringComparer.Ordinal);
 }
 
 // the load of the workspace as the build made it (Definitions: in order, every module's types, then declarations, then code), replayed when the program
@@ -169,8 +175,7 @@ public static class BuiltProgram
 
         var fileSystem = new FileSystem();
         extensions ??= ExtensionLibrariesOf(image, fileSystem);
-        if (image.ExtensionLibraries.FirstOrDefault(name => !extensions.Any(
-            extension => string.Equals(extension.Library.Name, name, StringComparison.OrdinalIgnoreCase))) is { } missing)
+        if (ProgramServices.NotGiven(image.ExtensionLibraries, extensions) is [var missing, ..])
         {
             throw new InvalidDataException($"{program.GetName().Name} calls the library '{missing}' of an extension, which its folder does not hold.");
         }
@@ -181,23 +186,13 @@ public static class BuiltProgram
         using var provider = new EnvironmentSessionProvider(image.Environment.Profile, fileSystem, NullLogger<EnvironmentSessionProvider>.Instance,
             libraries ?? new DirectoryLibrarySource(fileSystem, Path.Combine(AppContext.BaseDirectory, LibrariesFolder)),
             extensions.Count > 0 ? (world ?? MachineExternal.World) with { ExtensionLibraries = extensions } : world);
-        provider.Compose(image.Project, image.Root, image.Modules.GroupBy(module => module.RelativeUri, StringComparer.Ordinal).ToDictionary(
-            file => file.Key, IReadOnlyList<DeclaredModule> (file) =>
-                [.. file.Select(module => new DeclaredModule(module.Name, module.Kind, module.IsBlock) { IsPartial = module.IsPartial })],
-            StringComparer.Ordinal), image.ReferencedProjects);
+        provider.Compose(image.Project, image.Root, BuiltModule.Known(image.Modules), image.ReferencedProjects);
         // App is the program's executable, or its assembly when it runs with dotnet; it is another instance when one of the same executable holds its name.
         var executable = ExecutableOf(program) ?? Path.Combine(AppContext.BaseDirectory, program.GetName().Name!);
         using var instance = new Mutex(initiallyOwned: false, InstanceName(executable), out var first);
         SessionApplication.Of(provider.Session).Built(image.Project.Name, executable, prevInstance: !first);
-        var define = new DefineSymbolsHandler(provider, new ProjectAnalysisSessions(image.Environment.Profile, fileSystem, NullLogger<ProjectAnalysisSessions>.Instance), errorDetails, NullLogger<DefineSymbolsHandler>.Instance);
-        foreach (var definition in image.Definitions)
-        {
-            var defined = await define.Handle(definition, token);
-            if (defined.CodeErrors.Count > 0)
-            {
-                throw new InvalidDataException($"{definition.ModuleName}: {string.Join("; ", defined.CodeErrors)}");
-            }
-        }
+        await DefineSymbolsHandler.DefineAgainAsync(provider, image.Environment.Profile, fileSystem, image.Definitions, errorDetails,
+            NullLogger<DefineSymbolsHandler>.Instance, replay: null, token);
 
         _ = ProgramAssembly.Bind(provider.Image, program);
         var build = new ProjectBuild { EntryPoint = $"{image.EntryModule}.{image.EntryPoint}" };

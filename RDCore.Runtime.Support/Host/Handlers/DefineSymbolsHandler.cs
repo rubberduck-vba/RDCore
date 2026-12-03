@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using OmniSharp.Extensions.JsonRpc;
 using RDCore.Runtime.Support.Host;
 using RDCore.SDK.Model.Symbols;
@@ -18,6 +19,7 @@ using RDCore.Runtime.LanguageCore.Symbols;
 using RDCore.SDK.Model.Source;
 using RDCore.SDK.Workspace;
 using System.Collections.Immutable;
+using System.IO.Abstractions;
 using RDCore.SDK.Platform.Components;
 
 namespace RDCore.Runtime.Support.Host.Handlers;
@@ -42,6 +44,25 @@ internal sealed class DefineSymbolsHandler(
 {
     // what the machines of a composed program have in common, when the definitions are a composed program's: none otherwise.
     internal CompositionReplay? Replay { get; init; }
+
+    // the definitions a built or composed program recorded, defined again in a session composed as the first was, in the order they were defined in it. They
+    // loaded once: one that does not load again is a defect of the image, not of the program. The program's own project is the one the session runs, and no
+    // other is analyzed.
+    internal static async Task DefineAgainAsync(IEnvironmentSessionProvider provider, IRuntimeEnvironmentProfile profile, IFileSystem fileSystem,
+        IEnumerable<DefineSymbolsParams> definitions, IErrorDetailsRecorder errorDetails, ILogger<DefineSymbolsHandler> logger, CompositionReplay? replay,
+        CancellationToken token)
+    {
+        var define = new DefineSymbolsHandler(
+            provider, new ProjectAnalysisSessions(profile, fileSystem, NullLogger<ProjectAnalysisSessions>.Instance), errorDetails, logger) { Replay = replay };
+        foreach (var definition in definitions)
+        {
+            var defined = await define.Handle(definition, token);
+            if (defined.CodeErrors.Count > 0)
+            {
+                throw new InvalidDataException($"{definition.ModuleName}: {string.Join("; ", defined.CodeErrors)}");
+            }
+        }
+    }
 
     protected override Task<DefineSymbolsResult> HandleAsync(DefineSymbolsParams request, CancellationToken token)
     {

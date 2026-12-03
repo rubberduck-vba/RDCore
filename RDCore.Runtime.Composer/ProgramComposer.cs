@@ -148,11 +148,8 @@ public static class ProgramComposer
             throw new ProgramCompositionException(loaded.Problems);
         }
 
-        var modules = workspace.Modules.SelectMany(module => module.Declared.Select(
-            declared => new BuiltModule(module.RelativePath, declared.Name, declared.Kind) { IsBlock = declared.IsBlock, IsPartial = declared.IsPartial }))
-            .ToArray();
         var image = new ProgramCompositionImage(
-            workspace.Project, workspace.RootUri, environment, language.ExecutionEngine, modules, definitions, loaded.Documents)
+            workspace.Project, workspace.RootUri, environment, language.ExecutionEngine, workspace.BuiltModules, definitions, loaded.Documents)
         {
             ReferencedProjects = loaded.Provider.Composed?.ReferencedProjects ?? [],
             ExtensionLibraries = ProgramServices.ExtensionLibrariesOf(loaded.Libraries, options.ExtensionLibraries),

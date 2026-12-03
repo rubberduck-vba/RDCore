@@ -1,3 +1,4 @@
+using RDCore.Runtime.Support.Build;
 using RDCore.Runtime.Support.Host;
 using RDCore.SDK.Model.AST.Declarations;
 using RDCore.SDK.Model.Symbols;
@@ -68,6 +69,12 @@ internal sealed record class ProgramWorkspace(string Root, RDCoreProject Project
     /// The root of the workspace as its <c>file</c> URI (<see cref="SymbolUri.Root"/>): what its modules are addressed under.
     /// </summary>
     public Uri RootUri => SymbolUri.Root(Root);
+
+    /// <summary>
+    /// The modules of the workspace as a built or composed program records them: each module of each file, as its source declares it.
+    /// </summary>
+    public BuiltModule[] BuiltModules => [.. Modules.SelectMany(module => module.Declared.Select(
+        declared => new BuiltModule(module.RelativePath, declared.Name, declared.Kind) { IsBlock = declared.IsBlock, IsPartial = declared.IsPartial }))];
 
     /// <summary>
     /// The <c>file</c> URI of a module of the workspace: the document its parse, and the instructions made of it, say they are written in.
