@@ -21,6 +21,9 @@ public sealed class McpCommandTests
     // a cap on a hang, not a budget: each wait is on the process itself, which a loaded machine starts and stops as late as it does.
     private static readonly TimeSpan Bound = TimeSpan.FromMinutes(5);
 
+    // the calls a tool is called while it is answered that the workspace is loading, each answered once the server's own wait for the load runs out.
+    private const int LoadingCalls = 10;
+
     [TestMethod]
     [DataRow(new[] { "--workspace", "Work" }, "Work")]
     [DataRow(new[] { "--workspace=Work" }, "Work")]
@@ -92,6 +95,54 @@ public sealed class McpCommandTests
         {
             Assert.AreEqual("2.0", (string?)JsonNode.Parse(line)?["jsonrpc"], $"standard output has only MCP messages: {line}");
         }
+    }
+
+    // a form's built-in members (Show, Caption) are members of a Visual Basic 6.0 form, and of no RD-VBA one, where VBC09316 says the member is not found.
+    // The core extension analyzes the module in each language: RDC01001 is its finding on a name shorter than 3 characters.
+    [TestMethod]
+    [TestCategory("Platform")]
+    [Timeout(600_000, CooperativeCancellation = true)]
+    [DataRow("Probe.vbp", new string[0], false, DisplayName = "a project imported from a .vbp, no language given: Visual Basic 6.0")]
+    [DataRow("Probe.vbp", new[] { "--language", "vb6" }, false, DisplayName = "the same, the language given after the workspace")]
+    [DataRow(null, new string[0], true, DisplayName = "a project that was not imported, no language given: RD-VBA")]
+    public async Task TheLanguage_IsTheProjectsUnlessOneIsGiven(string? sourceProject, string[] options, bool notFound)
+    {
+        var imported = sourceProject is null ? string.Empty : $", \"SourceProject\": \"{sourceProject}\"";
+        await using var session = McpSession.Start(options,
+            (".rdproj", $$"""
+                { "Version": "0.1.0", "ProjectInfo": { "Name": "Probe", "Modules": [ { "RelativeUri": "Module1.bas" }, { "RelativeUri": "Form1.frm" } ]{{imported}} } }
+                """),
+            ("Form1.frm", string.Join("\r\n",
+                "VERSION 5.00",
+                "Begin VB.Form Form1 ",
+                "   Caption         =   \"Form1\"",
+                "   ClientHeight    =   3195",
+                "End",
+                "Attribute VB_Name = \"Form1\"",
+                "Attribute VB_GlobalNameSpace = False",
+                "Attribute VB_Creatable = False",
+                "Attribute VB_PredeclaredId = True",
+                "Attribute VB_Exposed = False",
+                "Option Explicit",
+                "")),
+            ("Module1.bas", string.Join("\r\n",
+                "Attribute VB_Name = \"Module1\"",
+                "Option Explicit",
+                "Public Sub Main()",
+                "    Dim n As Long",
+                "    Form1.Show",
+                "    Debug.Print Form1.Caption, n",
+                "    Unload Form1",
+                "End Sub",
+                "")));
+
+        var diagnosed = await session.CallLoadedAsync(CoreAssistantTools.GetDiagnostics, new JsonObject { ["path"] = "Module1.bas" });
+
+        Assert.IsFalse((bool)diagnosed["result"]!["isError"]!, diagnosed.ToJsonString());
+        var codes = diagnosed["result"]!["structuredContent"]!["diagnostics"]!.AsArray().Select(diagnostic => (string?)diagnostic!["code"]).ToList();
+        CollectionAssert.Contains(codes, "RDC01001", diagnosed.ToJsonString());
+        Assert.AreEqual(notFound, codes.Contains("VBC09316"), diagnosed.ToJsonString());
+        await session.EndAsync();
     }
 
     // rdc mcp on a workspace of its own, in a temporary folder that also holds its user data and its logs, initialized as an assistant's host initializes it:
@@ -174,19 +225,21 @@ public sealed class McpCommandTests
         }
 
         // a tool's answer from the workspace once it is loaded. A tool called before the workspace is defined may be answered that it is still loading, which
-        // tells the assistant to call it again: it is called again on that answer, and on no other, however long the load takes.
+        // tells the assistant to call it again: it is called again on that answer, and on no other, up to a number of calls that fails the test.
         public async Task<JsonObject> CallLoadedAsync(string tool, JsonObject arguments)
         {
             string[] loading = [.. new[] { "en", "fr" }.Select(language
                 => AssistantToolTexts.ResourceManager.GetString(nameof(AssistantToolTexts.WorkspaceLoading), new CultureInfo(language))!)];
-            JsonObject answer;
-            do
+            for (var calls = 1; ; calls++)
             {
-                answer = await AskAsync("tools/call", new JsonObject { ["name"] = tool, ["arguments"] = arguments.DeepClone() });
-            }
-            while (answer["result"]?["isError"] is { } refused && (bool)refused && loading.Contains((string?)answer["result"]!["content"]![0]!["text"]));
+                var answer = await AskAsync("tools/call", new JsonObject { ["name"] = tool, ["arguments"] = arguments.DeepClone() });
+                if (answer["result"]?["isError"] is not { } refused || !(bool)refused || !loading.Contains((string?)answer["result"]!["content"]![0]!["text"]))
+                {
+                    return answer;
+                }
 
-            return answer;
+                Assert.IsTrue(calls < LoadingCalls, $"{tool} was still answered that the workspace is loading after {calls} calls: {answer.ToJsonString()}");
+            }
         }
 
         // the host closes its end, which ends the session: what rdc wrote to its standard output, line by line, once it has exited with 0.
