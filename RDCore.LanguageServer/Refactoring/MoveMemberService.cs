@@ -35,10 +35,6 @@ internal sealed class MoveMemberService(IRenameService rename, IParsingClientSer
     /// </summary>
     public static string DocumentChanged(string kind) => Format(kind == RefactoringKinds.SortMembers ? "SortMembers_DocumentChanged" : "MoveMember_DocumentChanged");
 
-    /// <summary>
-    /// The moves of the procedure a range is in: up when there is a procedure before it, down when there is one after it, each refused when it would take the
-    /// procedure into a branch of an <c>#If</c> block or out of one. None when the range is in no procedure.
-    /// </summary>
     public async Task<IReadOnlyList<MemberMoveOffer>> OffersAsync(Uri documentUri, SourceRange range, CancellationToken token)
     {
         if (await ModuleOfAsync(documentUri, token) is not { } module)
@@ -52,10 +48,6 @@ internal sealed class MoveMemberService(IRenameService rename, IParsingClientSer
             .Select(plan => new MemberMoveOffer(plan.Direction, Title(plan), plan.Refusal is { } refusal ? RefusalOf(plan, refusal) : null))];
     }
 
-    /// <summary>
-    /// The edits that move the procedure a range is in, made and verified on a copy of the module; why it is not moved when it is refused, or when the moved
-    /// copy is not the module as the move should leave it.
-    /// </summary>
     public async Task<MemberMoveAnswer> MoveAsync(Uri documentUri, SourceRange range, MemberMoveDirection direction, CancellationToken token)
     {
         if (await ModuleOfAsync(documentUri, token) is not { } module
@@ -77,16 +69,9 @@ internal sealed class MoveMemberService(IRenameService rename, IParsingClientSer
             : new MemberMoveAnswer(documentUri, version, null, Format("MoveMember_VerificationFailed", plan.Units[plan.Moved].Name));
     }
 
-    /// <summary>
-    /// The title of the sort of the procedures of a document; null when they are sorted already, or when the document is of no module.
-    /// </summary>
     public async Task<string?> SortOfferAsync(Uri documentUri, CancellationToken token)
         => await ModuleOfAsync(documentUri, token) is { } module && MemberMoves.Sort(module.Parse, module.Source).Count > 0 ? Format("SortMembers_Title") : null;
 
-    /// <summary>
-    /// The edits that sort the procedures of a document, made and verified on a copy of the module; why they are not sorted when there is nothing to sort, or
-    /// when the sorted copy is not the module as the sort should leave it.
-    /// </summary>
     public async Task<MemberMoveAnswer> SortAsync(Uri documentUri, CancellationToken token)
     {
         if (await ModuleOfAsync(documentUri, token) is not { } module || MemberMoves.Sort(module.Parse, module.Source) is not { Count: > 0 } edits)

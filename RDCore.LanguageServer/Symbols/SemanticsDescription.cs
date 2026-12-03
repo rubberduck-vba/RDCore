@@ -31,12 +31,6 @@ internal sealed class SemanticsDescriptionService(
     ISymbolResolver resolver,
     IOptions<SdkAppOptions> options)
 {
-    /// <summary>
-    /// The symbol the name at a position refers to, and the innermost expression written there.
-    /// </summary>
-    /// <param name="documentUri">The document.</param>
-    /// <param name="position">The position, in the document's text.</param>
-    /// <param name="token">A token that cancels the request.</param>
     public async Task<DescribeResult> DescribeAsync(Uri documentUri, Position position, CancellationToken token)
     {
         if (await workspace.ComposeAsync(token) is not { } composed || composed.DocumentOf(documentUri) is not { Module: var module })
@@ -86,12 +80,6 @@ internal sealed class SemanticsDescriptionService(
         return declaring == written ? semantics : await diagnostics.SemanticsAsync(declaring, token);
     }
 
-    /// <summary>
-    /// The module a document is, and what it declares.
-    /// </summary>
-    /// <param name="documentUri">The document.</param>
-    /// <param name="token">A token that cancels the request.</param>
-    /// <returns>The outline; <see langword="null"/> for a document that is not of the workspace, or has no syntax tree at all.</returns>
     public async Task<ModuleOutline?> OutlineAsync(Uri documentUri, CancellationToken token)
     {
         if (!documents.TryGetModule(documentUri, out var document)

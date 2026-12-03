@@ -37,7 +37,7 @@ namespace RDCore.Tests.LanguageServer;
 [TestClass]
 public sealed class LanguageServerContainersTests
 {
-    // a cap on a hang, not a budget: each wait is on the event itself, which a loaded machine brings as late as it does.
+    // a cap on a hang: each wait is on the event itself, which a loaded machine brings as late as it does.
     private static readonly TimeSpan SafetyCap = TimeSpan.FromMinutes(5);
 
     private static readonly string Root = Path.Combine(Path.GetTempPath(), "rdcore-ls-containers-ws");

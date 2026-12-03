@@ -32,22 +32,10 @@ internal sealed class CodeActionService(
     MoveCloserToUsageService? closerToUsage = null, ParameterReorderService? parameterReorder = null, InlineMemberService? inlineMember = null,
     FactoryMethodService? factoryMethod = null, DeclareAsClassService? declareAsClass = null)
 {
-    /// <summary>
-    /// The actions of a range, as they are offered to a client.
-    /// </summary>
-    /// <param name="request">The range, its diagnostics, and the kinds of actions asked for.</param>
-    /// <param name="client">What the client said it can do as it initialized: the form of the edits it is sent, and whether it resolves them.</param>
-    /// <param name="cancellationToken">A token that cancels the request.</param>
     public Task<IReadOnlyList<CodeAction>> ActionsAsync(CodeActionParams request, ClientCapabilities? client, CancellationToken cancellationToken)
         => For(client).ActionsAsync(request, cancellationToken);
 
-    /// <summary>
-    /// The action, with the edit of a refactoring that was offered without it (<strong>LSP 3.17</strong> §Code Action Resolve Request); any other as it is.
-    /// </summary>
-    /// <param name="request">The action, as the client holds it.</param>
-    /// <param name="client">What the client said it can do as it initialized.</param>
-    /// <param name="cancellationToken">A token that cancels the request.</param>
-    /// <exception cref="RpcErrorException">The refactoring is refused, or the document has changed since it was offered: <c>RequestFailed</c>, with why.</exception>
+    // a refactoring that is refused, or whose document changed since it was offered, is answered RequestFailed, with why.
     public Task<CodeAction> ResolveAsync(CodeAction request, ClientCapabilities? client, CancellationToken cancellationToken)
         => For(client).ResolveAsync(request, cancellationToken);
 
@@ -104,9 +92,9 @@ internal sealed class CodeActionService(
 /// (<c>rdcore.importProject</c>, <see cref="Workspace.ImportProjectCommand"/>).
 /// </para>
 /// <para>
-/// The procedure a range is in is offered as refactorings that move it above the procedure before it and below the one after it (<see cref="MoveMemberService"/>),
-/// with its comments and its <c>Attribute</c> lines; a move that would take it into a branch of an <c>#If</c> block or out of one is offered disabled, with why,
-/// to a client that shows an action it cannot take.
+/// The procedure a range is in is offered as refactorings that move it above the procedure before it and below the one after it
+/// (<see cref="MoveMemberService"/>), with its comments and its <c>Attribute</c> lines; a move that would take it into a branch of an <c>#If</c> block or out
+/// of one is offered disabled, with why, to a client that shows an action it cannot take.
 /// </para>
 /// <para>
 /// A document whose procedures are not sorted is offered a source action that sorts them, by kind, then by name (<see cref="RefactoringKinds.SortMembers"/>).

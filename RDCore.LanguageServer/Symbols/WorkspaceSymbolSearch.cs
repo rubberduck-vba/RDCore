@@ -35,11 +35,6 @@ internal sealed class WorkspaceSymbolSearch(
     // the symbols of each document, by its URI, for the text they are of.
     private readonly ConcurrentDictionary<string, (string Text, IReadOnlyList<WorkspaceSymbolEntry> Entries)> _outlines = new(StringComparer.Ordinal);
 
-    /// <summary>
-    /// The symbols whose name matches a query, the closest matches first.
-    /// </summary>
-    /// <param name="query">The characters a name has, in order and in any case.</param>
-    /// <param name="token">Cancels the parses.</param>
     public async Task<IReadOnlyList<WorkspaceSymbolEntry>> SearchAsync(string query, CancellationToken token)
     {
         var entries = new List<WorkspaceSymbolEntry>();

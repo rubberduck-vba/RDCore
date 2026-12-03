@@ -36,13 +36,6 @@ internal sealed class MoveCloserToUsageService(IRenameService rename)
     /// </summary>
     public const string DimKeyword = "dim";
 
-    /// <summary>
-    /// The keyword a variable of a module is declared with in the procedure that uses it, and why its declaration is not moved, or what each keyword changes.
-    /// </summary>
-    /// <param name="documentUri">The document.</param>
-    /// <param name="position">The position, in the text of the document: on the variable's declaration or on a use of it.</param>
-    /// <param name="token">A token that cancels the composition of the workspace.</param>
-    /// <returns>The choice, for a variable of a module, and the notices: a refusal, or the changes the user is asked to accept.</returns>
     public async Task<RefactorPrepareResult> PrepareAsync(Uri documentUri, SourcePosition position, CancellationToken token)
     {
         var (planned, refusal) = await PlannedAsync(documentUri, position, token);
@@ -85,15 +78,7 @@ internal sealed class MoveCloserToUsageService(IRenameService rename)
         };
     }
 
-    /// <summary>
-    /// The edit that moves the declaration of the variable named at a position, with the keyword answered; or why it is not made.
-    /// </summary>
-    /// <param name="documentUri">The document.</param>
-    /// <param name="position">The position, in the text of the document.</param>
-    /// <param name="answers">The answer to the keyword; <c>Static</c> when it is not answered.</param>
-    /// <param name="accepted">The codes of the changes the user accepted.</param>
-    /// <param name="token">A token that cancels the composition of the workspace.</param>
-    /// <returns>The edit, or why it is not made.</returns>
+    // a keyword that is not answered is Static.
     public async Task<MoveCloserToUsageAnswer> ApplyAsync(
         Uri documentUri, SourcePosition position, IReadOnlyList<RefactorAnswer> answers, IReadOnlyList<string> accepted, CancellationToken token)
     {
@@ -140,13 +125,6 @@ internal sealed class MoveCloserToUsageService(IRenameService rename)
         return new(new RefactorWorkspaceEdit { Documents = documents }, null);
     }
 
-    /// <summary>
-    /// The title of the code action that moves the declaration of the variable named at a position, why it is refused, and whether it changes what the code
-    /// does with the default keyword; <see langword="null"/> where no variable is named.
-    /// </summary>
-    /// <param name="documentUri">The document.</param>
-    /// <param name="position">The position, in the text of the document.</param>
-    /// <param name="token">A token that cancels the composition of the workspace.</param>
     public async Task<(string Title, string? Refusal, bool Changes)?> OfferAsync(Uri documentUri, SourcePosition position, CancellationToken token)
     {
         var (planned, refusal) = await PlannedAsync(documentUri, position, token);

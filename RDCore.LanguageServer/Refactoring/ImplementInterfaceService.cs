@@ -57,13 +57,6 @@ internal sealed class ImplementInterfaceService(IRenameService rename, IParsingC
     /// </summary>
     public static string DocumentChanged() => Format("ImplementInterface_DocumentChanged");
 
-    /// <summary>
-    /// The implementation offered at a range: its title, and why it is refused. None when the range is on no directive or <c>WithEvents</c> variable, or when
-    /// the class has every procedure it calls for.
-    /// </summary>
-    /// <param name="documentUri">The document of a class module.</param>
-    /// <param name="range">The range: on a line of the directive or of the variable's declaration.</param>
-    /// <param name="token">A token that cancels the parses.</param>
     public async Task<ImplementInterfaceOffer?> OfferAsync(Uri documentUri, SourceRange range, CancellationToken token)
     {
         if (await PlannedAsync(documentUri, range, token) is not { Plan: { } plan } || plan is { Stubs.Count: 0, Refusal: null })
@@ -74,13 +67,7 @@ internal sealed class ImplementInterfaceService(IRenameService rename, IParsingC
         return new ImplementInterfaceOffer(Title(plan.Target), plan.Target.Range, plan.Refusal is { } refusal ? RefusalOf(plan.Target, refusal) : null);
     }
 
-    /// <summary>
-    /// The edit that writes the procedures the directive or the variable at a range calls for, indented and verified on a copy of the module; why they are not
-    /// written when it is refused, or when the copy does not pass its check.
-    /// </summary>
-    /// <param name="documentUri">The document of a class module.</param>
-    /// <param name="range">The range: on a line of the directive or of the variable's declaration.</param>
-    /// <param name="token">A token that cancels the parses.</param>
+    // the edit is verified on a copy of the module: a copy that does not pass its check refuses it.
     public async Task<ImplementInterfaceAnswer> ImplementAsync(Uri documentUri, SourceRange range, CancellationToken token)
     {
         if (await PlannedAsync(documentUri, range, token) is not { Plan: { } plan, Part: { } part, Module: { } module } || plan is { Stubs.Count: 0, Refusal: null })
