@@ -2145,8 +2145,11 @@ public sealed partial class CompiledActivation : ILightActivation
             ? ProcedureExecutor.TryApplyOnError(_session, _errorHandler, Body.Items[pc], out _errorHandler)
             : ProcedureExecutor.TryApplyOnError(_session, _frame, Body.Items[pc]);
 
-    /// <summary>A <c>GoSub</c>: <paramref name="returnPc"/> pushed onto the activation's GoSub Resumption List (MS-VBAL §5.4.2.14).</summary>
-    public void GoSub(int returnPc) => Frame.PushGoSubReturn(returnPc);
+    /// <summary>
+    /// A <c>GoSub</c>: <paramref name="returnPc"/> pushed onto the activation's GoSub Resumption List (MS-VBAL §5.4.2.14); <see langword="false"/> when the
+    /// list is full, and the interpreter is handed the <c>GoSub</c>, which raises error 28 (<see cref="CallStackFrame.MaxGoSubDepth"/>).
+    /// </summary>
+    public bool GoSub(int returnPc) => Frame.TryPushGoSubReturn(returnPc);
 
     /// <summary>
     /// A jump from <paramref name="from"/> to <paramref name="to"/> that leaves a <c>For Each</c> block (an <c>Exit For</c>) ends the loop: what it held is

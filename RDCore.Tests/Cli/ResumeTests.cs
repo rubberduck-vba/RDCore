@@ -82,6 +82,35 @@ public sealed class ResumeTests
         Assert.IsTrue(stop.Result!.Value.IsSuccess);
     }
 
+    // a program run to be resumed, as a debugger runs it, whose subroutine never returns: the GoSub past the most an activation can have pending is error
+    // 28, which its handler catches, and the activation holds no more of them than that.
+    [TestMethod]
+    public async Task ARunawayGoSub_InAProgramRunToBeResumed_IsError28_AtTheMostPendingAnActivationCanHave()
+        => await WithRunAsync(Program(
+            "Public Total As Long",
+            "Private Caught As Long",
+            "Public Sub Main()",
+            "    Runaway",
+            "    Debug.Print Caught",
+            "End Sub",
+            "Private Sub Runaway()",
+            "    On Error GoTo Failed",
+            "    GoSub Again",
+            "    Exit Sub",
+            "Again:",
+            "    Total = Total + 1",
+            "    GoSub Again",
+            "    Return",
+            "Failed:",
+            "    Caught = Err.Number",
+            "End Sub"), async run =>
+        {
+            AssertCompleted(await run.StartAsync());
+
+            CollectionAssert.AreEqual(new[] { "28" }, run.Output.ToArray());
+            Assert.AreEqual(CallStackFrame.MaxGoSubDepth, run.Total());
+        });
+
     [TestMethod]
     public async Task AProgramThatIsResumed_GoesOnFromTheStatementAfterTheStop()
         => await WithRunAsync(Program(

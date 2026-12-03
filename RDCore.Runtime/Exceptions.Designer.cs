@@ -486,6 +486,15 @@ namespace RDCore.Runtime {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to This GoSub would take the GoSub Resumption List past its maximum depth - most likely a runaway GoSub..
+        /// </summary>
+        internal static string VBGoSub_OutOfStackSpace_Verbose {
+            get {
+                return ResourceManager.GetString("VBGoSub_OutOfStackSpace_Verbose", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to The session&apos;s memory has no room left for the temporary this argument is passed in..
         /// </summary>
         internal static string VBProcedureCall_OutOfMemory_Temporary_Verbose {
