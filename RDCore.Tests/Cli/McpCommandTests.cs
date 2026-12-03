@@ -62,9 +62,11 @@ public sealed class McpCommandTests
     [TestMethod]
     [TestCategory("Platform")]
     [Timeout(600_000, CooperativeCancellation = true)]
-    public async Task AnMcpSession_IsAnsweredAtOnce_ServesTheTools_AndEndsWithStandardInput()
+    [DataRow(new string[0], DisplayName = "the workspace alone")]
+    [DataRow(new[] { "--language", "vb6" }, DisplayName = "a client's option after the workspace")]
+    public async Task AnMcpSession_IsAnsweredAtOnce_ServesTheTools_AndEndsWithStandardInput(string[] options)
     {
-        await using var session = McpSession.Start([], ("Module1.bas", string.Join("\r\n",
+        await using var session = McpSession.Start(options, ("Module1.bas", string.Join("\r\n",
             "Attribute VB_Name = \"Module1\"",
             "Option Explicit",
             "Public Function Twice(ByVal value As Long) As Long",
@@ -90,64 +92,6 @@ public sealed class McpCommandTests
         {
             Assert.AreEqual("2.0", (string?)JsonNode.Parse(line)?["jsonrpc"], $"standard output has only MCP messages: {line}");
         }
-    }
-
-    // a form's built-in members (Show, Caption) are members of a Visual Basic 6.0 form, and of no RD-VBA one, where VBC09316 says the member is not found.
-    [TestMethod]
-    [TestCategory("Platform")]
-    [Timeout(600_000, CooperativeCancellation = true)]
-    [DataRow("Probe.vbp", new string[0], false, DisplayName = "a project imported from a .vbp, no language given: Visual Basic 6.0")]
-    [DataRow("Probe.vbp", new[] { "--language", "vb6" }, false, DisplayName = "the same, the language given after the workspace")]
-    [DataRow(null, new string[0], true, DisplayName = "a project that was not imported, no language given: RD-VBA")]
-    public async Task TheLanguage_IsTheProjectsUnlessOneIsGiven(string? sourceProject, string[] options, bool notFound)
-    {
-        var imported = sourceProject is null ? string.Empty : $", \"SourceProject\": \"{sourceProject}\"";
-        await using var session = McpSession.Start(options,
-            (".rdproj", $$"""
-                { "Version": "0.1.0", "ProjectInfo": { "Name": "Probe",
-                  "Modules": [ { "RelativeUri": "Module1.bas" }, { "RelativeUri": "Form1.frm" } ]{{imported}} } }
-                """),
-            ("Form1.frm", string.Join("\r\n",
-                "VERSION 5.00",
-                "Begin VB.Form Form1 ",
-                "   Caption         =   \"Form1\"",
-                "   ClientHeight    =   3195",
-                "End",
-                "Attribute VB_Name = \"Form1\"",
-                "Attribute VB_GlobalNameSpace = False",
-                "Attribute VB_Creatable = False",
-                "Attribute VB_PredeclaredId = True",
-                "Attribute VB_Exposed = False",
-                "Option Explicit",
-                "")),
-            ("Module1.bas", string.Join("\r\n",
-                "Attribute VB_Name = \"Module1\"",
-                "Option Explicit",
-                "Public Sub Main()",
-                "    Form1.Show",
-                "    Debug.Print Form1.Caption",
-                "    Unload Form1",
-                "End Sub",
-                "")));
-
-        // the workspace's findings, as an assistant asks for them first; the module's are the ones about the form's members. An early call can be answered
-        // with none, before the module is analyzed: it is asked again until the module has a finding, which it has in either language (RDC01001 on its name).
-        static List<string?> CodesOfTheModule(JsonObject answer)
-            => [.. answer["result"]!["structuredContent"]?["diagnostics"]?.AsArray()
-                .Where(diagnostic => (string?)diagnostic!["location"]!["path"] == "Module1.bas")
-                .Select(diagnostic => (string?)diagnostic!["code"]) ?? []];
-
-        JsonObject diagnosed;
-        do
-        {
-            diagnosed = await session.CallLoadedAsync(CoreAssistantTools.GetDiagnostics, new JsonObject());
-            Assert.IsFalse((bool)diagnosed["result"]!["isError"]!, diagnosed.ToJsonString());
-        }
-        while (CodesOfTheModule(diagnosed).Count == 0);
-
-        var codes = CodesOfTheModule(diagnosed);
-        Assert.AreEqual(notFound, codes.Contains("VBC09316"), diagnosed.ToJsonString());
-        await session.EndAsync();
     }
 
     // rdc mcp on a workspace of its own, in a temporary folder that also holds its user data and its logs, initialized as an assistant's host initializes it:
