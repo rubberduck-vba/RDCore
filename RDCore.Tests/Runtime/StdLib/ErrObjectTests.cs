@@ -216,6 +216,27 @@ public sealed class ErrObjectTests
     }
 
     [TestMethod]
+    [DataRow(0, 5, DisplayName = "0 is no error number")]
+    [DataRow(65536, 5, DisplayName = "a number past 65535 is none either")]
+    [DataRow(unchecked((int)0x800A0005), 5, DisplayName = "an HRESULT of VBA's facility is the error it is the low word of")]
+    [DataRow(unchecked((int)0x800A0000), 5, DisplayName = "VBA's facility with a low word of 0 is no error number")]
+    [DataRow(unchecked((int)0x800A01A9), 425, DisplayName = "VBA's facility, another error")]
+    [DataRow(-2147221504 + 513, -2147221504 + 513, DisplayName = "an error of an object (vbObjectError + 513) is kept")]
+    [DataRow(513, 513, DisplayName = "an ordinary number is kept")]
+    [DataRow(65535, 65535, DisplayName = "the last number is kept")]
+    public void Raise_TakesTheErrorTheNumberIs_AndError5ForNoErrorNumber(int given, int raisedAs)
+    {
+        // vb6.exe: parity-029 err-raise-zero / err-raise-hresult. The error carries the message and the help context of the number it is, from the tables
+        // a run-time error of that number reads them from.
+        var result = new ErrObject(Session()).Raise(new VBLongValue(given));
+
+        var error = (VBApplicationErrorInfo)result.ErrorInfo!;
+        Assert.AreEqual(raisedAs, error.ErrorId);
+        Assert.AreEqual(VBRuntimeErrorInfo.GetErrorString((VBRuntimeErrorId)raisedAs), error.Description);
+        Assert.AreEqual(SessionErrorState.HelpContextOf(raisedAs), error.HelpContext);
+    }
+
+    [TestMethod]
     public void Raise_YieldsAnApplicationError_NotARuntimeSemanticsOne()
     {
         // RD-VBAL 2.6.3: Err.Raise is where workspace source raises its own error, so it carries the VBA
