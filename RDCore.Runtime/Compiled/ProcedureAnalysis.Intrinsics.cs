@@ -63,8 +63,9 @@ internal sealed partial class ProcedureAnalysis
         StdLibSymbolReader.ExternalTargetOf(typeof(IStdStringsModule), typeof(IStdStringsModule).GetMethod(nameof(IStdStringsModule.Len))!),
         StdLibSymbolReader.ExternalTargetOf(typeof(IStdStringsModule), typeof(IStdStringsModule).GetMethod(nameof(IStdStringsModule.LenB))!));
 
-    // Len or LenB of a scalar variable of the activation, given by reference (MS-VBAL §6.1.2.11.1.22): the bytes its declared type occupies, the same for
-    // both, which the library reads off the value the variable holds, a value of that type whatever it is (StdStrings.Measure). A Long constant; the
+    // Len or LenB of a scalar variable of the activation, given as the variable (MS-VBAL §6.1.2.11.1.22): the library reads it by reference
+    // (StdLibSymbolProperties.ReadsByReference), which the binder gives a variable as (BoundArgument.IsGivenVariable), and measures the bytes its declared
+    // type occupies, the same for both, off the value the variable holds, a value of that type whatever it is (StdStrings.Measure). A Long constant; the
     // variable is not read. Given by value, the argument is a Variant, measured as its text, and the call is made as any other.
     private PayloadNode? DeclaredSizeOf(BoundNode node)
         => node is BoundCall
