@@ -434,6 +434,22 @@ internal static class ReplExecution
     private static bool InAModuleOfTheWorkspace(ReplProgram program, string module)
         => module.Length > 0 && !string.Equals(module, program.Module, StringComparison.OrdinalIgnoreCase);
 
+    // where an activation is, as STACK and a run-time error's stack trace say it: a line of the shell's program by its number, a line of a module of the
+    // workspace by the module and its line. The shell's own module has no other lines than the program's: a line typed at the prompt runs in a procedure of
+    // it that no one typed, and is said by nothing.
+    internal static string Where(ReplProgram program, string module, int line)
+        => line < 0
+            ? string.Empty
+            : InAModuleOfTheWorkspace(program, module)
+                ? string.Format(Resources.Repl_Frame_InModuleLine, module, line + 1)
+                : program.LineNumberAt(line)?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty;
+
+    // and how the activation got there, when it was by a GoSub: from the line of the last one it has not returned from, and the one before that.
+    internal static string From(ReplProgram program, string module, IReadOnlyList<int>? returnLines)
+        => string.Concat((returnLines ?? []).Select(line => Where(program, module, line))
+            .Where(where => where.Length > 0)
+            .Select(where => " " + string.Format(Resources.Repl_Frame_FromGoSub, where)));
+
     // the lines around the one a break stopped at in a module of the workspace, as LIST lists the program, read from the module's file: as many above it and below
     // it as the setting says. A module the language server cannot find, or a file that cannot be read, lists nothing: the break is said all the same.
     private static async Task ListAroundInModuleAsync(ReplCommandContext context, string module, int line)
@@ -518,17 +534,9 @@ internal static class ReplExecution
             // a frame carries a source position rather than a line number - only the faulting statement's own
             // line number is captured (Erl is one value, not one per activation) - so the buffer maps it back.
             // TODO carry a line number per activation once a frame knows its own instruction list.
-            // An activation of a module of the workspace is at a line of that module's file, as STACK says it.
-            var line = program.LineNumberAt(frame.Line);
-            var at = InAModuleOfTheWorkspace(program, frame.Module) && frame.Line >= 0
-                ? $"  {frame.Procedure} {string.Format(Resources.Repl_Frame_InModuleLine, frame.Module, frame.Line + 1)}"
-                : line is { } number ? $"  {frame.Procedure} {number}" : $"  {frame.Procedure}";
-
-            // and how the activation got there, when it was by a GoSub: from the line of the last one it had not returned from, and the one before that - as STACK
-            // says it of a program that waits.
-            yield return at + string.Concat(frame.ReturnLines.Select(gosub => program.LineNumberAt(gosub) is { } from
-                ? " " + string.Format(Resources.Repl_Frame_FromGoSub, from)
-                : string.Empty));
+            // An activation of a module of the workspace is at a line of that module's file, and came from lines of it: as STACK says it.
+            var where = Where(program, frame.Module, frame.Line);
+            yield return $"  {frame.Procedure}{(where.Length > 0 ? " " + where : string.Empty)}{From(program, frame.Module, frame.ReturnLines)}";
         }
     }
 }
