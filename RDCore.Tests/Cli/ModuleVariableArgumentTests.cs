@@ -38,4 +38,17 @@ public sealed class ModuleVariableArgumentTests
     [DataRow("Private Enum E\r\n    A = 1\r\nEnd Enum", "Debug.Print A(1)", "Expected array", DisplayName = "a member of an Enum, indexed")]
     public async Task AVariable_IndexedAgainstItsDeclaration_IsACompileError(string declaration, string body, string message)
         => StringAssert.Contains(await ErrorsOfAsync(declaration, body), message);
+
+    // Excel-verified: oracle object-field-arguments O3, O4, O8.
+    [TestMethod]
+    [DataRow("Dim o As New Class1", "o.A = Array(5, 6, 7)", "Debug.Print o.A(1)", "6", DisplayName = "an element of the array a Variant field of an object holds")]
+    [DataRow("Dim o As New Class1", "", "Debug.Print o.F(3)", "3", DisplayName = "a function of an object, called")]
+    [DataRow("Dim o As Object: Set o = New Class1", "", "Debug.Print o.F(3)", "3", DisplayName = "a function of an object, called late bound")]
+    public async Task AMemberOfAnObject_GivenArguments_IsCalledOrIndexedAsItIs(string declaration, string setup, string print, string expected)
+    {
+        var program = string.Join("\r\n", "Attribute VB_Name = \"Program\"", "Option Explicit", "Public Sub Main()", declaration, setup, print, "End Sub") + "\r\n";
+        var widget = ClassModule("Class1", "Option Explicit", "Public A As Variant", "Public Function F(i As Long) As Long", "    F = i", "End Function");
+
+        CollectionAssert.AreEqual(new[] { expected }, await RunAsync([("Class1", widget)], program));
+    }
 }
