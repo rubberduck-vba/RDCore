@@ -127,18 +127,19 @@ public sealed class CollectionClassTests
     public async Task AKeyThatIsAlreadyInUse_IsError457_WhateverTheCase()
         => Assert.AreEqual("457", await ErrorOfAsync("c.Add 1, \"k\"", "c.Add 2, \"K\""));
 
-    // vb6.exe: parity-029 collection-empty-key / collection-key-text.
+    // vb6.exe: two keys that differ only in case are the same key.
     [TestMethod]
     public async Task AKeyThatIsEqualUnderTextCompare_IsError457()
         => Assert.AreEqual("457", await ErrorOfAsync("c.Add 1, \"abc\"", "c.Add 2, \"ABC\""));
 
-    // the key is the one StrComp(a, b, vbTextCompare) calls equal; RDCore's text comparison does not equate "ae" and the ligature yet.
+    // two keys are the same key when StrComp(a, b, vbTextCompare) calls them equal; RDCore's text comparison does not equate "ae" and the ligature.
     [TestMethod]
-    [Ignore("parity-text-compare-locale: StrComp(\"ae\", Chr(230), vbTextCompare) is not 0, so the collection (which compares keys as StrComp does) accepts the second key")]
+    [Ignore("not implemented: StrComp(\"ae\", Chr(230), vbTextCompare) is not 0, so the collection, which compares keys as StrComp does, " +
+        "accepts the second key")]
     public async Task AKeyThatIsALigatureOfAnotherUnderTextCompare_IsError457()
         => Assert.AreEqual("457", await ErrorOfAsync("c.Add 1, \"ae\"", "c.Add 2, Chr(230)"));
 
-    // vb6.exe: parity-029 collection-empty-key / collection-key-text.
+    // vb6.exe: Null and Empty reach no member.
     [TestMethod]
     public async Task APositionOfNullOrEmpty_IsAnInvalidArgument()
     {
