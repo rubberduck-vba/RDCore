@@ -245,7 +245,7 @@ An object with a `RelativeUri` member is read the same.
 
 ## 2.2.3.5 Importing a VB6 Project
 
-A VB6 project (`.vbp`) is imported as the `RDCoreProject` of its folder ([`VbpProjectImporter`](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Workspace.VbpProjectImporter.html)): the `.rdproj` is written next to the `.vbp`, which is read and left as it is. A `.vbp` is read in the ANSI code page of the environment, as VB6 writes it, unless it starts with a byte-order mark (a copy re-encoded in UTF-8); its keys are read up to its first `[section]`, the settings of add-ins.
+A VB6 project (`.vbp`) is imported as the `RDCoreProject` of its folder ([`VbpProjectImporter`](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Workspace.VbpProjectImporter.html)): the `.rdproj` is written next to the `.vbp`, which is read and left as it is. A `.vbp` is read as a module file is: in the encoding its byte-order mark names when it has one, as UTF-8 when its bytes are valid UTF-8 (a copy re-encoded without a byte-order mark), and otherwise in the environment's configured ANSI code page, as VB6 writes it ([**RD-VBAL §2.3.1.2** Session Services](rd-vbal.2.3.1.2.session-services.md)). An environment whose code page .NET has no encoding for cannot import it. Its keys are read up to its first `[section]`, the settings of add-ins.
 
 |`.vbp` key|Becomes|
 |---|---|
