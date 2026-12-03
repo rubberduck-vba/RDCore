@@ -121,9 +121,10 @@ internal sealed class DefineSymbolsHandler(
 
                 // a class module's symbol is composed from a project without being read; what makes it the class its members declare, and the one that
                 // implements the interfaces its directives name, is this, once its members are bound. A module that is not a class has nothing to compose.
-                _ = request.ModuleUri is { } moduleUri
-                    ? session.Symbols.TryComposeClassModule(moduleUri, request.ImplementedInterfaceNames, request.ImplementedInterfaceLocations)
-                    : session.Symbols.TryComposeClassModule(request.ModuleName, request.ImplementedInterfaceNames, request.ImplementedInterfaceLocations);
+                if (request.ModuleUri is { } moduleUri)
+                {
+                    _ = session.Symbols.TryComposeClassModule(moduleUri, request.ImplementedInterfaceNames, request.ImplementedInterfaceLocations);
+                }
 
                 // MS-VBAL §5.2.4.1.2: a class module with VB_PredeclaredId = True has a default instance variable named after it, which the code of every
                 // module names - so it is there before any code is loaded, which is after every module's symbols are.
@@ -500,15 +501,18 @@ internal sealed class DefineSymbolsHandler(
     private static void DefineClientModule(IRuntimeSession session, DefineSymbolsParams request)
     {
         if (!request.SessionModule || request.CodeOnly || request.WorkspaceRoot is not { } workspaceRoot || request.ModuleName.Length == 0
-            || session.Symbols.TryGetModule(request.ModuleName, out _)
             || string.Equals(request.ModuleName, session.Errors.ProjectName, StringComparison.OrdinalIgnoreCase)
             || session.References.Any(reference => string.Equals(reference.Name, request.ModuleName, StringComparison.OrdinalIgnoreCase)))
         {
             return;
         }
 
+        // the session's own module is found by its address: a referenced project's module of the same name is another module, which the project's own shadows.
         var module = new VBStandardModuleSymbol(workspaceRoot, workspaceRoot, request.ModuleName);
-        _ = session.Symbols.TryDefine(module, module.ScopeKind);
+        if (!session.Symbols.TryGetModule(module.Uri, out _))
+        {
+            _ = session.Symbols.TryDefine(module, module.ScopeKind);
+        }
     }
 
     // MS-VBAL 5.2.1: the module symbol is composed from the .rdproj without parsing anything, so its

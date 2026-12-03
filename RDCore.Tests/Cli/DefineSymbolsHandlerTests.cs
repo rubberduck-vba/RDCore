@@ -264,6 +264,40 @@ public sealed class DefineSymbolsHandlerTests
             "the referenced project's procedure is not a member of the session's module");
     }
 
+    // the client's own module named as a module of a referenced project is the session's own module beside it, as the language server binds it: its members
+    // and its directives are its own, and the referenced project's module is left as it was.
+    [TestMethod]
+    public async Task TheClientsOwnModule_NamedAsAReferencedProjectsModule_IsTheSessionsOwnBesideIt()
+    {
+        var provider = new EnvironmentSessionProvider(
+            new RuntimeEnvironmentProfile(Is64Bit: true, 0, 1252, false),
+            new MockFileSystem(),
+            NullLogger<EnvironmentSessionProvider>.Instance);
+        provider.Compose(new RDCoreProject { Modules = [new RDCoreModule { RelativeUri = "src/Mod1.bas" }] }, WorkspaceRoot);
+        var handler = new DefineSymbolsHandler(provider, Substitute.For<IProjectAnalysisSessions>(), Substitute.For<IErrorDetailsRecorder>(),
+            NullLogger<DefineSymbolsHandler>.Instance);
+        var symbols = provider.Session.Symbols;
+        await handler.Handle(NavalLibRequest("Program", ModuleType.StdModule, ModuleDirectives.None, Procedure("PlaceShip")), CancellationToken.None);
+        Assert.IsTrue(symbols.TryGetModule(SymbolUri.Member(NavalLibRoot, "Program"), out var referenced), "the referenced project's module is defined");
+
+        await handler.Handle(Request(Procedure("Main")) with
+        {
+            ModuleName = "Program",
+            ModuleUri = SymbolUri.Module(WorkspaceRoot, "Program"),
+            SessionModule = true,
+            Directives = new ModuleDirectives(Explicit: true),
+        }, CancellationToken.None);
+
+        Assert.IsTrue(symbols.TryGetModule("Program", out var own));
+        Assert.AreNotEqual(referenced!.Uri.AbsoluteUri, own!.Uri.AbsoluteUri, "the session's own module is another module than the referenced project's");
+        Assert.IsNull(own.GetProperty(SymbolProperties.Library), "the name finds the session's own module first");
+        Assert.IsTrue(symbols.DeclaredIn(own.Uri).Any(symbol => symbol.Name == "Main"), "Main is a procedure of the session's own module");
+        Assert.IsTrue(own.Directives.Explicit, "the directives sent are the session's own module's");
+        Assert.IsTrue(symbols.TryGetModule(referenced.Uri, out var after));
+        Assert.IsFalse(after!.Directives.Explicit, "the referenced project's module keeps its own directives");
+        Assert.IsFalse(symbols.DeclaredIn(referenced.Uri).Any(symbol => symbol.Name == "Main"), "Main is no procedure of the referenced project's module");
+    }
+
     // what the referenced project keeps to itself is defined, since its own code runs in the session, and the project's code does not see it by name: a
     // class it does not expose (MS-VBAL §5.2.4.1.1), and a private procedure (MS-VBAL §5.3.1.1).
     [TestMethod]
