@@ -223,8 +223,10 @@ public sealed class AssistantToolsWireTests
         return capabilities;
     }
 
-    // the answer to each request, from a client that does or does not advertise the tools; to a loaded workspace, unless the load is held.
-    private static async Task<TResponse> AskAsync<TResponse>(bool advertised, MediatR.IRequest<TResponse> request, HeldLoad? load = null, TimeSpan? loadBound = null, bool served = true)
+    // the answer to each request, from a client that does or does not advertise the tools; to a loaded workspace, unless the load is held; with an
+    // extension that analyzes the code, unless none is served.
+    private static async Task<TResponse> AskAsync<TResponse>(
+        bool advertised, MediatR.IRequest<TResponse> request, HeldLoad? load = null, TimeSpan? loadBound = null, bool served = true)
     {
         // a request that is not answered fails the test, rather than keeping it waiting.
         using var timeout = new CancellationTokenSource(SafetyCap);
