@@ -6,7 +6,7 @@ internal sealed partial class ProcedureAnalysis
 {
     // the nodes a node or a step is made of, each part once, as it is written: an operation's operands, a call's object and arguments, a step's values. A part
     // that is absent is null. The element a Let assigns is not read: its subscripts are, after the value.
-    internal static IEnumerable<object?> ChildrenOf(object node) => node switch
+    private static IEnumerable<object?> ChildrenOf(object node) => node switch
     {
         LetStep let => [let.Value],
         VariantLetStep let => [let.Value],
@@ -97,7 +97,7 @@ internal sealed partial class ProcedureAnalysis
     };
 
     // a node or a step, then every node it is made of, each before its own parts.
-    internal static IEnumerable<object> Within(object node)
+    private static IEnumerable<object> Within(object node)
     {
         yield return node;
         foreach (var child in ChildrenOf(node))
@@ -116,7 +116,7 @@ internal sealed partial class ProcedureAnalysis
 
     // whether evaluating a node calls a function of the workspace, which may change what is read around it: a call, of what returns a number, a String,
     // a Variant or an object.
-    internal static bool CallsTheWorkspace(object node) => Within(node).Any(IsACallOfTheWorkspace);
+    private static bool CallsTheWorkspace(object node) => Within(node).Any(IsACallOfTheWorkspace);
 
     // whether evaluating a node makes a call that is made once: one of the workspace, or one of the standard library the interpreter is given known
     // (a LibraryCallNode with a syntax), which a second evaluation would make again.
