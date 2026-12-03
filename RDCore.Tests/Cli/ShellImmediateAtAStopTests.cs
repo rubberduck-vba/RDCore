@@ -7,7 +7,7 @@ using RDCore.SDK.Platform.Components;
 namespace RDCore.Tests.Cli;
 
 /// <summary>
-/// A statement typed at the prompt while a program waits is run in the activation the program waits in, and the program can be gone on with afterwards - the
+/// A statement typed at the prompt while a program waits is run in the activation the program waits in, and the program can be gone on with afterwards: the
 /// shell sends the statement alone, which is not a change to the program.
 /// </summary>
 [TestClass]
