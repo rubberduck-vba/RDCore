@@ -436,7 +436,7 @@ public static class ExpressionStaticSemanticsEvaluator
         return symbol is VBFunctionMemberSymbol or VBPropertyGetMemberSymbol ? (VBReturningMemberSymbol)symbol : null;
     }
 
-    // a symbol that is called, as opposed to the variables, constants and fields that are also returning members: what a name of one is given is its arguments.
+    // a symbol that is called: a Sub, a Function or a Property Get, as opposed to the variables, constants and fields that also return a value.
     internal static bool IsProcedure(object? symbol) => symbol is VBProcedureMemberSymbol or VBFunctionMemberSymbol or VBPropertyGetMemberSymbol;
 
     private static Symbol? ReturningMemberOf(StaticEvaluationContext context, VBClassType owner, MemberAccessExpressionNode access)
