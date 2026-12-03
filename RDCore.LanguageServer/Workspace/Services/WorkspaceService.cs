@@ -564,7 +564,7 @@ internal class WorkspaceService(IServerStateProvider serverStateProvider,
                 if (ioPath.IsPathRooted(file.RelativeUri) || WorkspacePaths.Climbs(file.RelativeUri))
                 {
                     path = ioPath.GetFullPath(path);
-                    if (info.SourceProject is null && !_projects.Folders.Contains(path))
+                    if (!info.IsImported &&!_projects.Folders.Contains(path))
                     {
                         refused.Add((project.Root, file.RelativeUri));
                         continue;
