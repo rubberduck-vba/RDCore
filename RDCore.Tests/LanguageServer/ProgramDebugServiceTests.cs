@@ -23,6 +23,9 @@ public sealed class ProgramDebugServiceTests
     private readonly ProgramDebugService _service;
     private HostDebugBreakpointsParams? _sent;
 
+    // the file the lines are of, as the debug adapter gives it.
+    private static readonly Uri Document = new("file:///c:/ws/Prog.bas");
+
     public ProgramDebugServiceTests()
     {
         var orchestration = Substitute.For<IPlatformOrchestrationService>();
@@ -46,8 +49,10 @@ public sealed class ProgramDebugServiceTests
     [TestMethod]
     public async Task ACondition_ReachesTheHost_AsTheExpressionItParsesTo()
     {
-        var result = await _service.SetBreakpointsAsync("Prog", [new SessionBreakpointLine { Line = 4, Condition = "i > 5" }], CancellationToken.None);
+        var result = await _service.SetBreakpointsAsync("Prog", Document,
+            [new SessionBreakpointLine { Line = 4, Condition = "i > 5" }], CancellationToken.None);
 
+        Assert.AreEqual(Document, _sent!.DocumentUri, "the lines are of the file");
         var sent = _sent!.Breakpoints.Single();
         Assert.IsTrue(sent.IsEnabled);
         Assert.IsNotNull(sent.ConditionJson);
@@ -58,7 +63,7 @@ public sealed class ProgramDebugServiceTests
     [TestMethod]
     public async Task ACondition_ThatIsNotAnExpression_IsRefused_AndItsBreakpointGoesToTheHostDisabled()
     {
-        var result = await _service.SetBreakpointsAsync("Prog",
+        var result = await _service.SetBreakpointsAsync("Prog", Document,
             [new SessionBreakpointLine { Line = 2 }, new SessionBreakpointLine { Line = 4, Condition = "i >" }, new SessionBreakpointLine { Line = 6, Condition = "i = 1" }], CancellationToken.None);
 
         CollectionAssert.AreEqual(new[] { 2, 4, 6 }, _sent!.Breakpoints.Select(line => line.Line).ToArray(), "every breakpoint is asked for, in order");
@@ -73,7 +78,8 @@ public sealed class ProgramDebugServiceTests
     [TestMethod]
     public async Task ACondition_OnMoreThanOneLine_IsRefused()
     {
-        var result = await _service.SetBreakpointsAsync("Prog", [new SessionBreakpointLine { Line = 4, Condition = "i > 5\r\nEnd Sub" }], CancellationToken.None);
+        var result = await _service.SetBreakpointsAsync("Prog", Document,
+            [new SessionBreakpointLine { Line = 4, Condition = "i > 5\r\nEnd Sub" }], CancellationToken.None);
 
         Assert.AreEqual(DebuggerMessages.ExpressionIsOneLine, result.Breakpoints.Single().ConditionError);
     }
@@ -88,7 +94,8 @@ public sealed class ProgramDebugServiceTests
         DebugBreakpointsResult? result = null;
         // the request is answered on the small stack, as the server answers it on a thread of its own: that thread waits for the answer.
 #pragma warning disable VSTHRD002
-        var thrown = SmallStack.Run(() => result = _service.SetBreakpointsAsync("Prog", [new SessionBreakpointLine { Line = 4, Condition = condition }],
+        var thrown = SmallStack.Run(() => result = _service.SetBreakpointsAsync("Prog", Document,
+            [new SessionBreakpointLine { Line = 4, Condition = condition }],
             CancellationToken.None).GetAwaiter().GetResult());
 #pragma warning restore VSTHRD002
 
@@ -100,7 +107,8 @@ public sealed class ProgramDebugServiceTests
     [TestMethod]
     public async Task ADisabledBreakpoint_GoesToTheHost_Disabled()
     {
-        _ = await _service.SetBreakpointsAsync("Prog", [new SessionBreakpointLine { Line = 4, IsEnabled = false, Condition = "i > 5" }], CancellationToken.None);
+        _ = await _service.SetBreakpointsAsync("Prog", Document,
+            [new SessionBreakpointLine { Line = 4, IsEnabled = false, Condition = "i > 5" }], CancellationToken.None);
 
         var sent = _sent!.Breakpoints.Single();
         Assert.IsFalse(sent.IsEnabled);

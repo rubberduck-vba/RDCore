@@ -212,6 +212,24 @@ public sealed class ReplModuleBreakpointTests
     }
 
     [TestMethod]
+    public async Task ABreakpointThePlatformRefusesWithAMessage_IsRefused_WithItsMessage()
+    {
+        const string why = "the module Other is written in several files";
+        _platform.SetBreakpointsAsync("Other", Arg.Any<IReadOnlyList<SessionBreakpointLine>>(), Arg.Any<CancellationToken>())
+            .Returns(call => Task.FromResult(new DebugBreakpointsResult
+            {
+                Breakpoints = [.. call.ArgAt<IReadOnlyList<SessionBreakpointLine>>(1).Select(line => new DebugBreakpoint(line.Line, false, Message: why))],
+                Judged = true,
+            }));
+
+        await RunAsync("BREAK Other 2", "BREAK");
+
+        _console.Received().WriteMessage(MessageKind.Error, string.Format(RDCore.CLI.Resources.Repl_Breakpoint_Refused, "Other 2", why));
+        _console.DidNotReceive().WriteMessage(MessageKind.Error, string.Format(RDCore.CLI.Resources.Repl_Breakpoint_NoStatement, "Other 2"));
+        _console.Received().WriteLine(RDCore.CLI.Resources.Repl_Breakpoint_None);
+    }
+
+    [TestMethod]
     public async Task ABreakpointOnALineNoStatementBeginsOn_IsRefused_AfterTheLineThatLoadedTheModulesCodeRan()
     {
         var ran = false;

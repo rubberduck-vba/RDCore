@@ -626,6 +626,9 @@
   <data name="Repl_Breakpoint_ConditionRefused" xml:space="preserve">
     <value>CONDITION REFUSED AT {0}: {1}</value>
   </data>
+  <data name="Repl_Breakpoint_Refused" xml:space="preserve">
+    <value>BREAKPOINT REFUSED AT {0}: {1}</value>
+  </data>
   <data name="Repl_Breakpoint_ConditionFailed" xml:space="preserve">
     <value>BREAKPOINT CONDITION FAILED: {0}</value>
   </data>

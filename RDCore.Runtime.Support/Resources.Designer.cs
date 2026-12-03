@@ -342,6 +342,15 @@ namespace RDCore.Runtime.Support {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to the module {0} is written in several files; set its breakpoints from the file they are in.
+        /// </summary>
+        public static string Host_ModuleInSeveralFiles {
+            get {
+                return ResourceManager.GetString("Host_ModuleInSeveralFiles", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to the request carried no expression.
         /// </summary>
         public static string Host_RequestCarriedNoExpression {

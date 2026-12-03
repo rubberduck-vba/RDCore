@@ -16,6 +16,7 @@ using RDCore.SDK.Workspace;
 using RDCore.SDK.Workspace.Forms;
 using System.IO.Abstractions.TestingHelpers;
 using System.Text.Json;
+using RDCore.Runtime.LanguageCore.Static;
 using RDCore.Symbols;
 using RDCore.Tests.Platform;
 using RDCore.SDK.Platform.Components;
@@ -445,6 +446,7 @@ internal static class ModuleWorkspace
     /// <param name="forms">The name, the source and the designer of each form module of the workspace; none when omitted.</param>
     /// <param name="unattended">Whether the program runs unattended, with nobody to answer a dialog; attended when omitted.</param>
     /// <param name="documents">The document modules of the workspace (<see cref="LoadDocumentsAsync"/>); none when omitted.</param>
+    /// <param name="blocks">Whether a module file may hold blocks, whose parts of one name are one module (RD-VBAL §5.1); it may not when omitted.</param>
     public static Task InspectAsync(
         IReadOnlyList<(string Name, string Source)> classes, string program,
         Func<EnvironmentSessionProvider, ExecuteResult, Func<Task<ExecuteResult>>, Task> inspect, Func<EnvironmentSessionProvider, Task>? cancelWhen = null,
@@ -453,10 +455,10 @@ internal static class ModuleWorkspace
         VBExecutionEngine? engine = null, bool releaseDropsDebugStatements = false, IReadOnlyList<(string Name, string Source)>? modules = null,
         Func<RuntimeEnvironmentProfile, RuntimeEnvironmentProfile>? environment = null, IHostInteractionChannel? interaction = null,
         IReadOnlyList<(string Name, string Source, FormDescriptor Designer)>? forms = null, bool unattended = false,
-        IReadOnlyList<(string Name, string Source, DocClassType? Super)>? documents = null)
+        IReadOnlyList<(string Name, string Source, DocClassType? Super)>? documents = null, bool blocks = false)
         => RunCoreAsync(classes, program, errorsOnly: false, language: language, inspect: inspect, cancelWhen: cancelWhen, debug: debug, libraries: libraries,
             configuration: configuration, engine: engine, releaseDropsDebugStatements: releaseDropsDebugStatements, modules: modules, environment: environment,
-            interaction: interaction, forms: forms, unattended: unattended, documents: documents);
+            interaction: interaction, forms: forms, unattended: unattended, documents: documents, blocks: blocks);
 
     /// <summary>
     /// A task that completes once the program runs, as the session's execution says when its state changes: for <c>cancelWhen</c>, a break of a program that runs.
@@ -519,7 +521,7 @@ internal static class ModuleWorkspace
         bool releaseDropsDebugStatements = false, IReadOnlyList<(string Name, string Source, DocClassType? Super)>? documents = null, bool unattended = false,
         bool syntaxErrors = false, Func<RuntimeEnvironmentProfile, RuntimeEnvironmentProfile>? environment = null,
         IHostInteractionChannel? interaction = null, IReadOnlyDictionary<string, string>? constants = null, ProjectBuild? build = null,
-        Func<EnvironmentSessionProvider, RunSessions, Task>? withRuns = null)
+        Func<EnvironmentSessionProvider, RunSessions, Task>? withRuns = null, bool blocks = false)
     {
         // the engine a test asks for is the one that runs its program, whichever the suite runs every other with: the program's runs, and what the test does
         // with the session while it waits, are in this flow.
@@ -588,7 +590,7 @@ internal static class ModuleWorkspace
                 workspaceRoot, LibrarySymbolProvider.Load(libraries.Source, project.ProjectInfo, language)).ProvideSymbols()];
         var parsed = await DefineAsync(sessionProvider, project.ProjectInfo.Name,
             [.. allModules.Select(module => (module.Name, module.Extension, module.Type, module.Source))], forms, librarySymbols, documentHosts: supers,
-            syntaxErrors: syntaxErrors, runs: runs);
+            syntaxErrors: syntaxErrors, runs: runs, blocks: blocks);
 
         foreach (var module in parsed)
         {
@@ -718,18 +720,29 @@ internal static class ModuleWorkspace
         EnvironmentSessionProvider sessionProvider, string projectName, (string Name, string Extension, ModuleType Type, string Source)[] modules,
         IReadOnlyList<(string Name, string Source, FormDescriptor Designer)>? forms, IReadOnlyList<RDCore.SDK.Model.Symbols.Abstract.Symbol>? librarySymbols,
         IReadOnlyCollection<string>? only = null, IReadOnlyDictionary<string, DocClassType>? documentHosts = null, bool syntaxErrors = false,
-        RunSessions? runs = null)
+        RunSessions? runs = null, bool blocks = false)
     {
         var workspaceRoot = Wire.FileUri(Root);
+        var parser = blocks ? FileLevelStatementsOn.Parser() : new ModuleParser();
         var parsed = modules.Select(module =>
         {
-            var parse = new ModuleParser().Parse(Wire.FileUri(Path.Combine(Root, $"{module.Name}.{module.Extension}")), module.Source);
+            var parse = parser.Parse(Wire.FileUri(Path.Combine(Root, $"{module.Name}.{module.Extension}")), module.Source);
             Assert.IsTrue(syntaxErrors || parse.IsSuccess, $"{module.Name}: {string.Join("; ", parse.SyntaxErrors.Select(error => error.Verbose))}");
 
             // as the language server does: the parse of a form has what its designer declares, which the parser does not read.
             parse = parse with { Designer = forms?.FirstOrDefault(form => form.Name == module.Name).Designer };
             return (Module: module, Uri: new UriBuilder(workspaceRoot) { Fragment = module.Name }.Uri, Parse: parse);
         }).ToArray();
+
+        // as the language server does in a workspace that allows blocks in a module file (RD-VBAL §5.1): the parts of one name are one module.
+        if (blocks)
+        {
+            var (assembled, refused) = ModuleAssembly.Of(parsed.SelectMany(file
+                => ModulePart.PartsOf(file.Parse.SyntaxTree!.SourceLocation.Uri, file.Module.Name, file.Module.Type, file.Parse)));
+            Assert.IsEmpty(refused, string.Join("; ", refused.SelectMany(module => module.Errors).Select(error => error.Verbose)));
+            parsed = [.. assembled.Select(module => (Module: (module.Name, "bas", module.Kind, string.Empty),
+                Uri: new UriBuilder(workspaceRoot) { Fragment = module.Name }.Uri, module.Parse))];
+        }
 
         var resolver = WorkspaceSymbolResolver.Compose(
             workspaceRoot, parsed.Select(module => (module.Uri, module.Module.Type, module.Parse)), new IntrinsicSymbolResolver(), projectName,
