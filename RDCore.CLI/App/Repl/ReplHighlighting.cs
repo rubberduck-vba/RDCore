@@ -1,3 +1,4 @@
+using RDCore.SDK.Client;
 using RDCore.SDK.Model.Source;
 
 namespace RDCore.CLI.App.Repl;
@@ -79,22 +80,11 @@ public readonly record struct ReplTextRun(string Text, ReplTextStyle Style);
 public readonly record struct ReplSemanticToken(int Line, int Character, int Length, int Type, int Modifiers)
 {
     /// <summary>
-    /// Decodes the relative encoding of an answer: five integers a token, each line and start relative to the token before it.
+    /// The tokens of an answer (<see cref="SemanticTokensDecoder.Decode"/>), as the shell shows them.
     /// </summary>
     /// <param name="data">The <c>data</c> of the answer.</param>
     public static IReadOnlyList<ReplSemanticToken> Decode(IReadOnlyList<int> data)
-    {
-        var tokens = new List<ReplSemanticToken>(data.Count / 5);
-        int line = 0, character = 0;
-        for (var index = 0; index + 4 < data.Count; index += 5)
-        {
-            line += data[index];
-            character = data[index] == 0 ? character + data[index + 1] : data[index + 1];
-            tokens.Add(new ReplSemanticToken(line, character, data[index + 2], data[index + 3], data[index + 4]));
-        }
-
-        return tokens;
-    }
+        => [.. SemanticTokensDecoder.Decode(data).Select(token => new ReplSemanticToken(token.Line, token.Character, token.Length, token.Type, token.Modifiers))];
 
     /// <summary>How the token is shown.</summary>
     public ReplTextStyle Style => SemanticTokenLegend.TokenTypes.ElementAtOrDefault(Type) switch

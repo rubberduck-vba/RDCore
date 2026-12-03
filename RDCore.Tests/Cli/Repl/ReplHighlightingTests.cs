@@ -23,7 +23,7 @@ public sealed class ReplHighlightingTests
     // ---- the answer ----
 
     [TestMethod]
-    public void TheAnswer_IsFiveIntegersATokenAndEachIsRelativeToTheOneBefore()
+    public void TheAnswer_IsDecodedByTheSdk_AndEachTokenIsTheShells()
     {
         var tokens = ReplSemanticToken.Decode([0, 0, 3, 0, 0, 0, 4, 1, 5, 0, 2, 2, 5, 3, 0]);
 
@@ -36,10 +36,6 @@ public sealed class ReplHighlightingTests
             },
             tokens.ToArray());
     }
-
-    [TestMethod]
-    public void AnAnswerThatIsNotWholeTokens_IsDecodedAsFarAsItGoes()
-        => Assert.HasCount(1, ReplSemanticToken.Decode([0, 0, 3, 0, 0, 1, 2]));
 
     [TestMethod]
     [DataRow("keyword", 0, ReplTextStyle.Keyword)]
