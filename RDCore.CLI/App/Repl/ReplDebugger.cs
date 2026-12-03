@@ -132,13 +132,13 @@ public sealed class ReplDebugger
     /// <param name="token">A token that cancels the request.</param>
     /// <param name="judge">
     /// Whether the platform's verdict is final: the code it holds is the program as it is typed now, because the program has just been run. A breakpoint on a line no
-    /// statement begins on is then dropped. It is not before: until the program is run the platform holds the program it ran last, and a line typed since has no
+    /// statement begins on is then dropped, and refused. It is not before: until the program is run the platform holds the program it ran last, and a line typed since has no
     /// statement in it yet.
     /// </param>
     /// <returns>
-    /// The breakpoints the platform refused, and why: the program's whose condition is not an expression, which are dropped whether or not the verdict is final,
-    /// since what is not an expression is not one whatever the code is; and those of a module of the workspace whose condition is not one, or whose line no statement
-    /// begins on. The code of a module is the code of its file, so the platform's verdict on its lines is final whenever it has one.
+    /// The breakpoints the platform refused, and why: those whose condition is not an expression, which are dropped whether or not the verdict is final,
+    /// since what is not an expression is not one whatever the code is; and those whose line no statement begins on, the program's once the verdict is final.
+    /// The code of a module is the code of its file, so the platform's verdict on its lines is final whenever it has one.
     /// </returns>
     public async Task<IReadOnlyList<ReplBreakpointRefusal>> PushBreakpointsAsync(ReplCommandContext context, CancellationToken token, bool judge = false)
     {
@@ -152,48 +152,42 @@ public sealed class ReplDebugger
         var breakpoints = _breakpoints.ToArray();
         var result = await context.Platform.SetBreakpointsAsync(
             context.Program.Module, [.. breakpoints.Select(breakpoint => WireOf(breakpoint, context.Program.SourceLineOf(breakpoint.LineNumber)))], token);
-        if (result.Breakpoints.Count == breakpoints.Length)
-        {
-            for (var i = 0; i < breakpoints.Length; i++)
-            {
-                if (result.Breakpoints[i].ConditionError is { } reason)
-                {
-                    _ = _breakpoints.Remove(breakpoints[i]);
-                    refused.Add(new ReplBreakpointRefusal(breakpoints[i], Module: null, reason));
-                }
-                else if (judge && result.Judged && !result.Breakpoints[i].Verified)
-                {
-                    _ = _breakpoints.Remove(breakpoints[i]);
-                }
-            }
-        }
+        Refuse(module: null, breakpoints, result, judge && result.Judged, breakpoint => _breakpoints.Remove(breakpoint), refused);
 
         // every module that had a breakpoint is told, one that has none now included: it is how the platform is told they are gone.
         foreach (var (module, moduleBreakpoints) in ModuleBreakpoints.ByModule())
         {
             var told = await context.Platform.SetBreakpointsAsync(
                 module, [.. moduleBreakpoints.Select(breakpoint => WireOf(breakpoint, breakpoint.LineNumber - 1))], token);
-            if (told.Breakpoints.Count != moduleBreakpoints.Length)
-            {
-                continue;
-            }
-
-            for (var i = 0; i < moduleBreakpoints.Length; i++)
-            {
-                if (told.Breakpoints[i].ConditionError is { } reason)
-                {
-                    ModuleBreakpoints.Remove(module, moduleBreakpoints[i].LineNumber);
-                    refused.Add(new ReplBreakpointRefusal(moduleBreakpoints[i], module, reason));
-                }
-                else if (told.Judged && !told.Breakpoints[i].Verified)
-                {
-                    ModuleBreakpoints.Remove(module, moduleBreakpoints[i].LineNumber);
-                    refused.Add(new ReplBreakpointRefusal(moduleBreakpoints[i], module, ConditionError: null, told.Breakpoints[i].Message));
-                }
-            }
+            Refuse(module, moduleBreakpoints, told, told.Judged, breakpoint => ModuleBreakpoints.Remove(module, breakpoint.LineNumber), refused);
         }
 
         return refused;
+    }
+
+    // one judgement for the program and for a module: a breakpoint whose condition is refused is dropped and said, and so is one the platform judged and found no
+    // statement to stop at when the verdict is final. A reply that is not one answer per breakpoint says nothing of any.
+    private static void Refuse(
+        string? module, Breakpoint[] sent, DebugBreakpointsResult result, bool final, Action<Breakpoint> drop, List<ReplBreakpointRefusal> refused)
+    {
+        if (result.Breakpoints.Count != sent.Length)
+        {
+            return;
+        }
+
+        for (var i = 0; i < sent.Length; i++)
+        {
+            if (result.Breakpoints[i].ConditionError is { } reason)
+            {
+                drop(sent[i]);
+                refused.Add(new ReplBreakpointRefusal(sent[i], module, reason));
+            }
+            else if (final && !result.Breakpoints[i].Verified)
+            {
+                drop(sent[i]);
+                refused.Add(new ReplBreakpointRefusal(sent[i], module, ConditionError: null, result.Breakpoints[i].Message));
+            }
+        }
     }
 
     private static SessionBreakpointLine WireOf(Breakpoint breakpoint, int sourceLine)

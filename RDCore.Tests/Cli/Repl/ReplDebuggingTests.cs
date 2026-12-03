@@ -85,6 +85,24 @@ public sealed class ReplDebuggingTests
     }
 
     [TestMethod]
+    public async Task ABreakpoint_OnALineTheLoadedProgramHasNoStatementOn_IsSaid_WhenTheProgramHasRun()
+    {
+        _ = _context.Debugger.ToggleBreakpoint(10);
+        _ = _context.Debugger.ToggleBreakpoint(20);
+        _platform.SetBreakpointsAsync(Arg.Any<string>(), Arg.Any<IReadOnlyList<SessionBreakpointLine>>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult(new DebugBreakpointsResult
+            {
+                Breakpoints = [new DebugBreakpoint(1, true), new DebugBreakpoint(2, false)],
+                Judged = true,
+            }));
+        ExecuteReturns(new ExecuteResult { Outcome = ExecutionOutcome.Completed });
+
+        await RunAsync();
+
+        _console.Received().WriteMessage(RDCore.CLI.ConsoleIO.Model.MessageKind.Error, string.Format(Resources.Repl_Breakpoint_NoStatement, 20));
+    }
+
+    [TestMethod]
     public async Task ABreakpoint_IsKept_WhileThePlatformHasNotJudgedIt()
     {
         _ = _context.Debugger.ToggleBreakpoint(10);
