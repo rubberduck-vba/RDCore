@@ -1207,6 +1207,34 @@ public sealed class ProgramDebugAdapterTests
         _ = await session.NextAsync<TerminatedEvent>();
     }
 
+    // what the debugging says is a line of the client's output each time: a component lost while the program runs, and the run that fails with it, are two
+    // lines, not one.
+    [TestMethod]
+    public async Task AComponentLost_IsSaidOnALineOfItsOwn()
+    {
+        await using var session = new Session();
+        await StartedAndWaitingAsync(session);
+
+        await session.Adapter.LostAsync("environment host");
+
+        StringAssert.EndsWith((await session.NextAsync<OutputEvent>()).Output, "\n");
+    }
+
+    [TestMethod]
+    public async Task ARunThatFails_IsSaidOnALineOfItsOwn()
+    {
+        const string Gone = "The environment host is gone.";
+        await using var session = new Session();
+        session.Workspace.StartAsync(default!, default!, default).ReturnsForAnyArgs(Task.FromException<ExecuteResult>(new InvalidOperationException(Gone)));
+        await session.StartAsync();
+        await session.LaunchAsync();
+        _ = await session.SendAsync(new ConfigurationDoneArguments());
+
+        var output = await session.NextAsync<OutputEvent>();
+        StringAssert.StartsWith(output.Output, Gone);
+        StringAssert.EndsWith(output.Output, "\n");
+    }
+
     // ---- where the program is ----
 
     [TestMethod]
