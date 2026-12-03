@@ -642,7 +642,7 @@ internal enum CallUse
     Read,
 
     /// <summary>
-    /// Assigns it - a <c>Variant</c>, a scalar or a <c>String</c> - once the call returned, as the interpreter assigns the value of its expression
+    /// Assigns it (a <c>Variant</c>, a scalar or a <c>String</c>) once the call returned, as the interpreter assigns the value of its expression
     /// (<c>StatementRuntimeSemanticsProvider.AssignValue</c>): to a <c>Variant</c>, whatever it holds.
     /// </summary>
     Assigned,
