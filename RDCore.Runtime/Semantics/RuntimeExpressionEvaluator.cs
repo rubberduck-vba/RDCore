@@ -2595,7 +2595,9 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
             }
 
             // an argument bound as no variable is not tried as one - but by a library that takes what it is given, which passes a value by reference too.
-            var aliased = RuntimeProcedureInvoker.IsByRef(parameter.ParameterKind) && (external || boundArgument is not { Passing: ArgumentPassing.Value })
+            // a variable declared As New that holds no object yet is made by a read of it, which a library that only reads it (ReadsByReference) makes too.
+            var aliased = BoundArgument.IsGivenVariable(parameter) && (external || boundArgument is not { Passing: ArgumentPassing.Value })
+                && !(parameter.GetProperty(StdLibSymbolProperties.ReadsByReference) && boundArgument is { Value: BoundVariable { IsAutoInstantiated: true } })
                 || external && parameter.ResolvedType is VBStringType
                 || anyByAddress && parameter.GetProperty(SymbolProperties.PassedByAddress) && argumentNode is not ByValArgumentExpressionNode;
             var value = boundArgument?.Value;
@@ -2614,6 +2616,20 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
                     anyByAddress))
             {
                 bound[i] = reference;
+
+                // a parameter the library only reads (ReadsByReference) is given the variable to be told what it is declared as: what it holds is an argument
+                // of the call as a value is, assumed in an analysis and not known when the variable's cell is not.
+                if (parameter.GetProperty(StdLibSymbolProperties.ReadsByReference))
+                {
+                    if (AssumesVariables)
+                    {
+                        Observation?.Assume();
+                    }
+
+                    isKnown &= !AssumesVariables && !(reference is VBRuntimeReference read
+                        && session.Symbols.Resolver.TryRead(read, parameter.ResolvedType, out var held) && held is IKnowledgeBinding { IsKnown: false });
+                }
+
                 continue;
             }
 

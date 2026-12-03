@@ -454,7 +454,7 @@ public sealed class StdLibSymbolReader
                     $"'{name}' in '{method.DeclaringType?.Name}.{method.Name}' is As Any, which only a required parameter declared as a {nameof(VBLongLongValue)} is.");
             }
 
-            var byRef = parameter.ParameterType.IsByRef || parameter.GetCustomAttribute<StdLibByRefAttribute>() is not null || asAny;
+            var byRef = parameter.ParameterType.IsByRef || asAny;
             var array = parameter.GetCustomAttribute<StdLibArrayAttribute>();
             var paramArray = parameter.GetCustomAttribute<ParamArrayAttribute>() is not null;
 
@@ -509,6 +509,11 @@ public sealed class StdLibSymbolReader
             if (byAddress is not null)
             {
                 symbol = (VBParameterSymbol)symbol.With(SymbolProperties.PassedByAddress, true);
+            }
+
+            if (parameter.GetCustomAttribute<StdLibByRefAttribute>() is not null)
+            {
+                symbol = (VBParameterSymbol)symbol.With(StdLibSymbolProperties.ReadsByReference, true);
             }
 
             // the declared default stays: it is what a caller with no calling module gets.
