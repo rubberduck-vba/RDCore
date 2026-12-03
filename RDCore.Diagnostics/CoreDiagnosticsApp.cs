@@ -204,10 +204,6 @@ internal class CoreDiagnosticsApp(
         services.AddSingleton<IProjectAnalyzer, DefaultProjectNameAnalyzer>();
     }
 
-    protected override void Dispose(bool disposing)
-    {
-    }
-
     protected override void RegisterServerCapabilities(ILanguageServer server, ClientCapabilities clientCapabilities)
     {
     }

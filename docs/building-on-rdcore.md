@@ -136,8 +136,6 @@ internal class CoreDiagnosticsApp(
     protected override void RegisterServerCapabilities(ILanguageServer server, ClientCapabilities clientCapabilities)
     {
     }
-
-    protected override void Dispose(bool disposing) { }
 }
 ```
 
