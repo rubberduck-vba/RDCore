@@ -2,12 +2,15 @@ using RDCore.SDK.Model.Symbols.Abstract;
 
 namespace RDCore.Runtime.LanguageCore.StdLib;
 
-/// <summary>The properties the standard library's reader sets on the symbols it reads, which only the platform's own code asks for.</summary>
+/// <summary>
+/// The properties the standard library's reader sets on the symbols it reads, which only the platform's own code asks for.
+/// </summary>
 public static class StdLibSymbolProperties
 {
     /// <summary>
     /// Whether a library parameter is given the variable its argument names, to be told what it is declared as (<see cref="Abstract.StdLibByRefAttribute"/>),
-    /// and is no <c>ByRef</c> one: the member only reads it, so the call assigns nothing through it, and what the variable holds is an argument as a value is.
+    /// while it is declared <c>ByVal</c>: the member only reads it, so the call assigns nothing through it, and what the variable holds is an argument as a
+    /// value is.
     /// </summary>
     public static readonly SymbolProperty<bool> ReadsByReference = new($"RDCore.{nameof(ReadsByReference)}");
 }

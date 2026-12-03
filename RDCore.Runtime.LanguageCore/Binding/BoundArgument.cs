@@ -32,8 +32,8 @@ public sealed record class BoundArgument(
     public static bool IsByRef(VBParameterSymbol parameter) => parameter.ParameterKind is ParameterKind.ImplicitByRef or ParameterKind.ExplicitByRef;
 
     /// <summary>
-    /// Whether the call is given the variable a parameter's argument names: a <c>ByRef</c> parameter is, and so is a library parameter that is told what the
-    /// variable is declared as and only reads it (<see cref="StdLibSymbolProperties.ReadsByReference"/>), which is no <c>ByRef</c> one.
+    /// Whether the call is given the variable a parameter's argument names: a <c>ByRef</c> parameter is, and so is a <c>ByVal</c> library parameter that is
+    /// told what the variable is declared as and only reads it (<see cref="StdLibSymbolProperties.ReadsByReference"/>).
     /// </summary>
     public static bool IsGivenVariable(VBParameterSymbol parameter) => IsByRef(parameter) || parameter.GetProperty(StdLibSymbolProperties.ReadsByReference);
 }
