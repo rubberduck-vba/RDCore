@@ -403,7 +403,6 @@ internal class WorkspaceDocumentService(IDocumentStateProvider documentStateProv
             return true;
         }
     }
-    }
 
     public void Leave(TextDocumentIdentifier id, string projectRoot)
     {
