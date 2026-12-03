@@ -85,7 +85,7 @@ public sealed class StdLibSymbolReader
         _is64Bit = is64Bit;
 
         // a module and a class of the library belong to the library's project, and are addressed as its own: under the workspace root, `Strings` would be the
-        // address of the workspace's own module of that name, and the two one scope.
+        // address of the workspace's own module of that name, and the two would share one scope.
         _libraryUri = new VBProjectSymbol(workspaceRoot, StandardLibrary.LibraryName).Uri;
     }
 
