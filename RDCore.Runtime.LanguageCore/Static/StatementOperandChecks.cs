@@ -57,11 +57,12 @@ internal sealed class StatementOperandChecks(StaticEvaluationContext context)
         }
     }
 
-    // MS-VBAL §5.4.2.3: the declared type of the bound variable of a For statement is a numeric value type or Variant; MS-VBA refuses a Boolean or a String one as
-    // "Type mismatch" (observed in vb6.exe) where it would loop for ever. A Date is not a numeric value type there, and MS-VBA takes it.
+    // MS-VBAL §5.4.2.3: the declared type of the bound variable of a For statement MUST be a numeric value type or Variant; any other is "Type mismatch"
+    // (a Boolean or a String one observed in vb6.exe). A type not known yet is deferred, and an Enum is a Long as it runs. A Date is no numeric value type,
+    // and is accepted until it is ruled on.
     public void RequireNumericOrVariantCounter(ExpressionNode expression, VBType? type)
     {
-        if (type is VBBooleanType or VBStringType or VBFixedStringType)
+        if (type is not null and not (VBNumericType or VBVariantType or VBUnknownType or VBEnumType or VBDateType))
         {
             _errors.Add(VBCompileErrorInfo.For(VBCompileErrorId.TypeMismatch, expression.Location,
                 $"The control variable of a For statement must be declared as a numeric type or a Variant, and this is a {type.Name} (MS-VBAL §5.4.2.3)."));

@@ -122,7 +122,11 @@ public sealed class StatementOperandStaticSemanticsTests
     [DataRow("aBoolean")]
     [DataRow("aString")]
     [DataRow("aFixedString")]
-    public void ForCounter_DeclaredBooleanOrString_IsATypeMismatch(string counter)
+    [DataRow("anObject")]
+    [DataRow("aWidget")]
+    [DataRow("aRecord")]
+    [DataRow("anArray")]
+    public void ForCounter_DeclaredNeitherNumericNorVariant_IsATypeMismatch(string counter)
         => AssertError(VBCompileErrorId.TypeMismatch, Evaluate(ForCounter(counter)));
 
     [TestMethod]
@@ -132,9 +136,13 @@ public sealed class StatementOperandStaticSemanticsTests
     [DataRow("aByte")]
     [DataRow("aCurrency")]
     [DataRow("aDecimal")]
-    [DataRow("aDate")]
-    public void ForCounter_DeclaredNumericVariantOrDate_IsValid(string counter)
+    public void ForCounter_DeclaredNumericOrVariant_IsValid(string counter)
         => AssertNoErrors(Evaluate(ForCounter(counter)));
+
+    // MS-VBAL §5.4.2.3 refuses a Date, which is no numeric value type: accepted until the ruling on whether MS-VBA's acceptance wins.
+    [TestMethod]
+    public void ForCounter_DeclaredDate_IsAcceptedPendingRuling()
+        => AssertNoErrors(Evaluate(ForCounter("aDate")));
 
     // ---- Exit statements ----
 
