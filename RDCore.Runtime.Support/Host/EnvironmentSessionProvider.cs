@@ -553,7 +553,7 @@ public sealed class EnvironmentSessionProvider(
     private ExternalWorld ComposeWorld(RDCoreProject project, Uri workspaceRoot)
     {
         var host = outside ?? MachineExternal.World;
-        var settings = new JsonWorkspaceSettings(fileSystem, workspaceRoot.IsFile ? workspaceRoot.LocalPath : workspaceRoot.OriginalString);
+        var settings = new JsonWorkspaceSettings(fileSystem, SymbolUri.FolderOf(workspaceRoot));
         return host with
         {
             Interaction = new RelayedUserInteraction(this, host.Interaction, logger),

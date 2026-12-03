@@ -52,7 +52,7 @@ internal sealed class HostProjectReloadHandler(
         }
 
         var language = workspace.SupportedLanguage;
-        var root = request.WorkspaceRoot.IsFile ? request.WorkspaceRoot.LocalPath : request.WorkspaceRoot.OriginalString;
+        var root = SymbolUri.FolderOf(request.WorkspaceRoot);
         var project = await projectFileLoader.LoadOrSynthesizeAsync(root, language);
         if (sessionProvider.Execution.State is not ProgramState.Idle)
         {
