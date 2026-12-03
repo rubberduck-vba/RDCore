@@ -34,7 +34,7 @@ public sealed class ProgramWorkspaceMessagesTests
         CultureInfo.CurrentUICulture = culture;
         try
         {
-            await ProgramWorkspace.LoadAsync(fileSystem, new ProjectFileLoader(fileSystem), path);
+            await ProgramWorkspace.LoadAsync(fileSystem, TestProjectFileLoader.Of(fileSystem), path);
         }
         catch (Exception exception)
         {

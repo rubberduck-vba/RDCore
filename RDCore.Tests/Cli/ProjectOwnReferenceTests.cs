@@ -68,7 +68,7 @@ public sealed class ProjectOwnReferenceTests
         var error = new StringWriter();
         var runner = new BenchRunner(RuntimeEnvironmentProfile.Default, fileSystem, Substitute.For<IErrorDetailsRecorder>(), NullLoggerFactory.Instance,
             Libraries);
-        var command = new RunCommand(fileSystem, new ProjectFileLoader(fileSystem), runner, Substitute.For<IErrorDetailsRecorder>(), output, error,
+        var command = new RunCommand(fileSystem, TestProjectFileLoader.Of(fileSystem), runner, Substitute.For<IErrorDetailsRecorder>(), output, error,
             new ScriptedKeys(interactive: false), Options.Create(new AppOptions()));
         var exit = await command.ExecuteAsync([Path.Combine(Root, "NavalConsole")], CancellationToken.None);
         var lines = output.ToString().Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries).Select(line => line.Trim()).ToArray();
@@ -125,9 +125,9 @@ public sealed class ProjectOwnReferenceTests
         var folder = Path.Combine(Root, "NavalConsole");
         using var session = new EnvironmentSessionProvider(
             RuntimeEnvironmentProfile.Default, fileSystem, NullLogger<EnvironmentSessionProvider>.Instance, Libraries);
-        var project = await new ProjectFileLoader(fileSystem).LoadAsync(folder);
+        var project = await TestProjectFileLoader.Of(fileSystem).LoadAsync(folder);
         session.Compose(project.ProjectInfo, new Uri(project.Uri));
-        var sut = new HostProjectReloadHandler(session, new ProjectFileLoader(fileSystem), Options.Create(new SdkAppOptions()),
+        var sut = new HostProjectReloadHandler(session, TestProjectFileLoader.Of(fileSystem), Options.Create(new SdkAppOptions()),
             NullLogger<HostProjectReloadHandler>.Instance, fileSystem);
 
         var reloaded = await sut.Handle(new HostProjectReloadParams { WorkspaceRoot = new Uri(folder) }, CancellationToken.None);

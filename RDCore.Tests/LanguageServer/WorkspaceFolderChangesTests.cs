@@ -72,12 +72,12 @@ public sealed class WorkspaceFolderChangesTests
         public Workspace(MockFileSystem files)
         {
             _state.State.Returns(ServerState.Initializing);
-            ProjectFiles = new ProjectFileService(NullLogger<ProjectFileService>.Instance, files.Path, files.File, new ProjectFileLoader(files), () => SupportedLanguages.RDVBA);
+            ProjectFiles = new ProjectFileService(NullLogger<ProjectFileService>.Instance, files.Path, files.File, TestProjectFileLoader.Of(files), () => SupportedLanguages.RDVBA);
             Documents = new WorkspaceDocumentService(States, NullLogger<WorkspaceDocumentService>.Instance, files.Path, files.File);
             Projects = new WorkspaceProjects(ProjectFiles);
             Loader = new WorkspaceService(
                 _state, NullLogger<WorkspaceService>.Instance, files.Path, files.File, files.Directory, ProjectFiles, Documents, States,
-                () => ProtocolSupportedLanguage.VBA, Projects, new ProjectFileLoader(files));
+                () => ProtocolSupportedLanguage.VBA, Projects, TestProjectFileLoader.Of(files));
 
             Parsing.ParseDocumentAsync(Arg.Any<Uri>(), Arg.Any<CancellationToken>())
                 .Returns(call => Task.FromResult(new ModuleParser().Parse((Uri)call[0], "Public Sub Foo()\r\nEnd Sub")));

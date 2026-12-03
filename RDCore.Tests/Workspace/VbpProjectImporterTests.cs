@@ -156,7 +156,7 @@ public sealed class VbpProjectImporterTests
         {
             [Path.Combine(moved, ProjectFile.FileName)] = new(written),
         });
-        var loaded = await new ProjectFileLoader(fileSystem).LoadAsync(moved);
+        var loaded = await TestProjectFileLoader.Of(fileSystem).LoadAsync(moved);
 
         var reference = loaded.ProjectInfo.References.Single();
         Assert.AreEqual("MSForms", reference.Name);

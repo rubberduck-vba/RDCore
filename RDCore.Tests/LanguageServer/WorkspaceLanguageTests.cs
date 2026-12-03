@@ -152,8 +152,8 @@ public sealed class WorkspaceLanguageTests
         state.State.Returns(ServerState.Initializing);
         var documentStates = new DocumentStateProvider(NullLogger<DocumentStateProvider>.Instance);
         var documents = new WorkspaceDocumentService(documentStates, NullLogger<WorkspaceDocumentService>.Instance, fs.Path, fs.File);
-        var projectFiles = new ProjectFileService(NullLogger<ProjectFileService>.Instance, fs.Path, fs.File, new ProjectFileLoader(fs), language);
+        var projectFiles = new ProjectFileService(NullLogger<ProjectFileService>.Instance, fs.Path, fs.File, TestProjectFileLoader.Of(fs), language);
         return (new WorkspaceService(state, NullLogger<WorkspaceService>.Instance, fs.Path, fs.File, fs.Directory, projectFiles, documents, documentStates,
-            language, new WorkspaceProjects(projectFiles), new ProjectFileLoader(fs)), projectFiles);
+            language, new WorkspaceProjects(projectFiles), TestProjectFileLoader.Of(fs)), projectFiles);
     }
 }

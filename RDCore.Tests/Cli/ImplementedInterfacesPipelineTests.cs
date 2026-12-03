@@ -52,7 +52,7 @@ public sealed class ImplementedInterfacesPipelineTests
             [Path.Combine(Root, "src", "Disc.cls")] = new(Disc),
         });
 
-        var project = await new ProjectFileLoader(fs).LoadAsync(Root);
+        var project = await TestProjectFileLoader.Of(fs).LoadAsync(Root);
         var sessionProvider = new EnvironmentSessionProvider(
             new RuntimeEnvironmentProfile(Is64Bit: true, 0, 1252, false), fs, NullLogger<EnvironmentSessionProvider>.Instance);
         sessionProvider.Compose(project.ProjectInfo, new Uri(project.Uri));

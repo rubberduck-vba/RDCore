@@ -88,7 +88,7 @@ public sealed class BenchCommandTests
     }
 
     private static Task<ProgramWorkspace> Load(MockFileSystem fileSystem, string? path = null)
-        => ProgramWorkspace.LoadAsync(fileSystem, new ProjectFileLoader(fileSystem), path ?? Root);
+        => ProgramWorkspace.LoadAsync(fileSystem, TestProjectFileLoader.Of(fileSystem), path ?? Root);
 
     private static BenchRunner Runner(MockFileSystem fileSystem, RDCore.SDK.Runtime.Libraries.ILibrarySource? libraries = null)
         => new(RuntimeEnvironmentProfile.Default, fileSystem, Substitute.For<IErrorDetailsRecorder>(), NullLoggerFactory.Instance,
@@ -115,7 +115,7 @@ public sealed class BenchCommandTests
     {
         var fileSystem = Files(("Backup.bas", "Attribute VB_Name = \"Backup\"\r\nClass Account\r\nEnd Class\r\nModule Helpers\r\nEnd Module\r\n"));
 
-        var workspace = await ProgramWorkspace.LoadAsync(fileSystem, new ProjectFileLoader(fileSystem), Root, CancellationToken.None,
+        var workspace = await ProgramWorkspace.LoadAsync(fileSystem, TestProjectFileLoader.Of(fileSystem), Root, CancellationToken.None,
             workspace: new() { FileLevelStatements = setting });
 
         CollectionAssert.AreEqual(setting ? new[] { "Backup", "Account", "Helpers" } : new[] { "Backup" },
@@ -131,8 +131,8 @@ public sealed class BenchCommandTests
             ("Gauge.ctl", ClassModule("Gauge")), ("notes.txt", "not a module"));
         var supported = SupportedLanguages.Get(language);
 
-        var workspace = await ProgramWorkspace.LoadAsync(fileSystem, new ProjectFileLoader(fileSystem), Root, CancellationToken.None, supported);
-        var synthesized = (await new ProjectFileLoader(fileSystem).LoadOrSynthesizeAsync(Root, supported)).ProjectInfo;
+        var workspace = await ProgramWorkspace.LoadAsync(fileSystem, TestProjectFileLoader.Of(fileSystem), Root, CancellationToken.None, supported);
+        var synthesized = (await TestProjectFileLoader.Of(fileSystem).LoadOrSynthesizeAsync(Root, supported)).ProjectInfo;
 
         CollectionAssert.AreEquivalent(modules, workspace.Project.Modules.Select(module => module.RelativeUri).ToArray());
         CollectionAssert.AreEqual(synthesized.Modules.Select(module => module.RelativeUri).ToArray(),
@@ -438,7 +438,7 @@ public sealed class BenchCommandTests
     {
         var output = new StringWriter();
         var writer = Substitute.For<IConsoleMessageWriter>();
-        return (new BenchCommand(writer, fileSystem, new ProjectFileLoader(fileSystem), Runner(fileSystem), output), output, writer);
+        return (new BenchCommand(writer, fileSystem, TestProjectFileLoader.Of(fileSystem), Runner(fileSystem), output), output, writer);
     }
 
     [TestMethod]
@@ -533,7 +533,7 @@ public sealed class BenchCommandTests
         // the corpus is extracted to the real file system, as rdc does it.
         var fileSystem = new System.IO.Abstractions.FileSystem();
         var output = new StringWriter();
-        var command = new BenchCommand(Substitute.For<IConsoleMessageWriter>(), fileSystem, new ProjectFileLoader(fileSystem),
+        var command = new BenchCommand(Substitute.For<IConsoleMessageWriter>(), fileSystem, TestProjectFileLoader.Of(fileSystem),
             new BenchRunner(RuntimeEnvironmentProfile.Default, fileSystem, Substitute.For<IErrorDetailsRecorder>(), NullLoggerFactory.Instance,
                 new RDCore.SDK.Runtime.Libraries.DirectoryLibrarySource(fileSystem, string.Empty)), output);
         var saved = Directory.GetCurrentDirectory();
@@ -575,7 +575,7 @@ public sealed class BenchCommandTests
         CompiledExecutionTests.RequirePayloads();
         var fileSystem = Files(("Cases.bas", Cases), ("Tally.cls", Tally));
         var output = new StringWriter();
-        var command = new CompilationCommand(Substitute.For<IConsoleMessageWriter>(), fileSystem, new ProjectFileLoader(fileSystem), Runner(fileSystem), output);
+        var command = new CompilationCommand(Substitute.For<IConsoleMessageWriter>(), fileSystem, TestProjectFileLoader.Of(fileSystem), Runner(fileSystem), output);
 
         Assert.AreEqual(0, await command.ExecuteAsync([Root], CancellationToken.None), output.ToString());
 
@@ -635,7 +635,7 @@ public sealed class BenchCommandTests
             "    mSize = mSize + By",
             "End Sub")));
         var output = new StringWriter();
-        var command = new CompilationCommand(Substitute.For<IConsoleMessageWriter>(), fileSystem, new ProjectFileLoader(fileSystem), Runner(fileSystem), output);
+        var command = new CompilationCommand(Substitute.For<IConsoleMessageWriter>(), fileSystem, TestProjectFileLoader.Of(fileSystem), Runner(fileSystem), output);
         Assert.AreEqual(0, await command.ExecuteAsync([Root], CancellationToken.None), output.ToString());
 
         var calls = output.ToString().Split(Environment.NewLine).Single(line => line.Contains("Calling.Calls ", StringComparison.Ordinal));
@@ -677,7 +677,7 @@ public sealed class BenchCommandTests
         ];
         var fileSystem = Files(("Numbers.bas", Module("Numbers", numbers)));
         var output = new StringWriter();
-        var command = new CompilationCommand(Substitute.For<IConsoleMessageWriter>(), fileSystem, new ProjectFileLoader(fileSystem), Runner(fileSystem),
+        var command = new CompilationCommand(Substitute.For<IConsoleMessageWriter>(), fileSystem, TestProjectFileLoader.Of(fileSystem), Runner(fileSystem),
             output);
         Assert.AreEqual(0, await command.ExecuteAsync([Root], CancellationToken.None), output.ToString());
 
@@ -735,7 +735,7 @@ public sealed class BenchCommandTests
             "    Twice = N * Limit",
             "End Function")));
         var output = new StringWriter();
-        var command = new CompilationCommand(Substitute.For<IConsoleMessageWriter>(), fileSystem, new ProjectFileLoader(fileSystem), Runner(fileSystem), output);
+        var command = new CompilationCommand(Substitute.For<IConsoleMessageWriter>(), fileSystem, TestProjectFileLoader.Of(fileSystem), Runner(fileSystem), output);
         Assert.AreEqual(0, await command.ExecuteAsync([Root], CancellationToken.None), output.ToString());
 
         var listed = output.ToString().Split(Environment.NewLine).Where(line => line.Contains("Player.", StringComparison.Ordinal)).ToArray();

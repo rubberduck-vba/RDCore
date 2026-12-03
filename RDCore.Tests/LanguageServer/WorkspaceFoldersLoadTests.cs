@@ -57,7 +57,7 @@ public sealed class WorkspaceFoldersLoadTests
 
     private sealed class Loaded(MockFileSystem files)
     {
-        public readonly ProjectFileService ProjectFiles = new(NullLogger<ProjectFileService>.Instance, files.Path, files.File, new ProjectFileLoader(files), () => SupportedLanguages.RDVBA);
+        public readonly ProjectFileService ProjectFiles = new(NullLogger<ProjectFileService>.Instance, files.Path, files.File, TestProjectFileLoader.Of(files), () => SupportedLanguages.RDVBA);
         public readonly DocumentStateProvider States = new(NullLogger<DocumentStateProvider>.Instance);
         public WorkspaceDocumentService Documents = null!;
         public WorkspaceProjects Projects = null!;
@@ -71,7 +71,7 @@ public sealed class WorkspaceFoldersLoadTests
             Projects = new WorkspaceProjects(ProjectFiles);
             Workspace = new WorkspaceService(
                 state, NullLogger<WorkspaceService>.Instance, files.Path, files.File, files.Directory, ProjectFiles, Documents, States,
-                () => ProtocolSupportedLanguage.VBA, Projects, new ProjectFileLoader(files));
+                () => ProtocolSupportedLanguage.VBA, Projects, TestProjectFileLoader.Of(files));
             await Workspace.LoadAsync(root, folders);
             return this;
         }
