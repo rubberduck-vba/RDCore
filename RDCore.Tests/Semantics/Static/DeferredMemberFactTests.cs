@@ -103,7 +103,7 @@ public sealed class DeferredMemberFactTests
         Assert.AreEqual("Widget", owner.Resolved);
     }
 
-    // Gadget is declared nowhere: VBC09311 at the As clause, and its members are the code's to say.
+    // Gadget is declared nowhere (VBC09311 at the As clause): each member the code uses on g is stated, with Gadget as its receiver type.
     [TestMethod]
     [DataRow("Dim g As Gadget|Set g = New Gadget|g.Label = \"x\"", DisplayName = "As Gadget, Set to a New one")]
     [DataRow("Dim g As New Gadget|g.Label = \"x\"", DisplayName = "As New Gadget")]

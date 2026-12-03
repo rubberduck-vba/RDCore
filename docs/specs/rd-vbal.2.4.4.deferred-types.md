@@ -102,8 +102,9 @@ Without `Option Explicit`, it is an implicitly-defined `Variant` local (**MS-VBA
 
 ### Late-Bound Members
 
-A `DeferredMemberFact` states a member accessed on a receiver that is a name: a variable declared `Object` or `Variant`, a name nothing declares, or a
-variable of a class of the project that declares no member of that name (**MS-VBAL §5.6.12**). It holds the receiver's name and declared type, the
+A `DeferredMemberFact` states a member accessed on a receiver that is a name: a variable declared `Object` or `Variant`, a name nothing declares, a
+variable of a class of the project that declares no member of that name (**MS-VBAL §5.6.12**), or a variable declared as a type nothing declares
+(**VBC09311** _User-defined type not defined_), whose declared type is the name its `As` clause writes. It holds the receiver's name and declared type, the
 member's name, every access (its value read, a value assigned to it, a call with its argument types, or a member of what it returns), and the candidates
 of its value with the type they resolve to. What a `With` block's target or another member gives is not a receiver.
 
