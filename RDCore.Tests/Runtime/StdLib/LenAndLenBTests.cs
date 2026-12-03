@@ -1,4 +1,5 @@
 using RDCore.Runtime.Execution;
+using RDCore.Runtime.LanguageCore.Errors;
 using RDCore.SDK.Model;
 using RDCore.SDK.Model.Source;
 using RDCore.SDK.Model.Symbols;
@@ -194,6 +195,24 @@ public sealed class LenAndLenBTests
 
         Assert.Contains("4", Run([("Rec", type)], "Debug.Print Len(Rec)")[0]);
     }
+
+    // vb6.exe: parity-029 small-misc. A Variant holding an array has no length: Len(Array(1)) is a type mismatch, not the 8 bytes of a pointer.
+    [TestMethod]
+    public void Len_OfAVariantHoldingAnArray_IsError13()
+        => Assert.AreEqual((int)VBRuntimeErrorId.TypeMismatch, StdStringsTestHarness.RunToError("Debug.Print Len(Array(1))"));
+
+    [TestMethod]
+    public void LenB_OfAVariantHoldingAnArray_IsError13()
+        => Assert.AreEqual((int)VBRuntimeErrorId.TypeMismatch, StdStringsTestHarness.RunToError("Debug.Print LenB(Array(1))"));
+
+    [TestMethod]
+    public void Len_OfAVariantHoldingAnArray_IsError13_WhenGivenTheValueDirectly()
+        => Assert.AreEqual((int)VBRuntimeErrorId.TypeMismatch,
+            StdStringsTestHarness.ErrorOf(StdStringsTestHarness.Module().Len(StdStringsTestHarness.VariantArray(new VBLongValue(1)))));
+
+    [TestMethod]
+    public void Len_OfAFixedLengthString_IsItsDeclaredLength()
+        => Assert.Contains("5", Run([("F", new VBFixedStringType(5))], "Debug.Print Len(F)")[0]);
 
     [TestMethod]
     public void LenB_OfAFixedLengthStringMember_IsTwoBytesPerCharacter()
