@@ -18,6 +18,7 @@ using RDCore.Runtime.LanguageCore.Static.Abstract;
 using System.Collections.Immutable;
 using RDCore.Runtime.LanguageCore.Services;
 using RDCore.Runtime.LanguageCore.Errors;
+using RDCore.Tests.Cli;
 
 namespace RDCore.Tests.Semantics.Static;
 
@@ -82,6 +83,14 @@ public sealed class StatementOperandStaticSemanticsTests
             ("aString", VBStringType.TypeInfo),
             ("aFixedString", new VBFixedStringType(8)),
             ("aVariant", VBVariantType.TypeInfo),
+            ("aBoolean", VBBooleanType.TypeInfo),
+            ("aByte", VBByteType.TypeInfo),
+            ("aCurrency", VBCurrencyType.TypeInfo),
+            ("aDecimal", VBDecimalType.TypeInfo),
+            ("aLongLong", VBLongLongType.TypeInfo),
+            ("aSingle", VBSingleType.TypeInfo),
+            ("aDouble", VBDoubleType.TypeInfo),
+            ("aDate", VBDateType.TypeInfo),
             ("anObject", VBObjectType.TypeInfo),
             ("aWidget", SomeClass()),
             ("anArray", new VBResizableArrayType(VBLongType.TypeInfo)),
@@ -106,6 +115,64 @@ public sealed class StatementOperandStaticSemanticsTests
     {
         Assert.HasCount(1, errors, string.Join("; ", errors.Select(error => $"{error.VBCompileErrorId}: {error.Verbose}")));
         Assert.AreEqual(expected, errors[0].VBCompileErrorId);
+    }
+
+    // ---- For statement counter (MS-VBAL §5.4.2.3) ----
+
+    private static ForStatementNode ForCounter(string counter)
+        => new(NextId(), TestLocations.TestLocation, NameOf(counter), Literal(1), Literal(3), null, Block());
+
+    // Excel-verified: oracle for-counter-types F02-F19 (a compile error, "Type mismatch").
+    [TestMethod]
+    [DataRow("aBoolean")]
+    [DataRow("aString")]
+    [DataRow("aFixedString")]
+    [DataRow("anObject")]
+    [DataRow("aWidget")]
+    [DataRow("aRecord")]
+    [DataRow("anArray")]
+    public void ForCounter_DeclaredNeitherNumericNorVariant_IsATypeMismatch(string counter)
+        => AssertError(VBCompileErrorId.TypeMismatch, Evaluate(ForCounter(counter)));
+
+    // Excel-verified: oracle for-counter-types F02-F19 (these run).
+    [TestMethod]
+    [DataRow("aLong")]
+    [DataRow("anInteger")]
+    [DataRow("aVariant")]
+    [DataRow("aByte")]
+    [DataRow("aCurrency")]
+    [DataRow("aDecimal")]
+    [DataRow("aLongLong")]
+    [DataRow("aSingle")]
+    [DataRow("aDouble")]
+    public void ForCounter_DeclaredNumericOrVariant_IsValid(string counter)
+        => AssertNoErrors(Evaluate(ForCounter(counter)));
+
+    // A Date counter loops as MS-VBA runs it (RD-VBAL §5.4.2.3), though MS-VBAL §5.4.2.3 lists no Date among the numeric value types.
+    [TestMethod]
+    public void ForCounter_DeclaredDate_IsAccepted()
+        => AssertNoErrors(Evaluate(ForCounter("aDate")));
+
+    // MS-VBAL §5.2.3.4: the declared type of an Enum member is Long, and §5.5.1.2.1 counts a Long "including any Enum" among the integral numeric value types.
+    [TestMethod]
+    public async Task ForCounter_DeclaredAsAnEnum_IsValid()
+    {
+        const string program = """
+            Attribute VB_Name = "Program"
+            Option Explicit
+            Private Enum Shade
+                A
+                B
+            End Enum
+            Public Sub Main()
+                Dim counter As Shade
+                For counter = A To B
+                Next
+            End Sub
+            """;
+        var model = await ModuleWorkspace.ModelAsync([], program.ReplaceLineEndings("\r\n") + "\r\n");
+
+        Assert.IsTrue(model.IsValid, string.Join("; ", model.CompileErrors.Select(error => error.Verbose)));
     }
 
     // ---- Exit statements ----
