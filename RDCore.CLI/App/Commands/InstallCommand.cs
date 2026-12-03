@@ -67,7 +67,6 @@ internal sealed class InstallCommand(IConsoleMessageWriter writer, IOptions<SdkA
     private string ExtensionsPath => options.Value.Platform.Extensions.Path;
 
     public string Name => CommandNames.InstallCommand;
-    public IReadOnlyList<string> Aliases => [];
     public string Summary => Resources.Install_Summary;
 
     public async Task<int> ExecuteAsync(IReadOnlyList<string> args, CancellationToken token)

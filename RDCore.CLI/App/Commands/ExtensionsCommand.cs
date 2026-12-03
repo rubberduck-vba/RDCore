@@ -22,7 +22,6 @@ internal sealed class ExtensionsCommand(IConsoleMessageWriter writer, IOptions<S
     private InstallLocations Locations { get; } = locations ?? InstallLocations.ForThisUser();
 
     public string Name => CommandNames.ExtensionsCommand;
-    public IReadOnlyList<string> Aliases => [];
     public string Summary => Resources.Extensions_Summary;
 
     public Task<int> ExecuteAsync(IReadOnlyList<string> args, CancellationToken token)
