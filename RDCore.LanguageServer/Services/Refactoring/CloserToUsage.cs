@@ -239,7 +239,7 @@ internal static class CloserToUsage
             var names = string.Join(", ", users.Where(user => user.Procedure is not null)
                 .Select(user => user.Module!.Module.AbsoluteUri == declaring.Module.AbsoluteUri
                     ? user.Procedure!.Name
-                    : $"{NameOf(user.Module!)}.{user.Procedure!.Name}"));
+                    : $"{SymbolUri.ModuleNameOf(user.Module!.Module)}.{user.Procedure!.Name}"));
             return (null, new(CloserToUsageRefusalKind.SeveralProcedures, symbol.Name, names));
         }
 
@@ -299,8 +299,6 @@ internal static class CloserToUsage
         => NameOccurrences.Find(context, symbol.Name, [into]).Occurrences.Concat(unknown)
             .Any(occurrence => occurrence.Kind is OccurrenceKind.Name && occurrence.Binding != symbol.SemanticId
                 && occurrence.Key == into.Key && Holds(procedure, occurrence.Range.Start));
-
-    private static string NameOf(RenameModule module) => module.Module.Fragment.TrimStart('#');
 
     // what moving the declaration with a keyword changes: a variable of the module loses its value between calls when it is declared with Dim in a procedure
     // that is not Static. A Static local of a member of a class module has the extent of the object the member is called on (RD-VBAL §5.4.3.1), as the
