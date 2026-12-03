@@ -28,15 +28,18 @@ namespace RDCore.Runtime.Support.Build;
 internal sealed record class BuiltEnvironment(
     bool Is64Bit, int Lcid, int AnsiCodePage, bool SupportsOptionCompareDatabase, OptionCompare DatabaseCompare, VBErlLineNumbering ErlLineNumbering,
     bool AllowDllImports, bool AllowAutomation, bool LegacyRegistrySettings, VBBuildConfiguration Configuration, bool ReleaseDropsDebugStatements,
-    VBErlAfterErrClear ErlAfterErrClear, VBOperatingSystem OperatingSystem, string? Language = null)
+    VBErlAfterErrClear ErlAfterErrClear, VBOperatingSystem OperatingSystem, string? Language = null, RegionalSettings? Regional = null,
+    bool Win64OnlySetOnWindows = false)
 {
     // Language: the identifier of the language the program was built in, which decides its libraries where it runs as where it was built. A program built
-    // before it was recorded has none, and runs in RD-VBA, as it was built.
+    // before it was recorded has none, and runs in RD-VBA, as it was built. Regional: the regional settings it was built with, which it writes and reads
+    // numbers and dates by wherever it runs, never the machine's; a program built before they were recorded has en-US's, the default.
     public static BuiltEnvironment Of(IRuntimeEnvironmentProfile environment) => new(
         environment.Is64Bit, environment.Lcid, environment.AnsiCodePage, environment.SupportsOptionCompareDatabase, environment.DatabaseCompare,
         environment.ErlLineNumbering, !environment.ExecutionPolicy.LibraryImports.Refuses, !environment.ExecutionPolicy.Automation.Refuses,
         environment.LegacyRegistrySettings, environment.Configuration,
-        environment.ReleaseDropsDebugStatements, environment.ErlAfterErrClear, environment.OperatingSystem, environment.Language.Id);
+        environment.ReleaseDropsDebugStatements, environment.ErlAfterErrClear, environment.OperatingSystem, environment.Language.Id, environment.Regional,
+        environment.Win64OnlySetOnWindows);
 
     // the procedures of a built program run compiled. Not serialized: the profile's encoding is no JSON.
     [System.Text.Json.Serialization.JsonIgnore]
@@ -44,7 +47,8 @@ internal sealed record class BuiltEnvironment(
         Is64Bit, Lcid, AnsiCodePage, SupportsOptionCompareDatabase, DatabaseCompare, ErlLineNumbering, AllowDllImports, AllowAutomation: AllowAutomation,
         LegacyRegistrySettings: LegacyRegistrySettings, ExecutionEngine: VBExecutionEngine.Compiled, Configuration: Configuration,
         ReleaseDropsDebugStatements: ReleaseDropsDebugStatements, ErlAfterErrClear: ErlAfterErrClear, OperatingSystem: OperatingSystem,
-        SourceLanguage: SupportedLanguages.TryGet(Language, out var language) ? language : null);
+        SourceLanguage: SupportedLanguages.TryGet(Language, out var language) ? language : null, RegionalSettings: Regional,
+        Win64OnlySetOnWindows: Win64OnlySetOnWindows);
 }
 
 // a module of the project as the build read it: its name and its kind, which its source says and which the program cannot read where it runs. A file of
