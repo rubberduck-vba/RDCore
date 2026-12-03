@@ -304,22 +304,6 @@ internal sealed partial class ProcedureEmitter
     /// <summary>The CLR type a payload of <paramref name="kind"/> is held in: a <see cref="long"/> of an integral kind, a <see cref="double"/> of a floating-point one.</summary>
     internal static Type ClrTypeOf(ScalarKind kind) => ScalarKinds.IsIntegral(kind) ? typeof(long) : typeof(double);
 
-    // a payload as the activation takes one, in its two halves (CompiledActivation.Spill): what load loads in the half of kind, and zero in the other.
-    private static void EmitHalves(ILGenerator il, ScalarKind kind, Action load)
-    {
-        var integral = ScalarKinds.IsIntegral(kind);
-        if (!integral)
-        {
-            il.Emit(OpCodes.Ldc_I8, 0L);
-        }
-
-        load();
-        if (integral)
-        {
-            il.Emit(OpCodes.Ldc_R8, 0d);
-        }
-    }
-
     // where the activation gives a payload in its two halves (CompiledActivation.TryRead): the address of local, of kind, for its half, and of a spare local
     // for the other, whose value nothing reads.
     private static void EmitHalfAddresses(ILGenerator il, ScalarKind kind, LocalBuilder local, ref LocalBuilder? spareIntegral, ref LocalBuilder? spareFloating)
@@ -335,8 +319,6 @@ internal sealed partial class ProcedureEmitter
             il.Emit(OpCodes.Ldloca, local);
         }
     }
-
-    private void EmitHalves(ScalarKind kind, LocalBuilder local) => EmitHalves(_il, kind, () => _il.Emit(OpCodes.Ldloc, local));
 
     private void EmitHalfAddresses(ScalarKind kind, LocalBuilder local) => EmitHalfAddresses(_il, kind, local, ref _spareIntegral, ref _spareFloating);
 
@@ -448,7 +430,7 @@ internal sealed partial class ProcedureEmitter
     {
         _il.Emit(OpCodes.Ldarg_0);
         _il.Emit(OpCodes.Ldc_I4, _cellNumbers[slot]);
-        EmitHalves(_il, kind, loadValue);
+        LoadAsBoth(kind, loadValue);
         _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.CellOf))!);
         _il.Emit(OpCodes.Stloc, cell);
         _il.Emit(OpCodes.Ldloc, cell);
@@ -878,10 +860,13 @@ internal sealed partial class ProcedureEmitter
     // an arithmetic operation of two payloads of the subtype it is done in, as TryOperate does it: the payload operation of an integral kind; a Double's
     // result checked as finite (PayloadOperations.Floating). One that overflows goes to slow.
     private void EmitPlannedOperation(string token, ScalarKind kind, LocalBuilder left, LocalBuilder right, LocalBuilder result, Label slow)
+        => EmitPlannedOperation(token, kind, new Operand(left, 0, 0), new Operand(right, 0, 0), result, slow);
+
+    private void EmitPlannedOperation(string token, ScalarKind kind, Operand left, Operand right, LocalBuilder result, Label slow)
     {
         _il.Emit(OpCodes.Ldc_I4, (int)kind);
-        _il.Emit(OpCodes.Ldloc, left);
-        _il.Emit(OpCodes.Ldloc, right);
+        Load(left, kind);
+        Load(right, kind);
         if (ScalarKinds.IsIntegral(kind))
         {
             _il.Emit(OpCodes.Ldloca, result);
@@ -1371,7 +1356,7 @@ internal sealed partial class ProcedureEmitter
                 _il.Emit(OpCodes.Ldc_I4, call.Result);
             }
 
-            EmitHalves(kind, ScalarKinds.IsIntegral(kind) ? integral : floating);
+            LoadAsBoth(ScalarKinds.IsIntegral(kind) ? integral : floating, kind);
             _il.Emit(OpCodes.Call, Activation.GetMethod(call.Result >= 0 ? nameof(CompiledActivation.Spill) : nameof(CompiledActivation.AssignResult))!);
         }
 
@@ -1620,12 +1605,7 @@ internal sealed partial class ProcedureEmitter
         if (ScalarKinds.IsIntegral(next.Kind))
         {
             var sum = _il.DeclareLocal(typeof(long));
-            _il.Emit(OpCodes.Ldc_I4, (int)next.Kind);
-            Load(counter, next.Kind);
-            _il.Emit(OpCodes.Ldloc, loop.Step);
-            _il.Emit(OpCodes.Ldloca, sum);
-            _il.Emit(OpCodes.Call, Payloads.GetMethod(nameof(PayloadOperations.Add))!);
-            _il.Emit(OpCodes.Brtrue, failure);
+            EmitPlannedOperation(Tokens.AdditionOp, next.Kind, counter, new Operand(loop.Step, 0, 0), sum, failure);
             stepped = new Operand(sum, 0, 0);
         }
         else if (next.Kind is ScalarKind.Double or ScalarKind.Date)
@@ -1711,7 +1691,7 @@ internal sealed partial class ProcedureEmitter
         if (_result is { } result)
         {
             _il.Emit(OpCodes.Ldarg_0);
-            EmitHalves(_analysis.ResultKind!.Value, result);
+            LoadAsBoth(result, _analysis.ResultKind!.Value);
             _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.AssignResult))!);
         }
 
@@ -1913,14 +1893,14 @@ internal sealed partial class ProcedureEmitter
 
             _il.Emit(OpCodes.Ldarg_0);
             _il.Emit(OpCodes.Ldc_I4, slot);
-            EmitHalves(kind, _slots[slot]);
+            LoadAsBoth(_slots[slot], kind);
             _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.Spill))!);
         }
 
         if (_result is { } result)
         {
             _il.Emit(OpCodes.Ldarg_0);
-            EmitHalves(_analysis.ResultKind!.Value, result);
+            LoadAsBoth(result, _analysis.ResultKind!.Value);
             _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.AssignResult))!);
         }
 
@@ -1969,34 +1949,25 @@ internal sealed partial class ProcedureEmitter
         }
     }
 
-    private void LoadAsBoth(Operand operand, ScalarKind kind)
+    // a payload as the two arguments a support call takes: its long and its double, what load loads in the half of kind and zero in the other.
+    private void LoadAsBoth(ScalarKind kind, Action load)
     {
-        if (ScalarKinds.IsIntegral(kind))
-        {
-            Load(operand, kind);
-            _il.Emit(OpCodes.Ldc_R8, 0.0);
-        }
-        else
+        var integral = ScalarKinds.IsIntegral(kind);
+        if (!integral)
         {
             _il.Emit(OpCodes.Ldc_I8, 0L);
-            Load(operand, kind);
+        }
+
+        load();
+        if (integral)
+        {
+            _il.Emit(OpCodes.Ldc_R8, 0.0);
         }
     }
 
-    // a payload as the two arguments a support call takes: its long and its double, the other zero.
-    private void LoadAsBoth(LocalBuilder local, ScalarKind kind)
-    {
-        if (ScalarKinds.IsIntegral(kind))
-        {
-            _il.Emit(OpCodes.Ldloc, local);
-            _il.Emit(OpCodes.Ldc_R8, 0.0);
-        }
-        else
-        {
-            _il.Emit(OpCodes.Ldc_I8, 0L);
-            _il.Emit(OpCodes.Ldloc, local);
-        }
-    }
+    private void LoadAsBoth(Operand operand, ScalarKind kind) => LoadAsBoth(kind, () => Load(operand, kind));
+
+    private void LoadAsBoth(LocalBuilder local, ScalarKind kind) => LoadAsBoth(kind, () => _il.Emit(OpCodes.Ldloc, local));
 
     // where a payload is: a local, or a constant.
     private readonly record struct Operand(LocalBuilder? Local, long Integral, double Floating);
@@ -2169,26 +2140,7 @@ internal sealed partial class ProcedureEmitter
                     return new Operand(whole, 0, 0);
                 }
 
-                var integral = _il.DeclareLocal(typeof(long));
-                var floating = _il.DeclareLocal(typeof(double));
-                _il.Emit(OpCodes.Ldc_I4, (int)convert.Operand.Kind);
-                if (ScalarKinds.IsIntegral(convert.Operand.Kind))
-                {
-                    Load(operand, convert.Operand.Kind);
-                    _il.Emit(OpCodes.Ldc_R8, 0.0);
-                }
-                else
-                {
-                    _il.Emit(OpCodes.Ldc_I8, 0L);
-                    Load(operand, convert.Operand.Kind);
-                }
-
-                _il.Emit(OpCodes.Ldc_I4, (int)convert.Kind);
-                _il.Emit(OpCodes.Ldloca, integral);
-                _il.Emit(OpCodes.Ldloca, floating);
-                _il.Emit(OpCodes.Call, Payloads.GetMethod(nameof(PayloadOperations.Convert))!);
-                _il.Emit(OpCodes.Brtrue, Fail(failure));
-                return new Operand(ScalarKinds.IsIntegral(convert.Kind) ? integral : floating, 0, 0);
+                return new Operand(EmitConverted(operand, convert.Operand.Kind, convert.Kind, Fail(failure)), 0, 0);
             }
 
             case IntegralNode integral:
@@ -2550,8 +2502,12 @@ internal sealed partial class ProcedureEmitter
         return kind == destination ? value : EmitConverted(value, kind, destination, slow);
     }
 
-    // a payload of one kind converted to another, exactly, as TryConvertPayload converts it; one that is not exact goes to slow.
+    // a payload of one kind converted to another, exactly, as TryConvertPayload converts it; one that is not exact goes to slow (a speculation's fallback,
+    // or a ConvertNode's failure).
     private LocalBuilder EmitConverted(LocalBuilder value, ScalarKind from, ScalarKind to, Label slow)
+        => EmitConverted(new Operand(value, 0, 0), from, to, slow);
+
+    private LocalBuilder EmitConverted(Operand value, ScalarKind from, ScalarKind to, Label slow)
     {
         var integral = _il.DeclareLocal(typeof(long));
         var floating = _il.DeclareLocal(typeof(double));

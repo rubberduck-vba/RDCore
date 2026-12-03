@@ -26,17 +26,7 @@ internal sealed partial class ProcedureEmitter
             _il.Emit(OpCodes.Ldloc, held ?? _objects[let.Receiver!.Value]);
         }
 
-        if (ScalarKinds.IsIntegral(kind))
-        {
-            _il.Emit(OpCodes.Ldloc, value);
-            _il.Emit(OpCodes.Ldc_R8, 0.0);
-        }
-        else
-        {
-            _il.Emit(OpCodes.Ldc_I8, 0L);
-            _il.Emit(OpCodes.Ldloc, value);
-        }
-
+        LoadAsBoth(value, kind);
         _il.Emit(OpCodes.Call, Activation.GetMethod(let.WithAt is null
             ? nameof(CompiledActivation.TryLetMemberField)
             : nameof(CompiledActivation.TryLetMemberFieldOfWith))!);
