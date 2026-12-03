@@ -46,8 +46,9 @@ internal static class ParameterLists
 
     public static ImmutableArray<VBParameterSymbol> Of(VBTypeMemberSymbol member) => member switch
     {
+        // a Property Let and a Property Set are subroutines' symbols; a Function and a Property Get, returning members'.
         VBProcedureMemberSymbol procedure => procedure.Parameters,
-        VBFunctionMemberSymbol function => function.Parameters,
+        VBReturningMemberSymbol returning => returning.Parameters,
         _ => [],
     };
 
