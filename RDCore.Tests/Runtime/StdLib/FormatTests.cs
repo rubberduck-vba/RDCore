@@ -61,8 +61,8 @@ public sealed class FormatTests
     [DataRow(-5d, "$0", "-$5")]
     [DataRow(5d, "0 \\h\\o\\u\\r\\s", "5 hours")]
     [DataRow(5d, "0 \"items\"", "5 items")]
-    // a digit placeholder before a date letter makes the letters literals: Excel, oracle small-values S03, S03b, S07, S08 (and vb6.exe: parity-029 small-misc
-    // has "0 u0it0" for the first, "surely 50 units").
+    // a digit placeholder before a date letter makes the letters literals, as observed in Excel (vb6.exe has
+    // "0 u0it0" for the first).
     [DataRow(50d, "0 units", "50 units")]
     [DataRow(5d, "0 units", "5 units")]
     [DataRow(50d, "0 seconds", "50 seconds")]
@@ -79,7 +79,7 @@ public sealed class FormatTests
     public void UserDefinedNumberFormats(double number, string format, string expected)
         => Assert.AreEqual(expected, Formatted(V(number), format));
 
-    // the converse: a date letter before the digit placeholder makes a date format, whose "0" is a literal (Excel: oracle small-values S08).
+    // the converse: a date letter before the digit placeholder makes a date format, whose "0" is a literal (observed in Excel).
     [TestMethod]
     public void ADateLetterBeforeADigitPlaceholder_IsADateFormat()
         => Assert.AreEqual("00 0", Formatted(V(50d), "hh 0"));
