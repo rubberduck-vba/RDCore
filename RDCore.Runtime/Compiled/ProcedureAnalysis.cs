@@ -352,8 +352,8 @@ internal sealed partial class ProcedureAnalysis
         var compared = Steps.OfType<CaseStep>().Select(step => list.Items[step.Offset].Matching).ToHashSet();
         bool Gains(CompiledStep step) => step is LetStep or VariantLetStep or VariantTextLetStep or VariantNullLetStep or TextLetStep or TextAppendStep
             or TextResultLetStep or MidStep or FieldLetStep or VariantFieldLetStep or FieldTextLetStep or ElementLetStep or VariantElementLetStep
-            or LibraryMemberLetStep or SetStep or FieldSetStep or FieldSourceSetStep or CallStep or BranchStep or CaseStep or LoopBackStep or ForNextStep
-            or VariantForNextStep or WithStep or EndWithStep
+            or VariantResultLetStep or MemberFieldLetStep or LibraryMemberLetStep or SetStep or FieldSetStep or FieldSourceSetStep or CallStep or BranchStep
+            or CaseStep or LoopBackStep or ForNextStep or VariantForNextStep or WithStep or EndWithStep
             or PrintStep
             || (step is SelectStep or TextSelectStep && compared.Contains(step.Offset));
         var steppedInALoop = false;
@@ -1426,7 +1426,7 @@ internal sealed partial class ProcedureAnalysis
         return node switch
         {
             BoundBinary { Plan: { } plan } => plan is { IsDeferred: false, EffectiveType: VBStringType, Operator: Tokens.ConcatOp or Tokens.AdditionOp },
-            _ => IsStringItem(node) || RecordFieldOf(node) is (_, var type) && IsText(type),
+            _ => IsStringItem(node),
         };
     }
 

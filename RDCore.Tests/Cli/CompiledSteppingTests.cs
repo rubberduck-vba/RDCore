@@ -518,4 +518,35 @@ public sealed class CompiledSteppingTests
         Assert.AreEqual((IneligibilityKind.AssignmentTarget, "Joined", 4), (reason.Kind, reason.Detail, reason.Location!.Value.Range.Start.Line),
             $"{reason.Kind} {reason.Detail}");
     }
+
+    // in a loop whose other instructions the interpreter runs alone - a read of Erl, a library function compiled code does not call, and a For Each's
+    // Next, which the interpreter runs for compiled code - a Let of the function's Variant result, or of a public variable of an object, is what compiled
+    // code does at each pass: the procedure is compiled for it.
+    [TestMethod]
+    [DataRow("Counted = Counted + Item * 2", "| 12 |", DisplayName = "the function's Variant result")]
+    [DataRow("Box.N = Box.N + 1", "| 3 |", DisplayName = "a public variable of an object")]
+    public async Task ALetCompiledCodeDoes_InALoopWhoseOtherInstructionsAreStepped_IsWhatTheProcedureIsCompiledFor(string statement, string expected)
+    {
+        var run = await AssertAlikeAsync(Program(
+            "Public Sub Main()",
+            "    Debug.Print Counted()",
+            "End Sub",
+            "Private Function Counted() As Variant",
+            "    Dim Items As Collection, Item As Variant, Box As Counter, N As Long",
+            "    Set Items = New Collection",
+            "    Items.Add 1",
+            "    Items.Add 2",
+            "    Items.Add 3",
+            "    Set Box = New Counter",
+            "    For Each Item In Items",
+            "        N = Erl",
+            $"        {statement}",
+            "    Next",
+            "    Counted = Counted + Box.N",
+            "End Function"), [("Counter", ModuleWorkspace.ClassModule("Counter", "Public N As Long"))], expected);
+        var compiled = run["Counted"];
+        Assert.IsNotNull(compiled.Body, string.Join("; ", compiled.Reasons.Select(reason => $"{reason.Kind} {reason.Detail}")));
+        var stepped = string.Join("; ", compiled.Stepped.Select(reason => $"{reason.Kind} {reason.Detail} {reason.Location?.Range.Start.Line}"));
+        Assert.IsTrue(compiled.Stepped.Any(reason => reason.Location?.Range.Start.Line == 11), $"the read of Erl is stepped: {stepped}");
+    }
 }
