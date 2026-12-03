@@ -87,25 +87,8 @@ internal sealed partial class ProcedureEmitter
     // each array's cell, as the frame holds it: none, for one the frame holds no array in yet, whose elements compiled code then finds none of.
     private void EmitArrayEntry()
     {
-        foreach (var slot in _arrays.Keys)
-        {
-            EmitArrayCellOf(slot);
-        }
-
+        EmitSlotCells(_arrays, nameof(CompiledActivation.ArrayCellOf));
         EmitForgetArrays();
-    }
-
-    // each array's cell, found again: what the interpreter ran may have bound the slot to another.
-    private void EmitArrayReload(Label unread)
-    {
-        foreach (var (slot, holder) in _arrays)
-        {
-            _il.Emit(OpCodes.Ldarg_0);
-            _il.Emit(OpCodes.Ldc_I4, slot);
-            _il.Emit(OpCodes.Ldloca, holder);
-            _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.TryReloadArrayCell))!);
-            _il.Emit(OpCodes.Brfalse, unread);
-        }
     }
 
     // the cell an array is held in, onto the stack: an array slot's local; the array an array field is, found through its record now, none when there is no

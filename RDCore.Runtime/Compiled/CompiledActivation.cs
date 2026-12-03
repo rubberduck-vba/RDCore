@@ -192,6 +192,12 @@ public sealed partial class CompiledActivation : ILightActivation
 
     private bool FailsAccessAtRandom() => _untilFailedAccess > 0 && --_untilFailedAccess == 0;
 
+    /// <summary>
+    /// Whether the cell compiled code is about to find again, after the interpreter ran an instruction or the program waited, cannot be read: the
+    /// activation is then the interpreter's, from where it is. One fails only under the random failed accesses.
+    /// </summary>
+    public bool FailsReload() => FailsAccessAtRandom();
+
     CallStackFrame ILightActivation.MakeFrame()
     {
         // a member of a class entered on an object (EnterMemberDirectly): its frame holds Me in the cell the activation held it in, which lets go of it.
@@ -1586,25 +1592,6 @@ public sealed partial class CompiledActivation : ILightActivation
     }
 
     /// <summary>
-    /// The cell of the <c>Variant</c> in <paramref name="slot"/> (<see cref="VariantCellOf"/>), found again after the interpreter ran an instruction or the
-    /// program waited.
-    /// </summary>
-    /// <param name="slot">The slot of the parameter or variable.</param>
-    /// <param name="cell">The cell found, as <see cref="VariantCellOf"/> finds it.</param>
-    /// <returns><see langword="false"/> when the frame cannot be read: the activation is then the interpreter's, from where it is.</returns>
-    public bool TryReloadVariantCell(int slot, out object? cell)
-    {
-        cell = null;
-        if (FailsAccessAtRandom())
-        {
-            return false;
-        }
-
-        cell = VariantCellOf(slot);
-        return true;
-    }
-
-    /// <summary>
     /// The cell the frame holds the object parameter or variable in <paramref name="slot"/> in: what compiled code reads the reference
     /// it holds from (<see cref="ObjectOperations"/>), for as long as the interpreter runs nothing of the activation. A parameter passed by reference that is
     /// bound to its caller's variable's address is in the cell held at that address, as a <c>Variant</c>'s is (<see cref="VariantCellOf"/>).
@@ -1639,25 +1626,6 @@ public sealed partial class CompiledActivation : ILightActivation
 
         // a frame made as the call was made, under a debugger, which holds none of the activation's variables: given the variable's cell now.
         return Array.IndexOf(_body.ObjectSlots, slot) is var number and >= 0 ? GiveObject(frame, number) : null;
-    }
-
-    /// <summary>
-    /// The cell of the object in <paramref name="slot"/> (<see cref="ObjectCellOf"/>), found again after the interpreter ran an instruction or the program
-    /// waited. A <c>Set</c> stores the reference into the cell the slot holds, which this finds again.
-    /// </summary>
-    /// <param name="slot">The slot of the parameter or variable.</param>
-    /// <param name="cell">The cell found, as <see cref="ObjectCellOf"/> finds it.</param>
-    /// <returns><see langword="false"/> when the frame cannot be read: the activation is then the interpreter's, from where it is.</returns>
-    public bool TryReloadObjectCell(int slot, out object? cell)
-    {
-        cell = null;
-        if (FailsAccessAtRandom())
-        {
-            return false;
-        }
-
-        cell = ObjectCellOf(slot);
-        return true;
     }
 
     /// <summary>
@@ -1708,25 +1676,6 @@ public sealed partial class CompiledActivation : ILightActivation
         => new(_body.SlotSymbols[slot] is VBLocalVariableSymbol variable
             ? RuntimeProcedureInvoker.DefaultValueOf(_session, variable).Handle.Value
             : new VBRuntimeValue<string>(null!));
-
-    /// <summary>
-    /// The cell of the <c>String</c> in <paramref name="slot"/> (<see cref="StringCellOf"/>), found again after the interpreter ran an instruction or the
-    /// program waited.
-    /// </summary>
-    /// <param name="slot">The slot of the parameter or variable.</param>
-    /// <param name="cell">The cell found, as <see cref="StringCellOf"/> finds it.</param>
-    /// <returns><see langword="false"/> when the frame cannot be read: the activation is then the interpreter's, from where it is.</returns>
-    public bool TryReloadStringCell(int slot, out object? cell)
-    {
-        cell = null;
-        if (FailsAccessAtRandom())
-        {
-            return false;
-        }
-
-        cell = StringCellOf(slot);
-        return true;
-    }
 
     /// <summary>
     /// Two texts compared under the comparison mode of the module (MS-VBAL §5.6.9.5), as the interpreter compares them

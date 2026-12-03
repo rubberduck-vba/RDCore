@@ -22,23 +22,6 @@ public sealed partial class CompiledActivation
     }
 
     /// <summary>
-    /// The cell of the array in <paramref name="slot"/> (<see cref="ArrayCellOf"/>), found again after the interpreter ran an instruction (which may have
-    /// given the variable another array) or the program waited.
-    /// </summary>
-    /// <returns><see langword="false"/> when the frame cannot be read: the activation is then the interpreter's, from where it is.</returns>
-    public bool TryReloadArrayCell(int slot, out object? cell)
-    {
-        cell = null;
-        if (FailsAccessAtRandom())
-        {
-            return false;
-        }
-
-        cell = ArrayCellOf(slot);
-        return true;
-    }
-
-    /// <summary>
     /// Runs the <c>ReDim</c> or the <c>Erase</c> at <paramref name="pc"/> (MS-VBAL §5.4.3.3-4), or the Let of an array to a <c>Variant</c> (MS-VBAL §5.4.3.8),
     /// as the interpreter runs the statement: a support call, with every variable written into the frame, where its bounds are read. The frame says the
     /// instruction is the one being run, as it does of a call. An object the statement lets go of is terminated in it, as it is by the interpreter's.

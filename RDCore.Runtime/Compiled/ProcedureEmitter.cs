@@ -383,14 +383,8 @@ internal sealed partial class ProcedureEmitter
         }
 
         // each Variant's cell, as the frame holds it: none, for one held otherwise, which compiled code then reads and writes nothing of - each statement
-        // that does is the interpreter's.
-        foreach (var (slot, cell) in _variants)
-        {
-            _il.Emit(OpCodes.Ldarg_0);
-            _il.Emit(OpCodes.Ldc_I4, slot);
-            _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.VariantCellOf))!);
-            _il.Emit(OpCodes.Stloc, cell);
-        }
+        // that does is the interpreter's. So are each String's cell and each record's holder.
+        EmitSlotCells(_variants, nameof(CompiledActivation.VariantCellOf));
 
         // each object's cell, as each Variant's is: a field's where the interpreter finds it (CompiledActivation.FieldCellOf).
         foreach (var (slot, cell) in _objects)
@@ -398,10 +392,35 @@ internal sealed partial class ProcedureEmitter
             EmitObjectCell(slot, cell, nameof(CompiledActivation.FieldCellOf));
         }
 
-        EmitRecordCells();
-
-        EmitTextCells();
+        EmitSlotCells(_records.Where(record => !_analysis.FieldSlots.Contains(record.Key)), nameof(CompiledActivation.RecordCellOf));
+        EmitSlotCells(_texts, nameof(CompiledActivation.StringCellOf));
         EmitArrayEntry();
+    }
+
+    // the cell of each slot, as the frame holds it (cellOf), into its local: at the entry, or found again after the interpreter ran an instruction or the
+    // program waited, when unread is given (EmitSlotCell).
+    private void EmitSlotCells(IEnumerable<KeyValuePair<int, LocalBuilder>> cells, string cellOf, Label? unread = null)
+    {
+        foreach (var (slot, cell) in cells)
+        {
+            EmitSlotCell(slot, cell, cellOf, unread);
+        }
+    }
+
+    // the cell of slot, as the frame holds it (cellOf), into cell. Found again, a reload that fails (CompiledActivation.FailsReload) goes to unread first.
+    private void EmitSlotCell(int slot, LocalBuilder cell, string cellOf, Label? unread)
+    {
+        if (unread is { } failed)
+        {
+            _il.Emit(OpCodes.Ldarg_0);
+            _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.FailsReload))!);
+            _il.Emit(OpCodes.Brtrue, failed);
+        }
+
+        _il.Emit(OpCodes.Ldarg_0);
+        _il.Emit(OpCodes.Ldc_I4, slot);
+        _il.Emit(OpCodes.Call, Activation.GetMethod(cellOf)!);
+        _il.Emit(OpCodes.Stloc, cell);
     }
 
     // the cell of a field, found where the interpreter finds it; none goes to orElse.
@@ -1500,15 +1519,8 @@ internal sealed partial class ProcedureEmitter
 
         // each Variant's cell, found again. Nothing the interpreter runs binds a Variant's slot to another cell: a ReDim keeps the Variant in its cell, and
         // an edit of the procedure while it waits leaves the rest of its activation to the interpreter. So this finds the same cell. It is the reload's own
-        // read: one that fails (FailsAccessAtRandom) goes to unread like any other, and a statement that came to rebind a slot would be read here.
-        foreach (var (slot, cell) in _variants)
-        {
-            _il.Emit(OpCodes.Ldarg_0);
-            _il.Emit(OpCodes.Ldc_I4, slot);
-            _il.Emit(OpCodes.Ldloca, cell);
-            _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.TryReloadVariantCell))!);
-            _il.Emit(OpCodes.Brfalse, unread);
-        }
+        // read: one that fails (CompiledActivation.FailsReload) goes to unread like any other, and a statement that came to rebind a slot would be read here.
+        EmitSlotCells(_variants, nameof(CompiledActivation.VariantCellOf), unread);
 
         // each object's cell, found again as each Variant's is. A Set the interpreter ran stores the reference into the cell the slot holds, so this finds
         // the same cell; it is read from the frame again rather than assumed kept. A field's is found again where the interpreter finds it, as a scalar
@@ -1518,20 +1530,17 @@ internal sealed partial class ProcedureEmitter
             if (_fieldNumbers.ContainsKey(slot))
             {
                 EmitObjectCell(slot, cell, nameof(CompiledActivation.ReloadFieldCell));
-                continue;
             }
-
-            _il.Emit(OpCodes.Ldarg_0);
-            _il.Emit(OpCodes.Ldc_I4, slot);
-            _il.Emit(OpCodes.Ldloca, cell);
-            _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.TryReloadObjectCell))!);
-            _il.Emit(OpCodes.Brfalse, unread);
+            else
+            {
+                EmitSlotCell(slot, cell, nameof(CompiledActivation.ObjectCellOf), unread);
+            }
         }
 
-        EmitReloadRecordCells(unread);
-
-        EmitReloadTextCells(unread);
-        EmitArrayReload(unread);
+        // each record's holder, each String's cell and each array's, found again: what the interpreter ran may have bound the slot to another.
+        EmitSlotCells(_records.Where(record => !_analysis.FieldSlots.Contains(record.Key)), nameof(CompiledActivation.RecordCellOf), unread);
+        EmitSlotCells(_texts, nameof(CompiledActivation.StringCellOf), unread);
+        EmitSlotCells(_arrays, nameof(CompiledActivation.ArrayCellOf), unread);
 
         // the function result variable too, which the spill before the call wrote.
         if (_result is { } result)
