@@ -259,7 +259,7 @@
     <value>Cet appel dépasserait la profondeur maximale de la pile d'appels de la session - probablement une récursion non bornée.</value>
   </data>
   <data name="VBGoSub_OutOfStackSpace_Verbose" xml:space="preserve">
-    <value>Ce GoSub dépasserait la profondeur maximale de la liste de reprise GoSub - probablement un GoSub qui ne revient jamais.</value>
+    <value>Ce GoSub dépasserait la profondeur maximale de la liste de reprise GoSub, probablement parce qu'un GoSub ne revient jamais.</value>
   </data>
   <data name="VBProcedureCall_OutOfMemory_Temporary_Verbose" xml:space="preserve">
     <value>La mémoire de la session n'a plus de place pour la variable temporaire dans laquelle cet argument est passé.</value>

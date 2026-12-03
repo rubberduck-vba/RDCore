@@ -166,7 +166,7 @@ token, which literal, which type) are carried in the diagnostic's verbose detail
 |[VBR00017](vbr00017.md)|Can't perform requested operation|An operation is not possible in the state the session is in|
 |[VBR00018](vbr00018.md)|User interrupt occurred|The program is interrupted|
 |[VBR00020](vbr00020.md)|Resume without error|A `Resume` runs with no error to resume from|
-|[VBR00028](vbr00028.md)|Out of stack space|The call stack is full|
+|[VBR00028](vbr00028.md)|Out of stack space|The call stack is full, or a procedure has too many `GoSub`s pending|
 |[VBR00035](vbr00035.md)|Sub or Function not defined|A call names a procedure that is not defined|
 |[VBR00047](vbr00047.md)|Too many DLL application clients|A `Declare`d library has more clients than it supports|
 |[VBR00048](vbr00048.md)|Error in loading DLL|A library named by a `Declare` cannot be loaded|

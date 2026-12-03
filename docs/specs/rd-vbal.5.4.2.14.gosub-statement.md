@@ -31,8 +31,13 @@ the resolved offset ([**RD-VBAL §3.5.2** Instruction](rd-vbal.3.5.2.instruction
 `GoSub` and `Return` give each activation its own *GoSub Resumption List*: a per-activation LIFO stack of
 return offsets ([**RD-VBAL §3.5.4** Execution](rd-vbal.3.5.4.execution.md)).
 
-1. The `GoSub` pushes the offset right after itself onto the activation's GoSub Resumption List.
-2. Execution branches to the `GoSub`'s target.
+1. If the activation's GoSub Resumption List holds 250,000 offsets, run-time error 28 is raised and the `GoSub` does not branch.
+2. Otherwise, the `GoSub` pushes the offset right after itself onto the activation's GoSub Resumption List.
+3. Execution branches to the `GoSub`'s target.
+
+|Condition|Run-time error|
+|---|---|
+|The activation has 250,000 `GoSub`s it has not returned from (step 1), such as a subroutine that calls itself with `GoSub` and never returns.|[28](../diagnostics/vbr00028.md) (Out of stack space), which the activation's error handler can trap|
 
 A successful `On…GoSub` branch performs the same push
 ([**RD-VBAL §5.4.2.16** On...GoSub Statement](rd-vbal.5.4.2.16.on-gosub-statement.md)).
@@ -51,8 +56,8 @@ had reached the end of the procedure body
 ## Implementation
 
 - `RDCore.Runtime.Execution.ProcedureExecutor` dispatches `GoSub` instructions.
-- The GoSub Resumption List is manipulated through `CallStackFrame.PushGoSubReturn` and
-  `CallStackFrame.TryPopGoSubReturn`.
+- The GoSub Resumption List is manipulated through `CallStackFrame.TryPushGoSubReturn` and
+  `CallStackFrame.TryPopGoSubReturn`; `CallStackFrame.MaxGoSubDepth` is the bound of step 1.
 - The GoSub Resumption List is a plain stack, not a per-offset dictionary like the other three activation
   states (block state, `For` loop state, `For Each` state).
 - [ICallStackFrame](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Runtime.Abstract.Execution.ICallStackFrame.html)`.GoSubDepth` exposes the
