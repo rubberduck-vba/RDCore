@@ -64,7 +64,7 @@ public sealed class ParamArrayByRefTests
     private const string PassedOn = "Private Sub Outer(ParamArray b() As Variant) ;;     Assign b(0) ;; End Sub ;; Private Sub Assign(ByRef x As Variant) ;;     x = {0} ;; End Sub"
         + " ;; Private Sub Outer2(ParamArray b() As Variant) ;;     Middle b(0) ;; End Sub ;; Private Sub Middle(ByRef y As Variant) ;;     Assign y ;; End Sub";
 
-    // Excel: oracle paramarray-byref-passed-on P1-P5
+    // Excel-verified: oracle paramarray-byref-passed-on P1-P5
     [TestMethod]
     [DataRow("x + 0.75", "Dim n As Long ;; n = 1 ;; Outer n ;; P n ;; P TypeName(n)", "2|Long|", DisplayName = "a Long, given a Double")]
     [DataRow("\"abc\"", "Dim n As Long ;; n = 1 ;; Outer n ;; P Err.Number ;; P n", "13|1|", DisplayName = "what a Long cannot hold is a type mismatch")]
