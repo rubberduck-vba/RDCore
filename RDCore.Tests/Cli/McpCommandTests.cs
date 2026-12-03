@@ -130,14 +130,22 @@ public sealed class McpCommandTests
                 "End Sub",
                 "")));
 
-        // the workspace's findings, as an assistant asks for them first; the module's are the ones about the form's members.
-        var diagnosed = await session.CallLoadedAsync(CoreAssistantTools.GetDiagnostics, new JsonObject());
+        // the workspace's findings, as an assistant asks for them first; the module's are the ones about the form's members. An early call can be answered
+        // with none, before the module is analyzed: it is asked again until the module has a finding, which it has in either language (RDC01001 on its name).
+        static List<string?> CodesOfTheModule(JsonObject answer)
+            => [.. answer["result"]!["structuredContent"]?["diagnostics"]?.AsArray()
+                .Where(diagnostic => (string?)diagnostic!["location"]!["path"] == "Module1.bas")
+                .Select(diagnostic => (string?)diagnostic!["code"]) ?? []];
 
-        Assert.IsFalse((bool)diagnosed["result"]!["isError"]!, diagnosed.ToJsonString());
-        var codes = diagnosed["result"]!["structuredContent"]!["diagnostics"]!.AsArray()
-            .Where(diagnostic => (string?)diagnostic!["location"]!["path"] == "Module1.bas")
-            .Select(diagnostic => (string?)diagnostic!["code"])
-            .ToList();
+        JsonObject diagnosed;
+        do
+        {
+            diagnosed = await session.CallLoadedAsync(CoreAssistantTools.GetDiagnostics, new JsonObject());
+            Assert.IsFalse((bool)diagnosed["result"]!["isError"]!, diagnosed.ToJsonString());
+        }
+        while (CodesOfTheModule(diagnosed).Count == 0);
+
+        var codes = CodesOfTheModule(diagnosed);
         Assert.AreEqual(notFound, codes.Contains("VBC09316"), diagnosed.ToJsonString());
         await session.EndAsync();
     }
