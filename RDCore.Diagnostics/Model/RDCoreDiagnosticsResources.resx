@@ -814,6 +814,9 @@
   <data name="QualifiedArrayIgnoresOptionBase_Message" xml:space="preserve">
     <value>This call of the library&apos;s Array function returns an array that starts at 0: only the unqualified Array follows Option Base 1.</value>
   </data>
+  <data name="ObsoleteObjectErrorConstant_Message" xml:space="preserve">
+    <value>RD-VBA does not need vbObjectError: an error the program raises never clashes with a run-time error. Keep it only in code that also runs on MS-VBA or VB6.</value>
+  </data>
   <data name="BooleanAssignedInIfElse_Fix" xml:space="preserve">
     <value>Assign the condition to &apos;{0}&apos;</value>
   </data>
