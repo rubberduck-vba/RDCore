@@ -380,7 +380,7 @@ public sealed class CallByNameTests
             "Public Function ViaParamArray(ParamArray a()) As Long", "    ViaParamArray = a(0).Twice", "End Function")),
     ];
 
-    // the statements run with `g` a new Gate and `n` a Num declared As New, never yet referred to.
+    // the statements run with `g` a new Gate and `n` a Num declared As New that no statement has referred to.
     private static Task<string[]> ProbeNum(params string[] lines)
         => RunAsync(Nums, string.Join("\r\n",
             "Attribute VB_Name = \"Program\"",
