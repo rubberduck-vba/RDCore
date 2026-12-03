@@ -2940,6 +2940,13 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
                 return false;
             }
 
+            // a variable declared As New is given an object when it is referred to (MS-VBAL §5.2.3.1.4): the one place it is, a read of it.
+            if (named.IsAutoInstantiated && ReadBoundVariable(session, named) is { IsSuccess: false } instantiation)
+            {
+                evaluated = instantiation;
+                return false;
+            }
+
             cell = new VariantReferenceBindingHandle(variableCell, declaredAs);
             return true;
         }
@@ -3158,6 +3165,13 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
         if (!session.Symbols.Resolver.TryGetAddress(argumentSymbol, out var address)
             || !session.Symbols.Resolver.GetValue(argumentSymbol).BindingCapabilities.HasFlag(BindingCapabilities.SetValue))
         {
+            return false;
+        }
+
+        // a variable declared As New is given an object when it is referred to (MS-VBAL §5.2.3.1.4): the one place it is, a read of it.
+        if (argumentSymbol.GetProperty(SymbolProperties.AutoInstantiated) && Evaluate(session, argument, context) is { IsSuccess: false } notMade)
+        {
+            evaluated = notMade;
             return false;
         }
 

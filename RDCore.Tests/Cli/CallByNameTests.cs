@@ -276,6 +276,44 @@ public sealed class CallByNameTests
 
     #endregion
 
+    #region a variable declared As New, given to a ParamArray or a Variant parameter, is given an object (MS-VBAL §5.2.3.1.4)
+
+    private static readonly (string Name, string Source)[] Nums =
+    [
+        ("Num", ClassModule("Num",
+            "Option Explicit",
+            "Public Value As Long",
+            "Private Sub Class_Initialize()", "    Value = 21", "End Sub",
+            "Public Function Twice() As Long", "    Twice = Value * 2", "End Function")),
+        ("Gate", ClassModule("Gate",
+            "Option Explicit",
+            "Public Function Twice(ByVal x As Object) As Long", "    Twice = x.Twice", "End Function",
+            "Public Function ViaVariant(v) As Long", "    ViaVariant = v.Twice", "End Function",
+            "Public Function ViaParamArray(ParamArray a()) As Long", "    ViaParamArray = a(0).Twice", "End Function")),
+    ];
+
+    // the statements run with `g` a new Gate and `n` a Num declared As New, never yet referred to.
+    private static Task<string[]> ProbeNum(params string[] lines)
+        => RunAsync(Nums, string.Join("\r\n",
+            "Attribute VB_Name = \"Program\"",
+            "Public Sub Main()",
+            "    Dim g As New Gate",
+            "    Dim n As New Num",
+            "    " + string.Join("\r\n    ", lines),
+            "End Sub",
+            string.Empty));
+
+    [TestMethod]
+    [DataRow("Debug.Print CallByName(g, \"Twice\", VbMethod, n)", DisplayName = "CallByName's ParamArray")]
+    [DataRow("Debug.Print CallByName(g, \"ViaVariant\", VbMethod, n)", DisplayName = "CallByName to a Variant parameter")]
+    [DataRow("Debug.Print g.ViaParamArray(n)", DisplayName = "a user ParamArray")]
+    [DataRow("Debug.Print g.ViaVariant(n)", DisplayName = "a user Variant parameter")]
+    [DataRow("Debug.Print Array(n)(0).Twice", DisplayName = "Array's ParamArray")]
+    public async Task AnAsNewVariable_GivenAsAnArgument_IsGivenAnObject(string statement)
+        => CollectionAssert.AreEqual(new[] { "42" }, await ProbeNum(statement));
+
+    #endregion
+
     // a member CallByName calls that runs End ends the program there, as a direct call of it does: nothing after the CallByName runs, an On Error Resume Next
     // of the caller has no error to go on from, and the session is reset as End resets it.
     [TestMethod]
