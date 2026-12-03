@@ -76,6 +76,7 @@ internal sealed class HostExecuteHandler(
         if (errors.Length == 0)
         {
             HeldDefinitions.Loaded(session, request.ModuleName);
+            sessionProvider.Execution.ApplyBreakpointsAskedBeforeDefinition(request.ModuleName);
         }
 
         // a module that failed to load - a syntax error in it, or code that no longer compiled once what a program held was applied - has none of its code, or
