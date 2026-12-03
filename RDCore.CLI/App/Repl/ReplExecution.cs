@@ -60,7 +60,7 @@ internal static class ReplExecution
         context.Debugger.Running();
         try
         {
-            var result = await context.Platform.ExecuteAsync(source, context.Program.Module, entryPoint, debug: true, immediate: false, CancellationToken.None);
+            var result = await context.Platform.ExecuteAsync(source, context.Program.Module, entryPoint, debug: true,CancellationToken.None);
             await RenderAsync(context, result);
             if (result.Outcome is ExecutionOutcome.Refused)
             {
