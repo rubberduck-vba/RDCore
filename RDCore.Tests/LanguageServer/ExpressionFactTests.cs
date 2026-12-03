@@ -95,6 +95,18 @@ public sealed class ExpressionFactTests
     public void ANameWrittenAsItIsDeclared_IsNoMismatch()
         => Assert.IsFalse(LastValue([], ["Dim x", "Dim Total As Long", "x = Total"]).Flags.HasFlag(ValueExpressionSemanticFlags.CaseMismatch));
 
+    // MS-VBAL §5.6.2.1: a property read is its Property Get, whichever of its Let and Get is declared first.
+    [TestMethod]
+    [DataRow("Public Property Let Value(ByVal v As Long)\r\nEnd Property\r\nPublic Property Get Value() As Long\r\nEnd Property", DisplayName = "Let first")]
+    [DataRow("Public Property Get Value() As Long\r\nEnd Property\r\nPublic Property Let Value(ByVal v As Long)\r\nEnd Property", DisplayName = "Get first")]
+    public void APropertyRead_IsACallOfItsGet_WhateverTheDeclarationOrder(string members)
+    {
+        var fact = LastValue([], ["Dim x", "Dim c As New Pair", "x = c.Value"], Class("Pair", members.Split("\r\n")));
+
+        Assert.AreEqual(ExpressionClassification.Property, fact.Classification);
+        Assert.IsTrue(fact.Flags.HasFlag(ValueExpressionSemanticFlags.ProcedureCall));
+    }
+
     [TestMethod]
     public void AConstant_IsAConstant()
         => Assert.AreEqual(ExpressionClassification.Constant, LastValue(["Public Const Limit As Long = 9"], ["Dim x", "x = Limit"]).Classification);
