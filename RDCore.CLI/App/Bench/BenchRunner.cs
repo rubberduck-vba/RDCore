@@ -402,7 +402,7 @@ internal sealed class BenchRunner(
     {
         foreach (var module in modules.Where(loaded => loaded.Kind is ModuleType.StdModule))
         {
-            if (!session.Symbols.TryResolveValue(module.Name, GlobalSymbols.UnresolvedSymbol, out var symbol) || symbol is null)
+            if (!session.Symbols.TryResolveValue(module.Name, GlobalSymbols.UnresolvedSymbol, out var symbol))
             {
                 continue;
             }

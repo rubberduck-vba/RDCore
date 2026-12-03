@@ -1133,24 +1133,6 @@ internal sealed class SessionSymbols(ISessionStorage storage, RuntimeCallStack c
 
     public bool TryGetModule(Uri moduleUri, [NotNullWhen(true)] out VBModuleSymbol? module) => table.TryGetModule(moduleUri, out module);
 
-    public bool TryResolveValue(string name, Symbol scope, out Symbol? symbol)
-    {
-        symbol = Resolver.ResolveValue(name, ScopeKind.Unallocated, scope.Uri).Symbol;
-        return symbol is not null;
-    }
-
-    public bool TryResolveType(string name, Symbol scope, out Symbol? symbol)
-    {
-        symbol = Resolver.ResolveType(name, ScopeKind.Unallocated, scope.Uri).Symbol;
-        return symbol is not null;
-    }
-
-    public bool TryResolveConditionalConstant(string name, Symbol scope, out Symbol? symbol)
-    {
-        symbol = Resolver.ResolveConditionalConstant(name, ScopeKind.Unallocated, scope.Uri).Symbol;
-        return symbol is not null;
-    }
-
     public ICallStackFrame CreateFrame(SyntaxNodeId nodeId, StaticSymbol procedure, ModuleDirectives directives = default)
         => new CallStackFrame(nodeId, procedure, [], storage, directives);
 
