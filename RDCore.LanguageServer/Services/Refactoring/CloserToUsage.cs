@@ -325,7 +325,7 @@ internal static class CloserToUsage
             return (null, new(CloserToUsageRefusalKind.SharesItsLine, target.Variable.Name));
         }
 
-        var into = target.Into.Source;
+        var intoLines = TextLines.Of(target.Into.Source);
         var written = target.IsOfTheModule ? keyword.ToString() : target.Variable is VBLocalVariableSymbol { IsStatic: true } ? "Static" : "Dim";
         var line = target.Before.SourceLocation.Range.Start.Line;
         var declarator = Slice(text, new SourceRange(target.Declaration.NameRange!.Value.Start, target.Declaration.SourceLocation.Range.End));
@@ -335,7 +335,7 @@ internal static class CloserToUsage
             new RefactorTextEdit
             {
                 Range = new SourceRange(at, at),
-                NewText = $"{DeclarationEdits.IndentOf(into, line)}{written} {declarator}{TextLines.Of(into).NewLine}",
+                NewText = $"{intoLines.IndentOf(line)}{written} {declarator}{intoLines.NewLine}",
             },
             .. target.Unqualified.Select(range => new RefactorTextEdit { Range = range, NewText = string.Empty }),
         ];
