@@ -1,7 +1,7 @@
 using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using RDCore.Diagnostics.Model;
+using RDCore.Runtime.LanguageCore.StdLib;
 using RDCore.SDK.Extensibility.Diagnostics;
-using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Semantics.Flags;
 
 namespace RDCore.Diagnostics.Analyzers;
@@ -30,7 +30,7 @@ internal sealed class ObsoleteObjectErrorConstantAnalyzer : IModuleAnalyzer
 
         return semantics.Procedures.SelectMany(procedure => procedure.Expressions)
             .Where(fact => fact is { Binding: { } binding } && fact.Flags.HasFlag(ValueExpressionSemanticFlags.BoundToLibrary)
-                && string.Equals(SymbolUri.QualifiedNameOf(binding), LibraryConstant, StringComparison.OrdinalIgnoreCase))
+                && string.Equals(StdLibSymbolReader.QualifiedNameOf(binding), LibraryConstant, StringComparison.OrdinalIgnoreCase))
             .DistinctBy(fact => fact.Location.Range)
             .Select(fact => new AnalyzerFinding(RDCoreDiagnosticId.ObsoleteObjectErrorConstant.ToCode(), fact.Location.Range,
                 DiagnosticSeverity.Hint, RDCoreDiagnosticsResources.ObsoleteObjectErrorConstant_Message));
