@@ -29,14 +29,14 @@ internal sealed class ReplShell(
     ReplDocument document,
     IReplCommandDispatcher dispatcher,
     ILogger<ReplShell> logger,
+    ReplServerQuestions questions,
+    IConsoleKeys keys,
+    IOptions<AppOptions> options,
+    ReplSessionStops stops,
+    IOptions<SDK.Server.Configuration.SdkAppOptions> platformOptions,
     ConsolePromptEditor? editor = null,
     ReplProgressDisplay? progress = null,
-    ReplServerQuestions? questions = null,
-    IConsoleKeys? keys = null,
-    IOptions<AppOptions>? options = null,
-    ReplBlocks? blocks = null,
-    ReplSessionStops? stops = null,
-    IOptions<SDK.Server.Configuration.SdkAppOptions>? platformOptions = null)
+    ReplBlocks? blocks = null)
 {
     // the progress of the language server's work is drawn while the shell runs: its display is the shell's for as long.
     private readonly ReplProgressDisplay? _progress = progress;
@@ -61,17 +61,14 @@ internal sealed class ReplShell(
         using var breakHandler = new ConsoleBreakHandler(OnBreak);
         var context = new ReplCommandContext(program, console, platform, document, dispatcher.Commands)
         {
-            BreakListingLines = options?.Value.BreakListingLines ?? AppOptions.DefaultBreakListingLines,
-            AnsiCodePage = platformOptions?.Value.Environment.AnsiCodePage ?? SDK.Workspace.ModuleFileText.DefaultAnsiCodePage,
+            BreakListingLines = options.Value.BreakListingLines,
+            AnsiCodePage = platformOptions.Value.Environment.AnsiCodePage,
         };
         _debugger = context.Debugger;
 
         // a handler of an event that stops while no program runs (a click on a form the shell loaded) breaks there, above the line being typed.
         void OnSessionStopped(SDK.Platform.Protocol.ExecuteResult stop) => _ = SayTheSessionStopAsync(context, stop);
-        if (stops is not null)
-        {
-            stops.Stopped += OnSessionStopped;
-        }
+        stops.Stopped += OnSessionStopped;
 
         try
         {
@@ -79,10 +76,7 @@ internal sealed class ReplShell(
         }
         finally
         {
-            if (stops is not null)
-            {
-                stops.Stopped -= OnSessionStopped;
-            }
+            stops.Stopped -= OnSessionStopped;
         }
     }
 
@@ -142,7 +136,7 @@ internal sealed class ReplShell(
         finally
         {
             // a question the shell never got to ask is answered with no choice: the server isn't left waiting for a shell that has ended.
-            questions?.Close();
+            questions.Close();
         }
     }
 
@@ -301,11 +295,6 @@ internal sealed class ReplShell(
     // the questions that wait are asked as a line would be read, on a thread of their own the shell waits for on the token; whether the shell goes on.
     private async Task<bool> AskWaitingAsync(CancellationToken token)
     {
-        if (questions is null || keys is null)
-        {
-            return true;
-        }
-
         try
         {
             await Task.Run(() => questions.AskWaiting(keys), CancellationToken.None).WaitAsync(token);

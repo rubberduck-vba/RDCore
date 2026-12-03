@@ -189,11 +189,11 @@ public sealed class ConfigCommandTests
     [TestMethod]
     public void TheVerb_DescribesTheSettingsAUserCanSet_TheConsolesThemesAmongTheirValues()
     {
-        var descriptor = Sut.Describe(["light", "dark"]);
-        var settings = descriptor.Forms[1][0].Settings;
+        var forms = Sut.Forms(["light", "dark"]);
+        var settings = forms[1][0].Settings;
 
-        Assert.AreEqual(VerbArgumentKind.Setting, descriptor.Forms[1][0].Kind);
-        Assert.AreEqual(VerbArgumentKind.SettingValue, descriptor.Forms[1][1].Kind);
+        Assert.AreEqual(VerbArgumentKind.Setting, forms[1][0].Kind);
+        Assert.AreEqual(VerbArgumentKind.SettingValue, forms[1][1].Kind);
         Assert.IsTrue(settings.All(setting => setting.IsSettable), "no deployment setting");
         Assert.IsTrue(settings.Any(setting => setting.Key == "Diagnostics.HungarianNotation.AllowedNames"), "an extension's");
         CollectionAssert.AreEqual(new[] { "dark", "light" }, settings.Single(setting => setting.Key == "CLI.Theme").Choices.ToArray());

@@ -30,7 +30,7 @@ internal sealed record class ConfigReplCommand(ConfigCommand Config, IAppThemeSe
 
     public string Summary => Resources.Config_Summary;
 
-    public IReadOnlyList<IReadOnlyList<VerbArgument>> Forms => Config.Describe(Themes.ThemeNames).Forms;
+    public IReadOnlyList<IReadOnlyList<VerbArgument>> Forms => Config.Forms(Themes.ThemeNames);
 
     public async Task<ReplCommandResult> ExecuteAsync(ReplCommandContext context, string arguments, CancellationToken token)
     {

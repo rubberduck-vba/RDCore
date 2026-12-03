@@ -46,9 +46,7 @@ public sealed class ReplWorkspaceShellTests
             new BreakReplCommand(), new FoldReplCommand(), new DuckyReplCommand(new ConsoleUserInteraction(keys, output, consoleWidth: () => 80)),
             new ContReplCommand(),
         ];
-        var shell = new ReplShell(
-            program, _console, _platform, new ReplDocument(program, _platform), new ReplCommandDispatcher(commands), NullLogger<ReplShell>.Instance,
-            new ConsolePromptEditor(keys, output, () => 80));
+        var shell = ReplShells.Of(program, _console, _platform, new ReplCommandDispatcher(commands), keys, new ConsolePromptEditor(keys, output, () => 80));
         await shell.RunAsync(CancellationToken.None);
         return program;
     }

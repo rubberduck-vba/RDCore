@@ -22,8 +22,11 @@ public sealed class ReplBlockCompletionTests
     // a shell with its prompt wired as the shell's own is: the keys run out, and the shell ends.
     private sealed class Shell
     {
+        private readonly ScriptedKeys _keys;
+
         public Shell(ScriptedKeys keys, params (int Number, string Statement)[] lines)
         {
+            _keys = keys;
             Program = ReplIndentation.Program(Microsoft.Extensions.Options.Options.Create(new RDCore.SDK.Server.Configuration.SdkAppOptions()), liveSettings: null, logger: null);
             foreach (var (number, statement) in lines)
             {
@@ -56,8 +59,7 @@ public sealed class ReplBlockCompletionTests
         public async Task RunAsync()
         {
             var platform = Substitute.For<IReplPlatformClient>();
-            var shell = new ReplShell(
-                Program, Console, platform, new ReplDocument(Program, platform), Dispatcher, NullLogger<ReplShell>.Instance, Editor, blocks: Blocks);
+            var shell = ReplShells.Of(Program, Console, platform, Dispatcher, _keys, Editor, Blocks);
             await shell.RunAsync(CancellationToken.None);
         }
 

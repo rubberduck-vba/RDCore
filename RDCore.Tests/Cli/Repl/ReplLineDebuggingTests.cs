@@ -62,10 +62,9 @@ public sealed class ReplLineDebuggingTests
         var program = new ReplProgram { AttachedToWorkspace = attachedToWorkspace };
         var keys = new ScriptedKeys(interactive: false).Lines("Main");
         var output = new StringWriter();
-        var shell = new ReplShell(
-            program, _console, _platform, new ReplDocument(program, _platform),
-            new ReplCommandDispatcher([Quiet(ReplCommandNames.Splash), Quiet(ReplCommandNames.Memory)]), NullLogger<ReplShell>.Instance,
-            new ConsolePromptEditor(keys, output, () => 80));
+        var shell = ReplShells.Of(
+            program, _console, _platform, new ReplCommandDispatcher([Quiet(ReplCommandNames.Splash), Quiet(ReplCommandNames.Memory)]),
+            keys, new ConsolePromptEditor(keys, output, () => 80));
 
         await shell.RunAsync(CancellationToken.None);
 
