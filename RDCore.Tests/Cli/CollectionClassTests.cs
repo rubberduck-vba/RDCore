@@ -21,6 +21,10 @@ public sealed class CollectionClassTests
     private static async Task<string> ErrorOfAsync(params string[] body)
         => (await RunAsync(["Dim c As New Collection", .. body.SkipLast(1), "On Error Resume Next", body[^1], "Debug.Print Err.Number"]))[^1];
 
+    // the number an error was raised with, then the count, after a failing statement against a collection of the two members 1 and 2.
+    private static Task<string[]> ErrorAndCountOfAsync(string failing)
+        => RunAsync("Dim c As New Collection", "c.Add 1", "c.Add 2", "On Error Resume Next", failing, "Debug.Print Err.Number", "Debug.Print c.Count");
+
     [TestMethod]
     public async Task ANewCollection_IsEmpty()
         => CollectionAssert.AreEqual(new[] { "0" }, await RunAsync("Dim c As New Collection", "Debug.Print c.Count"));
@@ -137,13 +141,58 @@ public sealed class CollectionClassTests
     public async Task AKeyThatIsALigatureOfAnotherUnderTextCompare_IsError457()
         => Assert.AreEqual("457", await ErrorOfAsync("c.Add 1, \"ae\"", "c.Add 2, Chr(230)"));
 
-    // vb6.exe: parity-029 collection-empty-key / collection-key-text.
+    // "Straße" and "STRASSE" are one key in Excel (N12, N13) and in vb6.exe (parity-029 collection-key-text).
     [TestMethod]
-    public async Task APositionOfNullOrEmpty_IsAnInvalidArgument()
+    public async Task AKeyThatSpellsTheSharpSAsSS_IsError457()
+        => Assert.AreEqual("457", await ErrorOfAsync("c.Add 1, \"Stra\" & ChrW(223) & \"e\"", "c.Add 2, \"STRASSE\""));
+
+    // vb6.exe (parity-029 collection-empty-key, an empty collection) and Excel (oracle collection-null N16, N17, N19) agree.
+    [TestMethod]
+    public async Task ANullOrEmptyPositionInACollectionWithNoMember_IsAnInvalidArgument()
     {
-        Assert.AreEqual("5", await ErrorOfAsync("c.Add 1", "Debug.Print c(Null)"));
-        Assert.AreEqual("5", await ErrorOfAsync("c.Add 1", "Debug.Print c(Empty)"));
-        Assert.AreEqual("5", await ErrorOfAsync("c.Add 1", "Debug.Print c.Item(Null)"));
+        Assert.AreEqual("5", await ErrorOfAsync("Debug.Print c(Null)"));
+        Assert.AreEqual("5", await ErrorOfAsync("Debug.Print c(Empty)"));
+        Assert.AreEqual("5", await ErrorOfAsync("c.Remove Null"));
+        Assert.AreEqual("5", await ErrorOfAsync("c.Remove Empty"));
+    }
+
+    // Excel, oracle collection-null N01, N03, N05, N09.
+    [TestMethod]
+    public async Task ANullPosition_InACollectionWithMembers_IsATypeMismatch_AndChangesNothing()
+    {
+        Assert.AreEqual("13", await ErrorOfAsync("c.Add 1", "c.Add 2", "Debug.Print c(Null)"));
+        Assert.AreEqual("13", await ErrorOfAsync("c.Add 1", "c.Add 2", "Debug.Print c.Item(Null)"));
+        Assert.AreEqual("13", await ErrorOfAsync("c.Add 1", "c.Add 2", "c.Remove Null"));
+        Assert.AreEqual("13", await ErrorOfAsync("c.Add 1", "c.Add 2", "c.Add 3, , Null"));
+        Assert.AreEqual("13", await ErrorOfAsync("c.Add 1", "c.Add 2", "c.Add 3, , , Null"));
+        CollectionAssert.AreEqual(new[] { "13", "2" }, await ErrorAndCountOfAsync("c.Add 3, , Null"));
+    }
+
+    // Excel, oracle collection-null N02, N04, N06, N10: Empty is position 0.
+    [TestMethod]
+    public async Task AnEmptyPosition_InACollectionWithMembers_IsSubscriptOutOfRange_AndChangesNothing()
+    {
+        Assert.AreEqual("9", await ErrorOfAsync("c.Add 1", "c.Add 2", "Debug.Print c(Empty)"));
+        Assert.AreEqual("9", await ErrorOfAsync("c.Add 1", "c.Add 2", "c.Remove Empty"));
+        Assert.AreEqual("9", await ErrorOfAsync("c.Add 1", "c.Add 2", "c.Add 3, , Empty"));
+        Assert.AreEqual("9", await ErrorOfAsync("c.Add 1", "c.Add 2", "c.Add 3, , , Empty"));
+        CollectionAssert.AreEqual(new[] { "9", "2" }, await ErrorAndCountOfAsync("c.Add 3, , , Empty"));
+    }
+
+    // Excel, oracle collection-null N07, N08: a key is a String; Empty is passed, so it is not an omitted key.
+    [TestMethod]
+    public async Task ANullOrEmptyKey_IsATypeMismatch_AndAddsNothing()
+    {
+        CollectionAssert.AreEqual(new[] { "13", "2" }, await ErrorAndCountOfAsync("c.Add 3, Null"));
+        CollectionAssert.AreEqual(new[] { "13", "2" }, await ErrorAndCountOfAsync("c.Add 3, Empty"));
+    }
+
+    // Excel, oracle collection-null N18, N20: Before and After given together is 5 whatever they hold, an Empty included.
+    [TestMethod]
+    public async Task BeforeAndAfterTogether_AreAnInvalidArgument_AnEmptyOneIncluded()
+    {
+        Assert.AreEqual("5", await ErrorOfAsync("c.Add 1", "c.Add 2", "c.Add 3, , Null, 1"));
+        Assert.AreEqual("5", await ErrorOfAsync("c.Add 1", "c.Add 2", "c.Add 3, , Empty, 1"));
     }
 
     [TestMethod]
