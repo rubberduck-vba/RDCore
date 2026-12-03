@@ -373,14 +373,8 @@ internal static partial class InterfaceImplementation
         // the parameters and the type as the symbols of a library's member say them; null when an Optional parameter has a default, which they do not write.
         private static Signature? FromSymbol(VBTypeMemberSymbol member)
         {
-            var symbols = member switch
-            {
-                VBEventMemberSymbol handled => handled.Parameters,
-                _ => ParametersOf(member),
-            };
-
             var parameters = new List<Parameter>();
-            foreach (var parameter in symbols.Where(parameter => parameter.Name != "Me"))
+            foreach (var parameter in ParameterRemoval.ParametersOf(member))
             {
                 if (parameter.IsOptional && parameter.DefaultValue is not null)
                 {
@@ -393,16 +387,11 @@ internal static partial class InterfaceImplementation
                 parameters.Add(new Parameter(parameter.Name, written, isParamArray));
             }
 
-            var asClause = member is VBFunctionMemberSymbol && member.ResolvedType is not VBVoidType ? $" As {NameOfType(member.ResolvedType)}" : string.Empty;
+            var asClause = member is VBFunctionMemberSymbol or VBPropertyGetMemberSymbol && member.ResolvedType is not VBVoidType
+                ? $" As {NameOfType(member.ResolvedType)}"
+                : string.Empty;
             return new Signature(parameters, string.Empty, asClause, IsObject(member.ResolvedType), member.ResolvedType is VBVariantType);
         }
-
-        private static IEnumerable<VBParameterSymbol> ParametersOf(VBTypeMemberSymbol member) => member switch
-        {
-            VBProcedureMemberSymbol procedure => procedure.Parameters,
-            VBFunctionMemberSymbol function => function.Parameters,
-            _ => [],
-        };
 
         private static string Passing(ParameterKind kind) => kind is ParameterKind.ExplicitByVal or ParameterKind.ImplicitByVal ? "ByVal" : "ByRef";
 
@@ -453,7 +442,7 @@ internal static partial class InterfaceImplementation
                 // a variable of the class of the same type, or its own property of the same type with no index.
                 var field = own.FirstOrDefault(candidate => candidate.Kind == SymbolKindExt.Field && SameType(candidate.ResolvedType, member.ResolvedType));
                 var property = own.FirstOrDefault(candidate => ImplementsSemantics.KindOf(candidate) == kind
-                    && ParametersOf(candidate).Count(parameter => parameter.Name != "Me") == (kind is MemberKind.PropertyGet ? 0 : 1)
+                    && ParameterRemoval.ParametersOf(candidate).Length == (kind is MemberKind.PropertyGet ? 0 : 1)
                     && SameType(TypeCarried(candidate, kind), member.ResolvedType));
                 if (field is null && (property is null || (kind is MemberKind.PropertyGet && signature.IsVariant)))
                 {
@@ -491,7 +480,7 @@ internal static partial class InterfaceImplementation
 
         // the type a property carries: what a Get returns, and what the value parameter of a Let or a Set takes.
         private static VBType? TypeCarried(VBTypeMemberSymbol property, MemberKind kind)
-            => kind is MemberKind.PropertyGet ? property.ResolvedType : ParametersOf(property).LastOrDefault()?.ResolvedType;
+            => kind is MemberKind.PropertyGet ? property.ResolvedType : ParameterRemoval.ParametersOf(property).LastOrDefault()?.ResolvedType;
 
         private static bool SameType(VBType? left, VBType right) => left is not null && left is not VBUnknownType && right is not VBUnknownType && ParameterLists.SameType(left, right);
     }

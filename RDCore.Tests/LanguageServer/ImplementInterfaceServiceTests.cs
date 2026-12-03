@@ -174,6 +174,32 @@ public sealed class ImplementInterfaceServiceTests
     private static readonly string LiveSub = Hiding("LiveSub", "1", "Private Sub IGreeting_Hello()\r\nEnd Sub\r\n");
     private static readonly string DeadVariable = Hiding("DeadVariable", "0", "Private IGreeting_Hello As Long\r\n");
 
+    // a library whose interface has an indexed Property Get, and a class that implements it (line 6).
+    private static readonly LibraryDescription Grids = new()
+    {
+        Name = "Grids",
+        Classes =
+        [
+            new ClassDescription
+            {
+                Name = "IGrid",
+                Members =
+                [
+                    new MemberDescription
+                    {
+                        Name = "Cell", Kind = MemberKind.PropertyGet, Type = "String",
+                        Parameters = [new ParameterDescription { Name = "Row", Type = "Long", IsByVal = true }],
+                    },
+                ],
+            },
+        ],
+    };
+
+    private const string Sheet = ClassHeader +
+        "Attribute VB_Name = \"Sheet\"\r\n" +
+        "Option Explicit\r\n" +
+        "Implements Grids.IGrid\r\n";
+
     private const int Version = 4;
 
     private readonly IWorkspaceDocumentService _documents = Substitute.For<IWorkspaceDocumentService>();
@@ -193,7 +219,7 @@ public sealed class ImplementInterfaceServiceTests
             new("Panel.cls", Root, Panel, version: Version), new("IGreet.cls", Root, IGreet, version: 1), new("Greeter.cls", Root, Greeter, version: 1),
             new("Branchy.cls", Root, Branchy, version: 1), new("IGreeting.cls", Root, IGreeting, version: 1), new("DeadSub.cls", Root, DeadSub, version: 1),
             new("LiveSub.cls", Root, LiveSub, version: 1),
-            new("DeadVariable.cls", Root, DeadVariable, version: 1),
+            new("DeadVariable.cls", Root, DeadVariable, version: 1), new("Sheet.cls", Root, Sheet, version: Version),
         ];
         _documents.GetAllDocuments().Returns(documents);
         // the client has them open, so their edits name the version it has.
@@ -212,7 +238,8 @@ public sealed class ImplementInterfaceServiceTests
 
         var libraries = Substitute.For<IReferencedLibraryService>();
         libraries.SymbolsUnder(Arg.Any<Uri>()).Returns(call
-            => [.. new LibrarySymbolProvider(call.Arg<Uri>(), ReferencedLibraries.Load(new InMemoryLibrarySource(), [], [StandardLibrary.LibraryName])).ProvideSymbols()]);
+            => [.. new LibrarySymbolProvider(call.Arg<Uri>(),
+                ReferencedLibraries.Load(new InMemoryLibrarySource(Grids), ["Grids"], [StandardLibrary.LibraryName])).ProvideSymbols()]);
         _liveBranches = new ModuleLiveBranches(_documents, _parsing);
         _rename = new RenameService(
             _documents, _parsing, new IntrinsicSymbolResolver(), libraries, _options, NullLogger<RenameService>.Instance, OneProject.Registry(),
@@ -234,6 +261,15 @@ public sealed class ImplementInterfaceServiceTests
         Assert.IsNull(answer.Refusal, answer.Refusal);
         Assert.AreEqual(Version, answer.Version);
         Assert.AreEqual(Square + "\r\n" + SquareStubs, DeclarationEdits.ApplyTo(Square, answer.Edits!));
+    }
+
+    [TestMethod]
+    public async Task ALibrarysPropertyGet_IsImplementedWithItsParameters_AndItsType()
+    {
+        var answer = await _service.ImplementAsync(Document("Sheet.cls"), At(6, 0), CancellationToken.None);
+
+        Assert.IsNull(answer.Refusal, answer.Refusal);
+        StringAssert.Contains(DeclarationEdits.ApplyTo(Sheet, answer.Edits!), "Private Property Get IGrid_Cell(ByVal Row As Long) As String\r\n");
     }
 
     [TestMethod]
