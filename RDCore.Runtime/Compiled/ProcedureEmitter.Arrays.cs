@@ -38,9 +38,18 @@ internal sealed partial class ProcedureEmitter
     // whether the step being emitted keeps the arrays it finds (KeepsArrays).
     private bool _keepsArrays = true;
 
+    // each operation of ArrayOperations that finds an array in its holder, and its twin that finds the array compiled code keeps.
+    private static readonly Dictionary<string, string> KeptOperations = new(StringComparer.Ordinal)
+    {
+        [nameof(ArrayOperations.ScalarElement)] = nameof(ArrayOperations.KeptScalarElement),
+        [nameof(ArrayOperations.VariantElement)] = nameof(ArrayOperations.KeptVariantElement),
+        [nameof(ArrayOperations.ObjectElement)] = nameof(ArrayOperations.KeptObjectElement),
+        [nameof(ArrayOperations.Bound)] = nameof(ArrayOperations.KeptBound),
+    };
+
     // what an element is found in, onto the stack, for the operation of ArrayOperations named: the array compiled code keeps (by reference) and its holder,
-    // for the operation that finds it there, whose name is the operation's prefixed with Kept; or the holder alone. A step that may give a holder another
-    // array finds each in its holder. The name of the operation to call is returned.
+    // for the operation's twin that finds it there (KeptOperations); or the holder alone. A step that may give a holder another array finds each in its
+    // holder. The name of the operation to call is returned.
     private string LoadArrayFor(int array, string operation)
     {
         if (!_keepsArrays || !_knownArrays.TryGetValue(array, out var known))
@@ -51,7 +60,7 @@ internal sealed partial class ProcedureEmitter
 
         _il.Emit(OpCodes.Ldloca, known);
         LoadArrayHolder(array);
-        return "Kept" + operation;
+        return KeptOperations[operation];
     }
 
     // every array compiled code keeps, let go of: each is found in its holder again.
