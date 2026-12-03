@@ -1,3 +1,4 @@
+using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Runtime.Libraries;
 using RDCore.Tests.Runtime.Libraries;
 using static RDCore.Tests.Cli.ModuleWorkspace;
@@ -138,4 +139,22 @@ public sealed class AsNewDeclarationTests
     public async Task APublicVariableOfAnObjectDeclaredAsNew_IsANewObjectWhenItIsReferredTo()
         => Assert.AreEqual("1|False|0|", await RunAsync(
             "Dim h As New Holder\r\nh.C.Add 1\r\nP h.C.Count\r\nSet h.C = Nothing\r\nP (h.C Is Nothing)\r\nP h.C.Count", "", "Public C As New Collection"));
+
+    // an array of a record declared As New (§5.2.3.1.3 allows it on a member): each element is a new object when it is referred to, fixed-size or resized (parity run).
+    [TestMethod]
+    [DataRow("Items(1) As New Thing", "")]
+    [DataRow("Items() As New Thing", "ReDim x.Items(1)\r\n")]
+    public async Task EachElementOfAnArrayFieldOfARecordDeclaredAsNew_IsANewObjectWhenItIsReferredTo(string member, string redim)
+    {
+        var program = Program(
+            $"Dim x As TList\r\n{redim}x.Items(0).Value = 5\r\nP x.Items(0).Value\r\nP (x.Items(1) Is Nothing)\r\nSet x.Items(1) = Nothing\r\nP (x.Items(1) Is Nothing)\r\nP x.Items(1).Value",
+            $"Private Type TList\r\n    {member}\r\nEnd Type");
+
+        foreach (var engine in new[] { VBExecutionEngine.Interpreter, VBExecutionEngine.Compiled })
+        {
+            var output = await ModuleWorkspace.RunAsync([Thing], program, engine);
+
+            Assert.AreEqual("5|False|False|0|", string.Join(" ", output), engine.ToString());
+        }
+    }
 }
