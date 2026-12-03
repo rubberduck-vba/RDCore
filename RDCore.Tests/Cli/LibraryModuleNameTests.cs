@@ -87,6 +87,28 @@ public sealed class LibraryModuleNameTests
     }
 
     [TestMethod]
+    public async Task AClassOfTheProject_NamedLikeALibrarysModule_DeclaresNoNameOfTheProject()
+    {
+        // MS-VBAL §5.6.10: a class module's instance variable is a name of an object of the class, never a name of the project as a procedural module's is.
+        var strings = ("Strings", ClassModule("Strings", "Option Explicit", "Public X As Long"));
+
+        var errors = await LoadErrorsAsync([strings], Program("Debug.Print X"));
+
+        Assert.IsTrue(errors.Any(error => error == "Variable not defined: X"), string.Join(" | ", errors));
+    }
+
+    [TestMethod]
+    public async Task AClassOfTheProject_NamedLikeALibrarysModule_CallsTheProjectsOwnProcedure_BeforeTheLibrarysFunction()
+    {
+        // MS-VBAL §5.6.10: inside the class, its enclosing project's procedural modules come before a referenced project's, the library's included.
+        var strings = ("Strings", ClassModule("Strings", "Option Explicit", "Public Function First() As String", "First = Left(\"abc\", 1)", "End Function"));
+        var mod1 = ("Mod1", StandardModule(
+            "Mod1", "Option Explicit", "Public Function Left(ByVal S As String, ByVal N As Long) As String", "Left = \"PROJECT\"", "End Function"));
+
+        CollectionAssert.AreEqual(new[] { "PROJECT" }, await RunAsync([strings], [mod1], Program("Dim s As New Strings", "Debug.Print s.First")));
+    }
+
+    [TestMethod]
     public async Task ALibrarysModule_StillBinds_WhenTheProjectHasNothingOfItsName()
         => CollectionAssert.AreEqual(new[] { "4", "4" }, await RunAsync([], Program("Debug.Print Strings.LenB(\"ab\")", "Debug.Print VBA.Strings.LenB(\"ab\")")));
 

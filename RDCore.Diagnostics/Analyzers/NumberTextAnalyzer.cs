@@ -1,5 +1,6 @@
 ﻿using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using RDCore.Diagnostics.Model;
+using RDCore.Runtime.LanguageCore.StdLib;
 using RDCore.SDK.Extensibility.Diagnostics;
 using RDCore.SDK.Model;
 using RDCore.SDK.Model.AST.Abstract;
@@ -47,7 +48,8 @@ internal sealed class NumberTextAnalyzer : IModuleAnalyzer
         var findings = new List<AnalyzerFinding>();
         foreach (var call in module.Descendants().OfType<IndexExpressionNode>())
         {
-            if (!facts.TryGetValue(call.Callee.Identity, out var callee) || callee.Binding is not { } binding || !Str.Contains(SymbolUri.QualifiedNameOf(binding))
+            if (!facts.TryGetValue(call.Callee.Identity, out var callee) || callee.Binding is not { } binding
+                || StdLibSymbolReader.QualifiedNameOf(binding) is not { } qualified || !Str.Contains(qualified)
                 || Argument(call) is not { } argument)
             {
                 continue;
@@ -79,7 +81,7 @@ internal sealed class NumberTextAnalyzer : IModuleAnalyzer
         => new(id.ToCode(), range, DiagnosticSeverity.Warning, AnalyzerMessages.Format(message, name));
 
     private static bool IsBoundTo(ExpressionFactDto fact, string qualifiedName)
-        => fact.Binding is { } binding && string.Equals(SymbolUri.QualifiedNameOf(binding), qualifiedName, StringComparison.OrdinalIgnoreCase);
+        => fact.Binding is { } binding && string.Equals(StdLibSymbolReader.QualifiedNameOf(binding), qualifiedName, StringComparison.OrdinalIgnoreCase);
 
     // the argument given to Str's one parameter: by its name, or the first one.
     private static ExpressionNode? Argument(IndexExpressionNode call)

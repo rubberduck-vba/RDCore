@@ -4,6 +4,7 @@ using RDCore.Runtime.LanguageCore.Flow;
 using RDCore.Runtime.LanguageCore.Instructions;
 using RDCore.Runtime.LanguageCore.Refactoring;
 using RDCore.Runtime.LanguageCore.Static;
+using RDCore.Runtime.LanguageCore.StdLib;
 using RDCore.Runtime.LanguageCore.Symbols;
 using RDCore.SDK.Model;
 using RDCore.SDK.Model.AST.Abstract;
@@ -931,8 +932,8 @@ internal static class InlineCall
         private List<IndexExpressionNode> IsMissingOf(VBParameterSymbol parameter)
             => [.. procedure.Declaration.Descendants().OfType<IndexExpressionNode>()
                 .Where(each => each.Arguments is [SimpleNameExpressionNode argument] && _bodyBindings(argument) == parameter.SemanticId
-                    && _bodyBindings(each.Callee) is { } bound && NameOccurrences.SymbolOf(context, bound) is { } function && NewNames.IsOfALibrary(function)
-                    && string.Equals(SymbolUri.QualifiedNameOf(function.Uri), "Information.IsMissing", StringComparison.OrdinalIgnoreCase))];
+                    && _bodyBindings(each.Callee) is { } bound && NameOccurrences.SymbolOf(context, bound) is { } function
+                    && string.Equals(StdLibSymbolReader.QualifiedNameOf(function.Uri), "Information.IsMissing", StringComparison.OrdinalIgnoreCase))];
 
         // whether the body reads a parameter other than to ask IsMissing of it.
         private bool IsReadOtherwise(VBParameterSymbol parameter, List<IndexExpressionNode> missing)
