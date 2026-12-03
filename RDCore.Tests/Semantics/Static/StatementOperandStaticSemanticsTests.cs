@@ -82,6 +82,11 @@ public sealed class StatementOperandStaticSemanticsTests
             ("aString", VBStringType.TypeInfo),
             ("aFixedString", new VBFixedStringType(8)),
             ("aVariant", VBVariantType.TypeInfo),
+            ("aBoolean", VBBooleanType.TypeInfo),
+            ("aByte", VBByteType.TypeInfo),
+            ("aCurrency", VBCurrencyType.TypeInfo),
+            ("aDecimal", VBDecimalType.TypeInfo),
+            ("aDate", VBDateType.TypeInfo),
             ("anObject", VBObjectType.TypeInfo),
             ("aWidget", SomeClass()),
             ("anArray", new VBResizableArrayType(VBLongType.TypeInfo)),
@@ -107,6 +112,29 @@ public sealed class StatementOperandStaticSemanticsTests
         Assert.HasCount(1, errors, string.Join("; ", errors.Select(error => $"{error.VBCompileErrorId}: {error.Verbose}")));
         Assert.AreEqual(expected, errors[0].VBCompileErrorId);
     }
+
+    // ---- For statement counter (MS-VBAL §5.4.2.3) ----
+
+    private static ForStatementNode ForCounter(string counter)
+        => new(NextId(), TestLocations.TestLocation, NameOf(counter), Literal(1), Literal(3), null, Block());
+
+    [TestMethod]
+    [DataRow("aBoolean")]
+    [DataRow("aString")]
+    [DataRow("aFixedString")]
+    public void ForCounter_DeclaredBooleanOrString_IsATypeMismatch(string counter)
+        => AssertError(VBCompileErrorId.TypeMismatch, Evaluate(ForCounter(counter)));
+
+    [TestMethod]
+    [DataRow("aLong")]
+    [DataRow("anInteger")]
+    [DataRow("aVariant")]
+    [DataRow("aByte")]
+    [DataRow("aCurrency")]
+    [DataRow("aDecimal")]
+    [DataRow("aDate")]
+    public void ForCounter_DeclaredNumericVariantOrDate_IsValid(string counter)
+        => AssertNoErrors(Evaluate(ForCounter(counter)));
 
     // ---- Exit statements ----
 

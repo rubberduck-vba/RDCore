@@ -464,7 +464,14 @@ public static class StatementStaticSemanticsEvaluator
             switch (statement)
             {
                 case ForStatementNode forStatement:
-                    RequireVariable(context, forStatement.ControlExpression, "The control variable of a For statement", "5.6.16.6", walk);
+                    if (RequireVariable(context, forStatement.ControlExpression, "The control variable of a For statement", "5.6.16.6", walk))
+                    {
+                        var counter = new StatementOperandChecks(context);
+                        counter.RequireNumericOrVariantCounter(forStatement.ControlExpression,
+                            ExpressionStaticSemanticsEvaluator.Evaluate(context with { Facts = null, Bindings = null }, forStatement.ControlExpression).Result);
+                        walk.Errors.AddRange(counter.Errors);
+                    }
+
                     MarkWritten(context, forStatement.ControlExpression);
                     RequireNextOfControl(forStatement.ControlExpression, forStatement.NextExpression, walk);
                     break;
