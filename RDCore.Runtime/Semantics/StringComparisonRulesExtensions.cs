@@ -3,6 +3,7 @@ using RDCore.SDK.Model.Values.Intrinsic;
 using RDCore.SDK.Runtime;
 using System.Globalization;
 using System.Runtime.InteropServices;
+using System.Text;
 
 namespace RDCore.Runtime.Semantics;
 
@@ -88,13 +89,13 @@ public static class StringComparisonRulesExtensions
     {
         /// <summary>
         /// Compares strings the way the relational operators do: by their data in binary mode (<c>Compare(VBStringValue, VBStringValue)</c>),
-        /// and regardless of case according to the environment's collation in text mode.
+        /// and by their letters (<see cref="TextModeCharacters.ComparisonLetters"/>) in the environment's collation, regardless of case, in text mode.
         /// </summary>
         /// <remarks>
         /// 👉 A <see cref="string"/> is whole characters, so this cannot see a trailing byte: <c>Compare(VBStringValue, VBStringValue)</c>
         /// is what compares two <c>String</c> values, and agrees with this wherever neither has one.
         /// </remarks>
-        public StringComparer Comparer => rules.IgnoresCase ? rules.EffectiveCulture.CompareInfo.GetStringComparer(TextOptions) : BinaryComparer.Instance;
+        public StringComparer Comparer => rules.IgnoresCase ? new TextComparer(rules) : BinaryComparer.Instance;
 
         /// <summary>
         /// Compares two strings of whole characters the way the relational operators do, as <c>StrComp</c> reports it.
@@ -193,16 +194,17 @@ public static class StringComparisonRulesExtensions
     private const int LocaleCustomUserInterfaceDefault = 0x1400;
 
     /// <summary>
-    /// What text mode disregards when it compares text: the case of a letter, and nothing else.
+    /// What the collation disregards when it orders text that has been read as its letters: the case of a letter.
     /// </summary>
     /// <remarks>
     /// In text mode "the text of the strings is compared in a case-insensitive manner, according to the host-defined regional settings"
-    /// (<strong>MS-VBAL §5.6.9.5</strong>). Every text comparison here is built from this one value - the <c>Comparer</c>, and the
-    /// <c>Compare</c> of <c>StrComp</c> - so <c>StrComp(a, b, vbTextCompare) = 0</c> exactly when <c>a = b</c>
-    /// under <c>Option Compare Text</c>, by construction. Folding kana type and width as well would be one host's collation rather than the specification's
-    /// case-insensitive comparison.
+    /// (<strong>MS-VBAL §5.6.9.5</strong>). Every text comparison here is built from the letters of <see cref="TextModeCharacters.ComparisonLetters"/> and
+    /// this one value - the <c>Comparer</c>, and the <c>Compare</c> of <c>StrComp</c> - so <c>StrComp(a, b, vbTextCompare) = 0</c> exactly when <c>a = b</c>
+    /// under <c>Option Compare Text</c>, by construction. MS-VBA's comparison also folds width, kana type, ligatures and the expanded letters, which the
+    /// letters do, and no accent (Excel: oracle text-compare-locale).
     /// <para>
-    /// 👉 <c>Like</c> and the search of <c>TryFind</c> do not read this: they match the letters of <see cref="TextModeCharacters"/>, as MS-VBA's do.
+    /// 👉 <c>Like</c> and the search of <c>TryFind</c> read <see cref="TextModeCharacters.Letters"/>, the same table without the width, kana and ligatures, as
+    /// MS-VBA's do.
     /// </para>
     /// </remarks>
     internal const CompareOptions TextOptions = CompareOptions.IgnoreCase;
@@ -228,22 +230,25 @@ public static class StringComparisonRulesExtensions
             ? (CultureInfo.InvariantCulture.TextInfo, TextModeCharacters.KeepsAshAndThorn(rules.EffectiveCulture))
             : (rules.EffectiveCulture.TextInfo, false);
 
+    // text mode compares the comparison letters of the two texts (Excel: oracle text-compare-locale), which the collation of the culture then orders: texts
+    // whose letters are the same are equal, and a pair the table folds is ordered as the one text it folds to. A text of ASCII letters in the environment's
+    // own comparison has nothing to fold but case, which the collation ignores: it is compared as it is.
     private static int CompareCharacters(StringComparisonRules rules, ReadOnlySpan<char> left, ReadOnlySpan<char> right)
-        => !rules.IgnoresCase ? Math.Sign(CompareBinary(MemoryMarshal.AsBytes(left), MemoryMarshal.AsBytes(right)))
-            : rules.IsLocaleComparison ? Math.Sign(rules.EffectiveCulture.CompareInfo.Compare(Folded(left), Folded(right), TextOptions))
-            : Math.Sign(rules.EffectiveCulture.CompareInfo.Compare(left, right, TextOptions));
-
-    // a locale's comparison folds case the same way in every locale, then orders by the locale's collation.
-    private static string Folded(ReadOnlySpan<char> text)
     {
-        var casing = CultureInfo.InvariantCulture.TextInfo;
-        var folded = new char[text.Length];
-        for (var i = 0; i < text.Length; i++)
+        if (!rules.IgnoresCase)
         {
-            folded[i] = TextModeCharacters.Fold(text[i], casing);
+            return Math.Sign(CompareBinary(MemoryMarshal.AsBytes(left), MemoryMarshal.AsBytes(right)));
         }
 
-        return new string(folded);
+        var compareInfo = rules.EffectiveCulture.CompareInfo;
+        if (!rules.IsLocaleComparison && Ascii.IsValid(left) && Ascii.IsValid(right))
+        {
+            return Math.Sign(compareInfo.Compare(left, right, TextOptions));
+        }
+
+        var (casing, keeps) = SearchLetters(rules);
+        return Math.Sign(compareInfo.Compare(
+            TextModeCharacters.ComparisonLetters(left, casing, keeps), TextModeCharacters.ComparisonLetters(right, casing, keeps), TextOptions));
     }
 
     private static IEnumerable<(int Index, int Length)> FindEvery(StringComparisonRules rules, string source, string value)
@@ -333,7 +338,31 @@ public static class StringComparisonRulesExtensions
     private static byte? TrailingByteOf(ReadOnlySpan<byte> data) => data.Length % 2 == 0 ? null : data[^1];
 
     /// <summary>
-    /// The binary mode of the <c>Comparer</c>: <see cref="CompareBinary"/> over the data of each string, <c>null</c> read as the
+    /// The text mode of the <c>Comparer</c>: <see cref="CompareCharacters"/> over each string, <c>null</c> read as the zero-length string, and a hash of the
+    /// letters that are compared, so that strings that are equal hash alike.
+    /// </summary>
+    private sealed class TextComparer(StringComparisonRules rules) : StringComparer
+    {
+        public override int Compare(string? x, string? y) => CompareCharacters(rules, (x ?? string.Empty).AsSpan(), (y ?? string.Empty).AsSpan());
+
+        public override bool Equals(string? x, string? y) => Compare(x, y) == 0;
+
+        public override int GetHashCode(string obj)
+        {
+            obj ??= string.Empty;
+            var compareInfo = rules.EffectiveCulture.CompareInfo;
+            if (!rules.IsLocaleComparison && Ascii.IsValid(obj))
+            {
+                return compareInfo.GetHashCode(obj, TextOptions);
+            }
+
+            var (casing, keeps) = SearchLetters(rules);
+            return compareInfo.GetHashCode(TextModeCharacters.ComparisonLetters(obj, casing, keeps), TextOptions);
+        }
+    }
+
+    /// <summary>
+    /// The binary mode of the <c>Comparer</c>:<see cref="CompareBinary"/> over the data of each string, <c>null</c> read as the
     /// zero-length string it compares equal to.
     /// </summary>
     /// <remarks>
