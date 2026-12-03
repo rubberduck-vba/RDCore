@@ -285,9 +285,8 @@ public static class ObjectValueStaticSemantics
     private static VBTypeMemberSymbol? CalledMemberOf(StaticEvaluationContext context, VBClassType classType, MemberAccessExpressionNode access)
     {
         var declared = VBProjectSymbol.ResolveClass(context.Resolver, classType.Symbol) ?? classType.Symbol;
-        return ProjectVisibility.MembersSeenFrom(declared.DefaultInterfaceMembers, declared, context.Scope).FirstOrDefault(member
-            => string.Equals(member.Name, access.Member.IdentifierName, StringComparison.OrdinalIgnoreCase)
-                && member is VBReturningMemberSymbol or VBProcedureMemberSymbol && member is not (VBPropertyLetMemberSymbol or VBPropertySetMemberSymbol));
+        return PropertyBinding.Invoked(ProjectVisibility.MembersSeenFrom(declared.DefaultInterfaceMembers, declared, context.Scope)
+            .Where(member => string.Equals(member.Name, access.Member.IdentifierName, StringComparison.OrdinalIgnoreCase)));
     }
 
     // the parameters of a procedure, whichever kind of member declares it.

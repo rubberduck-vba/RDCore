@@ -1,0 +1,166 @@
+using RDCore.SDK.Runtime.Abstract.Execution;
+using System.Reflection;
+
+namespace RDCore.Tests.Cli;
+
+/// <summary>
+/// The accessor a property access calls follows its context: a read calls the Property Get, the target of a Let statement the Property Let, the target of a
+/// Set statement the Property Set (MS-VBAL §5.6.2.1, §5.4.3.8, §5.4.3.9, §5.6.12). Each accessor writes its own tag to <c>Trail</c>, which shows which
+/// one ran: whatever order the accessors are declared in, in a class module and in a standard module, interpreted and compiled.
+/// </summary>
+[TestClass]
+public sealed class PropertyBindingByContextTests
+{
+    private const string Get = "Get";
+    private const string Let = "Let";
+    private const string Set = "Set";
+    private const string Read = "read";
+    private const string Print = "print";
+
+    private const string ClassModule = "class module";
+    private const string ThroughObject = "class module, through an Object variable";
+    private const string InsideClass = "class module, by its bare name in the class";
+    private const string WithBlock = "class module, in a With block";
+    private const string StandardModule = "standard module";
+    private const string InsideModule = "standard module, by its bare name";
+
+    private static readonly IReadOnlyDictionary<string, string[]> AccessorSources = new Dictionary<string, string[]>
+    {
+        [Get] = ["Public Property Get Value() As Variant", "    Trail = Trail & \"get \"", "    Value = 7", "End Property"],
+        [Let] = ["Public Property Let Value(ByVal v As Variant)", "    Trail = Trail & \"let(\" & v & \") \"", "End Property"],
+        [Set] = ["Public Property Set Value(ByVal v As Object)", "    Trail = Trail & \"set \"", "End Property"],
+    };
+
+    // the accessor pairs, each in the two orders they can be declared in.
+    private static readonly string[][] Orders = [[Let, Get], [Get, Let], [Set, Get], [Get, Set]];
+
+    private static readonly string[] Containers = [ClassModule, ThroughObject, InsideClass, WithBlock, StandardModule, InsideModule];
+
+    /// <summary>The grid: the accessor order, the use, the container of the property, the engine.</summary>
+    public static IEnumerable<object[]> Grid()
+        => from engine in new[] { VBExecutionEngine.Interpreter, VBExecutionEngine.Compiled }
+           from container in Containers
+           from order in Orders
+           from use in order.Contains(Let) ? new[] { Read, Print, Let } : [Read, Print, Set]
+           select new object[] { order, use, container, engine };
+
+    public static string NameOf(MethodInfo method, object[] row)
+        => $"{string.Join(" then ", (string[])row[0])}, {row[1]}, {row[2]}, {row[3]}";
+
+    // what a use prints, from the rule: the accessor of the use's context ran, and no other one did.
+    private static string ExpectedOf(string use) => use switch
+    {
+        Read => "get",
+        Print => "7 get",
+        Let => "let(1)",
+        _ => "set",
+    };
+
+    private static async Task<string> RunAsync(string[] order, string use, string container, VBExecutionEngine engine)
+    {
+        var accessors = order.SelectMany(kind => AccessorSources[kind]).ToArray();
+        var inClassModule = container is ClassModule or ThroughObject or InsideClass or WithBlock;
+        var written = container switch
+        {
+            InsideClass or InsideModule => string.Empty,
+            WithBlock => ".",
+            StandardModule => "Program.",
+            _ => "c.",
+        };
+        string[] uses =
+        [
+            $"    Dim x As Variant, o As Object",
+            "    Set o = New Collection",
+            use switch
+            {
+                Read => $"    x = {written}Value",
+                Print => $"    Debug.Print {written}Value",
+                Let => $"    {written}Value = 1",
+                _ => $"    Set {written}Value = o",
+            },
+        ];
+
+        string[] cell = container == InsideClass
+            ? ["Option Explicit", .. accessors, "Public Sub Run()", .. uses, "End Sub"]
+            : ["Option Explicit", .. accessors];
+        var classes = inClassModule ? new[] { ("Cell", ModuleWorkspace.ClassModule("Cell", cell)) } : [];
+        string[] main = container switch
+        {
+            InsideClass => ["    Dim c As New Cell", "    c.Run"],
+            WithBlock => ["    Dim c As New Cell", .. uses.Take(2), "    With c", .. uses.Skip(2), "    End With"],
+            ThroughObject => ["    Dim c As Object", "    Set c = New Cell", .. uses],
+            ClassModule => ["    Dim c As New Cell", .. uses],
+            _ => uses,
+        };
+
+        var program = string.Join("\r\n",
+            ["Attribute VB_Name = \"Program\"", "Option Explicit", "Public Trail As String", .. (inClassModule ? [] : accessors),
+             "Public Sub Main()", .. main, "    Debug.Print Trail", "End Sub", ""]);
+        return string.Join(" ", await ModuleWorkspace.RunAsync(classes, program, engine));
+    }
+
+    [TestMethod]
+    [TestCategory("MS-VBAL 5.6.2.1 Evaluation to a data value")]
+    [TestCategory("MS-VBAL 5.4.3.8 Let Statement")]
+    [TestCategory("MS-VBAL 5.4.3.9 Set Statement")]
+    [DynamicData(nameof(Grid), DynamicDataDisplayName = nameof(NameOf))]
+    public async Task APropertyAccess_CallsTheAccessorOfItsContext(string[] order, string use, string container, VBExecutionEngine engine)
+        => Assert.AreEqual(ExpectedOf(use), await RunAsync(order, use, container, engine));
+
+    // MS-VBAL §5.4.2.1, §5.6.13: the argument list of `Call c.Bags(1)` is not one the Property Get Bags can take, so it indexes the object Bags returns, on
+    // its default member; the Property Let, which takes its value, is no part of what a call of it is given.
+    [TestMethod]
+    [TestCategory("MS-VBAL 5.4.2.1 Call Statement")]
+    [DataRow(new[] { Let, Get }, DisplayName = "a Let then a Get")]
+    [DataRow(new[] { Get, Let }, DisplayName = "a Get then a Let")]
+    public async Task ACallStatementGivenAnArgumentListForWhatAPropertyGetReturns_IsValid(string[] order)
+    {
+        (string, string)[] classes =
+        [
+            ("Bag", ModuleWorkspace.ClassModule("Bag",
+                "Public Function Item(ByVal key As Variant) As String", "Attribute Item.VB_UserMemId = 0", "Item = \"<\" & key & \">\"", "End Function")),
+            ("Cell", ModuleWorkspace.ClassModule("Cell", [.. order.SelectMany(kind => kind == Get
+                ? new[] { "Public Property Get Bags() As Bag", "    Set Bags = New Bag", "End Property" }
+                : ["Public Property Let Bags(ByVal v As Variant)", "End Property"])])),
+        ];
+        var program = ModuleWorkspace.StandardModule("Program", "Public Sub Main()", "    Dim c As New Cell", "    Call c.Bags(1)", "End Sub");
+
+        Assert.IsEmpty((await ModuleWorkspace.ModelAsync(classes, program)).CompileErrors);
+    }
+
+    private static readonly (string Name, string Source) Slot =("Slot", ModuleWorkspace.ClassModule("Slot",
+        "Option Explicit",
+        "Public Property Get Value() As Variant", "Attribute Value.VB_UserMemId = 0", "End Property",
+        "Public Property Let Value(ByVal v As Variant)", "Attribute Value.VB_UserMemId = 0", "    Trail = Trail & \"slot(\" & v & \") \"", "End Property"));
+
+    private static readonly IReadOnlyDictionary<string, string[]> SlotAccessors = new Dictionary<string, string[]>
+    {
+        [Get] = ["Public Property Get Value() As Slot", "    Trail = Trail & \"get \"", "    Set Value = mSlot", "End Property"],
+        [Set] = ["Public Property Set Value(ByVal v As Slot)", "    Trail = Trail & \"set \"", "End Property"],
+    };
+
+    /// <summary>The grid of a Let of a property that has a Property Get and a Property Set, and no Property Let.</summary>
+    public static IEnumerable<object[]> LetThroughGrid()
+        => from engine in new[] { VBExecutionEngine.Interpreter, VBExecutionEngine.Compiled }
+           from container in new[] { ClassModule, ThroughObject }
+           from order in new[] { new[] { Set, Get }, [Get, Set] }
+           select new object[] { order, container, engine };
+
+    public static string LetThroughNameOf(MethodInfo method, object[] row) => $"{string.Join(" then ", (string[])row[0])}, {row[1]}, {row[2]}";
+
+    // MS-VBAL §5.4.3.8: a Let of a property that has no Property Let assigns the default member of what its Property Get returns.
+    [TestMethod]
+    [TestCategory("MS-VBAL 5.4.3.8 Let Statement")]
+    [DynamicData(nameof(LetThroughGrid), DynamicDataDisplayName = nameof(LetThroughNameOf))]
+    public async Task ALetTargetWithNoPropertyLet_CallsItsPropertyGetThenTheDefaultMemberOfWhatItReturns(
+        string[] order, string container, VBExecutionEngine engine)
+    {
+        var cell = ModuleWorkspace.ClassModule("Cell", ["Option Explicit", "Private mSlot As New Slot", .. order.SelectMany(kind => SlotAccessors[kind])]);
+        var program = string.Join("\r\n",
+            ["Attribute VB_Name = \"Program\"", "Option Explicit", "Public Trail As String", "Public Sub Main()",
+             $"    Dim c As {(container == ThroughObject ? "Object" : "Cell")}", "    Set c = New Cell", "    c.Value = 1",
+             "    Debug.Print Trail", "End Sub", ""]);
+
+        Assert.AreEqual("get slot(1)", string.Join(" ", await ModuleWorkspace.RunAsync([Slot, ("Cell", cell)], program, engine)));
+    }
+}

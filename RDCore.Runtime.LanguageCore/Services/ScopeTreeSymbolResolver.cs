@@ -441,7 +441,7 @@ public sealed class ScopeTreeSymbolResolver(ScopeTree scopeTree) : ISymbolResolv
     public static bool IsTypeCandidate(Symbol symbol) => IsTypeDeclaration(symbol) || IsProjectOrModule(symbol);
 
     // MS-VBAL §5.3.1
-    // one representative accessor, Get first: Symbol.CreateUri keys on the name, so Get, Let and Set share one Uri.
+    // one representative accessor, the one a read calls: Symbol.CreateUri keys on the name, so Get, Let and Set share one Uri.
     private static SymbolResolutionResult? TryResolvePropertyAccessors(Symbol[] matches)
     {
         if (matches.Any(symbol => symbol is not IVBPropertyMemberSymbol))
@@ -472,7 +472,7 @@ public sealed class ScopeTreeSymbolResolver(ScopeTree scopeTree) : ISymbolResolv
             }
         }
 
-        var property = get as Symbol ?? let as Symbol ?? set as Symbol;
+        var property = Static.PropertyBinding.Bind(matches, Static.PropertyUse.Read);
         if (property is null)
         {
             return null;

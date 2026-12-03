@@ -147,9 +147,10 @@ internal sealed class StatementOperandChecks(StaticEvaluationContext context)
 
     private VBTypeMemberSymbol? MemberOfAClass(VBType? ownerType, MemberAccessExpressionNode access)
         => ownerType is VBClassType classType
-            ? Expressions.MemberAccessExpressionStaticSemantics.CurrentMembersOf(context, classType)
-                .FirstOrDefault(member => string.Equals(member.Name, access.Member.IdentifierName, StringComparison.OrdinalIgnoreCase)
-                    && member is VBReturningMemberSymbol or VBProcedureMemberSymbol or VBPropertyLetMemberSymbol or VBPropertySetMemberSymbol)
+            ? PropertyBinding.Bind(
+                Expressions.MemberAccessExpressionStaticSemantics.MembersNamed(context, classType, access.Member.IdentifierName)
+                    .Where(member => member is VBReturningMemberSymbol or VBProcedureMemberSymbol or VBPropertyLetMemberSymbol or VBPropertySetMemberSymbol),
+                PropertyUse.Read)
             : null;
 
     // MS-VBAL §5.4.3.8

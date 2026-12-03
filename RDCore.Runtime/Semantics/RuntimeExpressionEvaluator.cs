@@ -1233,9 +1233,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
     private static VBTypeMemberSymbol? InvocableMemberOf(VBClassModuleSymbol classModule, IEnumerable<VBTypeMemberSymbol> members, string memberName)
         => Execution.External.Automation.LateBinding.IsLateBound(classModule)
             ? Execution.External.Automation.LateBinding.MemberOf(classModule, memberName, RDCore.External.Automation.AutomationInvocation.Get)
-            : members.FirstOrDefault(candidate =>
-                candidate is VBPropertyGetMemberSymbol or VBFunctionMemberSymbol or VBProcedureMemberSymbol and not (VBPropertyLetMemberSymbol or VBPropertySetMemberSymbol)
-                && string.Equals(candidate.Name, memberName, StringComparison.OrdinalIgnoreCase));
+            : PropertyBinding.Invoked(members.Where(candidate => string.Equals(candidate.Name, memberName, StringComparison.OrdinalIgnoreCase)));
 
     /// <summary>
     /// The default member of an object - the one a class marks with <c>VB_UserMemId = 0</c> - and the object it is invoked on
@@ -1377,10 +1375,8 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
     private static VBTypeMemberSymbol? ImplementationIn(VBClassModuleSymbol actual, VBClassModuleSymbol implementedInterface, string memberName)
     {
         // a public variable or a method: not a Property Let or Set, which are an assignment's business, and not an event.
-        var interfaceMember = implementedInterface.Members.FirstOrDefault(candidate
-            => string.Equals(candidate.Name, memberName, StringComparison.OrdinalIgnoreCase)
-            && (candidate is VBPropertyGetMemberSymbol or VBFunctionMemberSymbol or VBProcedureMemberSymbol and not (VBPropertyLetMemberSymbol or VBPropertySetMemberSymbol)
-                || candidate.Kind == SymbolKindExt.Field));
+        var named = implementedInterface.Members.Where(candidate => string.Equals(candidate.Name, memberName, StringComparison.OrdinalIgnoreCase)).ToArray();
+        var interfaceMember = PropertyBinding.Invoked(named) ?? named.FirstOrDefault(candidate => candidate.Kind == SymbolKindExt.Field);
 
         return interfaceMember is null ? null : actual.FindImplementation(implementedInterface, interfaceMember);
     }
@@ -1494,8 +1490,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
         {
             var interfaceMembers = implementedInterface.Members
                 .Where(candidate => string.Equals(candidate.Name, memberName, StringComparison.OrdinalIgnoreCase)).ToArray();
-            var interfaceMember = interfaceMembers.FirstOrDefault(candidate => candidate.Kind == SymbolKindExt.Field)
-                ?? interfaceMembers.FirstOrDefault(candidate => isSet ? candidate is VBPropertySetMemberSymbol : candidate is VBPropertyLetMemberSymbol);
+            var interfaceMember = PropertyBinding.Assigned(interfaceMembers, isSet ? PropertyUse.SetTarget : PropertyUse.LetTarget);
 
             if (interfaceMember is not null && actual.FindImplementation(implementedInterface, interfaceMember, access) is { } implementation)
             {
@@ -1506,12 +1501,8 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
         var candidates = InterfaceSeenFrom(session, context, actual)
             .Where(candidate => string.Equals(candidate.Name, memberName, StringComparison.OrdinalIgnoreCase)).ToArray();
 
-        if (candidates.FirstOrDefault(candidate => isSet ? candidate is VBPropertySetMemberSymbol : candidate is VBPropertyLetMemberSymbol) is { } accessor)
-        {
-            return (accessor, true);
-        }
-
-        return (candidates.FirstOrDefault(candidate => candidate.Kind == SymbolKindExt.Field), false);
+        var assigned = PropertyBinding.Assigned(candidates, isSet ? PropertyUse.SetTarget : PropertyUse.LetTarget);
+        return (assigned, assigned is VBPropertyLetMemberSymbol or VBPropertySetMemberSymbol);
     }
 
     /// <summary>

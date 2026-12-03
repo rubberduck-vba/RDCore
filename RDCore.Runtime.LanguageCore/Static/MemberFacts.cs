@@ -30,7 +30,9 @@ internal static class MemberFacts
         return fact with
         {
             Accessors = Of(accessors),
-            LetValueType = accessors.OfType<VBPropertyLetMemberSymbol>().FirstOrDefault() is { Parameters: [.., var value] } ? value.ResolvedType : null,
+            LetValueType = PropertyBinding.Bind(accessors, PropertyUse.LetTarget) is VBPropertyLetMemberSymbol { Parameters: [.., var value] }
+                ? value.ResolvedType
+                : null,
         };
     }
 
