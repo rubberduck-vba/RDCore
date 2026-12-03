@@ -24,16 +24,7 @@ internal sealed partial class ProcedureAnalysis
             return null;
         }
 
-        var made = node switch
-        {
-            BoundCall call => CallOf(call, CallStep.NoResult, -1, resultKind: null, returnsObject: true),
-            BoundMember member => MemberCallOf(member, CallStep.NoResult, -1, resultKind: null, returnsObject: true),
-            // a function, or a member of the class whose code runs, named by itself (BareCallOf); not the function's own result variable.
-            BoundName { Symbol: VBTypeMemberSymbol named } when !IsOwnFunction(named)
-                => BareCallOf(named, -1, kind: null, node.Expression, returnsObject: true),
-            _ => null,
-        };
-
+        var made = CallFor(node, -1, CallUse.Object, defaultMembers: false);
         return made is null ? null : new ObjectCallNode(made.Callee, made.Arguments, made.Receiver, syntax)
         {
             WithAt = made.WithAt, ReceiverField = made.ReceiverField, ReceiverCall = made.ReceiverCall,

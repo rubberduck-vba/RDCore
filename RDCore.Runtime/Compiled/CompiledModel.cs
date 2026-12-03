@@ -585,7 +585,7 @@ internal sealed record class LibraryMemberNode(int Library, int? Receiver, IRead
     public FieldPath? ReceiverField { get; init; }
 }
 
-// a call of a function of the workspace that returns a String or a Variant (CompiledCallee.ReturnsValue), inside an expression: the argument of a Variant
+// a call of a function of the workspace that returns a String or a Variant (CallUse.Value), inside an expression: the argument of a Variant
 // parameter of a function or a member of the standard library, which takes it by value, or a Variant read as a payload. Made as a CallNode is, what it
 // returns held by the statement's temporaries and given to the parameter as the interpreter gives it what an argument evaluated to
 // (CompiledActivation.TakeReturnedValue), or read as the payload of its own subtype (CompiledActivation.TakeReturnedPayload), and known by where it is in
@@ -626,6 +626,47 @@ internal sealed record class CompiledLibraryCall(SDK.Model.Symbols.Abstract.VBTy
 }
 
 /// <summary>
+/// What the statement that makes a call does with what the callee returns (<see cref="CompiledCallee.Use"/>).
+/// </summary>
+internal enum CallUse
+{
+    /// <summary>
+    /// Nothing: the call is a statement, of a <c>Sub</c>, or of a function whose result is let go of when the statement is over
+    /// (<see cref="CompiledActivation.EndStatement"/>).
+    /// </summary>
+    Statement,
+
+    /// <summary>
+    /// Reads it as a value of a scalar kind (<see cref="CompiledCallee.Result"/>), the kind the callee returns.
+    /// </summary>
+    Read,
+
+    /// <summary>
+    /// Assigns it - a <c>Variant</c>, a scalar or a <c>String</c> - once the call returned, as the interpreter assigns the value of its expression
+    /// (<c>StatementRuntimeSemanticsProvider.AssignValue</c>): to a <c>Variant</c>, whatever it holds.
+    /// </summary>
+    Assigned,
+
+    /// <summary>
+    /// Calls a member of the object it returns, or reads a public variable of it (<see cref="ObjectCallNode"/>): the call is made through the invoker, and
+    /// the object held as a temporary of the statement, which is begun before its first call and ended once it is over.
+    /// </summary>
+    Object,
+
+    /// <summary>
+    /// Takes the <c>String</c> it returns whole, inside the text of an expression (<see cref="TextCallNode"/>,
+    /// <see cref="CompiledActivation.TakeReturnedText"/>), as the interpreter's call returns it.
+    /// </summary>
+    Text,
+
+    /// <summary>
+    /// Gives the <c>String</c> or the <c>Variant</c> it returns to a function or a member of the standard library (<see cref="CallValueNode"/>): the call is
+    /// made through the invoker, and what it returns held as a temporary of the statement, as an object is.
+    /// </summary>
+    Value,
+}
+
+/// <summary>
 /// A procedure a compiled body calls: the symbol, and the kinds of its parameters and of what it returns.
 /// </summary>
 /// <param name="Procedure">The procedure, as the call was bound to it.</param>
@@ -636,7 +677,10 @@ internal sealed record class CompiledLibraryCall(SDK.Model.Symbols.Abstract.VBTy
 /// (<see cref="OmittedArgumentNode"/>), and for a <c>Variant</c> given the address of a variable (<see cref="VariantReferenceNode"/>) or the cell of a
 /// variable of a scalar type (<see cref="ReferenceNode"/>).
 /// </param>
-/// <param name="Result">The kind of what it returns; <see langword="null"/> for a <c>Sub</c>, or a call whose result is not read.</param>
+/// <param name="Result">
+/// The kind of what it returns, read as a scalar (<see cref="CallUse.Read"/>); <see langword="null"/> for a <c>Sub</c>, or a call whose result is not read
+/// so.
+/// </param>
 /// <param name="ByReference">Whether each parameter is passed by reference: its argument is then a cell (<see cref="ReferenceNode"/>, <see cref="TemporaryNode"/>).</param>
 internal sealed record class CompiledCallee(SDK.Model.Symbols.Abstract.VBTypeMemberSymbol Procedure, IReadOnlyList<ScalarKind?> Parameters, ScalarKind? Result,
     IReadOnlyList<bool> ByReference)
@@ -648,11 +692,9 @@ internal sealed record class CompiledCallee(SDK.Model.Symbols.Abstract.VBTypeMem
     public bool TakesReferences { get; } = ByReference.Contains(true) || Parameters.Contains(null);
 
     /// <summary>
-    /// Whether what the call returns - a <c>Variant</c>, or a scalar - is assigned by the statement that makes it, as the interpreter assigns the value of its
-    /// expression (<c>StatementRuntimeSemanticsProvider.AssignValue</c>): to a <c>Variant</c>, whatever it holds, once the call returned. <see cref="Result"/>
-    /// is then <see langword="null"/>.
+    /// What the statement that makes the call does with what it returns, which decides what the callee may return (<see cref="ProcedureAnalysis.Serves"/>).
     /// </summary>
-    public bool AssignsResult { get; init; }
+    public CallUse Use { get; init; }
 
     /// <summary>
     /// Whether what the call returns is held as a temporary of the statement that makes it until the statement is over (<c>ObjectReferences.HoldTemporarily</c>):
@@ -660,27 +702,6 @@ internal sealed record class CompiledCallee(SDK.Model.Symbols.Abstract.VBTypeMem
     /// (<see cref="CompiledActivation.BeginStatement"/>, <see cref="CompiledActivation.EndStatement"/>), as the interpreter begins and ends it.
     /// </summary>
     public bool HoldsWhatItReturns { get; init; }
-
-    /// <summary>
-    /// Whether the call is of a function or a <c>Property Get</c> that returns an object, which compiled code calls a member of, or reads a public variable
-    /// of (<see cref="ObjectCallNode"/>): the call is made through the invoker, and what it returns held as a temporary of the statement, which is begun before
-    /// its first call and ended once it is over. <see cref="Result"/> is then <see langword="null"/>.
-    /// </summary>
-    public bool ReturnsObject { get; init; }
-
-    /// <summary>
-    /// Whether the call is of a function or a <c>Property Get</c> that returns a <c>String</c>, inside the text of an expression (<see cref="TextCallNode"/>):
-    /// what it returns is taken whole (<see cref="CompiledActivation.TakeReturnedText"/>), as the interpreter's call returns it. <see cref="Result"/> is then
-    /// <see langword="null"/>.
-    /// </summary>
-    public bool ReturnsText { get; init; }
-
-    /// <summary>
-    /// Whether the call is of a function or a <c>Property Get</c> that returns a <c>String</c> or a <c>Variant</c>, given to a function or a member of the
-    /// standard library (<see cref="CallValueNode"/>): the call is made through the invoker, and what it returns held as a temporary of the statement, as
-    /// <see cref="ReturnsObject"/> holds an object. <see cref="Result"/> is then <see langword="null"/>.
-    /// </summary>
-    public bool ReturnsValue { get; init; }
 
     /// <summary>
     /// Whether more than one of the call's arguments and its target hold objects that calls inside them returned: what each made is put in the order

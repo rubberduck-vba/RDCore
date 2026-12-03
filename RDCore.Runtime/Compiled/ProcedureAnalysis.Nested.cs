@@ -258,14 +258,7 @@ internal sealed partial class ProcedureAnalysis
             return Unsupported(node);
         }
 
-        var made = node switch
-        {
-            BoundIndex or BoundMember when DefaultCallOf(node) is not null => DefaultMemberCallOf(node, CallStep.NoResult, -1, kind),
-            BoundCall call => CallOf(call, CallStep.NoResult, -1, kind),
-            BoundMember member => MemberCallOf(member, CallStep.NoResult, -1, kind),
-            _ => BareCallOf(function, -1, kind, node.Expression),
-        };
-
+        var made = CallFor(node, -1, CallUse.Read, defaultMembers: true, kind);
         return made is null ? Unsupported(node) : new CallNode(made.Callee, made.Arguments, made.Receiver, kind, syntax)
         {
             WithAt = made.WithAt, ReceiverField = made.ReceiverField, ReceiverCall = made.ReceiverCall,
@@ -292,16 +285,11 @@ internal sealed partial class ProcedureAnalysis
     }
 
     // a function of the workspace that returns a String, called inside the text of an instruction that calls, as NestedCall calls one of a scalar type: what
-    // it returns is the String itself (CompiledCallee.ReturnsText), which the interpreter is given as it is, by where the call is in its statement.
-    private TextCallNode? TextCallOf(BoundNode node, VBTypeMemberSymbol function)
+    // it returns is the String itself (CallUse.Text), which the interpreter is given as it is, by where the call is in its statement.
+    private TextCallNode? TextCallOf(BoundNode node)
     {
         var syntax = KnownOperands.IndexOf(_nesting!, node.Expression);
-        var made = syntax < 0 ? null : node switch
-        {
-            BoundCall call => CallOf(call, CallStep.NoResult, -1, resultKind: null, returnsText: true),
-            BoundMember member => MemberCallOf(member, CallStep.NoResult, -1, resultKind: null, returnsText: true),
-            _ => BareCallOf(function, -1, kind: null, node.Expression, returnsText: true),
-        };
+        var made = syntax < 0 ? null : CallFor(node, -1, CallUse.Text, defaultMembers: false);
 
         if (made is null)
         {
@@ -332,17 +320,7 @@ internal sealed partial class ProcedureAnalysis
 
         // a call compiled code cannot make is the interpreter's: the reasons found making it are not the statement's.
         var before = _reasons.Count;
-        var made = node switch
-        {
-            BoundIndex or BoundMember when DefaultCallOf(node) is not null
-                => DefaultMemberCallOf(node, CallStep.NoResult, -1, resultKind: null, returnsValue: true),
-            BoundCall call => CallOf(call, CallStep.NoResult, -1, resultKind: null, returnsValue: true),
-            BoundMember member when LibraryMemberCallOf(member) is null => MemberCallOf(member, CallStep.NoResult, -1, resultKind: null, returnsValue: true),
-            // a function, or a member of the class whose code runs, named by itself (BareCallOf); not the function's own result variable.
-            BoundName { Symbol: VBTypeMemberSymbol named } when !IsOwnFunction(named) => BareCallOf(named, -1, kind: null, node.Expression, returnsValue: true),
-            _ => null,
-        };
-
+        var made = CallFor(node, -1, CallUse.Value, defaultMembers: true);
         if (made is null)
         {
             _reasons.RemoveRange(before, _reasons.Count - before);
@@ -358,11 +336,9 @@ internal sealed partial class ProcedureAnalysis
     // a function of a standard module named by itself, which is a call of it given no argument (MS-VBAL §5.6.10); and a member of the class whose code runs
     // named so, called on Me (OwnMemberReceiver): a Function or a Property Get for what it returns, whose result the statement assigns (AssignedCallOf), for
     // the object it returns (ObjectCallOf), for the String it returns inside a text (TextCallOf), or for what it returns to the standard library
-    // (ValueCallOf), and a Sub or a Function as a statement, whose kind is null.
-    private CallStep? BareCallOf(VBTypeMemberSymbol function, int offset, ScalarKind? kind, ExpressionNode named, bool assigns = false, bool returnsObject = false,
-        bool returnsText = false, bool returnsValue = false)
+    // (ValueCallOf), and a Sub or a Function as a statement.
+    private CallStep? BareCallOf(VBTypeMemberSymbol function, int offset, CallUse use, ScalarKind? resultKind, ExpressionNode named)
     {
-        var read = kind is not null || assigns || returnsObject || returnsText || returnsValue;
         if (SymbolProperties.IsOfALibraryProject(function) || function.GetProperty(SymbolProperties.ExternalTarget) is not null || IsDeclared(function))
         {
             return null;
@@ -372,7 +348,7 @@ internal sealed partial class ProcedureAnalysis
         int? receiver = null;
         if (parameters is [{ Name: Tokens.Me }, ..])
         {
-            if (OwnMemberReceiver(function, named) is not { } me || function is VBPropertyGetMemberSymbol && !read)
+            if (OwnMemberReceiver(function, named) is not { } me || !CalledAs(function, use))
             {
                 return null;
             }
@@ -380,7 +356,7 @@ internal sealed partial class ProcedureAnalysis
             parameters = parameters[1..];
             receiver = me;
         }
-        else if (function is VBPropertyGetMemberSymbol || !read)
+        else if (function is VBPropertyGetMemberSymbol || use is CallUse.Statement)
         {
             return null;
         }
@@ -389,8 +365,7 @@ internal sealed partial class ProcedureAnalysis
         System.Collections.Immutable.ImmutableArray<BoundArgument> arguments
             = parameters.IsEmpty ? [] : ArgumentMapping.Bind([.. parameters], [], static _ => null, static _ => null) ?? default;
         return !arguments.IsDefault && arguments.Length == parameters.Length
-            ? CallWith(function, parameters, arguments, CallStep.NoResult, offset, kind, site: null, receiver, assigns, named.SourceLocation, returnsObject,
-                returnsText, returnsValue)
+            ? CallWith(function, parameters, arguments, CallStep.NoResult, offset, use, resultKind, site: null, receiver, named.SourceLocation)
             : null;
     }
 

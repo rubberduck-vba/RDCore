@@ -1056,7 +1056,7 @@ internal sealed partial class ProcedureEmitter
         // through its binding, which gives the object to its parameter as the interpreter gives it, and so is one given a Variant it leaves out. One that
         // returns a String or a Variant given to the standard library is called through the invoker, which holds what it returns as the statement's
         // temporary; one that returns an object holds it so as it returns (CompiledActivation.ReturnedDirectly).
-        var returnsWhole = _analysis.Callees[call.Callee] is { ReturnsValue: true };
+        var returnsWhole = _analysis.Callees[call.Callee] is { Use: CallUse.Value };
         var direct = returnsWhole ? null : _directs[call.Callee];
         if (direct is not null || call.IsOfAMember && !_analysis.Callees[call.Callee].Parameters.Contains(null) && !returnsWhole)
         {

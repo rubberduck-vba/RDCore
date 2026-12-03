@@ -63,7 +63,7 @@ internal sealed partial class ProcedureAnalysis
 
     // the call of the default member, made as MemberCallOf makes the call of a member by its name: on the object of an object variable, or of an object
     // field of a record, found where the record holds it.
-    private CallStep? DefaultMemberCallOf(BoundNode node, int result, int offset, ScalarKind? resultKind, bool returnsValue = false)
+    private CallStep? DefaultMemberCallOf(BoundNode node, int result, int offset, CallUse use, ScalarKind? resultKind)
     {
         if (DefaultCallOf(node) is not ({ } member, { } declared, var arguments, var receiver, var held))
         {
@@ -71,8 +71,8 @@ internal sealed partial class ProcedureAnalysis
         }
 
         var parameters = RuntimeProcedureInvoker.GetParameters(member);
-        var made = CallWith(member, parameters.AsSpan()[1..], arguments, result, offset, resultKind, site: null, receiver, assigns: false,
-            node.Expression.SourceLocation, returnsValue: returnsValue, defaultOf: declared);
+        var made = CallWith(member, parameters.AsSpan()[1..], arguments, result, offset, use, resultKind, site: null, receiver, node.Expression.SourceLocation,
+            defaultOf: declared);
         return made is null || held is null ? made : made with { ReceiverField = held };
     }
 }
