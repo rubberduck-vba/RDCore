@@ -77,6 +77,11 @@ internal static class FlowFixture
         public ModuleNode Module { get; init; } = null!;
 
         /// <summary>
+        /// The module, parsed.
+        /// </summary>
+        public ModuleParseResult Parse { get; init; } = null!;
+
+        /// <summary>
         /// The module's text.
         /// </summary>
         public string Text { get; init; } = string.Empty;
@@ -195,6 +200,7 @@ internal static class FlowFixture
         return new Analyzed(run, instructions, model, DefinitionsAndUses.Of(instructions, model, composition.ScopeTree), graph, composition.ScopeTree, prefix.Split("\r\n").Length - 1)
         {
             Module = parse.SyntaxTree!,
+            Parse = parse,
             Text = text,
             Context = new RenameContext(composition.Resolver, composition.ScopeTree,
                 [new RenameModule(ModuleUri("Main"), parse.SyntaxTree!, text), .. others.Select(other => new RenameModule(other.Module, other.Parse.SyntaxTree!, other.Source))]),

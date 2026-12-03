@@ -141,7 +141,7 @@ internal static class ExtractionDuplicates
                 }
 
                 var candidate = new Side(text, bindings, procedure.Model.Procedure);
-                var memberSource = new ExtractionSource(tree, member, procedure.Model.Procedure, analysis.Text, analysis.Scopes);
+                var memberSource = new ExtractionSource(analysis.Parse, member, procedure.Model.Procedure, analysis.Text, analysis.Scopes);
                 foreach (var (node, _) in NameOccurrences.Walk(member))
                 {
                     var children = node.ChildNodes().ToArray();

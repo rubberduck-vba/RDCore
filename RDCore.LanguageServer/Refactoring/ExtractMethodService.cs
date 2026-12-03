@@ -275,7 +275,8 @@ internal sealed class ExtractMethodService(IRenameService rename, IParsingClient
 
         // a refusal of the writer that no answer can lift is said before the user answers anything.
         var written = ExtractMethodEdit.Of(plan, extraction.Source, new ExtractionChoices(extraction.SuggestedName()));
-        if (written.Refusal is ExtractionEditRefusalKind.RoutineUsesTheResult or ExtractionEditRefusalKind.RoutineRunsItself or ExtractionEditRefusalKind.RoutineInAWithBlock)
+        if (written.Refusal is ExtractionEditRefusalKind.RoutineUsesTheResult or ExtractionEditRefusalKind.RoutineRunsItself
+            or ExtractionEditRefusalKind.RoutineInAWithBlock or ExtractionEditRefusalKind.EnumerationConditional)
         {
             return new RefactorPrepareResult
             {
@@ -581,7 +582,7 @@ internal sealed class ExtractMethodService(IRenameService rename, IParsingClient
     // the module analyzed again as a text parses: the procedure, and its selection to come.
     private static Extraction? Reanalyzed(Extraction extraction, string text, SDK.Model.AST.ModuleParseResult parse, string member, MemberKind memberKind)
     {
-        if (extraction.Part.Recompose is not { } recompose || parse.SyntaxTree is not { } tree)
+        if (extraction.Part.Recompose is not { } recompose || parse.SyntaxTree is null)
         {
             return null;
         }
@@ -598,7 +599,7 @@ internal sealed class ExtractMethodService(IRenameService rename, IParsingClient
         {
             Analysis = analysis,
             Procedure = procedure,
-            Source = new ExtractionSource(tree, procedure.Declaration, procedure.Model.Procedure, text, analysis.Scopes),
+            Source = new ExtractionSource(parse, procedure.Declaration, procedure.Model.Procedure, text, analysis.Scopes),
             Plan = null,
         };
     }
@@ -707,7 +708,7 @@ internal sealed class ExtractMethodService(IRenameService rename, IParsingClient
             return null;
         }
 
-        var source = new ExtractionSource(tree, procedure.Declaration, procedure.Model.Procedure, module.Source, analysis.Scopes);
+        var source = new ExtractionSource(module.Parse, procedure.Declaration, procedure.Model.Procedure, module.Source, analysis.Scopes);
         if (kind == RefactoringKinds.ConvertGoSub)
         {
             var label = LabelAt(procedure.Declaration, range.Start, TextLines.Of(module.Source))
