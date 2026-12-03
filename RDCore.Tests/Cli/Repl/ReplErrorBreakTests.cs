@@ -215,7 +215,7 @@ public sealed class ReplErrorBreakTests
     public async Task ARunAnErrorInAGoSubOfAModuleOfTheWorkspaceEnded_SaysTheLinesItCameFrom_ByTheModulesLines()
     {
         _platform.FindModuleAsync(Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(Task.FromResult<Uri?>(null));
-        _platform.ExecuteAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<bool>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
+        _platform.ExecuteAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromResult(DivisionByZero(8) with
             {
                 Outcome = ExecutionOutcome.RuntimeError,
