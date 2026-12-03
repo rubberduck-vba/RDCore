@@ -102,4 +102,19 @@ public sealed class DeferredMemberFactTests
         CollectionAssert.AreEqual(new[] { "Widget" }, owner.Candidates.ToArray());
         Assert.AreEqual("Widget", owner.Resolved);
     }
+
+    // Gadget is declared nowhere: VBC09311 at the As clause, and its members are the code's to say.
+    [TestMethod]
+    [DataRow("Dim g As Gadget|Set g = New Gadget|g.Label = \"x\"", DisplayName = "As Gadget, Set to a New one")]
+    [DataRow("Dim g As New Gadget|g.Label = \"x\"", DisplayName = "As New Gadget")]
+    public async Task AMemberOfAVariableOfATypeNothingDeclares_IsStated_WithTheTypeItIsDeclaredAs(string body)
+    {
+        var procedure = await ProcedureAsync(body.Split('|'));
+
+        var label = MemberNamed(procedure, "g", "Label");
+        Assert.AreEqual("Gadget", label.ReceiverType);
+        Assert.IsNotNull(label.ReceiverVariable);
+        Assert.AreEqual(DeferredUseKind.Let, label.Uses.Single().Kind);
+        CollectionAssert.AreEqual(new[] { "String" }, label.Candidates.ToArray());
+    }
 }
