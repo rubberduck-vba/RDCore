@@ -261,6 +261,43 @@ public sealed class CallByNameTests
 
     #endregion
 
+    #region a user ParamArray procedure is given the arguments as the call written in source gives them (MS-VBAL §5.3.1.11)
+
+    private static readonly (string Name, string Source)[] Spreads =
+    [
+        ("Spread", ClassModule("Spread", "Option Explicit",
+            "Public Function ViaParamArray(ParamArray a()) As String",
+            "    Dim i As Long", "    ViaParamArray = UBound(a) - LBound(a) + 1 & \":\"",
+            "    For i = LBound(a) To UBound(a)",
+            "        If IsObject(a(i)) Then ViaParamArray = ViaParamArray & a(i).Value Else ViaParamArray = ViaParamArray & a(i)",
+            "    Next", "End Function")),
+        ("Cell", ClassModule("Cell", "Option Explicit", "Public Value As Long")),
+    ];
+
+    // each row prints the call written in source, then the same through CallByName: the two print the same.
+    [TestMethod]
+    [DataRow("n", DisplayName = "an object")]
+    [DataRow("2, 3", DisplayName = "two plain values")]
+    [DataRow("", DisplayName = "none")]
+    public async Task ACallByNameToAUserParamArray_IsGivenItsArguments_AsTheCallInSourceGivesThem(string arguments)
+    {
+        var separator = arguments.Length == 0 ? string.Empty : ", ";
+        var output = await RunAsync(Spreads, string.Join("\r\n",
+            "Attribute VB_Name = \"Program\"",
+            "Public Sub Main()",
+            "    Dim g As New Spread, n As New Cell",
+            "    n.Value = 7",
+            $"    Debug.Print g.ViaParamArray({arguments})",
+            $"    Debug.Print CallByName(g, \"ViaParamArray\", VbMethod{separator}{arguments})",
+            "End Sub",
+            string.Empty));
+
+        Assert.AreEqual(2, output.Length, string.Join(" | ", output));
+        Assert.AreEqual(output[0], output[1], string.Join(" | ", output));
+    }
+
+    #endregion
+
     #region a variable given by reference, recorded in Excel (oracle\s56 G03, s57 C01-C07, D05)
 
     private static readonly (string Name, string Source)[] Boxes =
