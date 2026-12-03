@@ -40,18 +40,5 @@ internal sealed partial class ProcedureAnalysis
     /// </summary>
     /// <param name="step">The step.</param>
     internal static bool CallsForAnObject(CompiledStep step)
-        => step is CallStep { ReceiverCall: not null } or SetStep { SourceCall: not null } or SetStep { SourceNew: not null }
-            or WithStep { SourceCall: not null } or WithStep { SourceNew: not null }
-        || PayloadsOf(step).SelectMany(Within).Any(node => ReceiverCallsOf(node).Any())
-        || TextCallsOf(step).Any(call => call.ReceiverCall is not null)
-        || ValueCallsOf(step).Any();
-
-    // the calls that return an object a member is called on, or read of, the outermost first: each one's receiver is the next.
-    private static IEnumerable<ObjectCallNode> ObjectCallsOf(ObjectCallNode? call)
-    {
-        for (; call is not null; call = call.ReceiverCall)
-        {
-            yield return call;
-        }
-    }
+        => Within(step).Any(static node => node is ObjectCallNode or CallValueNode or NewNode);
 }

@@ -69,13 +69,8 @@ internal sealed partial class ProcedureEmitter
     // interpreter runs, after which every variable is read back (EmitReload), and no array is kept.
     private bool KeepsArrays(CompiledStep step) => step switch
     {
-        LetStep let => !MakesACall(let.Value),
-        ElementLetStep let => !MakesACall(let.Value),
-        VariantElementLetStep let => !MakesACall(let.Value),
-        BranchStep branch => !MakesACall(branch.Condition),
-        LoopBackStep loop => !MakesACall(loop.Condition),
+        LetStep or ElementLetStep or VariantElementLetStep or BranchStep or LoopBackStep or ForOpenStep => !ProcedureAnalysis.MakesACall(step),
         JumpStep jump => !_analysis.LeavesForEach(jump.Offset, jump.Target),
-        ForOpenStep open => !MakesACall(open.Start) && !MakesACall(open.End) && !MakesACall(open.Step),
         ForNextStep => true,
         _ => false,
     };
@@ -172,7 +167,7 @@ internal sealed partial class ProcedureEmitter
             {
                 Operand value;
                 LocalBuilder array, index;
-                if (MakesACall(let.Value))
+                if (ProcedureAnalysis.MakesACall(let.Value))
                 {
                     value = EmitPayload(let.Value, FailureOf(let.Value, let.Offset));
                     (array, index) = EmitElement(let.Element, FailureAt(let.Offset));
@@ -203,7 +198,7 @@ internal sealed partial class ProcedureEmitter
                 var failure = RecoverAt(let.Offset);
                 var value = _il.DeclareLocal(typeof(VariantPayload));
                 LocalBuilder cell;
-                if (MakesACall(let.Value))
+                if (ProcedureAnalysis.MakesACall(let.Value))
                 {
                     EmitVariantInto(let.Value, value, failure);
                     cell = EmitElementCellOf(let.Element.Array, let.Element.Subscripts, nameof(ArrayOperations.VariantElement), null, failure);

@@ -32,6 +32,15 @@ public sealed class CompiledNestedPrintOrderTests
         "Public Property Get Failing() As Long",
         "    Calls = Calls + 1",
         "    Err.Raise 13",
+        "End Property",
+        "Public Property Get LoudValue() As Variant",
+        "    Calls = Calls + 1",
+        "    Debug.Print \"in\"",
+        "    LoudValue = Calls",
+        "End Property",
+        "Public Property Get FailingValue() As Variant",
+        "    Calls = Calls + 1",
+        "    Err.Raise 13",
         "End Property"))];
 
     // Outer runs the body and gives what it says; Main prints it, and how many calls were made.
@@ -55,6 +64,8 @@ public sealed class CompiledNestedPrintOrderTests
     [DataRow("Debug.Print \"x\"; G.Failing & \"\"", DisplayName = "a call that raises an error")]
     [DataRow("Debug.Print \"x\"; \"y\" & G.Loud; \"w\"", DisplayName = "a call in an item between two others")]
     [DataRow("Debug.Print G.Title; G.Retitled & \"\"", DisplayName = "a String read before the call")]
+    [DataRow("Debug.Print \"x\"; TypeName(G.LoudValue)", DisplayName = "a Variant result that writes, given to TypeName")]
+    [DataRow("Debug.Print \"x\"; TypeName(G.FailingValue)", DisplayName = "a Variant result that raises an error, given to TypeName")]
     public async Task AnItemOfDebugPrintLeftOfAnItemThatCalls_IsWrittenBeforeTheCall(string statement)
     {
         var program = Outer("    On Error Resume Next", "    For i = 1 To n", $"        {statement}", "        Debug.Print", "    Next",

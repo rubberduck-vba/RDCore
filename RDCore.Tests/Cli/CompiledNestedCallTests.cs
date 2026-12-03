@@ -424,6 +424,13 @@ public sealed class CompiledNestedCallTests
     public async Task AVariableGivenByValue_BesideACallGivenItByReference_IsReadWhenTheCallIsMade(string statement)
         => StringAssert.Contains(await AssertSteppedAlikeAsync(Changing("Long", statement), "a"), "| 22 ; 2 |");
 
+    // the same, the variable given to a String parameter by value: its text is taken when the call is made.
+    [TestMethod]
+    public async Task AVariableGivenByValueToAStringParameter_BesideACallGivenItByReference_IsReadWhenTheCallIsMade()
+        => StringAssert.Contains(await AssertSteppedAlikeAsync(Ordering("Long",
+            "Private Function Joined(ByVal u As String, ByVal w As Long) As Long ;;     Joined = Val(u) * 10 + w ;; End Function",
+            "Dim a As Long, x As Long", "a = 1", "x = Joined(a, Bump(a))", "x ;; a"), "a"), "| 22 ; 2 |");
+
     // two parameters passed by reference, which may be the same variable of the caller: one read, the other passed by reference inside the same expression.
     // The one read is a Long, read where it is written.
     [TestMethod]
