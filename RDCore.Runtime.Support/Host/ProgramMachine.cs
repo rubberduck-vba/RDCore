@@ -1,6 +1,7 @@
 using RDCore.Runtime.Execution;
 using RDCore.Runtime.Execution.Hosting.Json;
 using RDCore.Runtime.LanguageCore.Errors;
+using RDCore.Runtime.LanguageCore.Static;
 using RDCore.Runtime.Semantics;
 using RDCore.SDK.Extensibility.Libraries;
 using RDCore.SDK.Model;
@@ -416,15 +417,14 @@ internal sealed class ProgramMachine(EnvironmentSessionProvider provider, IError
     // a Public (or implicitly public) Property Get or Function, or Sub, of a module, none of them a Declare. The members of a class of a library whose code
     // is not in the session (an extension's) are those of its description, which its class holds.
     private static VBTypeMemberSymbol? PublicProcedureOf(IRuntimeSession session, Symbol module, string name, bool functionsOnly)
-        => (module is VBClassModuleSymbol classModule && IsOfALibrary(module) && !module.GetProperty(SymbolProperties.OfSourceProject)
+        => PropertyBinding.Invoked((module is VBClassModuleSymbol classModule && IsOfALibrary(module) && !module.GetProperty(SymbolProperties.OfSourceProject)
                 ? classModule.DefaultInterfaceMembers.AsEnumerable()
-                : session.Symbols.MembersOf(module.Uri)).FirstOrDefault(member =>
-            member.Name.Equals(name, StringComparison.OrdinalIgnoreCase)
-            && member.AccessModifier is AccessModifier.Public or AccessModifier.Implicit
-            && member is VBPropertyGetMemberSymbol
-                or VBFunctionMemberSymbol and not VBExternalFunctionMemberSymbol
-                or VBProcedureMemberSymbol and not (VBExternalSubMemberSymbol or VBPropertyLetMemberSymbol or VBPropertySetMemberSymbol)
-            && (!functionsOnly || member is VBPropertyGetMemberSymbol or VBFunctionMemberSymbol));
+                : session.Symbols.MembersOf(module.Uri)).Where(member =>
+            member.Name.Equals(name, StringComparison.OrdinalIgnoreCase) && member.AccessModifier is AccessModifier.Public or AccessModifier.Implicit))
+            is not null and not (VBExternalFunctionMemberSymbol or VBExternalSubMemberSymbol) and var procedure
+            && (!functionsOnly || procedure is VBPropertyGetMemberSymbol or VBFunctionMemberSymbol)
+                ? procedure
+                : null;
 
     // what one run of a plan leaves for the machine: the calls it made, and the run's value, as JSON.
     private sealed class PlanRun

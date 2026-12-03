@@ -380,7 +380,8 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
         {
             var defaultMember = (declared as VBClassType)?.DefaultMember;
             member = memberName is not null
-                ? members.FirstOrDefault(candidate => string.Equals(candidate.Name, memberName, StringComparison.OrdinalIgnoreCase))
+                ? PropertyBinding.Bind(
+                    members.Where(candidate => string.Equals(candidate.Name, memberName, StringComparison.OrdinalIgnoreCase)), PropertyUse.Read)
                 : kind.HasFlag(MemberAccessOperationSemanticFlags.DefaultMember) ? defaultMember
                 : kind.HasFlag(MemberAccessOperationSemanticFlags.NewEnumMember) && declared is VBClassType { Symbol: var classModule } ? EnumerationMemberOf(classModule)
                 : null;

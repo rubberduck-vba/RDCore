@@ -1,3 +1,5 @@
+using RDCore.SDK.Runtime.Abstract.Execution;
+
 namespace RDCore.Tests.Cli;
 
 /// <summary>
@@ -242,6 +244,18 @@ public sealed class NamesakeDeclarationsTests
     public async Task AnEventAndASubOfOneName_TheSubThroughAnObject_IsCalled()
         // E08
         => Assert.AreEqual("1", await RunAsync(Changed, "    s.Changed\r\n    Debug.Print s.Count"));
+
+    // MS-VBAL §5.6.2.1: the name of a member access is the member it reads or calls, which an Event is not.
+    [TestMethod]
+    [DataRow(VBExecutionEngine.Interpreter, DisplayName = "interpreted")]
+    [DataRow(VBExecutionEngine.Compiled, DisplayName = "compiled")]
+    public async Task AnEventAndASubOfOneName_TheSubThroughAnObjectVariable_IsCalled(VBExecutionEngine engine)
+    {
+        var program = Program("    Dim o As Object\r\n    Set o = s\r\n    o.Changed\r\n    Debug.Print s.Count");
+        var printed = await ModuleWorkspace.RunAsync([("Sink", ModuleWorkspace.ClassModule("Sink", ["Option Explicit", .. Changed]))], program, engine);
+
+        Assert.AreEqual("1", string.Join(" ", printed));
+    }
 
     [TestMethod]
     public async Task AnEventAndASubOfOneName_RaiseEvent_DoesNotCallTheSub()

@@ -163,4 +163,47 @@ public sealed class PropertyBindingByContextTests
 
         Assert.AreEqual("get slot(1)", string.Join(" ", await ModuleWorkspace.RunAsync([Slot, ("Cell", cell)], program, engine)));
     }
+
+    private const string LetOnly = "Public Property Let Value(ByVal v As Object)";
+    private const string SetOnly = "Public Property Set Value(ByVal v As Object)";
+
+    private static string[] OnlyAccessor(string header, string tag) => ["Option Explicit", header, $"    Trail = Trail & \"{tag} \"", "End Property"];
+
+    /// <summary>The grid of an assignment to a property that has only the other assignment's accessor: its engine, and the accessor it has.</summary>
+    public static IEnumerable<object[]> OtherAccessorGrid()
+        => from engine in new[] { VBExecutionEngine.Interpreter, VBExecutionEngine.Compiled }
+           from only in new[] { Let, Set }
+           select new object[] { only, engine };
+
+    public static string OtherAccessorNameOf(MethodInfo method, object[] row) => $"a {row[0]} only, {row[1]}";
+
+    // MS-VBAL §5.4.3.8, §5.4.3.9: a Let calls the Property Let and a Set the Property Set, and neither calls the other: the access is an error 438, and
+    // the accessor the property has does not run.
+    [TestMethod]
+    [TestCategory("MS-VBAL 5.4.3.8 Let Statement")]
+    [TestCategory("MS-VBAL 5.4.3.9 Set Statement")]
+    [DynamicData(nameof(OtherAccessorGrid), DynamicDataDisplayName = nameof(OtherAccessorNameOf))]
+    public async Task AnAssignmentToAPropertyWithOnlyTheOtherAccessor_ThroughAnObject_IsError438AndRunsNoAccessor(string only, VBExecutionEngine engine)
+    {
+        var cell = ModuleWorkspace.ClassModule("Cell", OnlyAccessor(only == Let ? LetOnly : SetOnly, only));
+        var program = string.Join("\r\n",
+            ["Attribute VB_Name = \"Program\"", "Option Explicit", "Public Trail As String", "Public Sub Main()", "    Dim c As Object, o As Object",
+             "    Set c = New Cell", "    Set o = New Collection", "    On Error Resume Next",
+             only == Let ? "    Set c.Value = o" : "    c.Value = 1",
+             "    Debug.Print Err.Number & \"|\" & Trail", "End Sub", ""]);
+
+        Assert.AreEqual("438|", string.Join(" ", await ModuleWorkspace.RunAsync([("Cell", cell)], program, engine)));
+    }
+
+    // MS-VBAL §5.4.3.9: a Set of a property that has no Property Set is refused, whatever other accessor the property has.
+    [TestMethod]
+    [TestCategory("MS-VBAL 5.4.3.9 Set Statement")]
+    public async Task ASetOfATypedPropertyWithOnlyAPropertyLet_IsACompileError()
+    {
+        var cell = ModuleWorkspace.ClassModule("Cell", OnlyAccessor(LetOnly, Let));
+        var program = ModuleWorkspace.StandardModule("Program", "Public Sub Main()", "    Dim c As New Cell, o As Object",
+            "    Set o = New Collection", "    Set c.Value = o", "End Sub");
+
+        Assert.IsNotEmpty((await ModuleWorkspace.ModelAsync([("Cell", cell)], program)).CompileErrors);
+    }
 }

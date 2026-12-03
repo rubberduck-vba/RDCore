@@ -29,8 +29,8 @@ public static class PropertyBinding
     /// The member of <paramref name="named"/> that an access of <paramref name="use"/> calls or assigns: the Property Get, a function, a subroutine or a
     /// variable for a <see cref="PropertyUse.Read"/>, the Property Let for a <see cref="PropertyUse.LetTarget"/>, the Property Set for a
     /// <see cref="PropertyUse.SetTarget"/>. Where the name declares no accessor for the use, the access is made through what the name declares otherwise:
-    /// the member itself, which is what a Let or a Set of a public variable assigns, then what the Property Get returns (MS-VBAL §5.4.3.8, §5.4.3.9), then
-    /// the other accessor that assigns, which the static semantics refuse for the use.
+    /// the member itself, which is what a Let or a Set of a public variable assigns, then what the Property Get returns (MS-VBAL §5.4.3.8, §5.4.3.9).
+    /// A Let never calls a Property Set, nor a Set a Property Let. An Event is no member to read or to assign, and is no candidate.
     /// </summary>
     /// <param name="named">The members one name stands for in one module or class.</param>
     /// <param name="use">What the access is used for.</param>
@@ -42,6 +42,8 @@ public static class PropertyBinding
         {
             switch (member)
             {
+                case VBEventMemberSymbol:
+                    break;
                 case VBPropertyLetMemberSymbol:
                     let ??= member;
                     break;
@@ -56,8 +58,8 @@ public static class PropertyBinding
 
         return use switch
         {
-            PropertyUse.LetTarget => let ?? reader ?? set,
-            PropertyUse.SetTarget => set ?? reader ?? let,
+            PropertyUse.LetTarget => let ?? reader,
+            PropertyUse.SetTarget => set ?? reader,
             _ => reader ?? let ?? set,
         };
     }
@@ -80,8 +82,8 @@ public static class PropertyBinding
     /// <param name="named">The members one name stands for in one module or class.</param>
     public static T? Invoked<T>(IEnumerable<T> named) where T : Symbol
         => Bind(named, PropertyUse.Read)
-            is (VBReturningMemberSymbol or VBProcedureMemberSymbol) and not (VBPropertyLetMemberSymbol or VBPropertySetMemberSymbol)
-                and { Kind: not SymbolKindExt.Field } and var invoked
+            is (VBPropertyGetMemberSymbol or VBFunctionMemberSymbol
+                or (VBProcedureMemberSymbol and not (VBPropertyLetMemberSymbol or VBPropertySetMemberSymbol))) and var invoked
             ? invoked
             : null;
 }
