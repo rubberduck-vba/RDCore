@@ -14,7 +14,6 @@ internal sealed class McpCommand(IFileSystem fileSystem, TextWriter? error = nul
     private TextWriter Error => error ?? global::System.Console.Error;
 
     public string Name => CommandNames.McpCommand;
-    public IReadOnlyList<string> Aliases => [];
     public string Summary => Resources.Mcp_Summary;
 
     public async Task<int> ExecuteAsync(IReadOnlyList<string> args, CancellationToken token)
