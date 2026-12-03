@@ -216,7 +216,7 @@ internal static class MemberMoves
     }
 
     // the procedures of a module as they move: a Property Get, Let or Set goes with the one of its name before it, when they are in the same branches.
-    // The accessors in alone, when given, are each a unit of their own.
+    // Each accessor in alone, when given, is a unit of its own.
     private static ImmutableArray<MemberUnit> UnitsOf(ModuleParseResult parse, string text, IReadOnlyList<MemberDeclarationNode>? alone = null)
     {
         var units = new List<MemberUnit>();

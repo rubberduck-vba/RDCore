@@ -57,7 +57,7 @@ internal sealed class PropertyAccessorOrderAnalyzer : IModuleAnalyzer
         }
     }
 
-    // where an accessor reads best: Get, then Let, then Set; negative for a member that is no accessor.
+    // where an accessor reads best: Get, then Let, then Set; negative for any other member.
     private static int RankOf(MemberDeclarationNode member) => member.MemberKind switch
     {
         MemberKind.PropertyGet => 0,
