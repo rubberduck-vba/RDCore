@@ -84,7 +84,7 @@ public readonly record struct ReplSemanticToken(int Line, int Character, int Len
     /// </summary>
     /// <param name="data">The <c>data</c> of the answer.</param>
     public static IReadOnlyList<ReplSemanticToken> Decode(IReadOnlyList<int> data)
-        => [.. SemanticTokensDecoder.Decode(data).Select(token => new ReplSemanticToken(token.Line, token.Character, token.Length, token.Type, token.Modifiers))];
+        => [.. SemanticTokensDecoder.Decode(data).Select(t => new ReplSemanticToken(t.Line, t.Character, t.Length, t.Type, t.Modifiers))];
 
     /// <summary>How the token is shown.</summary>
     public ReplTextStyle Style => SemanticTokenLegend.TokenTypes.ElementAtOrDefault(Type) switch
