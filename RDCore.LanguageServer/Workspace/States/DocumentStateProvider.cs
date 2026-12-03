@@ -8,13 +8,6 @@ public interface IDocumentStateProvider
     void Initialize(IEnumerable<TextDocumentIdentifier> workspaceDocumentIds);
     DocumentState GetCurrentState(TextDocumentIdentifier id);
     /// <summary>
-    /// Sets the document state to <c>Unloaded</c>.
-    /// </summary>
-    /// <remarks>
-    /// The initial state for all workspace documents when a workspace is first opened. The file may or may not exist in the workspace folder, and the language server has not yet attempted to load it. A document in this state could ultimately transition to any other state depending on whether the file exists and can be loaded successfully, and whether it is opened in the editor.
-    /// </remarks>
-    void OnDocumentUnloaded(TextDocumentIdentifier id);
-    /// <summary>
     /// Sets the document state to <c>Loaded</c> if the current state is <c>Unloaded</c> or <c>Opened</c>, otherwise throws an <see cref="InvalidDocumentStateException"/>.
     /// </summary>
     /// <remarks>
@@ -91,7 +84,6 @@ public class DocumentStateProvider(ILogger<DocumentStateProvider> logger) : IDoc
         }
     }
 
-    public void OnDocumentUnloaded(TextDocumentIdentifier id) => Transition(id, value => value is LoadedDocumentState, DocumentState.Unloaded, DocumentStateValue.Unloaded);
     public void OnDocumentLoaded(TextDocumentIdentifier id) => Transition(id, value => value is UnloadedDocumentState, DocumentState.Loaded, DocumentStateValue.Loaded);
     public void OnDocumentMissing(TextDocumentIdentifier id) => Transition(id, value => value is UnloadedDocumentState, DocumentState.Missing, DocumentStateValue.Missing);
     public void OnDocumentLoadError(TextDocumentIdentifier id) => Transition(id, value => value is UnloadedDocumentState, DocumentState.LoadError, DocumentStateValue.LoadError);

@@ -49,8 +49,6 @@ public sealed class WorkspaceDocumentRenameRaceTests
             return inner.GetCurrentState(id);
         }
 
-        public void OnDocumentUnloaded(TextDocumentIdentifier id) => inner.OnDocumentUnloaded(id);
-
         public void OnDocumentLoaded(TextDocumentIdentifier id) => inner.OnDocumentLoaded(id);
 
         public void OnDocumentMissing(TextDocumentIdentifier id) => inner.OnDocumentMissing(id);

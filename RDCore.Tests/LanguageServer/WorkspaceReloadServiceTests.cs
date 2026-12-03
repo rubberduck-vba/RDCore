@@ -68,8 +68,8 @@ public sealed class WorkspaceReloadServiceTests
         // the workspace of the one project the tests load: its folder is the primary one, as a language server started on it has it.
         var projects = new WorkspaceProjects(_projectFiles);
         projects.Initialize(Root, [Root], [Root]);
-        _workspace = new WorkspaceService(_state, NullLogger<WorkspaceService>.Instance, _files.Path, _files.File, _files.Directory, _projectFiles, _documents,
-            _documentStates, () => ProtocolSupportedLanguage.VBA, projects, new ProjectFileLoader(_files));
+        _workspace = new WorkspaceService(_state, NullLogger<WorkspaceService>.Instance, _files.Path, _files.File, _projectFiles, _documents,
+            _documentStates, () => SupportedLanguages.RDVBA, projects, new ProjectFileLoader(_files));
         _sut = new WorkspaceReloadService(_state, _projectFiles, _documents, _workspace, _documentStates, _parsing, _symbols, orchestration, _files.Path, _refresh,
             NullLogger<WorkspaceReloadService>.Instance);
 
@@ -130,7 +130,7 @@ public sealed class WorkspaceReloadServiceTests
     {
         var options = new RDCore.SDK.Server.Configuration.SdkWorkspaceOptions { WorkspaceUri = Root };
         var projectFiles = new ProjectFileService(NullLogger<ProjectFileService>.Instance, _files.Path, _files.File, new ProjectFileLoader(_files), () => options.SupportedLanguage);
-        var workspace = new WorkspaceService(_state, NullLogger<WorkspaceService>.Instance, _files.Path, _files.File, _files.Directory, projectFiles, _documents,
+        var workspace = new WorkspaceService(_state, NullLogger<WorkspaceService>.Instance, _files.Path, _files.File, projectFiles, _documents,
             _documentStates, () => options.SupportedLanguage, new WorkspaceProjects(projectFiles), new ProjectFileLoader(_files));
         var orchestration = Substitute.For<IPlatformOrchestrationService>();
         orchestration.RuntimeEnvironment.Returns(_host);
