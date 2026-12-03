@@ -98,7 +98,8 @@ public sealed class ExtractMethodServiceTests
         libraries.SymbolsUnder(Arg.Any<Uri>()).Returns(call
             => [.. new LibrarySymbolProvider(call.Arg<Uri>(), ReferencedLibraries.Load(new InMemoryLibrarySource(), [], [StandardLibrary.LibraryName])).ProvideSymbols()]);
         return new RenameService(
-            _documents, _parsing, new IntrinsicSymbolResolver(), libraries, _options, NullLogger<RenameService>.Instance, OneProject.Registry());
+            _documents, _parsing, OneProject.Composer(_documents, _parsing, libraries, _options), libraries, _options, NullLogger<RenameService>.Instance,
+            OneProject.Registry());
     }
 
     private static Uri Document => DocumentUri.From(Path.Combine(Root, "Main.bas")).ToUri();

@@ -69,7 +69,8 @@ public sealed class RefactoringWireTests
         libraries.SymbolsUnder(Arg.Any<Uri>()).Returns(call
             => [.. new LibrarySymbolProvider(call.Arg<Uri>(), ReferencedLibraries.Load(new InMemoryLibrarySource(), [], [StandardLibrary.LibraryName])).ProvideSymbols()]);
         var options = Options.Create(new SdkAppOptions { Workspace = new SdkWorkspaceOptions { WorkspaceUri = Root, Language = "vba" } });
-        var rename = new RenameService(documents, parsing, new IntrinsicSymbolResolver(), libraries, options, NullLogger<RenameService>.Instance, OneProject.Registry());
+        var rename = new RenameService(documents, parsing, OneProject.Composer(documents, parsing, libraries, options), libraries, options,
+            NullLogger<RenameService>.Instance, OneProject.Registry());
 
         var finding = new Diagnostic
         {
@@ -165,7 +166,8 @@ public sealed class RefactoringWireTests
         libraries.SymbolsUnder(Arg.Any<Uri>()).Returns(call
             => [.. new LibrarySymbolProvider(call.Arg<Uri>(), ReferencedLibraries.Load(new InMemoryLibrarySource(), [], [StandardLibrary.LibraryName])).ProvideSymbols()]);
         var options = Options.Create(new SdkAppOptions { Workspace = new SdkWorkspaceOptions { WorkspaceUri = Root, Language = "vba" } });
-        var rename = new RenameService(documents, parsing, new IntrinsicSymbolResolver(), libraries, options, NullLogger<RenameService>.Instance, OneProject.Registry());
+        var rename = new RenameService(documents, parsing, OneProject.Composer(documents, parsing, libraries, options), libraries, options,
+            NullLogger<RenameService>.Instance, OneProject.Registry());
         var expectations = Substitute.For<IPlatformClientCapabilitiesService>();
         expectations.Expects(Arg.Any<Func<LanguageServerCapabilities, CorePlatformClientCapability>>()).Returns(answer == "unattended");
         var takesAnnotations = answer is "annotations" or "unattended";
@@ -270,7 +272,8 @@ public sealed class RefactoringWireTests
         libraries.SymbolsUnder(Arg.Any<Uri>()).Returns(call
             => [.. new LibrarySymbolProvider(call.Arg<Uri>(), ReferencedLibraries.Load(new InMemoryLibrarySource(), [], [StandardLibrary.LibraryName])).ProvideSymbols()]);
         var options = Options.Create(new SdkAppOptions { Workspace = new SdkWorkspaceOptions { WorkspaceUri = Root, Language = "vba" } });
-        var rename = new RenameService(documents, parsing, new IntrinsicSymbolResolver(), libraries, options, NullLogger<RenameService>.Instance, OneProject.Registry());
+        var rename = new RenameService(documents, parsing, OneProject.Composer(documents, parsing, libraries, options), libraries, options,
+            NullLogger<RenameService>.Instance, OneProject.Registry());
         var expectations = Substitute.For<IPlatformClientCapabilitiesService>();
         expectations.Expects(Arg.Any<Func<LanguageServerCapabilities, CorePlatformClientCapability>>()).Returns(answer == "unattended");
 

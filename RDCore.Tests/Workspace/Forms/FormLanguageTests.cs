@@ -272,7 +272,8 @@ public sealed class FormLanguageTests
             Workspace = new SDK.Server.Configuration.SdkWorkspaceOptions { WorkspaceUri = root, Language = "vba" },
         });
         var completion = new CompletionService(
-            documents, parsing, new IntrinsicSymbolResolver(), libraries, References.Source, new ClientVerbRegistry(), options,
+            documents, parsing, RDCore.Tests.LanguageServer.OneProject.Composer(documents, parsing, libraries, options), libraries, References.Source,
+            new ClientVerbRegistry(), options,
             NullLogger<CompletionService>.Instance, RDCore.Tests.LanguageServer.OneProject.Registry());
 
         var list = await completion.CompleteDocumentAsync(uri, position, CancellationToken.None);

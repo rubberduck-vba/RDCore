@@ -538,7 +538,8 @@ public sealed class VisualBasicFormLanguageTests
             Workspace = new SDK.Server.Configuration.SdkWorkspaceOptions { WorkspaceUri = root, Language = "vb6" },
         });
         var completion = new CompletionService(
-            documents, parsing, new IntrinsicSymbolResolver(), libraries, source, new ClientVerbRegistry(), options,
+            documents, parsing, RDCore.Tests.LanguageServer.OneProject.Composer(documents, parsing, libraries, options), libraries, source,
+            new ClientVerbRegistry(), options,
             NullLogger<CompletionService>.Instance, RDCore.Tests.LanguageServer.OneProject.Registry());
 
         var list = await completion.CompleteDocumentAsync(uri, position, CancellationToken.None);

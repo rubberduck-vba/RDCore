@@ -160,7 +160,8 @@ public sealed class AssistantToolsWireTests
         {
             Workspace = new SdkWorkspaceOptions { WorkspaceUri = Root, Language = "vba", FileLevelStatements = true },
         });
-        var workspace = new RenameService(documents, parsing, new IntrinsicSymbolResolver(), libraries, options, NullLogger<RenameService>.Instance, OneProject.Registry());
+        var workspace = new RenameService(documents, parsing, OneProject.Composer(documents, parsing, libraries, options), libraries, options,
+            NullLogger<RenameService>.Instance, OneProject.Registry());
 
         // one finding in Module1, none in Helpers.
         var diagnostics = Substitute.For<IDocumentDiagnosticsService>();

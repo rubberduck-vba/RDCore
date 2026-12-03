@@ -137,7 +137,7 @@ internal interface ICompletionService
 internal sealed class CompletionService(
     IWorkspaceDocumentService documents,
     IParsingClientService parsing,
-    ISymbolResolver resolver,
+    IReferencedProjectService referencedProjects,
     IReferencedLibraryService referencedLibraries,
     ILibrarySource librarySource,
     IClientVerbRegistry verbs,
@@ -145,7 +145,6 @@ internal sealed class CompletionService(
     ILogger<CompletionService> logger,
     IWorkspaceProjects workspaceProjects,
     WorkspaceCompositionCache? compositions = null,
-    IReferencedProjectService? referencedProjects = null,
     IPlatformAnnotations? annotations = null) : ICompletionService
 {
     // the name the expression a member is accessed on is assigned to, in the line that stands for the one being typed: a name no module declares.
@@ -587,7 +586,6 @@ internal sealed class CompletionService(
 
         // any other document is completed in the project that loaded it, and so is a line typed at a prompt: the primary project's.
         var root = !isOwnProject && documents.TryGetDocument(address, out var holder) ? holder.WorkspaceRoot : documents.WorkspaceRoot;
-        var primary = isOwnProject || WorkspacePaths.Same(root, documents.WorkspaceRoot);
         var workspaceRoot = isOwnProject ? SymbolUri.RootOf(address, documents.WorkspaceRoot) : SymbolUri.Root(root);
         var its = ParsedModules.Of(workspaceRoot, address, parse, moduleName, kind);
         var completed = its.FirstOrDefault(module => module.Range is { } range && line >= range.Start.Line && line <= range.End.Line) ?? its[0];
@@ -600,14 +598,7 @@ internal sealed class CompletionService(
         // modules its parts assemble, the document's among them (RD-VBAL §5.1), each symbol written in its part's document.
         IReadOnlyList<ModulePart> mine = [.. ParsedModules.PartsOf(address, parse, moduleName, kind)];
         var (assembled, _) = ParsedModule.Assemble(workspaceRoot, [.. isOwnProject ? [] : OtherParts(root, address, mine), .. mine]);
-        var composition = _compositions.GetOrCompose(
-            workspaceRoot,
-            [.. assembled.Select(module => (module.Uri, module.Kind, module.Parse))], resolver,
-            projectName: primary ? referencedLibraries.ProjectName : workspaceProjects.Projects.FirstOrDefault(project => WorkspacePaths.Same(project.Root, root))?.Project.ProjectInfo.Name,
-            implicitScope: options.Value.Workspace.SupportedLanguage.ImplicitDeclarationScope,
-            libraries: referencedProjects?.LibrariesOf(workspaceRoot, root, token) ?? (primary ? referencedLibraries.SymbolsUnder(workspaceRoot) : null),
-            documentHosts: isOwnProject ? null : DocumentHostsOf(root),
-            directives: ParsedModule.DirectivesOf(assembled));
+        var composition = referencedProjects.Compose(workspaceRoot, root, assembled, _compositions, token);
 
         // what the module's names are Set to, and what its procedures are passed, is written anywhere in the project: in the module as it is being written.
         ProjectModules project = [(completed.Uri, syntaxTree), .. assembled
@@ -634,22 +625,6 @@ internal sealed class CompletionService(
 
         var info = project.Project.ProjectInfo;
         return (WorkspacePaths.Same(root, documents.WorkspaceRoot) ? options.Value.Workspace.WithDefines(info) : info).PrecompilerConstants.Keys;
-    }
-
-    // what host document each document module of a project is the code of, by the module's name: its code names the members of the host's class.
-    private Dictionary<string, SDK.Workspace.DocClassType> DocumentHostsOf(string root)
-    {
-        var hosts = new Dictionary<string, SDK.Workspace.DocClassType>(StringComparer.OrdinalIgnoreCase);
-        foreach (var document in documents.GetProjectDocuments(root))
-        {
-            if (document.Super is { } super)
-            {
-                var name = (parsing.TryGetCached(document.Id.Uri.ToUri(), out var parse) ? parse.SyntaxTree?.GetDeclaredName() : null) ?? document.Name;
-                hosts.TryAdd(name, super);
-            }
-        }
-
-        return hosts;
     }
 
     private ModuleParseResult WithDesigner(ModuleParseResult parse, FormDescriptor designer)
