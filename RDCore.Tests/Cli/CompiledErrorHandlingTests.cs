@@ -414,6 +414,34 @@ public sealed class CompiledErrorHandlingTests
             "    Returned = 3",
             "End Function"), "Returned", recoveries: 1);
 
+    // a GoSub past the most an activation can have that it has not returned from is error 28, "Out of stack space", which its handler catches, as VB6
+    // p-code raises it; the subroutine ran as often as the activation could have them.
+    [TestMethod]
+    [DataRow("GoSub Again", DisplayName = "GoSub")]
+    [DataRow("On 1 GoSub Again", DisplayName = "On...GoSub")]
+    public async Task AGoSubPastTheMostPendingAnActivationCanHave_IsError28_WhichItsHandlerCatches(string goSub)
+    {
+        var compiled = await AssertAlikeAsync(Program(
+            "Private Depth As Long",
+            "Private Caught As Long",
+            "Public Sub Main()",
+            "    Runaway",
+            "    Debug.Print Caught & \" \" & Depth",
+            "End Sub",
+            "Private Sub Runaway()",
+            "    On Error GoTo Failed",
+            $"    {goSub}",
+            "    Exit Sub",
+            "Again:",
+            "    Depth = Depth + 1",
+            $"    {goSub}",
+            "    Return",
+            "Failed:",
+            "    Caught = Err.Number",
+            "End Sub"), expected: $"28 {RDCore.Runtime.Execution.Frames.CallStackFrame.MaxGoSubDepth}");
+        Assert.IsTrue(compiled.TryGetValue("Runaway", out var result) && result.Body is not null, "Runaway was not compiled");
+    }
+
     [TestMethod]
     public async Task OnGoTo_GoesToTheLabelItSelects()
         => await AssertAlikeAsync(Program(
