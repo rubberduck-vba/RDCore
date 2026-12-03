@@ -259,7 +259,7 @@
     <value>This call would push the session's call stack past its own maximum depth - most likely unbounded recursion.</value>
   </data>
   <data name="VBGoSub_OutOfStackSpace_Verbose" xml:space="preserve">
-    <value>This GoSub would take the GoSub Resumption List past its maximum depth - most likely a runaway GoSub.</value>
+    <value>This GoSub would take the GoSub Resumption List past its maximum depth, most likely because a GoSub never returns.</value>
   </data>
   <data name="VBProcedureCall_OutOfMemory_Temporary_Verbose" xml:space="preserve">
     <value>The session's memory has no room left for the temporary this argument is passed in.</value>
