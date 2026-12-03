@@ -76,16 +76,14 @@ internal static class ObjectCreationFacts
         ?? (position >= 0 && position < arguments.Length && arguments[position] is not (NamedArgumentNode or MissingArgumentNode)
             ? arguments[position] : null);
 
-    // a string literal, or the name of a constant whose value is one.
+    // a string literal, or the name of a constant whose binding is one, through however many constants name it.
     private static string? TextOf(StaticEvaluationContext context, ExpressionNode? argument) => argument switch
     {
         LiteralExpressionNode { StaticValue: VBStringValue text } => text.Value,
-        SimpleNameExpressionNode name => context.Resolver.ResolveValue(name, ScopeKind.Local, context.Scope.Uri).Symbol switch
-        {
-            VBConstantMemberSymbol { Value: LiteralExpressionNode { StaticValue: VBStringValue text } } => text.Value,
-            VBLocalConstantSymbol { Value: LiteralExpressionNode { StaticValue: VBStringValue text } } => text.Value,
-            _ => null,
-        },
+        SimpleNameExpressionNode name
+            => ConstantBindings.Of(context, context.Resolver.ResolveValue(name, ScopeKind.Local, context.Scope.Uri).Symbol) is VBStringValue text
+                ? text.Value
+                : null,
         _ => null,
     };
 }
