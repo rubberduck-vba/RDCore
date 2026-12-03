@@ -657,6 +657,13 @@ public sealed partial class CompiledActivation : ILightActivation
     // calls, and the interpreter makes the call.
     private RuntimeExecutionOutcome? _failed;
 
+    // _failed of what did not go on: its error, or an internal error when it was stopped, which has no answer the interpreter takes from compiled code.
+    private void Fail(RuntimeExecutionOutcome outcome)
+        => _failed = outcome.Kind is RuntimeExecutionOutcomeKind.Error ? outcome : RuntimeExecutionOutcome.InternalError;
+
+    private void Fail(RuntimeSemanticsEvaluationResult result)
+        => _failed = result.IsInternalError ? RuntimeExecutionOutcome.InternalError : RuntimeExecutionOutcome.Error(result.ErrorInfo!);
+
     // a variable compiled code could not write into its frame (Spill): the frame has the activation as compiled code does not, and the interpreter goes on with it.
     private bool _unspilled;
 
@@ -968,8 +975,8 @@ public sealed partial class CompiledActivation : ILightActivation
         (integral, floating) = (0, 0);
         if (!result.IsSuccess)
         {
-            _failed = result.IsInternalError ? RuntimeExecutionOutcome.InternalError : RuntimeExecutionOutcome.Error(result.ErrorInfo!);
-            EndStatementAfter(called, _failed.Value);
+            Fail(result);
+            EndStatementAfter(called, _failed!.Value);
             return false;
         }
 
@@ -1255,7 +1262,7 @@ public sealed partial class CompiledActivation : ILightActivation
         if (outcome.Kind is not RuntimeExecutionOutcomeKind.ExitProcedure)
         {
             // as the invoker answers it (InvokeScalars): an error is the call's, and a call that was stopped has no answer.
-            _failed = outcome.Kind is RuntimeExecutionOutcomeKind.Error ? outcome : RuntimeExecutionOutcome.InternalError;
+            Fail(outcome);
             EndStatementAfter(_body.Callees[call], outcome);
             return false;
         }

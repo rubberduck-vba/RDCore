@@ -41,7 +41,7 @@ public sealed partial class CompiledActivation
             return true;
         }
 
-        _failed = outcome.Kind is RuntimeExecutionOutcomeKind.Error ? outcome : RuntimeExecutionOutcome.InternalError;
+        Fail(outcome);
         return false;
     }
 }

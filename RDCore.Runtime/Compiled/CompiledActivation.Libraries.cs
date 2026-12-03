@@ -243,7 +243,7 @@ public sealed partial class CompiledActivation
             var omitted = _executor.Expressions.OmittedArgument(_session, called.Parameters[i]);
             if (!omitted.IsSuccess)
             {
-                _failed = omitted.IsInternalError ? RuntimeExecutionOutcome.InternalError : RuntimeExecutionOutcome.Error(omitted.ErrorInfo!);
+                Fail(omitted);
                 return false;
             }
 
@@ -267,7 +267,7 @@ public sealed partial class CompiledActivation
 
         if (!result.IsSuccess)
         {
-            _failed = result.IsInternalError ? RuntimeExecutionOutcome.InternalError : RuntimeExecutionOutcome.Error(result.ErrorInfo!);
+            Fail(result);
             return false;
         }
 

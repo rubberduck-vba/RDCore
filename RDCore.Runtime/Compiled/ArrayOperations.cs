@@ -27,16 +27,6 @@ namespace RDCore.Runtime.Compiled;
 public static class ArrayOperations
 {
     /// <summary>
-    /// The array held in <paramref name="holder"/>, found as the other operations of this class find it. What compiled code keeps, with its shape, while the
-    /// variable cannot be given another array (<see cref="KeptArray"/>).
-    /// </summary>
-    /// <param name="holder">The cell of the array variable, the array field, or the cell of the <c>Variant</c> that holds the array.</param>
-    /// <returns>
-    /// <see langword="null"/> when the holder holds no array that is known: each operation given it declines.
-    /// </returns>
-    public static VBArrayValue? KnownArray(object? holder) => KnownArrayIn(holder);
-
-    /// <summary>
     /// The array held in <paramref name="holder"/>, when its elements are of <paramref name="kind"/> and held as bytes
     /// (<see cref="VBArrayValue.ElementEncoding"/>), and in <paramref name="index"/> the flat index of the element at <paramref name="first"/>,
     /// <paramref name="second"/> and <paramref name="third"/> (the first <paramref name="rank"/> of them, each a <c>Long</c>): what
@@ -45,7 +35,7 @@ public static class ArrayOperations
     public static object? ScalarElement(object? holder, ScalarKind kind, int rank, long first, long second, long third, out int index)
     {
         index = -1;
-        if (KnownArrayIn(holder) is not { } array || array.Rank != rank || !HoldsBytesOf(array, kind))
+        if (KnownArray(holder) is not { } array || array.Rank != rank || !HoldsBytesOf(array, kind))
         {
             return null;
         }
@@ -162,7 +152,7 @@ public static class ArrayOperations
     public static bool Bound(object? holder, bool upper, long dimension, out long bound)
     {
         bound = 0;
-        if (KnownArrayIn(holder) is not { } array
+        if (KnownArray(holder) is not { } array
             || dimension is < int.MinValue or > int.MaxValue
             || !ArrayBoundRuntimeSemantics.TryBoundOf(array, upper ? ArrayBoundKind.Upper : ArrayBoundKind.Lower, (int)dimension, out var found))
         {
@@ -174,8 +164,8 @@ public static class ArrayOperations
     }
 
     // the array a holder holds, known: the cell of an array variable, the array an array field of a record is (RecordOperations.ArrayField), or the array
-    // the cell of a Variant holds.
-    private static VBArrayValue? KnownArrayIn(object? holder)
+    // the cell of a Variant holds. Each operation given a holder that holds none declines; compiled code keeps what it finds, with its shape (KeptArray).
+    internal static VBArrayValue? KnownArray(object? holder)
         => RuntimeExpressionEvaluator.KnownArrayOf(holder as IBindingHandle)
             ?? (holder is VBArrayValue { IsIndeterminate: false } field ? field
                 : holder is VariantCell { IsKnown: true, Value: VBRuntimeVariantValue { WrappedValue: VBArrayValue { IsIndeterminate: false } held } } ? held : null);
@@ -183,7 +173,7 @@ public static class ArrayOperations
     // the cell at the subscripts (MS-VBAL §5.6.13), in the order VBArrayValue.IndexOf numbers them: none outside a dimension, or of an array of another rank.
     private static IBindingHandle? ElementOf(object? holder, int rank, long first, long second, long third)
     {
-        if (KnownArrayIn(holder) is not { } array || array.Rank != rank)
+        if (KnownArray(holder) is not { } array || array.Rank != rank)
         {
             return null;
         }

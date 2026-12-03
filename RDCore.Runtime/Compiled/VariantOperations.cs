@@ -399,7 +399,7 @@ public static class VariantOperations
     /// <returns>Whether the Variant holds a payload of <paramref name="kind"/>.</returns>
     public static bool ReadIntegralAs(object? cell, ScalarKind kind, out long value)
     {
-        if (cell is not null && Unsafe.As<VariantCell>(cell).TryRead(out var payload) && ReferenceEquals(payload.Type, TypeOf[(int)kind]))
+        if (cell is not null && Unsafe.As<VariantCell>(cell).TryRead(out var payload) && ReferenceEquals(payload.Type, ScalarKinds.TypeOf(kind)))
         {
             value = payload.Integral;
             return true;
@@ -418,7 +418,7 @@ public static class VariantOperations
     /// <returns>Whether the Variant holds a payload of <paramref name="kind"/>.</returns>
     public static bool ReadFloatingAs(object? cell, ScalarKind kind, out double value)
     {
-        if (cell is not null && Unsafe.As<VariantCell>(cell).TryRead(out var payload) && ReferenceEquals(payload.Type, TypeOf[(int)kind]))
+        if (cell is not null && Unsafe.As<VariantCell>(cell).TryRead(out var payload) && ReferenceEquals(payload.Type, ScalarKinds.TypeOf(kind)))
         {
             value = payload.Floating;
             return true;
@@ -435,7 +435,8 @@ public static class VariantOperations
     /// <param name="kind">The integral subtype of the payload.</param>
     /// <param name="value">The payload's value.</param>
     /// <returns>Whether the payload was assigned: when not, the interpreter runs the assignment.</returns>
-    public static bool WriteIntegralAs(object? cell, ScalarKind kind, long value) => WritePayload(cell, new ScalarPayload(TypeOf[(int)kind], value, 0));
+    public static bool WriteIntegralAs(object? cell, ScalarKind kind, long value)
+        => WritePayload(cell, new ScalarPayload(ScalarKinds.TypeOf(kind), value, 0));
 
     /// <summary>
     /// Let-assigns the Variant held in <paramref name="cell"/> a payload of <paramref name="kind"/>, a floating-point one, as <see cref="Write"/> does.
@@ -444,7 +445,8 @@ public static class VariantOperations
     /// <param name="kind">The floating-point subtype of the payload.</param>
     /// <param name="value">The payload's value.</param>
     /// <returns>Whether the payload was assigned: when not, the interpreter runs the assignment.</returns>
-    public static bool WriteFloatingAs(object? cell, ScalarKind kind, double value) => WritePayload(cell, new ScalarPayload(TypeOf[(int)kind], 0, value));
+    public static bool WriteFloatingAs(object? cell, ScalarKind kind, double value)
+        => WritePayload(cell, new ScalarPayload(ScalarKinds.TypeOf(kind), 0, value));
 
     // RuntimeExpressionEvaluator.TryWritePayload's Variant: over what holds no object. The cell is null or a VariantCell, by construction (Read). What
     // compiled code writes is of a type a Variant holds (VariantPayload), so it is written as it is.
@@ -457,22 +459,6 @@ public static class VariantOperations
 
         Unsafe.As<VariantCell>(cell).WriteHeld(payload);
         return true;
-    }
-
-    // the type of each kind, by its number: what a payload of the kind is of.
-    private static readonly SDK.Model.Types.Abstract.VBType[] TypeOf = TypesOfKinds();
-
-    // the kinds are numbered from 0, one after the other: each element is the type of one.
-    private static SDK.Model.Types.Abstract.VBType[] TypesOfKinds()
-    {
-        var kinds = Enum.GetValues<ScalarKind>();
-        var types = new SDK.Model.Types.Abstract.VBType[kinds.Max(kind => (int)kind) + 1];
-        foreach (var kind in kinds)
-        {
-            types[(int)kind] = ScalarKinds.TypeOf(kind);
-        }
-
-        return types;
     }
 
     /// <summary>

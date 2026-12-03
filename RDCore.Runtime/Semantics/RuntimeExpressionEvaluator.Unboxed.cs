@@ -1033,28 +1033,28 @@ public sealed partial class RuntimeExpressionEvaluator
             return true;
         }
 
-        try
+        // a Date operation is evaluated in Double (OperationPlan.OperandDestination), and is a Date when it is a date's serial; a Single one in Single. What
+        // the result is of its kind, compiled code checks too (PayloadOperations.Floating).
+        double? operated = (kind, @operator) switch
         {
-            return (kind, @operator) switch
-            {
-                // a Date operation is evaluated in Double (OperationPlan.OperandDestination), and is a Date when it is a date's serial.
-                (ScalarKind.Date, VariantOperator.Add) => ScalarPayload.TryFloating(effective, l.Floating + r.Floating, out result),
-                (ScalarKind.Date, VariantOperator.Subtract) => ScalarPayload.TryFloating(effective, l.Floating - r.Floating, out result),
-                (ScalarKind.Single, VariantOperator.Add) => ScalarPayload.TryFloating(effective, (float)l.Floating + (float)r.Floating, out result),
-                (ScalarKind.Single, VariantOperator.Subtract) => ScalarPayload.TryFloating(effective, (float)l.Floating - (float)r.Floating, out result),
-                (ScalarKind.Single, VariantOperator.Multiply) => ScalarPayload.TryFloating(effective, (float)l.Floating * (float)r.Floating, out result),
-                (ScalarKind.Single, VariantOperator.Divide) when r.Floating != 0 => ScalarPayload.TryFloating(effective, (float)l.Floating / (float)r.Floating, out result),
-                (ScalarKind.Double, VariantOperator.Add) => ScalarPayload.TryFloating(effective, l.Floating + r.Floating, out result),
-                (ScalarKind.Double, VariantOperator.Subtract) => ScalarPayload.TryFloating(effective, l.Floating - r.Floating, out result),
-                (ScalarKind.Double, VariantOperator.Multiply) => ScalarPayload.TryFloating(effective, l.Floating * r.Floating, out result),
-                (ScalarKind.Double, VariantOperator.Divide) when r.Floating != 0 => ScalarPayload.TryFloating(effective, l.Floating / r.Floating, out result),
-                _ => false,
-            };
-        }
-        catch (OverflowException)
+            (ScalarKind.Date or ScalarKind.Double, VariantOperator.Add) => l.Floating + r.Floating,
+            (ScalarKind.Date or ScalarKind.Double, VariantOperator.Subtract) => l.Floating - r.Floating,
+            (ScalarKind.Single, VariantOperator.Add) => (float)l.Floating + (float)r.Floating,
+            (ScalarKind.Single, VariantOperator.Subtract) => (float)l.Floating - (float)r.Floating,
+            (ScalarKind.Single, VariantOperator.Multiply) => (float)l.Floating * (float)r.Floating,
+            (ScalarKind.Single, VariantOperator.Divide) when r.Floating != 0 => (float)l.Floating / (float)r.Floating,
+            (ScalarKind.Double, VariantOperator.Multiply) => l.Floating * r.Floating,
+            (ScalarKind.Double, VariantOperator.Divide) when r.Floating != 0 => l.Floating / r.Floating,
+            _ => null,
+        };
+
+        if (operated is not { } evaluated || PayloadOperations.Floating(kind!.Value, evaluated, out var floating) is not PayloadStatus.Ok)
         {
             return false;
         }
+
+        result = new ScalarPayload(effective, 0, floating);
+        return true;
     }
 
     // §5.6.9.8: the bits of the operands, in the effective type (a Boolean's -1 or 0 giving -1 or 0), which no operation takes out of its range.

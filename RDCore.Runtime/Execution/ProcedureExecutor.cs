@@ -1068,11 +1068,15 @@ public sealed class ProcedureExecutor(IStatementRuntimeSemanticsProvider stateme
     // member read with no object before the dot is error 91 (MS-VBA, observed in Excel) - and lets go of what it held.
     private static void ExecuteEndWith(IRuntimeSession session, Instruction instruction, CallStackFrame activation)
     {
-        if (instruction.Matching is not { } opener)
+        if (instruction.Matching is { } opener)
         {
-            return;
+            EndBlock(session, activation, opener);
         }
+    }
 
+    // the End With of the block opened at opener, which compiled code runs too (CompiledActivation.TryEndWith).
+    internal static void EndBlock(IRuntimeSession session, CallStackFrame activation, int opener)
+    {
         activation.ClearBlockState(opener);
         if (activation.TakeBlockHolder(opener) is { } held)
         {
@@ -1112,7 +1116,8 @@ public sealed class ProcedureExecutor(IStatementRuntimeSemanticsProvider stateme
         Hold(session, activation.SourceHolder(opener.Offset), value);
     }
 
-    private static void Hold(IRuntimeSession session, ValueBindingHandle cell, VBTypedValue value)
+    // value stored in the hidden cell that holds it, as a With block's object is held by compiled code too (CompiledActivation.TryWith).
+    internal static void Hold(IRuntimeSession session, ValueBindingHandle cell, VBTypedValue value)
     {
         var before = ObjectReferences.HeldIn(session, cell);
         cell.Store(value is VBArrayValue ? SymbolAddressTable.BoxedValue(value) : value.RuntimeValue, !value.IsIndeterminate);

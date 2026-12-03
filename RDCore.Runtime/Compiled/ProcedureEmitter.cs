@@ -583,59 +583,8 @@ internal sealed partial class ProcedureEmitter
             // what the Variant holds decides what its Let is: one the evaluation on payloads declines - of a String, over an object - the interpreter runs
             // alone, and compiled code goes on after it.
             case VariantLetStep variantLet:
-            {
-                var failure = RecoverAt(variantLet.Offset);
-
-                // a value evaluated in the subtype it is speculated to be of is written as a payload of it; one that is not, as any is.
-                Label? assigned = null;
-                if (variantLet.Value is not VariantSlotNode && SpeculatedKindOf(variantLet.Value) is { } speculated)
-                {
-                    var slow = _il.DefineLabel();
-                    var typed = EmitSpeculated(variantLet.Value, speculated, slow);
-                    _il.Emit(OpCodes.Ldloc, _variants[variantLet.Slot]);
-                    _il.Emit(OpCodes.Ldc_I4, (int)speculated);
-                    _il.Emit(OpCodes.Ldloc, typed);
-                    _il.Emit(OpCodes.Call, Variants.GetMethod(ScalarKinds.IsIntegral(speculated) ? nameof(VariantOperations.WriteIntegralAs) : nameof(VariantOperations.WriteFloatingAs))!);
-                    _il.Emit(OpCodes.Brfalse, slow);
-                    assigned = _il.DefineLabel();
-                    _il.Emit(OpCodes.Br, assigned.Value);
-                    _il.MarkLabel(slow);
-                }
-
-                // after a call inside the value, a Let the interpreter runs is given what was evaluated (Fail): the call is not made again.
-                var value = _il.DeclareLocal(typeof(VariantPayload));
-                if (variantLet.Value is VariantSlotNode source)
-                {
-                    // a Variant that holds a String or Null, which has no payload, is copied as it is (MS-VBAL §5.5.1.2.12).
-                    var read = _il.DefineLabel();
-                    assigned = _il.DefineLabel();
-                    _il.Emit(OpCodes.Ldloc, _variants[source.Slot]);
-                    _il.Emit(OpCodes.Ldloca, value);
-                    _il.Emit(OpCodes.Call, Variants.GetMethod(nameof(VariantOperations.Read))!);
-                    _il.Emit(OpCodes.Brtrue, read);
-                    _il.Emit(OpCodes.Ldloc, _variants[variantLet.Slot]);
-                    _il.Emit(OpCodes.Ldloc, _variants[source.Slot]);
-                    _il.Emit(OpCodes.Call, Variants.GetMethod(nameof(VariantOperations.CopyTextOrNull))!);
-                    _il.Emit(OpCodes.Brfalse, failure);
-                    _il.Emit(OpCodes.Br, assigned.Value);
-                    _il.MarkLabel(read);
-                }
-                else
-                {
-                    EmitVariantInto(variantLet.Value, value, failure);
-                }
-
-                _il.Emit(OpCodes.Ldloc, _variants[variantLet.Slot]);
-                _il.Emit(OpCodes.Ldloc, value);
-                _il.Emit(OpCodes.Call, Variants.GetMethod(nameof(VariantOperations.Write))!);
-                _il.Emit(OpCodes.Brfalse, Fail(failure));
-                if (assigned is { } written)
-                {
-                    _il.MarkLabel(written);
-                }
-
+                EmitVariantLet(variantLet.Slot, variantLet.Value, RecoverAt(variantLet.Offset));
                 break;
-            }
 
             // a String or Null written into the Variant's cell; over an object, an array or a record, or a text compiled code reads nothing of, the
             // interpreter runs the Let alone, and compiled code goes on after it.
@@ -657,38 +606,10 @@ internal sealed partial class ProcedureEmitter
                 break;
 
             // the result of a function of the Variant type, assigned where its frame holds it: one the interpreter's assignment would let go of an object
-            // to, the interpreter runs alone, and compiled code goes on after it. A Variant variable that holds a String or Null is copied as it is.
+            // to, the interpreter runs alone, and compiled code goes on after it.
             case VariantResultLetStep resultLet:
-            {
-                var failure = RecoverAt(resultLet.Offset);
-                var value = _il.DeclareLocal(typeof(VariantPayload));
-                var assigned = _il.DefineLabel();
-                if (resultLet.Value is VariantSlotNode source)
-                {
-                    var read = _il.DefineLabel();
-                    _il.Emit(OpCodes.Ldloc, _variants[source.Slot]);
-                    _il.Emit(OpCodes.Ldloca, value);
-                    _il.Emit(OpCodes.Call, Variants.GetMethod(nameof(VariantOperations.Read))!);
-                    _il.Emit(OpCodes.Brtrue, read);
-                    _il.Emit(OpCodes.Ldarg_0);
-                    _il.Emit(OpCodes.Ldloc, _variants[source.Slot]);
-                    _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.TryAssignResultTextOrNull))!);
-                    _il.Emit(OpCodes.Brfalse, failure);
-                    _il.Emit(OpCodes.Br, assigned);
-                    _il.MarkLabel(read);
-                }
-                else
-                {
-                    EmitVariantInto(resultLet.Value, value, failure);
-                }
-
-                _il.Emit(OpCodes.Ldarg_0);
-                _il.Emit(OpCodes.Ldloc, value);
-                _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.TryAssignResultVariant))!);
-                _il.Emit(OpCodes.Brfalse, Fail(failure));
-                _il.MarkLabel(assigned);
+                EmitVariantLet(null, resultLet.Value, RecoverAt(resultLet.Offset));
                 break;
-            }
 
             // a Variant, or the Variant result of the function, assigned what a member of a class of the standard library returns: a value of a scalar type
             // written as a payload, as a VariantLetStep or a VariantResultLetStep writes one; anything else assigned by the call (EmitLibraryMemberCall).
@@ -698,21 +619,7 @@ internal sealed partial class ProcedureEmitter
                 var value = _il.DeclareLocal(typeof(VariantPayload));
                 var assigned = _il.DefineLabel();
                 EmitLibraryMemberCall(memberLet.Call, value, failure, assigned);
-                if (memberLet.Slot is { } slot)
-                {
-                    _il.Emit(OpCodes.Ldloc, _variants[slot]);
-                    _il.Emit(OpCodes.Ldloc, value);
-                    _il.Emit(OpCodes.Call, Variants.GetMethod(nameof(VariantOperations.Write))!);
-                }
-                else
-                {
-                    _il.Emit(OpCodes.Ldarg_0);
-                    _il.Emit(OpCodes.Ldloc, value);
-                    _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.TryAssignResultVariant))!);
-                }
-
-                _il.Emit(OpCodes.Brfalse, Fail(failure));
-                _il.MarkLabel(assigned);
+                EmitVariantWrite(memberLet.Slot, value, failure, assigned);
                 break;
             }
 
@@ -2505,6 +2412,81 @@ internal sealed partial class ProcedureEmitter
         _il.Emit(OpCodes.Call, Payloads.GetMethod(nameof(PayloadOperations.Convert))!);
         _il.Emit(OpCodes.Brtrue, slow);
         return ScalarKinds.IsIntegral(to) ? integral : floating;
+    }
+
+    // a Let of a Variant of the activation (slot), or of the Variant result of the function (no slot): a value evaluated in the subtype the slot is
+    // speculated to hold written as a payload of it, a Variant variable that holds a String or Null, which has no payload, copied as it is
+    // (MS-VBAL §5.5.1.2.12), and any other value evaluated as any is. The result is not speculated: the frame boxes what it is assigned
+    // (CompiledActivation.TryAssignResultVariant). After a call inside the value, a Let the interpreter runs is given what was evaluated (Fail): the call is
+    // not made again.
+    private void EmitVariantLet(int? slot, VariantNode value, Label failure)
+    {
+        var assigned = _il.DefineLabel();
+        if (slot is { } speculatedSlot && value is not VariantSlotNode && SpeculatedKindOf(value) is { } speculated)
+        {
+            var slow = _il.DefineLabel();
+            var typed = EmitSpeculated(value, speculated, slow);
+            _il.Emit(OpCodes.Ldloc, _variants[speculatedSlot]);
+            _il.Emit(OpCodes.Ldc_I4, (int)speculated);
+            _il.Emit(OpCodes.Ldloc, typed);
+            var write = ScalarKinds.IsIntegral(speculated) ? nameof(VariantOperations.WriteIntegralAs) : nameof(VariantOperations.WriteFloatingAs);
+            _il.Emit(OpCodes.Call, Variants.GetMethod(write)!);
+            _il.Emit(OpCodes.Brfalse, slow);
+            _il.Emit(OpCodes.Br, assigned);
+            _il.MarkLabel(slow);
+        }
+
+        var payload = _il.DeclareLocal(typeof(VariantPayload));
+        if (value is VariantSlotNode source)
+        {
+            var read = _il.DefineLabel();
+            _il.Emit(OpCodes.Ldloc, _variants[source.Slot]);
+            _il.Emit(OpCodes.Ldloca, payload);
+            _il.Emit(OpCodes.Call, Variants.GetMethod(nameof(VariantOperations.Read))!);
+            _il.Emit(OpCodes.Brtrue, read);
+            if (slot is { } copied)
+            {
+                _il.Emit(OpCodes.Ldloc, _variants[copied]);
+                _il.Emit(OpCodes.Ldloc, _variants[source.Slot]);
+                _il.Emit(OpCodes.Call, Variants.GetMethod(nameof(VariantOperations.CopyTextOrNull))!);
+            }
+            else
+            {
+                _il.Emit(OpCodes.Ldarg_0);
+                _il.Emit(OpCodes.Ldloc, _variants[source.Slot]);
+                _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.TryAssignResultTextOrNull))!);
+            }
+
+            _il.Emit(OpCodes.Brfalse, failure);
+            _il.Emit(OpCodes.Br, assigned);
+            _il.MarkLabel(read);
+        }
+        else
+        {
+            EmitVariantInto(value, payload, failure);
+        }
+
+        EmitVariantWrite(slot, payload, failure, assigned);
+    }
+
+    // a payload written where a Variant Let writes it (EmitVariantLet): into the cell of the Variant's slot, or assigned to the result; then assigned marked.
+    private void EmitVariantWrite(int? slot, LocalBuilder payload, Label failure, Label assigned)
+    {
+        if (slot is { } written)
+        {
+            _il.Emit(OpCodes.Ldloc, _variants[written]);
+            _il.Emit(OpCodes.Ldloc, payload);
+            _il.Emit(OpCodes.Call, Variants.GetMethod(nameof(VariantOperations.Write))!);
+        }
+        else
+        {
+            _il.Emit(OpCodes.Ldarg_0);
+            _il.Emit(OpCodes.Ldloc, payload);
+            _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.TryAssignResultVariant))!);
+        }
+
+        _il.Emit(OpCodes.Brfalse, Fail(failure));
+        _il.MarkLabel(assigned);
     }
 
     // a Variant expression evaluated as any is, into result: each operation planned for the subtypes its operands hold, and one the evaluation on payloads
