@@ -47,9 +47,9 @@ public sealed class ErrObject(IRuntimeSession session, SourceLocation raiseLocat
         // error" - so an omitted argument reads the property rather than resetting it.
         var errorNumber = Convert.ToInt32(number.Handle.Value.BoxedValue);
 
-        // MS-VBAL §6.1.3.2.1.2: Source, Description and HelpFile are Strings and HelpContext is a Long, which each argument is let-coerced to by the
-        // session's regional settings: True is -1. An argument that is none (a Null, a String that is no number) raises the error its let-coercion raises,
-        // before anything is kept of the others.
+        // MS-VBAL §6.1.3.2.1.2, §6.1.3.2.2: Source, Description and HelpFile are Strings and HelpContext is a Long, which each argument is let-coerced to
+        // by the session's regional settings: True is -1. An argument that is not one (a Null, a String that is no number) raises the error its
+        // let-coercion raises, before anything is kept of the others.
         var givenSource = Text(source);
         var givenDescription = Text(description);
         var givenHelpFile = Text(helpFile);
