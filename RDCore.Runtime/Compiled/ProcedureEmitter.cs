@@ -71,6 +71,10 @@ internal sealed partial class ProcedureEmitter
     private bool _dispatches;
     private LocalBuilder? _result;
 
+    // the half of a payload the activation gives out where compiled code holds the other (EmitHalfAddresses), declared once each is needed.
+    private LocalBuilder? _spareIntegral;
+    private LocalBuilder? _spareFloating;
+
     // a variable not read back from the frame (EmitReload): the interpreter runs the activation from pc, as the frame has it.
     private readonly Label _unread;
     private bool _unreads;
@@ -145,15 +149,22 @@ internal sealed partial class ProcedureEmitter
     {
         var interpret = il.DefineLabel();
         var read = new List<LocalBuilder>(analysis.Parameters.Count);
+        LocalBuilder? spareIntegral = null, spareFloating = null;
         foreach (var (slot, kind, byReference) in analysis.Parameters)
         {
             var local = il.DeclareLocal(byReference ? typeof(object) : ClrTypeOf(kind));
             il.Emit(OpCodes.Ldarg_0);
             il.Emit(OpCodes.Ldc_I4, slot);
-            il.Emit(OpCodes.Ldloca, local);
-            il.Emit(OpCodes.Call, Activation.GetMethod(byReference
-                ? nameof(CompiledActivation.TryReadReference)
-                : ScalarKinds.IsIntegral(kind) ? nameof(CompiledActivation.TryReadIntegral) : nameof(CompiledActivation.TryReadFloating))!);
+            if (byReference)
+            {
+                il.Emit(OpCodes.Ldloca, local);
+            }
+            else
+            {
+                EmitHalfAddresses(il, kind, local, ref spareIntegral, ref spareFloating);
+            }
+
+            il.Emit(OpCodes.Call, Activation.GetMethod(byReference ? nameof(CompiledActivation.TryReadReference) : nameof(CompiledActivation.TryRead))!);
             il.Emit(OpCodes.Brfalse, interpret);
             read.Add(local);
         }
@@ -293,6 +304,42 @@ internal sealed partial class ProcedureEmitter
     /// <summary>The CLR type a payload of <paramref name="kind"/> is held in: a <see cref="long"/> of an integral kind, a <see cref="double"/> of a floating-point one.</summary>
     internal static Type ClrTypeOf(ScalarKind kind) => ScalarKinds.IsIntegral(kind) ? typeof(long) : typeof(double);
 
+    // a payload as the activation takes one, in its two halves (CompiledActivation.Spill): what load loads in the half of kind, and zero in the other.
+    private static void EmitHalves(ILGenerator il, ScalarKind kind, Action load)
+    {
+        var integral = ScalarKinds.IsIntegral(kind);
+        if (!integral)
+        {
+            il.Emit(OpCodes.Ldc_I8, 0L);
+        }
+
+        load();
+        if (integral)
+        {
+            il.Emit(OpCodes.Ldc_R8, 0d);
+        }
+    }
+
+    // where the activation gives a payload in its two halves (CompiledActivation.TryRead): the address of local, of kind, for its half, and of a spare local
+    // for the other, whose value nothing reads.
+    private static void EmitHalfAddresses(ILGenerator il, ScalarKind kind, LocalBuilder local, ref LocalBuilder? spareIntegral, ref LocalBuilder? spareFloating)
+    {
+        if (ScalarKinds.IsIntegral(kind))
+        {
+            il.Emit(OpCodes.Ldloca, local);
+            il.Emit(OpCodes.Ldloca, spareFloating ??= il.DeclareLocal(typeof(double)));
+        }
+        else
+        {
+            il.Emit(OpCodes.Ldloca, spareIntegral ??= il.DeclareLocal(typeof(long)));
+            il.Emit(OpCodes.Ldloca, local);
+        }
+    }
+
+    private void EmitHalves(ScalarKind kind, LocalBuilder local) => EmitHalves(_il, kind, () => _il.Emit(OpCodes.Ldloc, local));
+
+    private void EmitHalfAddresses(ScalarKind kind, LocalBuilder local) => EmitHalfAddresses(_il, kind, local, ref _spareIntegral, ref _spareFloating);
+
     // the parameters, as the entry is given them: its arguments after the activation - the cell of one passed by reference, which the activation holds for
     // its frame. Then the cell of each other slot held in one: a parameter passed by value given one holding its argument, a variable one holding its
     // type's default; the frame's own, when the activation has a frame that holds one, and the interpreter's from the start when it holds another binding.
@@ -382,8 +429,8 @@ internal sealed partial class ProcedureEmitter
     {
         _il.Emit(OpCodes.Ldarg_0);
         _il.Emit(OpCodes.Ldc_I4, _cellNumbers[slot]);
-        loadValue();
-        _il.Emit(OpCodes.Call, Activation.GetMethod(ScalarKinds.IsIntegral(kind) ? nameof(CompiledActivation.CellOfIntegral) : nameof(CompiledActivation.CellOfFloating))!);
+        EmitHalves(_il, kind, loadValue);
+        _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.CellOf))!);
         _il.Emit(OpCodes.Stloc, cell);
         _il.Emit(OpCodes.Ldloc, cell);
         _il.Emit(OpCodes.Brfalse, WalkBackAt(0));
@@ -1305,14 +1352,8 @@ internal sealed partial class ProcedureEmitter
                 _il.Emit(OpCodes.Ldc_I4, call.Result);
             }
 
-            _il.Emit(OpCodes.Ldloc, ScalarKinds.IsIntegral(kind) ? integral : floating);
-            _il.Emit(OpCodes.Call, Activation.GetMethod((call.Result >= 0, ScalarKinds.IsIntegral(kind)) switch
-            {
-                (true, true) => nameof(CompiledActivation.SpillIntegral),
-                (true, false) => nameof(CompiledActivation.SpillFloating),
-                (false, true) => nameof(CompiledActivation.AssignResultIntegral),
-                (false, false) => nameof(CompiledActivation.AssignResultFloating),
-            })!);
+            EmitHalves(kind, ScalarKinds.IsIntegral(kind) ? integral : floating);
+            _il.Emit(OpCodes.Call, Activation.GetMethod(call.Result >= 0 ? nameof(CompiledActivation.Spill) : nameof(CompiledActivation.AssignResult))!);
         }
 
         _il.Emit(OpCodes.Ldc_I4, call.Offset + 1);
@@ -1434,8 +1475,8 @@ internal sealed partial class ProcedureEmitter
 
             _il.Emit(OpCodes.Ldarg_0);
             _il.Emit(OpCodes.Ldc_I4, slot);
-            _il.Emit(OpCodes.Ldloca, _slots[slot]);
-            _il.Emit(OpCodes.Call, Activation.GetMethod(ScalarKinds.IsIntegral(kind) ? nameof(CompiledActivation.TryReloadIntegral) : nameof(CompiledActivation.TryReloadFloating))!);
+            EmitHalfAddresses(kind, _slots[slot]);
+            _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.TryReload))!);
             _il.Emit(OpCodes.Brfalse, unread);
         }
 
@@ -1496,10 +1537,8 @@ internal sealed partial class ProcedureEmitter
         if (_result is { } result)
         {
             _il.Emit(OpCodes.Ldarg_0);
-            _il.Emit(OpCodes.Ldloca, result);
-            _il.Emit(OpCodes.Call, Activation.GetMethod(ScalarKinds.IsIntegral(_analysis.ResultKind!.Value)
-                ? nameof(CompiledActivation.TryReadResultIntegral)
-                : nameof(CompiledActivation.TryReadResultFloating))!);
+            EmitHalfAddresses(_analysis.ResultKind!.Value, result);
+            _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.TryReloadResult))!);
             _il.Emit(OpCodes.Brfalse, unread);
         }
     }
@@ -1663,10 +1702,8 @@ internal sealed partial class ProcedureEmitter
         if (_result is { } result)
         {
             _il.Emit(OpCodes.Ldarg_0);
-            _il.Emit(OpCodes.Ldloc, result);
-            _il.Emit(OpCodes.Call, Activation.GetMethod(ScalarKinds.IsIntegral(_analysis.ResultKind!.Value)
-                ? nameof(CompiledActivation.AssignResultIntegral)
-                : nameof(CompiledActivation.AssignResultFloating))!);
+            EmitHalves(_analysis.ResultKind!.Value, result);
+            _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.AssignResult))!);
         }
 
         _il.Emit(OpCodes.Ldarg_0);
@@ -1789,12 +1826,10 @@ internal sealed partial class ProcedureEmitter
             var loop = _loops[i];
             _il.Emit(OpCodes.Ldarg_0);
             _il.Emit(OpCodes.Ldc_I4, i);
-            _il.Emit(OpCodes.Ldloca, loop.End);
-            _il.Emit(OpCodes.Ldloca, loop.Step);
+            EmitHalfAddresses(loop.Kind, loop.End);
+            EmitHalfAddresses(loop.Kind, loop.Step);
             _il.Emit(OpCodes.Ldloca, loop.CountsDown);
-            _il.Emit(OpCodes.Call, Activation.GetMethod(ScalarKinds.IsIntegral(loop.Kind)
-                ? nameof(CompiledActivation.ReloadForLoopIntegral)
-                : nameof(CompiledActivation.ReloadForLoopFloating))!);
+            _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.ReloadForLoop))!);
 
             // what was read back is what the frame has.
             _il.Emit(OpCodes.Dup);
@@ -1808,10 +1843,17 @@ internal sealed partial class ProcedureEmitter
             var select = _selects[i];
             _il.Emit(OpCodes.Ldarg_0);
             _il.Emit(OpCodes.Ldc_I4, i);
-            _il.Emit(OpCodes.Ldloca, select.Selector);
-            _il.Emit(OpCodes.Call, Activation.GetMethod(select.IsText ? nameof(CompiledActivation.ReloadTextSelector)
-                : ScalarKinds.IsIntegral(select.Kind) ? nameof(CompiledActivation.ReloadSelectorIntegral)
-                : nameof(CompiledActivation.ReloadSelectorFloating))!);
+            if (select.IsText)
+            {
+                _il.Emit(OpCodes.Ldloca, select.Selector);
+            }
+            else
+            {
+                EmitHalfAddresses(select.Kind, select.Selector);
+            }
+
+            _il.Emit(OpCodes.Call,
+                Activation.GetMethod(select.IsText ? nameof(CompiledActivation.ReloadTextSelector) : nameof(CompiledActivation.ReloadSelector))!);
             _il.Emit(OpCodes.Dup);
             _il.Emit(OpCodes.Stloc, select.Opened);
             _il.Emit(OpCodes.Stloc, select.Spilled);
@@ -1862,17 +1904,15 @@ internal sealed partial class ProcedureEmitter
 
             _il.Emit(OpCodes.Ldarg_0);
             _il.Emit(OpCodes.Ldc_I4, slot);
-            _il.Emit(OpCodes.Ldloc, _slots[slot]);
-            _il.Emit(OpCodes.Call, Activation.GetMethod(ScalarKinds.IsIntegral(kind) ? nameof(CompiledActivation.SpillIntegral) : nameof(CompiledActivation.SpillFloating))!);
+            EmitHalves(kind, _slots[slot]);
+            _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.Spill))!);
         }
 
         if (_result is { } result)
         {
             _il.Emit(OpCodes.Ldarg_0);
-            _il.Emit(OpCodes.Ldloc, result);
-            _il.Emit(OpCodes.Call, Activation.GetMethod(ScalarKinds.IsIntegral(_analysis.ResultKind!.Value)
-                ? nameof(CompiledActivation.AssignResultIntegral)
-                : nameof(CompiledActivation.AssignResultFloating))!);
+            EmitHalves(_analysis.ResultKind!.Value, result);
+            _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.AssignResult))!);
         }
 
         for (var i = 0; i < _loops.Count; i++)
