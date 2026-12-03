@@ -152,13 +152,16 @@ public static class TestPlatformRoot
             UseShellExecute = false,
             CreateNoWindow = true,
         };
+        // the standard error is read as it comes, so that neither stream fills while the other is read to its end.
+        var errors = new System.Text.StringBuilder();
         using var describing = Process.Start(describe)!;
-        var output = describing.StandardOutput.ReadToEndAsync();
-        var errors = describing.StandardError.ReadToEnd();
+        describing.ErrorDataReceived += (_, line) => errors.AppendLine(line.Data);
+        describing.BeginErrorReadLine();
+        var output = describing.StandardOutput.ReadToEnd();
         describing.WaitForExit();
         if (describing.ExitCode != 0)
         {
-            throw new InvalidOperationException($"rdc describe-ext {extension} exited with {describing.ExitCode}: {output.Result}{errors}");
+            throw new InvalidOperationException($"rdc describe-ext {extension} exited with {describing.ExitCode}: {output}{errors}");
         }
     }
 
