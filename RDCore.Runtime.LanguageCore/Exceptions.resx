@@ -615,9 +615,6 @@
   <data name="VBCompileError_NotALegalObjectName" xml:space="preserve">
     <value>Not a legal object name</value>
   </data>
-  <data name="VBCompileError_NotALegalObjectName_Verbose" xml:space="preserve">
-    <value>'{0}' is a keyword of the language, which no module can be named: give the module another name.</value>
-  </data>
   <data name="VBCompileError_NameConflictsWithModuleProjectOrLibrary" xml:space="preserve">
     <value>Name conflicts with existing module, project, or object library</value>
   </data>

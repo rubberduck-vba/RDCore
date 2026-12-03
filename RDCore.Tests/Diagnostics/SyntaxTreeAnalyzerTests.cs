@@ -434,7 +434,7 @@ public sealed class SyntaxTreeAnalyzerTests
     }
 
     // a module's own name (MS-VBAL §4.2), which MS-VBA refuses to rename a module to or import it with (observed in Excel): at its VB_Name, or at the
-    // start of a module its file names. A reserved-identifier (Circle) is a compile error of the module, and no warning.
+    // start of a module its file names. A reserved-identifier (Shared, Circle) is RDC11054, and no RDC11034.
     [TestMethod]
     [DataRow("Long")]
     [DataRow("Variant")]
@@ -469,8 +469,40 @@ public sealed class SyntaxTreeAnalyzerTests
         Assert.AreEqual(new SourceRange(0, 0, 0, 0), finding.Range);
     }
 
+    // MS-VBAL §4.2: a module's name SHOULD NOT be a reserved-identifier: a warning at its VB_Name, and the module loads.
     [TestMethod]
-    [DataRow("Circle", DisplayName = "Circle, a reserved-identifier")]
+    [DataRow("Shared")]
+    [DataRow("Circle", DisplayName = "Circle, a special-form")]
+    [DataRow("dim", DisplayName = "dim, a statement-keyword in lower case")]
+    public void AModuleNamedWithAReservedIdentifier_IsAWarningAtItsName(string name)
+    {
+        var findings = Run(new DeclarationNameDivergenceAnalyzer(), $"""
+            Attribute VB_Name = "{name}"
+            Public Sub Work()
+            End Sub
+            """);
+
+        var finding = Assert.ContainsSingle(findings);
+        Assert.AreEqual(RDCoreDiagnosticId.ModuleNamedWithAReservedIdentifier, finding.Id);
+        Assert.AreEqual(DiagnosticSeverity.Warning, finding.Severity);
+        Assert.AreEqual(0, finding.Range.Start.Line, "the VB_Name");
+        StringAssert.Contains(finding.Message, $"'{name}'");
+    }
+
+    [TestMethod]
+    public void AModuleItsFileNamesWithAReservedIdentifier_IsAWarningAtItsStart()
+    {
+        var findings = Run(new DeclarationNameDivergenceAnalyzer(), """
+            Public Sub Work()
+            End Sub
+            """, new Uri(Path.Combine(Path.GetTempPath(), "rdcore-module-names", "Shared.bas")));
+
+        var finding = Assert.ContainsSingle(findings);
+        Assert.AreEqual(RDCoreDiagnosticId.ModuleNamedWithAReservedIdentifier, finding.Id);
+        Assert.AreEqual(new SourceRange(0, 0, 0, 0), finding.Range);
+    }
+
+    [TestMethod]
     [DataRow("Name", DisplayName = "Name, which MS-VBA accepts")]
     [DataRow("Shapes")]
     public void AModuleNamedWithANameMSVBAAcceptsOrTheSpecificationReserves_IsNoWarning(string name)

@@ -1199,15 +1199,6 @@ namespace RDCore.Runtime.LanguageCore {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to &apos;{0}&apos; is a keyword of the language, which no module can be named: give the module another name..
-        /// </summary>
-        internal static string VBCompileError_NotALegalObjectName_Verbose {
-            get {
-                return ResourceManager.GetString("VBCompileError_NotALegalObjectName_Verbose", resourceCulture);
-            }
-        }
-
-        /// <summary>
         ///   Looks up a localized string similar to Name conflicts with existing module, project, or object library.
         /// </summary>
         internal static string VBCompileError_NameConflictsWithModuleProjectOrLibrary {

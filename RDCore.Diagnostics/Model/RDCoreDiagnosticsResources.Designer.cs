@@ -115,6 +115,15 @@ namespace RDCore.Diagnostics.Model {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to &apos;{0}&apos; is a reserved identifier, which MS-VBAL §4.2 says a module&apos;s name should not be: RD-VBA loads and runs the module, and Office VBA&apos;s editor refuses to rename a module to it or to import the module (Not a legal object name). Give the module another name to keep it compatible with Office VBA..
+        /// </summary>
+        public static string ModuleNamedWithAReservedIdentifier_Message {
+            get {
+                return ResourceManager.GetString("ModuleNamedWithAReservedIdentifier_Message", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to LSet copies a record that holds a variable-length String: MS-VBAL §5.4.3.6 allows it, and MS-VBA refuses it (Compile error: Type mismatch)..
         /// </summary>
         public static string LSetOfARecordWithAString_Message {

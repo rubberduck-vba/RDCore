@@ -1,6 +1,4 @@
 using RDCore.Runtime.LanguageCore.Errors;
-using RDCore.SDK;
-using RDCore.SDK.Model;
 using RDCore.SDK.Model.AST.Declarations;
 using RDCore.SDK.Model.Errors;
 using RDCore.SDK.Model.Source;
@@ -12,24 +10,10 @@ using System.Collections.Immutable;
 
 namespace RDCore.Runtime.LanguageCore.Static;
 
-// MS-VBAL §4.2: a module's VB_Name is a quoted-identifier, and an IDENTIFIER is not a reserved-identifier (§3.3.5.2). A module named by its file, which
-// says no VB_Name, is named by the same rule. MS-VBA refuses such a name when a module is renamed, and when a standard module is imported ("Not a legal
-// object name"). A reserved-type-identifier that is not a reserved-name (Long) is an IDENTIFIER, which MS-VBA refuses too: RD-VBA compiles it, and warns
-// of it (RDC11034). A name that is not a Latin-identifier at all is not checked here: a client's own module of the session is named so on purpose
-// (_Immediate), and the host is not told which module is the client's.
+// MS-VBAL §4.2: a module's name SHOULD NOT be a reserved-identifier (§3.3.5.2), which is a diagnostic and no refusal: such a module loads and runs, and
+// the analyzers warn of it (RDC11054; RDC11034 for a reserved-type-identifier that is no reserved-name, such as Long).
 public static class ModuleNameStaticSemantics
 {
-    public static ImmutableArray<VBCompileErrorInfo> Check(ModuleNode module, string name)
-    {
-        if (!VBIdentifier.IsReservedIdentifier(name))
-        {
-            return [];
-        }
-
-        return [VBCompileErrorInfo.For(VBCompileErrorId.NotALegalObjectName, LocationOf(module),
-            string.Format(Exceptions.VBCompileError_NotALegalObjectName_Verbose, name))];
-    }
-
     // MS-VBAL §4.2: a module's name might not be the project name of a project that its project references. A library is referenced as a project is
     // (§4.1), and the standard library is the project VBA: each is a project symbol of the global scope, tagged with its name. MS-VBA refuses to rename a
     // module to such a name ("Name conflicts with existing module, project, or object library"). A module named as its own project keeps the name, which
