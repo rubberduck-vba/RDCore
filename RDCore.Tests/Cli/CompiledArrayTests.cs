@@ -227,6 +227,28 @@ public sealed class CompiledArrayTests
             "    Emptied = Emptied * 100 + UBound(V)",
             "End Function"), "Emptied", recoveries: 3);
 
+    // a ReDim whose bound a With block's object gives (.Count), run in the With block, as the interpreter runs it: the bound is what the object counts then.
+    [TestMethod]
+    public async Task AReDimWhoseBoundAWithBlockGives_IsRunInIt()
+        => await AssertAlikeAsync(Program(
+            "Public Sub Main()",
+            "    Debug.Print Sized()",
+            "End Sub",
+            "Private Function Sized() As Long",
+            "    Dim Items As Collection, V() As Long, I As Long",
+            "    Set Items = New Collection",
+            "    Items.Add 1",
+            "    Items.Add 2",
+            "    Items.Add 3",
+            "    For I = 1 To 2",
+            "        With Items",
+            "            ReDim V(1 To .Count)",
+            "        End With",
+            "        Items.Add I",
+            "        Sized = Sized * 10 + UBound(V)",
+            "    Next",
+            "End Function"), "Sized", recoveries: 0, expected: "34");
+
     // an array passed by reference whole - to a callee that writes its elements, and to one whose loop counts with a parameter passed by reference - and
     // an element passed by reference, which the interpreter passes: what each callee writes is in the caller's array, and in its counter, after it.
     [TestMethod]
