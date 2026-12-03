@@ -8,11 +8,11 @@ namespace RDCore.Runtime.Semantics;
 /// <c>InStrRev</c>, <c>Replace</c>, <c>Split</c>, <c>Filter</c>: folded to one case, and four characters as the two letters they expand to.
 /// </summary>
 /// <remarks>
-/// This is not how the relational operators compare in text mode (<see cref="StringComparisonRulesExtensions"/>):
-/// MS-VBA's <c>=</c> compares by the regional collation, which ignores width and kana and expands more, where its <c>Like</c> and its searches fold case and
-/// expand <c>æ</c>, <c>œ</c>, <c>ß</c> and <c>þ</c>, and nothing else (observed in Excel). A soft hyphen, a full-width
+/// This is one table in two uses (Excel: oracle text-compare-locale). The search group - <c>Like</c>, <c>InStr</c>, <c>InStrRev</c>, <c>Replace</c> - folds
+/// case and expands <c>æ</c>, <c>œ</c>, <c>ß</c> and <c>þ</c>, and nothing else: a soft hyphen, a full-width
 /// letter, katakana, an accented letter and the Kelvin sign are characters of their own; <c>ĳ</c>, the ligatures <c>ﬀ</c> to <c>ﬆ</c>, <c>ǆ</c> and <c>ẞ</c>
-/// are not expanded.
+/// are not expanded. The comparison group - <c>=</c>, <c>StrComp</c> and a <c>Collection</c>'s keys (<see cref="StringComparisonRulesExtensions"/>) - reads
+/// the same letters (<see cref="ComparisonLetters"/>) after <see cref="ComparisonExtra"/>, which ignores width, kana type and ligatures as well.
 /// </remarks>
 public static class TextModeCharacters
 {
@@ -78,21 +78,81 @@ public static class TextModeCharacters
         var owners = new List<int>(text.Length + 4);
         for (var i = 0; i < text.Length; i++)
         {
-            var folded = Fold(text[i], textInfo);
-            if (Expansion(folded, keepsAshAndThorn) is { } expansion)
+            var before = letters.Length;
+            AppendFolded(letters, text[i], textInfo, keepsAshAndThorn);
+            for (var added = before; added < letters.Length; added++)
             {
-                letters.Append(expansion);
-                owners.Add(i);
-                owners.Add(i);
-            }
-            else
-            {
-                letters.Append(folded);
                 owners.Add(i);
             }
         }
 
         characterOf = [.. owners];
         return letters.ToString();
+    }
+
+    /// <summary>
+    /// The letters of a text as the comparison group compares it - <c>=</c>, <c>StrComp</c> and a <c>Collection</c>'s keys: <see cref="Letters"/>, and
+    /// also the width, kana type and ligatures a comparison ignores (<see cref="ComparisonExtra"/>).
+    /// </summary>
+    /// <remarks>
+    /// Two texts are equal in a comparison when their letters are. The search group (<c>InStr</c>, <c>InStrRev</c>, <c>Replace</c>, <c>Like</c>) reads
+    /// <see cref="Letters"/> alone (Excel: oracle text-compare-locale).
+    /// </remarks>
+    /// <param name="text">The text.</param>
+    /// <param name="textInfo">The casing of the regional settings.</param>
+    /// <param name="keepsAshAndThorn">Whether <c>æ</c> and <c>þ</c> are letters of their own (<see cref="Expansion"/>).</param>
+    public static string ComparisonLetters(ReadOnlySpan<char> text, TextInfo textInfo, bool keepsAshAndThorn = false)
+    {
+        var letters = new StringBuilder(text.Length + 4);
+        foreach (var c in text)
+        {
+            if (ComparisonExtra(c) is { } extra)
+            {
+                foreach (var letter in extra)
+                {
+                    AppendFolded(letters, letter, textInfo, keepsAshAndThorn);
+                }
+            }
+            else
+            {
+                AppendFolded(letters, c, textInfo, keepsAshAndThorn);
+            }
+        }
+
+        return letters.ToString();
+    }
+
+    /// <summary>
+    /// What the comparison group reads a character as before it folds it, where the search group does not: a full-width form as its ordinary
+    /// character (<c>Ａ</c> is <c>A</c>), a half-width katakana as its full-width one (<c>ｶ</c> is <c>カ</c>), a hiragana as its katakana (<c>か</c>
+    /// is <c>カ</c>), a ligature as its letters (<c>ﬁ</c> is <c>fi</c>) and <c>ẞ</c> as <c>ß</c>.
+    /// </summary>
+    /// <remarks>
+    /// Excel: oracle text-compare-locale, pairs P03, P17-P19 and P25-P31: every ligature <c>ﬀ</c> to <c>ﬆ</c> is its letters, so <c>ﬅ</c> is
+    /// <c>ſt</c> (a long s), which is not <c>st</c>. Accents are not here: <c>é</c> is not <c>e</c> in either group.
+    /// </remarks>
+    /// <param name="c">The character.</param>
+    /// <returns>Its reading, or <see langword="null"/> when it is read as itself.</returns>
+    public static string? ComparisonExtra(char c) => c switch
+    {
+        'ẞ' => "ß",
+        'ﬅ' => "ſt",
+        (>= '！' and <= '～') or (>= '｡' and <= 'ﾟ') or (>= 'ﬀ' and <= 'ﬆ') => c.ToString().Normalize(NormalizationForm.FormKC),
+        (>= 'ぁ' and <= 'ゖ') or 'ゝ' or 'ゞ' => ((char)(c + 0x60)).ToString(),
+        _ => null,
+    };
+
+    // a character as its letters: folded, and as the two letters it expands to when it is one that is.
+    private static void AppendFolded(StringBuilder letters, char c, TextInfo textInfo, bool keepsAshAndThorn)
+    {
+        var folded = Fold(c, textInfo);
+        if (Expansion(folded, keepsAshAndThorn) is { } expansion)
+        {
+            letters.Append(expansion);
+        }
+        else
+        {
+            letters.Append(folded);
+        }
     }
 }
