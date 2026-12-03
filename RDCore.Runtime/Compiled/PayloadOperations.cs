@@ -384,8 +384,8 @@ public static class PayloadOperations
             return PayloadStatus.Ok;
         }
 
-        // MS-VBAL §5.5.1.2.2: a Boolean is the Byte 255 when True, the one exception to its -1 (the boxed coercion's), which a Byte comparison with a Boolean
-        // is done in (OperationPlanner).
+        // MS-VBAL §5.5.1.2.2: True let-coerced to a Byte is 255, where every other numeric type takes it as -1, as the boxed coercion does. A Byte compared
+        // with a Boolean is compared as Bytes (OperationPlanner), through this conversion.
         if (from is ScalarKind.Boolean && to is ScalarKind.Byte)
         {
             resultIntegral = integral != 0 ? byte.MaxValue : 0;
