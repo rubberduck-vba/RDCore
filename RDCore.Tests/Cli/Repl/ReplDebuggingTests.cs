@@ -1083,7 +1083,7 @@ public sealed class ReplDebuggingTests
         return output.ToString();
     }
 
-    private static AppTheme Dark() => new(new AppThemeLoaderService(new MockFileSystem()).LoadBuiltInDefault());
+    private static AppTheme Dark() => new(new AppThemeLoaderService(new MockFileSystem()).LoadBuiltIn().Single(theme => theme.Name == "dark"));
 
     [TestMethod]
     public void ALineWithABreakpoint_IsWhiteOnRed_ToTheEndOfTheLine_AndTheMarkIsOutsideIt()

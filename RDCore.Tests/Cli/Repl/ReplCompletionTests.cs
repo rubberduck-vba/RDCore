@@ -103,7 +103,7 @@ public sealed class ReplCompletionTests
         platform.RegisterCommandsAsync(Arg.Any<IReadOnlyList<VerbDescriptor>>(), Arg.Any<CancellationToken>()).Returns(new SessionCommandsResult());
 
         var themes = Substitute.For<IAppThemeService>();
-        themes.Theme.Returns(new AppTheme(new AppThemeLoaderService(new MockFileSystem()).LoadBuiltInDefault()));
+        themes.Theme.Returns(new AppTheme(new AppThemeLoaderService(new MockFileSystem()).LoadBuiltIn().Single(theme => theme.Name == "dark")));
         themes.ThemeNames.Returns(["zebra", "amber"]);
         var load = Substitute.For<IReplCommand>();
         load.Name.Returns("LOAD");
@@ -124,7 +124,7 @@ public sealed class ReplCompletionTests
             .Returns(call => { registered.Add([.. call.Arg<IReadOnlyList<VerbDescriptor>>().Select(verb => verb.Name)]); return new SessionCommandsResult(); });
 
         var themes = Substitute.For<IAppThemeService>();
-        var dark = new AppTheme(new AppThemeLoaderService(new MockFileSystem()).LoadBuiltInDefault());
+        var dark = new AppTheme(new AppThemeLoaderService(new MockFileSystem()).LoadBuiltIn().Single(theme => theme.Name == "dark"));
         themes.Theme.Returns(dark);
         themes.ThemeNames.Returns([dark.Name, "light"]);
         var completion = new ReplCompletion(Program(), platform, new ReplCommandDispatcher([new BreakReplCommand(), new ThemeReplCommand(themes, new ScriptedKeys())]));
@@ -185,7 +185,7 @@ public sealed class ReplCompletionTests
     public void Theme_DescribesList_AndTheThemesThereAre()
     {
         var themes = Substitute.For<IAppThemeService>();
-        var current = new AppTheme(new AppThemeLoaderService(new MockFileSystem()).LoadBuiltInDefault());
+        var current = new AppTheme(new AppThemeLoaderService(new MockFileSystem()).LoadBuiltIn().Single(theme => theme.Name == "dark"));
         themes.Theme.Returns(current);
         themes.ThemeNames.Returns(["zebra", current.Name]);
 

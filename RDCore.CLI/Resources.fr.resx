@@ -638,7 +638,7 @@
     <value>Si la console est dessinée avec un thème; sans thème, elle utilise des styles simples.</value>
   </data>
   <data name="CLI_ThemesDiscoveryPath" xml:space="preserve">
-    <value>Le dossier où se trouvent les fichiers *.theme.</value>
+    <value>Le dossier où se trouvent les fichiers *.theme de l'utilisateur, en plus des thèmes intégrés : relatif à la racine de la plateforme, ou absolu.</value>
   </data>
   <data name="CLI_Theme" xml:space="preserve">
     <value>Le thème avec lequel la console démarre. THEME ne change que le thème de cette session.</value>
