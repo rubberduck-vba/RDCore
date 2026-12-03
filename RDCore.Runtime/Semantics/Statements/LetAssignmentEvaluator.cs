@@ -593,7 +593,7 @@ public sealed class LetAssignmentEvaluator(
         };
     }
 
-    // how an assignment reaches the default member it assigns: a late-bound object's is the one that answers to DISPID_VALUE as assigned so.
+    // how an assignment reaches the default member it assigns: on a late-bound object, what answers to DISPID_VALUE for a Let, or for a Set.
     private static RDCore.External.Automation.AutomationInvocation Assigned(bool isSet)
         => isSet ? RDCore.External.Automation.AutomationInvocation.Set : RDCore.External.Automation.AutomationInvocation.Let;
 
