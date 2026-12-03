@@ -546,7 +546,7 @@ public sealed class CompiledSteppingTests
             "End Function"), [("Counter", ModuleWorkspace.ClassModule("Counter", "Public N As Long"))], expected);
         var compiled = run["Counted"];
         Assert.IsNotNull(compiled.Body, string.Join("; ", compiled.Reasons.Select(reason => $"{reason.Kind} {reason.Detail}")));
-        Assert.IsTrue(compiled.Stepped.Any(reason => reason.Location?.Range.Start.Line == 11),
-            $"the read of Erl is stepped: {string.Join("; ", compiled.Stepped.Select(reason => $"{reason.Kind} {reason.Detail} {reason.Location?.Range.Start.Line}"))}");
+        var stepped = string.Join("; ", compiled.Stepped.Select(reason => $"{reason.Kind} {reason.Detail} {reason.Location?.Range.Start.Line}"));
+        Assert.IsTrue(compiled.Stepped.Any(reason => reason.Location?.Range.Start.Line == 11), $"the read of Erl is stepped: {stepped}");
     }
 }
