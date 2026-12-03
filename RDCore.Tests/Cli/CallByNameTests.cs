@@ -210,6 +210,57 @@ public sealed class CallByNameTests
 
     #endregion
 
+    #region the arguments bound as a call written in source binds them (MS-VBAL §5.3.1.11)
+
+    private static readonly (string Name, string Source)[] Bags =
+    [
+        ("Bag", ClassModule("Bag", "Option Explicit",
+            "Public Function Count(ByVal Label As String, ParamArray Items() As Variant) As String",
+            "    Count = Label & (UBound(Items) - LBound(Items) + 1) & \":\"", "    Dim Item As Variant",
+            "    For Each Item In Items", "        Count = Count & Item", "    Next", "End Function",
+            "Public Function Small(Optional ByVal B As Byte = 300) As Long", "    Small = B", "End Function",
+            "Public Function Twice(ByVal N As Long) As Long", "    Twice = N * 2", "End Function")),
+        ("Num", ClassModule("Num", "Option Explicit",
+            "Public Property Get Value() As Long", "Attribute Value.VB_UserMemId = 0", "    Value = 21", "End Property")),
+    ];
+
+    // runs the statements with `g` a new Bag and `n` a new Num, an error resumed, then prints the error.
+    private static Task<string[]> ProbeBag(params string[] lines)
+        => RunAsync(Bags, string.Join("\r\n",
+            "Attribute VB_Name = \"Program\"",
+            "Public Sub Main()",
+            "    Dim g As New Bag, n As Num",
+            "    Set n = New Num",
+            "    On Error Resume Next",
+            "    " + string.Join("\r\n    ", lines),
+            "    Debug.Print \"e\" & Err.Number",
+            "End Sub",
+            string.Empty));
+
+    // MS-VBAL §5.3.1.11: a ParamArray collects the arguments after the parameters before it, none included.
+    [TestMethod]
+    [DataRow("Debug.Print CallByName(g, \"Count\", VbMethod, \"n\")", "n0:", DisplayName = "none")]
+    [DataRow("Debug.Print CallByName(g, \"Count\", VbMethod, \"n\", 5)", "n1:5", DisplayName = "one")]
+    [DataRow("Debug.Print CallByName(g, \"Count\", VbMethod, \"n\", 1, 2, 3)", "n3:123", DisplayName = "three")]
+    public async Task AParamArray_CollectsTheArgumentsAfterTheOtherParameters(string statement, string expected)
+        => CollectionAssert.AreEqual(new[] { expected, "e0" }, await ProbeBag(statement));
+
+    // MS-VBAL §5.3.1.11: an omitted argument's parameter is let-assigned its declared default, which overflows a Byte, as a call written in source has it.
+    [TestMethod]
+    public async Task AnOmittedArgument_WhoseDefaultOverflowsItsParameter_IsAnOverflow()
+        => CollectionAssert.AreEqual(new[] { "e6" }, await ProbeBag("Debug.Print CallByName(g, \"Small\", VbMethod)"));
+
+    // MS-VBAL §5.5.1.2.13: an object passed to a Long parameter is let-coerced to it, through the object's default member.
+    [TestMethod]
+    public async Task AnObject_PassedToAParameterOfAValueType_IsItsDefaultMembersValue()
+    {
+        var output = await ProbeBag("Debug.Print CallByName(g, \"Twice\", VbMethod, n)");
+
+        CollectionAssert.AreEqual(new[] { "42", "e0" }, output, string.Join(" | ", output));
+    }
+
+    #endregion
+
     #region a variable given by reference, recorded in Excel (oracle\s56 G03, s57 C01-C07, D05)
 
     private static readonly (string Name, string Source)[] Boxes =

@@ -210,8 +210,8 @@ internal static class ObjectDefaultMember
     /// <param name="session">The session the object lives in.</param>
     /// <param name="value">The object. <c>Nothing</c> has no default member.</param>
     /// <returns>
-    /// What the default member returned, or the error it raised; <see langword="null"/> when the object has no default member that can
-    /// be called with no arguments, or the session cannot run one.
+    /// What the default member returned, or the error it or an omitted argument's declared default raised; <see langword="null"/> when the object
+    /// has no default member that can be called with no arguments, or the session cannot run one.
     /// </returns>
     public static RuntimeSemanticsEvaluationResult? Call(IRuntimeSession session, VBObjectValue value)
     {
@@ -223,9 +223,11 @@ internal static class ObjectDefaultMember
             return null;
         }
 
-        // what a variable starts as has no error channel: a default whose coercion fails stands in as its type's default here.
-        _ = ArgumentsOf(member, value, parameter => RuntimeSemanticsEvaluationResult.Success(
-            session.Symbols.Defaults?.DefaultValueOf(parameter) ?? RuntimeProcedureInvoker.OmittedArgumentValue(parameter)), out var arguments);
+        // an omitted argument's declared default that fails to coerce is the call's error, as it is the error of a call written in source.
+        if (ArgumentsOf(member, value, parameter => RuntimeProcedureInvoker.OmittedArgument(session, parameter), out var arguments) is { } omitted)
+        {
+            return omitted;
+        }
 
         // the arguments already carry Me at index 0, so the binding is asked for with no receiver of its own.
         return callables.ForMember(member).Call(session.Symbols.Resolver, arguments);

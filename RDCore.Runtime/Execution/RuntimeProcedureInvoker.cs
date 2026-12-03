@@ -47,6 +47,9 @@ namespace RDCore.Runtime.Execution;
 /// <param name="Executor">The interpreter that steps through a called procedure's own instructions.</param>
 public sealed class RuntimeProcedureInvoker(IRuntimeSession Session, IReadOnlyDictionary<SemanticId, InstructionList> Bodies, ProcedureExecutor Executor) : IProcedureInvoker
 {
+    // the interpreter this invoker runs the procedures with.
+    private ProcedureExecutor Executor { get; } = Executor;
+
     /// <inheritdoc/>
     public RuntimeSemanticsEvaluationResult Invoke(VBTypeMemberSymbol procedure, IRuntimeSymbolResolver resolver, IRuntimeValue[] arguments)
         => Activate(procedure, arguments, [], sweep: false);
@@ -915,6 +918,22 @@ public sealed class RuntimeProcedureInvoker(IRuntimeSession Session, IReadOnlyDi
         => parameter.ResolvedType is VBVariantType
             ? new VBVariantValue(VBMissingValue.Missing)
             : parameter.ResolvedType.DefaultValue;
+
+    /// <summary>
+    /// What an omitted argument gives <paramref name="parameter"/> in <paramref name="session"/>, as a call written in source gives it
+    /// (<see cref="RuntimeExpressionEvaluator.OmittedArgument"/>): its declared default, whose reduction or coercion can raise an error, or
+    /// <see cref="OmittedArgumentValue"/> when it declares none.
+    /// </summary>
+    /// <remarks>
+    /// A call made by its member's name (<c>CallByName</c>) and a call of an object's default member are given no argument expression to bind, and ask here.
+    /// A session whose calls this invoker does not run has no default to reduce: a declared default is then its type's default.
+    /// </remarks>
+    /// <param name="session">The session the call is made in.</param>
+    /// <param name="parameter">The optional parameter the call gives no argument.</param>
+    internal static RuntimeSemanticsEvaluationResult OmittedArgument(IRuntimeSession session, VBParameterSymbol parameter)
+        => session.Callables is RuntimeCallableBindingFactory { Invoker: RuntimeProcedureInvoker invoker }
+            ? invoker.Executor.Expressions.OmittedArgument(session, parameter)
+            : RuntimeSemanticsEvaluationResult.Success(parameter.DefaultValue is null ? OmittedArgumentValue(parameter) : parameter.ResolvedType.DefaultValue);
 
     internal static ImmutableArray<VBParameterSymbol> GetParameters(VBTypeMemberSymbol procedure) => procedure switch
     {
