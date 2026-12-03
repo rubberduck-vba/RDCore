@@ -1311,6 +1311,7 @@ public sealed class ProgramExecution(IEnvironmentSessionProvider provider, ILogg
         Output = output.Lines,
         ErrorNumber = error.ErrorId,
         ErrorMessage = error.Description,
+        ErrorVerbose = VerboseOf(error.AsErrorInfo),
         ErrorCode = error.ToDiagnosticCode(),
         ErrorTitle = error.AsErrorInfo.ToDiagnosticTitle(),
     };
