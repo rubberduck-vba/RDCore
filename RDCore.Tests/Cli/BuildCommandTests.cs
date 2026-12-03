@@ -472,10 +472,9 @@ public sealed class BuildCommandTests
     {
         CompiledExecutionTests.RequirePayloads();
         var fileSystem = Files(("Program.bas", Module("Program", "Public Sub Main()", "    Debug.Print CStr(1.5)", "End Sub")));
-        var regional = RuntimeEnvironmentProfile.Of(RuntimeEnvironmentProfile.Default) with
-        {
-            RegionalSettings = RDCore.SDK.Runtime.RegionalSettings.Default with { DecimalSymbol = ",", DigitGroupingSymbol = " " },
-        };
+        var configured = RDCore.SDK.Runtime.RegionalSettings.Default with { DecimalSymbol = ",", DigitGroupingSymbol = " " };
+        Assert.AreNotEqual(RDCore.SDK.Runtime.RegionalSettings.Default.DecimalSymbol, configured.DecimalSymbol);
+        var regional = RuntimeEnvironmentProfile.Of(RuntimeEnvironmentProfile.Default) with { RegionalSettings = configured };
         var (command, messages) = Command(fileSystem, environment: regional);
         Assert.AreEqual(0, await command.ExecuteAsync([Root, "--name", "Regional", "--output", Output], CancellationToken.None),
             string.Join("; ", messages.Select(message => message.Text)));
@@ -490,7 +489,7 @@ public sealed class BuildCommandTests
             var exit = await BuiltProgram.RunAsync(assembly, [], output, error, CancellationToken.None);
 
             Assert.AreEqual(0, exit, error.ToString());
-            Assert.AreEqual("1,5", output.ToString().Trim());
+            Assert.AreEqual($"1{configured.DecimalSymbol}5", output.ToString().Trim());
         }
         finally
         {
