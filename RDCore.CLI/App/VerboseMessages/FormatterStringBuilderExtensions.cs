@@ -4,9 +4,6 @@ namespace RDCore.CLI.App.VerboseMessages;
 
 public static class FormatterStringBuilderExtensions
 {
-    public static StringBuilder WithNewLine(this StringBuilder builder) 
-        => builder.AppendLine();
-
     public static StringBuilder WithWhitespace(this StringBuilder builder, int count = 1) 
         => builder.Append(' ', count);
 

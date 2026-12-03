@@ -6,12 +6,7 @@ namespace RDCore.CLI.App.Commands;
 /// <summary>
 /// Resolves a verb against every registered <see cref="ICliCommandProvider"/> and runs it.
 /// </summary>
-internal interface ICliCommandDispatcher
-{
-    Task<int> DispatchAsync(string verb, IReadOnlyList<string> args, CancellationToken token);
-}
-
-internal sealed class CliCommandDispatcher(IEnumerable<ICliCommandProvider> providers, IConsoleMessageWriter writer) : ICliCommandDispatcher
+internal sealed class CliCommandDispatcher(IEnumerable<ICliCommandProvider> providers, IConsoleMessageWriter writer)
 {
     public async Task<int> DispatchAsync(string verb, IReadOnlyList<string> args, CancellationToken token)
     {
