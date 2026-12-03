@@ -41,7 +41,7 @@ internal sealed class ProgramMachine(EnvironmentSessionProvider provider, IError
     {
         ArgumentNullException.ThrowIfNull(invocation);
         ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
-        CheckShape(invocation);
+        invocation.Validate();
         if (Interlocked.Exchange(ref _busy, 1) != 0)
         {
             return ProgramInvocationResult.Ended(ExecutionOutcome.Refused, Resources.Host_AProgramIsRunning);
@@ -137,77 +137,6 @@ internal sealed class ProgramMachine(EnvironmentSessionProvider provider, IError
 
             ObjectReferences.Release(session, cell);
         }
-    }
-
-    // what the host got wrong in the shape of the invocation, before anything runs: two calls of one name; an argument that names a call that is not one
-    // of the calls made before it; a guard or a result call that is machine-held or makes a new object; a new object given arguments; an argument that
-    // passes the error or the run's value to a call that is given neither.
-    private static void CheckShape(ProgramInvocation invocation)
-    {
-        var named = new HashSet<string>(StringComparer.Ordinal);
-        var made = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var call in invocation.Calls)
-        {
-            CheckCall(call, inPlace: true, Taken.None);
-            made.Add(call.Name);
-        }
-
-        CheckArguments(invocation.ProcedureArguments, Taken.None);
-        foreach (var guard in invocation.Guards)
-        {
-            CheckCall(guard, inPlace: guard.Procedure is not null && !guard.MachineHeld, Taken.None);
-        }
-
-        CheckArguments(invocation.Factory?.Arguments ?? [], Taken.None);
-        CheckArguments(invocation.BeforeProcedure?.Arguments ?? [], Taken.None);
-        CheckArguments(invocation.OnError?.Arguments ?? [], Taken.Error);
-        foreach (var result in invocation.ResultCalls)
-        {
-            CheckCall(result, inPlace: result.Procedure is not null && !result.MachineHeld, Taken.Result);
-        }
-
-        void CheckCall(ProgramCall call, bool inPlace, Taken taken)
-        {
-            if (!inPlace)
-            {
-                throw new ArgumentException(Verbose(Resources.Host_CallOutOfPlace, call.Name), nameof(invocation));
-            }
-
-            if (call.Procedure is null && call.Arguments.Count > 0)
-            {
-                throw new ArgumentException(Verbose(Resources.Host_NewWithArguments, call.Name), nameof(invocation));
-            }
-
-            CheckArguments(call.Arguments, taken);
-            if (!named.Add(call.Name))
-            {
-                throw new ArgumentException(Verbose(Resources.Host_CallNamedTwice, call.Name), nameof(invocation));
-            }
-        }
-
-        void CheckArguments(IReadOnlyList<ProgramArgument> arguments, Taken taken)
-        {
-            foreach (var argument in arguments)
-            {
-                if (argument is ProgramCallArgument { Call: var call } && !made.Contains(call))
-                {
-                    throw new ArgumentException(Verbose(Resources.Host_NoEarlierCall, argument.Parameter, call), nameof(invocation));
-                }
-
-                if (argument is ProgramErrorArgument && taken is not Taken.Error || argument is ProgramResultArgument && taken is not Taken.Result)
-                {
-                    throw new ArgumentException(Verbose(Resources.Host_ArgumentOutOfPlace, argument.Parameter), nameof(invocation));
-                }
-            }
-        }
-    }
-
-    // what a call is given besides its JSON values and the values of the calls: the procedure's error (the error hook), or the run's value (a result call).
-    private enum Taken
-    {
-        None,
-        Error,
-        Result,
     }
 
     // a call of the invocation, found before anything runs: the function it calls, run on the default instance of Class when it has one; with no function,
