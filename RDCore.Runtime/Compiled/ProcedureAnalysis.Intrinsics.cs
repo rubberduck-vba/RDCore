@@ -52,11 +52,31 @@ internal sealed partial class ProcedureAnalysis
 
     // a call of a function of the library that has a typed form of the types of its arguments that returns a number: the call of that form. None when the
     // function has none of those types; nothing is refused then, and the call is made as any other. Sgn of an extended intermediate is its sign, of its 80
-    // bits (ExtendedSignOf).
+    // bits (ExtendedSignOf). Len and LenB of a scalar variable are the size of its type (DeclaredSizeOf).
     private PayloadNode? IntrinsicOf(BoundNode node)
-        => ExtendedSignOf(node) ?? (FormOf(node, method => ResultKindOf(method) is not null) is (var method, var values)
+        => ExtendedSignOf(node) ?? DeclaredSizeOf(node) ?? (FormOf(node, method => ResultKindOf(method) is not null) is (var method, var values)
             ? new IntrinsicNode(method, values, ResultKindOf(method)!.Value)
             : null);
+
+    // the library's Len and LenB (IStdStringsModule), by the members the library declares them as.
+    private static readonly ImmutableHashSet<string> LenFunctions = ImmutableHashSet.Create(StringComparer.Ordinal,
+        StdLibSymbolReader.ExternalTargetOf(typeof(IStdStringsModule), typeof(IStdStringsModule).GetMethod(nameof(IStdStringsModule.Len))!),
+        StdLibSymbolReader.ExternalTargetOf(typeof(IStdStringsModule), typeof(IStdStringsModule).GetMethod(nameof(IStdStringsModule.LenB))!));
+
+    // Len or LenB of a scalar variable of the activation, given as the variable (MS-VBAL §6.1.2.11.1.22): the library reads it by reference
+    // (StdLibSymbolProperties.ReadsByReference), which the binder gives a variable as (BoundArgument.IsGivenVariable), and measures the bytes its declared
+    // type occupies, the same for both, off the value the variable holds, a value of that type whatever it is (StdStrings.Measure). A Long constant; the
+    // variable is not read. Given by value, the argument is a Variant, measured as its text, and the call is made as any other.
+    private PayloadNode? DeclaredSizeOf(BoundNode node)
+        => node is BoundCall
+            {
+                Procedure: { } function,
+                BoundArguments: [{ Passing: ArgumentPassing.Reference, Value: BoundVariable variable, Elements.IsDefaultOrEmpty: true }],
+            }
+            && StandardLibrary.IsLibraryMember(function) && function.GetProperty(SymbolProperties.ExternalTarget) is { } target && LenFunctions.Contains(target)
+            && SlotOf(variable) is { } slot
+                ? new ConstantNode(ScalarKind.Long, ScalarKinds.TypeOf(_slots[slot]).DefaultValue.Size, 0)
+                : null;
 
     // the library's Sgn (IStdMathModule.Sgn), by the member the library declares it as.
     private static readonly string SgnFunction
