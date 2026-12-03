@@ -228,9 +228,10 @@ internal sealed class CodeActions(
             // a member that the finding is fixed by moving up is offered the move, for the range of the diagnostic.
             if (fixes?.Refactoring?.Kind is RefactoringKinds.MoveMemberUp && IsAsked(CodeActionHandler.RefactorMoveMemberUp))
             {
-                var diagnosed = new SourceRange(diagnostic.Range.Start.Line, diagnostic.Range.Start.Character, diagnostic.Range.End.Line, diagnostic.Range.End.Character);
-                actions.AddRange((await MoveMemberActionsAsync(request.TextDocument.Uri, diagnosed, cancellationToken))
-                    .Where(action => action.Kind == CodeActionHandler.RefactorMoveMemberUp).Select(action => action with { Diagnostics = new Container<Diagnostic>(diagnostic) }));
+                var (start, end) = (diagnostic.Range.Start, diagnostic.Range.End);
+                var moves = await MoveMemberActionsAsync(request.TextDocument.Uri, new SourceRange(start.Line, start.Character, end.Line, end.Character), cancellationToken);
+                actions.AddRange(moves.Where(action => action.Kind == CodeActionHandler.RefactorMoveMemberUp)
+                    .Select(action => action with { Diagnostics = new Container<Diagnostic>(diagnostic) }));
             }
 
             // a CreateObject call of a class the project references is declared as its class, and written as New, preferred.

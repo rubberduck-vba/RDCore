@@ -84,8 +84,10 @@ internal static class MemberMoves
         // are written changes nothing the module means.
         var (accessor, above) = direction is MemberMoveDirection.Up ? AccessorToPass(parse, range) : (null, null);
         var units = UnitsOf(parse, text, above is null ? null : AccessorsAt(parse, range));
-        var moved = above is null ? units.ToList().FindIndex(unit => Holds(unit.Extent.Range, range)) : units.ToList().FindIndex(unit => unit.Members[0] == accessor);
-        var passed = above is not null ? units.ToList().FindIndex(unit => unit.Members[0] == above) : direction is MemberMoveDirection.Up ? moved - 1 : moved + 1;
+        var moved = units.ToList().FindIndex(unit => above is null ? Holds(unit.Extent.Range, range) : unit.Members[0] == accessor);
+        var passed = above is not null
+            ? units.ToList().FindIndex(unit => unit.Members[0] == above)
+            : direction is MemberMoveDirection.Up ? moved - 1 : moved + 1;
         if (moved < 0 || passed < 0 || passed >= units.Length)
         {
             return null;
@@ -165,7 +167,8 @@ internal static class MemberMoves
     {
         var accessors = AccessorsAt(parse, range);
         var at = accessors.FirstOrDefault(candidate => Holds(candidate.SourceLocation.Range, range));
-        return (at, at is null ? null : accessors.TakeWhile(candidate => candidate != at).FirstOrDefault(earlier => AccessorRank(earlier) > AccessorRank(at)));
+        var above = at is null ? null : accessors.TakeWhile(candidate => candidate != at).FirstOrDefault(earlier => AccessorRank(earlier) > AccessorRank(at));
+        return (at, above);
     }
 
     // the accessors of the property a range is in, in the order they are written: those of its name, but not the ones in another branch of an #If block than
@@ -220,7 +223,8 @@ internal static class MemberMoves
         foreach (var (member, branches) in ProceduresOf(parse))
         {
             var extent = MemberEdits.Extent(parse, text, member);
-            if (units is [.., var last] && IsProperty(member) && IsProperty(last.Members[^1]) && alone?.Contains(member) != true && alone?.Contains(last.Members[^1]) != true
+            if (units is [.., var last] && IsProperty(member) && IsProperty(last.Members[^1])
+                && alone?.Contains(member) != true && alone?.Contains(last.Members[^1]) != true
                 && last.Name.Equals(member.Name, StringComparison.OrdinalIgnoreCase) && last.Branches.SequenceEqual(branches))
             {
                 units[^1] = last with

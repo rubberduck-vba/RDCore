@@ -520,7 +520,10 @@ public sealed class MoveMemberServiceTests
     public async Task ADiagnosticWhoseFixIsAMoveUp_IsOfferedTheMove()
     {
         var fixes = new DiagnosticFixes { Refactoring = new RefactoringFix { Kind = RefactoringKinds.MoveMemberUp } };
-        var diagnostic = new Diagnostic { Code = "RDC", Range = new Range(11, 25, 11, 29), Severity = DiagnosticSeverity.Hint, Message = "out of order", Data = fixes.ToData() };
+        var diagnostic = new Diagnostic
+        {
+            Code = "RDC00319", Range = new Range(11, 25, 11, 29), Severity = DiagnosticSeverity.Hint, Message = "out of order", Data = fixes.ToData(),
+        };
         var actions = await Handler().Handle(new CodeActionParams
         {
             TextDocument = new TextDocumentIdentifier(DocumentUri.From(AccessorsDocument)),
