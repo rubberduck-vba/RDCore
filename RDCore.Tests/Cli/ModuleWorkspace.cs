@@ -303,11 +303,13 @@ internal static class ModuleWorkspace
     }
 
     /// <summary>
-    /// Loads the workspace like <see cref="LoadErrorsAsync"/>, and hands the host's session provider to <paramref name="inspect"/>.
+    /// Loads the workspace like <see cref="LoadErrorsAsync"/>, with <paramref name="modules"/> as standard modules beside the program, and hands the host's
+    /// session provider to <paramref name="inspect"/>.
     /// </summary>
     public static Task WithHostAsync(
-        IReadOnlyList<(string Name, string Source)> classes, string program, Func<EnvironmentSessionProvider, Task> inspect)
-        => RunCoreAsync(classes, program, errorsOnly: true, afterLoading: inspect);
+        IReadOnlyList<(string Name, string Source)> classes, string program, Func<EnvironmentSessionProvider, Task> inspect,
+        IReadOnlyList<(string Name, string Source)>? modules = null)
+        => RunCoreAsync(classes, program, errorsOnly: true, afterLoading: inspect, modules: modules);
 
     /// <summary>
     /// Loads the workspace like <see cref="LoadErrorsAsync"/>, with the host's run sessions given what the session is given, as the environment host gives
