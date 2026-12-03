@@ -58,7 +58,7 @@ public static class ImplementsSemantics
 
     private static SourceLocation LocationOfDirective(VBClassModuleSymbol module, VBClassModuleSymbol implemented)
         => LocationOfDirective(module, module.ImplementedInterfaceNames.ToList().FindIndex(
-            name => string.Equals(name, implemented.Name, StringComparison.OrdinalIgnoreCase)));
+            name => string.Equals(VBProjectSymbol.SplitWrittenName(name).Name, implemented.Name, StringComparison.OrdinalIgnoreCase)));
 
     // Property Let, Property Set and Property Get derive from the subroutine's and the function's symbols, and are the
     // kinds of declaration they derive from only by inheritance.
@@ -93,7 +93,7 @@ public static class ImplementsSemantics
         {
             // MS-VBAL §5.6.4: the name is bound in the type binding context of the module, as its own project sees the classes.
             var name = module.ImplementedInterfaceNames[index];
-            if (resolver.ResolveType(name, ScopeKind.Global, module.Uri).Symbol is not VBClassModuleSymbol named)
+            if (VBProjectSymbol.ResolveWrittenType(resolver, name, module.Uri).Symbol is not VBClassModuleSymbol named)
             {
                 errors.Add(VBCompileErrorInfo.For(VBCompileErrorId.UserDefinedTypeNotDefined, LocationOfDirective(module, index),
                     $"'Implements {name}' names no class (MS-VBAL §5.2.4.2)."));

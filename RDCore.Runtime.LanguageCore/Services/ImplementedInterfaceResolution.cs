@@ -22,11 +22,21 @@ public static class ImplementedInterfaceResolution
 
         // the name is a type expression of the implementing class (§5.6.16.7), bound in the type binding context: a library's hidden interface (Excel's
         // IShape) never takes the place of the workspace's class of the same name.
-        VBClassModuleSymbol? Named(string name, VBClassModuleSymbol implementing)
+        VBClassModuleSymbol? Named(string written, VBClassModuleSymbol implementing)
         {
+            var (qualifier, name) = VBProjectSymbol.SplitWrittenName(written);
             if (!byName.TryGetValue(name, out var candidates))
             {
                 return null;
+            }
+
+            // Lib.IFoo is the class of the project it names, whatever a class of the implementing project is called; a qualifier that is none of the
+            // projects of a class by that name is the implementing class's own project's, which the name then means as a bare one does.
+            if (qualifier is not null
+                && candidates.FirstOrDefault(candidate => string.Equals(candidate.GetProperty(SymbolProperties.Library), qualifier, StringComparison.OrdinalIgnoreCase)
+                    && (!candidate.GetProperty(SymbolProperties.OfSourceProject) || ReferencedProjectSymbols.IsAccessible(candidate))) is { } qualified)
+            {
+                return qualified;
             }
 
             var library = implementing.GetProperty(SymbolProperties.Library);
