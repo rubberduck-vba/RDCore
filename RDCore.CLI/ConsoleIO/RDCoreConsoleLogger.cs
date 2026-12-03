@@ -46,7 +46,7 @@ public class RDCoreConsoleLogger(IOptions<SdkServerOptions> options, IConsoleMes
         };
 
         // ConsoleMessageBuilder is immutable: each With* returns a new instance, so the chain is
-        // reassigned. No timestamp — a console line is not a log-file line.
+        // reassigned. A console line carries no timestamp.
         var builder = new ConsoleMessageBuilder()
             .WithKind(kind)
             .WithTitle(title)

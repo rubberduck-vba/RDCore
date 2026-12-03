@@ -11,7 +11,7 @@ public sealed class AppThemeLoaderService(IFileSystem fileSystem)
 {
     private static readonly JsonSerializerOptions _json = new() { PropertyNameCaseInsensitive = true };
 
-    /// <summary>The theme compiled into the assembly (<c>rdc-dark</c>). Always available.</summary>
+    // the theme compiled into the assembly (rdc-dark), always available.
     public ThemeDocument LoadBuiltInDefault()
     {
         var assembly = Assembly.GetExecutingAssembly();
@@ -20,7 +20,7 @@ public sealed class AppThemeLoaderService(IFileSystem fileSystem)
         return JsonSerializer.Deserialize<ThemeDocument>(stream, _json) ?? new ThemeDocument { Name = "dark" };
     }
 
-    /// <summary>Every <c>*.theme</c> under <paramref name="directory"/> that parses; empty if the folder is absent.</summary>
+    // every *.theme under the directory that parses; none if the folder is absent.
     public async Task<IReadOnlyList<ThemeDocument>> DiscoverAsync(string directory, CancellationToken token)
     {
         if (!fileSystem.Directory.Exists(directory))
