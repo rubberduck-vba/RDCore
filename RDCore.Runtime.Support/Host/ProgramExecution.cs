@@ -200,23 +200,7 @@ public sealed class ProgramExecution(IEnvironmentSessionProvider provider, ILogg
     /// holds fewer than a hundred, and a deeper recursion would be error 28 far sooner than its limit.
     /// </para>
     /// </remarks>
-    internal static Task<T> OffTheConnectionAsync<T>(Func<T> run)
-    {
-        var done = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var thread = SDK.Platform.LargeStackThread.NewThread(() =>
-        {
-            try
-            {
-                done.SetResult(run());
-            }
-            catch (Exception exception)
-            {
-                done.SetException(exception);
-            }
-        }, "RDCore program");
-        thread.Start();
-        return done.Task;
-    }
+    internal static Task<T> OffTheConnectionAsync<T>(Func<T> run) => SDK.Platform.LargeStackThread.RunAsync(run, "RDCore program");
 
     // gives the turn back when the program is over. Called with the lock held, or by what ends the program.
     private void LeaveTurn(IRuntimeSession session)
