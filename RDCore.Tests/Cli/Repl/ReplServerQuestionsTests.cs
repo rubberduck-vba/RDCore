@@ -146,7 +146,7 @@ public sealed class ReplServerQuestionsTests
 
         var messages = new PromptAwareMessageWriter(inner);
         var questions = new ReplServerQuestions(keys, messages);
-        var editor = new ConsolePromptEditor(keys, output, () => 80) { Interjections = questions };
+        var editor = new ConsolePromptEditor(keys, output, () => 80) { InterjectionWaiting = () => questions.Waiting, AskInterjections = questions.AskWaiting };
         messages.Editor = editor;
         questions.AskWaiting(keys);
         return (keys, output, questions, editor, messages);

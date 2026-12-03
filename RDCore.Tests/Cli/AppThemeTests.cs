@@ -25,7 +25,7 @@ public sealed class AppThemeTests
 
         foreach (var kind in Enum.GetValues<MessageKind>())
         {
-            foreach (var part in new[] { MessagePart.Title, MessagePart.Body, MessagePart.Verbose, MessagePart.Timestamp, MessagePart.Metric, MessagePart.StackTrace })
+            foreach (var part in new[] { MessagePart.Title, MessagePart.Body, MessagePart.Verbose, MessagePart.Metric, MessagePart.StackTrace })
             {
                 var token = theme.GetStyle(kind, part);
                 _ = Style.Parse(token); // throws if the resolver produced garbage

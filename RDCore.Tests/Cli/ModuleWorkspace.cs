@@ -254,7 +254,7 @@ internal static class ModuleWorkspace
         WorkspaceLibraries? libraries = null, IReadOnlyList<(string Name, string Source, FormDescriptor Designer)>? forms = null,
         IReadOnlyList<(string Name, string Source)>? modules = null, IReadOnlyList<(string Name, string Source, DocClassType? Super)>? documents = null,
         Func<RuntimeEnvironmentProfile, RuntimeEnvironmentProfile>? environment = null, IReadOnlyDictionary<string, string>? constants = null,
-        ProjectBuild? build = null, RDCore.CLI.Host.IHostExtensionAnnotations? extensionAnnotations = null)
+        ProjectBuild? build = null, RDCore.CLI.Host.HostExtensionAnnotations? extensionAnnotations = null)
     {
         SemanticsPayload? payload = null;
         await RunCoreAsync(classes, program, errorsOnly: true, afterLoading: async sessionProvider =>

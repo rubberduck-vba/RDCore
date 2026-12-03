@@ -7,21 +7,11 @@ using System.Text.Json;
 namespace RDCore.CLI.Themes;
 
 /// <summary>Loads <see cref="ThemeDocument"/>s — the built-in default plus any on disk.</summary>
-public interface IAppThemeLoaderService
-{
-    /// <summary>The theme compiled into the assembly (<c>rdc-dark</c>). Always available.</summary>
-    ThemeDocument LoadBuiltInDefault();
-
-    /// <summary>Every <c>*.theme</c> under <paramref name="directory"/> that parses; empty if the folder is absent.</summary>
-    Task<IReadOnlyList<ThemeDocument>> DiscoverAsync(string directory, CancellationToken token);
-}
-
-/// <inheritdoc/>
-public sealed class AppThemeLoaderService(IFileSystem fileSystem) : IAppThemeLoaderService
+public sealed class AppThemeLoaderService(IFileSystem fileSystem)
 {
     private static readonly JsonSerializerOptions _json = new() { PropertyNameCaseInsensitive = true };
 
-    /// <inheritdoc/>
+    /// <summary>The theme compiled into the assembly (<c>rdc-dark</c>). Always available.</summary>
     public ThemeDocument LoadBuiltInDefault()
     {
         var assembly = Assembly.GetExecutingAssembly();
@@ -30,7 +20,7 @@ public sealed class AppThemeLoaderService(IFileSystem fileSystem) : IAppThemeLoa
         return JsonSerializer.Deserialize<ThemeDocument>(stream, _json) ?? new ThemeDocument { Name = "dark" };
     }
 
-    /// <inheritdoc/>
+    /// <summary>Every <c>*.theme</c> under <paramref name="directory"/> that parses; empty if the folder is absent.</summary>
     public async Task<IReadOnlyList<ThemeDocument>> DiscoverAsync(string directory, CancellationToken token)
     {
         if (!fileSystem.Directory.Exists(directory))
@@ -75,7 +65,7 @@ public interface IAppThemeService
 }
 
 /// <inheritdoc/>
-public sealed class AppThemeService(IOptions<AppOptions> options, IAppThemeLoaderService loader, IConsoleShellFrame frame) : IAppThemeService
+public sealed class AppThemeService(IOptions<AppOptions> options, AppThemeLoaderService loader, IConsoleShellFrame frame) : IAppThemeService
 {
     private readonly Dictionary<string, AppTheme> _themes = new(StringComparer.OrdinalIgnoreCase);
     private string _selection = "dark";

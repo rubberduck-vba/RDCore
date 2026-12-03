@@ -146,15 +146,23 @@ public sealed class ConsolePromptEditor(IConsoleKeys keys, TextWriter output, Fu
     public ConsoleSignatureSource? Signature { get; init; }
 
     /// <summary>
-    /// What waits to be asked at the console while a line is read, which the keys of the line must not answer: a question the language server asks the shell's
-    /// user. None is asked without it.
+    /// Whether something waits to be asked at the console while a line is read, which the keys of the line must not answer: a question the language server asks
+    /// the shell's user. Gives a task that is done once something waits, and done at once while something does. None is asked without it and
+    /// <see cref="AskInterjections"/>.
     /// </summary>
     /// <remarks>
     /// While nothing is typed on the line, and no list is open, what waits is asked at once: the line stops reading its key, the line and what is under it are
     /// erased, the question is asked with the keys typed from then on, and the line is drawn again. A key that came before the line stopped reading is the line's,
-    /// as it would have been without the question: once it types something, the question waits for the line to be entered.
+    /// as it would have been without the question: once it types something, the question waits for the line to be entered, and is asked by whatever reads the
+    /// next one.
     /// </remarks>
-    public IConsoleInterjections? Interjections { get; init; }
+    public Func<Task>? InterjectionWaiting { get; init; }
+
+    /// <summary>
+    /// Asks what waits to be asked (<see cref="InterjectionWaiting"/>), in the order it came, with the keys given: the prompt's, which it stopped reading to
+    /// have it asked.
+    /// </summary>
+    public Action<IConsoleKeys>? AskInterjections { get; init; }
 
     /// <summary>
     /// What the drawing of the console is serialized on: the editor draws the line holding it, and whatever else draws at the console while a line is not being
@@ -332,7 +340,7 @@ public sealed class ConsolePromptEditor(IConsoleKeys keys, TextWriter output, Fu
                     // a question that waits is asked at a line where nothing is typed - after a key that is pressed already, which may type something - and
                     // on any other line, waits for it to be entered.
                     waiting.AddRange([read, invalidated]);
-                    var interjection = IsIdle ? editor.Interjections?.Waiting : null;
+                    var interjection = IsIdle && editor.AskInterjections is not null ? editor.InterjectionWaiting?.Invoke() : null;
                     if (interjection is not null)
                     {
                         waiting.Add(interjection);
@@ -443,7 +451,7 @@ public sealed class ConsolePromptEditor(IConsoleKeys keys, TextWriter output, Fu
             }
 #pragma warning restore VSTHRD103
 
-            editor.Interjections!.AskWaiting(editor._keys);
+            editor.AskInterjections!(editor._keys);
             return (null, renewed);
 
             // the read stopped: what the line reads from now on is read with a token of its own again.
