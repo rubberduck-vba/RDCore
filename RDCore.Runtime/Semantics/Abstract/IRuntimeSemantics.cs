@@ -38,7 +38,7 @@ public interface IRuntimeSemantics<TContext, TFlags>
     /// <summary>
     /// Analyzes the specified <c>SyntaxNode</c> in the specified execution context, using the specified inputs.
     /// </summary>
-    /// <param name="session">The current execution session — its <c>Symbols.Resolver</c> is the read
+    /// <param name="session">The current execution session: its <c>Symbols.Resolver</c> is the read
     /// face over the current execution context.</param>
     /// <param name="conversionContext">The semantic context of the <em>data type conversion</em> the operation performs.</param>
     /// <param name="builder">A <em>semantic flags builder</em> specifically for the operation defined by the <c>node</c> under scrutiny.</param>
