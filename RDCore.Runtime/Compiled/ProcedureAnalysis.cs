@@ -1480,7 +1480,7 @@ internal sealed partial class ProcedureAnalysis
         var valueType = RuntimeExpressionEvaluator.CaseValueTypeOf(selectorType, ScalarKinds.TypeOf(evaluated.Kind));
         if (ScalarKinds.Of(valueType) is not { } valueKind
             || OperationPlanner.ForValues(token, selectorType, valueType) is not { OperandDestination: { } destinationType }
-            || ScalarKinds.Of(destinationType) is not { } destination || OperatorTokens.ComparisonOf(token) is not { } comparison)
+            || ScalarKinds.Of(destinationType) is not { } destination || VariantOperators.ComparisonOf(token) is not { } comparison)
         {
             Refuse(IneligibilityKind.Operator, token, value.Location);
             return null;
@@ -1493,7 +1493,7 @@ internal sealed partial class ProcedureAnalysis
     // a whole number as its digits (Text). Any other value the interpreter's let-coercion writes in the regional settings of the session, and compares.
     private TextCompareNode? TextCaseComparison(string token, int select, ExpressionNode value)
     {
-        if (OperatorTokens.ComparisonOf(token) is not { } comparison)
+        if (VariantOperators.ComparisonOf(token) is not { } comparison)
         {
             Refuse(IneligibilityKind.Operator, token, value.Location);
             return null;
@@ -1855,13 +1855,14 @@ internal sealed partial class ProcedureAnalysis
                 return Payload(node) is { } compared ? new VariantOfNode(compared) : null;
 
             case BoundBinary { Plan: { IsDeferred: true } plan } binary:
-                if (!IsPayloadOperator(plan.Operator))
+                // the binary operators TryOperateBinary does on payloads: the arithmetic ones but ^, the comparisons and the logical operators.
+                if (VariantOperators.Of(plan.Operator) is not { } @operator)
                 {
                     Refuse(IneligibilityKind.Operator, plan.Operator, binary.Expression.Location);
                     return null;
                 }
 
-                return Dynamic(binary.Left) is { } left && Dynamic(binary.Right) is { } right ? new VariantBinaryNode(plan.Operator, left, right) : null;
+                return Dynamic(binary.Left) is { } left && Dynamic(binary.Right) is { } right ? new VariantBinaryNode(@operator, left, right) : null;
 
             case BoundUnary { Plan: { IsDeferred: true } plan, Operand: var operand } unary when plan.Operator is Tokens.NegationOp or Tokens.LogicalNotOp:
                 return Dynamic(operand) is { } value ? new VariantUnaryNode(plan.Operator, value, unary.NegatesAConstantExpression) : null;
@@ -1893,11 +1894,6 @@ internal sealed partial class ProcedureAnalysis
                 return Payload(node) is { } payload ? new VariantOfNode(payload) : null;
         }
     }
-
-    // the binary operators TryOperateBinary does on payloads: the arithmetic ones but ^, the comparisons and the logical operators.
-    private static bool IsPayloadOperator(string token)
-        => token is Tokens.AdditionOp or Tokens.SubtractionOp or Tokens.MultiplicationOp or Tokens.DivisionOp or Tokens.IntegerDivisionOp or Tokens.ModuloOp
-            || OperatorTokens.ComparisonOf(token) is not null || OperatorTokens.LogicalOf(token) is not null;
 
     private PayloadNode? Constant(BoundNode node, Symbol constant)
     {
@@ -1948,7 +1944,7 @@ internal sealed partial class ProcedureAnalysis
         if (ExtendedIntermediates.IsComparison(plan.Operator) && ExtendedIntermediates.IsFloating(plan.EffectiveType))
         {
             return ExtendedOperand(binary.Left) is { } left && ExtendedOperand(binary.Right) is { } right
-                ? new ExtendedCompareNode(OperatorTokens.ComparisonOf(plan.Operator)!.Value, left, right, ScalarKinds.Of(plan.EffectiveType)!.Value)
+                ? new ExtendedCompareNode(VariantOperators.ComparisonOf(plan.Operator)!.Value, left, right, ScalarKinds.Of(plan.EffectiveType)!.Value)
                 : null;
         }
 
@@ -1976,12 +1972,12 @@ internal sealed partial class ProcedureAnalysis
             return new IntegralNode(plan.Operator, l, r, effective, ArithmeticSiteOf(binary));
         }
 
-        if (OperatorTokens.ComparisonOf(plan.Operator) is { } comparison)
+        if (VariantOperators.ComparisonOf(plan.Operator) is { } comparison)
         {
             return new CompareNode(comparison, l, r);
         }
 
-        if (OperatorTokens.LogicalOf(plan.Operator) is { } logical && ScalarKinds.IsIntegral(destination))
+        if (VariantOperators.LogicalOf(plan.Operator) is { } logical && ScalarKinds.IsIntegral(destination))
         {
             return new LogicalNode(logical, l, r, effective);
         }

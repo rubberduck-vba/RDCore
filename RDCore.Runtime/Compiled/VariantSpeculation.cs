@@ -24,7 +24,8 @@ internal static class VariantSpeculation
     {
         VariantSlotNode slot => speculated.TryGetValue(slot.Slot, out var kind) ? kind : null,
         VariantOfNode of when IsPlanned(of.Value.Kind) => of.Value.Kind,
-        VariantBinaryNode binary when PlanOf(binary.Token, KindOf(binary.Left, speculated), KindOf(binary.Right, speculated)) is { } plan => plan,
+        VariantBinaryNode binary
+            when PlanOf(VariantOperators.TokenOf(binary.Operator), KindOf(binary.Left, speculated), KindOf(binary.Right, speculated)) is { } plan => plan,
         _ => null,
     };
 
@@ -58,7 +59,7 @@ internal static class VariantSpeculation
     /// <returns>The subtype; <see langword="null"/> when the comparison is not one compiled code plans.</returns>
     public static ScalarKind? ComparisonOf(string token, ScalarKind? left, ScalarKind? right)
     {
-        if (left is not { } l || right is not { } r || OperatorTokens.ComparisonOf(token) is null)
+        if (left is not { } l || right is not { } r || VariantOperators.ComparisonOf(token) is null)
         {
             return null;
         }
@@ -123,7 +124,7 @@ internal static class VariantSpeculation
 
     /// <summary>
     /// Whether the interpreter's operations on payloads of <paramref name="kind"/> are the payload operations compiled code calls: those of an integral
-    /// kind but <c>Boolean</c> (<c>OperatorTokens.OperateIntegral</c>), and a <c>Double</c>'s, the sum of two Doubles checked as finite.
+    /// kind but <c>Boolean</c> (<c>PayloadOperations.OperateIntegral</c>), and a <c>Double</c>'s, the sum of two Doubles checked as finite.
     /// </summary>
     /// <param name="kind">The subtype.</param>
     /// <returns>Whether compiled code plans operations of it.</returns>

@@ -238,6 +238,30 @@ public static class PayloadOperations
     }
 
     /// <summary>
+    /// The operation of payloads of an integral kind <paramref name="operator"/> is - <c>+</c>, <c>-</c>, <c>*</c>, <c>\</c>, <c>Mod</c> - done in
+    /// <paramref name="kind"/>; <see cref="PayloadStatus.Decline"/> for any other operator.
+    /// </summary>
+    internal static PayloadStatus OperateIntegral(VariantOperator @operator, ScalarKind kind, long left, long right, out long result)
+    {
+        switch (@operator)
+        {
+            case VariantOperator.Add:
+                return Add(kind, left, right, out result);
+            case VariantOperator.Subtract:
+                return Subtract(kind, left, right, out result);
+            case VariantOperator.Multiply:
+                return Multiply(kind, left, right, out result);
+            case VariantOperator.IntegerDivide:
+                return IntegerDivide(kind, left, right, out result);
+            case VariantOperator.Modulo:
+                return Modulo(kind, left, right, out result);
+            default:
+                result = 0;
+                return PayloadStatus.Decline;
+        }
+    }
+
+    /// <summary>
     /// <c>left ^ right</c>, of two <c>Double</c>s (<strong>MS-VBAL §5.6.9.3.7</strong>): the left operand raised to the power of the right, 1 when both are
     /// 0, as the boxed evaluation computes it (<see cref="Math.Pow"/>). It declines 0 raised to a negative power, which is error 5, and a power that is no
     /// finite number: of a negative number raised to a fraction, error 5; past the range of a <c>Double</c>, error 6. The boxed evaluation raises them.

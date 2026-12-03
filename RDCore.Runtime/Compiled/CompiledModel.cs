@@ -257,7 +257,7 @@ internal sealed record class StringArgumentNode(TextNode Text) : VariantNode;
 internal sealed record class VariantOfNode(PayloadNode Value) : VariantNode;
 
 // an operation of a Variant operand (VariantOperations.Binary): planned for the subtypes of the payloads, as the interpreter plans it.
-internal sealed record class VariantBinaryNode(string Token, VariantNode Left, VariantNode Right) : VariantNode;
+internal sealed record class VariantBinaryNode(VariantOperator Operator, VariantNode Left, VariantNode Right) : VariantNode;
 
 // a negation or a Not of a Variant operand (VariantOperations.Unary).
 internal sealed record class VariantUnaryNode(string Token, VariantNode Operand, bool OfAConstantExpression) : VariantNode;

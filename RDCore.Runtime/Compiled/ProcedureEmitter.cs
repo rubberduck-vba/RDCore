@@ -2365,12 +2365,13 @@ internal sealed partial class ProcedureEmitter
                 var decided = _il.DefineLabel();
                 var slow = _il.DefineLabel();
                 var speculatedTruth = true;
-                if (truth.Value is VariantBinaryNode binary && OperatorTokens.ComparisonOf(binary.Token) is { } comparison
-                    && VariantSpeculation.ComparisonOf(binary.Token, SpeculatedKindOf(binary.Left), SpeculatedKindOf(binary.Right)) is { } compared)
+                if (truth.Value is VariantBinaryNode binary && VariantOperators.IsComparison(binary.Operator)
+                    && VariantSpeculation.ComparisonOf(VariantOperators.TokenOf(binary.Operator), SpeculatedKindOf(binary.Left), SpeculatedKindOf(binary.Right))
+                        is { } compared)
                 {
                     var left = EmitSpeculatedAs(binary.Left, compared, slow);
                     var right = EmitSpeculatedAs(binary.Right, compared, slow);
-                    EmitPlannedComparison(comparison, compared, left, right);
+                    EmitPlannedComparison(VariantOperators.ComparisonOf(binary.Operator), compared, left, right);
                 }
                 else if (SpeculatedKindOf(truth.Value) is { } speculated)
                 {
@@ -2483,7 +2484,7 @@ internal sealed partial class ProcedureEmitter
             {
                 var left = EmitSpeculatedAs(binary.Left, kind, slow);
                 var right = EmitSpeculatedAs(binary.Right, kind, slow);
-                EmitPlannedOperation(binary.Token, kind, left, right, result, slow);
+                EmitPlannedOperation(VariantOperators.TokenOf(binary.Operator), kind, left, right, result, slow);
                 break;
             }
 
@@ -2556,22 +2557,13 @@ internal sealed partial class ProcedureEmitter
                 var left = EmitVariant(binary.Left, failure);
                 var right = EmitVariant(binary.Right, failure);
 
-                // an arithmetic, comparison or logical operator is given as its code, planned for the kinds of the operands; any other as its token.
-                var @operator = VariantOperators.Of(binary.Token);
-                if (@operator is { } code)
-                {
-                    _il.Emit(OpCodes.Ldc_I4, (int)code);
-                }
-                else
-                {
-                    _il.Emit(OpCodes.Ldstr, binary.Token);
-                }
-
+                // the operator is given as its code, planned for the kinds of the operands.
+                _il.Emit(OpCodes.Ldc_I4, (int)binary.Operator);
                 _il.Emit(OpCodes.Ldloc, left);
                 _il.Emit(OpCodes.Ldloc, right);
                 _il.Emit(OpCodes.Ldloca, result);
                 _il.Emit(OpCodes.Call, Variants.GetMethod(nameof(VariantOperations.Binary),
-                    [@operator is null ? typeof(string) : typeof(VariantOperator), typeof(VariantPayload), typeof(VariantPayload), typeof(VariantPayload).MakeByRefType()])!);
+                    [typeof(VariantOperator), typeof(VariantPayload), typeof(VariantPayload), typeof(VariantPayload).MakeByRefType()])!);
                 _il.Emit(OpCodes.Brfalse, Fail(failure));
                 break;
             }
