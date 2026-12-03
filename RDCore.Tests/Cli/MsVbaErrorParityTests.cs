@@ -53,6 +53,7 @@ public sealed class MsVbaErrorParityTests
             "Attribute VB_Name = \"Program\"",
             "Option Explicit",
             "Private Type Pair", "    X As Long", "End Type",
+            "Private Type Boxed", "    V As Variant", "End Type",
             "Public Sub Main()",
             "    On Error Resume Next",
             "    " + string.Join("\r\n    ", body.Split(" ;; ")),
@@ -293,6 +294,10 @@ public sealed class MsVbaErrorParityTests
     [DataRow("Dim r As Pair ;; r.X = \"x\" ;; Debug.Print Err.Number", "13", DisplayName = "a field of a record let a String that is no number")]
     [DataRow("Dim v As Variant ;; v = 5 ;; LSet v = \"x\" ;; Debug.Print Err.Number", "0", DisplayName = "an LSet of a Variant that holds a number")]
     [DataRow("Dim pt As New Point ;; pt = 5 ;; Debug.Print Err.Number", "438", DisplayName = "a Let of an object whose class has no default member")]
+    // vb6.exe: parity-029 udt-variant-index - a Variant field that holds Empty has nothing to index, as a Variant variable that holds Empty has not.
+    [DataRow("Dim t As Boxed ;; t.V(1) = 5 ;; Debug.Print Err.Number", "13", DisplayName = "an element assigned of a Variant field that holds Empty")]
+    [DataRow("Dim t As Boxed ;; Dim x ;; x = t.V(1) ;; Debug.Print Err.Number", "13", DisplayName = "an element read of a Variant field that holds Empty")]
+    [DataRow("Dim v ;; v(1) = 5 ;; Debug.Print Err.Number", "13", DisplayName = "an element assigned of a Variant variable that holds Empty")]
     [DataRow("Dim a(5) As Long ;; a(6) = 1 ;; Debug.Print Err.Number", "9", DisplayName = "a constant subscript past the upper bound")]
     [DataRow("Dim a(5) As Long ;; Debug.Print a(-1) ;; Debug.Print Err.Number", "9", DisplayName = "a constant subscript below the lower bound")]
     public async Task WhatMsVbaRaisesAtRunTime_IsRaised(string body, string error)
@@ -301,6 +306,8 @@ public sealed class MsVbaErrorParityTests
     // MS-VBA: what MS-VBA compiles and runs to a value.
     [TestMethod]
     [DataRow("Debug.Print Globals.NoArgs(1)", "20", DisplayName = "a function that takes no argument, named through its module, is indexed")]
+    [DataRow("Dim t As Boxed ;; t.V = Array(1, 2) ;; Debug.Print t.V(1)", "2", DisplayName = "an element read of a Variant field that holds an array")]
+    [DataRow("Dim t As Boxed ;; t.V = Array(1, 2) ;; t.V(1) = 5 ;; Debug.Print t.V(1)", "5", DisplayName = "an element assigned of a Variant field that holds an array")]
     [DataRow("Dim v As Variant ;; Set v = New Collection ;; v.Add 1 ;; With v ;; Debug.Print .Count ;; End With", "1", DisplayName = "a With target that is a Variant holding an object")]
     [DataRow("Dim v As Variant ;; v = 12345 ;; RSet v = \"x\" ;; Debug.Print \"[\" & v & \"]\"", "[    x]", DisplayName = "an RSet of a Variant that holds a number fits the String it reads as")]
     [DataRow("Const k = 1 + Globals.Color.Red ;; Debug.Print k", "2", DisplayName = "a constant of an enumeration's member, qualified by its module")]

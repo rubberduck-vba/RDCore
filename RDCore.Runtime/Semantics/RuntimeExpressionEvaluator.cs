@@ -1824,9 +1824,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
 
         if (calleeValue is not VBArrayValue array)
         {
-            // a value that is neither an array nor an object - what a Variant holds when it holds a number - has nothing to index: a type mismatch (MS-VBA).
-            return RuntimeSemanticsEvaluationResult.Error(VBRuntimeErrorInfo.For(VBRuntimeErrorId.TypeMismatch, expression.Location,
-                string.Format(Exceptions.VBIndex_NothingToIndex_Verbose, calleeValue?.TypeInfo.Name)));
+            return RuntimeSemanticsEvaluationResult.Error(NothingToIndex(expression, calleeValue));
         }
 
         if (IsTheArrayItself(session, context, indexExpression))
@@ -1911,6 +1909,11 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
         => field is ITypedSymbol typed
             ? ReadVariable(session, typed, handle, referenced: null, field.GetProperty(SymbolProperties.AutoInstantiated))
             : RuntimeSemanticsEvaluationResult.InternalError();
+
+    // a value that is neither an array nor an object - what a Variant holds when it holds a number, or nothing yet - has nothing to index, read or assigned: a
+    // type mismatch (MS-VBA).
+    internal static VBRuntimeErrorInfo NothingToIndex(ExpressionNode expression, VBTypedValue? indexed)
+        => VBRuntimeErrorInfo.For(VBRuntimeErrorId.TypeMismatch, expression.Location, string.Format(Exceptions.VBIndex_NothingToIndex_Verbose, indexed?.TypeInfo.Name));
 
     // MS-VBAL 5.6.13.1: an empty argument list, of an array declared as one that was not already given one, is the array itself - `f()` is `f`.
     private static bool IsTheArrayItself(IRuntimeSession session, RuntimeEvaluationContext context, IndexExpressionNode indexExpression)
