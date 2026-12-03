@@ -91,7 +91,7 @@ internal sealed partial class ProcedureEmitter
         _il.Emit(OpCodes.Ldc_I4, (int)field.Kind);
         _il.Emit(OpCodes.Ldloca, read);
         _il.Emit(OpCodes.Call, Records.GetMethod(ScalarKinds.IsIntegral(field.Kind) ? nameof(RecordOperations.ReadIntegral) : nameof(RecordOperations.ReadFloating))!);
-        _il.Emit(OpCodes.Brfalse, failure);
+        _il.Emit(OpCodes.Brfalse, Fail(failure));
         return new Operand(read, 0, 0);
     }
 

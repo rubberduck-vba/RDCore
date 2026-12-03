@@ -92,6 +92,31 @@ public sealed class CompiledNestedCallTests
         StringAssert.Contains(observed, printed);
     }
 
+    // MS-VBAL §3.3.5.2: a bound the array has not is error 9, which the interpreter raises from the instruction, handed what compiled code evaluated before
+    // it: the call before the bound is made once, and compiled code goes on after the error its On Error Resume Next was given.
+    [TestMethod]
+    [DataRow("n = Counted() + UBound(a)", DisplayName = "an array never allocated")]
+    [DataRow("n = Counted() + LBound(b, 2)", DisplayName = "a dimension the array has not")]
+    public async Task ACallBeforeABoundThatFails_IsMadeOnce(string statement)
+        => StringAssert.Contains(await AssertAlikeAsync(Program(
+            "Private Calls As Long",
+            "Public Sub Main()",
+            "    Debug.Print Outer()",
+            "End Sub",
+            "Private Function Outer() As String",
+            "    Dim a() As Long, b() As Long, n As Long, i As Long",
+            "    ReDim b(3)",
+            "    On Error Resume Next",
+            "    For i = 1 To 1",
+            $"        {statement}",
+            "    Next",
+            "    Outer = Calls & \" \" & Err.Number",
+            "End Function",
+            "Private Function Counted() As Long",
+            "    Calls = Calls + 1",
+            "    Counted = 1",
+            "End Function"), "Outer", 1), "| 1 9 |");
+
     // the function result variable given a call, and read with one: the result read is the one before the call.
     [TestMethod]
     public async Task ACallInsideTheValueTheFunctionResultIsGiven_IsCompiled()

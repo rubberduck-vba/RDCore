@@ -279,7 +279,7 @@ internal sealed partial class ProcedureEmitter
                 Load(dimension, ScalarKind.Long);
                 _il.Emit(OpCodes.Ldloca, result);
                 _il.Emit(OpCodes.Call, ArraySupport.GetMethod(operation)!);
-                _il.Emit(OpCodes.Brfalse, failure);
+                _il.Emit(OpCodes.Brfalse, Fail(failure));
                 return new Operand(result, 0, 0);
             }
 
