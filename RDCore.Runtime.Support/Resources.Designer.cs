@@ -142,11 +142,6 @@ namespace RDCore.Runtime.Support {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to applied.
-        /// </summary>
-        public static string Host_Edit_Applies => ResourceManager.GetString("Host_Edit_Applies", resourceCulture)!;
-
-        /// <summary>
         ///   Looks up a localized string similar to the statement a procedure the program is in stopped at an error of.
         /// </summary>
         public static string Host_Edit_FaultOfAnActiveProcedure => ResourceManager.GetString("Host_Edit_FaultOfAnActiveProcedure", resourceCulture)!;

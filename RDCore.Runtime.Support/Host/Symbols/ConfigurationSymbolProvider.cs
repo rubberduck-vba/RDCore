@@ -9,19 +9,15 @@ namespace RDCore.Runtime.Support.Host.Symbols;
 
 /// <summary>
 /// Produces the project-level conditional-compilation constants a session starts with: the built-in
-/// host constants derived from the <see cref="IRuntimeEnvironmentProfile"/> (<see cref="PredefinedConditionalConstants"/>), the <c>.rdproj</c>
-/// <c>#Const</c>s, and (highest precedence) <c>--define</c> command-line overrides.
+/// host constants derived from the <see cref="IRuntimeEnvironmentProfile"/> (<see cref="PredefinedConditionalConstants"/>), and over them the project's
+/// <c>#Const</c>s: those of the <c>.rdproj</c>, with the <c>--define</c> ones over them
+/// (<see cref="RDCore.SDK.Server.Configuration.SdkWorkspaceOptions.WithDefines"/>).
 /// </summary>
 /// <remarks>
 /// ⚖️ GPLv3. Runs in the environment-host process. Values that are not a recognised literal are skipped.
 /// </remarks>
-public sealed class ConfigurationSymbolProvider(
-    IRuntimeEnvironmentProfile environment,
-    RDCoreProject project,
-    IReadOnlyDictionary<string, string>? overrides = null) : ISymbolProvider
+public sealed class ConfigurationSymbolProvider(IRuntimeEnvironmentProfile environment, RDCoreProject project) : ISymbolProvider
 {
-    private static readonly IReadOnlyDictionary<string, string> _noOverrides = new Dictionary<string, string>();
-
     public IEnumerable<Symbol> ProvideSymbols()
     {
         var defined = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -38,11 +34,6 @@ public sealed class ConfigurationSymbolProvider(
 
     private IEnumerable<(string Name, string Source)> ByPrecedence()
     {
-        foreach (var entry in overrides ?? _noOverrides)
-        {
-            yield return (entry.Key, entry.Value);
-        }
-
         foreach (var entry in project.PrecompilerConstants)
         {
             yield return (entry.Key, entry.Value);

@@ -15,13 +15,11 @@ using RDCore.Symbols;
 namespace RDCore.Runtime.Support.Host;
 
 /// <summary>
-/// What an edit made while a program waits is to it: applied when it is resumed, not applied to a program that waits yet, or not applicable at all.
+/// Why an edit made while a program waits is not applied to it: not applied to a program that waits yet, or not applicable at all. An edit that is applied
+/// - the program reads it afresh where it next uses it - is no <see cref="ProgramEdit"/>.
 /// </summary>
 internal enum ProgramEditKind
 {
-    /// <summary>Applied: the program reads it afresh where it next uses it.</summary>
-    Applies,
-
     /// <summary>Applying it is correct, but not done to a program that waits yet: the program is not resumed on it.</summary>
     NotYet,
 
@@ -32,7 +30,7 @@ internal enum ProgramEditKind
     DoesNotCompile,
 }
 
-/// <summary>An edit made while a program waits: what was edited, and what it is to the program.</summary>
+/// <summary>An edit made while a program waits that is not applied to it: what was edited, and why.</summary>
 /// <param name="Name">What was edited, as the user names it.</param>
 /// <param name="Kind">What it is to the program.</param>
 /// <param name="Reason">Why, in the user's words.</param>
@@ -115,8 +113,8 @@ internal sealed class ProgramEdits
     }
 
     /// <summary>
-    /// What was edited since the program was suspended with what <paramref name="suspended"/> says, and what each edit is to it. The program is resumed only
-    /// when every one of them <see cref="ProgramEditKind.Applies"/>.
+    /// What was edited since the program was suspended with what <paramref name="suspended"/> says that is not applied to it, and why. The program is resumed
+    /// only when there is none.
     /// </summary>
     public static IReadOnlyList<ProgramEdit> Since(ProgramEdits suspended, IRuntimeSession session, ProgramImage image)
     {
@@ -140,7 +138,10 @@ internal sealed class ProgramEdits
                 continue;
             }
 
-            edits.Add(Classify(before, after, activeDeclarations.Contains(key), suspended, now, activeDeclarations, framesRead));
+            if (Classify(before, after, activeDeclarations.Contains(key), suspended, activeDeclarations, framesRead) is { } edit)
+            {
+                edits.Add(edit);
+            }
         }
 
         // a procedure the program is in, whose code was edited or whose lines moved: each of its activations goes on in the edited body from where it is,
@@ -153,8 +154,8 @@ internal sealed class ProgramEdits
             }
 
             var declared = now._procedures.GetValueOrDefault(frame.Procedure!.SemanticId.ToString()) is { } key ? now._declarations.GetValueOrDefault(key) : null;
-            var name = declared?.Name ?? NameOfProcedure(frame.Procedure.SemanticId.ToString());
-            if (!edits.Any(edit => edit.Name == name && edit.Kind is not ProgramEditKind.Applies))
+            var name = declared?.Name ?? NameOf(frame.Procedure.SemanticId.ToString());
+            if (!edits.Any(edit => edit.Name == name))
             {
                 var (kind, reason) = refusal switch
                 {
@@ -184,30 +185,26 @@ internal sealed class ProgramEdits
             {
                 edits.Add(new ProgramEdit(NameOf(module), ProgramEditKind.Restart, Resources.Host_Edit_ClassInterface, new Uri(module)));
             }
-            else
+            else if (activeDeclarations.Any(key => key.StartsWith(module + "|", StringComparison.Ordinal)))
+            {
+                edits.Add(new ProgramEdit(NameOf(module), ProgramEditKind.NotYet, Resources.Host_Edit_OptionOfAnActiveModule, new Uri(module)));
+            }
+            else if (current.Base != text.Base && HoldsArraysOfItsBase(suspended, module))
             {
                 // an array the module holds that was declared with no lower bound has the one the Option Base it was declared under gave it.
-                var inIt = activeDeclarations.Any(key => key.StartsWith(module + "|", StringComparison.Ordinal));
-                var (kind, reason) = inIt ? (ProgramEditKind.NotYet, Resources.Host_Edit_OptionOfAnActiveModule)
-                    : current.Base != text.Base && HoldsArraysOfItsBase(suspended, module) ? (ProgramEditKind.Restart, Resources.Host_Edit_OptionBaseOfStoredArrays)
-                    : (ProgramEditKind.Applies, Resources.Host_Edit_Applies);
-                edits.Add(new ProgramEdit(NameOf(module), kind, reason, new Uri(module)));
+                edits.Add(new ProgramEdit(NameOf(module), ProgramEditKind.Restart, Resources.Host_Edit_OptionBaseOfStoredArrays, new Uri(module)));
             }
         }
 
-        // a body changed, or gone, under the same declaration: read at its next call. One the program is in that is still loaded is its activations' to go
-        // on in, above; one that is gone has no code for them to go on in.
-        foreach (var (procedure, fingerprint) in suspended._bodies)
+        // a body changed under the same declaration is read at its next call. One the program is in that is still loaded is its activations' to go on in,
+        // above; one that is gone has no code for them to go on in.
+        foreach (var procedure in suspended._bodies.Keys.Where(suspended._active.Contains))
         {
-            var inIt = suspended._active.Contains(procedure);
-            var gone = !now._bodies.TryGetValue(procedure, out var current);
             var declared = now._procedures.GetValueOrDefault(procedure) is { } key ? now._declarations.GetValueOrDefault(key) : null;
-            var name = declared?.Name ?? NameOfProcedure(procedure);
-            if ((gone ? inIt : !inIt && current != fingerprint) && !edits.Any(edit => edit.Name == name && edit.Kind is not ProgramEditKind.Applies))
+            var name = declared?.Name ?? NameOf(procedure);
+            if (!now._bodies.ContainsKey(procedure) && !edits.Any(edit => edit.Name == name))
             {
-                edits.Add(gone
-                    ? new ProgramEdit(name, ProgramEditKind.Restart, Resources.Host_Edit_ActiveProcedureRemoved, declared?.Module, declared?.Range)
-                    : new ProgramEdit(name, ProgramEditKind.Applies, Resources.Host_Edit_Applies, declared?.Module, declared?.Range));
+                edits.Add(new ProgramEdit(name, ProgramEditKind.Restart, Resources.Host_Edit_ActiveProcedureRemoved, declared?.Module, declared?.Range));
             }
         }
 
@@ -218,7 +215,7 @@ internal sealed class ProgramEdits
         foreach (var definition in session.Symbols.HeldDefinitions.Where(held => held is not VBUserDefinedTypeFieldSymbol))
         {
             var name = NameOfHeld(definition);
-            if (!edits.Any(edit => edit.Name == name && edit.Kind is not ProgramEditKind.Applies))
+            if (!edits.Any(edit => edit.Name == name))
             {
                 var reason = definition is VBUserDefinedTypeMemberSymbol ? Resources.Host_Edit_TypeHeldUntilRun : Resources.Host_Edit_HeldUntilRun;
                 edits.Add(new ProgramEdit(name, ProgramEditKind.Restart, reason, definition.ParentUri, RangeOf(definition)));
@@ -229,7 +226,7 @@ internal sealed class ProgramEdits
         foreach (var reset in session.Symbols.ValuesReset.Skip(suspended._reset))
         {
             var name = $"{NameOf(reset.ParentUri.AbsoluteUri)}.{reset.Name}";
-            if (!edits.Any(edit => edit.Name == name && edit.Kind is not ProgramEditKind.Applies))
+            if (!edits.Any(edit => edit.Name == name))
             {
                 edits.Add(new ProgramEdit(name, ProgramEditKind.Restart, Resources.Host_Edit_ValueReset, reset.ParentUri));
             }
@@ -390,9 +387,9 @@ internal sealed class ProgramEdits
         return read;
     }
 
-    // what an edited declaration is to the program.
-    private static ProgramEdit Classify(Declaration? before, Declaration? after, bool active, ProgramEdits suspended,
-        ProgramEdits now, IReadOnlySet<string> activeDeclarations, IReadOnlyList<IReadOnlySet<string>> framesRead)
+    // why an edited declaration is not applied to the program; none when it is.
+    private static ProgramEdit? Classify(Declaration? before, Declaration? after, bool active, ProgramEdits suspended,
+        IReadOnlySet<string> activeDeclarations, IReadOnlyList<IReadOnlySet<string>> framesRead)
     {
         var name = (after ?? before)!.Name;
         var kind = (after ?? before)!.Kind;
@@ -401,7 +398,7 @@ internal sealed class ProgramEdits
         // added: nothing running holds it. A field of a class is given to the objects the program holds, at its default, when it goes on (Rebase).
         if (before is null)
         {
-            return Edit(ProgramEditKind.Applies, Resources.Host_Edit_Applies);
+            return null;
         }
 
         // removed: its storage goes, and code that still names it does not compile. A procedure the program is in can't go, nor a field of a class whose objects
@@ -411,7 +408,7 @@ internal sealed class ProgramEdits
         {
             return active ? Edit(ProgramEditKind.Restart, Resources.Host_Edit_ActiveProcedureRemoved)
                 : kind == SymbolDescriptorKind.ModuleField && before.InClass ? Edit(ProgramEditKind.Restart, Resources.Host_Edit_StoredValue)
-                : Edit(ProgramEditKind.Applies, Resources.Host_Edit_Applies);
+                : null;
         }
 
         if (IsProcedure(kind))
@@ -446,7 +443,7 @@ internal sealed class ProgramEdits
 
             // a local added is declared on each frame of the procedure at its default when the program goes on, and one removed is held until the frame
             // returns (Rebase). Its code is the bodies' to say, and its signature is as it was.
-            return Edit(ProgramEditKind.Applies, Resources.Host_Edit_Applies);
+            return null;
         }
 
         switch (kind)
@@ -468,12 +465,12 @@ internal sealed class ProgramEdits
                 return Revalued(before, after, Edit, suspended, activeDeclarations, framesRead);
 
             default:
-                return Edit(ProgramEditKind.Applies, Resources.Host_Edit_Applies);
+                return null;
         }
     }
 
     // a constant, or the members of an Enum, given other values.
-    private static ProgramEdit Revalued(Declaration before, Declaration after, Func<ProgramEditKind, string, ProgramEdit> edit, ProgramEdits suspended,
+    private static ProgramEdit? Revalued(Declaration before, Declaration after, Func<ProgramEditKind, string, ProgramEdit> edit, ProgramEdits suspended,
         IReadOnlySet<string> activeDeclarations, IReadOnlyList<IReadOnlySet<string>> framesRead)
     {
         // the names whose value changed: the constant's, or the members of the Enum from the first one edited on - one given no value of its own is one more
@@ -501,7 +498,7 @@ internal sealed class ProgramEdits
         // a frame's code was lowered with the value folded in: it goes on with the value it read.
         return framesRead.Any(read => read.Overlaps(names))
             ? edit(ProgramEditKind.NotYet, Resources.Host_Edit_ValueAnActiveProcedureRead)
-            : edit(ProgramEditKind.Applies, Resources.Host_Edit_Applies);
+            : null;
     }
 
     // the names of the constants given, and of every constant whose value is written in terms of one of them, however indirectly: Const M = N + 1 has another
@@ -551,9 +548,6 @@ internal sealed class ProgramEdits
             or SymbolDescriptorKind.PropertySet;
 
     private static string KeyOf(Uri module, SymbolDescriptor descriptor) => $"{module.AbsoluteUri}|{descriptor.Kind}|{descriptor.Name.ToUpperInvariant()}";
-
-    // a procedure as the user names it: Module.Procedure, unescaped as its identifiers are.
-    private static string NameOfProcedure(string procedure) => NameOf(procedure);
 
     // a held variable as the user names it: Module.Variable.
     private static string NameOfHeld(Symbol held) => $"{NameOf(held.ParentUri.AbsoluteUri)}.{held.Name}";

@@ -1,9 +1,12 @@
 using NSubstitute;
+using RDCore.CLI.Host.Handlers;
+using RDCore.Parsing;
 using RDCore.Runtime.Execution;
 using RDCore.Runtime.Semantics;
 using RDCore.Runtime.Support.Host;
-using RDCore.SDK.Model.Symbols;
-using RDCore.SDK.Model.Symbols.Abstract;
+using RDCore.SDK.Model.AST.Abstract;
+using RDCore.SDK.Model.AST.Declarations;
+using RDCore.SDK.Platform.Components;
 using RDCore.SDK.Platform.Protocol;
 
 namespace RDCore.Tests.Cli;
@@ -61,28 +64,32 @@ public sealed class LibraryObjectsAcrossPipelinesTests
     private static Task DebugAsync(Func<EnvironmentSessionProvider, Task> test)
         => ModuleWorkspace.InspectAsync(Classes, Waiting, (provider, _, _) => test(provider), debug: true);
 
-    // a statement run while the program waits, as the host runs one: in a pipeline of its own, composed for it.
-    private static Task<ExecuteResult> Alongside(EnvironmentSessionProvider provider, string procedure)
+    // a statement run while the program waits, as the host runs one: in the activation the program waits in, in a pipeline of its own, composed for it.
+    private static Task<DebugEvaluateResult> AtTheStop(EnvironmentSessionProvider provider, string statement)
+        => new HostDebugExecuteHandler(provider, Substitute.For<IErrorDetailsRecorder>())
+            .Handle(new HostDebugExecuteParams { FrameId = 0, Json = PlatformJson.Serialize(Statement(statement)) }, CancellationToken.None)
+            .WaitAsync(Patience);
+
+    // how the language server turns text into the statement the host runs: the one statement of a procedure written for the purpose.
+    private static SyntaxNode Statement(string text)
     {
-        var session = provider.Session;
-        Assert.IsTrue(session.Symbols.TryResolveValue("Program", GlobalSymbols.UnresolvedSymbol, out var module));
-        Assert.IsTrue(session.Symbols.TryResolveValue(procedure, module!, out var entry));
-        var pipeline = RuntimeExecutionPipeline.Create(session, provider.Image, Substitute.For<IErrorDetailsRecorder>());
-        return provider.Execution.RunAsync(pipeline, (VBTypeMemberSymbol)entry!, debug: false, CancellationToken.None, immediate: true).WaitAsync(Patience);
+        var parse = new ModuleParser().Parse(new Uri("file:///c:/ws/Execute.bas"), $"Public Sub E()\r\n{text}\r\nEnd Sub\r\n");
+        Assert.IsTrue(parse.IsSuccess, string.Join("; ", parse.SyntaxErrors.Select(error => error.Verbose)));
+        return parse.SyntaxTree!.Children.OfType<MemberDeclarationNode>().Single().Children.OfType<StatementNode>().Single();
     }
 
-    private static string[] Lines(ExecuteResult result) => [.. result.Output.Select(line => line.Trim())];
+    private static string[] Lines(DebugEvaluateResult result) => [.. result.Output.Select(line => line.Trim())];
 
     [TestMethod]
     public async Task ACollectionTheProgramMade_IsReadWithItsMembers_ByAStatementRunWhileTheProgramWaits()
         => await DebugAsync(async provider =>
         {
-            var counted = await Alongside(provider, "Count");
-            var second = await Alongside(provider, "Second");
+            var counted = await AtTheStop(provider, "Count");
+            var second = await AtTheStop(provider, "Second");
 
-            Assert.AreEqual(ExecutionOutcome.Completed, counted.Outcome, counted.ErrorMessage);
+            Assert.IsTrue(counted.Success, counted.Error);
             CollectionAssert.AreEqual(new[] { "2" }, Lines(counted));
-            Assert.AreEqual(ExecutionOutcome.Completed, second.Outcome, second.ErrorMessage);
+            Assert.IsTrue(second.Success, second.Error);
             CollectionAssert.AreEqual(new[] { "two" }, Lines(second));
         });
 
@@ -90,9 +97,9 @@ public sealed class LibraryObjectsAcrossPipelinesTests
     public async Task ACollectionTheProgramMade_DestroyedByAStatementRunWhileTheProgramWaits_LetsGoOfItsMembers()
         => await DebugAsync(async provider =>
         {
-            var dropped = await Alongside(provider, "Drop");
+            var dropped = await AtTheStop(provider, "Drop");
 
-            Assert.AreEqual(ExecutionOutcome.Completed, dropped.Outcome, dropped.ErrorMessage);
+            Assert.IsTrue(dropped.Success, dropped.Error);
             CollectionAssert.AreEqual(new[] { "terminated", "dropped" }, Lines(dropped));
         });
 
@@ -100,9 +107,9 @@ public sealed class LibraryObjectsAcrossPipelinesTests
     public async Task ARegExpTheProgramMade_KeepsItsPattern_ForAStatementRunWhileTheProgramWaits()
         => await DebugAsync(async provider =>
         {
-            var read = await Alongside(provider, "Pattern");
+            var read = await AtTheStop(provider, "Pattern");
 
-            Assert.AreEqual(ExecutionOutcome.Completed, read.Outcome, read.ErrorMessage);
+            Assert.IsTrue(read.Success, read.Error);
             CollectionAssert.AreEqual(new[] { "b+" }, Lines(read));
         });
 
@@ -115,7 +122,7 @@ public sealed class LibraryObjectsAcrossPipelinesTests
 
             for (var run = 0; run < 5; run++)
             {
-                Assert.AreEqual(ExecutionOutcome.Completed, (await Alongside(provider, "Count")).Outcome);
+                Assert.IsTrue((await AtTheStop(provider, "Count")).Success);
             }
 
             Assert.AreEqual(before, objects.DestroyingHandlerCount, "the session lets go of what a destroyed object holds with the handlers it was composed with");
@@ -130,7 +137,7 @@ public sealed class LibraryObjectsAcrossPipelinesTests
 
             for (var run = 0; run < 5; run++)
             {
-                Assert.AreEqual(ExecutionOutcome.Completed, (await Alongside(provider, "Count")).Outcome);
+                Assert.IsTrue((await AtTheStop(provider, "Count")).Success);
             }
 
             Assert.AreEqual(before, objects.ObjectCount, "a pipeline's standard library makes no object until the program asks for one");
@@ -140,9 +147,9 @@ public sealed class LibraryObjectsAcrossPipelinesTests
     public async Task TheErrorObjectTheProgramTook_IsTheErrorObject_OfAStatementRunWhileTheProgramWaits()
         => await DebugAsync(async provider =>
         {
-            var compared = await Alongside(provider, "SameErr");
+            var compared = await AtTheStop(provider, "SameErr");
 
-            Assert.AreEqual(ExecutionOutcome.Completed, compared.Outcome, compared.ErrorMessage);
+            Assert.IsTrue(compared.Success, compared.Error);
             CollectionAssert.AreEqual(new[] { "True" }, Lines(compared));
         });
 }

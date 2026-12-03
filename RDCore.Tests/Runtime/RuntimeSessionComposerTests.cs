@@ -7,6 +7,7 @@ using RDCore.SDK.Model.Symbols.Abstract;
 using RDCore.SDK.Model.Values.Intrinsic;
 using RDCore.SDK.Runtime;
 using RDCore.SDK.Runtime.Abstract.Execution;
+using RDCore.SDK.Server.Configuration;
 using RDCore.SDK.Workspace;
 
 namespace RDCore.Tests.Runtime;
@@ -17,13 +18,15 @@ public sealed class RuntimeSessionComposerTests
     private static readonly Uri WorkspaceRoot = new("file:///c:/ws/");
     private static readonly Symbol GlobalScope = GlobalSymbols.UnresolvedSymbol;
 
-    private static IRuntimeSession Compose(bool is64Bit, RDCoreProject project, IReadOnlyDictionary<string, string>? defines = null)
+    // --define arrives in the project the host composes (SdkWorkspaceOptions.WithDefines).
+    private static IRuntimeSession Compose(bool is64Bit, RDCoreProject project, SdkWorkspaceOptions? workspace = null)
     {
         var environment = new RuntimeEnvironmentProfile(is64Bit, 0, 1252, false);
+        var composed = workspace?.WithDefines(project) ?? project;
         return RuntimeSessionComposer.Compose(
             environment,
-            new ConfigurationSymbolProvider(environment, project, defines),
-            new ProjectSymbolProvider(WorkspaceRoot, project, new MockFileSystem()));
+            new ConfigurationSymbolProvider(environment, composed),
+            new ProjectSymbolProvider(WorkspaceRoot, composed, new MockFileSystem()));
     }
 
     [TestMethod]
@@ -86,7 +89,7 @@ public sealed class RuntimeSessionComposerTests
         // the precedence a project already has over its constants applies to this one unchanged, which
         // is the whole reason the build is a conditional compilation constant rather than a setting.
         var project = new RDCoreProject { PrecompilerConstants = { ["DEBUG"] = "-1" } };
-        var defines = new Dictionary<string, string> { ["DEBUG"] = "0" };
+        var defines = new SdkWorkspaceOptions { Defines = { ["DEBUG"] = "0" } };
 
         Assert.IsFalse(Compose(is64Bit: true, project, defines).IsDebugBuild());
     }
@@ -156,7 +159,7 @@ public sealed class RuntimeSessionComposerTests
     public void CliDefine_OverridesInTheComposedSession()
     {
         var project = new RDCoreProject { PrecompilerConstants = { ["RDDEBUG"] = "0" } };
-        var defines = new Dictionary<string, string> { ["RDDEBUG"] = "1" };
+        var defines = new SdkWorkspaceOptions { Defines = { ["RDDEBUG"] = "1" } };
 
         var session = Compose(is64Bit: true, project, defines);
 

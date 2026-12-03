@@ -40,6 +40,13 @@ internal sealed class HostExecuteHandler(
             return NotFound(Resources.Host_NoRuntimeSessionToRunIn);
         }
 
+        // a statement typed at a stop runs in an activation of the program that waits (rdcore/host/debug/execute), and not as a run of its own: a run
+        // would end the program that waits.
+        if (request.Immediate)
+        {
+            return new ExecuteResult { Outcome = ExecutionOutcome.Refused, ErrorMessage = Resources.Host_StatementAtAStopRunsInAFrame };
+        }
+
         // a program that is running owns the session: nothing of it is loaded, composed or redefined under it.
         if (sessionProvider.Execution.State is ProgramState.Running)
         {
@@ -61,7 +68,7 @@ internal sealed class HostExecuteHandler(
         // a run of the program while the one that waits holds a variable as it was is a run of the code as edited, which the held definition is part of:
         // the program that waits is ended first, as the run would end it, and what it held is applied - so that the module is lowered against the
         // variable as it is declared now.
-        if (!request.Immediate && sessionProvider.Execution.State is ProgramState.Suspended && session.Symbols.HeldDefinitions.Count > 0)
+        if (sessionProvider.Execution.State is ProgramState.Suspended && session.Symbols.HeldDefinitions.Count > 0)
         {
             _ = await sessionProvider.Execution.TerminateAsync(wipe: false);
             if (!session.Symbols.TryGetModule(request.ModuleName, out module))
@@ -106,7 +113,7 @@ internal sealed class HostExecuteHandler(
 
     private async Task<ExecuteResult> RunAsync(RuntimeExecutionPipeline pipeline, VBTypeMemberSymbol entryPoint, HostExecuteParams request, CancellationToken token)
     {
-        var result = await sessionProvider.Execution.RunAsync(pipeline, entryPoint, request.Debug, token, request.Immediate, request.StreamOutput, request.Unattended);
+        var result = await sessionProvider.Execution.RunAsync(pipeline, entryPoint, request.Debug, token, request.StreamOutput, request.Unattended);
 
         if (logger.IsEnabled(LogLevel.Information))
         {

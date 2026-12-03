@@ -7,8 +7,8 @@ using RDCore.SDK.Platform.Components;
 namespace RDCore.Tests.Cli;
 
 /// <summary>
-/// A statement typed at the prompt while a program waits is run alongside it, and the program can be gone on with afterwards - the shell types the program again with
-/// the statement as a second procedure, which is not a change to the program.
+/// A statement typed at the prompt while a program waits is run in the activation the program waits in, and the program can be gone on with afterwards - the
+/// shell sends the statement alone, which is not a change to the program.
 /// </summary>
 [TestClass]
 public sealed class ShellImmediateAtAStopTests
@@ -22,8 +22,8 @@ public sealed class ShellImmediateAtAStopTests
         var stopped = await shell.RunAsync(Program, debug: true);
         Assert.AreEqual(ExecutionOutcome.Suspended, stopped.Outcome, stopped.ErrorMessage);
 
-        var typed = await shell.ImmediateAsync(Program, "X = 5", alongside: true);
-        Assert.AreEqual(ExecutionOutcome.Completed, typed.Outcome, typed.ErrorMessage);
+        var typed = await shell.AtAStopAsync("X = 5");
+        Assert.IsTrue(typed.Success, typed.Error);
 
         var resumed = await new HostDebugResumeHandler(shell.Provider, NullLogger<HostDebugResumeHandler>.Instance).Handle(new HostDebugResumeParams(), CancellationToken.None);
 
@@ -38,9 +38,9 @@ public sealed class ShellImmediateAtAStopTests
         var stopped = await shell.RunAsync(Program, debug: true);
         Assert.AreEqual(ExecutionOutcome.Suspended, stopped.Outcome, stopped.ErrorMessage);
 
-        var typed = await shell.ImmediateAsync(Program, "PRINT X * 2", alongside: true);
+        var typed = await shell.AtAStopAsync("PRINT X * 2");
 
-        Assert.AreEqual(ExecutionOutcome.Completed, typed.Outcome, typed.ErrorMessage);
+        Assert.IsTrue(typed.Success, typed.Error);
         CollectionAssert.AreEqual(new[] { "2" }, typed.Output.Select(line => line.Trim()).ToArray());
     }
 }
