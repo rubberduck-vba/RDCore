@@ -547,8 +547,8 @@
   <data name="Compilation_SupportCalls" xml:space="preserve">
     <value>exécuté par l'interpréteur comme appel de soutien : {0}</value>
   </data>
-  <data name="Compilation_Reason_MemberOfAClass" xml:space="preserve">
-    <value>un membre d'une classe</value>
+  <data name="Compilation_Reason_NotAProcedure" xml:space="preserve">
+    <value>pas une procédure Sub, Function ou Property</value>
   </data>
   <data name="Compilation_Reason_NotAScalar" xml:space="preserve">
     <value>ni un nombre, ni un Boolean, ni une Date : {0}</value>

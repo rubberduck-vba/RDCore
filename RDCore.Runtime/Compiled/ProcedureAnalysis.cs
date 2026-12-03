@@ -439,7 +439,7 @@ internal sealed partial class ProcedureAnalysis
         if (_procedure is not (VBProcedureMemberSymbol or VBFunctionMemberSymbol or VBPropertyGetMemberSymbol or VBPropertyLetMemberSymbol
             or VBPropertySetMemberSymbol))
         {
-            Refuse(IneligibilityKind.MemberOfAClass, _procedure.Name, LocationOf(_procedure));
+            Refuse(IneligibilityKind.NotAProcedure, _procedure.Name, LocationOf(_procedure));
             return false;
         }
 

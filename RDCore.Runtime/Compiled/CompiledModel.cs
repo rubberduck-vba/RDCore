@@ -13,7 +13,7 @@ public enum IneligibilityKind
     /// A member that is no <c>Sub</c>, <c>Function</c> or <c>Property</c> procedure: compiled code compiles procedures only, of a standard module or of a
     /// class.
     /// </summary>
-    MemberOfAClass,
+    NotAProcedure,
 
     /// <summary>
     /// A field of a record, read or assigned, of a type that is no scalar, a <c>String</c> or a <c>Variant</c>: compiled code reads and writes those fields

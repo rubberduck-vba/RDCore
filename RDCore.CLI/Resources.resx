@@ -554,8 +554,8 @@
   <data name="Compilation_SupportCalls" xml:space="preserve">
     <value>run by the interpreter as a support call: {0}</value>
   </data>
-  <data name="Compilation_Reason_MemberOfAClass" xml:space="preserve">
-    <value>a member of a class</value>
+  <data name="Compilation_Reason_NotAProcedure" xml:space="preserve">
+    <value>not a Sub, Function or Property procedure</value>
   </data>
   <data name="Compilation_Reason_NotAScalar" xml:space="preserve">
     <value>not a number, a Boolean or a Date: {0}</value>
