@@ -69,49 +69,31 @@ public enum ReplLineStyle
 public readonly record struct ReplTextRun(string Text, ReplTextStyle Style);
 
 /// <summary>
-/// One semantic token the language server answered with (<strong>LSP 3.17</strong> §Semantic Tokens), decoded: where it is, and what it is by the legend of the
-/// platform (<see cref="SemanticTokenLegend"/>).
+/// Cuts a line of text into the runs its semantic tokens make.
 /// </summary>
-/// <param name="Line">The zero-based line.</param>
-/// <param name="Character">The zero-based character of the line.</param>
-/// <param name="Length">The length of the token.</param>
-/// <param name="Type">The index of the token type in <see cref="SemanticTokenLegend.TokenTypes"/>.</param>
-/// <param name="Modifiers">The token modifiers, as the bits of <see cref="SemanticTokenLegend.TokenModifiers"/>.</param>
-public readonly record struct ReplSemanticToken(int Line, int Character, int Length, int Type, int Modifiers)
+public static class ReplHighlighter
 {
-    /// <summary>
-    /// The tokens of an answer (<see cref="SemanticTokensDecoder.Decode"/>), as the shell shows them.
-    /// </summary>
-    /// <param name="data">The <c>data</c> of the answer.</param>
-    public static IReadOnlyList<ReplSemanticToken> Decode(IReadOnlyList<int> data)
-        => [.. SemanticTokensDecoder.Decode(data).Select(t => new ReplSemanticToken(t.Line, t.Character, t.Length, t.Type, t.Modifiers))];
-
-    /// <summary>How the token is shown.</summary>
-    public ReplTextStyle Style => SemanticTokenLegend.TokenTypes.ElementAtOrDefault(Type) switch
+    /// <summary>How a semantic token of the language server's answer is shown.</summary>
+    /// <param name="token">The token, decoded by <see cref="SemanticTokensDecoder"/>.</param>
+    public static ReplTextStyle StyleOf(DecodedSemanticToken token) => SemanticTokenLegend.TokenTypes.ElementAtOrDefault(token.Type) switch
     {
         "keyword" => ReplTextStyle.Keyword,
         "comment" => ReplTextStyle.Comment,
         "string" => ReplTextStyle.String,
         "number" => ReplTextStyle.Number,
         "class" => ReplTextStyle.IdentifierClass,
-        "variable" when (Modifiers & SemanticTokenLegend.ReadOnly) != 0 => ReplTextStyle.IdentifierConst,
+        "variable" when (token.Modifiers & SemanticTokenLegend.ReadOnly) != 0 => ReplTextStyle.IdentifierConst,
         "variable" => ReplTextStyle.Identifier,
         _ => ReplTextStyle.Plain,
     };
-}
 
-/// <summary>
-/// Cuts a line of text into the runs its semantic tokens make.
-/// </summary>
-public static class ReplHighlighter
-{
     /// <summary>
     /// The runs of a line of text, which are all of it: the text between tokens is a run of its own, plain.
     /// </summary>
     /// <param name="text">The line.</param>
     /// <param name="tokens">The tokens that are on it, by their character; tokens that are not on it, or are past it, are not taken.</param>
     /// <param name="offset">How many characters the line is further along than the text the tokens are of, which is how far the shell has put it right.</param>
-    public static IReadOnlyList<ReplTextRun> Runs(string text, IEnumerable<ReplSemanticToken> tokens, int offset = 0)
+    public static IReadOnlyList<ReplTextRun> Runs(string text, IEnumerable<DecodedSemanticToken> tokens, int offset = 0)
     {
         var runs = new List<ReplTextRun>();
         var at = 0;
@@ -129,7 +111,7 @@ public static class ReplHighlighter
                 runs.Add(new ReplTextRun(text[at..start], ReplTextStyle.Plain));
             }
 
-            runs.Add(new ReplTextRun(text[start..end], token.Style));
+            runs.Add(new ReplTextRun(text[start..end], StyleOf(token)));
             at = end;
         }
 

@@ -357,7 +357,7 @@ public sealed class EnvironmentSessionProvider(
         };
         ModuleCount = moduleCount;
         // App says the program is the workspace project, run from its folder; a built program says otherwise once it is composed.
-        SessionApplication.Of(_session).Runs(project.Name, FolderOf(workspaceRoot) ?? string.Empty);
+        SessionApplication.Of(_session).Runs(project.Name, SessionFolderOf(workspaceRoot) ?? string.Empty);
         // its forms' windows are an application named as App.Title is, the project's name until the program assigns another.
         Outside.Forms.ApplicationName = SessionApplication.Of(_session).Title;
         // and its forms keep the system's theme as the project says, until the program says otherwise: the host knows it before it makes the first one.
@@ -468,16 +468,17 @@ public sealed class EnvironmentSessionProvider(
 
     // the folder a file: root names, as the platform spells it. A root that is not a full path on this platform (file:///C:/... on Linux) names none here:
     // resolving it would read the current directory, which may be gone.
-    private static string? FolderOf(Uri workspaceRoot)
+    private static string? SessionFolderOf(Uri workspaceRoot)
     {
-        if (!workspaceRoot.IsFile || !Path.IsPathFullyQualified(workspaceRoot.LocalPath))
+        var folder = SymbolUri.FolderOf(workspaceRoot);
+        if (!workspaceRoot.IsFile || !Path.IsPathFullyQualified(folder))
         {
             return null;
         }
 
         // a client's file: URI may spell the drive in lower case (file:///c:/...), which CurDir and App.Path would give back as it was set: a drive is its
         // upper-case letter.
-        var root = WorkspacePaths.Normalized(workspaceRoot.LocalPath);
+        var root = WorkspacePaths.Normalized(folder);
         return OperatingSystem.IsWindows() && root.Length >= 2 && root[1] == ':' && char.IsAsciiLetterLower(root[0])
             ? char.ToUpperInvariant(root[0]) + root[1..]
             : root;
@@ -495,7 +496,7 @@ public sealed class EnvironmentSessionProvider(
 
         var root = workspaceRoot.LocalPath;
         RDCoreDiagnosticCode? error = VBRuntimeErrorId.PathNotFound.ToCode();
-        if (FolderOf(workspaceRoot) is { } folder)
+        if (SessionFolderOf(workspaceRoot) is { } folder)
         {
             root = folder;
             if (ScratchWorkspace.Is(fileSystem, root))

@@ -4,6 +4,7 @@ using RDCore.CLI.App.Repl;
 using RDCore.CLI.App.Repl.Commands;
 using RDCore.CLI.Themes;
 using RDCore.CLI.ConsoleIO;
+using RDCore.SDK.Client;
 using RDCore.SDK.Model.Source;
 using RDCore.SDK.Workspace;
 using Spectre.Console;
@@ -20,23 +21,6 @@ public sealed class ReplHighlightingTests
 {
     private static int Type(string name) => SemanticTokenLegend.TokenTypes.ToList().IndexOf(name);
 
-    // ---- the answer ----
-
-    [TestMethod]
-    public void TheAnswer_IsDecodedByTheSdk_AndEachTokenIsTheShells()
-    {
-        var tokens = ReplSemanticToken.Decode([0, 0, 3, 0, 0, 0, 4, 1, 5, 0, 2, 2, 5, 3, 0]);
-
-        CollectionAssert.AreEqual(
-            new[]
-            {
-                new ReplSemanticToken(0, 0, 3, 0, 0),
-                new ReplSemanticToken(0, 4, 1, 5, 0),
-                new ReplSemanticToken(2, 2, 5, 3, 0),
-            },
-            tokens.ToArray());
-    }
-
     [TestMethod]
     [DataRow("keyword", 0, ReplTextStyle.Keyword)]
     [DataRow("comment", 0, ReplTextStyle.Comment)]
@@ -47,7 +31,7 @@ public sealed class ReplHighlightingTests
     [DataRow("variable", SemanticTokenLegend.ReadOnly, ReplTextStyle.IdentifierConst)]
     [DataRow("class", 0, ReplTextStyle.IdentifierClass)]
     public void ATokenIsShownAsTheThemeShowsItsKind(string type, int modifiers, ReplTextStyle expected)
-        => Assert.AreEqual(expected, new ReplSemanticToken(0, 0, 1, Type(type), modifiers).Style);
+        => Assert.AreEqual(expected, ReplHighlighter.StyleOf(new DecodedSemanticToken(0, 0, 1, Type(type), modifiers)));
 
     // ---- the runs ----
 
@@ -128,7 +112,7 @@ public sealed class ReplHighlightingTests
     {
         _program.Store(10, "Dim x");
         _platform.GetSemanticTokensAsync(Arg.Any<Uri>(), Arg.Any<CancellationToken>())
-            .Returns(Task.FromResult<IReadOnlyList<ReplSemanticToken>>([new(0, 0, 2, Type("number"), 0), new(0, 3, 3, Type("keyword"), 0)]));
+            .Returns(Task.FromResult<IReadOnlyList<DecodedSemanticToken>>([new(0, 0, 2, Type("number"), 0), new(0, 3, 3, Type("keyword"), 0)]));
         var context = await ContextWithListingAsync();
 
         await new ListReplCommand().ExecuteAsync(context, "", CancellationToken.None);
@@ -143,7 +127,7 @@ public sealed class ReplHighlightingTests
         _program.Store(5, "x = 1");
         _program.Store(100, "Dim y");
         _platform.GetSemanticTokensAsync(Arg.Any<Uri>(), Arg.Any<CancellationToken>())
-            .Returns(Task.FromResult<IReadOnlyList<ReplSemanticToken>>([new(1, 4, 3, Type("keyword"), 0)]));
+            .Returns(Task.FromResult<IReadOnlyList<DecodedSemanticToken>>([new(1, 4, 3, Type("keyword"), 0)]));
         var context = await ContextWithListingAsync();
 
         await new ListReplCommand().ExecuteAsync(context, "100", CancellationToken.None);
