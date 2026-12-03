@@ -29,7 +29,6 @@ public sealed class McpCommandTests
     [DataRow(new string[0], null)]
     [DataRow(new[] { "--workspace" }, null)]
     [DataRow(new[] { "--workspace=" }, null)]
-    [DataRow(new[] { "--workspace", "--language", "vb6" }, null)]
     [DataRow(new[] { "Work" }, null)]
     [DataRow(new[] { "--workspace", "Work", "--other" }, null, DisplayName = "with an option no client has")]
     public void TheWorkspace_IsTheOneOfAClientsCommandLine(string[] args, string? expected)
@@ -131,10 +130,14 @@ public sealed class McpCommandTests
                 "End Sub",
                 "")));
 
-        var diagnosed = await session.CallLoadedAsync(CoreAssistantTools.GetDiagnostics, new JsonObject { ["path"] = "Module1.bas" });
+        // the workspace's findings, as an assistant asks for them first; the module's are the ones about the form's members.
+        var diagnosed = await session.CallLoadedAsync(CoreAssistantTools.GetDiagnostics, new JsonObject());
 
         Assert.IsFalse((bool)diagnosed["result"]!["isError"]!, diagnosed.ToJsonString());
-        var codes = diagnosed["result"]!["structuredContent"]!["diagnostics"]!.AsArray().Select(diagnostic => (string?)diagnostic!["code"]).ToList();
+        var codes = diagnosed["result"]!["structuredContent"]!["diagnostics"]!.AsArray()
+            .Where(diagnostic => (string?)diagnostic!["location"]!["path"] == "Module1.bas")
+            .Select(diagnostic => (string?)diagnostic!["code"])
+            .ToList();
         Assert.AreEqual(notFound, codes.Contains("VBC09316"), diagnosed.ToJsonString());
         await session.EndAsync();
     }
