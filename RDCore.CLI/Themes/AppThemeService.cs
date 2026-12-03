@@ -7,7 +7,7 @@ using System.Text.Json;
 
 namespace RDCore.CLI.Themes;
 
-/// <summary>Loads <see cref="ThemeDocument"/>s — the built-in ones plus any on disk.</summary>
+/// <summary>Loads <see cref="ThemeDocument"/>s: the built-in ones plus any on disk.</summary>
 public interface IAppThemeLoaderService
 {
     /// <summary>The themes compiled into the assembly (<c>rdc-dark</c>, the default, and the others). Always available, wherever rdc is started from.</summary>
