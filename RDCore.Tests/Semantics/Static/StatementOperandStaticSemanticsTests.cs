@@ -87,6 +87,9 @@ public sealed class StatementOperandStaticSemanticsTests
             ("aByte", VBByteType.TypeInfo),
             ("aCurrency", VBCurrencyType.TypeInfo),
             ("aDecimal", VBDecimalType.TypeInfo),
+            ("aLongLong", VBLongLongType.TypeInfo),
+            ("aSingle", VBSingleType.TypeInfo),
+            ("aDouble", VBDoubleType.TypeInfo),
             ("aDate", VBDateType.TypeInfo),
             ("anObject", VBObjectType.TypeInfo),
             ("aWidget", SomeClass()),
@@ -137,6 +140,9 @@ public sealed class StatementOperandStaticSemanticsTests
     [DataRow("aByte")]
     [DataRow("aCurrency")]
     [DataRow("aDecimal")]
+    [DataRow("aLongLong")]
+    [DataRow("aSingle")]
+    [DataRow("aDouble")]
     public void ForCounter_DeclaredNumericOrVariant_IsValid(string counter)
         => AssertNoErrors(Evaluate(ForCounter(counter)));
 

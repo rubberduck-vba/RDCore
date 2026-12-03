@@ -57,9 +57,9 @@ internal sealed class StatementOperandChecks(StaticEvaluationContext context)
         }
     }
 
-    // MS-VBAL §5.4.2.3: the declared type of the bound variable of a For statement MUST be a numeric value type or Variant; any other is "Type mismatch"
-    // (a Boolean or a String one observed in vb6.exe). A type not known yet is deferred, and an Enum is a Long, an integral numeric value type
-    // (MS-VBAL §5.2.3.4, §5.5.1.2.1). A Date loop runs as MS-VBA runs it, so a Date counter is accepted (RD-VBAL §5.4.2.3).
+    // The counter of a For statement is declared as a numeric type, a Date, an Enum or a Variant; any other is a compile error, "Type mismatch" (Excel-verified,
+    // oracle for-counter-types F02-F19; vb6.exe refuses a Boolean and a String one alike). MS-VBAL §5.4.2.3 has it a numeric value type or Variant, and counts an
+    // Enum a Long (§5.2.3.4, §5.5.1.2.1); a Date loop runs as MS-VBA runs it (RD-VBAL §5.4.2.3). A type not known yet is deferred.
     public void RequireNumericOrVariantCounter(ExpressionNode expression, VBType? type)
     {
         if (type is not null and not (VBNumericType or VBVariantType or VBUnknownType or VBEnumType or VBDateType))
