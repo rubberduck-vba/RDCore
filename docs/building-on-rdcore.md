@@ -66,9 +66,9 @@ internal class RDCoreConsoleClientHost() : RDCoreLanguageClientHost<RDCoreConsol
         services
             .AddSingleton<IAppThemeService, AppThemeService>()
             .AddSingleton<AppThemeLoaderService>()
-            .AddSingleton<IConsoleMessageWriter, DefaultConsoleMessageWriter>()
+            .AddSingleton<IConsoleMessageWriter, SpectreConsoleMessageWriter>()
             .AddSingleton<ILoggerProvider, RDCoreConsoleLoggerProvider>()
-            .AddSingleton<ShowSplashCommand>();
+            .AddSingleton<ShowSplashReplCommand>();
     }
 }
 ```

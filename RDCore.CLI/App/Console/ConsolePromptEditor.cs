@@ -146,9 +146,8 @@ public sealed class ConsolePromptEditor(IConsoleKeys keys, TextWriter output, Fu
     public ConsoleSignatureSource? Signature { get; init; }
 
     /// <summary>
-    /// Whether something waits to be asked at the console while a line is read, which the keys of the line must not answer: a question the language server asks
-    /// the shell's user. Gives a task that is done once something waits, and done at once while something does. None is asked without it and
-    /// <see cref="AskInterjections"/>.
+    /// A task that is done once something waits to be asked at the console while a line is read, and done at once while something does: a question the
+    /// language server asks the shell's user, which the keys of the line must not answer. None is asked unless <see cref="AskInterjections"/> is set too.
     /// </summary>
     /// <remarks>
     /// While nothing is typed on the line, and no list is open, what waits is asked at once: the line stops reading its key, the line and what is under it are
