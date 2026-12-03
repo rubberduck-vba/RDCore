@@ -260,7 +260,7 @@ public static class ObjectValueStaticSemantics
             _ => null,
         };
 
-        return symbol is VBReturningMemberSymbol or VBProcedureMemberSymbol ? (VBTypeMemberSymbol)symbol : null;
+        return ExpressionStaticSemanticsEvaluator.IsProcedure(symbol) ? (VBTypeMemberSymbol)symbol! : null;
     }
 
     public static VBTypeMemberSymbol? DesignerControlOf(StaticEvaluationContext context, ExpressionNode target)
