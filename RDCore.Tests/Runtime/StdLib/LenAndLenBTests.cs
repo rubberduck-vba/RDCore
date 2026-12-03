@@ -210,6 +210,90 @@ public sealed class LenAndLenBTests
         => Assert.AreEqual((int)VBRuntimeErrorId.TypeMismatch,
             StdStringsTestHarness.ErrorOf(StdStringsTestHarness.Module().Len(StdStringsTestHarness.VariantArray(new VBLongValue(1)))));
 
+    // Excel (oracle variant-len V01-V05): a Variant holding a number or a Boolean is measured as the String Let-coercion writes it - Len of
+    // 12345 is 5, of 1.5 is 3, of True is 4 - and LenB is two bytes a character. "if the variable name is a Variant, Len/LenB treats it the
+    // same as a String". Each row names the text, and the lengths follow it.
+    [TestMethod]
+    [DataRow("12345", "12345")]
+    [DataRow("CLng(-7)", "-7")]
+    [DataRow("1.5", "1.5")]
+    [DataRow("CSng(1.5)", "1.5")]
+    [DataRow("CCur(12.5)", "12.5")]
+    [DataRow("CByte(200)", "200")]
+    [DataRow("CDec(1.25)", "1.25")]
+    [DataRow("True", "True")]
+    [DataRow("False", "False")]
+    [DataRow("0.5", "0.5")]
+    [DataRow("-0.25", "-0.25")]
+    [DataRow("100000#", "100000")]
+    [DataRow("1E+20", "1E+20")]
+    [DataRow("1E-05", "0.00001")]
+    public void LenAndLenB_OfAVariantHoldingANumberOrBoolean_MeasureItsText(string value, string text)
+    {
+        var output = Run([("V", VBVariantType.TypeInfo)], $"V = {value}", "Debug.Print Len(V)", "Debug.Print LenB(V)");
+
+        Assert.AreEqual(text.Length.ToString(), output[0].Trim());
+        Assert.AreEqual((2 * text.Length).ToString(), output[1].Trim());
+    }
+
+    // Excel (oracle variant-len W10): CVar of a declared Integer is a Variant, so it is measured as text where the variable itself is not.
+    [TestMethod]
+    public void Len_OfCVarOfADeclaredInteger_IsTheLengthOfItsText()
+    {
+        var output = Run([("N", VBIntegerType.TypeInfo)], "N = 12345", "Debug.Print Len(CVar(N))", "Debug.Print Len(N)");
+
+        Assert.AreEqual("12345".Length.ToString(), output[0].Trim());
+        Assert.AreEqual("2", output[1].Trim());
+    }
+
+    // a Date is written in the regional settings of the environment, so its length is the length of what CStr gives it - not the 8 of a Date.
+    [TestMethod]
+    public void Len_OfAVariantHoldingADate_IsTheLengthOfItsText()
+    {
+        var output = Run([("V", VBVariantType.TypeInfo)], "V = DateSerial(2020, 11, 22)", "Debug.Print Len(V) = Len(CStr(V))", "Debug.Print Len(V) <> 8");
+
+        Assert.AreEqual("True", output[0].Trim());
+        Assert.AreEqual("True", output[1].Trim());
+    }
+
+    [TestMethod]
+    public void LenAndLenB_OfAVariantHoldingEmpty_AreZero()
+    {
+        var output = Run([("V", VBVariantType.TypeInfo)], "Debug.Print Len(V)", "Debug.Print LenB(V)");
+
+        Assert.AreEqual("0", output[0].Trim());
+        Assert.AreEqual("0", output[1].Trim());
+    }
+
+    // Excel (oracle variant-len V06): a variable declared as one of these types is measured by its size, which a Variant of the same value is not.
+    [TestMethod]
+    [Ignore("a Boolean is 16 bytes in the SDK this branch builds on; fix/boolean-value-size makes it 2")]
+    public void LenAndLenB_OfADeclaredBoolean_AreItsSize()
+    {
+        var output = Run([("B", VBBooleanType.TypeInfo)], "B = True", "Debug.Print Len(B)", "Debug.Print LenB(B)");
+
+        Assert.AreEqual("2", output[0].Trim());
+        Assert.AreEqual("2", output[1].Trim());
+    }
+
+    [TestMethod]
+    public void LenAndLenB_OfADeclaredDate_AreItsSize()
+    {
+        var output = Run([("D", VBDateType.TypeInfo)], "D = DateSerial(2020, 1, 2)", "Debug.Print Len(D)", "Debug.Print LenB(D)");
+
+        Assert.AreEqual("8", output[0].Trim());
+        Assert.AreEqual("8", output[1].Trim());
+    }
+
+    [TestMethod]
+    public void LenAndLenB_OfADeclaredCurrency_AreItsSize()
+    {
+        var output = Run([("C", VBCurrencyType.TypeInfo)], "C = 12.5", "Debug.Print Len(C)", "Debug.Print LenB(C)");
+
+        Assert.AreEqual("8", output[0].Trim());
+        Assert.AreEqual("8", output[1].Trim());
+    }
+
     [TestMethod]
     public void Len_OfAFixedLengthString_IsItsDeclaredLength()
         => Assert.Contains("5", Run([("F", new VBFixedStringType(5))], "Debug.Print Len(F)")[0]);

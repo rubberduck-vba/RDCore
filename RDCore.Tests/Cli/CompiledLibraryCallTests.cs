@@ -375,7 +375,8 @@ public sealed class CompiledLibraryCallTests
             "End Function"), [("Parsed", 0)], lcid: 1036);
 
     // MS-VBAL §6.1.2.11.1.22: Len and LenB of a String variable, a literal, Strings joined, an empty String and a null one, which compiled code gives the
-    // library as a Variant holding the text; and of a Long, a Double and an Integer, the bytes each occupies.
+    // library as a Variant holding the text; and of a Long, a Double and an Integer, the bytes each occupies, which the interpreter measures (a variable of
+    // another declared type is no Variant, and the two statements recovered are its).
     [TestMethod]
     public async Task LenOfAStringOrOfANumber_IsCalledByCompiledCode()
     {
@@ -389,7 +390,7 @@ public sealed class CompiledLibraryCallTests
             "        L = Len(S) + Len(\"hello\") * 10 + Len(S & \"de\") * 100 + LenB(S) * 1000 + Len(E) + Len(vbNullString)",
             "        Measured = Measured + L + Len(L) * 10000 + LenB(D) * 100000 + Len(K) * 1000000",
             "    Next",
-            "End Function"), [("Measured", 0)]);
+            "End Function"), [("Measured", 2)]);
         StringAssert.Contains(observed, "| 5693106 |");
     }
 
@@ -410,6 +411,17 @@ public sealed class CompiledLibraryCallTests
             "    If Not U Then Measured = Len(V)",
             "    Measured = Measured * 10 - U",
             "End Function"), [("Measured", 0)], walkBacks: 1);
+
+    // Len and LenB of a Variant that holds a number or a Boolean: the length of its text, as Excel gives it (oracle variant-len), not its size.
+    [TestMethod]
+    public async Task LenOfAVariantHoldingANumber_IsCalledByCompiledCode()
+        => await AssertAlikeAsync(Program(
+            "Public Sub Main()",
+            "    Debug.Print Measured(12345), Measured(1.5), Measured(True)",
+            "End Sub",
+            "Private Function Measured(ByVal V As Variant) As Long",
+            "    Measured = Len(V) * 100 + LenB(V)",
+            "End Function"), [("Measured", 0)]);
 
     // MS-VBAL §6.1.2.3.1.12: CStr of a Long, a Double, a Boolean, a Date and a Variant, written by Debug.Print and joined to a String, in the session's
     // regional settings: a comma for the decimal separator (fr-FR) and the date in its order.

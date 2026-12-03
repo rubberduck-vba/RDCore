@@ -1,6 +1,7 @@
 using RDCore.Runtime.Execution;
 using RDCore.Runtime.Execution.Frames;
 using RDCore.Runtime.LanguageCore.Binding;
+using RDCore.Runtime.LanguageCore.StdLib;
 using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Model.Symbols.Abstract;
 using RDCore.SDK.Model.Symbols.VBProject;
@@ -127,7 +128,10 @@ internal sealed partial class ProcedureAnalysis
         for (var i = 0; i < parameters.Length; i++)
         {
             var parameter = parameters[i];
-            if (parameter is ParamArrayParameterSymbol || RuntimeProcedureInvoker.IsByRef(parameter.ParameterKind) || parameter.GetProperty(SymbolProperties.PassedByAddress)
+            // a Variant parameter the library reads by reference (StdLibByRefAttribute: Len, LenB) is given a Variant by value, or a Variant variable.
+            var readsByRef = parameter.GetProperty(StdLibSymbolProperties.ReadsByReference);
+            if (parameter is ParamArrayParameterSymbol || RuntimeProcedureInvoker.IsByRef(parameter.ParameterKind)
+                || parameter.GetProperty(SymbolProperties.PassedByAddress)
                 || i >= given && !parameter.IsOptional)
             {
                 return null;
@@ -178,7 +182,9 @@ internal sealed partial class ProcedureAnalysis
 
             // a Variant variable given to a Variant parameter is given what it holds, whatever it holds (VariantValueNode), and so is an element of an array
             // of Variants (VariantElementValueNode).
-            if (arguments[i] is not { Passing: ArgumentPassing.Value, Value: { } value }
+            // a variable of another declared type is no Variant, which the library tells apart: the interpreter is given a call that has one.
+            if (arguments[i] is not { Value: { } value } || arguments[i].Passing is not ArgumentPassing.Value
+                && !(readsByRef && arguments[i].Passing is ArgumentPassing.Reference && IsVariantInItsCell(value))
                 || (typed is { } destination ? PayloadAs(value, destination) is { } coerced ? new VariantOfNode(coerced) : null
                     : value is BoundVariable variable && VariantSlotOf(variable) is { } slot ? new VariantValueNode(slot)
                     : value is BoundIndex or BoundMember && IsVariantElement(value)
