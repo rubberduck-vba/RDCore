@@ -18,6 +18,7 @@ using RDCore.Runtime.LanguageCore.Static.Abstract;
 using System.Collections.Immutable;
 using RDCore.Runtime.LanguageCore.Services;
 using RDCore.Runtime.LanguageCore.Errors;
+using RDCore.Tests.Cli;
 
 namespace RDCore.Tests.Semantics.Static;
 
@@ -143,6 +144,28 @@ public sealed class StatementOperandStaticSemanticsTests
     [TestMethod]
     public void ForCounter_DeclaredDate_IsAcceptedPendingRuling()
         => AssertNoErrors(Evaluate(ForCounter("aDate")));
+
+    // MS-VBAL §5.2.3.4: the declared type of an Enum member is Long, and §5.5.1.2.1 counts a Long "including any Enum" among the integral numeric value types.
+    [TestMethod]
+    public async Task ForCounter_DeclaredAsAnEnum_IsValid()
+    {
+        const string program = """
+            Attribute VB_Name = "Program"
+            Option Explicit
+            Private Enum E
+                A
+                B
+            End Enum
+            Public Sub Main()
+                Dim e As E
+                For e = A To B
+                Next
+            End Sub
+            """;
+        var model = await ModuleWorkspace.ModelAsync([], program.ReplaceLineEndings("\r\n") + "\r\n");
+
+        Assert.IsTrue(model.IsValid, string.Join("; ", model.CompileErrors.Select(error => error.Verbose)));
+    }
 
     // ---- Exit statements ----
 
