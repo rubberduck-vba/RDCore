@@ -97,15 +97,10 @@ internal sealed class ExportLibraryCommand(IConsoleMessageWriter writer, IFileSy
             // the file it replaces, of this type library, states what a type library cannot: the members that are design-time only, the members a hidden
             // default member stands for, and the parameters that are given the name of a procedure. They are kept.
             var replaced = fileSystem.File.Exists(path) ? LibraryJson.Read(fileSystem.File.ReadAllText(path)) : null;
-            var description = export.Description
-                .KeepingDesignTimeOnly(replaced, out var designTimeOnlyLost)
-                .KeepingWrittenAs(replaced, out var writtenAsLost)
-                .KeepingProcedureNames(replaced, out var procedureNamesLost);
+            var description = export.Description.KeepingWhatTypeLibrariesCannotState(replaced, out var lost);
             fileSystem.File.WriteAllText(path, LibraryJson.Write(description), new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
 
             Write(MessageKind.Success, string.Format(Resources.ExportLibrary_Written, loaded.Name, path), Counts(description));
-            var lost = designTimeOnlyLost.Concat(writtenAsLost).Concat(procedureNamesLost)
-                .Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase).ToList();
             if (lost.Count > 0)
             {
                 Write(MessageKind.Warning, string.Format(Resources.ExportLibrary_Lost, Abbreviated(lost)));
