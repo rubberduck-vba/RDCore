@@ -30,7 +30,9 @@ internal enum ProgramEditKind
     DoesNotCompile,
 }
 
-/// <summary>An edit made while a program waits that is not applied to it: what was edited, and why.</summary>
+/// <summary>
+/// An edit made while a program waits that is not applied to it: what was edited, and why.
+/// </summary>
 /// <param name="Name">What was edited, as the user names it.</param>
 /// <param name="Kind">What it is to the program.</param>
 /// <param name="Reason">Why, in the user's words.</param>
