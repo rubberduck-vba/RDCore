@@ -206,8 +206,15 @@ internal sealed class StdCollection : IStdCollectionClass, IStdLibReceiverBound
                         ? Error(VBRuntimeErrorId.InvalidProcedureCallOrArgument, $"There is no member at position {ordinal}: the collection has none.")
                         : Error(VBRuntimeErrorId.SubscriptOutOfRange, $"There is no member at position {ordinal}, in a collection of {members.Items.Count}.");
 
+            // observed in Excel: Null is a type mismatch where members exist, and Empty is position 0, so a subscript out of range; a collection with none
+            // has no position at all and raises 5 for both (vb6.exe agrees for e(Null) and e(Empty) of an empty collection).
+            case VBNullValue when members.Items.Count > 0:
+                return Error(VBRuntimeErrorId.TypeMismatch, "Null is neither a position nor a key.");
+
             case VBNullValue or VBEmptyValue:
-                return Error(VBRuntimeErrorId.InvalidProcedureCallOrArgument, "Null and Empty reach no member.");
+                return members.Items.Count == 0
+                    ? Error(VBRuntimeErrorId.InvalidProcedureCallOrArgument, "There is no member: the collection has none.")
+                    : Error(VBRuntimeErrorId.SubscriptOutOfRange, "There is no member at position 0.");
 
             default:
                 return Error(VBRuntimeErrorId.TypeMismatch, "A member is reached by its position, or by its key.");
@@ -218,9 +225,10 @@ internal sealed class StdCollection : IStdCollectionClass, IStdLibReceiverBound
     private bool IsKey(Member member, string key)
         => member.Key is { } own && session.StringComparisonIn(OptionCompare.Text).Compare(own, key) == 0;
 
-    // an optional argument that is not there arrives as nothing, or as the Empty an omitted Variant is.
+    // an optional argument that is not there arrives as nothing (the dispatcher turns Missing into nothing); an Empty that was passed is given, as it is
+    // in Excel, where Before:=Empty is position 0 and a key of Empty is not a String.
     private static VBTypedValue? Given(VBVariantValue? argument)
-        => argument is null ? null : Unwrapped(argument) is VBEmptyValue ? null : Unwrapped(argument);
+        => argument is null ? null : Unwrapped(argument);
 
     private static VBTypedValue Unwrapped(VBTypedValue value)
     {
