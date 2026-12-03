@@ -140,9 +140,9 @@ public sealed class StatementOperandStaticSemanticsTests
     public void ForCounter_DeclaredNumericOrVariant_IsValid(string counter)
         => AssertNoErrors(Evaluate(ForCounter(counter)));
 
-    // MS-VBAL §5.4.2.3 refuses a Date, which is no numeric value type: accepted until the ruling on whether MS-VBA's acceptance wins.
+    // A Date counter loops as MS-VBA runs it (RD-VBAL §5.4.2.3), though MS-VBAL §5.4.2.3 lists no Date among the numeric value types.
     [TestMethod]
-    public void ForCounter_DeclaredDate_IsAcceptedPendingRuling()
+    public void ForCounter_DeclaredDate_IsAccepted()
         => AssertNoErrors(Evaluate(ForCounter("aDate")));
 
     // MS-VBAL §5.2.3.4: the declared type of an Enum member is Long, and §5.5.1.2.1 counts a Long "including any Enum" among the integral numeric value types.
