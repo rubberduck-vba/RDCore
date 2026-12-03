@@ -172,7 +172,7 @@ internal class RDCoreConsoleClientHost(ReplWorkspace? scratchWorkspace = null) :
 {
     protected override IEnumerable<(string, string?)> ConfigureOverrides(string[] initialArgs, SdkAppCommandLineArgs baseArgs)
         => [
-            ("CLI:UnsafeDevMode", baseArgs.UnsafeDevMode?.ToString() ?? false.ToString()),
+            ("CLI:UnsafeDevMode", baseArgs.UnsafeDevMode.ToString()),
             // an interactive shell is written in the platform's BASIC, and the language is what decides the rest: a variable that a line
             // assigns is the one the next line reads, the standard library is RDC rather than VBA, and a bare Print is a statement. The
             // servers are told, when they are started and in the initializationOptions of the initialize request.
