@@ -210,8 +210,8 @@ public sealed class LenAndLenBTests
         => Assert.AreEqual((int)VBRuntimeErrorId.TypeMismatch,
             StdStringsTestHarness.ErrorOf(StdStringsTestHarness.Module().Len(StdStringsTestHarness.VariantArray(new VBLongValue(1)))));
 
-    // Excel (oracle variant-len V01-V05): a Variant holding a number or a Boolean is measured as the String Let-coercion writes it - Len of
-    // 12345 is 5, of 1.5 is 3, of True is 4 - and LenB is two bytes a character. "if the variable name is a Variant, Len/LenB treats it the
+    // Excel: a Variant holding a number or a Boolean is measured as the String Let-coercion writes it (Len of 12345 is 5, of 1.5 is 3, of True is 4),
+    // and LenB is two bytes a character. "if the variable name is a Variant, Len/LenB treats it the
     // same as a String". Each row names the text, and the lengths follow it.
     [TestMethod]
     [DataRow("12345", "12345")]
@@ -236,7 +236,7 @@ public sealed class LenAndLenBTests
         Assert.AreEqual((2 * text.Length).ToString(), output[1].Trim());
     }
 
-    // Excel (oracle variant-len W10): CVar of a declared Integer is a Variant, so it is measured as text where the variable itself is not.
+    // Excel: CVar of a declared Integer is a Variant, so it is measured as text where the variable itself is not.
     [TestMethod]
     public void Len_OfCVarOfADeclaredInteger_IsTheLengthOfItsText()
     {
@@ -246,7 +246,7 @@ public sealed class LenAndLenBTests
         Assert.AreEqual("2", output[1].Trim());
     }
 
-    // a Date is written in the regional settings of the environment, so its length is the length of what CStr gives it - not the 8 of a Date.
+    // a Date is written in the regional settings of the environment, so its length is the length of what CStr gives it, which is not the 8 bytes of a Date.
     [TestMethod]
     public void Len_OfAVariantHoldingADate_IsTheLengthOfItsText()
     {
@@ -265,9 +265,9 @@ public sealed class LenAndLenBTests
         Assert.AreEqual("0", output[1].Trim());
     }
 
-    // Excel (oracle variant-len V06): a variable declared as one of these types is measured by its size, which a Variant of the same value is not.
+    // Excel: a variable declared as one of these types is measured by its size, which a Variant of the same value is not.
     [TestMethod]
-    [Ignore("a Boolean is 16 bytes in the SDK this branch builds on; fix/boolean-value-size makes it 2")]
+    [Ignore("a Boolean is 16 bytes in the referenced SDK, and 2 in Excel")]
     public void LenAndLenB_OfADeclaredBoolean_AreItsSize()
     {
         var output = Run([("B", VBBooleanType.TypeInfo)], "B = True", "Debug.Print Len(B)", "Debug.Print LenB(B)");
