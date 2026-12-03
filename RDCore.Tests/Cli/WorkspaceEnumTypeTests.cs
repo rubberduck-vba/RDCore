@@ -38,8 +38,8 @@ public sealed class WorkspaceEnumTypeTests
     [TestMethod]
     public async Task AVariableOfAnotherModulesEnum_BareOrQualifiedByItsProject_HoldsALong()
     {
-        // another module's Enum travels to the host by its bare name, which is the same Enum as the project's (Excel: oracle module-qualified-type M07), so the
-        // two variables share a type.
+        // another module's Enum travels to the host by its bare name, which is the same Enum as the project's, as in Excel, so the two
+        // variables share a type.
         var mod2 = ("Mod2", StandardModule("Mod2", "Option Explicit", "Public Enum Colour", "cRed = 1", "End Enum"));
 
         CollectionAssert.AreEqual(new[] { "2", "3" }, await RunAsync([], [mod2], Program(

@@ -172,7 +172,7 @@ public static class SymbolDescriptorProjector
     // (MS-VBAL 5.6.12). By its bare name the host would bind it again, from the module being defined, and get whatever ranks first there under that name: a
     // procedural module of the project, a library's class, or another module's type of that name. A type of the module being projected keeps its bare
     // name, which the host binds to the module's own type first, a Private one included. An Enum keeps its bare name always: no module names it, and
-    // MS-VBA reports "User-defined type not defined" for `Module2.Cols` (Excel: oracle module-qualified-type M01).
+    // MS-VBA reports "User-defined type not defined" for `Module2.Cols` (observed in Excel).
     private static string? OfAnotherModule(VBType type, string moduleKey) => type switch
     {
         VBUserDefinedType { Symbol: { } symbol } => OfAnotherModule(symbol, moduleKey),
