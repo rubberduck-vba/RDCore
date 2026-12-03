@@ -358,7 +358,8 @@ public sealed class RuntimeExecutionPipeline
         var bindings = new RuntimeCallableBindingFactory(invoker, external);
         // Unload runs a form's QueryClose and Terminate, which are code the bindings call: the last edge of that cycle too.
         forms.Bindings = bindings;
-        // a New of a form's class asks the form host whether its form can be made, and a program that runs asks this pipeline's; an analysis makes no form.
+        // a New of a form's class asks the form host whether its form can be made, and a program that runs asks this pipeline's; an analysis makes no form, and a
+        // load leaves the session its program's.
         if (mode is PipelineMode.Run)
         {
             SessionForms.Of(session).CreatesWith(forms);
