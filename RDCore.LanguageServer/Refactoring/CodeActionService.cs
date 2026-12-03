@@ -225,6 +225,15 @@ internal sealed class CodeActions(
                 }
             }
 
+            // a member that the finding is fixed by moving up is offered the move, for the range of the diagnostic.
+            if (fixes?.Refactoring?.Kind is RefactoringKinds.MoveMemberUp && IsAsked(CodeActionHandler.RefactorMoveMemberUp))
+            {
+                var (start, end) = (diagnostic.Range.Start, diagnostic.Range.End);
+                var moves = await MoveMemberActionsAsync(request.TextDocument.Uri, new SourceRange(start.Line, start.Character, end.Line, end.Character), cancellationToken);
+                actions.AddRange(moves.Where(action => action.Kind == CodeActionHandler.RefactorMoveMemberUp)
+                    .Select(action => action with { Diagnostics = new Container<Diagnostic>(diagnostic) }));
+            }
+
             // a CreateObject call of a class the project references is declared as its class, and written as New, preferred.
             if (fixes?.Refactoring?.Kind is RefactoringKinds.DeclareAsClass && IsAsked(CodeActionHandler.RefactorDeclareAsClass))
             {
@@ -414,7 +423,8 @@ internal sealed class CodeActions(
 
         if (IsAsked(CodeActionHandler.RefactorMoveMemberUp) || IsAsked(CodeActionHandler.RefactorMoveMemberDown))
         {
-            actions.AddRange(await MoveMemberActionsAsync(request.TextDocument.Uri, range, cancellationToken));
+            actions.AddRange((await MoveMemberActionsAsync(request.TextDocument.Uri, range, cancellationToken))
+                .Where(move => !actions.Any(action => action.Kind == move.Kind && action.Title == move.Title)).ToArray());
         }
 
         if (IsAsked(CodeActionHandler.SourceSortMembers) && await SortMembersActionAsync(request.TextDocument.Uri, range, cancellationToken) is { } sort)

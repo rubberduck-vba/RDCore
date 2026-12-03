@@ -60,6 +60,7 @@ internal sealed record class MemberMovePlan(ImmutableArray<MemberUnit> Units, in
 /// <summary>
 /// Move Member Up and Move Member Down: a procedure of a module, with its comments and its <c>Attribute</c> lines, goes above the procedure before it or below
 /// the one after it. The <c>Property Get</c>, <c>Let</c> and <c>Set</c> of one name written one after another move together, and are passed together.
+/// A property accessor written after one that reads best after it (<c>Get</c>, then <c>Let</c>, then <c>Set</c>) moves up alone, above the first of those.
 /// </summary>
 /// <remarks>
 /// What a module declares does not depend on the order of its procedures: a move changes what the module means only when it takes a procedure into a branch of
@@ -79,9 +80,14 @@ internal static class MemberMoves
             return null;
         }
 
-        var units = UnitsOf(parse, text);
-        var moved = units.ToList().FindIndex(unit => Holds(unit.Extent.Range, range));
-        var passed = direction is MemberMoveDirection.Up ? moved - 1 : moved + 1;
+        // an accessor written after one that reads best after it goes above the first of them, alone: Get, Let, Set (MS-VBAL §5.3.1.7). Where the accessors
+        // are written changes nothing the module means.
+        var (accessor, above) = direction is MemberMoveDirection.Up ? AccessorToPass(parse, range) : (null, null);
+        var units = UnitsOf(parse, text, above is null ? null : AccessorsAt(parse, range));
+        var moved = units.ToList().FindIndex(unit => above is null ? Holds(unit.Extent.Range, range) : unit.Members[0] == accessor);
+        var passed = above is not null
+            ? units.ToList().FindIndex(unit => unit.Members[0] == above)
+            : direction is MemberMoveDirection.Up ? moved - 1 : moved + 1;
         if (moved < 0 || passed < 0 || passed >= units.Length)
         {
             return null;
@@ -111,8 +117,9 @@ internal static class MemberMoves
             return false;
         }
 
-        var expected = plan.Units.ToArray();
-        (expected[plan.Moved], expected[plan.Passed]) = (expected[plan.Passed], expected[plan.Moved]);
+        var expected = plan.Units.ToList();
+        expected.RemoveAt(plan.Moved);
+        expected.Insert(plan.Passed, plan.Units[plan.Moved]);
         var written = ProceduresOf(moved);
         return expected.SelectMany(unit => unit.Members.Select(member => (member.Name, member.MemberKind, unit.Branches)))
             .Select(member => (member.Name, member.MemberKind, Branches: string.Join(",", member.Branches)))
@@ -154,6 +161,47 @@ internal static class MemberMoves
         return Keys(parse).SequenceEqual(Keys(sorted), StringComparer.OrdinalIgnoreCase) && Sort(sorted, sortedText).Count == 0;
     }
 
+    // the accessor of a property that a move up of the one a range is in puts it above, when that accessor reads best before those written before it: the first
+    // of them that reads best after it. None when the range is in no accessor, or the accessor is in its place.
+    private static (MemberDeclarationNode? Accessor, MemberDeclarationNode? Above) AccessorToPass(ModuleParseResult parse, SourceRange range)
+    {
+        var accessors = AccessorsAt(parse, range);
+        var at = accessors.FirstOrDefault(candidate => Holds(candidate.SourceLocation.Range, range));
+        var above = at is null ? null : accessors.TakeWhile(candidate => candidate != at).FirstOrDefault(earlier => AccessorRank(earlier) > AccessorRank(at));
+        return (at, above);
+    }
+
+    // the accessors of the property a range is in, in the order they are written: those of its name, but not the ones in another branch of an #If block than
+    // the accessor the range is in.
+    private static IReadOnlyList<MemberDeclarationNode> AccessorsAt(ModuleParseResult parse, SourceRange range)
+    {
+        if (!parse.IsSuccess || parse.SyntaxTree is null)
+        {
+            return [];
+        }
+
+        var accessors = parse.SyntaxTree.Children.OfType<MemberDeclarationNode>().Where(IsAccessor).ToArray();
+        if (accessors.FirstOrDefault(accessor => Holds(accessor.SourceLocation.Range, range)) is not { } at)
+        {
+            return [];
+        }
+
+        var blocks = ConditionalCompilationBlocks.Of(parse.PrecompilerTrivia);
+        return [.. accessors.Where(accessor => accessor.Name.Equals(at.Name, StringComparison.OrdinalIgnoreCase)
+            && (accessor == at || !blocks.AreAlternatives(at.SourceLocation, accessor.SourceLocation)))];
+    }
+
+    private static bool IsAccessor(MemberDeclarationNode member) => AccessorRank(member) >= 0 && member is not ExternalMemberDeclarationNode;
+
+    // Get, then Let, then Set.
+    private static int AccessorRank(MemberDeclarationNode member) => member.MemberKind switch
+    {
+        MemberKind.PropertyGet => 0,
+        MemberKind.PropertyLet => 1,
+        MemberKind.PropertySet => 2,
+        _ => -1,
+    };
+
     // by kind, then by name: the Subs, then the Functions, then the properties.
     private static int SortOrder(MemberUnit first, MemberUnit second)
     {
@@ -168,13 +216,15 @@ internal static class MemberMoves
     }
 
     // the procedures of a module as they move: a Property Get, Let or Set goes with the one of its name before it, when they are in the same branches.
-    private static ImmutableArray<MemberUnit> UnitsOf(ModuleParseResult parse, string text)
+    // The accessors in alone, when given, are each a unit of their own.
+    private static ImmutableArray<MemberUnit> UnitsOf(ModuleParseResult parse, string text, IReadOnlyList<MemberDeclarationNode>? alone = null)
     {
         var units = new List<MemberUnit>();
         foreach (var (member, branches) in ProceduresOf(parse))
         {
             var extent = MemberEdits.Extent(parse, text, member);
             if (units is [.., var last] && IsProperty(member) && IsProperty(last.Members[^1])
+                && alone?.Contains(member) != true && alone?.Contains(last.Members[^1]) != true
                 && last.Name.Equals(member.Name, StringComparison.OrdinalIgnoreCase) && last.Branches.SequenceEqual(branches))
             {
                 units[^1] = last with
