@@ -1548,6 +1548,51 @@ public sealed class CompletionServiceTests
             """));
     }
 
+    // in a class module the implicit Me is not a parameter: the one an argument is passed to is the one its position in the declared list names.
+    [TestMethod]
+    [DataRow("Target", "w.Stock Shelf, Burner", "Label;Fill", DisplayName = "the first of two, by position")]
+    [DataRow("Other", "w.Stock Shelf, Burner", "Ignite", DisplayName = "the second of two, by position")]
+    [DataRow("Target", "w.Stock Other:=Burner, Target:=Shelf", "Label;Fill", DisplayName = "the first of two, by name")]
+    public async Task AParameterOfAClassModule_IsKnownFromTheArgumentOfItsPosition(string parameter, string call, string expected)
+    {
+        WorkspaceAlsoHas("Caller.bas", $$"""
+            Attribute VB_Name = "Caller"
+            Public Sub Go()
+                Dim w As New Main
+                Dim Shelf As Object, Burner As Object
+                Set Shelf = CreateObject("Lab.Shelf")
+                Set Burner = CreateObject("Lab.Burner")
+                {{call}}
+            End Sub
+            """);
+
+        CollectionAssert.AreEquivalent(expected.Split(';', StringSplitOptions.RemoveEmptyEntries), await LabelsAsync(ClassHeader + $$"""
+            Public Sub Stock(ByVal Target As Object, ByVal Other As Object)
+                {{parameter}}.|
+            End Sub
+            """));
+    }
+
+    [TestMethod]
+    public async Task TheOnlyParameterOfAClassModuleProcedure_IsKnownFromTheArgumentEveryCallPassesIt()
+    {
+        WorkspaceAlsoHas("Caller.bas", """
+            Attribute VB_Name = "Caller"
+            Public Sub Go()
+                Dim w As New Main
+                Dim s As Object
+                Set s = CreateObject("Lab.Shelf")
+                w.Stock s
+            End Sub
+            """);
+
+        CollectionAssert.AreEquivalent(new[] { "Label", "Fill" }, await LabelsAsync(ClassHeader + """
+            Public Sub Stock(ByVal Target As Object)
+                Target.|
+            End Sub
+            """));
+    }
+
     // ---- what is offered where: the module is the attribute, the lines given, and the cursor where the `|` is ----
 
     private const string Header = "Attribute VB_Name = \"Main\"\r\n";
