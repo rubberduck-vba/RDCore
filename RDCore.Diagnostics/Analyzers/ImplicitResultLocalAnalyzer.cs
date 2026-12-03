@@ -70,7 +70,7 @@ internal sealed class ImplicitResultLocalAnalyzer : IModuleAnalyzer
             {
                 yield return new AnalyzerFinding(
                     RDCoreDiagnosticId.ImplicitResultLocal.ToCode(),
-                    name.Location.Range,
+                    name.SourceLocation.Range,
                     DiagnosticSeverity.Information,
                     AnalyzerMessages.Format(RDCoreDiagnosticsResources.ImplicitResultLocal_Message, procedure.Name))
                 {
@@ -140,7 +140,7 @@ internal sealed class ImplicitResultLocalAnalyzer : IModuleAnalyzer
             AnalyzerMessages.Format(RDCoreDiagnosticsResources.ImplicitResultLocal_Fix, procedure.Name),
             [
                 LineEdits.InsertLinesBefore(parse, first, [.. declaration]),
-                .. names.Select(occurrence => SyntaxEdits.Replace(occurrence.Name.Location.Range, local)),
+                .. names.Select(occurrence => SyntaxEdits.Replace(occurrence.Name.SourceLocation.Range, local)),
                 .. exits.Select(exit => SyntaxEdits.Insert(exit.SourceLocation.Range.Start, $"{returns}: ")),
                 endIsAlone ? LineEdits.InsertLinesBefore(parse, end, $"{indent}{returns}") : SyntaxEdits.Insert(end.Start, $"{returns}: "),
             ]);

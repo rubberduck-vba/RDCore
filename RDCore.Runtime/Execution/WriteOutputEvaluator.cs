@@ -76,7 +76,7 @@ public sealed record class WriteOutputEvaluator(RuntimeExpressionEvaluator Expre
                     var text = ValueConversions.ToText(read.Result!, session.Environment.Culture, session.Environment.Regional);
                     if (!text.IsSuccess || text.Value is not VBStringValue converted)
                     {
-                        return RuntimeExecutionOutcome.Error(VBRuntimeErrorInfo.For(VBRuntimeErrorId.TypeMismatch, item.Value.Location,
+                        return RuntimeExecutionOutcome.Error(VBRuntimeErrorInfo.For(VBRuntimeErrorId.TypeMismatch, item.Value.SourceLocation,
                             "What the object stands for cannot be written as text."));
                     }
 
@@ -86,7 +86,7 @@ public sealed record class WriteOutputEvaluator(RuntimeExpressionEvaluator Expre
                 // a Date is written as the day it is; one that is no day, which only its bytes can make, is error 5, as Print # of it is (ValueConversions.TryMomentOf).
                 if (Unwrapped(written) is VBDateValue date && !ValueConversions.TryMomentOf(date, out _))
                 {
-                    return RuntimeExecutionOutcome.Error(VBRuntimeErrorInfo.For(VBRuntimeErrorId.InvalidProcedureCallOrArgument, item.Value.Location,
+                    return RuntimeExecutionOutcome.Error(VBRuntimeErrorInfo.For(VBRuntimeErrorId.InvalidProcedureCallOrArgument, item.Value.SourceLocation,
                         "A Date that is no day from January 1, 100 to December 31, 9999 is written as none."));
                 }
 

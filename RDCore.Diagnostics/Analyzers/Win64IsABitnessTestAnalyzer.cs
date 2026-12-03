@@ -42,7 +42,7 @@ internal sealed class Win64IsABitnessTestAnalyzer : IModuleAnalyzer
 
     private static AnalyzerFinding Finding(ConditionalConstantRead read)
     {
-        var range = read.Name.Location.Range;
+        var range = read.Name.SourceLocation.Range;
         return new AnalyzerFinding(
             RDCoreDiagnosticId.Win64IsABitnessTest.ToCode(),
             range,

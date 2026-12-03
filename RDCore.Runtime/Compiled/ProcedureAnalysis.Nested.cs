@@ -94,7 +94,8 @@ internal sealed partial class ProcedureAnalysis
             { Kind: InstructionKind.With, Node: WithStatementNode with }
                 => Bind(with.WithExpression) is var target && (target is BoundNew || Calls(target)),
             { Kind: InstructionKind.Simple, Node: CallStatementNode call }
-                => CallsInside(Bind(call.Arguments.IsEmpty ? call.Callee : new IndexExpressionNode(call.Callee.Identity, call.Callee.Location, call.Callee, call.Arguments))),
+                => CallsInside(Bind(call.Arguments.IsEmpty ? call.Callee : new IndexExpressionNode(call.Callee.Identity, call.Callee.SourceLocation,
+                    call.Callee, call.Arguments))),
             { Kind: InstructionKind.ConditionalBranch, Matching: null } or { Kind: InstructionKind.LoopBack }
                 => ConditionOf(instruction.Node) is ({ } condition, _) && Calls(Bind(condition)),
             // the start, the end and the step of a For, evaluated once, in that order, before the counter is given the start (MS-VBAL §5.4.2.3).

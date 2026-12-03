@@ -113,7 +113,7 @@ internal static class BareFunctionReferenceStaticSemantics
 
         return procedure.Parameters.FirstOrDefault(parameter => !(parameter.Name == Tokens.Me && parameter.ParameterKind == ParameterKind.ImplicitByRef)
             && !parameter.IsOptional && parameter is not ParamArrayParameterSymbol) is { } required
-            ? VBCompileErrorInfo.For(VBCompileErrorId.ArgumentNotOptional, expression.Location,
+            ? VBCompileErrorInfo.For(VBCompileErrorId.ArgumentNotOptional, expression.SourceLocation,
                 string.Format(Exceptions.VBCompileError_NamedWithoutItsArguments_Verbose, procedure.Name, required.Name))
             : null;
     }

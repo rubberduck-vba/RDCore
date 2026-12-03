@@ -76,7 +76,8 @@ public static class VariableFlowAnalysis
             if (definitions.Any(definition => definition.Kind is VariableDefinitionKind.Entry))
             {
                 reads.Add(new InitialValueReadFact(
-                    use.Variable.Uri, name.IdentifierName, name.Location, definitions.All(definition => definition.Kind is VariableDefinitionKind.Entry)));
+                    use.Variable.Uri, name.IdentifierName, name.SourceLocation,
+                        definitions.All(definition => definition.Kind is VariableDefinitionKind.Entry)));
             }
         }
 
@@ -99,7 +100,7 @@ public static class VariableFlowAnalysis
             };
             if (name is not null && !live.LiveAfterCompleting(definition.Offset).Contains(definition.Variable))
             {
-                assignments.Add(new UnreadAssignmentFact(definition.Variable.Uri, name.IdentifierName, name.Location));
+                assignments.Add(new UnreadAssignmentFact(definition.Variable.Uri, name.IdentifierName, name.SourceLocation));
             }
         }
 

@@ -323,7 +323,7 @@ public static class ModuleAssembly
     // a part is reported at the word of its kind in its header, and a file part where it says its name, or at the start of its file.
     private static SourceLocation KindLocationOf(ModulePart part) => part.IsBlock
         ? HeaderLocationOf(part, part.Block?.KindRange)
-        : part.Parse.SyntaxTree!.GetDeclaredNameDirective()?.Location
+        : part.Parse.SyntaxTree!.GetDeclaredNameDirective()?.SourceLocation
             ?? new SourceLocation(part.Parse.SyntaxTree!.SourceLocation.Uri, new SourceRange(0, 0, 0, 0));
 
     // where the header writes a word (BlockModule.NameRange and the others), in the part's file; the start of the block when the parse does not say.

@@ -601,7 +601,7 @@ internal static class EncapsulateField
             if (holder is AssignmentStatementNode assignment && ReferenceEquals(assignment.Target, top)
                 || holder is MidStatementNode mid && ReferenceEquals(mid.Target, top))
             {
-                return occurrence with { Range = last.Location.Range };
+                return occurrence with { Range = last.SourceLocation.Range };
             }
 
             if (!memberReferences.TryGetValue(lastMember.SemanticId, out var found))
@@ -610,7 +610,7 @@ internal static class EncapsulateField
                 memberReferences[lastMember.SemanticId] = found;
             }
 
-            var at = last.Location.Range;
+            var at = last.SourceLocation.Range;
             if (found.References.Any(candidate => RenameModule.KeyOf(candidate.Module, candidate.Document ?? candidate.Module) == module.Key
                     && at.Start <= candidate.Range.Start && candidate.Range.End == at.End && candidate.MayBePassedByRef))
             {
@@ -662,7 +662,7 @@ internal static class EncapsulateField
             if (holder is AssignmentStatementNode assignment && ReferenceEquals(assignment.Target, element)
                 || holder is MidStatementNode mid && ReferenceEquals(mid.Target, element))
             {
-                found.Add((occurrence, element.Location.Range, true));
+                found.Add((occurrence, element.SourceLocation.Range, true));
                 continue;
             }
 
@@ -681,7 +681,7 @@ internal static class EncapsulateField
 
             if (arguments.Any(candidate => ReferenceEquals(candidate, argument)))
             {
-                found.Add((occurrence, element.Location.Range, false));
+                found.Add((occurrence, element.SourceLocation.Range, false));
             }
         }
 

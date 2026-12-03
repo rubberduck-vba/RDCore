@@ -58,7 +58,7 @@ public static class ParamArrayStaticSemantics
                 continue;
             }
 
-            return VBCompileErrorInfo.For(VBCompileErrorId.InvalidParamArrayUse, value.Location,
+            return VBCompileErrorInfo.For(VBCompileErrorId.InvalidParamArrayUse, value.SourceLocation,
                 string.Format(Exceptions.VBCompileError_InvalidParamArrayUse_ByRef_Verbose, paramArray.Name, parameter.Name));
         }
 

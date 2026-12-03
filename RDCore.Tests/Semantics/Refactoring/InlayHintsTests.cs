@@ -34,6 +34,7 @@ public sealed class InlayHintsTests
         + "    Sum 1, 2, 3\r\n"
         + "    MsgBox \"Hello\", vbOKOnly\r\n"
         + "    Call Add(amount + 1)\r\n"
+        + "    Add -1, -2\r\n"
         + "End Sub\r\n"
         + "Public Sub Add(ByVal amount As Long, Optional ByVal by As Long = 1)\r\n"
         + "End Sub\r\n"
@@ -83,6 +84,11 @@ public sealed class InlayHintsTests
     [TestMethod]
     public void AnArgumentOfACallStatement_InParentheses_IsHintedInsideThem()
         => CollectionAssert.AreEqual(new[] { "[amount:]@13" }, HintsOn(10), "Call Add([amount:]amount + 1)");
+
+    // the parser folds -1 into one literal, which its whole text covers: the sign is where the argument starts.
+    [TestMethod]
+    public void ANegatedLiteral_IsHintedBeforeItsSign()
+        => CollectionAssert.AreEqual(new[] { "[amount:]@8", "[by:]@12" }, HintsOn(11), "Add [amount:]-1, [by:]-2");
 
     [TestMethod]
     public void AnArgumentHint_IsOfNoPadding_AndIsAParameterHint()

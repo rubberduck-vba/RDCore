@@ -27,7 +27,7 @@ internal sealed partial class ProcedureAnalysis
         {
             if (item.Separator is not (null or ";") || item.Value is PrintSpcClauseNode or PrintTabClauseNode)
             {
-                Refuse(IneligibilityKind.Statement, StatementNameOf(print), item.Location);
+                Refuse(IneligibilityKind.Statement, StatementNameOf(print), item.SourceLocation);
                 return null;
             }
 
@@ -39,7 +39,7 @@ internal sealed partial class ProcedureAnalysis
             var bound = Bind(item.Value);
             if (!IsStringItem(bound))
             {
-                Refuse(IneligibilityKind.Statement, StatementNameOf(print), item.Location);
+                Refuse(IneligibilityKind.Statement, StatementNameOf(print), item.SourceLocation);
                 return null;
             }
 

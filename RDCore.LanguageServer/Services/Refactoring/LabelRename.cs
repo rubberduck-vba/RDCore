@@ -100,5 +100,5 @@ internal static class LabelRename
     }
 
     private static (string, SourceRange, bool, bool) Reference(SimpleNameExpressionNode name)
-        => (name.IdentifierName, name.Location.Range, false, name.IsBracketed);
+        => (name.IdentifierName, name.SourceLocation.Range, false, name.IsBracketed);
 }

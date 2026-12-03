@@ -133,7 +133,7 @@ internal static partial class InterfaceImplementation
                 return null;
             }
 
-            target = new ImplementationTarget(implemented.Interface.Name, directive.Location.Range, IsVariable: false);
+            target = new ImplementationTarget(implemented.Interface.Name, directive.SourceLocation.Range, IsVariable: false);
             if (implemented.Invalid)
             {
                 return new ImplementationPlan(target, [], null, new(ImplementationRefusalKind.InvalidDirective));
@@ -175,7 +175,8 @@ internal static partial class InterfaceImplementation
 
     // the directive written on the line a range starts on.
     private static ImplementsDirectiveNode? DirectiveAt(ModuleNode tree, SourceRange range)
-        => tree.Children.OfType<ImplementsDirectiveNode>().FirstOrDefault(directive => directive.NameExpression is not null && OnItsLines(directive.Location.Range, range));
+        => tree.Children.OfType<ImplementsDirectiveNode>().FirstOrDefault(directive => directive.NameExpression is not null
+            && OnItsLines(directive.SourceLocation.Range, range));
 
     // the WithEvents variable declared on the line a range starts on.
     private static VariableDeclarationNode? WithEventsAt(ModuleNode tree, SourceRange range)
@@ -357,7 +358,7 @@ internal static partial class InterfaceImplementation
 
                 if (parameter.Children.OfType<ExpressionNode>().FirstOrDefault(child => child is not AsTypeExpressionNode) is { } value)
                 {
-                    declared += $" = {OneLine(text.Of(value.Location.Range))}";
+                    declared += $" = {OneLine(text.Of(value.SourceLocation.Range))}";
                 }
 
                 written.Add(declared);

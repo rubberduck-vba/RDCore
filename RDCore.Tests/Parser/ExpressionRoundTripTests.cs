@@ -59,11 +59,11 @@ public sealed class ExpressionRoundTripTests
                 var written = ExpressionWriter.Write(expression);
                 if (written is null)
                 {
-                    failures.Add($"{Path.GetFileName(file)} {expression.Location.Range}: {expression.GetType().Name} not written");
+                    failures.Add($"{Path.GetFileName(file)} {expression.SourceLocation.Range}: {expression.GetType().Name} not written");
                 }
                 else if (!ExpressionEquivalence.AreEquivalent(expression, ValueOf(written)))
                 {
-                    failures.Add($"{Path.GetFileName(file)} {expression.Location.Range}: `{written}` parses to another expression");
+                    failures.Add($"{Path.GetFileName(file)} {expression.SourceLocation.Range}: `{written}` parses to another expression");
                 }
             }
         }

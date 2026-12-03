@@ -245,7 +245,7 @@ public static class SymbolRename
         {
             if (node is KeywordStatementNode { Token: Tokens.RaiseEvent, Inputs: [SimpleNameExpressionNode name, ..] })
             {
-                var start = name.Location.Range.Start;
+                var start = name.SourceLocation.Range.Start;
                 yield return (name.IdentifierName, new SourceRange(start, new SourcePosition(start.Line, start.Character + name.IdentifierName.Length)));
             }
         }
@@ -802,9 +802,9 @@ public static class SymbolRename
                 };
 
                 if (name is not null && string.Equals(name.IdentifierName, module.Name, StringComparison.OrdinalIgnoreCase)
-                    && RenameBinding.IsTheType(context, module, NameOccurrences.ScopeOf(context, source, directive.Location.Range.Start).Uri))
+                    && RenameBinding.IsTheType(context, module, NameOccurrences.ScopeOf(context, source, directive.SourceLocation.Range.Start).Uri))
                 {
-                    var start = name.Location.Range.Start;
+                    var start = name.SourceLocation.Range.Start;
                     var end = new SourcePosition(start.Line, start.Character + name.IdentifierName.Length);
                     yield return (source.Module, new SourceRange(start, end), source.Document);
                 }

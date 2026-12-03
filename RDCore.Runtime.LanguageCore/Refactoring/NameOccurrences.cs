@@ -96,7 +96,7 @@ internal sealed record class NameOccurrences(IReadOnlyList<NameOccurrence> Occur
             }
 
             // the clause's range runs from New, or a qualifier, to the name: the name is the last of what it writes.
-            var range = clause.Location.Range;
+            var range = clause.SourceLocation.Range;
             if (range.Start.Line != range.End.Line || range.Start.Line < 0 || range.Start.Line >= lines.Count)
             {
                 continue;
@@ -128,7 +128,7 @@ internal sealed record class NameOccurrences(IReadOnlyList<NameOccurrence> Occur
                         && parent is not (IndexExpressionNode or CallStatementNode)
                         && !(parent is MemberAccessExpressionNode access && ReferenceEquals(access.Member, name)))
                     {
-                        assigned[name.Location.Range.Start] = NameAccess.Result;
+                        assigned[name.SourceLocation.Range.Start] = NameAccess.Result;
                     }
                 }
             }
@@ -143,7 +143,9 @@ internal sealed record class NameOccurrences(IReadOnlyList<NameOccurrence> Occur
                 var isResult = procedure.MemberKind is MemberKind.Function or MemberKind.PropertyGet
                     && assignment.Target is SimpleNameExpressionNode
                     && string.Equals(name.IdentifierName, procedure.Name, StringComparison.OrdinalIgnoreCase);
-                assigned[name.Location.Range.Start] = isResult ? NameAccess.Result : assignment.Kind == AssignmentKind.Set ? NameAccess.Set : NameAccess.Let;
+                assigned[name.SourceLocation.Range.Start] = isResult
+                    ? NameAccess.Result
+                    : assignment.Kind == AssignmentKind.Set ? NameAccess.Set : NameAccess.Let;
             }
         }
 
@@ -506,16 +508,17 @@ internal sealed record class NameOccurrences(IReadOnlyList<NameOccurrence> Occur
         switch (node)
         {
             case SimpleNameExpressionNode name when parent is not (MemberAccessExpressionNode or DictionaryAccessExpressionNode) || IsOwner(parent, name):
-                return (name.IdentifierName, NameRange(name.Location.Range.Start, name.IdentifierName), OccurrenceKind.Name);
+                return (name.IdentifierName, NameRange(name.SourceLocation.Range.Start, name.IdentifierName), OccurrenceKind.Name);
 
             case MemberAccessExpressionNode access:
-                return (access.Member.IdentifierName, NameRange(access.Member.Location.Range.Start, access.Member.IdentifierName), OccurrenceKind.Member);
+                return (access.Member.IdentifierName, NameRange(access.Member.SourceLocation.Range.Start, access.Member.IdentifierName), OccurrenceKind.Member);
 
-            case NamedArgumentNode argument when TextAt(lines, argument.Location.Range.Start, argument.Name.Length) is { } written
+            case NamedArgumentNode argument when TextAt(lines, argument.SourceLocation.Range.Start, argument.Name.Length) is { } written
                 && string.Equals(written, argument.Name, StringComparison.OrdinalIgnoreCase):
-                return (argument.Name, NameRange(argument.Location.Range.Start, argument.Name), OccurrenceKind.NamedArgument);
+                return (argument.Name, NameRange(argument.SourceLocation.Range.Start, argument.Name), OccurrenceKind.NamedArgument);
 
-            case AttributeDirectiveNode { Binding: { } member } attribute when BindingRange(lines, attribute.Location.Range.Start.Line, member) is { } range:
+            case AttributeDirectiveNode { Binding: { } member } attribute
+                when BindingRange(lines, attribute.SourceLocation.Range.Start.Line, member) is { } range:
                 return (member, range, OccurrenceKind.Attribute);
 
             case VariableDeclarationNode { NameRange: { } range } variable:
@@ -623,7 +626,7 @@ internal sealed record class NameOccurrences(IReadOnlyList<NameOccurrence> Occur
     // where the name is written in the string, the last part of what it says, and what qualifies it there; none for a string the source writes over lines.
     private static NameOccurrence? NameInString(RenameModule module, LiteralExpressionNode literal, IReadOnlyList<string> lines, string name, LexicalScope scope)
     {
-        var range = literal.Location.Range;
+        var range = literal.SourceLocation.Range;
         if (range.Start.Line != range.End.Line || range.Start.Line >= lines.Count || range.End.Character > lines[range.Start.Line].Length)
         {
             return null;
@@ -680,6 +683,6 @@ internal sealed record class NameOccurrences(IReadOnlyList<NameOccurrence> Occur
     public static Func<ExpressionNode, SemanticId?> BindingsOf(RenameContext context, RenameModule module)
     {
         var facts = FactsOf(context, module);
-        return expression => FactOf(context, expression, facts, ScopeAt(context, module, expression.Location.Range.Start))?.Binding;
+        return expression => FactOf(context, expression, facts, ScopeAt(context, module, expression.SourceLocation.Range.Start))?.Binding;
     }
 }

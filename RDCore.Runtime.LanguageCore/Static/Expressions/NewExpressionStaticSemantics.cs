@@ -45,14 +45,14 @@ public sealed record class NewExpressionStaticSemantics : IStaticSemantics
             context.Resolver, qualifier, typeName, context.Scope.Uri, ProjectVisibility.Instance, ProjectVisibility.ProjectOf(context.Scope));
         if (result.IsError)
         {
-            return StaticSemanticsEvaluationResult.Error(VBCompileErrorInfo.For(result.ErrorId!.Value, expression.Location,
+            return StaticSemanticsEvaluationResult.Error(VBCompileErrorInfo.For(result.ErrorId!.Value, expression.SourceLocation,
                 $"'{typeName}' — {result.Candidates.Length} candidates: {string.Join(", ", result.Candidates.Select(candidate => SymbolUri.QualifiedNameOf(candidate.ParentUri)))}"));
         }
 
         // a document module's objects are its host's to make, in its own project too (MS-VBA: Invalid use of New keyword).
         if (result.Symbol is VBClassModuleSymbol { IsDocument: true } document)
         {
-            return StaticSemanticsEvaluationResult.Error(VBCompileErrorInfo.For(VBCompileErrorId.InvalidUseOfNewKeyword, expression.Location,
+            return StaticSemanticsEvaluationResult.Error(VBCompileErrorInfo.For(VBCompileErrorId.InvalidUseOfNewKeyword, expression.SourceLocation,
                 string.Format(Exceptions.VBCompileError_InvalidUseOfNewKeyword_DocumentModule_Verbose, document.Name)));
         }
 
@@ -63,7 +63,7 @@ public sealed record class NewExpressionStaticSemantics : IStaticSemantics
             && libraryClass.GetProperty(SymbolProperties.Library) is { } library
             && !libraryClass.GetProperty(SymbolProperties.Creatable))
         {
-            return StaticSemanticsEvaluationResult.Error(VBCompileErrorInfo.For(VBCompileErrorId.InvalidUseOfNewKeyword, expression.Location,
+            return StaticSemanticsEvaluationResult.Error(VBCompileErrorInfo.For(VBCompileErrorId.InvalidUseOfNewKeyword, expression.SourceLocation,
                 string.Format(Exceptions.VBCompileError_InvalidUseOfNewKeyword_NewNotCreatable_Verbose, libraryClass.Name, library)));
         }
 
@@ -73,7 +73,7 @@ public sealed record class NewExpressionStaticSemantics : IStaticSemantics
             // default, with VB_Creatable = False too - from none but its own.
             return classModule.GetProperty(SymbolProperties.Creatable) || IsInTheProjectOf(context, classModule)
                 ? StaticSemanticsEvaluationResult.Success(VBClassType.Of(classModule))
-                : StaticSemanticsEvaluationResult.Error(VBCompileErrorInfo.For(VBCompileErrorId.TypeMismatch, expression.Location,
+                : StaticSemanticsEvaluationResult.Error(VBCompileErrorInfo.For(VBCompileErrorId.TypeMismatch, expression.SourceLocation,
                     $"'{typeName}' is not creatable (Attribute VB_Creatable = False)."));
         }
 
@@ -84,13 +84,13 @@ public sealed record class NewExpressionStaticSemantics : IStaticSemantics
             // a name that resolves to nothing is the error of a declared type of that name (UserDefinedTypeNotDefined), and its message names it: a qualifier that
             // is nothing this project can see is most likely a library that is not referenced (New stdole.StdFont, without the OLE Automation reference).
             var name = qualifier is null ? typeName : $"{qualifier}.{typeName}";
-            return StaticSemanticsEvaluationResult.Error(VBCompileErrorInfo.For(VBCompileErrorId.UserDefinedTypeNotDefined, expression.Location,
+            return StaticSemanticsEvaluationResult.Error(VBCompileErrorInfo.For(VBCompileErrorId.UserDefinedTypeNotDefined, expression.SourceLocation,
                 qualifier is not null && context.Resolver.ResolveQualifier(qualifier, ScopeKind.Global, context.Scope.Uri).Symbol is null
                     ? string.Format(Exceptions.VBCompileError_NewTypeQualifierNotResolved_Verbose, name, qualifier)
                     : string.Format(Exceptions.VBCompileError_NewTypeNotResolved_Verbose, name)));
         }
 
-        return StaticSemanticsEvaluationResult.Error(VBCompileErrorInfo.For(VBCompileErrorId.TypeMismatch, expression.Location,
+        return StaticSemanticsEvaluationResult.Error(VBCompileErrorInfo.For(VBCompileErrorId.TypeMismatch, expression.SourceLocation,
             $"'{typeName}' does not reference an instantiable class."));
     }
 

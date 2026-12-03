@@ -42,10 +42,10 @@ public static class DeferredMemberAnalysis
             var key = (receiver.IdentifierName, access.Member.IdentifierName);
             if (!members.TryGetValue(key, out var builder))
             {
-                members[key] = builder = new Builder(receiver.WrittenName, access.Member.WrittenName, access.Member.Location, receiverFact);
+                members[key] = builder = new Builder(receiver.WrittenName, access.Member.WrittenName, access.Member.SourceLocation, receiverFact);
             }
 
-            builder.Uses.Add(Use(role, access.Member.Location, builder.Candidates, parameterTypes, access.Identity));
+            builder.Uses.Add(Use(role, access.Member.SourceLocation, builder.Candidates, parameterTypes, access.Identity));
         }
 
         return [.. members.Values.OrderBy(builder => builder.Location.Range.Start).Select(builder => builder.ToFact())];

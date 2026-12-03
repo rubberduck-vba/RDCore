@@ -37,14 +37,14 @@ internal sealed class RedundantByValArgumentAnalyzer : IModuleAnalyzer
                 .ToHashSet();
             foreach (var argument in procedure.Arguments ?? [])
             {
-                if (!byVals.TryGetValue(argument.Argument, out var byVal) || errors.Contains(byVal.Location.Range)
+                if (!byVals.TryGetValue(argument.Argument, out var byVal) || errors.Contains(byVal.SourceLocation.Range)
                     || argument is not { Mechanism: ParameterKind.ExplicitByVal, IsParamArray: false }
                     || string.Equals(argument.ParameterType, VBTypeNames.VBUnknown, StringComparison.OrdinalIgnoreCase))
                 {
                     continue;
                 }
 
-                yield return new AnalyzerFinding(RDCoreDiagnosticId.RedundantByValArgument.ToCode(), byVal.Location.Range, DiagnosticSeverity.Hint,
+                yield return new AnalyzerFinding(RDCoreDiagnosticId.RedundantByValArgument.ToCode(), byVal.SourceLocation.Range, DiagnosticSeverity.Hint,
                     RDCoreDiagnosticsResources.RedundantByValArgument_Message)
                 {
                     Fixes = new DiagnosticFixes

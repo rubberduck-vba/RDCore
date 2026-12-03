@@ -363,7 +363,8 @@ public static class PrecompilerLiveBranchEvaluator
                 return true;
             }
 
-            Errors.Add(VBCompileErrorInfo.For(VBCompileErrorId.TypeMismatch, condition.Location, "A conditional-compilation condition is a number or a Boolean."));
+            Errors.Add(VBCompileErrorInfo.For(VBCompileErrorId.TypeMismatch, condition.SourceLocation,
+                "A conditional-compilation condition is a number or a Boolean."));
             return false;
         }
 
@@ -407,7 +408,7 @@ public static class PrecompilerLiveBranchEvaluator
             {
                 if (result.ErrorInfo is { } error)
                 {
-                    Errors.Add(VBCompileErrorInfo.For(VBCompileErrorId.TypeMismatch, expression.Location, error.Description));
+                    Errors.Add(VBCompileErrorInfo.For(VBCompileErrorId.TypeMismatch, expression.SourceLocation, error.Description));
                 }
 
                 return false;
@@ -416,7 +417,8 @@ public static class PrecompilerLiveBranchEvaluator
             if (result.Result is VBObjectValue)
             {
                 // Nothing is an object, and a conditional-compilation expression has none to be.
-                Errors.Add(VBCompileErrorInfo.For(VBCompileErrorId.InvalidUseOfObject, expression.Location, "A conditional-compilation expression is not an object."));
+                Errors.Add(VBCompileErrorInfo.For(VBCompileErrorId.InvalidUseOfObject, expression.SourceLocation,
+                    "A conditional-compilation expression is not an object."));
                 return false;
             }
 

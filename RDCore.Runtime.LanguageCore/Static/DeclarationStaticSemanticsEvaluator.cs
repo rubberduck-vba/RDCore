@@ -151,13 +151,13 @@ public static class DeclarationStaticSemanticsEvaluator
                 optionStatements.Add(option, statements = []);
             }
 
-            if (statements.Any(prior => !blocks.AreAlternatives(prior, directive.Location)))
+            if (statements.Any(prior => !blocks.AreAlternatives(prior, directive.SourceLocation)))
             {
-                errors.Add(VBCompileErrorInfo.For(VBCompileErrorId.DuplicateOptionStatement, directive.Location,
+                errors.Add(VBCompileErrorInfo.For(VBCompileErrorId.DuplicateOptionStatement, directive.SourceLocation,
                     string.Format(Exceptions.VBCompileError_DuplicateOptionStatement_Verbose, NameOf(option))));
             }
 
-            statements.Add(directive.Location);
+            statements.Add(directive.SourceLocation);
         }
 
         // MS-VBAL §5.3.1.4: `As Long()` - a type written with () - is what a Function, a Property Get or a Declare's Function returns, and nothing else is
@@ -168,7 +168,7 @@ public static class DeclarationStaticSemanticsEvaluator
         {
             foreach (var asType in declaration.Children.OfType<AsTypeExpressionNode>().Where(asType => asType.IsArrayDef))
             {
-                errors.Add(VBCompileErrorInfo.For(VBCompileErrorId.SyntaxError, asType.Location,
+                errors.Add(VBCompileErrorInfo.For(VBCompileErrorId.SyntaxError, asType.SourceLocation,
                     string.Format(Exceptions.VBCompileError_ArrayTypeOnlyReturned_Verbose, asType.TypeName)));
             }
         }
@@ -180,12 +180,12 @@ public static class DeclarationStaticSemanticsEvaluator
         {
             if (parameter is { IsParamArray: true, ParameterKind: ParameterKind.ExplicitByVal or ParameterKind.ExplicitByRef })
             {
-                errors.Add(VBCompileErrorInfo.For(VBCompileErrorId.SyntaxError, parameter.Location,
+                errors.Add(VBCompileErrorInfo.For(VBCompileErrorId.SyntaxError, parameter.SourceLocation,
                     string.Format(Exceptions.VBCompileError_ParamArrayPassingMode_Verbose, parameter.Name)));
             }
             else if (parameter is { IsArray: true, ParameterKind: ParameterKind.ExplicitByVal })
             {
-                errors.Add(VBCompileErrorInfo.For(VBCompileErrorId.ArrayArgumentMustBeByRef, parameter.Location,
+                errors.Add(VBCompileErrorInfo.For(VBCompileErrorId.ArrayArgumentMustBeByRef, parameter.SourceLocation,
                     string.Format(Exceptions.VBCompileError_ArrayArgumentMustBeByRef_Declaration_Verbose, parameter.Name)));
             }
         }
@@ -200,7 +200,8 @@ public static class DeclarationStaticSemanticsEvaluator
             _ => default,
         }).Where(arguments => !arguments.IsDefault && arguments is [_, _, ..] && arguments[^1] is MissingArgumentNode))
         {
-            errors.Add(VBCompileErrorInfo.For(VBCompileErrorId.SyntaxError, arguments[^1].Location, Exceptions.VBCompileError_TrailingOmittedArgument_Verbose));
+            errors.Add(VBCompileErrorInfo.For(VBCompileErrorId.SyntaxError, arguments[^1].SourceLocation,
+                Exceptions.VBCompileError_TrailingOmittedArgument_Verbose));
         }
 
         return errors.ToImmutable();

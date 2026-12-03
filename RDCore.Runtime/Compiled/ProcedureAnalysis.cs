@@ -590,7 +590,8 @@ internal sealed partial class ProcedureAnalysis
             // a call statement compiled code does not make is the interpreter's, run as a support call (SupportCallOf).
             case InstructionKind.Simple when instruction.Node is CallStatementNode call:
                 var mark = _reasons.Count;
-                return Bind(call.Arguments.IsEmpty ? call.Callee : new IndexExpressionNode(call.Callee.Identity, call.Callee.Location, call.Callee, call.Arguments)) switch
+                return Bind(call.Arguments.IsEmpty ? call.Callee : new IndexExpressionNode(call.Callee.Identity, call.Callee.SourceLocation, call.Callee,
+                    call.Arguments)) switch
                 {
                     BoundCall bound when CallOf(bound, CallStep.NoResult, instruction.Offset, resultKind: null) is { } made => made,
                     BoundMember member when MemberCallOf(member, CallStep.NoResult, instruction.Offset, resultKind: null) is { } madeOn => madeOn,
@@ -1386,7 +1387,7 @@ internal sealed partial class ProcedureAnalysis
         var bound = Bind(selectCase.ControlExpression);
         if (RuntimeExpressionEvaluator.IsDeclaredVariant(bound) || DeclaredTypeOf(bound) is VBVariantType)
         {
-            Refuse(IneligibilityKind.VariantOperand, "Select Case", selectCase.ControlExpression.Location);
+            Refuse(IneligibilityKind.VariantOperand, "Select Case", selectCase.ControlExpression.SourceLocation);
             return null;
         }
 
@@ -1482,7 +1483,7 @@ internal sealed partial class ProcedureAnalysis
             || OperationPlanner.ForValues(token, selectorType, valueType) is not { OperandDestination: { } destinationType }
             || ScalarKinds.Of(destinationType) is not { } destination || OperatorTokens.ComparisonOf(token) is not { } comparison)
         {
-            Refuse(IneligibilityKind.Operator, token, value.Location);
+            Refuse(IneligibilityKind.Operator, token, value.SourceLocation);
             return null;
         }
 
@@ -1495,7 +1496,7 @@ internal sealed partial class ProcedureAnalysis
     {
         if (OperatorTokens.ComparisonOf(token) is not { } comparison)
         {
-            Refuse(IneligibilityKind.Operator, token, value.Location);
+            Refuse(IneligibilityKind.Operator, token, value.SourceLocation);
             return null;
         }
 
@@ -1503,7 +1504,7 @@ internal sealed partial class ProcedureAnalysis
         var bound = Bind(value);
         if (IsVariant(bound))
         {
-            Refuse(IneligibilityKind.VariantOperand, token, value.Location);
+            Refuse(IneligibilityKind.VariantOperand, token, value.SourceLocation);
             return null;
         }
 
@@ -1720,7 +1721,7 @@ internal sealed partial class ProcedureAnalysis
                         : Unsupported(literal);
 
             case BoundVariable variable when VariantSlotOf(variable) is not null:
-                Refuse(IneligibilityKind.VariantOperand, variable.Variable.Name, variable.Expression.Location);
+                Refuse(IneligibilityKind.VariantOperand, variable.Variable.Name, variable.Expression.SourceLocation);
                 return null;
 
             case BoundVariable variable:
@@ -1857,7 +1858,7 @@ internal sealed partial class ProcedureAnalysis
             case BoundBinary { Plan: { IsDeferred: true } plan } binary:
                 if (!IsPayloadOperator(plan.Operator))
                 {
-                    Refuse(IneligibilityKind.Operator, plan.Operator, binary.Expression.Location);
+                    Refuse(IneligibilityKind.Operator, plan.Operator, binary.Expression.SourceLocation);
                     return null;
                 }
 
@@ -1917,7 +1918,7 @@ internal sealed partial class ProcedureAnalysis
             return plan;
         }
 
-        Refuse(binary.Plan is null ? IneligibilityKind.LateBound : IneligibilityKind.VariantOperand, binary.Operation.Token, binary.Expression.Location);
+        Refuse(binary.Plan is null ? IneligibilityKind.LateBound : IneligibilityKind.VariantOperand, binary.Operation.Token, binary.Expression.SourceLocation);
         return null;
     }
 
@@ -1937,7 +1938,7 @@ internal sealed partial class ProcedureAnalysis
             _ => (IneligibilityKind.LateBound, node.GetType().Name),
         };
 
-        Refuse(kind, detail, node.Expression.Location);
+        Refuse(kind, detail, node.Expression.SourceLocation);
         return null;
     }
 

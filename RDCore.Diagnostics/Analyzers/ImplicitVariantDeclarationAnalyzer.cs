@@ -39,7 +39,7 @@ internal sealed class ImplicitVariantDeclarationAnalyzer : IModuleAnalyzer
             var (name, typeHint, range, asClauseAt) = node switch
             {
                 VariableDeclarationNode variable => (variable.Name, variable.TypeHint, variable.NameRange ?? variable.SourceLocation.Range, variable.SourceLocation.Range.End),
-                ParameterDeclarationNode parameter => (parameter.Name, parameter.TypeHint, parameter.Location.Range, AsClauseOf(parameter)),
+                ParameterDeclarationNode parameter => (parameter.Name, parameter.TypeHint, parameter.SourceLocation.Range, AsClauseOf(parameter)),
                 _ => (null, null, default, null),
             };
 
@@ -76,7 +76,7 @@ internal sealed class ImplicitVariantDeclarationAnalyzer : IModuleAnalyzer
     // where a parameter's As clause goes: where the parameter ends, or right after its name when a default value follows it (an optional parameter's is its
     // only child, with no As clause). An array parameter takes no default value.
     private static SourcePosition? AsClauseOf(ParameterDeclarationNode parameter)
-        => parameter.Children.IsDefaultOrEmpty ? parameter.Location.Range.End
+        => parameter.Children.IsDefaultOrEmpty ? parameter.SourceLocation.Range.End
             : parameter.IsArray ? null
             : parameter.NameRange?.End;
 }

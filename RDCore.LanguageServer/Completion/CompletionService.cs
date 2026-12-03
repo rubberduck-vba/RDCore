@@ -371,7 +371,7 @@ internal sealed class CompletionService(
         var origin = CompletionCandidates.OriginAt(tree, moduleUri, new SourcePosition(line, character), module.SourceLocation.Uri);
         var candidates = context.Kind switch
         {
-            CompletionSiteKind.Name => CompletionRules.At(tree, origin, context, placement,
+            CompletionSiteKind.Name => CompletionRules.At(tree, composition.Resolver, origin, context, placement,
                 new CompletionLanguage(completedKind.IsClass(), options.Value.Workspace.SupportedLanguage.HasBarePrint), snippets),
             CompletionSiteKind.Type or CompletionSiteKind.NewType => TypesOf(composition, origin, context),
             _ => MembersOf(composition, workspaceRoot, moduleUri, origin, context, module, project, line),
@@ -695,7 +695,7 @@ internal sealed class CompletionService(
         var creatable = context.Kind == CompletionSiteKind.NewType;
         if (context.Qualifier.Length == 0)
         {
-            return CompletionCandidates.Types(composition.ScopeTree, origin, creatable);
+            return CompletionCandidates.Types(composition.ScopeTree, composition.Resolver, origin, creatable);
         }
 
         return CompletionCandidates.NamespaceOf(composition.Resolver, origin, context.Qualifier, typeContext: true) is { } owner

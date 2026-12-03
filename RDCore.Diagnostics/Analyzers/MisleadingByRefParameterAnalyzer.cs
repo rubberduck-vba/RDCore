@@ -22,7 +22,7 @@ internal sealed class MisleadingByRefParameterAnalyzer : SyntaxTreeAnalyzer
             .Where(parameter => parameter.IsByRefIgnored)
             .Select(parameter => new AnalyzerFinding(
                 RDCoreDiagnosticId.MisleadingByRefParameter.ToCode(),
-                parameter.Location.Range,
+                parameter.SourceLocation.Range,
                 DiagnosticSeverity.Information,
                 Say(RDCoreDiagnosticsResources.MisleadingByRefParameter_Message, parameter.Name))
             {
@@ -31,7 +31,7 @@ internal sealed class MisleadingByRefParameterAnalyzer : SyntaxTreeAnalyzer
                     : new DiagnosticFixes
                     {
                         Edits = [SyntaxEdits.Fix(Say(RDCoreDiagnosticsResources.MisleadingByRefParameter_Fix, parameter.Name),
-                            SyntaxEdits.Replace(SyntaxEdits.Following(parameter.Location.Range.Start, "ByRef".Length), "ByVal"))],
+                            SyntaxEdits.Replace(SyntaxEdits.Following(parameter.SourceLocation.Range.Start, "ByRef".Length), "ByVal"))],
                     },
             });
 }

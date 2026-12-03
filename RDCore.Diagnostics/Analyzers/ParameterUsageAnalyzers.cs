@@ -152,7 +152,7 @@ internal sealed class AssignedByValParameterAnalyzer : IModuleAnalyzer
             AnalyzerMessages.Format(RDCoreDiagnosticsResources.AssignedByValParameter_Fix, parameter.Name, local),
             [
                 LineEdits.InsertLinesBefore(parse, first, $"{indent}Dim {local} As {type.Name}", $"{indent}{copy}"),
-                .. names.Select(name => SyntaxEdits.Replace(name.Location.Range, local)),
+                .. names.Select(name => SyntaxEdits.Replace(name.SourceLocation.Range, local)),
             ]);
     }
 

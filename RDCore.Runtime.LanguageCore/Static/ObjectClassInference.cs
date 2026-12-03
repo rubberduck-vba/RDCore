@@ -76,7 +76,7 @@ public static class ObjectClassInference
         => context.Resolver.ResolveValue(name, ScopeKind.Local, ScopeOf(tree, moduleUri, name).Uri).Symbol?.SemanticId == variable;
 
     private static LexicalScope ScopeOf(ScopeTree tree, Uri moduleUri, ExpressionNode name)
-        => tree.ScopeFor(CompletionCandidates.OriginAt(tree, moduleUri, name.Location.Range.Start, name.Location.Uri));
+        => tree.ScopeFor(CompletionCandidates.OriginAt(tree, moduleUri, name.SourceLocation.Range.Start, name.SourceLocation.Uri));
 
     private sealed class CandidateClasses(
         StaticEvaluationContext context, ScopeTree tree, IReadOnlyList<(Uri Uri, ModuleNode Module)> project, Func<string, IReadOnlyList<Symbol>>? described)
@@ -221,7 +221,7 @@ public static class ObjectClassInference
             {
                 if (assignment is not { Kind: AssignmentKind.Set, Target: SimpleNameExpressionNode target }
                     || !string.Equals(target.IdentifierName, function.Name, StringComparison.OrdinalIgnoreCase)
-                    || !Contains(function.Range, target.Location.Range.Start))
+                    || !Contains(function.Range, target.SourceLocation.Range.Start))
                 {
                     continue;
                 }

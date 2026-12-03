@@ -176,7 +176,8 @@ public static class RenameBinding
         }
 
         var receiver = access.Owner ?? module.Syntax.Descendants().OfType<WithStatementNode>()
-            .Where(with => with.SourceLocation.Range.Start <= access.Location.Range.Start && access.Location.Range.End <= with.SourceLocation.Range.End)
+            .Where(with => with.SourceLocation.Range.Start <= access.SourceLocation.Range.Start
+                && access.SourceLocation.Range.End <= with.SourceLocation.Range.End)
             .OrderByDescending(with => with.SourceLocation.Range.Start)
             .FirstOrDefault()?.WithExpression;
         if (receiver is null)

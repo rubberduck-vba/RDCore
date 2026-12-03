@@ -1381,7 +1381,7 @@ public sealed class ProcedureExecutor(IStatementRuntimeSemanticsProvider stateme
     // the For's, as it has none of its own; an error one of them raises there is the Next's, and is located at it (Instruction.Location), where MS-VBA locates
     // it. An error raised elsewhere - in a member the counter's value calls - keeps its own location.
     private static RuntimeExecutionOutcome AtTheNext(Instruction instruction, ForLoopState state, RuntimeExecutionOutcome failure)
-        => failure is { Kind: RuntimeExecutionOutcomeKind.Error, ErrorInfo: { } error } && error.Location == state.ControlExpression.Location
+        => failure is { Kind: RuntimeExecutionOutcomeKind.Error, ErrorInfo: { } error } && error.Location == state.ControlExpression.SourceLocation
             && instruction.Location is { } next
             ? RuntimeExecutionOutcome.Error((IVBRaisableError)(error.AsErrorInfo with { Location = next }))
             : failure;
@@ -1443,7 +1443,7 @@ public sealed class ProcedureExecutor(IStatementRuntimeSemanticsProvider stateme
                 // the same "For loop not initialized" ForNext/ForEachNext already report on a GoTo landing
                 // directly on the closer - the collection itself was never properly set up either way.
                 return RuntimeExecutionOutcome.Error(VBRuntimeErrorInfo.For(VBRuntimeErrorId.ForLoopNotInitialized,
-                    forEachStatement.CollectionExpression.Location, Exceptions.VBForEach_ArrayNotInitialized_Verbose));
+                    forEachStatement.CollectionExpression.SourceLocation, Exceptions.VBForEach_ArrayNotInitialized_Verbose));
 
             case VBArrayValue array:
                 if (array.Length == 0)
@@ -1481,7 +1481,7 @@ public sealed class ProcedureExecutor(IStatementRuntimeSemanticsProvider stateme
             case VBObjectValue objectValue when objectValue.IsNothing():
                 // a collection that is Nothing, an object variable or a Variant that holds it, is error 424 (MS-VBA, observed in Excel).
                 return RuntimeExecutionOutcome.Error(VBRuntimeErrorInfo.For(VBRuntimeErrorId.ObjectRequired,
-                    forEachStatement.CollectionExpression.Location, Exceptions.VBForEach_ObjectRequired_Verbose));
+                    forEachStatement.CollectionExpression.SourceLocation, Exceptions.VBForEach_ObjectRequired_Verbose));
 
             case VBObjectValue objectValue when RuntimeExpressionEvaluator.HasEnumerationMember(session, objectValue):
                 // an object that has an enumeration member (VB_UserMemId = -4, commonly "_NewEnum") is enumerated by what it returns.
@@ -1490,12 +1490,12 @@ public sealed class ProcedureExecutor(IStatementRuntimeSemanticsProvider stateme
             case VBObjectValue:
                 // a live object with no enumeration member - MS-VBAL §5.4.2.4 requires one.
                 return RuntimeExecutionOutcome.Error(VBRuntimeErrorInfo.For(VBRuntimeErrorId.ObjectDoesntSupportThisPropertyOrMethod,
-                    forEachStatement.CollectionExpression.Location, Exceptions.VBForEach_RequiresEnumerableCollection_Verbose));
+                    forEachStatement.CollectionExpression.SourceLocation, Exceptions.VBForEach_RequiresEnumerableCollection_Verbose));
 
             default:
                 // a scalar value - MS-VBAL §5.4.2.4 requires an array or an enumeration-capable object.
                 return RuntimeExecutionOutcome.Error(VBRuntimeErrorInfo.For(VBRuntimeErrorId.TypeMismatch,
-                    forEachStatement.CollectionExpression.Location, Exceptions.VBForEach_RequiresEnumerableCollection_Verbose));
+                    forEachStatement.CollectionExpression.SourceLocation, Exceptions.VBForEach_RequiresEnumerableCollection_Verbose));
         }
     }
 
@@ -1523,7 +1523,7 @@ public sealed class ProcedureExecutor(IStatementRuntimeSemanticsProvider stateme
         {
             // an enumeration member that returns no enumerator has nothing to enumerate with: error 451 (MS-VBA, observed in Excel).
             return RuntimeExecutionOutcome.Error(VBRuntimeErrorInfo.For(VBRuntimeErrorId.PropertyLetNotDefinedPropertyGetDidNotReturnObject,
-                forEachStatement.CollectionExpression.Location, Exceptions.VBForEach_PropertyGetDidNotReturnObject_Verbose));
+                forEachStatement.CollectionExpression.SourceLocation, Exceptions.VBForEach_PropertyGetDidNotReturnObject_Verbose));
         }
 
         HoldForBlock(session, activation, instruction, enumerator);
@@ -1750,7 +1750,7 @@ public sealed class ProcedureExecutor(IStatementRuntimeSemanticsProvider stateme
         if (n < 0 || n > 255)
         {
             return RuntimeExecutionOutcome.Error(VBRuntimeErrorInfo.For(VBRuntimeErrorId.InvalidProcedureCallOrArgument,
-                selector.Location, Exceptions.VBOnGoToGoSub_SelectorOutOfRange_Verbose));
+                selector.SourceLocation, Exceptions.VBOnGoToGoSub_SelectorOutOfRange_Verbose));
         }
 
         if (instruction.Targets[n - 1] is not { } target)
@@ -2023,7 +2023,7 @@ public sealed class ProcedureExecutor(IStatementRuntimeSemanticsProvider stateme
         // its help context is the error's, as for an error the runtime raises, whatever one Err has: Error 9 is 1000009, and Error 5 after
         // Err.Raise 13, , , , 77 is 1000005 (observed in Excel). Like an Err.Raise, it says nothing beyond its description: that the
         // program raised it is what its code says.
-        return RuntimeExecutionOutcome.Error(VBApplicationErrorInfo.Raised(number, errorStatement.NumberExpression.Location, string.Empty));
+        return RuntimeExecutionOutcome.Error(VBApplicationErrorInfo.Raised(number, errorStatement.NumberExpression.SourceLocation, string.Empty));
     }
 
     // Structural recognition only - the member's own body is never called (no procedure invocation

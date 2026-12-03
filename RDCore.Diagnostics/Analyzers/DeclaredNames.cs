@@ -69,7 +69,7 @@ internal static class DeclaredNames
                 case AttributeDirectiveNode attribute when ReferenceEquals(attribute, nameDirective):
                     if (module.GetDeclaredName() is { Length: > 0 } name)
                     {
-                        yield return new(name, attribute.Location.Range, IsModule: true);
+                        yield return new(name, attribute.SourceLocation.Range, IsModule: true);
                     }
 
                     break;
@@ -79,11 +79,11 @@ internal static class DeclaredNames
                     break;
 
                 case ConstantDeclarationNode constant:
-                    yield return new(constant.Name, constant.NameRange ?? constant.Location.Range);
+                    yield return new(constant.Name, constant.NameRange ?? constant.SourceLocation.Range);
                     break;
 
-                case ParameterDeclarationNode parameter when !handlers.Any(handler => Within(handler, parameter.Location.Range.Start)):
-                    yield return new(parameter.Name, parameter.NameRange ?? parameter.Location.Range);
+                case ParameterDeclarationNode parameter when !handlers.Any(handler => Within(handler, parameter.SourceLocation.Range.Start)):
+                    yield return new(parameter.Name, parameter.NameRange ?? parameter.SourceLocation.Range);
                     break;
 
                 case LineLabelNode label when label is not LineNumberNode:

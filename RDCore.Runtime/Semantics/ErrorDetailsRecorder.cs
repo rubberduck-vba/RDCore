@@ -35,7 +35,7 @@ public sealed class ErrorDetailsRecorder : IErrorDetailsRecorder
         // one frame past the bound says whether there were more, without reading them all.
         var recorded = frames.Take(VBErrorDetails.MaxFrames + 1).ToList();
         var truncated = recorded.Count > VBErrorDetails.MaxFrames;
-        return new(message, new VBErrorExpression(expression.GetType().Name, expression.Identity.ToString(), expression.Location),
+        return new(message, new VBErrorExpression(expression.GetType().Name, expression.Identity.ToString(), expression.SourceLocation),
             [.. recorded.Take(VBErrorDetails.MaxFrames).Select(FrameOf)], truncated);
     }
 

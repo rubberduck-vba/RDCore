@@ -57,11 +57,12 @@ internal sealed class NumberTextAnalyzer : IModuleAnalyzer
             var value = Unparenthesized(argument);
             if (value is IndexExpressionNode inner && facts.TryGetValue(inner.Callee.Identity, out var innerCallee) && IsBoundTo(innerCallee, CVErr))
             {
-                findings.Add(Finding(RDCoreDiagnosticId.StrOfAnErrorValue, call.Location.Range, RDCoreDiagnosticsResources.StrOfAnErrorValue_Message, name));
+                findings.Add(Finding(RDCoreDiagnosticId.StrOfAnErrorValue, call.SourceLocation.Range, RDCoreDiagnosticsResources.StrOfAnErrorValue_Message,
+                    name));
             }
             else if (CanBeAFraction(value, facts))
             {
-                findings.Add(Finding(RDCoreDiagnosticId.StrOfAFraction, call.Location.Range, RDCoreDiagnosticsResources.StrOfAFraction_Message, name));
+                findings.Add(Finding(RDCoreDiagnosticId.StrOfAFraction, call.SourceLocation.Range, RDCoreDiagnosticsResources.StrOfAFraction_Message, name));
             }
         }
 
@@ -69,7 +70,8 @@ internal sealed class NumberTextAnalyzer : IModuleAnalyzer
         {
             findings.AddRange(write.Items.OfType<PrintOutputItemNode>()
                 .Where(item => item.Value is { } value && CanBeAFraction(Unparenthesized(value), facts))
-                .Select(item => Finding(RDCoreDiagnosticId.WriteOfAFraction, item.Value!.Location.Range, RDCoreDiagnosticsResources.WriteOfAFraction_Message, Tokens.Write)));
+                .Select(item => Finding(RDCoreDiagnosticId.WriteOfAFraction, item.Value!.SourceLocation.Range,
+                    RDCoreDiagnosticsResources.WriteOfAFraction_Message, Tokens.Write)));
         }
 
         return findings.OrderBy(finding => finding.Range.Start);

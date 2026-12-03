@@ -98,7 +98,8 @@ internal sealed partial class ProcedureAnalysis
             return new FieldNode(field.Path, kind);
         }
 
-        Refuse(field.Type is VBVariantType ? IneligibilityKind.VariantOperand : IneligibilityKind.NotAScalar, member.Access.Member.IdentifierName, member.Expression.Location);
+        Refuse(field.Type is VBVariantType ? IneligibilityKind.VariantOperand : IneligibilityKind.NotAScalar, member.Access.Member.IdentifierName,
+            member.Expression.SourceLocation);
         return null;
     }
 
