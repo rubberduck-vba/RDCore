@@ -1,4 +1,3 @@
-using RDCore.SDK.Client;
 using RDCore.CLI.ConsoleIO.Model;
 using RDCore.SDK.Platform.Protocol;
 
@@ -18,15 +17,10 @@ internal sealed class VarsReplCommand : IReplCommand
     public string Name => ReplCommandNames.Vars;
     public IReadOnlyList<string> Aliases => [];
     public string Summary => Resources.Repl_Vars_Summary;
+    public (MessageKind Kind, string Message)? NeedsAWaitingProgram => (MessageKind.Warning, Resources.Repl_NotStopped);
 
     public async Task<ReplCommandResult> ExecuteAsync(ReplCommandContext context, string arguments, CancellationToken token)
     {
-        if (context.Debugger.State is not ReplDebugState.Suspended || !context.Platform.Provides<ProgramDebugging>())
-        {
-            context.Console.WriteMessage(MessageKind.Warning, Resources.Repl_NotStopped);
-            return ReplCommandResult.Continue;
-        }
-
         var frame = context.Debugger.SelectedFrame;
         if (arguments.Trim().Length > 0 && (!int.TryParse(arguments.Trim(), out frame) || frame < 0))
         {

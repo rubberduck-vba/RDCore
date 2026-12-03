@@ -484,15 +484,6 @@ public sealed class ReplProgram
         return source.ToString();
     }
 
-    // the lines as they are stored, indented or not: what completing a line is made of, which is asked as the line is typed - a program is not indented for it.
-    private (int Number, string Statement)[] StoredLines()
-    {
-        lock (_gate)
-        {
-            return [.. _lines.Select(line => (line.Key, line.Value))];
-        }
-    }
-
     /// <summary>
     /// The module a line that is being typed at the prompt is completed in, and where the cursor is in it: the program with the line stored at its number, for a
     /// numbered line, and the module an immediate statement is run as (<see cref="ToImmediateModuleSource"/>) otherwise - what the line will be part of once it
@@ -507,28 +498,17 @@ public sealed class ReplProgram
     public (string Source, int Line, int Character)? ToCompletionSource(string typed, int cursor)
     {
         var start = typed.Length - typed.TrimStart().Length;
-        var digits = start;
-        while (digits < typed.Length && char.IsAsciiDigit(typed[digits]))
+        if (ReplInputParser.TrySplitNumber(typed[start..], out var number, out var after))
         {
-            digits++;
-        }
-
-        if (digits > start && int.TryParse(typed[start..digits], out var number))
-        {
-            if (cursor <= digits || AttachedToWorkspace)
+            if (cursor <= typed.Length - after.Length || AttachedToWorkspace)
             {
                 return null;
             }
 
-            var statementStart = digits;
-            while (statementStart < typed.Length && char.IsWhiteSpace(typed[statementStart]))
-            {
-                statementStart++;
-            }
-
+            var statementStart = typed.Length - after.TrimStart().Length;
             var (statement, character) = Expanded(typed[statementStart..], Math.Max(0, cursor - statementStart));
             var label = $"{number} ";
-            var lines = new SortedDictionary<int, string>(StoredLines().ToDictionary(line => line.Number, line => line.Statement)) { [number] = statement };
+            var lines = new SortedDictionary<int, string>(Statements().ToDictionary(line => line.Number, line => line.Statement)) { [number] = statement };
             var source = new StringBuilder();
             AppendProcedure(source, EntryPointName, lines.Select(line => $"{line.Key} {line.Value}"));
 
@@ -540,8 +520,8 @@ public sealed class ReplProgram
 
         // the program's procedure (its header, its lines, its end) and the line between the two, then the immediate procedure's header; only the last,
         // attached to a workspace.
-        var stored = StoredLines();
-        return (ImmediateModuleSource(stored, immediate), AttachedToWorkspace ? 1 : stored.Length + 4, at);
+        var stored = Statements();
+        return (ImmediateModuleSource(stored, immediate), AttachedToWorkspace ? 1 : stored.Count + 4, at);
     }
 
     // a statement with its leading `?` written as the Print it is, and where the cursor is once it is.

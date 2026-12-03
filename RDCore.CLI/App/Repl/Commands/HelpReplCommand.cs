@@ -6,7 +6,6 @@ namespace RDCore.CLI.App.Repl.Commands;
 internal sealed class HelpReplCommand : IReplCommand
 {
     public string Name => ReplCommandNames.Help;
-    public IReadOnlyList<string> Aliases => [];
     public string Summary => Resources.Repl_Help_Summary;
 
     public Task<ReplCommandResult> ExecuteAsync(ReplCommandContext context, string arguments, CancellationToken token)

@@ -42,12 +42,6 @@ internal sealed class ReplShell(
     private readonly ReplProgressDisplay? _progress = progress;
 
     /// <summary>
-    /// How long the language server may wait for the runtime session to come up before the shell
-    /// gives up and reports that there is none. Platform bring-up launches three processes.
-    /// </summary>
-    private const int SessionWaitMilliseconds = 30_000;
-
-    /// <summary>
     /// Cancels whatever command is currently running. Replaced per command; <c>null</c> while the
     /// shell is sitting at the prompt, which is how the break handler tells the two apart.
     /// </summary>
@@ -118,7 +112,7 @@ internal sealed class ReplShell(
     private async Task RunShellAsync(ReplCommandContext context, CancellationToken token)
     {
         // the splash is shown once, as the shell's host starts (ReplSplash): not again here.
-        await dispatcher.DispatchAsync(context, "MEMORY", string.Empty, CancellationToken.None);
+        await dispatcher.DispatchAsync(context, Commands.ReplCommandNames.Memory, string.Empty, CancellationToken.None);
         WriteReady();
 
         try

@@ -18,7 +18,6 @@ namespace RDCore.CLI.App.Repl.Commands;
 internal sealed class RunReplCommand : IReplCommand
 {
     public string Name => ReplCommandNames.Run;
-    public IReadOnlyList<string> Aliases => [];
     public bool WorksOnTheProgram => true;
     public string Summary => Resources.Repl_Run_Summary;
 
