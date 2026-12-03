@@ -926,7 +926,7 @@
     <value>Debug ou Release.</value>
   </data>
   <data name="Build_RuntimeHelp" xml:space="preserve">
-    <value>L'identifiant de runtime de la plateforme pour laquelle le programme est construit (win-x64, linux-x64). Celui de rdc s'il est omis.</value>
+    <value>L'identificateur d'exécution de la plateforme pour laquelle le programme est construit (win-x64, linux-x64). Celui de rdc s'il est omis.</value>
   </data>
   <data name="Run_PathHelp" xml:space="preserve">
     <value>Un dossier d'espace de travail (avec ou sans .rdproj), ou un fichier de module : un fichier que liste le .rdproj de son dossier exécute ce projet à partir de son module. Le dossier courant s'il est omis.</value>
