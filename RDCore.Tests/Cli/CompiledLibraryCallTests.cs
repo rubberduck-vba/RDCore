@@ -375,8 +375,7 @@ public sealed class CompiledLibraryCallTests
             "End Function"), [("Parsed", 0)], lcid: 1036);
 
     // MS-VBAL §6.1.2.11.1.22: Len and LenB of a String variable, a literal, Strings joined, an empty String and a null one, which compiled code gives the
-    // library as a Variant holding the text; and of a Long, a Double and an Integer, the bytes each occupies, which the interpreter measures (a variable of
-    // another declared type is no Variant, and the two statements recovered are its).
+    // library as a Variant holding the text; and of a Long, a Double and an Integer, the bytes each occupies.
     [TestMethod]
     public async Task LenOfAStringOrOfANumber_IsCalledByCompiledCode()
     {
@@ -390,8 +389,36 @@ public sealed class CompiledLibraryCallTests
             "        L = Len(S) + Len(\"hello\") * 10 + Len(S & \"de\") * 100 + LenB(S) * 1000 + Len(E) + Len(vbNullString)",
             "        Measured = Measured + L + Len(L) * 10000 + LenB(D) * 100000 + Len(K) * 1000000",
             "    Next",
-            "End Function"), [("Measured", 2)]);
+            "End Function"), [("Measured", 0)]);
         StringAssert.Contains(observed, "| 5693106 |");
+    }
+
+    // MS-VBAL §6.1.2.11.1.22: Len and LenB of a variable of each numeric type and of a Date, an enumeration's and a parameter's by reference included, are
+    // the bytes its type occupies, which compiled code knows without calling the library or reading the variable.
+    [TestMethod]
+    public async Task LenOfAVariableOfEachNumericType_IsItsSizeInCompiledCode()
+    {
+        var observed = await AssertAlikeAsync(Program(
+            "Private Enum Shade",
+            "    Light = 1",
+            "End Enum",
+            "Public Sub Main()",
+            "    Dim N As Long",
+            "    Debug.Print Sized(N)",
+            "End Sub",
+            "Private Function Sized(ByRef P As Long) As Double",
+            "    Dim Y As Byte, K As Integer, L As Long, F As Single, D As Double, C As Currency, T As Date, H As Shade",
+            "    Sized = Len(Y)",
+            "    Sized = Sized * 10 + LenB(K)",
+            "    Sized = Sized * 10 + Len(L)",
+            "    Sized = Sized * 10 + LenB(F)",
+            "    Sized = Sized * 10 + Len(D)",
+            "    Sized = Sized * 10 + LenB(C)",
+            "    Sized = Sized * 10 + Len(T)",
+            "    Sized = Sized * 10 + Len(H)",
+            "    Sized = Sized * 10 + LenB(P)",
+            "End Function"), [("Sized", 0)]);
+        StringAssert.Contains(observed, "| 124488844 |");
     }
 
     // Len of a Variant that holds a String, Empty or Null. The Len of Null is Null, which compiled code holds in no payload: the interpreter is given the
