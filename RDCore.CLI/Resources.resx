@@ -498,7 +498,7 @@
     <value>the request carried no statement</value>
   </data>
   <data name="Host_StatementAtAStopRunsInAFrame" xml:space="preserve">
-    <value>a statement typed at a stop runs in a frame of the program that waits (rdcore/host/debug/execute)</value>
+    <value>a statement typed at a stop runs in an activation of the program that waits (rdcore/host/debug/execute)</value>
   </data>
   <data name="Bench_Summary" xml:space="preserve">
     <value>Times the interpreter on a workspace, or on the built-in corpus: parse, load, sweep, then each Bench* case.</value>

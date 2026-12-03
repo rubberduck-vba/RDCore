@@ -40,8 +40,8 @@ internal sealed class HostExecuteHandler(
             return NotFound(Resources.Host_NoRuntimeSessionToRunIn);
         }
 
-        // a statement typed at a stop runs in an activation of the program that waits (rdcore/host/debug/execute), and not as a run of its own: a run
-        // would end the program that waits.
+        // a statement typed at a stop runs in an activation of the program that waits (rdcore/host/debug/execute). A run of its own would end the program
+        // that waits.
         if (request.Immediate)
         {
             return new ExecuteResult { Outcome = ExecutionOutcome.Refused, ErrorMessage = Resources.Host_StatementAtAStopRunsInAFrame };

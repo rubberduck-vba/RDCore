@@ -16,7 +16,7 @@ namespace RDCore.Runtime.Support.Host;
 
 /// <summary>
 /// Why an edit made while a program waits is not applied to it: not applied to a program that waits yet, or not applicable at all. An edit that is applied
-/// - the program reads it afresh where it next uses it - is no <see cref="ProgramEdit"/>.
+/// (the program reads it afresh where it next uses it) is no <see cref="ProgramEdit"/>.
 /// </summary>
 internal enum ProgramEditKind
 {

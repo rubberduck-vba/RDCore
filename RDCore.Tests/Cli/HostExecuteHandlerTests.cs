@@ -123,9 +123,9 @@ public sealed class HostExecuteHandlerTests
         => $"Attribute VB_Name = \"{ModuleName}\"\r\n{declarations}\r\nPublic Sub Main()\r\n{string.Join("\r\n", body)}\r\nEnd Sub\r\n";
 
     // a statement typed at a stop runs in an activation of the program that waits (rdcore/host/debug/execute): a request that runs one as a procedure of its
-    // own is refused, and runs nothing - the program waits where it stopped, and goes on with what it had.
+    // own is refused and runs nothing: the program waits where it stopped, and goes on with what it had.
     [TestMethod]
-    public async Task AnImmediateRun_IsRefused_AndTheProgramThatWaits_WaitsStill()
+    public async Task AnImmediateRun_IsRefused_AndTheProgramThatWaits_KeepsWaiting()
     {
         var source = ModuleWithDeclarations("Public Total As Long", "Total = 1", "Stop", "Debug.Print Total")
             + "Public Sub Typed()\r\nTotal = 5\r\nEnd Sub\r\n";

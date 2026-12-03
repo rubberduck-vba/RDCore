@@ -556,7 +556,7 @@ namespace RDCore.CLI {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to a statement typed at a stop runs in a frame of the program that waits (rdcore/host/debug/execute).
+        ///   Looks up a localized string similar to a statement typed at a stop runs in an activation of the program that waits (rdcore/host/debug/execute).
         /// </summary>
         public static string Host_StatementAtAStopRunsInAFrame {
             get {
