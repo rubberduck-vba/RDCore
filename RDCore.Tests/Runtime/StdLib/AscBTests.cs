@@ -14,15 +14,23 @@ namespace RDCore.Tests.Runtime.StdLib;
 public sealed class AscBTests
 {
     [TestMethod]
-    [DataRow("A", (short)65)]
-    [DataRow("\u4142", (short)66)]
-    [DataRow("\u20AC", (short)172)]
-    public void AscB_IsTheFirstByte_LowByteFirst(string text, short value)
-        => Assert.AreEqual(value, IntegerOf(Module().AscB(new VBStringValue(text))));
+    [DataRow("A", (byte)65)]
+    [DataRow("\u4142", (byte)66)]
+    [DataRow("\u20AC", (byte)172)]
+    [DataRow("\u012C", (byte)44, DisplayName = "Excel: oracle small-values S05, AscB(ChrW(300)) is 44")]
+    public void AscB_IsTheFirstByte_LowByteFirst(string text, byte value)
+        => Assert.AreEqual(value, ByteOf(Module().AscB(new VBStringValue(text))));
 
     [TestMethod]
     public void AscB_OfAStringOfOneByte_IsThatByte()
-        => Assert.AreEqual((short)200, IntegerOf(Module().AscB(Bytes(200))));
+        => Assert.AreEqual((byte)200, ByteOf(Module().AscB(Bytes(200))));
+
+    // Excel: oracle small-values S05 (TypeName(AscB("A")) is Byte, AscW and Asc stay Integer); vb6.exe: parity-029 small-misc.
+    [TestMethod]
+    public void AscB_IsAByte_WhereAscAndAscWAreIntegers()
+        => CollectionAssert.AreEqual(new[] { "Byte", "Integer", "Integer", "Byte" },
+            Run("Debug.Print TypeName(AscB(\"A\"))", "Debug.Print TypeName(AscW(\"A\"))",
+                "Debug.Print TypeName(Asc(\"A\"))", "Debug.Print TypeName(AscB(ChrB(65)))"));
 
     [TestMethod]
     public void AscB_OfAZeroLengthString_IsError5()

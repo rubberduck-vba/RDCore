@@ -462,14 +462,15 @@ public sealed class StdStrings(IRuntimeSession session) : IStdStringsModule
     /// <inheritdoc/>
     /// <remarks>
     /// "The first eight bits (the first byte) of the implementation dependent character encoding of the string", which is
-    /// UTF-16LE: the low byte of the first character, or the byte of a String that is a single byte.
+    /// UTF-16LE: the low byte of the first character, or the byte of a String that is a single byte. 👉 It is a <c>Byte</c>, as MS-VBA and
+    /// vb6.exe both have it (<c>TypeName(AscB("A"))</c>, observed in Excel), where the specification's table says Integer.
     /// </remarks>
-    public RuntimeSemanticsEvaluationResult<VBIntegerValue> AscB(VBStringValue @string)
+    public RuntimeSemanticsEvaluationResult<VBByteValue> AscB(VBStringValue @string)
     {
         var bytes = @string.GetBytes();
         return bytes.Length == 0
-            ? Fail<VBIntegerValue>(VBRuntimeErrorId.InvalidProcedureCallOrArgument, nameof(AscB), "String is a zero-length string")
-            : Succeed(new VBIntegerValue(bytes[0]));
+            ? Fail<VBByteValue>(VBRuntimeErrorId.InvalidProcedureCallOrArgument, nameof(AscB), "String is a zero-length string")
+            : Succeed(new VBByteValue(bytes[0]));
     }
 
     /// <inheritdoc/>
@@ -1266,7 +1267,9 @@ public sealed class StdStrings(IRuntimeSession session) : IStdStringsModule
     {
         var bytes = text.GetBytes();
         var sought = pattern.GetBytes();
-        if (bytes.Length == 0 || from > bytes.Length + 1)
+        // a start past the last byte finds nothing, an empty pattern included: InStrB(7, "abc", "") is 0 where InStr(4, "abc", "") is 4
+        // (MS-VBA, observed in Excel, and vb6.exe).
+        if (from > bytes.Length)
         {
             return 0;
         }

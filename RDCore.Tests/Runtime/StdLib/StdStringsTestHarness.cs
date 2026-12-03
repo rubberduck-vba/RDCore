@@ -111,6 +111,10 @@ internal static class StdStringsTestHarness
         where TValue : VBTypedValue
         => ValueOf(result) is VBNullValue;
 
+    public static byte ByteOf<TValue>(RuntimeSemanticsEvaluationResult<TValue> result)
+        where TValue : VBTypedValue
+        => ValueOf(result) is VBByteValue number ? number.Value : throw new AssertFailedException($"not a Byte: {ValueOf(result).TypeInfo.Name}");
+
     public static short IntegerOf<TValue>(RuntimeSemanticsEvaluationResult<TValue> result)
         where TValue : VBTypedValue
         => ValueOf(result) is VBIntegerValue number ? number.Value : throw new AssertFailedException($"not an Integer: {ValueOf(result).TypeInfo.Name}");

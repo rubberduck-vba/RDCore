@@ -384,6 +384,14 @@ public static class PayloadOperations
             return PayloadStatus.Ok;
         }
 
+        // MS-VBAL §5.5.1.2.2: a Boolean is the Byte 255 when True, the one exception to its -1 (the boxed coercion's), which a Byte comparison with a Boolean
+        // is done in (OperationPlanner).
+        if (from is ScalarKind.Boolean && to is ScalarKind.Byte)
+        {
+            resultIntegral = integral != 0 ? byte.MaxValue : 0;
+            return PayloadStatus.Ok;
+        }
+
         // a Currency is a whole number in an integer type when it is one, which nothing rounds; as a floating-point value it is the Double nearest a decimal
         // number, which is the boxed coercion's.
         if (from is ScalarKind.Currency)

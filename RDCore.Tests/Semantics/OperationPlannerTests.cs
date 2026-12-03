@@ -137,6 +137,21 @@ public sealed class OperationPlannerTests
         Assert.AreEqual(VBLongType.TypeInfo, OperationPlanner.ForValues(Tokens.LogicalOrOp, VBStringType.TypeInfo, VBBooleanType.TypeInfo).EffectiveType);
     }
 
+    // MS-VBA, observed in Excel (oracle small-values S02) and vb6.exe: the specification's table makes it an Integer, True -1, and CByte(1) > True True.
+    [TestMethod]
+    public void AByte_AndABoolean_AreComparedAsBytes_WhereTheTableSaysIntegers()
+    {
+        foreach (var token in new[] { Tokens.CompareEqualOp, Tokens.CompareGreaterThanOp, Tokens.CompareLessThanOrEqualOp })
+        {
+            Assert.AreEqual(VBByteType.TypeInfo, OperationPlanner.ForValues(token, VBByteType.TypeInfo, VBBooleanType.TypeInfo).EffectiveType);
+            Assert.AreEqual(VBByteType.TypeInfo, OperationPlanner.ForValues(token, VBBooleanType.TypeInfo, VBByteType.TypeInfo).EffectiveType);
+        }
+
+        Assert.AreEqual(VBIntegerType.TypeInfo, OperationPlanner.SpecifiedRelationalEffectiveType(VBByteType.TypeInfo, VBBooleanType.TypeInfo));
+        Assert.AreEqual(VBIntegerType.TypeInfo,
+            OperationPlanner.ForValues(Tokens.CompareEqualOp, VBIntegerType.TypeInfo, VBBooleanType.TypeInfo).EffectiveType);
+    }
+
     [TestMethod]
     public void ASingle_AndALongLong_AreComparedAsDoubles()
     {

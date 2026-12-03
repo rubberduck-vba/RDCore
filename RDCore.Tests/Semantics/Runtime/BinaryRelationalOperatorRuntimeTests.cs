@@ -223,6 +223,39 @@ public sealed class BinaryRelationalOperatorRuntimeTests : OperatorRelationalRun
         // Boolean compares over its -1 (True) / 0 (False) representation: True < False.
         => AssertResult<VBBooleanValue>(Evaluate(Lt(), new VBBooleanValue(true), new VBBooleanValue(false)), true);
 
+    // a Byte and a Boolean are compared as Bytes, True being 255: Excel: oracle small-values S02 (CByte(1) > True is False, CByte(255) = True is True,
+    // CByte(1) < True is True, True < CByte(1) is False); vb6.exe: parity-029 small-misc (CByte(1) > True is False).
+    [TestMethod]
+    [TestCategory("MS-VBAL 5.6.9.5.4 Binary '>' Operator")]
+    [DataRow((byte)1, true, false)]
+    [DataRow((byte)0, true, false)]
+    [DataRow((byte)255, true, false)]
+    [DataRow((byte)1, false, true)]
+    [DataRow((byte)0, false, false)]
+    public void GreaterThan_ByteAndBoolean_TrueIs255(byte number, bool truth, bool expected)
+        => AssertResult<VBBooleanValue>(Evaluate(
+            new BinaryGtRelationalOperatorRuntimeSemantics(RealCoercionProvider(), Formatter()), new VBByteValue(number), new VBBooleanValue(truth)), expected);
+
+    [TestMethod]
+    [TestCategory("MS-VBAL 5.6.9.5.1 Binary '=' Operator")]
+    public void Equal_ByteAndBoolean_TrueIs255()
+    {
+        var equal = new BinaryEqRelationalOperatorRuntimeSemantics(RealCoercionProvider(), Formatter());
+        AssertResult<VBBooleanValue>(Evaluate(equal, new VBByteValue(255), new VBBooleanValue(true)), true);
+        AssertResult<VBBooleanValue>(Evaluate(equal, new VBBooleanValue(true), new VBByteValue(255)), true);
+        AssertResult<VBBooleanValue>(Evaluate(equal, new VBByteValue(1), new VBBooleanValue(true)), false);
+        AssertResult<VBBooleanValue>(Evaluate(equal, new VBByteValue(0), new VBBooleanValue(false)), true);
+    }
+
+    [TestMethod]
+    [TestCategory("MS-VBAL 5.6.9.5.3 Binary '<' Operator")]
+    public void LessThan_ByteAndBoolean_TrueIs255_OnEitherSide()
+    {
+        var less = new BinaryLtRelationalOperatorRuntimeSemantics(RealCoercionProvider(), Formatter());
+        AssertResult<VBBooleanValue>(Evaluate(less, new VBByteValue(1), new VBBooleanValue(true)), true);
+        AssertResult<VBBooleanValue>(Evaluate(less, new VBBooleanValue(true), new VBByteValue(1)), false);
+    }
+
     [TestMethod]
     [TestCategory("MS-VBAL 5.6.9.5.1 Binary '=' Operator")]
     public void Equal_Error_SameStandardCode_True()

@@ -55,4 +55,20 @@ public sealed class StrPtrTests
     [TestMethod]
     public async Task AssigningAStringItself_MovesItsCharacters()
         => Assert.AreEqual("False|", await RunAsync("Dim s As String, s0 As LongPtr ;; s = \"abc\" ;; s0 = StrPtr(s) ;; s = s ;; P (StrPtr(s) = s0)"));
+
+    // StrPtr is a LongPtr, so it is a Long in a 32-bit environment, as vb6.exe has it (parity-029 small-misc), and a LongLong in a 64-bit one, as Excel
+    // does (oracle small-values S04: Windows (64-bit)).
+    [TestMethod]
+    [DataRow(false, "Long")]
+    [DataRow(true, "LongLong")]
+    public async Task StrPtr_IsALongPtr_OfTheEnvironmentsBitness(bool is64Bit, string expected)
+    {
+        string[] output = [];
+        await ModuleWorkspace.InspectAsync([], Program("P TypeName(StrPtr(5)) ;; P TypeName(StrPtr(\"abc\"))"), (_, run, _) =>
+        {
+            output = [.. run.Output.Select(line => line.Trim())];
+            return Task.CompletedTask;
+        }, environment: profile => profile with { Is64Bit = is64Bit });
+        CollectionAssert.AreEqual(new[] { $"{expected}|{expected}|" }, output);
+    }
 }

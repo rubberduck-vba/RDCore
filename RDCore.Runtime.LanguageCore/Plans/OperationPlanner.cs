@@ -216,10 +216,14 @@ public static class OperationPlanner
     // MS-VBA compares a String with a Byte, an Integer or a Long as Doubles, where MS-VBAL makes the effective type the number's: "2.5" = 2 is False and
     // "2.5" > 2 True, a Variant String or a declared one (observed in Excel; RD-VBAL 5.6.9.5). A declared String and a
     // Single are the table's; a Variant String and a Single or a LongLong are Doubles too, by the value it holds (BinaryRelationalOperatorRuntimeSemantics).
+    // A Byte and a Boolean are compared as Bytes, where MS-VBAL makes them Integers: the Boolean is 255, not -1 (MS-VBAL 5.5.1.2.2's one exception), so
+    // CByte(1) > True is False and CByte(255) = True is True (observed in Excel; vb6.exe has the first).
     private static VBType? RelationalEffectiveType(VBType left, VBType right)
         => left is VBByteType or VBIntegerType or VBLongType && right is VBStringType || left is VBStringType && right is VBByteType or VBIntegerType or VBLongType
             ? VBDoubleType.TypeInfo
-            : TableRelationalEffectiveType(left, right);
+            : left is VBByteType && right is VBBooleanType || left is VBBooleanType && right is VBByteType
+                ? VBByteType.TypeInfo
+                : TableRelationalEffectiveType(left, right);
 
     // MS-VBAL 5.6.9.5: the effective type of a comparison, by the value types of its operands. A comparison yields a Boolean, or Null for a Null effective
     // type; a Date comparison compares the operands as Doubles (OperationPlan.OperandDestination).
