@@ -245,13 +245,12 @@ public static class ObjectClassInference
         private VBClassType? PassedTo(VBParameterSymbol parameter)
         {
             var procedureId = new SemanticId(parameter.ParentUri);
-            if (!tree.TryGetScope(parameter.ParentUri, out var procedureScope) || DeclaredMember(procedureId) is not { } procedure)
+            if (!tree.TryGetScope(parameter.ParentUri, out _) || DeclaredMember(procedureId) is not VBTypeMemberSymbol procedure)
             {
                 return null;
             }
 
-            var position = procedureScope.Declarations.OfType<VBParameterSymbol>()
-                .OrderBy(each => each.Range.Start.Line).ThenBy(each => each.Range.Start.Character)
+            var position = ParameterLists.WithoutMe(DeclarationStaticSemanticsEvaluator.ParametersOf(procedure))
                 .Select(each => each.SemanticId).ToList().IndexOf(parameter.SemanticId);
             VBClassType? passed = null;
             foreach (var (uri, module) in project)
