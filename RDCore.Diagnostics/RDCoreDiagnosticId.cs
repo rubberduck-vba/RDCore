@@ -87,6 +87,7 @@ public enum RDCoreDiagnosticId
     RedundantStepOne = 313, // Step 1, which a For loop with no Step has
     RedundantByRefModifier = 314, // ByRef written, under the convention that leaves it unwritten
     RedundantModuleOption = 315, // Option Base 0, Option Compare Binary: what a module that states no option has
+    ObsoleteObjectErrorConstant = 318, // the VBA library's vbObjectError: an application error never clashes with a run-time error in RD-VBA
 
     ObsoleteMemberUsage = 401, // members with an @Obsolete annotation
     InvalidAnnotation = 404, // @NotAnAnnotationButParsedLikeOne

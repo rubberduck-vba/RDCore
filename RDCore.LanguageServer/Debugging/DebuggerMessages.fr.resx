@@ -46,7 +46,7 @@
     <value>'{0}' n'est pas un module de l'espace de travail</value>
   </data>
   <data name="ComponentLost" xml:space="preserve">
-    <value>le composant « {0} » a été perdu : le programme ne peut pas continuer.</value>
+    <value>Le composant « {0} » a été perdu : le programme ne peut pas continuer.</value>
   </data>
   <data name="NoModuleDeclaresTheEntryPoint" xml:space="preserve">
     <value>Aucun module standard du programme ne déclare de Public Sub {0}() ni de Public Sub {0}(ParamArray Args()) par lequel commencer. Déclarez-en un, ou nommez dans la configuration de lancement le module qui contient le point d'entrée : "module".</value>

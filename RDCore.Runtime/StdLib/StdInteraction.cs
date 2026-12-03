@@ -219,16 +219,8 @@ public sealed class StdInteraction(
                 _ => RDCore.External.Automation.AutomationInvocation.Get,
             });
 
-            var indexes = assigns ? args[..^1] : args;
-            var collected = new VBResizableArrayValue([(0, indexes.Length - 1)], VBVariantType.TypeInfo);
-            for (var index = 0; index < indexes.Length; index++)
-            {
-                collected.TrySetElement(BindingKnowledge.NewCell(indexes[index]), index);
-            }
-
-            IRuntimeValue[] lateArguments = assigns
-                ? [new VBRuntimeValue<VBRuntimeArrayValue>(new VBRuntimeArrayValue(collected)), args[^1].RuntimeValue]
-                : [new VBRuntimeValue<VBRuntimeArrayValue>(new VBRuntimeArrayValue(collected))];
+            var indexes = ParamArrayOf(assigns ? args.AsSpan(..^1) : args);
+            IRuntimeValue[] lateArguments = assigns ? [indexes, args[^1].RuntimeValue] : [indexes];
             var answered = callables.ForMember(lateBound, objectValue.RuntimeValue).Call(session.Symbols.Resolver, lateArguments);
             return answered.IsSuccess
                 ? Succeed(answered.Result is null or VBVoidValue ? new VBVariantValue(VBEmptyValue.Empty) : InVariant(answered.Result))
@@ -275,9 +267,10 @@ public sealed class StdInteraction(
             return Fail<VBVariantValue>(VBRuntimeErrorId.ArgumentNotOptional, $"'{target.Name}' was not given the value it is assigned.");
         }
 
+        // MS-VBAL §5.3.1.11: a ParamArray, the last parameter, collects the arguments from its position on, none included.
         var given = assignsValue ? args.Length - 1 : args.Length;
         var indexParameters = assignsValue ? parameters.Length - 1 : parameters.Length;
-        if (given > indexParameters)
+        if (given > indexParameters && parameters.LastOrDefault() is not ParamArrayParameterSymbol)
         {
             return Fail<VBVariantValue>(VBRuntimeErrorId.WrongNumberOfArgumentsOrInvalidPropertyAssignment,
                 $"'{target.Name}' takes {parameters.Length} argument(s), and was given {args.Length}.");
@@ -289,6 +282,12 @@ public sealed class StdInteraction(
             var parameter = parameters[index];
             var isValue = assignsValue && index == parameters.Length - 1;
             var argument = isValue ? args.Length - 1 : index;
+            if (parameter is ParamArrayParameterSymbol)
+            {
+                bound[index] = ParamArrayOf(args.AsSpan(Math.Min(index, given), Math.Max(0, given - index)));
+                continue;
+            }
+
             if (!isValue && index >= given)
             {
                 if (!parameter.IsOptional)
@@ -296,9 +295,15 @@ public sealed class StdInteraction(
                     return Fail<VBVariantValue>(VBRuntimeErrorId.ArgumentNotOptional, $"'{target.Name}' was not given its argument '{parameter.Name}'.");
                 }
 
-                // what a call written in source gives an omitted parameter: its declared default, or Missing for a Variant that declares none (MS-VBAL
-                // §5.3.1.11; MS-VBA, observed in Excel).
-                bound[index] = (session.Symbols.Defaults?.DefaultValueOf(parameter) ?? parameter.ResolvedType.DefaultValue).RuntimeValue;
+                // what a call written in source gives an omitted parameter: its declared default, whose error is the call's, or Missing for a Variant that
+                // declares none (MS-VBAL §5.3.1.11; MS-VBA, observed in Excel).
+                var omitted = RuntimeProcedureInvoker.OmittedArgument(session, parameter);
+                if (!omitted.IsSuccess)
+                {
+                    return CallFailed(omitted);
+                }
+
+                bound[index] = omitted.Result!.RuntimeValue;
                 continue;
             }
 
@@ -473,13 +478,37 @@ public sealed class StdInteraction(
     private static bool IsMethod(VBTypeMemberSymbol member) => member is VBFunctionMemberSymbol or VBProcedureMemberSymbol
         && member is not (VBPropertyGetMemberSymbol or VBPropertyLetMemberSymbol or VBPropertySetMemberSymbol);
 
-    // what the argument of a call written in source is Let-coerced to, from the value alone: a Variant takes it as it is, an object is passed as the reference it is.
+    // the elements of a ParamArray, as many as the values collected into it: each a Variant of its own.
+    private static VBRuntimeValue<VBRuntimeArrayValue> ParamArrayOf(ReadOnlySpan<VBVariantValue> values)
+    {
+        var collected = new VBResizableArrayValue([(0, values.Length - 1)], VBVariantType.TypeInfo);
+        for (var index = 0; index < values.Length; index++)
+        {
+            collected.TrySetElement(BindingKnowledge.NewCell(values[index]), index);
+        }
+
+        return new VBRuntimeValue<VBRuntimeArrayValue>(new VBRuntimeArrayValue(collected));
+    }
+
+    // what the argument of a call written in source is Let-coerced to, from the value alone: a Variant takes it as it is, an object parameter the object
+    // as the reference it is, and a parameter of any other type the object's simple data value (MS-VBAL §5.5.1.2.13).
     private RuntimeSemanticsEvaluationResult<VBTypedValue> Coerce(VBVariantValue argument, VBType declared)
     {
         var value = Unwrapped(argument);
         if (declared is VBVariantType)
         {
             return RuntimeSemanticsEvaluationResult<VBTypedValue>.Success(argument);
+        }
+
+        if (value is VBObjectValue && !IsOfObjects(declared))
+        {
+            var read = ObjectDefaultMember.ValueOf(session, value);
+            if (!read.IsSuccess)
+            {
+                return RuntimeSemanticsEvaluationResult<VBTypedValue>.Error(read.ErrorInfo!);
+            }
+
+            value = read.Result!;
         }
 
         Func<VBTypedValue, ValueConversionResult>? conversion = value is VBObjectValue ? null : declared switch

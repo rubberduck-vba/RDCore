@@ -162,7 +162,7 @@ The executor keeps the following state on each activation. Each item is read thr
 |Block state|A single value: the `Select` selector, or the `With` target.|The opener's offset.|`TryGetBlockState`|`SetBlockState`|`Select`, `With`, `Case` headers, with-expressions.|
 |`For` loop state|A [ForLoopState](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Runtime.Shared.ForLoopState.html): counter symbol, counter expression, end and step.|The `ForOpener`'s offset.|`TryGetForLoopState`|`SetForLoopState`|`ForOpener`, `ForNext`|
 |`For Each` state|A [ForEachState](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Runtime.Shared.ForEachState.html), an enumeration cursor: control symbol/expression, the array, and a flat index.|The `ForEachOpener`'s offset.|`TryGetForEachState`|`SetForEachState`|`ForEachOpener`, `ForEachNext`|
-|GoSub Resumption List|A LIFO stack of return offsets.|None (a plain stack)|`GoSubDepth` (a count)|`PushGoSubReturn`, `TryPopGoSubReturn`|`GoSub`, `GoSubTable`, `Return`|
+|GoSub Resumption List|A LIFO stack of return offsets.|None (a plain stack)|`GoSubDepth` (a count)|`TryPushGoSubReturn`, `TryPopGoSubReturn`|`GoSub`, `GoSubTable`, `Return`|
 |Error handler|An [ErrorHandlerState](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Runtime.Shared.ErrorHandlerState.html): the error-handling mode, the handler target, the active error, and the fault-statement offset.|None (one value per activation)|`ErrorHandler`|`ErrorHandler`|`On Error`, `Resume`, error interception.|
 |Function result|The function result variable, a single slot.|None (one value per activation)|`ReturnValue`|`ReturnValue`|[**RD-VBAL §5.3.1.6** Subroutine and Function Declarations](rd-vbal.5.3.1.6.subroutine-and-function-declarations.md)|
 
@@ -189,7 +189,7 @@ own type, `ForEachState`.
 ### GoSub Resumption List
 
 The GoSub Resumption List is a per-activation LIFO stack of return offsets, manipulated through
-`CallStackFrame.PushGoSubReturn` and `CallStackFrame.TryPopGoSubReturn`
+`CallStackFrame.TryPushGoSubReturn` and `CallStackFrame.TryPopGoSubReturn`
 ([**RD-VBAL §5.4.2.14** GoSub Statement](rd-vbal.5.4.2.14.gosub-statement.md),
 [**RD-VBAL §5.4.2.15** Return Statement](rd-vbal.5.4.2.15.return-statement.md)). It is a further per-activation
 mechanism alongside the block state (`TryGetBlockState`), the `For` loop state (`TryGetForLoopState`) and the

@@ -1,5 +1,6 @@
 using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using RDCore.Diagnostics.Model;
+using RDCore.Runtime.LanguageCore.StdLib;
 using RDCore.SDK.Model.AST.Abstract;
 using RDCore.SDK.Model.AST.Declarations;
 using RDCore.SDK.Model.AST.Expressions;
@@ -99,7 +100,7 @@ internal sealed class IsMissingAlwaysFalseAnalyzer : IModuleAnalyzer
 
     private static bool IsTheLibrarysIsMissing(ExpressionFactDto fact)
         => fact is { Binding: { } binding } && fact.Flags.HasFlag(ValueExpressionSemanticFlags.BoundToLibrary | ValueExpressionSemanticFlags.ProcedureCall)
-            && string.Equals(SymbolUri.QualifiedNameOf(binding), IsMissing, StringComparison.OrdinalIgnoreCase);
+            && string.Equals(StdLibSymbolReader.QualifiedNameOf(binding), IsMissing, StringComparison.OrdinalIgnoreCase);
 
     // the default value is what the declaration is made of besides its As clause: `Optional p As Variant = 5`.
     private static bool HasADefaultValue(ParameterDeclarationNode parameter)

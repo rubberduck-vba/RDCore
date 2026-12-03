@@ -161,6 +161,7 @@ public sealed class DiagnosticDocumentationTests
         (RDCoreDiagnosticId.RedundantStepOne, 313),
         (RDCoreDiagnosticId.RedundantByRefModifier, 314),
         (RDCoreDiagnosticId.RedundantModuleOption, 315),
+        (RDCoreDiagnosticId.ObsoleteObjectErrorConstant, 318),
         (RDCoreDiagnosticId.ImplementationsShouldBePrivate, 405),
         (RDCoreDiagnosticId.UnmatchedEventHandler, 407),
         (RDCoreDiagnosticId.UnderscoreInPublicClassMember, 408),

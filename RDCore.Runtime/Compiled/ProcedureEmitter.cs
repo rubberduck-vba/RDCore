@@ -476,6 +476,7 @@ internal sealed partial class ProcedureEmitter
                 _il.Emit(OpCodes.Ldarg_0);
                 _il.Emit(OpCodes.Ldc_I4, goSub.Offset + 1);
                 _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.GoSub))!);
+                _il.Emit(OpCodes.Brfalse, RecoverAt(goSub.Offset));
                 _il.Emit(OpCodes.Br, _instructions[goSub.Target]);
                 break;
 

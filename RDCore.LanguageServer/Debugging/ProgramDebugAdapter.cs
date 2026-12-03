@@ -161,7 +161,7 @@ internal sealed class ProgramDebugAdapter(
         {
             foreach (var line in lines)
             {
-                Say(line + "\n", OutputEventCategory.StandardOutput);
+                Say(line, OutputEventCategory.StandardOutput);
             }
         };
 
@@ -171,7 +171,7 @@ internal sealed class ProgramDebugAdapter(
         {
             if (previous.Edits.Length == 0 && current.Edits.Length > 0)
             {
-                Say(Told(DebuggerMessages.EditsNotApplied, current.Edits) + "\n", OutputEventCategory.Console);
+                Say(Told(DebuggerMessages.EditsNotApplied, current.Edits), OutputEventCategory.Console);
             }
         };
         editStatus.LoadedWhileSuspended += () =>
@@ -538,7 +538,7 @@ internal sealed class ProgramDebugAdapter(
     // the client is answered the refusal, and told it.
     private void Refuse(string refused)
     {
-        Say(refused + "\n", OutputEventCategory.StandardError);
+        Say(refused, OutputEventCategory.StandardError);
         throw Refusal(refused);
     }
 
@@ -627,7 +627,7 @@ internal sealed class ProgramDebugAdapter(
         // what is left in the answer is the line the program left open.
         foreach (var line in result.Output)
         {
-            Say(line + "\n", OutputEventCategory.StandardOutput);
+            Say(line, OutputEventCategory.StandardOutput);
         }
 
         switch (result.Outcome)
@@ -643,14 +643,14 @@ internal sealed class ProgramDebugAdapter(
                 break;
             case ExecutionOutcome.Refused:
                 // the program is as it was: a request was made that it cannot be asked.
-                Say(result.ErrorMessage + "\n", OutputEventCategory.StandardError);
+                Say(result.ErrorMessage, OutputEventCategory.StandardError);
                 break;
             case var _ when beside:
                 // an error a handler or a statement of the debug console left unhandled is said, and ends that, and not the session.
-                Say(Describe(result) + "\n", OutputEventCategory.StandardError, result);
+                Say(Describe(result), OutputEventCategory.StandardError, result);
                 break;
             default:
-                Say(Describe(result) + "\n", OutputEventCategory.StandardError, result);
+                Say(Describe(result), OutputEventCategory.StandardError, result);
                 await TerminateAsync(exitCode: 1);
                 break;
         }
@@ -946,7 +946,7 @@ internal sealed class ProgramDebugAdapter(
         // what the expression printed is the debug console's, whichever way the value is asked for.
         foreach (var line in result.Output)
         {
-            Say(line + "\n", OutputEventCategory.Console);
+            Say(line, OutputEventCategory.Console);
         }
 
         if (!result.Success)
@@ -973,7 +973,7 @@ internal sealed class ProgramDebugAdapter(
         await output.WaitForAsync(result.StreamedLines, TimeSpan.FromSeconds(2), token);
         foreach (var line in result.Output)
         {
-            Say(line + "\n", OutputEventCategory.Console);
+            Say(line, OutputEventCategory.Console);
         }
 
         switch (result.Outcome)
@@ -1106,7 +1106,7 @@ internal sealed class ProgramDebugAdapter(
         // a program in a call outside it ends when the call returns: the request that runs it answers then, and the end is told as the end of any run is.
         if ((await debugging.TerminateAsync(wipe: true, cancellationToken)).Stopping)
         {
-            Say(DebuggerMessages.StillStopping + "\n", OutputEventCategory.Console);
+            Say(DebuggerMessages.StillStopping, OutputEventCategory.Console);
             return new TerminateResponse();
         }
 
@@ -1132,6 +1132,7 @@ internal sealed class ProgramDebugAdapter(
 
     // ---- output ----
 
+    // a line of the client's output, which is said with its line ending: two things said one after the other are two lines.
     private void Say(string text, OutputEventCategory category, ExecuteResult? located = null)
     {
         if (_server is not { } server)
@@ -1139,7 +1140,7 @@ internal sealed class ProgramDebugAdapter(
             return;
         }
 
-        var output = new OutputEvent { Category = category, Output = text };
+        var output = new OutputEvent { Category = category, Output = text + "\n" };
         if (located is { ErrorLine: >= 0 } && _module is not null && SourceOf(_module) is { } source)
         {
             output = output with { Source = source, Line = ToClientLine(located.ErrorLine) };

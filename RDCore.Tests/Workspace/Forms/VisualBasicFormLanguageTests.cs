@@ -639,4 +639,25 @@ public sealed class VisualBasicFormLanguageTests
         StringAssert.StartsWith(items.First(item => item.Label == "Opacity").Documentation?.String, SymbolTexts.LibraryAddition("VB"));
         Assert.DoesNotContain(SymbolTexts.LibraryAddition("VB"), items.First(item => item.Label == "Caption").Documentation?.String ?? string.Empty);
     }
+
+    // ---- what the form's code uses ----
+
+    // RDC01025 counts the Public members of a program's form that its code declares; those of VB.Form and its controls are the designer's, and the form's
+    // host reaches them: none is counted, and none is reported as never used.
+    [TestMethod]
+    public async Task OfAProgramsForm_OnlyWhatItsCodeDeclares_IsReportedAsNeverUsed()
+    {
+        var form = Form("Public Sub Unused()", "End Sub");
+        var payload = await SemanticsAsync(form, "Public Sub Main()\r\n    Form1.Show\r\nEnd Sub");
+        var model = payload.Modules.Single(module => module.Module.Fragment.TrimStart('#') == "Form1");
+        var uri = new Uri(Path.Combine(ModuleWorkspace.Root, "Form1.frm"));
+
+        var findings = new RDCore.Diagnostics.Analyzers.ProcedureNotUsedAnalyzer()
+            .Analyze(new ModuleAnalysisContext(uri, new ModuleParser().Parse(uri, form), model)).ToArray();
+
+        // premise: the designer's members are declarations of the form's.
+        Assert.IsTrue(model.Declarations.Any(fact => fact.Name == "hWnd") && model.Declarations.Any(fact => fact.Name == "Command1"));
+        Assert.AreEqual("Unused", Assert.ContainsSingle(model.Declarations.Where(fact => fact.References is { Total: 0 })).Name);
+        Assert.AreEqual(RDCoreDiagnosticId.ProcedureNotUsed, Assert.ContainsSingle(findings).Id);
+    }
 }

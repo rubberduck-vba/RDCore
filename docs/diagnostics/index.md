@@ -166,7 +166,7 @@ token, which literal, which type) are carried in the diagnostic's verbose detail
 |[VBR00017](vbr00017.md)|Can't perform requested operation|An operation is not possible in the state the session is in|
 |[VBR00018](vbr00018.md)|User interrupt occurred|The program is interrupted|
 |[VBR00020](vbr00020.md)|Resume without error|A `Resume` runs with no error to resume from|
-|[VBR00028](vbr00028.md)|Out of stack space|The call stack is full|
+|[VBR00028](vbr00028.md)|Out of stack space|The call stack is full, or a procedure has too many `GoSub`s pending|
 |[VBR00035](vbr00035.md)|Sub or Function not defined|A call names a procedure that is not defined|
 |[VBR00047](vbr00047.md)|Too many DLL application clients|A `Declare`d library has more clients than it supports|
 |[VBR00048](vbr00048.md)|Error in loading DLL|A library named by a `Declare` cannot be loaded|
@@ -311,6 +311,7 @@ token, which literal, which type) are carried in the diagnostic's verbose detail
 |[RDC00313](rdc00313.md)|Redundant Step 1|A For loop that states Step 1|
 |[RDC00314](rdc00314.md)|Redundant ByRef modifier|A parameter that states ByRef, under the convention that leaves it unwritten|
 |[RDC00315](rdc00315.md)|Redundant module option|A module that states Option Base 0 or Option Compare Binary|
+|[RDC00318](rdc00318.md)|Obsolete vbObjectError|The `VBA` library's `vbObjectError`, which code that runs only on RD-VBA does not need|
 |[RDC00405](rdc00405.md)|Implementations should be private|A Public implementation of an interface member or handler of an event|
 |[RDC00407](rdc00407.md)|Unmatched event handler|A handler of a form control's event that does not match the event, and that nothing calls|
 |[RDC00408](rdc00408.md)|Underscore in a public class member|A public member of a class module with an underscore in its name|

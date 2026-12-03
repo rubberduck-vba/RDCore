@@ -1,7 +1,9 @@
 using NSubstitute;
+using System.Globalization;
 using RDCore.Parsing;
 using RDCore.Runtime.Execution;
 using RDCore.Runtime.Semantics;
+using RDCore.Runtime.Semantics.Conversion;
 using RDCore.Runtime.StdLib;
 using RDCore.SDK.Model.AST.Abstract;
 using RDCore.SDK.Model.AST.Declarations;
@@ -257,6 +259,56 @@ public sealed class ErrObjectTests
         err.Raise(new VBLongValue(513));
 
         Assert.AreEqual("MyProject.MyClass", StringOf(err.Source()));
+    }
+
+    // MS-VBAL §6.1.3.2.1.2: the Source is a String and the HelpContext a Long, which each argument is let-coerced to: by the session's regional settings,
+    // whatever culture the thread runs in, and with True -1 (MS-VBAL §5.5.1.2.2).
+    [TestMethod]
+    public void Raise_LetCoercesItsArguments_ByTheSessionsRegionalSettings()
+    {
+        var session = Session();
+        var half = new VBDoubleValue(1.5);
+        var written = (VBStringValue)ValueConversions.ToText(half, session.Environment.Culture, session.Environment.Regional).Value!;
+        var original = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("fr-FR");
+            Assert.AreNotEqual(written.Value, 1.5.ToString(CultureInfo.CurrentCulture), "the premise: the thread's culture writes 1.5 otherwise");
+
+            var result = new ErrObject(session).Raise(new VBLongValue(513), source: new(half), helpContext: new(new VBBooleanValue(true)));
+
+            var raised = (VBApplicationErrorInfo)result.ErrorInfo!;
+            Assert.AreEqual((513, written.Value, (int?)-1), (raised.ErrorId, raised.Source, raised.HelpContext));
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = original;
+        }
+    }
+
+    // an argument that is no value of its parameter's type raises the error its let-coercion raises, as a run-time error of the program, and nothing of the
+    // others is kept: the HelpFile given beside it is not the error object's.
+    [TestMethod]
+    public void Raise_GivenAnArgumentThatIsNoValueOfItsType_RaisesTheErrorItsLetCoercionRaises()
+    {
+        (string Row, VBVariantValue? Source, VBVariantValue? Description, VBVariantValue? HelpContext, VBRuntimeErrorId Error)[] rows =
+        [
+            ("a HelpContext that is no number", null, null, new(new VBStringValue("x")), VBRuntimeErrorId.TypeMismatch),
+            ("a Null HelpContext", null, null, new(VBNullValue.Null), VBRuntimeErrorId.InvalidUseOfNull),
+            ("a Null Source", new(VBNullValue.Null), null, null, VBRuntimeErrorId.InvalidUseOfNull),
+            ("a Null Description", null, new(VBNullValue.Null), null, VBRuntimeErrorId.InvalidUseOfNull),
+        ];
+
+        foreach (var (row, source, description, helpContext, error) in rows)
+        {
+            var err = new ErrObject(Session());
+
+            var result = err.Raise(new VBLongValue(513), source, description, new VBVariantValue(new VBStringValue("help.chm")), helpContext);
+
+            Assert.IsNotInstanceOfType<VBApplicationErrorInfo>(result.ErrorInfo, row);
+            Assert.AreEqual((int)error, result.ErrorInfo!.ErrorId, row);
+            Assert.AreEqual(string.Empty, StringOf(err.HelpFile()), row);
+        }
     }
 
     [TestMethod]

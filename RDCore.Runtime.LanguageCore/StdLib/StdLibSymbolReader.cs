@@ -12,6 +12,7 @@ using RDCore.SDK.Model.Types.Complex;
 using RDCore.SDK.Model.Values.Abstract;
 using RDCore.SDK.Model.Values.Intrinsic;
 using RDCore.SDK.Runtime.Abstract.StdLib;
+using RDCore.SDK.Runtime.StdLib;
 using RDCore.SDK.Runtime.Shared;
 using System.Collections.Immutable;
 using System.Reflection;
@@ -51,6 +52,7 @@ public sealed class StdLibSymbolReader
 
     private readonly Uri _workspaceRoot;
     private readonly Uri _globalsOwnerUri;
+    private readonly Uri _libraryUri;
     private readonly bool _is64Bit;
 
     /// <summary>
@@ -81,7 +83,28 @@ public sealed class StdLibSymbolReader
         _workspaceRoot = workspaceRoot;
         _globalsOwnerUri = globalsOwnerUri ?? workspaceRoot;
         _is64Bit = is64Bit;
+
+        // a module and a class of the library belong to the library's project, and are addressed as its own: under the workspace root, `Strings` would be the
+        // address of the workspace's own module of that name, and the two would share one scope.
+        _libraryUri = new VBProjectSymbol(workspaceRoot, StandardLibrary.LibraryName).Uri;
     }
+
+    /// <summary>
+    /// A member of a module or a class of the standard library as code names it from its module down (<c>Information.IsMissing</c>), read off its
+    /// address, which is under the library's project.
+    /// </summary>
+    /// <remarks>
+    /// A symbol of the workspace of the same name (a module <c>Information</c> with a function <c>IsMissing</c>) is addressed under the workspace root,
+    /// and has none.
+    /// </remarks>
+    /// <param name="symbol">The address of a symbol.</param>
+    /// <returns>The qualified name of the symbol in the library, or <see langword="null"/> for a symbol of no module or class of the library.</returns>
+    public static string? QualifiedNameOf(Uri symbol)
+        => SymbolUri.QualifiedNameOf(symbol) is var name && name.StartsWith(LibraryPrefix, StringComparison.OrdinalIgnoreCase)
+            ? name[LibraryPrefix.Length..]
+            : null;
+
+    private const string LibraryPrefix = StandardLibrary.LibraryName + ".";
 
     /// <summary>
     /// The key that says which declaration a standard-library symbol was read off, carried on the symbol as
@@ -246,7 +269,7 @@ public sealed class StdLibSymbolReader
         var attribute = declaration.GetCustomAttribute<StdLibClassAttribute>()!;
         var name = attribute.Name ?? StdLibNames.ClassName(declaration.Name);
 
-        var symbol = (VBClassModuleSymbol)new VBClassModuleSymbol(_workspaceRoot, _workspaceRoot, name)
+        var symbol = (VBClassModuleSymbol)new VBClassModuleSymbol(_workspaceRoot, _libraryUri, name)
             .With(SymbolProperties.Creatable, attribute.IsCreatable)
             .With(SymbolProperties.Unregistered, attribute.Unregistered)
             // a library's class, as any library's is: MS-VBA compiles a member its declaration does not have (`Err.Nope`, `c.Nope` of a Collection) and
@@ -282,7 +305,7 @@ public sealed class StdLibSymbolReader
     {
         var attribute = declaration.GetCustomAttribute<StdLibModuleAttribute>()!;
         var name = attribute.Name ?? StdLibNames.ModuleName(declaration.Name);
-        var module = new VBStandardModuleSymbol(_workspaceRoot, _workspaceRoot, name);
+        var module = new VBStandardModuleSymbol(_workspaceRoot, _libraryUri, name);
 
         // a standard module's members are separate symbols parented to it, which is what promotes the
         // non-Private ones to the project scope so that `IsNumeric(x)` resolves unqualified - and

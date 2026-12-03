@@ -1252,8 +1252,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
         // a late-bound object's default member is whatever answers to DISPID_VALUE, if anything does.
         if (Execution.External.Automation.LateBinding.IsLateBound(instance.ClassModule))
         {
-            return (objectValue.RuntimeValue, Execution.External.Automation.LateBinding.MemberOf(
-                instance.ClassModule, Execution.External.Automation.LateBinding.DefaultMemberName, RDCore.External.Automation.AutomationInvocation.Get));
+            return (objectValue.RuntimeValue, ObjectDefaultMember.Of(instance.ClassModule, RDCore.External.Automation.AutomationInvocation.Get)!);
         }
 
         // the index expression (MS-VBAL §5.6.13), or the dictionary access (§5.6.14), references the default member of the class the expression is declared
@@ -1643,9 +1642,10 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
         if (UnwrappedOwner(owner) is VBUserDefinedTypeValue udt)
         {
             // MS-VBAL §2.5.1: a field declared As New is an automatic instantiation variable of the record: never Nothing when it is referred to (MS-VBA,
-            // observed in Excel).
+            // observed in Excel). An array field is read as the array the record holds; each element is created when it is indexed (TryCreateElement).
             if (udt.Fields.FirstOrDefault(candidate => string.Equals(candidate.Name, memberName, StringComparison.OrdinalIgnoreCase)) is { } declared
-                && declared.GetProperty(SymbolProperties.AutoInstantiated) && udt.GetFieldHandle(memberName) is { } fieldHandle)
+                && declared.GetProperty(SymbolProperties.AutoInstantiated) && declared is not ITypedSymbol { ResolvedType: VBArrayType }
+                && udt.GetFieldHandle(memberName) is { } fieldHandle)
             {
                 return ReadVariable(session, declared, fieldHandle, referenced: null, isAutoInstantiated: true);
             }
@@ -1923,11 +1923,19 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
         => expression is IndexExpressionNode whole && IsTheArrayItself(session, context, whole) ? whole.Callee : expression;
 
     // whether what an index expression indexes is a variable declared As New - an array of automatic instantiation variables - named bare: a local, a field of
-    // the module, or of the object whose code this is.
+    // the module, or of the object whose code this is; or a field of a record, as the record's type declares it.
     private static bool IsDeclaredAsNew(IRuntimeSession session, RuntimeEvaluationContext context, ExpressionNode callee)
-        => callee is SimpleNameExpressionNode name
-            && session.Symbols.Resolver.ResolveValue(name, ScopeKind.Local, context.Scope).Symbol is { } variable
-            && variable.GetProperty(SymbolProperties.AutoInstantiated);
+        => callee switch
+        {
+            SimpleNameExpressionNode name => session.Symbols.Resolver.ResolveValue(name, ScopeKind.Local, context.Scope).Symbol is { } variable
+                && variable.GetProperty(SymbolProperties.AutoInstantiated),
+            MemberAccessExpressionNode access
+                => DeclaredTypeOfOwner(session, context, access.Owner ?? context.EnclosingWithTargetExpression) is VBUserDefinedType record
+                && record.Fields().FirstOrDefault(
+                    field => string.Equals(field.Name, access.Member.IdentifierName, StringComparison.OrdinalIgnoreCase)) is { } declared
+                && declared.GetProperty(SymbolProperties.AutoInstantiated),
+            _ => false,
+        };
 
     // MS-VBAL §5.6.13: an object of the class it is declared as, given arguments, goes through more than one default member when its default member takes
     // none and returns an object: of a class, or an Object. Where the object is not known, its declared class decides.

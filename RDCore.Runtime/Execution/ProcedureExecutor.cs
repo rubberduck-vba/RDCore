@@ -69,7 +69,7 @@ namespace RDCore.Runtime.Execution;
 /// (<c>JumpTable</c>/<c>GoSubTable</c>) share one selector algorithm (<see cref="JumpTableEvaluator"/>):
 /// evaluate once, Let-coerce to <c>Integer</c>, branch to the n'th label — zero or out-of-range falls
 /// through, negative or over 255 is error 5. <c>GoSub</c> pushes the offset right after itself onto the
-/// activation's own GoSub Resumption List before branching (<see cref="CallStackFrame.PushGoSubReturn"/>);
+/// activation's own GoSub Resumption List before branching (<see cref="CallStackFrame.TryPushGoSubReturn"/>);
 /// <c>On…GoSub</c>'s successful branch does the same. <c>Return</c> pops that list
 /// (<see cref="CallStackFrame.TryPopGoSubReturn"/>) and branches there — an empty list is error 3.
 /// </para>
@@ -676,8 +676,11 @@ public sealed class ProcedureExecutor(IStatementRuntimeSemanticsProvider stateme
                         // an unresolved label already reported its own VBC09309 at lowering time.
                         return RuntimeExecutionOutcome.InternalError;
                     }
-                    activation.PushGoSubReturn(instruction.Offset + 1);
-                    activation.Pc = goSubTarget;
+                    if (ExecuteGoSub(instruction, activation, goSubTarget) is { } stopGoSub
+                        && InterceptError(session, activation, list, instruction.Offset, stopGoSub) is { } unhandledGoSub)
+                    {
+                        return unhandledGoSub;
+                    }
                     break;
 
                 case InstructionKind.Return:
@@ -1761,11 +1764,22 @@ public sealed class ProcedureExecutor(IStatementRuntimeSemanticsProvider stateme
 
         if (pushReturn)
         {
-            activation.PushGoSubReturn(instruction.Offset + 1);
+            return ExecuteGoSub(instruction, activation, target);
         }
-        else
+
+        LeaveLoops(session, activation, instruction.Offset, target);
+        activation.Pc = target;
+        return null;
+    }
+
+    // a GoSub, or an On...GoSub branch taken, to target: null when it branched (MS-VBAL §5.4.2.14); one past the pending GoSubs an activation can have is
+    // error 28, "Out of stack space" (CallStackFrame.MaxGoSubDepth), the GoSub not taken.
+    private static RuntimeExecutionOutcome? ExecuteGoSub(Instruction instruction, CallStackFrame activation, int target)
+    {
+        if (!activation.TryPushGoSubReturn(instruction.Offset + 1))
         {
-            LeaveLoops(session, activation, instruction.Offset, target);
+            return RuntimeExecutionOutcome.Error(VBRuntimeErrorInfo.For(VBRuntimeErrorId.OutOfStackSpace,
+                instruction.Node?.SourceLocation ?? default, Exceptions.VBGoSub_OutOfStackSpace_Verbose));
         }
 
         activation.Pc = target;
