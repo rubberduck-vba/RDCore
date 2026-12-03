@@ -1085,7 +1085,7 @@ internal sealed class SessionSymbols(ISessionStorage storage, RuntimeCallStack c
         // every class that names an interface is resolved again, whichever it is that has just been composed: it may be the
         // interface another holds, as it was.
         var classModules = table.All().OfType<VBClassModuleSymbol>().ToList();
-        var resolved = ImplementedInterfaceResolution.Resolve(classModules);
+        var resolved = ImplementedInterfaceResolution.Resolve(classModules, table.TypeNames);
         foreach (var classModule in classModules)
         {
             if (resolved.TryGetValue(classModule.Uri.AbsoluteUri, out var withInterfaces))

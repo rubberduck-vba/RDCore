@@ -1,4 +1,5 @@
 using RDCore.Runtime.LanguageCore.Services;
+using RDCore.Runtime.LanguageCore.Symbols;
 using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Model.Symbols.Abstract;
 
@@ -20,6 +21,14 @@ public sealed class ImplementedInterfaceResolutionTests
     private static VBClassModuleSymbol LibraryClass(string name)
         => (VBClassModuleSymbol)new VBClassModuleSymbol(LibraryRoot, LibraryRoot, name).With(SymbolProperties.Library, "Lib");
 
+    // the names a type is bound from, as the session's composition has them: the workspace's project, and the project of the library.
+    private static IReadOnlyDictionary<string, VBClassModuleSymbol> Resolve(params VBClassModuleSymbol[] classModules)
+        => ImplementedInterfaceResolution.Resolve(classModules, new ScopeTreeSymbolResolver(ProjectVisibility.ScopeTreeOf(
+        [
+            new VBProjectSymbol(WorkspaceRoot, "Ws"), .. classModules,
+            new VBProjectSymbol(LibraryRoot, "Lib").With(SymbolProperties.Library, "Lib"),
+        ])));
+
     [TestMethod]
     public void AQualifiedName_BindsTheClassOfTheLibraryItNames_NotTheWorkspaceClassOfTheSameName()
     {
@@ -27,7 +36,7 @@ public sealed class ImplementedInterfaceResolutionTests
         var libraryInterface = LibraryClass("IFoo");
         var implementing = WorkspaceClass("Class1", "Lib.IFoo");
 
-        var resolved = ImplementedInterfaceResolution.Resolve([workspaceInterface, libraryInterface, implementing]);
+        var resolved = Resolve(workspaceInterface, libraryInterface, implementing);
 
         var bound = NamedIFoo(resolved[implementing.Uri.AbsoluteUri]);
         Assert.AreEqual(libraryInterface.Uri.AbsoluteUri, bound.Uri.AbsoluteUri);
@@ -45,7 +54,7 @@ public sealed class ImplementedInterfaceResolutionTests
         var libraryInterface = LibraryClass("IFoo");
         var implementing = WorkspaceClass("Class1", "IFoo");
 
-        var resolved = ImplementedInterfaceResolution.Resolve([workspaceInterface, libraryInterface, implementing]);
+        var resolved = Resolve(workspaceInterface, libraryInterface, implementing);
 
         Assert.AreEqual(workspaceInterface.Uri.AbsoluteUri, NamedIFoo(resolved[implementing.Uri.AbsoluteUri]).Uri.AbsoluteUri);
     }
