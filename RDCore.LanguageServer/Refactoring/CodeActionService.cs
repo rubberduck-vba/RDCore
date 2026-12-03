@@ -225,11 +225,12 @@ internal sealed class CodeActions(
                 }
             }
 
-            // the accessors of a property written out of order are written as Get, Let, Set: the move of Move Member, of the accessors of one property.
-            if (diagnostic.Code?.String == AccessorOrderCode && IsAsked(CodeActionKind.QuickFix)
-                && await AccessorOrderActionAsync(request.TextDocument.Uri, diagnostic, cancellationToken) is { } reordering)
+            // a member that the finding is fixed by moving up is offered the move, for the range of the diagnostic.
+            if (fixes?.Refactoring?.Kind is RefactoringKinds.MoveMemberUp && IsAsked(CodeActionHandler.RefactorMoveMemberUp))
             {
-                actions.Add(reordering);
+                var diagnosed = new SourceRange(diagnostic.Range.Start.Line, diagnostic.Range.Start.Character, diagnostic.Range.End.Line, diagnostic.Range.End.Character);
+                actions.AddRange((await MoveMemberActionsAsync(request.TextDocument.Uri, diagnosed, cancellationToken))
+                    .Where(action => action.Kind == CodeActionHandler.RefactorMoveMemberUp).Select(action => action with { Diagnostics = new Container<Diagnostic>(diagnostic) }));
             }
 
             // a CreateObject call of a class the project references is declared as its class, and written as New, preferred.
@@ -421,7 +422,8 @@ internal sealed class CodeActions(
 
         if (IsAsked(CodeActionHandler.RefactorMoveMemberUp) || IsAsked(CodeActionHandler.RefactorMoveMemberDown))
         {
-            actions.AddRange(await MoveMemberActionsAsync(request.TextDocument.Uri, range, cancellationToken));
+            actions.AddRange((await MoveMemberActionsAsync(request.TextDocument.Uri, range, cancellationToken))
+                .Where(move => !actions.Any(action => action.Kind == move.Kind && action.Title == move.Title)).ToArray());
         }
 
         if (IsAsked(CodeActionHandler.SourceSortMembers) && await SortMembersActionAsync(request.TextDocument.Uri, range, cancellationToken) is { } sort)
@@ -649,19 +651,6 @@ internal sealed class CodeActions(
 
         return await moveMember.SortAsync(documentUri, token) is { Edits: not null } answer && ForTheClient(LspEditOf(answer)) is { } applicable
             ? new CodeAction { Title = title, Kind = CodeActionHandler.SourceSortMembers, Edit = applicable }
-            : null;
-    }
-
-    // the code of the diagnostic of the accessors of a property written out of order (RDC00319).
-    private const string AccessorOrderCode = RDCoreDiagnosticCode.CorePrefix + "00319";
-
-    // the quick fix of that diagnostic: the edit that writes the accessors as Get, Let, Set, made and verified; none when nothing can be reordered.
-    private async Task<CodeAction?> AccessorOrderActionAsync(DocumentUri lspUri, Diagnostic diagnostic, CancellationToken token)
-    {
-        var range = new SourceRange(diagnostic.Range.Start.Line, diagnostic.Range.Start.Character, diagnostic.Range.End.Line, diagnostic.Range.End.Character);
-        var (title, answer) = await moveMember.ReorderAccessorsAsync(lspUri.ToUri(), range, token);
-        return title is not null && answer.Edits is not null && ForTheClient(LspEditOf(answer)) is { } applicable
-            ? new CodeAction { Title = title, Kind = CodeActionKind.QuickFix, Diagnostics = new Container<Diagnostic>(diagnostic), Edit = applicable }
             : null;
     }
 

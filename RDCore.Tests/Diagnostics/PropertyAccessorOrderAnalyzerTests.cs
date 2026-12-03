@@ -1,19 +1,16 @@
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Options;
 using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using RDCore.Diagnostics;
 using RDCore.Diagnostics.Analyzers;
 using RDCore.Parsing;
 using RDCore.SDK.Extensibility.Diagnostics;
+using RDCore.SDK.Semantics.Refactoring;
 using RDCore.Tests.Cli;
-using System.Reflection;
-using System.Runtime.CompilerServices;
 
 namespace RDCore.Tests.Diagnostics;
 
 /// <summary>
 /// <c>RDC00319</c>: the accessors of a property written in an order other than <c>Get</c>, <c>Let</c>, <c>Set</c> are a hint, which is about how the module
-/// reads and about nothing else. The analyzer is the one the extension registers.
+/// reads and about nothing else. Its fix is to move the accessor up.
 /// </summary>
 [TestClass]
 public sealed class PropertyAccessorOrderAnalyzerTests
@@ -30,23 +27,16 @@ public sealed class PropertyAccessorOrderAnalyzerTests
 
     private static string Module(params string[] parts) => "Attribute VB_Name = \"Accessors\"\r\n" + string.Join("\r\n", parts);
 
-    // the analyzer as the extension registers it: the registration is what the platform runs.
-    private static IModuleAnalyzer Registered()
-    {
-        // the extension is not started: only the services it registers are asked of it, and the one thing they read of it is the options it was handed.
-        var app = RuntimeHelpers.GetUninitializedObject(typeof(CoreDiagnosticsApp));
-        typeof(CoreDiagnosticsApp).GetFields(BindingFlags.Instance | BindingFlags.NonPublic).Single(field => field.FieldType == typeof(IOptions<DiagnosticsOptions>))
-            .SetValue(app, Options.Create(new DiagnosticsOptions()));
-        var services = new ServiceCollection();
-        typeof(CoreDiagnosticsApp).GetMethod("ConfigureServices", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(app, [services]);
-
-        var registered = services.Where(service => service.ServiceType == typeof(IModuleAnalyzer)).Select(service => service.ImplementationType)
-            .Single(type => type == typeof(PropertyAccessorOrderAnalyzer))!;
-        return (IModuleAnalyzer)Activator.CreateInstance(registered, nonPublic: true)!;
-    }
-
     private static AnalyzerFinding[] Findings(string module)
-        => [.. Registered().Analyze(new ModuleAnalysisContext(Document, new ModuleParser().Parse(Document, module), null))];
+        => [.. new PropertyAccessorOrderAnalyzer().Analyze(new ModuleAnalysisContext(Document, new ModuleParser().Parse(Document, module), null))];
+
+    private static void AssertIsAtTheHeaderOf(AnalyzerFinding finding, string module, int accessor)
+    {
+        var header = module.Split("\r\n").Select((line, index) => (line, index))
+            .Where(item => item.line.StartsWith("Public Property", StringComparison.Ordinal)).ElementAt(accessor);
+        Assert.AreEqual(header.index, finding.Range.Start.Line);
+        Assert.AreEqual(header.line.IndexOf("Value", StringComparison.Ordinal), finding.Range.Start.Character);
+    }
 
     [TestMethod]
     [DataRow("LG", 1, DisplayName = "Let before Get")]
@@ -60,13 +50,11 @@ public sealed class PropertyAccessorOrderAnalyzerTests
 
         var finding = Assert.ContainsSingle(Findings(module));
 
-        var header = module.Split("\r\n").Select((line, index) => (line, index))
-            .Where(item => item.line.StartsWith("Public Property", StringComparison.Ordinal)).ElementAt(misplaced);
         Assert.AreEqual(RDCoreDiagnosticId.PropertyAccessorOrder, finding.Id);
         Assert.AreEqual(DiagnosticSeverity.Hint, finding.Severity);
-        Assert.AreEqual(header.index, finding.Range.Start.Line);
-        Assert.AreEqual(header.line.IndexOf("Value", StringComparison.Ordinal), finding.Range.Start.Character);
+        AssertIsAtTheHeaderOf(finding, module, misplaced);
         StringAssert.Contains(finding.Message, "'Value'");
+        Assert.AreEqual(RefactoringKinds.MoveMemberUp, finding.Fixes?.Refactoring?.Kind, "the fix moves the accessor up");
     }
 
     [TestMethod]
@@ -88,6 +76,19 @@ public sealed class PropertyAccessorOrderAnalyzerTests
         var finding = Assert.ContainsSingle(Findings(module));
 
         StringAssert.Contains(finding.Message, "'Second'");
+    }
+
+    // a comment line, or another member, between the accessors changes where they are written, and not the order they are in.
+    [TestMethod]
+    [DataRow("' a comment of its own\r\n", DisplayName = "a comment line between them")]
+    [DataRow("Public Sub Other()\r\nEnd Sub\r\n", DisplayName = "another member between them")]
+    public void AccessorsNotWrittenOneAfterAnother_AreAHint_AtTheOneOutOfPlace(string between)
+    {
+        var module = Module(Accessor('S'), between, Accessor('G'));
+
+        var finding = Assert.ContainsSingle(Findings(module));
+
+        AssertIsAtTheHeaderOf(finding, module, 1);
     }
 
     // two accessors in different branches of one #If block are alternatives: only one of them is compiled, and neither comes before the other.

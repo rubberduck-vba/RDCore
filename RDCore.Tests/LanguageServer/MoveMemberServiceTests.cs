@@ -449,70 +449,93 @@ public sealed class MoveMemberServiceTests
         => [.. new PropertyAccessorOrderAnalyzer()
             .Analyze(new ModuleAnalysisContext(AccessorsDocument, new ModuleParser().Parse(AccessorsDocument, text), null)).Select(finding => finding.Message)];
 
-    [TestMethod]
-    [DataRow(7, 20, DisplayName = "from the Set, which is written first")]
-    [DataRow(11, 20, DisplayName = "from the Let")]
-    [DataRow(16, 20, DisplayName = "from the Get, which is written last")]
-    public async Task TheAccessorsOfAProperty_AreWrittenGetLetSet_WithTheirCommentsAndBodies(int line, int character)
+    // the module once the accessor the hint is first at is moved up, verified as a move is; null when nothing is hinted.
+    private static string? MovedUp(string text)
     {
-        var (title, answer) = await Sut().ReorderAccessorsAsync(AccessorsDocument, At(line, character), CancellationToken.None);
+        var parse = new ModuleParser().Parse(AccessorsDocument, text);
+        var findings = new PropertyAccessorOrderAnalyzer().Analyze(new ModuleAnalysisContext(AccessorsDocument, parse, null)).ToArray();
+        if (findings.Length == 0)
+        {
+            return null;
+        }
 
-        Assert.IsNull(answer.Refusal, answer.Refusal);
-        Assert.AreEqual("Write the accessors of 'Item' as Get, Let, Set", title);
-        Assert.AreEqual(Version, answer.Version);
-        var reordered = DeclarationEdits.ApplyTo(Accessors, answer.Edits!);
-        Assert.AreEqual("Option Explicit\r\nPrivate v As Long\r\n\r\nPublic Sub Omega()\r\nEnd Sub\r\n\r\n" + ItemInOrder + AccessorsTail, reordered);
-        Assert.IsEmpty(Hinted(reordered).Where(message => message.Contains("'Item'", StringComparison.Ordinal)));
+        var plan = MemberMoves.Plan(parse, text, findings[0].Range, MemberMoveDirection.Up)!;
+        Assert.IsNull(plan.Refusal);
+        var moved = DeclarationEdits.ApplyTo(text, MemberMoves.Edits(text, plan));
+        Assert.IsTrue(MemberMoves.Verify(plan, new ModuleParser().Parse(AccessorsDocument, moved)), "the module the move leaves is the module as it should be");
+        return moved;
     }
 
+    private const string Heading = "Option Explicit\r\nPrivate v As Long\r\n\r\nPublic Sub Omega()\r\nEnd Sub\r\n\r\n";
+
+    // Set, Let, Get: the Let goes above the Set, then the Get above the Let, each alone with its comment and its body, and the hint is gone.
     [TestMethod]
-    public async Task AccessorsInOrder_OrNotWrittenOneAfterAnother_AreOfferedNoReordering()
+    public void AnAccessorOutOfPlace_MovesUpAlone_AboveTheFirstOneThatReadsBestAfterIt_UntilTheHintIsGone()
     {
-        // premise: Amount is not the property that is out of order here, and it is the one whose accessors have a Sub between them.
-        Assert.IsFalse(Hinted(Accessors).Any(message => message.Contains("'Amount'", StringComparison.Ordinal)));
+        var first = MovedUp(Accessors)!;
+        var second = MovedUp(first)!;
 
-        var amount = await Sut().ReorderAccessorsAsync(AccessorsDocument, At(20, 20), CancellationToken.None);
-        var sub = await Sut().ReorderAccessorsAsync(AccessorsDocument, At(3, 20), CancellationToken.None);
-
-        Assert.IsNull(amount.Title);
-        Assert.IsNull(amount.Answer.Edits);
-        Assert.IsNull(sub.Title);
-        Assert.IsNull(sub.Answer.Edits);
+        const string Let = "Public Property Let Item(ByVal n As Long)\r\n    v = n\r\nEnd Property\r\n";
+        const string Set = "' written last\r\nPublic Property Set Item(ByVal o As Object)\r\n    ' the set body\r\nEnd Property\r\n";
+        const string Get = "' written first\r\nPublic Property Get Item() As Long\r\n    Item = v\r\nEnd Property\r\n";
+        Assert.AreEqual(Heading + Let + "\r\n" + Set + "\r\n" + Get + AccessorsTail, first);
+        Assert.AreEqual(Heading + ItemInOrder + AccessorsTail, second);
+        Assert.IsNull(MovedUp(second));
     }
 
+    // a comment line of its own between the accessors stays where it is: only the accessor, with the comments directly above it, moves.
     [TestMethod]
-    public void TheVerificationOfAReordering_TakesOnlyTheModuleWithItsAccessorsInOrder()
+    public void AComment_BetweenTwoAccessors_StaysWhereItIs_WhenAnAccessorMovesUp()
     {
-        var parse = new ModuleParser().Parse(AccessorsDocument, Accessors);
-        var reordered = new ModuleParser().Parse(AccessorsDocument, Accessors.Replace(ItemOutOfOrder, ItemInOrder, StringComparison.Ordinal));
-        var withoutTheSet = ItemInOrder[..ItemInOrder.IndexOf("\r\n\r\n' written last", StringComparison.Ordinal)] + "\r\n";
-        var lost = new ModuleParser().Parse(AccessorsDocument, Accessors.Replace(ItemOutOfOrder, withoutTheSet, StringComparison.Ordinal));
+        const string Set = "Public Property Set V(ByVal o As Object)\r\nEnd Property\r\n";
+        const string Get = "' reads\r\nPublic Property Get V() As Long\r\n    V = 1\r\nEnd Property\r\n";
 
-        Assert.IsTrue(MemberMoves.VerifyAccessorOrder(parse, reordered, At(7, 20)));
-        Assert.IsFalse(MemberMoves.VerifyAccessorOrder(parse, parse, At(7, 20)), "not reordered");
-        Assert.IsFalse(MemberMoves.VerifyAccessorOrder(parse, lost, At(7, 20)), "an accessor lost");
+        Assert.AreEqual(Get + "\r\n" + Set + "\r\n' a comment of its own\r\n", MovedUp(Set + "\r\n' a comment of its own\r\n\r\n" + Get));
     }
 
-    // a diagnostic of the hint, sent back with a request for code actions, is offered the reordering as a quick fix of its own.
+    // another member between the accessors: the accessor goes above the other one, and the member stays after it.
     [TestMethod]
-    public async Task TheHintOfTheAccessorOrder_IsOfferedTheReordering_AsAQuickFix()
+    public void AnAccessor_WithAnotherMemberBetween_MovesUp_AboveTheOneThatReadsBestAfterIt_AndPassesNothingElse()
     {
-        var diagnostic = new Diagnostic { Code = "RDC00319", Range = new Range(7, 25, 7, 29), Severity = DiagnosticSeverity.Hint, Message = "out of order" };
+        const string Set = "Public Property Set V(ByVal o As Object)\r\nEnd Property\r\n";
+        const string Other = "Public Sub Other()\r\nEnd Sub\r\n";
+        const string Get = "Public Property Get V() As Long\r\n    V = 1\r\nEnd Property\r\n";
+
+        Assert.AreEqual(Get + "\r\n" + Set + "\r\n" + Other, MovedUp(Set + "\r\n" + Other + "\r\n" + Get));
+    }
+
+    // Move Member Up of an accessor that is in its place is the move of the property, as it was.
+    [TestMethod]
+    public void AnAccessorInItsPlace_IsMovedWithItsProperty()
+    {
+        var text = Heading + ItemInOrder + AccessorsTail;
+
+        var plan = MemberMoves.Plan(new ModuleParser().Parse(AccessorsDocument, text), text, At(11, 20), MemberMoveDirection.Up)!;
+
+        Assert.HasCount(3, plan.Units[plan.Moved].Members);
+    }
+
+    // a diagnostic that carries the fix of a move up is offered the move, for its range, as the refactoring it is.
+    [TestMethod]
+    public async Task ADiagnosticWhoseFixIsAMoveUp_IsOfferedTheMove()
+    {
+        var fixes = new DiagnosticFixes { Refactoring = new RefactoringFix { Kind = RefactoringKinds.MoveMemberUp } };
+        var diagnostic = new Diagnostic { Code = "RDC", Range = new Range(11, 25, 11, 29), Severity = DiagnosticSeverity.Hint, Message = "out of order", Data = fixes.ToData() };
         var actions = await Handler().Handle(new CodeActionParams
         {
             TextDocument = new TextDocumentIdentifier(DocumentUri.From(AccessorsDocument)),
             Range = diagnostic.Range,
             Context = new CodeActionContext
             {
-                Diagnostics = new Container<Diagnostic>(diagnostic), Only = new Container<CodeActionKind>(CodeActionKind.QuickFix),
+                Diagnostics = new Container<Diagnostic>(diagnostic), Only = new Container<CodeActionKind>(new CodeActionKind("refactor.move")),
             },
         }, CancellationToken.None);
 
-        var fix = actions!.Select(action => action.CodeAction!).Single(action => action.Title.StartsWith("Write the accessors", StringComparison.Ordinal));
-        Assert.AreEqual(CodeActionKind.QuickFix, fix.Kind);
+        var fix = actions!.Select(action => action.CodeAction!).Single(action => action.Kind == CodeActionHandler.RefactorMoveMemberUp);
+        Assert.AreEqual("Move 'Item' up", fix.Title);
         Assert.AreEqual(diagnostic, fix.Diagnostics!.Single());
         var edits = fix.Edit!.DocumentChanges?.Single().TextDocumentEdit!.Edits ?? fix.Edit.Changes![DocumentUri.From(AccessorsDocument)];
-        Assert.HasCount(1, edits);
+        Assert.HasCount(2, edits);
     }
 
     // sorting writes the procedures in the order of their kinds and names, and keeps the accessors of a property in the order they are written in: a module

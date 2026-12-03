@@ -4,6 +4,7 @@ using RDCore.SDK.Extensibility.Diagnostics;
 using RDCore.SDK.Model.AST.Declarations;
 using RDCore.SDK.Platform.Protocol;
 using RDCore.SDK.Semantics;
+using RDCore.SDK.Semantics.Refactoring;
 
 namespace RDCore.Diagnostics.Analyzers;
 
@@ -20,7 +21,8 @@ namespace RDCore.Diagnostics.Analyzers;
 /// <para>
 /// The accessors of a name are those of the module's syntax tree. Two of them in different branches of one <c>#If</c> block are alternatives, of which
 /// at most one is compiled, so neither is judged against the other. The finding is at the name of the first accessor that is written after one that reads
-/// best after it.
+/// best after it. The fix is to move that accessor up, which the language server makes: it goes above the first accessor that reads best after it, and the
+/// hint is raised again at the next accessor out of place, until the accessors are in order.
 /// </para>
 /// </remarks>
 internal sealed class PropertyAccessorOrderAnalyzer : IModuleAnalyzer
@@ -47,7 +49,10 @@ internal sealed class PropertyAccessorOrderAnalyzer : IModuleAnalyzer
                     RDCoreDiagnosticId.PropertyAccessorOrder.ToCode(),
                     misplaced.NameRange ?? misplaced.SourceLocation.Range,
                     DiagnosticSeverity.Hint,
-                    AnalyzerMessages.Format(RDCoreDiagnosticsResources.PropertyAccessorOrder_Message, misplaced.Name));
+                    AnalyzerMessages.Format(RDCoreDiagnosticsResources.PropertyAccessorOrder_Message, misplaced.Name))
+                {
+                    Fixes = new DiagnosticFixes { Refactoring = new RefactoringFix { Kind = RefactoringKinds.MoveMemberUp } },
+                };
             }
         }
     }

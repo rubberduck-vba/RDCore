@@ -39,12 +39,6 @@ internal interface IMoveMemberService
     /// when the sorted copy is not the module as the sort should leave it.
     /// </summary>
     Task<MemberMoveAnswer> SortAsync(Uri documentUri, CancellationToken token);
-
-    /// <summary>
-    /// The edits that write the accessors of the property a range is in as <c>Get</c>, <c>Let</c>, <c>Set</c>, made and verified on a copy of the module, with
-    /// the title of the fix; why they are not reordered when there is nothing to reorder, or when the reordered copy is not the module as it should be left.
-    /// </summary>
-    Task<(string? Title, MemberMoveAnswer Answer)> ReorderAccessorsAsync(Uri documentUri, SourceRange range, CancellationToken token);
 }
 
 /// <summary>
@@ -124,21 +118,6 @@ internal sealed class MoveMemberService(IRenameService rename, IParsingClientSer
         return modules.All(module => MemberMoves.VerifySort(module.Parse, module.PartOf(sorted), text))
             ? new MemberMoveAnswer(documentUri, document.Version, edits, null)
             : new MemberMoveAnswer(documentUri, document.Version, null, Format("SortMembers_VerificationFailed"));
-    }
-
-    public async Task<(string? Title, MemberMoveAnswer Answer)> ReorderAccessorsAsync(Uri documentUri, SourceRange range, CancellationToken token)
-    {
-        if (await ModuleAtAsync(documentUri, range, token) is not { } module
-            || MemberMoves.AccessorOrder(module.Parse, module.Source, range) is not { } reorder)
-        {
-            return (null, new MemberMoveAnswer(documentUri, null, null, Format("AccessorOrder_Nothing")));
-        }
-
-        var title = Format("AccessorOrder_Title", reorder.Name);
-        var reordered = await parsing.ParseFragmentAsync(module.Document.Id.Uri.ToUri(), DeclarationEdits.ApplyTo(module.Source, reorder.Edits), token);
-        return (title, MemberMoves.VerifyAccessorOrder(module.Parse, module.PartOf(reordered), range)
-            ? new MemberMoveAnswer(documentUri, module.Document.Version, reorder.Edits, null)
-            : new MemberMoveAnswer(documentUri, null, null, Format("AccessorOrder_VerificationFailed", reorder.Name)));
     }
 
     // the module a range of a document is in: the block whose lines hold its start, or else the document's own module; null for a document of no module, and

@@ -34,15 +34,6 @@
   <data name="MoveMember_DocumentChanged" xml:space="preserve">
     <value>Le document a changé depuis que le déplacement a été offert : demandez-le de nouveau.</value>
   </data>
-  <data name="AccessorOrder_Title" xml:space="preserve">
-    <value>Écrire les accesseurs de '{0}' dans l'ordre Get, Let, Set</value>
-  </data>
-  <data name="AccessorOrder_Nothing" xml:space="preserve">
-    <value>Les accesseurs de cette propriété ne peuvent pas être écrits ici dans l'ordre Get, Let, Set : autre chose que des lignes vides les sépare.</value>
-  </data>
-  <data name="AccessorOrder_VerificationFailed" xml:space="preserve">
-    <value>Les accesseurs de '{0}' ne sont pas réordonnés : le module qui en résulterait n'a pas passé la vérification.</value>
-  </data>
   <data name="SortMembers_Title" xml:space="preserve">
     <value>Trier les procédures par type, puis par nom</value>
   </data>
