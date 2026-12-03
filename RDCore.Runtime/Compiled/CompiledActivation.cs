@@ -450,8 +450,8 @@ public sealed partial class CompiledActivation : ILightActivation
     }
 
     /// <summary>
-    /// The cell numbered <paramref name="number"/>, of a scalar slot that is not a parameter passed by reference: the frame's, when it holds one for it - the
-    /// cell an interpreted caller gave a parameter, a variable it declared - and otherwise one holding the payload of the slot's kind, whose other half
+    /// The cell numbered <paramref name="number"/>, of a scalar slot that is not a parameter passed by reference: the frame's, when it holds one for it (the
+    /// cell an interpreted caller gave a parameter, a variable it declared), and otherwise one holding the payload of the slot's kind, whose other half
     /// compiled code gives as zero, which the frame is given.
     /// </summary>
     /// <returns><see langword="null"/> when the frame holds the variable in no cell of its kind: the activation is then the interpreter's.</returns>

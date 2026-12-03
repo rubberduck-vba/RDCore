@@ -363,7 +363,7 @@ public static class VariantOperations
     /// <param name="left">The left operand.</param>
     /// <param name="right">The right operand.</param>
     /// <param name="result">The operation's result.</param>
-    /// <returns><see langword="false"/> when it is the interpreter's: it raises an error, or its result is no payload.</returns>
+    /// <returns><see langword="false"/> when it is the interpreter's: it raises an error, or its result is not a payload.</returns>
     public static bool Binary(VariantOperator @operator, VariantPayload left, VariantPayload right, out VariantPayload result)
     {
         var done = RuntimeExpressionEvaluator.TryOperateDeferred(@operator, left.Value, right.Value, out var payload);

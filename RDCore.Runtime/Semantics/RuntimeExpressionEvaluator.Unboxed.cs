@@ -654,7 +654,7 @@ public sealed partial class RuntimeExpressionEvaluator
     /// <param name="lhs">The payload of the left operand.</param>
     /// <param name="rhs">The payload of the right operand.</param>
     /// <param name="result">The operation's result.</param>
-    /// <returns><see langword="false"/> when the operation is not done on payloads: it raises an error, or its result is no payload.</returns>
+    /// <returns><see langword="false"/> when the operation is not done on payloads: it raises an error, or its result is not a payload.</returns>
     internal static bool TryOperateDeferred(VariantOperator @operator, ScalarPayload lhs, ScalarPayload rhs, out ScalarPayload result)
     {
         if (ScalarKinds.OfShared(lhs.Type) is { } left && ScalarKinds.OfShared(rhs.Type) is { } right)
