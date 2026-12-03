@@ -25,7 +25,7 @@ public sealed class LateBoundParameterlessMemberTests
         "End Property");
 
     // the Long counts 10 to 12 as a typed array, a Variant holding them and a Collection of them; a 2 by 3 grid with 7 at (1, 2); a Cell, as itself and in a
-    // Variant; a String and a Long.
+    // Variant; a String and a Long; and public variables of a Long, a String and a Variant.
     private static readonly string Basket = ModuleWorkspace.ClassModule("Basket",
         "Option Explicit",
         "Private mItems() As Customer",
@@ -33,6 +33,9 @@ public sealed class LateBoundParameterlessMemberTests
         "Private mGrid() As Long",
         "Private mBag As Collection",
         "Private mCell As Cell",
+        "Public Number As Long",
+        "Public Text As String",
+        "Public Values As Variant",
         "Private Sub Class_Initialize()",
         "    ReDim mItems(1)",
         "    Set mItems(0) = New Customer",
@@ -125,6 +128,10 @@ public sealed class LateBoundParameterlessMemberTests
     [DataRow("Debug.Print o.WrappedF(1)", DisplayName = "a function of a Variant holding an array")]
     [DataRow("Debug.Print o.Label(1)", DisplayName = "a Property Get of a String")]
     [DataRow("Debug.Print o.Size(1)", DisplayName = "a Property Get of a Long")]
+    [DataRow("Debug.Print o.Number(1)", DisplayName = "a public variable of a Long")]
+    [DataRow("Debug.Print o.Text(1)", DisplayName = "a public variable of a String")]
+    [DataRow("o.Values = Array(5, 6, 7): Debug.Print o.Values(1)", DisplayName = "a public variable of a Variant holding an array")]
+    [DataRow("v.Values = Array(5, 6, 7): Debug.Print v.Values(1)", DisplayName = "a public variable, through a Variant")]
     [DataRow("Debug.Print v.Counts(1)", DisplayName = "through a Variant")]
     [DataRow("With o: Debug.Print .Counts(1): End With", DisplayName = "through a With block")]
     [DataRow("Dim c As Object: Set c = New Collection: c.Add 10: Debug.Print c.Count(1)", DisplayName = "a Collection's Count")]
