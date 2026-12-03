@@ -51,10 +51,7 @@ public sealed record class MemberAccessExpressionStaticSemantics : IStaticSemant
         }
 
         var memberName = memberAccess.Member.IdentifierName;
-        // MS-VBAL §5.6.2.1: a property is evaluated as a data value through its Property Get, which a Property Let or Set of the same name declared before it
-        // is not.
-        var named = CurrentMembersOf(context, ownerType).Where(candidate => string.Equals(candidate.Name, memberName, StringComparison.OrdinalIgnoreCase)).ToArray();
-        var found = named.OfType<VBPropertyGetMemberSymbol>().FirstOrDefault() ?? named.FirstOrDefault();
+        var found = ValueMemberOf(context, ownerType, memberName);
         if (found is not null)
         {
             return StaticSemanticsEvaluationResult.Success(found.ResolvedType is VBUnresolvedType ? CurrentTypes.Of(context.Resolver, found.ResolvedType) : found.ResolvedType);
@@ -67,6 +64,15 @@ public sealed record class MemberAccessExpressionStaticSemantics : IStaticSemant
         return owner is VBClassType classType && IsExtensible(context, classType)
             ? StaticSemanticsEvaluationResult.Success(VBUnknownType.TypeInfo)
             : StaticSemanticsEvaluationResult.Error(VBCompileErrorInfo.For(VBCompileErrorId.MethodOrDataMemberNotFound, expression.Location, memberName));
+    }
+
+    // MS-VBAL §5.6.2.1: a property is evaluated as a data value through its Property Get, which a Property Let or Set of the same name declared before it
+    // is not.
+    internal static VBTypeMemberSymbol? ValueMemberOf(StaticEvaluationContext context, IVBMemberOwnerType ownerType, string memberName)
+    {
+        var named = CurrentMembersOf(context, ownerType)
+            .Where(candidate => string.Equals(candidate.Name, memberName, StringComparison.OrdinalIgnoreCase)).ToArray();
+        return named.OfType<VBPropertyGetMemberSymbol>().FirstOrDefault() ?? named.FirstOrDefault();
     }
 
     // whether a class says it is extensible (SymbolProperties.Extensible), as its declaration is now.
