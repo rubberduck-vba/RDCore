@@ -1,5 +1,6 @@
 ﻿using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using RDCore.Diagnostics.Model;
+using RDCore.Runtime.LanguageCore.StdLib;
 using RDCore.SDK.Extensibility.Diagnostics;
 using RDCore.SDK.Model.AST.Abstract;
 using RDCore.SDK.Model.AST.Expressions;
@@ -70,7 +71,7 @@ internal sealed class IIfSideEffectAnalyzer : IModuleAnalyzer
     private static string? CalledName(SyntaxNode node, ExpressionFactDto fact) => fact switch
     {
         { Classification: FactClassification.Function or FactClassification.Property, Binding: { } binding }
-            when fact.Flags.HasFlag(ValueExpressionSemanticFlags.ProcedureCall) && !Pure.Contains(SymbolUri.QualifiedNameOf(binding)) => SymbolUri.NameOf(binding),
+            when fact.Flags.HasFlag(ValueExpressionSemanticFlags.ProcedureCall) && !IsPure(binding) => SymbolUri.NameOf(binding),
         { Classification: FactClassification.UnboundMember } => node switch
         {
             MemberAccessExpressionNode access => access.Member.IdentifierName,
@@ -80,8 +81,10 @@ internal sealed class IIfSideEffectAnalyzer : IModuleAnalyzer
         _ => null,
     };
 
+    private static bool IsPure(Uri binding) => StdLibSymbolReader.QualifiedNameOf(binding) is { } name && Pure.Contains(name);
+
     private static bool IsBoundTo(ExpressionFactDto fact, string qualifiedName)
-        => fact.Binding is { } binding && string.Equals(SymbolUri.QualifiedNameOf(binding), qualifiedName, StringComparison.OrdinalIgnoreCase);
+        => fact.Binding is { } binding && string.Equals(StdLibSymbolReader.QualifiedNameOf(binding), qualifiedName, StringComparison.OrdinalIgnoreCase);
 
     // the argument given to a parameter of IIf: by its name, or at its position when no argument names it.
     private static ExpressionNode? Part(IndexExpressionNode call, int position, string name)
