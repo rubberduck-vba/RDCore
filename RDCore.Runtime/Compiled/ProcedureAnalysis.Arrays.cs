@@ -188,9 +188,8 @@ internal sealed partial class ProcedureAnalysis
             return null;
         }
 
-        var optionBase = variable.ScopeKind is not ScopeKind.Local ? DeclaredVariableDefaults.ModuleOptionBaseOf(_session, variable)
-            : _session.Symbols.TryGetModule(SymbolUri.ModuleNameOf(_procedure.ParentUri), out var module) ? module.Directives.Base
-            : 0;
+        Symbol declared = variable.ScopeKind is ScopeKind.Local ? _procedure : variable;
+        var optionBase = Execution.RuntimeProcedureInvoker.DeclaringModuleDirectives(_session.Symbols, declared).Base;
         var which = (dimension as ConstantNode)?.Integral ?? 1;
         if (DeclaredVariableDefaults.DimensionsOf(_session, new ArrayBoundEvaluator(_evaluator, letCoercion), variable, optionBase) is not { } dimensions
             || which < 1 || which > dimensions.Length)

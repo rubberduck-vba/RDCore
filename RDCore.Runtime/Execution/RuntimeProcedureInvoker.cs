@@ -869,13 +869,20 @@ public sealed class RuntimeProcedureInvoker(IRuntimeSession Session, IReadOnlyDi
     private Activation ActivationOf(VBTypeMemberSymbol procedure) => new(
         new StaticSymbol(procedure.Name, procedure.Kind, procedure.ResolvedType),
         new SyntaxNodeId(procedure.Uri.AbsolutePath, []),
-        DeclaringModuleDirectives(procedure),
+        DeclaringModuleDirectives(Session.Symbols, procedure),
         LanguageCore.Binding.FrameLayout.For(procedure));
 
-    // the module a procedure is declared in is its symbol's parent, a standard module or a class module. A procedure whose parent is not a module symbol
-    // — one the session has no module for — runs under the defaults, which is what every activation used to do.
-    private ModuleDirectives DeclaringModuleDirectives(VBTypeMemberSymbol procedure)
-        => Session.Symbols.TryGetModule(SymbolUri.ModuleNameOf(procedure.ParentUri), out var module)
+    /// <summary>
+    /// The <c>Option</c> directives of the module that declares <paramref name="declared"/>, a procedure or a variable of a module (MS-VBAL §5.2.1).
+    /// </summary>
+    /// <remarks>
+    /// The module is found by its address, which the symbol is addressed under: a referenced project's module of a name the project also has is its own.
+    /// A symbol of no module the session has takes the defaults.
+    /// </remarks>
+    /// <param name="symbols">The session's symbols.</param>
+    /// <param name="declared">The procedure or the variable.</param>
+    internal static ModuleDirectives DeclaringModuleDirectives(ISessionSymbols symbols, Symbol declared)
+        => symbols.TryGetModule(SymbolUri.Module(SymbolUri.ProjectRootOf(declared.Uri), SymbolUri.ModuleNameOf(declared.Uri)), out var module)
             ? module.Directives
             : ModuleDirectives.None;
 

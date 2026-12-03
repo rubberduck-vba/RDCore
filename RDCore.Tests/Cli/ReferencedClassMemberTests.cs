@@ -329,6 +329,28 @@ public sealed class ReferencedClassMemberTests
         Assert.IsTrue(errors.Any(error => IsOf(error, $"{LibraryName}.Caller", "AppOnly")), string.Join("; ", errors));
     }
 
+    // MS-VBAL §5.2.1: a procedure runs under the Option directives of the module that declares it. The referenced project's module Util declares
+    // Option Base 1 and Option Compare Text, and the project's module of the same name declares neither: the referenced project's code bounds its arrays
+    // from 1, its module's array included, and compares text as text.
+    [TestMethod]
+    [DataRow(VBExecutionEngine.Interpreter)]
+    [DataRow(VBExecutionEngine.Compiled)]
+    public async Task AReferencedProjectsModule_NamedAsAModuleOfTheProject_RunsUnderItsOwnDirectives(VBExecutionEngine engine)
+    {
+        var own = new Source("Util", ModuleType.StdModule, ModuleWorkspace.StandardModule("Util", "Option Explicit", "Public Sub Own()", "End Sub"));
+        var util = new Source("Util", ModuleType.StdModule, ModuleWorkspace.StandardModule("Util",
+            "Option Explicit", "Option Base 1", "Option Compare Text", "Private M(2) As Long",
+            "Public Function Probe() As String", "    Dim A(2) As Long",
+            "    Probe = LBound(A) & \"/\" & LBound(M) & \"/\" & (\"a\" = \"A\") & \"/\" & InStr(\"xA\", \"a\")", "End Function"));
+
+        var (errors, run) = await LoadAsync([own], [NavalLib with { Modules = [.. Library, util] }], run: true, inspect: null, engine: engine,
+            main: "Debug.Print NavalLib.Util.Probe()");
+
+        Assert.IsEmpty(errors, string.Join("; ", errors));
+        Assert.AreEqual(ExecutionOutcome.Completed, run!.Outcome, $"{run.ErrorMessage} {string.Join("; ", run.Diagnostics ?? [])}");
+        CollectionAssert.AreEqual(new[] { "1/1/True/2" }, run.Output.Select(line => line.Trim()).ToArray());
+    }
+
     // RD-VBAL §2.6.1: a syntax error in the code of a referenced project refuses the run, as one in a module of the project does, and names the module.
     [TestMethod]
     public async Task ASyntaxErrorInAReferencedProjectsCode_RefusesTheRun_NamingTheModule()
@@ -694,9 +716,11 @@ public sealed class ReferencedClassMemberTests
     }
 
     // with whenStopped, the program runs under a debugger, and the run is what whenStopped answers, given the run so far and a function that runs it again.
+    // The code runs in the engine given, or the default one.
     private static async Task<(IReadOnlyList<string> Errors, ExecuteResult? Run)> LoadAsync(
         IReadOnlyList<Source> ownModules, IReadOnlyList<Project> references, bool run, Func<EnvironmentSessionProvider, Task>? inspect,
-        Func<EnvironmentSessionProvider, ExecuteResult, Func<Task<ExecuteResult>>, Task<ExecuteResult>>? whenStopped = null, params string[] main)
+        Func<EnvironmentSessionProvider, ExecuteResult, Func<Task<ExecuteResult>>, Task<ExecuteResult>>? whenStopped = null,
+        VBExecutionEngine engine = SdkEnvironmentOptions.DefaultExecutionEngine, params string[] main)
     {
         var program = ModuleWorkspace.StandardModule("Program", ["Option Explicit", "Public Sub Main()", .. main, "End Sub"]);
         Source[] own = [.. ownModules, new("Program", ModuleType.StdModule, program)];
@@ -716,7 +740,7 @@ public sealed class ReferencedClassMemberTests
 
         // the session reads the project's modules from its folder, as the host does.
         var files = own.ToDictionary(module => Path.Combine(AppFolder, module.FileName), module => new MockFileData(module.Text));
-        var profile = new RuntimeEnvironmentProfile(Is64Bit: true, 0, 1252, false, ExecutionEngine: SdkEnvironmentOptions.DefaultExecutionEngine);
+        var profile = new RuntimeEnvironmentProfile(Is64Bit: true, 0, 1252, false, ExecutionEngine: engine);
         using var provider = new EnvironmentSessionProvider(profile, new MockFileSystem(files), NullLogger<EnvironmentSessionProvider>.Instance);
         provider.Compose(project.ProjectInfo, AppRoot);
 
