@@ -102,7 +102,7 @@ public sealed class VerboseMessageTextTests
         => Assert.AreEqual(string.Empty, Formatted(new VerboseMessageOptions(IsEnabled: false), Message, AtOnePosition, Operands(FrameId)));
 
     [TestMethod]
-    public void ShowValues_LeavesTheTypeACoercionIsGivenWithoutAValue()
+    public void ShowValues_PutsTheCoercionsSourceValueBeforeItsType()
         => Assert.AreEqual($"💠 {Message}[VBBinaryOperatorExpressionNode] 🔑 {Id(ExpressionId)}📌 L1C2👉 Frame details:    >💥 {Id(FrameId)}[40000]:Long -> Integer",
             Formatted(new VerboseMessageOptions(ShowValues: true), Message, AtOnePosition, Coercion()));
 

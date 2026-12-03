@@ -74,7 +74,7 @@ public sealed class VerboseMessageFormatter(IOptions<VerboseMessageOptions> opti
         if (frame.Coercion is { } coercion)
         {
             builder
-                .WithEnclosedIf(withValues, "[", coercion.Source.Value ?? "🦄", "]:")
+                .WithEnclosedIf(withValues && coercion.Source.Value is not null, "[", coercion.Source.Value!, "]:")
                 .Append(coercion.Source.TypeName)
                 .Append(" -> ")
                 .Append(coercion.DestinationTypeName);
