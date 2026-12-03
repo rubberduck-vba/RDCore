@@ -197,6 +197,20 @@ public sealed class RunSessionsTests
             Assert.AreEqual((int)VBRuntimeErrorId.WrongNumberOfArgumentsOrInvalidPropertyAssignment, ran.ErrorNumber);
         });
 
+    // the refusal says what is wrong with this call, beside the error's own message: the procedure, and the arguments it takes and is given.
+    [TestMethod]
+    public async Task ARunGivenMoreArgumentsThanTheProcedureTakes_SaysWhichProcedure()
+        => await WithRunSessionsAsync(async runs =>
+        {
+            var session = await runs.OpenAsync(ProjectUri, CancellationToken.None);
+
+            var ran = await runs.ExecuteAsync(Run(session, "Bump", new RunValue("Long", "1")), CancellationToken.None).WaitAsync(Patience);
+
+            Assert.AreEqual(ExecutionOutcome.RuntimeError, ran.Outcome, ran.ErrorMessage);
+            Assert.IsNotNull(ran.ErrorVerbose, "the refusal carries its verbose text");
+            StringAssert.Contains(ran.ErrorVerbose, "Bump");
+        });
+
     [TestMethod]
     public async Task ARunSession_IsUnknown_OnceTheProjectIsComposedAgain()
         => await WithRunSessionsAsync(async (shell, runs) =>
