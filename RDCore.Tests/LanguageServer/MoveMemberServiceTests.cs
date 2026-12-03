@@ -504,7 +504,7 @@ public sealed class MoveMemberServiceTests
         Assert.AreEqual(Get + "\r\n" + Set + "\r\n" + Other, MovedUp(Set + "\r\n" + Other + "\r\n" + Get));
     }
 
-    // Move Member Up of an accessor that is in its place is the move of the property, as it was.
+    // Move Member Up of an accessor that is in its place moves the whole property.
     [TestMethod]
     public void AnAccessorInItsPlace_IsMovedWithItsProperty()
     {
