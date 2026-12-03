@@ -445,7 +445,7 @@ internal static class InlineCall
 
     // the body inlined into another module means what it says under that module's options and #Const values: refused where the same text would mean something
     // else. Option Compare decides how its strings compare (MS-VBAL §5.2.1.1); Option Base, the lower bound of an array it declares without one and of what
-    // Array gives (§5.2.1.2); a #Const, which branch of its #If blocks runs (§3.4.1).
+    // Array gives (§5.2.1.2), which VBA.Array, no ArrayExpressionNode, does not follow; a #Const, which branch of its #If blocks runs (§3.4.1).
     private static InlineRefusal? OptionsRefusalOf(
         RenameContext context, Symbol callee, ExtractionProcedureAnalysis procedure, ExtractionModuleAnalysis analysis, ExtractionModuleAnalysis? caller,
         Site site)
@@ -466,7 +466,7 @@ internal static class InlineCall
         if (own.Base != theirs.Base
             && body.Any(node => node is ArrayBoundsNode bounds && !bounds.Bounds.IsDefaultOrEmpty && bounds.Bounds.Any(bound => bound.LowerBound is null)
                 || node is RedimDimensionNode { LowerBound: null }
-                || node is SimpleNameExpressionNode name && name.IdentifierName.Equals("Array", StringComparison.OrdinalIgnoreCase)))
+                || node is ArrayExpressionNode))
         {
             return new(InlineRefusalKind.OptionBase, callee.Name, site.Statement.SourceLocation);
         }
