@@ -110,7 +110,7 @@ public sealed class FilterTests
 
     [TestMethod]
     [DataRow(2)]
-    [DataRow(-2)]
+    [DataRow(-1)]
     [DataRow(240)]
     public void Filter_WithACompareThatIsNoModeNorLocale_IsError5(int compare)
         => Assert.AreEqual((int)VBRuntimeErrorId.InvalidProcedureCallOrArgument, ErrorOf(Module().Filter(StringArray("a"), new VBStringValue("a"), Include, (VBCompareMethod)compare)));

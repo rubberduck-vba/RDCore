@@ -96,7 +96,7 @@ public sealed class ReplaceTests
     }
 
     [TestMethod]
-    [DataRow(-2)]
+    [DataRow(-1)]
     [DataRow(240)]
     [DataRow(5000)]
     public void Replace_WithACompareThatIsNoModeNorLocale_IsError5(int compare)

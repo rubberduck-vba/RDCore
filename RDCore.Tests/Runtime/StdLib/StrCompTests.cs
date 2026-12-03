@@ -45,32 +45,29 @@ public sealed class StrCompTests
 
     [TestMethod]
     [DataRow(2)]
-    [DataRow(-2)]
+    [DataRow(-1)]
     [DataRow(240)]
     public void StrComp_WithACompareThatIsNoModeNorLocale_IsError5(int compare)
         => Assert.AreEqual((int)VBRuntimeErrorId.InvalidProcedureCallOrArgument, ErrorOf(Module().StrComp(V("a"), V("A"), (VBCompareMethod)compare)));
 
-    // vb6.exe: parity-029 small-misc. -1 is vbUseCompareOption: the calling module's Option Compare, Binary where it declares none.
+    // vb6.exe: parity-029 small-misc; Excel: oracle instr-text I01, I02 (StrComp("", "", -1) is 0, StrComp("a", "A", -1) is error 5 in both modules).
+    // Two zero-length strings are equal whatever Compare is, as a zero-length search takes no Compare in InStr.
     [TestMethod]
-    [DataRow(null, "0", "1", "0", DisplayName = "no Option Compare")]
-    [DataRow(OptionCompare.Binary, "0", "1", "0", DisplayName = "Option Compare Binary")]
-    [DataRow(OptionCompare.Text, "0", "0", "0", DisplayName = "Option Compare Text")]
-    public void StrComp_FromSource_WithVbUseCompareOption_FollowsTheModulesOptionCompare(OptionCompare? mode, string empty, string sameLetter, string sameCase)
-        => CollectionAssert.AreEqual(new[] { empty, sameLetter, sameCase },
-            RunUnder(mode, "Debug.Print StrComp(\"\", \"\", -1)", "Debug.Print StrComp(\"a\", \"A\", -1)", "Debug.Print StrComp(\"a\", \"a\", -1)"));
+    [DataRow(-1)]
+    [DataRow(2)]
+    [DataRow(240)]
+    [DataRow(0)]
+    [DataRow(1)]
+    public void StrComp_OfTwoZeroLengthStrings_IsZero_WhateverTheCompare(int compare)
+        => Assert.AreEqual(0, IntegerOf(Module().StrComp(V(""), V(""), (VBCompareMethod)compare)));
 
-    // the Compare argument of every comparing function is read in one place, so -1 means the same to each.
     [TestMethod]
-    [DataRow(null, "0|0|abc|0|-1", DisplayName = "no Option Compare")]
-    [DataRow(OptionCompare.Binary, "0|0|abc|0|-1", DisplayName = "Option Compare Binary")]
-    [DataRow(OptionCompare.Text, "2|2|axc|1|0", DisplayName = "Option Compare Text")]
-    public void InStrInStrRevReplaceSplitAndFilter_WithVbUseCompareOption_FollowTheModulesOptionCompare(OptionCompare? mode, string expected)
+    [DataRow(null)]
+    [DataRow(OptionCompare.Text)]
+    public void StrComp_FromSource_OfTwoZeroLengthStringsWithMinusOne_IsZero_AndOfTwoLettersError5(OptionCompare? mode)
     {
-        var printed = RunUnder(mode,
-            "Debug.Print InStr(1, \"abc\", \"B\", -1) & \"|\" & InStrRev(\"abc\", \"B\", -1, -1) & \"|\" & Replace(\"abc\", \"B\", \"x\", 1, -1, -1)" +
-            " & \"|\" & UBound(Split(\"aXb\", \"x\", -1, -1)) & \"|\" & UBound(Filter(Array(\"a\", \"B\"), \"b\", True, -1))");
-
-        Assert.AreEqual(expected, printed.Single());
+        Assert.AreEqual("0", RunUnder(mode, "Debug.Print StrComp(\"\", \"\", -1)").Single());
+        Assert.AreEqual((int)VBRuntimeErrorId.InvalidProcedureCallOrArgument, RunToErrorUnder(mode, "Debug.Print StrComp(\"a\", \"A\", -1)"));
     }
 
     [TestMethod]

@@ -63,7 +63,7 @@ public sealed class TextSearchTests
     // knows of as a locale - a neutral language, a locale, one with a sort order, and the default locales' identifiers.
     [TestMethod]
     [DataRow("InStr(1, 'xAx', 'a', 3) ;; InStr(1, 'xAx', 'a', 4) ;; InStr(1, 'xAx', 'a', 100) ;; InStr(1, 'xAx', 'a', 1031) ;; InStr(1, 'xAx', 'a', 1033) ;; InStr(1, 'xAx', 'a', 65535) ;; InStr(1, 'xAx', 'a', 65536) ;; InStr(1, 'xAx', 'a', -1) ;; InStr(1, 'xAx', 'a', -2)",
-        "2|2|2|2|2|e5|e5|0|e5", DisplayName = "neutral languages and locales, and values that are none")]
+        "2|2|2|2|2|e5|e5|e5|e5", DisplayName = "neutral languages and locales, and values that are none")]
     [DataRow("InStr(1, 'xAx', 'a', 32767) ;; InStr(1, 'xAx', 'a', 32768) ;; InStr(1, 'xAx', 'a', 49151) ;; InStr(1, 'xAx', 'a', 65534) ;; InStr(1, 'xAx', 'a', 5000) ;; InStr(1, 'xAx', 'a', 20000) ;; InStr(1, 'xAx', 'a', 40000)",
         "e5|e5|e5|e5|e5|e5|e5", DisplayName = "the identifiers of no locale")]
     [DataRow("InStr(1, 'xAx', 'a', 5) ;; InStr(1, 'xAx', 'a', 19) ;; InStr(1, 'xAx', 'a', 25) ;; InStr(1, 'xAx', 'a', 128) ;; InStr(1, 'xAx', 'a', 129) ;; InStr(1, 'xAx', 'a', 1024) ;; InStr(1, 'xAx', 'a', 2048) ;; InStr(1, 'xAx', 'a', 3072)",
@@ -73,7 +73,7 @@ public sealed class TextSearchTests
     [DataRow("InStr(1, 'xAx', 'a', 58378) ;; InStr(1, 'xAx', 'a', 9999) ;; StrComp('A', 'a', 66567) ;; Replace('xAx', 'a', '-', 1, -1, 66567) ;; StrComp('A', 'a', 240) ;; Replace('xAx', 'a', '-', 1, -1, 240)",
         "e5|e5|0|x-x|e5|e5", DisplayName = "StrComp and Replace with a sort order, and with no locale")]
     [DataRow("InStr(1, 'xAx', 'a', 2.6) ;; InStr(1, 'xAx', 'a', 1033.4) ;; InStr(1, 'xAx', 'a', '1033') ;; InStr(1, 'xAx', 'a', 1.5) ;; InStr(1, 'xAx', 'a', 0.5) ;; InStr(1, 'xAx', 'a', True) ;; InStr(1, 'xAx', 'a', 4294968329#) ;; InStr(1, 'xAx', 'a', -64503)",
-        "2|2|2|e5|0|0|e6|e5", DisplayName = "Compare let-coerced to a Long")]
+        "2|2|2|e5|0|e5|e6|e5", DisplayName = "Compare let-coerced to a Long")]
     [DataRow("StrComp('A', 'a', 1033) ;; StrComp('A', 'a', 3) ;; Replace('xAx', 'a', '-', 1, -1, 1033) ;; UBound(Split('xAx', 'a', -1, 1033)) ;; InStrRev('xAx', 'a', -1, 1033) ;; UBound(Filter(Array('A'), 'a', True, 1033))",
         "0|0|x-x|1|2|0", DisplayName = "every member under a locale")]
     public async Task ACompareThatIsALocaleIdentifier_IsThatLocalesComparison_AndAnyOtherIsError5(string expressions, string expected)

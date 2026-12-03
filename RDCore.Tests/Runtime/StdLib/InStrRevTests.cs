@@ -86,7 +86,7 @@ public sealed class InStrRevTests
     }
 
     [TestMethod]
-    [DataRow(-2)]
+    [DataRow(-1)]
     [DataRow(240)]
     [DataRow(5000)]
     public void InStrRev_WithACompareThatIsNoModeNorLocale_IsError5(int compare)
