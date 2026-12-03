@@ -1071,7 +1071,7 @@ public sealed class ProcedureExecutorTests
         Assert.AreEqual((int)VBRuntimeErrorId.ReturnWithoutGoSub, outcome.ErrorInfo!.ErrorId);
     }
 
-    // MS-VBAL 5.4.2.13/.16; vb6.exe: parity-029 on-goto-256. 2 labels: 0 and 3 and 255 fall through, 2 branches, 256 and -1 are error 5.
+    // MS-VBAL §5.4.2.13/.16; vb6.exe. With 2 labels: 0 and 3 and 255 fall through, 2 branches, 256 and -1 are error 5.
     [TestMethod]
     [DataRow("GoTo", 256, 5)]
     [DataRow("GoTo", -1, 5)]
