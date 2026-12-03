@@ -1082,27 +1082,32 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
             return (notSet, true);
         }
 
+        RuntimeSemanticsEvaluationResult returned;
         if (TryResolveInvocableMember(session, context, qualified.Owner, owner, qualified.Member.IdentifierName) is not { } found)
         {
-            return (EvaluateInstanceField(session, context, qualified, owner, qualified.Member.IdentifierName), false);
+            returned = EvaluateInstanceField(session, context, qualified, owner, qualified.Member.IdentifierName);
         }
-
-        var returnsToBeIndexed = ReturnsToBeIndexed(found.Member, indexExpression.Arguments);
-        if (PropertyCalledByAStatement(session, qualified, owner, found.Member, returnsToBeIndexed) is { } refused)
+        else
         {
-            return (refused, true);
-        }
+            var returnsToBeIndexed = ReturnsToBeIndexed(found.Member, indexExpression.Arguments);
+            if (PropertyCalledByAStatement(session, qualified, owner, found.Member, returnsToBeIndexed) is { } refused)
+            {
+                return (refused, true);
+            }
 
-        if (!returnsToBeIndexed)
-        {
-            return (InvokeProcedure(session, context, found.Member, indexExpression.Arguments, found.Receiver,
-                reachedThrough: ReachedThrough(qualified, context), call: indexExpression), true);
+            if (!returnsToBeIndexed)
+            {
+                return (InvokeProcedure(session, context, found.Member, indexExpression.Arguments, found.Receiver,
+                    reachedThrough: ReachedThrough(qualified, context), call: indexExpression), true);
+            }
+
+            returned = InvokeProcedure(session, context, found.Member, [], found.Receiver, call: qualified);
         }
 
         // called late, on an Object or a Variant, the arguments go to IDispatch with the member: an object it returns takes them, at its default member, and
-        // what is not an object is error 451, as of a default member (CallDefaultMember; recorded in Excel).
-        var returned = InvokeProcedure(session, context, found.Member, [], found.Receiver, call: qualified);
-        return returned.IsSuccess && UnwrappedOwner(returned.Result!) is not VBObjectValue
+        // what is not an object is error 451, as of a default member (CallDefaultMember; recorded in Excel). A public variable of the object is a member that
+        // takes no arguments, and its value is not indexed by them (recorded in Excel).
+        return returned.IsSuccess && UnwrappedOwner(owner) is VBObjectValue && UnwrappedOwner(returned.Result!) is not VBObjectValue
             && DeclaredTypeOfOwner(session, context, qualified.Owner ?? context.EnclosingWithTargetExpression) is VBObjectType or VBVariantType
                 ? (RuntimeSemanticsEvaluationResult.Error(VBRuntimeErrorInfo.For(VBRuntimeErrorId.PropertyLetNotDefinedPropertyGetDidNotReturnObject,
                     indexExpression.Location, string.Format(Exceptions.VBMemberAccess_TakesNoArguments_Verbose, qualified.Member.IdentifierName))), true)
