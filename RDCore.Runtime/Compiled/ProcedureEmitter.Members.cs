@@ -48,6 +48,6 @@ internal sealed partial class ProcedureEmitter
         _il.Emit(OpCodes.Ldloc, value);
         _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.LetMember))!);
         _il.Emit(OpCodes.Brfalse, CallFailedAfterSpillAt(let.Offset));
-        EmitReadBackAfterStatement(let.Offset);
+        EmitReadBack(let.Offset + 1);
     }
 }
