@@ -50,7 +50,7 @@ public sealed class ObjectValueErrorTests
         => CollectionAssert.AreEqual(Enumerable.Repeat("ERR 438", Reads.Length).ToArray(), await Read("Set o = New Class1"));
 
     [TestMethod]
-    // Excel (oracle variant-len Z05): Len of an Object variable that holds an object with no default member is error 438.
+    // Observed in Excel: Len of an Object variable that holds an object with no default member is error 438.
     public async Task LenOfAnObjectVariableHoldingAnObjectWithNoDefaultMember_IsError438()
         => CollectionAssert.AreEqual(new[] { "ERR 438" }, await Run(string.Empty, "Dim o As Object", "Set o = New Class1", "On Error Resume Next",
             "Dim n As Long", "n = Len(o)", "If Err.Number <> 0 Then Debug.Print \"ERR \" & Err.Number Else Debug.Print n"));
@@ -58,8 +58,7 @@ public sealed class ObjectValueErrorTests
     [TestMethod]
     // MS-VBA: Len, & and + of this object in a Variant raise 458 (Variable uses an Automation type not supported), where the same object in an Object
     // variable is read as its value (o + 1.5 is 43.5): an artifact of how it calls a private class, which a value read the way the specification reads it
-    // has no part of. Len of the value, a Long, is the 2 characters of its text, as Excel gives Len of an Object that holds it (oracle variant-len Y03 and
-    // Y07; LenB is 4, Y04).
+    // has no part of. Len of the value, a Long, is the 2 characters of its text, and LenB is 4, as Excel gives them for an Object variable that holds it.
     public async Task AnObjectWithADefaultMember_IsItsValue()
         => CollectionAssert.AreEqual(new[] { "4", "42", "42", "42", "2", "42", "43.5", "42", "42", "2A", "42", "1" }, await Read("Set o = New DfltNum"));
 
