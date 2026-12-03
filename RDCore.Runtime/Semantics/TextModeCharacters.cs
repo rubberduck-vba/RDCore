@@ -128,14 +128,15 @@ public static class TextModeCharacters
     /// is <c>カ</c>), a ligature as its letters (<c>ﬁ</c> is <c>fi</c>) and <c>ẞ</c> as <c>ß</c>.
     /// </summary>
     /// <remarks>
-    /// Excel: oracle text-compare-locale, pairs P03, P17, P18, P19 and P25. The ligatures <c>ﬀ</c> to <c>ﬆ</c> other than <c>ﬁ</c> are read like it,
-    /// which that oracle did not measure. Accents are not here: <c>é</c> is not <c>e</c> in either group.
+    /// Excel: oracle text-compare-locale, pairs P03, P17-P19 and P25-P31: every ligature <c>ﬀ</c> to <c>ﬆ</c> is its letters, so <c>ﬅ</c> is
+    /// <c>ſt</c> (a long s), which is not <c>st</c>. Accents are not here: <c>é</c> is not <c>e</c> in either group.
     /// </remarks>
     /// <param name="c">The character.</param>
     /// <returns>Its reading, or <see langword="null"/> when it is read as itself.</returns>
     public static string? ComparisonExtra(char c) => c switch
     {
         'ẞ' => "ß",
+        'ﬅ' => "ſt",
         (>= '！' and <= '～') or (>= '｡' and <= 'ﾟ') or (>= 'ﬀ' and <= 'ﬆ') => c.ToString().Normalize(NormalizationForm.FormKC),
         (>= 'ぁ' and <= 'ゖ') or 'ゝ' or 'ゞ' => ((char)(c + 0x60)).ToString(),
         _ => null,

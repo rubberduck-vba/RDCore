@@ -77,6 +77,14 @@ public sealed class TextCompareLocaleTests
     [DataRow("P23", "F0", "64", Differs, DisplayName = "P23 eth is not d")]
     [DataRow("P24", "149", "27 6E", Differs, DisplayName = "P24 n preceded by apostrophe is not 'n")]
     [DataRow("P25", "FB01", "66 69", Folds, DisplayName = "P25 fi ligature = fi")]
+    [DataRow("P26", "FB00", "66 66", Folds, DisplayName = "P26 ff ligature = ff")]
+    [DataRow("P27", "FB02", "66 6C", Folds, DisplayName = "P27 fl ligature = fl")]
+    [DataRow("P28", "FB03", "66 66 69", Folds, DisplayName = "P28 ffi ligature = ffi")]
+    [DataRow("P29", "FB04", "66 66 6C", Folds, DisplayName = "P29 ffl ligature = ffl")]
+    [DataRow("P30", "FB05", "73 74", Differs, DisplayName = "P30 long s t ligature is not st")]
+    [DataRow("P31", "FB06", "73 74", Folds, DisplayName = "P31 st ligature = st")]
+    [DataRow("P32", "61 AD 62", "61 62", Folds, DisplayName = "P32 a soft hyphen b = ab")]
+    [DataRow("P33", "61 0 62", "61 62", Folds, DisplayName = "P33 a NUL b = ab")]
     public Task TheComparisonGroup_FoldsWhatExcelFolds(string id, string a, string b, string expected)
         => AssertOperationsAsync(id,
             "Debug.Print IIf(a = b, \"T\", \"F\")\r\nDebug.Print StrComp(a, b, vbTextCompare)\r\nDebug.Print StrComp(a, b, 1033)\r\n"
@@ -109,6 +117,14 @@ public sealed class TextCompareLocaleTests
     [DataRow("P23", "F0", "64", NotFound, DisplayName = "P23 eth is not d")]
     [DataRow("P24", "149", "27 6E", NotFound, DisplayName = "P24 n preceded by apostrophe is not 'n")]
     [DataRow("P25", "FB01", "66 69", NotFound, DisplayName = "P25 fi ligature is not fi")]
+    [DataRow("P26", "FB00", "66 66", NotFound, DisplayName = "P26 ff ligature is not ff")]
+    [DataRow("P27", "FB02", "66 6C", NotFound, DisplayName = "P27 fl ligature is not fl")]
+    [DataRow("P28", "FB03", "66 66 69", NotFound, DisplayName = "P28 ffi ligature is not ffi")]
+    [DataRow("P29", "FB04", "66 66 6C", NotFound, DisplayName = "P29 ffl ligature is not ffl")]
+    [DataRow("P30", "FB05", "73 74", NotFound, DisplayName = "P30 long s t ligature is not st")]
+    [DataRow("P31", "FB06", "73 74", NotFound, DisplayName = "P31 st ligature is not st")]
+    [DataRow("P32", "61 AD 62", "61 62", NotFound, DisplayName = "P32 a soft hyphen b is not ab")]
+    [DataRow("P33", "61 0 62", "61 62", NotFound, DisplayName = "P33 a NUL b is not ab")]
     public Task TheSearchGroup_FoldsWhatExcelFolds(string id, string a, string b, string expected)
         => AssertOperationsAsync(id,
             "Debug.Print InStr(1, a, b, vbTextCompare)\r\nDebug.Print InStr(1, a, b, 1033)\r\nDebug.Print InStrRev(a, b, -1, vbTextCompare)\r\n"

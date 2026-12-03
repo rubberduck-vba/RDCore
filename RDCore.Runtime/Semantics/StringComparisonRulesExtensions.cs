@@ -247,8 +247,10 @@ public static class StringComparisonRulesExtensions
         }
 
         var (casing, keeps) = SearchLetters(rules);
+        // the letters are folded already, so the collation ignores no more case: the long s of U+FB05 is not an s (Excel: oracle text-compare-locale P30),
+        // where ICU's case folding would make it one. What it ignores anyway is a soft hyphen or a NUL (P32, P33).
         return Math.Sign(compareInfo.Compare(
-            TextModeCharacters.ComparisonLetters(left, casing, keeps), TextModeCharacters.ComparisonLetters(right, casing, keeps), TextOptions));
+            TextModeCharacters.ComparisonLetters(left, casing, keeps), TextModeCharacters.ComparisonLetters(right, casing, keeps), CompareOptions.None));
     }
 
     private static IEnumerable<(int Index, int Length)> FindEvery(StringComparisonRules rules, string source, string value)
