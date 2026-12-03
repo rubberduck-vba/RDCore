@@ -3485,11 +3485,14 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
             return false;
         }
 
+        // an element of a param array given a variable is the variable (MS-VBAL §5.3.1.5): passed on, it is the variable's declared type that what the callee
+        // assigns is coerced to, as an assignment to the element is (VariantReferenceBindingHandle).
+        var itemType = VariantReferenceBindingHandle.DeclaredTypeOf(cell, array.ItemType);
         borrowed.Add(address);
         reference = external
-            ? new VBRuntimeReference(address, parameter.ResolvedType is VBUnknownType ? array.ItemType : ReferencedType(parameter, array.ItemType),
+            ? new VBRuntimeReference(address, parameter.ResolvedType is VBUnknownType ? itemType : ReferencedType(parameter, itemType),
                 new VBArrayElementLocation(array, indices))
-            : new VBRuntimeReference(address, ReferencedType(parameter, array.ItemType));
+            : new VBRuntimeReference(address, ReferencedType(parameter, itemType));
         return true;
     }
 
