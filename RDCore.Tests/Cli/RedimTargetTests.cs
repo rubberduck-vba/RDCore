@@ -88,19 +88,19 @@ public sealed class RedimTargetTests
     public Task AnotherModulesArray_KeepsItsElementType()
         => AssertError("Can't change data types of array elements", "ReDim Dyn(2) As String");
 
-    // MS-VBA, Excel: an enumeration is its own declared type in a ReDim's As clause, not the Long it holds (oracle redim-enum E14, E03, E15).
+    // MS-VBA, Excel: an enumeration is its own declared type in a ReDim's As clause, and differs from the Long it holds.
     [TestMethod]
-    [DataRow("Dim a() As Long", "ReDim a(2) As VbDayOfWeek", DisplayName = "Excel: oracle redim-enum E14, Long to a library enumeration")]
-    [DataRow("Dim a() As Color", "ReDim a(3) As Long", DisplayName = "Excel: oracle redim-enum E03, an enumeration to Long")]
-    [DataRow("Dim a() As Color", "ReDim a(3) As Shade", DisplayName = "Excel: oracle redim-enum E15, an enumeration to another")]
+    [DataRow("Dim a() As Long", "ReDim a(2) As VbDayOfWeek", DisplayName = "Long to a library enumeration")]
+    [DataRow("Dim a() As Color", "ReDim a(3) As Long", DisplayName = "an enumeration to Long")]
+    [DataRow("Dim a() As Color", "ReDim a(3) As Shade", DisplayName = "an enumeration to another")]
     public Task AReDimBetweenAnEnumerationAndAnotherElementType_CantChangeTheDataTypesOfTheElements(string declaration, string redim)
         => AssertError("Can't change data types of array elements", declaration, redim);
 
-    // the same enumeration, named plainly, through the library's qualifier or as the library's own, is the array's element type (oracle E04, E26, E25).
+    // the same enumeration, named plainly, through the library's qualifier or as the library's own, is the array's element type.
     [TestMethod]
-    [DataRow("Dim a() As Color", "ReDim a(3) As Color", DisplayName = "Excel: oracle redim-enum E04, the same enumeration")]
-    [DataRow("Dim a() As VBA.VbDayOfWeek", "ReDim a(2) As VbDayOfWeek", DisplayName = "Excel: oracle redim-enum E26, qualified then plain")]
-    [DataRow("Dim a() As VbDayOfWeek", "ReDim a(2) As VbDayOfWeek", DisplayName = "Excel: oracle redim-enum E25, a library enumeration")]
+    [DataRow("Dim a() As Color", "ReDim a(3) As Color", DisplayName = "the same enumeration")]
+    [DataRow("Dim a() As VBA.VbDayOfWeek", "ReDim a(2) As VbDayOfWeek", DisplayName = "qualified then plain")]
+    [DataRow("Dim a() As VbDayOfWeek", "ReDim a(2) As VbDayOfWeek", DisplayName = "a library enumeration")]
     public async Task AReDimAsTheSameEnumeration_IsValid(string declaration, string redim)
         => CollectionAssert.AreEqual(new[] { "ok" }, await RunAsync([], Modules, ProgramWithoutProbe(declaration, redim, "Debug.Print \"ok\"")));
 
