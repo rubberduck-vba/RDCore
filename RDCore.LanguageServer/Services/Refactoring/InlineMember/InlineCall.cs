@@ -1392,7 +1392,7 @@ internal static class InlineCall
 
         private static string NameOf(SemanticId id) => id.Uri.Fragment[(id.Uri.Fragment.LastIndexOf('.') + 1)..];
 
-        private static int NameLength(string written) => written.TakeWhile(character => char.IsLetterOrDigit(character) || character == '_').Count();
+        private static int NameLength(string written) => written.TakeWhile(VBIdentifier.IsIdentifierCharacter).Count();
 
         private static bool Within(SourceRange range, SourceRange body) => body.Start <= range.Start && range.End <= body.End;
 

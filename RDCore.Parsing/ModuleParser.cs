@@ -221,7 +221,7 @@ public partial class ModuleParser(
         }
 
         var end = starts[line] + at;
-        while (end < content.Length && (char.IsLetterOrDigit(content[end]) || content[end] == '_'))
+        while (end < content.Length && VBIdentifier.IsIdentifierCharacter(content[end]))
         {
             end++;
         }
@@ -1449,7 +1449,7 @@ public partial class ModuleParser(
 
     // a token that is a name, or a keyword spelled as one: what an identifier is written as.
     private static bool IsWord(IToken token)
-        => token.Type == VBALexer.IDENTIFIER || (token.Text.Length > 0 && char.IsLetter(token.Text[0]) && token.Text.All(c => char.IsLetterOrDigit(c) || c == '_'));
+        => token.Type == VBALexer.IDENTIFIER || VBIdentifier.IsIdentifier(token.Text);
 
     // an expression that the expressions in it are nested in (RD-VBAL 2.6.1: an operand, an argument, what parentheses hold, the owner of a member access, the
     // callee of an index expression, what New, TypeOf...Is and AddressOf are written around). What is written around an argument to pass it by name (a:=) or

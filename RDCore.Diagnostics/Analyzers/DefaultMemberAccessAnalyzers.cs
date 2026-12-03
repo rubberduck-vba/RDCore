@@ -251,7 +251,7 @@ internal static class DefaultMemberAccesses
     /// <param name="member">The name of the member.</param>
     public static string? Written(string? member)
         => member is not { Length: > 0 } name ? null
-            : char.IsLetter(name[0]) && name.All(character => char.IsLetterOrDigit(character) || character == '_') && !VBIdentifier.IsReserved(name) ? name
+            : VBIdentifier.IsIdentifier(name) && !VBIdentifier.IsReserved(name) ? name
             : name.IndexOfAny([']', '\r', '\n']) < 0 ? $"[{name}]"
             : null;
 }
