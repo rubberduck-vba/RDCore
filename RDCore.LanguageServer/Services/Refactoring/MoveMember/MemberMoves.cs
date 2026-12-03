@@ -58,6 +58,11 @@ internal sealed record class MemberMovePlan(ImmutableArray<MemberUnit> Units, in
 }
 
 /// <summary>
+/// The accessors of a property written as <c>Get</c>, <c>Let</c>, <c>Set</c>: the property's name, and the edits that write them so.
+/// </summary>
+internal sealed record class AccessorReorder(string Name, IReadOnlyList<RefactorTextEdit> Edits);
+
+/// <summary>
 /// Move Member Up and Move Member Down: a procedure of a module, with its comments and its <c>Attribute</c> lines, goes above the procedure before it or below
 /// the one after it. The <c>Property Get</c>, <c>Let</c> and <c>Set</c> of one name written one after another move together, and are passed together.
 /// </summary>
@@ -153,6 +158,83 @@ internal static class MemberMoves
             .Order(StringComparer.OrdinalIgnoreCase);
         return Keys(parse).SequenceEqual(Keys(sorted), StringComparer.OrdinalIgnoreCase) && Sort(sorted, sortedText).Count == 0;
     }
+
+    /// <summary>
+    /// The edits that write the accessors of the property a range is in, <c>Get</c>, then <c>Let</c>, then <c>Set</c> (<see cref="MemberEdits.Reorder"/>), with
+    /// their comments and <c>Attribute</c> lines: the accessors written one after another with nothing but blank lines between them are reordered, and those
+    /// in the other branch of an <c>#If</c> block than the one the range is in are left alone. None when the module does not parse, the range is in no
+    /// accessor, or its accessors are in order already, or are not written one after another.
+    /// </summary>
+    /// <remarks>
+    /// The order of the accessors changes nothing the module means: which accessor a call reaches is decided by how the property is used.
+    /// </remarks>
+    public static AccessorReorder? AccessorOrder(ModuleParseResult parse, string text, SourceRange range)
+    {
+        var accessors = AccessorsAt(parse, range);
+        if (accessors.Count < 2)
+        {
+            return null;
+        }
+
+        var edits = MemberEdits.Reorder(
+            text, [.. accessors.Select(accessor => MemberEdits.Extent(parse, text, accessor))],
+            Comparer<MemberExtent>.Create((first, second) => AccessorRank(first.Member).CompareTo(AccessorRank(second.Member))));
+        return edits.Count == 0 ? null : new AccessorReorder(accessors[0].Name, edits);
+    }
+
+    /// <summary>
+    /// Whether the module, reordered, is the module as the reordering leaves it: it parses, it has the procedures it had, each in the branches of the
+    /// <c>#If</c> blocks it was in, and the accessors of the property are in order.
+    /// </summary>
+    /// <param name="parse">The module before the reordering.</param>
+    /// <param name="reordered">The module after it.</param>
+    /// <param name="range">The range of the property's accessor the reordering was asked for, in <paramref name="parse"/>.</param>
+    public static bool VerifyAccessorOrder(ModuleParseResult parse, ModuleParseResult reordered, SourceRange range)
+    {
+        if (!reordered.IsSuccess || reordered.SyntaxTree is null || AccessorsAt(parse, range) is not [var accessor, ..])
+        {
+            return false;
+        }
+
+        static IEnumerable<string> Keys(ModuleParseResult module) => ProceduresOf(module)
+            .Select(procedure => $"{procedure.Member.MemberKind} {procedure.Member.Name} {string.Join(",", procedure.Branches)}")
+            .Order(StringComparer.OrdinalIgnoreCase);
+        var first = reordered.SyntaxTree.Children.OfType<MemberDeclarationNode>()
+            .First(member => IsAccessor(member) && member.Name.Equals(accessor.Name, StringComparison.OrdinalIgnoreCase));
+        var ranks = AccessorsAt(reordered, first.SourceLocation.Range).Select(AccessorRank).ToArray();
+        return Keys(parse).SequenceEqual(Keys(reordered), StringComparer.OrdinalIgnoreCase) && ranks.SequenceEqual(ranks.Order());
+    }
+
+    // the accessors of the property a range is in, in the order they are written: those of its name, but not the ones in another branch of an #If block than
+    // the accessor the range is in.
+    private static IReadOnlyList<MemberDeclarationNode> AccessorsAt(ModuleParseResult parse, SourceRange range)
+    {
+        if (!parse.IsSuccess || parse.SyntaxTree is null)
+        {
+            return [];
+        }
+
+        var accessors = parse.SyntaxTree.Children.OfType<MemberDeclarationNode>().Where(IsAccessor).ToArray();
+        if (accessors.FirstOrDefault(accessor => Holds(accessor.SourceLocation.Range, range)) is not { } at)
+        {
+            return [];
+        }
+
+        var blocks = ConditionalCompilationBlocks.Of(parse.PrecompilerTrivia);
+        return [.. accessors.Where(accessor => accessor.Name.Equals(at.Name, StringComparison.OrdinalIgnoreCase)
+            && (accessor == at || !blocks.AreAlternatives(at.SourceLocation, accessor.SourceLocation)))];
+    }
+
+    private static bool IsAccessor(MemberDeclarationNode member) => AccessorRank(member) >= 0 && member is not ExternalMemberDeclarationNode;
+
+    // Get, then Let, then Set.
+    private static int AccessorRank(MemberDeclarationNode member) => member.MemberKind switch
+    {
+        MemberKind.PropertyGet => 0,
+        MemberKind.PropertyLet => 1,
+        MemberKind.PropertySet => 2,
+        _ => -1,
+    };
 
     // by kind, then by name: the Subs, then the Functions, then the properties.
     private static int SortOrder(MemberUnit first, MemberUnit second)

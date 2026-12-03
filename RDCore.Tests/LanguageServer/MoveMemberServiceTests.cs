@@ -6,7 +6,9 @@ using OmniSharp.Extensions.JsonRpc;
 using OmniSharp.Extensions.LanguageServer.Protocol;
 using OmniSharp.Extensions.LanguageServer.Protocol.Client.Capabilities;
 using OmniSharp.Extensions.LanguageServer.Protocol.Models;
+using RDCore.Diagnostics.Analyzers;
 using RDCore.LanguageServer.Parsing;
+using RDCore.SDK.Extensibility.Diagnostics;
 using RDCore.LanguageServer.Refactoring;
 using RDCore.LanguageServer.Services.Refactoring.MoveMember;
 using RDCore.LanguageServer.Symbols;
@@ -113,6 +115,59 @@ public sealed class MoveMemberServiceTests
         "Public Sub Zeta()\r\n" +
         "End Sub\r\n";
 
+    // Item is written Set, Let, Get, each with a comment or a body of its own; Amount is written Get, then Let, with a Sub between them; Omega and Beta are
+    // not in the order of their names.
+    private const string ItemInOrder =
+        "' written first\r\n" +
+        "Public Property Get Item() As Long\r\n" +
+        "    Item = v\r\n" +
+        "End Property\r\n" +
+        "\r\n" +
+        "Public Property Let Item(ByVal n As Long)\r\n" +
+        "    v = n\r\n" +
+        "End Property\r\n" +
+        "\r\n" +
+        "' written last\r\n" +
+        "Public Property Set Item(ByVal o As Object)\r\n" +
+        "    ' the set body\r\n" +
+        "End Property\r\n";
+
+    private const string ItemOutOfOrder =
+        "' written last\r\n" +
+        "Public Property Set Item(ByVal o As Object)\r\n" +
+        "    ' the set body\r\n" +
+        "End Property\r\n" +
+        "\r\n" +
+        "Public Property Let Item(ByVal n As Long)\r\n" +
+        "    v = n\r\n" +
+        "End Property\r\n" +
+        "\r\n" +
+        "' written first\r\n" +
+        "Public Property Get Item() As Long\r\n" +
+        "    Item = v\r\n" +
+        "End Property\r\n";
+
+    private const string AccessorsTail =
+        "\r\n" +
+        "Public Property Get Amount() As Long\r\n" +
+        "End Property\r\n" +
+        "\r\n" +
+        "Public Sub Beta()\r\n" +
+        "End Sub\r\n" +
+        "\r\n" +
+        "Public Property Let Amount(ByVal n As Long)\r\n" +
+        "End Property\r\n";
+
+    private const string Accessors =
+        "Option Explicit\r\n" +
+        "Private v As Long\r\n" +
+        "\r\n" +
+        "Public Sub Omega()\r\n" +
+        "End Sub\r\n" +
+        "\r\n" +
+        ItemOutOfOrder +
+        AccessorsTail;
+
     private const int Version = 3;
 
     private readonly IWorkspaceDocumentService _documents = Substitute.For<IWorkspaceDocumentService>();
@@ -125,7 +180,11 @@ public sealed class MoveMemberServiceTests
         _documents.WorkspaceRoot.Returns(Root);
         var module = new WorkspaceDocument("Main.bas", Root, Module, version: Version);
         var unsorted = new WorkspaceDocument("Unsorted.bas", Root, Unsorted, version: Version);
-        _documents.GetAllDocuments().Returns([module, unsorted]);
+        var accessors = new WorkspaceDocument("Accessors.bas", Root, Accessors, version: Version);
+        _documents.GetAllDocuments().Returns([module, unsorted, accessors]);
+        var accessorsUri = accessors.Id.Uri.ToUri();
+        _documents.TryGetDocument(accessorsUri, out Arg.Any<WorkspaceDocument>()).Returns(call => { call[1] = accessors; return true; });
+        _parsing.ParseDocumentAsync(accessorsUri, Arg.Any<CancellationToken>()).Returns(Task.FromResult(new ModuleParser().Parse(accessorsUri, Accessors)));
         var uri = module.Id.Uri.ToUri();
         _documents.TryGetDocument(uri, out Arg.Any<WorkspaceDocument>()).Returns(call => { call[1] = module; return true; });
         _parsing.ParseDocumentAsync(uri, Arg.Any<CancellationToken>()).Returns(Task.FromResult(new ModuleParser().Parse(uri, Module)));
@@ -381,6 +440,95 @@ public sealed class MoveMemberServiceTests
 
         var edits = resolved.Edit!.DocumentChanges?.Single().TextDocumentEdit!.Edits ?? resolved.Edit.Changes![DocumentUri.From(UnsortedDocument)];
         Assert.HasCount(2, edits);
+    }
+
+    private static Uri AccessorsDocument => DocumentUri.From(Path.Combine(Root, "Accessors.bas")).ToUri();
+
+    // the properties whose accessors the hint reports, in a module's text.
+    private static string[] Hinted(string text)
+        => [.. new PropertyAccessorOrderAnalyzer()
+            .Analyze(new ModuleAnalysisContext(AccessorsDocument, new ModuleParser().Parse(AccessorsDocument, text), null)).Select(finding => finding.Message)];
+
+    [TestMethod]
+    [DataRow(7, 20, DisplayName = "from the Set, which is written first")]
+    [DataRow(11, 20, DisplayName = "from the Let")]
+    [DataRow(16, 20, DisplayName = "from the Get, which is written last")]
+    public async Task TheAccessorsOfAProperty_AreWrittenGetLetSet_WithTheirCommentsAndBodies(int line, int character)
+    {
+        var (title, answer) = await Sut().ReorderAccessorsAsync(AccessorsDocument, At(line, character), CancellationToken.None);
+
+        Assert.IsNull(answer.Refusal, answer.Refusal);
+        Assert.AreEqual("Write the accessors of 'Item' as Get, Let, Set", title);
+        Assert.AreEqual(Version, answer.Version);
+        var reordered = DeclarationEdits.ApplyTo(Accessors, answer.Edits!);
+        Assert.AreEqual("Option Explicit\r\nPrivate v As Long\r\n\r\nPublic Sub Omega()\r\nEnd Sub\r\n\r\n" + ItemInOrder + AccessorsTail, reordered);
+        Assert.IsEmpty(Hinted(reordered).Where(message => message.Contains("'Item'", StringComparison.Ordinal)));
+    }
+
+    [TestMethod]
+    public async Task AccessorsInOrder_OrNotWrittenOneAfterAnother_AreOfferedNoReordering()
+    {
+        // premise: Amount is not the property that is out of order here, and it is the one whose accessors have a Sub between them.
+        Assert.IsFalse(Hinted(Accessors).Any(message => message.Contains("'Amount'", StringComparison.Ordinal)));
+
+        var amount = await Sut().ReorderAccessorsAsync(AccessorsDocument, At(20, 20), CancellationToken.None);
+        var sub = await Sut().ReorderAccessorsAsync(AccessorsDocument, At(3, 20), CancellationToken.None);
+
+        Assert.IsNull(amount.Title);
+        Assert.IsNull(amount.Answer.Edits);
+        Assert.IsNull(sub.Title);
+        Assert.IsNull(sub.Answer.Edits);
+    }
+
+    [TestMethod]
+    public void TheVerificationOfAReordering_TakesOnlyTheModuleWithItsAccessorsInOrder()
+    {
+        var parse = new ModuleParser().Parse(AccessorsDocument, Accessors);
+        var reordered = new ModuleParser().Parse(AccessorsDocument, Accessors.Replace(ItemOutOfOrder, ItemInOrder, StringComparison.Ordinal));
+        var withoutTheSet = ItemInOrder[..ItemInOrder.IndexOf("\r\n\r\n' written last", StringComparison.Ordinal)] + "\r\n";
+        var lost = new ModuleParser().Parse(AccessorsDocument, Accessors.Replace(ItemOutOfOrder, withoutTheSet, StringComparison.Ordinal));
+
+        Assert.IsTrue(MemberMoves.VerifyAccessorOrder(parse, reordered, At(7, 20)));
+        Assert.IsFalse(MemberMoves.VerifyAccessorOrder(parse, parse, At(7, 20)), "not reordered");
+        Assert.IsFalse(MemberMoves.VerifyAccessorOrder(parse, lost, At(7, 20)), "an accessor lost");
+    }
+
+    // a diagnostic of the hint, sent back with a request for code actions, is offered the reordering as a quick fix of its own.
+    [TestMethod]
+    public async Task TheHintOfTheAccessorOrder_IsOfferedTheReordering_AsAQuickFix()
+    {
+        var diagnostic = new Diagnostic { Code = "RDC00319", Range = new Range(7, 25, 7, 29), Severity = DiagnosticSeverity.Hint, Message = "out of order" };
+        var actions = await Handler().Handle(new CodeActionParams
+        {
+            TextDocument = new TextDocumentIdentifier(DocumentUri.From(AccessorsDocument)),
+            Range = diagnostic.Range,
+            Context = new CodeActionContext
+            {
+                Diagnostics = new Container<Diagnostic>(diagnostic), Only = new Container<CodeActionKind>(CodeActionKind.QuickFix),
+            },
+        }, CancellationToken.None);
+
+        var fix = actions!.Select(action => action.CodeAction!).Single(action => action.Title.StartsWith("Write the accessors", StringComparison.Ordinal));
+        Assert.AreEqual(CodeActionKind.QuickFix, fix.Kind);
+        Assert.AreEqual(diagnostic, fix.Diagnostics!.Single());
+        var edits = fix.Edit!.DocumentChanges?.Single().TextDocumentEdit!.Edits ?? fix.Edit.Changes![DocumentUri.From(AccessorsDocument)];
+        Assert.HasCount(1, edits);
+    }
+
+    // sorting writes the procedures in the order of their kinds and names, and keeps the accessors of a property in the order they are written in: a module
+    // that has the hint keeps it for the property it was about, and one that has none gets none.
+    [TestMethod]
+    public async Task SortingAModule_KeepsTheOrderOfTheAccessorsOfAProperty_AndRaisesNoNewHint()
+    {
+        var answer = await Sut().SortAsync(AccessorsDocument, CancellationToken.None);
+
+        Assert.IsNull(answer.Refusal, answer.Refusal);
+        var sorted = DeclarationEdits.ApplyTo(Accessors, answer.Edits!);
+        Assert.AreNotEqual(Accessors, sorted, "premise: the procedures were not sorted");
+        Assert.AreEqual(1, Hinted(Accessors).Length, "premise: the property out of order has the hint");
+        CollectionAssert.AreEqual(Hinted(Accessors), Hinted(sorted));
+        Assert.IsLessThan(sorted.IndexOf("Property Let Amount", StringComparison.Ordinal), sorted.IndexOf("Property Get Amount", StringComparison.Ordinal));
+        Assert.IsLessThan(sorted.IndexOf("Property Get Item", StringComparison.Ordinal), sorted.IndexOf("Property Set Item", StringComparison.Ordinal));
     }
 
     [TestMethod]
