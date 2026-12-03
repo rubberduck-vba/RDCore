@@ -436,4 +436,33 @@ public sealed class EncapsulateFieldServiceTests
         StringAssert.Contains(text, "Public Sub Reset()\r\n    this.count = 0\r\nEnd Sub\r\n");
         StringAssert.Contains(text, "Public Property Let count(ByVal value As Long)\r\n    this.count = value\r\nEnd Property\r\n");
     }
+
+    // the Partial part writes count at line 4, column 16, where the plain part reads it.
+    private const string ReadingPart = "Option Explicit\r\nPublic count As Long\r\n\r\nPublic Sub Show()\r\n    Debug.Print count\r\nEnd Sub\r\n";
+
+    private const string WritingPart =
+        "Partial Module Program\r\nPublic Sub Bump()\r\n    Dim x As Long\r\n    x = 1\r\n    x = x + 10: count = 1\r\nEnd Sub\r\nEnd Module\r\n";
+
+    [TestMethod]
+    [DataRow("Extra.bas", DisplayName = "the writing part's document before the reading part's")]
+    [DataRow("Zextra.bas", DisplayName = "the writing part's document after the reading part's")]
+    public async Task AFieldThatAnotherPartWrites_WhereTheDeclaringPartReadsIt_IsNotMadeReadOnly(string writing)
+    {
+        var service = ServiceOf(
+            new WorkspaceDocument("Program.bas", Root, ReadingPart, version: 2), new WorkspaceDocument(writing, Root, WritingPart, version: 5));
+        RefactorAnswer[] readOnly = [new RefactorAnswer { Id = EncapsulateFieldService.ReadOnlyChoice, Value = "true" }];
+
+        var writable = await service.ApplyAsync(Document("Program.bas"), new SourcePosition(1, 8), [], [], CancellationToken.None);
+        var refused = await service.ApplyAsync(Document("Program.bas"), new SourcePosition(1, 8), readOnly, [], CancellationToken.None);
+
+        // the refusal is the one of the write ("{1} assigns '{0}', ..."), not a compile error the edit would leave: the place is the template's {1}.
+        var template = new System.Resources.ResourceManager(
+                "RDCore.LanguageServer.Services.Refactoring.EncapsulateFieldMessages", typeof(EncapsulateFieldService).Assembly)
+            .GetString("EncapsulateFieldRefusal_WrittenOutside", System.Globalization.CultureInfo.CurrentUICulture)!;
+        var written = template.Split("{1}");
+        Assert.IsNull(writable.Refusal, writable.Refusal);
+        Assert.IsNull(refused.Edit);
+        StringAssert.StartsWith(refused.Refusal, written[0].Replace("{0}", "count"));
+        StringAssert.EndsWith(refused.Refusal, written[1].Replace("{0}", "count"));
+    }
 }
