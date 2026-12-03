@@ -1071,6 +1071,41 @@ public sealed class ProcedureExecutorTests
         Assert.AreEqual((int)VBRuntimeErrorId.ReturnWithoutGoSub, outcome.ErrorInfo!.ErrorId);
     }
 
+    // MS-VBAL 5.4.2.13/.16; vb6.exe: parity-029 on-goto-256. 2 labels: 0 and 3 and 255 fall through, 2 branches, 256 and -1 are error 5.
+    [TestMethod]
+    [DataRow("GoTo", 256, 5)]
+    [DataRow("GoTo", -1, 5)]
+    [DataRow("GoTo", 0, 0)]
+    [DataRow("GoTo", 3, 0)]
+    [DataRow("GoTo", 255, 0)]
+    [DataRow("GoTo", 2, 2)]
+    [DataRow("GoSub", 256, 5)]
+    [DataRow("GoSub", -1, 5)]
+    [DataRow("GoSub", 0, 0)]
+    [DataRow("GoSub", 3, 0)]
+    [DataRow("GoSub", 255, 0)]
+    [DataRow("GoSub", 2, 2)]
+    public void OnGoToAndGoSub_SelectorRange_ErrorFiveOutsideByteRangeElseFallThroughOrBranch(string verb, int selector, int expected)
+    {
+        var list = Lower($"On n {verb} A, B", "x = 99", "Exit Sub", "A:", "x = 1", "Exit Sub", "B:", "x = 2", "Exit Sub");
+        var n = Local("n", VBLongType.TypeInfo);
+        var x = Local("x", VBLongType.TypeInfo);
+        var session = ComposeSession(n, x);
+        var frame = PushFrame(session, (n, new VBLongValue(selector)), (x, new VBLongValue(0)));
+
+        var outcome = Executor().Run(session, frame, list, new RuntimeEvaluationContext(ProcedureUri));
+
+        if (expected == 5)
+        {
+            Assert.AreEqual(RuntimeExecutionOutcomeKind.Error, outcome.Kind);
+            Assert.AreEqual((int)VBRuntimeErrorId.InvalidProcedureCallOrArgument, outcome.ErrorInfo!.ErrorId);
+            return;
+        }
+
+        Assert.AreEqual(RuntimeExecutionOutcomeKind.ExitProcedure, outcome.Kind);
+        Assert.AreEqual(expected == 0 ? 99 : expected, session.Symbols.Resolver.GetValue(x).Value.BoxedValue);
+    }
+
     private static VBParameterSymbol ArrayLocal(string name) => Local(name, new VBFixedSizeArrayType(VBLongType.TypeInfo));
 
     [TestMethod]
