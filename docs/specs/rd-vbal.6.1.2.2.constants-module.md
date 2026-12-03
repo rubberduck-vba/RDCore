@@ -22,7 +22,7 @@ interface, because a constant is substituted where it is used, never called.
 |`vbTab`|`String`|`Chr$(9)`|
 |`vbVerticalTab`|`String`|`Chr$(11)`|
 |`vbNullString`|`String`|A `String` bound to a null pointer rather than to a zero-length string ([VBStringValue](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.Values.Intrinsic.VBStringValue.html)`.VBNullString`).|
-|`vbObjectError`|`Long`|`-2147221504`|
+|`vbObjectError`|`Long`|`-2147221504`. Deprecated in RD-VBA: an application error never clashes with a run-time error ([**RD-VBAL §2.6.3** Runtime Errors](rd-vbal.2.6.3.runtime-errors.md)), and [`RDC00318`](../diagnostics/rdc00318.md) reports each use. The constant keeps its value, for code that also runs on MS-VBA or VB6.|
 
 **MS-VBAL §6.1.2.2** leaves `vbNewLine` and `vbNullString` implementation-defined. `vbNewLine` is the line break of a
 VBA `String`, which is the same on every platform. `vbNullString` compares equal to `""` and has no data, so its `Len`

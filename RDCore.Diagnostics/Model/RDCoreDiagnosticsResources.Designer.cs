@@ -2100,6 +2100,15 @@ namespace RDCore.Diagnostics.Model {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to RD-VBA does not need vbObjectError: an error the program raises never clashes with a run-time error. Keep it only in code that also runs on MS-VBA or VB6..
+        /// </summary>
+        public static string ObsoleteObjectErrorConstant_Message {
+            get {
+                return ResourceManager.GetString("ObsoleteObjectErrorConstant_Message", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to Module &apos;{0}&apos; declares nothing..
         /// </summary>
         public static string EmptyModule_Message {
