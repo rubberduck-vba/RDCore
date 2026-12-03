@@ -56,7 +56,9 @@ public static class ByValArgumentStaticSemantics
         }
 
         // a variable or a constant of a module is a member of it, and no procedure: what it is called with is its index, or its default member's arguments.
-        var member = ObjectValueStaticSemantics.MemberOfCallee(context, callee);
+        var member = ObjectValueStaticSemantics.MemberOfCallee(context, callee) is { Kind: not (SymbolKindExt.Variable or SymbolKindExt.Field or SymbolKindExt.Constant) } called
+            ? called
+            : null;
         if (member is null)
         {
             // what is called is no procedure the call knows: an array, whose index takes no ByVal, or a member called late-bound. Anything else is for the

@@ -39,6 +39,18 @@ public sealed class ModuleVariableArgumentTests
     public async Task AVariable_IndexedAgainstItsDeclaration_IsACompileError(string declaration, string body, string message)
         => StringAssert.Contains(await ErrorsOfAsync(declaration, body), message);
 
+    // Excel-verified: oracle object-field-arguments O1, O2.
+    [TestMethod]
+    [DataRow("Debug.Print o.N(1)", DisplayName = "a Long field of an object, given an argument")]
+    [DataRow("Debug.Print o.S(1)", DisplayName = "a String field of an object, given an argument")]
+    public async Task AFieldOfAnObject_GivenAnArgument_IsAWrongNumberOfArguments(string print)
+    {
+        var program = string.Join("\r\n", "Attribute VB_Name = \"Program\"", "Option Explicit", "Public Sub Main()", "Dim o As New Class1", print, "End Sub") + "\r\n";
+        var widget = ClassModule("Class1", "Option Explicit", "Public N As Long", "Public S As String");
+
+        StringAssert.Contains(string.Join(" / ", await LoadErrorsAsync([("Class1", widget)], program)), "Wrong number of arguments or invalid property assignment");
+    }
+
     // Excel-verified: oracle object-field-arguments O3, O4, O8.
     [TestMethod]
     [DataRow("Dim o As New Class1", "o.A = Array(5, 6, 7)", "Debug.Print o.A(1)", "6", DisplayName = "an element of the array a Variant field of an object holds")]

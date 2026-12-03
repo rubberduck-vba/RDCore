@@ -260,7 +260,10 @@ public static class ObjectValueStaticSemantics
             _ => null,
         };
 
-        return ExpressionStaticSemanticsEvaluator.IsProcedure(symbol) ? (VBTypeMemberSymbol)symbol! : null;
+        // a name bound in a module or a procedure is called only when it is a procedure; a variable, field or constant of it is indexed. A member of an
+        // object is asked for its arguments whatever it is (MS-VBA: "Wrong number of arguments or invalid property assignment", Excel-verified).
+        return symbol is VBReturningMemberSymbol or VBProcedureMemberSymbol && (callee is MemberAccessExpressionNode || ExpressionStaticSemanticsEvaluator.IsProcedure(symbol))
+            ? (VBTypeMemberSymbol)symbol : null;
     }
 
     public static VBTypeMemberSymbol? DesignerControlOf(StaticEvaluationContext context, ExpressionNode target)
