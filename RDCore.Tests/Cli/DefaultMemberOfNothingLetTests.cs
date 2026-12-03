@@ -2,8 +2,8 @@ namespace RDCore.Tests.Cli;
 
 /// <summary>
 /// <strong>MS-VBAL §5.4.3.8</strong>, <strong>§5.6.13</strong>: what a Let that fails leaves in its target. A Let that fails for a value that does not
-/// convert leaves the target as it was; <c>x = c(1)</c>, <c>c</c> being <c>Nothing</c> and <c>x</c> a <c>Variant</c>, is error 91 that leaves <c>x</c>
-/// <c>Empty</c> (vb6.exe: parity-029 default-member-param).
+/// convert leaves the target as it was. For <c>x = c(1)</c>, <c>c</c> being <c>Nothing</c> and <c>x</c> a <c>Variant</c>, error 91 leaves <c>x</c>
+/// <c>Empty</c> in vb6.exe and unchanged in Excel.
 /// </summary>
 [TestClass]
 public sealed class DefaultMemberOfNothingLetTests
@@ -20,7 +20,7 @@ public sealed class DefaultMemberOfNothingLetTests
             "    On Error Resume Next", string.Join("\r\n", body), "End Sub"));
 
     [TestMethod]
-    [Ignore("engines disagree: vb6.exe leaves the Variant Empty (parity-029 default-member-param), MS-VBA keeps it (Excel: oracle variant-let-failed-call X01, X02)")]
+    [Ignore("engines disagree: vb6.exe leaves the Variant Empty, and Excel keeps its value")]
     public async Task ACallOfTheDefaultMemberOfNothingLeavesTheVariantEmpty()
     {
         var printed = await RunAsync("    x = c(1)", "    Debug.Print Err.Number & \"|\" & IsEmpty(x) & \"|\" & TypeName(x)");
@@ -31,14 +31,14 @@ public sealed class DefaultMemberOfNothingLetTests
     [TestMethod]
     public async Task ASetOfALongItemOfTheDefaultMemberIsTypeMismatch()
     {
-        // Excel: oracle variant-let-failed-call X12 (vb6.exe's number is not known).
+        // Excel gives 13; the number in vb6.exe is not known.
         var printed = await RunAsync("    Set c = New Class1", "    Set x = c(3)", "    Debug.Print Err.Number & \"|\" & TypeName(x)");
 
         CollectionAssert.AreEqual(new[] { "13|Integer" }, printed);
     }
 
     [TestMethod]
-    public async Task ACallOfTheDefaultMemberOfAnObjectStillAssignsItsValue()
+    public async Task ACallOfTheDefaultMemberOfAnObjectAssignsItsValue()
     {
         var printed = await RunAsync("    Set c = New Class1", "    x = c(2)", "    Debug.Print Err.Number & \"|\" & x");
 
