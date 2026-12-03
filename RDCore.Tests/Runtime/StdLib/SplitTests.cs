@@ -117,7 +117,7 @@ public sealed class SplitTests
     }
 
     [TestMethod]
-    [DataRow(-1)]
+    [DataRow(-2)]
     [DataRow(240)]
     [DataRow(5000)]
     public void Split_WithACompareThatIsNoModeNorLocale_IsError5(int compare)

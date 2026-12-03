@@ -204,9 +204,20 @@ public sealed class StdStrings(IRuntimeSession session) : IStdStringsModule
     // MS-VBA's vbDatabaseCompare, which MS-VBAL's VbCompareMethod (§6.1.1.5) does not name.
     private const VBCompareMethod DatabaseCompare = (VBCompareMethod)2;
 
+    // vbUseCompareOption (-1) compares as the calling module's Option Compare, which is the current frame's here. The typed form of StrComp (OrderOf) has no
+    // frame to read and leaves it to this.
+    private const VBCompareMethod UseCompareOption = (VBCompareMethod)(-1);
+
     private bool TryRulesFor(VBCompareMethod compare, string member, out StringComparisonRules rules, [NotNullWhen(false)] out IVBRaisableError? error,
         bool takesDatabaseCompare = false)
     {
+        if (compare == UseCompareOption)
+        {
+            rules = session.CurrentStringComparison();
+            error = null;
+            return true;
+        }
+
         if (TryRulesIn(session, compare, takesDatabaseCompare, out rules))
         {
             error = null;
@@ -375,6 +386,12 @@ public sealed class StdStrings(IRuntimeSession session) : IStdStringsModule
         if (value is VBErrorValue)
         {
             return Fail<VBVariantValue>(VBRuntimeErrorId.TypeMismatch, inMemory ? nameof(LenB) : nameof(Len), "Expression is an Error value, which has no length");
+        }
+
+        // an array has no size to report: vb6.exe raises a type mismatch for a Variant holding one (parity-029 small-misc).
+        if (value is VBArrayValue)
+        {
+            return Fail<VBVariantValue>(VBRuntimeErrorId.TypeMismatch, inMemory ? nameof(LenB) : nameof(Len), "Expression is an array, which has no length");
         }
 
         return RuntimeSemanticsEvaluationResult<VBVariantValue>.Success(new VBVariantValue(new VBLongValue(Length(value, inMemory))));
@@ -2033,8 +2050,8 @@ public sealed class StdStrings(IRuntimeSession session) : IStdStringsModule
     /// whatever Compare is. Each argument is Let-coerced as a <c>String</c> parameter would be, and the two are compared the way the
     /// relational operators compare them (<strong>MS-VBAL §5.6.9.5</strong>), a trailing byte included, so <c>StrComp(a, b)</c> is 0
     /// exactly when <c>a = b</c> under the <c>Option Compare</c> that Compare names. An explicit Compare is <c>vbBinaryCompare</c>,
-    /// <c>vbTextCompare</c> or the identifier of a locale, which orders the strings by that locale's collation
-    /// (<see cref="StringComparisonRules.TryForLocale"/>); anything else, <c>vbDatabaseCompare</c> included, is error 5, as MS-VBA's.
+    /// <c>vbTextCompare</c>, <c>vbUseCompareOption</c> (-1, the calling module's <c>Option Compare</c>) or the identifier of a locale, which orders
+    /// the strings by that locale's collation (<see cref="StringComparisonRules.TryForLocale"/>); anything else, <c>vbDatabaseCompare</c> included, is error 5, as MS-VBA's.
     /// </remarks>
     public RuntimeSemanticsEvaluationResult<VBVariantValue> StrComp(VBVariantValue string1, VBVariantValue string2, VBCompareMethod compare = VBCompareMethod.VBBinaryCompare)
     {

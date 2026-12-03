@@ -45,10 +45,33 @@ public sealed class StrCompTests
 
     [TestMethod]
     [DataRow(2)]
-    [DataRow(-1)]
+    [DataRow(-2)]
     [DataRow(240)]
     public void StrComp_WithACompareThatIsNoModeNorLocale_IsError5(int compare)
         => Assert.AreEqual((int)VBRuntimeErrorId.InvalidProcedureCallOrArgument, ErrorOf(Module().StrComp(V("a"), V("A"), (VBCompareMethod)compare)));
+
+    // vb6.exe: parity-029 small-misc. -1 is vbUseCompareOption: the calling module's Option Compare, Binary where it declares none.
+    [TestMethod]
+    [DataRow(null, "0", "1", "0", DisplayName = "no Option Compare")]
+    [DataRow(OptionCompare.Binary, "0", "1", "0", DisplayName = "Option Compare Binary")]
+    [DataRow(OptionCompare.Text, "0", "0", "0", DisplayName = "Option Compare Text")]
+    public void StrComp_FromSource_WithVbUseCompareOption_FollowsTheModulesOptionCompare(OptionCompare? mode, string empty, string sameLetter, string sameCase)
+        => CollectionAssert.AreEqual(new[] { empty, sameLetter, sameCase },
+            RunUnder(mode, "Debug.Print StrComp(\"\", \"\", -1)", "Debug.Print StrComp(\"a\", \"A\", -1)", "Debug.Print StrComp(\"a\", \"a\", -1)"));
+
+    // the Compare argument of every comparing function is read in one place, so -1 means the same to each.
+    [TestMethod]
+    [DataRow(null, "0|0|abc|0|-1", DisplayName = "no Option Compare")]
+    [DataRow(OptionCompare.Binary, "0|0|abc|0|-1", DisplayName = "Option Compare Binary")]
+    [DataRow(OptionCompare.Text, "2|2|axc|1|0", DisplayName = "Option Compare Text")]
+    public void InStrInStrRevReplaceSplitAndFilter_WithVbUseCompareOption_FollowTheModulesOptionCompare(OptionCompare? mode, string expected)
+    {
+        var printed = RunUnder(mode,
+            "Debug.Print InStr(1, \"abc\", \"B\", -1) & \"|\" & InStrRev(\"abc\", \"B\", -1, -1) & \"|\" & Replace(\"abc\", \"B\", \"x\", 1, -1, -1)" +
+            " & \"|\" & UBound(Split(\"aXb\", \"x\", -1, -1)) & \"|\" & UBound(Filter(Array(\"a\", \"B\"), \"b\", True, -1))");
+
+        Assert.AreEqual(expected, printed.Single());
+    }
 
     [TestMethod]
     [DataRow(7)]
