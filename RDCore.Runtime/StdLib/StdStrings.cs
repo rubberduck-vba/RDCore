@@ -377,6 +377,12 @@ public sealed class StdStrings(IRuntimeSession session) : IStdStringsModule
             return Fail<VBVariantValue>(VBRuntimeErrorId.TypeMismatch, inMemory ? nameof(LenB) : nameof(Len), "Expression is an Error value, which has no length");
         }
 
+        // an array has no size to report: vb6.exe raises a type mismatch for a Variant holding one.
+        if (value is VBArrayValue)
+        {
+            return Fail<VBVariantValue>(VBRuntimeErrorId.TypeMismatch, inMemory ? nameof(LenB) : nameof(Len), "Expression is an array, which has no length");
+        }
+
         return RuntimeSemanticsEvaluationResult<VBVariantValue>.Success(new VBVariantValue(new VBLongValue(Length(value, inMemory))));
     }
 
@@ -2034,7 +2040,8 @@ public sealed class StdStrings(IRuntimeSession session) : IStdStringsModule
     /// relational operators compare them (<strong>MS-VBAL §5.6.9.5</strong>), a trailing byte included, so <c>StrComp(a, b)</c> is 0
     /// exactly when <c>a = b</c> under the <c>Option Compare</c> that Compare names. An explicit Compare is <c>vbBinaryCompare</c>,
     /// <c>vbTextCompare</c> or the identifier of a locale, which orders the strings by that locale's collation
-    /// (<see cref="StringComparisonRules.TryForLocale"/>); anything else, <c>vbDatabaseCompare</c> included, is error 5, as MS-VBA's.
+    /// (<see cref="StringComparisonRules.TryForLocale"/>); anything else, <c>vbDatabaseCompare</c> and -1 included, is error 5, as MS-VBA's, unless both
+    /// strings are zero-length, which are equal whatever Compare is.
     /// </remarks>
     public RuntimeSemanticsEvaluationResult<VBVariantValue> StrComp(VBVariantValue string1, VBVariantValue string2, VBCompareMethod compare = VBCompareMethod.VBBinaryCompare)
     {
@@ -2051,6 +2058,13 @@ public sealed class StdStrings(IRuntimeSession session) : IStdStringsModule
         if (left is null || right is null)
         {
             return InVariant(VBNullValue.Null);
+        }
+
+        // two zero-length strings are equal whatever Compare is, as InStr's zero-length search takes no Compare
+        // (observed in Excel and vb6.exe).
+        if (left.Value.Length == 0 && right.Value.Length == 0 && left.TrailingByte is null && right.TrailingByte is null)
+        {
+            return InVariant(new VBIntegerValue(0));
         }
 
         if (left.TrailingByte is null && right.TrailingByte is null && OrderOf(session, left.Value, right.Value, (int)compare, out var order))

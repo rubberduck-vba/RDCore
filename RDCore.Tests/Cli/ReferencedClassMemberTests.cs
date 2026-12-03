@@ -762,7 +762,7 @@ public sealed class ReferencedClassMemberTests
 
         var app = Parsed(AppRoot, own);
         var appResolver = WorkspaceSymbolResolver.Compose(
-            AppRoot, app.Select(module => (module.Uri, module.Kind, module.Parse)), new IntrinsicSymbolResolver(), "App",
+            AppRoot, app.Select(module => (module.Uri, module.Kind, module.Parse)), new IntrinsicSymbolResolver(), true, "App",
             libraries: [.. referenced.SelectMany(each => each.NamesFor(AppRoot, ImplicitDeclarationScope.Procedure))],
             directives: ParsedModule.DirectivesOf(app));
 
@@ -815,7 +815,7 @@ public sealed class ReferencedClassMemberTests
     {
         var modules = Parsed(reference.Root, reference.Modules);
         var resolver = WorkspaceSymbolResolver.Compose(
-            reference.Root, modules.Select(module => (module.Uri, module.Kind, module.Parse)), new IntrinsicSymbolResolver(), reference.Name,
+            reference.Root, modules.Select(module => (module.Uri, module.Kind, module.Parse)), new IntrinsicSymbolResolver(), true, reference.Name,
             directives: ParsedModule.DirectivesOf(modules));
         return new ReferencedProjectModules(reference.Name, reference.Priority, reference.Root, modules, resolver);
     }

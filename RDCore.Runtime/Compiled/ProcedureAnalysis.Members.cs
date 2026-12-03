@@ -35,10 +35,10 @@ internal sealed partial class ProcedureAnalysis
         _withExpression = instruction.EnclosingWith is { } opener ? (list.Items[opener].Node as WithStatementNode)?.WithExpression : null;
     }
 
-    // whether a member access is a member of an object compiled code reaches, declared as a class, not late-bound: of an object variable it holds, of Me, or
-    // of the object of the enclosing With block, whose expression is declared as a class. A record's field, and a member of anything else, is not. A member of
-    // an object variable declared As New is one: compiled code assigns it while the variable holds an object, and while the variable holds Nothing the
-    // interpreter assigns it, which makes the object (MS-VBAL §5.2.3.1.4).
+    // whether a member access is a member of an object compiled code reaches, declared as a class, not late-bound: of an object variable it holds, of Me, of
+    // the object an object field of a record holds, or of the object of the enclosing With block, whose expression is declared as a class. A record's own
+    // field, and a member of anything else, is not. A member of an object variable declared As New is one: compiled code assigns it while the variable holds
+    // an object, and while the variable holds Nothing the interpreter assigns it, which makes the object (MS-VBAL §5.2.3.1.4).
     private bool IsMemberOfAnObject(BoundNode node)
         => node is BoundMember { IsLateBound: false, Arguments: null } member && member.Owner switch
         {
@@ -46,6 +46,7 @@ internal sealed partial class ProcedureAnalysis
             BoundVariable variable => ObjectSlotOf(variable, receiver: true) is not null
                 && variable.Variable is SDK.Model.Symbols.Abstract.ITypedSymbol { ResolvedType: VBClassType },
             BoundInstance => MeSlot is not null,
+            BoundMember field => RecordFieldOf(field) is (_, VBClassType),
             _ => false,
         };
 
@@ -140,8 +141,8 @@ internal sealed partial class ProcedureAnalysis
 
         var mark = _reasons.Count;
         var value = new BoundArgument(valueParameter, ArgumentPassing.Value, assignment.Value, Bind(assignment.Value), Plan: null, Elements: []);
-        var call = CallWith(accessor, [valueParameter], [value], CallStep.NoResult, offset, resultKind: null, target with { Member = accessor, DeclaredClass = declared }, receiver,
-            assigns: false, at: null);
+        var call = CallWith(accessor, [valueParameter], [value], CallStep.NoResult, offset, CallUse.Statement, resultKind: null,
+            target with { Member = accessor, DeclaredClass = declared }, receiver, at: null);
         if (call is null)
         {
             _reasons.RemoveRange(mark, _reasons.Count - mark);

@@ -615,9 +615,6 @@
   <data name="VBCompileError_NotALegalObjectName" xml:space="preserve">
     <value>Nom d&apos;objet non valide</value>
   </data>
-  <data name="VBCompileError_NotALegalObjectName_Verbose" xml:space="preserve">
-    <value>'{0}' est un mot clé du langage, qu&apos;aucun module ne peut porter comme nom : donnez un autre nom au module.</value>
-  </data>
   <data name="VBCompileError_NameConflictsWithModuleProjectOrLibrary" xml:space="preserve">
     <value>Ce nom est en conflit avec un module, un projet ou une bibliothèque d&apos;objets existant</value>
   </data>

@@ -50,7 +50,7 @@ public sealed class ImplementsSemanticsTests
         var modules = new List<(Uri, ModuleType, ModuleParseResult)> { Class("IShape", Shape), Class("Disc", body) };
         modules.AddRange(others.Select(other => Class(other.Name, other.Body)));
 
-        var resolver = WorkspaceSymbolResolver.Compose(Root, modules, new IntrinsicSymbolResolver());
+        var resolver = WorkspaceSymbolResolver.Compose(Root, modules, new IntrinsicSymbolResolver(), true);
         var module = Assert.IsInstanceOfType<VBClassModuleSymbol>(resolver.ResolveType("Disc", ScopeKind.Global, ModuleUri("Disc")).Symbol);
         return ImplementsSemantics.Evaluate(module, resolver);
     }
@@ -259,7 +259,7 @@ public sealed class ImplementsSemanticsTests
     public void TheAttribute_BecomesAPropertyOfTheModuleSymbol()
     {
         var modules = new[] { Class("Disc", "Attribute VB_Extensible = True\r\n"), Class("Plain", "Public Sub S()\r\nEnd Sub\r\n") };
-        var resolver = WorkspaceSymbolResolver.Compose(Root, modules, new IntrinsicSymbolResolver());
+        var resolver = WorkspaceSymbolResolver.Compose(Root, modules, new IntrinsicSymbolResolver(), true);
 
         Assert.IsTrue(resolver.ResolveType("Disc", ScopeKind.Global, ModuleUri("Disc")).Symbol!.GetProperty(SymbolProperties.Extensible));
         Assert.IsFalse(resolver.ResolveType("Plain", ScopeKind.Global, ModuleUri("Disc")).Symbol!.GetProperty(SymbolProperties.Extensible));

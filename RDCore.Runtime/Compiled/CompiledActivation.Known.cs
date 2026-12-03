@@ -42,11 +42,11 @@ public sealed partial class CompiledActivation
         }
     }
 
-    // what the last call of a function or a Property Get that returns an object returned (CompiledCallee.ReturnsObject).
+    // what the last call of a function or a Property Get that returns an object returned (CallUse.Object).
     private VBTypedValue? _returnedObject;
 
     /// <summary>
-    /// Takes what the call just made returned, of a function or a <c>Property Get</c> that returns an object (<see cref="CompiledCallee.ReturnsObject"/>):
+    /// Takes what the call just made returned, of a function or a <c>Property Get</c> that returns an object (<see cref="CallUse.Object"/>):
     /// the statement's temporaries hold it until the statement is over, as they hold what a call the interpreter makes returns (MS-VBAL §5.3.1.10).
     /// </summary>
     /// <param name="site">The number of the call among the body's calls for an object, whose cell is <paramref name="cell"/>.</param>
@@ -82,11 +82,11 @@ public sealed partial class CompiledActivation
         return cells[site] = new ValueBindingHandle(value);
     }
 
-    // what the last call of a function or a Property Get that returns a String returned (CompiledCallee.ReturnsText).
+    // what the last call of a function or a Property Get that returns a String returned (CallUse.Text).
     private VBTypedValue? _returnedText;
 
     /// <summary>
-    /// Takes what the call just made returned, of a function or a <c>Property Get</c> that returns a <c>String</c> (<see cref="CompiledCallee.ReturnsText"/>),
+    /// Takes what the call just made returned, of a function or a <c>Property Get</c> that returns a <c>String</c> (<see cref="CallUse.Text"/>),
     /// inside the text of an expression (MS-VBAL §5.6.9.4): its text, as the interpreter's call returns it.
     /// </summary>
     /// <param name="returned">The <c>String</c>, as the call returned it, which the interpreter is given when the statement is handed to it
@@ -111,7 +111,7 @@ public sealed partial class CompiledActivation
 
     /// <summary>
     /// Takes what the call just made returned, of a function or a <c>Property Get</c> of the workspace that returns a <c>Variant</c>
-    /// (<see cref="CompiledCallee.ReturnsValue"/>), inside an expression compiled code evaluates on payloads (<see cref="CallValueNode"/>): the payload of the
+    /// (<see cref="CallUse.Value"/>), inside an expression compiled code evaluates on payloads (<see cref="CallValueNode"/>): the payload of the
     /// value of a scalar type it holds, of its own subtype.
     /// </summary>
     /// <param name="returned">The value, as the call returned it, which the interpreter is given when the statement is handed to it

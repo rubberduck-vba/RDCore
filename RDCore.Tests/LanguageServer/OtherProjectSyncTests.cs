@@ -14,6 +14,7 @@ using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Model.Symbols.Abstract;
 using RDCore.SDK.Platform.Components;
 using RDCore.SDK.Platform.Protocol;
+using RDCore.SDK.Runtime.Libraries;
 using RDCore.SDK.Server.Configuration;
 using RDCore.SDK.Workspace;
 using RDCore.Symbols;
@@ -64,11 +65,19 @@ public sealed class OtherProjectSyncTests
         _modules.Add((document, new ModuleParser().Parse(document.Id.Uri.ToUri(), source)));
     }
 
-    private static WorkspaceProject Project(string root, string name) => new(root, new ProjectFile(root, new RDCoreProject { Name = name }));
+    private static WorkspaceProject Project(string root, string name, params string[] references)
+        => new(root, new ProjectFile(root, new RDCoreProject
+        {
+            Name = name,
+            References = [.. references.Select(reference => new RDCoreReference { Name = reference, IsProject = true })],
+        }));
 
     private void ProjectsAre(params WorkspaceProject[] projects) => _projects.Projects.Returns(projects);
 
-    private SymbolSyncService Sut(IReferencedProjectService? referencedProjects = null)
+    // a reference to a project loads nothing: it keeps its place in the order.
+    private static ReferencedLibraries Load(RDCoreProject project) => LibrarySymbolProvider.Load(Substitute.For<ILibrarySource>(), project.References ?? []);
+
+    private SymbolSyncService Sut()
     {
         var orchestration = Substitute.For<IPlatformOrchestrationService>();
         orchestration.RuntimeEnvironment.Returns(_host);
@@ -90,10 +99,12 @@ public sealed class OtherProjectSyncTests
         var libraries = Substitute.For<IReferencedLibraryService>();
         libraries.SymbolsUnder(default!).ReturnsForAnyArgs(Array.Empty<Symbol>());
         libraries.SymbolsOf(default!, default!).ReturnsForAnyArgs(Array.Empty<Symbol>());
+        libraries.Libraries.Returns(_ => Load(_projects.Projects[0].Project.ProjectInfo));
+        libraries.LibrariesOf(default!).ReturnsForAnyArgs(call => Load((RDCoreProject)call[0]));
 
-        return new SymbolSyncService(orchestration, parsing, documents, new IntrinsicSymbolResolver(),
-            Microsoft.Extensions.Options.Options.Create(new SdkAppOptions()), NullLogger<SymbolSyncService>.Instance, libraries, _projects,
-            referencedProjects: referencedProjects);
+        var options = Microsoft.Extensions.Options.Options.Create(new SdkAppOptions());
+        return new SymbolSyncService(orchestration, parsing, documents, new IntrinsicSymbolResolver(), options, NullLogger<SymbolSyncService>.Instance,
+            _projects, OneProject.Composer(documents, parsing, libraries, options, _projects));
     }
 
     private bool Cached(NSubstitute.Core.CallInfo call, int parseAt)
@@ -251,13 +262,9 @@ public sealed class OtherProjectSyncTests
     [TestMethod]
     public async Task TheModulesOfAProjectTheProjectReferences_AreDefinedInItsSession_AsThatProjects()
     {
-        var tools = Project(Tools, "Tools");
-        ProjectsAre(Project(App, "App"), tools);
-        var referencedProjects = Substitute.For<IReferencedProjectService>();
-        referencedProjects.LibrariesOf(default!, default!, default).ReturnsForAnyArgs(Array.Empty<Symbol>());
-        referencedProjects.ProjectsReferencedBy(App).Returns([new ReferencedProject(tools, "Tools", 1)]);
+        ProjectsAre(Project(App, "App", "Tools"), Project(Tools, "Tools"));
 
-        await Sut(referencedProjects).SyncWorkspaceAsync(CancellationToken.None);
+        await Sut().SyncWorkspaceAsync(CancellationToken.None);
 
         var library = _defined.Where(request => request.Library is not null && !request.CodeOnly).ToList();
         CollectionAssert.AreEqual(
@@ -288,12 +295,8 @@ public sealed class OtherProjectSyncTests
     [Ignore("An edited module is defined again in its own project's session only: the primary session keeps the referenced module as it was loaded.")]
     public async Task AnEditedModuleOfAReferencedProject_IsDefinedAgainInTheSession_WithItsCode()
     {
-        var tools = Project(Tools, "Tools");
-        ProjectsAre(Project(App, "App"), tools);
-        var referencedProjects = Substitute.For<IReferencedProjectService>();
-        referencedProjects.LibrariesOf(default!, default!, default).ReturnsForAnyArgs(Array.Empty<Symbol>());
-        referencedProjects.ProjectsReferencedBy(App).Returns([new ReferencedProject(tools, "Tools", 1)]);
-        var sut = Sut(referencedProjects);
+        ProjectsAre(Project(App, "App", "Tools"), Project(Tools, "Tools"));
+        var sut = Sut();
         await sut.SyncWorkspaceAsync(CancellationToken.None);
         _defined.Clear();
 
@@ -314,15 +317,9 @@ public sealed class OtherProjectSyncTests
     {
         var chartsFolder = Path.Combine(Path.GetTempPath(), "rdcore-other-projects", "Charts");
         Add(chartsFolder, "Plots.bas", "Plots");
-        var tools = Project(Tools, "Tools");
-        var charts = Project(chartsFolder, "Charts");
-        ProjectsAre(Project(App, "App"), tools, charts);
-        var referencedProjects = Substitute.For<IReferencedProjectService>();
-        referencedProjects.LibrariesOf(default!, default!, default).ReturnsForAnyArgs(Array.Empty<Symbol>());
-        referencedProjects.ProjectsReferencedBy(App).Returns([new ReferencedProject(tools, "Tools", 1)]);
-        referencedProjects.ProjectsReferencedBy(Tools).Returns([new ReferencedProject(charts, "Charts", 1)]);
+        ProjectsAre(Project(App, "App", "Tools"), Project(Tools, "Tools", "Charts"), Project(chartsFolder, "Charts"));
 
-        await Sut(referencedProjects).SyncWorkspaceAsync(CancellationToken.None);
+        await Sut().SyncWorkspaceAsync(CancellationToken.None);
 
         var code = _defined.Where(request => request.Library == "Charts" && request.CodeOnly).Select(request => request.ModuleUri!.AbsoluteUri).ToArray();
         CollectionAssert.AreEqual(Addresses(chartsFolder, "Plots"), code);

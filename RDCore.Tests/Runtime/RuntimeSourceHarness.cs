@@ -303,7 +303,7 @@ internal static class RuntimeSourceHarness
         // the library's provider goes first, the way the platform composes it: a project always has these
         // symbols whether or not anything asked for them.
         ISymbolProvider[] providers = standardLibrary
-            ? [new StdLibSymbolProvider(workspace), new Provider([module, .. reconstructed, .. surroundings.Procedures.Select(p => p.Symbol), .. symbols])]
+            ? [new StdLibSymbolProvider(workspace, true), new Provider([module, .. reconstructed, .. surroundings.Procedures.Select(p => p.Symbol), .. symbols])]
             : [new Provider([module, .. reconstructed, .. surroundings.Procedures.Select(p => p.Symbol), .. symbols])];
 
         var session = RuntimeSessionComposer.Compose(

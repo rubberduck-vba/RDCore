@@ -132,9 +132,6 @@
   <data name="Host_ChangedWhileWaiting_Goto" xml:space="preserve">
     <value>{0} changed while the program waited, in a way that is not applied to it: run it again to pick the changes up, or undo them</value>
   </data>
-  <data name="Host_Edit_Applies" xml:space="preserve">
-    <value>applied</value>
-  </data>
   <data name="Host_Edit_FaultOfAnActiveProcedure" xml:space="preserve">
     <value>the statement a procedure the program is in stopped at an error of</value>
   </data>

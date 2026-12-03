@@ -71,7 +71,7 @@ public sealed class ShellErrorBreakTests
         Assert.AreEqual(11, stopped.ErrorNumber);
         Assert.AreEqual(20, Program(Divides).LineNumberAt(stopped.ErrorLine));
         Assert.AreEqual(ReplProgram.ModuleName, stopped.ErrorModule);
-        Assert.AreEqual(ReplProgram.EntryPointName, shell.Provider.Execution.Stack().Frames[0].Procedure);
+        Assert.AreEqual(BasicProgramText.EntryPointName, shell.Provider.Execution.Stack().Frames[0].Procedure);
     }
 
     [TestMethod]
@@ -83,7 +83,7 @@ public sealed class ShellErrorBreakTests
 
         Assert.AreEqual(ExecutionOutcome.RuntimeError, ended.Outcome, ended.ErrorMessage);
         Assert.AreEqual(ReplProgram.ModuleName, ended.ErrorModule);
-        Assert.AreEqual((ReplProgram.EntryPointName, ReplProgram.ModuleName), (ended.StackTrace[0].Procedure, ended.StackTrace[0].Module));
+        Assert.AreEqual((BasicProgramText.EntryPointName, ReplProgram.ModuleName), (ended.StackTrace[0].Procedure, ended.StackTrace[0].Module));
     }
 
     [TestMethod]

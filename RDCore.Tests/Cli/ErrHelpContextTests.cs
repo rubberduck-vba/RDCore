@@ -20,6 +20,7 @@ public sealed class ErrHelpContextTests
     [DataRow("Err.Raise 5", "1000005|", DisplayName = "Err.Raise of a VBA error")]
     [DataRow("Err.Raise 1000", "1000095|", DisplayName = "Err.Raise of a number VBA does not define")]
     [DataRow("Err.Raise vbObjectError + 1", "1000440|", DisplayName = "Err.Raise of an object's error")]
+    [DataRow("Err.Raise &H800A0005", "1000005|", DisplayName = "Err.Raise of a VBA facility HRESULT (as vb6.exe)")]
     [DataRow("Error 9", "1000009|", DisplayName = "the Error statement")]
     [DataRow("Err.Raise 13, , , , 77", "77|", DisplayName = "Err.Raise given one")]
     [DataRow("z = 1 / 0 ;; Err.Clear", "0|", DisplayName = "cleared")]

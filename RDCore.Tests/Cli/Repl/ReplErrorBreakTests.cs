@@ -7,6 +7,7 @@ using RDCore.CLI.ConsoleIO.Model;
 using RDCore.SDK.Client;
 using RDCore.SDK.Platform.Protocol;
 using RDCore.SDK.Runtime.Abstract.Execution;
+using RDCore.SDK.Workspace;
 
 namespace RDCore.Tests.Cli.Repl;
 
@@ -32,7 +33,7 @@ public sealed class ReplErrorBreakTests
         _platform.Provides<ProgramDebugging>().Returns(true);
         _platform.SetBreakpointsAsync(Arg.Any<string>(), Arg.Any<IReadOnlyList<SessionBreakpointLine>>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromResult(new DebugBreakpointsResult()));
-        _platform.ExecuteAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<bool>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
+        _platform.ExecuteAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromResult(new ExecuteResult { Outcome = ExecutionOutcome.Completed }));
         _platform.ResumeAsync(Arg.Any<StepKind?>(), Arg.Any<CancellationToken>()).Returns(Task.FromResult(new ExecuteResult { Outcome = ExecutionOutcome.Completed }));
         _platform.GetStackAsync(Arg.Any<CancellationToken>()).Returns(Task.FromResult(new DebugStackResult()));
@@ -50,7 +51,7 @@ public sealed class ReplErrorBreakTests
 
     // the program waits at a division by zero, at the line of the program that starts with this number in the source it was sent.
     private void WaitsAtAnErrorAt(int number)
-        => _platform.ExecuteAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<bool>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
+        => _platform.ExecuteAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
             .Returns(call => Task.FromResult(DivisionByZero(
                 Array.FindIndex(call.ArgAt<string>(0).Split("\r\n"), line => line.StartsWith($"{number} ", StringComparison.Ordinal)))));
 
@@ -97,7 +98,7 @@ public sealed class ReplErrorBreakTests
     public async Task TheShell_RunsWaitingAtTheErrorsNothingHandles(bool attachedToWorkspace)
     {
         var told = false;
-        _platform.ExecuteAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<bool>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
+        _platform.ExecuteAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
             .Returns(_ =>
             {
                 told = _platform.ReceivedCalls().Any(call => call.GetMethodInfo().Name == nameof(IReplPlatformClient.SetErrorBreakAsync)
@@ -155,7 +156,7 @@ public sealed class ReplErrorBreakTests
         await File.WriteAllTextAsync(path, string.Join("\r\n", "Option Explicit", "", "Public Sub Divide()", "    Dim X As Double", "    X = 1 / 0", "End Sub"));
         _platform.FindModuleAsync(Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(Task.FromResult<Uri?>(null));
         _platform.FindModuleAsync("Other", Arg.Any<CancellationToken>()).Returns(Task.FromResult<Uri?>(OtherDocument));
-        _platform.ExecuteAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<bool>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
+        _platform.ExecuteAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromResult(DivisionByZero(4)));
         _platform.GetStackAsync(Arg.Any<CancellationToken>()).Returns(Task.FromResult(new DebugStackResult
         {
@@ -185,7 +186,7 @@ public sealed class ReplErrorBreakTests
         await File.WriteAllTextAsync(path, string.Join("\r\n", "Option Explicit", "", "Public Sub Divide()", "    Dim X As Double", "    X = 1 / 0", "End Sub"));
         _platform.FindModuleAsync(Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(Task.FromResult<Uri?>(null));
         _platform.FindModuleAsync("Other", Arg.Any<CancellationToken>()).Returns(Task.FromResult<Uri?>(OtherEndedDocument));
-        _platform.ExecuteAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<bool>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
+        _platform.ExecuteAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromResult(DivisionByZero(4) with
             {
                 Outcome = ExecutionOutcome.RuntimeError,
@@ -209,6 +210,30 @@ public sealed class ReplErrorBreakTests
             => detail!.Contains("  Divide (Other line 5)") && detail.Contains($"  {ReplProgram.WorkspaceImmediateEntryPointName}") && !detail.Contains("_Immediate line")));
     }
 
+    // an activation of a module of the workspace that is inside a GoSub came from lines of that module, which the stack trace says as STACK does.
+    [TestMethod]
+    public async Task ARunAnErrorInAGoSubOfAModuleOfTheWorkspaceEnded_SaysTheLinesItCameFrom_ByTheModulesLines()
+    {
+        _platform.FindModuleAsync(Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(Task.FromResult<Uri?>(null));
+        _platform.ExecuteAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult(DivisionByZero(8) with
+            {
+                Outcome = ExecutionOutcome.RuntimeError,
+                ErrorModule = "Other",
+                StackTrace =
+                [
+                    new ExecuteStackFrame("Divide", 8, 4, [4]) { Module = "Other" },
+                    new ExecuteStackFrame(ReplProgram.WorkspaceImmediateEntryPointName, 1, 0, null) { Module = ReplProgram.ImmediateModuleName },
+                ],
+            }));
+
+        await RunAsync(attachedToWorkspace: true, "Divide");
+
+        var from = string.Format(RDCore.CLI.Resources.Repl_Frame_FromGoSub, string.Format(RDCore.CLI.Resources.Repl_Frame_InModuleLine, "Other", 5));
+        _console.Received().WriteMessage(MessageKind.Error, Arg.Any<string>(), Arg.Is<string?>(detail
+            => detail!.Contains($"  Divide {string.Format(RDCore.CLI.Resources.Repl_Frame_InModuleLine, "Other", 9)} {from}")));
+    }
+
     [TestMethod]
     public async Task ARunAnErrorInAModuleOfTheWorkspaceEnded_SaysEachActivationByTheModulesLines_InTheSessionsLanguage()
     {
@@ -217,7 +242,7 @@ public sealed class ReplErrorBreakTests
         try
         {
             _platform.FindModuleAsync(Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(Task.FromResult<Uri?>(null));
-            _platform.ExecuteAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<bool>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
+            _platform.ExecuteAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
                 .Returns(Task.FromResult(DivisionByZero(4) with
                 {
                     Outcome = ExecutionOutcome.RuntimeError,
@@ -239,7 +264,7 @@ public sealed class ReplErrorBreakTests
     [TestMethod]
     public async Task ARunAnErrorInTheShellsProgramEnded_SaysItByTheProgramsLineNumber()
     {
-        _platform.ExecuteAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<bool>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
+        _platform.ExecuteAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
             .Returns(call =>
             {
                 var line = Array.FindIndex(call.ArgAt<string>(0).Split("\r\n"), text => text.StartsWith("40 ", StringComparison.Ordinal));
@@ -247,20 +272,20 @@ public sealed class ReplErrorBreakTests
                 {
                     Outcome = ExecutionOutcome.RuntimeError,
                     ErrorModule = ReplProgram.ModuleName,
-                    StackTrace = [new ExecuteStackFrame(ReplProgram.EntryPointName, line, 0, null) { Module = ReplProgram.ModuleName }],
+                    StackTrace = [new ExecuteStackFrame(BasicProgramText.EntryPointName, line, 0, null) { Module = ReplProgram.ModuleName }],
                 });
             });
 
         await RunAsync(attachedToWorkspace: false, "RUN");
 
         _console.Received().WriteMessage(MessageKind.Error, string.Format(RDCore.CLI.Resources.Repl_RuntimeError_InLine, "RUN-TIME ERROR", 40),
-            Arg.Is<string?>(detail => detail!.Contains($"  {ReplProgram.EntryPointName} 40") && !detail.Contains($"({ReplProgram.ModuleName} line")));
+            Arg.Is<string?>(detail => detail!.Contains($"  {BasicProgramText.EntryPointName} 40") && !detail.Contains($"({ReplProgram.ModuleName} line")));
     }
 
     [TestMethod]
     public async Task AStopThatIsNotAnError_IsStillSaidAsABreak()
     {
-        _platform.ExecuteAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<bool>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
+        _platform.ExecuteAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
             .Returns(call => Task.FromResult(new ExecuteResult
             {
                 Outcome = ExecutionOutcome.Suspended,

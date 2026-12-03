@@ -60,7 +60,8 @@ public sealed class SemanticsOutlineTypesTests
         libraries.SymbolsUnder(Arg.Any<Uri>()).Returns(call => [.. new LibrarySymbolProvider(call.Arg<Uri>(), standard).ProvideSymbols()]);
         var options = Options.Create(new SdkAppOptions { Workspace = new SdkWorkspaceOptions { WorkspaceUri = Root, Language = "vba" } });
         var workspace = new RenameService(
-            documents, parsing, new IntrinsicSymbolResolver(), libraries, options, NullLogger<RenameService>.Instance, OneProject.Registry());
+            documents, parsing, OneProject.Composer(documents, parsing, libraries, options), libraries, options, NullLogger<RenameService>.Instance,
+            OneProject.Registry());
         var semantics = new SemanticsDescriptionService(
             workspace, Substitute.For<IDocumentDiagnosticsService>(), documents, parsing, new IntrinsicSymbolResolver(), options);
 

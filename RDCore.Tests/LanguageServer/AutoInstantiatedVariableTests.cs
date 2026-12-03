@@ -31,7 +31,7 @@ public sealed class AutoInstantiatedVariableTests
     {
         var main = (ModuleUri("Main"), ModuleType.StdModule, new ModuleParser().Parse(
             new Uri("file:///c:/ws/Main.bas"), $"Attribute VB_Name = \"Main\"\r\n{body}"));
-        return WorkspaceSymbolResolver.Compose(Root, [Widget(), main], new IntrinsicSymbolResolver());
+        return WorkspaceSymbolResolver.Compose(Root, [Widget(), main], new IntrinsicSymbolResolver(), true);
     }
 
     private static bool IsAutoInstantiated(ISymbolResolver resolver, string name, string scope)
@@ -84,7 +84,7 @@ public sealed class AutoInstantiatedVariableTests
         // 5.2.4.1.2: created "as if declared in a <module-variable-declaration> containing an <as-autoobject> element".
     {
         var main = (ModuleUri("Main"), ModuleType.StdModule, new ModuleParser().Parse(new Uri("file:///c:/ws/Main.bas"), "Attribute VB_Name = \"Main\"\r\n"));
-        var resolver = WorkspaceSymbolResolver.Compose(Root, [Widget("Attribute VB_PredeclaredId = True\r\n"), main], new IntrinsicSymbolResolver());
+        var resolver = WorkspaceSymbolResolver.Compose(Root, [Widget("Attribute VB_PredeclaredId = True\r\n"), main], new IntrinsicSymbolResolver(), true);
 
         var instance = Assert.IsInstanceOfType<VBPredeclaredInstanceSymbol>(resolver.ResolveValue("Widget", ScopeKind.Unallocated, ModuleUri("Main")).Symbol);
 

@@ -1082,27 +1082,32 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
             return (notSet, true);
         }
 
+        RuntimeSemanticsEvaluationResult returned;
         if (TryResolveInvocableMember(session, context, qualified.Owner, owner, qualified.Member.IdentifierName) is not { } found)
         {
-            return (EvaluateInstanceField(session, context, qualified, owner, qualified.Member.IdentifierName), false);
+            returned = EvaluateInstanceField(session, context, qualified, owner, qualified.Member.IdentifierName);
         }
-
-        var returnsToBeIndexed = ReturnsToBeIndexed(found.Member, indexExpression.Arguments);
-        if (PropertyCalledByAStatement(session, qualified, owner, found.Member, returnsToBeIndexed) is { } refused)
+        else
         {
-            return (refused, true);
-        }
+            var returnsToBeIndexed = ReturnsToBeIndexed(found.Member, indexExpression.Arguments);
+            if (PropertyCalledByAStatement(session, qualified, owner, found.Member, returnsToBeIndexed) is { } refused)
+            {
+                return (refused, true);
+            }
 
-        if (!returnsToBeIndexed)
-        {
-            return (InvokeProcedure(session, context, found.Member, indexExpression.Arguments, found.Receiver,
-                reachedThrough: ReachedThrough(qualified, context), call: indexExpression), true);
+            if (!returnsToBeIndexed)
+            {
+                return (InvokeProcedure(session, context, found.Member, indexExpression.Arguments, found.Receiver,
+                    reachedThrough: ReachedThrough(qualified, context), call: indexExpression), true);
+            }
+
+            returned = InvokeProcedure(session, context, found.Member, [], found.Receiver, call: qualified);
         }
 
         // called late, on an Object or a Variant, the arguments go to IDispatch with the member: an object it returns takes them, at its default member, and
-        // what is not an object is error 451, as of a default member (CallDefaultMember; recorded in Excel).
-        var returned = InvokeProcedure(session, context, found.Member, [], found.Receiver, call: qualified);
-        return returned.IsSuccess && UnwrappedOwner(returned.Result!) is not VBObjectValue
+        // what is not an object is error 451, as of a default member (CallDefaultMember; recorded in Excel). A public variable of the object is a member that
+        // takes no arguments, and its value is not indexed by them (recorded in Excel).
+        return returned.IsSuccess && UnwrappedOwner(owner) is VBObjectValue && UnwrappedOwner(returned.Result!) is not VBObjectValue
             && DeclaredTypeOfOwner(session, context, qualified.Owner ?? context.EnclosingWithTargetExpression) is VBObjectType or VBVariantType
                 ? (RuntimeSemanticsEvaluationResult.Error(VBRuntimeErrorInfo.For(VBRuntimeErrorId.PropertyLetNotDefinedPropertyGetDidNotReturnObject,
                     indexExpression.Location, string.Format(Exceptions.VBMemberAccess_TakesNoArguments_Verbose, qualified.Member.IdentifierName))), true)
@@ -1824,9 +1829,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
 
         if (calleeValue is not VBArrayValue array)
         {
-            // a value that is neither an array nor an object - what a Variant holds when it holds a number - has nothing to index: a type mismatch (MS-VBA).
-            return RuntimeSemanticsEvaluationResult.Error(VBRuntimeErrorInfo.For(VBRuntimeErrorId.TypeMismatch, expression.Location,
-                string.Format(Exceptions.VBIndex_NothingToIndex_Verbose, calleeValue?.TypeInfo.Name)));
+            return RuntimeSemanticsEvaluationResult.Error(NothingToIndex(expression, calleeValue));
         }
 
         if (IsTheArrayItself(session, context, indexExpression))
@@ -1911,6 +1914,11 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
         => field is ITypedSymbol typed
             ? ReadVariable(session, typed, handle, referenced: null, field.GetProperty(SymbolProperties.AutoInstantiated))
             : RuntimeSemanticsEvaluationResult.InternalError();
+
+    // a value that is neither an array nor an object - what a Variant holds when it holds a number or Empty - has nothing to index, read or assigned: a
+    // type mismatch (MS-VBA).
+    internal static VBRuntimeErrorInfo NothingToIndex(ExpressionNode expression, VBTypedValue? indexed)
+        => VBRuntimeErrorInfo.For(VBRuntimeErrorId.TypeMismatch, expression.Location, string.Format(Exceptions.VBIndex_NothingToIndex_Verbose, indexed?.TypeInfo.Name));
 
     // MS-VBAL 5.6.13.1: an empty argument list, of an array declared as one that was not already given one, is the array itself - `f()` is `f`.
     private static bool IsTheArrayItself(IRuntimeSession session, RuntimeEvaluationContext context, IndexExpressionNode indexExpression)
@@ -2948,6 +2956,13 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
                 return false;
             }
 
+            // a variable declared As New is given an object when it is referred to (MS-VBAL §5.2.3.1.4): the one place it is, a read of it.
+            if (named.IsAutoInstantiated && ReadBoundVariable(session, named) is { IsSuccess: false } instantiation)
+            {
+                evaluated = instantiation;
+                return false;
+            }
+
             cell = new VariantReferenceBindingHandle(variableCell, declaredAs);
             return true;
         }
@@ -3166,6 +3181,13 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
         if (!session.Symbols.Resolver.TryGetAddress(argumentSymbol, out var address)
             || !session.Symbols.Resolver.GetValue(argumentSymbol).BindingCapabilities.HasFlag(BindingCapabilities.SetValue))
         {
+            return false;
+        }
+
+        // a variable declared As New is given an object when it is referred to (MS-VBAL §5.2.3.1.4): the one place it is, a read of it.
+        if (argumentSymbol.GetProperty(SymbolProperties.AutoInstantiated) && Evaluate(session, argument, context) is { IsSuccess: false } notMade)
+        {
+            evaluated = notMade;
             return false;
         }
 
@@ -3480,11 +3502,14 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
             return false;
         }
 
+        // an element of a param array given a variable is the variable (MS-VBAL §5.3.1.5): passed on, it is the variable's declared type that what the callee
+        // assigns is coerced to, as an assignment to the element is (VariantReferenceBindingHandle).
+        var itemType = VariantReferenceBindingHandle.DeclaredTypeOf(cell, array.ItemType);
         borrowed.Add(address);
         reference = external
-            ? new VBRuntimeReference(address, parameter.ResolvedType is VBUnknownType ? array.ItemType : ReferencedType(parameter, array.ItemType),
+            ? new VBRuntimeReference(address, parameter.ResolvedType is VBUnknownType ? itemType : ReferencedType(parameter, itemType),
                 new VBArrayElementLocation(array, indices))
-            : new VBRuntimeReference(address, ReferencedType(parameter, array.ItemType));
+            : new VBRuntimeReference(address, ReferencedType(parameter, itemType));
         return true;
     }
 

@@ -111,18 +111,18 @@ public sealed class CompiledPropertySetOwnerTests
     ];
 
     // the program run both ways, printing expected; then the statements the procedure named had the interpreter run as support calls. Under the random
-    // walk-back any activation may be handed to the interpreter, which runs the statements after.
-    private static async Task AssertSetAsync(string program, string procedure, long supportCalls, string expected)
+    // walk-back any activation may be handed to the interpreter, which runs the statements after. What the procedure compiled to, for what it stepped.
+    private static async Task<CompilationResult> AssertSetAsync(string program, string procedure, long supportCalls, string expected)
     {
         var compiled = await AssertAlikeAsync(program, Classes, expected);
         Assert.IsTrue(compiled.TryGetValue(procedure, out var result), $"{procedure} was not called");
         var body = result.Body ?? throw new AssertFailedException($"{procedure}: {string.Join("; ", result.Reasons.Select(reason => $"{reason.Kind} {reason.Detail}"))}");
-        if (CompiledExecution.HandsOverAtRandom)
+        if (!CompiledExecution.HandsOverAtRandom)
         {
-            return;
+            Assert.AreEqual(supportCalls, body.SupportCallsMade, $"{procedure}'s support calls");
         }
 
-        Assert.AreEqual(supportCalls, body.SupportCallsMade, $"{procedure}'s support calls");
+        return result;
     }
 
     // a parameter declared as an interface: the Property Set of the class that implements it is called, given the object.
@@ -182,14 +182,17 @@ public sealed class CompiledPropertySetOwnerTests
             "    Debug.Print A.Unbound",
             "End Sub"]), "Unbound", supportCalls: 0, expected: "91");
 
-    // a Property Let of a record field's object (MS-VBAL §5.4.3.8), in a loop: called by compiled code each time, given the value.
+    // a Property Let of a record field's object (MS-VBAL §5.4.3.8), in a loop: called by compiled code each time, given the value, nothing of it stepped.
     [TestMethod]
     public async Task APropertyLetOfARecordFieldsObject_IsCalledByCompiledCode()
-        => await AssertSetAsync(Program([
+    {
+        var resize = await AssertSetAsync(Program([
             "Public Sub Main()",
             .. Views,
             "    Dim A As Adapter",
             "    Set A = Adapter.Create(First)",
             "    A.Resize 3",
             "End Sub"]), "Resize", supportCalls: 0, expected: "first size 10 ; first size 20 ; first size 30");
+        Assert.IsEmpty(resize.Stepped, string.Join("; ", resize.Stepped.Select(reason => $"{reason.Kind} {reason.Detail}")));
+    }
 }

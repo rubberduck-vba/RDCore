@@ -38,9 +38,9 @@ resumption point on a successful branch:
 
 1. The selector expression is evaluated once.
 2. The evaluated value is Let-coerced to `Integer`. Let *n* be the coerced value.
-3. If *n* is zero, or greater than the number of labels, execution falls through to the next instruction
+3. If *n* is negative or greater than 255, run-time error 5 is raised.
+4. Otherwise, if *n* is zero, or greater than the number of labels, execution falls through to the next instruction
    without branching.
-4. Otherwise, if *n* is negative or greater than 255, run-time error 5 is raised.
 5. Otherwise, the offset right after the `On…GoSub` is pushed onto the activation's GoSub Resumption List, and
    execution branches to the *n*'th label (1-based) in `Instruction.Targets`.
 
@@ -50,7 +50,7 @@ The push in step 5 is the same push a bare `GoSub` performs, with the same bound
 
 |Condition|Run-time error|
 |---|---|
-|*n* is negative, or greater than 255 (step 4).|5 (Invalid procedure call or argument)|
+|*n* is negative, or greater than 255 (step 3).|5 (Invalid procedure call or argument)|
 |The activation has 250,000 `GoSub`s it has not returned from (step 5): nothing is pushed, and execution does not branch.|[28](../diagnostics/vbr00028.md) (Out of stack space)|
 
 A label with no statement after it, including the end-label of the lexically enclosing procedure declaration,

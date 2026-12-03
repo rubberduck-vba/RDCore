@@ -62,7 +62,7 @@ public sealed class ReplAnalyzeTests
         console.Profile.Capabilities.Links = links;
         console.Profile.Width = 200;
         var themes = Substitute.For<IAppThemeService>();
-        themes.Theme.Returns(new AppTheme(new AppThemeLoaderService(new MockFileSystem()).LoadBuiltInDefault()));
+        themes.Theme.Returns(new AppTheme(new AppThemeLoaderService(new MockFileSystem()).LoadBuiltIn().Single(theme => theme.Name == "dark")));
         write(new ReplConsole(Substitute.For<IConsoleMessageWriter>(), console, themes));
         return output.ToString();
     }

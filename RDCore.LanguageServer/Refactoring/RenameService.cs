@@ -119,13 +119,13 @@ internal sealed record class WorkspaceLens(LspRange Range, SymbolLensKind Kind, 
 
 /// <inheritdoc cref="IRenameService"/>
 /// <remarks>
-/// The workspace is composed from the parse of each document as the server holds it - the text the client last sent - with the libraries the project references,
-/// as the symbols of the workspace are (<see cref="WorkspaceSymbolResolver"/>).
+/// The workspace is composed from the parse of each document as the server holds it (the text the client last sent), each project among the libraries and the
+/// projects it references, as the symbols of the workspace are (<see cref="IReferencedProjectService.Compose"/>).
 /// </remarks>
 internal sealed class RenameService(
     IWorkspaceDocumentService documents,
     IParsingClientService parsing,
-    ISymbolResolver resolver,
+    IReferencedProjectService referencedProjects,
     IReferencedLibraryService referencedLibraries,
     IOptions<SdkAppOptions> options,
     ILogger<RenameService> logger,
@@ -167,10 +167,10 @@ internal sealed class RenameService(
         }
 
         // the project the server runs, then the others: each is composed of its own modules, so that a name resolves in the project of the module that writes it.
-        List<RenameWorkspace.ProjectPart> parts = [await ComposeProjectAsync(documents.WorkspaceRoot, primary: true, workspaceProjects.Projects.FirstOrDefault()?.Project.ProjectInfo.Name, token)];
+        List<RenameWorkspace.ProjectPart> parts = [await ComposeProjectAsync(documents.WorkspaceRoot, token)];
         foreach (var other in workspaceProjects.Projects.Skip(1))
         {
-            parts.Add(await ComposeProjectAsync(other.Root, primary: false, other.Project.ProjectInfo.Name, token));
+            parts.Add(await ComposeProjectAsync(other.Root, token));
         }
 
         return new RenameWorkspace(parts)
@@ -215,7 +215,7 @@ internal sealed class RenameService(
             : null;
     }
 
-    private async Task<RenameWorkspace.ProjectPart> ComposeProjectAsync(string root, bool primary, string? name, CancellationToken token)
+    private async Task<RenameWorkspace.ProjectPart> ComposeProjectAsync(string root, CancellationToken token)
     {
         var workspaceRoot = SymbolUri.Root(root);
         var modules = new List<RenameWorkspace.DocumentModule>();
@@ -238,26 +238,18 @@ internal sealed class RenameService(
             {
                 if (module.Parse.SyntaxTree is not null)
                 {
-                    modules.Add(new(document, module.Uri, module.Kind, module.Parse, source) { Range = module.Range, Part = part });
+                    // a block's module is named in its header, where its name is written (BlockModule.NameRange).
+                    var nameRange = module.Range is { } block ? parse.BlockModules.FirstOrDefault(written => written.Range == block)?.NameRange : null;
+                    modules.Add(new(document, module.Uri, module.Kind, module.Parse, source) { Range = module.Range, NameRange = nameRange, Part = part });
                     parts.Add(part);
                 }
             }
         }
 
-        // the libraries a project references are the primary project's: another project sees the standard library, and its own modules.
-        var projectName = string.IsNullOrEmpty(name) ? null : name;
-        var implicitScope = options.Value.Workspace.SupportedLanguage.ImplicitDeclarationScope;
-        var libraries = primary ? referencedLibraries.SymbolsUnder(workspaceRoot) : null;
-        var documentHosts = modules.Where(module => module.Document.Super is not null && module.Range is null)
-            .GroupBy(module => SymbolUri.ModuleNameOf(module.Module), StringComparer.OrdinalIgnoreCase)
-            .ToDictionary(group => group.Key, group => group.First().Document.Super!.Value, StringComparer.OrdinalIgnoreCase);
         // the project is composed of the modules its parts assemble, as the host composes it: one module at each address, each symbol written in its part's
-        // document (WorkspaceSymbol.DocumentUri).
+        // document (WorkspaceSymbol.DocumentUri), its names bound among what it references.
         var (assembled, _) = ParsedModule.Assemble(workspaceRoot, parts);
-        var composition = _compositions.GetOrCompose(
-            workspaceRoot, [.. assembled.Select(module => (module.Uri, module.Kind, module.Parse))], resolver,
-            projectName: projectName, implicitScope: implicitScope, libraries: libraries, documentHosts: documentHosts,
-            directives: ParsedModule.DirectivesOf(assembled));
+        var composition = referencedProjects.Compose(workspaceRoot, root, assembled, _compositions, token);
 
         // the project again, some of its parts parsed from other texts (by the key of each, RenameModule.Key): what an edit of them would be composed as,
         // which the cache does not keep.
@@ -265,14 +257,15 @@ internal sealed class RenameService(
         {
             var (reassembled, _) = ParsedModule.Assemble(workspaceRoot, modules.Select(module
                 => edited.TryGetValue(module.Key, out var parse) ? module.Part! with { Parse = parse } : module.Part!));
-            return WorkspaceSymbolResolver.ComposeWithScopes(
-                workspaceRoot, [.. reassembled.Select(module => (module.Uri, module.Kind, module.Parse))], resolver,
-                projectName: projectName, implicitScope: implicitScope, libraries: libraries, documentHosts: documentHosts,
-                directives: ParsedModule.DirectivesOf(reassembled));
+            return referencedProjects.Compose(workspaceRoot, root, reassembled);
         }
 
         var context = new RenameContext(composition.Resolver, composition.ScopeTree,
-            [.. modules.Select(module => new RenameModule(module.Module, module.Parse.SyntaxTree!, module.Source, module.Parse.Designer))],
+            [.. modules.Select(module => new RenameModule(module.Module, module.Parse.SyntaxTree!, module.Source, module.Parse.Designer)
+            {
+                IsBlock = module.Range is not null,
+                HeaderName = module.NameRange,
+            })],
             new StaticEnvironment(options.Value.Environment.Is64Bit))
         {
             DeadTestOf = parse => liveBranches?.DeadTestFor(parse),
@@ -371,8 +364,9 @@ internal sealed class RenameWorkspace
             return preparation;
         }
 
-        // a block's module is not a rename target: it is named in its header, and the VB_Name attribute and the name of the file are its file's own module's.
-        if (part.Modules.Any(candidate => candidate.Range is not null && target.Symbols.Contains(new SemanticId(candidate.Module))))
+        // a block's module is named in its header: one whose header's name is not found is not a rename target.
+        if (part.Modules.Any(candidate
+            => candidate.Range is not null && candidate.NameRange is null && target.Symbols.Contains(new SemanticId(candidate.Module))))
         {
             return new(null, new RenameRefusal(RenameRefusalKind.NoName, target.Name));
         }
@@ -458,9 +452,9 @@ internal sealed class RenameWorkspace
         }
 
         // a module's file named after it is renamed with it, after its text is edited (LSP 3.17 RenameFile); the module is named by its VB_Name, so a client
-        // that does not rename files is sent the rest of the edit (RenameHandler).
+        // that does not rename files is sent the rest of the edit (RenameHandler). The file of a block's module is its file's own module's, and stays.
         if (plan.Module is { } renamedModule && part.Modules.FirstOrDefault(candidate => candidate.Module.AbsoluteUri == renamedModule.AbsoluteUri) is { } file
-            && FileRenameOf(file, target.Name, newName) is { } renameFile)
+            && file.Range is null && FileRenameOf(file, target.Name, newName) is { } renameFile)
         {
             // a designer's binary file (Dialog.frx), which its text names, is renamed with it, then its text names the new one. Neither file is renamed over
             // one that exists: the client refuses the edit, and the text does not name a file it was not renamed to.
@@ -995,7 +989,8 @@ internal sealed class RenameWorkspace
     // document's modules are its own first, then each block's.
     private DocumentModule? ModuleOf(Uri documentUri) => ModulesOf(documentUri).FirstOrDefault();
 
-    private IReadOnlyList<DocumentModule> ModulesOf(Uri documentUri)
+    // none for a document of no project.
+    internal IReadOnlyList<DocumentModule> ModulesOf(Uri documentUri)
     {
         var document = DocumentUri.From(documentUri);
         return _parts.Select(part => part.Modules.Where(module => module.Document.Id.Uri == document).ToList()).FirstOrDefault(found => found.Count > 0) ?? [];
@@ -1023,6 +1018,9 @@ internal sealed class RenameWorkspace
     {
         // the lines of a block's module, from its header to its end; null for the document's own module, which is every other line.
         public SourceRange? Range { get; init; }
+
+        // where a block's header writes its module's name; null for the document's own module, and for a header whose name is not found.
+        public SourceRange? NameRange { get; init; }
 
         // the part of its module it is, which the module is assembled from (RD-VBAL §5.1); none for a module composed of no project's documents.
         public ModulePart? Part { get; init; }

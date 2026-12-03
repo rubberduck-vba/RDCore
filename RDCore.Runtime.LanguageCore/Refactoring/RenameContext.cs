@@ -17,6 +17,14 @@ public sealed record class RenameModule(Uri Module, ModuleNode Syntax, string So
     // the document the part is written in, as its nodes name it (WorkspaceSymbol.DocumentUri): what tells the parts of one address apart.
     public Uri Document => Syntax.SourceLocation.Uri;
 
+    // whether it is the module of a block of its document: named in the block's header, where Source is the text of the whole document, whose VB_Name and
+    // file are the document's own module's.
+    public bool IsBlock { get; init; }
+
+    // where a block's header writes the module's name, in the document's positions; null for a document's own module, and for a header whose name is not
+    // found.
+    public SourceRange? HeaderName { get; init; }
+
     // whether it is the part at the module's address that the document writes; with no document, any part at the address.
     public bool Is(Uri module, Uri? document)
         => Module.AbsoluteUri == module.AbsoluteUri && (document is null || Document.AbsoluteUri == document.AbsoluteUri);

@@ -36,7 +36,7 @@ public sealed class ReplModuleBreakpointTests
             {
                 Breakpoints = [.. call.ArgAt<IReadOnlyList<SessionBreakpointLine>>(1).Select(line => new DebugBreakpoint(line.Line, true))],
             }));
-        _platform.ExecuteAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<bool>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
+        _platform.ExecuteAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromResult(new ExecuteResult { Outcome = ExecutionOutcome.Completed }));
     }
 
@@ -91,7 +91,7 @@ public sealed class ReplModuleBreakpointTests
     public async Task ALineTypedAtThePrompt_RunsUnderTheDebugger_WithTheBreakpointsOfTheModulesToldFirst()
     {
         (int Line, bool Enabled)[]? toldWhenItRan = null;
-        _platform.ExecuteAsync(Arg.Any<string>(), ReplProgram.ImmediateModuleName, ReplProgram.WorkspaceImmediateEntryPointName, true, false, Arg.Any<CancellationToken>())
+        _platform.ExecuteAsync(Arg.Any<string>(), ReplProgram.ImmediateModuleName, ReplProgram.WorkspaceImmediateEntryPointName, true, Arg.Any<CancellationToken>())
             .Returns(_ =>
             {
                 toldWhenItRan = ToldOf("Other");
@@ -110,7 +110,7 @@ public sealed class ReplModuleBreakpointTests
         var path = OtherDocument.LocalPath;
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         await File.WriteAllLinesAsync(path, ["Option Explicit", "", "Public Sub Halt()", "    Debug.Print \"halting\"", "    Debug.Print \"here\"", "    Debug.Print \"resumed\"", "End Sub"]);
-        _platform.ExecuteAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<bool>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
+        _platform.ExecuteAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromResult(new ExecuteResult { Outcome = ExecutionOutcome.Suspended, ErrorLine = 4 }));
         _platform.GetStackAsync(Arg.Any<CancellationToken>()).Returns(Task.FromResult(new DebugStackResult
         {
@@ -215,7 +215,7 @@ public sealed class ReplModuleBreakpointTests
     public async Task ABreakpointOnALineNoStatementBeginsOn_IsRefused_AfterTheLineThatLoadedTheModulesCodeRan()
     {
         var ran = false;
-        _platform.ExecuteAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<bool>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
+        _platform.ExecuteAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
             .Returns(_ =>
             {
                 ran = true;

@@ -62,7 +62,7 @@ public sealed class ExpressionPastTheLimitTests
 
     private static RenameContext Workspace(ModuleParseResult parse)
     {
-        var composition = WorkspaceSymbolResolver.ComposeWithScopes(Root, [(Program, ModuleType.StdModule, parse)], new IntrinsicSymbolResolver());
+        var composition = WorkspaceSymbolResolver.ComposeWithScopes(Root, [(Program, ModuleType.StdModule, parse)], new IntrinsicSymbolResolver(), true);
         return new RenameContext(composition.Resolver, composition.ScopeTree, [new RenameModule(Program, parse.SyntaxTree!, Source)]);
     }
 
@@ -413,7 +413,7 @@ public sealed class ExpressionPastTheLimitTests
                 "",
             ]);
         var parse = new ModuleParser().Parse(new Uri("file:///c:/ws/Program.bas"), text);
-        var composition = WorkspaceSymbolResolver.ComposeWithScopes(Root, [(Program, ModuleType.StdModule, parse)], new IntrinsicSymbolResolver());
+        var composition = WorkspaceSymbolResolver.ComposeWithScopes(Root, [(Program, ModuleType.StdModule, parse)], new IntrinsicSymbolResolver(), true);
         var context = new RenameContext(composition.Resolver, composition.ScopeTree, [new RenameModule(Program, parse.SyntaxTree!, text)]);
         var declaration = new SourcePosition(2 + Array.IndexOf(declared, renamed), 8);
 

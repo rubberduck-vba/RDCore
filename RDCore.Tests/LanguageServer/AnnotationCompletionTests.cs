@@ -84,7 +84,8 @@ public sealed class AnnotationCompletionTests
     {
         var source = new InMemoryLibrarySource();
         var options = Options.Create(new SdkAppOptions { Workspace = new SdkWorkspaceOptions { WorkspaceUri = Root, Language = "vba" } });
-        return new CompletionService(_documents, _parsing, new IntrinsicSymbolResolver(), Substitute.For<IReferencedLibraryService>(), source,
+        var libraries = Substitute.For<IReferencedLibraryService>();
+        return new CompletionService(_documents, _parsing, OneProject.Composer(_documents, _parsing, libraries, options), libraries, source,
             new ClientVerbRegistry(), options, NullLogger<CompletionService>.Instance, OneProject.Registry(), annotations: annotations);
     }
 

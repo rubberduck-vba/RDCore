@@ -80,7 +80,8 @@ public sealed class LinkedEditingRangeHandlerTests
         libraries.SymbolsUnder(Arg.Any<Uri>()).Returns(call
             => [.. new LibrarySymbolProvider(call.Arg<Uri>(), ReferencedLibraries.Load(new InMemoryLibrarySource(), [], [StandardLibrary.LibraryName])).ProvideSymbols()]);
         var options = Options.Create(new SdkAppOptions { Workspace = new SdkWorkspaceOptions { WorkspaceUri = Root, Language = "vba" } });
-        return new LinkedEditingRangeHandler(new RenameService(documents, parsing, new IntrinsicSymbolResolver(), libraries, options, NullLogger<RenameService>.Instance,
+        return new LinkedEditingRangeHandler(new RenameService(documents, parsing, OneProject.Composer(documents, parsing, libraries, options), libraries,
+            options, NullLogger<RenameService>.Instance,
             OneProject.Registry()));
     }
 

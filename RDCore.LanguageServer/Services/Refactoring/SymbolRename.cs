@@ -743,15 +743,20 @@ public static class SymbolRename
         return context.Modules.FirstOrDefault(candidate => candidate.Module.AbsoluteUri == at.AbsoluteUri);
     }
 
-    // where a module's VB_Name attribute writes its name, between the quotes.
+    // where a module's VB_Name attribute writes its name, between the quotes; a block's module, where its header does.
     private static (Uri Module, SourceRange Range, Uri? Document)? VbNameRange(RenameContext context, Symbol module)
-        => SourceOf(context, module) is { } source && ModuleHeader.NameRangeOf(source.Source) is { } range ? (source.Module, range, source.Document) : null;
+        => SourceOf(context, module) switch
+        {
+            { IsBlock: true, HeaderName: { } header } source => (source.Module, header, source.Document),
+            { IsBlock: false } source when ModuleHeader.NameRangeOf(source.Source) is { } range => (source.Module, range, source.Document),
+            _ => null,
+        };
 
     // MS-VBAL §4.2: a module whose source does not name it is named by its file. Its rename writes its VB_Name where its first attribute goes, after
-    // its header.
+    // its header. A block's module is named by its header, never by a VB_Name.
     private static RenameEdit? VbNameInsertion(RenameContext context, Symbol module, string newName)
     {
-        if (SourceOf(context, module) is not { } source)
+        if (SourceOf(context, module) is not { IsBlock: false } source)
         {
             return null;
         }
@@ -765,7 +770,7 @@ public static class SymbolRename
     // Begin {C62A69F0-16DC-11CE-9E98-00AA00574A4F} Dialog), before its attributes.
     private static (Uri Module, SourceRange Range, Uri? Document)? DesignerNameRange(RenameContext context, Symbol module)
     {
-        if (SourceOf(context, module) is not { } source || FormNameRangeOf(source.Source) is not { } range)
+        if (SourceOf(context, module) is not { IsBlock: false } source || FormNameRangeOf(source.Source) is not { } range)
         {
             return null;
         }

@@ -150,15 +150,10 @@ internal sealed class SymbolSyncService(
     ISymbolResolver resolver,
     IOptions<SdkAppOptions> options,
     ILogger<SymbolSyncService> logger,
-    IReferencedLibraryService referencedLibraries,
     IWorkspaceProjects projects,
-    IReferencedProjectService? referencedProjects = null,
+    IReferencedProjectService referencedProjects,
     ModuleLiveBranches? liveBranches = null) : ISymbolSyncService
 {
-    // what the primary project's names are bound among: the libraries it references, and the projects of the workspace it references.
-    private IReadOnlyList<Symbol> PrimaryLibraries(Uri workspaceRoot, CancellationToken token)
-        => referencedProjects?.LibrariesOf(workspaceRoot, documents.WorkspaceRoot, token) ?? referencedLibraries.SymbolsUnder(workspaceRoot);
-
     // the other projects the host analyzes, by their root, as each was when its analysis session was composed: one that changed is composed again. Of the host
     // they were sent to: a host started again has none.
     private readonly Dictionary<Uri, ProjectFile> _analyzed = new(SymbolUri.RootComparer);
@@ -245,21 +240,20 @@ internal sealed class SymbolSyncService(
         // the module is one of the project's, and its names are bound among the others' as a module of the workspace binds its own: a shell's program calls a
         // Sub of a module of the workspace, qualified or not, and a name of one is no variable the program declares by naming it. What the project has of a
         // module of the same name is the module as it was: this is the one that is synchronized.
-        var (_, others, hosts) = CollectModules(token);
-        var workspaceResolver = WorkspaceSymbolResolver.Compose(
-            workspaceRoot,
+        var (_, others) = CollectModules(token);
+        var module = new ParsedModule(moduleUri, moduleName, ModuleType.StdModule, parseResult);
+        var workspaceResolver = referencedProjects.Compose(
+            workspaceRoot, documents.WorkspaceRoot,
             [
                 .. others.Where(other => !string.Equals(other.Name, moduleName, StringComparison.OrdinalIgnoreCase))
-                    .Select(other => (SymbolUri.Module(workspaceRoot, other.Name), other.Kind, other.Parse)),
-                (moduleUri, ModuleType.StdModule, parseResult),
+                    .Select(other => other with { Uri = SymbolUri.Module(workspaceRoot, other.Name) }),
+                module,
             ],
-            resolver, projectName: referencedLibraries.ProjectName, implicitScope: ImplicitScope, libraries: PrimaryLibraries(workspaceRoot, token),
-            documentHosts: hosts, directives: ParsedModule.DirectivesOf(others));
+            token: token).Resolver;
 
         // a module the client keeps editing is defined again every time it is run, so the newest
         // definition has to win rather than being skipped as a duplicate. Its parse result travels with the request to
         // run it, not with this one.
-        var module = new ParsedModule(moduleUri, moduleName, ModuleType.StdModule, parseResult);
         var definition = new SessionDefinition(SessionDefinitionPhase.Declare, workspaceRoot, module, workspaceResolver, ImplicitScope, Replace: true);
         await DefineModuleSymbolsAsync(definition, token, sessionModule);
         return moduleUri;
@@ -297,7 +291,7 @@ internal sealed class SymbolSyncService(
 
             // collect every parsed module first: the resolver is composed over the whole workspace, so
             // one module's `As SomeType` can bind to a sibling module's Type / Enum declaration.
-            var (workspaceRoot, modules, hosts) = CollectModules(token);
+            var (workspaceRoot, modules) = CollectModules(token);
             collected = [.. modules.Select(module => module.Name)];
 
             // a module its parts make invalid, two modules of one name among them (MS-VBAL §4.2), is none of the program's: a run of it is refused, and says
@@ -314,10 +308,7 @@ internal sealed class SymbolSyncService(
                 return;
             }
 
-            var workspaceResolver = WorkspaceSymbolResolver.Compose(
-                workspaceRoot, modules.Select(module => (module.Uri, module.Kind, module.Parse)), resolver, projectName: referencedLibraries.ProjectName,
-                implicitScope: ImplicitScope, libraries: PrimaryLibraries(workspaceRoot, token), documentHosts: hosts,
-                directives: ParsedModule.DirectivesOf(modules));
+            var workspaceResolver = referencedProjects.Compose(workspaceRoot, documents.WorkspaceRoot, modules, token: token).Resolver;
 
             // a module the workspace no longer has - a block taken out of its file, a module renamed, while the file changed outside the editor - is taken out
             // of the host before the others are bound again.
@@ -460,7 +451,7 @@ internal sealed class SymbolSyncService(
             _analyzed[root] = other.Project;
         }
 
-        var (_, modules, hosts) = CollectModules(other.Root, root, token);
+        var (_, modules) = CollectModules(other.Root, root, token);
         // a module the project no longer has - a block taken out of its file - is taken out of a session that was not composed again, as it is of the
         // runtime session.
         if (!composed)
@@ -469,7 +460,7 @@ internal sealed class SymbolSyncService(
         }
 
         Defined(modules, root);
-        foreach (var definition in SessionDefinitions.Of(root, modules, ResolverOf(root, other, modules, hosts), ImplicitScope, replace: !composed))
+        foreach (var definition in SessionDefinitions.Of(root, modules, ResolverOf(root, other, modules, token), ImplicitScope, replace: !composed))
         {
             await (definition.Phase is SessionDefinitionPhase.Code ? SendModuleCodeAsync(definition, token) : DefineModuleSymbolsAsync(definition, token));
         }
@@ -477,24 +468,20 @@ internal sealed class SymbolSyncService(
         LogIfEnabled(LogLevel.Information, $"🔍 {other.Project.ProjectInfo.Name}: {modules.Count} module(s) defined in its analysis session.");
     }
 
-    // what the names of another project's modules are bound against: its own modules, the libraries it references, and its own name.
-    private ISymbolResolver ResolverOf(Uri root, WorkspaceProject other, List<ParsedModule> modules, Dictionary<string, DocClassType> hosts)
-        => WorkspaceSymbolResolver.Compose(
-            root, modules.Select(module => (module.Uri, module.Kind, module.Parse)), resolver,
-            projectName: other.Project.ProjectInfo.Name is { Length: > 0 } name ? name : null, implicitScope: ImplicitScope,
-            libraries: referencedProjects?.LibrariesOf(root, other.Root) ?? referencedLibraries.SymbolsOf(root, other.Project.ProjectInfo),
-            documentHosts: hosts, directives: ParsedModule.DirectivesOf(modules));
+    // what the names of another project's modules are bound against: its own modules, what it references, and its own name.
+    private ISymbolResolver ResolverOf(Uri root, WorkspaceProject other, List<ParsedModule> modules, CancellationToken token)
+        => referencedProjects.Compose(root, other.Root, modules, token: token).Resolver;
 
     // the projects the primary project references, each with its modules and what their names are bound against, as its own analysis binds them: they are
     // defined in its session as names of those projects (DefineSymbolsParams.Library), beside its own modules.
     private List<ReferencedProjectModules> ReferencedProjects(CancellationToken token)
     {
         var referenced = new List<ReferencedProjectModules>();
-        foreach (var project in referencedProjects?.ProjectsReferencedBy(documents.WorkspaceRoot) ?? [])
+        foreach (var project in referencedProjects.ProjectsReferencedBy(documents.WorkspaceRoot))
         {
             var root = SymbolUri.Root(project.Project.Root);
-            var (_, modules, hosts) = CollectModules(project.Project.Root, root, token);
-            referenced.Add(new ReferencedProjectModules(project.Name, project.Priority, root, modules, ResolverOf(root, project.Project, modules, hosts)));
+            var (_, modules) = CollectModules(project.Project.Root, root, token);
+            referenced.Add(new ReferencedProjectModules(project.Name, project.Priority, root, modules, ResolverOf(root, project.Project, modules, token)));
         }
 
         return referenced;
@@ -544,11 +531,10 @@ internal sealed class SymbolSyncService(
     // every module of the primary project that has a parse: the resolver is composed over the whole project, so one module's `As SomeType` can bind to a sibling
     // module's Type / Enum declaration. The environment host runs that project and no other: a module of another project is defined in that project's analysis
     // session, and a `Module1` of it is never defined under the primary project's.
-    private (Uri? WorkspaceRoot, List<ParsedModule> Modules, Dictionary<string, DocClassType> Hosts) CollectModules(CancellationToken token)
+    private (Uri? WorkspaceRoot, List<ParsedModule> Modules) CollectModules(CancellationToken token)
         => CollectModules(documents.WorkspaceRoot, null, token);
 
-    private (Uri? WorkspaceRoot, List<ParsedModule> Modules, Dictionary<string, DocClassType> Hosts)
-        CollectModules(string projectRoot, Uri? workspaceRoot, CancellationToken token)
+    private (Uri? WorkspaceRoot, List<ParsedModule> Modules) CollectModules(string projectRoot, Uri? workspaceRoot, CancellationToken token)
         => ProjectModules.Collect(documents, parsing, projectRoot, workspaceRoot, token);
 
     public async Task SyncDocumentAsync(Uri documentUri, CancellationToken token)
@@ -565,7 +551,7 @@ internal sealed class SymbolSyncService(
             return;
         }
 
-        var (workspaceRoot, modules, hosts) = CollectModules(token);
+        var (workspaceRoot, modules) = CollectModules(token);
         var file = document.Id.Uri.ToUri();
         var changed = modules.Where(module => module.Documents.Contains(file)).ToList();
         if (workspaceRoot is not null && changed.Count > 0)
@@ -578,10 +564,7 @@ internal sealed class SymbolSyncService(
 
             // each of the document's modules is defined again with the newest definition winning, in the workspace as it is now (what the other modules
             // declare is what its names are bound against), a block the edit added among them; then the code of each is loaded, checked against the same.
-            var workspaceResolver = WorkspaceSymbolResolver.Compose(
-                workspaceRoot, modules.Select(module => (module.Uri, module.Kind, module.Parse)), resolver, projectName: referencedLibraries.ProjectName,
-                implicitScope: ImplicitScope, libraries: PrimaryLibraries(workspaceRoot, token), documentHosts: hosts,
-                directives: ParsedModule.DirectivesOf(modules));
+            var workspaceResolver = referencedProjects.Compose(workspaceRoot, documents.WorkspaceRoot, modules, token: token).Resolver;
             SessionDefinition Changed(ParsedModule module, SessionDefinitionPhase phase)
                 => new(phase, workspaceRoot, module, workspaceResolver, ImplicitScope, Replace: true);
             foreach (var module in changed)
@@ -605,7 +588,7 @@ internal sealed class SymbolSyncService(
             && _analyzed.ContainsKey(SymbolUri.Root(other.Root))))
         {
             var root = SymbolUri.Root(other.Root);
-            var (_, theirs, theirHosts) = CollectModules(other.Root, root, token);
+            var (_, theirs) = CollectModules(other.Root, root, token);
             var theirChanged = theirs.Where(module => module.Documents.Contains(file)).ToList();
             if (theirChanged.Count == 0)
             {
@@ -616,7 +599,7 @@ internal sealed class SymbolSyncService(
             Defined(theirChanged, root);
             Moved(theirs, root);
 
-            var otherResolver = ResolverOf(root, other, theirs, theirHosts);
+            var otherResolver = ResolverOf(root, other, theirs, token);
             SessionDefinition Theirs(ParsedModule module, SessionDefinitionPhase phase)
                 => new(phase, root, module, otherResolver, ImplicitScope, Replace: true);
             foreach (var module in theirChanged)

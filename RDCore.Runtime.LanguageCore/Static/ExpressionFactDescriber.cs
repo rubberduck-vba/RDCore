@@ -131,7 +131,7 @@ internal static class ExpressionFactDescriber
 
         // the members of the owner's type as the composition has it now, as the member access itself reads them.
         if (ownerType is IVBMemberOwnerType memberOwner
-            && Expressions.MemberAccessExpressionStaticSemantics.CurrentMembersOf(context, memberOwner).FirstOrDefault(member => string.Equals(member.Name, memberName, StringComparison.OrdinalIgnoreCase)) is { } found)
+            && Expressions.MemberAccessExpressionStaticSemantics.ValueMemberOf(context, memberOwner, memberName) is { } found)
         {
             return Fact(ClassificationOf(found), found, flags | FlagsOf(found, memberName));
         }

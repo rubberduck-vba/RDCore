@@ -254,7 +254,7 @@ internal static class ModuleWorkspace
         WorkspaceLibraries? libraries = null, IReadOnlyList<(string Name, string Source, FormDescriptor Designer)>? forms = null,
         IReadOnlyList<(string Name, string Source)>? modules = null, IReadOnlyList<(string Name, string Source, DocClassType? Super)>? documents = null,
         Func<RuntimeEnvironmentProfile, RuntimeEnvironmentProfile>? environment = null, IReadOnlyDictionary<string, string>? constants = null,
-        ProjectBuild? build = null, RDCore.CLI.Host.IHostExtensionAnnotations? extensionAnnotations = null)
+        ProjectBuild? build = null, RDCore.CLI.Host.HostExtensionAnnotations? extensionAnnotations = null)
     {
         SemanticsPayload? payload = null;
         await RunCoreAsync(classes, program, errorsOnly: true, afterLoading: async sessionProvider =>
@@ -303,11 +303,13 @@ internal static class ModuleWorkspace
     }
 
     /// <summary>
-    /// Loads the workspace like <see cref="LoadErrorsAsync"/>, and hands the host's session provider to <paramref name="inspect"/>.
+    /// Loads the workspace like <see cref="LoadErrorsAsync"/>, with <paramref name="modules"/> as standard modules beside the program, and hands the host's
+    /// session provider to <paramref name="inspect"/>.
     /// </summary>
     public static Task WithHostAsync(
-        IReadOnlyList<(string Name, string Source)> classes, string program, Func<EnvironmentSessionProvider, Task> inspect)
-        => RunCoreAsync(classes, program, errorsOnly: true, afterLoading: inspect);
+        IReadOnlyList<(string Name, string Source)> classes, string program, Func<EnvironmentSessionProvider, Task> inspect,
+        IReadOnlyList<(string Name, string Source)>? modules = null)
+        => RunCoreAsync(classes, program, errorsOnly: true, afterLoading: inspect, modules: modules);
 
     /// <summary>
     /// Loads the workspace like <see cref="LoadErrorsAsync"/>, with the host's run sessions given what the session is given, as the environment host gives
@@ -365,7 +367,7 @@ internal static class ModuleWorkspace
                 }),
                 (moduleUri, ModuleType.StdModule, parse),
             ];
-            var resolver = WorkspaceSymbolResolver.Compose(workspaceRoot, workspace, new IntrinsicSymbolResolver(), "Project1");
+            var resolver = WorkspaceSymbolResolver.Compose(workspaceRoot, workspace, new IntrinsicSymbolResolver(), true, "Project1");
             var symbols = new SyntaxTreeSymbolProvider(workspaceRoot, moduleUri, ModuleType.StdModule, parse, resolver, withImplicitDeclarations: true).ProvideSymbols();
             foreach (var declareTypesOnly in new[] { true, false })
             {
@@ -732,7 +734,7 @@ internal static class ModuleWorkspace
         }).ToArray();
 
         var resolver = WorkspaceSymbolResolver.Compose(
-            workspaceRoot, parsed.Select(module => (module.Uri, module.Module.Type, module.Parse)), new IntrinsicSymbolResolver(), projectName,
+            workspaceRoot, parsed.Select(module => (module.Uri, module.Module.Type, module.Parse)), new IntrinsicSymbolResolver(), true, projectName,
             libraries: librarySymbols, documentHosts: documentHosts);
         if (only is not null)
         {

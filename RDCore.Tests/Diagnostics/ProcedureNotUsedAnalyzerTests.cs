@@ -38,12 +38,12 @@ public sealed class ProcedureNotUsedAnalyzerTests
     }
 
     private static Task<(AnalyzerFinding[] Findings, string Source)> FindingsAsync(
-        Project project, string module, ProjectBuild? build = null, RDCore.CLI.Host.IHostExtensionAnnotations? extensionAnnotations = null)
+        Project project, string module, ProjectBuild? build = null, RDCore.CLI.Host.HostExtensionAnnotations? extensionAnnotations = null)
         => FindingsAsync(new ProcedureNotUsedAnalyzer(), RDCoreDiagnosticId.ProcedureNotUsed, project, module, build, extensionAnnotations);
 
     private static async Task<(AnalyzerFinding[] Findings, string Source)> FindingsAsync(
         IModuleAnalyzer analyzer, RDCoreDiagnosticId id, Project project, string module, ProjectBuild? build = null,
-        RDCore.CLI.Host.IHostExtensionAnnotations? extensionAnnotations = null)
+        RDCore.CLI.Host.HostExtensionAnnotations? extensionAnnotations = null)
     {
         var payload = await ModuleWorkspace.SemanticsAsync(project.Classes, project.Program, modules: project.Modules, build: build,
             extensionAnnotations: extensionAnnotations);

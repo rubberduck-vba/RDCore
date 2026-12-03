@@ -1742,18 +1742,20 @@ public sealed class ProcedureExecutor(IStatementRuntimeSemanticsProvider stateme
         }
 
         var n = ((VBIntegerValue)selectorResult.Result!).Value;
+        // MS-VBAL §5.4.2.13/.16: a selector outside the Byte range is error 5, checked before the fall-through
+        // (vb6.exe: 256 raises error 5 even with two labels).
+        if (n < 0 || n > 255)
+        {
+            return RuntimeExecutionOutcome.Error(VBRuntimeErrorInfo.For(VBRuntimeErrorId.InvalidProcedureCallOrArgument,
+                selector.Location, Exceptions.VBOnGoToGoSub_SelectorOutOfRange_Verbose));
+        }
+
         if (n == 0 || n > instruction.Targets.Length)
         {
             // MS-VBAL §5.4.2.13/.16: "if n is zero, or greater than the number of statement-label
             // defined..., execution completes immediately" - falls through without branching.
             activation.Pc = instruction.Offset + 1;
             return null;
-        }
-
-        if (n < 0 || n > 255)
-        {
-            return RuntimeExecutionOutcome.Error(VBRuntimeErrorInfo.For(VBRuntimeErrorId.InvalidProcedureCallOrArgument,
-                selector.Location, Exceptions.VBOnGoToGoSub_SelectorOutOfRange_Verbose));
         }
 
         if (instruction.Targets[n - 1] is not { } target)

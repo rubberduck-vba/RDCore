@@ -193,9 +193,9 @@ internal class RDCoreConsoleClientHost(ReplWorkspace? scratchWorkspace = null) :
             .Configure<AppOptions>(configuration.GetSection($"{SettingsSchema.Root}:{AppOptions.Section}"))
             // the details of a run-time error, as the console words them.
             .Configure<VerboseMessageOptions>(configuration.GetSection($"{SettingsSchema.Root}:{AppOptions.Section}:{nameof(AppOptions.VerboseMessages)}"))
-            .AddVerboseMessages()
+            .AddSingleton<VerboseMessageFormatter>()
             .AddSingleton<IAppThemeService, AppThemeService>()
-            .AddSingleton<IAppThemeLoaderService, AppThemeLoaderService>()
+            .AddSingleton<AppThemeLoaderService>()
             .AddSingleton(Spectre.Console.AnsiConsole.Console)
             .AddSingleton<IConsoleMessageWriter, SpectreConsoleMessageWriter>()
             .AddSingleton<IConsoleShellFrame, ConsoleShellFrame>()
@@ -272,6 +272,7 @@ internal class RDCoreConsoleClientHost(ReplWorkspace? scratchWorkspace = null) :
                 {
                     var blocks = provider.GetRequiredService<ReplBlocks>();
                     var ghostText = new ReplGhostText(provider.GetRequiredService<ReplProgram>());
+                    var questions = provider.GetRequiredService<ReplServerQuestions>();
                     var editor = new ConsolePromptEditor(
                         provider.GetRequiredService<IConsoleKeys>(),
                         System.Console.Out,
@@ -290,7 +291,8 @@ internal class RDCoreConsoleClientHost(ReplWorkspace? scratchWorkspace = null) :
                         // the options of a command's argument are listed as the space after the command is typed, before the first letter of one is.
                         ListAfterSpace = provider.GetRequiredService<ReplCompletion>().ListsAfterSpace,
                         // a question the language server asks is asked at once while nothing is typed, and waits for the line to be entered otherwise.
-                        Interjections = provider.GetRequiredService<ReplServerQuestions>(),
+                        InterjectionWaiting = () => questions.Waiting,
+                        AskInterjections = questions.AskWaiting,
                     };
 
                     // from now on, the shell's messages are written above the line being edited, not over it.
@@ -529,7 +531,7 @@ internal class RDCoreConsoleCommandHost : AppHost<RDCoreConsoleCommandApp>
             .Configure<AppOptions>(configuration.GetSection($"{SettingsSchema.Root}:{AppOptions.Section}"))
             .AddSingleton<IAppThemeService, AppThemeService>()
             .AddSingleton<IConsoleShellFrame, ConsoleShellFrame>()
-            .AddSingleton<IAppThemeLoaderService, AppThemeLoaderService>()
+            .AddSingleton<AppThemeLoaderService>()
             .AddSingleton(Spectre.Console.AnsiConsole.Console)
             .AddSingleton<IConsoleMessageWriter, SpectreConsoleMessageWriter>()
             // native verbs first: NativeCliCommandProvider is enumerated before the extension one, so
@@ -560,7 +562,7 @@ internal class RDCoreConsoleCommandHost : AppHost<RDCoreConsoleCommandApp>
             .AddSingleton<RDCore.CLI.App.Bench.BenchRunner>()
             .AddSingleton<ICliCommandProvider, NativeCliCommandProvider>()
             .AddSingleton<ICliCommandProvider, ExtensionCliCommandProvider>()
-            .AddSingleton<ICliCommandDispatcher, CliCommandDispatcher>();
+            .AddSingleton<CliCommandDispatcher>();
     }
 
     // route ILogger<T> in command mode through the same Spectre-backed console writer, so CLI code
@@ -582,7 +584,7 @@ internal class RDCoreConsoleCommandHost : AppHost<RDCoreConsoleCommandApp>
 }
 
 internal sealed class RDCoreConsoleCommandApp(
-    ICliCommandDispatcher dispatcher,
+    CliCommandDispatcher dispatcher,
     ILogger<RDCoreConsoleCommandApp> logger) : IRDCoreApp
 {
     public CoreServerComponent PlatformComponent => CoreServerComponent.ClientApp;
@@ -649,7 +651,7 @@ internal class RDCoreConsoleEnvironmentHost : RDCorePlatformServerHost<RDCoreCon
             // the sessions a test runner and the assistant run the project's procedures in, apart from the shell's.
             .AddSingleton<RunSessions>()
             // the annotations the platform's extensions declare, which say the members an extension calls from outside the project.
-            .AddSingleton<IHostExtensionAnnotations, HostExtensionAnnotations>();
+            .AddSingleton<HostExtensionAnnotations>();
     }
 
     protected override string? LogFileName => "RDCore.EnvironmentHost.log";
@@ -702,7 +704,7 @@ internal class RDCoreConsoleEnvironmentHostApp(
             .AddSingleton(sessionProvider)
             .AddSingleton(_ => ExternalServices.GetRequiredService<IProjectAnalysisSessions>())
             .AddSingleton(_ => ExternalServices.GetRequiredService<RunSessions>())
-            .AddSingleton(_ => ExternalServices.GetRequiredService<IHostExtensionAnnotations>())
+            .AddSingleton(_ => ExternalServices.GetRequiredService<HostExtensionAnnotations>())
             .AddSingleton(projectFileLoader)
             .AddSingleton(_ => ExternalServices.GetRequiredService<IFileSystem>())
             .AddSingleton(_ => ExternalServices.GetRequiredService<IOptions<SdkAppOptions>>())

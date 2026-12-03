@@ -67,8 +67,8 @@ public sealed class ProgramAssemblyTests
 
     private static readonly string[] Compiled = ["Ping", "Pong", "Fact", "Total"];
 
-    // every procedure of the Program module compiled into an assembly, as rdc build compiles a workspace.
-    private static async Task<byte[]> BuildAsync(string program)
+    // every procedure of the Program module compiled into an assembly, as rdc build compiles a workspace: modules are standard modules beside it.
+    private static async Task<byte[]> BuildAsync(string program, IReadOnlyList<(string Name, string Source)>? modules = null)
     {
         byte[] built = [];
         await ModuleWorkspace.WithHostAsync([], program, async provider =>
@@ -87,7 +87,7 @@ public sealed class ProgramAssemblyTests
             using var stream = new MemoryStream();
             builder.Save(stream);
             built = stream.ToArray();
-        });
+        }, modules);
 
         return built;
     }
@@ -97,7 +97,7 @@ public sealed class ProgramAssemblyTests
 
     // the program run by the interpreter, then again, compiled, in the same session bound to the assembly: what each procedure compiled to, and how many
     // ran the assembly's code.
-    private static async Task<BoundRun> RunBoundAsync(string program, byte[] built)
+    private static async Task<BoundRun> RunBoundAsync(string program, byte[] built, IReadOnlyList<(string Name, string Source)>? modules = null)
     {
         BoundRun? run = null;
         var context = new AssemblyLoadContext("built program", isCollectible: true);
@@ -111,7 +111,7 @@ public sealed class ProgramAssemblyTests
                 using var compiled = CompiledExecution.Running(VBExecutionEngine.Compiled);
                 var bound = await again();
                 run = new BoundRun(interpreted, bound, CompiledExecutionTests.ByName(provider), provider.Image.Compiler.Bound, assembly);
-            }, engine: VBExecutionEngine.Interpreter);
+            }, engine: VBExecutionEngine.Interpreter, modules: modules);
         }
         finally
         {
@@ -162,6 +162,35 @@ public sealed class ProgramAssemblyTests
         {
             Assert.AreSame(run.Assembly, run.Compiled[name].Body?.Entry?.Module.Assembly, $"{name} runs the code it was built to");
         }
+    }
+
+    // a constant of another module is folded into the code of the procedure that names it: one passed as an argument, which changed after the build, makes
+    // the procedure another than the one built, compiled at its first call, though its body is the same.
+    [TestMethod]
+    public async Task AProcedureGivenAnotherModulesConstantThatChanged_IsCompiledAtItsFirstCall()
+    {
+        CompiledExecutionTests.RequirePayloads();
+        static (string Name, string Source)[] Factors(int factor)
+            => [("Factors", ModuleWorkspace.StandardModule("Factors", $"Public Const Factor As Long = {factor}"))];
+        var program = Program(
+            "Public Sub Main()",
+            "    Debug.Print Scaled()",
+            "End Sub",
+            "Private Function Scaled() As Long",
+            "    Scaled = Twice(Factor) + Twice(1)",
+            "End Function",
+            "Private Function Twice(ByVal N As Long) As Long",
+            "    Twice = N * 2",
+            "End Function");
+        var built = await BuildAsync(program, Factors(5));
+
+        var run = await RunBoundAsync(program, built, Factors(7));
+
+        Assert.AreEqual(Observed(run.Interpreted), Observed(run.Bound));
+        Assert.AreEqual("16", run.Bound.Output.Single().Trim());
+        Assert.AreSame(run.Assembly, run.Compiled["Twice"].Body?.Entry?.Module.Assembly, "Twice runs the code it was built to");
+        Assert.IsNotNull(run.Compiled["Scaled"].Body, "Scaled is compiled all the same");
+        Assert.AreNotSame(run.Assembly, run.Compiled["Scaled"].Body!.Entry?.Module.Assembly, "Scaled is compiled at its first call");
     }
 
     [TestMethod]

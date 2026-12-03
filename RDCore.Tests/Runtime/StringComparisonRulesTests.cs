@@ -248,9 +248,9 @@ public sealed class StringComparisonRulesTests
     [DataRow("ａ", "a", DisplayName = "a full-width letter")]
     [DataRow("ｱ", "ア", DisplayName = "a half-width katakana")]
     [DataRow("あ", "ア", DisplayName = "a hiragana against its katakana")]
-    public void Compare_InTextMode_TheWidthOrKanaTypeOfACharacter_StillCounts(string lhs, string rhs)
-        // what text mode disregards is decided: the case of a letter. Kana type and width are not the specification's.
-        => Assert.AreNotEqual(0, Text.Compare(lhs.AsSpan(), rhs.AsSpan()));
+    public void Compare_InTextMode_TheWidthOrKanaTypeOfACharacter_IsIgnored(string lhs, string rhs)
+        // MS-VBA's comparison ignores width and kana type, where its searches do not (observed in Excel).
+        => Assert.AreEqual(0, Text.Compare(lhs.AsSpan(), rhs.AsSpan()));
 
     #endregion
 

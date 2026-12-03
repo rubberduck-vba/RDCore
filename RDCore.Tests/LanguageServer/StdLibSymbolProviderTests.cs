@@ -24,7 +24,7 @@ public sealed class StdLibSymbolProviderTests
 {
     private static readonly Uri Root = new("file://rdcore-test");
 
-    private static IReadOnlyList<Symbol> Provide() => [.. new StdLibSymbolProvider(Root).ProvideSymbols()];
+    private static IReadOnlyList<Symbol> Provide() => [.. new StdLibSymbolProvider(Root, true).ProvideSymbols()];
 
     // the class rides on its own predeclared instance rather than being a symbol of its own; see the
     // provider's own note on why yielding both would make the name ambiguous.
@@ -135,7 +135,7 @@ public sealed class StdLibSymbolProviderTests
     [TestMethod]
     public void AcrossTheWorkspaceResolver_DebugResolvesAsAValue()
     {
-        var resolver = WorkspaceSymbolResolver.Compose(Root, [Module("Sub Foo()\r\nEnd Sub\r\n")], new IntrinsicSymbolResolver());
+        var resolver = WorkspaceSymbolResolver.Compose(Root, [Module("Sub Foo()\r\nEnd Sub\r\n")], new IntrinsicSymbolResolver(), true);
 
         var resolved = resolver.ResolveValue("Debug", ScopeKind.Local, new UriBuilder(Root) { Fragment = "Mod1.Foo" }.Uri);
 
@@ -148,7 +148,7 @@ public sealed class StdLibSymbolProviderTests
     {
         // the wart this closes: with Debug unbound, the declaration pass took it for an undeclared name.
         var module = Module("Sub Foo()\r\nDebug.Print 1\r\nEnd Sub\r\n");
-        var resolver = WorkspaceSymbolResolver.Compose(Root, [module], new IntrinsicSymbolResolver());
+        var resolver = WorkspaceSymbolResolver.Compose(Root, [module], new IntrinsicSymbolResolver(), true);
 
         var locals = new SyntaxTreeSymbolProvider(Root, module.Uri, ModuleType.StdModule, module.Parse, resolver)
             .ProvideSymbols()
@@ -166,7 +166,7 @@ public sealed class StdLibSymbolProviderTests
         // MS-VBAL §6.1.2.7's Information is a standard module, so its members are promoted to the project
         // scope: `IsNumeric(x)` binds without naming the module. Nothing references the library — every
         // VBA project has it (RD-VBAL §6.1) — so the provider is unconditional and this needs no setup.
-        var resolver = WorkspaceSymbolResolver.Compose(Root, [Module("Sub Foo()\r\nEnd Sub\r\n")], new IntrinsicSymbolResolver());
+        var resolver = WorkspaceSymbolResolver.Compose(Root, [Module("Sub Foo()\r\nEnd Sub\r\n")], new IntrinsicSymbolResolver(), true);
 
         var resolved = resolver.ResolveValue("IsNumeric", ScopeKind.Local, new UriBuilder(Root) { Fragment = "Mod1.Foo" }.Uri);
 
@@ -179,7 +179,7 @@ public sealed class StdLibSymbolProviderTests
     {
         // MS-VBAL §6.1.3.2's error object is reached through the Err function of Information, which is
         // what makes a bare `Err` bind (and `Err.Number` resolve through the class it returns).
-        var resolver = WorkspaceSymbolResolver.Compose(Root, [Module("Sub Foo()\r\nEnd Sub\r\n")], new IntrinsicSymbolResolver());
+        var resolver = WorkspaceSymbolResolver.Compose(Root, [Module("Sub Foo()\r\nEnd Sub\r\n")], new IntrinsicSymbolResolver(), true);
 
         var resolved = resolver.ResolveValue("Err", ScopeKind.Local, new UriBuilder(Root) { Fragment = "Mod1.Foo" }.Uri);
 
@@ -193,7 +193,7 @@ public sealed class StdLibSymbolProviderTests
     {
         // `Dim e As ErrObject` — which is the other half of modelling the error object as MS-VBA does,
         // rather than as a class module whose name its own default instance would shadow.
-        var resolver = WorkspaceSymbolResolver.Compose(Root, [Module("Sub Foo()\r\nEnd Sub\r\n")], new IntrinsicSymbolResolver());
+        var resolver = WorkspaceSymbolResolver.Compose(Root, [Module("Sub Foo()\r\nEnd Sub\r\n")], new IntrinsicSymbolResolver(), true);
 
         var resolved = resolver.ResolveType("ErrObject", ScopeKind.Local, new UriBuilder(Root) { Fragment = "Mod1.Foo" }.Uri);
 
@@ -207,7 +207,7 @@ public sealed class StdLibSymbolProviderTests
         // MS-VBAL §6.1.1's predefined enums are the library's rather than any module's, and §5.2.3.4
         // makes an enum's members accessible wherever its type is — which is what makes `vbSunday` a
         // name on its own, without `VbDayOfWeek.vbSunday`.
-        var resolver = WorkspaceSymbolResolver.Compose(Root, [Module("Sub Foo()\r\nEnd Sub\r\n")], new IntrinsicSymbolResolver());
+        var resolver = WorkspaceSymbolResolver.Compose(Root, [Module("Sub Foo()\r\nEnd Sub\r\n")], new IntrinsicSymbolResolver(), true);
         var procedure = new UriBuilder(Root) { Fragment = "Mod1.Foo" }.Uri;
 
         Assert.IsTrue(resolver.ResolveValue("vbSunday", ScopeKind.Local, procedure).IsResolved);

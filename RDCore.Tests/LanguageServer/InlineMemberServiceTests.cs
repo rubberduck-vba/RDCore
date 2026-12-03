@@ -124,7 +124,8 @@ public sealed class InlineMemberServiceTests
             => [.. new LibrarySymbolProvider(
                 call.Arg<Uri>(), ReferencedLibraries.Load(new InMemoryLibrarySource(), [], [StandardLibrary.LibraryName])).ProvideSymbols()]);
         var rename = new RenameService(
-            _documents, _parsing, new IntrinsicSymbolResolver(), _libraries, _options, NullLogger<RenameService>.Instance, OneProject.Registry());
+            _documents, _parsing, OneProject.Composer(_documents, _parsing, _libraries, _options), _libraries, _options, NullLogger<RenameService>.Instance,
+            OneProject.Registry());
         return new InlineMemberService(rename, _parsing, _options);
     }
 

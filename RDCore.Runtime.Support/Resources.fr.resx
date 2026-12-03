@@ -132,9 +132,6 @@
   <data name="Host_ChangedWhileWaiting_Goto" xml:space="preserve">
     <value>{0} a changé pendant l'attente du programme, d'une façon qui ne lui est pas appliquée : relancez-le pour prendre les changements en compte, ou annulez-les</value>
   </data>
-  <data name="Host_Edit_Applies" xml:space="preserve">
-    <value>appliqué</value>
-  </data>
   <data name="Host_Edit_FaultOfAnActiveProcedure" xml:space="preserve">
     <value>l'instruction d'une procédure où se trouve le programme, où celui-ci s'est arrêté sur une erreur</value>
   </data>

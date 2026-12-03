@@ -111,7 +111,7 @@ public sealed class SymbolRenameTests
             return (Uri: new UriBuilder(Root) { Fragment = module.Name }.Uri, Type: isClass ? ModuleType.ClassModule : ModuleType.StdModule, Parse: parse, module.Source);
         }).ToList();
 
-        var composition = WorkspaceSymbolResolver.ComposeWithScopes(Root, [.. parsed.Select(module => (module.Uri, module.Type, module.Parse))], new IntrinsicSymbolResolver(),
+        var composition = WorkspaceSymbolResolver.ComposeWithScopes(Root, [.. parsed.Select(module => (module.Uri, module.Type, module.Parse))], new IntrinsicSymbolResolver(), true,
             projectName: projectName, libraries: libraries.Count == 0 ? null : libraries);
         return new RenameContext(composition.Resolver, composition.ScopeTree,
             [.. parsed.Select(module => new RenameModule(module.Uri, module.Parse.SyntaxTree!, module.Source, module.Parse.Designer))]);
@@ -127,7 +127,7 @@ public sealed class SymbolRenameTests
                 [new RDCore.SDK.Workspace.RDCoreReference { Name = "Excel" }])).ProvideSymbols().ToList()
             : null;
         var uri = ModuleUri("ThisWorkbook");
-        var composition = WorkspaceSymbolResolver.ComposeWithScopes(Root, [(uri, ModuleType.DocumentModule, parse)], new IntrinsicSymbolResolver(),
+        var composition = WorkspaceSymbolResolver.ComposeWithScopes(Root, [(uri, ModuleType.DocumentModule, parse)], new IntrinsicSymbolResolver(), true,
             libraries: libraries, documentHosts: new Dictionary<string, RDCore.SDK.Workspace.DocClassType> { ["ThisWorkbook"] = RDCore.SDK.Workspace.DocClassType.ExcelWorkbook });
         return new RenameContext(composition.Resolver, composition.ScopeTree, [new RenameModule(uri, parse.SyntaxTree!, source)]);
     }
@@ -576,7 +576,7 @@ public sealed class SymbolRenameTests
         var parse = new ModuleParser().Parse(new Uri("file:///c:/ws/Picker.frm"), Picker) with { Designer = designer };
         var libraries = new LibrarySymbolProvider(Root, LibrarySymbolProvider.Load(new InMemoryLibrarySource(MSForms),
             [new RDCore.SDK.Workspace.RDCoreReference { Name = "MSForms" }])).ProvideSymbols().ToList();
-        var composition = WorkspaceSymbolResolver.ComposeWithScopes(Root, [(uri, ModuleType.ClassModule, parse)], new IntrinsicSymbolResolver(),
+        var composition = WorkspaceSymbolResolver.ComposeWithScopes(Root, [(uri, ModuleType.ClassModule, parse)], new IntrinsicSymbolResolver(), true,
             libraries: libraries);
         return new RenameContext(composition.Resolver, composition.ScopeTree, [new RenameModule(uri, parse.SyntaxTree!, Picker, designer)]);
     }

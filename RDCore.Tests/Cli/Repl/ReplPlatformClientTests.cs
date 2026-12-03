@@ -35,7 +35,7 @@ public sealed class ReplPlatformClientTests
         var sut = new ReplPlatformClient(client);
 
         _ = debug
-            ? await sut.ExecuteAsync("Public Sub Main()\r\nEnd Sub\r\n", moduleName, "Main", debug: true, immediate: false, CancellationToken.None)
+            ? await sut.ExecuteAsync("Public Sub Main()\r\nEnd Sub\r\n", moduleName, "Main", debug: true, CancellationToken.None)
             : await sut.ExecuteAsync("Public Sub Main()\r\nEnd Sub\r\n", moduleName, "Main", CancellationToken.None);
 
         Assert.IsNotNull(sent);

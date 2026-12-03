@@ -398,7 +398,10 @@ public sealed class LetAssignmentEvaluator(
 
         if (held is not VBArrayValue array)
         {
-            return RuntimeExecutionOutcome.InternalError;
+            // what is not known is not judged; what is known not to be an array or an object has nothing to assign an element of.
+            return held is { IsIndeterminate: false }
+                ? RuntimeExecutionOutcome.Error(RuntimeExpressionEvaluator.NothingToIndex(arrayExpression, held))
+                : RuntimeExecutionOutcome.InternalError;
         }
 
         if (expressions.EvaluateSubscripts(session, context, subscripts, out var indices, out var indicesKnown) is { } failure)

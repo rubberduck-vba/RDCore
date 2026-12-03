@@ -322,29 +322,6 @@ internal sealed record class NameOccurrences(IReadOnlyList<NameOccurrence> Occur
         return context.Modules.Any(candidate => candidate.Module.AbsoluteUri == module);
     }
 
-    public static string? ImplementerOf(RenameContext context, VBClassModuleSymbol type)
-    {
-        foreach (var module in context.Modules)
-        {
-            foreach (var directive in module.Syntax.Children.OfType<ImplementsDirectiveNode>())
-            {
-                var named = directive.NameExpression switch
-                {
-                    SimpleNameExpressionNode name => name.IdentifierName,
-                    MemberAccessExpressionNode access => access.Member.IdentifierName,
-                    _ => null,
-                };
-
-                if (string.Equals(named, type.Name, StringComparison.OrdinalIgnoreCase))
-                {
-                    return SymbolUri.ModuleNameOf(module.Module);
-                }
-            }
-        }
-
-        return null;
-    }
-
     public static Symbol? SiblingNamed(RenameContext context, Symbol symbol, string name)
     {
         if (symbol is VBUserDefinedTypeFieldSymbol && SymbolOf(context, new SemanticId(symbol.ParentUri)) is VBUserDefinedTypeMemberSymbol type)

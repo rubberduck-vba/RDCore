@@ -261,6 +261,43 @@ public sealed class CallByNameTests
 
     #endregion
 
+    #region a user ParamArray procedure is given the arguments as the call written in source gives them (MS-VBAL §5.3.1.11)
+
+    private static readonly (string Name, string Source)[] Spreads =
+    [
+        ("Spread", ClassModule("Spread", "Option Explicit",
+            "Public Function ViaParamArray(ParamArray a()) As String",
+            "    Dim i As Long", "    ViaParamArray = UBound(a) - LBound(a) + 1 & \":\"",
+            "    For i = LBound(a) To UBound(a)",
+            "        If IsObject(a(i)) Then ViaParamArray = ViaParamArray & a(i).Value Else ViaParamArray = ViaParamArray & a(i)",
+            "    Next", "End Function")),
+        ("Cell", ClassModule("Cell", "Option Explicit", "Public Value As Long")),
+    ];
+
+    // each row prints the call written in source, then the same through CallByName: the two print the same.
+    [TestMethod]
+    [DataRow("n", DisplayName = "an object")]
+    [DataRow("2, 3", DisplayName = "two plain values")]
+    [DataRow("", DisplayName = "none")]
+    public async Task ACallByNameToAUserParamArray_IsGivenItsArguments_AsTheCallInSourceGivesThem(string arguments)
+    {
+        var separator = arguments.Length == 0 ? string.Empty : ", ";
+        var output = await RunAsync(Spreads, string.Join("\r\n",
+            "Attribute VB_Name = \"Program\"",
+            "Public Sub Main()",
+            "    Dim g As New Spread, n As New Cell",
+            "    n.Value = 7",
+            $"    Debug.Print g.ViaParamArray({arguments})",
+            $"    Debug.Print CallByName(g, \"ViaParamArray\", VbMethod{separator}{arguments})",
+            "End Sub",
+            string.Empty));
+
+        Assert.AreEqual(2, output.Length, string.Join(" | ", output));
+        Assert.AreEqual(output[0], output[1], string.Join(" | ", output));
+    }
+
+    #endregion
+
     #region a variable given by reference, recorded in Excel (oracle\s56 G03, s57 C01-C07, D05)
 
     private static readonly (string Name, string Source)[] Boxes =
@@ -324,6 +361,44 @@ public sealed class CallByNameTests
     [DataRow("CallByName b, \"Nope\", VbGet", "438", DisplayName = "no such member")]
     public async Task AMember_CalledAsWhatItIsNot_IsTheErrorMSVBARaises(string statement, string expected)
         => CollectionAssert.AreEqual(new[] { $"e{expected}|" }, await ProbeBox(statement, "P \"e\" & Err.Number"));
+
+    #endregion
+
+    #region a variable declared As New, given to a ParamArray or a Variant parameter, is given an object (MS-VBAL §5.2.3.1.4)
+
+    private static readonly (string Name, string Source)[] Nums =
+    [
+        ("Num", ClassModule("Num",
+            "Option Explicit",
+            "Public Value As Long",
+            "Private Sub Class_Initialize()", "    Value = 21", "End Sub",
+            "Public Function Twice() As Long", "    Twice = Value * 2", "End Function")),
+        ("Gate", ClassModule("Gate",
+            "Option Explicit",
+            "Public Function Twice(ByVal x As Object) As Long", "    Twice = x.Twice", "End Function",
+            "Public Function ViaVariant(v) As Long", "    ViaVariant = v.Twice", "End Function",
+            "Public Function ViaParamArray(ParamArray a()) As Long", "    ViaParamArray = a(0).Twice", "End Function")),
+    ];
+
+    // the statements run with `g` a new Gate and `n` a Num declared As New that no statement has referred to.
+    private static Task<string[]> ProbeNum(params string[] lines)
+        => RunAsync(Nums, string.Join("\r\n",
+            "Attribute VB_Name = \"Program\"",
+            "Public Sub Main()",
+            "    Dim g As New Gate",
+            "    Dim n As New Num",
+            "    " + string.Join("\r\n    ", lines),
+            "End Sub",
+            string.Empty));
+
+    [TestMethod]
+    [DataRow("Debug.Print CallByName(g, \"Twice\", VbMethod, n)", DisplayName = "CallByName's ParamArray")]
+    [DataRow("Debug.Print CallByName(g, \"ViaVariant\", VbMethod, n)", DisplayName = "CallByName to a Variant parameter")]
+    [DataRow("Debug.Print g.ViaParamArray(n)", DisplayName = "a user ParamArray")]
+    [DataRow("Debug.Print g.ViaVariant(n)", DisplayName = "a user Variant parameter")]
+    [DataRow("Debug.Print Array(n)(0).Twice", DisplayName = "Array's ParamArray")]
+    public async Task AnAsNewVariable_GivenAsAnArgument_IsGivenAnObject(string statement)
+        => CollectionAssert.AreEqual(new[] { "42" }, await ProbeNum(statement));
 
     #endregion
 

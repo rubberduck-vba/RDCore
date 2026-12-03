@@ -682,7 +682,8 @@ internal sealed class WorkspaceReloadService(
                 removedModules.AddRange(ModuleNamesOf(id, document.Name));
             }
 
-            documents.Remove(id);
+            // a document another project lists stays that project's, and one the client has open stays too.
+            documents.Leave(id, root);
         }
 
         var toParse = new List<TextDocumentIdentifier>();

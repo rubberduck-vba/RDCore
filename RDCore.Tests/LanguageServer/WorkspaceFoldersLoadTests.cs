@@ -70,8 +70,8 @@ public sealed class WorkspaceFoldersLoadTests
             Documents = new WorkspaceDocumentService(States, NullLogger<WorkspaceDocumentService>.Instance, files.Path, files.File);
             Projects = new WorkspaceProjects(ProjectFiles);
             Workspace = new WorkspaceService(
-                state, NullLogger<WorkspaceService>.Instance, files.Path, files.File, files.Directory, ProjectFiles, Documents, States,
-                () => ProtocolSupportedLanguage.VBA, Projects, new ProjectFileLoader(files));
+                state, NullLogger<WorkspaceService>.Instance, files.Path, files.File, ProjectFiles, Documents, States,
+                () => SupportedLanguages.RDVBA, Projects, new ProjectFileLoader(files));
             await Workspace.LoadAsync(root, folders);
             return this;
         }
@@ -134,6 +134,23 @@ public sealed class WorkspaceFoldersLoadTests
         Assert.AreEqual(App, util.WorkspaceRoot, "the project that loaded it first is the one its diagnostics come from");
         CollectionAssert.AreEqual(new[] { App, Lib }, util.Projects.ToArray());
         Assert.HasCount(3, loaded.Documents.GetAllDocuments(), "Main, Lib and Util: one document for the file both list");
+    }
+
+    // a reload of the primary project's file lets go of a file it no longer lists as the workspace's folders do: a file another project lists stays its module.
+    [TestMethod]
+    public async Task AFileTwoProjectsList_ThatThePrimaryProjectDrops_StaysAModuleOfTheOther()
+    {
+        var files = Files();
+        var loaded = await new Loaded(files).LoadAsync(App, App, Shared, Lib);
+        loaded.FileOperations(files, Substitute.For<IProjectFileWriter>());
+        files.AddFile(Path.Combine(App, ProjectFile.FileName), ProjectOf(App, "App", "Main.bas"));
+
+        await loaded.Reload!.ReloadAsync(CancellationToken.None);
+
+        CollectionAssert.AreEqual(new[] { "Main" }, loaded.Names(App));
+        CollectionAssert.AreEqual(new[] { "Lib", "Util" }, loaded.Names(Lib), "Lib lists Util still");
+        Assert.IsTrue(loaded.Documents.TryGetDocument(new Uri(Util), out var util));
+        CollectionAssert.AreEqual(new[] { Lib }, util.Projects.ToArray());
     }
 
     [TestMethod]
@@ -273,7 +290,7 @@ public sealed class WorkspaceFoldersLoadTests
         var from = Path.Combine(Lib, "Lib.bas");
         var to = Path.Combine(Lib, "Library.bas");
         loaded.Documents.Open(new Uri(from), "Attribute VB_Name = \"Lib\"\r\n", 7);
-        loaded.Documents.Edit(new TextDocumentIdentifier(new Uri(from)), "Attribute VB_Name = \"Lib\"\r\n' unsaved\r\n");
+        loaded.Documents.Change(new Uri(from), 8, [new TextDocumentContentChangeEvent { Text = "Attribute VB_Name = \"Lib\"\r\n' unsaved\r\n" }]);
         files.File.Move(from, to);
 
         await loaded.FileOperations(files, Substitute.For<IProjectFileWriter>()).RenamedAsync([(new Uri(from), new Uri(to))], CancellationToken.None);
@@ -298,7 +315,7 @@ public sealed class WorkspaceFoldersLoadTests
         files.File.Move(from, to);
         loaded.States.Track(new TextDocumentIdentifier(new Uri(to)));
         loaded.Documents.Open(new Uri(to), "Attribute VB_Name = \"Lib\"\r\n", 3);
-        loaded.Documents.Edit(new TextDocumentIdentifier(new Uri(to)), "Attribute VB_Name = \"Lib\"\r\n' typed since\r\n");
+        loaded.Documents.Change(new Uri(to), 4, [new TextDocumentContentChangeEvent { Text = "Attribute VB_Name = \"Lib\"\r\n' typed since\r\n" }]);
 
         await loaded.FileOperations(files, Substitute.For<IProjectFileWriter>()).RenamedAsync([(new Uri(from), new Uri(to))], CancellationToken.None);
 
@@ -319,7 +336,7 @@ public sealed class WorkspaceFoldersLoadTests
         var loaded = await new Loaded(files).LoadAsync(App, App, Shared, Lib);
         var to = Path.Combine(Shared, "Tools.bas");
         loaded.Documents.Open(new Uri(Util), "Attribute VB_Name = \"Util\"\r\n", 5);
-        loaded.Documents.Edit(new TextDocumentIdentifier(new Uri(Util)), "Attribute VB_Name = \"Util\"\r\n' unsaved\r\n");
+        loaded.Documents.Change(new Uri(Util), 6, [new TextDocumentContentChangeEvent { Text = "Attribute VB_Name = \"Util\"\r\n' unsaved\r\n" }]);
         files.File.Move(Util, to);
 
         await loaded.FileOperations(files, Substitute.For<IProjectFileWriter>()).RenamedAsync([(new Uri(Util), new Uri(to))], CancellationToken.None);

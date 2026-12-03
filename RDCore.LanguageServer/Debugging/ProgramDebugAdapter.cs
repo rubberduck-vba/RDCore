@@ -115,7 +115,6 @@ internal sealed class ProgramDebugAdapter(
     private bool _stepped;
     private bool _paused;
     private bool _launching;
-    private bool _launched;
     private bool _started;
     private int _terminated;
     private ExecuteResult? _stoppedError;
@@ -248,50 +247,31 @@ internal sealed class ProgramDebugAdapter(
 
         _entryPoint = string.IsNullOrWhiteSpace(request.EntryPoint) ? ProgramEntryPoint.Name : request.EntryPoint;
         _module = string.IsNullOrWhiteSpace(request.Module) ? null : request.Module;
+        await BringUpAsync(async token =>
+        {
+            await workspace.OpenAsync(token);
 
-        // a workspace that cannot be loaded, or a platform whose components cannot be brought up (no manifest), refuses the launch with what went wrong: the
-        // requests a client sends beside the launch, which wait for it, are answered with that too.
-        try
-        {
-            await workspace.OpenAsync(cancellationToken);
-        }
-        catch (OperationCanceledException)
-        {
-            _ = _opened.TrySetCanceled(CancellationToken.None);
-            throw;
-        }
-        catch (Exception exception)
-        {
-            _ = _opened.TrySetException(Refusal(exception.Message));
-            throw Refusal(exception.Message);
-        }
-
-        // a launch that names no module runs the program from where it starts: the one module that declares its entry point, which only the workspace's symbols
-        // tell, once it is open.
-        if (_module is null)
-        {
-            var declaring = await workspace.ModulesDeclaringAsync(_entryPoint, cancellationToken);
-            if (declaring is not [var only])
+            // a launch that names no module runs the program from where it starts: the one module that declares its entry point, which only the workspace's
+            // symbols tell, once it is open.
+            if (_module is null)
             {
-                var refusal = Refusal(declaring.Count == 0
-                    ? string.Format(DebuggerMessages.NoModuleDeclaresTheEntryPoint, _entryPoint)
-                    : string.Format(DebuggerMessages.ModulesDeclaringTheEntryPoint, _entryPoint, string.Join(", ", declaring)));
-                _ = _opened.TrySetException(refusal);
-                throw refusal;
+                var declaring = await workspace.ModulesDeclaringAsync(_entryPoint, token);
+                if (declaring is not [var only])
+                {
+                    throw Refusal(declaring.Count == 0
+                        ? string.Format(DebuggerMessages.NoModuleDeclaresTheEntryPoint, _entryPoint)
+                        : string.Format(DebuggerMessages.ModulesDeclaringTheEntryPoint, _entryPoint, string.Join(", ", declaring)));
+                }
+
+                _module = only;
             }
 
-            _module = only;
-        }
+            if (!workspace.TryGetPath(_module, out _))
+            {
+                throw Refusal(string.Format(DebuggerMessages.NotAModuleOfTheWorkspace, _module));
+            }
+        }, cancellationToken);
 
-        if (!workspace.TryGetPath(_module, out _))
-        {
-            var refusal = Refusal(string.Format(DebuggerMessages.NotAModuleOfTheWorkspace, _module));
-            _ = _opened.TrySetException(refusal);
-            throw refusal;
-        }
-
-        _launched = true;
-        _ = _opened.TrySetResult();
         return new LaunchResponse();
     }
 
@@ -309,18 +289,32 @@ internal sealed class ProgramDebugAdapter(
             _attached = true;
         }
 
+        await BringUpAsync(workspace.OpenAsync, cancellationToken);
+        return new AttachResponse();
+    }
+
+    // the session of the workspace, brought up for a launch or an attach with what else the request needs of it. A workspace that cannot be loaded, a platform
+    // whose components cannot be brought up (no manifest), or a program that cannot be found refuses the request with what went wrong: the requests a client
+    // sends beside it, which wait for it, are answered with that too, and are cancelled with it.
+    private async Task BringUpAsync(Func<CancellationToken, Task> bringUp, CancellationToken token)
+    {
         try
         {
-            await workspace.OpenAsync(cancellationToken);
+            await bringUp(token);
         }
-        catch (InvalidOperationException exception)
+        catch (OperationCanceledException)
         {
-            _ = _opened.TrySetException(Refusal(exception.Message));
-            throw Refusal(exception.Message);
+            _ = _opened.TrySetCanceled(CancellationToken.None);
+            throw;
+        }
+        catch (Exception exception)
+        {
+            var refusal = exception as RpcErrorException ?? Refusal(exception.Message);
+            _ = _opened.TrySetException(refusal);
+            throw refusal;
         }
 
         _ = _opened.TrySetResult();
-        return new AttachResponse();
     }
 
     // the stop of a handler of an event that runs while no program runs: the client of a session it attached to is told of it as of a program that waits, once the
@@ -354,9 +348,9 @@ internal sealed class ProgramDebugAdapter(
         await _opened.Task.WaitAsync(cancellationToken);
         lock (_sync)
         {
-            if (!_launched || _started)
+            if (_started)
             {
-                throw Refusal(_started ? DebuggerMessages.ProgramStartedAlready : DebuggerMessages.NoProgramToStart);
+                throw Refusal(DebuggerMessages.ProgramStartedAlready);
             }
 
             _started = true;

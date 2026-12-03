@@ -286,7 +286,7 @@ public sealed class ReplInteractionTests
 
     private static (ThemeReplCommand Command, IAppThemeService Themes, ReplCommandContext Context, StringWriter Output, string Current) Themes(ScriptedKeys keys)
     {
-        var current = new AppTheme(new AppThemeLoaderService(new MockFileSystem()).LoadBuiltInDefault());
+        var current = new AppTheme(new AppThemeLoaderService(new MockFileSystem()).LoadBuiltIn().Single(theme => theme.Name == "dark"));
         var themes = Substitute.For<IAppThemeService>();
         themes.Theme.Returns(current);
         themes.ThemeNames.Returns(["zzz-last", current.Name, "aaa-first"]);

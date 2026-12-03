@@ -90,7 +90,7 @@ public sealed class ClassLifecycleTests
         var output = new RuntimeOutputBuffer();
         var session = RuntimeSessionComposer.Compose(
             new RuntimeEnvironmentProfile(Is64Bit: true, 0, 1252, false), [],
-            [new StdLibSymbolProvider(Root), new Provider([module, widget, .. members])], output: output);
+            [new StdLibSymbolProvider(Root, true), new Provider([module, widget, .. members])], output: output);
         var pipeline = RuntimeExecutionPipeline.Create(session, bodies, Substitute.For<IErrorDetailsRecorder>());
         return new World(session, pipeline, output, module.Uri, widget, bodies);
     }

@@ -69,13 +69,8 @@ internal sealed partial class ProcedureEmitter
     // interpreter runs, after which every variable is read back (EmitReload), and no array is kept.
     private bool KeepsArrays(CompiledStep step) => step switch
     {
-        LetStep let => !MakesACall(let.Value),
-        ElementLetStep let => !MakesACall(let.Value),
-        VariantElementLetStep let => !MakesACall(let.Value),
-        BranchStep branch => !MakesACall(branch.Condition),
-        LoopBackStep loop => !MakesACall(loop.Condition),
+        LetStep or ElementLetStep or VariantElementLetStep or BranchStep or LoopBackStep or ForOpenStep => !ProcedureAnalysis.MakesACall(step),
         JumpStep jump => !_analysis.LeavesForEach(jump.Offset, jump.Target),
-        ForOpenStep open => !MakesACall(open.Start) && !MakesACall(open.End) && !MakesACall(open.Step),
         ForNextStep => true,
         _ => false,
     };
@@ -172,7 +167,7 @@ internal sealed partial class ProcedureEmitter
             {
                 Operand value;
                 LocalBuilder array, index;
-                if (MakesACall(let.Value))
+                if (ProcedureAnalysis.MakesACall(let.Value))
                 {
                     value = EmitPayload(let.Value, FailureOf(let.Value, let.Offset));
                     (array, index) = EmitElement(let.Element, FailureAt(let.Offset));
@@ -203,7 +198,7 @@ internal sealed partial class ProcedureEmitter
                 var failure = RecoverAt(let.Offset);
                 var value = _il.DeclareLocal(typeof(VariantPayload));
                 LocalBuilder cell;
-                if (MakesACall(let.Value))
+                if (ProcedureAnalysis.MakesACall(let.Value))
                 {
                     EmitVariantInto(let.Value, value, failure);
                     cell = EmitElementCellOf(let.Element.Array, let.Element.Subscripts, nameof(ArrayOperations.VariantElement), null, failure);
@@ -227,16 +222,16 @@ internal sealed partial class ProcedureEmitter
 
             // the statement run by the interpreter, every variable written into the frame its bounds are read from; the error it raises is given to the
             // activation's handler as a call's is (CallFailedAt), the statement not run again. The cell of each array is found again after it; after one
-            // that may have let go of an object, every variable is read back, as after a call (EmitReadBackAfterStatement), which finds each array's too.
+            // that may have let go of an object, every variable is read back, as after a call (EmitReadBack), which finds each array's too.
             case ArrayStatementStep statement:
                 EmitSpill();
                 _il.Emit(OpCodes.Ldarg_0);
                 _il.Emit(OpCodes.Ldc_I4, statement.Offset);
-                _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.RunArrayStatement))!);
+                _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.RunStatement))!);
                 _il.Emit(OpCodes.Brfalse, CallFailedAfterSpillAt(statement.Offset));
                 if (statement.Releases)
                 {
-                    EmitReadBackAfterStatement(statement.Offset);
+                    EmitReadBack(statement.Offset + 1);
                     break;
                 }
 
@@ -279,7 +274,7 @@ internal sealed partial class ProcedureEmitter
                 Load(dimension, ScalarKind.Long);
                 _il.Emit(OpCodes.Ldloca, result);
                 _il.Emit(OpCodes.Call, ArraySupport.GetMethod(operation)!);
-                _il.Emit(OpCodes.Brfalse, failure);
+                _il.Emit(OpCodes.Brfalse, Fail(failure));
                 return new Operand(result, 0, 0);
             }
 

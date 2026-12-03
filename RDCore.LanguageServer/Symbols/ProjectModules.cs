@@ -17,31 +17,19 @@ internal static class ProjectModules
 {
     // every module of a project that has a parse, addressed under the project's root; the primary project's are addressed under the root of the project that
     // loaded them first, which is the primary project. The parts of one name are one module (ModuleAssembly, RD-VBAL §5.1); a module its parts make
-    // invalid, two plain parts of one name among them, is none of them (Refused). What host document each document module is the code of goes with them, by
-    // the module's name.
-    public static (Uri? WorkspaceRoot, List<ParsedModule> Modules, Dictionary<string, DocClassType> Hosts)
+    // invalid, two plain parts of one name among them, is none of them (Refused).
+    public static (Uri? WorkspaceRoot, List<ParsedModule> Modules)
         Collect(IWorkspaceDocumentService documents, IParsingClientService parsing, string projectRoot, Uri? workspaceRoot, CancellationToken token)
     {
         var parsed = Parsed(documents, parsing, projectRoot, token);
-        var hosts = new Dictionary<string, DocClassType>(StringComparer.OrdinalIgnoreCase);
         if (parsed.Count == 0)
         {
-            return (workspaceRoot, [], hosts);
+            return (workspaceRoot, []);
         }
 
         workspaceRoot ??= SymbolUri.Root(parsed[0].Document.WorkspaceRoot);
         var (modules, _) = ParsedModule.Assemble(workspaceRoot, PartsOf(parsed));
-        foreach (var (document, name, _) in parsed)
-        {
-            // a host document is the code of the file's own module.
-            if (document.Super is { } super
-                && modules.Any(module => module.Document == document.Id.Uri.ToUri() && string.Equals(module.Name, name, StringComparison.OrdinalIgnoreCase)))
-            {
-                hosts.TryAdd(name, super);
-            }
-        }
-
-        return (workspaceRoot, [.. modules], hosts);
+        return (workspaceRoot, [.. modules]);
     }
 
     // the errors of each module of a project that its parts make invalid (ModuleAssembly, RD-VBAL §5.1), two modules of one name among them (MS-VBAL §4.2),

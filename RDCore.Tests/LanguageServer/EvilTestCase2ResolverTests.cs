@@ -178,7 +178,7 @@ public sealed class EvilTestCase2ResolverTests
 
     private static WorkspaceComposition Composed(params (Uri Uri, ModuleType ModuleType, ModuleParseResult Parse)[] extra)
         => WorkspaceSymbolResolver.ComposeWithScopes(
-            WorkspaceRoot, [MyModuleParse, InterfaceParse, ClassParse, .. extra], new IntrinsicSymbolResolver(), projectName: "MyProject");
+            WorkspaceRoot, [MyModuleParse, InterfaceParse, ClassParse, .. extra], new IntrinsicSymbolResolver(), true, projectName: "MyProject");
 
     private static (ISymbolResolver Resolver, Uri ModuleUri, Uri ProcUri) Compose()
     {

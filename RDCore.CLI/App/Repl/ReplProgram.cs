@@ -1,3 +1,4 @@
+using RDCore.SDK.Workspace;
 using System.Text;
 
 namespace RDCore.CLI.App.Repl;
@@ -29,9 +30,6 @@ public sealed class ReplProgram
 {
     /// <summary>The name of the module the buffer renders to, and of the file backing it.</summary>
     public const string ModuleName = "Program";
-
-    /// <summary>The name of the procedure the numbered lines make up — what <c>RUN</c> invokes.</summary>
-    public const string EntryPointName = "Main";
 
     /// <summary>The name of the procedure an immediate-mode line is wrapped in.</summary>
     public const string ImmediateEntryPointName = "Immediate";
@@ -279,7 +277,7 @@ public sealed class ReplProgram
     /// </summary>
     /// <param name="number">The line number.</param>
     /// <returns>The zero-based line of the module source, or <c>-1</c> if no such line is in the buffer.</returns>
-    public int SourceLineOf(int number) => IndexOf(number) is var index && index >= 0 ? index + 1 : -1;
+    public int SourceLineOf(int number) => IndexOf(number) is var index && index >= 0 ? index + BasicProgramText.HeaderLines : -1;
 
     /// <summary>
     /// Removes the line numbered <paramref name="number"/>.
@@ -324,10 +322,12 @@ public sealed class ReplProgram
     /// This is the text of the document the language server is told of (<see cref="RDCore.SDK.Workspace.BasicProgramText"/>), not the module the lines are the
     /// body of.
     /// </remarks>
-    public string ToSourceText()
+    public string ToSourceText() => TextOf(Lines());
+
+    private static string TextOf(IEnumerable<(int Number, string Statement)> lines)
     {
         var text = new StringBuilder();
-        foreach (var (number, statement) in Lines())
+        foreach (var (number, statement) in lines)
         {
             text.Append(number).Append(' ').Append(statement).Append(NewLine);
         }
@@ -426,19 +426,11 @@ public sealed class ReplProgram
     }
 
     /// <summary>
-    /// The buffer as a VBA standard module: every numbered line is a labelled statement in the
-    /// <see cref="EntryPointName"/> procedure, which is what <c>RUN</c> invokes. Attached to a workspace, the module declares nothing.
+    /// The buffer as a VBA standard module, the module a <c>.rdc</c> program is (<see cref="BasicProgramText.ToModuleSource"/>): every numbered line is a
+    /// labelled statement in the <see cref="BasicProgramText.EntryPointName"/> procedure, which is what <c>RUN</c> invokes. Attached to a workspace, the
+    /// module declares nothing.
     /// </summary>
-    public string ToModuleSource()
-    {
-        var source = new StringBuilder();
-        if (!AttachedToWorkspace)
-        {
-            AppendProcedure(source, EntryPointName, Lines().Select(line => $"{line.Number} {line.Statement}"));
-        }
-
-        return source.ToString();
-    }
+    public string ToModuleSource() => AttachedToWorkspace ? string.Empty : BasicProgramText.ToModuleSource(ToSourceText());
 
     /// <summary>
     /// The program line number that <paramref name="sourceLine"/> of <see cref="ToModuleSource"/>'s output
@@ -459,7 +451,7 @@ public sealed class ReplProgram
     public int? LineNumberAt(int sourceLine)
     {
         var lines = Lines().ToArray();
-        var index = sourceLine - 1;
+        var index = sourceLine - BasicProgramText.HeaderLines;
         return index >= 0 && index < lines.Length ? lines[index].Number : null;
     }
 
@@ -476,8 +468,7 @@ public sealed class ReplProgram
         var source = new StringBuilder();
         if (!AttachedToWorkspace)
         {
-            AppendProcedure(source, EntryPointName, lines.Select(line => $"{line.Number} {line.Statement}"));
-            source.Append(NewLine);
+            source.Append(BasicProgramText.ToModuleSource(TextOf(lines))).Append(NewLine);
         }
 
         AppendProcedure(source, ImmediateEntryPoint, [statement]);
@@ -529,19 +520,15 @@ public sealed class ReplProgram
             var (statement, character) = Expanded(typed[statementStart..], Math.Max(0, cursor - statementStart));
             var label = $"{number} ";
             var lines = new SortedDictionary<int, string>(StoredLines().ToDictionary(line => line.Number, line => line.Statement)) { [number] = statement };
-            var source = new StringBuilder();
-            AppendProcedure(source, EntryPointName, lines.Select(line => $"{line.Key} {line.Value}"));
-
-            // the procedure's header is the line above the first of the program's.
-            return (source.ToString(), 1 + lines.Keys.TakeWhile(key => key != number).Count(), label.Length + character);
+            var source = BasicProgramText.ToModuleSource(TextOf(lines.Select(line => (line.Key, line.Value))));
+            return (source, BasicProgramText.HeaderLines + lines.Keys.TakeWhile(key => key != number).Count(), label.Length + character);
         }
 
         var (immediate, at) = Expanded(typed[start..], Math.Max(0, cursor - start));
 
-        // the program's procedure (its header, its lines, its end) and the line between the two, then the immediate procedure's header; only the last,
-        // attached to a workspace.
-        var stored = StoredLines();
-        return (ImmediateModuleSource(stored, immediate), AttachedToWorkspace ? 1 : stored.Length + 4, at);
+        // the statement is the line above the immediate procedure's end, which is the module's last line.
+        var module = ImmediateModuleSource(StoredLines(), immediate);
+        return (module, module.Count(c => c == '\n') - 2, at);
     }
 
     // a statement with its leading `?` written as the Print it is, and where the cursor is once it is.

@@ -257,9 +257,8 @@ public interface IReplPlatformClient
     /// <param name="moduleName">The module's programmatic name.</param>
     /// <param name="entryPoint">The parameterless procedure to invoke.</param>
     /// <param name="debug">Whether the program runs under a debugger.</param>
-    /// <param name="immediate">Whether the entry point is a statement typed at a prompt, which is run alongside a program that waits and leaves it waiting.</param>
     /// <param name="token">A token that cancels the request. For a program under a debugger a break is <see cref="PauseAsync"/>, not this.</param>
-    Task<ExecuteResult> ExecuteAsync(string source, string moduleName, string entryPoint, bool debug, bool immediate, CancellationToken token);
+    Task<ExecuteResult> ExecuteAsync(string source, string moduleName, string entryPoint, bool debug, CancellationToken token);
 
     /// <summary>
     /// Asks the language server to go on with the program that waits, to the next place it waits or to its end, or for one step.

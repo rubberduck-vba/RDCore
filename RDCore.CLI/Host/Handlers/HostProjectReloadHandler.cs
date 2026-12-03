@@ -85,7 +85,7 @@ internal sealed class HostProjectReloadHandler(
     {
         var session = sessionProvider.Session;
         var listed = sessionProvider.ModulesOf(project.ProjectInfo, SymbolUri.Root(project.Uri));
-        foreach (var module in listed.Where(module => !session.Symbols.TryGetModule(module.Name, out _)))
+        foreach (var module in listed.Where(module => !session.Symbols.TryGetModule(module.Uri, out _)))
         {
             HeldDefinitions.Added(session, module);
         }

@@ -120,7 +120,7 @@ internal static class ArgumentListStaticSemantics
             || procedure is not (VBExternalFunctionMemberSymbol or VBExternalSubMemberSymbol) && procedure.GetProperty(SymbolProperties.ExternalTarget) is null
             || argument is not SimpleNameExpressionNode name
             || context.Resolver.ResolveValue(name, ScopeKind.Local, context.Scope.Uri).Symbol is not ITypedSymbol { ResolvedType: VBArrayType } variable
-            || variable is VBReturningMemberSymbol or VBProcedureMemberSymbol)
+            || ExpressionStaticSemanticsEvaluator.IsProcedure(variable))
         {
             return null;
         }
@@ -183,7 +183,7 @@ internal static class ArgumentListStaticSemantics
             || procedure is VBExternalFunctionMemberSymbol or VBExternalSubMemberSymbol
             || argument is not SimpleNameExpressionNode name
             || context.Resolver.ResolveValue(name, ScopeKind.Local, context.Scope.Uri).Symbol is not ITypedSymbol { ResolvedType: var argumentType } variable
-            || variable is VBReturningMemberSymbol or VBProcedureMemberSymbol or VBConstantMemberSymbol or VBLocalConstantSymbol or VBEnumConstMemberSymbol)
+            || ExpressionStaticSemanticsEvaluator.IsProcedure(variable) || variable is VBConstantMemberSymbol or VBLocalConstantSymbol or VBEnumConstMemberSymbol)
         {
             return null;
         }

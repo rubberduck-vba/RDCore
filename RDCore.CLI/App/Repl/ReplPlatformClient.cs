@@ -198,10 +198,10 @@ internal sealed class ReplPlatformClient(IRDCoreClientApp client) : IReplPlatfor
         => Platform.DiscardAsync(new SessionDiscardParams { ModuleName = moduleName, EndProgram = endProgram }, token);
 
     /// <inheritdoc/>
-    public Task<ExecuteResult> ExecuteAsync(string source, string moduleName, string entryPoint, bool debug, bool immediate, CancellationToken token)
+    public Task<ExecuteResult> ExecuteAsync(string source, string moduleName, string entryPoint, bool debug, CancellationToken token)
         => Platform.ExecuteAsync(new SessionExecuteParams
         {
-            Source = source, ModuleName = moduleName, EntryPoint = entryPoint, Debug = debug, Immediate = immediate, SessionModule = IsProgram(moduleName),
+            Source = source, ModuleName = moduleName, EntryPoint = entryPoint, Debug = debug, SessionModule = IsProgram(moduleName),
         }, token);
 
     // the shell's program is its own module, of the session: the project of a workspace the shell is attached to does not list it (SessionExecuteParams.SessionModule).

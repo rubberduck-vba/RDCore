@@ -14,6 +14,8 @@ namespace RDCore.Diagnostics.Analyzers;
 /// <c>RDC11034</c>: a name <strong>MS-VBAL §3.3.5.2</strong> allows and MS-VBA refuses: a reserved type identifier that is no reserved name (<c>Long</c>,
 /// <c>Integer</c>, <c>Variant</c>) or <c>Local</c> as the name of anything but a member of a user-defined type, a module's own name included (its
 /// <c>VB_Name</c>, <strong>MS-VBAL §4.2</strong>), <c>Me</c> as a member of a user-defined type, <c>Name</c> as an Enum member.
+/// <c>RDC11054</c>: a module named with a reserved identifier (<c>Shared</c>, <c>Circle</c>), which <strong>MS-VBAL §4.2</strong> says a module's name
+/// should not be, and Office VBA's editor refuses to rename a module to or import it with (observed in Excel).
 /// </summary>
 /// <remarks>
 /// RD-VBA compiles each of them. A name written in brackets is a foreign name (<strong>MS-VBAL §3.3.5.3</strong>), which both compile, and is not reported;
@@ -22,7 +24,8 @@ namespace RDCore.Diagnostics.Analyzers;
 internal sealed class DeclarationNameDivergenceAnalyzer : SyntaxTreeAnalyzer
 {
     public override IReadOnlyList<RDCoreDiagnosticCode> Codes =>
-        [RDCoreDiagnosticId.NameRefusedByMSVBA.ToCode(), RDCoreDiagnosticId.ReservedNameAcceptedByMSVBA.ToCode()];
+        [RDCoreDiagnosticId.NameRefusedByMSVBA.ToCode(), RDCoreDiagnosticId.ReservedNameAcceptedByMSVBA.ToCode(),
+            RDCoreDiagnosticId.ModuleNamedWithAReservedIdentifier.ToCode()];
 
     private static readonly HashSet<string> EnumMemberNamesTheSpecificationReserves = new(StringComparer.OrdinalIgnoreCase) { "Date", "DoEvents", "CDec" };
 
@@ -38,7 +41,12 @@ internal sealed class DeclarationNameDivergenceAnalyzer : SyntaxTreeAnalyzer
         var moduleName = module.GetDeclaredName() ?? ModuleName.FromFileName(module.SourceLocation.Uri.IsAbsoluteUri
             ? module.SourceLocation.Uri.LocalPath
             : module.SourceLocation.Uri.OriginalString);
-        if (IsRefusedByMSVBAButAsATypeMember(moduleName))
+        if (VBIdentifier.IsReservedIdentifier(moduleName))
+        {
+            yield return Finding(RDCoreDiagnosticId.ModuleNamedWithAReservedIdentifier, said?.Location.Range ?? new SourceRange(0, 0, 0, 0),
+                RDCoreDiagnosticsResources.ModuleNamedWithAReservedIdentifier_Message, moduleName);
+        }
+        else if (IsRefusedByMSVBAButAsATypeMember(moduleName))
         {
             yield return Finding(RDCoreDiagnosticId.NameRefusedByMSVBA, said?.Location.Range ?? new SourceRange(0, 0, 0, 0),
                 RDCoreDiagnosticsResources.NameRefusedByMSVBA_ModuleMessage, moduleName);

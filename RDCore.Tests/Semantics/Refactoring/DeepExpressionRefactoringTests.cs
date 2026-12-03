@@ -48,7 +48,7 @@ public sealed class DeepExpressionRefactoringTests
         var parse = new ModuleParser().Parse(new Uri("file:///c:/ws/Main.bas"), source);
         Assert.AreEqual(pastTheLimit, parse.SyntaxErrors.Any(error => error.ErrorId == (int)VBCompileErrorId.ExpressionNestedTooDeeply), "whether the module is past the limit");
 
-        var composition = WorkspaceSymbolResolver.ComposeWithScopes(Root, [(Main, ModuleType.StdModule, parse)], new IntrinsicSymbolResolver());
+        var composition = WorkspaceSymbolResolver.ComposeWithScopes(Root, [(Main, ModuleType.StdModule, parse)], new IntrinsicSymbolResolver(), true);
         return new RenameContext(composition.Resolver, composition.ScopeTree, [new RenameModule(Main, parse.SyntaxTree!, source)]);
     }
 

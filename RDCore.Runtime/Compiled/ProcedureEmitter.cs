@@ -420,12 +420,16 @@ internal sealed partial class ProcedureEmitter
                     EmitPoll(jump.Offset);
                 }
 
+                // what the loop held let go of, whose Terminate can do anything a call does: every variable written into the frame before it and read back
+                // after it, and the activation the interpreter's at the target when it is wanted then (an error the Terminate did not handle), as after a call.
                 if (_analysis.LeavesForEach(jump.Offset, jump.Target))
                 {
+                    EmitSpill();
                     _il.Emit(OpCodes.Ldarg_0);
                     _il.Emit(OpCodes.Ldc_I4, jump.Offset);
                     _il.Emit(OpCodes.Ldc_I4, jump.Target);
                     _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.LeaveLoops))!);
+                    EmitReadBack(jump.Target);
                 }
 
                 _il.Emit(OpCodes.Br, _instructions[jump.Target]);
@@ -1052,7 +1056,7 @@ internal sealed partial class ProcedureEmitter
         // through its binding, which gives the object to its parameter as the interpreter gives it, and so is one given a Variant it leaves out. One that
         // returns a String or a Variant given to the standard library is called through the invoker, which holds what it returns as the statement's
         // temporary; one that returns an object holds it so as it returns (CompiledActivation.ReturnedDirectly).
-        var returnsWhole = _analysis.Callees[call.Callee] is { ReturnsValue: true };
+        var returnsWhole = _analysis.Callees[call.Callee] is { Use: CallUse.Value };
         var direct = returnsWhole ? null : _directs[call.Callee];
         if (direct is not null || call.IsOfAMember && !_analysis.Callees[call.Callee].Parameters.Contains(null) && !returnsWhole)
         {
@@ -2454,47 +2458,10 @@ internal sealed partial class ProcedureEmitter
         return result;
     }
 
-    // whether evaluating a Variant expression calls a function of the workspace, which is made once: the slow way of a speculated operation would evaluate
-    // its operands again.
-    private static bool MakesACall(VariantNode node) => node switch
-    {
-        VariantOfNode of => MakesACall(of.Value),
-        VariantBinaryNode binary => MakesACall(binary.Left) || MakesACall(binary.Right),
-        VariantUnaryNode unary => MakesACall(unary.Operand),
-        LibraryVariantNode library => library.Arguments.Any(MakesACall),
-        LibraryMemberNode member => member.Arguments.Any(MakesACall),
-        VariantElementNode element => element.Subscripts.Any(MakesACall),
-        VariantElementValueNode value => MakesACall(value.Element),
-        CallValueNode => true,
-        _ => false,
-    };
-
-    // an element read calls what its subscripts call, and a member of what a call returns makes that call.
-    private static bool MakesACall(PayloadNode node) => node switch
-    {
-        CallNode => true,
-        ElementNode element => element.Subscripts.Any(MakesACall),
-        MemberFieldNode { ReceiverCall: not null } => true,
-        ObjectArgumentNode { Call: not null } => true,
-        LibraryCallNode library => library.Syntax >= 0 || library.Arguments.Any(MakesACall),
-        IntrinsicNode intrinsic => intrinsic.Arguments.Any(MakesACall),
-        KnownNode known => MakesACall(known.Value),
-        UnvariantNode unvariant => MakesACall(unvariant.Value),
-        TruthNode truth => MakesACall(truth.Value),
-        ConvertNode convert => MakesACall(convert.Operand),
-        IntegralNode integral => MakesACall(integral.Left) || MakesACall(integral.Right),
-        LogicalNode logical => MakesACall(logical.Left) || MakesACall(logical.Right),
-        PowerNode power => MakesACall(power.Left) || MakesACall(power.Right),
-        CompareNode compare => MakesACall(compare.Left) || MakesACall(compare.Right),
-        NotNode not => MakesACall(not.Operand),
-        NegateNode negate => MakesACall(negate.Operand),
-        TemporaryNode temporary => MakesACall(temporary.Value),
-        ElementIsNode compared => compared.Left is ObjectCallOperand || compared.Right is ObjectCallOperand,
-        _ => false,
-    };
-
-    // the subtype of what a Variant expression evaluates to, as it is speculated (VariantSpeculation): none, of one that makes a call.
-    private ScalarKind? SpeculatedKindOf(VariantNode node) => MakesACall(node) ? null : VariantSpeculation.KindOf(node, _analysis.SpeculatedKinds);
+    // the subtype of what a Variant expression evaluates to, as it is speculated (VariantSpeculation): none, of one that makes a call, which is made once
+    // where the slow way of a speculated operation would evaluate its operands again.
+    private ScalarKind? SpeculatedKindOf(VariantNode node)
+        => ProcedureAnalysis.MakesACall(node) ? null : VariantSpeculation.KindOf(node, _analysis.SpeculatedKinds);
 
     // a Variant expression evaluated in the subtypes it is speculated to be of, into a local of its kind: each Variant read guarded on the subtype it is
     // speculated to hold, each operation the one planned for the subtypes of its operands - both converted to the subtype it is done in

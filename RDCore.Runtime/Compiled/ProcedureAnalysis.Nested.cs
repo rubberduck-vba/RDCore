@@ -258,14 +258,7 @@ internal sealed partial class ProcedureAnalysis
             return Unsupported(node);
         }
 
-        var made = node switch
-        {
-            BoundIndex or BoundMember when DefaultCallOf(node) is not null => DefaultMemberCallOf(node, CallStep.NoResult, -1, kind),
-            BoundCall call => CallOf(call, CallStep.NoResult, -1, kind),
-            BoundMember member => MemberCallOf(member, CallStep.NoResult, -1, kind),
-            _ => BareCallOf(function, -1, kind, node.Expression),
-        };
-
+        var made = CallFor(node, -1, CallUse.Read, defaultMembers: true, kind);
         return made is null ? Unsupported(node) : new CallNode(made.Callee, made.Arguments, made.Receiver, kind, syntax)
         {
             WithAt = made.WithAt, ReceiverField = made.ReceiverField, ReceiverCall = made.ReceiverCall,
@@ -292,16 +285,11 @@ internal sealed partial class ProcedureAnalysis
     }
 
     // a function of the workspace that returns a String, called inside the text of an instruction that calls, as NestedCall calls one of a scalar type: what
-    // it returns is the String itself (CompiledCallee.ReturnsText), which the interpreter is given as it is, by where the call is in its statement.
-    private TextCallNode? TextCallOf(BoundNode node, VBTypeMemberSymbol function)
+    // it returns is the String itself (CallUse.Text), which the interpreter is given as it is, by where the call is in its statement.
+    private TextCallNode? TextCallOf(BoundNode node)
     {
         var syntax = KnownOperands.IndexOf(_nesting!, node.Expression);
-        var made = syntax < 0 ? null : node switch
-        {
-            BoundCall call => CallOf(call, CallStep.NoResult, -1, resultKind: null, returnsText: true),
-            BoundMember member => MemberCallOf(member, CallStep.NoResult, -1, resultKind: null, returnsText: true),
-            _ => BareCallOf(function, -1, kind: null, node.Expression, returnsText: true),
-        };
+        var made = syntax < 0 ? null : CallFor(node, -1, CallUse.Text, defaultMembers: false);
 
         if (made is null)
         {
@@ -332,17 +320,7 @@ internal sealed partial class ProcedureAnalysis
 
         // a call compiled code cannot make is the interpreter's: the reasons found making it are not the statement's.
         var before = _reasons.Count;
-        var made = node switch
-        {
-            BoundIndex or BoundMember when DefaultCallOf(node) is not null
-                => DefaultMemberCallOf(node, CallStep.NoResult, -1, resultKind: null, returnsValue: true),
-            BoundCall call => CallOf(call, CallStep.NoResult, -1, resultKind: null, returnsValue: true),
-            BoundMember member when LibraryMemberCallOf(member) is null => MemberCallOf(member, CallStep.NoResult, -1, resultKind: null, returnsValue: true),
-            // a function, or a member of the class whose code runs, named by itself (BareCallOf); not the function's own result variable.
-            BoundName { Symbol: VBTypeMemberSymbol named } when !IsOwnFunction(named) => BareCallOf(named, -1, kind: null, node.Expression, returnsValue: true),
-            _ => null,
-        };
-
+        var made = CallFor(node, -1, CallUse.Value, defaultMembers: true);
         if (made is null)
         {
             _reasons.RemoveRange(before, _reasons.Count - before);
@@ -358,11 +336,9 @@ internal sealed partial class ProcedureAnalysis
     // a function of a standard module named by itself, which is a call of it given no argument (MS-VBAL §5.6.10); and a member of the class whose code runs
     // named so, called on Me (OwnMemberReceiver): a Function or a Property Get for what it returns, whose result the statement assigns (AssignedCallOf), for
     // the object it returns (ObjectCallOf), for the String it returns inside a text (TextCallOf), or for what it returns to the standard library
-    // (ValueCallOf), and a Sub or a Function as a statement, whose kind is null.
-    private CallStep? BareCallOf(VBTypeMemberSymbol function, int offset, ScalarKind? kind, ExpressionNode named, bool assigns = false, bool returnsObject = false,
-        bool returnsText = false, bool returnsValue = false)
+    // (ValueCallOf), and a Sub or a Function as a statement.
+    private CallStep? BareCallOf(VBTypeMemberSymbol function, int offset, CallUse use, ScalarKind? resultKind, ExpressionNode named)
     {
-        var read = kind is not null || assigns || returnsObject || returnsText || returnsValue;
         if (SymbolProperties.IsOfALibraryProject(function) || function.GetProperty(SymbolProperties.ExternalTarget) is not null || IsDeclared(function))
         {
             return null;
@@ -372,7 +348,7 @@ internal sealed partial class ProcedureAnalysis
         int? receiver = null;
         if (parameters is [{ Name: Tokens.Me }, ..])
         {
-            if (OwnMemberReceiver(function, named) is not { } me || function is VBPropertyGetMemberSymbol && !read)
+            if (OwnMemberReceiver(function, named) is not { } me || !CalledAs(function, use))
             {
                 return null;
             }
@@ -380,7 +356,7 @@ internal sealed partial class ProcedureAnalysis
             parameters = parameters[1..];
             receiver = me;
         }
-        else if (function is VBPropertyGetMemberSymbol || !read)
+        else if (function is VBPropertyGetMemberSymbol || use is CallUse.Statement)
         {
             return null;
         }
@@ -389,8 +365,7 @@ internal sealed partial class ProcedureAnalysis
         System.Collections.Immutable.ImmutableArray<BoundArgument> arguments
             = parameters.IsEmpty ? [] : ArgumentMapping.Bind([.. parameters], [], static _ => null, static _ => null) ?? default;
         return !arguments.IsDefault && arguments.Length == parameters.Length
-            ? CallWith(function, parameters, arguments, CallStep.NoResult, offset, kind, site: null, receiver, assigns, named.SourceLocation, returnsObject,
-                returnsText, returnsValue)
+            ? CallWith(function, parameters, arguments, CallStep.NoResult, offset, use, resultKind, site: null, receiver, named.SourceLocation)
             : null;
     }
 
@@ -495,7 +470,7 @@ internal sealed partial class ProcedureAnalysis
             // TypeName of a value (LibraryVariantTextOf, the only call of VariantTextLibraryFunctions inside such an instruction): its arguments evaluated
             // before the call.
             case LibraryVariantTextNode { Arguments: var arguments }:
-                calledAfter |= arguments.SelectMany(OperandsOf).SelectMany(Within).Any(each => each is CallNode || ReceiverCallsOf(each).Any());
+                calledAfter |= arguments.Any(CallsTheWorkspace);
                 return arguments.All(Admits);
 
             // a call that returns a String, made after the calls among its arguments: a String left of it is read after it.
@@ -510,7 +485,7 @@ internal sealed partial class ProcedureAnalysis
 
     private static bool Admits(PayloadNode payload, ref bool calledAfter)
     {
-        calledAfter |= Within(payload).Any(each => each is CallNode || ReceiverCallsOf(each).Any() || ValueCallsOf(each).Any());
+        calledAfter |= CallsTheWorkspace(payload);
         return Admits(payload);
     }
 
@@ -593,30 +568,10 @@ internal sealed partial class ProcedureAnalysis
     private KnownNode? ReadAndPassed(CompiledStep step)
     {
         var after = ReadAfterEveryCall(step);
-        var nodes = PayloadsOf(step).SelectMany(Within).ToList();
+        var nodes = Within(step).OfType<PayloadNode>().ToList();
         // the arguments of each call: of one inside the expression, and of the call of the statement itself - a call statement, a function whose result
         // is assigned whole.
-        var given = nodes.OfType<CallNode>().Select(call => call.Arguments).ToList();
-        given.AddRange(nodes.SelectMany(ReceiverCallsOf).Select(call => call.Arguments));
-        foreach (var call in TextCallsOf(step))
-        {
-            given.Add(call.Arguments);
-            given.AddRange(ObjectCallsOf(call.ReceiverCall).Select(made => made.Arguments));
-        }
-
-        given.AddRange(ValueCallsOf(step).Select(call => call.Arguments));
-        given.AddRange(ValueCallsOf(step).SelectMany(call => ObjectCallsOf(call.ReceiverCall)).Select(call => call.Arguments));
-        if (step is CallStep statement)
-        {
-            given.Add(statement.Arguments);
-            given.AddRange(ObjectCallsOf(statement.ReceiverCall).Select(call => call.Arguments));
-        }
-
-        if (((step as SetStep)?.SourceCall ?? (step as WithStep)?.SourceCall) is { } source)
-        {
-            given.AddRange(ObjectCallsOf(source).Select(call => call.Arguments));
-        }
-
+        var given = Within(step).Select(ArgumentsOf).OfType<IReadOnlyList<PayloadNode>>().ToList();
         var passed = given.SelectMany(list => list.OfType<ReferenceNode>().Select(reference => reference.Slot)
             .Concat(list.OfType<VariantReferenceNode>().Select(reference => reference.Slot))).ToHashSet();
         var arguments = new HashSet<KnownNode>(given.SelectMany(list => list.SelectMany(Within)).OfType<KnownNode>(), ReferenceEqualityComparer.Instance);
@@ -684,14 +639,13 @@ internal sealed partial class ProcedureAnalysis
         // a payload that calls is read before its own call, or as its argument: none of its reads is after every call.
         void CollectPayload(PayloadNode payload)
         {
-            var within = Within(payload).ToList();
-            if (within.Exists(each => each is CallNode || ReceiverCallsOf(each).Any()))
+            if (CallsTheWorkspace(payload))
             {
                 calledAfter = true;
             }
             else if (!calledAfter)
             {
-                after.UnionWith(within.OfType<KnownNode>());
+                after.UnionWith(Within(payload).OfType<KnownNode>());
             }
         }
     }
@@ -700,174 +654,4 @@ internal sealed partial class ProcedureAnalysis
     // interpreter. An operand of another type is read when its operation is computed, which compiled code leaves to the interpreter.
     private static bool IsReadWhereWritten(ScalarKind kind)
         => kind is ScalarKind.Byte or ScalarKind.Boolean or ScalarKind.Integer or ScalarKind.Long or ScalarKind.LongLong or ScalarKind.Currency;
-
-    // the calls whose objects a call or a read of a public variable is made on, the outermost first.
-    private static IEnumerable<ObjectCallNode> ReceiverCallsOf(PayloadNode node) => node switch
-    {
-        CallNode call => ObjectCallsOf(call.ReceiverCall),
-        MemberFieldNode field => ObjectCallsOf(field.ReceiverCall),
-        ObjectArgumentNode argument => ObjectCallsOf(argument.Call),
-        ElementIsNode compared => [.. ObjectCallsOf((compared.Left as ObjectCallOperand)?.Call), .. ObjectCallsOf((compared.Right as ObjectCallOperand)?.Call)],
-        _ => [],
-    };
-
-    private static IEnumerable<PayloadNode> PayloadsOf(CompiledStep step) => step switch
-    {
-        LetStep let => [let.Value],
-        VariantLetStep let => OperandsOf(let.Value),
-        FieldLetStep let => [let.Value],
-        VariantFieldLetStep let => OperandsOf(let.Value),
-        VariantResultLetStep let => OperandsOf(let.Value),
-        LibraryMemberLetStep let => OperandsOf(let.Call),
-        MemberFieldLetStep let => [let.Value],
-        MemberLetStep let => OperandsOf(let.Value),
-        // the subscripts of the element assigned too, read after the value's calls, and before their own.
-        ElementLetStep let => [let.Value, .. let.Element.Subscripts],
-        VariantElementLetStep let => [.. OperandsOf(let.Value), .. let.Element.Subscripts],
-        CallStep call => [.. call.Arguments, .. ObjectCallsOf(call.ReceiverCall).SelectMany(made => made.Arguments)],
-        SetStep { SourceCall: { } source } => ObjectCallsOf(source).SelectMany(made => made.Arguments),
-        WithStep { SourceCall: { } source } => ObjectCallsOf(source).SelectMany(made => made.Arguments),
-        BranchStep branch => [branch.Condition],
-        LoopBackStep loop => [loop.Condition],
-        ForOpenStep open => [open.Start, open.End, open.Step],
-        SelectStep select => [select.Selector],
-        CaseStep caseStep => caseStep.Clauses.SelectMany(clause => clause.Upper is { } upper ? new[] { clause.Lower, upper } : [clause.Lower]),
-        TextLetStep let => PayloadsOf(let.Value),
-        TextResultLetStep let => PayloadsOf(let.Value),
-        PrintStep print => print.Items.SelectMany(PayloadsOf),
-        _ => [],
-    };
-
-    // the payloads a text is made of: the numbers joined to it, the codes of Chr$, the arguments of TypeName of a value, and what the calls that
-    // return a String are given.
-    private static IEnumerable<PayloadNode> PayloadsOf(TextNode node) => node switch
-    {
-        ConcatNode concat => [.. PayloadsOf(concat.Left), .. PayloadsOf(concat.Right)],
-        WholeTextNode whole => [whole.Value],
-        FloatingTextNode floating => [floating.Value],
-        ChrTextNode chr => [chr.Code],
-        LibraryVariantTextNode library => library.Arguments.SelectMany(OperandsOf),
-        TextCallNode call => [.. call.Arguments, .. ObjectCallsOf(call.ReceiverCall).SelectMany(made => made.Arguments)],
-        _ => [],
-    };
-
-    // the calls that return a String inside the text of a String Let or of the items of a Debug.Print.
-    private static IEnumerable<TextCallNode> TextCallsOf(CompiledStep step) => step switch
-    {
-        TextLetStep let => TextCallsOf(let.Value),
-        TextResultLetStep let => TextCallsOf(let.Value),
-        PrintStep print => print.Items.SelectMany(TextCallsOf),
-        _ => [],
-    };
-
-    private static IEnumerable<TextCallNode> TextCallsOf(TextNode node) => node switch
-    {
-        ConcatNode concat => [.. TextCallsOf(concat.Left), .. TextCallsOf(concat.Right)],
-        TextCallNode call => [call],
-        _ => [],
-    };
-
-    // a payload and every payload it is made of.
-    private static IEnumerable<PayloadNode> Within(PayloadNode node)
-    {
-        yield return node;
-        var operands = node switch
-        {
-            CallNode call => [.. call.Arguments, .. ReceiverCallsOf(call).SelectMany(made => made.Arguments)],
-            MemberFieldNode or ObjectArgumentNode or ElementIsNode => ReceiverCallsOf(node).SelectMany(made => made.Arguments),
-            LibraryCallNode library => library.Arguments.Where(argument => argument is VariantOfNode or CallValueNode).SelectMany(OperandsOf),
-            KnownNode known => [known.Value],
-            ElementNode element => element.Subscripts,
-            ConvertNode convert => [convert.Operand],
-            IntegralNode integral => [integral.Left, integral.Right],
-            LogicalNode logical => [logical.Left, logical.Right],
-            PowerNode power => [power.Left, power.Right],
-            CompareNode compare => [compare.Left, compare.Right],
-            NotNode not => [not.Operand],
-            NegateNode negate => [negate.Operand],
-            StoreNode store => Within(store.Value),
-            ExtendedCompareNode compare => [.. Within(compare.Left), .. Within(compare.Right)],
-            ExtendedSignNode sign => Within(sign.Value),
-            TemporaryNode temporary => [temporary.Value],
-            UnvariantNode unvariant => OperandsOf(unvariant.Value),
-            TruthNode truth => OperandsOf(truth.Value),
-            _ => (IEnumerable<PayloadNode>)[],
-        };
-
-        foreach (var operand in operands.SelectMany(Within))
-        {
-            yield return operand;
-        }
-    }
-
-    // the payloads a Variant is computed of.
-    private static IEnumerable<PayloadNode> OperandsOf(VariantNode node) => node switch
-    {
-        VariantOfNode of => [of.Value],
-        VariantBinaryNode binary => [.. OperandsOf(binary.Left), .. OperandsOf(binary.Right)],
-        VariantUnaryNode unary => OperandsOf(unary.Operand),
-        LibraryVariantNode library => library.Arguments.SelectMany(OperandsOf),
-        LibraryMemberNode member => member.Arguments.SelectMany(OperandsOf),
-        CallValueNode call => [.. call.Arguments, .. ObjectCallsOf(call.ReceiverCall).SelectMany(made => made.Arguments)],
-        _ => [],
-    };
-
-    // the calls of the workspace that return a String or a Variant (CallValueNode) a step makes, each once.
-    private static IEnumerable<CallValueNode> ValueCallsOf(CompiledStep step)
-    {
-        var variants = step switch
-        {
-            VariantLetStep let => [let.Value],
-            VariantFieldLetStep let => [let.Value],
-            VariantResultLetStep let => [let.Value],
-            LibraryMemberLetStep let => [let.Call],
-            MemberLetStep let => [let.Value],
-            VariantElementLetStep let => [let.Value],
-            _ => (IEnumerable<VariantNode>)[],
-        };
-
-        // a text's too, in a String Let or an item of a Debug.Print: the Variant arguments of a function of the standard library that returns a String
-        // (TypeName, CStr), through every part of a concatenation.
-        var texts = step switch
-        {
-            TextLetStep let => [let.Value],
-            TextResultLetStep let => [let.Value],
-            PrintStep print => print.Items,
-            _ => (IEnumerable<TextNode>)[],
-        };
-
-        return variants.SelectMany(ValueCallsOf).Concat(texts.SelectMany(ValueCallsOf)).Concat(PayloadsOf(step).SelectMany(Within).SelectMany(ValueCallsOf))
-            .Distinct<CallValueNode>(ReferenceEqualityComparer.Instance);
-    }
-
-    private static IEnumerable<CallValueNode> ValueCallsOf(TextNode node) => node switch
-    {
-        ConcatNode concat => [.. ValueCallsOf(concat.Left), .. ValueCallsOf(concat.Right)],
-        LibraryVariantTextNode library => library.Arguments.SelectMany(ValueCallsOf),
-        _ => [],
-    };
-
-    // the calls of the workspace that return a String or a Variant given to a function of the standard library a payload is what it returns of.
-    private static IEnumerable<CallValueNode> ValueCallsOf(PayloadNode node)
-        => node is LibraryCallNode library ? library.Arguments.SelectMany(ValueCallsOf) : [];
-
-    private static IEnumerable<CallValueNode> ValueCallsOf(VariantNode node) => node switch
-    {
-        CallValueNode call => [call],
-        VariantBinaryNode binary => [.. ValueCallsOf(binary.Left), .. ValueCallsOf(binary.Right)],
-        VariantUnaryNode unary => ValueCallsOf(unary.Operand),
-        LibraryVariantNode library => library.Arguments.SelectMany(ValueCallsOf),
-        LibraryMemberNode member => member.Arguments.SelectMany(ValueCallsOf),
-        _ => [],
-    };
-
-    // the payloads an extended operation is made of.
-    private static IEnumerable<PayloadNode> Within(ExtendedNode node) => node switch
-    {
-        WidenNode widen => [widen.Operand],
-        ExtendedOperationNode operation => [.. Within(operation.Left), .. Within(operation.Right)],
-        ExtendedNegateNode negate => Within(negate.Operand),
-        ExtendedApplyNode applied => Within(applied.Argument),
-        _ => [],
-    };
 }

@@ -108,7 +108,7 @@ public sealed class ReplHighlightingTests
         var output = new StringWriter();
         var console = AnsiConsole.Create(new AnsiConsoleSettings { Ansi = AnsiSupport.Yes, ColorSystem = ColorSystemSupport.TrueColor, Out = new AnsiConsoleOutput(output) });
         var themes = Substitute.For<IAppThemeService>();
-        themes.Theme.Returns(new AppTheme(new AppThemeLoaderService(new MockFileSystem()).LoadBuiltInDefault()));
+        themes.Theme.Returns(new AppTheme(new AppThemeLoaderService(new MockFileSystem()).LoadBuiltIn().Single(theme => theme.Name == "dark")));
 
         new ReplConsole(Substitute.For<IConsoleMessageWriter>(), console, themes).WriteLine([new ReplTextRun("Dim", ReplTextStyle.Keyword)]);
 

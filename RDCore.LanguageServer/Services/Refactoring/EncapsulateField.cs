@@ -745,10 +745,16 @@ internal static class EncapsulateField
         foreach (var type in tree.Children.OfType<MemberDeclarationNode>()
                      .Where(candidate => candidate.MemberKind is MemberKind.UserDefinedType && candidate.AccessModifier is AccessModifier.Private))
         {
+            // the type's symbol, which a variable's declared type is: a type of another module may have the same name.
+            if (type.NameRange is not { } typeName || RenameBinding.SymbolAt(context, source.Module, typeName.Start) is not { Symbol: { } typeSymbol })
+            {
+                continue;
+            }
+
             var variables = tree.Children.OfType<VariableDeclarationNode>()
                 .Where(variable => variable.NameRange is { } name
                     && RenameBinding.SymbolAt(context, source.Module, name.Start) is { Symbol: ITypedSymbol { ResolvedType: VBUserDefinedType declared } }
-                    && string.Equals(declared.Name, type.Name, StringComparison.OrdinalIgnoreCase))
+                    && string.Equals(declared.Symbol.Uri.AbsoluteUri, typeSymbol.Uri.AbsoluteUri, StringComparison.Ordinal))
                 .ToList();
             if (variables is [{ AccessModifier: AccessModifier.Private or AccessModifier.Implicit } single])
             {

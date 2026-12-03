@@ -165,7 +165,8 @@ public sealed class FactoryMethodServiceTests
         libraries.SymbolsUnder(Arg.Any<Uri>()).Returns(call => [.. new LibrarySymbolProvider(
             call.Arg<Uri>(), ReferencedLibraries.Load(new InMemoryLibrarySource(), [], [StandardLibrary.LibraryName])).ProvideSymbols()]);
         _rename = new RenameService(
-            _documents, _parsing, new IntrinsicSymbolResolver(), libraries, _options, NullLogger<RenameService>.Instance, OneProject.Registry(),
+            _documents, _parsing, OneProject.Composer(_documents, _parsing, libraries, _options), libraries, _options, NullLogger<RenameService>.Instance,
+            OneProject.Registry(),
             liveBranches: new ModuleLiveBranches(_documents, _parsing));
         _service = new FactoryMethodService(_rename, _parsing, _options);
     }

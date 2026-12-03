@@ -44,7 +44,7 @@ public sealed class ReplErrorListingTests
 
     // the platform raises a division by zero at the line of the program that starts with this number, in the source it was sent.
     private void RaisesAt(int number)
-        => _platform.ExecuteAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<bool>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
+        => _platform.ExecuteAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
             .Returns(call => Task.FromResult(new ExecuteResult
             {
                 Outcome = ExecutionOutcome.RuntimeError,
@@ -141,7 +141,7 @@ public sealed class ReplErrorListingTests
     [TestMethod]
     public async Task ARunTimeErrorTheTypedLineRaisesItself_ListsNothing_AsABreakInItListsNothing()
     {
-        _platform.ExecuteAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<bool>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
+        _platform.ExecuteAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
             .Returns(call => Task.FromResult(new ExecuteResult
             {
                 Outcome = ExecutionOutcome.RuntimeError,

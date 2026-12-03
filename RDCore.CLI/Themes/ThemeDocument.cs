@@ -80,9 +80,6 @@ public sealed record class ThemeMessageStyle
     [JsonPropertyName("verbose")]
     public string Verbose { get; init; } = "grey";
 
-    [JsonPropertyName("timestamp")]
-    public string Timestamp { get; init; } = "grey";
-
     [JsonPropertyName("metric")]
     public string Metric { get; init; } = "default";
 

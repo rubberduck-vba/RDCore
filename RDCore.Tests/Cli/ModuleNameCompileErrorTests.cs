@@ -5,10 +5,8 @@ using static RDCore.Tests.Cli.ModuleWorkspace;
 namespace RDCore.Tests.Cli;
 
 /// <summary>
-/// A module's name is an <c>IDENTIFIER</c> (<strong>MS-VBAL §4.2</strong>, the <c>quoted-identifier</c> of its <c>VB_Name</c>), which no
-/// <c>reserved-identifier</c> is (<strong>MS-VBAL §3.3.5.2</strong>): a module named <c>Circle</c> or <c>Dim</c> is
-/// <see cref="RDCore.Runtime.LanguageCore.Errors.VBCompileErrorId.NotALegalObjectName"/>, at its <c>VB_Name</c>, and does not load. MS-VBA refuses to rename
-/// or import a module so named (observed in Excel). A module that says no <c>VB_Name</c> is named by its file, by the same rule. A
+/// A module's name SHOULD NOT be a <c>reserved-identifier</c> (<strong>MS-VBAL §4.2</strong>, §3.3.5.2): a module named <c>Shared</c>, <c>Circle</c> or
+/// <c>Dim</c> loads and runs, and the analyzers report it (<c>RDC11054</c>). A module that says no <c>VB_Name</c> is named by its file, by the same rule. A
 /// <c>reserved-type-identifier</c> that is no <c>reserved-name</c> (<c>Long</c>) is an <c>IDENTIFIER</c>, and compiles. A module named as a library the
 /// project references (<c>VBA</c>, <c>Excel</c>) is
 /// <see cref="RDCore.Runtime.LanguageCore.Errors.VBCompileErrorId.NameConflictsWithModuleProjectOrLibrary"/>, and does not load either.
@@ -17,13 +15,14 @@ namespace RDCore.Tests.Cli;
 [TestCategory("MS-VBAL 4.2 Modules")]
 public sealed class ModuleNameCompileErrorTests
 {
-    private const string NotALegalObjectName = "Not a legal object name";
-
     private static readonly string Program = StandardModule("Program", "Public Sub Main()", "End Sub");
 
     private static string[] Body => ["Public Sub Work()", "End Sub"];
 
+    // MS-VBAL §4.2: a module's name SHOULD NOT be a reserved-identifier, which is a diagnostic (RDC11054) and no refusal: the module loads, and its
+    // members are called as any module's are. MS-VBA refuses to rename or import a module so named (observed in Excel); vb6.exe builds one.
     [TestMethod]
+    [DataRow("Shared", DisplayName = "a reserved-for-implementation-use word")]
     [DataRow("Circle", DisplayName = "a special-form")]
     [DataRow("Dim", DisplayName = "a statement-keyword")]
     [DataRow("Len", DisplayName = "a reserved-name")]
@@ -34,33 +33,49 @@ public sealed class ModuleNameCompileErrorTests
     [DataRow("VB_Name", DisplayName = "an attribute's name")]
     [DataRow("Decimal", DisplayName = "a future-reserved")]
     [DataRow("lbound", DisplayName = "a special-form, in lower case")]
-    public async Task AStandardModuleNamedWithAReservedIdentifier_IsNotALegalObjectName(string name)
+    public async Task AStandardModuleNamedWithAReservedIdentifier_LoadsAndRuns(string name)
     {
-        var errors = await LoadErrorsAsync([], [(name, StandardModule(name, Body))], Program);
+        var module = StandardModule(name, "Public Function Two() As Long", "    Two = 2", "End Function");
+        var program = StandardModule("Program", "Public Sub Main()", "    Debug.Print Two", "End Sub");
 
-        var error = Assert.ContainsSingle(errors, string.Join(" | ", errors));
-        Assert.StartsWith(NotALegalObjectName, error);
-        Assert.Contains($"'{name}'", error);
+        var printed = await RunAsync([], [(name, module)], program);
+
+        CollectionAssert.AreEqual(new[] { "2" }, printed);
     }
 
+    // a type is named with an IDENTIFIER, so the class is not referred to as a type; it loads, and the program that has it runs.
     [TestMethod]
-    public async Task AClassModuleNamedWithAReservedIdentifier_IsNotALegalObjectName()
+    public async Task AClassModuleNamedWithAReservedIdentifier_LoadsAndTheProgramRuns()
     {
-        var errors = await LoadErrorsAsync([("Circle", ClassModule("Circle", Body))], Program);
+        var circle = ClassModule("Circle", "Public Function Two() As Long", "    Two = 2", "End Function");
+        var program = StandardModule("Program", "Public Sub Main()", "    Debug.Print 1", "End Sub");
 
-        Assert.StartsWith(NotALegalObjectName, Assert.ContainsSingle(errors, string.Join(" | ", errors)));
+        var printed = await RunAsync([("Circle", circle)], program);
+
+        CollectionAssert.AreEqual(new[] { "1" }, printed);
     }
 
     // the module says no VB_Name, and is named by its file.
     [TestMethod]
-    public async Task AModuleNamedByItsFile_IsNamedByTheSameRule()
+    public async Task AModuleNamedByItsFile_LoadsAndRunsByTheSameRule()
     {
-        const string name = "Circle";
-        var errors = await LoadErrorsAsync([], [(name, string.Join("\r\n", Body) + "\r\n")], Program);
+        var module = "Public Function Two() As Long\r\n    Two = 2\r\nEnd Function\r\n";
+        var program = StandardModule("Program", "Public Sub Main()", "    Debug.Print Two", "End Sub");
 
-        var error = Assert.ContainsSingle(errors, string.Join(" | ", errors));
-        Assert.StartsWith(NotALegalObjectName, error);
-        Assert.Contains($"'{name}'", error);
+        var printed = await RunAsync([], [("Shared", module)], program);
+
+        CollectionAssert.AreEqual(new[] { "2" }, printed);
+    }
+
+    // the grammar (MS-VBAL §3.3.5.2) excludes a reserved-identifier from what a declaration names, whatever the module is named.
+    [TestMethod]
+    public async Task AReservedIdentifierAsTheNameOfADeclaration_IsStillRefused()
+    {
+        var program = StandardModule("Program", "Public Sub Main()", "    Dim Shared As Long", "End Sub");
+
+        var errors = await LoadErrorsWithSyntaxErrorsAsync(program);
+
+        Assert.IsNotEmpty(errors, "a variable named Shared is refused");
     }
 
     [TestMethod]

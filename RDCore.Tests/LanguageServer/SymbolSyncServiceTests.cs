@@ -51,6 +51,11 @@ public sealed class SymbolSyncServiceTests
         public IReadOnlyList<RDCore.SDK.Model.Symbols.Abstract.Symbol> DescribedSymbolsOf(Uri workspaceRoot, string library) => [];
     }
 
+    // how the project is composed: among the standard library, and no other project.
+    private static ReferencedProjectService Composer(
+        IWorkspaceDocumentService documents, IParsingClientService parsing, IOptions<SdkAppOptions>? options = null)
+        => OneProject.Composer(documents, parsing, new NoLibraries(), options ?? Options(), NoOtherProjects());
+
     private static (SymbolSyncService Sut, IRDCoreClientApp Host) Build(
         ModuleParseResult? cached, bool providesCapability = true, DefineSymbolsResult? response = null,
         ImplicitDeclarationScope implicitScope = ImplicitDeclarationScope.Procedure,
@@ -98,7 +103,7 @@ public sealed class SymbolSyncServiceTests
 
         var sut = new SymbolSyncService(
             orchestration, parsing, documents, new IntrinsicSymbolResolver(), Options(implicitScope),
-            logger ?? NullLogger<SymbolSyncService>.Instance, new NoLibraries(), NoOtherProjects());
+            logger ?? NullLogger<SymbolSyncService>.Instance, NoOtherProjects(), Composer(documents, parsing, Options(implicitScope)));
         return (sut, host);
     }
 
@@ -251,7 +256,8 @@ public sealed class SymbolSyncServiceTests
                 return false;
             });
 
-        var sut = new SymbolSyncService(orchestration, parsing, documents, new IntrinsicSymbolResolver(), Options(), NullLogger<SymbolSyncService>.Instance, new NoLibraries(), NoOtherProjects());
+        var sut = new SymbolSyncService(orchestration, parsing, documents, new IntrinsicSymbolResolver(), Options(), NullLogger<SymbolSyncService>.Instance,
+            NoOtherProjects(), Composer(documents, parsing));
 
         await sut.SyncWorkspaceAsync(CancellationToken.None);
 
@@ -294,7 +300,8 @@ public sealed class SymbolSyncServiceTests
                 return true;
             });
 
-        var sut = new SymbolSyncService(orchestration, parsing, documents, new IntrinsicSymbolResolver(), Options(), NullLogger<SymbolSyncService>.Instance, new NoLibraries(), NoOtherProjects());
+        var sut = new SymbolSyncService(orchestration, parsing, documents, new IntrinsicSymbolResolver(), Options(), NullLogger<SymbolSyncService>.Instance,
+            NoOtherProjects(), Composer(documents, parsing));
 
         await sut.SyncWorkspaceAsync(CancellationToken.None);
 
@@ -324,7 +331,8 @@ public sealed class SymbolSyncServiceTests
                 call[1] = new ModuleParser().Parse(new Uri(Path.Combine(Root, "src", $"{name}.bas")), "Public Sub Foo()\r\nEnd Sub");
                 return true;
             });
-        var sut = new SymbolSyncService(orchestration, parsing, documents, new IntrinsicSymbolResolver(), Options(), NullLogger<SymbolSyncService>.Instance, new NoLibraries(), NoOtherProjects());
+        var sut = new SymbolSyncService(orchestration, parsing, documents, new IntrinsicSymbolResolver(), Options(), NullLogger<SymbolSyncService>.Instance,
+            NoOtherProjects(), Composer(documents, parsing));
 
         await sut.SyncWorkspaceAsync(CancellationToken.None);
 
@@ -362,7 +370,8 @@ public sealed class SymbolSyncServiceTests
                 call[1] = new ModuleParser().Parse(new Uri(Path.Combine(Root, "src", $"{name}.bas")), "Public Sub Foo()\r\nEnd Sub");
                 return true;
             });
-        var sut = new SymbolSyncService(orchestration, parsing, documents, new IntrinsicSymbolResolver(), Options(), NullLogger<SymbolSyncService>.Instance, new NoLibraries(), NoOtherProjects());
+        var sut = new SymbolSyncService(orchestration, parsing, documents, new IntrinsicSymbolResolver(), Options(), NullLogger<SymbolSyncService>.Instance,
+            NoOtherProjects(), Composer(documents, parsing));
         await sut.SyncWorkspaceAsync(CancellationToken.None);
 
         using var stopped = new CancellationTokenSource();
@@ -411,7 +420,8 @@ public sealed class SymbolSyncServiceTests
         parsing.TryGetCached(Arg.Any<Uri>(), Arg.Any<int>(), out Arg.Any<ModuleParseResult>())
             .Returns(call => { call[2] = parse1; return changedParseIsCurrent; });
 
-        return (new SymbolSyncService(orchestration, parsing, documents, new IntrinsicSymbolResolver(), Options(), NullLogger<SymbolSyncService>.Instance, new NoLibraries(), NoOtherProjects()), requests);
+        return (new SymbolSyncService(orchestration, parsing, documents, new IntrinsicSymbolResolver(), Options(), NullLogger<SymbolSyncService>.Instance,
+            NoOtherProjects(), Composer(documents, parsing)), requests);
     }
 
     [TestMethod]
@@ -484,8 +494,8 @@ public sealed class SymbolSyncServiceTests
                 .Returns(call => { var found = Parsed((Uri)call[0], out var parse); call[2] = parse; return found; });
 
             Sut = new SymbolSyncService(
-                orchestration, parsing, documents, new IntrinsicSymbolResolver(), Options(), NullLogger<SymbolSyncService>.Instance, new NoLibraries(),
-                NoOtherProjects());
+                orchestration, parsing, documents, new IntrinsicSymbolResolver(), Options(), NullLogger<SymbolSyncService>.Instance,
+                NoOtherProjects(), Composer(documents, parsing));
         }
 
         // what was sent since the last time it was asked.
@@ -604,8 +614,10 @@ public sealed class SymbolSyncServiceTests
         var documents = Substitute.For<IWorkspaceDocumentService>();
         documents.WorkspaceRoot.Returns(Root);
 
+        var parsing = Substitute.For<IParsingClientService>();
         return (new SymbolSyncService(
-            orchestration, Substitute.For<IParsingClientService>(), documents, new IntrinsicSymbolResolver(), Options(), NullLogger<SymbolSyncService>.Instance, new NoLibraries(), NoOtherProjects()), host);
+            orchestration, parsing, documents, new IntrinsicSymbolResolver(), Options(), NullLogger<SymbolSyncService>.Instance, NoOtherProjects(),
+            Composer(documents, parsing)), host);
     }
 
     [TestMethod]
@@ -694,7 +706,8 @@ public sealed class SymbolSyncServiceTests
         var scaffold = new ModuleParser().Parse(new Uri(Path.Combine(Root, "src", "Program.bas")), "Public Sub Main()\r\nEnd Sub");
         var parsing = Substitute.For<IParsingClientService>();
         parsing.TryGetCached(Arg.Any<Uri>(), out Arg.Any<ModuleParseResult>()).Returns(call => { call[1] = scaffold; return true; });
-        var sut = new SymbolSyncService(orchestration, parsing, documents, new IntrinsicSymbolResolver(), Options(), NullLogger<SymbolSyncService>.Instance, new NoLibraries(), NoOtherProjects());
+        var sut = new SymbolSyncService(orchestration, parsing, documents, new IntrinsicSymbolResolver(), Options(), NullLogger<SymbolSyncService>.Instance,
+            NoOtherProjects(), Composer(documents, parsing));
 
         var workspace = sut.SyncWorkspaceAsync(CancellationToken.None);
         await loading.Task.WaitAsync(Patience);
@@ -839,7 +852,7 @@ public sealed class SymbolSyncServiceTests
         var parsing = Substitute.For<IParsingClientService>();
         parsing.TryGetCached(Arg.Any<Uri>(), out Arg.Any<ModuleParseResult>()).Returns(call => { call[1] = parsed; return true; });
         var sut = new SymbolSyncService(orchestration, parsing, documents, new IntrinsicSymbolResolver(), Options(implicitScope),
-            NullLogger<SymbolSyncService>.Instance, new NoLibraries(), NoOtherProjects());
+            NullLogger<SymbolSyncService>.Instance, NoOtherProjects(), Composer(documents, parsing, Options(implicitScope)));
 
         var program = new ModuleParser().Parse(new Uri(Path.Combine(Root, "Program.bas")), "Public Sub Main()\r\n    Helper\r\n    Module1.Helper\r\nEnd Sub\r\n");
         await sut.SyncModuleAsync("Program", program, CancellationToken.None);
@@ -883,7 +896,7 @@ public sealed class SymbolSyncServiceTests
         var parsing = Substitute.For<IParsingClientService>();
         parsing.TryGetCached(Arg.Any<Uri>(), out Arg.Any<ModuleParseResult>()).Returns(call => { call[1] = parsed; return true; });
         var sut = new SymbolSyncService(orchestration, parsing, documents, new IntrinsicSymbolResolver(), Options(ImplicitDeclarationScope.Module),
-            NullLogger<SymbolSyncService>.Instance, new NoLibraries(), NoOtherProjects());
+            NullLogger<SymbolSyncService>.Instance, NoOtherProjects(), Composer(documents, parsing, Options(ImplicitDeclarationScope.Module)));
         return (sut, sent);
     }
 
@@ -973,7 +986,7 @@ public sealed class SymbolSyncServiceTests
             });
 
         return (new SymbolSyncService(orchestration, parsing, documents, new IntrinsicSymbolResolver(), Options(), NullLogger<SymbolSyncService>.Instance,
-            new NoLibraries(), NoOtherProjects()), sent);
+            NoOtherProjects(), Composer(documents, parsing)), sent);
     }
 
     private static string Named(string name) => $"Attribute VB_Name = \"{name}\"\r\nPublic Sub Work()\r\nEnd Sub\r\n";

@@ -43,7 +43,7 @@ public sealed class ReplDebuggingTests
     private static ExecuteResult SuspendedAt(int sourceLine) => new() { Outcome = ExecutionOutcome.Suspended, ErrorLine = sourceLine };
 
     private void ExecuteReturns(ExecuteResult result)
-        => _platform.ExecuteAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<bool>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
+        => _platform.ExecuteAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromResult(result));
 
     private void ResumeReturns(ExecuteResult result)
@@ -225,7 +225,7 @@ public sealed class ReplDebuggingTests
         _console.Received().WriteLine(string.Format(Resources.Repl_Break_InLine, 20));
         Assert.AreEqual(ReplDebugState.Suspended, _context.Debugger.State);
         Assert.AreEqual(20, _context.Debugger.StoppedAt);
-        await _platform.Received(1).ExecuteAsync(Arg.Any<string>(), "Program", "Main", true, false, Arg.Any<CancellationToken>());
+        await _platform.Received(1).ExecuteAsync(Arg.Any<string>(), "Program", "Main", true, Arg.Any<CancellationToken>());
     }
 
     [TestMethod]
@@ -888,7 +888,7 @@ public sealed class ReplDebuggingTests
         await RunAsync();
 
         await _platform.Received().DiscardAsync("Program", true, Arg.Any<CancellationToken>());
-        await _platform.Received(2).ExecuteAsync(Arg.Any<string>(), "Program", "Main", true, false, Arg.Any<CancellationToken>());
+        await _platform.Received(2).ExecuteAsync(Arg.Any<string>(), "Program", "Main", true, Arg.Any<CancellationToken>());
     }
 
     // ---- a statement typed while the program waits ----
@@ -906,7 +906,7 @@ public sealed class ReplDebuggingTests
         await ReplExecution.ExecuteAsync(_context, "src", ReplProgram.ImmediateEntryPointName, CancellationToken.None, statement: "?v");
 
         await _platform.Received(1).ExecuteInFrameAsync(0, "?v", Arg.Any<CancellationToken>());
-        await _platform.DidNotReceive().ExecuteAsync(Arg.Any<string>(), Arg.Any<string>(), "Immediate", Arg.Any<bool>(), Arg.Any<bool>(), Arg.Any<CancellationToken>());
+        await _platform.DidNotReceive().ExecuteAsync(Arg.Any<string>(), Arg.Any<string>(), "Immediate", Arg.Any<bool>(), Arg.Any<CancellationToken>());
         _console.Received().WriteLine("1");
         Assert.AreEqual(ReplDebugState.Suspended, _context.Debugger.State);
         Assert.AreEqual(20, _context.Debugger.StoppedAt);
@@ -1083,7 +1083,7 @@ public sealed class ReplDebuggingTests
         return output.ToString();
     }
 
-    private static AppTheme Dark() => new(new AppThemeLoaderService(new MockFileSystem()).LoadBuiltInDefault());
+    private static AppTheme Dark() => new(new AppThemeLoaderService(new MockFileSystem()).LoadBuiltIn().Single(theme => theme.Name == "dark"));
 
     [TestMethod]
     public void ALineWithABreakpoint_IsWhiteOnRed_ToTheEndOfTheLine_AndTheMarkIsOutsideIt()

@@ -166,13 +166,13 @@ public sealed partial class CompiledActivation
         }
     }
 
-    // what a call returned, assigned when its statement assigns it (CompiledCallee.AssignsResult), as the interpreter assigns the value of a statement's
+    // what a call returned, assigned when its statement assigns it (CallUse.Assigned), as the interpreter assigns the value of a statement's
     // expression (StatementRuntimeSemanticsProvider.AssignValue) - to a Variant, whatever it holds, or to a member of an object - before the statement
     // ends, in the context the interpreter evaluates the statement in (ContextAt). An error the assignment raises is the statement's, which the interpreter
     // is given at the call (AfterFailedCall): the call is not made again.
     private bool AssignReturned(CompiledCallee called, VBTypedValue? returned)
     {
-        if (!called.AssignsResult)
+        if (called.Use is not CallUse.Assigned)
         {
             return true;
         }

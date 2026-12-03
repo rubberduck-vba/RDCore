@@ -38,16 +38,17 @@ to a `JumpTable` instruction as follows:
 
 1. The selector expression is evaluated once.
 2. The evaluated value is Let-coerced to `Integer`. Let *n* be the coerced value.
-3. If *n* is zero, or greater than the number of labels, execution falls through to the next instruction
+3. If *n* is negative or greater than 255, run-time error 5 is raised.
+4. Otherwise, if *n* is zero, or greater than the number of labels, execution falls through to the next instruction
    without branching.
-4. Otherwise, if *n* is negative or greater than 255, run-time error 5 is raised.
 5. Otherwise, execution branches to the *n*'th label (1-based) in `Instruction.Targets`.
 
-Step 3 takes precedence over step 4, in the order **MS-VBAL §5.4.2.13** lists them.
+**RD-VBA differs from MS-VBAL §5.4.2.13:** step 3 takes precedence over step 4, as in VB6. A selector of 256 raises error 5 even where
+there are only two labels. MS-VBAL lists the fall-through first.
 
 |Condition|Run-time error|
 |---|---|
-|*n* is negative, or greater than 255 (step 4).|5 (Invalid procedure call or argument)|
+|*n* is negative, or greater than 255 (step 3).|5 (Invalid procedure call or argument)|
 
 A label with no statement after it, including the end-label of the lexically enclosing procedure declaration,
 resolves to the offset right past the last instruction. A branch to it completes the activation as if execution
