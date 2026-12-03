@@ -122,7 +122,7 @@ public sealed class StatementOperandStaticSemanticsTests
     private static ForStatementNode ForCounter(string counter)
         => new(NextId(), TestLocations.TestLocation, NameOf(counter), Literal(1), Literal(3), null, Block());
 
-    // Excel-verified: oracle for-counter-types F02-F19 (a compile error, "Type mismatch").
+    // Excel-verified: a compile error, "Type mismatch".
     [TestMethod]
     [DataRow("aBoolean")]
     [DataRow("aString")]
@@ -134,7 +134,7 @@ public sealed class StatementOperandStaticSemanticsTests
     public void ForCounter_DeclaredNeitherNumericNorVariant_IsATypeMismatch(string counter)
         => AssertError(VBCompileErrorId.TypeMismatch, Evaluate(ForCounter(counter)));
 
-    // Excel-verified: oracle for-counter-types F02-F19 (these run).
+    // Excel-verified: these run.
     [TestMethod]
     [DataRow("aLong")]
     [DataRow("anInteger")]
