@@ -1930,8 +1930,10 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
         {
             SimpleNameExpressionNode name => session.Symbols.Resolver.ResolveValue(name, ScopeKind.Local, context.Scope).Symbol is { } variable
                 && variable.GetProperty(SymbolProperties.AutoInstantiated),
-            MemberAccessExpressionNode access => DeclaredTypeOfOwner(session, context, access.Owner ?? context.EnclosingWithTargetExpression) is VBUserDefinedType record
-                && record.Fields().FirstOrDefault(field => string.Equals(field.Name, access.Member.IdentifierName, StringComparison.OrdinalIgnoreCase)) is { } declared
+            MemberAccessExpressionNode access
+                => DeclaredTypeOfOwner(session, context, access.Owner ?? context.EnclosingWithTargetExpression) is VBUserDefinedType record
+                && record.Fields().FirstOrDefault(
+                    field => string.Equals(field.Name, access.Member.IdentifierName, StringComparison.OrdinalIgnoreCase)) is { } declared
                 && declared.GetProperty(SymbolProperties.AutoInstantiated),
             _ => false,
         };
