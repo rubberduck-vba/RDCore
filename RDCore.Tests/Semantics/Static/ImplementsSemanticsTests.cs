@@ -174,6 +174,27 @@ public sealed class ImplementsSemanticsTests
             ("IOpt", "Public Sub Run(Optional ByVal N As Long)\r\nEnd Sub\r\n")));
 
     [TestMethod]
+    [DataRow("()", DisplayName = "The interface's takes an index, the implementation's none")]
+    [DataRow("(ByVal Index As Long, ByVal Column As Long)", DisplayName = "The implementation's takes one more")]
+    [DataRow("(ByVal Index As String)", DisplayName = "The index is of another type")]
+    public void APropertyGetWithAnotherParameterList_IsInvalid(string parameters)
+        => AssertOnly(VBCompileErrorId.InvalidImplementedMember, Check(
+            $"Implements IList\r\nPrivate Property Get IList_Item{parameters} As String\r\nEnd Property\r\n",
+            ("IList", "Public Property Get Item(ByVal Index As Long) As String\r\nEnd Property\r\n")));
+
+    [TestMethod]
+    public void APropertyGetWithIndexes_ImplementedWithNone_IsInvalid()
+        => AssertOnly(VBCompileErrorId.InvalidImplementedMember, Check(
+            "Implements IList\r\nPrivate Property Get IList_Item(ByVal Index As Long) As String\r\nEnd Property\r\n",
+            ("IList", "Public Property Get Item() As String\r\nEnd Property\r\n")));
+
+    [TestMethod]
+    public void APropertyGetWithTheInterfacesParameterList_IsItsImplementation()
+        => Assert.IsEmpty(Check(
+            "Implements IList\r\nPrivate Property Get IList_Item(ByVal Position As Long) As String\r\nEnd Property\r\n",
+            ("IList", "Public Property Get Item(ByVal Index As Long) As String\r\nEnd Property\r\n")));
+
+    [TestMethod]
     public void AFunctionOfAnotherType_IsInvalid()
         => AssertOnly(VBCompileErrorId.InvalidImplementedMember, Check(FullDisc.Replace("As Double\r\nEnd Function", "As Long\r\nEnd Function")));
 
