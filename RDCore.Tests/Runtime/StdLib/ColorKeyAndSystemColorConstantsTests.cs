@@ -54,7 +54,7 @@ public sealed class ColorKeyAndSystemColorConstantsTests
         => Assert.AreEqual("320|ret|", await Run(
             "Const x As Long = vbRed + vbKeyA", "Debug.Print x", "Select Case 13", "Case vbKeyReturn", "Debug.Print \"ret\"", "End Select"));
 
-    // a Const of an untyped constant of the library has the library constant's type: Excel: oracle small-values S06, TypeName(K) is Integer for
+    // a Const of an untyped constant of the library has the library constant's type: in Excel, TypeName(K) is Integer for
     // Const K = KeyCodeConstants.vbKeyA, Integer for vbKeyReturn, Long for vbYes.
     [TestMethod]
     public async Task AUntypedConst_OfALibraryConstant_HasItsType()
@@ -63,7 +63,7 @@ public sealed class ColorKeyAndSystemColorConstantsTests
             "Debug.Print TypeName(K)", "Debug.Print K", "Debug.Print TypeName(R)", "Debug.Print TypeName(Y)"));
 
     [TestMethod]
-    [Ignore("engines disagree: vb6.exe (parity-029 small-misc) has Long for Const K = KeyCodeConstants.vbKeyA, Excel (oracle small-values S06) Integer")]
+    [Ignore("engines disagree: vb6.exe has Long for Const K = KeyCodeConstants.vbKeyA, Excel Integer")]
     public async Task AUntypedConst_OfAKeyCode_IsALong_InVb6()
         => Assert.AreEqual("Long|", await Run("Const K = KeyCodeConstants.vbKeyA", "Debug.Print TypeName(K)"));
 

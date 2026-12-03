@@ -223,8 +223,8 @@ public sealed class BinaryRelationalOperatorRuntimeTests : OperatorRelationalRun
         // Boolean compares over its -1 (True) / 0 (False) representation: True < False.
         => AssertResult<VBBooleanValue>(Evaluate(Lt(), new VBBooleanValue(true), new VBBooleanValue(false)), true);
 
-    // a Byte and a Boolean are compared as Bytes, True being 255: Excel: oracle small-values S02 (CByte(1) > True is False, CByte(255) = True is True,
-    // CByte(1) < True is True, True < CByte(1) is False); vb6.exe: parity-029 small-misc (CByte(1) > True is False).
+    // a Byte and a Boolean are compared as Bytes, True being 255: in Excel, CByte(1) > True is False, CByte(255) = True is True,
+    // CByte(1) < True is True and True < CByte(1) is False; vb6.exe has CByte(1) > True False.
     [TestMethod]
     [TestCategory("MS-VBAL 5.6.9.5.4 Binary '>' Operator")]
     [DataRow((byte)1, true, false)]

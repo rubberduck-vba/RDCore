@@ -49,8 +49,8 @@ public sealed class InStrAndInStrBTests
     [DataRow(3, 3, 3)]
     [DataRow(4, 4, 4)]
     [DataRow(5, 5, 5)]
-    [DataRow(6, 6, 6, DisplayName = "the last byte of \"abc\" (Excel: oracle small-values S01)")]
-    [DataRow(7, 7, 0, DisplayName = "one past the last byte (Excel: oracle small-values S01; vb6.exe: parity-029 small-misc)")]
+    [DataRow(6, 6, 6, DisplayName = "the last byte of \"abc\"")]
+    [DataRow(7, 7, 0, DisplayName = "one past the last byte")]
     [DataRow(9, 9, 0)]
     public void InStr_OfAZeroLengthPattern_IsTheStart_WhereverItIs(int start, int expected, int expectedInBytes)
     {
@@ -231,7 +231,7 @@ public sealed class InStrAndInStrBTests
     }
 
     [TestMethod]
-    // Excel: oracle small-values S01: "abc" has 6 bytes, and a start past the 6th is 0.
+    // "abc" has 6 bytes, and a start past the 6th is 0, as in Excel and vb6.exe.
     [DataRow(1, 1)]
     [DataRow(6, 6)]
     [DataRow(7, 0)]

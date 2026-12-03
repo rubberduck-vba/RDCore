@@ -4,8 +4,8 @@ namespace RDCore.Tests.Cli;
 
 /// <summary>
 /// A <c>Byte</c> compared with a <c>Boolean</c> is compared as <c>Byte</c>s, <c>True</c> being 255 as <strong>MS-VBAL §5.5.1.2.2</strong> let-coerces it to
-/// a Byte, where <strong>MS-VBAL §5.6.9.5</strong>'s table makes the effective type an Integer and <c>True</c> -1. Observed in Excel (oracle small-values
-/// S02, S02b) and vb6.exe (parity-029 small-misc, <c>CByte(1) &gt; True</c> is False).
+/// a Byte, where <strong>MS-VBAL §5.6.9.5</strong>'s table makes the effective type an Integer and <c>True</c> -1. Observed in Excel and vb6.exe
+/// (<c>CByte(1) &gt; True</c> is False in both).
 /// </summary>
 [TestClass]
 [TestCategory("MS-VBAL 5.6.9.5 Relational Operators")]
@@ -30,7 +30,7 @@ public sealed class ByteComparedWithBooleanTests
     public async Task AByteAndABoolean_AreComparedAsBytes(string expression, string expected)
         => CollectionAssert.AreEqual(new[] { expected, "0" }, await RunAsync($"Debug.Print {expression}"));
 
-    // the other integral types keep the specification's table: an Integer or a Long compares with True as -1 (Excel: oracle small-values S02, S02b).
+    // the other integral types keep the specification's table: an Integer or a Long compares with True as -1 (observed in Excel).
     [TestMethod]
     [DataRow("CInt(1) > True", "True")]
     [DataRow("CLng(1) > True", "True")]

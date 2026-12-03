@@ -56,8 +56,8 @@ public sealed class StrPtrTests
     public async Task AssigningAStringItself_MovesItsCharacters()
         => Assert.AreEqual("False|", await RunAsync("Dim s As String, s0 As LongPtr ;; s = \"abc\" ;; s0 = StrPtr(s) ;; s = s ;; P (StrPtr(s) = s0)"));
 
-    // StrPtr is a LongPtr, so it is a Long in a 32-bit environment, as vb6.exe has it (parity-029 small-misc), and a LongLong in a 64-bit one, as Excel
-    // does (oracle small-values S04: Windows (64-bit)).
+    // StrPtr is a LongPtr, so it is a Long in a 32-bit environment, as vb6.exe has it, and a LongLong in a 64-bit one, as Excel
+    // (64-bit) has it.
     [TestMethod]
     [DataRow(false, "Long")]
     [DataRow(true, "LongLong")]
