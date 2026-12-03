@@ -375,7 +375,7 @@ public static class DeclarationStaticSemanticsEvaluator
 
         // a qualifier that is nothing this project can see is most likely a library that is not referenced: the error says so, where the name alone would not.
         var qualifier = name.LastIndexOf('.') is >= 0 and var split ? name[..split] : null;
-        var verbose = qualifier is not null && resolver.ResolveQualifier(qualifier, ScopeKind.Global, module.Uri).Symbol is null
+        var verbose = qualifier is not null && resolver.ResolveQualifier(qualifier.Split('.')[0], ScopeKind.Global, module.Uri).Symbol is null
             ? string.Format(Exceptions.VBCompileError_DeclaredTypeQualifierNotResolved_Verbose, name, qualifier)
             : string.Format(Exceptions.VBCompileError_DeclaredTypeNotResolved_Verbose, name);
 

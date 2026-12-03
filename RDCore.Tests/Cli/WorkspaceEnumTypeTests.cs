@@ -28,7 +28,6 @@ public sealed class WorkspaceEnumTypeTests
     [DataRow("Private Function Pick(ByVal n As Long) As Colour\r\nIf n > 0 Then Pick = n\r\nEnd Function", "Debug.Print Pick(0)\r\nDebug.Print Pick(2)", DisplayName = "A function's result")]
     [DataRow("Private m As Colour\r\nPrivate Property Get Pr() As Colour\r\nPr = m\r\nEnd Property\r\nPrivate Property Let Pr(ByVal v As Colour)\r\nm = v\r\nEnd Property",
         "Debug.Print Pr\r\nPr = 2\r\nDebug.Print Pr", DisplayName = "A property of the module, assigned by its bare name")]
-    [DataRow("", "Dim c As Program.Colour\r\nDebug.Print c\r\nc = 2\r\nDebug.Print c", DisplayName = "Qualified by its own module")]
     [DataRow("", "Dim a(1 To 2) As Colour\r\nDebug.Print a(2)\r\na(2) = 2\r\nDebug.Print a(2)", DisplayName = "An element of an array")]
     public async Task AVariableOfTheModulesOwnEnum_HoldsALong_ZeroUntilAssigned(string declarations, string body)
     {
@@ -37,14 +36,15 @@ public sealed class WorkspaceEnumTypeTests
     }
 
     [TestMethod]
-    public async Task AVariableOfAnotherModulesEnum_BareOrQualified_HoldsALong()
+    public async Task AVariableOfAnotherModulesEnum_BareOrQualifiedByItsProject_HoldsALong()
     {
-        // another module's Enum travels to the host with that module's name (Mod2.Colour); its bare name is the same Enum, so the two variables share a type.
+        // another module's Enum travels to the host by its bare name, which is the same Enum as the project's (Excel: oracle module-qualified-type M07), so the
+        // two variables share a type.
         var mod2 = ("Mod2", StandardModule("Mod2", "Option Explicit", "Public Enum Colour", "cRed = 1", "End Enum"));
 
         CollectionAssert.AreEqual(new[] { "2", "3" }, await RunAsync([], [mod2], Program(
-            "Private Sub Paint(ByRef c As Mod2.Colour)\r\nc = c + 1\r\nEnd Sub",
-            "Dim q As Mod2.Colour", "Dim b As Colour", "q = 2", "b = q", "Paint b", "Debug.Print q", "Debug.Print b")));
+            "Private Sub Paint(ByRef c As Project1.Colour)\r\nc = c + 1\r\nEnd Sub",
+            "Dim q As Project1.Colour", "Dim b As Colour", "q = 2", "b = q", "Paint b", "Debug.Print q", "Debug.Print b")));
     }
 
     [TestMethod]
