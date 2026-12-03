@@ -46,8 +46,7 @@ internal sealed class ImportProjectCommand(
     IFileSystem fileSystem,
     IOptions<SdkAppOptions> options,
     ILanguageServerFacade server,
-    ILogger<ImportProjectCommand> logger,
-    IWorkspaceProjects? workspaceProjects = null) : IServerCommand
+    ILogger<ImportProjectCommand> logger) : IServerCommand
 {
     private const string VbpExtension = ".vbp";
 
@@ -77,9 +76,7 @@ internal sealed class ImportProjectCommand(
         }
 
         var folder = fileSystem.Path.GetDirectoryName(vbp)!;
-        // a file the .vbp lists outside its folder is the project's when a folder of the workspace holds it, written relative to the .vbp's folder.
-        var import = VbpProjectImporter.Import(text, fileSystem.Path.GetFileName(vbp), libraries, fileSystem.Path.GetFullPath(folder),
-            workspaceProjects is { } projects ? projects.Folders.Contains : null);
+        var import = VbpProjectImporter.Import(text, fileSystem.Path.GetFileName(vbp), libraries, fileSystem.Path.GetFullPath(folder));
         var rdproj = fileSystem.Path.Combine(folder, ProjectFile.FileName);
 
         if (fileSystem.File.Exists(rdproj) && !overwrite

@@ -145,6 +145,22 @@ public sealed class WorkspaceFoldersLoadTests
         Assert.AreEqual((App, Path.Combine("..", "Shared", "Util.bas")), loaded.Projects.Refused.Single());
     }
 
+    // a .vbp lists any path, as vb6.exe opens it: the project it made lists a file no folder of the workspace holds, and loads it.
+    [TestMethod]
+    public async Task AFileNoFolderOfTheWorkspaceHolds_IsLoaded_WhenTheProjectIsAnImportOfAVbp()
+    {
+        var absolute = Path.Combine(Base, "Elsewhere", "Other.bas");
+        var files = Files();
+        files.AddFile(Path.Combine(App, ProjectFile.FileName),
+            ProjectImportedFrom(App, "App", "App.vbp", "Main.bas", Path.Combine("..", "Shared", "Util.bas"), absolute));
+        files.AddFile(absolute, new MockFileData("Attribute VB_Name = \"Other\"\r\n"));
+
+        var loaded = await new Loaded(files).LoadAsync(App, App);
+
+        CollectionAssert.AreEqual(new[] { "Main", "Other", "Util" }, loaded.Names(App));
+        Assert.IsEmpty(loaded.Projects.Refused);
+    }
+
     [TestMethod]
     public async Task AWorkspaceOfOneFolder_LoadsAsItDid()
     {
