@@ -50,7 +50,7 @@ public sealed class StrCompTests
     public void StrComp_WithACompareThatIsNoModeNorLocale_IsError5(int compare)
         => Assert.AreEqual((int)VBRuntimeErrorId.InvalidProcedureCallOrArgument, ErrorOf(Module().StrComp(V("a"), V("A"), (VBCompareMethod)compare)));
 
-    // vb6.exe: parity-029 small-misc; Excel: oracle instr-text I01, I02 (StrComp("", "", -1) is 0, StrComp("a", "A", -1) is error 5 in both modules).
+    // vb6.exe and Excel: StrComp("", "", -1) is 0 and StrComp("a", "A", -1) is error 5, under either Option Compare.
     // Two zero-length strings are equal whatever Compare is, as a zero-length search takes no Compare in InStr.
     [TestMethod]
     [DataRow(-1)]
