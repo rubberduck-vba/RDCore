@@ -593,6 +593,10 @@ public sealed class LetAssignmentEvaluator(
         };
     }
 
+    // how an assignment reaches the default member it assigns: on a late-bound object, what answers to DISPID_VALUE for a Let, or for a Set.
+    private static RDCore.External.Automation.AutomationInvocation Assigned(bool isSet)
+        => isSet ? RDCore.External.Automation.AutomationInvocation.Set : RDCore.External.Automation.AutomationInvocation.Let;
+
     // `c(1) = value`, `Set c(1) = value`: the arguments are given to the default member of the object what is indexed is the value of (MS-VBAL §5.6.13), and
     // the assignment is the default member's, as `c.Item(1) = value` is. An object that is Nothing is error 91, one of a class with no default member 438. A
     // late-bound object's default member is whatever answers to DISPID_VALUE.
@@ -606,9 +610,9 @@ public sealed class LetAssignmentEvaluator(
                 VBRuntimeErrorId.ObjectVariableOrWithBlockVariableNotSet, indexed.Location, Exceptions.VBMemberAccess_ObjectVariableNotSet_Verbose));
         }
 
-        var name = !session.Symbols.TryGetInstance(owner.Value, out var instance) ? null
-            : Execution.External.Automation.LateBinding.IsLateBound(instance.ClassModule) ? Execution.External.Automation.LateBinding.DefaultMemberName
-            : VBClassType.FromClassModule(instance.ClassModule).DefaultMember?.Name;
+        var name = session.Symbols.TryGetInstance(owner.Value, out var instance)
+            ? Execution.ObjectDefaultMember.Of(instance.ClassModule, Assigned(isSet))?.Name
+            : null;
         if (name is null)
         {
             return RuntimeExecutionOutcome.Error(VBRuntimeErrorInfo.For(
@@ -1471,7 +1475,7 @@ public sealed class LetAssignmentEvaluator(
         }
 
         if (!session.Symbols.TryGetInstance(owner.Value, out var instance)
-            || VBClassType.FromClassModule(instance.ClassModule).DefaultMember is not { } defaultMember)
+            || Execution.ObjectDefaultMember.Of(instance.ClassModule, Assigned(isSet)) is not { } defaultMember)
         {
             return RuntimeExecutionOutcome.Error(VBRuntimeErrorInfo.For(
                 VBRuntimeErrorId.ObjectDoesntSupportThisPropertyOrMethod, reachedThrough.Location, Exceptions.VBMemberAssignment_NotAssignable_Verbose));

@@ -530,6 +530,8 @@
   href: rdc00314.md
 - name: "RDC00315: Redundant module option"
   href: rdc00315.md
+- name: "RDC00318: Obsolete vbObjectError"
+  href: rdc00318.md
 - name: "RDC00405: Implementations should be private"
   href: rdc00405.md
 - name: "RDC00407: Unmatched event handler"

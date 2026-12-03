@@ -736,7 +736,7 @@ public sealed class ProgramExecution(IEnvironmentSessionProvider provider, ILogg
             var block = new StatementBlock([statement]);
             var options = new InstructionLoweringOptions(IsReleaseBuild: !session.IsDebugBuild(), Language: session.Environment.Language,
                 DropsDebugStatements: session.Environment.ReleaseDropsDebugStatements,
-                DrawsOnMe: GraphicsStatementStaticSemantics.DrawsOnMe(provider.Image.Forms.GetValueOrDefault(SymbolUri.ModuleNameOf(procedure.Uri))));
+                DrawsOnMe: GraphicsStatementStaticSemantics.DrawsOnMe(provider.Image.Forms.GetValueOrDefault(procedure.ParentUri.AbsoluteUri)));
             if (session.Symbols.ScopeOf(procedure.Uri) is { } scope
                 && StatementStaticSemanticsEvaluator.Analyze(procedure.SemanticId, block, options.StaticSemantics(), MemberKind.Procedure,
                     new StaticEvaluationContext(session.Symbols.Resolver, scope, Environment: new StaticEnvironment(session.Environment.Is64Bit))).CompileErrors is [var error, ..])

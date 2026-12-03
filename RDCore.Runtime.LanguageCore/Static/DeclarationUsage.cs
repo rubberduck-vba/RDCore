@@ -369,7 +369,8 @@ public static class DeclarationUsage
     // enumerator of its object (VB_UserMemId 0 and -4, MS-VBAL §5.6.2.2, §5.4.2.4), through an access bound late that names it, or by CallByName
     // (LateBoundNames). Those are not counted: no member of a class is, when the program calls CallByName, or when the late accesses of a module are not
     // known. A library that hands out no object counts those of its classes that are not exposed the same way (counts, the modules whose members are
-    // counted): only its own code can reach them.
+    // counted): only its own code can reach them. A member a form's designer declares (FormObject.IsDeclaredBy: a control, a member of the form object or of
+    // the library's form class) is not the program's code: the form's host reaches it too, and it is not counted.
     private static HashSet<SemanticId> PublicMembersOfAProgram(
         List<VBModuleSymbol> project, List<ModuleSemanticModel> models, IReadOnlyDictionary<string, LateBoundNames>? lateBound,
         Func<VBModuleSymbol, IEnumerable<VBTypeMemberSymbol>> membersOf, Func<VBModuleSymbol, bool> counts)
@@ -389,7 +390,7 @@ public static class DeclarationUsage
                 AccessModifier.Implicit => kind is DeclarationKind.Procedure or DeclarationKind.Property,
                 _ => false,
             })
-            .Where(member => !roles.Contains(member.SemanticId))
+            .Where(member => !roles.Contains(member.SemanticId) && !FormObject.IsDeclaredBy(member))
             .Where(member => module is not VBClassModuleSymbol
                 || classMembersAreCounted && !namedLate.Contains(Normalized(member.Name))
                     && !(member.TryGetProperty(SymbolProperties.UserMemId, out var id) && id is WellKnownDispIds.Value or WellKnownDispIds.NewEnum)))

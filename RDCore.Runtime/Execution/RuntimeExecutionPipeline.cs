@@ -203,9 +203,28 @@ public sealed class RuntimeExecutionPipeline
         CancellationToken cancellation = default)
         => Build(session, bodies, errorDetails, cancellation, observer, PipelineMode.Sweep);
 
+    /// <summary>
+    /// Composes the pipeline that loads the code of a module of <paramref name="session"/>: what it evaluates is what the code says (its <c>#If</c>
+    /// conditions, its constants, the bounds of its fixed-size arrays), and it runs none of the code.
+    /// </summary>
+    /// <param name="session">The session the module is loaded into.</param>
+    /// <param name="bodies">Every procedure's lowered body, keyed by its <see cref="Symbol.SemanticId"/>.</param>
+    /// <param name="errorDetails">Records the details of the run-time errors raised.</param>
+    /// <remarks>
+    /// Of the pipeline, the session takes only what its declared variables start as (<see cref="ISessionSymbols.Defaults"/>), which evaluates nothing but the
+    /// bounds of its fixed-size arrays: a module loaded while a program runs or waits at a break, or while its forms and servers are alive, leaves the session
+    /// the outside world, the object lifecycle and the bindings the program's own pipeline attached.
+    /// </remarks>
+    public static RuntimeExecutionPipeline CreateForLoad(
+        IRuntimeSession session,
+        IReadOnlyDictionary<SemanticId, InstructionList> bodies,
+        IErrorDetailsRecorder errorDetails)
+        => Build(session, bodies, errorDetails, default, null, PipelineMode.Load);
+
     private enum PipelineMode
     {
         Run,
+        Load,
         Analysis,
         Sweep,
     }
@@ -221,7 +240,7 @@ public sealed class RuntimeExecutionPipeline
         PipelineMode mode,
         ExternalWorld? outside = null)
     {
-        var analysis = mode is not PipelineMode.Run;
+        var analysis = mode is PipelineMode.Analysis or PipelineMode.Sweep;
         // the parts of the pipeline that state facts share one observation, so that describing a fact is not itself observed.
         var observation = observer is null ? null : new AnalysisObservation(observer);
         var handle = new ProviderHandle();
@@ -339,8 +358,9 @@ public sealed class RuntimeExecutionPipeline
         var bindings = new RuntimeCallableBindingFactory(invoker, external);
         // Unload runs a form's QueryClose and Terminate, which are code the bindings call: the last edge of that cycle too.
         forms.Bindings = bindings;
-        // a New of a form's class asks the form host whether its form can be made, and a program that runs asks this pipeline's; an analysis makes no form.
-        if (!analysis)
+        // a New of a form's class asks the form host whether its form can be made, and a program that runs asks this pipeline's; an analysis makes no form, and a
+        // load leaves the session its program's.
+        if (mode is PipelineMode.Run)
         {
             SessionForms.Of(session).CreatesWith(forms);
         }
@@ -357,12 +377,6 @@ public sealed class RuntimeExecutionPipeline
         objectCoercion.Session = session;
         expressions.LetCoercionProvider = letCoercion;
         expressions.SetCoercion = setCoercion;
-        // an object's lifecycle events run its class's handlers, which is code only this pipeline can run.
-        session.Lifecycle = new ClassLifecycle(session, bindings);
-        // an object of a library's class is made by whatever reaches that library, through the same pipeline as every call into it.
-        session.External = external;
-        // and an event that something outside the workspace raises, when nothing runs, is handled by the procedures this pipeline binds.
-        session.Callables = bindings;
         // a fixed-size array is as big as its declaration says, which takes evaluating its bounds: this is what can.
         // an analysis that is stopped stops while it makes an array too; a program that runs is stopped between its instructions.
         var defaults = new DeclaredVariableDefaults(session, new ArrayBoundEvaluator(expressions, letCoercion), analysis ? cancellation : default);
@@ -377,7 +391,21 @@ public sealed class RuntimeExecutionPipeline
             session.Symbols.Defaults = defaults;
         }
 
-        return new RuntimeExecutionPipeline(session, expressions, letCoercion, statements, executor, invoker, mode is PipelineMode.Sweep ? running : null);
+        var pipeline = new RuntimeExecutionPipeline(
+            session, expressions, letCoercion, statements, executor, invoker, mode is PipelineMode.Sweep ? running : null);
+        // a pipeline that loads code runs none of it (CreateForLoad): the session keeps what the pipeline of its program attached.
+        if (mode is PipelineMode.Load)
+        {
+            return pipeline;
+        }
+
+        // an object's lifecycle events run its class's handlers, which is code only this pipeline can run.
+        session.Lifecycle = new ClassLifecycle(session, bindings);
+        // an object of a library's class is made by whatever reaches that library, through the same pipeline as every call into it.
+        session.External = external;
+        // and an event that something outside the workspace raises, when nothing runs, is handled by the procedures this pipeline binds.
+        session.Callables = bindings;
+        return pipeline;
     }
 
     /// <summary>

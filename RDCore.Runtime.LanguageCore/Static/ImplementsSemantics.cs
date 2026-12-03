@@ -60,8 +60,8 @@ public static class ImplementsSemantics
         => LocationOfDirective(module, module.ImplementedInterfaceNames.ToList().FindIndex(
             name => string.Equals(name, implemented.Name, StringComparison.OrdinalIgnoreCase)));
 
-    // Property Let, Property Set and Property Get derive from the subroutine's and the function's symbols, and are the
-    // kinds of declaration they derive from only by inheritance.
+    // Property Let and Property Set derive from the subroutine's symbol and Property Get from the returning member's, as the function's does: each is
+    // the kind of declaration it derives from only by inheritance.
     private static Shape? ShapeOf(VBTypeMemberSymbol member) => member switch
     {
         VBPropertyGetMemberSymbol => Shape.PropertyGet,

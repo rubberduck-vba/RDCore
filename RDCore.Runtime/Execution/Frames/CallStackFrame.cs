@@ -965,11 +965,30 @@ public sealed record class CallStackFrame(SyntaxNodeId NodeId, StaticSymbol Stat
     public int GoSubDepth => _occasional?.GoSubReturns?.Count ?? 0;
 
     /// <summary>
-    /// Pushes <paramref name="returnOffset"/> onto this activation's own GoSub Resumption List — a
-    /// <c>GoSub</c> or a successful <c>On…GoSub</c> branch adds the offset right after itself, for a
-    /// later <c>Return</c> to pop back to.
+    /// How many <c>GoSub</c> statements an activation can have that it has not <c>Return</c>ed from: the next is error 28, "Out of stack space", which its
+    /// handler can trap, as VB6 p-code raises it past about 252,000.
     /// </summary>
-    public void PushGoSubReturn(int returnOffset) => (Occasionally.GoSubReturns ??= new()).Push(returnOffset);
+    public const int MaxGoSubDepth = 250_000;
+
+    /// <summary>
+    /// Pushes <paramref name="returnOffset"/> onto this activation's own GoSub Resumption List: a <c>GoSub</c> or a successful <c>On...GoSub</c> branch
+    /// adds the offset right after itself, for a later <c>Return</c> to pop back to.
+    /// </summary>
+    /// <param name="returnOffset">The offset of the instruction after the <c>GoSub</c>.</param>
+    /// <returns>
+    /// <see langword="false"/> when the list holds <see cref="MaxGoSubDepth"/> offsets already: nothing is pushed, and the <c>GoSub</c> is error 28.
+    /// </returns>
+    public bool TryPushGoSubReturn(int returnOffset)
+    {
+        var returns = Occasionally.GoSubReturns ??= new();
+        if (returns.Count >= MaxGoSubDepth)
+        {
+            return false;
+        }
+
+        returns.Push(returnOffset);
+        return true;
+    }
 
     /// <summary>
     /// The offsets this activation returns to, innermost first: the instruction after each <c>GoSub</c> that has not been <c>Return</c>ed from yet (its GoSub Resumption List).

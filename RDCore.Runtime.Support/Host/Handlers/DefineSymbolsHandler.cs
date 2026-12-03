@@ -210,7 +210,7 @@ internal sealed class DefineSymbolsHandler(
     private ImmutableArray<SourceLocation> DeadBranchesOf(Target target, ImmutableArray<RDCore.SDK.Model.AST.Abstract.SyntaxNode> trivia)
         => trivia.IsDefaultOrEmpty
             ? []
-            : PrecompilerLiveBranchEvaluator.Evaluate(target.Session, RuntimeExecutionPipeline.Create(target.Session, target.Image, errorDetails).Expressions,
+            : PrecompilerLiveBranchEvaluator.Evaluate(target.Session, RuntimeExecutionPipeline.CreateForLoad(target.Session, target.Image, errorDetails).Expressions,
                 new RDCore.Runtime.Semantics.RuntimeEvaluationContext(StaticSymbol.GlobalUri), trivia).DeadBranches;
 
     // whether a declaration is in a dead branch; null when no branch is dead. A module of several files may have a dead branch of each at the same range: a

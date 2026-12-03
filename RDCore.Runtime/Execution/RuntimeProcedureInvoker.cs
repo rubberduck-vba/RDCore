@@ -47,6 +47,9 @@ namespace RDCore.Runtime.Execution;
 /// <param name="Executor">The interpreter that steps through a called procedure's own instructions.</param>
 public sealed class RuntimeProcedureInvoker(IRuntimeSession Session, IReadOnlyDictionary<SemanticId, InstructionList> Bodies, ProcedureExecutor Executor) : IProcedureInvoker
 {
+    // the interpreter this invoker runs the procedures with.
+    private ProcedureExecutor Executor { get; } = Executor;
+
     /// <inheritdoc/>
     public RuntimeSemanticsEvaluationResult Invoke(VBTypeMemberSymbol procedure, IRuntimeSymbolResolver resolver, IRuntimeValue[] arguments)
         => Activate(procedure, arguments, [], sweep: false);
@@ -106,8 +109,8 @@ public sealed class RuntimeProcedureInvoker(IRuntimeSession Session, IReadOnlyDi
 
     private Func<VBParameterSymbol, IRuntimeValue> AssumedArgument(VBTypeMemberSymbol procedure) => parameter =>
     {
-        if (parameter.Name == "Me"
-            && Session.Symbols.Resolver.ResolveType(SymbolUri.ModuleNameOf(procedure.ParentUri), ScopeKind.Global, StaticSymbol.GlobalUri).Symbol is VBClassModuleSymbol classModule)
+        // the class is the module the member is declared in, found by its address: a referenced project's class of a name the project also has is its own.
+        if (parameter.Name == "Me" && Session.Symbols.TryGetModule(procedure.ParentUri, out var module) && module is VBClassModuleSymbol classModule)
         {
             var objectId = Session.Objects.CreateObject();
             Session.Symbols.CreateInstance(objectId, classModule);
@@ -869,13 +872,20 @@ public sealed class RuntimeProcedureInvoker(IRuntimeSession Session, IReadOnlyDi
     private Activation ActivationOf(VBTypeMemberSymbol procedure) => new(
         new StaticSymbol(procedure.Name, procedure.Kind, procedure.ResolvedType),
         new SyntaxNodeId(procedure.Uri.AbsolutePath, []),
-        DeclaringModuleDirectives(procedure),
+        DeclaringModuleDirectives(Session.Symbols, procedure),
         LanguageCore.Binding.FrameLayout.For(procedure));
 
-    // the module a procedure is declared in is its symbol's parent, a standard module or a class module. A procedure whose parent is not a module symbol
-    // — one the session has no module for — runs under the defaults, which is what every activation used to do.
-    private ModuleDirectives DeclaringModuleDirectives(VBTypeMemberSymbol procedure)
-        => Session.Symbols.TryGetModule(SymbolUri.ModuleNameOf(procedure.ParentUri), out var module)
+    /// <summary>
+    /// The <c>Option</c> directives of the module that declares <paramref name="declared"/>, a procedure or a variable of a module (MS-VBAL §5.2.1).
+    /// </summary>
+    /// <remarks>
+    /// The module is found by its address, which the symbol is addressed under: a referenced project's module of a name the project also has is its own.
+    /// A symbol of no module the session has takes the defaults.
+    /// </remarks>
+    /// <param name="symbols">The session's symbols.</param>
+    /// <param name="declared">The procedure or the variable.</param>
+    internal static ModuleDirectives DeclaringModuleDirectives(ISessionSymbols symbols, Symbol declared)
+        => symbols.TryGetModule(SymbolUri.Module(SymbolUri.ProjectRootOf(declared.Uri), SymbolUri.ModuleNameOf(declared.Uri)), out var module)
             ? module.Directives
             : ModuleDirectives.None;
 
@@ -915,6 +925,22 @@ public sealed class RuntimeProcedureInvoker(IRuntimeSession Session, IReadOnlyDi
         => parameter.ResolvedType is VBVariantType
             ? new VBVariantValue(VBMissingValue.Missing)
             : parameter.ResolvedType.DefaultValue;
+
+    /// <summary>
+    /// What an omitted argument gives <paramref name="parameter"/> in <paramref name="session"/>, as a call written in source gives it
+    /// (<see cref="RuntimeExpressionEvaluator.OmittedArgument"/>): its declared default, whose reduction or coercion can raise an error, or
+    /// <see cref="OmittedArgumentValue"/> when it declares none.
+    /// </summary>
+    /// <remarks>
+    /// A call made by its member's name (<c>CallByName</c>) and a call of an object's default member are given no argument expression to bind, and ask here.
+    /// A session whose calls this invoker does not run has no default to reduce: a declared default is then its type's default.
+    /// </remarks>
+    /// <param name="session">The session the call is made in.</param>
+    /// <param name="parameter">The optional parameter the call gives no argument.</param>
+    internal static RuntimeSemanticsEvaluationResult OmittedArgument(IRuntimeSession session, VBParameterSymbol parameter)
+        => session.Callables is RuntimeCallableBindingFactory { Invoker: RuntimeProcedureInvoker invoker }
+            ? invoker.Executor.Expressions.OmittedArgument(session, parameter)
+            : RuntimeSemanticsEvaluationResult.Success(parameter.DefaultValue is null ? OmittedArgumentValue(parameter) : parameter.ResolvedType.DefaultValue);
 
     internal static ImmutableArray<VBParameterSymbol> GetParameters(VBTypeMemberSymbol procedure) => procedure switch
     {
