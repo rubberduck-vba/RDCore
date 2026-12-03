@@ -57,8 +57,8 @@ public sealed class SymbolRenameTests
                 .. new LibrarySymbolReader(Root).Read([Host]),
             ], modules);
 
-    // a host's library: the members a host calls a procedure by its name with - a macro it runs, a procedure it runs at a time or on a key, a control's
-    // action - each parameter given the name stated so (ParameterDescription.IsProcedureName); RunWord's as Word names it, and Describe's, which is given no
+    // a host's library: the members a host calls a procedure by its name with (a macro it runs, a procedure it runs at a time or on a key, a control's
+    // action), each parameter given the name stated so (ParameterDescription.IsProcedureName); RunWord's as Word names it, and Describe's, which is given no
     // procedure, by a name that others are.
     private static readonly LibraryDescription Host = new()
     {
