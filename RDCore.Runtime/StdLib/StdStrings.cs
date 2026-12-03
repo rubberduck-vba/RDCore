@@ -2060,7 +2060,8 @@ public sealed class StdStrings(IRuntimeSession session) : IStdStringsModule
             return InVariant(VBNullValue.Null);
         }
 
-        // two zero-length strings are equal whatever Compare is, as InStr's zero-length search takes no Compare (Excel: oracle instr-text I01; vb6.exe: parity-029 small-misc).
+        // two zero-length strings are equal whatever Compare is, as InStr's zero-length search takes no Compare
+        // (Excel: oracle instr-text I01; vb6.exe: parity-029 small-misc).
         if (left.Value.Length == 0 && right.Value.Length == 0 && left.TrailingByte is null && right.TrailingByte is null)
         {
             return InVariant(new VBIntegerValue(0));
