@@ -180,6 +180,9 @@
   <data name="WorkspaceLoading" xml:space="preserve">
     <value>L'espace de travail est encore en cours de chargement. Appelez l'outil de nouveau dans un instant.</value>
   </data>
+  <data name="DiagnosticsUnavailable" xml:space="preserve">
+    <value>Aucun diagnostic n'est disponible : la plateforme n'a aucune extension qui analyse le code, comme l'extension Diagnostics.</value>
+  </data>
   <data name="NotAdvertised" xml:space="preserve">
     <value>Le client n'a pas annoncé la capacité de plateforme « {0} ».</value>
   </data>

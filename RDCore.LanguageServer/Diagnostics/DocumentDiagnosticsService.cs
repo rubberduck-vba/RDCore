@@ -31,6 +31,12 @@ namespace RDCore.LanguageServer.Diagnostics;
 internal interface IDocumentDiagnosticsService
 {
     /// <summary>
+    /// Whether an extension of the platform analyzes the code: one that diagnoses a document, or the modules of a project. Without one, the findings are the
+    /// server's own (the edits a waiting program does not have, the modules the host refused, the branches left out), and no analyzer's.
+    /// </summary>
+    bool IsServed { get; }
+
+    /// <summary>
     /// Every finding there is for a document: all the phases, awaited.
     /// </summary>
     /// <param name="documentUri">The document.</param>
@@ -121,6 +127,8 @@ internal sealed class DocumentDiagnosticsService(
 {
     // the codes disabled for the workspace's documents, which the providers are sent: none when nothing says.
     private IReadOnlySet<RDCoreDiagnosticCode> Disabled => disabled?.Codes ?? new HashSet<RDCoreDiagnosticCode>();
+
+    public bool IsServed => DiagnosticsProviders().Length > 0 || ProjectModulesProviders().Length > 0;
 
     public async Task<(IReadOnlyList<Diagnostic> Diagnostics, int Providers)> AnalyzeFragmentAsync(Uri documentUri, string source, CancellationToken token, IProgress<WorkProgressStep>? progress = null)
     {
@@ -235,7 +243,7 @@ internal sealed class DocumentDiagnosticsService(
         var tellsEdits = isHostModule && phase.HasFlag(AnalysisPhase.Static);
 
         var providers = DiagnosticsProviders();
-        if (providers.Length == 0 && ProjectModulesProviders().Length == 0)
+        if (!IsServed)
         {
             var cached = parsing.TryGetCached(documentUri, out var parsed) ? parsed : null;
             IReadOnlyList<Diagnostic> own =
