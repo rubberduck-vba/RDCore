@@ -2762,5 +2762,203 @@ namespace RDCore.CLI {
                 return ResourceManager.GetString("PublishExtension_Packed", resourceCulture);
             }
         }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to A module file, or a workspace folder (with or without a .rdproj). The built-in corpus when omitted..
+        /// </summary>
+        public static string Bench_PathHelp {
+            get {
+                return ResourceManager.GetString("Bench_PathHelp", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to How many times each case is run; the fastest and the median run are reported..
+        /// </summary>
+        public static string Bench_RunsHelp {
+            get {
+                return ResourceManager.GetString("Bench_RunsHelp", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Only the cases whose Module.Procedure name contains this text; the indent row is Indent.Program..
+        /// </summary>
+        public static string Bench_FilterHelp {
+            get {
+                return ResourceManager.GetString("Bench_FilterHelp", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Load and sweep the workspace, and list its cases without running them..
+        /// </summary>
+        public static string Bench_ListHelp {
+            get {
+                return ResourceManager.GetString("Bench_ListHelp", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to What runs the cases: Interpreter or Compiled. The configured engine when omitted..
+        /// </summary>
+        public static string Bench_EngineHelp {
+            get {
+                return ResourceManager.GetString("Bench_EngineHelp", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Time each case from its first run, with no untimed runs before it while the JIT settles..
+        /// </summary>
+        public static string Bench_NoWarmUpHelp {
+            get {
+                return ResourceManager.GetString("Bench_NoWarmUpHelp", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Time formatting every module instead: its parse, and its indentation from that parse, with the default settings and with every alignment on..
+        /// </summary>
+        public static string Bench_FormatHelp {
+            get {
+                return ResourceManager.GetString("Bench_FormatHelp", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to A module file, or a workspace folder (with or without a .rdproj). The built-in corpus when omitted..
+        /// </summary>
+        public static string Compilation_PathHelp {
+            get {
+                return ResourceManager.GetString("Compilation_PathHelp", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to The extension executable file name (e.g. RDCore.Diagnostics.exe)..
+        /// </summary>
+        public static string DescribeExtension_ExtensionHelp {
+            get {
+                return ResourceManager.GetString("DescribeExtension_ExtensionHelp", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to A short description of the extension. Falls back to the assembly description..
+        /// </summary>
+        public static string DescribeExtension_DescriptionHelp {
+            get {
+                return ResourceManager.GetString("DescribeExtension_DescriptionHelp", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Overwrite an existing manifest..
+        /// </summary>
+        public static string DescribeExtension_OverwriteHelp {
+            get {
+                return ResourceManager.GetString("DescribeExtension_OverwriteHelp", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Allow describing an unsigned local build..
+        /// </summary>
+        public static string DescribeExtension_UnsafeDevModeHelp {
+            get {
+                return ResourceManager.GetString("DescribeExtension_UnsafeDevModeHelp", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to The runtime identifier the extension was published for, such as win-x64, which the manifest records..
+        /// </summary>
+        public static string DescribeExtension_RidHelp {
+            get {
+                return ResourceManager.GetString("DescribeExtension_RidHelp", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to The library: a file (scrrun.dll, EXCEL.EXE, a .tlb), the identifier the machine gave it, or its name (Scripting). A file that holds more than one library is given with the number of the library&apos;s resource, as a .vbp references it (MSVBVM60.DLL\3)..
+        /// </summary>
+        public static string ExportLibrary_LibraryHelp {
+            get {
+                return ResourceManager.GetString("ExportLibrary_LibraryHelp", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to The folder the description is written to. The Symbols folder of the current directory when omitted..
+        /// </summary>
+        public static string ExportLibrary_OutputHelp {
+            get {
+                return ResourceManager.GetString("ExportLibrary_OutputHelp", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Describe the libraries it depends on too, and theirs..
+        /// </summary>
+        public static string ExportLibrary_DependenciesHelp {
+            get {
+                return ResourceManager.GetString("ExportLibrary_DependenciesHelp", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Leave out what the library says each type and member is: the file is a good deal smaller..
+        /// </summary>
+        public static string ExportLibrary_WithoutDescriptionsHelp {
+            get {
+                return ResourceManager.GetString("ExportLibrary_WithoutDescriptionsHelp", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to The workspace directory to scaffold. Created if it does not exist..
+        /// </summary>
+        public static string NewWorkspace_PathHelp {
+            get {
+                return ResourceManager.GetString("NewWorkspace_PathHelp", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to The project name. Defaults to the directory name..
+        /// </summary>
+        public static string NewWorkspace_NameHelp {
+            get {
+                return ResourceManager.GetString("NewWorkspace_NameHelp", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Write an empty project instead of scanning the directory for source files..
+        /// </summary>
+        public static string NewWorkspace_EmptyHelp {
+            get {
+                return ResourceManager.GetString("NewWorkspace_EmptyHelp", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Overwrite an existing .rdproj..
+        /// </summary>
+        public static string NewWorkspace_ForceHelp {
+            get {
+                return ResourceManager.GetString("NewWorkspace_ForceHelp", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to {0} module(s), {1} other file(s).
+        /// </summary>
+        public static string NewWorkspace_Counts {
+            get {
+                return ResourceManager.GetString("NewWorkspace_Counts", resourceCulture);
+            }
+        }
     }
 }

@@ -54,7 +54,7 @@ internal sealed class BenchMsVbaCommandOptions
 /// <param name="clock">The date the reference data is stamped with.</param>
 internal sealed class BenchMsVbaCommand(IConsoleMessageWriter writer, IFileSystem fileSystem, TextWriter? output = null, IMsVbaHost? host = null,
     IRdcProcess? rdc = null, Func<bool>? isWindows = null, TimeProvider? clock = null)
-    : ICliCommand
+    : CliCommand<BenchMsVbaCommandOptions>
 {
     private const string MsVba = "MS-VBA";
     private const string RdVba = "RD-VBA";
@@ -67,29 +67,21 @@ internal sealed class BenchMsVbaCommand(IConsoleMessageWriter writer, IFileSyste
 
     private TextWriter Output => output ?? System.Console.Out;
 
-    public string Name => CommandNames.BenchMsVbaCommand.Name;
-    public IReadOnlyList<string> Aliases => [CommandNames.BenchMsVbaCommand.Alias];
-    public string Summary => Resources.BenchMsVba_Summary;
+    public override string Name => CommandNames.BenchMsVbaCommand.Name;
+    public override IReadOnlyList<string> Aliases => [CommandNames.BenchMsVbaCommand.Alias];
+    public override string Summary => Resources.BenchMsVba_Summary;
 
-    public async Task<int> ExecuteAsync(IReadOnlyList<string> args, CancellationToken token)
+    protected override async Task<int> ExecuteAsync(BenchMsVbaCommandOptions options, CancellationToken token)
     {
-        var parsed = Parser.Default.ParseArguments<BenchMsVbaCommandOptions>(args);
-        if (parsed.Errors.Any())
-        {
-            // CommandLine already wrote the usage/errors to stderr.
-            return 2;
-        }
-
-        var options = parsed.Value;
         if (options.Rounds < 1 || options.Runs < 1 || options.ExcelRuns < 1 || options.ExcelRounds < 0 || options.ExcelRounds > options.Rounds)
         {
-            Error(Resources.BenchMsVba_BadCounts);
+            writer.Error(Resources.BenchMsVba_BadCounts);
             return 2;
         }
 
         if (!(isWindows ?? OperatingSystem.IsWindows)())
         {
-            Error(Resources.BenchMsVba_NeedsWindows);
+            writer.Error(Resources.BenchMsVba_NeedsWindows);
             return 1;
         }
 
@@ -101,7 +93,7 @@ internal sealed class BenchMsVbaCommand(IConsoleMessageWriter writer, IFileSyste
         var cases = BenchFigures.CaseList(listing);
         if (listed != 0 || cases.Count == 0)
         {
-            Error(string.Format(CultureInfo.CurrentCulture, Resources.BenchMsVba_NoCaseList, listing.Trim()));
+            writer.Error(string.Format(CultureInfo.CurrentCulture, Resources.BenchMsVba_NoCaseList, listing.Trim()));
             return 1;
         }
 
@@ -150,7 +142,7 @@ internal sealed class BenchMsVbaCommand(IConsoleMessageWriter writer, IFileSyste
                     {
                         foreach (var problem in problems)
                         {
-                            Error($"{side}: {problem}");
+                            writer.Error($"{side}: {problem}");
                         }
 
                         return 1;
@@ -162,7 +154,7 @@ internal sealed class BenchMsVbaCommand(IConsoleMessageWriter writer, IFileSyste
         }
         catch (MsVbaHostException exception)
         {
-            Error($"{MsVba}: {exception.Message}");
+            writer.Error($"{MsVba}: {exception.Message}");
             return 1;
         }
         finally
@@ -220,8 +212,8 @@ internal sealed class BenchMsVbaCommand(IConsoleMessageWriter writer, IFileSyste
 
         if (left.Length > 0)
         {
-            writer.WriteMessage(new ConsoleMessageBuilder().WithKind(MessageKind.Warning).WithMessageBody(
-                string.Format(CultureInfo.CurrentCulture, Resources.BenchMsVba_ExcelLeftRunning, string.Join(", ", left))));
+            writer.Message(MessageKind.Warning, null,
+                string.Format(CultureInfo.CurrentCulture, Resources.BenchMsVba_ExcelLeftRunning, string.Join(", ", left)));
         }
     }
 
@@ -250,7 +242,7 @@ internal sealed class BenchMsVbaCommand(IConsoleMessageWriter writer, IFileSyste
         {
             foreach (var (name, side) in missing)
             {
-                Error(string.Format(CultureInfo.CurrentCulture, Resources.BenchMsVba_Missing, name, side));
+                writer.Error(string.Format(CultureInfo.CurrentCulture, Resources.BenchMsVba_Missing, name, side));
             }
 
             return 1;
@@ -286,8 +278,6 @@ internal sealed class BenchMsVbaCommand(IConsoleMessageWriter writer, IFileSyste
         $"Windows {(Environment.OSVersion.Version.Build >= 22000 ? "11" : "10")} {RuntimeInformation.OSArchitecture.ToString().ToLowerInvariant()}";
 
     private static string Invariant(int value) => value.ToString(CultureInfo.InvariantCulture);
-
-    private void Error(string message) => writer.WriteMessage(new ConsoleMessageBuilder().WithKind(MessageKind.Error).WithMessageBody(message));
 
     // the fastest run of each case on each side, in milliseconds, in the order the cases ran; and the Excel that ran MS-VBA.
     private sealed class Figures

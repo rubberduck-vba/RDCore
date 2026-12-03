@@ -16,16 +16,16 @@ namespace RDCore.CLI.App.Commands;
 /// </summary>
 internal sealed class ExportLibraryOptions
 {
-    [Value(0, MetaName = "library", Required = true, HelpText = "The library: a file (scrrun.dll, EXCEL.EXE, a .tlb), the identifier the machine gave it, or its name (Scripting). A file that holds more than one library is given with the number of the library's resource, as a .vbp references it (MSVBVM60.DLL\\3).")]
+    [Value(0, MetaName = "library", Required = true, HelpText = nameof(Resources.ExportLibrary_LibraryHelp), ResourceType = typeof(Resources))]
     public string Library { get; set; } = string.Empty;
 
-    [Option('o', "output", HelpText = "The folder the description is written to. The Symbols folder of the current directory when omitted.")]
+    [Option('o', "output", HelpText = nameof(Resources.ExportLibrary_OutputHelp), ResourceType = typeof(Resources))]
     public string? Output { get; set; }
 
-    [Option("dependencies", HelpText = "Describe the libraries it depends on too, and theirs.")]
+    [Option("dependencies", HelpText = nameof(Resources.ExportLibrary_DependenciesHelp), ResourceType = typeof(Resources))]
     public bool Dependencies { get; set; }
 
-    [Option("without-descriptions", HelpText = "Leave out what the library says each type and member is: the file is a good deal smaller.")]
+    [Option("without-descriptions", HelpText = nameof(Resources.ExportLibrary_WithoutDescriptionsHelp), ResourceType = typeof(Resources))]
     public bool WithoutDescriptions { get; set; }
 }
 
@@ -36,29 +36,21 @@ internal sealed class ExportLibraryOptions
 /// A workspace is analyzed on machines that do not have the libraries it references, so what a library declares ships with the platform as a file
 /// (<c>Symbols/&lt;Name&gt;.json</c>), made once, here, on a machine that has the library.
 /// </remarks>
-internal sealed class ExportLibraryCommand(IConsoleMessageWriter writer, IFileSystem fileSystem) : ICliCommand
+internal sealed class ExportLibraryCommand(IConsoleMessageWriter writer, IFileSystem fileSystem) : CliCommand<ExportLibraryOptions>
 {
-    public string Name => CommandNames.ExportLibraryCommand.Name;
-    public IReadOnlyList<string> Aliases => [CommandNames.ExportLibraryCommand.Alias];
-    public string Summary => Resources.ExportLibrary_Summary;
+    public override string Name => CommandNames.ExportLibraryCommand.Name;
+    public override IReadOnlyList<string> Aliases => [CommandNames.ExportLibraryCommand.Alias];
+    public override string Summary => Resources.ExportLibrary_Summary;
 
-    public Task<int> ExecuteAsync(IReadOnlyList<string> args, CancellationToken token)
-    {
-        var parsed = Parser.Default.ParseArguments<ExportLibraryOptions>(args);
-        if (parsed.Errors.Any())
-        {
-            // CommandLine already wrote the usage/errors to stderr.
-            return Task.FromResult(2);
-        }
+    private static string Title => Resources.ExportLibrary_Title;
 
-        return Task.FromResult(Execute(parsed.Value));
-    }
+    protected override Task<int> ExecuteAsync(ExportLibraryOptions options, CancellationToken token) => Task.FromResult(Execute(options));
 
     private int Execute(ExportLibraryOptions options)
     {
         if (!OperatingSystem.IsWindows())
         {
-            Write(MessageKind.Error, Resources.ExportLibrary_WindowsOnly);
+            writer.Message(MessageKind.Error, Title, Resources.ExportLibrary_WindowsOnly);
             return 1;
         }
 
@@ -77,11 +69,11 @@ internal sealed class ExportLibraryCommand(IConsoleMessageWriter writer, IFileSy
             // a dependency is the type library the one that depends on it is linked with: a machine can have several libraries of its name (DAO), and the
             // latest of them is not the one the library was built against.
             var loaded = referenced is null
-                ? TypeLibraryLocator.Load(reference, message => Write(MessageKind.Information, message))
+                ? TypeLibraryLocator.Load(reference, message => writer.Message(MessageKind.Information, Title, message))
                 : TypeLibraryLocator.Of(referenced);
             if (loaded is null)
             {
-                Write(MessageKind.Error, string.Format(Resources.ExportLibrary_NotFound, reference));
+                writer.Message(MessageKind.Error, Title, string.Format(Resources.ExportLibrary_NotFound, reference));
                 return 1;
             }
 
@@ -102,15 +94,15 @@ internal sealed class ExportLibraryCommand(IConsoleMessageWriter writer, IFileSy
                 .KeepingWrittenAs(replaced, out var writtenAsLost);
             fileSystem.File.WriteAllText(path, LibraryJson.Write(description), new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
 
-            Write(MessageKind.Success, string.Format(Resources.ExportLibrary_Written, loaded.Name, path), Counts(description));
+            writer.Message(MessageKind.Success, Title, string.Format(Resources.ExportLibrary_Written, loaded.Name, path), Counts(description));
             var lost = designTimeOnlyLost.Concat(writtenAsLost).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase).ToList();
             if (lost.Count > 0)
             {
-                Write(MessageKind.Warning, string.Format(Resources.ExportLibrary_Lost, Abbreviated(lost)));
+                writer.Message(MessageKind.Warning, Title, string.Format(Resources.ExportLibrary_Lost, Abbreviated(lost)));
             }
             if (export.Skipped.Count > 0)
             {
-                Write(MessageKind.Warning, string.Format(Resources.ExportLibrary_Skipped, Abbreviated(export.Skipped)));
+                writer.Message(MessageKind.Warning, Title, string.Format(Resources.ExportLibrary_Skipped, Abbreviated(export.Skipped)));
             }
 
             if (options.Dependencies)
@@ -122,7 +114,8 @@ internal sealed class ExportLibraryCommand(IConsoleMessageWriter writer, IFileSy
             }
             else if (export.Dependencies.Count > 0)
             {
-                Write(MessageKind.Warning, string.Format(Resources.ExportLibrary_DependsOn, string.Join(", ", export.Dependencies.Keys.Order())));
+                writer.Message(MessageKind.Warning, Title,
+                    string.Format(Resources.ExportLibrary_DependsOn, string.Join(", ", export.Dependencies.Keys.Order())));
             }
         }
 
@@ -182,10 +175,4 @@ internal sealed class ExportLibraryCommand(IConsoleMessageWriter writer, IFileSy
 
     private static string Abbreviated(IReadOnlyList<string> skipped)
         => skipped.Count <= 8 ? string.Join(", ", skipped) : string.Join(", ", skipped.Take(8)) + $" (+{skipped.Count - 8})";
-
-    private void Write(MessageKind kind, string body, string? verbose = null)
-    {
-        var message = new ConsoleMessageBuilder().WithKind(kind).WithTitle(Resources.ExportLibrary_Title).WithMessageBody(body);
-        writer.WriteMessage(verbose is null ? message : message.WithVerbose(verbose));
-    }
 }

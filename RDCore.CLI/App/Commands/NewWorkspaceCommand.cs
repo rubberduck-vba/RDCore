@@ -11,16 +11,16 @@ namespace RDCore.CLI.App.Commands;
 /// </summary>
 internal sealed class NewWorkspaceOptions
 {
-    [Value(0, MetaName = "path", Required = true, HelpText = "The workspace directory to scaffold. Created if it does not exist.")]
+    [Value(0, MetaName = "path", Required = true, HelpText = nameof(Resources.NewWorkspace_PathHelp), ResourceType = typeof(Resources))]
     public string Path { get; set; } = string.Empty;
 
-    [Option("name", HelpText = "The project name. Defaults to the directory name.")]
+    [Option("name", HelpText = nameof(Resources.NewWorkspace_NameHelp), ResourceType = typeof(Resources))]
     public string? Name { get; set; }
 
-    [Option("empty", HelpText = "Write an empty project instead of scanning the directory for source files.")]
+    [Option("empty", HelpText = nameof(Resources.NewWorkspace_EmptyHelp), ResourceType = typeof(Resources))]
     public bool Empty { get; set; }
 
-    [Option("force", HelpText = "Overwrite an existing .rdproj.")]
+    [Option("force", HelpText = nameof(Resources.NewWorkspace_ForceHelp), ResourceType = typeof(Resources))]
     public bool Force { get; set; }
 }
 
@@ -31,33 +31,23 @@ internal sealed class NewWorkspaceOptions
 internal sealed class NewWorkspaceCommand(
     IConsoleMessageWriter writer,
     IFileSystem fileSystem,
-    IProjectFileWriter projectWriter) : ICliCommand
+    IProjectFileWriter projectWriter) : CliCommand<NewWorkspaceOptions>
 {
     // the files of a workspace written in the language are its modules, and the rest are OtherFiles.
     private static readonly SupportedLanguage Language = SupportedLanguages.RDVBA;
 
-    public string Name => CommandNames.NewWorkspaceCommand.Name;
-    public IReadOnlyList<string> Aliases => [CommandNames.NewWorkspaceCommand.Alias];
-    public string Summary => Resources.NewWorkspace_Summary;
+    public override string Name => CommandNames.NewWorkspaceCommand.Name;
+    public override IReadOnlyList<string> Aliases => [CommandNames.NewWorkspaceCommand.Alias];
+    public override string Summary => Resources.NewWorkspace_Summary;
 
-    public async Task<int> ExecuteAsync(IReadOnlyList<string> args, CancellationToken token)
-    {
-        var parsed = Parser.Default.ParseArguments<NewWorkspaceOptions>(args);
-        if (parsed.Errors.Any())
-        {
-            // CommandLine already wrote the usage/errors to stderr.
-            return 2;
-        }
+    private static string Title => Resources.NewWorkspace_Title;
 
-        return await ExecuteAsync(parsed.Value, token);
-    }
-
-    private async Task<int> ExecuteAsync(NewWorkspaceOptions args, CancellationToken token)
+    protected override async Task<int> ExecuteAsync(NewWorkspaceOptions args, CancellationToken token)
     {
         var root = fileSystem.Path.GetFullPath(args.Path);
         if (fileSystem.File.Exists(root))
         {
-            Write(MessageKind.Error, Resources.NewWorkspace_InvalidPath, args.Path);
+            writer.Message(MessageKind.Error, Title, Resources.NewWorkspace_InvalidPath, args.Path);
             return 1;
         }
 
@@ -66,7 +56,7 @@ internal sealed class NewWorkspaceCommand(
         var rdproj = fileSystem.Path.Combine(root, ProjectFile.FileName);
         if (fileSystem.File.Exists(rdproj) && !args.Force)
         {
-            Write(MessageKind.Warning, Resources.NewWorkspace_AlreadyExists, root);
+            writer.Message(MessageKind.Warning, Title, Resources.NewWorkspace_AlreadyExists, root);
             return 0;
         }
 
@@ -77,9 +67,9 @@ internal sealed class NewWorkspaceCommand(
         var project = args.Empty ? new RDCoreProject { Name = projectName } : Scan(root, projectName);
         await projectWriter.SaveAsync(new ProjectFile(root, project), token);
 
-        Write(MessageKind.Success,
+        writer.Message(MessageKind.Success, Title,
             string.Format(Resources.NewWorkspace_Created, projectName, rdproj),
-            $"{project.Modules.Length} module(s), {project.OtherFiles.Length} other file(s)");
+            string.Format(Resources.NewWorkspace_Counts, project.Modules.Length, project.OtherFiles.Length));
         return 0;
     }
 
@@ -125,11 +115,4 @@ internal sealed class NewWorkspaceCommand(
     // skip dot-files and build output.
     private static bool IsIgnored(string relativeUri)
         => relativeUri.Split('/').Any(segment => segment.StartsWith('.') || segment is "bin" or "obj");
-
-    private void Write(MessageKind kind, string body, string verbose)
-        => writer.WriteMessage(new ConsoleMessageBuilder()
-            .WithKind(kind)
-            .WithTitle(Resources.NewWorkspace_Title)
-            .WithMessageBody(body)
-            .WithVerbose(verbose));
 }

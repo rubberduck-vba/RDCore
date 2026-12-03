@@ -25,17 +25,19 @@ internal sealed class ExtensionsCommand(IConsoleMessageWriter writer, IOptions<S
     public IReadOnlyList<string> Aliases => [];
     public string Summary => Resources.Extensions_Summary;
 
+    private static string Title => Resources.Extensions_Title;
+
     public Task<int> ExecuteAsync(IReadOnlyList<string> args, CancellationToken token)
     {
         if (args.Count > 0)
         {
-            Write(MessageKind.Error, string.Format(Resources.Command_InvalidArgs, string.Join(' ', args)));
+            writer.Message(MessageKind.Error, Title, string.Format(Resources.Command_InvalidArgs, string.Join(' ', args)));
             return Task.FromResult(2);
         }
 
         if (PlatformTree.Flaw(Locations.Tree) is { } flaw)
         {
-            Write(MessageKind.Error, string.Format(Resources.Install_ExtensionNoPlatform, flaw));
+            writer.Message(MessageKind.Error, Title, string.Format(Resources.Install_ExtensionNoPlatform, flaw));
             return Task.FromResult(1);
         }
 
@@ -43,7 +45,7 @@ internal sealed class ExtensionsCommand(IConsoleMessageWriter writer, IOptions<S
         var found = ExtensionPackage.List(target.ExtensionsFolder);
         if (found.Count == 0)
         {
-            Write(MessageKind.Information, string.Format(Resources.Extensions_None, target.ExtensionsFolder));
+            writer.Message(MessageKind.Information, Title, string.Format(Resources.Extensions_None, target.ExtensionsFolder));
             return Task.FromResult(0);
         }
 
@@ -53,7 +55,8 @@ internal sealed class ExtensionsCommand(IConsoleMessageWriter writer, IOptions<S
             var title = Path.GetFileName(folder);
             if (manifest is null)
             {
-                Write(MessageKind.Warning, string.Format(Resources.Extensions_Unreadable, title, Path.Combine(folder, ExtensionPackageManifest.FileName)));
+                writer.Message(MessageKind.Warning, Title,
+                    string.Format(Resources.Extensions_Unreadable, title, Path.Combine(folder, ExtensionPackageManifest.FileName)));
                 continue;
             }
 
@@ -61,17 +64,11 @@ internal sealed class ExtensionsCommand(IConsoleMessageWriter writer, IOptions<S
                 ? Resources.Extensions_Bundled
                 : Resources.Extensions_Installed;
             var isLoaded = loaded.Contains(title);
-            Write(isLoaded ? MessageKind.Information : MessageKind.Warning, string.Format(
+            writer.Message(isLoaded ? MessageKind.Information : MessageKind.Warning, Title, string.Format(
                 isLoaded ? Resources.Extensions_Loaded : Resources.Extensions_NotLoaded,
                 title, manifest.Version, kind, manifest.SdkVersion?.Text ?? "?"));
         }
 
         return Task.FromResult(0);
     }
-
-    private void Write(MessageKind kind, string body)
-        => writer.WriteMessage(new ConsoleMessageBuilder()
-            .WithKind(kind)
-            .WithTitle(Resources.Extensions_Title)
-            .WithMessageBody(body));
 }

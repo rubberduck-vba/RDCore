@@ -506,7 +506,7 @@ public sealed class SyntaxErrorRunRefusalTests
             _ = await ModuleWorkspace.ReloadOnlyAsync(provider, ["Other"], syntaxErrors: true, ("Program", ModuleType.StdModule, program), BadOther);
             whileThere = await runAgain();
             _ = await new HostDiscardHandler(provider, NSubstitute.Substitute.For<IProjectAnalysisSessions>(),
-                NullLogger<HostDiscardHandler>.Instance).Handle(new HostDiscardParams
+                NullLogger<HostDiscardHandler>.Instance, ModuleWorkspace.NoRuns(provider)).Handle(new HostDiscardParams
             {
                 ModuleUri = new UriBuilder(Wire.FileUri(ModuleWorkspace.Root)) { Fragment = "Other" }.Uri,
                 ModuleName = "Other",

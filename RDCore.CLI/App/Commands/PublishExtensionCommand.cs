@@ -59,35 +59,34 @@ internal sealed class PublishExtensionCommand(IConsoleMessageWriter writer, IOpt
     public IReadOnlyList<string> Aliases => [];
     public string Summary => Resources.PublishExtension_Summary;
 
+    private static string Title => Resources.PublishExtension_Title;
+
     public async Task<int> ExecuteAsync(IReadOnlyList<string> args, CancellationToken token)
     {
         var marker = args.ToList().IndexOf(PassThroughMarker);
         IReadOnlyList<string> own = marker < 0 ? args : [.. args.Take(marker)];
         string[] passThrough = marker < 0 ? [] : [.. args.Skip(marker + 1)];
-        var parsed = Parser.Default.ParseArguments<PublishExtensionOptions>(own);
-        if (parsed.Errors.Any())
+        if (CliCommand<PublishExtensionOptions>.Parse(own) is not { } arguments)
         {
-            // CommandLine already wrote the usage/errors to stderr.
             return 2;
         }
 
-        var arguments = parsed.Value;
         if (arguments.Force && !arguments.Install)
         {
-            Write(MessageKind.Error, Resources.PublishExtension_ForceWithoutInstall);
+            writer.Message(MessageKind.Error, Title, Resources.PublishExtension_ForceWithoutInstall);
             return 2;
         }
 
         if (!IsTitle(arguments.Title))
         {
-            Write(MessageKind.Error, string.Format(Resources.PublishExtension_NotATitle, arguments.Title));
+            writer.Message(MessageKind.Error, Title, string.Format(Resources.PublishExtension_NotATitle, arguments.Title));
             return 2;
         }
 
         var project = Path.GetFullPath(arguments.Project);
         if (!File.Exists(project) && !Directory.Exists(project))
         {
-            Write(MessageKind.Error, string.Format(Resources.PublishExtension_ProjectNotFound, project));
+            writer.Message(MessageKind.Error, Title, string.Format(Resources.PublishExtension_ProjectNotFound, project));
             return 1;
         }
 
@@ -113,19 +112,19 @@ internal sealed class PublishExtensionCommand(IConsoleMessageWriter writer, IOpt
             var exitCode = await publisher.PublishAsync(project, arguments.Configuration, rid, folder, passThrough, token);
             if (exitCode != 0)
             {
-                Write(MessageKind.Error, string.Format(Resources.PublishExtension_PublishFailed, project, exitCode));
+                writer.Message(MessageKind.Error, Title, string.Format(Resources.PublishExtension_PublishFailed, project, exitCode));
                 return null;
             }
 
             if (ExecutableOf(folder, rid) is not { } executable)
             {
-                Write(MessageKind.Error, string.Format(Resources.PublishExtension_NoExecutable, folder));
+                writer.Message(MessageKind.Error, Title, string.Format(Resources.PublishExtension_NoExecutable, folder));
                 return null;
             }
 
             if (publisher.Describe(staging, executable, arguments.Description ?? string.Empty, rid) is not { } info)
             {
-                Write(MessageKind.Error, string.Format(Resources.PublishExtension_DescribeFailed, executable));
+                writer.Message(MessageKind.Error, Title, string.Format(Resources.PublishExtension_DescribeFailed, executable));
                 return null;
             }
 
@@ -136,11 +135,11 @@ internal sealed class PublishExtensionCommand(IConsoleMessageWriter writer, IOpt
             var zip = Path.Combine(output, $"{arguments.Title}-{info.Version}-{rid}.zip");
             if (ExtensionPackage.Pack(folder, zip) is var outcome and not ExtensionPackOutcome.Packed)
             {
-                Write(MessageKind.Error, string.Format(Resources.PublishExtension_PackFailed, arguments.Title, outcome));
+                writer.Message(MessageKind.Error, Title, string.Format(Resources.PublishExtension_PackFailed, arguments.Title, outcome));
                 return null;
             }
 
-            Write(MessageKind.Success, string.Format(Resources.PublishExtension_Packed, arguments.Title, info.Version, rid, zip));
+            writer.Message(MessageKind.Success, Title, string.Format(Resources.PublishExtension_Packed, arguments.Title, info.Version, rid, zip));
             return zip;
         }
         finally
@@ -177,10 +176,4 @@ internal sealed class PublishExtensionCommand(IConsoleMessageWriter writer, IOpt
     private static bool IsTitle(string title)
         => title.Length > 0 && title is not ("." or "..") && Path.GetFileName(title) == title
             && title.IndexOfAny(Path.GetInvalidFileNameChars()) < 0 && title.IndexOfAny(['/', '\\']) < 0;
-
-    private void Write(MessageKind kind, string body)
-        => writer.WriteMessage(new ConsoleMessageBuilder()
-            .WithKind(kind)
-            .WithTitle(Resources.PublishExtension_Title)
-            .WithMessageBody(body));
 }

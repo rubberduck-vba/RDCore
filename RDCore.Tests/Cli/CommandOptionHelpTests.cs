@@ -8,8 +8,8 @@ using RDCore.CLI.App.Commands;
 namespace RDCore.Tests.Cli;
 
 /// <summary>
-/// What <c>rdc compose --help</c>, <c>rdc build --help</c> and <c>rdc run --help</c> say of each option is a string of rdc's resources, in English and in
-/// French: none is written in the code.
+/// What the <c>--help</c> of each rdc command with options says of each option is a string of rdc's resources, in English and in French: none is
+/// written in the code. A hidden option's help is not shown, but it is a resource all the same.
 /// </summary>
 [TestClass]
 public sealed class CommandOptionHelpTests
@@ -20,6 +20,11 @@ public sealed class CommandOptionHelpTests
         ["compose"] = (typeof(ComposeCommandOptions), Help<ComposeCommandOptions>),
         ["build"] = (typeof(BuildCommandOptions), Help<BuildCommandOptions>),
         ["run"] = (typeof(RunCommandOptions), Help<RunCommandOptions>),
+        ["bench"] = (typeof(BenchCommandOptions), Help<BenchCommandOptions>),
+        ["compilation"] = (typeof(CompilationCommandOptions), Help<CompilationCommandOptions>),
+        ["describe-ext"] = (typeof(DescribeExtensionOptions), Help<DescribeExtensionOptions>),
+        ["export-library"] = (typeof(ExportLibraryOptions), Help<ExportLibraryOptions>),
+        ["new"] = (typeof(NewWorkspaceOptions), Help<NewWorkspaceOptions>),
     };
 
     public static IEnumerable<object[]> Commands => Helped.Keys.Select(command => new object[] { command });
@@ -55,7 +60,10 @@ public sealed class CommandOptionHelpTests
                     var resource = (string)arguments[nameof(BaseAttribute.HelpText)]!;
                     var wording = strings.GetString(resource);
                     Assert.IsFalse(string.IsNullOrWhiteSpace(wording), $"{command} {name} ({culture.Name}): {resource} is not in these resources");
-                    StringAssert.Contains(written, wording, $"{command} {name} ({culture.Name})");
+                    if (arguments.GetValueOrDefault(nameof(OptionAttribute.Hidden)) is not true)
+                    {
+                        StringAssert.Contains(written, wording, $"{command} {name} ({culture.Name})");
+                    }
                 }
             }
             finally

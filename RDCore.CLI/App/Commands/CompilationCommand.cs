@@ -3,7 +3,6 @@ using RDCore.CLI.App.Bench;
 using RDCore.Runtime.Compiled;
 using RDCore.Runtime.Composer;
 using RDCore.CLI.ConsoleIO;
-using RDCore.CLI.ConsoleIO.Model;
 using RDCore.SDK.Workspace;
 using System.Globalization;
 using System.IO.Abstractions;
@@ -12,7 +11,7 @@ namespace RDCore.CLI.App.Commands;
 
 internal sealed class CompilationCommandOptions
 {
-    [Value(0, MetaName = "path", Required = false, HelpText = "A module file, or a workspace folder (with or without a .rdproj). The built-in corpus when omitted.")]
+    [Value(0, MetaName = "path", Required = false, HelpText = nameof(Resources.Compilation_PathHelp), ResourceType = typeof(Resources))]
     public string? Path { get; set; }
 }
 
@@ -29,42 +28,31 @@ internal sealed class CompilationCommandOptions
 /// <param name="runner">Loads the workspace, and compiles its procedures.</param>
 /// <param name="output">Where the report is written; the console unless said otherwise.</param>
 internal sealed class CompilationCommand(IConsoleMessageWriter writer, IFileSystem fileSystem, IProjectFileLoader projects, BenchRunner runner, TextWriter? output = null)
-    : ICliCommand
+    : CliCommand<CompilationCommandOptions>
 {
     private TextWriter Output => output ?? System.Console.Out;
 
-    public string Name => CommandNames.CompilationCommand.Name;
-    public IReadOnlyList<string> Aliases => [CommandNames.CompilationCommand.Alias];
-    public string Summary => Resources.Compilation_Summary;
+    public override string Name => CommandNames.CompilationCommand.Name;
+    public override IReadOnlyList<string> Aliases => [CommandNames.CompilationCommand.Alias];
+    public override string Summary => Resources.Compilation_Summary;
 
-    public async Task<int> ExecuteAsync(IReadOnlyList<string> args, CancellationToken token)
+    protected override async Task<int> ExecuteAsync(CompilationCommandOptions options, CancellationToken token)
     {
-        var parsed = Parser.Default.ParseArguments<CompilationCommandOptions>(args);
-        if (parsed.Errors.Any())
-        {
-            // CommandLine already wrote the usage/errors to stderr.
-            return 2;
-        }
-
-        var corpus = parsed.Value.Path is null ? BenchCommand.ExtractCorpus(fileSystem) : null;
+        var corpus = options.Path is null ? BenchCommand.ExtractCorpus(fileSystem) : null;
         try
         {
-            ProgramWorkspace workspace;
-            try
+            var (workspace, failure) = await ProgramWorkspace.TryLoadAsync(fileSystem, projects, corpus ?? options.Path!, token,
+                runner.Environment.AnsiCodePage, inItsProject: false, runner.Workspace);
+            if (workspace is null)
             {
-                workspace = await ProgramWorkspace.LoadAsync(fileSystem, projects, corpus ?? parsed.Value.Path!, token,
-                    ansiCodePage: runner.Environment.AnsiCodePage, workspace: runner.Workspace);
-            }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidOperationException or InvalidDataException)
-            {
-                writer.WriteMessage(new ConsoleMessageBuilder().WithKind(MessageKind.Error).WithMessageBody(exception.Message));
+                writer.Error(failure!);
                 return 1;
             }
 
             var (procedures, problems) = await runner.CompileAsync(workspace, token);
             foreach (var problem in problems)
             {
-                writer.WriteMessage(new ConsoleMessageBuilder().WithKind(MessageKind.Error).WithMessageBody(problem));
+                writer.Error(problem);
             }
 
             Write(procedures, workspace);

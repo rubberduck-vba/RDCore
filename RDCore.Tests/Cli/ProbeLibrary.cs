@@ -83,6 +83,15 @@ internal sealed class ProbeLibrary : IExtensionLibraryFactory
     public IReadOnlyList<LoadedExtensionLibrary> Loaded
         => [new LoadedExtensionLibrary(Extension, new ExtensionLibrary(Name, "A library of the tests.", "RDCore.Tests.dll", nameof(ProbeLibrary)), this)];
 
+    // the libraries of a platform that has no extensions: there are none to offer or load.
+    public static ExtensionLibraries None()
+    {
+        var provider = Substitute.For<IExtensionsProvider>();
+        provider.Discover().Returns([]);
+        return new ExtensionLibraries(provider, Options.Create(new SdkAppOptions()), Substitute.For<IPlatformEnvironment>(),
+            new System.IO.Abstractions.TestingHelpers.MockFileSystem(), NullLogger<ExtensionLibraries>.Instance);
+    }
+
     // the probe as the platform's libraries offer an extension's library and load its factory: the extension's folder is the one of the tests' assembly,
     // which holds the factory, and which the platform loads again in a load context of the extension's own. The extension's description of the library is
     // read from a file system of its own, so that nothing is written beside the tests' assembly, which a load context holds open.

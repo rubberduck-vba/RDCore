@@ -104,7 +104,7 @@ public sealed class ProjectAnalysisSessionTests
 
     private async Task<string[]> ModelsAtAsync(string root, string module)
     {
-        var result = await new HostSemanticsHandler(_runtime, _analyses).Handle(
+        var result = await new HostSemanticsHandler(_runtime, _analyses, ModuleWorkspace.NoExtensionAnnotations()).Handle(
             new HostSemanticsParams { ModuleName = module, ModuleUri = SymbolUri.Module(root, module) }, CancellationToken.None);
         return [.. PlatformJson.Deserialize<SemanticsPayload>(result.Json).Modules.Select(model => model.Module.AbsoluteUri)];
     }
@@ -274,7 +274,7 @@ public sealed class ProjectAnalysisSessionTests
     }
 
     private Task<DiscardResult> DiscardAsync(string? root, string projectOf, string module)
-        => new HostDiscardHandler(_runtime, _analyses, NullLogger<HostDiscardHandler>.Instance).Handle(new HostDiscardParams
+        => new HostDiscardHandler(_runtime, _analyses, NullLogger<HostDiscardHandler>.Instance, ModuleWorkspace.NoRuns(_runtime)).Handle(new HostDiscardParams
         {
             WorkspaceRoot = root is null ? null : SymbolUri.Root(root),
             ModuleUri = SymbolUri.Module(projectOf, module),

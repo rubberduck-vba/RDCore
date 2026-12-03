@@ -60,31 +60,25 @@ internal sealed record InstallLocations(string Tree, string Root, string Home, s
 /// <param name="writer">Where the messages are written.</param>
 /// <param name="options">The platform's settings: its extensions folder, and the extensions it allows.</param>
 /// <param name="locations">Where it installs from and to; this user's by default.</param>
-internal sealed class InstallCommand(IConsoleMessageWriter writer, IOptions<SdkAppOptions> options, InstallLocations? locations = null) : ICliCommand
+internal sealed class InstallCommand(IConsoleMessageWriter writer, IOptions<SdkAppOptions> options, InstallLocations? locations = null)
+    : CliCommand<InstallOptions>
 {
     private InstallLocations Locations { get; } = locations ?? InstallLocations.ForThisUser();
 
     private string ExtensionsPath => options.Value.Platform.Extensions.Path;
 
-    public string Name => CommandNames.InstallCommand;
-    public IReadOnlyList<string> Aliases => [];
-    public string Summary => Resources.Install_Summary;
+    public override string Name => CommandNames.InstallCommand;
+    public override string Summary => Resources.Install_Summary;
 
-    public async Task<int> ExecuteAsync(IReadOnlyList<string> args, CancellationToken token)
+    private static string Title => Resources.Install_Title;
+
+    protected override async Task<int> ExecuteAsync(InstallOptions arguments, CancellationToken token)
     {
-        var parsed = Parser.Default.ParseArguments<InstallOptions>(args);
-        if (parsed.Errors.Any())
-        {
-            // CommandLine already wrote the usage/errors to stderr.
-            return 2;
-        }
-
-        var arguments = parsed.Value;
         if (arguments.Package is { } package)
         {
             if (arguments.PathOnly || arguments.NoModifyPath)
             {
-                Write(MessageKind.Error, Resources.Install_PackageWithPlatformOptions);
+                writer.Message(MessageKind.Error, Title, Resources.Install_PackageWithPlatformOptions);
                 return 2;
             }
 
@@ -98,7 +92,7 @@ internal sealed class InstallCommand(IConsoleMessageWriter writer, IOptions<SdkA
             return 1;
         }
 
-        using var held = await root.LockAsync(() => Write(MessageKind.Information, string.Format(Resources.Install_Waiting, root.Root)), token);
+        using var held = await root.LockAsync(() => writer.Message(MessageKind.Information, Title, string.Format(Resources.Install_Waiting, root.Root)), token);
         if (version is not null)
         {
             Deploy(root, version);
@@ -111,7 +105,7 @@ internal sealed class InstallCommand(IConsoleMessageWriter writer, IOptions<SdkA
 
         if (root.Current is not { } current)
         {
-            Write(MessageKind.Error, string.Format(Resources.Install_NothingCurrent, root.Root));
+            writer.Message(MessageKind.Error, Title, string.Format(Resources.Install_NothingCurrent, root.Root));
             return 1;
         }
 
@@ -123,14 +117,14 @@ internal sealed class InstallCommand(IConsoleMessageWriter writer, IOptions<SdkA
     {
         if (PlatformTree.Flaw(Locations.Tree) is { } flaw)
         {
-            Write(MessageKind.Error, string.Format(Resources.Install_ExtensionNoPlatform, flaw));
+            writer.Message(MessageKind.Error, Title, string.Format(Resources.Install_ExtensionNoPlatform, flaw));
             return 1;
         }
 
         var zip = Path.GetFullPath(package);
         if (!File.Exists(zip))
         {
-            Write(MessageKind.Error, string.Format(Resources.Install_PackageNotFound, zip));
+            writer.Message(MessageKind.Error, Title, string.Format(Resources.Install_PackageNotFound, zip));
             return 1;
         }
 
@@ -138,30 +132,31 @@ internal sealed class InstallCommand(IConsoleMessageWriter writer, IOptions<SdkA
         {
             if (ExtensionPackage.ReadManifest(zip) is not { } manifest)
             {
-                Write(MessageKind.Error, string.Format(Resources.Install_ExtensionNotAPackage, zip));
+                writer.Message(MessageKind.Error, Title, string.Format(Resources.Install_ExtensionNotAPackage, zip));
                 return 1;
             }
 
             // the platform's own list, which the user's settings add to: install refuses what the language server would not load.
             if (!options.Value.Platform.Extensions.Allowed.Contains(manifest.Title))
             {
-                Write(MessageKind.Error, string.Format(Resources.Install_ExtensionNotAllowed, manifest.Title));
+                writer.Message(MessageKind.Error, Title, string.Format(Resources.Install_ExtensionNotAllowed, manifest.Title));
                 return 1;
             }
 
             var target = PlatformExtensions.Of(Locations.Tree, ExtensionsPath);
             var root = new SharedPlatformRoot(Locations.Root);
-            using var held = await root.LockAsync(() => Write(MessageKind.Information, string.Format(Resources.Install_Waiting, root.Root)), token);
+            using var held = await root.LockAsync(
+                () => writer.Message(MessageKind.Information, Title, string.Format(Resources.Install_Waiting, root.Root)), token);
             var installed = ExtensionPackage.List(target.ExtensionsFolder)
                 .FirstOrDefault(each => string.Equals(Path.GetFileName(each.Folder), manifest.Title, StringComparison.OrdinalIgnoreCase)).Manifest;
             var outcome = ExtensionPackage.Install(zip, target, force);
-            Write(outcome is ExtensionInstallOutcome.Installed or ExtensionInstallOutcome.Replaced ? MessageKind.Success : MessageKind.Error,
+            writer.Message(outcome is ExtensionInstallOutcome.Installed or ExtensionInstallOutcome.Replaced ? MessageKind.Success : MessageKind.Error, Title,
                 MessageOf(outcome, zip, manifest, installed, target));
             return outcome is ExtensionInstallOutcome.Installed or ExtensionInstallOutcome.Replaced ? 0 : 1;
         }
         catch (Exception exception) when (exception is InvalidDataException or IOException or UnauthorizedAccessException)
         {
-            Write(MessageKind.Error, string.Format(Resources.Install_PackageUnreadable, zip, exception.Message));
+            writer.Message(MessageKind.Error, Title, string.Format(Resources.Install_PackageUnreadable, zip, exception.Message));
             return 1;
         }
     }
@@ -198,14 +193,14 @@ internal sealed class InstallCommand(IConsoleMessageWriter writer, IOptions<SdkA
         version = null;
         if (PlatformTree.Flaw(Locations.Tree) is { } flaw)
         {
-            Write(MessageKind.Error, string.Format(Resources.Install_NotATree, flaw));
+            writer.Message(MessageKind.Error, Title, string.Format(Resources.Install_NotATree, flaw));
             return false;
         }
 
         var text = RDCoreLanguageServerLaunch.ReadManifest(Locations.Tree).PlatformVersion;
         if (!PlatformVersion.TryParse(text, out version))
         {
-            Write(MessageKind.Error, string.Format(Resources.Install_NoVersion, Path.Combine(Locations.Tree, PlatformManifest.FileName), text));
+            writer.Message(MessageKind.Error, Title, string.Format(Resources.Install_NoVersion, Path.Combine(Locations.Tree, PlatformManifest.FileName), text));
             return false;
         }
 
@@ -220,21 +215,21 @@ internal sealed class InstallCommand(IConsoleMessageWriter writer, IOptions<SdkA
         CarriedExtensions? carried = null;
         if (fromTheRoot || !PlatformTree.Deploy(root, Locations.Tree, version, ExtensionsPath, out carried))
         {
-            Write(MessageKind.Information, string.Format(Resources.Install_AlreadyDeployed, version, folder));
+            writer.Message(MessageKind.Information, Title, string.Format(Resources.Install_AlreadyDeployed, version, folder));
         }
         else
         {
-            Write(MessageKind.Success, string.Format(Resources.Install_Deployed, version, folder));
+            writer.Message(MessageKind.Success, Title, string.Format(Resources.Install_Deployed, version, folder));
         }
 
         foreach (var extension in carried?.Carried ?? [])
         {
-            Write(MessageKind.Success, string.Format(Resources.Install_ExtensionCarried, extension.Title, extension.Version, version));
+            writer.Message(MessageKind.Success, Title, string.Format(Resources.Install_ExtensionCarried, extension.Title, extension.Version, version));
         }
 
         foreach (var extension in carried?.LeftBehind ?? [])
         {
-            Write(MessageKind.Warning, string.Format(Resources.Install_ExtensionLeftBehind, extension.Title, extension.Version, version,
+            writer.Message(MessageKind.Warning, Title, string.Format(Resources.Install_ExtensionLeftBehind, extension.Title, extension.Version, version,
                 extension.SdkVersion?.CompatibleRange ?? "?", extension.RuntimeIdentifier ?? "?"));
         }
 
@@ -243,12 +238,12 @@ internal sealed class InstallCommand(IConsoleMessageWriter writer, IOptions<SdkA
         {
             if (before?.Version != version)
             {
-                Write(MessageKind.Success, string.Format(Resources.Install_MadeCurrent, version));
+                writer.Message(MessageKind.Success, Title, string.Format(Resources.Install_MadeCurrent, version));
             }
         }
         else
         {
-            Write(MessageKind.Warning, string.Format(Resources.Install_NewerIsCurrent, version, before!.Version));
+            writer.Message(MessageKind.Warning, Title, string.Format(Resources.Install_NewerIsCurrent, version, before!.Version));
         }
     }
 
@@ -259,7 +254,7 @@ internal sealed class InstallCommand(IConsoleMessageWriter writer, IOptions<SdkA
         if (OperatingSystem.IsWindows())
         {
             var folder = Path.GetDirectoryName(rdc)!;
-            Write(MessageKind.Success, string.Format(
+            writer.Message(MessageKind.Success, Title, string.Format(
                 paths.OnWindowsPath(rdc) == PathChange.Changed ? Resources.Install_AddedToPath : Resources.Install_AlreadyOnPath, folder));
             return true;
         }
@@ -267,13 +262,13 @@ internal sealed class InstallCommand(IConsoleMessageWriter writer, IOptions<SdkA
         var report = new List<string>();
         if (paths.OnUnixPath(rdc, report) is null)
         {
-            Write(MessageKind.Error, string.Format(Resources.Install_LinkTaken, paths.Link));
+            writer.Message(MessageKind.Error, Title, string.Format(Resources.Install_LinkTaken, paths.Link));
             return false;
         }
 
         foreach (var line in report)
         {
-            Write(MessageKind.Success, line);
+            writer.Message(MessageKind.Success, Title, line);
         }
 
         return true;
@@ -287,10 +282,4 @@ internal sealed class InstallCommand(IConsoleMessageWriter writer, IOptions<SdkA
         var path = Path.GetFullPath(Path.Combine(platform.Root, host.Replace('\\', '/').Replace('/', Path.DirectorySeparatorChar)));
         return OperatingSystem.IsWindows() || File.Exists(path) || !path.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? path : path[..^4];
     }
-
-    private void Write(MessageKind kind, string body)
-        => writer.WriteMessage(new ConsoleMessageBuilder()
-            .WithKind(kind)
-            .WithTitle(Resources.Install_Title)
-            .WithMessageBody(body));
 }

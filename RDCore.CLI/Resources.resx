@@ -1171,4 +1171,71 @@
     <value>The workspace folder "{0}" does not exist.</value>
     <comment>{0}: the full path of the folder.</comment>
   </data>
+  <data name="Bench_PathHelp" xml:space="preserve">
+    <value>A module file, or a workspace folder (with or without a .rdproj). The built-in corpus when omitted.</value>
+  </data>
+  <data name="Bench_RunsHelp" xml:space="preserve">
+    <value>How many times each case is run; the fastest and the median run are reported.</value>
+  </data>
+  <data name="Bench_FilterHelp" xml:space="preserve">
+    <value>Only the cases whose Module.Procedure name contains this text; the indent row is Indent.Program.</value>
+  </data>
+  <data name="Bench_ListHelp" xml:space="preserve">
+    <value>Load and sweep the workspace, and list its cases without running them.</value>
+  </data>
+  <data name="Bench_EngineHelp" xml:space="preserve">
+    <value>What runs the cases: Interpreter or Compiled. The configured engine when omitted.</value>
+  </data>
+  <data name="Bench_NoWarmUpHelp" xml:space="preserve">
+    <value>Time each case from its first run, with no untimed runs before it while the JIT settles.</value>
+  </data>
+  <data name="Bench_FormatHelp" xml:space="preserve">
+    <value>Time formatting every module instead: its parse, and its indentation from that parse, with the default settings and with every alignment on.</value>
+  </data>
+  <data name="Compilation_PathHelp" xml:space="preserve">
+    <value>A module file, or a workspace folder (with or without a .rdproj). The built-in corpus when omitted.</value>
+  </data>
+  <data name="DescribeExtension_ExtensionHelp" xml:space="preserve">
+    <value>The extension executable file name (e.g. RDCore.Diagnostics.exe).</value>
+  </data>
+  <data name="DescribeExtension_DescriptionHelp" xml:space="preserve">
+    <value>A short description of the extension. Falls back to the assembly description.</value>
+  </data>
+  <data name="DescribeExtension_OverwriteHelp" xml:space="preserve">
+    <value>Overwrite an existing manifest.</value>
+  </data>
+  <data name="DescribeExtension_UnsafeDevModeHelp" xml:space="preserve">
+    <value>Allow describing an unsigned local build.</value>
+  </data>
+  <data name="DescribeExtension_RidHelp" xml:space="preserve">
+    <value>The runtime identifier the extension was published for, such as win-x64, which the manifest records.</value>
+  </data>
+  <data name="ExportLibrary_LibraryHelp" xml:space="preserve">
+    <value>The library: a file (scrrun.dll, EXCEL.EXE, a .tlb), the identifier the machine gave it, or its name (Scripting). A file that holds more than one library is given with the number of the library's resource, as a .vbp references it (MSVBVM60.DLL\3).</value>
+  </data>
+  <data name="ExportLibrary_OutputHelp" xml:space="preserve">
+    <value>The folder the description is written to. The Symbols folder of the current directory when omitted.</value>
+  </data>
+  <data name="ExportLibrary_DependenciesHelp" xml:space="preserve">
+    <value>Describe the libraries it depends on too, and theirs.</value>
+  </data>
+  <data name="ExportLibrary_WithoutDescriptionsHelp" xml:space="preserve">
+    <value>Leave out what the library says each type and member is: the file is a good deal smaller.</value>
+  </data>
+  <data name="NewWorkspace_PathHelp" xml:space="preserve">
+    <value>The workspace directory to scaffold. Created if it does not exist.</value>
+  </data>
+  <data name="NewWorkspace_NameHelp" xml:space="preserve">
+    <value>The project name. Defaults to the directory name.</value>
+  </data>
+  <data name="NewWorkspace_EmptyHelp" xml:space="preserve">
+    <value>Write an empty project instead of scanning the directory for source files.</value>
+  </data>
+  <data name="NewWorkspace_ForceHelp" xml:space="preserve">
+    <value>Overwrite an existing .rdproj.</value>
+  </data>
+  <data name="NewWorkspace_Counts" xml:space="preserve">
+    <value>{0} module(s), {1} other file(s)</value>
+    <comment>{0}: the number of modules; {1}: the number of other files.</comment>
+  </data>
 </root>

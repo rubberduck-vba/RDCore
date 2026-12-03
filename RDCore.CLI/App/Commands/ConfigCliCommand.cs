@@ -27,12 +27,11 @@ internal sealed class ConfigCliCommand(ConfigCommand config, IConsoleMessageWrit
             if (output.Kind is { } kind)
             {
                 failed |= kind == MessageKind.Error;
-                var message = new ConsoleMessageBuilder().WithKind(kind).WithTitle(ConfigCommand.Name).WithMessageBody(output.Text);
-                writer.WriteMessage(output.Detail is { Length: > 0 } detail ? message.WithVerbose(detail) : message);
+                writer.Message(kind, ConfigCommand.Name, output.Text, output.Detail is { Length: > 0 } detail ? detail : null);
             }
             else
             {
-                writer.WriteLine(output.Text);
+                writer.Message(MessageKind.Trace, null, output.Text);
             }
         }
 

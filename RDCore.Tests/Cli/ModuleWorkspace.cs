@@ -236,6 +236,23 @@ internal static class ModuleWorkspace
     }
 
     /// <summary>
+    /// The annotations of a platform that has no extensions: none of them says a member is an entry point.
+    /// </summary>
+    public static RDCore.CLI.Host.HostExtensionAnnotations NoExtensionAnnotations()
+    {
+        var extensions = Substitute.For<RDCore.SDK.Extensibility.IExtensionsProvider>();
+        extensions.Discover().Returns([]);
+        return new(extensions, NullLogger<RDCore.CLI.Host.HostExtensionAnnotations>.Instance);
+    }
+
+    /// <summary>
+    /// The run sessions of a host that opens none: a module the shell's session lets go of is none of theirs.
+    /// </summary>
+    /// <param name="shell">The shell's session.</param>
+    public static RunSessions NoRuns(IEnvironmentSessionProvider shell)
+        => new(shell, RuntimeEnvironmentProfile.Default, new MockFileSystem(), NullLoggerFactory.Instance, Substitute.For<IErrorDetailsRecorder>());
+
+    /// <summary>
     /// Loads the workspace like <see cref="LoadErrorsAsync"/>, and asks the host what the semantic analysis pass found out about it, as the language server does.
     /// </summary>
     /// <param name="classes">The class modules of the workspace.</param>
@@ -260,7 +277,7 @@ internal static class ModuleWorkspace
         await RunCoreAsync(classes, program, errorsOnly: true, afterLoading: async sessionProvider =>
         {
             var result = await new HostSemanticsHandler(sessionProvider, NSubstitute.Substitute.For<RDCore.Runtime.Support.Host.IProjectAnalysisSessions>(),
-                extensionAnnotations).Handle(new HostSemanticsParams { ModuleName = moduleName }, CancellationToken.None);
+                extensionAnnotations ?? NoExtensionAnnotations()).Handle(new HostSemanticsParams { ModuleName = moduleName }, CancellationToken.None);
             payload = PlatformJson.Deserialize<SemanticsPayload>(result.Json);
         }, language: language, libraries: libraries, forms: forms, modules: modules, documents: documents, environment: environment, constants: constants,
             build: build);

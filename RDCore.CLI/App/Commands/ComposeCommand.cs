@@ -33,32 +33,21 @@ internal sealed class ComposeCommandOptions
 // the descriptions of the libraries its project references in the Symbols folder beside it, where the host reads them. The composition names those of
 // them that the platform's extensions provide (extensions), whose code the host that loads it gives.
 internal sealed class ComposeCommand(
-    IConsoleMessageWriter writer, IFileSystem fileSystem, BenchRunner runner, ILibrarySource libraries, ILoggerFactory loggers, ProgramOutput? output = null,
-    ExtensionLibraries? extensions = null)
-    : ICliCommand
+    IConsoleMessageWriter writer, IFileSystem fileSystem, BenchRunner runner, ILibrarySource libraries, ILoggerFactory loggers, ExtensionLibraries extensions)
+    : CliCommand<ComposeCommandOptions>
 {
-    private ProgramOutput Output => output ?? new ProgramOutput(fileSystem, AppContext.BaseDirectory);
+    public override string Name => CommandNames.ComposeCommand.Name;
+    public override IReadOnlyList<string> Aliases => [CommandNames.ComposeCommand.Alias];
+    public override string Summary => Resources.Compose_Summary;
 
-    public string Name => CommandNames.ComposeCommand.Name;
-    public IReadOnlyList<string> Aliases => [CommandNames.ComposeCommand.Alias];
-    public string Summary => Resources.Compose_Summary;
-
-    public async Task<int> ExecuteAsync(IReadOnlyList<string> args, CancellationToken token)
+    protected override async Task<int> ExecuteAsync(ComposeCommandOptions options, CancellationToken token)
     {
-        var parsed = Parser.Default.ParseArguments<ComposeCommandOptions>(args);
-        if (parsed.Errors.Any())
-        {
-            // CommandLine already wrote the usage/errors to stderr.
-            return 2;
-        }
-
-        var options = parsed.Value;
         var composition = new ProgramCompositionOptions
         {
             Environment = RuntimeEnvironmentProfile.Of(runner.Environment) with { Configuration = options.Configuration },
             Workspace = runner.Workspace,
             Loggers = loggers,
-            ExtensionLibraries = extensions?.Factories,
+            ExtensionLibraries = extensions.Factories,
         };
         ProgramCompositionImage image;
         IReadOnlyList<LibraryDescription> referenced;
@@ -74,14 +63,15 @@ internal sealed class ComposeCommand(
             // nothing of the project runs while a module of it does not load (RD-VBAL §2.6.1): no composition is written of it.
             foreach (var problem in exception.Problems)
             {
-                _ = Error(problem);
+                writer.Error(problem);
             }
 
             return 1;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidOperationException or InvalidDataException)
         {
-            return Error(exception.Message);
+            writer.Error(exception.Message);
+            return 1;
         }
 
         var root = image.Root.IsFile ? image.Root.LocalPath : fileSystem.Directory.GetCurrentDirectory();
@@ -90,16 +80,9 @@ internal sealed class ComposeCommand(
         var folder = fileSystem.Path.GetDirectoryName(file)!;
         _ = fileSystem.Directory.CreateDirectory(folder);
         await fileSystem.File.WriteAllTextAsync(file, image.ToJson(), token);
-        Output.WriteLibraries(fileSystem.Path.Combine(folder, PlatformEnvironment.SymbolsDirectory), referenced);
+        ProgramOutput.WriteLibraries(fileSystem, fileSystem.Path.Combine(folder, PlatformEnvironment.SymbolsDirectory), referenced);
 
-        writer.WriteMessage(new ConsoleMessageBuilder().WithKind(MessageKind.Success)
-            .WithMessageBody(string.Format(CultureInfo.CurrentCulture, Resources.Compose_Written, image.Project.Name, file)));
+        writer.Message(MessageKind.Success, null, string.Format(CultureInfo.CurrentCulture, Resources.Compose_Written, image.Project.Name, file));
         return 0;
-    }
-
-    private int Error(string message)
-    {
-        writer.WriteMessage(new ConsoleMessageBuilder().WithKind(MessageKind.Error).WithMessageBody(message));
-        return 1;
     }
 }

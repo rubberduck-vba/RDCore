@@ -67,7 +67,7 @@ public sealed class HostSemanticsTests
 
     private static async Task<string[]> DeclaredAsync(EnvironmentSessionProvider provider)
     {
-        var result = await new HostSemanticsHandler(provider, Substitute.For<IProjectAnalysisSessions>())
+        var result = await new HostSemanticsHandler(provider, Substitute.For<IProjectAnalysisSessions>(), ModuleWorkspace.NoExtensionAnnotations())
             .Handle(new HostSemanticsParams { ModuleName = "Program" }, CancellationToken.None);
         var model = PlatformJson.Deserialize<SemanticsPayload>(result.Json)!.Modules.Single();
         return [.. model.Declarations.Select(fact => fact.Name)];

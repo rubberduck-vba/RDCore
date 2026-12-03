@@ -39,7 +39,7 @@ public sealed class ProgramExecutionTests
 
     private static Task<DiscardResult> Discard(EnvironmentSessionProvider provider, bool endProgram)
         => new HostDiscardHandler(provider, NSubstitute.Substitute.For<IProjectAnalysisSessions>(),
-            NullLogger<HostDiscardHandler>.Instance).Handle(new HostDiscardParams
+            NullLogger<HostDiscardHandler>.Instance, ModuleWorkspace.NoRuns(provider)).Handle(new HostDiscardParams
         {
             ModuleUri = new Uri(provider.Image.Fingerprints().Keys.Single(), UriKind.Absolute),
             ModuleName = "Program",
