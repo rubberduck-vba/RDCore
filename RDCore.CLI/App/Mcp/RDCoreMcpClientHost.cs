@@ -44,26 +44,13 @@ internal sealed class RDCoreMcpClientHost(string workspace, Stream input, Stream
         return Task.CompletedTask;
     }
 
-    // the base waits for Ctrl+C; this session lasts as long as the host keeps standard input open, then shuts the platform down.
-    protected override async Task AfterAppRunAsync(IServiceProvider provider)
-    {
-        try
-        {
-            await _server!;
-        }
-        finally
-        {
-            provider.GetRequiredService<IHostApplicationLifetime>().StopApplication();
-            await provider.GetRequiredService<RDCoreMcpClientApp>().ShutdownAsync();
-        }
-    }
+    // the base waits for Ctrl+C; this session lasts as long as the host keeps standard input open.
+    protected override async Task RunSessionAsync(IServiceProvider provider, CancellationToken stopping) => await _server!;
 }
 
 internal sealed class RDCoreMcpClientApp(IOptions<SdkAppOptions> options, IChildConnectionFactory connectionFactory, ILogger<RDCoreMcpClientApp> logger)
     : RDCoreClientApp(options, connectionFactory, logger)
 {
-    public override CoreServerComponent PlatformComponent => CoreServerComponent.ClientApp;
-
     // what an assistant's host is served: the tools. It runs nothing and shows no dialog.
     protected override CorePlatformClientCapabilities GetExpectedCapabilities() => new()
     {
@@ -96,8 +83,4 @@ internal sealed class RDCoreMcpClientApp(IOptions<SdkAppOptions> options, IChild
 
     protected override void ConfigureHandlers(IRDCoreLSPHandlerConfigurationBuilder builder)
         => builder.WithHandler<McpApplyEditHandler>();
-
-    protected override void Dispose(bool disposing)
-    {
-    }
 }
