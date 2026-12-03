@@ -32,6 +32,16 @@ public static class ObjectClassInference
         Func<string, IReadOnlyList<Symbol>>? described)
         => [.. new CandidateClasses(context, tree, project, described).OfValue(receiver, context.Scope) ?? []];
 
+    // the members of the object an expression declared Object or Variant is, from its candidate classes (CandidateClassesOf), each name once - the first
+    // class's where several declare it - and marked as inferred: what completion lists after the '.', and what a hover over one of them says.
+    public static IReadOnlyList<CompletionCandidate> InferredMembersOf(
+        StaticEvaluationContext context, ExpressionNode receiver, ScopeTree tree, IReadOnlyList<(Uri Uri, ModuleNode Module)> project,
+        Func<string, IReadOnlyList<Symbol>>? described)
+        => [.. CandidateClassesOf(context, receiver, tree, project, described)
+            .SelectMany(CompletionCandidates.MembersOf)
+            .DistinctBy(candidate => candidate.Label, StringComparer.OrdinalIgnoreCase)
+            .Select(candidate => candidate with { IsInferred = true })];
+
     // a class of an unreferenced library is read from its description: it is never a name the code can use, and the workspace is not composed with it.
     public static VBClassType? ClassOf(ObjectCreationFact candidate, ISymbolResolver resolver, Uri origin, Func<string, IReadOnlyList<Symbol>>? described)
     {

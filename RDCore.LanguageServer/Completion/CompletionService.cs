@@ -784,11 +784,8 @@ internal sealed class CompletionService(
                 : CompletionCandidates.MembersOf(type);
         }
 
-        return [.. ObjectClassInference.CandidateClassesOf(context, expression, site.Composition.ScopeTree, site.Project,
-                library => referencedLibraries.DescribedSymbolsOf(site.WorkspaceRoot, library))
-            .SelectMany(CompletionCandidates.MembersOf)
-            .DistinctBy(candidate => candidate.Label, StringComparer.OrdinalIgnoreCase)
-            .Select(candidate => candidate with { IsInferred = true })];
+        return ObjectClassInference.InferredMembersOf(context, expression, site.Composition.ScopeTree, site.Project,
+            library => referencedLibraries.DescribedSymbolsOf(site.WorkspaceRoot, library));
     }
 
     // a block that the line is inside of: between its first line and its last.
