@@ -8,10 +8,10 @@ namespace RDCore.Runtime.Semantics;
 /// <c>InStrRev</c>, <c>Replace</c>, <c>Split</c>, <c>Filter</c>: folded to one case, and four characters as the two letters they expand to.
 /// </summary>
 /// <remarks>
-/// This is one table in two uses (Excel: oracle text-compare-locale). The search group - <c>Like</c>, <c>InStr</c>, <c>InStrRev</c>, <c>Replace</c> - folds
+/// This is one table in two uses (observed in Excel). The search group (<c>Like</c>, <c>InStr</c>, <c>InStrRev</c>, <c>Replace</c>) folds
 /// case and expands <c>æ</c>, <c>œ</c>, <c>ß</c> and <c>þ</c>, and nothing else: a soft hyphen, a full-width
 /// letter, katakana, an accented letter and the Kelvin sign are characters of their own; <c>ĳ</c>, the ligatures <c>ﬀ</c> to <c>ﬆ</c>, <c>ǆ</c> and <c>ẞ</c>
-/// are not expanded. The comparison group - <c>=</c>, <c>StrComp</c> and a <c>Collection</c>'s keys (<see cref="StringComparisonRulesExtensions"/>) - reads
+/// are not expanded. The comparison group (<c>=</c>, <c>StrComp</c> and a <c>Collection</c>'s keys, <see cref="StringComparisonRulesExtensions"/>) reads
 /// the same letters (<see cref="ComparisonLetters"/>) after <see cref="ComparisonExtra"/>, which ignores width, kana type and ligatures as well.
 /// </remarks>
 public static class TextModeCharacters
@@ -91,12 +91,12 @@ public static class TextModeCharacters
     }
 
     /// <summary>
-    /// The letters of a text as the comparison group compares it - <c>=</c>, <c>StrComp</c> and a <c>Collection</c>'s keys: <see cref="Letters"/>, and
+    /// The letters of a text as the comparison group (<c>=</c>, <c>StrComp</c> and a <c>Collection</c>'s keys) compares it: <see cref="Letters"/>, and
     /// also the width, kana type and ligatures a comparison ignores (<see cref="ComparisonExtra"/>).
     /// </summary>
     /// <remarks>
     /// Two texts are equal in a comparison when their letters are. The search group (<c>InStr</c>, <c>InStrRev</c>, <c>Replace</c>, <c>Like</c>) reads
-    /// <see cref="Letters"/> alone (Excel: oracle text-compare-locale).
+    /// <see cref="Letters"/> alone (observed in Excel).
     /// </remarks>
     /// <param name="text">The text.</param>
     /// <param name="textInfo">The casing of the regional settings.</param>
@@ -128,7 +128,7 @@ public static class TextModeCharacters
     /// is <c>カ</c>), a ligature as its letters (<c>ﬁ</c> is <c>fi</c>) and <c>ẞ</c> as <c>ß</c>.
     /// </summary>
     /// <remarks>
-    /// Excel: oracle text-compare-locale, pairs P03, P17-P19 and P25-P31: every ligature <c>ﬀ</c> to <c>ﬆ</c> is its letters, so <c>ﬅ</c> is
+    /// Observed in Excel: every ligature <c>ﬀ</c> to <c>ﬆ</c> is its letters, so <c>ﬅ</c> is
     /// <c>ſt</c> (a long s), which is not <c>st</c>. Accents are not here: <c>é</c> is not <c>e</c> in either group.
     /// </remarks>
     /// <param name="c">The character.</param>

@@ -249,7 +249,7 @@ public sealed class StringComparisonRulesTests
     [DataRow("ｱ", "ア", DisplayName = "a half-width katakana")]
     [DataRow("あ", "ア", DisplayName = "a hiragana against its katakana")]
     public void Compare_InTextMode_TheWidthOrKanaTypeOfACharacter_IsIgnored(string lhs, string rhs)
-        // MS-VBA's comparison ignores width and kana type, where its searches do not (Excel: oracle text-compare-locale P17-P19).
+        // MS-VBA's comparison ignores width and kana type, where its searches do not (observed in Excel).
         => Assert.AreEqual(0, Text.Compare(lhs.AsSpan(), rhs.AsSpan()));
 
     #endregion
