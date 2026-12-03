@@ -314,7 +314,7 @@ public static class ExpressionStaticSemanticsEvaluator
         // a variable of an intrinsic type other than Variant has no element (MS-VBA: "Expected array"), and an array declared with fixed dimensions has an
         // element for as many subscripts as it has dimensions (MS-VBA: "Wrong number of dimensions") - Excel-verified.
         if (indexExpression.Callee is SimpleNameExpressionNode name
-            && context.Resolver.ResolveValue(name, ScopeKind.Local, context.Scope.Uri).Symbol is { } variable and not (VBReturningMemberSymbol or VBProcedureMemberSymbol))
+            && context.Resolver.ResolveValue(name, ScopeKind.Local, context.Scope.Uri).Symbol is { } variable && !IsProcedure(variable))
         {
             if (calleeResult.Result is VBNumericType or VBStringType or VBBooleanType or VBDateType)
             {
@@ -433,8 +433,11 @@ public static class ExpressionStaticSemanticsEvaluator
             _ => null,
         };
 
-        return symbol as VBReturningMemberSymbol;
+        return symbol is VBFunctionMemberSymbol or VBPropertyGetMemberSymbol ? (VBReturningMemberSymbol)symbol : null;
     }
+
+    // a symbol that is called, as opposed to the variables, constants and fields that are also returning members: what a name of one is given is its arguments.
+    internal static bool IsProcedure(object? symbol) => symbol is VBProcedureMemberSymbol or VBFunctionMemberSymbol or VBPropertyGetMemberSymbol;
 
     private static Symbol? ReturningMemberOf(StaticEvaluationContext context, VBClassType owner, MemberAccessExpressionNode access)
         => Expressions.MemberAccessExpressionStaticSemantics.CurrentMembersOf(context, owner)
