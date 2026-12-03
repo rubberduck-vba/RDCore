@@ -11,11 +11,11 @@ internal interface IPlatformOrchestrationService
     public IRDCoreClientApp ParsingService { get; }
     public IEnumerable<IRDCoreClientApp> Extensions { get; }
 
-    public IPlatformOrchestrationService RegisterCoreComponent(Func<IRDCoreServerProxyFactory, IRDCoreClientApp> client);
-    IPlatformOrchestrationService RegisterExtension(ExtensionInfo manifest, Func<IRDCoreServerProxyFactory, IRDCoreClientApp> client);
+    public IPlatformOrchestrationService RegisterCoreComponent(Func<RDCoreServerProxyFactory, IRDCoreClientApp> client);
+    IPlatformOrchestrationService RegisterExtension(ExtensionInfo manifest, Func<RDCoreServerProxyFactory, IRDCoreClientApp> client);
 }
 
-internal sealed class PlatformOrchestrationService(IRDCoreServerProxyFactory factory) : IPlatformOrchestrationService
+internal sealed class PlatformOrchestrationService(RDCoreServerProxyFactory factory) : IPlatformOrchestrationService
 {
     private IRDCoreClientApp? _runtimeEnvironment;
     public IRDCoreClientApp RuntimeEnvironment => _runtimeEnvironment!;
@@ -26,7 +26,7 @@ internal sealed class PlatformOrchestrationService(IRDCoreServerProxyFactory fac
     private readonly Dictionary<ExtensionInfo, IRDCoreClientApp> _extensions = [];
     public IEnumerable<IRDCoreClientApp> Extensions => _extensions.Values;
 
-    public IPlatformOrchestrationService RegisterCoreComponent(Func<IRDCoreServerProxyFactory, IRDCoreClientApp> client)
+    public IPlatformOrchestrationService RegisterCoreComponent(Func<RDCoreServerProxyFactory, IRDCoreClientApp> client)
     {
         var component = client(factory);
         switch (component.PlatformComponent)
@@ -40,7 +40,7 @@ internal sealed class PlatformOrchestrationService(IRDCoreServerProxyFactory fac
         }
         return this;
     }
-    public IPlatformOrchestrationService RegisterExtension(ExtensionInfo manifest, Func<IRDCoreServerProxyFactory, IRDCoreClientApp> client)
+    public IPlatformOrchestrationService RegisterExtension(ExtensionInfo manifest, Func<RDCoreServerProxyFactory, IRDCoreClientApp> client)
     {
         _extensions[manifest] = client(factory);
         return this;

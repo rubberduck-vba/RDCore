@@ -22,9 +22,15 @@ using RDCore.SDK.Server.Configuration;
 namespace RDCore.LanguageServer.Refactoring;
 
 /// <summary>
-/// What can be done at a range of a document, as <c>textDocument/codeAction</c> answers it (<see cref="CodeActionService"/>).
+/// What can be done at a range of a document, as <c>textDocument/codeAction</c> answers it: each call is answered by the <see cref="CodeActions"/> of the
+/// client it is given.
 /// </summary>
-internal interface ICodeActionService
+internal sealed class CodeActionService(
+    IRenameService rename, IWorkspaceDocumentService documents, IFileSystem fileSystem, IExtractMethodService extractMethod, MoveMemberService moveMember,
+    IPlatformClientCapabilitiesService clientCapabilities, OmniSharp.Extensions.JsonRpc.ISerializer serializer, IProjectFileService? projectFiles = null,
+    ILibrarySource? libraries = null, EncapsulateFieldService? encapsulateField = null, ImplementInterfaceService? implementInterface = null,
+    MoveCloserToUsageService? closerToUsage = null, ParameterReorderService? parameterReorder = null, InlineMemberService? inlineMember = null,
+    FactoryMethodService? factoryMethod = null, DeclareAsClassService? declareAsClass = null)
 {
     /// <summary>
     /// The actions of a range, as they are offered to a client.
@@ -32,7 +38,8 @@ internal interface ICodeActionService
     /// <param name="request">The range, its diagnostics, and the kinds of actions asked for.</param>
     /// <param name="client">What the client said it can do as it initialized: the form of the edits it is sent, and whether it resolves them.</param>
     /// <param name="cancellationToken">A token that cancels the request.</param>
-    Task<IReadOnlyList<CodeAction>> ActionsAsync(CodeActionParams request, ClientCapabilities? client, CancellationToken cancellationToken);
+    public Task<IReadOnlyList<CodeAction>> ActionsAsync(CodeActionParams request, ClientCapabilities? client, CancellationToken cancellationToken)
+        => For(client).ActionsAsync(request, cancellationToken);
 
     /// <summary>
     /// The action, with the edit of a refactoring that was offered without it (<strong>LSP 3.17</strong> §Code Action Resolve Request); any other as it is.
@@ -41,23 +48,6 @@ internal interface ICodeActionService
     /// <param name="client">What the client said it can do as it initialized.</param>
     /// <param name="cancellationToken">A token that cancels the request.</param>
     /// <exception cref="RpcErrorException">The refactoring is refused, or the document has changed since it was offered: <c>RequestFailed</c>, with why.</exception>
-    Task<CodeAction> ResolveAsync(CodeAction request, ClientCapabilities? client, CancellationToken cancellationToken);
-}
-
-/// <summary>
-/// The <see cref="ICodeActionService"/> of the language server: each call is answered by the <see cref="CodeActions"/> of the client it is given.
-/// </summary>
-internal sealed class CodeActionService(
-    IRenameService rename, IWorkspaceDocumentService documents, IFileSystem fileSystem, IExtractMethodService extractMethod, IMoveMemberService moveMember,
-    IPlatformClientCapabilitiesService clientCapabilities, OmniSharp.Extensions.JsonRpc.ISerializer serializer, IProjectFileService? projectFiles = null,
-    ILibrarySource? libraries = null, IEncapsulateFieldService? encapsulateField = null, IImplementInterfaceService? implementInterface = null,
-    IMoveCloserToUsageService? closerToUsage = null, IParameterReorderService? parameterReorder = null, IInlineMemberService? inlineMember = null,
-    IFactoryMethodService? factoryMethod = null, IDeclareAsClassService? declareAsClass = null)
-    : ICodeActionService
-{
-    public Task<IReadOnlyList<CodeAction>> ActionsAsync(CodeActionParams request, ClientCapabilities? client, CancellationToken cancellationToken)
-        => For(client).ActionsAsync(request, cancellationToken);
-
     public Task<CodeAction> ResolveAsync(CodeAction request, ClientCapabilities? client, CancellationToken cancellationToken)
         => For(client).ResolveAsync(request, cancellationToken);
 
@@ -98,7 +88,7 @@ internal sealed class CodeActionService(
 /// <para>
 /// A parameter declared at the start of the range is offered its removal (<see cref="ParameterRemoval"/>), as an edit, and so is the parameter of a diagnostic
 /// fixed by removing it, as a preferred quick fix. The procedure named at the start of the range, or whose parameter is declared there, is offered the
-/// reordering of its parameters (<see cref="IParameterReorderService"/>) when it has two or more: a command (<see cref="RefactoringCommands.Refactor"/>) that
+/// reordering of its parameters (<see cref="ParameterReorderService"/>) when it has two or more: a command (<see cref="RefactoringCommands.Refactor"/>) that
 /// a client expecting <see cref="SDK.Client.Refactoring"/> runs with its user's order. A refused one is offered disabled, with why, to a client that shows it
 /// so.
 /// </para>
@@ -114,7 +104,7 @@ internal sealed class CodeActionService(
 /// (<c>rdcore.importProject</c>, <see cref="Workspace.ImportProjectCommand"/>).
 /// </para>
 /// <para>
-/// The procedure a range is in is offered as refactorings that move it above the procedure before it and below the one after it (<see cref="IMoveMemberService"/>),
+/// The procedure a range is in is offered as refactorings that move it above the procedure before it and below the one after it (<see cref="MoveMemberService"/>),
 /// with its comments and its <c>Attribute</c> lines; a move that would take it into a branch of an <c>#If</c> block or out of one is offered disabled, with why,
 /// to a client that shows an action it cannot take.
 /// </para>
@@ -122,25 +112,25 @@ internal sealed class CodeActionService(
 /// A document whose procedures are not sorted is offered a source action that sorts them, by kind, then by name (<see cref="RefactoringKinds.SortMembers"/>).
 /// </para>
 /// <para>
-/// The field named at the start of a range is offered as a refactoring that encapsulates it behind properties (<see cref="IEncapsulateFieldService"/>), as an
+/// The field named at the start of a range is offered as a refactoring that encapsulates it behind properties (<see cref="EncapsulateFieldService"/>), as an
 /// extraction is: a command for a client that expects <see cref="SDK.Client.Refactoring"/>, and its edit, made with the defaults, for any other, which the
 /// client asks its user to confirm when it changes what the code does. A refused one is offered disabled, with why, to a client that shows it so, unless no
 /// field is named there.
 /// </para>
 /// <para>
 /// An <c>Implements</c> directive of a class module, or a <c>WithEvents</c> variable of one, on a line a range starts on, is offered as a refactoring that writes
-/// the procedures the class does not have for it (<see cref="IImplementInterfaceService"/>): the members of the interface, or the handlers of the variable's
+/// the procedures the class does not have for it (<see cref="ImplementInterfaceService"/>): the members of the interface, or the handlers of the variable's
 /// events. The action is preferred, and fixes the diagnostics of the range that say the directive's interface is not implemented. A refused one is offered
 /// disabled, with why, to a client that shows it so.
 /// </para>
 /// <para>
 /// The <c>VB_PredeclaredId</c> or <c>VB_Name</c> attribute of a class module that has a default instance, on a line a range starts on, is offered as a
-/// refactoring that writes the class's factory method (<see cref="IFactoryMethodService"/>). A refused one is offered disabled, with why, to a client that
+/// refactoring that writes the class's factory method (<see cref="FactoryMethodService"/>). A refused one is offered disabled, with why, to a client that
 /// shows it so.
 /// </para>
 /// <para>
 /// A variable named at a position, or by a selection on one line, is offered a refactoring that moves its declaration closer to its usage
-/// (<see cref="IMoveCloserToUsageService"/>): as a command to a client that expects <see cref="SDK.Client.Refactoring"/>, and to any other as its edit, with
+/// (<see cref="MoveCloserToUsageService"/>): as a command to a client that expects <see cref="SDK.Client.Refactoring"/>, and to any other as its edit, with
 /// <c>Static</c> for a variable of a module, when that changes nothing the user would have to accept.
 /// </para>
 /// <para>
@@ -151,11 +141,11 @@ internal sealed class CodeActionService(
 /// </remarks>
 internal sealed class CodeActions(
     ClientCapabilities? client,
-    IRenameService rename, IWorkspaceDocumentService documents, IFileSystem fileSystem, IExtractMethodService extractMethod, IMoveMemberService moveMember,
+    IRenameService rename, IWorkspaceDocumentService documents, IFileSystem fileSystem, IExtractMethodService extractMethod, MoveMemberService moveMember,
     IPlatformClientCapabilitiesService clientCapabilities, OmniSharp.Extensions.JsonRpc.ISerializer serializer, IProjectFileService? projectFiles = null,
-    ILibrarySource? libraries = null, IEncapsulateFieldService? encapsulateField = null, IImplementInterfaceService? implementInterface = null,
-    IMoveCloserToUsageService? closerToUsage = null, IParameterReorderService? parameterReorder = null, IInlineMemberService? inlineMember = null,
-    IFactoryMethodService? factoryMethod = null, IDeclareAsClassService? declareAsClass = null)
+    ILibrarySource? libraries = null, EncapsulateFieldService? encapsulateField = null, ImplementInterfaceService? implementInterface = null,
+    MoveCloserToUsageService? closerToUsage = null, ParameterReorderService? parameterReorder = null, InlineMemberService? inlineMember = null,
+    FactoryMethodService? factoryMethod = null, DeclareAsClassService? declareAsClass = null)
 {
     // LSP "RequestFailed": the request is valid, and is refused.
     private const int RequestFailedCode = -32803;

@@ -13,14 +13,7 @@ using RDCore.SDK.Platform.Protocol;
 namespace RDCore.LanguageServer.Runtime;
 
 // what the verbs of the extensions write, on its way to the client that runs them.
-internal interface ICliOutputRelay
-{
-    void Attach(ILanguageServer server);
-
-    void Relay(CliOutputParams output);
-}
-
-internal sealed class CliOutputRelay : ICliOutputRelay
+internal sealed class CliOutputRelay
 {
     private volatile ILanguageServer? _server;
 
@@ -31,7 +24,7 @@ internal sealed class CliOutputRelay : ICliOutputRelay
 
 // rdcore/cli/output, on an extension's connection: what its verb writes goes to the client as it comes, in the order it came.
 [Serial]
-internal sealed class ExtensionCliOutputHandler(ICliOutputRelay relay) : IJsonRpcNotificationHandler<CliOutputParams>
+internal sealed class ExtensionCliOutputHandler(CliOutputRelay relay) : IJsonRpcNotificationHandler<CliOutputParams>
 {
     public Task<Unit> Handle(CliOutputParams request, CancellationToken cancellationToken)
     {

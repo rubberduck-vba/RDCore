@@ -242,7 +242,7 @@ internal sealed class PlatformDebugWorkspace(
     }
 
     // the debug program is the shell's: it goes to the host at once, and an extension's run waits for it to end.
-    private IDisposable? ShellRun() => (services.GetService(typeof(Runtime.IHostProgramLane)) as Runtime.IHostProgramLane)?.ShellRun();
+    private IDisposable? ShellRun() => (services.GetService(typeof(Runtime.HostProgramLane)) as Runtime.HostProgramLane)?.ShellRun();
 
     // the module a statement of the debug console runs in, and the procedure that is the statement.
     private const string ConsoleModule = "DebugConsole";

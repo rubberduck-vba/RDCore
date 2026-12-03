@@ -13,7 +13,7 @@ using RDCore.SDK.Server.Configuration;
 
 namespace RDCore.LanguageServer;
 
-internal class RDCoreServerProxyFactory(IServiceProvider services) : IRDCoreServerProxyFactory
+internal class RDCoreServerProxyFactory(IServiceProvider services)
 {
     public RDCoreServerProxy Create(CoreServerComponent platformComponent, CorePlatformClientCapabilities capabilities,
         Action<IRDCoreLSPHandlerConfigurationBuilder>? configureHandlers = default,
@@ -59,15 +59,15 @@ internal class RDCoreServerProxyFactory(IServiceProvider services) : IRDCoreServ
             configure?.Invoke(collection);
             if (component is CoreServerComponent.EnvironmentHost)
             {
-                collection.AddSingleton(_ => services.GetRequiredService<IHostOutputRelay>());
+                collection.AddSingleton(_ => services.GetRequiredService<HostOutputRelay>());
                 collection.AddSingleton(_ => services.GetRequiredService<IClientInteractionRelay>());
                 collection.AddSingleton(_ => services.GetRequiredService<ISessionStopRelay>());
             }
             else if (component is CoreServerComponent.Extension && extension is not null)
             {
                 collection.AddSingleton(new ExtensionConnection(extension));
-                collection.AddSingleton(_ => services.GetRequiredService<IRunSessionBroker>());
-                collection.AddSingleton(_ => services.GetRequiredService<ICliOutputRelay>());
+                collection.AddSingleton(_ => services.GetRequiredService<RunSessionBroker>());
+                collection.AddSingleton(_ => services.GetRequiredService<CliOutputRelay>());
                 collection.AddSingleton(_ => services.GetRequiredService<Diagnostics.IDocumentDiagnosticsService>());
                 collection.AddSingleton(_ => services.GetRequiredService<Workspace.Services.IWorkspaceDocumentService>());
                 collection.AddSingleton(_ => services.GetRequiredService<Symbols.ISymbolSyncService>());

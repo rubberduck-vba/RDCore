@@ -63,8 +63,8 @@ internal sealed class CoreLanguageServerApp(
     IWorkProgressReporter progress,
     IWorkspaceRefresh refresh,
     ILogger<CoreLanguageServerApp> logger,
-    IProjectFileDiagnostics? projectFiles = null,
-    IPlatformAnnotations? annotations = null)
+    ProjectFileDiagnostics? projectFiles = null,
+    PlatformAnnotations? annotations = null)
     : RDCoreServerApp(options, serverStateProvider, healthCheckService, transportLayer, logger)
 {
     public override CoreServerComponent PlatformComponent => CoreServerComponent.LanguageServer;
@@ -202,55 +202,22 @@ internal sealed class CoreLanguageServerApp(
 
     protected override void ConfigureServices(IServiceCollection services)
     {
-        // the handlers are built by the OmniSharp container; the services they need live in the
-        // external (host) container, so bridge the same singletons across.
-        services.AddSingleton(_ => ExternalServices.GetRequiredService<IDocumentDiagnosticsService>());
-        services.AddSingleton(_ => ExternalServices.GetRequiredService<IParsingClientService>());
-        services.AddSingleton(_ => ExternalServices.GetRequiredService<ISemanticTokensService>());
-        services.AddSingleton(_ => ExternalServices.GetRequiredService<Formatting.ICodeFormattingService>());
-        services.AddSingleton(_ => ExternalServices.GetRequiredService<ICompletionService>());
-        services.AddSingleton(_ => ExternalServices.GetRequiredService<IRenameService>());
-        services.AddSingleton(_ => ExternalServices.GetRequiredService<RDCore.SDK.Server.StagedFiles>());
-        services.AddSingleton(_ => ExternalServices.GetRequiredService<IExtractMethodService>());
-        services.AddSingleton(_ => ExternalServices.GetRequiredService<IMoveMemberService>());
-        services.AddSingleton(_ => ExternalServices.GetRequiredService<IEncapsulateFieldService>());
-        services.AddSingleton(_ => ExternalServices.GetRequiredService<IImplementInterfaceService>());
-        services.AddSingleton(_ => ExternalServices.GetRequiredService<IFactoryMethodService>());
-        services.AddSingleton(_ => ExternalServices.GetRequiredService<IDeclareAsClassService>());
-        services.AddSingleton(_ => ExternalServices.GetRequiredService<IClientVerbRegistry>());
-        services.AddSingleton(_ => ExternalServices.GetRequiredService<IWorkProgressReporter>());
-        services.AddSingleton(_ => ExternalServices.GetRequiredService<IWorkspaceDocumentService>());
-        services.AddSingleton(_ => ExternalServices.GetRequiredService<IWorkspaceProjects>());
-        services.AddSingleton(_ => ExternalServices.GetRequiredService<Workspace.States.IDocumentStateProvider>());
-        services.AddSingleton(_ => ExternalServices.GetRequiredService<ISymbolResolver>());
-        services.AddSingleton(_ => ExternalServices.GetRequiredService<IPlatformOrchestrationService>());
-        services.AddSingleton(_ => ExternalServices.GetRequiredService<IProgramDebugService>());
-        services.AddSingleton(_ => ExternalServices.GetRequiredService<Runtime.IHostProgramLane>());
-        services.AddSingleton(_ => ExternalServices.GetRequiredService<ISymbolSyncService>());
-        services.AddSingleton(_ => ExternalServices.GetRequiredService<IWorkspaceReloadService>());
-        services.AddSingleton(_ => ExternalServices.GetRequiredService<IWorkspaceFileOperationService>());
-        services.AddSingleton(_ => ExternalServices.GetRequiredService<IWatchedFileChanges>());
+        // the handlers are built by the OmniSharp container, which resolves what it does not register itself from the external (host) container: the same
+        // singletons, which that container owns and disposes. OmniSharp registers the open IOptions<>, so the configured options are said here.
         services.AddSingleton(_ => ExternalServices.GetRequiredService<IOptions<SdkAppOptions>>());
-        services.AddSingleton(_ => ExternalServices.GetRequiredService<IDocumentLifecycleService>());
-        services.AddSingleton(_ => ExternalServices.GetRequiredService<IProjectFileWriter>());
-        services.AddSingleton(_ => ExternalServices.GetRequiredService<IProjectFileLoader>());
-        services.AddSingleton(_ => ExternalServices.GetRequiredService<RDCore.SDK.Runtime.Libraries.ILibrarySource>());
-        // the one gate both the relay and the diagnostics pulls see: the pulls are declined while a dialog the relay asked is open.
-        services.AddSingleton(_ => ExternalServices.GetRequiredService<Runtime.OpenDialogs>());
-        services.AddSingleton(_ => ExternalServices.GetRequiredService<System.IO.Abstractions.IFileSystem>());
 
         // the code actions, as textDocument/codeAction answers them, for the tools that fix code; the catalog holds those and the host's read tools.
-        services.AddSingleton<ICodeActionService>(provider => new CodeActionService(
+        services.AddSingleton<CodeActionService>(provider => new CodeActionService(
             provider.GetRequiredService<IRenameService>(), provider.GetRequiredService<IWorkspaceDocumentService>(), provider.GetRequiredService<System.IO.Abstractions.IFileSystem>(),
-            provider.GetRequiredService<IExtractMethodService>(), provider.GetRequiredService<IMoveMemberService>(), provider.GetRequiredService<IPlatformClientCapabilitiesService>(),
+            provider.GetRequiredService<IExtractMethodService>(), provider.GetRequiredService<MoveMemberService>(), provider.GetRequiredService<IPlatformClientCapabilitiesService>(),
             provider.GetRequiredService<OmniSharp.Extensions.JsonRpc.ISerializer>(), ExternalServices.GetService<IProjectFileService>(),
-            ExternalServices.GetService<RDCore.SDK.Runtime.Libraries.ILibrarySource>(), ExternalServices.GetService<IEncapsulateFieldService>(),
-            ExternalServices.GetService<IImplementInterfaceService>(), ExternalServices.GetService<IMoveCloserToUsageService>(),
-            ExternalServices.GetService<IParameterReorderService>(), ExternalServices.GetService<IInlineMemberService>(),
-            ExternalServices.GetService<IFactoryMethodService>(), ExternalServices.GetService<IDeclareAsClassService>()));
+            ExternalServices.GetService<RDCore.SDK.Runtime.Libraries.ILibrarySource>(), ExternalServices.GetService<EncapsulateFieldService>(),
+            ExternalServices.GetService<ImplementInterfaceService>(), ExternalServices.GetService<MoveCloserToUsageService>(),
+            ExternalServices.GetService<ParameterReorderService>(), ExternalServices.GetService<InlineMemberService>(),
+            ExternalServices.GetService<FactoryMethodService>(), ExternalServices.GetService<DeclareAsClassService>()));
         services.AddSingleton(provider => new Assistant.FixToolEdits(ExternalServices.GetRequiredService<Assistant.AssistantDocuments>(),
             ExternalServices.GetRequiredService<IDocumentDiagnosticsService>(), ExternalServices.GetRequiredService<IDocumentLifecycleService>(),
-            provider.GetRequiredService<ICodeActionService>(), ExternalServices.GetRequiredService<IWorkspaceDocumentService>(),
+            provider.GetRequiredService<CodeActionService>(), ExternalServices.GetRequiredService<IWorkspaceDocumentService>(),
             ExternalServices.GetRequiredService<System.IO.Abstractions.IFileSystem>(), new Assistant.ClientEdits(() => provider.GetService<ILanguageServerFacade>())));
         services.AddSingleton(provider =>
         {
@@ -285,7 +252,7 @@ internal sealed class CoreLanguageServerApp(
         await LoadWorkspaceAsync(server, request, cancellationToken);
         // and the folders the client adds and removes once it is answered are loaded and dropped as those it gave now were. They are read from OmniSharp's own
         // folder manager, which keeps serving workspace/didChangeWorkspaceFolders and stating changeNotifications: a handler of ours would take its place.
-        _workspaceFolderChanges = ExternalServices.GetRequiredService<IWorkspaceFolderChanges>().Attach(server.WorkspaceFolderManager, server);
+        _workspaceFolderChanges = ExternalServices.GetRequiredService<WorkspaceFolderChanges>().Attach(server.WorkspaceFolderManager, server);
         await base.OnLanguageServerInitializeAsync(server, request, cancellationToken);
     }
 
@@ -372,7 +339,7 @@ internal sealed class CoreLanguageServerApp(
         // the client owns the file system: one that does not say it watches files is watched for, unless the setting says never.
         if (workspaceDocuments.WorkspaceRoot is { Length: > 0 } root)
         {
-            ExternalServices.GetRequiredService<IWorkspaceFileSystemWatcher>()
+            ExternalServices.GetRequiredService<WorkspaceFileSystemWatcher>()
                 .Start(root, clientWatches: request.Capabilities?.Workspace?.DidChangeWatchedFiles.IsSupported == true, server);
         }
 
@@ -390,7 +357,7 @@ internal sealed class CoreLanguageServerApp(
         stops.Attach(new LanguageServerSessionStopClient(server));
 
         // and what the verbs of the extensions write, as the client runs them.
-        ExternalServices.GetRequiredService<Runtime.ICliOutputRelay>().Attach(server);
+        ExternalServices.GetRequiredService<Runtime.CliOutputRelay>().Attach(server);
 
         // and the progress of the work the server does is reported to it, if it shows it.
         progress.Attach(server.WorkDoneManager);
@@ -464,7 +431,7 @@ internal sealed class CoreLanguageServerApp(
         {
             // the run sessions an extension opened end with it: the host keeps none of an extension that is gone. At shutdown the host goes too, and the
             // cancelled token closes nothing.
-            if (extension.ExtensionInfo is { } exited && ExternalServices.GetService<Runtime.IRunSessionBroker>() is { } broker)
+            if (extension.ExtensionInfo is { } exited && ExternalServices.GetService<Runtime.RunSessionBroker>() is { } broker)
             {
                 await broker.ExtensionExitedAsync(exited, token);
             }
@@ -578,7 +545,7 @@ internal sealed class CoreLanguageServerApp(
 
         // what a change of the project left to do (composing the host's session, defining the symbols) waits for components that are going away.
         ExternalServices.GetService<IWorkspaceReloadService>()?.Stop();
-        ExternalServices.GetService<IWorkspaceFileSystemWatcher>()?.Dispose();
+        ExternalServices.GetService<WorkspaceFileSystemWatcher>()?.Dispose();
         // graceful LSP shutdown/exit of the child components before this process exits.
         await Task.WhenAll(
             new[] { orchestration.ParsingService, orchestration.RuntimeEnvironment }

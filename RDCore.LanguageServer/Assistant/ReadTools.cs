@@ -78,7 +78,7 @@ internal sealed class GetDiagnosticsTool(AssistantDocuments documents, IDocument
     }
 }
 
-internal sealed class FindSymbolTool(AssistantDocuments documents, IWorkspaceSymbolSearch search) : AssistantTool<FindSymbolToolArguments, SymbolsToolResult>
+internal sealed class FindSymbolTool(AssistantDocuments documents, WorkspaceSymbolSearch search) : AssistantTool<FindSymbolToolArguments, SymbolsToolResult>
 {
     public override string Name => CoreAssistantTools.FindSymbol;
 

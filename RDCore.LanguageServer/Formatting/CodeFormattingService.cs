@@ -11,7 +11,7 @@ namespace RDCore.LanguageServer.Formatting;
 /// <summary>
 /// The edits that format a document the server holds, by the formatting settings as they are when it is asked (<see cref="ModuleIndenter"/>).
 /// </summary>
-internal interface ICodeFormattingService
+internal sealed class CodeFormattingService(IWorkspaceDocumentService documents, IParsingClientService parsing, IOptions<SdkAppOptions> options)
 {
     /// <summary>
     /// The edits that indent a document's lines: all of them, or those of <paramref name="lines"/>; none for a document the server does not hold.
@@ -19,20 +19,6 @@ internal interface ICodeFormattingService
     /// <param name="documentUri">The document.</param>
     /// <param name="lines">The first and the last line to format, from 0; the whole document when <see langword="null"/>.</param>
     /// <param name="token">A token that cancels the request.</param>
-    Task<IReadOnlyList<TextEdit>> FormatAsync(Uri documentUri, (int First, int Last)? lines, CancellationToken token);
-
-    /// <summary>
-    /// The edits a line break typed into a document brings (<see cref="ModuleBlocks.OnLineBreakAsync"/>): the new line indented, and the closer of the block the
-    /// line before it opens, when the document has none; none for a document the server does not hold.
-    /// </summary>
-    /// <param name="documentUri">The document, the line break in it.</param>
-    /// <param name="line">The line the break starts, from 0.</param>
-    /// <param name="token">A token that cancels the request.</param>
-    Task<IReadOnlyList<TextEdit>> OnLineBreakAsync(Uri documentUri, int line, CancellationToken token);
-}
-
-internal sealed class CodeFormattingService(IWorkspaceDocumentService documents, IParsingClientService parsing, IOptions<SdkAppOptions> options) : ICodeFormattingService
-{
     public async Task<IReadOnlyList<TextEdit>> FormatAsync(Uri documentUri, (int First, int Last)? lines, CancellationToken token)
     {
         if (Module(documentUri) is not { } text)
@@ -51,6 +37,13 @@ internal sealed class CodeFormattingService(IWorkspaceDocumentService documents,
         })];
     }
 
+    /// <summary>
+    /// The edits a line break typed into a document brings (<see cref="ModuleBlocks.OnLineBreakAsync"/>): the new line indented, and the closer of the block the
+    /// line before it opens, when the document has none; none for a document the server does not hold.
+    /// </summary>
+    /// <param name="documentUri">The document, the line break in it.</param>
+    /// <param name="line">The line the break starts, from 0.</param>
+    /// <param name="token">A token that cancels the request.</param>
     public async Task<IReadOnlyList<TextEdit>> OnLineBreakAsync(Uri documentUri, int line, CancellationToken token)
         => Module(documentUri) is { } text
             ? await ModuleBlocks.OnLineBreakAsync(await parsing.ParseDocumentAsync(documentUri, token), text, line, options.Value.Formatting.ToOptions(),

@@ -50,7 +50,7 @@ public record class ProgramLaunchRequestArguments : LaunchRequestArguments
 internal sealed class ProgramDebugAdapter(
     IDebugWorkspace workspace,
     IProgramDebugService debugging,
-    IHostOutputRelay output,
+    HostOutputRelay output,
     IEditStatusMonitor editStatus,
     ISessionStopRelay stops,
     ILogger<ProgramDebugAdapter> logger) :

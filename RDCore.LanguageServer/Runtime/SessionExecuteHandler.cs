@@ -42,7 +42,7 @@ internal sealed class SessionExecuteHandler(
     IReferencedLibraryService libraries,
     ILogger<SessionExecuteHandler> logger,
     IEditStatusMonitor? editStatus = null,
-    IHostProgramLane? lane = null)
+    HostProgramLane? lane = null)
     : RDCoreRequestHandler<SessionExecuteRequest, ExecuteResult>
 {
     /// <summary>JSON-RPC 2.0 "Invalid Request".</summary>

@@ -10,20 +10,7 @@ namespace RDCore.LanguageServer.Runtime;
 // the run sessions extensions open in the environment host, through the language server: an extension names its sessions by the ids the broker gave it, and
 // never the host's, so that one extension cannot address another's session and the host can be restarted without an extension knowing its ids. Its runs go
 // to the host in the one lane of the host's programs, behind the shell's; its sessions are closed when it exits.
-internal interface IRunSessionBroker
-{
-    Task<HostRunSessionOpenResult> OpenAsync(ExtensionInfo extension, HostRunSessionOpenParams request, CancellationToken token);
-
-    Task<HostRunSessionExecuteResult> ExecuteAsync(ExtensionInfo extension, HostRunSessionExecuteParams request, CancellationToken token);
-
-    Task<HostRunSessionCloseResult> CloseAsync(ExtensionInfo extension, HostRunSessionCloseParams request, CancellationToken token);
-
-    // closes every session the extension left open, and refuses the runs it still has waiting for the lane.
-    Task ExtensionExitedAsync(ExtensionInfo extension, CancellationToken token);
-}
-
-internal sealed class RunSessionBroker(IPlatformOrchestrationService orchestration, IHostProgramLane lane, ILogger<RunSessionBroker> logger)
-    : IRunSessionBroker
+internal sealed class RunSessionBroker(IPlatformOrchestrationService orchestration, HostProgramLane lane, ILogger<RunSessionBroker> logger)
 {
     private readonly Lock _gate = new();
     private readonly Dictionary<ExtensionInfo, Sessions> _extensions = [];
@@ -101,6 +88,7 @@ internal sealed class RunSessionBroker(IPlatformOrchestrationService orchestrati
             new HostRunSessionCloseParams { SessionId = hostId }, token));
     }
 
+    // closes every session the extension left open, and refuses the runs it still has waiting for the lane.
     public async Task ExtensionExitedAsync(ExtensionInfo extension, CancellationToken token)
     {
         Sessions? sessions;

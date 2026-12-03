@@ -148,7 +148,7 @@ public sealed class InlineMemberServiceTests
                 .AddSingleton(OneProject.Registry())
                 .AddSingleton<RDCore.SDK.Runtime.Abstract.Execution.ISymbolResolver>(new IntrinsicSymbolResolver())));
 
-        var service = server.GetRequiredService<IInlineMemberService>();
+        var service = server.GetRequiredService<InlineMemberService>();
         var prepared = await service.PrepareAsync(Document("Main.bas"), new SourcePosition(12, 5), CancellationToken.None);
 
         Assert.IsInstanceOfType<InlineMemberService>(service);

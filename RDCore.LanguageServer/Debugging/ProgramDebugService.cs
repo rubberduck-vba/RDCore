@@ -103,7 +103,7 @@ internal sealed class ProgramDebugService(
     IPlatformOrchestrationService orchestration,
     IParsingClientService parsing,
     IOptions<SdkAppOptions> options,
-    Runtime.IHostProgramLane? lane = null) : IProgramDebugService
+    Runtime.HostProgramLane? lane = null) : IProgramDebugService
 {
     public async Task<ExecuteResult> ResumeAsync(StepKind? step, CancellationToken token)
     {

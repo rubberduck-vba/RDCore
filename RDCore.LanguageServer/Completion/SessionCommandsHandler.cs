@@ -10,7 +10,7 @@ namespace RDCore.LanguageServer.Completion;
 /// Handles <c>rdcore/session/commands</c>: registers the verbs of the client's own commands, which <c>rdcore/session/completion</c> then completes as they are
 /// typed. A client that completes with the language server registers with it: the capability is <see cref="SessionCompletion"/>'s.
 /// </summary>
-internal sealed class SessionCommandsHandler(IClientVerbRegistry verbs, IPlatformClientCapabilitiesService clientCapabilities)
+internal sealed class SessionCommandsHandler(ClientVerbRegistry verbs, IPlatformClientCapabilitiesService clientCapabilities)
     : RDCoreRequestHandler<SessionCommandsParams, SessionCommandsResult>
 {
     /// <summary>JSON-RPC 2.0 "Invalid Request".</summary>

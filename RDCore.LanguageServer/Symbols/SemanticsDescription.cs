@@ -23,7 +23,13 @@ namespace RDCore.LanguageServer.Symbols;
 /// Answers <c>rdcore/semantics/describe</c> and <c>rdcore/semantics/outline</c>: what the language model and the environment host's static pass know of
 /// what is written at a position of a document, and of what a module declares.
 /// </summary>
-internal interface ISemanticsDescriptionService
+internal sealed class SemanticsDescriptionService(
+    IRenameService workspace,
+    IDocumentDiagnosticsService diagnostics,
+    IWorkspaceDocumentService documents,
+    IParsingClientService parsing,
+    ISymbolResolver resolver,
+    IOptions<SdkAppOptions> options)
 {
     /// <summary>
     /// The symbol the name at a position refers to, and the innermost expression written there.
@@ -31,25 +37,6 @@ internal interface ISemanticsDescriptionService
     /// <param name="documentUri">The document.</param>
     /// <param name="position">The position, in the document's text.</param>
     /// <param name="token">A token that cancels the request.</param>
-    Task<DescribeResult> DescribeAsync(Uri documentUri, Position position, CancellationToken token);
-
-    /// <summary>
-    /// The module a document is, and what it declares.
-    /// </summary>
-    /// <param name="documentUri">The document.</param>
-    /// <param name="token">A token that cancels the request.</param>
-    /// <returns>The outline; <see langword="null"/> for a document that is not of the workspace, or has no syntax tree at all.</returns>
-    Task<ModuleOutline?> OutlineAsync(Uri documentUri, CancellationToken token);
-}
-
-internal sealed class SemanticsDescriptionService(
-    IRenameService workspace,
-    IDocumentDiagnosticsService diagnostics,
-    IWorkspaceDocumentService documents,
-    IParsingClientService parsing,
-    ISymbolResolver resolver,
-    IOptions<SdkAppOptions> options) : ISemanticsDescriptionService
-{
     public async Task<DescribeResult> DescribeAsync(Uri documentUri, Position position, CancellationToken token)
     {
         if (await workspace.ComposeAsync(token) is not { } composed || composed.DocumentOf(documentUri) is not { Module: var module })
@@ -99,6 +86,12 @@ internal sealed class SemanticsDescriptionService(
         return declaring == written ? semantics : await diagnostics.SemanticsAsync(declaring, token);
     }
 
+    /// <summary>
+    /// The module a document is, and what it declares.
+    /// </summary>
+    /// <param name="documentUri">The document.</param>
+    /// <param name="token">A token that cancels the request.</param>
+    /// <returns>The outline; <see langword="null"/> for a document that is not of the workspace, or has no syntax tree at all.</returns>
     public async Task<ModuleOutline?> OutlineAsync(Uri documentUri, CancellationToken token)
     {
         if (!documents.TryGetModule(documentUri, out var document)

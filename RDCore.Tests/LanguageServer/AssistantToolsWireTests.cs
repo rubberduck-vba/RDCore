@@ -120,7 +120,7 @@ public sealed class AssistantToolsWireTests
     }
 
     // the tools, and what answers rdcore/semantics/describe and /outline, over the two documents, once the workspace is loaded.
-    private static (AssistantToolCatalog Catalog, ISemanticsDescriptionService Semantics) Serve(HeldLoad load, TimeSpan loadBound)
+    private static (AssistantToolCatalog Catalog, SemanticsDescriptionService Semantics) Serve(HeldLoad load, TimeSpan loadBound)
     {
         var documents = Substitute.For<IWorkspaceDocumentService>();
         var parsing = Substitute.For<IParsingClientService>();

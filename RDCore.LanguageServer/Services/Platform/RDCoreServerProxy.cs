@@ -10,14 +10,6 @@ using RDCore.SDK.Server.Configuration;
 
 namespace RDCore.LanguageServer.Services.Platform;
 
-public interface IRDCoreServerProxyFactory
-{
-    RDCoreServerProxy Create(CoreServerComponent platformComponent, CorePlatformClientCapabilities capabilities,
-        Action<IRDCoreLSPHandlerConfigurationBuilder>? configureHandlers = default,
-        Action<IServiceCollection>? configureServices = default,
-        ExtensionInfo? extensionInfo = default);
-}
-
 public class RDCoreServerProxy : RDCoreClientApp
 {
     private readonly CoreServerComponent _platformComponent;
