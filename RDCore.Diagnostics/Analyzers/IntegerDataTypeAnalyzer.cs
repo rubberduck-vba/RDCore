@@ -174,7 +174,7 @@ internal sealed class IntegerDataTypeAnalyzer : IModuleAnalyzer
         // the signature is the member's own: not an event's, not one that the other procedures of a property state too, and not one of a class's public
         // members, which a class that implements it states as well.
         private bool IsChosenHere(MemberDeclarationNode member)
-            => member.MemberKind is MemberKind.Procedure or MemberKind.Function or MemberKind.PropertyGet or MemberKind.PropertyLet or MemberKind.PropertySet
+            => member.MemberKind.IsProcedure()
                && (_isStandardModule || member.AccessModifier is AccessModifier.Private)
                && !(IsProperty(member) && _properties.Any(other => !ReferenceEquals(other, member) && string.Equals(other.Name, member.Name, StringComparison.OrdinalIgnoreCase)));
 

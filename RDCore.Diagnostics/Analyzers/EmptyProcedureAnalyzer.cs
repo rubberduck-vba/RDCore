@@ -53,7 +53,7 @@ internal sealed class EmptyProcedureAnalyzer : IModuleAnalyzer
 
     private static bool IsProcedure(MemberDeclarationNode member)
         => member is not ExternalMemberDeclarationNode
-            && member.MemberKind is MemberKind.Procedure or MemberKind.Function or MemberKind.PropertyGet or MemberKind.PropertyLet or MemberKind.PropertySet;
+            && member.MemberKind.IsProcedure();
 
     private static bool IsInNoInterface(MemberDeclarationNode procedure, ModuleSemanticsDto semantics)
         => procedure.AccessModifier is AccessModifier.Private or AccessModifier.Friend

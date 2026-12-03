@@ -245,15 +245,12 @@ internal static class MemberMoves
     // are counted: their ordinals are the same before a move and after it.
     private static IReadOnlyList<(MemberDeclarationNode Member, IReadOnlyList<(int Block, int Branch)> Branches)> ProceduresOf(ModuleParseResult parse)
     {
-        var procedures = parse.SyntaxTree!.Children.OfType<MemberDeclarationNode>().Where(member => IsProcedure(member.MemberKind)).ToArray();
+        var procedures = parse.SyntaxTree!.Children.OfType<MemberDeclarationNode>().Where(member => member.MemberKind.IsProcedure()).ToArray();
         var blocks = ConditionalCompilationBlocks.Of(parse.PrecompilerTrivia);
         bool OfTheModule(SourceLocation block)
             => !procedures.Any(procedure => procedure.SourceLocation.Uri == block.Uri && Holds(procedure.SourceLocation.Range, block.Range));
         return [.. procedures.Select(procedure => (procedure, blocks.BranchesAt(procedure.SourceLocation, OfTheModule)))];
     }
-
-    private static bool IsProcedure(MemberKind kind)
-        => kind is MemberKind.Procedure or MemberKind.Function or MemberKind.PropertyGet or MemberKind.PropertyLet or MemberKind.PropertySet;
 
     private static bool IsProperty(MemberDeclarationNode member) => member.MemberKind is MemberKind.PropertyGet or MemberKind.PropertyLet or MemberKind.PropertySet;
 

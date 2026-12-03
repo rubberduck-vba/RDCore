@@ -81,7 +81,7 @@ public static class DeclarationUsage
                 AutoInstantiates = ClassFacts.AutoInstantiatedClassOf(symbol)?.SemanticId,
                 CompiledOn = statements?.Aggregate(CompiledPlatforms.None, (all, statement) => all | statement),
                 StatementsCompiledOn = statements ?? default,
-                TypeKind = TypeKindOf(symbol),
+                TypeKind = DeclaredTypeKinds.Of((symbol as ITypedSymbol)?.ResolvedType).Kind,
                 IsArray = symbol is ITypedSymbol { ResolvedType: VBArrayType },
                 DeclaredClasses = classModuleOf is not null && ReadOrGivenAs(symbol, candidates) is { } declaredType
                     ? DeclaredClassFact.Of(declaredType, classModuleOf)
@@ -104,20 +104,6 @@ public static class DeclarationUsage
             PropertyUse.Read) is VBPropertyGetMemberSymbol get ? get.ResolvedType : null,
         _ => null,
     };
-
-    // MS-VBAL §5.2.3.1.4, §5.2.3.1.5: the type a declaration is declared as, of its elements for an array; what a function or a property returns. A Sub and an
-    // Event have none (Void), and a type that did not resolve is not known.
-    private static DeclaredTypeKind? TypeKindOf(Symbol symbol)
-        => (symbol is ITypedSymbol { ResolvedType: var type } ? type is VBArrayType array ? array.ItemType : type : null) switch
-        {
-            VBVariantType => DeclaredTypeKind.Variant,
-            VBObjectType => DeclaredTypeKind.Object,
-            VBClassType => DeclaredTypeKind.Class,
-            VBUserDefinedType => DeclaredTypeKind.UserDefinedType,
-            VBEnumType => DeclaredTypeKind.Enum,
-            VBIntrinsicType => DeclaredTypeKind.Intrinsic,
-            _ => null,
-        };
 
     /// <summary>
     /// What the calls of a module's code do with the arguments they take by reference, where the procedure called is one of the module's own: those each

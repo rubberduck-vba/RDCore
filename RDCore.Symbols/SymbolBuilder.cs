@@ -401,7 +401,7 @@ public sealed class SymbolBuilder(Uri workspaceRoot, Uri moduleUri, ScopeKind me
     {
         var asType = member.Children.OfType<AsTypeExpressionNode>().FirstOrDefault();
         return asType is { IsArrayDef: true }
-            ? ResizableArrayType(ArrayElementType(member.Name, asType, member.TypeHint, memberUri))
+            ? VBResizableArrayType.Of(ArrayElementType(member.Name, asType, member.TypeHint, memberUri))
             : ImplicitOrDeclaredType(member.Name, asType, member.TypeHint, memberUri);
     }
 
@@ -410,7 +410,7 @@ public sealed class SymbolBuilder(Uri workspaceRoot, Uri moduleUri, ScopeKind me
     {
         var asType = AsTypeOf(parameter);
         return parameter.IsArray || asType is { IsArrayDef: true }
-            ? ResizableArrayType(ArrayElementType(parameter.Name, asType, parameter.TypeHint, memberUri))
+            ? VBResizableArrayType.Of(ArrayElementType(parameter.Name, asType, parameter.TypeHint, memberUri))
             : ImplicitOrDeclaredType(parameter.Name, asType, parameter.TypeHint, memberUri);
     }
 
@@ -1115,7 +1115,7 @@ public sealed class SymbolBuilder(Uri workspaceRoot, Uri moduleUri, ScopeKind me
         var elementType = ArrayElementType(node.Name, AsTypeOf(node), node.TypeHint, procedureUri);
         return new VBLocalVariableSymbol(
             workspaceRoot, procedureUri, node.Name, ScopeKind.Local, range, range,
-            ResolvedType: ResizableArrayType(elementType), DeclaredBy: LocalDeclarationKind.ReDim);
+            ResolvedType: VBResizableArrayType.Of(elementType), DeclaredBy: LocalDeclarationKind.ReDim);
     }
 
     // the array a ReDim of a script's code declares (BuildLocals, ofTheModule): the module's, marked as implicit as an implicit module variable is, so that a
@@ -1124,7 +1124,7 @@ public sealed class SymbolBuilder(Uri workspaceRoot, Uri moduleUri, ScopeKind me
     {
         var range = RangeOf(node);
         var elementType = ArrayElementType(node.Name, AsTypeOf(node), node.TypeHint, moduleUri);
-        return new VBModuleFieldVariableMemberSymbol(workspaceRoot, moduleUri, node.Name, memberScope, ResizableArrayType(elementType), range, range,
+        return new VBModuleFieldVariableMemberSymbol(workspaceRoot, moduleUri, node.Name, memberScope, VBResizableArrayType.Of(elementType), range, range,
                 AccessModifier.Implicit)
             .With(SymbolProperties.ImplicitlyDeclared, true);
     }
@@ -1149,15 +1149,11 @@ public sealed class SymbolBuilder(Uri workspaceRoot, Uri moduleUri, ScopeKind me
 
         if (bounds is not null || asType is { IsArrayDef: true })
         {
-            return ResizableArrayType(elementType);
+            return VBResizableArrayType.Of(elementType);
         }
 
         return elementType;
     }
-
-    // RD-VBAL 2.4.1.3: a dynamic Byte() array binds the specialized VBResizableByteArrayType.
-    private static VBType ResizableArrayType(VBType elementType)
-        => elementType is VBByteType ? VBResizableByteArrayType.TypeInfo : new VBResizableArrayType(elementType);
 
     private static SourceRange RangeOf(SyntaxNode node) => node.SourceLocation.Range;
 }

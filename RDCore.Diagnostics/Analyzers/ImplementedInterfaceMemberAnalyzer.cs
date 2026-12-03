@@ -63,7 +63,7 @@ internal sealed class ImplementedInterfaceMemberAnalyzer : IModuleAnalyzer
 
     private static bool IsProcedure(MemberDeclarationNode member)
         => member is not ExternalMemberDeclarationNode
-            && member.MemberKind is MemberKind.Procedure or MemberKind.Function or MemberKind.PropertyGet or MemberKind.PropertyLet or MemberKind.PropertySet;
+            && member.MemberKind.IsProcedure();
 
     // a declaration is code here: an interface's member declares nothing. A block of a #If is judged by what it holds, whichever branch is live.
     private static bool IsCode(SyntaxNode node) => node switch
