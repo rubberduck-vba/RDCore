@@ -32,8 +32,8 @@ public static class ObjectClassInference
         Func<string, IReadOnlyList<Symbol>>? described)
         => [.. new CandidateClasses(context, tree, project, described).OfValue(receiver, context.Scope) ?? []];
 
-    // the members of the object an expression declared Object or Variant is, from its candidate classes (CandidateClassesOf), each name once - the first
-    // class's where several declare it - and marked as inferred: what completion lists after the '.', and what a hover over one of them says.
+    // the members of the object an expression declared Object or Variant is, from its candidate classes (CandidateClassesOf), each name once (the first
+    // class's where several declare it), and marked as inferred: what completion lists after the '.', and what a hover over one of them says.
     public static IReadOnlyList<CompletionCandidate> InferredMembersOf(
         StaticEvaluationContext context, ExpressionNode receiver, ScopeTree tree, IReadOnlyList<(Uri Uri, ModuleNode Module)> project,
         Func<string, IReadOnlyList<Symbol>>? described)
