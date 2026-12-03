@@ -57,8 +57,7 @@ public static class ImplementsSemantics
             : LocationOf(module);
 
     private static SourceLocation LocationOfDirective(VBClassModuleSymbol module, VBClassModuleSymbol implemented)
-        => LocationOfDirective(module, module.ImplementedInterfaceNames.ToList().FindIndex(
-            name => string.Equals(VBProjectSymbol.SplitWrittenName(name).Name, implemented.Name, StringComparison.OrdinalIgnoreCase)));
+        => LocationOfDirective(module, implemented.IndexOfImplementedName(module.ImplementedInterfaceNames));
 
     // Property Let, Property Set and Property Get derive from the subroutine's and the function's symbols, and are the
     // kinds of declaration they derive from only by inheritance.
