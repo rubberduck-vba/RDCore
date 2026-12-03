@@ -127,6 +127,26 @@ public sealed class CollectionClassTests
     public async Task AKeyThatIsAlreadyInUse_IsError457_WhateverTheCase()
         => Assert.AreEqual("457", await ErrorOfAsync("c.Add 1, \"k\"", "c.Add 2, \"K\""));
 
+    // vb6.exe: parity-029 collection-empty-key / collection-key-text.
+    [TestMethod]
+    public async Task AKeyThatIsEqualUnderTextCompare_IsError457()
+        => Assert.AreEqual("457", await ErrorOfAsync("c.Add 1, \"abc\"", "c.Add 2, \"ABC\""));
+
+    // the key is the one StrComp(a, b, vbTextCompare) calls equal; RDCore's text comparison does not equate "ae" and the ligature yet.
+    [TestMethod]
+    [Ignore("parity-text-compare-locale: StrComp(\"ae\", Chr(230), vbTextCompare) is not 0, so the collection (which compares keys as StrComp does) accepts the second key")]
+    public async Task AKeyThatIsALigatureOfAnotherUnderTextCompare_IsError457()
+        => Assert.AreEqual("457", await ErrorOfAsync("c.Add 1, \"ae\"", "c.Add 2, Chr(230)"));
+
+    // vb6.exe: parity-029 collection-empty-key / collection-key-text.
+    [TestMethod]
+    public async Task APositionOfNullOrEmpty_IsAnInvalidArgument()
+    {
+        Assert.AreEqual("5", await ErrorOfAsync("c.Add 1", "Debug.Print c(Null)"));
+        Assert.AreEqual("5", await ErrorOfAsync("c.Add 1", "Debug.Print c(Empty)"));
+        Assert.AreEqual("5", await ErrorOfAsync("c.Add 1", "Debug.Print c.Item(Null)"));
+    }
+
     [TestMethod]
     public async Task AFailedAdd_AddsNothing()
         => CollectionAssert.AreEqual(new[] { "1" },
