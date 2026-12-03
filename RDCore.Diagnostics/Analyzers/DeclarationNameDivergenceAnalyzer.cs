@@ -15,7 +15,7 @@ namespace RDCore.Diagnostics.Analyzers;
 /// <c>Integer</c>, <c>Variant</c>) or <c>Local</c> as the name of anything but a member of a user-defined type, a module's own name included (its
 /// <c>VB_Name</c>, <strong>MS-VBAL §4.2</strong>), <c>Me</c> as a member of a user-defined type, <c>Name</c> as an Enum member.
 /// <c>RDC11054</c>: a module named with a reserved identifier (<c>Shared</c>, <c>Circle</c>), which <strong>MS-VBAL §4.2</strong> says a module's name
-/// should not be, and MS-VBA refuses.
+/// should not be, and Office VBA's editor refuses to rename a module to or import it with (observed in Excel, RDCore #643).
 /// </summary>
 /// <remarks>
 /// RD-VBA compiles each of them. A name written in brackets is a foreign name (<strong>MS-VBAL §3.3.5.3</strong>), which both compile, and is not reported;

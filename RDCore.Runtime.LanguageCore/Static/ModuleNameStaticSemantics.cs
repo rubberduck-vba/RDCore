@@ -1,6 +1,4 @@
 using RDCore.Runtime.LanguageCore.Errors;
-using RDCore.SDK;
-using RDCore.SDK.Model;
 using RDCore.SDK.Model.AST.Declarations;
 using RDCore.SDK.Model.Errors;
 using RDCore.SDK.Model.Source;

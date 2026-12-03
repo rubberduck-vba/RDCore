@@ -763,7 +763,7 @@
     <value>MS-VBA refuse &apos;{0}&apos; comme nom de module, ce que MS-VBAL §3.3.5.2 permet : RD-VBA le compile, et MS-VBA n&apos;importe pas le module. Donnez un autre nom au module pour le garder compatible avec MS-VBA.</value>
   </data>
   <data name="ModuleNamedWithAReservedIdentifier_Message" xml:space="preserve">
-    <value>&apos;{0}&apos; est un identificateur réservé, que le nom d&apos;un module ne devrait pas être selon MS-VBAL §4.2 : RD-VBA charge et exécute le module, et MS-VBA refuse de renommer un module ainsi ou de l&apos;importer (Nom d&apos;objet non valide). Donnez un autre nom au module pour le garder compatible avec MS-VBA.</value>
+    <value>&apos;{0}&apos; est un identificateur réservé, que le nom d&apos;un module ne devrait pas être selon MS-VBAL §4.2 : RD-VBA charge et exécute le module, et l&apos;éditeur d&apos;Office VBA refuse de renommer un module ainsi ou de l&apos;importer (Nom d&apos;objet non valide). Donnez un autre nom au module pour le garder compatible avec Office VBA.</value>
   </data>
   <data name="LSetOfARecordWithAString_Message" xml:space="preserve">
     <value>LSet copie un enregistrement qui contient un champ String de longueur variable : MS-VBAL §5.4.3.6 le permet, et MS-VBA le refuse (erreur de compilation : incompatibilité de type).</value>
