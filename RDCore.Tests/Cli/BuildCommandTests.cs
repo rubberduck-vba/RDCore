@@ -466,7 +466,7 @@ public sealed class BuildCommandTests
         }
     }
 
-    // ruling D2: a number is written by the regional settings the workspace is configured with, never the machine's - in the program built of it too.
+    // a number is written by the regional settings the workspace is configured with, in the program built of it as in rdc run.
     [TestMethod]
     public async Task TheBuiltProgram_WritesNumbersByTheRegionalSettingsItWasBuiltWith()
     {
