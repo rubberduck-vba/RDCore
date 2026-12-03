@@ -7,7 +7,9 @@ using System.Text.Json;
 
 namespace RDCore.CLI.Themes;
 
-/// <summary>Loads <see cref="ThemeDocument"/>s — the built-in ones plus any on disk.</summary>
+/// <summary>
+/// Loads <see cref="ThemeDocument"/>s: the built-in ones plus any on disk.
+/// </summary>
 public sealed class AppThemeLoaderService(IFileSystem fileSystem)
 {
     private static readonly JsonSerializerOptions _json = new() { PropertyNameCaseInsensitive = true };
@@ -66,7 +68,9 @@ public interface IAppThemeService
     /// <summary>Selects a loaded theme by name. Returns <c>false</c> (and keeps the current theme) if the name is unknown.</summary>
     bool SetTheme(string name);
 
-    /// <summary>Loads the built-in themes and any themes under the configured discovery path.</summary>
+    /// <summary>
+    /// Loads the built-in themes and any themes under the configured discovery path.
+    /// </summary>
     Task InitializeAsync(CancellationToken token);
 }
 
