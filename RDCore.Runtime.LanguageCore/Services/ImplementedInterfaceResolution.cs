@@ -32,8 +32,9 @@ public static class ImplementedInterfaceResolution
 
             // Lib.IFoo is the class of the project it names, whatever a class of the implementing project is called; a qualifier that is none of the
             // projects of a class by that name is the implementing class's own project's, which the name then means as a bare one does.
+            // no resolver: only a library qualifier is matched here, and the fallback below takes the own-project case.
             if (qualifier is not null
-                && candidates.FirstOrDefault(candidate => candidate.IndexOfImplementedName([written]) >= 0
+                && candidates.FirstOrDefault(candidate => candidate.IndexOfImplementedName([written], resolver: null) >= 0
                     && (!candidate.GetProperty(SymbolProperties.OfSourceProject) || ReferencedProjectSymbols.IsAccessible(candidate))) is { } qualified)
             {
                 return qualified;
