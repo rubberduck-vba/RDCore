@@ -7,10 +7,14 @@ using System.Text.Json;
 
 namespace RDCore.CLI.Themes;
 
-/// <summary>Loads <see cref="ThemeDocument"/>s: the built-in ones plus any on disk.</summary>
+/// <summary>
+/// Loads <see cref="ThemeDocument"/>s: the built-in ones plus any on disk.
+/// </summary>
 public interface IAppThemeLoaderService
 {
-    /// <summary>The themes compiled into the assembly (<c>rdc-dark</c>, the default, and the others). Always available, wherever rdc is started from.</summary>
+    /// <summary>
+    /// The themes compiled into the assembly (<c>rdc-dark</c>, the default, and the others). Always available, wherever rdc is started from.
+    /// </summary>
     IReadOnlyList<ThemeDocument> LoadBuiltIn();
 
     /// <summary>Every <c>*.theme</c> under <paramref name="directory"/> that parses; empty if the folder is absent.</summary>
@@ -76,7 +80,9 @@ public interface IAppThemeService
     /// <summary>Selects a loaded theme by name. Returns <c>false</c> (and keeps the current theme) if the name is unknown.</summary>
     bool SetTheme(string name);
 
-    /// <summary>Loads the built-in themes and any themes under the configured discovery path.</summary>
+    /// <summary>
+    /// Loads the built-in themes and any themes under the configured discovery path.
+    /// </summary>
     Task InitializeAsync(CancellationToken token);
 }
 
