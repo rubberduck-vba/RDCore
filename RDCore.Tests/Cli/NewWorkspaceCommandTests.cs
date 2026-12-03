@@ -27,7 +27,7 @@ public sealed class NewWorkspaceCommandTests
     }
 
     private static async Task<RDCoreProject> LoadProjectAsync(MockFileSystem fs)
-        => (await new ProjectFileLoader(fs).LoadAsync(Root)).ProjectInfo;
+        => (await TestProjectFileLoader.Of(fs).LoadAsync(Root)).ProjectInfo;
 
     [TestMethod]
     public async Task Empty_WritesAnEmptyProjectNamedAfterTheDirectory()

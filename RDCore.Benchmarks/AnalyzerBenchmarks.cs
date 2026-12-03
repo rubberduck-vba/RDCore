@@ -37,9 +37,9 @@ internal static class AnalysisFixture
                 "Attribute VB_Name = \"Program\"\r\nOption Explicit\r\n\r\nPublic Sub Main()\r\n    Debug.Print F1(1)\r\nEnd Sub\r\n");
 
             var fileSystem = new FileSystem();
-            var workspace = await ProgramWorkspace.LoadAsync(fileSystem, new ProjectFileLoader(fileSystem), folder);
-            var runner = new BenchRunner(RuntimeEnvironmentProfile.Default, fileSystem, new ErrorDetailsRecorder(), NullLoggerFactory.Instance,
-                new DirectoryLibrarySource(fileSystem, string.Empty));
+            var libraries = new DirectoryLibrarySource(fileSystem, string.Empty);
+            var workspace = await ProgramWorkspace.LoadAsync(fileSystem, new ProjectFileLoader(fileSystem, libraries, RuntimeEnvironmentProfile.Default.AnsiCodePage), folder);
+            var runner = new BenchRunner(RuntimeEnvironmentProfile.Default, fileSystem, new ErrorDetailsRecorder(), NullLoggerFactory.Instance, libraries);
             var (provider, _, problems) = await runner.LoadProgramAsync(workspace);
             using (provider)
             {

@@ -33,7 +33,7 @@ public sealed class ProjectFileServiceTests
 
         var fs = new MockFileSystem(entries);
         var sut = new ProjectFileService(
-            NullLogger<ProjectFileService>.Instance, fs.Path, fs.File, new ProjectFileLoader(fs), () => SupportedLanguages.RDVBA);
+            NullLogger<ProjectFileService>.Instance, fs.Path, fs.File, TestProjectFileLoader.Of(fs), () => SupportedLanguages.RDVBA);
         await sut.LoadAsync(Root);
         return sut;
     }

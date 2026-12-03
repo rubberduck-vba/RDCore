@@ -67,7 +67,8 @@ internal sealed class ImportProjectCommand(
 
             try
             {
-                text = VbpProjectImporter.Decode(await fileSystem.File.ReadAllBytesAsync(vbp, token), AnsiEncoding());
+                // VB6 writes its project files in the ANSI code page of the machine.
+                text = ModuleFileText.Decode(await fileSystem.File.ReadAllBytesAsync(vbp, token), options.Value.Environment.AnsiCodePage).Text;
             }
             catch (Exception exception) when (exception is UnauthorizedAccessException or IOException)
             {
@@ -192,8 +193,4 @@ internal sealed class ImportProjectCommand(
         => !string.IsNullOrEmpty(documents.WorkspaceRoot)
             && string.Equals(fileSystem.Path.GetFullPath(folder).TrimEnd('/', '\\'), fileSystem.Path.GetFullPath(documents.WorkspaceRoot).TrimEnd('/', '\\'),
                 StringComparison.OrdinalIgnoreCase);
-
-    // VB6 writes its project files in the ANSI code page of the machine.
-    private Encoding AnsiEncoding()
-        => CodePagesEncodingProvider.Instance.GetEncoding(options.Value.Environment.AnsiCodePage) ?? Encoding.Latin1;
 }

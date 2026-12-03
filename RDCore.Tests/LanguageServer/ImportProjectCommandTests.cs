@@ -59,7 +59,7 @@ public sealed class ImportProjectCommandTests
     }
 
     private ImportProjectCommand Sut(IWorkspaceProjects? projects = null)
-        => new(_documents, _reload, _writer, new ProjectFileLoader(_fileSystem), new InMemoryLibrarySource(), _fileSystem, Options.Create(new SdkAppOptions()), _server,
+        => new(_documents, _reload, _writer, TestProjectFileLoader.Of(_fileSystem), new InMemoryLibrarySource(), _fileSystem, Options.Create(new SdkAppOptions()), _server,
             Microsoft.Extensions.Logging.Abstractions.NullLogger<ImportProjectCommand>.Instance, projects);
 
     private void Write(string path, string text) => _fileSystem.AddFile(path, new MockFileData(Encoding.Latin1.GetBytes(text)));

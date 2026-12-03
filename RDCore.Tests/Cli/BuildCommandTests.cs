@@ -165,7 +165,7 @@ public sealed class BuildCommandTests
     private static BuildCommand Build(IConsoleMessageWriter writer, System.IO.Abstractions.IFileSystem fileSystem, BenchRunner runner,
         ProgramOutput? output = null, Func<string, string?>? hosts = null, AppOptions? settings = null,
         RDCore.SDK.Extensibility.Libraries.ExtensionLibraries? extensions = null, RDCore.SDK.Platform.IPlatformEnvironment? platform = null)
-        => new(writer, fileSystem, new ProjectFileLoader(fileSystem), runner, Options.Create(settings ?? new AppOptions()), extensions ?? ProbeLibrary.None(),
+        => new(writer, fileSystem, TestProjectFileLoader.Of(fileSystem), runner, Options.Create(settings ??new AppOptions()), extensions ?? ProbeLibrary.None(),
             platform ?? RDCore.SDK.Platform.PlatformEnvironment.Default, Options.Create(new SdkAppOptions()), output, hosts);
 
     [TestMethod]
@@ -867,7 +867,7 @@ public sealed class BuildCommandTests
 
         var runner = new BenchRunner(RuntimeEnvironmentProfile.Default, fileSystem, Substitute.For<IErrorDetailsRecorder>(), NullLoggerFactory.Instance,
             new RDCore.SDK.Runtime.Libraries.DirectoryLibrarySource(fileSystem, string.Empty));
-        var workspace = await ProgramWorkspace.LoadAsync(fileSystem, new ProjectFileLoader(fileSystem), Root, CancellationToken.None);
+        var workspace = await ProgramWorkspace.LoadAsync(fileSystem, TestProjectFileLoader.Of(fileSystem), Root, CancellationToken.None);
         var built = await runner.BuildAsync(workspace, new ProgramAssemblyBuilder(new System.Reflection.AssemblyName("Hello")),
             RuntimeEnvironmentProfile.Of(runner.Environment) with { Configuration = Enum.Parse<RDCore.SDK.Runtime.Abstract.Execution.VBBuildConfiguration>(configuration) }, CancellationToken.None);
         using (built.Provider)
@@ -1009,7 +1009,7 @@ public sealed class BuildCommandTests
         var error = new StringWriter();
         var runner = new BenchRunner(
             RuntimeEnvironmentProfile.Default, fileSystem, Substitute.For<IErrorDetailsRecorder>(), NullLoggerFactory.Instance, libraries, workspace);
-        var command = new RunCommand(fileSystem, new ProjectFileLoader(fileSystem), runner, Substitute.For<IErrorDetailsRecorder>(), output, error, keys,
+        var command = new RunCommand(fileSystem, TestProjectFileLoader.Of(fileSystem), runner, Substitute.For<IErrorDetailsRecorder>(), output, error, keys,
             Options.Create(settings));
         var exit = await command.ExecuteAsync(args, CancellationToken.None);
         return (exit, output.ToString().Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries).Select(line => line.Trim()).ToArray(), error.ToString());
@@ -1660,7 +1660,7 @@ public sealed class BuildCommandTests
         var output = new ThreadRecordingWriter();
         var runner = new BenchRunner(RuntimeEnvironmentProfile.Default, fileSystem, Substitute.For<IErrorDetailsRecorder>(), NullLoggerFactory.Instance,
             new RDCore.SDK.Runtime.Libraries.DirectoryLibrarySource(fileSystem, string.Empty));
-        var command = new RunCommand(fileSystem, new ProjectFileLoader(fileSystem), runner, Substitute.For<IErrorDetailsRecorder>(), output, new StringWriter());
+        var command = new RunCommand(fileSystem, TestProjectFileLoader.Of(fileSystem), runner, Substitute.For<IErrorDetailsRecorder>(), output, new StringWriter());
 
         Assert.AreEqual(0, await command.ExecuteAsync([Root], CancellationToken.None));
 

@@ -156,7 +156,7 @@ public sealed class VbpProjectImporterTests
         {
             [Path.Combine(moved, ProjectFile.FileName)] = new(written),
         });
-        var loaded = await new ProjectFileLoader(fileSystem).LoadAsync(moved);
+        var loaded = await TestProjectFileLoader.Of(fileSystem).LoadAsync(moved);
 
         var reference = loaded.ProjectInfo.References.Single();
         Assert.AreEqual("MSForms", reference.Name);
@@ -223,9 +223,7 @@ public sealed class VbpProjectImporterTests
     [TestMethod]
     public void AVbpThatStartsWithAByteOrderMark_IsReadInItsEncoding()
     {
-        var ansi = CodePagesEncodingProvider.Instance.GetEncoding(1252)!;
-
-        Assert.AreEqual("Name=\"Café\"", VbpProjectImporter.Decode([.. Encoding.UTF8.GetPreamble(), .. Encoding.UTF8.GetBytes("Name=\"Café\"")], ansi));
+        Assert.AreEqual("Name=\"Café\"", ModuleFileText.Decode([.. Encoding.UTF8.GetPreamble(), .. Encoding.UTF8.GetBytes("Name=\"Café\"")], 1252).Text);
     }
 
     // a client that keeps a .vbp and a .rdproj in step imports the .vbp again after each change: the platform's own settings survive it.
@@ -438,7 +436,7 @@ public sealed class VbpProjectImporterTests
     {
         var ansi = CodePagesEncodingProvider.Instance.GetEncoding(1252)!;
 
-        Assert.AreEqual("Name=\"Bataille navale à deux\"", VbpProjectImporter.Decode(ansi.GetBytes("Name=\"Bataille navale à deux\""), ansi));
-        Assert.AreEqual("Bataille navale à deux", VbpProjectImporter.Import(VbpProjectImporter.Decode(ansi.GetBytes("Name=\"Bataille navale à deux\""), ansi), "x.vbp", Libraries).Project.Name);
+        Assert.AreEqual("Name=\"Bataille navale à deux\"", ModuleFileText.Decode(ansi.GetBytes("Name=\"Bataille navale à deux\""), 1252).Text);
+        Assert.AreEqual("Bataille navale à deux", VbpProjectImporter.Import(ModuleFileText.Decode(ansi.GetBytes("Name=\"Bataille navale à deux\""), 1252).Text, "x.vbp", Libraries).Project.Name);
     }
 }

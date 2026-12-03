@@ -253,6 +253,12 @@
   <data name="ImportProject_SeveralProjects" xml:space="preserve">
     <value>« {0} » a plusieurs projets VB6 : nommez le .vbp à importer.</value>
   </data>
+  <data name="ImportProject_PathHelp" xml:space="preserve">
+    <value>Le projet VB6 (.vbp) à importer, ou un dossier qui en contient un.</value>
+  </data>
+  <data name="ImportProject_ForceHelp" xml:space="preserve">
+    <value>Remplace un .rdproj existant.</value>
+  </data>
   <data name="Repl_Ready" xml:space="preserve">
     <value>PRÊT.</value>
   </data>
