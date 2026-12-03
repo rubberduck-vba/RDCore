@@ -36,7 +36,7 @@ public static class ImplementsSemantics
         {
             foreach (var member in InterfaceMembersOf(implemented))
             {
-                CheckMember(module, implemented, member, errors);
+                CheckMember(module, implemented, member, resolver, errors);
             }
         }
 
@@ -56,8 +56,8 @@ public static class ImplementsSemantics
             ? module.ImplementedInterfaceLocations[index]
             : LocationOf(module);
 
-    private static SourceLocation LocationOfDirective(VBClassModuleSymbol module, VBClassModuleSymbol implemented)
-        => LocationOfDirective(module, implemented.IndexOfImplementedName(module.ImplementedInterfaceNames));
+    private static SourceLocation LocationOfDirective(VBClassModuleSymbol module, VBClassModuleSymbol implemented, ISymbolResolver resolver)
+        => LocationOfDirective(module, implemented.IndexOfImplementedName(module.ImplementedInterfaceNames, resolver));
 
     // Property Let, Property Set and Property Get derive from the subroutine's and the function's symbols, and are the
     // kinds of declaration they derive from only by inheritance.
@@ -131,7 +131,7 @@ public static class ImplementsSemantics
             {
                 if (i != j && $"{valid[j].Name}_".StartsWith($"{valid[i].Name}_", StringComparison.OrdinalIgnoreCase))
                 {
-                    errors.Add(VBCompileErrorInfo.For(VBCompileErrorId.InvalidImplementsDirective, LocationOfDirective(module, valid[j]),
+                    errors.Add(VBCompileErrorInfo.For(VBCompileErrorId.InvalidImplementsDirective, LocationOfDirective(module, valid[j], resolver),
                         $"the implemented interface name prefix '{valid[i].Name}_' begins the prefix '{valid[j].Name}_' of another interface (MS-VBAL §5.2.4.2)."));
                 }
             }
@@ -141,7 +141,8 @@ public static class ImplementsSemantics
     }
 
     private static void CheckMember(
-        VBClassModuleSymbol module, VBClassModuleSymbol implemented, VBTypeMemberSymbol member, ImmutableArray<VBCompileErrorInfo>.Builder errors)
+        VBClassModuleSymbol module, VBClassModuleSymbol implemented, VBTypeMemberSymbol member, ISymbolResolver resolver,
+        ImmutableArray<VBCompileErrorInfo>.Builder errors)
     {
         var name = $"{implemented.Name}_{member.Name}";
 
@@ -189,7 +190,7 @@ public static class ImplementsSemantics
                 continue;
             }
 
-            errors.Add(VBCompileErrorInfo.For(VBCompileErrorId.InterfaceMemberNotImplemented, LocationOfDirective(module, implemented),
+            errors.Add(VBCompileErrorInfo.For(VBCompileErrorId.InterfaceMemberNotImplemented, LocationOfDirective(module, implemented, resolver),
                 $"'{module.Name}' implements '{implemented.Name}' and needs to implement '{implemented.Name}.{member.Name}' with a {Describe(shape)} named '{name}' (MS-VBAL §5.2.4.2)."));
         }
     }
