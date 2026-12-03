@@ -285,7 +285,7 @@ internal sealed class ApplyFixTool(FixToolEdits fixes) : AssistantTool<ApplyFixT
     protected override string Render(EditToolResult result, CultureInfo culture) => FixToolText.Of(result, culture);
 }
 
-internal sealed class RenameTool(IRenameService rename, FixToolEdits fixes) : AssistantTool<RenameToolArguments, EditToolResult>
+internal sealed class RenameTool(RenameService rename, FixToolEdits fixes) : AssistantTool<RenameToolArguments, EditToolResult>
 {
     public override string Name => CoreAssistantTools.Rename;
 

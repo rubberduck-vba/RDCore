@@ -19,7 +19,7 @@ internal sealed record class MoveCloserToUsageAnswer(RefactorWorkspaceEdit? Edit
 /// Move Closer To Usage (<see cref="RefactoringKinds.MoveCloserToUsage"/>), of the variable named at a position of a document: what it asks and what it
 /// refuses or changes, and the edit it makes with the user's answer.
 /// </summary>
-internal sealed class MoveCloserToUsageService(IRenameService rename)
+internal sealed class MoveCloserToUsageService(RenameService rename)
 {
     /// <summary>
     /// The choice of the keyword a variable of a module is declared with in the procedure: <see cref="StaticKeyword"/> or <see cref="DimKeyword"/>.

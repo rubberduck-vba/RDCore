@@ -26,7 +26,7 @@ namespace RDCore.LanguageServer.Refactoring;
 /// client it is given.
 /// </summary>
 internal sealed class CodeActionService(
-    IRenameService rename, IWorkspaceDocumentService documents, IFileSystem fileSystem, IExtractMethodService extractMethod, MoveMemberService moveMember,
+    RenameService rename, IWorkspaceDocumentService documents, IFileSystem fileSystem, ExtractMethodService extractMethod, MoveMemberService moveMember,
     IPlatformClientCapabilitiesService clientCapabilities, OmniSharp.Extensions.JsonRpc.ISerializer serializer, IProjectFileService? projectFiles = null,
     ILibrarySource? libraries = null, EncapsulateFieldService? encapsulateField = null, ImplementInterfaceService? implementInterface = null,
     MoveCloserToUsageService? closerToUsage = null, ParameterReorderService? parameterReorder = null, InlineMemberService? inlineMember = null,
@@ -76,7 +76,7 @@ internal sealed class CodeActionService(
 /// not what the fix says already. It is preferred unless it changes what the code does.
 /// </para>
 /// <para>
-/// The statements of a selection that nothing refuses to extract are offered as a refactoring that extracts them as a procedure (<see cref="IExtractMethodService"/>).
+/// The statements of a selection that nothing refuses to extract are offered as a refactoring that extracts them as a procedure (<see cref="ExtractMethodService"/>).
 /// A client that expects <see cref="SDK.Client.Refactoring"/> runs it as a command (<see cref="RefactoringCommands.Refactor"/>), and asks its user before it
 /// applies it; any other is sent its edit, made with the defaults. An edit that changes what the code does is sent only to a client that takes change
 /// annotations, annotated as an edit the client asks its user to confirm before it applies it.
@@ -141,7 +141,7 @@ internal sealed class CodeActionService(
 /// </remarks>
 internal sealed class CodeActions(
     ClientCapabilities? client,
-    IRenameService rename, IWorkspaceDocumentService documents, IFileSystem fileSystem, IExtractMethodService extractMethod, MoveMemberService moveMember,
+    RenameService rename, IWorkspaceDocumentService documents, IFileSystem fileSystem, ExtractMethodService extractMethod, MoveMemberService moveMember,
     IPlatformClientCapabilitiesService clientCapabilities, OmniSharp.Extensions.JsonRpc.ISerializer serializer, IProjectFileService? projectFiles = null,
     ILibrarySource? libraries = null, EncapsulateFieldService? encapsulateField = null, ImplementInterfaceService? implementInterface = null,
     MoveCloserToUsageService? closerToUsage = null, ParameterReorderService? parameterReorder = null, InlineMemberService? inlineMember = null,

@@ -35,7 +35,7 @@ internal sealed record class DeclareAsClassAnswer(Uri Document, int? Version, IR
 /// Declare As Class (<see cref="RefactoringKinds.DeclareAsClass"/>), as a client asks it of a range of a document: a local declared <c>Object</c> or
 /// <c>Variant</c> that the code only <c>Set</c>s to objects of one class, declared as that class (<see cref="DeclareAsClassPlanner"/>).
 /// </summary>
-internal sealed class DeclareAsClassService(IRenameService rename, IParsingClientService parsing)
+internal sealed class DeclareAsClassService(RenameService rename, IParsingClientService parsing)
 {
     private static readonly ResourceManager Messages = new(
         "RDCore.LanguageServer.Services.Refactoring.DeclareAsClass.DeclareAsClassMessages", typeof(DeclareAsClassService).Assembly);

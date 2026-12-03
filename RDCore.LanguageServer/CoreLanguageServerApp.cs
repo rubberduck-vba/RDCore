@@ -207,14 +207,7 @@ internal sealed class CoreLanguageServerApp(
         services.AddSingleton(_ => ExternalServices.GetRequiredService<IOptions<SdkAppOptions>>());
 
         // the code actions, as textDocument/codeAction answers them, for the tools that fix code; the catalog holds those and the host's read tools.
-        services.AddSingleton<CodeActionService>(provider => new CodeActionService(
-            provider.GetRequiredService<IRenameService>(), provider.GetRequiredService<IWorkspaceDocumentService>(), provider.GetRequiredService<System.IO.Abstractions.IFileSystem>(),
-            provider.GetRequiredService<IExtractMethodService>(), provider.GetRequiredService<MoveMemberService>(), provider.GetRequiredService<IPlatformClientCapabilitiesService>(),
-            provider.GetRequiredService<OmniSharp.Extensions.JsonRpc.ISerializer>(), ExternalServices.GetService<IProjectFileService>(),
-            ExternalServices.GetService<RDCore.SDK.Runtime.Libraries.ILibrarySource>(), ExternalServices.GetService<EncapsulateFieldService>(),
-            ExternalServices.GetService<ImplementInterfaceService>(), ExternalServices.GetService<MoveCloserToUsageService>(),
-            ExternalServices.GetService<ParameterReorderService>(), ExternalServices.GetService<InlineMemberService>(),
-            ExternalServices.GetService<FactoryMethodService>(), ExternalServices.GetService<DeclareAsClassService>()));
+        services.AddSingleton<CodeActionService>();
         services.AddSingleton(provider => new Assistant.FixToolEdits(ExternalServices.GetRequiredService<Assistant.AssistantDocuments>(),
             ExternalServices.GetRequiredService<IDocumentDiagnosticsService>(), ExternalServices.GetRequiredService<IDocumentLifecycleService>(),
             provider.GetRequiredService<CodeActionService>(), ExternalServices.GetRequiredService<IWorkspaceDocumentService>(),
@@ -225,7 +218,7 @@ internal sealed class CoreLanguageServerApp(
             return new RDCore.SDK.Server.Assistant.AssistantToolCatalog(ExternalServices.GetServices<RDCore.SDK.Server.Assistant.IAssistantTool>().Concat(
             [
                 new Assistant.ListFixesTool(fixes), new Assistant.PreviewFixTool(fixes), new Assistant.ApplyFixTool(fixes),
-                new Assistant.RenameTool(provider.GetRequiredService<IRenameService>(), fixes),
+                new Assistant.RenameTool(provider.GetRequiredService<RenameService>(), fixes),
             ]));
         });
 

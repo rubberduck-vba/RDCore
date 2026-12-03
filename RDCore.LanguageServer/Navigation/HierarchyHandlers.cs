@@ -60,7 +60,7 @@ internal static class HierarchyItems
 /// Serves <c>textDocument/prepareCallHierarchy</c> (<strong>LSP 3.17</strong> §Prepare Call Hierarchy Request): the procedure named at a position, as an item
 /// of the call hierarchy (<see cref="SymbolHierarchy.PrepareCalls"/>).
 /// </summary>
-internal sealed class CallHierarchyPrepareHandler(IRenameService workspace) : CallHierarchyPrepareHandlerBase
+internal sealed class CallHierarchyPrepareHandler(RenameService workspace) : CallHierarchyPrepareHandlerBase
 {
     public override async Task<Container<CallHierarchyItem>?> Handle(CallHierarchyPrepareParams request, CancellationToken cancellationToken)
         => await workspace.ComposeAsync(cancellationToken) is { } composed
@@ -76,7 +76,7 @@ internal sealed class CallHierarchyPrepareHandler(IRenameService workspace) : Ca
 /// Serves <c>callHierarchy/incomingCalls</c> (<strong>LSP 3.17</strong> §Call Hierarchy Incoming Calls): the procedures that call an item, each with where in
 /// it the calls are written (<see cref="SymbolHierarchy.IncomingCalls"/>).
 /// </summary>
-internal sealed class CallHierarchyIncomingHandler(IRenameService workspace) : CallHierarchyIncomingHandlerBase
+internal sealed class CallHierarchyIncomingHandler(RenameService workspace) : CallHierarchyIncomingHandlerBase
 {
     public override async Task<Container<CallHierarchyIncomingCall>?> Handle(CallHierarchyIncomingCallsParams request, CancellationToken cancellationToken)
     {
@@ -100,7 +100,7 @@ internal sealed class CallHierarchyIncomingHandler(IRenameService workspace) : C
 /// Serves <c>callHierarchy/outgoingCalls</c> (<strong>LSP 3.17</strong> §Call Hierarchy Outgoing Calls): what an item calls, each with where in the item the
 /// calls are written (<see cref="SymbolHierarchy.OutgoingCalls"/>).
 /// </summary>
-internal sealed class CallHierarchyOutgoingHandler(IRenameService workspace) : CallHierarchyOutgoingHandlerBase
+internal sealed class CallHierarchyOutgoingHandler(RenameService workspace) : CallHierarchyOutgoingHandlerBase
 {
     public override async Task<Container<CallHierarchyOutgoingCall>?> Handle(CallHierarchyOutgoingCallsParams request, CancellationToken cancellationToken)
     {
@@ -124,7 +124,7 @@ internal sealed class CallHierarchyOutgoingHandler(IRenameService workspace) : C
 /// Serves <c>textDocument/prepareTypeHierarchy</c> (<strong>LSP 3.17</strong> §Prepare Type Hierarchy Request): the class named at a position, as an item of
 /// the type hierarchy (<see cref="SymbolHierarchy.PrepareTypes"/>).
 /// </summary>
-internal sealed class TypeHierarchyPrepareHandler(IRenameService workspace) : TypeHierarchyPrepareHandlerBase
+internal sealed class TypeHierarchyPrepareHandler(RenameService workspace) : TypeHierarchyPrepareHandlerBase
 {
     public override async Task<Container<TypeHierarchyItem>?> Handle(TypeHierarchyPrepareParams request, CancellationToken cancellationToken)
         => await workspace.ComposeAsync(cancellationToken) is { } composed
@@ -139,7 +139,7 @@ internal sealed class TypeHierarchyPrepareHandler(IRenameService workspace) : Ty
 /// <summary>
 /// Serves <c>typeHierarchy/supertypes</c> (<strong>LSP 3.17</strong> §Type Hierarchy Supertypes): the classes of the workspace an item's class implements.
 /// </summary>
-internal sealed class TypeHierarchySupertypesHandler(IRenameService workspace) : TypeHierarchySupertypesHandlerBase
+internal sealed class TypeHierarchySupertypesHandler(RenameService workspace) : TypeHierarchySupertypesHandlerBase
 {
     public override async Task<Container<TypeHierarchyItem>?> Handle(TypeHierarchySupertypesParams request, CancellationToken cancellationToken)
         => await workspace.ComposeAsync(cancellationToken) is { } composed && HierarchyItems.ItemOf(composed, request.Item.Data) is { } item
@@ -150,7 +150,7 @@ internal sealed class TypeHierarchySupertypesHandler(IRenameService workspace) :
 /// <summary>
 /// Serves <c>typeHierarchy/subtypes</c> (<strong>LSP 3.17</strong> §Type Hierarchy Subtypes): the classes of the workspace that implement an item's class.
 /// </summary>
-internal sealed class TypeHierarchySubtypesHandler(IRenameService workspace) : TypeHierarchySubtypesHandlerBase
+internal sealed class TypeHierarchySubtypesHandler(RenameService workspace) : TypeHierarchySubtypesHandlerBase
 {
     public override async Task<Container<TypeHierarchyItem>?> Handle(TypeHierarchySubtypesParams request, CancellationToken cancellationToken)
         => await workspace.ComposeAsync(cancellationToken) is { } composed && HierarchyItems.ItemOf(composed, request.Item.Data) is { } item

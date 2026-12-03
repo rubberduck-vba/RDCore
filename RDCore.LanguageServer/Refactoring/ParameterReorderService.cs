@@ -18,7 +18,7 @@ internal sealed record class ParameterReorderAnswer(RefactorWorkspaceEdit? Edit,
 /// Reorder Parameters (<see cref="RefactoringKinds.ReorderParameters"/>), of the procedure at a position of a document: what it asks and what it refuses or
 /// may change, and the edit it makes with the order the user puts the parameters in.
 /// </summary>
-internal sealed class ParameterReorderService(IRenameService rename)
+internal sealed class ParameterReorderService(RenameService rename)
 {
     /// <summary>
     /// The choice of the order of the parameters: a list, whose items are the parameters by name.

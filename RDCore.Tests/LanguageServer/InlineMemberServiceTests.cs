@@ -151,7 +151,6 @@ public sealed class InlineMemberServiceTests
         var service = server.GetRequiredService<InlineMemberService>();
         var prepared = await service.PrepareAsync(Document("Main.bas"), new SourcePosition(12, 5), CancellationToken.None);
 
-        Assert.IsInstanceOfType<InlineMemberService>(service);
         Assert.IsTrue(prepared.Choices.Any(choice => choice.Id == InlineMemberService.SitesChoice),
             string.Join(" | ", prepared.Notices.Select(notice => $"{notice.Code}: {notice.Message}")));
     }

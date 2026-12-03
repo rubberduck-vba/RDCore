@@ -47,7 +47,7 @@ internal sealed record class ImplementInterfaceAnswer(Uri Document, int? Version
 /// Implement Interface, as a client asks it of a range of a document: the procedures an <c>Implements</c> directive or a <c>WithEvents</c> variable on that
 /// range calls for, which the class module does not have (<see cref="InterfaceImplementation"/>).
 /// </summary>
-internal sealed class ImplementInterfaceService(IRenameService rename, IParsingClientService parsing, IOptions<SdkAppOptions> options)
+internal sealed class ImplementInterfaceService(RenameService rename, IParsingClientService parsing, IOptions<SdkAppOptions> options)
 {
     private static readonly ResourceManager Messages = new(
         "RDCore.LanguageServer.Services.Refactoring.ImplementInterface.ImplementInterfaceMessages", typeof(ImplementInterfaceService).Assembly);

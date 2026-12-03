@@ -32,7 +32,7 @@ internal sealed record class InlineMemberAnswer(RefactorWorkspaceEdit? Edit, str
 /// Inline Member (<see cref="RefactoringKinds.InlineMember"/>), of the member at a position of a document: the calls it inlines and why it refuses the others,
 /// whether it removes the member, and the edit it makes with the user's answers.
 /// </summary>
-internal sealed class InlineMemberService(IRenameService rename, IParsingClientService parsing, IOptions<SdkAppOptions> options)
+internal sealed class InlineMemberService(RenameService rename, IParsingClientService parsing, IOptions<SdkAppOptions> options)
 {
     /// <summary>
     /// The choice of the calls that are inlined: a list, whose items are the calls, each with the flag <see cref="InlineChoice"/>.

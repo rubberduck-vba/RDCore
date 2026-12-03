@@ -23,10 +23,10 @@ internal sealed record class MemberMoveAnswer(Uri Document, int? Version, IReadO
 
 /// <summary>
 /// Move Member Up and Move Member Down, as a client asks them of a range of a document, and Sort Members, of a whole document (<see cref="MemberMoves"/>),
-/// over the workspace as a rename composes it (<see cref="IRenameService.ComposeAsync"/>): the module's text and its parse, moved or sorted, and parsed again
+/// over the workspace as a rename composes it (<see cref="RenameService.ComposeAsync"/>): the module's text and its parse, moved or sorted, and parsed again
 /// to verify it.
 /// </summary>
-internal sealed class MoveMemberService(IRenameService rename, IParsingClientService parsing)
+internal sealed class MoveMemberService(RenameService rename, IParsingClientService parsing)
 {
     private static readonly ResourceManager Messages = new("RDCore.LanguageServer.Services.Refactoring.MoveMember.MoveMemberMessages", typeof(MoveMemberService).Assembly);
 

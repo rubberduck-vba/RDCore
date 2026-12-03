@@ -45,7 +45,7 @@ internal sealed record class FactoryMethodAnswer(Uri Document, int? Version, IRe
 /// Add Factory Method, as a client asks it of a range of a document: a <c>Public Function Create</c> of a class module that has a default instance
 /// (<see cref="FactoryMethod"/>).
 /// </summary>
-internal sealed class FactoryMethodService(IRenameService rename, IParsingClientService parsing, IOptions<SdkAppOptions> options)
+internal sealed class FactoryMethodService(RenameService rename, IParsingClientService parsing, IOptions<SdkAppOptions> options)
 {
     private static readonly ResourceManager Messages = new(
         "RDCore.LanguageServer.Services.Refactoring.FactoryMethod.FactoryMethodMessages", typeof(FactoryMethodService).Assembly);

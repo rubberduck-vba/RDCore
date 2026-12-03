@@ -30,7 +30,7 @@ namespace RDCore.LanguageServer.Refactoring;
 /// A client with nobody to ask (<see cref="SDK.Client.Unattended"/>) is sent the rest of the rename, without any of the edits that need confirming.
 /// </para>
 /// </remarks>
-internal sealed class RenameHandler(IRenameService rename, ILanguageServerFacade server, IServiceProvider services) : RenameHandlerBase
+internal sealed class RenameHandler(RenameService rename, ILanguageServerFacade server, IServiceProvider services) : RenameHandlerBase
 {
     // what the client said it can do, as it initialized: the edits are sent in the form it applies.
     private ClientCapabilities? _client;
@@ -108,7 +108,7 @@ internal sealed class RenameHandler(IRenameService rename, ILanguageServerFacade
 /// Serves <c>textDocument/prepareRename</c> (<strong>LSP 3.17</strong> §Prepare Rename Request): the name a rename at a position would rename, and the name it
 /// is declared with, which a client offers to edit.
 /// </summary>
-internal sealed class PrepareRenameHandler(IRenameService rename) : PrepareRenameHandlerBase
+internal sealed class PrepareRenameHandler(RenameService rename) : PrepareRenameHandlerBase
 {
     // what the client said it can do, as it initialized: a UserForm's control is renamed only for a client that puts its .frx back when the edit fails.
     private ClientCapabilities? _client;

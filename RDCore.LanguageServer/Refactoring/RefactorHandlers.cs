@@ -20,7 +20,7 @@ namespace RDCore.LanguageServer.Refactoring;
 /// answered an error.
 /// </remarks>
 internal sealed class RefactorPrepareHandler(
-    IExtractMethodService extractMethod, IPlatformClientCapabilitiesService clientCapabilities, EncapsulateFieldService? encapsulateField = null,
+    ExtractMethodService extractMethod, IPlatformClientCapabilitiesService clientCapabilities, EncapsulateFieldService? encapsulateField = null,
     MoveCloserToUsageService? closerToUsage = null, ParameterReorderService? parameterReorder = null, InlineMemberService? inlineMember = null)
     : RDCoreRequestHandler<RefactorPrepareRequest, RefactorPrepareResult>
 {
@@ -43,7 +43,7 @@ internal sealed class RefactorPrepareHandler(
 /// the client's to apply.
 /// </summary>
 internal sealed class RefactorApplyHandler(
-    IExtractMethodService extractMethod, IPlatformClientCapabilitiesService clientCapabilities, EncapsulateFieldService? encapsulateField = null,
+    ExtractMethodService extractMethod, IPlatformClientCapabilitiesService clientCapabilities, EncapsulateFieldService? encapsulateField = null,
     MoveCloserToUsageService? closerToUsage = null, ParameterReorderService? parameterReorder = null, InlineMemberService? inlineMember = null)
     : RDCoreRequestHandler<RefactorApplyRequest, RefactorWorkspaceEdit>
 {
@@ -84,7 +84,7 @@ internal sealed class RefactorApplyHandler(
 /// declares it, and what it would hide, before the refactoring is applied. A client's dialog asks it as its user types.
 /// </summary>
 internal sealed class RefactorIdentifierCheckHandler(
-    IExtractMethodService extractMethod, IPlatformClientCapabilitiesService clientCapabilities, EncapsulateFieldService? encapsulateField = null)
+    ExtractMethodService extractMethod, IPlatformClientCapabilitiesService clientCapabilities, EncapsulateFieldService? encapsulateField = null)
     : RDCoreRequestHandler<RefactorCheckIdentifierRequest, RefactorIdentifierCheckResult>
 {
     protected override async Task<RefactorIdentifierCheckResult> HandleAsync(RefactorCheckIdentifierRequest request, CancellationToken token)

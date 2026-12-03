@@ -33,7 +33,7 @@ internal sealed record class EncapsulateFieldAnswer(RefactorWorkspaceEdit? Edit,
 /// <summary>
 /// What Encapsulate Field refuses or would change of the field named at a position, and the edit that encapsulates it.
 /// </summary>
-internal sealed class EncapsulateFieldService(IRenameService rename, IParsingClientService parsing, IOptions<SdkAppOptions> options)
+internal sealed class EncapsulateFieldService(RenameService rename, IParsingClientService parsing, IOptions<SdkAppOptions> options)
 {
     /// <summary>
     /// The code of the change a reference makes that passes the field to a parameter that may be <c>ByRef</c>: the procedure writes to a copy of the

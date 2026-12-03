@@ -24,7 +24,7 @@ namespace RDCore.LanguageServer.Symbols;
 /// what is written at a position of a document, and of what a module declares.
 /// </summary>
 internal sealed class SemanticsDescriptionService(
-    IRenameService workspace,
+    RenameService workspace,
     IDocumentDiagnosticsService diagnostics,
     IWorkspaceDocumentService documents,
     IParsingClientService parsing,

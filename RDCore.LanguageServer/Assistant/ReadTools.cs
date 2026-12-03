@@ -122,7 +122,7 @@ internal sealed class FindSymbolTool(AssistantDocuments documents, WorkspaceSymb
     }
 }
 
-internal sealed class ReferencesTool(AssistantDocuments documents, IRenameService workspace) : AssistantTool<ReferencesToolArguments, LocationsToolResult>
+internal sealed class ReferencesTool(AssistantDocuments documents, RenameService workspace) : AssistantTool<ReferencesToolArguments, LocationsToolResult>
 {
     public override string Name => CoreAssistantTools.References;
 
@@ -155,7 +155,7 @@ internal sealed class ReferencesTool(AssistantDocuments documents, IRenameServic
     protected override string Render(LocationsToolResult result, CultureInfo culture) => ReadToolText.Of(result, culture);
 }
 
-internal sealed class DefinitionTool(AssistantDocuments documents, IRenameService workspace) : AssistantTool<PositionToolArguments, LocationsToolResult>
+internal sealed class DefinitionTool(AssistantDocuments documents, RenameService workspace) : AssistantTool<PositionToolArguments, LocationsToolResult>
 {
     public override string Name => CoreAssistantTools.Definition;
 
