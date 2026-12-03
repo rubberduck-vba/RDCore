@@ -141,12 +141,12 @@ public sealed class CollectionClassTests
     public async Task AKeyThatIsALigatureOfAnotherUnderTextCompare_IsError457()
         => Assert.AreEqual("457", await ErrorOfAsync("c.Add 1, \"ae\"", "c.Add 2, Chr(230)"));
 
-    // "Straße" and "STRASSE" are one key in Excel (N12, N13) and in vb6.exe (parity-029 collection-key-text).
+    // "Straße" and "STRASSE" are one key in Excel and in vb6.exe.
     [TestMethod]
     public async Task AKeyThatSpellsTheSharpSAsSS_IsError457()
         => Assert.AreEqual("457", await ErrorOfAsync("c.Add 1, \"Stra\" & ChrW(223) & \"e\"", "c.Add 2, \"STRASSE\""));
 
-    // vb6.exe (parity-029 collection-empty-key, an empty collection) and Excel (oracle collection-null N16, N17, N19) agree.
+    // vb6.exe (an empty collection) and Excel agree.
     [TestMethod]
     public async Task ANullOrEmptyPositionInACollectionWithNoMember_IsAnInvalidArgument()
     {
@@ -156,7 +156,7 @@ public sealed class CollectionClassTests
         Assert.AreEqual("5", await ErrorOfAsync("c.Remove Empty"));
     }
 
-    // Excel, oracle collection-null N01, N03, N05, N09.
+    // Excel: Null is not a position, a key, or a Before or After.
     [TestMethod]
     public async Task ANullPosition_InACollectionWithMembers_IsATypeMismatch_AndChangesNothing()
     {
@@ -168,7 +168,7 @@ public sealed class CollectionClassTests
         CollectionAssert.AreEqual(new[] { "13", "2" }, await ErrorAndCountOfAsync("c.Add 3, , Null"));
     }
 
-    // Excel, oracle collection-null N02, N04, N06, N10: Empty is position 0.
+    // Excel: Empty is position 0.
     [TestMethod]
     public async Task AnEmptyPosition_InACollectionWithMembers_IsSubscriptOutOfRange_AndChangesNothing()
     {
@@ -179,7 +179,7 @@ public sealed class CollectionClassTests
         CollectionAssert.AreEqual(new[] { "9", "2" }, await ErrorAndCountOfAsync("c.Add 3, , , Empty"));
     }
 
-    // Excel, oracle collection-null N07, N08: a key is a String; Empty is passed, so it is not an omitted key.
+    // Excel: a key is a String; Empty is passed, so it is not an omitted key.
     [TestMethod]
     public async Task ANullOrEmptyKey_IsATypeMismatch_AndAddsNothing()
     {
@@ -187,7 +187,7 @@ public sealed class CollectionClassTests
         CollectionAssert.AreEqual(new[] { "13", "2" }, await ErrorAndCountOfAsync("c.Add 3, Empty"));
     }
 
-    // Excel, oracle collection-null N18, N20: Before and After given together is 5 whatever they hold, an Empty included.
+    // Excel: Before and After given together is 5 whatever they hold, an Empty included.
     [TestMethod]
     public async Task BeforeAndAfterTogether_AreAnInvalidArgument_AnEmptyOneIncluded()
     {
