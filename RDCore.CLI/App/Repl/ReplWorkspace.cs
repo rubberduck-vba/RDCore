@@ -11,7 +11,7 @@ namespace RDCore.CLI.App.Repl;
 /// The shell is an ordinary LSP client and the platform is an ordinary platform: both want a
 /// workspace root with a <c>.rdproj</c> in it, and the language server and the environment host are
 /// separate processes that each read it from disk. So the shell scaffolds a real, private one rather
-/// than inventing an in-memory shape only some of the platform could see — the program buffer is an
+/// than inventing an in-memory shape only some of the platform could see: the program buffer is an
 /// ordinary document of the language server, opened in a real project.
 /// <para>
 /// It is deleted on the way out. A shell started against a real workspace
