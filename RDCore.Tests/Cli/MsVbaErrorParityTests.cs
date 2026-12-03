@@ -294,7 +294,7 @@ public sealed class MsVbaErrorParityTests
     [DataRow("Dim r As Pair ;; r.X = \"x\" ;; Debug.Print Err.Number", "13", DisplayName = "a field of a record let a String that is no number")]
     [DataRow("Dim v As Variant ;; v = 5 ;; LSet v = \"x\" ;; Debug.Print Err.Number", "0", DisplayName = "an LSet of a Variant that holds a number")]
     [DataRow("Dim pt As New Point ;; pt = 5 ;; Debug.Print Err.Number", "438", DisplayName = "a Let of an object whose class has no default member")]
-    // vb6.exe: parity-029 udt-variant-index - a Variant field that holds Empty has nothing to index, as a Variant variable that holds Empty has not.
+    // vb6.exe: a Variant field that holds Empty has nothing to index, and so has a Variant variable that holds Empty.
     [DataRow("Dim t As Boxed ;; t.V(1) = 5 ;; Debug.Print Err.Number", "13", DisplayName = "an element assigned of a Variant field that holds Empty")]
     [DataRow("Dim t As Boxed ;; Dim x ;; x = t.V(1) ;; Debug.Print Err.Number", "13", DisplayName = "an element read of a Variant field that holds Empty")]
     [DataRow("Dim v ;; v(1) = 5 ;; Debug.Print Err.Number", "13", DisplayName = "an element assigned of a Variant variable that holds Empty")]

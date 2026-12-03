@@ -1910,7 +1910,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
             ? ReadVariable(session, typed, handle, referenced: null, field.GetProperty(SymbolProperties.AutoInstantiated))
             : RuntimeSemanticsEvaluationResult.InternalError();
 
-    // a value that is neither an array nor an object - what a Variant holds when it holds a number, or nothing yet - has nothing to index, read or assigned: a
+    // a value that is neither an array nor an object - what a Variant holds when it holds a number or Empty - has nothing to index, read or assigned: a
     // type mismatch (MS-VBA).
     internal static VBRuntimeErrorInfo NothingToIndex(ExpressionNode expression, VBTypedValue? indexed)
         => VBRuntimeErrorInfo.For(VBRuntimeErrorId.TypeMismatch, expression.Location, string.Format(Exceptions.VBIndex_NothingToIndex_Verbose, indexed?.TypeInfo.Name));
