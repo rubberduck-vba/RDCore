@@ -60,11 +60,14 @@ public sealed class ParamArrayByRefTests
     public async Task WhatIsAssignedToTheElement_IsLetCoercedToTheVariablesDeclaredType(string value, string body, string expected)
         => Assert.AreEqual(expected, await RunAsync(string.Format(Stash, value), body));
 
-    // an element passed on by reference is still the variable: what the procedure it is passed to assigns to its parameter is let-coerced to the variable's type.
-    private const string PassedOn = "Private Sub Outer(ParamArray b() As Variant) ;;     Assign b(0) ;; End Sub ;; Private Sub Assign(ByRef x As Variant) ;;     x = {0} ;; End Sub"
-        + " ;; Private Sub Outer2(ParamArray b() As Variant) ;;     Middle b(0) ;; End Sub ;; Private Sub Middle(ByRef y As Variant) ;;     Assign y ;; End Sub";
+    // an element passed on by reference is the variable: what the procedure it is passed to assigns to its parameter is let-coerced to the
+    // variable's type.
+    private const string PassedOn = "Private Sub Outer(ParamArray b() As Variant) ;;     Assign b(0) ;; End Sub"
+        + " ;; Private Sub Assign(ByRef x As Variant) ;;     x = {0} ;; End Sub"
+        + " ;; Private Sub Outer2(ParamArray b() As Variant) ;;     Middle b(0) ;; End Sub"
+        + " ;; Private Sub Middle(ByRef y As Variant) ;;     Assign y ;; End Sub";
 
-    // Excel-verified: oracle paramarray-byref-passed-on P1-P5
+    // Excel-verified.
     [TestMethod]
     [DataRow("x + 0.75", "Dim n As Long ;; n = 1 ;; Outer n ;; P n ;; P TypeName(n)", "2|Long|", DisplayName = "a Long, given a Double")]
     [DataRow("\"abc\"", "Dim n As Long ;; n = 1 ;; Outer n ;; P Err.Number ;; P n", "13|1|", DisplayName = "what a Long cannot hold is a type mismatch")]
