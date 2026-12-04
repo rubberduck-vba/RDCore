@@ -30,8 +30,8 @@ public static class PropertyBinding
     /// variable for a <see cref="PropertyUse.Read"/>, the Property Let for a <see cref="PropertyUse.LetTarget"/>, the Property Set for a
     /// <see cref="PropertyUse.SetTarget"/>. Where the name declares no accessor for the use, the access is made through what the name declares otherwise:
     /// the member itself, which is what a Let or a Set of a public variable assigns, then what the Property Get returns (MS-VBAL §5.4.3.8, §5.4.3.9).
-    /// A Let never calls a Property Set, nor a Set a Property Let. What can be read is a Property Get, a Function, a Sub, a variable or a constant: any
-    /// other member of the name, an Event for one, is no candidate.
+    /// A Let never calls a Property Set, nor a Set a Property Let. What can be read is a Property Get, a Function, a constant (these are returning
+    /// members), a Sub or a variable: any other member of the name, an Event for one, is no candidate.
     /// </summary>
     /// <param name="named">The members one name stands for in one module or class.</param>
     /// <param name="use">What the access is used for.</param>
@@ -51,8 +51,7 @@ public static class PropertyBinding
                 case VBPropertySetMemberSymbol:
                     set ??= member;
                     break;
-                case VBReturningMemberSymbol or VBProcedureMemberSymbol
-                    or { Kind: SymbolKindExt.Field or SymbolKindExt.Variable or SymbolKindExt.Constant }:
+                case VBReturningMemberSymbol or VBProcedureMemberSymbol or { Kind: SymbolKindExt.Field or SymbolKindExt.Variable }:
                     reader ??= member;
                     break;
             }
