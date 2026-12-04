@@ -1739,7 +1739,9 @@ internal class DeclarationsParseTreeListener(Uri sourceUri, ModuleNode moduleNod
             }
         }
 
-        CurrentBuilder.AddChild(new IndexExpressionNode(GetCurrentNodeId(), context.GetSourceLocation(_rootUri), callee, arguments));
+        // MS-VBAL 5.6.10 binds the name Left by the number of arguments it is called with, so a simple name callee carries it.
+        var called = callee is SimpleNameExpressionNode name ? name with { IndexArgumentCount = arguments.Length } : callee;
+        CurrentBuilder.AddChild(new IndexExpressionNode(GetCurrentNodeId(), context.GetSourceLocation(_rootUri), called, arguments));
     }
 
     // the keyword a call is written on, by token: a name written [UBound], or typed with a hint, or a member called that, is
