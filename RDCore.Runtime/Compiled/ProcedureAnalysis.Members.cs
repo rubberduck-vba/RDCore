@@ -40,12 +40,11 @@ internal sealed partial class ProcedureAnalysis
     // field, and a member of anything else, is not. A member of an object variable declared As New is one: compiled code assigns it while the variable holds
     // an object, and while the variable holds Nothing the interpreter assigns it, which makes the object (MS-VBAL §5.2.3.1.4).
     private bool IsMemberOfAnObject(BoundNode node)
-        => node is BoundMember { IsLateBound: false, Arguments: null } member && member.Owner switch
+        => node is BoundMember { IsLateBound: false, Arguments: null } member && ReceiverOf(member) is not null && member.Owner switch
         {
             null => _withExpression is { } with && _evaluator.DeclaredTypeOf(_session, with, new RuntimeEvaluationContext(_procedure.Uri)) is VBClassType,
-            BoundVariable variable => ObjectSlotOf(variable, receiver: true) is not null
-                && variable.Variable is SDK.Model.Symbols.Abstract.ITypedSymbol { ResolvedType: VBClassType },
-            BoundInstance instance => MeSlotOf(instance) is not null,
+            BoundVariable variable => variable.Variable is SDK.Model.Symbols.Abstract.ITypedSymbol { ResolvedType: VBClassType },
+            BoundInstance => true,
             BoundMember field => RecordFieldOf(field) is (_, VBClassType),
             _ => false,
         };
@@ -82,7 +81,7 @@ internal sealed partial class ProcedureAnalysis
     private MemberFieldLetStep? MemberFieldLetOf(int offset, AssignmentStatementNode assignment, BoundNode assigned)
     {
         if (Bind(assignment.Target) is not BoundMember { DeclaredClass: not null, Member: VBModuleFieldVariableMemberSymbol field, Arguments: null, IsLateBound: false } member
-            || ScalarKinds.Of(field.ResolvedType) is not { } kind || !TryReceiverOf(member, out var receiver, out var with, out var held))
+            || ScalarKinds.Of(field.ResolvedType) is not { } kind || ReceiverOf(member) is not { IsMe: false } receiver)
         {
             return null;
         }
@@ -96,7 +95,7 @@ internal sealed partial class ProcedureAnalysis
 
         var number = _memberFields.Count;
         _memberFields.Add(new CompiledMemberField(member, kind));
-        return new MemberFieldLetStep(offset, number, receiver, value) { WithAt = with, ReceiverField = held };
+        return new MemberFieldLetStep(offset, number, receiver.Slot, value) { WithAt = receiver.WithAt, ReceiverField = receiver.Field };
     }
 
     // MS-VBAL §5.4.3.8, §5.4.3.9 with a <member-access-expression> target that is a property of an object variable of the activation, of the object an
@@ -113,28 +112,11 @@ internal sealed partial class ProcedureAnalysis
     {
         if (Bind(assignment.Target) is not BoundMember { IsLateBound: false, Arguments: null } target
             || (target.DeclaredClass ?? DeclaredClassOf(target)) is not { } declared
-            || (target.Owner is null ? _enclosingWith is null : target.Owner is not (BoundVariable or BoundMember))
             || AccessorOf(declared, target.Access.Member.IdentifierName, isSet) is not { } accessor
             || RuntimeProcedureInvoker.GetParameters(accessor) is not [{ Name: SDK.Model.Tokens.Me }, var valueParameter]
             || IsObjectType(valueParameter.ResolvedType) != isSet
-            || !ConvertsWithoutDeclining(assignment.Value, valueParameter))
-        {
-            return null;
-        }
-
-        int? receiver = null;
-        if (target.Owner is BoundVariable owner)
-        {
-            if (ObjectSlotOf(owner, receiver: true) is not { } slot)
-            {
-                return null;
-            }
-
-            receiver = slot;
-        }
-
-        var held = target.Owner is BoundMember field ? ObjectFieldOf(field) : null;
-        if (target.Owner is BoundMember && held is null)
+            || !ConvertsWithoutDeclining(assignment.Value, valueParameter)
+            || ReceiverOf(target) is not { IsMe: false } receiver)
         {
             return null;
         }
@@ -142,16 +124,14 @@ internal sealed partial class ProcedureAnalysis
         var mark = _reasons.Count;
         var value = new BoundArgument(valueParameter, ArgumentPassing.Value, assignment.Value, Bind(assignment.Value), Plan: null, Elements: []);
         var call = CallWith(accessor, [valueParameter], [value], CallStep.NoResult, offset, CallUse.Statement, resultKind: null,
-            target with { Member = accessor, DeclaredClass = declared }, receiver, at: null);
+            target with { Member = accessor, DeclaredClass = declared }, receiver.Slot, at: null);
         if (call is null)
         {
             _reasons.RemoveRange(mark, _reasons.Count - mark);
             return null;
         }
 
-        return held is not null ? call with { ReceiverField = held }
-            : receiver is null ? call with { WithAt = _enclosingWith }
-            : call;
+        return call with { WithAt = receiver.WithAt, ReceiverField = receiver.Field };
     }
 
     // whether compiled code converts the value to the kind of the parameter without declining, whatever value of its declared type it is, short of one out of

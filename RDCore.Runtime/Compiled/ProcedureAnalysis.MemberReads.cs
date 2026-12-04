@@ -53,15 +53,16 @@ internal sealed partial class ProcedureAnalysis
             return null;
         }
 
+        var receiver = ReceiverOf(member) is { IsMe: false } reached ? reached : (ObjectReceiver?)null;
         ObjectCallNode? returned = null;
-        if (!TryReceiverOf(member, out var receiver, out var with, out var held) && (member.Owner is not { } owner || (returned = ObjectCallOf(owner)) is null))
+        if (receiver is null && (member.Owner is not { } owner || (returned = ObjectCallOf(owner)) is null))
         {
             return null;
         }
 
         var number = _memberFields.Count;
         _memberFields.Add(new CompiledMemberField(member, kind));
-        return new MemberFieldNode(number, receiver, kind) { WithAt = with, ReceiverField = held, ReceiverCall = returned };
+        return new MemberFieldNode(number, receiver?.Slot, kind) { WithAt = receiver?.WithAt, ReceiverField = receiver?.Field, ReceiverCall = returned };
     }
 
     // a String public variable of variable length of an object declared as a class, read as a scalar one is (MemberFieldOf): the text its cell holds
@@ -69,39 +70,31 @@ internal sealed partial class ProcedureAnalysis
     private TextNode? MemberTextOf(BoundMember member)
     {
         if (member is not { DeclaredClass: not null, Member: VBModuleFieldVariableMemberSymbol field, Arguments: null, IsLateBound: false }
-            || !IsText(field.ResolvedType) || !TryReceiverOf(member, out var receiver, out var with, out var held))
+            || !IsText(field.ResolvedType) || ReceiverOf(member) is not { IsMe: false } receiver)
         {
             return null;
         }
 
         var number = _memberFields.Count;
         _memberFields.Add(new CompiledMemberField(member, default));
-        return new MemberTextNode(number, receiver) { WithAt = with, ReceiverField = held };
+        return new MemberTextNode(number, receiver.Slot) { WithAt = receiver.WithAt, ReceiverField = receiver.Field };
     }
 
-    // the object a variable of an object is read of: the object of the enclosing With block, of an object variable of the activation or of the default
-    // instance of a class, or of an object field of one of its records. An object variable declared As New is one too: while it holds Nothing, compiled
-    // code finds no object (CompiledActivation.MemberFieldIn, LibraryReceiverIn) and the interpreter reads it, which makes the object (MS-VBAL §5.2.3.1.4).
-    private bool TryReceiverOf(BoundMember member, out int? receiver, out int? with, out FieldPath? held)
+    // the object a member is read, assigned or called on, as compiled code reaches it: the object of the enclosing With block, Me, an object variable of the
+    // activation or the default instance of a class, by its slot, or the object an object field of one of its records holds. An object variable declared As
+    // New is one too: while it holds Nothing, compiled code finds no object (CompiledActivation.CanCallMember, MemberFieldIn, LibraryReceiverIn) and the
+    // interpreter reads it, which makes the object (MS-VBAL §5.2.3.1.4). None for any other owner. A variable of the default instance is given its field slot
+    // here, so a caller asks once nothing else rules the member out.
+    private ObjectReceiver? ReceiverOf(BoundMember member) => member.Owner switch
     {
-        (receiver, with, held) = (null, null, null);
-        switch (member.Owner)
-        {
-            case null when _enclosingWith is { } opener:
-                with = opener;
-                return true;
+        null => _enclosingWith is { } opener ? new ObjectReceiver(WithAt: opener) : null,
+        BoundInstance instance => MeSlotOf(instance) is { } me ? new ObjectReceiver(Slot: me, IsMe: true) : null,
+        BoundVariable variable => ObjectSlotOf(variable, receiver: true) is { } slot ? new ObjectReceiver(Slot: slot) : null,
+        BoundMember owner => ObjectFieldOf(owner) is { } path ? new ObjectReceiver(Field: path) : null,
+        _ => null,
+    };
 
-            case BoundVariable owner
-                when (owner.Variable is VBPredeclaredInstanceSymbol ? FieldSlotOf(owner, receiver: true) : ObjectSlotOf(owner, receiver: true)) is { } slot:
-                receiver = slot;
-                return true;
-
-            case BoundMember owner when ObjectFieldOf(owner) is { } path:
-                held = path;
-                return true;
-
-            default:
-                return false;
-        }
-    }
+    // where an object a member is reached on is: in the slot of an object variable of the activation or of Me (IsMe), the object of the enclosing With
+    // block opened at WithAt, or held in an object field of a record (Field). One of the three is set.
+    private readonly record struct ObjectReceiver(int? Slot = null, int? WithAt = null, FieldPath? Field = null, bool IsMe = false);
 }

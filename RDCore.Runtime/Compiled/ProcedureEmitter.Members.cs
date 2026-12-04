@@ -17,19 +17,11 @@ internal sealed partial class ProcedureEmitter
         var held = let.ReceiverField is { } path ? EmitObjectFieldCell(new ObjectFieldNode(path)) : null;
         _il.Emit(OpCodes.Ldarg_0);
         _il.Emit(OpCodes.Ldc_I4, let.Field);
-        if (let.WithAt is { } with)
-        {
-            _il.Emit(OpCodes.Ldc_I4, with);
-        }
-        else
-        {
-            _il.Emit(OpCodes.Ldloc, held ?? _objects[let.Receiver!.Value]);
-        }
-
+        var ofWith = EmitReceiver(let.WithAt, held, let.Receiver);
         LoadAsBoth(value, kind);
-        _il.Emit(OpCodes.Call, Activation.GetMethod(let.WithAt is null
-            ? nameof(CompiledActivation.TryLetMemberField)
-            : nameof(CompiledActivation.TryLetMemberFieldOfWith))!);
+        _il.Emit(OpCodes.Call, Activation.GetMethod(ofWith
+            ? nameof(CompiledActivation.TryLetMemberFieldOfWith)
+            : nameof(CompiledActivation.TryLetMemberField))!);
         _il.Emit(OpCodes.Brfalse, Fail(RecoverAt(let.Offset)));
     }
 
