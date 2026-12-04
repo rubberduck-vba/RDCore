@@ -1,4 +1,7 @@
+using System.Collections.Frozen;
 using RDCore.Runtime.Execution.Frames;
+using RDCore.Runtime.LanguageCore.StdLib;
+using RDCore.Runtime.LanguageCore.StdLib.Abstract;
 using RDCore.SDK.Model;
 using RDCore.SDK.Model.Errors;
 using RDCore.SDK.Model.Types;
@@ -218,19 +221,28 @@ internal static class ExtendedIntermediates
     /// infinity and an overflow, pending (A16, A17, C02-C06).
     /// </summary>
     /// <returns>The value; <see langword="null"/> when <paramref name="function"/> is none of them.</returns>
-    public static WideValue? Apply(string function, WideValue argument) => !Applies(function) ? null : function switch
-    {
-        "IStdMathModule.Abs/1" => argument with { Value = argument.Value.Abs() },
-        "IStdConversionModule.Int/1" => argument with { Value = argument.Value.RoundToIntegral(MidpointRounding.ToNegativeInfinity) },
-        "IStdConversionModule.Fix/1" => argument with { Value = argument.Value.RoundToIntegral(MidpointRounding.ToZero) },
-        "IStdConversionModule.CDbl/1" => Rounded(argument, VBDoubleType.TypeInfo),
-        _ => Rounded(argument, VBSingleType.TypeInfo),
-    };
+    public static WideValue? Apply(string function, WideValue argument)
+        => function == AbsFunction ? argument with { Value = argument.Value.Abs() }
+            : function == IntFunction ? argument with { Value = argument.Value.RoundToIntegral(MidpointRounding.ToNegativeInfinity) }
+            : function == FixFunction ? argument with { Value = argument.Value.RoundToIntegral(MidpointRounding.ToZero) }
+            : function == CDblFunction ? Rounded(argument, VBDoubleType.TypeInfo)
+            : function == CSngFunction ? Rounded(argument, VBSingleType.TypeInfo)
+            : null;
 
     /// <summary>Whether <paramref name="function"/> is one of the functions <see cref="Apply"/> computes.</summary>
     public static bool Applies(string function)
-        => function is "IStdMathModule.Abs/1" or "IStdConversionModule.Int/1" or "IStdConversionModule.Fix/1" or "IStdConversionModule.CDbl/1"
-            or "IStdConversionModule.CSng/1";
+        => function == AbsFunction || function == IntFunction || function == FixFunction || function == CDblFunction || function == CSngFunction;
+
+    // the library keys of the functions this type computes, built from their declarations: a renamed member, or one given another arity, fails the type's
+    // initializer.
+    internal static readonly string AbsFunction = Key<IStdMathModule>(nameof(IStdMathModule.Abs));
+    internal static readonly string SgnFunction = Key<IStdMathModule>(nameof(IStdMathModule.Sgn));
+    internal static readonly string IntFunction = Key<IStdConversionModule>(nameof(IStdConversionModule.Int));
+    internal static readonly string FixFunction = Key<IStdConversionModule>(nameof(IStdConversionModule.Fix));
+    internal static readonly string CDblFunction = Key<IStdConversionModule>(nameof(IStdConversionModule.CDbl));
+    internal static readonly string CSngFunction = Key<IStdConversionModule>(nameof(IStdConversionModule.CSng));
+
+    private static string Key<T>(string name) => StdLibSymbolReader.ExternalTargetOf(typeof(T), name, 1);
 
     private static WideValue Rounded(WideValue argument, VBType type)
     {
@@ -243,16 +255,17 @@ internal static class ExtendedIntermediates
     /// <c>CLng</c>, <c>CLngLng</c>, <c>CCur</c>, <c>CBool</c>.
     /// </summary>
     /// <returns>The type; <see langword="null"/> when <paramref name="function"/> is none of them.</returns>
-    public static VBType? ConversionOf(string function) => function switch
+    public static VBType? ConversionOf(string function) => Conversions.GetValueOrDefault(function);
+
+    private static readonly FrozenDictionary<string, VBType> Conversions = new Dictionary<string, VBType>
     {
-        "IStdConversionModule.CByte/1" => VBByteType.TypeInfo,
-        "IStdConversionModule.CInt/1" => VBIntegerType.TypeInfo,
-        "IStdConversionModule.CLng/1" => VBLongType.TypeInfo,
-        "IStdConversionModule.CLngLng/1" => VBLongLongType.TypeInfo,
-        "IStdConversionModule.CCur/1" => VBCurrencyType.TypeInfo,
-        "IStdConversionModule.CBool/1" => VBBooleanType.TypeInfo,
-        _ => null,
-    };
+        [Key<IStdConversionModule>(nameof(IStdConversionModule.CByte))] = VBByteType.TypeInfo,
+        [Key<IStdConversionModule>(nameof(IStdConversionModule.CInt))] = VBIntegerType.TypeInfo,
+        [Key<IStdConversionModule>(nameof(IStdConversionModule.CLng))] = VBLongType.TypeInfo,
+        [Key<IStdConversionModule>(nameof(IStdConversionModule.CLngLng))] = VBLongLongType.TypeInfo,
+        [Key<IStdConversionModule>(nameof(IStdConversionModule.CCur))] = VBCurrencyType.TypeInfo,
+        [Key<IStdConversionModule>(nameof(IStdConversionModule.CBool))] = VBBooleanType.TypeInfo,
+    }.ToFrozenDictionary(StringComparer.Ordinal);
 
     /// <summary>
     /// <c>Sgn</c> of an extended value: -1, 0 or 1, an <c>Integer</c>; the value is not stored, but what is pending is raised, and a NaN is an invalid

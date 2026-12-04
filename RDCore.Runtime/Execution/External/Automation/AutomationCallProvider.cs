@@ -53,8 +53,7 @@ public sealed class AutomationCallProvider(IRuntimeSession session, IAutomationS
     private static readonly string CurrentKey = EnumeratorKey(nameof(IStdEnumVariantClass.Current));
     private static readonly string ResetKey = EnumeratorKey(nameof(IStdEnumVariantClass.Reset));
 
-    private static string EnumeratorKey(string member)
-        => StdLibSymbolReader.ExternalTargetOf(typeof(IStdEnumVariantClass), typeof(IStdEnumVariantClass).GetMethod(member)!);
+    private static string EnumeratorKey(string member) => StdLibSymbolReader.ExternalTargetOf(typeof(IStdEnumVariantClass), member);
 
     // what the last member the enumerator moved to was: IEnumVARIANT hands a member over once, and the loop reads it after.
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<object, StrongBox<object?>> Moved = [];

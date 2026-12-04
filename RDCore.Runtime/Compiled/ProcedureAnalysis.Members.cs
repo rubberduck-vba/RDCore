@@ -45,7 +45,7 @@ internal sealed partial class ProcedureAnalysis
             null => _withExpression is { } with && _evaluator.DeclaredTypeOf(_session, with, new RuntimeEvaluationContext(_procedure.Uri)) is VBClassType,
             BoundVariable variable => ObjectSlotOf(variable, receiver: true) is not null
                 && variable.Variable is SDK.Model.Symbols.Abstract.ITypedSymbol { ResolvedType: VBClassType },
-            BoundInstance => MeSlot is not null,
+            BoundInstance instance => MeSlotOf(instance) is not null,
             BoundMember field => RecordFieldOf(field) is (_, VBClassType),
             _ => false,
         };
