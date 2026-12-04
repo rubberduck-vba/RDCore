@@ -813,7 +813,7 @@ internal static class InlineCall
                 var local = Fresh(parameter.Name);
                 _replacements[parameter.SemanticId] = local;
                 _before.Add($"Dim {local} As {type.Name}");
-_before.Add($"{(isObject ? "Set " : string.Empty)}{local} = {argumentText}");
+                _before.Add($"{(isObject ? "Set " : string.Empty)}{local} = {argumentText}");
 
                 // the copy of an object the caller holds in no variable of its own (`New Tracker`, a function's result) is the callee's to let go of.
                 if (isObject && variable is null && argument is not LiteralExpressionNode)
