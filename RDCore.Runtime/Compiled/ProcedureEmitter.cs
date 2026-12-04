@@ -982,9 +982,10 @@ internal sealed partial class ProcedureEmitter
         // way (CompiledActivation.EnterDirectly); through the invoker otherwise. A member of an object is the object's class's to say: its typed entry is the
         // one EnterMemberDirectly entered, called through its pointer, of the signature the member it was bound to has. A member given an object is called
         // through its binding, which gives the object to its parameter as the interpreter gives it, and so is one given a Variant it leaves out. One that
-        // returns a String or a Variant given to the standard library is called through the invoker, which holds what it returns as the statement's
-        // temporary; one that returns an object holds it so as it returns (CompiledActivation.ReturnedDirectly).
-        var returnsWhole = _analysis.Callees[call.Callee] is { Use: CallUse.Value };
+        // returns a String given to the standard library is called through the invoker, which holds what it returns as the statement's temporary; one that
+        // returns an object or a Variant holds it so as it returns, and a Variant's payload is kept as it is (CompiledActivation.ReturnedDirectly).
+        var returnsWhole = _analysis.Callees[call.Callee] is { Use: CallUse.Value, Procedure: var valued }
+            && ProcedureAnalysis.ReturnedType(valued) is not SDK.Model.Types.VBVariantType;
         var direct = returnsWhole ? null : _directs[call.Callee];
         if (direct is not null || call.IsOfAMember && !_analysis.Callees[call.Callee].Parameters.Contains(null) && !returnsWhole)
         {

@@ -1262,6 +1262,21 @@ public sealed partial class CompiledActivation : ILightActivation
             return _returnedObject is not null;
         }
 
+        // a Variant, which compiled code takes the payload of (TakeReturnedPayload) or gives to the standard library (TakeReturnedValue): a value of a scalar
+        // type the callee holds with no frame is kept as its payload, which nothing holds; anything else, as an object is.
+        if (called.Use is CallUse.Value)
+        {
+            if (callee.HeldPayload() is { } held)
+            {
+                (_returnedPayload, _returnsPayload) = (held, true);
+                return true;
+            }
+
+            _returnedObject = ReturnedBy(callee);
+            _failed = _returnedObject is null ? RuntimeExecutionOutcome.InternalError : null;
+            return _returnedObject is not null;
+        }
+
         if (called.Use is CallUse.Text)
         {
             _returnedText = ReturnedBy(callee);
