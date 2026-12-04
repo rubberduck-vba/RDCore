@@ -561,6 +561,27 @@ public sealed class GenerateFromUseServiceTests
             "each is refused, naming where the class implements it: " + string.Join(" | ", offers.Select(offer => offer.Refusal)));
     }
 
+    // a member its uses cannot write refuses the module, naming the member: none of a property's, a procedure's, or an array's shapes is written from them.
+    [TestMethod]
+    [DataRow("    Dim r As Record|    Foo.Data = r", "Foo.Data", "Data", DisplayName = "assigned a Type")]
+    [DataRow("    Foo.Items(1) = 2", "Foo.Items", "Items", DisplayName = "assigned with an index")]
+    public async Task AModuleWhoseMemberItsUsesCannotWrite_IsRefused(string body, string written, string member)
+    {
+        var program = Program(body.Split('|'));
+        var workspace = Workspace(program, Helper("Public Type Record|    Value As Long|End Type"));
+        var at = At(program, written, "Foo");
+
+        var offers = await ModuleOffersAsync(workspace, at);
+        var answer = await workspace.Service.GenerateAsync(Document("Program.bas"), at, GeneratedModuleKind.StandardModule, createsFiles: true,
+            CancellationToken.None);
+
+        Assert.IsNotEmpty(offers);
+        Assert.IsTrue(offers.All(offer => offer.Refusal?.Contains($"'{member}'", StringComparison.Ordinal) == true),
+            "each is refused, naming the member: " + string.Join(" | ", offers.Select(offer => offer.Refusal)));
+        Assert.IsNull(answer.Edit);
+        Assert.AreEqual(offers[0].Refusal, answer.Refusal);
+    }
+
     // a file the project does not list is nothing of the workspace, but the edit would not create it over one.
     [TestMethod]
     public async Task AModuleWhoseFileExists_IsRefused()

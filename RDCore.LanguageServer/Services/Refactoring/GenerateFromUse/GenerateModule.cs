@@ -85,7 +85,7 @@ internal static partial class GenerateFromUsePlanner
             _ => [],
         };
 
-        var refusal = name.Length > SymbolRename.MaxModuleName ?new GenerateFromUseRefusal(GenerateFromUseRefusalKind.NameTooLong)
+        var refusal = name.Length > SymbolRename.MaxModuleName ? new GenerateFromUseRefusal(GenerateFromUseRefusalKind.NameTooLong)
             : uses.Implements is { } implemented ? new GenerateFromUseRefusal(GenerateFromUseRefusalKind.Implemented, Where: implemented)
             : null;
         var newLine = TextLines.Of(source.Source).NewLine;

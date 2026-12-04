@@ -28,15 +28,12 @@ internal static partial class GenerateFromUsePlanner
                 : TypeIn(context, source.Module, name) switch
                 {
                     VBUserDefinedTypeMemberSymbol => null,
-                    VBEnumMemberSymbol => Intrinsic(VBTypeNames.VBLong),
-                    _ => Intrinsic(VBTypeNames.VBObject),
+                    VBEnumMemberSymbol => VBLongType.TypeInfo,
+                    _ => VBObjectType.TypeInfo,
                 };
 
-        private static VBType Intrinsic(string name)
-            => IntrinsicVBTypes.TryResolve(name, out var type) ? type : throw new InvalidOperationException($"{name} is an intrinsic type.");
-
         // the shape of a member from its uses in one procedure or several, the first use's procedure first; null where its uses cannot write it: a use
-        // that assigns it with an index, which an indexed property or an array would be, or a call with a missing argument.
+        // that assigns it with an index, which an indexed property or an array would be, or a Type, or a call with a missing argument.
         public static MemberShape? ShapeOf(string name, IReadOnlyList<MemberUse> uses)
         {
             var kinds = uses.SelectMany(use => use.Fact.Uses).Select(use => use.Kind).ToList();

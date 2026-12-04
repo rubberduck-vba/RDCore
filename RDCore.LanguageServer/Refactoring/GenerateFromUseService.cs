@@ -166,7 +166,8 @@ internal sealed class GenerateFromUseService(
         var file = FileOf(planned, created);
         var kind = created.Kind is GeneratedModuleKind.StandardModule ? ModuleType.StdModule : ModuleType.ClassModule;
         var parse = await parsing.ParseFragmentAsync(file, created.Text, token);
-        if (Verified(planned.Part, created.Name, null, [], new CreatedModule(file, created.Name, kind, created.Text, parse)) is { } failure)
+        var module = new CreatedModule(file, SymbolUri.ProjectRootOf(planned.Module.Module), created.Name, kind, created.Text, parse);
+        if (Verified(planned.Part, created.Name, null, [], module) is { } failure)
         {
             return new GenerateFromUseAnswer(version, null, failure);
         }
@@ -235,8 +236,8 @@ internal sealed class GenerateFromUseService(
             part, module);
     }
 
-    // a module an edit creates: its file, its name and kind, its text, and the parse of it.
-    private sealed record class CreatedModule(Uri File, string Name, ModuleType Kind, string Text, ModuleParseResult Parse);
+    // a module an edit creates: its file, the root of the project of the asking module, its name and kind, its text, and the parse of it.
+    private sealed record class CreatedModule(Uri File, Uri Root, string Name, ModuleType Kind, string Text, ModuleParseResult Parse);
 
     // the edits verified on the project composed again with the modules as they leave them, and with the module they create: each parses; every name of the
     // project refers to what it referred to, but for a name that referred to nothing, which is what is generated for; no edited module has a compile error it
@@ -248,14 +249,14 @@ internal sealed class GenerateFromUseService(
     {
         string Say(string key, object? detail = null) => Format(key, name, written, detail);
         if (edited.Any(each => !each.Parse.IsSuccess || each.Parse.SyntaxTree is null) || part.Recompose is not { } recompose
-            || created is not null && (!created.Parse.IsSuccess || created.Parse.SyntaxTree is null || part.Context.Modules.Count == 0))
+            || created is not null && (!created.Parse.IsSuccess || created.Parse.SyntaxTree is null))
         {
             return Say("GenerateFromUseVerification_DoesNotParse");
         }
 
         var added = created is null
             ? null
-            : ParsedModules.Of(SymbolUri.ProjectRootOf(part.Context.Modules[0].Module), created.File, created.Parse, created.Name, created.Kind)[0];
+            : ParsedModules.Of(created.Root, created.File, created.Parse, created.Name, created.Kind)[0];
         var composition = recompose(edited.ToDictionary(each => each.Module.Key, each => each.Parse),
             created is null ? null : [.. ParsedModules.PartsOf(created.File, created.Parse, created.Name, created.Kind)]);
         var module = added is null ? null : new RenameModule(added.Uri, added.Parse.SyntaxTree!, created!.Text);
