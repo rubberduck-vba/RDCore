@@ -62,6 +62,8 @@ public sealed class AnnotationDeclarationsAnalyzerTests
     [DataRow("'@Folder \"Parent.Child\"|Option Explicit|Sub Probe()|End Sub", DisplayName = "a module annotation at the top")]
     [DataRow("Option Explicit|'@Description \"Does it.\"|Sub Probe()|End Sub", DisplayName = "a member annotation above the first procedure")]
     [DataRow("Sub First()|End Sub|'@Obsolete|Sub Probe()|End Sub", DisplayName = "a member annotation above another procedure")]
+    [DataRow("Sub First()|End Sub|'@Obsolete|Function Probe() As Long|End Function", DisplayName = "a member annotation above a Function")]
+    [DataRow("Sub First()|End Sub|'@Obsolete|Property Get Probe() As Long|End Property", DisplayName = "a member annotation above a Property Get")]
     [DataRow("'@VariableDescription \"The count.\"|Private count As Long", DisplayName = "a variable annotation above a variable")]
     [DataRow("'@Ignore RDC00101, RDC00102|'@Ignore RDC00103|Option Explicit", DisplayName = "an annotation that repeats, written twice")]
     public void AnAnnotationItsDeclarationAllows_IsNotReported(string program)
