@@ -121,6 +121,7 @@ public sealed class CompiledTextResultTests
         {
             var go = Body(compiled, "Go");
             Assert.AreEqual((3L, 0L), (go.DirectCalls, go.IndirectCalls), "Go's calls of Name made directly, and through a binding");
+            Assert.IsTrue(Body(compiled, "Name").EntersWithoutFrame, "Name is entered with no frame");
             Assert.AreEqual(0L, Body(compiled, "Name").FramesMade, "Name runs with no frame");
         }
     }
