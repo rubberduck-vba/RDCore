@@ -121,7 +121,6 @@ internal sealed partial class ProcedureAnalysis
                 return new TextSlotNode(slot);
 
             case BoundName { Symbol: var function } when ResultIsText && IsOwnFunction(function):
-                NeedsFrame = true;
                 return new TextResultNode();
 
             // a Variant variable, outside an instruction that calls inside an expression: one that holds what compiled code writes no text of is given to
