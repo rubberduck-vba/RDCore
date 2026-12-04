@@ -104,15 +104,16 @@ public sealed class StdLibSymbolReader
         => $"{declaringType.Name}.{method.Name}/{method.GetParameters().Length}";
 
     /// <summary>
-    /// The key of the member of <paramref name="declaringType"/> named <paramref name="name"/> that takes <paramref name="arity"/> parameters, as
-    /// <see cref="ExternalTargetOf(Type, MethodInfo)"/> stamps it: the accessor of a property is told from its other one by its arity.
+    /// The key of the member of <paramref name="declaringType"/> named <paramref name="name"/>, as <see cref="ExternalTargetOf(Type, MethodInfo)"/> stamps
+    /// it: the one method of that name, or the one that takes <paramref name="arity"/> parameters, which tells the accessor of a property from its other one.
     /// </summary>
     /// <param name="declaringType">The <c>IStd*</c> interface declaring the member.</param>
     /// <param name="name">The name of the method declaring the member.</param>
-    /// <param name="arity">The number of its parameters.</param>
+    /// <param name="arity">The number of its parameters; <see langword="null"/> when the interface declares one method of that name.</param>
     /// <exception cref="InvalidOperationException">The interface declares no such method, or more than one.</exception>
-    public static string ExternalTargetOf(Type declaringType, string name, int arity)
-        => ExternalTargetOf(declaringType, declaringType.GetMethods().Single(method => method.Name == name && method.GetParameters().Length == arity));
+    public static string ExternalTargetOf(Type declaringType, string name, int? arity = null)
+        => ExternalTargetOf(declaringType, declaringType.GetMethods()
+            .Single(method => method.Name == name && (arity is null || method.GetParameters().Length == arity)));
 
     /// <summary>
     /// Every type the standard library is declared among: the types this assembly exports, which declare its modules, its classes and most of its

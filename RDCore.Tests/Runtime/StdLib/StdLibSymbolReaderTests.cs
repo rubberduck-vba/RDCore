@@ -666,6 +666,42 @@ public sealed class StdLibSymbolReaderTests
         Assert.Contains($"in '{declaration.Name}.Find'", exception.Message);
     }
 
+    [TestMethod]
+    public void AKeyByName_IsTheKeyItsDeclarationStamps_GivenItsArityOrNot()
+    {
+        var declaration = typeof(IStdLibWithAProperty);
+        var stamped = StdLibSymbolReader.ExternalTargetOf(declaration, declaration.GetMethod(nameof(IStdLibWithAProperty.Find))!);
+
+        Assert.AreEqual(stamped, StdLibSymbolReader.ExternalTargetOf(declaration, nameof(IStdLibWithAProperty.Find)));
+        Assert.AreEqual(stamped, StdLibSymbolReader.ExternalTargetOf(declaration, nameof(IStdLibWithAProperty.Find), 1));
+    }
+
+    [TestMethod]
+    public void AKeyByTheNameOfAPropertysTwoAccessors_IsToldByItsArity()
+    {
+        // a property's Get and its Let are two C# methods of one name, which only their arity tells apart: the name alone is none of them.
+        var declaration = typeof(IStdLibWithAProperty);
+        var accessors = declaration.GetMethods().Where(method => method.Name == nameof(IStdLibWithAProperty.Caption)).ToArray();
+        Assert.HasCount(2, accessors);
+
+        foreach (var accessor in accessors)
+        {
+            Assert.AreEqual(StdLibSymbolReader.ExternalTargetOf(declaration, accessor),
+                StdLibSymbolReader.ExternalTargetOf(declaration, accessor.Name, accessor.GetParameters().Length));
+        }
+
+        Assert.ThrowsExactly<InvalidOperationException>(() => StdLibSymbolReader.ExternalTargetOf(declaration, nameof(IStdLibWithAProperty.Caption)));
+    }
+
+    private interface IStdLibWithAProperty
+    {
+        RuntimeSemanticsEvaluationResult<VBStringValue> Caption();
+
+        RuntimeSemanticsEvaluationResult Caption(VBStringValue value);
+
+        RuntimeSemanticsEvaluationResult<VBLongValue> Find(VBStringValue text);
+    }
+
     [StdLibModule("Compare")]
     private interface IStdLibWithAnOptionCompare
     {

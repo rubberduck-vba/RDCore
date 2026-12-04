@@ -80,7 +80,7 @@ internal sealed partial class ProcedureAnalysis
 
     // the library's TypeName (IStdInformationModule.TypeName), by the member the library declares it as.
     private static readonly string TypeNameFunction
-        = StdLibSymbolReader.ExternalTargetOf(typeof(IStdInformationModule), typeof(IStdInformationModule).GetMethod(nameof(IStdInformationModule.TypeName))!);
+        = Target<IStdInformationModule>(nameof(IStdInformationModule.TypeName));
 
     private static bool IsTypeName(Symbol symbol)
         => StandardLibrary.IsLibraryMember(symbol) && symbol.GetProperty(SymbolProperties.ExternalTarget) == TypeNameFunction;
@@ -89,7 +89,7 @@ internal sealed partial class ProcedureAnalysis
     // none of them, so that a copy of a variable's text is what it would read of the variable passed by reference.
     private static readonly string[] TextLibraryFunctions =
     [
-        StdLibSymbolReader.ExternalTargetOf(typeof(IStdStringsModule), typeof(IStdStringsModule).GetMethod(nameof(IStdStringsModule.Replace))!),
+        StdLibSymbolReader.ExternalTargetOf(typeof(IStdStringsModule), nameof(IStdStringsModule.Replace)),
     ];
 
     // the functions of the library that return a String, or a Variant that holds one, and take Variants or scalars, which compiled code calls with its
@@ -99,7 +99,7 @@ internal sealed partial class ProcedureAnalysis
     // no String holds, is the interpreter's call (CompiledActivation.TryCallLibraryVariantText).
     private static readonly string[] VariantTextLibraryFunctions =
     [
-        StdLibSymbolReader.ExternalTargetOf(typeof(IStdConversionModule), typeof(IStdConversionModule).GetMethod(nameof(IStdConversionModule.CStr))!),
+        Target<IStdConversionModule>(nameof(IStdConversionModule.CStr)),
         TypeNameFunction,
         .. new[]
         {
@@ -112,7 +112,7 @@ internal sealed partial class ProcedureAnalysis
             nameof(IStdStringsModule.Mid), nameof(IStdStringsModule.MidString),
             nameof(IStdStringsModule.Right), nameof(IStdStringsModule.RightString),
             nameof(IStdStringsModule.UCase), nameof(IStdStringsModule.UCaseString),
-        }.Select(name => StdLibSymbolReader.ExternalTargetOf(typeof(IStdStringsModule), typeof(IStdStringsModule).GetMethod(name)!)),
+        }.Select(name => StdLibSymbolReader.ExternalTargetOf(typeof(IStdStringsModule), name)),
     ];
 
     private static bool IsVariantTextLibrary(Symbol symbol)
