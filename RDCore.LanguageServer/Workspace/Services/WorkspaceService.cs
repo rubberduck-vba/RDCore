@@ -336,7 +336,7 @@ internal class WorkspaceService(IServerStateProvider serverStateProvider,
     }
 
     // each project's files: a path that climbs out of its folder (..\Shared\Util.bas) or is absolute is one only if a folder of the workspace holds it, and is refused
-    // otherwise - but for a project imported from a .vbp, which lists any path, as VB6 does.
+    // otherwise. A project imported from a .vbp lists any path, as VB6 does.
     private (List<Listed> Files, List<(string Project, string RelativeUri)> Refused) Listing()
     {
         var listed = new List<Listed>();
