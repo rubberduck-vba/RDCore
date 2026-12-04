@@ -13,7 +13,6 @@ using RDCore.SDK.Semantics;
 using RDCore.SDK.Semantics.Flags;
 using System.Collections.Immutable;
 
-using ExpressionClassification = RDCore.SDK.Semantics.ExpressionClassification;
 
 namespace RDCore.Runtime.LanguageCore.Flow;
 
