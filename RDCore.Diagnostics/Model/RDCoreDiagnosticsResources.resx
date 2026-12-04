@@ -921,7 +921,7 @@
     <value>No object of class &apos;{0}&apos; is an object of the parameter&apos;s class &apos;{1}&apos; or of a class that implements it: run-time error 13 (Type mismatch) every time this call is made with an object.</value>
   </data>
   <data name="UnrecognizedAnnotation_Message" xml:space="preserve">
-    <value>No extension installed on this platform declares &apos;@{0}&apos;: the name is misspelled, or the annotation belongs to an extension that is not installed.</value>
+    <value>No extension installed on this platform declares &apos;@{0}&apos;: the name is misspelled, or the annotation belongs to an extension that is not installed or not allowed to load.</value>
   </data>
   <data name="InvalidAnnotation_Message" xml:space="preserve">
     <value>&apos;@{0}&apos; annotates {1}: it annotates nothing where it is written.</value>
