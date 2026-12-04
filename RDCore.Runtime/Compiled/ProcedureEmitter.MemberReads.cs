@@ -60,8 +60,8 @@ internal sealed partial class ProcedureEmitter
         => _analysis.SlotSymbols.TryGetValue(receiver, out var symbol) && symbol is VBPredeclaredInstanceSymbol ? RecoverAt(_knowingAt) : failure;
 
     // the object a member is read, assigned or called on, as the activation's support method is given it (ProcedureAnalysis.ReceiverOf): the offset of the
-    // With statement of the enclosing With block, whose object the activation finds where the interpreter holds it, or else the cell held - the one a
-    // record's object field or what a call returned is in, which the caller reads where the interpreter reads it - or else the object variable's or Me's in
+    // With statement of the enclosing With block, whose object the activation finds where the interpreter holds it, or else the cell held (the one a
+    // record's object field or what a call returned is in, which the caller reads where the interpreter reads it), or else the object variable's or Me's in
     // its slot. Whether it is the With block's, which the support method's OfWith form is given.
     private bool EmitReceiver(int? withAt, LocalBuilder? held, int? receiver)
     {
