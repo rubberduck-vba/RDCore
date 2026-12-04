@@ -174,6 +174,37 @@ public sealed class ExtensionClientRequestRelayTests
     }
 
     [TestMethod]
+    public async Task AClientsRequest_ToAnExtensionThatExitsWhileItAnswers_IsRefusedAsFailed_NamingTheExtension()
+    {
+        var tests = Extension("Tests", Protocol("rdcore/test/", ["rdcore/test/run"]));
+        _documents.WorkspaceRoot.Returns(string.Empty);
+        tests.Channel.SendRequestAsync("rdcore/test/run", Arg.Any<JsonElement?>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromException<JsonElement?>(new SDK.ServerProtocolSdkException("The child process exited before it answered.")));
+        var server = new Handlers();
+        Relay(tests).Configure(server);
+
+        var refused = await Assert.ThrowsExactlyAsync<RpcErrorException>(() => server.Requests["rdcore/test/run"](null, CancellationToken.None));
+
+        Assert.AreEqual(-32803, refused.Code);
+        StringAssert.Contains(refused.Message, "'Tests'");
+    }
+
+    [TestMethod]
+    public async Task AClientsRequest_TheClientCancelled_IsCancelled_WhateverTheExtensionMadeOfIt()
+    {
+        var tests = Extension("Tests", Protocol("rdcore/test/", ["rdcore/test/run"]));
+        _documents.WorkspaceRoot.Returns(string.Empty);
+        tests.Channel.SendRequestAsync("rdcore/test/run", Arg.Any<JsonElement?>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromException<JsonElement?>(new SDK.ServerProtocolSdkException("The child process exited before it answered.")));
+        var server = new Handlers();
+        Relay(tests).Configure(server);
+        using var cancelled = new CancellationTokenSource();
+        await cancelled.CancelAsync();
+
+        await Assert.ThrowsExactlyAsync<OperationCanceledException>(() => server.Requests["rdcore/test/run"](null, cancelled.Token));
+    }
+
+    [TestMethod]
     public void ANotificationOfAProtocolThatIsNotRelayed_DoesNotReachTheClient()
     {
         var first = Extension("First", Protocol("rdcore/test/", notifications: ["rdcore/test/result"]));

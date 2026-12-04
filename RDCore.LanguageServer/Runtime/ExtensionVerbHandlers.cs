@@ -1,4 +1,5 @@
 using MediatR;
+using Microsoft.Extensions.Logging;
 using OmniSharp.Extensions.JsonRpc;
 using OmniSharp.Extensions.JsonRpc.Server;
 using OmniSharp.Extensions.LanguageServer.Protocol.Server;
@@ -42,8 +43,8 @@ internal sealed class ExtensionCliOutputHandler(ICliOutputRelay relay) : IJsonRp
 
 // rdcore/cli/execute, from the client: the verb is run by the extension that declares it, once the workspace the platform was brought up with is defined in
 // the host, which is what a verb that runs its procedures needs.
-internal sealed class CliVerbExecuteHandler(IPlatformOrchestrationService orchestration, IWorkspaceDocumentService documents, ISymbolSyncService symbols)
-    : IJsonRpcRequestHandler<CliExecuteParams, CliExecuteResult>
+internal sealed class CliVerbExecuteHandler(IPlatformOrchestrationService orchestration, IWorkspaceDocumentService documents, ISymbolSyncService symbols,
+    ILogger<CliVerbExecuteHandler> logger) : IJsonRpcRequestHandler<CliExecuteParams, CliExecuteResult>
 {
     // LSP "RequestFailed": a refusal whose message reaches the client as it is, where JSON-RPC's own codes are answered with their own.
     private const int RequestFailedCode = -32803;
@@ -57,16 +58,8 @@ internal sealed class CliVerbExecuteHandler(IPlatformOrchestrationService orches
             await symbols.WorkspaceDefinedAsync(cancellationToken);
         }
 
-        await extension.WaitForReadyAsync(cancellationToken);
-        try
-        {
-            return await extension.SendRequestAsync<CliExecuteParams, CliExecuteResult>(request, cancellationToken);
-        }
-        catch (RequestException refused)
-        {
-            // the extension's refusal is the client's: the same code, and the same reason.
-            throw new RpcErrorException(refused.ErrorCode, error: null!, refused.Message);
-        }
+        return await ExtensionRequests.ForwardAsync(extension, CliVerbRequests.Execute, logger,
+            cancel => extension.SendRequestAsync<CliExecuteParams, CliExecuteResult>(request, cancel), cancellationToken);
     }
 }
 

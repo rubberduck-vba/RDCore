@@ -9,6 +9,7 @@ using RDCore.SDK.Extensibility;
 using RDCore.SDK.Platform;
 using RDCore.SDK.Server;
 using System.Text.Json;
+using static RDCore.LanguageServer.Runtime.ExtensionRequests;
 
 namespace RDCore.LanguageServer.Runtime;
 
@@ -28,9 +29,6 @@ internal interface IExtensionClientRequestRelay
 internal sealed class ExtensionClientRequestRelay(IPlatformOrchestrationService orchestration, IWorkspaceDocumentService documents,
     ISymbolSyncService symbols, ILogger<ExtensionClientRequestRelay> logger) : IExtensionClientRequestRelay
 {
-    // LSP "RequestFailed": a refusal whose message reaches the client as it is.
-    private const int RequestFailedCode = -32803;
-
     private volatile IResponseRouter? _client;
 
     // the extension each relayed method is relayed for, decided once every extension is registered.
@@ -110,22 +108,7 @@ internal sealed class ExtensionClientRequestRelay(IPlatformOrchestrationService 
             await symbols.WorkspaceDefinedAsync(token);
         }
 
-        try
-        {
-            await extension.WaitForReadyAsync(token);
-            return await extension.Channel.SendRequestAsync(method, parameters, token);
-        }
-        catch (RequestException refused) when (!token.IsCancellationRequested)
-        {
-            // the extension's refusal is the client's: the same code, and the same reason.
-            throw new RpcErrorException(refused.ErrorCode, error: null!, refused.Message);
-        }
-        catch (Exception lost) when (lost is SdkException or InvalidOperationException && !token.IsCancellationRequested)
-        {
-            // the extension exited, before the request or while it was answered: the request is answered, never left waiting.
-            logger.LogWarning("🧩 {method} was not answered by {extension}: {reason}", method, Title(extension), lost.Message);
-            throw new RpcErrorException(RequestFailedCode, error: null!, $"The extension '{Title(extension)}' did not answer '{method}': it exited.");
-        }
+        return await ExtensionRequests.ForwardAsync(extension, method, logger, cancel => extension.Channel.SendRequestAsync(method, parameters, cancel), token);
     }
 
     private async Task ForwardNotificationAsync(IRDCoreClientApp extension, string method, JsonElement? parameters, CancellationToken token)
@@ -151,6 +134,4 @@ internal sealed class ExtensionClientRequestRelay(IPlatformOrchestrationService 
 
         _client?.SendJsonNotification(method, parameters);
     }
-
-    private static string Title(IRDCoreClientApp extension) => extension.ExtensionInfo?.Title ?? "an extension";
 }
