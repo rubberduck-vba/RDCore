@@ -95,7 +95,8 @@ they are given to, named arguments included, and the last argument is the last o
 3. The other arguments are evaluated right to left, the last one first. The last argument is evaluated in its place, even when it
    is a call.
 4. The rest of the target of a member call is evaluated last, after what the arguments read. Its error, 91 (Object variable not set)
-   for `Nothing` or 438 (Object doesn't support this property or method) for an object with no such member, is raised after the
+   for `Nothing`, 424 (Object required) for a `Variant` that holds a value that is not an object, or 438 (Object doesn't support
+   this property or method) for an object with no such member, is raised after the
    arguments are evaluated, so an argument's error comes first: on `Nothing`, `O.Take1 1 / 0` raises 11 (Division by zero), and
    `O.Take1 F()` calls `F` before it raises 91.
 5. When the statement is over, what its calls returned is freed: first the objects (an object a call returned as an object, or
