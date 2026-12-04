@@ -15,8 +15,9 @@ public sealed partial class RuntimeExpressionEvaluator
     // MS-VBA evaluates an assignment whose target is a call of an accessor as the accessor's call statement, the value its last argument (observed in
     // Excel): the calls among the target's arguments are made first, then those inside the arguments of its owner's member calls, then the value is
     // evaluated, then the other arguments, right to left, and the owner last (EvaluateArgumentsFirst); an accessor bound late, in the order of a
-    // call bound late (ArgumentOrder's remarks). MS-VBAL §5.4.3.8 and §5.4.3.9 do not say. The assignment is made with what they evaluated to known, and failed when one of them raised an error; the temporaries they made are put
-    // in their order once the owner is evaluated (SettleAccessorArguments).
+    // call bound late (ArgumentOrder's remarks). MS-VBAL §5.4.3.8 and §5.4.3.9 do not say. The assignment is made with what they evaluated to known,
+    // and failed when one of them raised an error; the temporaries they made are put in their order once the owner is evaluated
+    // (SettleAccessorArguments).
     internal TResult WithAccessorArgumentsFirst<TState, TResult>(IRuntimeSession session, RuntimeEvaluationContext context, ExpressionNode target,
         ExpressionNode? owner, ImmutableArray<ExpressionNode> arguments, ExpressionNode value, TState state,
         Func<TState, RuntimeSemanticsEvaluationResult?, TResult> assign)
