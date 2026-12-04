@@ -363,6 +363,28 @@ public sealed class DeclaredTypeErrorTests
     }
 
     [TestMethod]
+    [DataRow("Debug.Print Class2.ceB", DisplayName = "The member through its class, as in Excel")]
+    [DataRow("Debug.Print Project1.Class2.ceB", DisplayName = "The member through project and class")]
+    public async Task AnEnumMemberOfAClass_QualifiedByTheClass_IsVariableNotDefined(string statement)
+    {
+        var errors = await ModuleWorkspace.LoadErrorsAsync([Class2], Module2, Program("Option Explicit", "Public Sub Work()", statement, "End Sub"));
+
+        Assert.HasCount(1, errors, string.Join("; ", errors));
+        StringAssert.Contains(errors[0], RDCore.Runtime.LanguageCore.Exceptions.VBCompileError_VariableNotDefined);
+    }
+
+    [TestMethod]
+    [DataRow("Dim y As CE: y = ceB: Debug.Print y", DisplayName = "A local of a class's Enum given its member, as in Excel")]
+    [DataRow("Debug.Print ceB", DisplayName = "An unqualified member of a class's Enum")]
+    [DataRow("Debug.Print Module2.colB", DisplayName = "A member of a standard module's Enum through its module, as in Excel")]
+    public async Task AnEnumMember_ThatMsVbaFindsAsAValue_IsFound(string statement)
+    {
+        var errors = await ModuleWorkspace.LoadErrorsAsync([Class2], Module2, Program("Option Explicit", "Public Sub Work()", statement, "End Sub"));
+
+        Assert.IsEmpty(errors, string.Join("; ", errors));
+    }
+
+    [TestMethod]
     public async Task AnEnumsMembers_AreValuesOfItsModule_ThoughTheEnumIsNoTypeOfIt()
     {
         // each of the three qualified names of the member prints its value, as in Excel.
@@ -371,5 +393,25 @@ public sealed class DeclaredTypeErrorTests
             + "Debug.Print Project1.Module2.colB\r\nEnd Sub\r\n");
 
         CollectionAssert.AreEqual(new[] { "1", "1", "1" }, output);
+    }
+
+    [TestMethod]
+    public async Task AnEnumMemberOfAClass_QualifiedByTheClass_WithoutOptionExplicit_IsObjectRequiredAtRunTime()
+    {
+        // Excel: oracle module-qualified-type M39. Class2 is an implicit Variant (Empty), so the member is a property of nothing: 424, at run time.
+        var output = await ModuleWorkspace.RunAsync(
+            [Class2], "Attribute VB_Name = \"Program\"\r\nPublic Sub Main()\r\nDim x\r\nOn Error Resume Next\r\nx = Class2.ceB\r\nDebug.Print Err.Number\r\nEnd Sub\r\n");
+
+        CollectionAssert.AreEqual(new[] { "424" }, output);
+    }
+
+    [TestMethod]
+    public async Task AClassName_WithoutOptionExplicit_IsAnImplicitVariantThatIsEmpty()
+    {
+        // Excel: oracle module-qualified-type M40 and M41.
+        var output = await ModuleWorkspace.RunAsync(
+            [Class2], "Attribute VB_Name = \"Program\"\r\nPublic Sub Main()\r\nDim x\r\nx = Class2\r\nDebug.Print TypeName(Class2)\r\nDebug.Print TypeName(x)\r\nEnd Sub\r\n");
+
+        CollectionAssert.AreEqual(new[] { "Empty", "Empty" }, output);
     }
 }
