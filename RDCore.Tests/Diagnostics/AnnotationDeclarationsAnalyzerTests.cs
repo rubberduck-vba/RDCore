@@ -7,6 +7,7 @@ using NSubstitute;
 using RDCore.SDK.Extensibility;
 using RDCore.SDK.Extensibility.Annotations;
 using RDCore.SDK.Extensibility.Diagnostics;
+using RDCore.SDK.Model.AST.Declarations;
 using RDCore.SDK.Platform;
 using RDCore.SDK.Server.Configuration;
 using RDCore.Tests.Cli;
@@ -33,15 +34,16 @@ public sealed class AnnotationDeclarationsAnalyzerTests
         Parameters = [new AnnotationParameter { Name = "Path", Takes = AnnotationArgumentKind.Literal }],
     };
 
-    // blocks exist only in a file that may have statements outside its procedures; a file's own module is of the kind the context says: a standard module here.
-    // the installed annotations are the core's, unless the test installs extensions.
-    private static AnalyzerFinding[] Findings(string program, bool fileLevelStatements = false, AnnotationCatalogue? installed = null)
+    // blocks exist only in a file that may have statements outside its procedures; a file's own module is of the kind the language server sends, which
+    // is a standard module unless the test says otherwise. the installed annotations are the core's, unless the test installs extensions.
+    private static AnalyzerFinding[] Findings(
+        string program, bool fileLevelStatements = false, AnnotationCatalogue? installed = null, ModuleType kind = ModuleType.StandardModule)
     {
         var parser = new ModuleParser(workspaceOptions: Options.Create(new SdkWorkspaceOptions { FileLevelStatements = fileLevelStatements }));
         var parse = parser.Parse(Document, program.Replace("|", "\r\n") + "\r\n");
         Assert.IsEmpty(parse.SyntaxErrors, string.Join("; ", parse.SyntaxErrors.Select(error => error.Verbose)));
         var analyzer = new AnnotationDeclarationsAnalyzer(installed ?? CoreAnnotations.Catalogue);
-        return [.. analyzer.Analyze(new ModuleAnalysisContext(Document, parse, null))];
+        return [.. analyzer.Analyze(new ModuleAnalysisContext(Document, parse, null) { ModuleKind = kind })];
     }
 
     private static ExtensionInfo Extension(string title, params AnnotationDeclaration[] annotations) => new()
@@ -95,9 +97,12 @@ public sealed class AnnotationDeclarationsAnalyzerTests
     // the one rule the suppression follows (IgnoreAnnotations): '@IgnoreModule suppresses in its module wherever it is written, and '@Ignore in a file
     // without blocks wherever it is written, and in a file with blocks only above a block's header. An annotation that suppresses is never misplaced.
     [TestMethod]
-    [DataRow("Option Explicit|Sub First()|End Sub|'@Ignore RDC00101|Sub Probe()|End Sub", false, DisplayName = "'@Ignore above a procedure, in a file without blocks")]
-    [DataRow("Option Explicit|Sub First()|End Sub|'@IgnoreModule RDC00101|Sub Probe()|End Sub", false, DisplayName = "'@IgnoreModule above a procedure, no blocks")]
-    [DataRow("Class Helpers|Sub First()|End Sub|'@IgnoreModule RDC00101|Sub Probe()|End Sub|End Class", true, DisplayName = "'@IgnoreModule above a procedure, in a block")]
+    [DataRow("Option Explicit|Sub First()|End Sub|'@Ignore RDC00101|Sub Probe()|End Sub", false,
+        DisplayName = "'@Ignore above a procedure, in a file without blocks")]
+    [DataRow("Option Explicit|Sub First()|End Sub|'@IgnoreModule RDC00101|Sub Probe()|End Sub", false,
+        DisplayName = "'@IgnoreModule above a procedure, no blocks")]
+    [DataRow("Class Helpers|Sub First()|End Sub|'@IgnoreModule RDC00101|Sub Probe()|End Sub|End Class", true,
+        DisplayName = "'@IgnoreModule above a procedure, in a block")]
     [DataRow("'@Ignore RDC00101|Class Helpers|Sub Probe()|End Sub|End Class", true, DisplayName = "'@Ignore above a block's header")]
     public void AnAnnotationThatSuppressesWhereItIsWritten_IsNotAnInvalidAnnotation(string program, bool fileLevelStatements)
         => Assert.IsEmpty(Findings(program, fileLevelStatements));
@@ -157,7 +162,22 @@ public sealed class AnnotationDeclarationsAnalyzerTests
 
     [TestMethod]
     public void AFileModule_IsOfTheKindTheContextSays_WithNoSemantics()
-        => Assert.AreEqual(RDCoreDiagnosticId.AnnotationInIncompatibleComponentType, Assert.ContainsSingle(Findings("'@Interface|Option Explicit")).Id);
+    {
+        const string program = "'@Interface|Option Explicit";
+
+        Assert.AreEqual(RDCoreDiagnosticId.AnnotationInIncompatibleComponentType, Assert.ContainsSingle(Findings(program)).Id, "a standard module");
+        Assert.IsEmpty(Findings(program, kind: ModuleType.ClassModule), "a class module");
+    }
+
+    [TestMethod]
+    public void AStandardModulesAnnotation_AboveAProcedureOfAClassModule_IsReported()
+    {
+        const string program = "Option Explicit|'@ExcelHotkey \"A\"|Sub Probe()|End Sub";
+
+        Assert.IsEmpty(Findings(program), "premise: a standard module takes it");
+        Assert.AreEqual(RDCoreDiagnosticId.AnnotationInIncompatibleComponentType,
+            Assert.ContainsSingle(Findings(program, kind: ModuleType.ClassModule)).Id);
+    }
 
     [TestMethod]
     [DataRow("'@Folder", "Path", DisplayName = "no argument for a required one")]

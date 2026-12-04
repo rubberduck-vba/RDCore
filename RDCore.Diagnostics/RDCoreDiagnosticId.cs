@@ -105,7 +105,7 @@ public enum RDCoreDiagnosticId
     ModuleAnnotationHasAShortForm = 416, // '@ModuleDescription or '@IgnoreModule of a block's module: '@Description or '@Ignore above its header
     FolderAnnotationNotTheFilesFolder = 417, // '@Folder naming a folder other than the file's under the project's root, which the legacy Code Explorer shows
     IgnoreNamesNoDiagnostic = 418, // '@Ignore Nonsense: an argument that names nothing the annotation can suppress; the language server reports it
-    UnrecognizedAnnotation = 419, // [RD2:UnrecognizedAnnotationInspection] an annotation no extension the platform loads declares: misspelled, or of an extension not installed
+    UnrecognizedAnnotation = 419, // [RD2:UnrecognizedAnnotationInspection] an annotation no loaded extension declares: misspelled, or of one not installed
     DuplicatedAnnotation = 420, // [RD2:DuplicatedAnnotationInspection] an annotation that does not repeat, written twice for one target
     AnnotationInIncompatibleComponentType = 421, // [RD2:AnnotationInIncompatibleComponentTypeInspection] in a kind of module its declaration excludes
     MissingAnnotationArgument = 422, // [RD2:MissingAnnotationArgumentInspection] fewer arguments than the annotation's required parameters

@@ -19,8 +19,9 @@ namespace RDCore.Diagnostics.Analyzers;
 /// </summary>
 /// <remarks>
 /// An annotation binds to the module when it is in its declarations section or above a block's header, to a procedure or a variable when it is on the lines
-/// right above it (<see cref="Annotations"/>), and to only one of them, as its declaration's targets say. An extension's annotation is the extension's to check: only
-/// whether one is declared at all is this analyzer's, against the annotations of the extensions the platform loads (<paramref name="installed"/>).
+/// right above it (<see cref="Annotations"/>), and to only one of them, as its declaration's targets say. An extension's annotation is the extension's
+/// to check: only whether one is declared at all is this analyzer's, against the annotations of the extensions the platform loads
+/// (<paramref name="installed"/>).
 /// The kind of a module that is not a block's is the one the language server sends (<see cref="ModuleAnalysisContext.ModuleKind"/>).
 /// </remarks>
 /// <param name="installed">The annotations of the core and of every extension the platform loads.</param>
@@ -117,7 +118,8 @@ internal sealed class AnnotationDeclarationsAnalyzer(AnnotationCatalogue install
             }
         }
 
-        var repeatedOnes = bound.Where(item => CoreAnnotations.Catalogue.Find(item.Key.Name) is { Repeats: false }).GroupBy(item => (item.Key.Name, item.Value));
+        var repeatedOnes = bound.Where(item => CoreAnnotations.Catalogue.Find(item.Key.Name) is { Repeats: false })
+            .GroupBy(item => (item.Key.Name, item.Value));
         foreach (var repeated in repeatedOnes.Where(group => group.Count() > 1))
         {
             foreach (var (annotation, _) in repeated.OrderBy(item => item.Key.SourceLocation.Range.Start).Skip(1))
