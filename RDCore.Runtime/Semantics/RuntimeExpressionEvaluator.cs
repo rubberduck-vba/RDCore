@@ -2558,7 +2558,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
         }
 
         var bound = new IRuntimeValue[parameters.Length];
-        var order = OrderOf(session, context, parameters.Length, given, mapResult.Mapped, mapResult.ParamArrayArguments);
+        var order = OrderOf(session, context, parameters.Length, given, mapResult.Mapped, mapResult.ParamArrayArguments, lateBound);
         var calls = ArgumentCalls.Begin(session);
         try
         {
