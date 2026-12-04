@@ -558,7 +558,7 @@ internal static class ModuleWorkspace
         (string Name, string Extension, ModuleType Type, string Source)[] others =
         [
             .. classes.Select(module => (module.Name, "cls", ModuleType.ClassModule, module.Source)),
-            .. (documents ?? []).Select(module => (module.Name, "doccls", ModuleKinds.Of(module.Super, module.Source), module.Source)),
+            .. (documents ?? []).Select(module => (module.Name, "doccls", ModuleKinds.Of(module.Super, module.Source, $"{module.Name}.doccls"), module.Source)),
             // a form ported to RDForms is a .rdform, as its project has it.
             .. (forms ?? []).Select(module => (module.Name,
                 module.Designer.Kind == FormDesignerKind.RDForms ? ProjectModuleKinds.RDFormsModuleExtension[1..] : "frm", ModuleType.ClassModule, module.Source)),

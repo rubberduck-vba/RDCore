@@ -461,7 +461,7 @@ public sealed class MoveMemberServiceTests
 
         var plan = MemberMoves.Plan(parse, text, findings[0].Range, MemberMoveDirection.Up)!;
         Assert.IsNull(plan.Refusal);
-        var moved = DeclarationEdits.ApplyTo(text, MemberMoves.Edits(text, plan));
+        var moved = DeclarationEdits.ApplyTo(text, MemberMoves.Edits(parse, text, plan));
         Assert.IsTrue(MemberMoves.Verify(plan, new ModuleParser().Parse(AccessorsDocument, moved)), "the module the move leaves is the module as it should be");
         return moved;
     }
