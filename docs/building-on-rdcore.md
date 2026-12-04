@@ -99,8 +99,6 @@ internal class RDCoreConsoleClientApp(
     ILogger<RDCoreConsoleClientApp> logger)
     : RDCoreClientApp(options, connectionFactory, logger)
 {
-    public override CoreServerComponent PlatformComponent => CoreServerComponent.ClientApp;
-
     protected override void ConfigureServices(IServiceCollection services)
     {
     }
@@ -108,8 +106,6 @@ internal class RDCoreConsoleClientApp(
     protected override void ConfigureHandlers(IRDCoreLSPHandlerConfigurationBuilder builder)
     {
     }
-
-    protected override void Dispose(bool disposing) { }
 }
 ```
 
@@ -128,7 +124,7 @@ internal class MyExtensionApp(
 }
 ```
 
-Either way, the application configures its LSP _capabilities_, and the _handlers_ that handle the LSP requests and notifications.
+Either way, the application configures the _handlers_ that handle the LSP requests and notifications. A server also registers its LSP _capabilities_. A client sends the capabilities the SDK builds (`GetClientCapabilities`), which it overrides to say more, such as that it applies the server's edits.
 
 ### Client or Server?
 
