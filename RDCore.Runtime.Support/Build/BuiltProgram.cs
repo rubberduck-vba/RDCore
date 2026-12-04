@@ -32,7 +32,6 @@ internal sealed record class BuiltEnvironment(
     bool Win64OnlySetOnWindows = false)
 {
     // Language: the identifier of the language the program was built in, which decides its libraries where it runs as where it was built. A program built
-<<<<<<< HEAD
     // before it was recorded has none, and runs in RD-VBA, as it was built. Regional: the regional settings it was built with, which it writes and reads
     // numbers and dates by wherever it runs; a program that has none recorded uses en-US's, the default.
     public static BuiltEnvironment Of(RuntimeEnvironmentProfile environment) => new(
