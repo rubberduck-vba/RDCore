@@ -2348,15 +2348,16 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
     // the arguments of each Load or Unload of an element, by its index expression (one statement, one node): the array, then the index.
     private readonly ConcurrentDictionary<IndexExpressionNode, ImmutableArray<ExpressionNode>> _elementLoads = new(ReferenceEqualityComparer.Instance);
 
+    // whether a member of an object is reached through an expression declared Object or Variant, whatever its object is: MS-VBA's late-bound call, through
+    // the object's IDispatch. Asked only of an error, as AsDispatched asks, so that a call that binds pays nothing for the static evaluation.
+    private static bool IsLateBound(IRuntimeSession session, RuntimeEvaluationContext context, ExpressionNode? reachedThrough)
+        => reachedThrough is not null && DeclaredTypeOfOwner(session, context, reachedThrough) is VBObjectType or VBVariantType;
+
     // MS-VBA calls a member of an object of the standard library that is reached late-bound - through an expression declared Object or Variant - by the
     // object's IDispatch, which is given each argument as a Variant and converts it to the type of the parameter with VariantChangeType: Null converts to
     // none, a type mismatch (13), where the let-coercion of a call bound to the member is "Invalid use of Null" (94). Observed in Excel:
     // String, Boolean and Long parameters and property values of RegExp, MatchCollection, SubMatches and ErrObject,
     // as of Scripting's Dictionary; the same calls early-bound are 94. Asked only of an error, so that a call that binds pays nothing for it.
-    // whether a member of an object is reached through an expression declared Object or Variant, whatever its object is: MS-VBA's late-bound call, through
-    // the object's IDispatch. Asked only of an error, as AsDispatched asks, so that a call that binds pays nothing for the static evaluation.
-    private static bool IsLateBound(IRuntimeSession session, RuntimeEvaluationContext context, ExpressionNode? reachedThrough)
-        => reachedThrough is not null && DeclaredTypeOfOwner(session, context, reachedThrough) is VBObjectType or VBVariantType;
 
     private static IVBRaisableError AsDispatched(
         IRuntimeSession session, RuntimeEvaluationContext context, ExpressionNode? dispatchedThrough, IVBRaisableError error)
