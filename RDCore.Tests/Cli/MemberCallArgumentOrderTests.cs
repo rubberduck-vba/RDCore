@@ -13,6 +13,7 @@ public sealed class MemberCallArgumentOrderTests
 {
     private static readonly (string Name, string Source) Box = ("Box", ModuleWorkspace.ClassModule("Box",
         "Public Sub Take1(ByVal A As Long)", "End Sub",
+        "Public Sub Take2(ByVal A As Long, ByVal B As Long)", "End Sub",
         "Public Function Sum2F(ByVal A As Long, ByVal B As Long) As String", "    Sum2F = A & \",\" & B", "End Function"));
 
     private static readonly string[] Procedures =
@@ -65,6 +66,16 @@ public sealed class MemberCallArgumentOrderTests
         DisplayName = "N16 an expression on a Variant that holds a number")]
     [DataRow("N17", "Dim V As Variant ;; V = 5 ;; On Error Resume Next ;; V.Take1 Vl(\"v\", 5) ;; P Err.Number ;; P Trail", "424|v |",
         DisplayName = "N17 an argument that calls, then 424, on a Variant that holds a number")]
+    [DataRow("N24", "Dim O As Object ;; Dim R As Variant ;; On Error Resume Next ;; R = O.Sum2F(Vl(\"a\", 1), Vl(\"b\", 2)) ;; P Err.Number ;; P Trail",
+        "91|a b |", DisplayName = "N24 two arguments that call run left to right, then 91")]
+    [DataRow("N26", "Dim O As Object ;; Dim R As Variant ;; On Error Resume Next ;; R = O.Sum2F(Vl(\"a\", 1), 1 / 0) ;; P Err.Number ;; P Trail",
+        "11|a |", DisplayName = "N26 a second argument that raises, the first has run")]
+    [DataRow("N30", "Dim O As Object ;; Set O = New Box ;; Dim R As Variant ;; On Error Resume Next ;; R = O.NoSuch(Vl(\"a\", 1), Vl(\"b\", 2))"
+        + " ;; P Err.Number ;; P Trail", "438|a b |", DisplayName = "N30 two arguments that call, then 438")]
+    [DataRow("N31", "Dim V As Variant ;; V = 5 ;; Dim R As Variant ;; On Error Resume Next ;; R = V.Sum2F(Vl(\"a\", 1), Vl(\"b\", 2))"
+        + " ;; P Err.Number ;; P Trail", "424|a b |", DisplayName = "N31 two arguments that call, then 424, on a Variant that holds a number")]
+    [DataRow("N32", "Dim O As Object ;; On Error Resume Next ;; O.Take2 Vl(\"a\", 1), Vl(\"b\", 2) ;; P Err.Number ;; P Trail", "91|a b |",
+        DisplayName = "N32 two arguments that call, then 91, in a call statement")]
     public async Task ACallOfAMember_EvaluatesItsArgumentsBeforeItsReceiverIsChecked(string row, string body, string expected)
     {
         var interpreted = await RunAsync(body, VBExecutionEngine.Interpreter);
