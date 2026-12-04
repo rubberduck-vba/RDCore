@@ -113,8 +113,11 @@ public sealed class CompletionServiceTests
         source ??= new InMemoryLibrarySource(Lab);
         var libraries = Substitute.For<IReferencedLibraryService>();
         libraries.SymbolsUnder(Arg.Any<Uri>()).Returns(call
-            => [.. new LibrarySymbolProvider(call.Arg<Uri>(), ReferencedLibraries.Load(source, references.Select(name => new LibraryIdentity(name)), [StandardLibrary.LibraryName])).ProvideSymbols()]);
-        libraries.DescribedSymbolsOf(Arg.Any<Uri>(), Arg.Any<string>()).Returns(call => LibrarySymbolProvider.ReadDescribed(source, call.Arg<Uri>(), call.Arg<string>()));
+            => [.. new LibrarySymbolProvider(
+                call.Arg<Uri>(), ReferencedLibraries.Load(source, references.Select(name => new LibraryIdentity(name)), [StandardLibrary.LibraryName]),
+                true).ProvideSymbols()]);
+        libraries.DescribedSymbolsOf(Arg.Any<Uri>(), Arg.Any<string>()).Returns(call
+            => LibrarySymbolProvider.ReadDescribed(source, call.Arg<Uri>(), call.Arg<string>(), true));
         var options = Options.Create(
             new SdkAppOptions { Workspace = new SdkWorkspaceOptions { WorkspaceUri = Root, Language = language }, Formatting = _formatting });
         return new CompletionService(
@@ -1111,7 +1114,8 @@ public sealed class CompletionServiceTests
         });
 
         var source = new InMemoryLibrarySource(Lab);
-        IReadOnlyList<RDCore.SDK.Model.Symbols.Abstract.Symbol> symbols = [.. new LibrarySymbolProvider(new Uri(Root), ReferencedLibraries.Load(source, [], [StandardLibrary.LibraryName])).ProvideSymbols()];
+        IReadOnlyList<RDCore.SDK.Model.Symbols.Abstract.Symbol> symbols =
+            [.. new LibrarySymbolProvider(new Uri(Root), ReferencedLibraries.Load(source, [], [StandardLibrary.LibraryName]), true).ProvideSymbols()];
         var libraries = Substitute.For<IReferencedLibraryService>();
         libraries.SymbolsUnder(Arg.Any<Uri>()).Returns(symbols);
         var compositions = new WorkspaceCompositionCache();

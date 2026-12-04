@@ -290,7 +290,7 @@ public sealed class SymbolDescriptorProjectorTests
             """);
         var resolver = WorkspaceSymbolResolver.Compose(
             WorkspaceRoot, [(ModuleUri, ModuleType.StdModule, parseResult)], new IntrinsicSymbolResolver(), true,
-            libraries: new LibrarySymbolReader(WorkspaceRoot).Read([LibraryFixtures.Widgets]));
+            libraries: new LibrarySymbolReader(WorkspaceRoot, true).Read([LibraryFixtures.Widgets]));
         var symbols = new SyntaxTreeSymbolProvider(WorkspaceRoot, ModuleUri, ModuleType.StdModule, parseResult, resolver).ProvideSymbols();
 
         var descriptor = SymbolDescriptorProjector.Project(symbols, ModuleUri).Single();

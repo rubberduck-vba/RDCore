@@ -29,7 +29,7 @@ public sealed class LibraryResolutionTests
             Program,
             new VBClassModuleSymbol(Root, Root, "Local"),
             .. new StdLibSymbolProvider(Root, true).ProvideSymbols(),
-            .. new LibrarySymbolReader(Root).Read(libraries),
+            .. new LibrarySymbolReader(Root, true).Read(libraries),
         ];
 
         return new ScopeTreeSymbolResolver(ProjectVisibility.ScopeTreeOf(symbols));
@@ -95,7 +95,7 @@ public sealed class LibraryResolutionTests
             new VBClassModuleSymbol(Root, Root, "Local"),
             new VBClassModuleSymbol(Root, Root, "Mine"),
             .. new StdLibSymbolProvider(Root, true).ProvideSymbols(),
-            .. new LibrarySymbolProvider(Root, libraries).ProvideSymbols(),
+            .. new LibrarySymbolProvider(Root, libraries, true).ProvideSymbols(),
         ];
 
         return new ScopeTreeSymbolResolver(ProjectVisibility.ScopeTreeOf(symbols));
