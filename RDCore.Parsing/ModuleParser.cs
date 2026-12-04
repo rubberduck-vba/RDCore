@@ -746,12 +746,13 @@ public partial class ModuleParser(
                 continue;
             }
 
+            // the alternative is a header, with no End of its own: the one its branch's parse closed it with is the closer added to the branch's text.
             var procedure = (MemberDeclarationNode)children[found];
             var headerChildren = header.HeaderChildren.ToImmutableArray();
             var ownHeader = procedure.HeaderChildren.ToImmutableArray();
             children[found] = procedure with
             {
-                HeaderAlternatives = [.. procedure.HeaderAlternatives, header with { Children = headerChildren, HeaderAlternatives = [] }, .. header.HeaderAlternatives],
+                HeaderAlternatives = [.. procedure.HeaderAlternatives, header with { Children = headerChildren, HeaderAlternatives = [], EndRange = null }, .. header.HeaderAlternatives],
                 Children = [.. ownHeader, .. procedure.Children.Skip(ownHeader.Length).Concat(header.Children.Skip(headerChildren.Length))
                     .OrderBy(child => child.SourceLocation.Range.Start)],
             };

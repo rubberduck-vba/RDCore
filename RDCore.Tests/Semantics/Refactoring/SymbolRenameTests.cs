@@ -8,6 +8,8 @@ using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Runtime.Libraries;
 using RDCore.SDK.Runtime.StdLib;
 using RDCore.SDK.Semantics.Refactoring;
+using RDCore.SDK.Semantics.References;
+using RDCore.Runtime.LanguageCore.References;
 using RDCore.SDK.Workspace.Forms;
 using RDCore.Runtime.LanguageCore.Static;
 using RDCore.Symbols;
@@ -190,6 +192,130 @@ public sealed class SymbolRenameTests
             "    Dim x As Long",
             "    x = 2",
             "End Sub"), Renamed(context, plan, "Main"));
+    }
+
+    // MS-VBAL §3.4: a procedure whose header is written once in each branch of a #If block is one procedure, its name and its parameters written in each
+    // header; a rename renames each header, the branch that is not compiled too, so that whichever is compiled still declares what the body uses.
+    [TestMethod]
+    [DataRow("As LongPtr) As LongPtr", "F(", "Twice", DisplayName = "the procedure, from its first header")]
+    [DataRow("As Long) As Long", "F(", "Twice", DisplayName = "the procedure, from its other header")]
+    [DataRow("F = p", "F =", "Twice", DisplayName = "the procedure, from its body")]
+    [DataRow("As LongPtr) As LongPtr", "p As", "value", DisplayName = "a parameter, from its first header")]
+    [DataRow("F = p", "p *", "value", DisplayName = "a parameter, from the body")]
+    [DataRow("As Long) As Long", "p As", "value", DisplayName = "a parameter, from its other header")]
+    public void AProcedureWithAHeaderInEachBranchOfAnIfBlock_IsRenamedInEachHeader(string line, string text, string newName)
+    {
+        string[] source =
+        [
+            "#If VBA7 Then",
+            "Private Function F(ByVal p As LongPtr) As LongPtr",
+            "#Else",
+            "Private Function F(ByVal p As Long) As Long",
+            "#End If",
+            "    F = p * 2",
+            "End Function",
+            "Public Sub Main()",
+            "    Debug.Print F(21)",
+            "End Sub",
+        ];
+        var context = Compose(("Main", Module("Main", source)));
+
+        var plan = Rename(context, "Main", line, text, newName);
+
+        var renamed = newName == "Twice"
+            ? source.Select(each => each.Replace("Function F(", $"Function {newName}(").Replace("    F = ", $"    {newName} = ").Replace("Print F(", $"Print {newName}("))
+            : source.Select(each => each.Replace("ByVal p ", $"ByVal {newName} ").Replace("= p * 2", $"= {newName} * 2"));
+        Assert.AreEqual(Module("Main", [.. renamed]), Renamed(context, plan, "Main"));
+    }
+
+    // the header the procedure is read from is the one whose kind its closing statement is of, here the second: the Sub header of the first branch is its
+    // alternative, written before it.
+    [TestMethod]
+    [DataRow("Private Sub F(", "F(", "Twice", DisplayName = "the procedure, from the header written first")]
+    [DataRow("Private Function F(", "F(", "Twice", DisplayName = "the procedure, from its own header")]
+    [DataRow("Private Sub F(", "p As", "value", DisplayName = "a parameter, from the header written first")]
+    [DataRow("F = p", "p *", "value", DisplayName = "a parameter, from the body")]
+    public void AProcedureWhoseOwnHeaderIsWrittenLast_IsRenamedInEachHeader(string line, string text, string newName)
+    {
+        string[] source =
+        [
+            "#If Mac Then",
+            "Private Sub F(ByVal p As Integer)",
+            "#Else",
+            "Private Function F(ByVal p As Long) As Long",
+            "#End If",
+            "    F = p * 2",
+            "End Function",
+        ];
+        var context = Compose(("Main", Module("Main", source)));
+
+        var plan = Rename(context, "Main", line, text, newName);
+
+        var renamed = newName == "Twice"
+            ? source.Select(each => each.Replace(" F(", $" {newName}(").Replace("    F = ", $"    {newName} = "))
+            : source.Select(each => each.Replace("ByVal p ", $"ByVal {newName} ").Replace("= p * 2", $"= {newName} * 2"));
+        Assert.AreEqual(Module("Main", [.. renamed]), Renamed(context, plan, "Main"));
+    }
+
+    // a type is named in the As clauses of one header only: the rename and the search for its references reach it there.
+    private static readonly string[] TypeInTheOtherHeader =
+    [
+        "#If VBA7 Then",
+        "Private Function F(ByVal c As Object) As Object",
+        "#Else",
+        "Private Function F(ByVal c As Class1) As Class1",
+        "#End If",
+        "    Set F = c",
+        "End Function",
+    ];
+
+    [TestMethod]
+    public void AClassNamedOnlyInTheOtherHeaderOfAProcedure_IsRenamedInItsAsClauses()
+    {
+        var context = Compose(("Class1", Class1), ("Main", Module("Main", TypeInTheOtherHeader)));
+
+        var plan = Rename(context, "Main", "As Class1) As Class1", "Class1", "Account");
+
+        Assert.AreEqual(Class1.Replace("\"Class1\"", "\"Account\""), Renamed(context, plan, "Class1"));
+        Assert.AreEqual(Module("Main", [.. TypeInTheOtherHeader.Select(each => each.Replace("Class1", "Account"))]), Renamed(context, plan, "Main"));
+    }
+
+    [TestMethod]
+    public void ASearchForTheReferencesOfAClass_FindsItsAsClausesInTheOtherHeaderOfAProcedure()
+    {
+        var context = Compose(("Class1", Class1), ("Main", Module("Main", TypeInTheOtherHeader)));
+
+        var references = ReferenceQuery.At(context, ModuleUri("Main"), At(context, "Main", "As Class1) As Class1", "Class1"));
+
+        Assert.IsNotNull(references);
+        var text = TypeInTheOtherHeader[3];
+        var line = 4; // the module's first line is the attribute
+        var found = references.References.Where(reference => SymbolUri.ModuleNameOf(reference.Module) == "Main")
+            .Select(reference => (reference.Range.Start.Line, reference.Range.Start.Character));
+        CollectionAssert.AreEqual(
+            new[] { (line, text.IndexOf("Class1", StringComparison.Ordinal)), (line, text.LastIndexOf("Class1", StringComparison.Ordinal)) }, found.ToArray());
+    }
+
+    [TestMethod]
+    public void ASearchForTheReferencesOfAParameter_FindsItInEachHeaderOfItsProcedure()
+    {
+        string[] source =
+        [
+            "#If VBA7 Then",
+            "Private Function F(ByVal p As LongPtr) As LongPtr",
+            "#Else",
+            "Private Function F(ByVal p As Long) As Long",
+            "#End If",
+            "    F = p * 2",
+            "End Function",
+        ];
+        var context = Compose(("Main", Module("Main", source)));
+
+        var references = ReferenceQuery.At(context, ModuleUri("Main"), At(context, "Main", "F = p", "p *"));
+
+        Assert.IsNotNull(references);
+        var lines = references.References.Select(reference => reference.Range.Start.Line).Order().ToArray();
+        CollectionAssert.AreEqual(new[] { 2, 4, 6 }, lines, "the module's first line is the attribute");
     }
 
     // MS-VBAL §5.4.2.1, §5.3.1: a function's name in its own body is its call, in a call statement however it is written, and its result elsewhere: a rename
