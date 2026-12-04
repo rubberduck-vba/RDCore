@@ -769,6 +769,4 @@ internal class RDCoreConsoleEnvironmentHostApp(
             LogIfEnabled(LogLevel.Error, $"❌ Runtime session could not be composed:\n{exception}");
         }
     }
-
-    protected override void Dispose(bool disposing) { }
 }

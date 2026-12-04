@@ -63,10 +63,6 @@ public class RDCoreParserApp(
         services.AddSingleton<ISyntaxTokenizer, SyntaxTokenizer>();
     }
 
-    protected override void Dispose(bool disposing)
-    {
-    }
-
     protected override void RegisterServerCapabilities(ILanguageServer server, ClientCapabilities clientCapabilities)
     {
         //clientCapabilities.Parsing = new()
