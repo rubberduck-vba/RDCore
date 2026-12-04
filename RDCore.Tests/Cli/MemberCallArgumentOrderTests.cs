@@ -15,6 +15,8 @@ public sealed class MemberCallArgumentOrderTests
         "Public Sub Take1(ByVal A As Long)", "End Sub",
         "Public Sub Take2(ByVal A As Long, ByVal B As Long)", "End Sub",
         "Public Function Sum2F(ByVal A As Long, ByVal B As Long) As String", "    Sum2F = A & \",\" & B", "End Function",
+        "Public Function RefSum(ByRef A As Long, ByVal B As Long) As String", "    RefSum = A & \",\" & B", "End Function",
+        "Public Sub AddTo(ByRef A As Long, ByVal B As Long)", "    A = A + B", "End Sub",
         "Public Property Get Item(ByVal K As Long) As Long", "    Item = mItems(K)", "End Property",
         "Public Property Let Item(ByVal K As Long, ByVal V As Long)", "    mItems(K) = V", "End Property"));
 
@@ -24,6 +26,7 @@ public sealed class MemberCallArgumentOrderTests
         "Private acc As String",
         "Private Sub P(ByVal x As Variant)", "    acc = acc & CStr(x) & \"|\"", "End Sub",
         "Private Function Vl(ByVal Tag As String, ByVal V As Long) As Long", "    Trail = Trail & Tag & \" \"", "    Vl = V", "End Function",
+        "Private Function Bump(ByRef N As Long) As Long", "    N = N + 10", "    Bump = N", "End Function",
     ];
 
     private static async Task<string> RunAsync(string body, VBExecutionEngine engine)
@@ -100,6 +103,28 @@ public sealed class MemberCallArgumentOrderTests
         "11|a |", DisplayName = "N49 a late-bound Property Let runs the index call before the value raises")]
     [DataRow("N50", "Dim O As Object ;; On Error Resume Next ;; O.Item(1 / 0) = Vl(\"b\", 2) ;; P Err.Number ;; P Trail",
         "11||", DisplayName = "N50 a late-bound Property Let on Nothing evaluates its index first")]
+    [DataRow("N51", "Dim O As Object ;; Set O = New Box ;; On Error Resume Next ;; O.Item(1 / 0) = CLng(\"x\") ;; P Err.Number ;; P Trail",
+        "11||", DisplayName = "N51 a late-bound Property Let, neither side calls, evaluates its index first")]
+    [DataRow("N52", "Dim B As Box ;; Set B = New Box ;; On Error Resume Next ;; B.Item(1 / 0) = CLng(\"x\") ;; P Err.Number ;; P Trail",
+        "13||", DisplayName = "N52 an early-bound Property Let, neither side calls, evaluates its value first")]
+    [DataRow("N53", "Dim O As Object ;; Set O = New Box ;; On Error Resume Next ;; O.Item(CLng(\"x\")) = 1 / 0 ;; P Err.Number ;; P Trail",
+        "13||", DisplayName = "N53 a late-bound Property Let raises the index's error before the value's")]
+    [DataRow("N54", "Dim B As Box ;; Set B = New Box ;; On Error Resume Next ;; B.Item(CLng(\"x\")) = 1 / 0 ;; P Err.Number ;; P Trail",
+        "11||", DisplayName = "N54 an early-bound Property Let raises the value's error before the index's")]
+    [DataRow("N55", "Dim O As Object ;; On Error Resume Next ;; O.Item(1 / 0) = CLng(\"x\") ;; P Err.Number ;; P Trail",
+        "11||", DisplayName = "N55 a late-bound Property Let on Nothing, neither side calls, evaluates its index first")]
+    [DataRow("N56", "Dim O As Object ;; Set O = New Box ;; Dim X As Long ;; X = 1 ;; Dim R As Variant ;; R = O.RefSum(X, Bump(X)) ;; P R ;; P X",
+        "11,11|11|", DisplayName = "N56 a late-bound call passes a bare variable by reference, the call after it changes it")]
+    [DataRow("N57", "Dim B As Box ;; Set B = New Box ;; Dim X As Long ;; X = 1 ;; Dim R As Variant ;; R = B.RefSum(X, Bump(X)) ;; P R ;; P X",
+        "11,11|11|", DisplayName = "N57 an early-bound call passes a bare variable by reference, the call after it changes it")]
+    [DataRow("N58", "Dim O As Object ;; Set O = New Box ;; Dim X As Long ;; X = 1 ;; O.AddTo X, Bump(X) ;; P X",
+        "22|", DisplayName = "N58 a late-bound call statement passes a bare variable by reference")]
+    [DataRow("N59", "Dim B As Box ;; Set B = New Box ;; Dim X As Long ;; X = 1 ;; B.AddTo X, Bump(X) ;; P X",
+        "22|", DisplayName = "N59 an early-bound call statement passes a bare variable by reference")]
+    [DataRow("N60", "Dim O As Object ;; Set O = New Box ;; Dim X As Long ;; X = 1 ;; Dim R As Variant ;; R = O.RefSum(Bump(X), X) ;; P R ;; P X",
+        "11,11|11|", DisplayName = "N60 a late-bound call whose first argument calls, the bare variable after it is read after")]
+    [DataRow("N61", "Dim V As Variant ;; Set V = New Box ;; Dim X As Long ;; X = 1 ;; Dim R As Variant ;; R = V.RefSum(X, Bump(X)) ;; P R ;; P X",
+        "11,11|11|", DisplayName = "N61 a call on a Variant that holds a Box passes a bare variable by reference")]
     [DataRow("N26","Dim O As Object ;; Dim R As Variant ;; On Error Resume Next ;; R = O.Sum2F(Vl(\"a\", 1), 1 / 0) ;; P Err.Number ;; P Trail",
         "11|a |", DisplayName = "N26 a second argument that raises, the first has run")]
     [DataRow("N30", "Dim O As Object ;; Set O = New Box ;; Dim R As Variant ;; On Error Resume Next ;; R = O.NoSuch(Vl(\"a\", 1), Vl(\"b\", 2))"

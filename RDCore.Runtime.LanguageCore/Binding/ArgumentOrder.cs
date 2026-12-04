@@ -88,9 +88,14 @@ public readonly struct ArgumentOrder
         => Of(arguments.Count, (arguments, last), last >= 0 && arguments[last] is { } lastValue && ContainsCall(lastValue),
             static (state, i) => state.arguments[i] is { } value ? EvaluationOf(value, i == state.last) : ArgumentEvaluation.Plain);
 
-    // the order of a call bound late: the arguments that are evaluated, left to right as written, then the rest.
-    public static ArgumentOrder InWrittenOrder(int count, Func<int, bool> isEvaluated)
-        => Of(count, isEvaluated, lastCalls: false, static (evaluated, i) => evaluated(i) ? ArgumentEvaluation.Call : ArgumentEvaluation.Plain);
+    // the order of a call bound late, of the arguments given to the parameters (null for one left out): each that is no reference evaluated, left to
+    // right as written, whether any of them calls or not; a reference is passed as it is, and what a call among the arguments does to it is seen.
+    public static ArgumentOrder InWrittenOrder(IReadOnlyList<BoundNode?> arguments)
+        => Of(arguments.Count, arguments, lastCalls: false,
+            static (state, i) => state[i] is { } value && !IsReference(value) ? ArgumentEvaluation.Call : ArgumentEvaluation.Plain);
+
+    // an argument a parameter passed by reference can be given as the variable, the element or the field it is: not evaluated ahead of the binding.
+    public static bool IsReference(BoundNode node) => node is BoundVariable || node is BoundIndex or BoundMember && !IsCall(node);
 
     // the order of arguments that call nothing: right to left.
     public static ArgumentOrder InPlace(int count) => new(count, 0, 0, count > 64 ? new ArgumentEvaluation[count] : null, lastCalls: false);
