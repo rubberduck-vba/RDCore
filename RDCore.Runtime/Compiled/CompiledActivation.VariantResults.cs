@@ -144,7 +144,7 @@ public sealed partial class CompiledActivation
 
     /// <summary>
     /// The payload the function result variable, of the <c>Variant</c> type, holds, when it holds one: a known value of a scalar type. When it holds
-    /// anything else - <c>Empty</c> before it is first assigned, <c>Null</c>, a <c>String</c>, an object, an array - the interpreter reads it. While the
+    /// anything else (<c>Empty</c> before it is first assigned, <c>Null</c>, a <c>String</c>, an object, an array), the interpreter reads it. While the
     /// activation has no frame, it holds the payload it was last assigned, or nothing before it is first assigned.
     /// </summary>
     /// <param name="value">The payload read.</param>
