@@ -9,6 +9,7 @@ using RDCore.SDK.Model.AST;
 using RDCore.SDK.Model.AST.Declarations;
 using RDCore.SDK.Model.Source;
 using RDCore.SDK.Model.Symbols;
+using RDCore.SDK.Model.Symbols.Abstract;
 using RDCore.SDK.Platform;
 using RDCore.SDK.Platform.Protocol;
 using RDCore.SDK.Semantics.Refactoring;
@@ -167,7 +168,7 @@ internal sealed class GenerateFromUseService(
         var kind = created.Kind is GeneratedModuleKind.StandardModule ? ModuleType.StdModule : ModuleType.ClassModule;
         var parse = await parsing.ParseFragmentAsync(file, created.Text, token);
         var module = new CreatedModule(file, SymbolUri.ProjectRootOf(planned.Module.Module), created.Name, kind, created.Text, parse);
-        if (Verified(planned.Part, created.Name, null, [], module) is { } failure)
+        if (Verified(planned.Part, created.Name, null, [], module, planned.Referencing) is { } failure)
         {
             return new GenerateFromUseAnswer(version, null, failure);
         }
@@ -185,17 +186,18 @@ internal sealed class GenerateFromUseService(
             Uri.EscapeDataString(created.Name + (created.Kind is GeneratedModuleKind.StandardModule ? ".bas" : ".cls")));
 
     // why a module is not created, in the language of the user interface: what its uses refuse, a client that does not tell the server it creates a file, or
-    // a file of its name in the folder.
+    // a file of its name in the folder. A use is named by the project that has it, which may reference the module's.
     private string? ModuleRefusalOf(Planned planned, GenerateModulePlan created, bool createsFiles)
     {
         if (created.Refusal is { } refusal)
         {
-            var where = refusal.Where is var (module, at) ? RenameWorkspace.Locator(planned.Part)(module, at) : null;
+            var where = refusal.Where is var (module, at) ? planned.Workspace.Locator()(module, at) : null;
             return refusal.Kind switch
             {
                 GenerateFromUseRefusalKind.MemberNotWritten => Format("GenerateFromUseRefusal_MemberNotWritten", created.Name, refusal.Member, where),
                 GenerateFromUseRefusalKind.Implemented => Format("GenerateFromUseRefusal_Implemented", created.Name, where),
                 GenerateFromUseRefusalKind.DefaultMember => Format("GenerateFromUseRefusal_DefaultMember", created.Name, where),
+                GenerateFromUseRefusalKind.NotCreatable => Format("GenerateFromUseRefusal_NotCreatable", created.Name, where),
                 GenerateFromUseRefusalKind.NameTooLong => Format("GenerateFromUseRefusal_NameTooLong", created.Name),
 
                 // a member's own refusal names the member, as it does in a module the code has.
@@ -212,10 +214,13 @@ internal sealed class GenerateFromUseService(
         return fileSystem.File.Exists(file) ? Format("GenerateFromUseRefusal_FileExists", created.Name, Path.GetFileName(file)) : null;
     }
 
+    // what is planned at a range, in a project of the workspace and for the projects that reference it.
     private sealed record class Planned(
-        GenerateFromUsePlan? Plan, IReadOnlyList<GenerateModulePlan> Modules, RenameWorkspace.ProjectPart Part, RenameWorkspace.DocumentModule Module);
+        GenerateFromUsePlan? Plan, IReadOnlyList<GenerateModulePlan> Modules, RenameWorkspace Workspace, RenameWorkspace.ProjectPart Part,
+        RenameWorkspace.DocumentModule Module, IReadOnlyList<RenameWorkspace.ProjectPart> Referencing);
 
-    // what is planned at a range: what is written in a module the code has, and the modules that may be created, each only when it is asked for.
+    // what is planned at a range: what is written in a module the code has, and the modules that may be created, each only when it is asked for; a module is
+    // created from the uses of the projects that reference its project too.
     private async Task<Planned?> PlannedAsync(Uri documentUri, SourceRange range, bool written, bool created, CancellationToken token)
     {
         var at = new OmniSharp.Extensions.LanguageServer.Protocol.Models.Position(range.Start.Line, range.Start.Character);
@@ -228,13 +233,18 @@ internal sealed class GenerateFromUseService(
 
         var start = module.ToModulePosition(at);
         var end = module.ToModulePosition(new OmniSharp.Extensions.LanguageServer.Protocol.Models.Position(range.End.Line, range.End.Character));
-        ModuleParseResult? ParseOf(RenameModule each) => part.Modules.FirstOrDefault(document => document.Key == each.Key)?.Parse;
+        var referencing = created ? workspace.ReferencingPartsOf(part) : [];
+        ModuleParseResult? ParseOf(RenameModule each) => part.Modules.Concat(referencing.SelectMany(other => other.Modules))
+            .FirstOrDefault(document => document.Key == each.Key)?.Parse;
         var integerReported = disabled?.Codes.Contains(IntegerDeclaration) != true;
         var (asked, todo) = (new SourceRange(start, end), Format("GenerateFromUse_TodoComment"));
         return new Planned(
             written ? GenerateFromUsePlanner.Plan(part.Context, source, asked, ParseOf, integerReported, todo) : null,
-            created ? GenerateFromUsePlanner.Modules(part.Context, source, asked, ParseOf, integerReported, todo) : [],
-            part, module);
+            created
+                ? GenerateFromUsePlanner.Modules(part.Context, source, asked, ParseOf, [.. referencing.Select(other => other.Context)], part.Project,
+                    integerReported, todo)
+                : [],
+            workspace, part, module, referencing);
     }
 
     // a module an edit creates: its file, the root of the project of the asking module, its name and kind, its text, and the parse of it.
@@ -242,11 +252,12 @@ internal sealed class GenerateFromUseService(
 
     // the edits verified on the project composed again with the modules as they leave them, and with the module they create: each parses; every name of the
     // project refers to what it referred to, but for a name that referred to nothing, which is what is generated for; no edited module has a compile error it
-    // did not have; a created module has none, and nor does a module that writes its name.
+    // did not have; a created module has none, and nor does a module that writes its name. Each project that references it is composed again with the
+    // project as the edits leave it, and is held to the same.
     private static string? Verified(
         RenameWorkspace.ProjectPart part, string name, string? written,
         IReadOnlyList<(RenameWorkspace.DocumentModule Module, string Text, ModuleParseResult Parse, IReadOnlyList<RefactorTextEdit> Edits)> edited,
-        CreatedModule? created = null)
+        CreatedModule? created = null, IReadOnlyList<RenameWorkspace.ProjectPart>? referencing = null)
     {
         string Say(string key, object? detail = null) => Format(key, name, written, detail);
         if (edited.Any(each => !each.Parse.IsSuccess || each.Parse.SyntaxTree is null) || part.Recompose is not { } recompose
@@ -282,24 +293,67 @@ internal sealed class GenerateFromUseService(
             edits[module.Key] = [new RefactorTextEdit { NewText = created!.Text }];
         }
 
+        // each module as it was, if it was, and as it is after: the edited ones; a created one and, for it, each module that writes its name.
+        var checkedModules = new List<CheckedModule>();
+        checkedModules.AddRange(edited.Select(each
+            => new CheckedModule(each.Module.Module, (each.Module.Source, each.Module.Parse), each.Text, each.Parse)));
+        if (added is not null)
+        {
+            checkedModules.Add(new CheckedModule(added.Uri, null, created!.Text, added.Parse));
+            checkedModules.AddRange(WritingTheName(part, created.Name));
+        }
+
+        if (Checked(part, after, edits, checkedModules, Say) is { } failure)
+        {
+            return failure;
+        }
+
+        // a project that references this one, bound to it as the edits leave it: none of its modules is edited, and each that writes the name is checked.
+        if (added is null || part.Project is not { } project || composition.Symbols is not { } symbols)
+        {
+            return null;
+        }
+
+        var given = new Dictionary<string, IReadOnlyList<Symbol>>(StringComparer.OrdinalIgnoreCase) { [project] = symbols };
+        foreach (var other in referencing ?? [])
+        {
+            if (other.Recompose is not { } again)
+            {
+                continue;
+            }
+
+            var bound = again(new Dictionary<string, ModuleParseResult>(), null, given);
+            var otherAfter = other.Context with { Resolver = bound.Resolver, ScopeTree = bound.ScopeTree };
+            if (Checked(other, otherAfter, new Dictionary<string, IReadOnlyList<RefactorTextEdit>>(), [.. WritingTheName(other, created!.Name)], Say) is
+                { } refused)
+            {
+                return refused;
+            }
+        }
+
+        return null;
+    }
+
+    // a module checked as it was, if it was, and as it is after an edit.
+    private sealed record class CheckedModule(Uri Module, (string Source, ModuleParseResult Parse)? Before, string Text, ModuleParseResult Parse);
+
+    // the modules of a project that write a name, which an edit that creates the module of the name binds anew.
+    private static IEnumerable<CheckedModule> WritingTheName(RenameWorkspace.ProjectPart part, string name)
+        => part.Modules.Where(each => each.Parse.SyntaxTree is { } tree && GenerateFromUsePlanner.Writes(tree, name))
+            .Select(each => new CheckedModule(each.Module, (each.Source, each.Parse), each.Source, each.Parse));
+
+    // a project as an edit leaves it: every name refers to what it referred to, but for a name that referred to nothing; no module checked has a compile
+    // error it did not have.
+    private static string? Checked(RenameWorkspace.ProjectPart part, RenameContext after, IReadOnlyDictionary<string, IReadOnlyList<RefactorTextEdit>> edits,
+        IReadOnlyList<CheckedModule> modules, Func<string, object?, string> say)
+    {
         if (BindingCheck.Changes(part.Context, after, edits)
             .FirstOrDefault(change => change.Kind is not BindingChangeKind.Written && change.Was is not null) is { } changed)
         {
-            return Say("GenerateFromUseVerification_Rebinds", RenameWorkspace.Locator(part)(changed.Module, changed.Before!.Value.Start));
+            return say("GenerateFromUseVerification_Rebinds", RenameWorkspace.Locator(part)(changed.Module, changed.Before!.Value.Start));
         }
 
-        // each module as it was, if it was, and as it is after: the edited ones; a created one and, for it, each module that writes its name.
-        var checkedModules = new List<(Uri Module, (string Source, ModuleParseResult Parse)? Before, string Text, ModuleParseResult Parse)>();
-        checkedModules.AddRange(edited.Select(each
-            => (each.Module.Module, ((string, ModuleParseResult)?)(each.Module.Source, each.Module.Parse), each.Text, each.Parse)));
-        if (added is not null)
-        {
-            checkedModules.Add((added.Uri, null, created!.Text, added.Parse));
-            checkedModules.AddRange(part.Modules.Where(each => each.Parse.SyntaxTree is { } tree && GenerateFromUsePlanner.Writes(tree, created.Name))
-                .Select(each => (each.Module, ((string, ModuleParseResult)?)(each.Source, each.Parse), each.Source, each.Parse)));
-        }
-
-        foreach (var (uri, was, text, parse) in checkedModules)
+        foreach (var (uri, was, text, parse) in modules)
         {
             var before = was is var (source, parsed)
                 ? ExtractionModuleAnalysis.Of(uri, source, parsed, part.Context.Resolver, part.Context.ScopeTree, part.Context.DeadTestOf(parsed))
@@ -308,7 +362,7 @@ internal sealed class GenerateFromUseService(
             if (EditedModuleCheck.Of(before, before is null ? [] : ProceduresOf(before, was!.Value.Parse), analysis, ProceduresOf(analysis, parse)) is
                 { } problem)
             {
-                return Say($"GenerateFromUseVerification_{problem.Kind}", problem.Detail);
+                return say($"GenerateFromUseVerification_{problem.Kind}", problem.Detail);
             }
         }
 

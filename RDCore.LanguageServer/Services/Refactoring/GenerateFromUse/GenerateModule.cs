@@ -66,13 +66,15 @@ internal static partial class GenerateFromUsePlanner
     /// <param name="source">The module the use is written in.</param>
     /// <param name="range">The range, in the text of the module.</param>
     /// <param name="parseOf">The parse of a module of the workspace.</param>
+    /// <param name="referencing">The projects of the workspace that reference the module's, bound: their uses of the name are its uses too.</param>
+    /// <param name="project">The name of the module's project, which a type of the module may be written with (<c>As ProjA.Foo</c>); none when it has none.</param>
     /// <param name="integerReported">Whether <c>RDC00201</c> reports a declaration <c>As Integer</c>.</param>
     /// <param name="todo">The comment written in a generated body, in the language of the user interface.</param>
-    public static IReadOnlyList<GenerateModulePlan> Modules(
-        RenameContext context, RenameModule source, SourceRange range, Func<RenameModule, ModuleParseResult?> parseOf, bool integerReported, string todo)
+    public static IReadOnlyList<GenerateModulePlan> Modules(RenameContext context, RenameModule source, SourceRange range,
+        Func<RenameModule, ModuleParseResult?> parseOf, IReadOnlyList<RenameContext> referencing, string? project, bool integerReported, string todo)
     {
         if (NameUsedAt(source, range.Start) is not { } name || IsDeclared(context, source, name)
-            || ModuleUsesOf(context, source, name, parseOf, integerReported, todo) is not { } uses)
+            || ModuleUsesOf(context, source, name, referencing, project, parseOf, integerReported, todo) is not { } uses)
         {
             return [];
         }
@@ -85,11 +87,14 @@ internal static partial class GenerateFromUsePlanner
             _ => [],
         };
 
+        // a class another project uses is exposed to it, and is not creatable: a VBA project has no creatable class (oracle vb-creatable).
         var refusal = name.Length > SymbolRename.MaxModuleName ? new GenerateFromUseRefusal(GenerateFromUseRefusalKind.NameTooLong)
             : uses.Implements is { } implemented ? new GenerateFromUseRefusal(GenerateFromUseRefusalKind.Implemented, Where: implemented)
+            : uses.CreatedElsewhere is { } elsewhere ? new GenerateFromUseRefusal(GenerateFromUseRefusalKind.NotCreatable, Where: elsewhere)
             : null;
+        var instancing = uses.Exposed ? ClassInstancing.PublicNotCreatable : ClassInstancing.Private;
         var newLine = TextLines.Of(source.Source).NewLine;
-        return [.. kinds.Select(kind => refusal is null && Planner.ModuleText(name, kind, uses.Members, uses.Bangs, newLine) is var (text, refused)
+        return [.. kinds.Select(kind => refusal is null && Planner.ModuleText(name, kind, instancing, uses.Members, uses.Bangs, newLine) is var (text, refused)
             ? new GenerateModulePlan(name, kind, refused is null ? text : string.Empty, refused)
             : new GenerateModulePlan(name, kind, string.Empty, refusal))];
     }
@@ -109,6 +114,12 @@ internal static partial class GenerateFromUsePlanner
         public List<(string Name, MemberUse Use)> Members { get; } = [];
 
         public List<BangUse> Bangs { get; } = [];
+
+        // a project that references the module's uses it: a class is exposed to it.
+        public bool Exposed { get; set; }
+
+        // where a project that references the module's makes an object of it with New.
+        public (Uri Module, SourcePosition At)? CreatedElsewhere { get; set; }
     }
 
     // the name the use at a position writes: a name in an expression, the type of an As clause, or the interface of an Implements directive.
@@ -131,13 +142,18 @@ internal static partial class GenerateFromUsePlanner
             ? resolved.Symbol
             : null;
 
-    // the uses of a name in the modules of the project, the asking module's first; null where the code assigns it or calls it, which makes it no module.
-    private static ModuleUses? ModuleUsesOf(
-        RenameContext context, RenameModule source, string name, Func<RenameModule, ModuleParseResult?> parseOf, bool integerReported, string todo)
+    // the uses of a name in the modules of the project, the asking module's first, then in those of the projects that reference it; null where the code
+    // assigns it or calls it, which makes it no module. A type written with the project's name (As ProjA.Foo) is the module's too.
+    private static ModuleUses? ModuleUsesOf(RenameContext asking, RenameModule source, string name, IReadOnlyList<RenameContext> referencing,
+        string? project, Func<RenameModule, ModuleParseResult?> parseOf, bool integerReported, string todo)
     {
+        bool IsTheType(string? written) => Is(written, name) || project is not null && Is(written, $"{project}.{name}");
         var uses = new ModuleUses();
-        var modules = context.Modules.OrderBy(module => module.Key == source.Key ? 0 : 1).ThenBy(module => module.Module.AbsoluteUri, StringComparer.Ordinal);
-        foreach (var module in modules)
+        var modules = asking.Modules.OrderBy(module => module.Key == source.Key ? 0 : 1).ThenBy(module => module.Module.AbsoluteUri, StringComparer.Ordinal)
+            .Select(module => (Context: asking, Module: module))
+            .Concat(referencing.SelectMany(context => context.Modules.OrderBy(module => module.Module.AbsoluteUri, StringComparer.Ordinal)
+                .Select(module => (Context: context, Module: module))));
+        foreach (var (context, module) in modules)
         {
             if (parseOf(module) is not { } parse || !Writes(module.Syntax, name))
             {
@@ -147,18 +163,28 @@ internal static partial class GenerateFromUsePlanner
             // a type position is a use where the name is not a type the module sees: a module's own Enum or Type of the name is what it writes there.
             var nodes = module.Syntax.Descendants().ToList();
             var typed = TypeIn(context, module.Module, name) is null;
-            uses.Type |= typed && nodes.Any(node => node switch
+            var positions = typed ? nodes.Where(node => node switch
             {
-                AsTypeExpressionNode { QualifierName: null } asType => Is(asType.TypeName, name),
+                AsTypeExpressionNode asType => IsTheType(asType.QualifierName is { } qualifier ? $"{qualifier}.{asType.TypeName}" : asType.TypeName),
                 NewExpressionNode { TypeExpression: SimpleNameExpressionNode type } => Is(type.IdentifierName, name),
                 TypeOfIsExpressionNode { TypeExpression: SimpleNameExpressionNode type } => Is(type.IdentifierName, name),
                 _ => false,
-            });
+            }).ToList() : [];
+            uses.Type |= positions.Count > 0;
             if (typed && nodes.OfType<ImplementsDirectiveNode>().FirstOrDefault(node => node.NameExpression is SimpleNameExpressionNode implemented
                 && Is(implemented.IdentifierName, name)) is { } directive)
             {
                 uses.Type = true;
                 uses.Implements ??= (module.Module, directive.SourceLocation.Range.Start);
+            }
+
+            // a project that references the module's sees a class only where it is exposed, and makes an object of it with New only where it is
+            // creatable (MS-VBAL §5.2.4.1.1).
+            var elsewhere = !ReferenceEquals(context, asking);
+            var (members, bangs, found) = (uses.Members.Count, uses.Bangs.Count, positions.Count > 0);
+            if (elsewhere && positions.FirstOrDefault(node => node is NewExpressionNode or AsTypeExpressionNode { AsAutoObject: true }) is { } created)
+            {
+                uses.CreatedElsewhere ??= (module.Module, created.SourceLocation.Range.Start);
             }
 
             foreach (var procedure in module.Syntax.Children.OfType<MemberDeclarationNode>().Where(member => member is not ExternalMemberDeclarationNode))
@@ -181,6 +207,7 @@ internal static partial class GenerateFromUsePlanner
 
                     uses.Qualifier |= symbol.Uses.Any(use => use.Kind is DeferredUseKind.MemberAccess);
                     uses.Value |= symbol.Uses.Any(use => use.Kind is DeferredUseKind.Read);
+                    found |= symbol.Uses.Any(use => use.Kind is DeferredUseKind.MemberAccess or DeferredUseKind.Read);
                 }
 
                 foreach (var member in model.DeferredMembers)
@@ -190,7 +217,7 @@ internal static partial class GenerateFromUsePlanner
                     var qualified = Is(member.Receiver, name)
                         && (member.ReceiverVariable is null || member.ReceiverVariable.AbsoluteUri == symbol?.Variable?.AbsoluteUri);
                     if (qualified
-                        || typed && (Is(member.ReceiverType, name) || member.ReceiverVariable is not null && IsCreated(procedure, member.Receiver, name)))
+                        || typed && (IsTheType(member.ReceiverType) || member.ReceiverVariable is not null && IsCreated(procedure, member.Receiver, name)))
                     {
                         uses.Qualifier |= qualified;
                         uses.Members.Add((member.Member, new MemberUse(planner, member)));
@@ -202,12 +229,14 @@ internal static partial class GenerateFromUsePlanner
                 {
                     if (bang.Owner is SimpleNameExpressionNode owner
                         && (Is(owner.IdentifierName, name) ? symbol is not null
-                            : typed && (IsDeclaredAs(context, module, owner, name) || IsCreated(procedure, owner.IdentifierName, name))))
+                            : typed && (IsTheType(DeclaredAs(context, module, owner)) || IsCreated(procedure, owner.IdentifierName, name))))
                     {
                         uses.Bangs.Add(new BangUse(planner, bang));
                     }
                 }
             }
+
+            uses.Exposed |= elsewhere && (found || uses.Members.Count > members || uses.Bangs.Count > bangs);
         }
 
         return uses.Qualifier || uses.Value || uses.Type ? uses : null;
@@ -238,10 +267,12 @@ internal static partial class GenerateFromUsePlanner
             => assignment.Value is NewExpressionNode { TypeExpression: SimpleNameExpressionNode type } && Is(type.IdentifierName, name));
     }
 
-    // whether a name is of a variable declared As a type of the name that nothing declares.
-    private static bool IsDeclaredAs(RenameContext context, RenameModule module, SimpleNameExpressionNode variable, string name)
+    // the type a variable is declared As that nothing declares, as its As clause writes it; null for a variable of another type.
+    private static string? DeclaredAs(RenameContext context, RenameModule module, SimpleNameExpressionNode variable)
         => RenameBinding.SymbolAt(context, module.Module, variable.SourceLocation.Range.Start, module.Document)?.Symbol is
-            ITypedSymbol { ResolvedType: VBUnresolvedType { DeclaredName: var declared } } && Is(declared, name);
+            ITypedSymbol { ResolvedType: VBUnresolvedType { DeclaredName: var declared } }
+            ? declared
+            : null;
 
     private static bool Is(string? one, string other) => string.Equals(one, other, StringComparison.OrdinalIgnoreCase);
 
@@ -249,8 +280,8 @@ internal static partial class GenerateFromUsePlanner
     {
         // the text of a module of a kind, as the VBE exports one: its header, Option Explicit, the record of its stored properties and its variable, then its
         // members in the order of their first use, and its default member last where a bang access calls it; or why a member of it is not written.
-        public static (string Text, GenerateFromUseRefusal? Refusal) ModuleText(
-            string name, GeneratedModuleKind kind, IReadOnlyList<(string Name, MemberUse Use)> members, IReadOnlyList<BangUse> bangs, string newLine)
+        public static (string Text, GenerateFromUseRefusal? Refusal) ModuleText(string name, GeneratedModuleKind kind, ClassInstancing instancing,
+            IReadOnlyList<(string Name, MemberUse Use)> members, IReadOnlyList<BangUse> bangs, string newLine)
         {
             var stored = new List<string>();
             var written = new List<string>();
@@ -302,7 +333,7 @@ internal static partial class GenerateFromUsePlanner
 
             var header = kind is GeneratedModuleKind.StandardModule
                 ? ModuleHeader.NameAttribute(name, newLine)
-                : ModuleHeader.OfClassModule(name, ClassInstancing.Private, predeclaredId: kind is GeneratedModuleKind.PredeclaredClass, newLine);
+                : ModuleHeader.OfClassModule(name, instancing, predeclaredId: kind is GeneratedModuleKind.PredeclaredClass, newLine);
             IEnumerable<string> blocks = stored.Count == 0
                 ? written
                 : [InstanceState.Declarations(InstanceState.HolderTypeOf(name), stored, newLine), .. written];

@@ -8,6 +8,7 @@ using RDCore.CLI.App.Commands;
 using RDCore.Runtime.Semantics;
 using RDCore.Runtime.Support.Build;
 using RDCore.SDK.Runtime;
+using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Runtime.Libraries;
 using RDCore.SDK.Workspace;
 using RDCore.Tests.Cli.Repl;
@@ -17,7 +18,7 @@ namespace RDCore.Tests.Cli;
 /// <summary>
 /// <strong>RD-VBAL §2.2.3.2</strong>, <strong>MS-VBAL §4.1</strong>: <c>rdc run</c> loads the projects of the workspace that the project references, as the
 /// language server defines them in its session, and runs their code. A reference that names no project of the workspace, or more than one, refuses the run,
-/// naming the reference.
+/// naming the reference. A referencing project uses the default instance of an exposed class as Excel does (oracle xproj-default-instance).
 /// </summary>
 [TestClass]
 [TestCategory("RD-VBAL §2.2.3.2 RDCoreReference")]
@@ -84,11 +85,16 @@ public sealed class ReferencedProjectRunTests
         return fileSystem;
     }
 
-    private static async Task<(int Exit, string[] Output, string Error)> RunAsync(MockFileSystem fileSystem, string? path = null)
+    // rdc run of the project at a path, by default NavalConsole, by an engine, by default the suite's: its exit code, the lines it printed, and its error
+    // output.
+    internal static async Task<(int Exit, string[] Output, string Error)> RunAsync(
+        MockFileSystem fileSystem, string? path = null, VBExecutionEngine? engine = null)
     {
         var output = new StringWriter();
         var error = new StringWriter();
-        var runner = new BenchRunner(RuntimeEnvironmentProfile.Default, fileSystem, Substitute.For<IErrorDetailsRecorder>(), NullLoggerFactory.Instance,
+        var profile = engine is { } pinned ? RuntimeEnvironmentProfile.Of(RuntimeEnvironmentProfile.Default) with { ExecutionEngine = pinned }
+            : RuntimeEnvironmentProfile.Default;
+        var runner = new BenchRunner(profile, fileSystem, Substitute.For<IErrorDetailsRecorder>(), NullLoggerFactory.Instance,
             new DirectoryLibrarySource(fileSystem, string.Empty));
         var command = new RunCommand(fileSystem, TestProjectFileLoader.Of(fileSystem), runner, Substitute.For<IErrorDetailsRecorder>(), output, error,
             new ScriptedKeys(interactive: false), Options.Create(new AppOptions()));
@@ -104,6 +110,58 @@ public sealed class ReferencedProjectRunTests
 
         Assert.AreEqual(0, exit, error);
         CollectionAssert.AreEqual(Printed, output, string.Join("|", output));
+    }
+
+    // ProjA's exposed or private class Foo with a default instance, and its Factory; ProjB, which references ProjA, prints what UseIt.Probe gives.
+    private static MockFileSystem DefaultInstanceWorkspace(bool exposed, string probe)
+    {
+        var foo = ModuleWorkspace.ClassModule("Foo", "Attribute VB_PredeclaredId = True", $"Attribute VB_Exposed = {(exposed ? "True" : "False")}",
+            "Option Explicit", "Public Total As Long", "Public Sub Reset()", "    Total = 0", "End Sub");
+        var fac = ModuleWorkspace.StandardModule("Fac", "Option Explicit", "Public Function Factory() As Foo", "    Set Factory = New Foo", "End Function");
+        var useIt = ModuleWorkspace.StandardModule("UseIt", ["Option Explicit", "Public Function Probe() As String", .. probe.Split('|'), "End Function",
+            "Public Sub Main()", "    Debug.Print Probe()", "End Sub"]);
+        var fileSystem = new MockFileSystem();
+        WriteWorkspace(fileSystem, Root, ["ProjA", "ProjB"],
+            ("ProjA", "ProjA", [], [("Foo.cls", foo), ("Fac.bas", fac)]), ("ProjB", "ProjB", ["ProjA"], [("UseIt.bas", useIt)]));
+        return fileSystem;
+    }
+
+    // MS-VBAL §5.2.4.1.1, §5.6.10: a project that references another uses the default instance of its exposed class, qualified with the project's name or
+    // not, as a qualifier and as a value, and its state is the one instance's; a variable of the class, and an object its project makes. Each row is what
+    // Excel compiles and runs (oracle xproj-default-instance, rows D01-D04 and C01-C03), on each engine.
+    [TestMethod]
+    [DataRow("    Foo.Reset|    Probe = \"called\"", "called", DisplayName = "D01 a qualifier")]
+    [DataRow("    ProjA.Foo.Reset|    Probe = \"called\"", "called", DisplayName = "D02 a qualifier, qualified with its project")]
+    [DataRow("    Dim x As Object|    Set x = Foo|    Probe = TypeName(x)", "Foo", DisplayName = "D03 a value")]
+    [DataRow("    Foo.Total = 3|    Probe = CStr(Foo.Total)", "3", DisplayName = "D04 its state")]
+    [DataRow("    Dim f As Foo|    Probe = TypeName(f)", "Nothing", DisplayName = "C01 a variable of the class")]
+    [DataRow("    Dim f As ProjA.Foo|    Probe = TypeName(f)", "Nothing", DisplayName = "C02 a variable of the class, qualified with its project")]
+    [DataRow("    Probe = TypeName(ProjA.Factory)", "Foo", DisplayName = "C03 an object its project makes")]
+    public async Task AReferencingProject_UsesTheDefaultInstanceOfAnExposedClass_AsExcelDoes(string probe, string printed)
+    {
+        foreach (var engine in new[] { VBExecutionEngine.Interpreter, VBExecutionEngine.Compiled })
+        {
+            var (exit, output, error) = await RunAsync(DefaultInstanceWorkspace(exposed: true, probe), Path.Combine(Root, "ProjB"), engine);
+
+            Assert.AreEqual(0, exit, $"{engine}: {error}");
+            CollectionAssert.AreEqual(new[] { printed }, output, $"{engine}: {string.Join("|", output)}");
+        }
+    }
+
+    // MS-VBAL §5.2.4.1.1: a class that is not exposed is no name of a project that references its project, nor is its default instance.
+    [TestMethod]
+    [DataRow("    Foo.Reset|    Probe = \"called\"", DisplayName = "D01 a qualifier")]
+    [DataRow("    Dim x As Object|    Set x = Foo|    Probe = TypeName(x)", DisplayName = "D03 a value")]
+    public async Task AReferencingProject_DoesNotSeeTheDefaultInstanceOfAClassThatIsNotExposed(string probe)
+    {
+        foreach (var engine in new[] { VBExecutionEngine.Interpreter, VBExecutionEngine.Compiled })
+        {
+            var (exit, output, error) = await RunAsync(DefaultInstanceWorkspace(exposed: false, probe), Path.Combine(Root, "ProjB"), engine);
+
+            Assert.AreNotEqual(0, exit, $"{engine}: {string.Join("|", output)}");
+            Assert.IsEmpty(output, $"{engine}: ProjB does not run");
+            StringAssert.Contains(error, "Foo", $"{engine}: the refusal names the class");
+        }
     }
 
     // MS-VBAL §5.2.4.1.1, §5.6.11: a class a referenced project does not expose is a class of its own project's code: its default instance, a New of it, and

@@ -79,6 +79,12 @@ internal enum GenerateFromUseRefusalKind
     DefaultMember,
 
     /// <summary>
+    /// A project that references the module's makes an object of it with <c>New</c>, which a class not creatable (<c>VB_Creatable = False</c>) does not let
+    /// it do (MS-VBAL §5.2.4.1.1).
+    /// </summary>
+    NotCreatable,
+
+    /// <summary>
     /// The module's name is longer than a module's name is (MS-VBAL §4.2).
     /// </summary>
     NameTooLong,

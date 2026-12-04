@@ -10,10 +10,6 @@ stays late-bound when the code runs. Inference is a property of the model, and n
 The language core states what it infers as facts of a procedure's semantic model, and hover, completion and code actions read them
 ([**RD-VBAL §2.0.2** Client-Server Capabilities](rd-vbal.2.0.2.client-server-capabilities.md)).
 
-> [!NOTE]
-> **Not implemented.** A module generated from its uses has no default member for a `!` access (`Foo!Key`), and the uses in a project that references
-> the module's project do not shape it ([A Module From Its Uses](#a-module-from-its-uses)).
-
 ---
 ## The Model
 
@@ -215,11 +211,12 @@ to something else. A local that a module without `Option Explicit` uses undeclar
 
 ### A Module From Its Uses
 
-A name that nothing declares and that the code uses as a module is offered the modules that serve every use of it in the project. It is offered on
-**VBC09302** where the name qualifies a member or is a value, on **VBC09311** _User-defined type not defined_ where it is a type, and on **RDC00128**
-where a module without `Option Explicit` qualifies a member with it. A name the code assigns or calls is not a module.
+A name that nothing declares and that the code uses as a module is offered the modules that serve every use of it in the project, and in each project of
+the workspace that references the project. It is offered on **VBC09302** where the name qualifies a member or is a value, on **VBC09311** _User-defined
+type not defined_ where it is a type, and on **RDC00128** where a module without `Option Explicit` qualifies a member with it. A name the code assigns or
+calls is not a module.
 
-|Its uses, in every module of the project|Offered|
+|Its uses, in every module of the project and of the projects that reference it|Offered|
 |---|---|
 |A qualifier of its members (`Foo.Bar`)|A standard module, and a class module with a default instance.|
 |A type (`As Foo`, `New Foo`, `TypeOf x Is Foo`)|A class module.|
@@ -239,6 +236,18 @@ Private this As TFoo
 
 Each property reads and writes its member of `this`. A member its uses only call or read is a stub.
 
+A `!` access (`Foo!Key`, or `d!Key` of a variable declared `As Foo`) calls the default member with the name after the `!` as a `String`
+([**RD-VBAL §5.6.14** Dictionary Access Expressions](rd-vbal.5.6.14.dictionary-access-expressions.md)). The module's default member is then
+`Item`, written last: a `Public Property Get Item(ByVal key As String)` with `Attribute Item.VB_UserMemId = 0`, of the type the accesses resolve to,
+and a `Property Let` (a `Property Set` for an object) when an access is assigned. A use that writes `Item` out is a use of the same member. A `!` access
+is reported by **RDC00123** _Bang notation_, which is true of the user's code and no finding of the action.
+
+A class that a project referencing the module's project uses is exposed to it (`VB_Exposed = True`), and is not creatable from it
+(`VB_Creatable = False`): a referencing project uses its default instance, a variable of it, and the objects the class's own project makes. A
+class no other project uses is private. A type written with the project's name (`As ProjA.Foo`) is the module's too; a default instance written with
+it (`ProjA.Foo.Reset`) is not read, and is no use of the module. MS-VBA gives a referencing project the default instance of an exposed class, and refuses it `New` of the class
+([oracle rows](#tests)).
+
 The edit creates the file in the folder of the document the action is asked in, named as the module (`Foo.bas`, `Foo.cls`), and writes in it the
 header the VBE exports, `Option Explicit`, the record and its variable, then the members in the order of their first use. The client tells the server it
 created the file (`workspace/didCreateFiles`), which adds the module to the project file. A client that does not say it does is offered the action
@@ -248,11 +257,14 @@ disabled.
 |---|---|
 |A class implements the name (`Implements Foo`).|The members an interface needs are not read from its uses.|
 |A member is assigned with an index, or assigned a `Type`, or called with an argument left out.|The member cannot be written from its uses.|
+|A use writes `Item` out with other than one `String` argument, and a `!` access calls it.|A `!` access passes the default member one `String`.|
+|A project that references the module's project makes an object of the class with `New`.|The class generated is not creatable from another project, as no VBA class is.|
 |The folder has a file of the module's name.|The edit does not create a file over another.|
 |The name is longer than 31 characters.|A module name is at most 31 characters.|
 
 The project is compiled again with the module: the module raises no compile error, a module that uses the name raises none it did not, and every name of
-the project refers to what it did, but for a name that referred to nothing. The members of a standard module are global, so a member named as a function
+the project refers to what it did, but for a name that referred to nothing. Each project that references it is compiled again with the project as the
+edit leaves it, and is held to the same. The members of a standard module are global, so a member named as a function
 another module calls (`Foo.Left` beside `Left(s, 1)`) refuses the standard module; a class with a default instance serves it.
 
 ---
@@ -289,3 +301,7 @@ another module calls (`Foo.Left` beside `Left(s, 1)`) refuses the standard modul
 |Declare As Class: each offer runs the same program and raises no new diagnostic; each refusal and where|`DeclareAsClassServiceTests`|
 |Generate From Use: each shape compiles and raises nothing new but **RDC01013** and **RDC01023**; each refusal|`GenerateFromUseServiceTests`|
 |Generate From Use, a module: the kinds each use is offered, the module created compiles and runs; each refusal|`GenerateFromUseServiceTests`|
+|Generate From Use, a module a referencing project uses: exposed, not creatable, and run by that project; `New` there refused|`GenerateFromUseProjectsTests`|
+
+A referencing project's uses match MS-VBA: Excel compiles and runs a default instance of an exposed class, qualified with its project or not, as a
+qualifier and as a value, and refuses `New` of the class (_Invalid use of New keyword_).

@@ -71,6 +71,9 @@
   <data name="GenerateFromUseRefusal_DefaultMember" xml:space="preserve">
     <value>'{0}' is not created: 'Item' at {1} does not take one String, which its bang accesses pass.</value>
   </data>
+  <data name="GenerateFromUseRefusal_NotCreatable" xml:space="preserve">
+    <value>'{0}' is not created: {1} makes one with New from another project, and the class is not creatable from another project.</value>
+  </data>
   <data name="GenerateFromUseRefusal_FileExists" xml:space="preserve">
     <value>'{0}' is not created: the file '{1}' exists.</value>
   </data>

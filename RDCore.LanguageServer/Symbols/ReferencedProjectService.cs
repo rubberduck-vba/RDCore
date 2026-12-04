@@ -49,8 +49,12 @@ internal interface IReferencedProjectService
     /// <param name="modules">The project's modules, each assembled from its parts (<see cref="ParsedModule.Assemble"/>).</param>
     /// <param name="compositions">Where the composition is taken from when it is made of the very same; none composes it anew.</param>
     /// <param name="token">Stops the collecting of the modules of a project referenced.</param>
-    WorkspaceComposition Compose(Uri workspaceRoot, string projectRoot, IReadOnlyList<ParsedModule> modules,
-        WorkspaceCompositionCache? compositions = null, CancellationToken token = default);
+    /// <param name="referenced">
+    /// The symbols of projects it references, by the name of each, that an edit would compose them of, in place of their modules as they are parsed; none
+    /// composes each as it is.
+    /// </param>
+    WorkspaceComposition Compose(Uri workspaceRoot, string projectRoot, IReadOnlyList<ParsedModule> modules, WorkspaceCompositionCache? compositions = null,
+        CancellationToken token = default, IReadOnlyDictionary<string, IReadOnlyList<Symbol>>? referenced = null);
 }
 
 /// <summary>
@@ -95,8 +99,10 @@ internal sealed class ReferencedProjectService(
     public IReadOnlyList<Symbol> LibrariesOf(Uri workspaceRoot, string projectRoot, CancellationToken token = default)
         => LibrariesOf(workspaceRoot, projectRoot, new HashSet<string>(StringComparer.OrdinalIgnoreCase), token);
 
-    // the projects being composed, each for the one before it, are those a reference to closes a circle.
-    private IReadOnlyList<Symbol> LibrariesOf(Uri workspaceRoot, string projectRoot, HashSet<string> composing, CancellationToken token)
+    // the projects being composed, each for the one before it, are those a reference to closes a circle. A project referenced that an edit gives the symbols
+    // of is composed of them, and the list made of them is not kept: it is no list of the workspace as it is.
+    private IReadOnlyList<Symbol> LibrariesOf(Uri workspaceRoot, string projectRoot, HashSet<string> composing, CancellationToken token,
+        IReadOnlyDictionary<string, IReadOnlyList<Symbol>>? given = null)
     {
         // a document of a server with no workspace is a project of its own, which references what the server's project does.
         if (projectRoot.Length == 0 || documents.WorkspaceRoot.Length == 0)
@@ -120,7 +126,7 @@ internal sealed class ReferencedProjectService(
         foreach (var reference in references.Where(reference => reference.IsProject))
         {
             if (composing.Contains(reference.Name) || !priorities.TryGetValue(reference.Name, out var priority)
-                || SymbolsOf(reference.Name, composing, token) is not { } symbols)
+                || (given?.GetValueOrDefault(reference.Name) ?? SymbolsOf(reference.Name, composing, token)) is not { } symbols)
             {
                 continue;
             }
@@ -129,6 +135,11 @@ internal sealed class ReferencedProjectService(
         }
 
         composing.Remove(name);
+        if (given is not null)
+        {
+            return [.. own, .. referenced.SelectMany(other => ReferencedProjectSymbols.Of(workspaceRoot, other.Name, other.Symbols, other.Priority))];
+        }
+
         var key = (workspaceRoot.AbsoluteUri, projectRoot);
         lock (_sync)
         {
@@ -149,8 +160,10 @@ internal sealed class ReferencedProjectService(
 
     public IReadOnlyList<ReferencedProject> ProjectsReferencedBy(string projectRoot)
     {
+        // a project that references no project of the workspace has none to look up among its libraries.
         if (projectRoot.Length == 0 || documents.WorkspaceRoot.Length == 0
-            || projects.Projects.FirstOrDefault(candidate => WorkspacePaths.Same(candidate.Root, projectRoot))?.Project.ProjectInfo is not { } project)
+            || projects.Projects.FirstOrDefault(candidate => WorkspacePaths.Same(candidate.Root, projectRoot))?.Project.ProjectInfo is not { } project
+            || !(project.References ?? []).Any(reference => reference.IsProject))
         {
             return [];
         }
@@ -190,9 +203,10 @@ internal sealed class ReferencedProjectService(
         return Compose(root, project.Root, modules, LibrariesOf(root, project.Root, composing, token), _compositions).Symbols ?? [];
     }
 
-    public WorkspaceComposition Compose(Uri workspaceRoot, string projectRoot, IReadOnlyList<ParsedModule> modules,
-        WorkspaceCompositionCache? compositions = null, CancellationToken token = default)
-        => Compose(workspaceRoot, projectRoot, modules, LibrariesOf(workspaceRoot, projectRoot, token), compositions);
+    public WorkspaceComposition Compose(Uri workspaceRoot, string projectRoot, IReadOnlyList<ParsedModule> modules, WorkspaceCompositionCache? compositions = null,
+        CancellationToken token = default, IReadOnlyDictionary<string, IReadOnlyList<Symbol>>? referenced = null)
+        => Compose(workspaceRoot, projectRoot, modules,
+            LibrariesOf(workspaceRoot, projectRoot, new HashSet<string>(StringComparer.OrdinalIgnoreCase), token, referenced), compositions);
 
     private WorkspaceComposition Compose(
         Uri workspaceRoot, string projectRoot, IReadOnlyList<ParsedModule> modules, IReadOnlyList<Symbol> symbols, WorkspaceCompositionCache? compositions)
