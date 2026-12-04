@@ -15,8 +15,8 @@ using OmniSharpLanguageServer = OmniSharp.Extensions.LanguageServer.Server.Langu
 namespace RDCore.Tests.Cli;
 
 /// <summary>
-/// What the client of <c>rdc mcp</c> says it can do in its <c>initialize</c> request: it applies the edits the language server makes (<c>workspace/applyEdit</c>),
-/// as text edits of documents, creating, renaming and deleting no file. A server that is not told so offers an assistant no fix.
+/// What the client of <c>rdc mcp</c> says it can do in its <c>initialize</c> request: it applies the edits the language server makes
+/// (<c>workspace/applyEdit</c>), as text edits of documents, creating, renaming and deleting no file. A server that is not told so offers an assistant no fix.
 /// </summary>
 [TestCategory(TestCategories.Wide)]
 [TestClass]
@@ -45,7 +45,8 @@ public sealed class McpClientCapabilitiesTests
 
         public Task StartAsync(string relativePath, string pipeName, CancellationTokenSource tokenSource, string? mode = null)
         {
-            var pipe = Hold(new NamedPipeServerStream(pipeName, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.CurrentUserOnly | PipeOptions.Asynchronous));
+            var pipe = Hold(new NamedPipeServerStream(
+                pipeName, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.CurrentUserOnly | PipeOptions.Asynchronous));
             _ = ServeAsync(pipe);
             return Task.CompletedTask;
         }
