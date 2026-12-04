@@ -838,7 +838,7 @@ public sealed partial class CompiledActivation : ILightActivation
     // Property Let or Set, as an assignment finds it (ResolveAssignableMember): the accessor itself, of an object of the class the call was bound to, and the
     // one implementing it, of a class that implements that class as an interface. A member of the class whose code runs, named bare, has no site: it is
     // called on Me, which is of that class, and whose class is not looked up. What an object of a class invokes is the same at every call, so the call keeps
-    // the last class's (Invoked), and looks the member up (InvokedOf) only for an object of another class.
+    // the last class's (Invoked), and looks the member up (InvokedOf) only for an object of another class than the last.
     private VBTypeMemberSymbol? MemberOf(CompiledCallee called, IObjectInstance target)
     {
         if (called.DefaultOf is null && called.Site is null)
@@ -2164,8 +2164,8 @@ internal sealed record class CompiledBody(Func<CompiledActivation, RuntimeExecut
     private long _membersLookedUp;
 
     /// <summary>
-    /// How many times a call of a member of an object, or of the default member of one, that the body made looked up the member the object's class invokes
-    /// for it (<see cref="CompiledActivation.CanCallMember"/>): once for a class, and again only for an object of another one.
+    /// How many times the body's calls of a member of an object, or of the default member of one, looked up the member the object's class invokes for them
+    /// (<see cref="CompiledActivation.CanCallMember"/>): a call looks it up once for a class, and again only on an object of another class than at its last.
     /// </summary>
     public long MembersLookedUp => Interlocked.Read(ref _membersLookedUp);
 
