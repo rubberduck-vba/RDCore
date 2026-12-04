@@ -1068,10 +1068,25 @@ internal sealed partial class ProcedureAnalysis
         int[]? aliasSlots = null;
         for (var i = 0; i < parameters.Length; i++)
         {
+            // a ParamArray, of a procedure called as itself: the array of what it collects, made as the call is made (ParamArrayOf). A member's is the
+            // interpreter's to collect.
+            if (parameters[i] is ParamArrayParameterSymbol)
+            {
+                if (site is not null || defaultOf is not null || receiver is not null || ParamArrayOf(arguments[i], escaping) is not { } collected)
+                {
+                    return null;
+                }
+
+                kinds.Add(null);
+                byReference.Add(false);
+                values.Add(collected);
+                continue;
+            }
+
             // a Variant passed by reference, given a Variant or a String variable or parameter of the activation: its address, which the parameter is a
             // second name for (MS-VBAL §5.3.1.11), as the interpreter gives it, a String read as a Variant that holds it. What the callee assigns it is what
             // the variable holds after the call, in the cell compiled code reads it from.
-            if (parameters[i] is not ParamArrayParameterSymbol && parameters[i].ResolvedType is VBVariantType
+            if (parameters[i].ResolvedType is VBVariantType
                 && RuntimeProcedureInvoker.IsByRef(parameters[i].ParameterKind)
                 && arguments[i] is { Passing: ArgumentPassing.Reference, Value: BoundVariable variant }
                 && (VariantSlotOf(variant) is { } variantSlot ? new VariantReferenceNode(variantSlot)
@@ -1088,7 +1103,7 @@ internal sealed partial class ProcedureAnalysis
             // a Variant passed by reference, given a variable of a scalar type of the activation: the parameter is bound to the variable, and knows the
             // type it is declared as (MS-VBAL §5.3.1.11). It reads as a Variant holding what the variable holds, and what it is assigned is let-coerced to
             // the variable's type. The variable is given its cell, held in a cell from the start of the activation as any variable passed by reference is.
-            if (parameters[i] is not ParamArrayParameterSymbol && parameters[i].ResolvedType is VBVariantType
+            if (parameters[i].ResolvedType is VBVariantType
                 && RuntimeProcedureInvoker.IsByRef(parameters[i].ParameterKind)
                 && arguments[i] is { Passing: ArgumentPassing.Reference, Value: BoundVariable bound }
                 && SlotOf(bound) is { } scalarSlot)
@@ -1109,7 +1124,7 @@ internal sealed partial class ProcedureAnalysis
             // an optional Variant the call leaves out is given what the interpreter gives it, the default it declares or Missing (MS-VBAL §5.3.1.11), of the
             // parameter of the member the call invokes, as the call is made (CompiledActivation.SetOmitted). One whose default raises an error is the
             // interpreter's to give.
-            if (parameters[i] is not ParamArrayParameterSymbol && parameters[i].ResolvedType is VBVariantType && arguments[i] is { Passing: ArgumentPassing.Omitted })
+            if (parameters[i].ResolvedType is VBVariantType && arguments[i] is { Passing: ArgumentPassing.Omitted })
             {
                 if (_evaluator.OmittedArgument(_session, parameters[i]) is not { IsSuccess: true })
                 {
@@ -1126,7 +1141,7 @@ internal sealed partial class ProcedureAnalysis
             // parameter's type as the interpreter gives it (CompiledActivation.SetObject), and counted by the parameter for as long as the callee runs. A
             // procedure of a standard module called directly is given it in the slot of its layout that holds the parameter (CompiledCallee.ObjectSlots);
             // the invoker or a member's binding gives it otherwise.
-            if (parameters[i] is not ParamArrayParameterSymbol && IsObjectType(parameters[i].ResolvedType))
+            if (IsObjectType(parameters[i].ResolvedType))
             {
                 if (ObjectArgumentOf(arguments[i]) is not { } passed)
                 {
@@ -1154,7 +1169,7 @@ internal sealed partial class ProcedureAnalysis
             // a String, given its text or the cell of a String of the activation, in the slot of the callee's layout that holds the parameter
             // (CompiledCallee.TextSlots). A member of an object, which is called through its binding, is given it as the interpreter gives it
             // (CompiledActivation.SetText, SetVariableReference), to the parameter of the member the object's class invokes.
-            if (parameters[i] is not ParamArrayParameterSymbol && IsText(parameters[i].ResolvedType))
+            if (IsText(parameters[i].ResolvedType))
             {
                 if (TextArgumentOf(arguments[i]) is not { } text)
                 {
@@ -1176,7 +1191,7 @@ internal sealed partial class ProcedureAnalysis
 
             // a record or an array, given the cell of a variable of the activation, in the slot of the callee's layout that holds the parameter
             // (CompiledCallee.AliasSlots); a member of an object, called through its binding, is given its address, as the interpreter gives it.
-            if (parameters[i] is not ParamArrayParameterSymbol && parameters[i].ResolvedType is VBUserDefinedType or VBArrayType)
+            if (parameters[i].ResolvedType is VBUserDefinedType or VBArrayType)
             {
                 if (AliasArgumentOf(arguments[i]) is not { } alias)
                 {
@@ -1200,7 +1215,7 @@ internal sealed partial class ProcedureAnalysis
                 continue;
             }
 
-            if (parameters[i] is ParamArrayParameterSymbol || ScalarKinds.Of(parameters[i].ResolvedType) is not { } kind || ArgumentOf(arguments[i], kind) is not { } value)
+            if (ScalarKinds.Of(parameters[i].ResolvedType) is not { } kind || ArgumentOf(arguments[i], kind) is not { } value)
             {
                 return null;
             }
@@ -1296,6 +1311,45 @@ internal sealed partial class ProcedureAnalysis
             BoundMember { Arguments: not null } => true,
             _ => false,
         });
+
+    // what a ParamArray collects (MS-VBAL §5.3.1.5), each element as the interpreter collects it (RuntimeExpressionEvaluator.CollectParamArrayArguments),
+    // left to right: a variable of the activation named bare, a scalar's or a Variant's, by reference, its element the variable; a value of a scalar type,
+    // or a String literal, by a copy, which a Variant holds as the type it is. Anything else - an element that calls, one left out, an object, a String
+    // variable, an element of an array, a field, a Variant's value - is the interpreter's to collect. Each scalar variable given is held in a cell.
+    private ParamArrayArgumentNode? ParamArrayOf(BoundArgument argument, List<int> escaping)
+    {
+        var elements = new PayloadNode[argument.Elements.Length];
+        for (var i = 0; i < elements.Length; i++)
+        {
+            var element = argument.Elements[i];
+            if (ArgumentOrder.ContainsCall(element) || ParamArrayElementOf(element) is not { } collected)
+            {
+                return null;
+            }
+
+            if (collected is ReferenceNode reference)
+            {
+                escaping.Add(reference.Slot);
+            }
+
+            elements[i] = collected;
+        }
+
+        return new ParamArrayArgumentNode(elements);
+    }
+
+    private PayloadNode? ParamArrayElementOf(BoundNode element) => element switch
+    {
+        { Expression: MissingArgumentNode or IndexExpressionNode or MemberAccessExpressionNode } => null,
+        BoundVariable { IsAutoInstantiated: false, Slot: { } slot, Expression: SimpleNameExpressionNode } when ReferenceEquals(slot.Layout, _layout)
+            => _slots.TryGetValue(slot.Index, out var kind) ? new ReferenceNode(slot.Index, kind)
+                : _variantSlots.Contains(slot.Index) ? new VariantReferenceNode(slot.Index)
+                : null,
+        BoundVariable => null,
+        BoundLiteral { Literal.StaticValue: VBStringValue } => Text(element) is { } text ? new TextArgumentNode(text) : null,
+        _ when IsVariant(element) => null,
+        _ => Payload(element),
+    };
 
     // the argument of a parameter of kind: a value let-coerced to it, for one passed by value or for one passed by reference that is given no variable; the
     // cell of a variable of the activation of that very kind, for one passed by reference that is given it. A variable of another kind, or of another
