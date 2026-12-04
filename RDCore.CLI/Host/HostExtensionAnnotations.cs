@@ -5,7 +5,8 @@ using RDCore.SDK.Extensibility.Annotations;
 namespace RDCore.CLI.Host;
 
 /// <summary>
-/// The annotations the platform's extensions declare, as the host knows them: what says which members an extension calls from outside the project.
+/// The annotations the platform's extensions declare, as the host knows them: what each one annotates, and which say an extension calls a member from
+/// outside the project.
 /// </summary>
 /// <remarks>
 /// The host finds the extensions the language server finds: the same folder, under the platform's settings, which every component of the platform reads. It

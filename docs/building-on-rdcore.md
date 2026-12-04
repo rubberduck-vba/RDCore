@@ -78,13 +78,10 @@ internal class RDCoreConsoleClientHost() : RDCoreLanguageClientHost<RDCoreConsol
 ...or by inheriting `RDCorePlatformServerHost` if you're building a _server_ app instead:
 
 ```csharp
-internal class MyExtensionAppHost() : RDCorePlatformServerHost<MyExtensionApp>()
-{
-    protected override void ConfigureAdditionalExternalServices(IServiceCollection services, IConfiguration configuration)
-    {
-    }
-}
+internal class MyExtensionAppHost() : RDCorePlatformServerHost<MyExtensionApp>();
 ```
+
+A host overrides `ConfigureAdditionalExternalServices` only to add services of its own, as the client host above does.
 
 ### Application
 
