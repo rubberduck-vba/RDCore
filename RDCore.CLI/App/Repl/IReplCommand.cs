@@ -123,7 +123,7 @@ public interface IReplPlatformClient
     /// <param name="document">The document's URI; the language server answers for the text it has of it.</param>
     /// <param name="token">A token that cancels the request.</param>
     /// <returns>The tokens in the order they are in the document; none when the language server has none to give.</returns>
-    Task<IReadOnlyList<ReplSemanticToken>> GetSemanticTokensAsync(Uri document, CancellationToken token);
+    Task<IReadOnlyList<DecodedSemanticToken>> GetSemanticTokensAsync(Uri document, CancellationToken token);
 
     /// <summary>
     /// Asks the language server what folds in a document (<c>textDocument/foldingRange</c>), and keeps the blocks: a listing folds a block, not a procedure.
@@ -364,7 +364,8 @@ public interface IReplPlatformClient
     /// <param name="fragments">The fragments of code, each as it is written.</param>
     /// <param name="token">A token that cancels the request.</param>
     /// <returns>The tokens of each fragment, in the order they were asked, positioned in the fragment.</returns>
-    Task<IReadOnlyList<IReadOnlyList<ReplSemanticToken>>> GetFragmentTokensAsync(string source, string moduleName, IReadOnlyList<string> fragments, CancellationToken token);
+    Task<IReadOnlyList<IReadOnlyList<DecodedSemanticToken>>> GetFragmentTokensAsync(
+        string source, string moduleName, IReadOnlyList<string> fragments, CancellationToken token);
 
     /// <summary>
     /// Says to the language server that the live settings changed (<c>workspace/didChangeConfiguration</c>): it asks the shell for them, and passes them on.

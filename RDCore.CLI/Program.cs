@@ -345,28 +345,17 @@ internal class RDCoreConsoleClientHost(ReplWorkspace? scratchWorkspace = null) :
     protected override void ShowSplash(IServiceProvider provider, IReadOnlyList<string> args)
         => provider.GetRequiredService<ReplSplash>().Write(provider.GetRequiredService<IReplConsole>());
 
-    /// <summary>
-    /// Runs the interactive shell for the lifetime of the connection.
-    /// </summary>
-    /// <remarks>
-    /// The base implementation parks until a Ctrl+C or a SIGTERM, which is what a client with no user
-    /// interface wants; the shell is that wait, with a prompt. It is not called: its own log line tells
-    /// the user to press Ctrl+C to exit, which is exactly what Ctrl+C no longer does here, and the
-    /// graceful LSP shutdown it performs afterwards is two lines this does itself.
-    /// </remarks>
-    protected override async Task AfterAppRunAsync(IServiceProvider provider)
+    // the interactive shell is the session: the base parks until a Ctrl+C, and its log line tells the user to press it, which is what Ctrl+C no longer
+    // does here.
+    protected override async Task RunSessionAsync(IServiceProvider provider, CancellationToken stopping)
     {
-        var lifetime = provider.GetRequiredService<IHostApplicationLifetime>();
         try
         {
-            await provider.GetRequiredService<ReplShell>().RunAsync(lifetime.ApplicationStopping);
+            await provider.GetRequiredService<ReplShell>().RunAsync(stopping);
         }
         finally
         {
-            lifetime.StopApplication();
             provider.GetRequiredService<IConsoleShellFrame>().Restore();
-            // graceful LSP shutdown/exit of the language server before the host tears down.
-            await provider.GetRequiredService<RDCoreConsoleClientApp>().ShutdownAsync();
         }
     }
 
@@ -394,8 +383,6 @@ internal class RDCoreConsoleClientApp(
     ILogger<RDCoreConsoleClientApp> logger)
     : RDCoreClientApp(options, connectionFactory, logger)
 {
-    public override CoreServerComponent PlatformComponent => CoreServerComponent.ClientApp;
-
     // the shell shows the progress of the work the language server does, where its console can draw it.
     protected override bool SupportsWorkDoneProgress => !System.Console.IsOutputRedirected;
 
@@ -447,12 +434,6 @@ internal class RDCoreConsoleClientApp(
             .AddSingleton(sessionStops)
             .AddSingleton(new LiveSettingsNotifier(NotifyLiveSettingsChangedAsync));
 
-    protected override ClientCapabilities ConfigureClientCapabilities(ClientCapabilities capabilities)
-    {
-        // TODO
-        return capabilities;
-    }
-
     protected override void ConfigureHandlers(IRDCoreLSPHandlerConfigurationBuilder builder)
         => builder
             .WithHandler<ReplMessageBoxHandler>()
@@ -476,8 +457,6 @@ internal class RDCoreConsoleClientApp(
         // TODO
         LogIfEnabled(LogLevel.Information, "Requesting syntax trees...");
     }
-
-    protected override void Dispose(bool disposing) { }
 }
 
 /// <summary>

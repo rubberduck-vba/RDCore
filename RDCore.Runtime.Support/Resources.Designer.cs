@@ -518,33 +518,6 @@ namespace RDCore.Runtime.Support {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to The call {0} is a guard or a result call, so it must have a procedure and cannot be machine-held..
-        /// </summary>
-        public static string Host_CallOutOfPlace {
-            get {
-                return ResourceManager.GetString("Host_CallOutOfPlace", resourceCulture);
-            }
-        }
-
-        /// <summary>
-        ///   Looks up a localized string similar to The call {0} makes a new object, and cannot take arguments..
-        /// </summary>
-        public static string Host_NewWithArguments {
-            get {
-                return ResourceManager.GetString("Host_NewWithArguments", resourceCulture);
-            }
-        }
-
-        /// <summary>
-        ///   Looks up a localized string similar to The argument {0} passes an error or the run's value, which only the error hook or a result call takes..
-        /// </summary>
-        public static string Host_ArgumentOutOfPlace {
-            get {
-                return ResourceManager.GetString("Host_ArgumentOutOfPlace", resourceCulture);
-            }
-        }
-
-        /// <summary>
         ///   Looks up a localized string similar to {0} returned a value that is neither an object nor Nothing..
         /// </summary>
         public static string Host_AnswerNotAnObject_Verbose {
@@ -577,24 +550,6 @@ namespace RDCore.Runtime.Support {
         public static string Host_NoDefaultInstance {
             get {
                 return ResourceManager.GetString("Host_NoDefaultInstance", resourceCulture);
-            }
-        }
-
-        /// <summary>
-        ///   Looks up a localized string similar to Two calls of the invocation are named {0}..
-        /// </summary>
-        public static string Host_CallNamedTwice {
-            get {
-                return ResourceManager.GetString("Host_CallNamedTwice", resourceCulture);
-            }
-        }
-
-        /// <summary>
-        ///   Looks up a localized string similar to The argument {0} names the call {1}, and no call made before it has that name..
-        /// </summary>
-        public static string Host_NoEarlierCall {
-            get {
-                return ResourceManager.GetString("Host_NoEarlierCall", resourceCulture);
             }
         }
 

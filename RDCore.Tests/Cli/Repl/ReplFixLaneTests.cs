@@ -4,6 +4,7 @@ using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using RDCore.CLI.App.Repl;
 using RDCore.CLI.App.Repl.Commands;
 using RDCore.External.Interaction;
+using RDCore.SDK.Client;
 using RDCore.SDK.Workspace;
 using System.IO.Abstractions.TestingHelpers;
 using LspRange = OmniSharp.Extensions.LanguageServer.Protocol.Models.Range;
@@ -33,7 +34,7 @@ public sealed class ReplFixLaneTests
         _program.Store(10, "d = 1");
         _program.Store(20, "x = 2");
         _program.Store(30, "y = 3");
-        _platform.GetSemanticTokensAsync(Arg.Any<Uri>(), Arg.Any<CancellationToken>()).Returns(Task.FromResult<IReadOnlyList<ReplSemanticToken>>([]));
+        _platform.GetSemanticTokensAsync(Arg.Any<Uri>(), Arg.Any<CancellationToken>()).Returns(Task.FromResult<IReadOnlyList<DecodedSemanticToken>>([]));
         _platform.GetBlockFoldsAsync(Arg.Any<Uri>(), Arg.Any<CancellationToken>()).Returns(Task.FromResult<IReadOnlyList<ReplFold>>([]));
 
         var workspace = await ReplWorkspace.CreateAsync(new MockFileSystem(), Substitute.For<IProjectFileWriter>());
