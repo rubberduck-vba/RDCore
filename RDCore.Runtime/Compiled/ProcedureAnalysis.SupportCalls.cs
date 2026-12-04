@@ -27,7 +27,7 @@ internal sealed partial class ProcedureAnalysis
         _supportCalls.AddRange(_reasons.Count > mark
             ? _reasons.Skip(mark).Select(reason => reason.Location is null ? reason with { Location = location } : reason)
             : [StatementOf(instruction, location)]);
-        _reasons.RemoveRange(mark, _reasons.Count - mark);
+        ForgetReasonsSince(mark);
         return new SupportCallStep(instruction.Offset);
     }
 

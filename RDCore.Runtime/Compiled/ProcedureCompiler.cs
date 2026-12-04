@@ -389,8 +389,7 @@ internal sealed class ProcedureCompiler(PersistTarget? persist = null)
     {
         // a member of an object, Me's own and a default member included, is called through its binding, the object given as Me
         // (CompiledActivation.CallMember).
-        if (callee.Site is not null || callee.CallsOwnMember || callee.DefaultOf is not null
-            || !callee.GivesWhatTheEntryTakes || evaluator.ScalarInvokerOf(callee.Procedure) is not { } invoker)
+        if (!callee.IsOfAModule || !callee.GivesWhatTheEntryTakes || evaluator.ScalarInvokerOf(callee.Procedure) is not { } invoker)
         {
             return null;
         }

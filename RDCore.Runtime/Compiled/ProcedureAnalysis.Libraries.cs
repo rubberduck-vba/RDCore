@@ -199,6 +199,10 @@ internal sealed partial class ProcedureAnalysis
         return values;
     }
 
+    // whether symbol is a function of the standard library compiled code calls itself, on payloads (IsCompiledLibrary) or for the Variant it returns
+    // (IsVariantLibrary): no call of a procedure, which any other function is.
+    private static bool IsCalledOnPayloads(Symbol symbol) => IsCompiledLibrary(symbol) || IsVariantLibrary(symbol);
+
     // whether symbol is a function of the standard library compiled code calls, or a property it reads (Timer, a Property Get of the library).
     private static bool IsCompiledLibrary(Symbol symbol)
         => symbol is VBFunctionMemberSymbol or VBPropertyGetMemberSymbol && symbol.GetProperty(SymbolProperties.ExternalTarget) is { } target
