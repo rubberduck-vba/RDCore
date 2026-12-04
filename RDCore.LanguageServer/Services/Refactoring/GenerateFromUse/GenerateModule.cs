@@ -142,7 +142,7 @@ internal static partial class GenerateFromUsePlanner
                 continue;
             }
 
-            // a type position is a use where the name is no type the module sees: a module's own Enum or Type of the name is what it writes there.
+            // a type position is a use where the name is not a type the module sees: a module's own Enum or Type of the name is what it writes there.
             var nodes = module.Syntax.Descendants().ToList();
             var typed = TypeIn(context, module.Module, name) is null;
             uses.Type |= typed && nodes.Any(node => node switch
