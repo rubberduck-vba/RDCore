@@ -359,7 +359,7 @@ internal sealed partial class ProcedureEmitter
             throw new InvalidOperationException($"No IL for {node.GetType().Name}.");
         }
 
-        // an element read as a value is found as one, which a param array element that refers to a variable of a scalar type is too; the element an
+        // an element read as a value is found where its value is, the variable of a scalar type a param array element refers to included; the element an
         // instruction found to write (EmitFoundIn) is a Variant's cell, read as it is.
         var cell = EmitElementCellOf(element.Array, element.Subscripts, nameof(ArrayOperations.VariantElementToRead), null, failure);
         _il.Emit(OpCodes.Ldloc, cell);
