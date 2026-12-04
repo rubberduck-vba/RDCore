@@ -759,11 +759,17 @@ internal sealed class WorkspaceReloadService(
         }
 
         var result = await host.SendRequestAsync<HostProjectReloadParams, HostProjectReloadResult>(
-            new HostProjectReloadParams { WorkspaceRoot = SymbolUri.Root(documents.WorkspaceRoot), Language = language, KnownModules = ModulesOfOpenDocuments() }, token);
+            new HostProjectReloadParams
+            {
+                WorkspaceRoot = SymbolUri.Root(documents.WorkspaceRoot),
+                Language = language,
+                KnownModules = ModulesOfOpenDocuments(),
+            }, token);
         return (result.Composed, result.IsProgramRunning);
     }
 
-    // a file that is open has its text in the client's buffer, which the host cannot read: a class created in an editor is an empty file on disk until it is saved.
+    // a file that is open has its text in the client's buffer, which the host cannot read: a class created in an editor is an empty file on disk until it is
+    // saved.
     private Dictionary<string, IReadOnlyList<DeclaredModule>>? ModulesOfOpenDocuments()
     {
         var root = projectFiles.Project.Uri;

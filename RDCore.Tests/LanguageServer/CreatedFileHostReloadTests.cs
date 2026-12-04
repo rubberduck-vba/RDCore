@@ -122,8 +122,8 @@ public sealed class CreatedFileHostReloadTests
         });
     }
 
-    // rdcore/host/project/reload carries the modules of the open documents (HostProjectReloadParams.KnownModules), so the host does not read Foo from the empty file
-    // on disk as a standard module.
+    // rdcore/host/project/reload carries the modules of the open documents (HostProjectReloadParams.KnownModules), so the host does not read Foo from the
+    // empty file on disk as a standard module.
     [TestMethod]
     public async Task AClassCreatedAndOpenWithItsFileEmptyOnDisk_IsAPredeclaredClassOfTheHostsSession_OnceTheReloadIsDone()
     {
