@@ -68,6 +68,9 @@
   <data name="GenerateFromUseRefusal_MemberNotWritten" xml:space="preserve">
     <value>« {0} » n'est pas créé : son membre « {1} » à {2} ne peut pas être écrit à partir de ses usages.</value>
   </data>
+  <data name="GenerateFromUseRefusal_DefaultMember" xml:space="preserve">
+    <value>« {0} » n'est pas créé : « Item » à {1} ne prend pas une seule String, ce que lui passent ses accès par !.</value>
+  </data>
   <data name="GenerateFromUseRefusal_FileExists" xml:space="preserve">
     <value>« {0} » n'est pas créé : le fichier « {1} » existe.</value>
   </data>

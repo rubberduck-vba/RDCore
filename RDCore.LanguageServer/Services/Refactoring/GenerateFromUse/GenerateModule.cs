@@ -89,7 +89,7 @@ internal static partial class GenerateFromUsePlanner
             : uses.Implements is { } implemented ? new GenerateFromUseRefusal(GenerateFromUseRefusalKind.Implemented, Where: implemented)
             : null;
         var newLine = TextLines.Of(source.Source).NewLine;
-        return [.. kinds.Select(kind => refusal is null && Planner.ModuleText(name, kind, uses.Members, newLine) is var (text, refused)
+        return [.. kinds.Select(kind => refusal is null && Planner.ModuleText(name, kind, uses.Members, uses.Bangs, newLine) is var (text, refused)
             ? new GenerateModulePlan(name, kind, refused is null ? text : string.Empty, refused)
             : new GenerateModulePlan(name, kind, string.Empty, refusal))];
     }
@@ -107,6 +107,8 @@ internal static partial class GenerateFromUsePlanner
         public (Uri Module, SourcePosition At)? Implements { get; set; }
 
         public List<(string Name, MemberUse Use)> Members { get; } = [];
+
+        public List<BangUse> Bangs { get; } = [];
     }
 
     // the name the use at a position writes: a name in an expression, the type of an As clause, or the interface of an Implements directive.
@@ -194,6 +196,17 @@ internal static partial class GenerateFromUsePlanner
                         uses.Members.Add((member.Member, new MemberUse(planner, member)));
                     }
                 }
+
+                // a bang access of the name itself, or of a variable declared as it or every Set of which is a New object of it, calls its default member.
+                foreach (var bang in procedure.Descendants().OfType<DictionaryAccessExpressionNode>())
+                {
+                    if (bang.Owner is SimpleNameExpressionNode owner
+                        && (Is(owner.IdentifierName, name) ? symbol is not null
+                            : typed && (IsDeclaredAs(context, module, owner, name) || IsCreated(procedure, owner.IdentifierName, name))))
+                    {
+                        uses.Bangs.Add(new BangUse(planner, bang));
+                    }
+                }
             }
         }
 
@@ -225,19 +238,30 @@ internal static partial class GenerateFromUsePlanner
             => assignment.Value is NewExpressionNode { TypeExpression: SimpleNameExpressionNode type } && Is(type.IdentifierName, name));
     }
 
+    // whether a name is of a variable declared As a type of the name that nothing declares.
+    private static bool IsDeclaredAs(RenameContext context, RenameModule module, SimpleNameExpressionNode variable, string name)
+        => RenameBinding.SymbolAt(context, module.Module, variable.SourceLocation.Range.Start, module.Document)?.Symbol is
+            ITypedSymbol { ResolvedType: VBUnresolvedType { DeclaredName: var declared } } && Is(declared, name);
+
     private static bool Is(string? one, string other) => string.Equals(one, other, StringComparison.OrdinalIgnoreCase);
 
     private sealed partial class Planner
     {
         // the text of a module of a kind, as the VBE exports one: its header, Option Explicit, the record of its stored properties and its variable, then its
-        // members in the order of their first use; or why a member of it is not written.
+        // members in the order of their first use, and its default member last where a bang access calls it; or why a member of it is not written.
         public static (string Text, GenerateFromUseRefusal? Refusal) ModuleText(
-            string name, GeneratedModuleKind kind, IReadOnlyList<(string Name, MemberUse Use)> members, string newLine)
+            string name, GeneratedModuleKind kind, IReadOnlyList<(string Name, MemberUse Use)> members, IReadOnlyList<BangUse> bangs, string newLine)
         {
             var stored = new List<string>();
             var written = new List<string>();
             foreach (var group in members.GroupBy(member => member.Name, StringComparer.OrdinalIgnoreCase))
             {
+                // the default member, written out: it is written from the bang accesses too, last.
+                if (bangs.Count > 0 && Is(group.Key, DefaultMemberName))
+                {
+                    continue;
+                }
+
                 var uses = group.Select(member => member.Use).ToList();
                 var memberName = uses[0].Fact.Member;
                 if (ShapeOf(memberName, uses) is not { } shape)
@@ -262,6 +286,18 @@ internal static partial class GenerateFromUsePlanner
                 {
                     written.Add(uses[0].Planner.Stub("Public", shape.Keyword, memberName, shape.Parameters, shape.Type));
                 }
+            }
+
+            if (bangs.Count > 0)
+            {
+                var items = members.Where(member => Is(member.Name, DefaultMemberName)).Select(member => member.Use).ToList();
+                var (item, refused) = DefaultMember(bangs, items, newLine);
+                if (refused is not null)
+                {
+                    return (string.Empty, refused);
+                }
+
+                written.Add(item!);
             }
 
             var header = kind is GeneratedModuleKind.StandardModule

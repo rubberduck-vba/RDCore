@@ -134,14 +134,14 @@ public sealed class GenerateFromUseServiceTests
             .Select(finding => ($"{finding.Code}: {finding.Message}", finding.Range))];
     }
 
-    // whether a range is a parameter of a generated stub: on the line of a procedure's header, which the stub's body follows.
+    // whether a range is a parameter of a generated stub: on the line of a procedure's header, which the stub's body follows, after the procedure's attributes.
     private static bool IsStubParameter(string source, SourceRange range)
     {
         var lines = source.ReplaceLineEndings("\n").Split('\n');
         var header = lines[range.Start.Line];
         var open = header.IndexOf('(');
-        return range.Start.Line + 1 < lines.Length && lines[range.Start.Line + 1] == $"    Err.Raise 5 '{Todo}"
-            && open >= 0 && open < range.Start.Character && range.End.Character <= header.LastIndexOf(')');
+        var body = lines.Skip(range.Start.Line + 1).SkipWhile(line => line.StartsWith("Attribute ", StringComparison.Ordinal)).FirstOrDefault();
+        return body == $"    Err.Raise 5 '{Todo}" && open >= 0 && open < range.Start.Character && range.End.Character <= header.LastIndexOf(')');
     }
 
     // what is made at a range: the edits of each document, applied to the program and the classes; the project then compiles, which it did not, and its
@@ -389,8 +389,13 @@ public sealed class GenerateFromUseServiceTests
         => [.. (await workspace.Service.OfferAsync(Document("Program.bas"), at, createsFiles, CancellationToken.None))
             .Where(offer => offer.Module is not null)];
 
+    // RDC00123 on a bang access of the program: it says what the access calls, which is the default member the module gives it, and is no finding of it.
+    private static bool IsBangHint(string source, (string Text, SourceRange Range) finding)
+        => finding.Text.StartsWith("RDC00123:", StringComparison.Ordinal) && finding.Range.Start.Line == finding.Range.End.Line
+            && source.ReplaceLineEndings("\n").Split('\n')[finding.Range.Start.Line][finding.Range.Start.Character..finding.Range.End.Character].Contains('!');
+
     // the module created at a range: the edit creates its file beside the program and writes the module's whole text in it, and edits nothing else. The project
-    // then compiles, and the program and the module raise nothing new but RDC01013 and RDC01023 on the parameters of a stub.
+    // then compiles, and the program and the module raise nothing new but RDC01013 and RDC01023 on the parameters of a stub, and RDC00123 on a bang access.
     private static async Task<(string Text, (string Name, string Source)[] Classes, (string Name, string Source)[] Modules)> AssertCreatedAsync(
         string program, SourceRange at, GeneratedModuleKind kind, (string Name, string Source)[]? modules = null,
         (string Name, string Source)[]? classes = null)
@@ -421,7 +426,7 @@ public sealed class GenerateFromUseServiceTests
 
         Assert.IsEmpty(await ModuleWorkspace.LoadErrorsAsync(allClasses, allModules, program), "the project compiles");
         var said = (await FindingsOfAsync(program, [.. Classes, .. classes ?? []], "Program", modules)).Select(each => each.Text).ToList();
-        var appeared = (await FindingsOfAsync(program, allClasses, "Program", allModules)).Where(each => !said.Remove(each.Text))
+        var appeared = (await FindingsOfAsync(program, allClasses, "Program", allModules)).Where(each => !said.Remove(each.Text) && !IsBangHint(program, each))
             .Concat(await FindingsOfAsync(program, allClasses, "Foo", allModules))
             .Where(each => !(StubCodes.Any(code => each.Text.StartsWith(code + ":", StringComparison.Ordinal)) && IsStubParameter(edit.NewText, each.Range)))
             .ToArray();
@@ -580,6 +585,54 @@ public sealed class GenerateFromUseServiceTests
             "each is refused, naming the member: " + string.Join(" | ", offers.Select(offer => offer.Refusal)));
         Assert.IsNull(answer.Edit);
         Assert.AreEqual(offers[0].Refusal, answer.Refusal);
+    }
+
+    // `Foo!Total` is `Foo.Item("Total")` (MS-VBAL §5.6.14): the class's default member, a keyed Property Get, of the type its reads give it.
+    [TestMethod]
+    public async Task ABangAccess_IsTheClassesDefaultMember_AKeyedPropertyGet()
+    {
+        var program = Program("    Dim n As Long", "    n = Foo!Total", "    Debug.Print n");
+        Assert.IsNotEmpty(await ModuleWorkspace.LoadErrorsAsync(Classes, program), "the premise: the program does not compile");
+
+        var (text, _, _) = await AssertCreatedAsync(program, At(program, "Foo!Total", "Foo"), GeneratedModuleKind.PredeclaredClass);
+
+        StringAssert.EndsWith(text, string.Join("\r\n", ["Option Explicit", "", "Public Property Get Item(ByVal key As String) As Long",
+            "Attribute Item.VB_UserMemId = 0", $"    Err.Raise 5 '{Todo}", "End Property", ""]));
+    }
+
+    [TestMethod]
+    public async Task ABangAccessAssigned_IsTheDefaultMembersLet_OnAClassOfAVariableDeclaredAsIt()
+    {
+        var program = Program("    Dim d As Foo", "    Set d = New Foo", "    d!Key = \"x\"");
+        var offers = await ModuleOffersAsync(Workspace(program), At(program, "Dim d As Foo", "Foo"));
+        CollectionAssert.AreEqual(new[] { GeneratedModuleKind.ClassModule }, offers.Select(offer => offer.Module!.Value).ToArray());
+
+        var (text, _, _) = await AssertCreatedAsync(program, At(program, "Dim d As Foo", "Foo"), GeneratedModuleKind.ClassModule);
+
+        StringAssert.Contains(text, "\r\nPublic Property Get Item(ByVal key As String) As String\r\nAttribute Item.VB_UserMemId = 0\r\n");
+        StringAssert.Contains(text, $"\r\nPublic Property Let Item(ByVal key As String, ByVal value As String)\r\n    Err.Raise 5 '{Todo}\r\nEnd Property\r\n");
+    }
+
+    // a use that writes the default member out is the same member: it takes the key a bang access passes, one String, or the module is refused.
+    [TestMethod]
+    public async Task ADefaultMemberWrittenOut_WithoutOneString_IsRefused()
+    {
+        var program = Program("    Dim n As Long", "    n = Foo!Total", "    n = Foo.Item(1, 2)");
+        var offers = await ModuleOffersAsync(Workspace(program), At(program, "Foo!Total", "Foo"));
+
+        Assert.IsNotEmpty(offers);
+        Assert.IsTrue(offers.All(offer => offer.Refusal?.Contains($"'Item' at Program.bas {At(program, "Foo.Item(1, 2)", "Item").Start.Line + 1}:",
+                StringComparison.Ordinal) == true),
+            "each is refused, naming the use: " + string.Join(" | ", offers.Select(offer => offer.Refusal)));
+    }
+
+    [TestMethod]
+    public async Task ADefaultMemberWrittenOut_WithOneString_IsTheSameMember()
+    {
+        var program = Program("    Dim n As Long", "    n = Foo!Total", "    Debug.Print n", "    n = Foo.Item(\"Count\")", "    Debug.Print n");
+        var (text, _, _) = await AssertCreatedAsync(program, At(program, "Foo!Total", "Foo"), GeneratedModuleKind.PredeclaredClass);
+
+        Assert.AreEqual(1, text.Split("Property Get Item(").Length - 1, text);
     }
 
     // a file the project does not list is nothing of the workspace, but the edit would not create it over one.

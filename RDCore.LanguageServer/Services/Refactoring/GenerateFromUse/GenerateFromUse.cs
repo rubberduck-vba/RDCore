@@ -74,6 +74,11 @@ internal enum GenerateFromUseRefusalKind
     MemberNotWritten,
 
     /// <summary>
+    /// A use writes the default member a bang access calls (<c>Item</c>) out, and does not pass it one <c>String</c>, which a bang access does.
+    /// </summary>
+    DefaultMember,
+
+    /// <summary>
     /// The module's name is longer than a module's name is (MS-VBAL §4.2).
     /// </summary>
     NameTooLong,

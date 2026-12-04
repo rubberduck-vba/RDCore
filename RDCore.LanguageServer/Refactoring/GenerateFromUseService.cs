@@ -195,6 +195,7 @@ internal sealed class GenerateFromUseService(
             {
                 GenerateFromUseRefusalKind.MemberNotWritten => Format("GenerateFromUseRefusal_MemberNotWritten", created.Name, refusal.Member, where),
                 GenerateFromUseRefusalKind.Implemented => Format("GenerateFromUseRefusal_Implemented", created.Name, where),
+                GenerateFromUseRefusalKind.DefaultMember => Format("GenerateFromUseRefusal_DefaultMember", created.Name, where),
                 GenerateFromUseRefusalKind.NameTooLong => Format("GenerateFromUseRefusal_NameTooLong", created.Name),
 
                 // a member's own refusal names the member, as it does in a module the code has.

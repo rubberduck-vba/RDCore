@@ -68,6 +68,9 @@
   <data name="GenerateFromUseRefusal_MemberNotWritten" xml:space="preserve">
     <value>'{0}' is not created: its member '{1}' at {2} cannot be written from its uses.</value>
   </data>
+  <data name="GenerateFromUseRefusal_DefaultMember" xml:space="preserve">
+    <value>'{0}' is not created: 'Item' at {1} does not take one String, which its bang accesses pass.</value>
+  </data>
   <data name="GenerateFromUseRefusal_FileExists" xml:space="preserve">
     <value>'{0}' is not created: the file '{1}' exists.</value>
   </data>
