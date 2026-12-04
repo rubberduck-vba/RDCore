@@ -111,9 +111,19 @@ public sealed class ExtensionClientRequestWireTests
                         throw new RpcErrorException(-32803, null!, "No test is called 'Tests.Missing'."))
                     .OnJsonRequest("rdcore/test/hang", async (JToken _, CancellationToken cancelled) =>
                     {
-                        using var registration = cancelled.Register(() => wires.HangCancelled.TrySetResult());
                         wires.HangStarted.TrySetResult();
-                        await Task.Delay(Timeout.Infinite, cancelled);
+                        try
+                        {
+                            await Task.Delay(Timeout.Infinite, cancelled);
+                        }
+                        catch (OperationCanceledException) when (cancelled.IsCancellationRequested)
+                        {
+                            // heard as the handler's own wait ends: a callback registered on the token is skipped when the handler, woken first, has
+                            // already disposed its registration, and the cancellation reached the extension all the same.
+                            wires.HangCancelled.TrySetResult();
+                            throw;
+                        }
+
                         return JValue.CreateNull();
                     }, new JsonRpcHandlerOptions { RequestProcessType = RequestProcessType.Parallel })
                     .OnJsonNotification("rdcore/test/stop", (JToken parameters, CancellationToken _) =>
