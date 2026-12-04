@@ -69,9 +69,9 @@ public static class VariantOperations
     }
 
     /// <summary>
-    /// The payload an element of an array of <c>Variant</c>s holds, as <see cref="Read"/> reads it, in the cell
-    /// <see cref="ArrayOperations.VariantElementToRead"/> found: or the value of the variable of a scalar type an element of a <c>ParamArray</c> refers
-    /// to, as a Variant holds it (<see cref="ScalarPayload.HeldByAVariant"/>), when it is known.
+    /// The value of an element of an array of <c>Variant</c>s, in the cell <see cref="ArrayOperations.VariantElementToRead"/> found: the payload its
+    /// Variant holds, as <see cref="Read"/> reads it, or the value of the variable of a scalar type an element of a <c>ParamArray</c> refers to, as a
+    /// Variant holds it (<see cref="ScalarPayload.HeldByAVariant"/>), when it is known.
     /// </summary>
     /// <param name="cell">The cell found; <see langword="null"/> when there is none compiled code reads.</param>
     /// <param name="value">The payload read.</param>
