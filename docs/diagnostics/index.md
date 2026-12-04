@@ -325,7 +325,7 @@ token, which literal, which type) are carried in the diagnostic's verbose detail
 |[RDC00416](rdc00416.md)|Module annotation has a short form|A `'@ModuleDescription` or `'@IgnoreModule` of a block's module, written `'@Description` or `'@Ignore` above the block's header|
 |[RDC00417](rdc00417.md)|Folder annotation not the file's folder|A `'@Folder` that does not name the file's folder under the project's root|
 |[RDC00418](rdc00418.md)|Ignore annotation names no diagnostic|An argument of `'@Ignore` or `'@IgnoreModule` that suppresses nothing|
-|[RDC00419](rdc00419.md)|Unrecognized annotation|An annotation that nothing installed on the platform declares|
+|[RDC00419](rdc00419.md)|Unrecognized annotation|An annotation that nothing the platform loads declares|
 |[RDC00420](rdc00420.md)|Duplicated annotation|An annotation written twice for one module, procedure or variable|
 |[RDC00421](rdc00421.md)|Annotation in an incompatible kind of module|An annotation in a kind of module it does not apply to|
 |[RDC00422](rdc00422.md)|Missing annotation argument|An annotation with no argument for a required parameter|
