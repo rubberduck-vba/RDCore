@@ -21,7 +21,7 @@ public sealed class McpCommandTests
     // a cap on a hang, not a budget: each wait is on the process itself, which a loaded machine starts and stops as late as it does.
     private static readonly TimeSpan Bound = TimeSpan.FromMinutes(5);
 
-    // the calls a tool is called while it is answered that the workspace is loading, each answered once the server's own wait for the load runs out.
+    // the most times a tool is called while it is answered that the workspace is loading; each answer comes once the server's own wait for the load runs out.
     private const int LoadingCalls = 10;
 
     [TestMethod]

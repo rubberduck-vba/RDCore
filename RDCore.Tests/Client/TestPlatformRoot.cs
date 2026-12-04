@@ -107,7 +107,7 @@ public static class TestPlatformRoot
     // an extension as the platform's publish leaves it: its executable and what its dependency file names, where the build put them (an asset of no runtime
     // at the folder's root, one of a runtime under runtimes/, a culture's resources in its folder); its own settings, which the test run's folder holds in the
     // extension's folder; the platform's settings that allow it; and the manifest rdc describe-ext writes, run from the extension's folder with the root
-    // named two folders up. A file the dependency file names and the build did not copy fails the root, rather than leaving an extension that cannot start.
+    // named two folders up. A file the dependency file names and the build did not copy fails the root: an extension that cannot start is never left in it.
     private static void AddExtension(string root, DirectoryInfo components, string extension)
     {
         var folder = System.IO.Directory.CreateDirectory(Path.Combine(root, "Extensions", extension)).FullName;
