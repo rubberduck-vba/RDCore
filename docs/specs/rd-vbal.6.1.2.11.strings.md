@@ -528,6 +528,7 @@ one function with two exceptions (strings and UDTs), rather than two functions.
 |A fixed-length `String`|Its declared length.|Twice its declared length.|
 |`Null`|`Null`|`Null`|
 |An `Error` value|Error `13`, as **MS-VBA** has it (recorded in Excel).|Error `13`.|
+|A number, a `Boolean` or a `Date` that a `Variant` holds, or that the default member of an object returns, the object in an `Object` variable or a `Variant`|Its text, as Let-coercion to `String` writes it, is measured as a `String`: `2` for the `Long` 42, as **MS-VBA** has it (recorded in Excel).|Twice that: `4` for the `Long` 42.|
 |Any other scalar|The bytes it occupies.|The same as `Len`: the bytes it occupies.|
 |A UDT|"the size as it will be written to the file": its members' memory widths, with no padding|"the in-memory size, including any implementation-specific padding between elements"|
 
@@ -562,9 +563,11 @@ parentheses or not, a field of a record, an element of an array - whose size is 
 `Len(True)`, `Len(FnLong())`, `Len(k)` of a constant and `Len(o.Value)` of a property are
 [`VBC09333`](../diagnostics/vbc09333.md) Variable required.
 
-An object stands for what its default member returns, which is no variable: `Len` of an object whose default member
-returns a `String` or a `Variant` counts its characters, and of one whose default member returns anything else - a
-`Long`, an object - is `VBC09333`. An object whose class has no default member is read when it runs.
+An object of a variable declared as its class stands for what its default member returns, which is no variable:
+`Len` of an object whose default member returns a `String` or a `Variant` counts its characters, and of one whose
+default member returns anything else (a `Long`, an object) is `VBC09333`. An object in an `Object` variable or a
+`Variant` is late-bound, and its default value is measured as the table says. An object whose class has no default
+member is read when it runs: error `438`.
 
 #### Declared types at external dispatch
 

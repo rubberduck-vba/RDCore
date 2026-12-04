@@ -3,9 +3,10 @@
 namespace RDCore.Tests.Runtime.StdLib;
 
 /// <summary>
-/// <strong>MS-VBAL §6.1.2.11.1.22</strong> <c>Len</c> and <c>LenB</c> of an object are those of its value (<strong>§5.6.2.2</strong>) read as the text a string
-/// expression is: a default member that returns the Long 42 has a <c>Len</c> of 2 and a <c>LenB</c> of 4, the 2 characters of "42" and their 4 bytes, and not the 4 bytes
-/// of a Long. An object with no default member is error 438. Each value is what MS-VBA printed for the same source, run in Excel (64-bit, en-US).
+/// <strong>MS-VBAL §6.1.2.11.1.22</strong> <c>Len</c> and <c>LenB</c> of an object are those of its value (<strong>§5.6.2.2</strong>) read as the text
+/// a string expression is: a default member that returns the Long 42 has a <c>Len</c> of 2 and a <c>LenB</c> of 4, the 2 characters of "42" and their
+/// 4 bytes, and not the 4 bytes of a Long. An object with no default member is error 438. Each value is what MS-VBA printed for the same source, run in
+/// Excel (64-bit, en-US).
 /// </summary>
 [TestClass]
 [TestCategory("MS-VBAL 6.1.2.11.1.22 Len / LenB")]
@@ -28,7 +29,8 @@ public sealed class LenOfObjectTests
             await Run(string.Empty, "Dim v As Variant", $"Set v = New {cls}", "Debug.Print Len(v)", "Debug.Print LenB(v)"));
 
     [TestMethod]
-    [Ignore("MS-VBA returns a corrupt Variant: Len and LenB of a Variant holding an object raise 458 in Excel (Z03), and VarType(Len(v)) is the default value's (V07, V08)")]
+    [Ignore("MS-VBA returns a corrupt Variant: Len and LenB of a Variant holding an object raise 458 in Excel, "
+        + "and VarType(Len(v)) is the default value's")]
     public Task AVariantHoldingAnObject_IsMsVbasCorruptVariant() => Task.CompletedTask;
 
     [TestMethod]
