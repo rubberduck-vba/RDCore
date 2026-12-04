@@ -72,7 +72,8 @@ internal sealed class ProgramMachine(EnvironmentSessionProvider provider, IError
             {
                 ExecutionOutcome.Completed when run.Returns => ProgramInvocationResult.Returned(run.Value),
                 ExecutionOutcome.Completed => ProgramInvocationResult.Completed(),
-                ExecutionOutcome.RuntimeError => ProgramInvocationResult.RuntimeError(result.ErrorNumber, result.ErrorMessage, result.ErrorCode),
+                ExecutionOutcome.RuntimeError => ProgramInvocationResult.RuntimeError(result.ErrorNumber, result.ErrorMessage, result.ErrorCode)
+                    with { ErrorVerbose = result.ErrorVerbose },
                 ExecutionOutcome.Halted => ProgramInvocationResult.Ended(ExecutionOutcome.Halted, Resources.Host_TheProgramEnded),
                 var other => ProgramInvocationResult.Ended(other, result.ErrorMessage),
             };

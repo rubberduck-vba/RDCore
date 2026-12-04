@@ -219,6 +219,17 @@ public sealed class ProgramMachineTests
             AssertReturned("1", await Invoke(machine, "Current"));
         });
 
+    // what an error at the arguments says beyond its description is the result's ErrorVerbose, as it is a run's.
+    [TestMethod]
+    public Task AnArgumentThatDoesNotBind_SaysWhichInErrorVerbose()
+        => WithMachineAsync(async machine =>
+        {
+            var refused = await Invoke(machine, "Add", """{"A":1,"B":2,"C":3}""");
+
+            AssertError(VBRuntimeErrorId.NamedArgumentNotFound, refused);
+            Assert.AreEqual(string.Format(RDCore.Runtime.Support.Resources.Host_NamedArgumentNotFound_Verbose, "Add", "C"), refused.ErrorVerbose);
+        });
+
     // MS-VBAL §5.2.3.4: an argument of an Enum parameter is a Long.
     [TestMethod]
     public Task AnEnumParameter_TakesANumber()
