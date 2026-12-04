@@ -16,11 +16,10 @@ internal sealed class HostExtensionAnnotations(IExtensionsProvider extensions, I
     private readonly Lazy<AnnotationCatalogue> _catalogue = new(() => Discovered(extensions, logger));
 
     /// <summary>
-    /// Whether the annotation written under <paramref name="name"/>, its own or an alias, is one an extension declares as an entry point
-    /// (<see cref="AnnotationDeclaration.IsEntryPoint"/>).
+    /// The annotations every extension of the platform declares: what each one annotates, which binds it to the module or to a declaration
+    /// (<see cref="SDK.Model.AST.Annotations"/>), and which ones say an extension calls a member (<see cref="AnnotationDeclaration.IsEntryPoint"/>).
     /// </summary>
-    /// <param name="name">The name written after <c>'@</c>.</param>
-    public bool IsEntryPoint(string name) => _catalogue.Value.Find(name) is { IsEntryPoint: true };
+    public AnnotationCatalogue Catalogue => _catalogue.Value;
 
     private static AnnotationCatalogue Discovered(IExtensionsProvider extensions, ILogger logger)
     {
