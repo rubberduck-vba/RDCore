@@ -168,17 +168,11 @@ internal static class FactoryMethod
                 continue;
             }
 
-            properties.Add(new Property(member.Name, NameOfType(carried), carried is VBClassType or VBObjectType));
+            properties.Add(new Property(member.Name, carried.Name, carried is VBClassType or VBObjectType));
         }
 
         return properties;
     }
-
-    private static string NameOfType(VBType type) => type switch
-    {
-        VBFixedStringType => "String",
-        _ => type.Name,
-    };
 
     // the first name the factory would declare that it cannot: one the module sees declared (MS-VBAL §5.6.10), as it is declared; one another of its names
     // takes; or one VBA does not accept.

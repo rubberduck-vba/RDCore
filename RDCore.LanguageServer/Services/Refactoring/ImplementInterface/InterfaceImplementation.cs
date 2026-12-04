@@ -16,6 +16,7 @@ using RDCore.SDK.Model.Types.Abstract;
 using RDCore.SDK.Model.Types.Complex;
 using RDCore.SDK.Platform;
 using RDCore.SDK.Platform.Protocol;
+using RDCore.SDK.Semantics;
 using RDCore.SDK.Semantics.Refactoring;
 using System.Text.RegularExpressions;
 
@@ -382,13 +383,13 @@ internal static partial class InterfaceImplementation
                 }
 
                 var isParamArray = parameter is ParamArrayParameterSymbol;
-                var array = parameter.ResolvedType is VBArrayType ? "()" : string.Empty;
-                var written = $"{(parameter.IsOptional ? "Optional " : string.Empty)}{(isParamArray ? "ParamArray" : Passing(parameter.ParameterKind))} {parameter.Name}{array} As {NameOfType(parameter.ResolvedType)}";
+                var passing = $"{(parameter.IsOptional ? "Optional " : string.Empty)}{(isParamArray ? "ParamArray" : Passing(parameter.ParameterKind))}";
+                var written = $"{passing} {parameter.Name}{AsClauses.OfDeclarator(parameter.ResolvedType)}";
                 parameters.Add(new Parameter(parameter.Name, written, isParamArray));
             }
 
             var asClause = member is VBFunctionMemberSymbol or VBPropertyGetMemberSymbol && member.ResolvedType is not VBVoidType
-                ? $" As {NameOfType(member.ResolvedType)}"
+                ? AsClauses.OfResult(member.ResolvedType)
                 : string.Empty;
             return new Signature(parameters, string.Empty, asClause, IsObject(member.ResolvedType), member.ResolvedType is VBVariantType);
         }
@@ -404,15 +405,10 @@ internal static partial class InterfaceImplementation
         {
             var declared = context.PartOf(variable)?.Syntax.Children.OfType<VariableDeclarationNode>()
                 .FirstOrDefault(node => node.NameRange?.Start == variable.SelectionRange.Start || string.Equals(node.Name, variable.Name, StringComparison.OrdinalIgnoreCase));
-            return declared?.ChildNodes().OfType<AsTypeExpressionNode>().FirstOrDefault() is { } asType ? TypeNameOf(asType) : NameOfType(variable.ResolvedType);
+            return declared?.ChildNodes().OfType<AsTypeExpressionNode>().FirstOrDefault() is { } asType
+                ? TypeNameOf(asType)
+                : DeclaredTypeKinds.NameOf(variable.ResolvedType)!;
         }
-
-        private static string NameOfType(VBType type) => type switch
-        {
-            VBArrayType { ItemType: { } item } => NameOfType(item),
-            VBFixedStringType => "String",
-            _ => type.Name,
-        };
 
         private static bool IsObject(VBType type) => type is VBClassType or VBObjectType;
 

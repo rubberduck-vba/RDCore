@@ -812,8 +812,8 @@ internal static class InlineCall
 
                 var local = Fresh(parameter.Name);
                 _replacements[parameter.SemanticId] = local;
-                _before.Add($"Dim {local} As {NameOfType(type)}");
-                _before.Add($"{(isObject ? "Set " : string.Empty)}{local} = {argumentText}");
+                _before.Add($"Dim {local} As {type.Name}");
+_before.Add($"{(isObject ? "Set " : string.Empty)}{local} = {argumentText}");
 
                 // the copy of an object the caller holds in no variable of its own (`New Tracker`, a function's result) is the callee's to let go of.
                 if (isObject && variable is null && argument is not LiteralExpressionNode)
@@ -854,7 +854,7 @@ internal static class InlineCall
 
             var local = Fresh(parameter.Name);
             _replacements[parameter.SemanticId] = local;
-            _before.Add($"Dim {local} As {NameOfType(type)}");
+            _before.Add($"Dim {local} As {type.Name}");
             if (parameter.DefaultValue is { } value)
             {
                 // the default is a constant expression of the member's module, which a local of the caller with a name it uses would shadow, and whose names
@@ -972,7 +972,7 @@ internal static class InlineCall
 
             var isObject = type is VBClassType or VBObjectType;
             _replacements[callee.SemanticId] = name;
-            _before.Add($"Dim {name} As {NameOfType(type)}");
+            _before.Add($"Dim {name} As {type.Name}");
             _before.Add(reset);
             if (site.Assignment is { } assignment)
             {
@@ -1418,8 +1418,6 @@ internal static class InlineCall
 
         private static bool SameType(VBType given, VBType? type)
             => type is not null && given.GetType() == type.GetType() && given.Name.Equals(type.Name, StringComparison.OrdinalIgnoreCase);
-
-        private static string NameOfType(VBType type) => type is VBFixedStringType ? "String" : type.Name;
 
         // the statement that gives a local its type's default value (MS-VBAL §5.4.3.1); none for a type that has none to give.
         private static string? DefaultOf(VBType? type, string name) => type switch

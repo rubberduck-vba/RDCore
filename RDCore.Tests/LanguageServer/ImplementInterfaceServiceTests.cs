@@ -192,6 +192,18 @@ public sealed class ImplementInterfaceServiceTests
                     },
                 ],
             },
+            new ClassDescription
+            {
+                Name = "IFeed",
+                Members =
+                [
+                    new MemberDescription
+                    {
+                        Name = "Refresh", Kind = MemberKind.Method, Type = "Variant()",
+                        Parameters = [new ParameterDescription { Name = "Values", Type = "Long()" }],
+                    },
+                ],
+            },
         ],
     };
 
@@ -199,6 +211,11 @@ public sealed class ImplementInterfaceServiceTests
         "Attribute VB_Name = \"Sheet\"\r\n" +
         "Option Explicit\r\n" +
         "Implements Grids.IGrid\r\n";
+
+    private const string Feed = ClassHeader +
+        "Attribute VB_Name = \"Feed\"\r\n" +
+        "Option Explicit\r\n" +
+        "Implements Grids.IFeed\r\n";
 
     private const int Version = 4;
 
@@ -220,6 +237,7 @@ public sealed class ImplementInterfaceServiceTests
             new("Branchy.cls", Root, Branchy, version: 1), new("IGreeting.cls", Root, IGreeting, version: 1), new("DeadSub.cls", Root, DeadSub, version: 1),
             new("LiveSub.cls", Root, LiveSub, version: 1),
             new("DeadVariable.cls", Root, DeadVariable, version: 1), new("Sheet.cls", Root, Sheet, version: Version),
+            new("Feed.cls", Root, Feed, version: Version),
         ];
         _documents.GetAllDocuments().Returns(documents);
         // the client has them open, so their edits name the version it has.
@@ -271,6 +289,16 @@ public sealed class ImplementInterfaceServiceTests
 
         Assert.IsNull(answer.Refusal, answer.Refusal);
         StringAssert.Contains(DeclarationEdits.ApplyTo(Sheet, answer.Edits!), "Private Property Get IGrid_Cell(ByVal Row As Long) As String\r\n");
+    }
+
+    // MS-VBAL §5.3.1.4, §5.3.1.5: an array result is written with its parentheses after the type, an array parameter with its own after the name.
+    [TestMethod]
+    public async Task ALibrarysArrayResult_AndArrayParameter_AreWrittenAsTheInterfaceDeclaresThem()
+    {
+        var answer = await _service.ImplementAsync(Document("Feed.cls"), At(6, 0), CancellationToken.None);
+
+        Assert.IsNull(answer.Refusal, answer.Refusal);
+        StringAssert.Contains(DeclarationEdits.ApplyTo(Feed, answer.Edits!), "Private Function IFeed_Refresh(ByRef Values() As Long) As Variant()\r\n");
     }
 
     [TestMethod]
