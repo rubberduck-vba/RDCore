@@ -902,8 +902,9 @@ internal sealed partial class ProcedureEmitter
     {
         // the arguments, each held where it is - a variable, a constant - or in a local of its own; one that fails fails the instruction before anything is called.
         // A String compiled code reads nothing of - one that ends with a lone byte, or is held in no cell of its own - is the interpreter's: the instruction
-        // is run by it alone, as a Let of one is. They are evaluated in the order the interpreter evaluates them (CompiledCallee.Order): the calls first, left
-        // to right, then the others, right to left; an argument that is no call, whose calls no call follows, is evaluated whole with the calls.
+        // is run by it alone, as a Let of one is. They are evaluated in the order of the call (CompiledCallee.Order): of one bound early, the calls first, left
+        // to right, then the others, right to left, an argument that is no call, whose calls no call follows, evaluated whole with the calls; of one bound
+        // late, left to right as written.
         var arguments = new Operand[call.Arguments.Count];
         var order = _analysis.Callees[call.Callee].Order;
         Debug.Assert(order.Count == arguments.Length, "the analysis orders every argument of the call");

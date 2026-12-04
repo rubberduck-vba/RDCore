@@ -38,6 +38,13 @@ public sealed class CompiledLateBoundCallTests
             "End Function",
             "Public Function Big() As Integer",
             "    Big = 30000",
+            "End Function",
+            "Public Function Pair(ByVal A As Long, ByVal B As Long) As Long",
+            "    Pair = A * 10 + B + mTotal",
+            "End Function",
+            "Public Function Swap(ByVal A As Long, ByRef B As Long) As Long",
+            "    Swap = A * 100 + B",
+            "    B = B + 1",
             "End Function")),
         ("Tripled", ModuleWorkspace.ClassModule("Tripled", "Option Explicit",
             "Private mTotal As Long",
@@ -200,6 +207,101 @@ public sealed class CompiledLateBoundCallTests
             "    Counted = N",
             "End Function"), "Ordered", 5, classes: Classes, expected: "| 6 ; 91  1  0 ; 2  47  0 |");
         AssertCalled(result, "Ordered", 4);
+    }
+
+    // a late-bound call evaluates its arguments left to right as written, and the first that raises stops the rest (observed in Excel): 7 \ Z is error 11
+    // (MS-VBAL §5.6.9.3.6), and Counted after it never runs, in an assignment and a call statement alike; Counted before it, or inside it, runs. V keeps its
+    // 0 at each error; with no error, Pair(3, 4) is 34. Compiled code calls Counted four times and Pair once; the interpreter prints each line (Debug.Print
+    // is stepped), and the four errors are handed to it: 9 recoveries.
+    [TestMethod]
+    public async Task ALateBoundCallsArguments_AreEvaluatedLeftToRight_TheFirstErrorStoppingTheRest()
+    {
+        var result = await AssertAlikeAsync(Program(
+            "Private Calls As Long",
+            "Public Sub Main()",
+            "    Written",
+            "End Sub",
+            "Private Sub Written()",
+            "    Dim O As Object",
+            "    Dim V As Long, Z As Long",
+            "    Set O = New Tally",
+            "    On Error Resume Next",
+            "    V = O.Pair(7 \\ Z, Counted(2))",
+            "    Debug.Print Err.Number; Calls; V",
+            "    Err.Clear",
+            "    V = O.Pair(Counted(1), 7 \\ Z)",
+            "    Debug.Print Err.Number; Calls; V",
+            "    Err.Clear",
+            "    V = O.Pair(Counted(1) \\ Z, Counted(2))",
+            "    Debug.Print Err.Number; Calls; V",
+            "    Err.Clear",
+            "    O.Pair 7 \\ Z, Counted(2)",
+            "    Debug.Print Err.Number; Calls",
+            "    Err.Clear",
+            "    V = O.Pair(Counted(3), Counted(4))",
+            "    Debug.Print Err.Number; Calls; V",
+            "End Sub",
+            "Private Function Counted(ByVal N As Long) As Long",
+            "    Calls = Calls + 1",
+            "    Counted = N",
+            "End Function"), "Written", 9, classes: Classes, expected: "| 11  0  0 ; 11  1  0 ; 11  2  0 ; 11  2 ; 0  4  34 |");
+        AssertCalled(result, "Written", 5);
+    }
+
+    // a variable given after an argument that calls is read when the member runs, after the call: given by reference, it is the variable itself (MS-VBAL
+    // §5.3.1.11), and given by value, it is read after the calls, as a call bound early reads it (ArgumentOrder). Bumped makes N 12 and returns 1, so Swap
+    // is 1 * 100 + 12 = 112, and it makes N 13; Bumped makes it 23, so Pair is 1 * 10 + 23 = 33. Read before the call, they would be 102 and 23. Compiled
+    // code calls Bumped and Swap; the statement that reads N and passes it by reference is the interpreter's (OperandPassedByReference): 1 recovery.
+    [TestMethod]
+    public async Task AVariableGivenAfterACall_IsWhatTheCallLeftIt()
+    {
+        var result = await AssertAlikeAsync(Program(
+            "Public Sub Main()",
+            "    Debug.Print Referred()",
+            "End Sub",
+            "Private Function Referred() As Long",
+            "    Dim O As Object",
+            "    Dim N As Long, V As Long",
+            "    Set O = New Tally",
+            "    N = 2",
+            "    V = O.Swap(Bumped(N), N)",
+            "    Referred = V * 100 + N",
+            "    V = O.Pair(Bumped(N), N)",
+            "    Referred = Referred * 100 + V",
+            "End Function",
+            "Private Function Bumped(ByRef X As Long) As Long",
+            "    X = X + 10",
+            "    Bumped = 1",
+            "End Function"), "Referred", 1, classes: Classes, expected: "| 1121333 |");
+        AssertCalled(result, "Referred", 2);
+    }
+
+    // a value of another type is let-coerced to the parameter's, as the member coerces it: a Double to a Long rounds half to even (MS-VBAL §5.5.1.2.1),
+    // so Twice(2.5) is Twice(2), 4, and Twice(3.5) is Twice(4), 8; 1E+10 does not fit a Long, error 6. Compiled code makes the two calls; the coercion that
+    // fails is handed to the interpreter, which raises it: 1 recovery. 4, 48, 486.
+    [TestMethod]
+    public async Task AValueOfAnotherType_IsCoercedToTheParametersType()
+    {
+        var result = await AssertAlikeAsync(Program(
+            "Public Sub Main()",
+            "    Debug.Print Narrowed()",
+            "End Sub",
+            "Private Function Narrowed() As Long",
+            "    Dim O As Object",
+            "    Dim D As Double, V As Long",
+            "    Set O = New Tally",
+            "    D = 2.5",
+            "    V = O.Twice(D)",
+            "    Narrowed = V",
+            "    D = 3.5",
+            "    V = O.Twice(D)",
+            "    Narrowed = Narrowed * 10 + V",
+            "    On Error Resume Next",
+            "    D = 1E+10",
+            "    V = O.Twice(D)",
+            "    Narrowed = Narrowed * 10 + Err.Number",
+            "End Function"), "Narrowed", 1, classes: Classes, expected: "| 486 |");
+        AssertCalled(result, "Narrowed", 2);
     }
 
     // what compiled code leaves the interpreter to call: a named argument (MS-VBAL §5.3.1.11: N:=3 gives Twice 3, so 6), a Property Get called as a

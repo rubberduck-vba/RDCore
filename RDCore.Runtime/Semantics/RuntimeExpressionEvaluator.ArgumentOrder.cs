@@ -248,7 +248,7 @@ public sealed partial class RuntimeExpressionEvaluator
     }
 
     // an argument a parameter passed by reference can be given as the variable, the element or the field it is: not evaluated ahead of the binding.
-    private static bool IsReference(BoundNode node) => node is BoundVariable || node is BoundIndex or BoundMember && !ArgumentOrder.IsCall(node);
+    internal static bool IsReference(BoundNode node) => node is BoundVariable || node is BoundIndex or BoundMember && !ArgumentOrder.IsCall(node);
 
     private ImmutableArray<BoundNode?> WrittenValues(IRuntimeSession session, RuntimeEvaluationContext context, ImmutableArray<ExpressionNode> written)
     {
