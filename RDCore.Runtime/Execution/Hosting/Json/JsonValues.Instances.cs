@@ -106,7 +106,8 @@ internal sealed partial class JsonValues
 
         var writers = named.OfType<VBProcedureMemberSymbol>()
             .Where(member => member is VBPropertyLetMemberSymbol or VBPropertySetMemberSymbol && Given(member.Parameters).Length == 1).ToArray();
-        // a JSON value is written through the accessor that suits it, or the only one the member has: the JSON value chooses, since no Let or Set statement is written.
+        // a JSON value is written through the accessor that suits it, or the only one the member has: the JSON value chooses, since no Let or Set
+        // statement is written.
         var use = json is JsonObject or null ? PropertyUse.SetTarget : PropertyUse.LetTarget;
         return (PropertyBinding.Bind(writers, use) ?? writers.FirstOrDefault()) is { } accessor
             ? new(accessor.Name, Given(accessor.Parameters)[0].ResolvedType, accessor is VBPropertySetMemberSymbol ? VBCallType.VBSet : VBCallType.VBLet)
