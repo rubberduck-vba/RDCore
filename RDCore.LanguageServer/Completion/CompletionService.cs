@@ -674,7 +674,7 @@ internal sealed class CompletionService(
         }
 
         return CompletionCandidates.NamespaceOf(composition.Resolver, origin, context.Qualifier, typeContext: true) is { } owner
-            ? CompletionCandidates.TypesOf(composition.ScopeTree, owner, creatable)
+            ? CompletionCandidates.TypesOf(composition.ScopeTree, owner, origin, creatable)
             : [];
     }
 

@@ -28,7 +28,8 @@ public sealed class ReferencedProjectRunTests
     private static readonly string Greetings = ModuleWorkspace.StandardModule("Greetings", "Option Explicit",
         "Public Function Greeting(ByVal Name As String) As String", "    Greeting = \"ahoy \" & Name", "End Function");
 
-    private static readonly string GridCoord = ModuleWorkspace.ClassModule("GridCoord", "Attribute VB_Exposed = True", "Option Explicit",
+    private static readonly string GridCoord = ModuleWorkspace.ClassModule("GridCoord", "Attribute VB_Exposed = True",
+        "Attribute VB_Creatable = True", "Option Explicit",
         "Public X As Long", "Public Function Moved(ByVal By As Long) As Long", "    Moved = X + By", "End Function");
 
     private static readonly string Program = ModuleWorkspace.StandardModule("Program", "Option Explicit", "Public Sub Main()",
@@ -141,7 +142,8 @@ public sealed class ReferencedProjectRunTests
     public async Task AClassOfAReferencedProject_IsCalledThroughTheInterfaceItsProjectDoesNotExpose(bool sessionHasItsOwn)
     {
         var interfaceOfLib = ModuleWorkspace.ClassModule("IFoo", "Attribute VB_Exposed = False", "Option Explicit", "Public Sub Run()", "End Sub");
-        var widget = ModuleWorkspace.ClassModule("Widget", "Attribute VB_Exposed = True", "Option Explicit", "Implements IFoo",
+        var widget = ModuleWorkspace.ClassModule("Widget", "Attribute VB_Exposed = True", "Attribute VB_Creatable = True", "Option Explicit",
+            "Implements IFoo",
             "Private Sub IFoo_Run()", "    Debug.Print \"library widget\"", "End Sub",
             "Public Sub Go()", "    Dim f As IFoo", "    Set f = Me", "    f.Run", "End Sub");
         var interfaceOfSession = ModuleWorkspace.ClassModule("IFoo", "Option Explicit", "Public Sub Run()", "End Sub");

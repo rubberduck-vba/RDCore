@@ -185,7 +185,7 @@ public sealed class CompletionCandidatesTests
         var vba = resolver.ResolveValue("VBA", ScopeKind.Global, InRun(tree)).Symbol!;
 
         CollectionAssert.IsSubsetOf(new[] { "Strings", "Interaction", "Len", "MsgBox" }, Labels(CompletionCandidates.MembersOf(tree, vba, InRun(tree))));
-        CollectionAssert.Contains(Labels(CompletionCandidates.TypesOf(tree, vba, creatable: true)), "Collection");
+        CollectionAssert.Contains(Labels(CompletionCandidates.TypesOf(tree, vba, InRun(tree), creatable: true)), "Collection");
     }
 
     // a word matches a label it starts, or the label's humps, a part of the word to the start of each hump in turn: never letters spread anywhere in the label.
