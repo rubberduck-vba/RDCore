@@ -801,9 +801,9 @@ public static class StatementStaticSemanticsEvaluator
     }
 
     private static VBTypeMemberSymbol? PropertyOf(StaticEvaluationContext context, VBClassType owner, MemberAccessExpressionNode access)
-        => Expressions.MemberAccessExpressionStaticSemantics.CurrentMembersOf(context, owner).FirstOrDefault(member
-            => string.Equals(member.Name, access.Member.IdentifierName, StringComparison.OrdinalIgnoreCase)
-                && member is VBPropertyGetMemberSymbol or VBPropertyLetMemberSymbol or VBPropertySetMemberSymbol);
+        => PropertyBinding.Bind(
+            Expressions.MemberAccessExpressionStaticSemantics.MembersNamed(context, owner, access.Member.IdentifierName)
+                .Where(member => member is VBPropertyGetMemberSymbol or VBPropertyLetMemberSymbol or VBPropertySetMemberSymbol), PropertyUse.Read);
 
     // the parameters a call gives arguments to: a member of a class has an implicit Me at parameter 0, which is the object the call is on.
     private static IEnumerable<VBParameterSymbol> OwnParametersOf(VBTypeMemberSymbol member)
@@ -1396,9 +1396,9 @@ public static class StatementStaticSemanticsEvaluator
 
     private static bool HasOnlyAPropertyGet(StaticEvaluationContext context, ExpressionNode target, bool isSet)
         => AccessorsOf(context, target) is { } members
-            && members.OfType<VBPropertyGetMemberSymbol>().FirstOrDefault() is { } get
+            && PropertyBinding.Bind(members, isSet ? PropertyUse.SetTarget : PropertyUse.LetTarget) is VBPropertyGetMemberSymbol get
             && (isSet ? !SetsThroughWhatItReturns(context, get.ResolvedType) : get.ResolvedType is not (VBClassType or VBObjectType or VBVariantType))
-            && !members.Any(member => member.Kind == SymbolKindExt.Field || (isSet ? member is VBPropertySetMemberSymbol : member is VBPropertyLetMemberSymbol));
+            && !members.Any(member => member.Kind == SymbolKindExt.Field);
 
     // MS-VBAL §5.3.1.7: the declared type of a Property Let or a Property Set is the declared type of its value parameter. A property that can't be read -
     // that has no Property Get - is assigned through its Property Set by a Set statement (§5.4.3.9), and through its Property Let by a Let statement
@@ -1413,17 +1413,20 @@ public static class StatementStaticSemanticsEvaluator
             return evaluated;
         }
 
-        VBProcedureMemberSymbol? accessor = assignment.Kind == AssignmentKind.Set
-            ? members.OfType<VBPropertySetMemberSymbol>().FirstOrDefault()
-            : members.OfType<VBPropertyLetMemberSymbol>().FirstOrDefault();
-        return accessor is { Parameters: [.., var value] } ? value.ResolvedType : evaluated;
+        var accessor = PropertyBinding.Bind(members, assignment.Kind == AssignmentKind.Set ? PropertyUse.SetTarget : PropertyUse.LetTarget);
+        return accessor is (VBPropertyLetMemberSymbol or VBPropertySetMemberSymbol) and VBProcedureMemberSymbol { Parameters: [.., var value] }
+            ? value.ResolvedType
+            : evaluated;
     }
 
     // the declared type of the value parameter of the Property Let the target of a Let names; null when it names no property with one.
     private static VBType? LetValueParameterTypeOf(StaticEvaluationContext context, AssignmentStatementNode assignment)
     {
         var property = assignment.Target is IndexExpressionNode { Callee: var called } ? called : assignment.Target;
-        return AccessorsOf(context, property)?.OfType<VBPropertyLetMemberSymbol>().FirstOrDefault() is { Parameters: [.., var value] } ? value.ResolvedType : null;
+        return AccessorsOf(context, property) is { } members
+            && PropertyBinding.Bind(members, PropertyUse.LetTarget) is VBPropertyLetMemberSymbol { Parameters: [.., var value] }
+            ? value.ResolvedType
+            : null;
     }
 
     // the accessors of the property the target names, and whatever else the module declares of the name; none when the target names no property, or names

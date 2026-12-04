@@ -1,4 +1,5 @@
 using RDCore.Runtime.LanguageCore.Errors;
+using RDCore.Runtime.LanguageCore.Static;
 using RDCore.Runtime.Semantics;
 using RDCore.Runtime.StdLib;
 using RDCore.SDK.Model;
@@ -103,15 +104,13 @@ internal sealed partial class JsonValues
             return new(variable.Name, variable.ResolvedType, null);
         }
 
-        var let = named.OfType<VBPropertyLetMemberSymbol>().Select(member => Given(member.Parameters)).FirstOrDefault(given => given.Length == 1);
-        var set = named.OfType<VBPropertySetMemberSymbol>().Select(member => Given(member.Parameters)).FirstOrDefault(given => given.Length == 1);
-        var name = named.FirstOrDefault()?.Name ?? key;
-        if (set is not null && (let is null || json is JsonObject or null))
-        {
-            return new(name, set[0].ResolvedType, VBCallType.VBSet);
-        }
-
-        return let is null ? null : new(name, let[0].ResolvedType, VBCallType.VBLet);
+        var writers = named.OfType<VBProcedureMemberSymbol>()
+            .Where(member => member is VBPropertyLetMemberSymbol or VBPropertySetMemberSymbol && Given(member.Parameters).Length == 1).ToArray();
+        // a JSON value is written through the accessor that suits it, or the only one the member has: JSON's own choice, no Let or Set statement's.
+        var use = json is JsonObject or null ? PropertyUse.SetTarget : PropertyUse.LetTarget;
+        return (PropertyBinding.Bind(writers, use) ?? writers.FirstOrDefault()) is { } accessor
+            ? new(accessor.Name, Given(accessor.Parameters)[0].ResolvedType, accessor is VBPropertySetMemberSymbol ? VBCallType.VBSet : VBCallType.VBLet)
+            : null;
     }
 
     // the keys, checked before any member is given a value, so that a JSON object refused changes nothing. Two keys that name one member, in different

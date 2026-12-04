@@ -28,6 +28,7 @@ using RDCore.SDK.Semantics;
 using RDCore.SDK.Semantics.Facts;
 using RDCore.SDK.Semantics.Flags;
 using RDCore.Runtime.LanguageCore.Errors;
+using RDCore.Runtime.LanguageCore.Static;
 
 namespace RDCore.Runtime.Semantics.Statements;
 
@@ -692,10 +693,12 @@ public sealed class LetAssignmentEvaluator(
         }
 
         var named = instance.ClassModule.DefaultInterfaceMembers.Where(member => string.Equals(member.Name, name, StringComparison.OrdinalIgnoreCase)).ToArray();
-        var reader = named.FirstOrDefault(member => member is VBPropertyGetMemberSymbol or VBFunctionMemberSymbol);
-        var writer = named.FirstOrDefault(member => member is VBPropertyLetMemberSymbol or VBPropertySetMemberSymbol);
-        return reader is not null ? OwnParameterCount(reader) > 0
-            : writer is not null && OwnParameterCount(writer) > 1;
+        return PropertyBinding.Bind(named, PropertyUse.Read) switch
+        {
+            (VBPropertyGetMemberSymbol or VBFunctionMemberSymbol) and var reader => OwnParameterCount(reader) > 0,
+            (VBPropertyLetMemberSymbol or VBPropertySetMemberSymbol) and var writer => OwnParameterCount(writer) > 1,
+            _ => false,
+        };
     }
 
     private static int OwnParameterCount(VBTypeMemberSymbol member) => RuntimeProcedureInvoker.GetParameters(member).Count(parameter => parameter.Name != Tokens.Me);
@@ -886,9 +889,8 @@ public sealed class LetAssignmentEvaluator(
         ExpressionNode source, VBTypedValue value, bool isSet, bool throughDefaultMember)
     {
         var name = memberAccess.Member.IdentifierName;
-        var read = classModule.DefaultInterfaceMembers.FirstOrDefault(candidate =>
-            candidate is VBPropertyGetMemberSymbol or VBFunctionMemberSymbol or VBProcedureMemberSymbol and not (VBPropertyLetMemberSymbol or VBPropertySetMemberSymbol)
-            && string.Equals(candidate.Name, name, StringComparison.OrdinalIgnoreCase));
+        var read = PropertyBinding.Invoked(
+            classModule.DefaultInterfaceMembers.Where(candidate => string.Equals(candidate.Name, name, StringComparison.OrdinalIgnoreCase)));
 
         var isProperty = read is VBPropertyGetMemberSymbol;
         var returnsAnObject = read is VBPropertyGetMemberSymbol { ResolvedType: VBClassType or VBObjectType };
@@ -972,8 +974,9 @@ public sealed class LetAssignmentEvaluator(
     private static bool IsCalledToBeAssignedThrough(IRuntimeSession session, RuntimeEvaluationContext context, VBObjectValue owner, string name,
         System.Collections.Immutable.ImmutableArray<ExpressionNode> arguments, bool isSet)
         => session.Symbols.TryGetInstance(owner.Value, out var instance)
-            && RuntimeExpressionEvaluator.InterfaceSeenFrom(session, context, instance.ClassModule)
-                .FirstOrDefault(member => string.Equals(member.Name, name, StringComparison.OrdinalIgnoreCase)) switch
+            && PropertyBinding.Bind(RuntimeExpressionEvaluator.InterfaceSeenFrom(session, context, instance.ClassModule)
+                .Where(member => string.Equals(member.Name, name, StringComparison.OrdinalIgnoreCase)),
+                isSet ? PropertyUse.SetTarget : PropertyUse.LetTarget) switch
             {
                 VBFunctionMemberSymbol => true,
                 VBPropertyGetMemberSymbol get => !isSet && get.ResolvedType is VBClassType or VBObjectType or VBVariantType
@@ -984,9 +987,9 @@ public sealed class LetAssignmentEvaluator(
     // the Function or Property Get of the name that declares no parameter, which arguments given to it do not call (MS-VBAL §5.6.13).
     private static VBTypeMemberSymbol? ParameterlessReaderOf(IRuntimeSession session, RuntimeEvaluationContext context, VBObjectValue owner, string name)
         => session.Symbols.TryGetInstance(owner.Value, out var instance)
-            && RuntimeExpressionEvaluator.InterfaceSeenFrom(session, context, instance.ClassModule)
-                .FirstOrDefault(member => string.Equals(member.Name, name, StringComparison.OrdinalIgnoreCase)
-                && member is VBFunctionMemberSymbol or VBPropertyGetMemberSymbol) is { } reader
+            && PropertyBinding.Invoked(RuntimeExpressionEvaluator.InterfaceSeenFrom(session, context, instance.ClassModule)
+                .Where(member => string.Equals(member.Name, name, StringComparison.OrdinalIgnoreCase)))
+                is (VBFunctionMemberSymbol or VBPropertyGetMemberSymbol) and var reader
             && RuntimeProcedureInvoker.GetParameters(reader) is [] or [{ Name: Tokens.Me }]
                 ? reader
                 : null;
@@ -1396,9 +1399,9 @@ public sealed class LetAssignmentEvaluator(
         IRuntimeSession session, RuntimeEvaluationContext context, StatementNode statement, VBTypeMemberSymbol property,
         ExpressionNode target, ExpressionNode source, VBTypedValue value)
     {
-        var accessor = property as VBPropertyLetMemberSymbol
-            ?? session.Symbols.MembersOf(property.ParentUri).OfType<VBPropertyLetMemberSymbol>()
-                .FirstOrDefault(candidate => string.Equals(candidate.Name, property.Name, StringComparison.OrdinalIgnoreCase));
+        var accessor = PropertyBinding.Bind(session.Symbols.MembersOf(property.ParentUri)
+            .Where(candidate => candidate is IVBPropertyMemberSymbol && string.Equals(candidate.Name, property.Name, StringComparison.OrdinalIgnoreCase))
+            .Prepend(property), PropertyUse.LetTarget) as VBPropertyLetMemberSymbol;
 
         if (accessor is null)
         {

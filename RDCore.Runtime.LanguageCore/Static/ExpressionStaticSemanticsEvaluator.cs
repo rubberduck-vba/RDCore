@@ -446,9 +446,8 @@ public static class ExpressionStaticSemanticsEvaluator
     internal static bool IsProcedure(object? symbol) => symbol is VBProcedureMemberSymbol or VBFunctionMemberSymbol or VBPropertyGetMemberSymbol;
 
     private static Symbol? ReturningMemberOf(StaticEvaluationContext context, VBClassType owner, MemberAccessExpressionNode access)
-        => Expressions.MemberAccessExpressionStaticSemantics.CurrentMembersOf(context, owner)
-            .FirstOrDefault(member => string.Equals(member.Name, access.Member.IdentifierName, StringComparison.OrdinalIgnoreCase)
-                && member is VBFunctionMemberSymbol or VBPropertyGetMemberSymbol);
+        => Expressions.MemberAccessExpressionStaticSemantics.ValueMemberOf(context, owner, access.Member.IdentifierName)
+            is (VBFunctionMemberSymbol or VBPropertyGetMemberSymbol) and var returning ? returning : null;
 
     // MissingArgumentNode is a placeholder, not a value - nothing to evaluate. NamedArgumentNode and
     // AddressOfExpressionNode wrap the expression actually worth checking for errors; neither has a
