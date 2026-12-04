@@ -5,8 +5,8 @@ namespace RDCore.Tests.Cli;
 /// <summary>
 /// A type qualified by the module that declares it is that module's type (<strong>MS-VBAL §5.6.12</strong>), whatever else the project or a library calls by
 /// its bare name: a procedural module, another module's type, a library's class. The language server binds the name, and a user-defined type of another
-/// module travels to the host with that module's name, so the host binds the type the language server bound. An Enum is no type of its module (Excel:
-/// oracle module-qualified-type M01), and travels by its own name. Run through
+/// module travels to the host with that module's name, so the host binds the type the language server bound. An Enum is named by its own name, as in
+/// Excel, and travels by it. Run through
 /// <see cref="ModuleWorkspace"/>, so the binding that loads the module is the one that runs it.
 /// </summary>
 [TestClass]

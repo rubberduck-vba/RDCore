@@ -1533,7 +1533,7 @@ internal class DeclarationsParseTreeListener(Uri sourceUri, ModuleNode moduleNod
         var location = context.GetSourceLocation(_rootUri);
         var value = typeText.Split('.');
 
-        // the qualifier is everything before the name: `Project1.Module2` names a module of a project, and is no `Project1`.
+        // the qualifier is everything before the name: `Project1.Module2` is the module of a project, a qualifier of two parts.
         var qualifier = value.Length > 1 ? string.Join('.', value[..^1]) : null;
         var name = value.Last();
 

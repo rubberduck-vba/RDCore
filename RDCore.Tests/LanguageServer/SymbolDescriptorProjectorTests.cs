@@ -110,8 +110,8 @@ public sealed class SymbolDescriptorProjectorTests
     [TestMethod]
     public void AnotherModulesType_ProjectsWithThatModulesName_AndItsEnum_WithItsOwn()
         // the host resolves the name again, from this module: by its bare name it binds whatever ranks first there, which can be a procedural module, a
-        // library's class or another module's type of that name, and not the type the language server bound. An Enum is named by no module (Excel: oracle
-        // module-qualified-type M01), so it travels as the module being defined binds it.
+        // library's class or another module's type of that name, and not the type the language server bound. An Enum is named by no module, as in
+        // Excel, so it travels as the module being defined binds it.
     {
         var descriptors = ProjectBeside("""
             Private Rec As TRec

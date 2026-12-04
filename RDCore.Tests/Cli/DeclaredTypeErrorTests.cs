@@ -100,8 +100,7 @@ public sealed class DeclaredTypeErrorTests
         StringAssert.Contains(errors[0], string.Format(RDCore.Runtime.LanguageCore.Exceptions.VBCompileError_DeclaredTypeIsAProceduralModule_Verbose, "Helpers"));
     }
 
-    // a standard module Helpers, and Mod2's Types named like it and like the module Program (an Enum is no type of its module: Excel: oracle
-    // module-qualified-type M01).
+    // a standard module Helpers, and Mod2's Types named like it and like the module Program (a module qualifies Types only, as in Excel).
     private static readonly (string, string)[] HelpersAndItsNamesake =
     [
         ("Helpers", ModuleWorkspace.StandardModule("Helpers", "Public Total As Long")),
@@ -302,12 +301,12 @@ public sealed class DeclaredTypeErrorTests
     private static readonly (string, string) Class2 = ("Class2", ModuleWorkspace.ClassModule("Class2", "Public Enum CE", "ceA", "ceB", "End Enum"));
 
     [TestMethod]
-    [DataRow("Dim v As Module2.Cols", DisplayName = "Excel: oracle module-qualified-type M01")]
-    [DataRow("Dim v() As Module2.Cols", DisplayName = "Excel: oracle module-qualified-type M20")]
-    [DataRow("Dim v As Project1.Module2.Cols", DisplayName = "Excel: oracle module-qualified-type M11")]
-    [DataRow("Dim v As Program.Shade", DisplayName = "Excel: oracle module-qualified-type M25")]
-    [DataRow("Dim v As Class2.CE", DisplayName = "Excel: oracle module-qualified-type M30")]
-    [DataRow("Dim v As Project1.Class2.CE", DisplayName = "Excel: oracle module-qualified-type M31")]
+    [DataRow("Dim v As Module2.Cols")]
+    [DataRow("Dim v() As Module2.Cols")]
+    [DataRow("Dim v As Project1.Module2.Cols")]
+    [DataRow("Dim v As Program.Shade")]
+    [DataRow("Dim v As Class2.CE")]
+    [DataRow("Dim v As Project1.Class2.CE")]
     public async Task AnEnumQualifiedByAModule_IsAUserDefinedTypeNotDefined_AsALocal(string declaration)
     {
         var errors = await ModuleWorkspace.LoadErrorsAsync(
@@ -318,11 +317,11 @@ public sealed class DeclaredTypeErrorTests
     }
 
     [TestMethod]
-    [DataRow("Public Sub Work(v As Module2.Cols)", "End Sub", "", DisplayName = "Excel: oracle module-qualified-type M02")]
-    [DataRow("Public Sub Work(v As Project1.Module2.Cols)", "End Sub", "", DisplayName = "Excel: oracle module-qualified-type M12")]
-    [DataRow("Public Sub Work(v As Class2.CE)", "End Sub", "", DisplayName = "Excel: oracle module-qualified-type M36")]
-    [DataRow("Public Function Work() As Module2.Cols", "End Function", "", DisplayName = "A function's result, as M02 says of a parameter")]
-    [DataRow("Private v As Module2.Cols", "", "", DisplayName = "A field, as M01 says of a local")]
+    [DataRow("Public Sub Work(v As Module2.Cols)", "End Sub", "")]
+    [DataRow("Public Sub Work(v As Project1.Module2.Cols)", "End Sub", "")]
+    [DataRow("Public Sub Work(v As Class2.CE)", "End Sub", "")]
+    [DataRow("Public Function Work() As Module2.Cols", "End Function", "", DisplayName = "A function's result, as a parameter")]
+    [DataRow("Private v As Module2.Cols", "", "", DisplayName = "A field, as a local")]
     public async Task AnEnumQualifiedByAModule_IsAUserDefinedTypeNotDefined_AsAParameterAResultAndAField(string first, string second, string third)
     {
         var errors = await ModuleWorkspace.LoadErrorsAsync([Class2], Module2, Program(first, second, third));
@@ -332,15 +331,15 @@ public sealed class DeclaredTypeErrorTests
     }
 
     [TestMethod]
-    [DataRow("Dim v As Cols", DisplayName = "Excel: oracle module-qualified-type M23")]
-    [DataRow("Dim v As Project1.Cols", DisplayName = "Excel: oracle module-qualified-type M07")]
-    [DataRow("Dim v As Module2.T", DisplayName = "Excel: oracle module-qualified-type M03")]
-    [DataRow("Dim v As Project1.T", DisplayName = "Excel: oracle module-qualified-type M09")]
-    [DataRow("Dim v As Project1.Module2.T", DisplayName = "Excel: oracle module-qualified-type M21")]
-    [DataRow("Dim v As Program.PU", DisplayName = "Excel: oracle module-qualified-type M26")]
-    [DataRow("Dim v As Project1.Class2", DisplayName = "Excel: oracle module-qualified-type M13")]
-    [DataRow("Dim v As VBA.VbDayOfWeek", DisplayName = "Excel: oracle module-qualified-type M15")]
-    [DataRow("Public Sub Q(v As Project1.Cols)", DisplayName = "Excel: oracle module-qualified-type M08")]
+    [DataRow("Dim v As Cols")]
+    [DataRow("Dim v As Project1.Cols")]
+    [DataRow("Dim v As Module2.T")]
+    [DataRow("Dim v As Project1.T")]
+    [DataRow("Dim v As Project1.Module2.T")]
+    [DataRow("Dim v As Program.PU")]
+    [DataRow("Dim v As Project1.Class2")]
+    [DataRow("Dim v As VBA.VbDayOfWeek")]
+    [DataRow("Public Sub Q(v As Project1.Cols)")]
     public async Task ATypeThatMsVbaFinds_ByItsModuleOrItsProjectOrItsLibrary_IsFound(string declaration)
     {
         var inSub = !declaration.StartsWith("Public Sub", StringComparison.Ordinal);
@@ -352,10 +351,10 @@ public sealed class DeclaredTypeErrorTests
     }
 
     [TestMethod]
-    [DataRow("Public Sub Work(v As Module2.T)", DisplayName = "Excel: oracle module-qualified-type M04")]
-    [DataRow("Public Sub Work(v As Project1.T)", DisplayName = "Excel: oracle module-qualified-type M10")]
-    [DataRow("Public Sub Work(v As Project1.Class2)", DisplayName = "Excel: oracle module-qualified-type M14")]
-    [DataRow("Public Sub Work(v As VBA.VbDayOfWeek)", DisplayName = "Excel: oracle module-qualified-type M16")]
+    [DataRow("Public Sub Work(v As Module2.T)")]
+    [DataRow("Public Sub Work(v As Project1.T)")]
+    [DataRow("Public Sub Work(v As Project1.Class2)")]
+    [DataRow("Public Sub Work(v As VBA.VbDayOfWeek)")]
     public async Task AParameterOfATypeThatMsVbaFinds_ByItsModuleOrItsProjectOrItsLibrary_IsFound(string signature)
     {
         var errors = await ModuleWorkspace.LoadErrorsAsync([Class2], Module2, Program(signature, "End Sub", ""));
@@ -366,7 +365,7 @@ public sealed class DeclaredTypeErrorTests
     [TestMethod]
     public async Task AnEnumsMembers_AreValuesOfItsModule_ThoughTheEnumIsNoTypeOfIt()
     {
-        // Excel: oracle module-qualified-type M17, M18 and M19.
+        // each of the three qualified names of the member prints its value, as in Excel.
         var output = await ModuleWorkspace.RunAsync(
             [], Module2, "Attribute VB_Name = \"Program\"\r\nPublic Sub Main()\r\nDebug.Print Module2.Cols.colB\r\nDebug.Print Module2.colB\r\n"
             + "Debug.Print Project1.Module2.colB\r\nEnd Sub\r\n");
