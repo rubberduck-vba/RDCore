@@ -1072,7 +1072,7 @@ internal sealed partial class ProcedureAnalysis
             // interpreter's to collect.
             if (parameters[i] is ParamArrayParameterSymbol)
             {
-                if (site is not null || defaultOf is not null || receiver is not null || ParamArrayOf(arguments[i], escaping) is not { } collected)
+                if (!ofAModule || ParamArrayOf(arguments[i], escaping) is not { } collected)
                 {
                     return null;
                 }
@@ -1341,9 +1341,9 @@ internal sealed partial class ProcedureAnalysis
     private PayloadNode? ParamArrayElementOf(BoundNode element) => element switch
     {
         { Expression: MissingArgumentNode or IndexExpressionNode or MemberAccessExpressionNode } => null,
-        BoundVariable { IsAutoInstantiated: false, Slot: { } slot, Expression: SimpleNameExpressionNode } when ReferenceEquals(slot.Layout, _layout)
+        BoundVariable { IsAutoInstantiated: false, Slot: { } slot, Expression: SimpleNameExpressionNode } variable when ReferenceEquals(slot.Layout, _layout)
             => _slots.TryGetValue(slot.Index, out var kind) ? new ReferenceNode(slot.Index, kind)
-                : _variantSlots.Contains(slot.Index) ? new VariantReferenceNode(slot.Index)
+                : VariantSlotOf(variable) is { } variant ? new VariantReferenceNode(variant)
                 : null,
         BoundVariable => null,
         BoundLiteral { Literal.StaticValue: VBStringValue } => Text(element) is { } text ? new TextArgumentNode(text) : null,

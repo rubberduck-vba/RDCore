@@ -17,12 +17,12 @@ namespace RDCore.Runtime.Compiled;
 public sealed partial class CompiledActivation
 {
     // the array of the ParamArray of the call compiled code is making, as its elements are given (BeginParamArray); none once the call is given it.
-    private VBFixedSizeArrayValue? _collected;
+    private VBResizableArrayValue? _collected;
 
     /// <summary>
     /// Begins the array of the <c>ParamArray</c> of the call compiled code is about to make (MS-VBAL §5.3.1.5): a 0-based array of
-    /// <paramref name="count"/> <c>Variant</c>s, of one dimension even when it collects nothing (<c>UBound</c> of it is -1), as the interpreter makes it
-    /// (<c>RuntimeExpressionEvaluator.CollectParamArrayArguments</c>). Each element is given in order (<see cref="CollectReference"/>,
+    /// <paramref name="count"/> <c>Variant</c>s, of one dimension even when it collects nothing (<c>UBound</c> of it is -1), made as the interpreter makes
+    /// it (<c>RuntimeProcedureInvoker.NewParamArray</c>), resizable. Each element is given in order (<see cref="CollectReference"/>,
     /// <see cref="CollectVariantReference"/>, <see cref="CollectText"/>, <see cref="CollectValue"/>), and the call is given the array
     /// (<see cref="SetParamArray"/>).
     /// </summary>
@@ -38,7 +38,7 @@ public sealed partial class CompiledActivation
             return false;
         }
 
-        _collected = new VBFixedSizeArrayValue([(0, count - 1)]);
+        _collected = RuntimeProcedureInvoker.NewParamArray(count);
         return true;
     }
 

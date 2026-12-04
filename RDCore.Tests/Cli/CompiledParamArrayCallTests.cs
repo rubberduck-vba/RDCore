@@ -11,9 +11,11 @@ namespace RDCore.Tests.Cli;
 [TestClass]
 public sealed class CompiledParamArrayCallTests
 {
-    // each element is the Variant it is given: a variable named bare as the type it is declared, a literal as the type it is written. What the callee
-    // assigns an element given a variable is what the variable holds when compiled code reads it after the call; an element given a literal is a copy. A
-    // ParamArray given nothing is 0-based and empty: LBound is 0 and UBound -1.
+    // each element is the Variant it is given: a variable named bare as the type it is declared, a literal as the type it is written, a computed value as
+    // the type its operation gives (MS-VBAL §5.6.9: Long + Integer is a Long, Integer * Integer an Integer, / a Double, a comparison a Boolean). What the
+    // callee assigns an element given a variable is what the variable holds when compiled code reads it after the call; an element given a literal is a
+    // copy. A ParamArray given nothing is 0-based and empty: LBound is 0 and UBound -1. The computed values read variables no element refers to, which
+    // compiled code reads before the call as any argument's.
     [TestMethod]
     public async Task AParamArrayCall_FromCompiledCode_CollectsItsArgumentsAsTheInterpreterDoes()
         => await AssertCompiledAsync(Program(
@@ -21,9 +23,9 @@ public sealed class CompiledParamArrayCallTests
             "    Debug.Print Collected(); Written(); Bounds()",
             "End Sub",
             "Private Function Collected() As String",
-            "    Dim L As Long, N As Integer, D As Double, V As Variant, B As Boolean",
-            "    L = 1: N = 2: D = 0.5: V = 3: B = True",
-            "    Collected = Kinds(L, N, D, V, B, 7, 2.5, \"x\", 300000)",
+            "    Dim L As Long, N As Integer, D As Double, V As Variant, B As Boolean, P As Long, Q As Integer, R As Double",
+            "    L = 1: N = 2: D = 0.5: V = 3: B = True: P = 1: Q = 2: R = 0.5",
+            "    Collected = Kinds(L, N, D, V, B, 7, 2.5, \"x\", 300000, P + 1, Q * 2, R / 2, P > 0)",
             "End Function",
             "Private Function Written() As Double",
             "    Dim L As Long, N As Integer, D As Double, V As Variant, K As Long",
@@ -54,7 +56,7 @@ public sealed class CompiledParamArrayCallTests
             "Private Function Upper(ParamArray Args() As Variant) As Long",
             "    Upper = UBound(Args)",
             "End Function"), [],
-            "| 3:1 2:2 5:0.5 2:3 11:True 2:7 5:2.5 8:x 3:300000  24167  41 |", ("Collected", 0), ("Written", 0), ("Bounds", 0));
+            "| 3:1 2:2 5:0.5 2:3 11:True 2:7 5:2.5 8:x 3:300000 3:2 2:4 5:0.25 11:True  24167  41 |", ("Collected", 0), ("Written", 0), ("Bounds", 0));
 
     // the same variable given twice is one variable: each element refers to it, and the second write sees the first. In a loop, compiled code makes the
     // call each time round and reads what it left in the variable.
@@ -150,7 +152,8 @@ public sealed class CompiledParamArrayCallTests
     // to what it names.
     [TestMethod]
     public async Task ElementsTheInterpreterCollects_RunAsTheInterpreterRunsThem()
-        => await CompiledErrorHandlingTests.AssertAlikeAsync(Program(
+    {
+        var compiled = await CompiledErrorHandlingTests.AssertAlikeAsync(Program(
             "Private Type Pair",
             "    Count As Long",
             "End Type",
@@ -179,6 +182,10 @@ public sealed class CompiledParamArrayCallTests
             "        Args(K) = Args(K) & Args(K)",
             "    Next",
             "End Sub"), expected: "| 8 8 10 3 3 9 True2 ; abab 55  44 |");
+
+        // the statements are the interpreter's in a procedure that is compiled: the test is of what compiled code leaves it.
+        Assert.IsNotNull(compiled["Caller"].Body, "Caller is compiled");
+    }
 
     // the calls the procedure compiled made through the invoker, a ParamArray's among them, and the errors it raised itself; under the random walk-back
     // any activation may be handed to the interpreter, which then makes them.
