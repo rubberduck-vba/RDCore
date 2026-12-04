@@ -33,15 +33,16 @@ public sealed class AnnotationDeclarationsAnalyzerTests
         Parameters = [new AnnotationParameter { Name = "Path", Takes = AnnotationArgumentKind.Literal }],
     };
 
-    // blocks exist only in a file that may have statements outside its procedures; a file's own module has no kind without the host's semantics.
-    // the installed annotations are the core's alone, unless the test installs extensions.
-    private static AnalyzerFinding[] Findings(string program, bool fileLevelStatements = false, AnnotationCatalogue? installed = null)
+    // blocks exist only in a file that may have statements outside its procedures; a file's own module is of the kind its file says (.bas, .cls).
+    // the installed annotations are the core's, unless the test installs extensions.
+    private static AnalyzerFinding[] Findings(string program, bool fileLevelStatements = false, AnnotationCatalogue? installed = null, Uri? document = null)
     {
+        document ??= Document;
         var parser = new ModuleParser(workspaceOptions: Options.Create(new SdkWorkspaceOptions { FileLevelStatements = fileLevelStatements }));
-        var parse = parser.Parse(Document, program.Replace("|", "\r\n") + "\r\n");
+        var parse = parser.Parse(document, program.Replace("|", "\r\n") + "\r\n");
         Assert.IsEmpty(parse.SyntaxErrors, string.Join("; ", parse.SyntaxErrors.Select(error => error.Verbose)));
-        var analyzer = new AnnotationDeclarationsAnalyzer(installed ?? AnnotationDeclarationsAnalyzer.Installed([]));
-        return [.. analyzer.Analyze(new ModuleAnalysisContext(Document, parse, null))];
+        var analyzer = new AnnotationDeclarationsAnalyzer(installed ?? CoreAnnotations.Catalogue);
+        return [.. analyzer.Analyze(new ModuleAnalysisContext(document, parse, null))];
     }
 
     private static ExtensionInfo Extension(string title, params AnnotationDeclaration[] annotations) => new()
@@ -90,36 +91,6 @@ public sealed class AnnotationDeclarationsAnalyzerTests
         Assert.AreEqual(DiagnosticSeverity.Warning, finding.Severity);
         Assert.AreEqual(2, finding.Range.Start.Line);
         StringAssert.Contains(finding.Message, ExtensionAnnotation);
-    }
-
-    [TestMethod]
-    [Ignore("needs the platform-level extension allow list (platform-settings.json) in the SDK and Protocols packs this branch builds against")]
-    public void AnAnnotationOfAnExtensionOnlyThePlatformSettingsAllow_IsNotReported()
-    {
-        const string title = "Fixture.Web";
-        var root = Path.Combine(Path.GetTempPath(), "platform");
-        var extension = Extension(title, Declared);
-        var fileSystem = new System.IO.Abstractions.TestingHelpers.MockFileSystem();
-        fileSystem.AddFile(Path.Combine(root, "Extensions", title, extension.Name), new([]));
-        fileSystem.AddFile(Path.Combine(root, "Extensions", title, "extension.manifest.json"), new(System.Text.Json.JsonSerializer.Serialize(extension)));
-        fileSystem.AddFile(Path.Combine(root, "platform-settings.json"), new($"{{ \"Extensions\": {{ \"Allowed\": [\"{title}\"] }} }}"));
-        var environment = Substitute.For<IPlatformEnvironment>();
-        environment.Root.Returns(root);
-        environment.Resolve(Arg.Any<string>()).Returns(call => Path.Combine(root, call.Arg<string>()));
-
-        // the app's own settings allow the core extension alone: the platform's settings allow the fixture.
-        var options = Options.Create(new SdkAppOptions { Server = new() { UnsafeDevMode = true } });
-        Assert.DoesNotContain(title, options.Value.Platform.Extensions.Allowed, "premise: only the platform settings allow the extension");
-        var client = new ExtensionsClient(
-            options,
-            new ExtensionManifestValidationService(options, fileSystem, environment),
-            fileSystem,
-            environment,
-            Microsoft.Extensions.Logging.Abstractions.NullLogger<ExtensionsClient>.Instance);
-
-        var installed = AnnotationDeclarationsAnalyzer.Installed(client.Discover());
-
-        Assert.IsEmpty(Findings($"'@{ExtensionAnnotation} \"/orders\"|Sub Probe()|End Sub", installed: installed));
     }
 
     // the one rule the suppression follows (IgnoreAnnotations): '@IgnoreModule suppresses in its module wherever it is written, and '@Ignore in a file
@@ -180,12 +151,23 @@ public sealed class AnnotationDeclarationsAnalyzerTests
         => Assert.IsEmpty(Findings("'@Interface|Class Helpers|Sub Probe()|End Sub|End Class", fileLevelStatements: true));
 
     [TestMethod]
-    public void AFileModuleWithNoSemantics_HasNoKind_AndIsNotReportedForIt()
-        => Assert.IsEmpty(Findings("'@Interface|Option Explicit"));
+    [DataRow("'@Ignore", DisplayName = "'@Ignore: every code that can be disabled")]
+    [DataRow("'@IgnoreModule", DisplayName = "'@IgnoreModule: every code that can be disabled")]
+    public void AnIgnoreAnnotationWithNoArgument_IsNotMissingOne(string annotation)
+        => Assert.IsEmpty(Findings(annotation + "|Option Explicit"));
+
+    [TestMethod]
+    public void AFileModule_IsOfTheKindItsFileSays_WithOrWithoutSemantics()
+    {
+        const string program = "'@Interface|Option Explicit";
+
+        Assert.AreEqual(RDCoreDiagnosticId.AnnotationInIncompatibleComponentType, Assert.ContainsSingle(Findings(program)).Id, "a .bas is a standard module");
+        Assert.IsEmpty(Findings(program, document: new Uri(Path.Combine(ModuleWorkspace.Root, "Helpers.cls"))), "a .cls is a class module");
+    }
 
     [TestMethod]
     [DataRow("'@Folder", "Path", DisplayName = "no argument for a required one")]
-    [DataRow("'@Ignore", "Codes", DisplayName = "no argument for a required list")]
+    [DataRow("'@ModuleDescription", "Text", DisplayName = "no argument for a required text")]
     public void AnAnnotationWithTooFewArguments_IsMissingOne(string annotation, string parameter)
     {
         var finding = Assert.ContainsSingle(Findings(annotation + "|Option Explicit"));

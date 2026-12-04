@@ -7,6 +7,7 @@ using RDCore.SDK.Model.AST;
 using RDCore.SDK.Model.AST.Abstract;
 using RDCore.SDK.Model.AST.Declarations;
 using RDCore.SDK.Model.Source;
+using RDCore.SDK.Model.Symbols.Completion;
 using RDCore.SDK.Workspace;
 
 namespace RDCore.Diagnostics.Analyzers;
@@ -20,25 +21,17 @@ namespace RDCore.Diagnostics.Analyzers;
 /// An annotation binds to the module when it is in its declarations section or above a block's header, to a procedure or a variable when it is on the lines
 /// right above it (<see cref="Annotations"/>), and to only one of them, as its declaration's targets say. An extension's annotation is the extension's to check: only
 /// whether one is declared at all is this analyzer's, against the annotations of the extensions the platform loads (<paramref name="installed"/>).
-/// The kind of a module that is not a block's is the host's to say: with no semantics, <c>RDC00421</c> is not reported.
+/// The kind of a module that is not a block's is the one the language server sends (<see cref="ModuleAnalysisContext.ModuleKind"/>).
 /// </remarks>
 /// <param name="installed">The annotations of the core and of every extension the platform loads.</param>
 internal sealed class AnnotationDeclarationsAnalyzer(AnnotationCatalogue installed) : IModuleAnalyzer
 {
-    /// <summary>
-    /// The core annotations, as the core extension's assembly declares them.
-    /// </summary>
-    public static AnnotationSet CoreSet { get; }
-        = ExtensionAnnotationsAttribute.Read(typeof(CoreAnnotations).Assembly) ?? throw new InvalidOperationException("no core annotations");
-
     /// <summary>
     /// The annotations of each of the extensions, as their manifests carry them: the core extension's among them, which the platform discovers like the others.
     /// </summary>
     /// <param name="extensions">The extensions the platform loads (<see cref="IExtensionsProvider.Discover"/>).</param>
     public static AnnotationCatalogue Installed(IEnumerable<ExtensionInfo> extensions)
         => new([.. extensions.Select(extension => extension.AnnotationSet)]);
-
-    private static readonly AnnotationCatalogue Catalogue = new([CoreSet]);
 
     public IReadOnlyList<RDCoreDiagnosticCode> Codes =>
     [
@@ -56,8 +49,8 @@ internal sealed class AnnotationDeclarationsAnalyzer(AnnotationCatalogue install
         var document = new RDCoreDocument(context.Document, context.ParseResult);
         return document.ModuleUris.SelectMany(uri => document.ParseOf(uri) is { } module
             ? Analyze(module, context.ParseResult.BlockModules.FirstOrDefault(block => block.Uri == uri) is { } block
-                ? block.Kind == ModuleType.ClassModule ? AnnotationModuleKinds.Class : AnnotationModuleKinds.Standard
-                : KindOf(context), context.ParseResult.BlockModules.Any())
+                ? AnnotationCompletion.KindOf(block.Kind, hasDesigner: false)
+                : AnnotationCompletion.KindOf(context.ModuleKind, context.ParseResult.Designer is not null), context.ParseResult.BlockModules.Any())
             : []);
     }
 
@@ -69,7 +62,7 @@ internal sealed class AnnotationDeclarationsAnalyzer(AnnotationCatalogue install
             : annotation.IsNamed("Ignore") ? !hasBlocks || parse.GetHeaderAnnotations().Contains(annotation)
             : null;
 
-    private IEnumerable<AnalyzerFinding> Analyze(ModuleParseResult parse, AnnotationModuleKinds? kind, bool hasBlocks)
+    private IEnumerable<AnalyzerFinding> Analyze(ModuleParseResult parse, AnnotationModuleKinds kind, bool hasBlocks)
     {
         if (parse.SyntaxTree is not { } module)
         {
@@ -79,14 +72,14 @@ internal sealed class AnnotationDeclarationsAnalyzer(AnnotationCatalogue install
         // an annotation annotates one thing (Annotations): the module, or the declaration it is above. One that no declaration of its own allows, where it is
         // written, is bound to nothing.
         var bound = new Dictionary<AnnotationTriviaNode, object>();
-        foreach (var annotation in parse.GetModuleAnnotations(Catalogue))
+        foreach (var annotation in parse.GetModuleAnnotations(CoreAnnotations.Catalogue))
         {
             bound[annotation] = module;
         }
 
         foreach (var declaration in module.Children)
         {
-            foreach (var annotation in parse.GetAnnotations(declaration, Catalogue))
+            foreach (var annotation in parse.GetAnnotations(declaration, CoreAnnotations.Catalogue))
             {
                 bound[annotation] = declaration;
             }
@@ -94,7 +87,7 @@ internal sealed class AnnotationDeclarationsAnalyzer(AnnotationCatalogue install
 
         foreach (var annotation in parse.Trivia.OfType<AnnotationTriviaNode>())
         {
-            if (Catalogue.Find(annotation.Name) is not { } declared)
+            if (CoreAnnotations.Catalogue.Find(annotation.Name) is not { } declared)
             {
                 if (installed.Find(annotation.Name) is null)
                 {
@@ -112,10 +105,10 @@ internal sealed class AnnotationDeclarationsAnalyzer(AnnotationCatalogue install
                 continue;
             }
 
-            if (kind is { } moduleKind && (declared.ModuleKinds & moduleKind) == AnnotationModuleKinds.None)
+            if ((declared.ModuleKinds & kind) == AnnotationModuleKinds.None)
             {
                 yield return Finding(RDCoreDiagnosticId.AnnotationInIncompatibleComponentType, annotation.SourceLocation.Range,
-                    AnalyzerMessages.Format(RDCoreDiagnosticsResources.AnnotationInIncompatibleComponentType_Message, annotation.Name, Word(moduleKind)));
+                    AnalyzerMessages.Format(RDCoreDiagnosticsResources.AnnotationInIncompatibleComponentType_Message, annotation.Name, Word(kind)));
             }
 
             foreach (var finding in Arguments(annotation, declared))
@@ -124,7 +117,7 @@ internal sealed class AnnotationDeclarationsAnalyzer(AnnotationCatalogue install
             }
         }
 
-        var repeatedOnes = bound.Where(item => Catalogue.Find(item.Key.Name) is { Repeats: false }).GroupBy(item => (item.Key.Name, item.Value));
+        var repeatedOnes = bound.Where(item => CoreAnnotations.Catalogue.Find(item.Key.Name) is { Repeats: false }).GroupBy(item => (item.Key.Name, item.Value));
         foreach (var repeated in repeatedOnes.Where(group => group.Count() > 1))
         {
             foreach (var (annotation, _) in repeated.OrderBy(item => item.Key.SourceLocation.Range.Start).Skip(1))
@@ -154,16 +147,6 @@ internal sealed class AnnotationDeclarationsAnalyzer(AnnotationCatalogue install
 
     private static AnalyzerFinding Finding(RDCoreDiagnosticId id, SourceRange range, string message)
         => new(id.ToCode(), range, DiagnosticSeverity.Warning, message);
-
-    // a document module and a form are the host's and the designer's to say; a class module, the semantics'
-    private static AnnotationModuleKinds? KindOf(ModuleAnalysisContext context) => context.Semantics switch
-    {
-        null => null,
-        { Document: not null } => AnnotationModuleKinds.Document,
-        _ when context.ParseResult.Designer is not null => AnnotationModuleKinds.Form,
-        { Class: not null } => AnnotationModuleKinds.Class,
-        _ => AnnotationModuleKinds.Standard,
-    };
 
     private static string Words(AnnotationTargets targets)
         => string.Join(RDCoreDiagnosticsResources.AnnotationTarget_Or, new[]

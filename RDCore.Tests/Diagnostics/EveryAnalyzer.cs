@@ -26,7 +26,7 @@ internal static class EveryAnalyzer
             : type.GetConstructor([typeof(Microsoft.Extensions.Options.IOptions<DiagnosticsOptions>)]) is { } withOptions
                 ? (IModuleAnalyzer)withOptions.Invoke([Microsoft.Extensions.Options.Options.Create(new DiagnosticsOptions())])
                 : type.GetConstructor([typeof(AnnotationCatalogue)]) is { } withAnnotations
-                    ? (IModuleAnalyzer)withAnnotations.Invoke([new AnnotationCatalogue([AnnotationDeclarationsAnalyzer.CoreSet])])
+                    ? (IModuleAnalyzer)withAnnotations.Invoke([CoreAnnotations.Catalogue])
                     : null;
 
     /// <summary>
