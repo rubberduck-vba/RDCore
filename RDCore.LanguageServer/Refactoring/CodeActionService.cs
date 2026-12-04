@@ -1001,7 +1001,7 @@ internal sealed class CodeActions(
 
         try
         {
-            return action with { Kind = CodeActionHandler.RefactorGenerateFromUse, Edit = LspEditOf(answer.Edit).For(client) };
+            return action with { Kind = CodeActionHandler.RefactorGenerateFromUse, Edit = Sendable(LspEditOf(answer.Edit)) };
         }
         catch (WorkspaceEditNotSupportedException unsupported)
         {

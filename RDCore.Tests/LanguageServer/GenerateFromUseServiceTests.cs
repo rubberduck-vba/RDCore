@@ -67,6 +67,8 @@ public sealed class GenerateFromUseServiceTests
             .. (modules ?? []).Select(each => new WorkspaceDocument(each.Name + ".bas", Root, each.Source, version: 2)),
         ];
         documents.GetAllDocuments().Returns(all);
+        // the client has them open, so their edits name the version it has.
+        documents.IsOpen(Arg.Any<TextDocumentIdentifier>()).Returns(true);
         foreach (var module in all)
         {
             var uri = module.Id.Uri.ToUri();
