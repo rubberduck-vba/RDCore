@@ -98,7 +98,7 @@ public sealed class CompiledReturnedTextTests
     // a String function whose result is in a frame (an error it handles) or was never assigned, and a function of another type: what each returns is
     // assigned as the interpreter assigns it, let-coerced to String. Only the last text is written.
     [TestMethod]
-    public async Task WhatACallReturns_ThatIsNoTextHeldWithNoFrame_IsAssignedAsTheInterpreterAssignsIt()
+    public async Task WhatACallReturns_ThatIsNotTextHeldWithNoFrame_IsAssignedAsTheInterpreterAssignsIt()
     {
         var (observed, compiled) = await AssertAlikeAsync(Program(
             "Public Sub Main()",

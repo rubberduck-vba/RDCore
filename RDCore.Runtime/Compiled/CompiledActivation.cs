@@ -1335,10 +1335,10 @@ public sealed partial class CompiledActivation : ILightActivation
     }
 
     /// <summary>
-    /// Ends the activation <paramref name="callee"/> of the call numbered <paramref name="call"/>, as <see cref="ReturnedDirectly"/> ends it, whose statement
-    /// assigns what it returns to a <c>String</c> of the activation (<see cref="CallStep.TextTarget"/>): the text of a <c>String</c> function the callee
-    /// holds with no frame is let-assigned to it as it is (MS-VBAL §5.4.3.8), as a String's Let writes it (<see cref="StringOperations.Write"/>); anything
-    /// else, as the interpreter assigns it (<c>StatementRuntimeSemanticsProvider.AssignValue</c>).
+    /// Ends the activation <paramref name="callee"/> of the call numbered <paramref name="call"/>, whose statement assigns what it returns to a
+    /// <c>String</c> of the activation (<see cref="CallStep.TextTarget"/>), as <see cref="ReturnedDirectly"/> ends it: the text of a <c>String</c>
+    /// function the callee holds with no frame is let-assigned to it as it is (MS-VBAL §5.4.3.8), as a String's Let writes it
+    /// (<see cref="StringOperations.Write"/>); anything else, as the interpreter assigns it (<c>StatementRuntimeSemanticsProvider.AssignValue</c>).
     /// </summary>
     /// <param name="call">The number of the call among the body's callees.</param>
     /// <param name="callee">The activation the call entered.</param>
