@@ -231,8 +231,9 @@ internal sealed partial class ProcedureAnalysis
     public ScalarKind? ResultKind { get; private set; }
 
     /// <summary>
-    /// Whether the function result variable is a <c>Variant</c>, which its frame holds: compiled code assigns it a payload where the interpreter assigns
-    /// it (<see cref="VariantResultLetStep"/>), and reads the payload it holds (<see cref="VariantResultNode"/>).
+    /// Whether the function result variable is a <c>Variant</c>, which its frame holds, or the activation while it has none and the Variant holds a payload:
+    /// compiled code assigns it a payload where the interpreter assigns it (<see cref="VariantResultLetStep"/>), and reads the payload it holds
+    /// (<see cref="VariantResultNode"/>). Anything else assigned is assigned by the interpreter, in the frame the activation is given for it.
     /// </summary>
     public bool ResultIsVariant { get; private set; }
 
@@ -417,10 +418,11 @@ internal sealed partial class ProcedureAnalysis
 
     /// <summary>
     /// Whether the activation holds what compiled code does not (<c>Me</c>, a <c>Variant</c>, an array, a record, a <c>Static</c>, an object variable
-    /// declared <c>As New</c>, the result of a function that returns a <c>Variant</c> or a fixed-length <c>String</c>) in its frame, from its first
+    /// declared <c>As New</c>, the result of a function that returns an array, a record or a fixed-length <c>String</c>) in its frame, from its first
     /// instruction: the body is not called directly, without one, and the instructions that read or write any of it are the interpreter's. An object
     /// parameter, variable or result is held without a frame (<see cref="HeldObjectSlots"/>, <see cref="ResultIsObject"/>), and so is a result of the
-    /// <c>String</c> type of variable length (<see cref="ResultIsText"/>).
+    /// <c>String</c> type of variable length (<see cref="ResultIsText"/>), and of the <c>Variant</c> type while it holds a payload
+    /// (<see cref="ResultIsVariant"/>).
     /// </summary>
     public bool NeedsFrame { get; private set; }
 
@@ -560,7 +562,7 @@ internal sealed partial class ProcedureAnalysis
         }
 
         // a function result of a type that is not a scalar is the frame's too, and so is what assigns it; but an object, held in a cell as an object
-        // variable is, and a String of variable length, held as its text: its frame's, or its activation's.
+        // variable is, a String of variable length, held as its text, and a Variant, held as its payload: its frame's, or its activation's.
         if (_procedure is VBReturningMemberSymbol returning)
         {
             if (ScalarKinds.Of(returning.ResolvedType) is not { } result)
@@ -568,7 +570,7 @@ internal sealed partial class ProcedureAnalysis
                 ResultIsObject = IsObjectType(returning.ResolvedType);
                 ResultIsVariant = returning.ResolvedType is VBVariantType;
                 ResultIsText = IsText(returning.ResolvedType);
-                NeedsFrame |= !ResultIsObject && !ResultIsText;
+                NeedsFrame |= !ResultIsObject && !ResultIsText && !ResultIsVariant;
             }
             else
             {

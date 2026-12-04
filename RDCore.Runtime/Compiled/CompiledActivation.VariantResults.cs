@@ -17,7 +17,8 @@ public sealed partial class CompiledActivation
     /// <summary>
     /// Assigns the function result variable, of the <c>Variant</c> type, the payload <paramref name="value"/>, of its own subtype (MS-VBAL §5.3.1,
     /// §5.5.1.2.12): as the interpreter assigns it, converted by the plan of its let-coercion, in the frame's result cell
-    /// (<c>ObjectReferences.AssignResult</c>), which holds it until the function returns it.
+    /// (<c>ObjectReferences.AssignResult</c>), which holds it until the function returns it; or held by the activation while it has no frame, which then
+    /// holds no object.
     /// </summary>
     /// <param name="value">The payload assigned.</param>
     /// <returns>
@@ -26,9 +27,18 @@ public sealed partial class CompiledActivation
     /// </returns>
     public bool TryAssignResultVariant(VariantPayload value)
     {
-        var payload = value.Value;
-        if (FailsAccessAtRandom() || Frame is not { Procedure: ITypedSymbol function } frame
-            || !_executor.Expressions.TryConvertUnobserved(payload.Type.CreateValue(new ValueBindingHandle(payload.Box())), function.ResolvedType, out var converted)
+        if (FailsAccessAtRandom())
+        {
+            return false;
+        }
+
+        if (_frame is null)
+        {
+            (_result, _hasResult) = (value.Value, true);
+            return true;
+        }
+
+        if (_frame is not { Procedure: ITypedSymbol function } frame || VariantOf(value.Value, function.ResolvedType) is not { } converted
             || Destroys(ObjectReferences.HeldIn(_session, frame.ResultCell)))
         {
             return false;
@@ -36,6 +46,21 @@ public sealed partial class CompiledActivation
 
         frame.ReturnValue = ObjectReferences.AssignResult(_session, frame.ResultCell, converted);
         return true;
+    }
+
+    // the payload as the function result variable of type holds it, converted by the plan of its let-coercion, as the interpreter assigns it; none when the
+    // plan does not convert it.
+    private VBTypedValue? VariantOf(ScalarPayload payload, SDK.Model.Types.Abstract.VBType type)
+        => _executor.Expressions.TryConvertUnobserved(payload.Type.CreateValue(new ValueBindingHandle(payload.Box())), type, out var converted)
+            ? converted
+            : null;
+
+    // the Variant the function result variable holds while the activation has no frame: the payload it was last assigned, or Empty before it is first
+    // assigned, as the invoker seeds a frame's (MS-VBAL §5.3.1).
+    private VBTypedValue HeldResultVariant()
+    {
+        var type = ((VBReturningMemberSymbol)(_entered ?? _procedure)!).ResolvedType;
+        return _hasResult && VariantOf(_result, type) is { } held ? held : type.DefaultValue;
     }
 
     /// <summary>
@@ -119,14 +144,26 @@ public sealed partial class CompiledActivation
 
     /// <summary>
     /// The payload the function result variable, of the <c>Variant</c> type, holds, when it holds one: a known value of a scalar type. When it holds
-    /// anything else - <c>Empty</c> before it is first assigned, <c>Null</c>, a <c>String</c>, an object, an array - the interpreter reads it.
+    /// anything else - <c>Empty</c> before it is first assigned, <c>Null</c>, a <c>String</c>, an object, an array - the interpreter reads it. While the
+    /// activation has no frame, it holds the payload it was last assigned, or nothing before it is first assigned.
     /// </summary>
     /// <param name="value">The payload read.</param>
     /// <returns>Whether the result holds a payload compiled code reads.</returns>
     public bool TryReadResultVariant(out VariantPayload value)
     {
         value = default;
-        if (FailsAccessAtRandom() || Frame.ReturnValue is not { IsIndeterminate: false } held)
+        if (FailsAccessAtRandom())
+        {
+            return false;
+        }
+
+        if (_frame is null)
+        {
+            value = new VariantPayload(_result);
+            return _hasResult;
+        }
+
+        if (_frame.ReturnValue is not { IsIndeterminate: false } held)
         {
             return false;
         }
@@ -209,12 +246,15 @@ public sealed partial class CompiledActivation
         return false;
     }
 
-    // what an activation a call entered directly returned (ReturnedDirectly): the frame's function result, or the payload or the text the activation holds it
-    // as while it has no frame, or the object its own result cell holds (OwnResult).
-    private static VBTypedValue? ReturnedBy(CompiledActivation callee)
-        => callee._frame is { } frame ? frame.ReturnValue
-            : callee._body.ResultIsObject ? callee.OwnResult()
-            : callee._body.ResultIsText ? callee.HeldResultText()
-            : callee.TryReadResult(out var payload) ? payload.Typed()
+    // what an activation a call entered directly returned (ReturnedDirectly): the frame's function result, or what the activation holds while it has none.
+    private static VBTypedValue? ReturnedBy(CompiledActivation callee) => callee._frame is { } frame ? frame.ReturnValue : callee.HeldResult();
+
+    // the function result variable of an activation without a frame: the object its own result cell holds (OwnResult), its text, its Variant, or its
+    // payload; none when it holds no payload, or the procedure is not a function.
+    private VBTypedValue? HeldResult()
+        => _body.ResultIsObject ? OwnResult()
+            : _body.ResultIsText ? HeldResultText()
+            : _body.ResultIsVariant ? HeldResultVariant()
+            : TryReadResult(out var payload) ? payload.Typed()
             : null;
 }
