@@ -1,5 +1,5 @@
 {
-  "formatVersion": 3,
+  "formatVersion": 8,
   "name": "Access",
   "description": "Microsoft Access 16.0 Object Library",
   "origin": {
@@ -60698,7 +60698,8 @@
             {
               "name": "ProcName",
               "type": "String",
-              "isByVal": true
+              "isByVal": true,
+              "isProcedureName": true
             },
             {
               "name": "ProcKind",
@@ -60715,7 +60716,8 @@
             {
               "name": "ProcName",
               "type": "String",
-              "isByVal": true
+              "isByVal": true,
+              "isProcedureName": true
             },
             {
               "name": "ProcKind",
@@ -60732,7 +60734,8 @@
             {
               "name": "ProcName",
               "type": "String",
-              "isByVal": true
+              "isByVal": true,
+              "isProcedureName": true
             },
             {
               "name": "ProcKind",
@@ -67288,7 +67291,8 @@
             {
               "name": "Procedure",
               "type": "String",
-              "isByVal": true
+              "isByVal": true,
+              "isProcedureName": true
             },
             {
               "name": "Arg1",

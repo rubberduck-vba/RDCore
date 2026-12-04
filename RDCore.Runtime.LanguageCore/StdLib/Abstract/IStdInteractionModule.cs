@@ -23,14 +23,18 @@ public interface IStdInteractionModule
     /// Invokes a <em>method</em> or <em>property</em> by name against the specified <see cref="VBObjectValue"/>.
     /// </remarks>
     /// <param name="objectValue">The object exposing the member to be invoked.</param>
-    /// <param name="procName">The name of the member to be invoked.</param>
+    /// <param name="procName">The name of the member to be invoked (<see cref="StdLibProcedureNameAttribute"/>).</param>
     /// <param name="callType">The type of member invocation.</param>
     /// <param name="args">
     /// Any arguments to be supplied to the member upon invocation: an argument that is a variable is given as it (<see cref="StdLibParamArrayOfVariablesAttribute"/>),
     /// which a <c>ByRef</c> parameter of the member refers to.
     /// </param>
     /// <returns>A <see cref="RuntimeSemanticsEvaluationResult"/> object encapsulating the result of the successful operation, or the error metadata otherwise.</returns>
-    RuntimeSemanticsEvaluationResult<VBVariantValue> CallByName(VBObjectValue objectValue, VBStringValue procName, VBCallType callType, [StdLibParamArrayOfVariables] params VBVariantValue[] args);
+    RuntimeSemanticsEvaluationResult<VBVariantValue> CallByName(
+        VBObjectValue objectValue,
+        [StdLibProcedureName] VBStringValue procName,
+        VBCallType callType,
+        [StdLibParamArrayOfVariables] params VBVariantValue[] args);
 
     /// <summary>
     /// <strong>MS-VBAL 6.1.2.8.1.2 Choose</strong>

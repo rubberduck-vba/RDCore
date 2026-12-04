@@ -59,7 +59,9 @@ public sealed class SymbolRenameTests
                 .. new LibrarySymbolReader(Root).Read([Host]),
             ], modules);
 
-    // a host's library: the members a host calls a procedure by its name with - a macro it runs, a procedure it runs at a time or on a key, a control's action.
+    // a host's library: the members a host calls a procedure by its name with - a macro it runs, a procedure it runs at a time or on a key, a control's
+    // action - each parameter given the name stated so (ParameterDescription.IsProcedureName); RunWord's as Word names it, and Describe's, which is given no
+    // procedure, by a name that others are.
     private static readonly LibraryDescription Host = new()
     {
         Name = "Host",
@@ -74,7 +76,7 @@ public sealed class SymbolRenameTests
                     new MemberDescription
                     {
                         Name = "Run", Kind = MemberKind.Method, Type = "Variant",
-                        Parameters = [new ParameterDescription { Name = "Macro", Type = "Variant", IsOptional = true }],
+                        Parameters = [new ParameterDescription { Name = "Macro", Type = "Variant", IsOptional = true, IsProcedureName = true }],
                     },
                     new MemberDescription
                     {
@@ -82,8 +84,18 @@ public sealed class SymbolRenameTests
                         Parameters =
                         [
                             new ParameterDescription { Name = "EarliestTime", Type = "Variant" },
-                            new ParameterDescription { Name = "Procedure", Type = "String" },
+                            new ParameterDescription { Name = "Procedure", Type = "String", IsProcedureName = true },
                         ],
+                    },
+                    new MemberDescription
+                    {
+                        Name = "RunWord", Kind = MemberKind.Method, Type = "Variant",
+                        Parameters = [new ParameterDescription { Name = "MacroName", Type = "String", IsByVal = true, IsProcedureName = true }],
+                    },
+                    new MemberDescription
+                    {
+                        Name = "Describe", Kind = MemberKind.Method,
+                        Parameters = [new ParameterDescription { Name = "Procedure", Type = "String", IsByVal = true }],
                     },
                 ],
             },
@@ -96,7 +108,7 @@ public sealed class SymbolRenameTests
                     new MemberDescription
                     {
                         Name = "OnAction", Kind = MemberKind.PropertyLet,
-                        Parameters = [new ParameterDescription { Name = "RHS", Type = "String", IsByVal = true }],
+                        Parameters = [new ParameterDescription { Name = "RHS", Type = "String", IsByVal = true, IsProcedureName = true }],
                     },
                 ],
             },
@@ -1402,6 +1414,30 @@ public sealed class SymbolRenameTests
             "End Sub"), Renamed(context, plan, "Main"));
         Assert.AreEqual(1, plan.Edits.Count(edit => !edit.IsInString), "the declaration is the only edit that is not in a string");
         Assert.AreEqual(5, plan.Edits.Count(edit => edit.IsInString));
+    }
+
+    // which parameter is given a procedure's name is the library's to say, whatever the parameter is named: Word's Run names it MacroName.
+    [TestMethod]
+    public void AProcedureNamedToAParameterTheLibrarySaysIsGivenOne_IsRenamedThere_WhateverTheParametersName()
+    {
+        var context = ComposeWithHost(
+            ("Main", Module("Main", "Public Sub Foo()", "End Sub", "Public Sub Bar(ByVal app As Application)", "    app.RunWord \"Foo\"", "End Sub")));
+
+        var plan = Rename(context, "Main", "Public Sub Foo", "Foo", "Baz");
+
+        StringAssert.Contains(Renamed(context, plan, "Main"), "    app.RunWord \"Baz\"");
+    }
+
+    [TestMethod]
+    public void AStringGivenToAParameterTheLibraryDoesNotSayIsGivenAProceduresName_IsNotRenamed_WhateverTheParametersName()
+    {
+        var context = ComposeWithHost(
+            ("Main", Module("Main", "Public Sub Foo()", "End Sub", "Public Sub Bar(ByVal app As Application)", "    app.Describe \"Foo\"", "End Sub")));
+
+        var plan = Rename(context, "Main", "Public Sub Foo", "Foo", "Baz");
+
+        StringAssert.Contains(Renamed(context, plan, "Main"), "    app.Describe \"Foo\"");
+        Assert.IsFalse(plan.Edits.Any(edit => edit.IsInString));
     }
 
     // another class with a member of the same name as Class1's.

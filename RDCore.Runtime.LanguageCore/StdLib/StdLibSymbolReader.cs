@@ -540,6 +540,12 @@ public sealed class StdLibSymbolReader
                 symbol = (VBParameterSymbol)symbol.With(SymbolProperties.DefaultsToOptionCompare, true);
             }
 
+            // a parameter given the name of a procedure that its member calls by it: a rename of the procedure renames it in a string given to the parameter.
+            if (parameter.GetCustomAttribute<StdLibProcedureNameAttribute>() is not null)
+            {
+                symbol = (VBParameterSymbol)symbol.With(SymbolProperties.ProcedureName, true);
+            }
+
             // the type library declares a Variant parameter a VARIANT*, and a few others by reference too: what refuses a call-site ByVal (RD-VBAL §5.6.13.1). One
             // that reads the value of its argument (StdLibValue) is one the type library declares with a type of its own, by value: a $ function's String.
             if (!asAny && (declaredType is VBVariantType && parameter.GetCustomAttribute<StdLibValueAttribute>() is null
