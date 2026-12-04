@@ -1,4 +1,5 @@
 ﻿using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using OmniSharp.Extensions.LanguageServer.Protocol;
 using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using RDCore.LanguageServer.Parsing;
@@ -8,6 +9,7 @@ using RDCore.SDK.Client;
 using RDCore.SDK.Model.AST.Declarations;
 using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Platform.Protocol;
+using RDCore.SDK.Server.Configuration;
 using RDCore.SDK.Server.Services.States;
 using RDCore.SDK.Workspace;
 using System.Text.Json;
@@ -178,9 +180,9 @@ internal sealed class WorkspaceReloadService(
     System.IO.Abstractions.IPath ioPath,
     IWorkspaceRefresh refresh,
     ILogger<WorkspaceReloadService> logger,
+    IOptions<SdkAppOptions> options,
     RDCore.LanguageServer.Debugging.IEditStatusMonitor? editStatus = null,
-    IProjectFileDiagnostics? projectFileDiagnostics = null,
-    Microsoft.Extensions.Options.IOptions<RDCore.SDK.Server.Configuration.SdkAppOptions>? options = null) : IWorkspaceReloadService
+    IProjectFileDiagnostics? projectFileDiagnostics = null) : IWorkspaceReloadService
 {
     // one reload at a time: a client that writes the project file twice in a row is told about it twice, and the second reload reads what the second write
     // left.
@@ -773,7 +775,7 @@ internal sealed class WorkspaceReloadService(
     private Dictionary<string, IReadOnlyList<DeclaredModule>>? ModulesOfOpenDocuments()
     {
         var root = projectFiles.Project.Uri;
-        var workspaceOptions = options?.Value.Workspace ?? new();
+        var workspaceOptions = options.Value.Workspace;
         var known = new Dictionary<string, IReadOnlyList<DeclaredModule>>(StringComparer.OrdinalIgnoreCase);
         foreach (var module in projectFiles.Project.ProjectInfo.Modules)
         {

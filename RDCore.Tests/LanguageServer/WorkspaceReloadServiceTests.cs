@@ -71,7 +71,7 @@ public sealed class WorkspaceReloadServiceTests
         _workspace = new WorkspaceService(_state, NullLogger<WorkspaceService>.Instance, _files.Path, _files.File, _projectFiles, _documents,
             _documentStates, () => SupportedLanguages.RDVBA, projects, TestProjectFileLoader.Of(_files));
         _sut = new WorkspaceReloadService(_state, _projectFiles, _documents, _workspace, _documentStates, _parsing, _symbols, orchestration, _files.Path, _refresh,
-            NullLogger<WorkspaceReloadService>.Instance);
+            NullLogger<WorkspaceReloadService>.Instance, Microsoft.Extensions.Options.Options.Create(new RDCore.SDK.Server.Configuration.SdkAppOptions()));
 
         _files.AddFile(Path.Combine(Root, "A.bas"), new MockFileData("Attribute VB_Name = \"A\"\r\n"));
         _files.AddFile(Path.Combine(Root, "B.cls"), new MockFileData("Attribute VB_Name = \"B\"\r\n"));
@@ -135,7 +135,7 @@ public sealed class WorkspaceReloadServiceTests
         var orchestration = Substitute.For<IPlatformOrchestrationService>();
         orchestration.RuntimeEnvironment.Returns(_host);
         var sut = new WorkspaceReloadService(_state, projectFiles, _documents, workspace, _documentStates, _parsing, _symbols, orchestration, _files.Path, _refresh,
-            NullLogger<WorkspaceReloadService>.Instance);
+            NullLogger<WorkspaceReloadService>.Instance, Microsoft.Extensions.Options.Options.Create(new RDCore.SDK.Server.Configuration.SdkAppOptions()));
         WriteProject("A.bas");
         _state.State.Returns(ServerState.Initializing);
         await workspace.LoadAsync(Root, [Root], ask: null, CancellationToken.None, CoreLanguageServerApp.ProjectLanguageTaker(options));
@@ -389,7 +389,8 @@ public sealed class WorkspaceReloadServiceTests
     {
         var orchestration = Substitute.For<IPlatformOrchestrationService>();
         orchestration.RuntimeEnvironment.Returns(_host);
-        return new WorkspaceReloadService(_state, _projectFiles, _documents, _workspace, _documentStates, _parsing, _symbols, orchestration, _files.Path, _refresh, log);
+        return new WorkspaceReloadService(_state, _projectFiles, _documents, _workspace, _documentStates, _parsing, _symbols, orchestration, _files.Path, _refresh, log,
+            Microsoft.Extensions.Options.Options.Create(new RDCore.SDK.Server.Configuration.SdkAppOptions()));
     }
 
     // set when the environment host is first waited for: the work that waits for it has come as far as it can.
@@ -548,7 +549,8 @@ public sealed class WorkspaceReloadServiceTests
     {
         // no environment host at all: with nothing to wait for, the work that was left would otherwise be done.
         var orchestration = Substitute.For<IPlatformOrchestrationService>();
-        var sut = new WorkspaceReloadService(_state, _projectFiles, _documents, _workspace, _documentStates, _parsing, _symbols, orchestration, _files.Path, _refresh, NullLogger<WorkspaceReloadService>.Instance);
+        var sut = new WorkspaceReloadService(_state, _projectFiles, _documents, _workspace, _documentStates, _parsing, _symbols, orchestration, _files.Path, _refresh, NullLogger<WorkspaceReloadService>.Instance,
+            Microsoft.Extensions.Options.Options.Create(new RDCore.SDK.Server.Configuration.SdkAppOptions()));
         await LoadAsync("A.bas");
         sut.Stop();
 

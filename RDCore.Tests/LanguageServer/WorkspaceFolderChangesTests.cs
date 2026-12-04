@@ -92,7 +92,8 @@ public sealed class WorkspaceFolderChangesTests
             // the change is done once the client is asked to refresh what it shows: the documents are parsed, and the symbols defined, by then.
             Refresh.When(refresh => refresh.Changed()).Do(_ => _refreshed.TrySetResult());
             Reload = new WorkspaceReloadService(
-                _state, ProjectFiles, Documents, Loader, States, Parsing, Symbols, orchestration, files.Path, Refresh, NullLogger<WorkspaceReloadService>.Instance);
+                _state, ProjectFiles, Documents, Loader, States, Parsing, Symbols, orchestration, files.Path, Refresh, NullLogger<WorkspaceReloadService>.Instance,
+                Microsoft.Extensions.Options.Options.Create(new RDCore.SDK.Server.Configuration.SdkAppOptions()));
             Changes = new WorkspaceFolderChanges(Reload, Loader, Projects, NullLogger<WorkspaceFolderChanges>.Instance);
         }
 
