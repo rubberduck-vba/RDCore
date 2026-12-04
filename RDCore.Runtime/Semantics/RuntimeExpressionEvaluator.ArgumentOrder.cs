@@ -19,13 +19,10 @@ public sealed partial class RuntimeExpressionEvaluator
     // the order the arguments mapped to the parameters of a call written with no bound arguments are evaluated in, by the map (MappedArguments).
     private readonly ConcurrentDictionary<ExpressionNode?[], ArgumentOrder> _mappedOrders = new(ReferenceEqualityComparer.Instance);
 
-    // the same, for a call bound late.
-    private readonly ConcurrentDictionary<ExpressionNode?[], ArgumentOrder> _lateMappedOrders = new(ReferenceEqualityComparer.Instance);
-
     // MS-VBAL §5.3.1.11 does not say when an argument is evaluated: the order MS-VBA evaluates them in (ArgumentOrder), of the arguments as they are bound
     // with the call, or as they are mapped to the parameters.
     private ArgumentOrder OrderOf(IRuntimeSession session, RuntimeEvaluationContext context, int count, ImmutableArray<BoundArgument> given,
-        ExpressionNode?[]? mapped, ImmutableArray<ExpressionNode> paramArrayArguments, bool lateBound)
+        ExpressionNode?[]? mapped, ImmutableArray<ExpressionNode> paramArrayArguments, ExpressionNode? reachedThrough)
     {
         if (!given.IsDefault)
         {
@@ -37,9 +34,8 @@ public sealed partial class RuntimeExpressionEvaluator
             return ArgumentOrder.InPlace(count);
         }
 
-        // a call bound late is ordered by ArgumentOrder.InWrittenOrder.
-        var orders = lateBound ? _lateMappedOrders : _mappedOrders;
-        return orders.TryGetValue(mapped, out var order) ? order : orders[mapped] = MappedOrder();
+        // a call bound late is ordered by ArgumentOrder.InWrittenOrder. A map is one call site's, so whether it is late-bound is asked once, with the order.
+        return _mappedOrders.TryGetValue(mapped, out var order) ? order : _mappedOrders[mapped] = MappedOrder();
 
         ArgumentOrder MappedOrder()
         {
@@ -57,7 +53,7 @@ public sealed partial class RuntimeExpressionEvaluator
                 values[i] = value is AddressOfExpressionNode ? null : BoundTreeOf(session, value, context);
             }
 
-            return lateBound ? ArgumentOrder.InWrittenOrder(values) : ArgumentOrder.Of(values, last);
+            return IsLateBound(session, context, reachedThrough) ? ArgumentOrder.InWrittenOrder(values) : ArgumentOrder.Of(values, last);
         }
     }
 

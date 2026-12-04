@@ -2370,7 +2370,8 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
     private readonly ConcurrentDictionary<IndexExpressionNode, ImmutableArray<ExpressionNode>> _elementLoads = new(ReferenceEqualityComparer.Instance);
 
     // whether a member of an object is reached through an expression declared Object or Variant, whatever its object is: MS-VBA's late-bound call, through
-    // the object's IDispatch. Asked only of an error, as AsDispatched asks, so that a call that binds pays nothing for the static evaluation.
+    // the object's IDispatch. Asked of an error, as AsDispatched asks, and once for the order of a call site with no bound arguments (OrderOf), so that a
+    // call that binds pays nothing for the static evaluation.
     private static bool IsLateBound(IRuntimeSession session, RuntimeEvaluationContext context, ExpressionNode? reachedThrough)
         => reachedThrough is not null && DeclaredTypeOfOwner(session, context, reachedThrough) is VBObjectType or VBVariantType;
 
@@ -2558,7 +2559,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
         }
 
         var bound = new IRuntimeValue[parameters.Length];
-        var order = OrderOf(session, context, parameters.Length, given, mapResult.Mapped, mapResult.ParamArrayArguments, lateBound);
+        var order = OrderOf(session, context, parameters.Length, given, mapResult.Mapped, mapResult.ParamArrayArguments, reachedThrough);
         var calls = ArgumentCalls.Begin(session);
         try
         {
