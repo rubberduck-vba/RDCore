@@ -139,7 +139,47 @@ public readonly struct ArgumentOrder
     };
 
     // whether evaluating the node makes a call, itself or among its operands.
-    public static bool ContainsCall(BoundNode node) => IsCall(node) || OperandsOf(node).Any(ContainsCall);
+    public static bool ContainsCall(BoundNode node)
+    {
+        if (IsCall(node))
+        {
+            return true;
+        }
+
+        foreach (var operand in OperandsOf(node))
+        {
+            if (ContainsCall(operand))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // whether the node makes an object with New that no call it makes does: whether NewIn gives any.
+    public static bool ContainsNew(BoundNode node)
+    {
+        if (node is BoundNew)
+        {
+            return true;
+        }
+
+        if (IsCall(node))
+        {
+            return false;
+        }
+
+        foreach (var operand in OperandsOf(node))
+        {
+            if (ContainsNew(operand))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     // the calls the node makes that no other of them makes, left to right: the node itself when it is one.
     public static IEnumerable<BoundNode> CallsIn(BoundNode node)
@@ -205,62 +245,68 @@ public readonly struct ArgumentOrder
         }
     }
 
-    // the operands of a node that is no call, which it evaluates, left to right.
-    private static IEnumerable<BoundNode> OperandsOf(BoundNode node)
+    // the operands of a node that is no call, which it evaluates, left to right; enumerated in place, as the interpreter asks of the arguments of each call.
+    private static Operands OperandsOf(BoundNode node) => new(node);
+
+    private readonly struct Operands(BoundNode node)
     {
-        switch (node)
+        public OperandEnumerator GetEnumerator() => new(node);
+    }
+
+    // the operand at each place of the node: of a call, the value of each argument, then its elements.
+    private struct OperandEnumerator(BoundNode node)
+    {
+        private int _at = -1;
+        private int _element = -1;
+
+        public BoundNode Current { get; private set; } = null!;
+
+        public bool MoveNext() => node switch
         {
-            case BoundBinary binary:
-                yield return binary.Left;
-                yield return binary.Right;
-                break;
-            case BoundUnary unary:
-                yield return unary.Operand;
-                break;
-            case BoundTypeOf typeOf:
-                yield return typeOf.Operand;
-                break;
-            case BoundArrayBound arrayBound:
-                yield return arrayBound.Array;
-                if (arrayBound.Dimension is { } dimension)
+            BoundBinary binary => Next(++_at switch { 0 => binary.Left, 1 => binary.Right, _ => null }),
+            BoundUnary unary => Next(++_at == 0 ? unary.Operand : null),
+            BoundTypeOf typeOf => Next(++_at == 0 ? typeOf.Operand : null),
+            BoundArrayBound arrayBound => Next(++_at switch { 0 => arrayBound.Array, 1 => arrayBound.Dimension, _ => null }),
+            BoundArray array => Next(++_at < array.Elements.Length ? array.Elements[_at] : null),
+            BoundIndex index => Next(++_at == 0 ? index.Callee : _at <= index.Arguments.Length ? index.Arguments[_at - 1] : null),
+            BoundMember member => Next(++_at == 0 ? member.Owner : null),
+            BoundCall { BoundArguments: { } arguments } => NextOf(arguments),
+            _ => false,
+        };
+
+        private bool Next(BoundNode? operand)
+        {
+            Current = operand!;
+            return operand is not null;
+        }
+
+        // _at is the argument, _element the element of it given last: -1 before its elements, its value given or not.
+        private bool NextOf(ImmutableArray<BoundArgument> arguments)
+        {
+            if (_at < 0)
+            {
+                _at = 0;
+                if (arguments is [{ Value: { } first }, ..])
                 {
-                    yield return dimension;
+                    return Next(first);
+                }
+            }
+
+            while (_at < arguments.Length)
+            {
+                if (++_element < arguments[_at].Elements.Length)
+                {
+                    return Next(arguments[_at].Elements[_element]);
                 }
 
-                break;
-            case BoundArray array:
-                foreach (var element in array.Elements)
+                (_at, _element) = (_at + 1, -1);
+                if (_at < arguments.Length && arguments[_at].Value is { } value)
                 {
-                    yield return element;
+                    return Next(value);
                 }
+            }
 
-                break;
-            case BoundIndex index:
-                yield return index.Callee;
-                foreach (var argument in index.Arguments)
-                {
-                    yield return argument;
-                }
-
-                break;
-            case BoundMember { Owner: { } owner }:
-                yield return owner;
-                break;
-            case BoundCall { BoundArguments: { } arguments }:
-                foreach (var argument in arguments)
-                {
-                    if (argument.Value is { } value)
-                    {
-                        yield return value;
-                    }
-
-                    foreach (var element in argument.Elements)
-                    {
-                        yield return element;
-                    }
-                }
-
-                break;
+            return false;
         }
     }
 
