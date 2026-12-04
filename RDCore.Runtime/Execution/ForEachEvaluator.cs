@@ -100,7 +100,7 @@ public sealed class ForEachEvaluator(RuntimeExpressionEvaluator expressionEvalua
             var coercionResult = setCoercion.EvaluateSetCoercion(session, locationNode, element, control.ResolvedType);
             if (!coercionResult.IsSuccess)
             {
-                return RuntimeSemanticsEvaluationResult.Error(coercionResult.ErrorInfo!);
+                return coercionResult;
             }
 
             handle.Store(session.Symbols.Resolver, coercionResult.Result!);

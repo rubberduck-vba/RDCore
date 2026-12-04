@@ -1576,7 +1576,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
             var setResult = SetCoercion.EvaluateSetCoercion(session, source, value, valueParameter.ResolvedType);
             if (!setResult.IsSuccess)
             {
-                return RuntimeSemanticsEvaluationResult.Error(setResult.ErrorInfo!);
+                return setResult;
             }
 
             coerced = setResult.Result!;
@@ -1590,7 +1590,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
             var passed = objectCoercion.EvaluateSetCoercion(session, source, given, valueParameter.ResolvedType);
             if (!passed.IsSuccess)
             {
-                return RuntimeSemanticsEvaluationResult.Error(passed.ErrorInfo!);
+                return passed;
             }
 
             coerced = passed.Result!;
@@ -2741,7 +2741,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
             var setResult = setCoercion.EvaluateSetCoercion(session, argumentNode, passedObject, parameter.ResolvedType);
             if (!setResult.IsSuccess)
             {
-                return RuntimeSemanticsEvaluationResult.Error(setResult.ErrorInfo!);
+                return setResult;
             }
 
             bound = setResult.Result!.RuntimeValue;
@@ -2914,7 +2914,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
                 var setResult = setCoercion.EvaluateSetCoercion(session, argumentNode, collectedObject, VBVariantType.TypeInfo);
                 if (!setResult.IsSuccess)
                 {
-                    return new ParamArrayCollectResult(null, RuntimeSemanticsEvaluationResult.Error(setResult.ErrorInfo!));
+                    return new ParamArrayCollectResult(null, setResult);
                 }
 
                 array.TrySetElement(CollectedCopy(setResult.Result!), i);

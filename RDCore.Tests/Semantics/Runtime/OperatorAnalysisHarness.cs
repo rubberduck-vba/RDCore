@@ -35,7 +35,7 @@ internal static class OperatorAnalysisHarness
     /// Analyzes <paramref name="operands"/> as the operands of <paramref name="expression"/> and builds the semantic context.
     /// </summary>
     public static TContext Analyze<TContext, TFlags>(
-        IRuntimeSemantics<TContext, TFlags> semantics, ExpressionNode expression, params VBTypedValue[] operands)
+        RuntimeSemantics<TContext, TFlags> semantics, ExpressionNode expression, params VBTypedValue[] operands)
         where TContext : SemanticContext<TFlags>, new()
         where TFlags : struct, Enum
     {
@@ -48,7 +48,7 @@ internal static class OperatorAnalysisHarness
     /// Evaluates the same operation, the way it runs: what the analysis of it is meant to describe.
     /// </summary>
     public static RuntimeSemanticsEvaluationResult Evaluate<TContext, TFlags>(
-        IRuntimeSemantics<TContext, TFlags> semantics, ExpressionNode expression, params VBTypedValue[] operands)
+        RuntimeSemantics<TContext, TFlags> semantics, ExpressionNode expression, params VBTypedValue[] operands)
         where TContext : SemanticContext<TFlags>, new()
         where TFlags : struct, Enum
         => semantics.Evaluate(Session(), new TContext(), expression, operands);
