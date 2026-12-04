@@ -42,15 +42,12 @@ public sealed partial class CompiledActivation
     // the cell the call gave the record or array parameter in slot, in an activation without a frame.
     private bool TryGetAlias(int slot, out IBindingHandle? cell)
     {
-        cell = null;
-        if (_frame is not null || Array.IndexOf(_body.AliasSlots, slot) is not (>= 0 and var number) || _aliases[number] is not { } given)
-        {
-            return false;
-        }
-
-        cell = given;
-        return true;
+        cell = _frame is null ? TryGetGivenAlias(slot) : null;
+        return cell is not null;
     }
+
+    // the cell the call gave the record or array parameter in slot, with or without a frame; null when the slot is no such parameter, or the call gave it none.
+    private IBindingHandle? TryGetGivenAlias(int slot) => Array.IndexOf(_body.AliasSlots, slot) is >= 0 and var number ? _aliases[number] : null;
 
     // the frame given the cell of each record and array parameter, as it is made (MakeFrame): the parameter is a second name for the caller's variable there.
     private void GiveAliases(CallStackFrame frame)

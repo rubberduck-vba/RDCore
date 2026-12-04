@@ -145,6 +145,42 @@ public sealed class CompiledRecordArrayArgumentTests
         AssertCalls(3, (run.Direct, 0));
     }
 
+    // a callee an error walks back to the interpreter, after it Set an element of the array it was given: the frame made then ends as the call's, and lets
+    // go of nothing of the caller's array, whose element holds the object until the caller lets go of it.
+    [TestMethod]
+    public async Task AnArrayOfObjectsGivenToACalleeAnErrorWalksBack_KeepsTheObjectItsElementHolds()
+    {
+        var compiled = await CompiledErrorHandlingTests.AssertAlikeAsync(Program(
+            "Public Sub Main()",
+            "    Dim A() As Noisy, X As Noisy",
+            "    ReDim A(1 To 2)",
+            "    Set X = New Noisy",
+            "    X.Name = \"w\"",
+            "    On Error Resume Next",
+            "    Fill A, X, 1",
+            "    Debug.Print Err.Number; A(1) Is X",
+            "    Set X = Nothing",
+            "    Debug.Print \"x dropped\"",
+            "    Erase A",
+            "    Debug.Print \"a dropped\"",
+            "End Sub",
+            "Private Sub Fill(A() As Noisy, ByVal X As Noisy, ByVal D As Long)",
+            "    Dim Small As Integer",
+            "    Set A(1) = X",
+            "    Small = 32767 + D",
+            "End Sub"), Noisy(), expected: "6 True ; x dropped ; gone w ; a dropped");
+
+        // the premise: the caller gives the callee its array directly, the alias whose frame's end this is about.
+        if (!CompiledExecution.HandsOverAtRandom)
+        {
+            Assert.AreEqual(1L, compiled["Main"].Body!.DirectCalls, "Main calls Fill directly");
+        }
+    }
+
+    private static (string Name, string Source)[] Noisy()
+        => [("Noisy", ModuleWorkspace.ClassModule("Noisy", ["Option Explicit", "Public Name As String",
+            "Private Sub Class_Terminate()", "    Debug.Print \"gone \" & Name", "End Sub"]))];
+
     // a record passed down a recursion is the one variable at every level.
     [TestMethod]
     public async Task ARecordPassedDownARecursion_IsTheOneVariable()
