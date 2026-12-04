@@ -21,7 +21,7 @@ public sealed class ImplementedInterfaceResolutionTests
         => (VBClassModuleSymbol)new VBClassModuleSymbol(LibraryRoot, LibraryRoot, name).With(SymbolProperties.Library, "Lib");
 
     [TestMethod]
-    public void AQualifiedName_BindsTheClassOfTheLibraryItNames_NotTheWorkspaceClassOfTheSameName()
+    public void AQualifiedName_BindsTheClassOfTheLibraryItNames_EvenWhenTheWorkspaceHasOneOfTheSameName()
     {
         var workspaceInterface = WorkspaceClass("IFoo");
         var libraryInterface = LibraryClass("IFoo");
@@ -39,7 +39,7 @@ public sealed class ImplementedInterfaceResolutionTests
         => classModule.ImplementedInterfaces.Single(implemented => implemented.Name == "IFoo");
 
     [TestMethod]
-    public void ABareName_StillBindsTheWorkspaceClass()
+    public void ABareName_BindsTheWorkspaceClass()
     {
         var workspaceInterface = WorkspaceClass("IFoo");
         var libraryInterface = LibraryClass("IFoo");
