@@ -384,8 +384,9 @@ public sealed class StdStrings(IRuntimeSession session) : IStdStringsModule
         }
 
         // "if the variable name is a Variant, Len/LenB treats it the same as a String": a number, a Boolean or a Date a Variant holds is
-        // measured as its text, what Let-coercion to String writes. A variable declared as another type has no such text, only its size.
-        if (expression.ReferencedType is null && value is VBNumericTypedValue or VBBooleanValue or VBDateValue)
+        // measured as its text, what Let-coercion to String writes, and so is the value an Object variable's default member returns.
+        // A variable declared as another type has no such text, only its size.
+        if (expression.ReferencedType is null or VBObjectType && value is VBNumericTypedValue or VBBooleanValue or VBDateValue)
         {
             var text = ValueConversions.ToText(value, session.Environment.Culture, session.Environment.Regional);
             if (text.Value is VBStringValue converted)
