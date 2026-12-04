@@ -3,9 +3,10 @@ using RDCore.SDK.Runtime.Abstract.Execution;
 namespace RDCore.Tests.Cli;
 
 /// <summary>
-/// The order a call of a member of an object evaluates its parts in: the arguments first, then the receiver is checked (error 91 when it is Nothing),
-/// then the member is resolved (error 438 when the object has none), as <strong>MS-VBA</strong> does it (observed in Excel, 64-bit). An argument that
-/// raises an error wins over the receiver's; an argument that calls runs before it. MS-VBAL §5.6.13 does not say. <c>Vl</c> writes its tag to <c>Trail</c>.
+/// The order a call of a member of an object evaluates its parts in: the arguments first, then the receiver is checked (error 91 when it is Nothing,
+/// 424 when a Variant holds no object), then the member is resolved (error 438 when the object has none), as <strong>MS-VBA</strong> does it (observed
+/// in Excel, 64-bit). An argument that raises an error wins over the receiver's; an argument that calls runs before it. MS-VBAL §5.6.13 does not say.
+/// <c>Vl</c> writes its tag to <c>Trail</c>.
 /// </summary>
 [TestClass]
 public sealed class MemberCallArgumentOrderTests
