@@ -128,7 +128,7 @@ public sealed class ModuleFileEncodingTests
         var path = Path.Combine(Root, "Module1.bas");
         _files.AddFile(path, new MockFileData(CodePage(1252).GetBytes(Source)));
 
-        var workspace = await ProgramWorkspace.LoadAsync(_files, new ProjectFileLoader(_files), path);
+        var workspace = await ProgramWorkspace.LoadAsync(_files, TestProjectFileLoader.Of(_files), path);
 
         Assert.AreEqual(Source, workspace.Modules.Single().Source);
     }

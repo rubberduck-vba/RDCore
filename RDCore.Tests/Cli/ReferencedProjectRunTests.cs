@@ -90,7 +90,7 @@ public sealed class ReferencedProjectRunTests
         var error = new StringWriter();
         var runner = new BenchRunner(RuntimeEnvironmentProfile.Default, fileSystem, Substitute.For<IErrorDetailsRecorder>(), NullLoggerFactory.Instance,
             new DirectoryLibrarySource(fileSystem, string.Empty));
-        var command = new RunCommand(fileSystem, new ProjectFileLoader(fileSystem), runner, Substitute.For<IErrorDetailsRecorder>(), output, error,
+        var command = new RunCommand(fileSystem, TestProjectFileLoader.Of(fileSystem), runner, Substitute.For<IErrorDetailsRecorder>(), output, error,
             new ScriptedKeys(interactive: false), Options.Create(new AppOptions()));
         var exit = await command.ExecuteAsync([path ?? Path.Combine(Root, "NavalConsole")], CancellationToken.None);
         var lines = output.ToString().Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries).Select(line => line.Trim()).ToArray();

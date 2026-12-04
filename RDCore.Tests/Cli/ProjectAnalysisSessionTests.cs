@@ -65,12 +65,12 @@ public sealed class ProjectAnalysisSessionTests
     // the host as it initializes: the runtime session is composed of the project it runs.
     private async Task ComposeAppAsync()
     {
-        var project = await new ProjectFileLoader(_files).LoadAsync(App);
+        var project = await TestProjectFileLoader.Of(_files).LoadAsync(App);
         _runtime.Compose(project.ProjectInfo, SymbolUri.Root(project.Uri));
     }
 
     private Task<HostProjectAnalyzeResult> AnalyzeAsync(string root)
-        => new HostProjectAnalyzeHandler(_runtime, _analyses, new ProjectFileLoader(_files), Microsoft.Extensions.Options.Options.Create(new RDCore.SDK.Server.Configuration.SdkAppOptions()),
+        => new HostProjectAnalyzeHandler(_runtime, _analyses, TestProjectFileLoader.Of(_files), Microsoft.Extensions.Options.Options.Create(new RDCore.SDK.Server.Configuration.SdkAppOptions()),
             NullLogger<HostProjectAnalyzeHandler>.Instance).Handle(new HostProjectAnalyzeParams { WorkspaceRoot = SymbolUri.Root(root) }, CancellationToken.None);
 
     // what the language server does for a project: its modules are defined under its root, in the phases, their code loaded.

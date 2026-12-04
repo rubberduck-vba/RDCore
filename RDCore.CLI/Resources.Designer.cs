@@ -680,6 +680,24 @@ namespace RDCore.CLI {
                 return ResourceManager.GetString("ImportProject_SeveralProjects", resourceCulture);
             }
         }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The VB6 project (.vbp) to import, or a folder that has one..
+        /// </summary>
+        public static string ImportProject_PathHelp {
+            get {
+                return ResourceManager.GetString("ImportProject_PathHelp", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Overwrite an existing .rdproj..
+        /// </summary>
+        public static string ImportProject_ForceHelp {
+            get {
+                return ResourceManager.GetString("ImportProject_ForceHelp", resourceCulture);
+            }
+        }
         
         /// <summary>
         ///   Looks up a localized string similar to READY..

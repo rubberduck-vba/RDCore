@@ -48,7 +48,7 @@ public sealed class WorkspaceLoaderTests
     }
 
     private static ProjectFileService ProjectService(MockFileSystem fs)
-        => new(NullLogger<ProjectFileService>.Instance, fs.Path, fs.File, new ProjectFileLoader(fs), () => SupportedLanguages.RDVBA);
+        => new(NullLogger<ProjectFileService>.Instance, fs.Path, fs.File, TestProjectFileLoader.Of(fs), () => SupportedLanguages.RDVBA);
 
     private static WorkspaceService Service(MockFileSystem fs, IServerStateProvider state, WorkspaceDocumentService documents, DocumentStateProvider documentStates,
         Microsoft.Extensions.Logging.ILogger<WorkspaceService>? logger = null)
@@ -57,7 +57,7 @@ public sealed class WorkspaceLoaderTests
         return new WorkspaceService(
             state, logger ?? NullLogger<WorkspaceService>.Instance,
             fs.Path, fs.File, projectFiles, documents, documentStates,
-            () => SupportedLanguages.RDVBA, new WorkspaceProjects(projectFiles), new ProjectFileLoader(fs));
+            () => SupportedLanguages.RDVBA, new WorkspaceProjects(projectFiles), TestProjectFileLoader.Of(fs));
     }
 
     private static IServerStateProvider InitializingState()
@@ -326,7 +326,7 @@ public sealed class WorkspaceLoaderTests
             Assert.AreEqual("an earlier backup", fs.File.ReadAllText(Path.Combine(Root, backup)), "an earlier backup is left alone");
         }
 
-        var regenerated = await new ProjectFileLoader(fs).LoadAsync(Root);
+        var regenerated = await TestProjectFileLoader.Of(fs).LoadAsync(Root);
         Assert.AreEqual(ProjectFile.SchemaVersion, regenerated.Version);
         CollectionAssert.AreEqual(new[] { "src/Module1.bas" }, regenerated.ProjectInfo.Modules.Select(module => module.RelativeUri.Replace('\\', '/')).ToArray());
         Assert.ContainsSingle(documents.GetAllDocuments(), "the workspace is loaded from the regenerated project");
@@ -584,12 +584,12 @@ public sealed class WorkspaceLoaderTests
     public async Task WorkspaceService_LoadAsync_ARegeneratedProjectFileThatCantBeWritten_LeavesTheProjectFileAsItWas()
     {
         var fs = UnreadableProject();
-        var projectFiles = new ProjectFileService(NullLogger<ProjectFileService>.Instance, fs.Path, new FullDisk(fs), new ProjectFileLoader(fs), () => SupportedLanguages.RDVBA);
+        var projectFiles = new ProjectFileService(NullLogger<ProjectFileService>.Instance, fs.Path, new FullDisk(fs), TestProjectFileLoader.Of(fs), () => SupportedLanguages.RDVBA);
         var documentStates = new DocumentStateProvider(NullLogger<DocumentStateProvider>.Instance);
         var documents = new WorkspaceDocumentService(documentStates, NullLogger<WorkspaceDocumentService>.Instance, fs.Path, fs.File);
         var sut = new WorkspaceService(
             InitializingState(), NullLogger<WorkspaceService>.Instance, fs.Path, fs.File, projectFiles, documents, documentStates,
-            () => SupportedLanguages.RDVBA, new WorkspaceProjects(projectFiles), new ProjectFileLoader(fs));
+            () => SupportedLanguages.RDVBA, new WorkspaceProjects(projectFiles), TestProjectFileLoader.Of(fs));
 
         var error = await Assert.ThrowsExactlyAsync<IOException>(() => sut.LoadAsync(Root, [Root], (_, choices, _) => Task.FromResult<string?>(choices[0])));
 
@@ -604,13 +604,13 @@ public sealed class WorkspaceLoaderTests
     public async Task WorkspaceService_LoadAsync_ARegeneratedProjectFileThatCantBeWritten_IsNotWrittenOverByTheNextChange()
     {
         var fs = UnreadableProject();
-        var projectFiles = new ProjectFileService(NullLogger<ProjectFileService>.Instance, fs.Path, new FullDisk(fs, failures: 1), new ProjectFileLoader(fs),
+        var projectFiles = new ProjectFileService(NullLogger<ProjectFileService>.Instance, fs.Path, new FullDisk(fs, failures: 1), TestProjectFileLoader.Of(fs),
             () => SupportedLanguages.RDVBA);
         var documentStates = new DocumentStateProvider(NullLogger<DocumentStateProvider>.Instance);
         var documents = new WorkspaceDocumentService(documentStates, NullLogger<WorkspaceDocumentService>.Instance, fs.Path, fs.File);
         var sut = new WorkspaceService(
             InitializingState(), NullLogger<WorkspaceService>.Instance, fs.Path, fs.File, projectFiles, documents, documentStates,
-            () => SupportedLanguages.RDVBA, new WorkspaceProjects(projectFiles), new ProjectFileLoader(fs));
+            () => SupportedLanguages.RDVBA, new WorkspaceProjects(projectFiles), TestProjectFileLoader.Of(fs));
         await Assert.ThrowsExactlyAsync<IOException>(() => sut.LoadAsync(Root, [Root], (_, choices, _) => Task.FromResult<string?>(choices[0])));
         // the server goes on to run, as the language server does after a load that failed.
         var running = Substitute.For<IServerStateProvider>();
@@ -670,13 +670,13 @@ public sealed class WorkspaceLoaderTests
     {
         var fs = UnreadableProject();
         var file = new FullDisk(fs) { RefusesToPutBack = true };
-        var projectFiles = new ProjectFileService(NullLogger<ProjectFileService>.Instance, fs.Path, file, new ProjectFileLoader(fs), () => SupportedLanguages.RDVBA);
+        var projectFiles = new ProjectFileService(NullLogger<ProjectFileService>.Instance, fs.Path, file, TestProjectFileLoader.Of(fs), () => SupportedLanguages.RDVBA);
         var documentStates = new DocumentStateProvider(NullLogger<DocumentStateProvider>.Instance);
         var documents = new WorkspaceDocumentService(documentStates, NullLogger<WorkspaceDocumentService>.Instance, fs.Path, fs.File);
         var logger = new CapturingLogger();
         var sut = new WorkspaceService(
             InitializingState(), logger, fs.Path, file, projectFiles, documents, documentStates,
-            () => SupportedLanguages.RDVBA, new WorkspaceProjects(projectFiles), new ProjectFileLoader(fs));
+            () => SupportedLanguages.RDVBA, new WorkspaceProjects(projectFiles), TestProjectFileLoader.Of(fs));
 
         var error = await Assert.ThrowsExactlyAsync<ProjectFileNotPutBackException>(() => sut.LoadAsync(Root, [Root], (_, choices, _) => Task.FromResult<string?>(choices[0])));
         return (error, fs, logger);

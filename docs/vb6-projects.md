@@ -28,7 +28,7 @@ What cannot be carried over is skipped, and the import says what and why:
 - a reference to a library the platform has no description of (`rdc export-library` can describe one; see [The shell and the rdc commands](rdc.md#commands));
 - a reference to another project;
 - an ActiveX control: the platform hosts none;
-- a file outside the project's folder;
+- a file at an absolute path on another drive than the project's folder;
 - the startup object and the project's type;
 - a `CondComp` line that VB6 itself refuses.
 

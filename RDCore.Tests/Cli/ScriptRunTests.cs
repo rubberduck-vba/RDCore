@@ -50,7 +50,7 @@ public sealed class ScriptRunTests
         var error = new StringWriter();
         var runner = new BenchRunner(RuntimeEnvironmentProfile.Default, fileSystem, Substitute.For<IErrorDetailsRecorder>(), NullLoggerFactory.Instance,
             new DirectoryLibrarySource(new FileSystem(), Symbols));
-        var command = new RunCommand(fileSystem, new ProjectFileLoader(fileSystem), runner, Substitute.For<IErrorDetailsRecorder>(), output, error,
+        var command = new RunCommand(fileSystem, TestProjectFileLoader.Of(fileSystem), runner, Substitute.For<IErrorDetailsRecorder>(), output, error,
             new ScriptedKeys(interactive: false), Options.Create(new AppOptions()));
         var exit = await command.ExecuteAsync([Script, .. arguments], CancellationToken.None);
         return (exit, output.ToString(), error.ToString());
@@ -349,7 +349,7 @@ public sealed class ScriptRunTests
         var error = new StringWriter();
         var runner = new BenchRunner(RuntimeEnvironmentProfile.Default, fileSystem, Substitute.For<IErrorDetailsRecorder>(), NullLoggerFactory.Instance,
             new DirectoryLibrarySource(new FileSystem(), Symbols));
-        var command = new RunCommand(fileSystem, new ProjectFileLoader(fileSystem), runner, Substitute.For<IErrorDetailsRecorder>(), output, error,
+        var command = new RunCommand(fileSystem, TestProjectFileLoader.Of(fileSystem), runner, Substitute.For<IErrorDetailsRecorder>(), output, error,
             new ScriptedKeys(interactive: false), Options.Create(new AppOptions()));
         var exit = await command.ExecuteAsync([Path.Combine(Root, file)], CancellationToken.None);
         return (exit, output.ToString(), error.ToString());
