@@ -94,6 +94,16 @@ public sealed class DeferredSymbolFactTests
     }
 
     [TestMethod]
+    public async Task ANameCalledWithAnEmptyArgumentList_HasNoArgumentTypes()
+    {
+        var procedure = await ProcedureAsync(true, "If IsReady() Then Debug.Print 1");
+
+        var call = SymbolNamed(procedure, "IsReady").Uses.Single();
+        Assert.AreEqual(DeferredUseKind.Call, call.Kind);
+        Assert.IsEmpty(call.ArgumentTypes);
+    }
+
+    [TestMethod]
     public async Task TheControlVariableOfAForLoop_IsGivenTheTypeOfItsStart_AndItsNextIsNoUse()
     {
         var procedure = await ProcedureAsync(true, "For i = 1 To 10", "Next i");

@@ -53,7 +53,7 @@ internal sealed class CodeActionService(
     IPlatformClientCapabilitiesService clientCapabilities, OmniSharp.Extensions.JsonRpc.ISerializer serializer, IProjectFileService? projectFiles = null,
     ILibrarySource? libraries = null, IEncapsulateFieldService? encapsulateField = null, IImplementInterfaceService? implementInterface = null,
     IMoveCloserToUsageService? closerToUsage = null, IParameterReorderService? parameterReorder = null, IInlineMemberService? inlineMember = null,
-    IFactoryMethodService? factoryMethod = null, IDeclareAsClassService? declareAsClass = null)
+    IFactoryMethodService? factoryMethod = null, IDeclareAsClassService? declareAsClass = null, IGenerateFromUseService? generateFromUse = null)
     : ICodeActionService
 {
     public Task<IReadOnlyList<CodeAction>> ActionsAsync(CodeActionParams request, ClientCapabilities? client, CancellationToken cancellationToken)
@@ -63,7 +63,7 @@ internal sealed class CodeActionService(
         => For(client).ResolveAsync(request, cancellationToken);
 
     private CodeActions For(ClientCapabilities? client) => new(client, rename, documents, fileSystem, extractMethod, moveMember, clientCapabilities, serializer, projectFiles, libraries, encapsulateField, implementInterface,
-        closerToUsage, parameterReorder, inlineMember, factoryMethod, declareAsClass);
+        closerToUsage, parameterReorder, inlineMember, factoryMethod, declareAsClass, generateFromUse);
 }
 
 /// <summary>
@@ -145,6 +145,12 @@ internal sealed class CodeActionService(
 /// <c>Static</c> for a variable of a module, when that changes nothing the user would have to accept.
 /// </para>
 /// <para>
+/// A compile error that says a variable, a <c>Sub</c> or <c>Function</c>, or a member of a class of the project is not defined (<c>VBC09302</c>,
+/// <c>VBC09331</c>, <c>VBC09316</c>) is offered a refactoring that writes it from the way the code uses it (<see cref="IGenerateFromUseService"/>), with its
+/// edit, which may be of the module of another document; so is the name at a position, and a member of an object of one class of the project that is
+/// bound when the code runs. A refused one is offered disabled, with why, to a client that shows it so.
+/// </para>
+/// <para>
 /// An extraction, a conversion, a move, a sort, an encapsulation and an implementation are the actions that are resolved (<c>resolveProvider = true</c>): a
 /// client that resolves an action's edit (<strong>LSP 3.17</strong> §Code Action Resolve Request) is answered them without their edit, which is made and verified
 /// when it resolves the action, and refused when the document has changed since. Any other client is answered every action complete.
@@ -156,7 +162,7 @@ internal sealed class CodeActions(
     IPlatformClientCapabilitiesService clientCapabilities, OmniSharp.Extensions.JsonRpc.ISerializer serializer, IProjectFileService? projectFiles = null,
     ILibrarySource? libraries = null, IEncapsulateFieldService? encapsulateField = null, IImplementInterfaceService? implementInterface = null,
     IMoveCloserToUsageService? closerToUsage = null, IParameterReorderService? parameterReorder = null, IInlineMemberService? inlineMember = null,
-    IFactoryMethodService? factoryMethod = null, IDeclareAsClassService? declareAsClass = null)
+    IFactoryMethodService? factoryMethod = null, IDeclareAsClassService? declareAsClass = null, IGenerateFromUseService? generateFromUse = null)
 {
     // the member of an action's data that names the refactoring it resolves to.
     private const string ExtractionDataKey = "refactoring";
@@ -241,6 +247,18 @@ internal sealed class CodeActions(
                     && await DeclareAsClassActionAsync(request.TextDocument.Uri, diagnosed, cancellationToken) is { } declaration)
                 {
                     actions.Add(declaration with { Diagnostics = new Container<Diagnostic>(diagnostic), IsPreferred = declaration.Disabled is null });
+                }
+            }
+
+            // a compile error that says what the code uses is not defined is offered what writes it from its use.
+            if (diagnostic.Code?.String is { } code && GeneratedFrom.Contains(code) && IsAsked(CodeActionHandler.RefactorGenerateFromUse))
+            {
+                var diagnosed = new SourceRange(
+                    diagnostic.Range.Start.Line, diagnostic.Range.Start.Character, diagnostic.Range.End.Line, diagnostic.Range.End.Character);
+                if (refactored.Add((RefactoringKinds.GenerateFromUse, diagnosed))
+                    && await GenerateFromUseActionAsync(request.TextDocument.Uri, diagnosed, cancellationToken) is { } generation)
+                {
+                    actions.Add(generation with { Diagnostics = new Container<Diagnostic>(diagnostic) });
                 }
             }
 
@@ -460,6 +478,15 @@ internal sealed class CodeActions(
             && !actions.Any(action => action.Kind == CodeActionHandler.RefactorDeclareAsClass && action.Title == declared.Title))
         {
             actions.Add(declared);
+        }
+
+        // what the code uses at a position and nothing declares, whether a compile error says so or the member is bound when the code runs: one action,
+        // whichever range asks it.
+        if (range.Start.Line == range.End.Line && IsAsked(CodeActionHandler.RefactorGenerateFromUse)
+            && await GenerateFromUseActionAsync(request.TextDocument.Uri, range, cancellationToken) is { } generated
+            && !actions.Any(action => action.Kind == CodeActionHandler.RefactorGenerateFromUse && action.Title == generated.Title))
+        {
+            actions.Add(generated);
         }
 
         return [.. actions.Where(action => IsAsked(action.Kind))];
@@ -916,6 +943,72 @@ internal sealed class CodeActions(
         }
     }
 
+    // the compile errors that say what the code uses is not defined: a variable, a Sub or Function, a member of a class.
+    private static readonly HashSet<string> GeneratedFrom = [.. new[]
+    {
+        global::RDCore.Runtime.LanguageCore.Errors.VBCompileErrorId.VariableNotDefined,
+        global::RDCore.Runtime.LanguageCore.Errors.VBCompileErrorId.SubOrFunctionNotDefined,
+        global::RDCore.Runtime.LanguageCore.Errors.VBCompileErrorId.MethodOrDataMemberNotFound,
+    }.Select(id => RDCoreDiagnosticCode.CompilePrefix + ((int)id).ToString("00000", System.Globalization.CultureInfo.InvariantCulture))];
+
+    // the action that writes what the code uses at the range of a compile error: with its edit, made and verified, or without it for a client that resolves
+    // it. A refused one is offered disabled, with why, to a client that shows it so.
+    private async Task<CodeAction?> GenerateFromUseActionAsync(DocumentUri lspUri, SourceRange range, CancellationToken token)
+    {
+        var documentUri = lspUri.ToUri();
+        if (generateFromUse is null || await generateFromUse.OfferAsync(documentUri, range, token) is not { } offer)
+        {
+            return null;
+        }
+
+        if (offer.Refusal is { } refusal)
+        {
+            return ShowsDisabled
+                ? new CodeAction
+                {
+                    Title = offer.Title, Kind = CodeActionHandler.RefactorGenerateFromUse, Disabled = new CodeActionDisabled { Reason = refusal },
+                }
+                : null;
+        }
+
+        var action = new CodeAction { Title = offer.Title, Kind = CodeActionHandler.RefactorGenerateFromUse };
+        if (ResolvesEdits)
+        {
+            int? version = documents.TryGetDocument(documentUri, out var document) ? document.Version : null;
+            return action with { Data = ResolvedData(RefactoringKinds.GenerateFromUse, lspUri, range, version) };
+        }
+
+        return await generateFromUse.GenerateAsync(documentUri, range, token) is { Edit: { } edit } && ForTheClient(LspEditOf(edit)) is { } applicable
+            ? action with { Edit = applicable }
+            : null;
+    }
+
+    // what a client resolves of what the code uses: its edit, verified, of the version of the document it was offered for; one that is refused, or whose
+    // document has changed since, is answered an error that says why.
+    private async Task<CodeAction> ResolveGenerationAsync(CodeAction action, JObject offered, CancellationToken token)
+    {
+        if (generateFromUse is null || !TryOfferedAt(offered, out var uri, out var range, out var version))
+        {
+            return action;
+        }
+
+        var answer = await generateFromUse.GenerateAsync(uri, range, token);
+        var refusal = answer.Edit is not null && answer.Version != version ? GenerateFromUseService.DocumentChanged() : answer.Refusal;
+        if (refusal is not null || answer.Edit is null)
+        {
+            throw new RpcErrorException(RequestFailedCode, error: null!, refusal ?? string.Empty);
+        }
+
+        try
+        {
+            return action with { Kind = CodeActionHandler.RefactorGenerateFromUse, Edit = LspEditOf(answer.Edit).For(client) };
+        }
+        catch (WorkspaceEditNotSupportedException unsupported)
+        {
+            throw new RpcErrorException(RequestFailedCode, error: null!, unsupported.Message);
+        }
+    }
+
     // the implementation a client resolves: its edit, verified, of the version of the document it was offered for; one that is refused, or whose document has
     // changed since, is answered an error that says why.
     private async Task<CodeAction> ResolveImplementationAsync(CodeAction action, JObject offered, CancellationToken token)
@@ -1278,6 +1371,7 @@ internal sealed class CodeActions(
                 RefactoringKinds.ImplementInterface => await ResolveImplementationAsync(request, offered, cancellationToken),
                 RefactoringKinds.AddFactoryMethod => await ResolveFactoryMethodAsync(request, offered, cancellationToken),
                 RefactoringKinds.DeclareAsClass => await ResolveDeclarationAsync(request, offered, cancellationToken),
+                RefactoringKinds.GenerateFromUse => await ResolveGenerationAsync(request, offered, cancellationToken),
                 _ => request,
             }
             : request;

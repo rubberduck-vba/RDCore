@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <!-- Générer à partir de l'usage : {0} est le nom ; {1} est le type d'une variable, ou le mot-clé d'une procédure (Sub, Function ou Property) ; {2} est la
+       classe d'un membre, les classes qu'un refus nomme, et ce qu'une vérification a trouvé. TodoComment est écrit dans le code, après une apostrophe. -->
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="GenerateFromUse_Variable" xml:space="preserve">
+    <value>Déclarer « {0} » As {1}</value>
+  </data>
+  <data name="GenerateFromUse_Procedure" xml:space="preserve">
+    <value>Créer {1} « {0} »</value>
+  </data>
+  <data name="GenerateFromUse_Member" xml:space="preserve">
+    <value>Créer {1} « {0} » dans « {2} »</value>
+  </data>
+  <data name="GenerateFromUse_Nothing" xml:space="preserve">
+    <value>Il n'y a rien à générer ici : aucun nom ni membre que le code utilise et que rien ne déclare.</value>
+  </data>
+  <data name="GenerateFromUse_DocumentChanged" xml:space="preserve">
+    <value>Le document a changé depuis que la génération a été proposée : redemandez-la.</value>
+  </data>
+  <data name="GenerateFromUse_TodoComment" xml:space="preserve">
+    <value>TODO écrire la procédure</value>
+  </data>
+  <data name="GenerateFromUseRefusal_SeveralClasses" xml:space="preserve">
+    <value>« {0} » n'est pas créé : l'objet sur lequel il est utilisé peut être de plus d'une classe, {2}.</value>
+  </data>
+  <data name="GenerateFromUseRefusal_Integer" xml:space="preserve">
+    <value>« {0} » n'est pas créé : un caractère de type ou un argument ByRef dit Integer, que RDC00201 signale.</value>
+  </data>
+  <data name="GenerateFromUseRefusal_Conditional" xml:space="preserve">
+    <value>« {0} » n'est pas créé : la dernière procédure de son module est dans une branche d'un bloc #If.</value>
+  </data>
+  <data name="GenerateFromUseVerification_DoesNotParse" xml:space="preserve">
+    <value>« {0} » n'est pas créé : un module qui en résulterait ne s'analyse pas.</value>
+  </data>
+  <data name="GenerateFromUseVerification_Rebinds" xml:space="preserve">
+    <value>« {0} » n'est pas créé : le nom à {2} désignerait autre chose.</value>
+  </data>
+  <data name="GenerateFromUseVerification_NameDoesNotBind" xml:space="preserve">
+    <value>« {0} » n'est pas créé : le nom « {2} » ne désignerait rien de déclaré.</value>
+  </data>
+  <data name="GenerateFromUseVerification_NewCompileError" xml:space="preserve">
+    <value>« {0} » n'est pas créé : un module aurait une erreur de compilation qu'il n'a pas : {2}</value>
+  </data>
+</root>

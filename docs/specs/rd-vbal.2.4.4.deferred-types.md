@@ -7,11 +7,11 @@ Deferred types are an RD-VBA addition, a language core extension for tooling
 An inferred type is never a declaration. The runtime never reads one: a variable keeps its declared type, and a member of an `Object` or a `Variant`
 stays late-bound when the code runs. Inference is a property of the model, and no option turns it on or off.
 
-The language core states what it infers as facts of a procedure's semantic model, and hover and completion read them
+The language core states what it infers as facts of a procedure's semantic model, and hover, completion and code actions read them
 ([**RD-VBAL §2.0.2** Client-Server Capabilities](rd-vbal.2.0.2.client-server-capabilities.md)).
 
 > [!NOTE]
-> **Not implemented.** Generating a module or a member from its uses.
+> **Not implemented.** Generating a class module from its uses (**VBC09311** _User-defined type not defined_).
 
 ---
 ## The Model
@@ -168,6 +168,51 @@ The module as the edit leaves it is compiled again: a member of the class that t
 the edit, as does a name that would refer to something else.
 
 ---
+## 2.4.4.6 Generating From Use
+
+The refactoring _Generate From Use_ (`refactor.rewrite.generateFromUse`) writes what the code uses and nothing declares, shaped by the way the code uses
+it. It is offered on three compile errors, and on the name or the member at a position:
+
+|On|It writes|
+|---|---|
+|**VBC09302** _Variable not defined_|A `Dim` before the first statement of the procedure.|
+|**VBC09331** _Sub or Function not defined_|A procedure after the calling procedure, `Private` unless another module calls it too.|
+|**VBC09316** _Method or data member not found_|A `Public` member of the class of the project, after the last procedure of its module.|
+
+The `Dim` declares the type of the name's type character, else of the `Def`_Type_ directive that covers it, else the type its uses resolve to, else
+`Variant`. Each use is then written without its type character, which the `As` clause makes obsolete (**RDC00307**). A procedure is `Public` when a
+standard module calls it and another module calls it too. A member of an `Object` or a `Variant` that the code `Set`s to objects of one class of the
+project is written in that class.
+
+A procedure or a member takes its shape from its uses:
+
+|Use|Shape|
+|---|---|
+|Every use is a call statement.|A `Sub`.|
+|Its value is assigned, read, or a condition.|A `Function`.|
+|A member is assigned to.|A `Property Get`, and a `Property Let` (`Property Set` for an object), of the type of the value assigned.|
+
+A `Function` returns the type its uses resolve to, else `Object` when it is `Set` or a member of its value is accessed, else `Boolean` when it is a
+condition, else `Variant`.
+
+Each argument of the first call gives a parameter:
+
+- its name is the variable passed, when that name breaks none of the rules of **RDC01001** _Use meaningful identifier names_, or the name of a named
+  argument; else its position (`secondValue`);
+- its type is the argument's type, and `Variant` when the argument's type is not known;
+- it is `ByRef` when the argument is a variable the caller reads after the call, or an array or a record (`ByRef values() As Long`), and `ByVal`
+  otherwise.
+
+A generated body raises error 5, with a comment that says it is to be written. A code action raises no new diagnostic, with two exceptions: the
+parameters of a stub are reported by **RDC01013** _Parameter not used_, and its `ByRef` parameters by **RDC01023** _Parameter can be passed by
+value_, until the body is written, since both findings are true of a body that does not use them yet. While **RDC00201** _Integer data type_ is
+enabled, an `Integer` is written `Long`; a type character or a `ByRef` argument that says `Integer` refuses the action.
+
+It is refused, with why, when the object may be of two classes of the project (it names them), and when the last procedure of the module is in a branch
+of an `#If` block. Every module the edit changes is compiled again: a compile error it did not have refuses the edit, as does a name that would refer
+to something else. A local that a module without `Option Explicit` uses undeclared is the fix of **RDC00128** instead.
+
+---
 ## Implementation
 
 |Type or member|Role|
@@ -181,6 +226,8 @@ the edit, as does a name that would refer to something else.
 |`MaterializedTypes`|The type the fixes of **RDC00106** and **RDC00128** declare a local as.|
 |`DeclareAsClassPlanner`|The class a local is declared as, the edits, or why it is refused.|
 |`DeclareAsClassService`|The refactoring, verified on the module the edits leave.|
+|`GenerateFromUsePlanner`|What a use generates, its shape, its parameters, the edits, or why it is refused.|
+|`GenerateFromUseService`|The refactoring, verified on every module the edits leave.|
 
 ---
 ## Tests
@@ -196,3 +243,4 @@ the edit, as does a name that would refer to something else.
 |The type the fixes of **RDC00106** and **RDC00117** declare|`MaterializedTypeFixTests`|
 |The type the fix of **RDC00128** declares|`UndeclaredVariableAnalyzerTests`|
 |Declare As Class: each offer runs the same program and raises no new diagnostic; each refusal and where|`DeclareAsClassServiceTests`|
+|Generate From Use: each shape compiles and raises nothing new but **RDC01013** and **RDC01023**; each refusal|`GenerateFromUseServiceTests`|
