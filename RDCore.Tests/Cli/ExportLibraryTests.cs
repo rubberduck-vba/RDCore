@@ -2,6 +2,7 @@
 using RDCore.CLI.App.Commands;
 using RDCore.CLI.Libraries;
 using RDCore.CLI.ConsoleIO;
+using RDCore.CLI.ConsoleIO.Model;
 using RDCore.SDK.Runtime.Libraries;
 using System.IO.Abstractions.TestingHelpers;
 using System.Runtime.Versioning;
@@ -298,6 +299,35 @@ public sealed class ExportLibraryTests
         Assert.AreEqual(new RDCore.SDK.Semantics.DefaultMemberNames("Item", "Count"), item.WrittenAs);
         Assert.IsTrue(dictionary.Members.Single(member => member.Name == "Count").IsDesignTimeOnly);
         Assert.IsTrue(dictionary.Members.Single(member => member.Name == "Exists").Parameters.Single().IsProcedureName);
+    }
+
+    // the file of the library exported before states a type name for a class (Gone) that the library no longer declares: the warning names the class.
+    [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
+    public async Task AnExportThatLosesAFactOfAClass_WarnsWithTheNameOfTheClass()
+    {
+        var before = Export();
+        var stated = before with { Classes = [.. before.Classes, new ClassDescription { Name = "Gone", TypeName = "Vanished" }] };
+        var files = new MockFileSystem();
+        files.AddDirectory(@"c:\out");
+        files.AddFile(@"c:\out\Scripting.json", new MockFileData(LibraryJson.Write(stated)));
+        var messages = new List<(MessageKind Kind, string Body)>();
+        var writer = Substitute.For<IConsoleMessageWriter>();
+        writer.When(each => each.WriteMessage(Arg.Any<ConsoleMessageBuilder>())).Do(call =>
+        {
+            var message = call.Arg<ConsoleMessageBuilder>();
+            messages.Add((message.Kind, string.Concat(message.Parts.OfType<ConsoleMessageBodyPart>().Select(part => part.Body))));
+        });
+
+        var exit = await new ExportLibraryCommand(writer, files).ExecuteAsync([ScriptingFile, "-o", @"c:\out"], CancellationToken.None);
+
+        Assert.AreEqual(0, exit);
+        var warning = messages.Single(message => message.Kind == MessageKind.Warning).Body;
+        Assert.AreEqual(string.Format(CLI.Resources.ExportLibrary_Lost, "Gone"), warning);
+        Assert.AreEqual(
+            "The file this replaces states facts of classes or members the library no longer declares; those facts are lost: {0}.",
+            CLI.Resources.ResourceManager.GetString("ExportLibrary_Lost", System.Globalization.CultureInfo.InvariantCulture), "the wording says classes");
+        Assert.IsFalse(LibraryJson.Read(files.File.ReadAllText(@"c:\out\Scripting.json")).Classes.Any(declared => declared.Name == "Gone"));
     }
 
     // stdole2.tlb's StdFunctions: two functions, LoadPicture's optional parameters with the defaults the library gives them.
