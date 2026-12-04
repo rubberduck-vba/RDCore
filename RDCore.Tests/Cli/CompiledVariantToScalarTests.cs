@@ -181,12 +181,13 @@ public sealed class CompiledVariantToScalarTests
             "    Debug.Print Go()",
             "End Sub",
             "Private Function Go() As String",
-            "    Dim B As Boolean, N As Integer, E As Boolean",
+            "    Dim B As Boolean, N As Integer, E As Boolean, L As Long",
             "    B = IsEmpty(Boxed(2))",
             "    N = VarType(Boxed(3))",
+            "    L = Len(Boxed(3))",
             "    E = IsObject(Made())",
             "    Debug.Print \"made\"",
-            "    Go = B & \",\" & N & \",\" & E",
+            "    Go = B & \",\" & N & \",\" & L & \",\" & E",
             "End Function",
             "Private Function Boxed(ByVal N As Long) As Variant",
             "    Boxed = N - 0.5",
@@ -195,13 +196,13 @@ public sealed class CompiledVariantToScalarTests
             "    Set Made = New Probe",
             "End Function"));
 
-        StringAssert.Contains(observed, "| probe terminated ; made ; False,5,True |");
+        StringAssert.Contains(observed, "| probe terminated ; made ; False,5,3,True |");
 
         // under the random walk-back any activation may be handed to the interpreter, which makes the calls after.
         if (!CompiledExecution.HandsOverAtRandom)
         {
             var go = Body(compiled, "Go");
-            Assert.AreEqual(3L, go.DirectCalls + go.IndirectCalls, "Go's calls are compiled code's to make");
+            Assert.AreEqual(4L, go.DirectCalls + go.IndirectCalls, "Go's calls are compiled code's to make");
         }
     }
 }
