@@ -24,11 +24,13 @@ namespace RDCore.Runtime.LanguageCore.Binding;
 /// The arguments are counted by parameter: the index of each is the index of the parameter it is given to, and the last argument is the last one given.
 /// A call is a procedure called (a <c>Function</c>, a <c>Property Get</c>, a function of the standard library) or a member of an object, a public variable of
 /// it too; a function the standard library has evaluated inline (<c>Len</c>, <c>Abs</c>, the conversions) is none, and neither is <c>New</c>.
-/// This order is the one of a call bound at compile time. A member call on an object declared <c>Object</c> or <c>Variant</c> is bound at run time and
-/// always evaluates its arguments left to right as written (<see cref="InWrittenOrder"/>), whether any of them calls or not, the first error stopping the
-/// rest (observed in Excel: <c>O.Sum2F(1 / 0, CLng("x"))</c> raises 11 and <c>O.Sum2F(CLng("x"), 1 / 0)</c> raises 13, while the same calls on a variable
-/// declared as a class raise 13 and 11). An assignment to such a member evaluates its arguments, then its value, in that order
-/// (<c>O.Item(1 / 0) = Vl("b", 2)</c> raises before <c>Vl</c> runs).
+/// This order is the one of a call bound at compile time. A member call on an object declared <c>Object</c> or <c>Variant</c> is bound at run time, and
+/// evaluates its arguments left to right as written, whether any of them calls or not, the first error stopping the rest (<see cref="InWrittenOrder"/>).
+/// An assignment to such a member, the call statement of its accessor, evaluates its arguments, then its value. A variable, an element or a field given
+/// as an argument stays the reference it is (<see cref="IsReference"/>), which a call among the arguments after it can change. Observed in Excel, with
+/// <c>O</c> declared <c>Object</c> and <c>B</c> declared as the class: <c>O.Sum2F(1 / 0, CLng("x"))</c> raises 11 and <c>B.Sum2F(1 / 0, CLng("x"))</c>
+/// raises 13; <c>O.Sum2F(1 / X, Vl("b", 2))</c> raises 11 without calling <c>Vl</c>, and <c>B.Sum2F(1 / X, Vl("b", 2))</c> calls <c>Vl</c> first;
+/// <c>O.Item(1 / 0) = CLng("x")</c> raises 11 and <c>B.Item(1 / 0) = CLng("x")</c> raises 13.
 /// </remarks>
 public readonly struct ArgumentOrder
 {
@@ -88,8 +90,8 @@ public readonly struct ArgumentOrder
         => Of(arguments.Count, (arguments, last), last >= 0 && arguments[last] is { } lastValue && ContainsCall(lastValue),
             static (state, i) => state.arguments[i] is { } value ? EvaluationOf(value, i == state.last) : ArgumentEvaluation.Plain);
 
-    // the order of a call bound late, of the arguments given to the parameters (null for one left out): each that is no reference evaluated, left to
-    // right as written, whether any of them calls or not; a reference is passed as it is, and what a call among the arguments does to it is seen.
+    // the order of a call bound late (see the remarks), of the arguments given to the parameters, null for one left out: each argument that is not a
+    // reference (IsReference) evaluated, left to right.
     public static ArgumentOrder InWrittenOrder(IReadOnlyList<BoundNode?> arguments)
         => Of(arguments.Count, arguments, lastCalls: false,
             static (state, i) => state[i] is { } value && !IsReference(value) ? ArgumentEvaluation.Call : ArgumentEvaluation.Plain);
