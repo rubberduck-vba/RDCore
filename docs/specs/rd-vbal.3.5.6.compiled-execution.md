@@ -206,16 +206,20 @@ the call. A call on `Nothing` is the interpreter's, which raises error 91, and s
 
 A call of a variable declared `Object` is late-bound (MS-VBAL §5.6.12). Compiled code makes it when it is a call statement (`O.Touch I`) or the whole
 value of a `Let` to a variable of the procedure or to the function's result (`S = O.AddL(I, 1)`), and it calls a `Sub`, `Function` or `Property Get`.
-The call is compiled for the first member of that name a class of the workspace has. When it runs, compiled code evaluates the arguments, left to right
-as MS-VBA does, then finds the member of that name the object's class has, as the interpreter does, and calls it when it takes the arguments as
-compiled. The interpreter makes the call instead:
+The call is compiled for the first member of that name a class of the workspace has. When it runs, compiled code evaluates the arguments left to right
+as they are written, as MS-VBA does ([**RD-VBAL §5.3.1.11** Order of
+Evaluation](rd-vbal.5.3.1.11.procedure-invocation-argument-processing.md#order-of-evaluation)), and let-coerces each value to its parameter's type. It
+then finds the member of that name the object's class has, as the interpreter does, and calls it when it takes the arguments as compiled. The
+interpreter makes the call instead:
 
 - on `Nothing` (error 91), on an object with no member of that name (error 438), and on an object whose member takes the arguments otherwise, such as
   one of a library's class;
-- with a named or omitted argument, or for a parameter that is a `ParamArray` or an object;
-- with an argument whose coercion to its parameter can raise an error;
-- when compiled code would not evaluate the arguments left to right;
+- with a named or omitted argument, a variable given `ByRef` that is not of the parameter's very type, or for a parameter that is a `ParamArray` or an
+  object;
+- when an argument's let-coercion fails: the interpreter raises its error where MS-VBA raises it;
 - within an expression (`S = 1 + O.Count`), where its result is a `Variant` operand.
+
+A statement that reads a variable and also passes it `ByRef` to the call is the interpreter's, as for any call (see Calls inside an expression, below).
 
 Compiled code calls a member of the default instance of a class (MS-VBAL §5.2.4.1.2, `Board.Grow 1`, `N = Board.Size`) the same way, on the object
 the default instance holds. A default instance that holds no object yet, or holds none since a `Set` of it to `Nothing`, is the interpreter's: it makes
