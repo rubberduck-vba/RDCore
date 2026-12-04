@@ -972,64 +972,30 @@ internal sealed partial class ProcedureAnalysis
     // object is the one the interpreter holds for the block, found when the call is made (CompiledActivation.CanCallMemberOfWith). A Property Get is called
     // as a function is, for what it returns (MS-VBAL §5.3.1.7), never as a statement. A member of the default instance of a class (MS-VBAL §5.2.4.1.2) is
     // called on the object the session holds for it; one that holds none yet is the interpreter's, which makes the object (MS-VBAL §5.2.3.1.4). A member of
-    // an object field of one of the procedure's records (this.Owner.Name) is called on the object the field holds, found where the record holds it.
+    // an object field of one of the procedure's records (this.Owner.Name) is called on the object the field holds, found where the record holds it. A member
+    // of a class of the standard library is no procedure given Me, which the interpreter calls.
     private CallStep? MemberCallOf(BoundMember call, int result, int offset, CallUse use, ScalarKind? resultKind = null)
     {
-        if (call.Member is { } member && !CalledAs(member, use))
+        if (call is not { DeclaredClass: not null, Member: (VBProcedureMemberSymbol or VBFunctionMemberSymbol or VBPropertyGetMemberSymbol) and var member,
+                IsLateBound: false }
+            || !CalledAs(member, use) || RuntimeProcedureInvoker.GetParameters(member) is not [{ Name: Tokens.Me }, ..])
         {
             return null;
         }
 
-        // a member of Me: the object is the activation's own, held in its Me slot.
-        if (call is { DeclaredClass: not null, Member: VBProcedureMemberSymbol or VBFunctionMemberSymbol or VBPropertyGetMemberSymbol, IsLateBound: false }
-            && MeSlotOf(call.Owner) is { } meSlot)
+        if (ReceiverOf(call) is { } receiver)
         {
-            return MemberCallWith(call, result, offset, use, resultKind, meSlot);
-        }
-
-        if (call is { DeclaredClass: not null, Member: VBProcedureMemberSymbol or VBFunctionMemberSymbol or VBPropertyGetMemberSymbol, Owner: null, IsLateBound: false }
-            && _enclosingWith is { } with)
-        {
-            return MemberCallWith(call, result, offset, use, resultKind, receiver: null) is { } made
-                ? made with { WithAt = with }
-                : null;
-        }
-
-        if (call is { DeclaredClass: not null, Member: VBProcedureMemberSymbol or VBFunctionMemberSymbol or VBPropertyGetMemberSymbol, Owner: BoundMember field,
-                IsLateBound: false }
-            && ObjectFieldOf(field) is { } path)
-        {
-            return MemberCallWith(call, result, offset, use, resultKind, receiver: null) is { } made
-                ? made with { ReceiverField = path }
+            return MemberCallWith(call, result, offset, use, resultKind, receiver.Slot) is { } made
+                ? made with { WithAt = receiver.WithAt, ReceiverField = receiver.Field }
                 : null;
         }
 
         // a member of what a call returns (`S.Pos.Distance(X)`, `Make().Pos`): that call is made first (ProcedureAnalysis.ObjectCalls.cs).
-        if (call is { DeclaredClass: not null, Member: VBProcedureMemberSymbol or VBFunctionMemberSymbol or VBPropertyGetMemberSymbol, Owner: { } called,
-                IsLateBound: false }
-            && ObjectCallOf(called) is { } returned)
-        {
-            return MemberCallWith(call, result, offset, use, resultKind, receiver: null) is { } made
-                ? made with { ReceiverCall = returned }
+        return call.Owner is { } called && ObjectCallOf(called) is { } returned
+            && MemberCallWith(call, result, offset, use, resultKind, receiver: null) is { } madeOn
+                ? madeOn with { ReceiverCall = returned }
                 : null;
-        }
-
-        if (call is not { DeclaredClass: not null, Member: VBProcedureMemberSymbol or VBFunctionMemberSymbol or VBPropertyGetMemberSymbol, Owner: BoundVariable owner,
-                IsLateBound: false }
-            || (owner.Variable is VBPredeclaredInstanceSymbol
-                ? DefaultInstanceSlotOf(owner, call.Member)
-                : ObjectSlotOf(owner, receiver: true)) is not { } receiver)
-        {
-            return null;
-        }
-
-        return MemberCallWith(call, result, offset, use, resultKind, receiver);
     }
-
-    // the default instance of a class of the workspace a member is called on, held as an object field is: a member of one of the standard library's is no
-    // procedure given Me, which the interpreter calls.
-    private int? DefaultInstanceSlotOf(BoundVariable owner, VBTypeMemberSymbol member)
-        => RuntimeProcedureInvoker.GetParameters(member) is [{ Name: Tokens.Me }, ..] ? FieldSlotOf(owner, receiver: true) : null;
 
     private CallStep? MemberCallWith(BoundMember call, int result, int offset, CallUse use, ScalarKind? resultKind, int? receiver)
     {

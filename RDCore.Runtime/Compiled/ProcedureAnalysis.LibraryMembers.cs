@@ -38,9 +38,9 @@ internal sealed partial class ProcedureAnalysis
         switch (node)
         {
             case BoundMember { IsLateBound: false, DeclaredClass: not null, Member: var member } named when IsCompiledLibraryMember(member)
-                && TryReceiverOf(named, out var receiver, out var with, out var held):
-                return named.Arguments is null ? (member!, [], receiver, with, held)
-                    : named.BoundArguments is { } bound ? (member!, bound, receiver, with, held)
+                && ReceiverOf(named) is { IsMe: false } receiver:
+                return named.Arguments is null ? (member!, [], receiver.Slot, receiver.WithAt, receiver.Field)
+                    : named.BoundArguments is { } bound ? (member!, bound, receiver.Slot, receiver.WithAt, receiver.Field)
                     : null;
 
             case BoundIndex { Callee: BoundVariable variable, Index: var index }

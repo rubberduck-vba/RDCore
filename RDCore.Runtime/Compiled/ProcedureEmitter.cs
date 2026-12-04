@@ -944,45 +944,17 @@ internal sealed partial class ProcedureEmitter
             EmitSettling(nameof(CompiledActivation.SettleCall), call.Callee);
         }
 
-        // a member of an object: the object the variable refers to, and the member its class invokes, found before anything is called.
-        if (call.Receiver is { } receiver)
+        // a member of an object: the object a variable, Me, an object field of a record (in the cell the record holds it in, as a variable's) or the With
+        // block refers to, or what a call returned, in the cell compiled code took it into, and the member its class invokes, found before anything is
+        // called. Nothing is the interpreter's, given the object, which raises error 91.
+        var held = call.ReceiverField is { } field ? EmitObjectFieldCell(new ObjectFieldNode(field)) : returnedTo;
+        if (call.Receiver is not null || call.WithAt is not null || held is not null)
         {
             _il.Emit(OpCodes.Ldarg_0);
             _il.Emit(OpCodes.Ldc_I4, call.Callee);
-            _il.Emit(OpCodes.Ldloc, _objects[receiver]);
-            _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.CanCallMember))!);
-            _il.Emit(OpCodes.Brfalse, Fail(ReceiverFailure(receiver, failure)));
-        }
-
-        // a member of the object an object field of a record holds, in the cell the record holds it in, as a variable's.
-        if (call.ReceiverField is { } field)
-        {
-            var cell = EmitObjectFieldCell(new ObjectFieldNode(field));
-            _il.Emit(OpCodes.Ldarg_0);
-            _il.Emit(OpCodes.Ldc_I4, call.Callee);
-            _il.Emit(OpCodes.Ldloc, cell);
-            _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.CanCallMember))!);
-            _il.Emit(OpCodes.Brfalse, Fail(failure));
-        }
-
-        // a member of the object of a With block: the object the interpreter holds for the block, where it holds it.
-        if (call.WithAt is { } with)
-        {
-            _il.Emit(OpCodes.Ldarg_0);
-            _il.Emit(OpCodes.Ldc_I4, call.Callee);
-            _il.Emit(OpCodes.Ldc_I4, with);
-            _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.CanCallMemberOfWith))!);
-            _il.Emit(OpCodes.Brfalse, Fail(failure));
-        }
-
-        // a member of what a call returned, in the cell compiled code took it into: Nothing is the interpreter's, given the object, which raises error 91.
-        if (returnedTo is not null)
-        {
-            _il.Emit(OpCodes.Ldarg_0);
-            _il.Emit(OpCodes.Ldc_I4, call.Callee);
-            _il.Emit(OpCodes.Ldloc, returnedTo);
-            _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.CanCallMember))!);
-            _il.Emit(OpCodes.Brfalse, Fail(failure));
+            var ofWith = EmitReceiver(call.WithAt, held, call.Receiver);
+            _il.Emit(OpCodes.Call, Activation.GetMethod(ofWith ? nameof(CompiledActivation.CanCallMemberOfWith) : nameof(CompiledActivation.CanCallMember))!);
+            _il.Emit(OpCodes.Brfalse, Fail(call.Receiver is { } receiver ? ReceiverFailure(receiver, failure) : failure));
         }
 
         // a statement whose call returns what the session holds as its temporaries is begun before the call, and ended once the call returned and what it
