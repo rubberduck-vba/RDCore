@@ -96,9 +96,10 @@ they are given to, named arguments included, and the last argument is the last o
    is a call.
 4. The rest of the target of a member call is evaluated last, after what the arguments read. Its error, 91 (Object variable not set)
    for `Nothing`, 424 (Object required) for a `Variant` that holds a value that is not an object, or 438 (Object doesn't support
-   this property or method) for an object with no such member, is raised after the
-   arguments are evaluated, so an argument's error comes first: on `Nothing`, `O.Take1 1 / 0` raises 11 (Division by zero), and
-   `O.Take1 F()` calls `F` before it raises 91.
+   this property or method) for an object with no such member, is raised after the arguments are evaluated, so an argument's error
+   comes first: on `Nothing`, `O.Take1 1 / 0` raises 11 (Division by zero), and `O.Take1 F()` calls `F` before it raises 91. A call
+   of an object's default member is the same: `O(1 / 0)` raises 11 when `O` is `Nothing` or has no default member, and `O(F())`
+   calls `F` before it raises 91 or 438.
 5. When the statement is over, what its calls returned is freed: first the objects (an object a call returned as an object, or
    one `New` made), then the `Variant`s that hold objects. Each group is freed in the order it is held in: the order it was made
    in, except that a call puts what it is given whole after what was given to the calls and members inside its arguments and its
