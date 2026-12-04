@@ -389,7 +389,8 @@ public sealed class WorkspaceReloadServiceTests
     {
         var orchestration = Substitute.For<IPlatformOrchestrationService>();
         orchestration.RuntimeEnvironment.Returns(_host);
-        return new WorkspaceReloadService(_state, _projectFiles, _documents, _workspace, _documentStates, _parsing, _symbols, orchestration, _files.Path, _refresh, log,
+        return new WorkspaceReloadService(_state, _projectFiles, _documents, _workspace, _documentStates, _parsing, _symbols, orchestration, _files.Path,
+            _refresh, log,
             Microsoft.Extensions.Options.Options.Create(new RDCore.SDK.Server.Configuration.SdkAppOptions()));
     }
 
@@ -549,7 +550,8 @@ public sealed class WorkspaceReloadServiceTests
     {
         // no environment host at all: with nothing to wait for, the work that was left would otherwise be done.
         var orchestration = Substitute.For<IPlatformOrchestrationService>();
-        var sut = new WorkspaceReloadService(_state, _projectFiles, _documents, _workspace, _documentStates, _parsing, _symbols, orchestration, _files.Path, _refresh, NullLogger<WorkspaceReloadService>.Instance,
+        var sut = new WorkspaceReloadService(_state, _projectFiles, _documents, _workspace, _documentStates, _parsing, _symbols, orchestration, _files.Path,
+            _refresh, NullLogger<WorkspaceReloadService>.Instance,
             Microsoft.Extensions.Options.Options.Create(new RDCore.SDK.Server.Configuration.SdkAppOptions()));
         await LoadAsync("A.bas");
         sut.Stop();

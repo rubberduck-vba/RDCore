@@ -95,7 +95,8 @@ public sealed class WorkspaceFoldersLoadTests
             orchestration.RuntimeEnvironment.Returns(host);
 
             var reload = new WorkspaceReloadService(
-                running, ProjectFiles, Documents, Workspace, States, parsing, Substitute.For<ISymbolSyncService>(), orchestration, fileSystem.Path, Substitute.For<IWorkspaceRefresh>(), NullLogger<WorkspaceReloadService>.Instance,
+                running, ProjectFiles, Documents, Workspace, States, parsing, Substitute.For<ISymbolSyncService>(), orchestration, fileSystem.Path,
+                Substitute.For<IWorkspaceRefresh>(), NullLogger<WorkspaceReloadService>.Instance,
                 Microsoft.Extensions.Options.Options.Create(new RDCore.SDK.Server.Configuration.SdkAppOptions()));
             Reload = reload;
             return new WorkspaceFileOperationService(
