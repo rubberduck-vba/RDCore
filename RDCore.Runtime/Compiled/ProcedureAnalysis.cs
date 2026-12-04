@@ -1233,15 +1233,11 @@ internal sealed partial class ProcedureAnalysis
         // made in; a call more than one of whose arguments and target hold objects puts them in MS-VBA's order once they are evaluated
         // (CompiledCallee.SettlesTemporaries), and when only one holds them, the order they were made in is MS-VBA's. A call that makes a call inside an
         // argument that is not a call ahead of a call after it, or whose target's member calls make calls among their arguments, is the interpreter's.
-        var order = ArgumentOrder.Of(arguments);
-
-        // a call bound late evaluates its arguments left to right as written, whether they call or not, and the first error stops the rest (observed in
-        // Excel): the arguments that are evaluated in that order, then the variables, elements and fields read (RuntimeExpressionEvaluator.IsReference).
-        if (site is { IsLateBound: true })
-        {
-            order = ArgumentOrder.InWrittenOrder(arguments.Length,
-                i => arguments[i].Value is { } value && !RuntimeExpressionEvaluator.IsReference(value));
-        }
+        // a call bound late evaluates its arguments as the interpreter does (ArgumentOrder.InWrittenOrder): one compiled code makes has no named or omitted
+        // argument, so its arguments by parameter are its arguments as written.
+        var order = site is { IsLateBound: true }
+            ? ArgumentOrder.InWrittenOrder(arguments.Select(static argument => argument.Value).ToArray())
+            : ArgumentOrder.Of(arguments);
         var returnedObjects = values.Count(static value => value is ObjectArgumentNode { Call: not null });
         var holdingObjects = values.Count(static value => Within(value).Any(static node => node is ObjectCallNode));
         var targetReturned = site is { Owner: { } target } && ArgumentOrder.IsCall(target) ? 1 : 0;

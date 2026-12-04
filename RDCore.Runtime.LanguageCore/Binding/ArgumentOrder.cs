@@ -25,7 +25,10 @@ namespace RDCore.Runtime.LanguageCore.Binding;
 /// A call is a procedure called (a <c>Function</c>, a <c>Property Get</c>, a function of the standard library) or a member of an object, a public variable of
 /// it too; a function the standard library has evaluated inline (<c>Len</c>, <c>Abs</c>, the conversions) is none, and neither is <c>New</c>.
 /// This order is the one of a call bound at compile time. A member call on an object declared <c>Object</c> or <c>Variant</c> is bound at run time and
-/// evaluates its arguments left to right as written, the first error stopping the rest (observed in Excel).
+/// always evaluates its arguments left to right as written (<see cref="InWrittenOrder"/>), whether any of them calls or not, the first error stopping the
+/// rest (observed in Excel: <c>O.Sum2F(1 / 0, CLng("x"))</c> raises 11 and <c>O.Sum2F(CLng("x"), 1 / 0)</c> raises 13, while the same calls on a variable
+/// declared as a class raise 13 and 11). An assignment to such a member evaluates its arguments, then its value, in that order
+/// (<c>O.Item(1 / 0) = Vl("b", 2)</c> raises before <c>Vl</c> runs).
 /// </remarks>
 public readonly struct ArgumentOrder
 {
@@ -85,9 +88,14 @@ public readonly struct ArgumentOrder
         => Of(arguments.Count, (arguments, last), last >= 0 && arguments[last] is { } lastValue && ContainsCall(lastValue),
             static (state, i) => state.arguments[i] is { } value ? EvaluationOf(value, i == state.last) : ArgumentEvaluation.Plain);
 
-    // the order of a call bound late: the arguments that are evaluated, left to right as written, then the rest.
-    public static ArgumentOrder InWrittenOrder(int count, Func<int, bool> isEvaluated)
-        => Of(count, isEvaluated, lastCalls: false, static (evaluated, i) => evaluated(i) ? ArgumentEvaluation.Call : ArgumentEvaluation.Plain);
+    // the order of a call bound late, of the arguments given to the parameters (null for one left out): each that is no reference evaluated, left to
+    // right as written, whether any of them calls or not; a reference is passed as it is, and what a call among the arguments does to it is seen.
+    public static ArgumentOrder InWrittenOrder(IReadOnlyList<BoundNode?> arguments)
+        => Of(arguments.Count, arguments, lastCalls: false,
+            static (state, i) => state[i] is { } value && !IsReference(value) ? ArgumentEvaluation.Call : ArgumentEvaluation.Plain);
+
+    // an argument a parameter passed by reference can be given as the variable, the element or the field it is: not evaluated ahead of the binding.
+    public static bool IsReference(BoundNode node) => node is BoundVariable || node is BoundIndex or BoundMember && !IsCall(node);
 
     // the order of arguments that call nothing: right to left.
     public static ArgumentOrder InPlace(int count) => new(count, 0, 0, count > 64 ? new ArgumentEvaluation[count] : null, lastCalls: false);
