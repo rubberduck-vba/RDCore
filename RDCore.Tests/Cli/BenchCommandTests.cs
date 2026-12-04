@@ -227,7 +227,7 @@ public sealed class BenchCommandTests
     [DataRow("Probe.VBP", DisplayName = "in capitals")]
     public async Task AVbp_IsTheProjectOfItsFolder(string vbp)
     {
-        var fileSystem = Files(("Cases.bas", Cases), ("Tally.cls", Tally), (vbp, "Type=Exe"));
+        var fileSystem = Files(("Cases.bas", Cases), ("Tally.cls", Tally), (vbp, "Type=Exe\r\nModule=Cases; Cases.bas\r\nClass=Tally; Tally.cls\r\n"));
 
         var folder = await Load(fileSystem);
         var workspace = await Load(fileSystem, Path.Combine(Root, vbp));

@@ -87,9 +87,9 @@ public sealed class ShadowedDeclarationAnalyzerTests
     [DataRow("Private Count As Long ;; Public Sub Main(ByVal Count As Long) ;; End Sub",
         "Count", DeclarationKind.Parameter, "Program.Count", DescribedSymbolKind.Variable, DisplayName = "a parameter")]
     [DataRow("Public Sub Main() ;; Dim Left As String ;; End Sub",
-        "Left", DeclarationKind.Variable, "Strings.Left", DescribedSymbolKind.Procedure, DisplayName = "a function of the library")]
+        "Left", DeclarationKind.Variable, "VBA.Strings.Left", DescribedSymbolKind.Procedure, DisplayName = "a function of the library")]
     [DataRow("Public Sub Main(ByVal Now As Date) ;; End Sub",
-        "Now", DeclarationKind.Parameter, "DateTime.Now", DescribedSymbolKind.Property, DisplayName = "a parameter, a property of the library")]
+        "Now", DeclarationKind.Parameter, "VBA.DateTime.Now", DescribedSymbolKind.Property, DisplayName = "a parameter, a property of the library")]
     [DataRow("Public Enum Color ;; Red ;; End Enum ;; Public Sub Main() ;; Dim Red As Long ;; End Sub",
         "Red", DeclarationKind.Variable, "Program.Color.Red", DescribedSymbolKind.EnumMember, DisplayName = "a member of an enumeration")]
     public async Task ALocalOrAParameterThatHidesAName_IsReported_SayingWhatEachOneIs(
@@ -120,17 +120,17 @@ public sealed class ShadowedDeclarationAnalyzerTests
 
     [TestMethod]
     [DataRow("Public Function Replace(ByVal s As String) As String ;; End Function",
-        "Replace", DeclarationKind.Procedure, "Strings.Replace", DescribedSymbolKind.Procedure,
+        "Replace", DeclarationKind.Procedure, "VBA.Strings.Replace", DescribedSymbolKind.Procedure,
         DisplayName = "a Public function, a function of the library")]
     [DataRow("Private Sub Beep() ;; End Sub",
-        "Beep", DeclarationKind.Procedure, "Interaction.Beep", DescribedSymbolKind.Procedure,
+        "Beep", DeclarationKind.Procedure, "VBA.Interaction.Beep", DescribedSymbolKind.Procedure,
         DisplayName = "a Private procedure, a procedure of the library")]
     [DataRow("Private Left As String",
-        "Left", DeclarationKind.Variable, "Strings.Left", DescribedSymbolKind.Procedure, DisplayName = "a variable, a function of the library")]
+        "Left", DeclarationKind.Variable, "VBA.Strings.Left", DescribedSymbolKind.Procedure, DisplayName = "a variable, a function of the library")]
     [DataRow("Public Const Now = 1",
-        "Now", DeclarationKind.Constant, "DateTime.Now", DescribedSymbolKind.Property, DisplayName = "a constant, a property of the library")]
+        "Now", DeclarationKind.Constant, "VBA.DateTime.Now", DescribedSymbolKind.Property, DisplayName = "a constant, a property of the library")]
     [DataRow("Public Property Get Format() As String ;; End Property ;; Public Property Let Format(ByVal value As String) ;; End Property",
-        "Format", DeclarationKind.Property, "Strings.Format", DescribedSymbolKind.Procedure,
+        "Format", DeclarationKind.Property, "VBA.Strings.Format", DescribedSymbolKind.Procedure,
         DisplayName = "a property and its two accessors, a function of the library")]
     public async Task ADeclarationOfTheModuleThatHidesAName_IsReported_SayingWhatEachOneIs(
         string program, string name, DeclarationKind kind, string hidden, DescribedSymbolKind hiddenKind)
