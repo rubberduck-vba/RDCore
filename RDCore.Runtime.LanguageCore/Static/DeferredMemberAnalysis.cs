@@ -8,7 +8,6 @@ using RDCore.SDK.Model.Types;
 using RDCore.SDK.Semantics;
 using System.Collections.Immutable;
 using static RDCore.Runtime.LanguageCore.Static.DeferredUses;
-using ExpressionClassification = RDCore.SDK.Semantics.ExpressionClassification;
 
 namespace RDCore.Runtime.LanguageCore.Static;
 
