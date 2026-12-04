@@ -56,6 +56,12 @@ public sealed class MemberCallArgumentOrderTests
         "438|v |", DisplayName = "N13 an argument that calls, then 438, in an expression")]
     [DataRow("N14", "Dim T As Box ;; On Error Resume Next ;; T.Take1 Vl(\"v\", 5) ;; P Err.Number ;; P Trail", "91|v |",
         DisplayName = "N14 early-bound, an argument that calls, then 91")]
+    [DataRow("N15", "Dim V As Variant ;; V = 5 ;; On Error Resume Next ;; V.Take1 1 / 0 ;; P Err.Number", "11|",
+        DisplayName = "N15 a call statement on a Variant that holds a number")]
+    [DataRow("N16", "Dim V As Variant ;; V = 5 ;; Dim R As Variant ;; On Error Resume Next ;; R = V.Sum2F(1 / 0, 2) ;; P Err.Number", "11|",
+        DisplayName = "N16 an expression on a Variant that holds a number")]
+    [DataRow("N17", "Dim V As Variant ;; V = 5 ;; On Error Resume Next ;; V.Take1 Vl(\"v\", 5) ;; P Err.Number ;; P Trail", "424|v |",
+        DisplayName = "N17 an argument that calls, then 424, on a Variant that holds a number")]
     public async Task ACallOfAMember_EvaluatesItsArgumentsBeforeItsReceiverIsChecked(string row, string body, string expected)
     {
         var interpreted = await RunAsync(body, VBExecutionEngine.Interpreter);
