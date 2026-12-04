@@ -864,8 +864,8 @@ internal sealed partial class ProcedureAnalysis
     // stepped, so the procedure goes on compiled after it.
     private static bool IsDeclared(VBTypeMemberSymbol procedure) => procedure is VBExternalFunctionMemberSymbol or VBExternalSubMemberSymbol;
 
-    // a procedure of the workspace, whose code the session runs: none of a library project, nor of the standard library (an external target). A Declare
-    // is one, which compiled code does not call itself (IsDeclared).
+    // a procedure of the workspace, whose code the session runs: none of a library project, nor one with an external target (a member of the standard
+    // library or of a referenced library, whose code is not the workspace's). A Declare is one, which compiled code does not call itself (IsDeclared).
     private static bool IsWorkspaceProcedure(VBTypeMemberSymbol procedure)
         => !SymbolProperties.IsOfALibraryProject(procedure) && procedure.GetProperty(SymbolProperties.ExternalTarget) is null;
 
