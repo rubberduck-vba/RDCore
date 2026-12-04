@@ -3,12 +3,10 @@ using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using RDCore.Diagnostics;
 using RDCore.Diagnostics.Analyzers;
 using RDCore.Parsing;
-using NSubstitute;
 using RDCore.SDK.Extensibility;
 using RDCore.SDK.Extensibility.Annotations;
 using RDCore.SDK.Extensibility.Diagnostics;
 using RDCore.SDK.Model.AST.Declarations;
-using RDCore.SDK.Platform;
 using RDCore.SDK.Server.Configuration;
 using RDCore.Tests.Cli;
 
