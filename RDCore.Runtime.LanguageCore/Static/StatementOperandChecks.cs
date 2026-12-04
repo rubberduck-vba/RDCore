@@ -65,7 +65,7 @@ internal sealed class StatementOperandChecks(StaticEvaluationContext context)
     {
         if (type is not null and not (VBNumericType or VBVariantType or VBUnknownType or VBEnumType or VBDateType))
         {
-            _errors.Add(VBCompileErrorInfo.For(VBCompileErrorId.TypeMismatch, expression.Location,
+            _errors.Add(VBCompileErrorInfo.For(VBCompileErrorId.TypeMismatch, expression.SourceLocation,
                 $"The control variable of a For statement must be declared as a numeric type or a Variant, and this is a {type.Name} (MS-VBAL §5.4.2.3)."));
         }
     }

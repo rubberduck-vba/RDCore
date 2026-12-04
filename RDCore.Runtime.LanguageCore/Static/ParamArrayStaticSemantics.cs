@@ -70,7 +70,7 @@ public static class ParamArrayStaticSemantics
     public static VBCompileErrorInfo? DimensionsError(StaticEvaluationContext context, ExpressionNode target, string statement)
         => target is SimpleNameExpressionNode name
             && context.Resolver.ResolveValue(name, ScopeKind.Local, context.Scope.Uri).Symbol is ParamArrayParameterSymbol paramArray
-            ? VBCompileErrorInfo.For(VBCompileErrorId.InvalidParamArrayUse, target.Location,
+            ? VBCompileErrorInfo.For(VBCompileErrorId.InvalidParamArrayUse, target.SourceLocation,
                 string.Format(Exceptions.VBCompileError_InvalidParamArrayUse_Dimensions_Verbose, statement, paramArray.Name))
             : null;
 

@@ -43,7 +43,7 @@ internal sealed class DeclarationNameDivergenceAnalyzer : SyntaxTreeAnalyzer
             : module.SourceLocation.Uri.OriginalString);
         if (VBIdentifier.IsReservedIdentifier(moduleName))
         {
-            yield return Finding(RDCoreDiagnosticId.ModuleNamedWithAReservedIdentifier, said?.Location.Range ?? new SourceRange(0, 0, 0, 0),
+            yield return Finding(RDCoreDiagnosticId.ModuleNamedWithAReservedIdentifier, said?.SourceLocation.Range ?? new SourceRange(0, 0, 0, 0),
                 RDCoreDiagnosticsResources.ModuleNamedWithAReservedIdentifier_Message, moduleName);
         }
         else if (IsRefusedByMSVBAButAsATypeMember(moduleName))
