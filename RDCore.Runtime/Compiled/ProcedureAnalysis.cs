@@ -839,7 +839,7 @@ internal sealed partial class ProcedureAnalysis
             case BoundVariable variable when TextSlotOf(variable) is { } textSlot:
                 if (AssignedCallOf(assigned, offset) is { } textSlotAssigned)
                 {
-                    return textSlotAssigned;
+                    return textSlotAssigned with { TextTarget = textSlot };
                 }
 
                 return Text(assigned) is { } text ? AppendOf(offset, textSlot, text) ?? (CompiledStep)new TextLetStep(offset, textSlot, text) : null;

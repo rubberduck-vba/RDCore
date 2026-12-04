@@ -1334,6 +1334,35 @@ public sealed partial class CompiledActivation : ILightActivation
         return AssignReturned(_body.Callees[call], ReturnedBy(callee));
     }
 
+    /// <summary>
+    /// Ends the activation <paramref name="callee"/> of the call numbered <paramref name="call"/>, as <see cref="ReturnedDirectly"/> ends it, whose statement
+    /// assigns what it returns to a <c>String</c> of the activation (<see cref="CallStep.TextTarget"/>): the text of a <c>String</c> function the callee
+    /// holds with no frame is let-assigned to it as it is (MS-VBAL §5.4.3.8), as a String's Let writes it (<see cref="StringOperations.Write"/>); anything
+    /// else, as the interpreter assigns it (<c>StatementRuntimeSemanticsProvider.AssignValue</c>).
+    /// </summary>
+    /// <param name="call">The number of the call among the body's callees.</param>
+    /// <param name="callee">The activation the call entered.</param>
+    /// <param name="outcome">How the callee's code ended.</param>
+    /// <param name="cell">The cell of the String assigned; <see langword="null"/> when its frame holds it in no cell compiled code writes.</param>
+    /// <returns>
+    /// Whether the call returned and what it returned was assigned; when not, the interpreter is given the call (<see cref="AfterFailedCall"/>).
+    /// </returns>
+    public bool ReturnedDirectlyIntoText(int call, CompiledActivation callee, RuntimeExecutionOutcome outcome, object? cell)
+    {
+        if (!EndedDirectly(call, callee, outcome))
+        {
+            return false;
+        }
+
+        if (callee is { _frame: null, _hasResult: true, _body.ResultIsText: true } && StringOperations.Write(cell, callee._resultText))
+        {
+            _body.CountTextWritten();
+            return true;
+        }
+
+        return AssignReturned(_body.Callees[call], ReturnedBy(callee));
+    }
+
     // the end of a call made directly, as the invoker ends one: whether it returned. An error is the call's, and a call that was stopped has no answer
     // (InvokeScalars).
     private bool EndedDirectly(int call, CompiledActivation callee, RuntimeExecutionOutcome outcome)
@@ -2211,6 +2240,16 @@ internal sealed record class CompiledBody(Func<CompiledActivation, RuntimeExecut
     public long PayloadsWritten => Interlocked.Read(ref _payloadsWritten);
 
     internal void CountPayloadWritten() => Interlocked.Increment(ref _payloadsWritten);
+
+    private long _textsWritten;
+
+    /// <summary>
+    /// How many texts of <c>String</c> functions, returned by calls the body made directly, were written into the <c>String</c> of the activation the call's
+    /// statement assigns, as they are (<see cref="CompiledActivation.ReturnedDirectlyIntoText"/>). One the interpreter assigned is not counted.
+    /// </summary>
+    public long TextsWritten => Interlocked.Read(ref _textsWritten);
+
+    internal void CountTextWritten() => Interlocked.Increment(ref _textsWritten);
 
     // the activation of the body each invoker last returned from a call it made of it, which its next call is made in (RuntimeProcedureInvoker.Run). Keyed
     // weakly by the invoker, which the activation holds: an entry goes with its invoker once the run its pipeline was composed for is over, and every entry

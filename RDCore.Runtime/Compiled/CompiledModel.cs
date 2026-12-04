@@ -551,6 +551,10 @@ internal sealed record class CallStep(int Offset, int Callee, IReadOnlyList<Payl
     // of a scalar type to as a payload (CompiledActivation.ReturnedDirectlyInto).
     public int? VariantTarget { get; init; }
 
+    // the slot of the String of the activation the call's statement assigns what it returns (CallUse.Assigned), which a call made directly writes the text
+    // of a String function to as it is (CompiledActivation.ReturnedDirectlyIntoText).
+    public int? TextTarget { get; init; }
+
     public bool IsOfAMember => Receiver is not null || WithAt is not null || ReceiverField is not null || ReceiverCall is not null;
 }
 
