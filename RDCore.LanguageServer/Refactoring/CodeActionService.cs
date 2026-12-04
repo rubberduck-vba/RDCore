@@ -7,6 +7,7 @@ using OmniSharp.Extensions.LanguageServer.Protocol.Document;
 using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using RDCore.LanguageServer.Services.Refactoring;
 using RDCore.LanguageServer.Services.Refactoring.ExtractMethod;
+using RDCore.LanguageServer.Services.Refactoring.GenerateFromUse;
 using RDCore.LanguageServer.Services.Refactoring.MoveMember;
 using RDCore.LanguageServer.Workspace.Services;
 using RDCore.SDK.Semantics.Refactoring;
@@ -255,10 +256,10 @@ internal sealed class CodeActions(
             {
                 var diagnosed = new SourceRange(
                     diagnostic.Range.Start.Line, diagnostic.Range.Start.Character, diagnostic.Range.End.Line, diagnostic.Range.End.Character);
-                if (refactored.Add((RefactoringKinds.GenerateFromUse, diagnosed))
-                    && await GenerateFromUseActionAsync(request.TextDocument.Uri, diagnosed, cancellationToken) is { } generation)
+                if (refactored.Add((RefactoringKinds.GenerateFromUse, diagnosed)))
                 {
-                    actions.Add(generation with { Diagnostics = new Container<Diagnostic>(diagnostic) });
+                    actions.AddRange((await GenerateFromUseActionsAsync(request.TextDocument.Uri, diagnosed, cancellationToken))
+                        .Select(generation => generation with { Diagnostics = new Container<Diagnostic>(diagnostic) }));
                 }
             }
 
@@ -480,13 +481,17 @@ internal sealed class CodeActions(
             actions.Add(declared);
         }
 
-        // what the code uses at a position and nothing declares, whether a compile error says so or the member is bound when the code runs: one action,
+        // what the code uses at a position and nothing declares, whether a compile error says so or the member is bound when the code runs: each action once,
         // whichever range asks it.
-        if (range.Start.Line == range.End.Line && IsAsked(CodeActionHandler.RefactorGenerateFromUse)
-            && await GenerateFromUseActionAsync(request.TextDocument.Uri, range, cancellationToken) is { } generated
-            && !actions.Any(action => action.Kind == CodeActionHandler.RefactorGenerateFromUse && action.Title == generated.Title))
+        if (range.Start.Line == range.End.Line && IsAsked(CodeActionHandler.RefactorGenerateFromUse))
         {
-            actions.Add(generated);
+            foreach (var generated in await GenerateFromUseActionsAsync(request.TextDocument.Uri, range, cancellationToken))
+            {
+                if (!actions.Any(action => action.Kind == CodeActionHandler.RefactorGenerateFromUse && action.Title == generated.Title))
+                {
+                    actions.Add(generated);
+                }
+            }
         }
 
         return [.. actions.Where(action => IsAsked(action.Kind))];
@@ -790,7 +795,7 @@ internal sealed class CodeActions(
             return answer.Refusal is { } refusal ? Disabled(refusal) : null;
         }
 
-        return ForTheClient(Confirmed(LspEditOf(answer.Edit), title, changes)) is { } applicable
+        return ForTheClient(Confirmed(answer.Edit.ToWorkspaceEdit(), title, changes)) is { } applicable
             ? new CodeAction { Title = title, Kind = CodeActionHandler.RefactorEncapsulateField, Edit = applicable }
             : null;
     }
@@ -820,7 +825,7 @@ internal sealed class CodeActions(
             return new CodeAction
             {
                 Title = action.Title, Kind = CodeActionHandler.RefactorEncapsulateField, Data = action.Data,
-                Edit = Sendable(Confirmed(LspEditOf(answer.Edit), label, changes)),
+                Edit = Sendable(Confirmed(answer.Edit.ToWorkspaceEdit(), label, changes)),
             };
         }
         catch (WorkspaceEditNotSupportedException unsupported)
@@ -828,20 +833,6 @@ internal sealed class CodeActions(
             throw new RpcErrorException(ErrorCodes.RequestFailed, error: null!, unsupported.Message);
         }
     }
-
-    // a refactoring's edits as LSP writes them: the edits of each document, of the version they were made from.
-    private static WorkspaceEdit LspEditOf(RefactorWorkspaceEdit edit) => new()
-    {
-        DocumentChanges = new Container<WorkspaceEditDocumentChange>(edit.Documents.Select(document => new WorkspaceEditDocumentChange(new TextDocumentEdit
-        {
-            TextDocument = new OptionalVersionedTextDocumentIdentifier { Uri = DocumentUri.From(document.Uri!), Version = document.Version },
-            Edits = new TextEditContainer(document.Edits.Select(each => new TextEdit
-            {
-                Range = new OmniSharp.Extensions.LanguageServer.Protocol.Models.Range(each.Range.Start.Line, each.Range.Start.Character, each.Range.End.Line, each.Range.End.Character),
-                NewText = each.NewText,
-            })),
-        }))),
-    };
 
     // the action that writes the procedures the directive or the WithEvents variable on the line a range starts on calls for, preferred, with the diagnostics
     // of the range that say the directive's interface is not implemented; with its edit, made and verified, or without it for a client that resolves it. A
@@ -943,44 +934,68 @@ internal sealed class CodeActions(
         }
     }
 
-    // the compile errors that say what the code uses is not defined: a variable, a Sub or Function, a member of a class.
+    // the diagnostics that say what the code uses is not defined: a variable, a Sub or Function, a member of a class, a type; and a variable no statement
+    // declares, without Option Explicit (RDC00128), which a module may be created for.
     private static readonly HashSet<string> GeneratedFrom = [.. new[]
     {
         global::RDCore.Runtime.LanguageCore.Errors.VBCompileErrorId.VariableNotDefined,
         global::RDCore.Runtime.LanguageCore.Errors.VBCompileErrorId.SubOrFunctionNotDefined,
         global::RDCore.Runtime.LanguageCore.Errors.VBCompileErrorId.MethodOrDataMemberNotFound,
-    }.Select(id => RDCoreDiagnosticCode.CompilePrefix + ((int)id).ToString("00000", System.Globalization.CultureInfo.InvariantCulture))];
+        global::RDCore.Runtime.LanguageCore.Errors.VBCompileErrorId.UserDefinedTypeNotDefined,
+    }.Select(id => RDCoreDiagnosticCode.CompilePrefix + ((int)id).ToString("00000", System.Globalization.CultureInfo.InvariantCulture)),
+        new RDCoreDiagnosticCode(RDCoreDiagnosticCode.CorePrefix, 128).ToString()];
 
-    // the action that writes what the code uses at the range of a compile error: with its edit, made and verified, or without it for a client that resolves
-    // it. A refused one is offered disabled, with why, to a client that shows it so.
-    private async Task<CodeAction?> GenerateFromUseActionAsync(DocumentUri lspUri, SourceRange range, CancellationToken token)
+    // the key of a resolved action's data that names the kind of module it creates (GeneratedModuleKind).
+    private const string ModuleKindDataKey = "moduleKind";
+
+    // the actions that write what the code uses at the range of a compile error: what is written in a module the code has, then each module that may be
+    // created; each with its edit, made and verified, or without it for a client that resolves it. A refused one is offered disabled, with why, to a client
+    // that shows it so.
+    private async Task<IReadOnlyList<CodeAction>> GenerateFromUseActionsAsync(DocumentUri lspUri, SourceRange range, CancellationToken token)
     {
         var documentUri = lspUri.ToUri();
-        if (generateFromUse is null || await generateFromUse.OfferAsync(documentUri, range, token) is not { } offer)
+        if (generateFromUse is null)
         {
-            return null;
+            return [];
         }
 
-        if (offer.Refusal is { } refusal)
+        var actions = new List<CodeAction>();
+        var createsFiles = client.TakesFileCreation();
+        foreach (var offer in await generateFromUse.OfferAsync(documentUri, range, createsFiles, token))
         {
-            return ShowsDisabled
-                ? new CodeAction
+            if (offer.Refusal is { } refusal)
+            {
+                if (ShowsDisabled)
                 {
-                    Title = offer.Title, Kind = CodeActionHandler.RefactorGenerateFromUse, Disabled = new CodeActionDisabled { Reason = refusal },
+                    actions.Add(new CodeAction
+                    {
+                        Title = offer.Title, Kind = CodeActionHandler.RefactorGenerateFromUse, Disabled = new CodeActionDisabled { Reason = refusal },
+                    });
                 }
-                : null;
+
+                continue;
+            }
+
+            var action = new CodeAction { Title = offer.Title, Kind = CodeActionHandler.RefactorGenerateFromUse };
+            if (ResolvesEdits)
+            {
+                int? version = documents.TryGetDocument(documentUri, out var document) ? document.Version : null;
+                var data = ResolvedData(RefactoringKinds.GenerateFromUse, lspUri, range, version);
+                if (offer.Module is { } module)
+                {
+                    data[ModuleKindDataKey] = module.ToString();
+                }
+
+                actions.Add(action with { Data = data });
+            }
+            else if (await generateFromUse.GenerateAsync(documentUri, range, offer.Module, createsFiles, token) is { Edit: { } edit }
+                && ForTheClient(edit.ToWorkspaceEdit()) is { } applicable)
+            {
+                actions.Add(action with { Edit = applicable });
+            }
         }
 
-        var action = new CodeAction { Title = offer.Title, Kind = CodeActionHandler.RefactorGenerateFromUse };
-        if (ResolvesEdits)
-        {
-            int? version = documents.TryGetDocument(documentUri, out var document) ? document.Version : null;
-            return action with { Data = ResolvedData(RefactoringKinds.GenerateFromUse, lspUri, range, version) };
-        }
-
-        return await generateFromUse.GenerateAsync(documentUri, range, token) is { Edit: { } edit } && ForTheClient(LspEditOf(edit)) is { } applicable
-            ? action with { Edit = applicable }
-            : null;
+        return actions;
     }
 
     // what a client resolves of what the code uses: its edit, verified, of the version of the document it was offered for; one that is refused, or whose
@@ -992,7 +1007,10 @@ internal sealed class CodeActions(
             return action;
         }
 
-        var answer = await generateFromUse.GenerateAsync(uri, range, token);
+        GeneratedModuleKind? module = offered[ModuleKindDataKey]?.ToString() is { } kind && Enum.TryParse<GeneratedModuleKind>(kind, out var parsed)
+            ? parsed
+            : null;
+        var answer = await generateFromUse.GenerateAsync(uri, range, module, client.TakesFileCreation(), token);
         var refusal = answer.Edit is not null && answer.Version != version ? GenerateFromUseService.DocumentChanged() : answer.Refusal;
         if (refusal is not null || answer.Edit is null)
         {
@@ -1001,7 +1019,7 @@ internal sealed class CodeActions(
 
         try
         {
-            return action with { Kind = CodeActionHandler.RefactorGenerateFromUse, Edit = Sendable(LspEditOf(answer.Edit)) };
+            return action with { Kind = CodeActionHandler.RefactorGenerateFromUse, Edit = Sendable(answer.Edit.ToWorkspaceEdit()) };
         }
         catch (WorkspaceEditNotSupportedException unsupported)
         {
@@ -1134,7 +1152,7 @@ internal sealed class CodeActions(
         }
 
         var answer = await closerToUsage.ApplyAsync(documentUri, position, [], [], token);
-        return answer.Edit is not null && ForTheClient(LspEditOf(answer.Edit)) is { } applicable
+        return answer.Edit is not null && ForTheClient(answer.Edit.ToWorkspaceEdit()) is { } applicable
             ? new CodeAction { Title = title, Kind = CodeActionHandler.RefactorMoveCloserToUsage, Edit = applicable }
             : null;
     }
@@ -1170,18 +1188,8 @@ internal sealed class CodeActions(
     private static WorkspaceEdit LspEditOf(MemberMoveAnswer answer) => LspEditOf(answer.Document, answer.Version, answer.Edits!);
 
     // the edits of one document as LSP writes them, of the version they were made from.
-    private static WorkspaceEdit LspEditOf(Uri document, int? version, IReadOnlyList<RefactorTextEdit> edits) => new()
-    {
-        DocumentChanges = new Container<WorkspaceEditDocumentChange>(new WorkspaceEditDocumentChange(new TextDocumentEdit
-        {
-            TextDocument = new OptionalVersionedTextDocumentIdentifier { Uri = DocumentUri.From(document), Version = version },
-            Edits = new TextEditContainer(edits.Select(edit => new TextEdit
-            {
-                Range = new OmniSharp.Extensions.LanguageServer.Protocol.Models.Range(edit.Range.Start.Line, edit.Range.Start.Character, edit.Range.End.Line, edit.Range.End.Character),
-                NewText = edit.NewText,
-            })),
-        })),
-    };
+    private static WorkspaceEdit LspEditOf(Uri document, int? version, IReadOnlyList<RefactorTextEdit> edits)
+        => new RefactorWorkspaceEdit { Documents = [new RefactorDocumentEdit { Uri = document, Version = version, Edits = edits }] }.ToWorkspaceEdit();
 
     // what a client with no dialog extracts with: the defaults, but for the duplicates, which the user confirms each of where the client asks for change
     // annotations, and which are not replaced where it cannot.
@@ -1204,7 +1212,7 @@ internal sealed class CodeActions(
                 TextDocument = new OptionalVersionedTextDocumentIdentifier { Uri = DocumentUri.From(document.Uri!), Version = document.Version },
                 Edits = new TextEditContainer(document.Edits.Select(each =>
                 {
-                    var range = new OmniSharp.Extensions.LanguageServer.Protocol.Models.Range(each.Range.Start.Line, each.Range.Start.Character, each.Range.End.Line, each.Range.End.Character);
+                    var range = each.Range.ToLsp();
                     return AnnotationOf(document.Uri!, each.Range) is { } annotation
                         ? new AnnotatedTextEdit { Range = range, NewText = each.NewText, AnnotationId = annotation }
                         : new TextEdit { Range = range, NewText = each.NewText };

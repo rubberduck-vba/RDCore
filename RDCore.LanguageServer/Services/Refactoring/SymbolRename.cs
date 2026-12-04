@@ -763,7 +763,7 @@ public static class SymbolRename
 
         var line = ModuleHeader.AttributesLineOf(source.Source);
         var newLine = source.Source.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
-        return new RenameEdit(source.Module, new SourceRange(line, 0, line, 0), $"Attribute VB_Name = \"{newName}\"{newLine}", Document: source.Document);
+        return new RenameEdit(source.Module, new SourceRange(line, 0, line, 0), ModuleHeader.NameAttribute(newName, newLine), Document: source.Document);
     }
 
     // a form, a user control, a designer: the designer's text names the module too, on its first Begin line (Begin VB.Form Form1,

@@ -11,7 +11,8 @@ The language core states what it infers as facts of a procedure's semantic model
 ([**RD-VBAL §2.0.2** Client-Server Capabilities](rd-vbal.2.0.2.client-server-capabilities.md)).
 
 > [!NOTE]
-> **Not implemented.** Generating a class module from its uses (**VBC09311** _User-defined type not defined_).
+> **Not implemented.** A module generated from its uses has no default member for a `!` access (`Foo!Key`), and the uses in a project that references
+> the module's project do not shape it ([A Module From Its Uses](#a-module-from-its-uses)).
 
 ---
 ## The Model
@@ -212,6 +213,47 @@ It is refused, with why, when the object may be of two classes of the project (i
 of an `#If` block. Every module the edit changes is compiled again: a compile error it did not have refuses the edit, as does a name that would refer
 to something else. A local that a module without `Option Explicit` uses undeclared is the fix of **RDC00128** instead.
 
+### A Module From Its Uses
+
+A name that nothing declares and that the code uses as a module is offered the modules that serve every use of it in the project. It is offered on
+**VBC09302** where the name qualifies a member or is a value, on **VBC09311** _User-defined type not defined_ where it is a type, and on **RDC00128**
+where a module without `Option Explicit` qualifies a member with it. A name the code assigns or calls is not a module.
+
+|Its uses, in every module of the project|Offered|
+|---|---|
+|A qualifier of its members (`Foo.Bar`)|A standard module, and a class module with a default instance.|
+|A type (`As Foo`, `New Foo`, `TypeOf x Is Foo`, `Implements Foo`)|A class module.|
+|A value (`Process Foo`), or a qualifier and a type|A class module with a default instance (`VB_PredeclaredId = True`).|
+
+Each member is written from every use of it, as a member of a class of the project is. A member its uses assign is a `Public Property Get` and a
+`Property Let` (`Property Set` for an object) over the module's state, which one private record holds:
+
+```vb
+Private Type TFoo
+    Total As Long
+End Type
+
+Private this As TFoo
+```
+
+Each property reads and writes its member of `this`. A member its uses only call or read is a stub.
+
+The edit creates the file in the folder of the document the action is asked in, named as the module (`Foo.bas`, `Foo.cls`), and writes in it the
+header the VBE exports, `Option Explicit`, the record and its variable, then the members in the order of their first use. The client tells the server it
+created the file (`workspace/didCreateFiles`), which adds the module to the project file. A client that does not say it does is offered the action
+disabled.
+
+|Refused when|Why|
+|---|---|
+|A class implements the name (`Implements Foo`).|The members an interface needs are not read from its uses.|
+|A member is assigned with an index, or called with an argument left out.|The member cannot be written from its uses.|
+|The folder has a file of the module's name.|The edit does not create a file over another.|
+|The name is longer than 31 characters.|A module name is at most 31 characters.|
+
+The project is compiled again with the module: the module raises no compile error, a module that uses the name raises none it did not, and every name of
+the project refers to what it did, but for a name that referred to nothing. The members of a standard module are global, so a member named as a function
+another module calls (`Foo.Left` beside `Left(s, 1)`) refuses the standard module; a class with a default instance serves it.
+
 ---
 ## Implementation
 
@@ -226,8 +268,9 @@ to something else. A local that a module without `Option Explicit` uses undeclar
 |`MaterializedTypes`|The type the fixes of **RDC00106** and **RDC00128** declare a local as.|
 |`DeclareAsClassPlanner`|The class a local is declared as, the edits, or why it is refused.|
 |`DeclareAsClassService`|The refactoring, verified on the module the edits leave.|
-|`GenerateFromUsePlanner`|What a use generates, its shape, its parameters, the edits, or why it is refused.|
-|`GenerateFromUseService`|The refactoring, verified on every module the edits leave.|
+|`GenerateFromUsePlanner`|What a use generates, its shape, its parameters, the edits, or why it is refused; the modules a name's uses take, and their text.|
+|`InstanceState`|The record that holds a module's state, and the properties over it, which Encapsulate Field writes too.|
+|`GenerateFromUseService`|The refactoring, verified on every module the edits leave, and on the project with the module it creates.|
 
 ---
 ## Tests
@@ -244,3 +287,4 @@ to something else. A local that a module without `Option Explicit` uses undeclar
 |The type the fix of **RDC00128** declares|`UndeclaredVariableAnalyzerTests`|
 |Declare As Class: each offer runs the same program and raises no new diagnostic; each refusal and where|`DeclareAsClassServiceTests`|
 |Generate From Use: each shape compiles and raises nothing new but **RDC01013** and **RDC01023**; each refusal|`GenerateFromUseServiceTests`|
+|Generate From Use, a module: the kinds each use is offered, the module created compiles and runs; each refusal|`GenerateFromUseServiceTests`|

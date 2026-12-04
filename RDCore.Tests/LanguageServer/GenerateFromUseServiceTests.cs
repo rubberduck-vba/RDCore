@@ -55,7 +55,9 @@ public sealed class GenerateFromUseServiceTests
     private sealed record class Fixture(
         GenerateFromUseService Service, RenameService Rename, IWorkspaceDocumentService Documents, IParsingClientService Parsing);
 
-    private static Fixture Workspace(string program, (string Name, string Source)[]? modules = null, bool integerReported = true)
+    private static Fixture Workspace(
+        string program, (string Name, string Source)[]? modules = null, bool integerReported = true, (string Name, string Source)[]? classes = null,
+        System.IO.Abstractions.IFileSystem? fileSystem = null)
     {
         var documents = Substitute.For<IWorkspaceDocumentService>();
         var parsing = Substitute.For<IParsingClientService>();
@@ -63,7 +65,7 @@ public sealed class GenerateFromUseServiceTests
         WorkspaceDocument[] all =
         [
             new("Program.bas", Root, program, version: 3),
-            .. Classes.Select(each => new WorkspaceDocument(each.Name + ".cls", Root, each.Source, version: 1)),
+            .. Classes.Concat(classes ?? []).Select(each => new WorkspaceDocument(each.Name + ".cls", Root, each.Source, version: 1)),
             .. (modules ?? []).Select(each => new WorkspaceDocument(each.Name + ".bas", Root, each.Source, version: 2)),
         ];
         documents.GetAllDocuments().Returns(all);
@@ -92,8 +94,17 @@ public sealed class GenerateFromUseServiceTests
         disabled.Codes.Returns(integerReported
             ? new HashSet<RDCoreDiagnosticCode>()
             : new HashSet<RDCoreDiagnosticCode> { RDCoreDiagnosticId.IntegerDataTypeDeclaration.ToCode() });
-        return new(new GenerateFromUseService(rename, parsing, disabled), rename, documents, parsing);
+        return new(new GenerateFromUseService(rename, parsing, disabled, fileSystem ?? new System.IO.Abstractions.TestingHelpers.MockFileSystem()),
+            rename, documents, parsing);
     }
+
+    // what is offered at a range in a module the code has: one offer, or none.
+    private static async Task<GenerateFromUseOffer?> OfferAsync(GenerateFromUseService service, SourceRange at)
+        => (await service.OfferAsync(Document("Program.bas"), at, createsFiles: true, CancellationToken.None)).SingleOrDefault(offer => offer.Module is null);
+
+    // what is written at a range in a module the code has.
+    private static Task<GenerateFromUseAnswer> GenerateAsync(GenerateFromUseService service, SourceRange at)
+        => service.GenerateAsync(Document("Program.bas"), at, module: null, createsFiles: true, CancellationToken.None);
 
     private static string Program(params string[] body) => CodeActionFixture.Module(["Option Explicit", "Public Sub Main()", .. body, "End Sub"]);
 
@@ -110,13 +121,15 @@ public sealed class GenerateFromUseServiceTests
     }
 
     // what the analyzers find in a module of the workspace, by its name.
-    private static async Task<(string Text, SourceRange Range)[]> FindingsOfAsync(string program, (string Name, string Source)[] classes, string module)
+    private static async Task<(string Text, SourceRange Range)[]> FindingsOfAsync(
+        string program, (string Name, string Source)[] classes, string module, (string Name, string Source)[]? modules = null)
     {
-        var payload = await ModuleWorkspace.SemanticsAsync(classes, program);
+        var payload = await ModuleWorkspace.SemanticsAsync(classes, program, modules: modules);
         var model = payload.Modules.Single(each => each.Module.Fragment.TrimStart('#') == module);
-        var extension = module == "Program" ? ".bas" : ".cls";
+        var standard = (modules ?? []).Where(each => each.Name == module).ToArray();
+        var extension = module == "Program" || standard.Length > 0 ? ".bas" : ".cls";
         var uri = new Uri(Path.Combine(ModuleWorkspace.Root, module + extension));
-        var source = module == "Program" ? program : classes.Single(each => each.Name == module).Source;
+        var source = module == "Program" ? program : standard.Concat(classes).First(each => each.Name == module).Source;
         return [.. CodeActionFixture.FindingsOf(new ModuleAnalysisContext(uri, new ModuleParser().Parse(uri, source), model))
             .Select(finding => ($"{finding.Code}: {finding.Message}", finding.Range))];
     }
@@ -137,7 +150,7 @@ public sealed class GenerateFromUseServiceTests
         string program, SourceRange at, (string Name, string Source)[]? modules = null, bool integerReported = true)
     {
         Assert.IsNotEmpty(await ModuleWorkspace.LoadErrorsAsync(Classes, modules ?? [], program), "the premise: the program does not compile");
-        var answer = await Workspace(program, modules, integerReported).Service.GenerateAsync(Document("Program.bas"), at, CancellationToken.None);
+        var answer = await GenerateAsync(Workspace(program, modules, integerReported).Service, at);
         Assert.IsNull(answer.Refusal, answer.Refusal);
         Assert.AreEqual(3, answer.Version);
 
@@ -282,7 +295,7 @@ public sealed class GenerateFromUseServiceTests
     public async Task AMemberOfAnObjectSetToOneClass_IsWrittenInThatClass()
     {
         var program = Program("    Dim thing As Object", "    Set thing = New Crate", "    thing.Unpack");
-        var answer = await Workspace(program).Service.GenerateAsync(Document("Program.bas"), At(program, "thing.Unpack", "Unpack"), CancellationToken.None);
+        var answer = await GenerateAsync(Workspace(program).Service, At(program, "thing.Unpack", "Unpack"));
 
         Assert.IsNull(answer.Refusal, answer.Refusal);
         Assert.AreEqual("Crate", Path.GetFileNameWithoutExtension(answer.Edit!.Documents.Single().Uri!.LocalPath));
@@ -298,8 +311,8 @@ public sealed class GenerateFromUseServiceTests
         var (service, _, _, _) = Workspace(program);
         var at = At(program, "thing.Unpack", "Unpack");
 
-        var offer = await service.OfferAsync(Document("Program.bas"), at, CancellationToken.None);
-        var answer = await service.GenerateAsync(Document("Program.bas"), at, CancellationToken.None);
+        var offer = await OfferAsync(service, at);
+        var answer = await GenerateAsync(service, at);
 
         Assert.AreEqual(GenerateFromUseService.RefusalOf(new GenerateFromUsePlan(GenerateFromUseShape.Member, "Unpack", "Function", null, [],
             new GenerateFromUseRefusal(GenerateFromUseRefusalKind.SeveralClasses, ["Box", "Crate"]))), offer?.Refusal);
@@ -317,7 +330,7 @@ public sealed class GenerateFromUseServiceTests
         var program = Program(body.Split('|'));
         var (service, _, _, _) = Workspace(program);
 
-        var offer = await service.OfferAsync(Document("Program.bas"), At(program, written, name), CancellationToken.None);
+        var offer = await OfferAsync(service, At(program, written, name));
 
         Assert.AreEqual(GenerateFromUseService.RefusalOf(new GenerateFromUsePlan(Enum.Parse<GenerateFromUseShape>(shape), name, keyword, null, [],
             new GenerateFromUseRefusal(GenerateFromUseRefusalKind.Integer))), offer?.Refusal);
@@ -329,7 +342,8 @@ public sealed class GenerateFromUseServiceTests
     public async Task NothingIsOffered_Where(string body, string written, string word)
     {
         var program = Program(body.Split('|'));
-        Assert.IsNull(await Workspace(program).Service.OfferAsync(Document("Program.bas"), At(program, written, word), CancellationToken.None));
+        Assert.IsEmpty(
+            await Workspace(program).Service.OfferAsync(Document("Program.bas"), At(program, written, word), createsFiles: true, CancellationToken.None));
     }
 
     // without Option Explicit, a name nothing declares is a local, which RDC00128 declares.
@@ -339,7 +353,202 @@ public sealed class GenerateFromUseServiceTests
         var program = CodeActionFixture.Module(["Public Sub Main()", "    total = 2", "    Debug.Print total", "End Sub"]);
         Assert.IsEmpty(await ModuleWorkspace.LoadErrorsAsync(Classes, program), "the premise: the program compiles");
 
-        Assert.IsNull(await Workspace(program).Service.OfferAsync(Document("Program.bas"), At(program, "total = 2", "total"), CancellationToken.None));
+        Assert.IsEmpty(await Workspace(program).Service.OfferAsync(Document("Program.bas"), At(program, "total = 2", "total"), createsFiles: true,
+            CancellationToken.None));
+    }
+
+    // ---- modules (RD-VBAL §2.4.4.6) ----
+
+    // a standard module of the workspace beside Program, which uses or declares what a test needs there.
+    private static (string Name, string Source)[] Helper(string? body)
+        => body is null ? [] : [("Helper", ModuleWorkspace.StandardModule("Helper", ["Option Explicit", .. body.Split('|')]))];
+
+    // the modules offered at a range: each kind, with its title and why it is refused.
+    private static async Task<GenerateFromUseOffer[]> ModuleOffersAsync(Fixture workspace, SourceRange at, bool createsFiles = true)
+        => [.. (await workspace.Service.OfferAsync(Document("Program.bas"), at, createsFiles, CancellationToken.None))
+            .Where(offer => offer.Module is not null)];
+
+    // the module created at a range: the edit creates its file beside the program and writes the module's whole text in it, and edits nothing else. The project
+    // then compiles, and the program and the module raise nothing new but RDC01013 and RDC01023 on the parameters of a stub.
+    private static async Task<(string Text, (string Name, string Source)[] Classes, (string Name, string Source)[] Modules)> AssertCreatedAsync(
+        string program, SourceRange at, GeneratedModuleKind kind, (string Name, string Source)[]? modules = null,
+        (string Name, string Source)[]? classes = null)
+    {
+        var answer = await Workspace(program, modules, classes: classes).Service
+            .GenerateAsync(Document("Program.bas"), at, kind, createsFiles: true, CancellationToken.None);
+        Assert.IsNull(answer.Refusal, answer.Refusal);
+        Assert.AreEqual(3, answer.Version, "the version of the program it was made from");
+
+        var file = Document("Foo" + (kind is GeneratedModuleKind.StandardModule ? ".bas" : ".cls"));
+        Assert.AreEqual(file.LocalPath, answer.Edit!.Created.Single().LocalPath);
+        var written = answer.Edit.Documents.Single();
+        Assert.AreEqual(file.LocalPath, written.Uri!.LocalPath, "the created file is the one document edited");
+        Assert.IsNull(written.Version, "a created file has no version");
+        var edit = written.Edits.Single();
+        Assert.AreEqual(default, edit.Range, "the text is written from the file's start");
+
+        (string Name, string Source)[] allClasses = [.. Classes, .. classes ?? []];
+        (string Name, string Source)[] allModules = [.. modules ?? []];
+        if (kind is GeneratedModuleKind.StandardModule)
+        {
+            allModules = [.. allModules, ("Foo", edit.NewText)];
+        }
+        else
+        {
+            allClasses = [.. allClasses, ("Foo", edit.NewText)];
+        }
+
+        Assert.IsEmpty(await ModuleWorkspace.LoadErrorsAsync(allClasses, allModules, program), "the project compiles");
+        var said = (await FindingsOfAsync(program, [.. Classes, .. classes ?? []], "Program", modules)).Select(each => each.Text).ToList();
+        var appeared = (await FindingsOfAsync(program, allClasses, "Program", allModules)).Where(each => !said.Remove(each.Text))
+            .Concat(await FindingsOfAsync(program, allClasses, "Foo", allModules))
+            .Where(each => !(StubCodes.Any(code => each.Text.StartsWith(code + ":", StringComparison.Ordinal)) && IsStubParameter(edit.NewText, each.Range)))
+            .ToArray();
+        Assert.IsEmpty(appeared, string.Join(" | ", appeared.Select(each => $"{each.Text} at {each.Range}")));
+        return (edit.NewText, allClasses, allModules);
+    }
+
+    [TestMethod]
+    [DataRow("    Foo.Bar 1, \"a\"", "Foo.Bar", null, "StandardModule|PredeclaredClass", DisplayName = "a qualifier: a standard module or a default instance")]
+    [DataRow("    Dim p As Foo|    Set p = New Foo|    p.Label = \"x\"", "Dim p As Foo", null, "ClassModule", DisplayName = "a type and New: a class")]
+    [DataRow("    Dim w As Foo", "Dim w As Foo", null, "ClassModule", DisplayName = "a type alone: a class")]
+    [DataRow("    Process Foo", "Process Foo", "Public Sub Process(ByVal item As Variant)|End Sub", "PredeclaredClass",
+        DisplayName = "a value: a default instance")]
+    [DataRow("    Dim p As Object|    Set p = New Foo", "New Foo", "Public Sub Other()|    Foo.Reset|End Sub", "PredeclaredClass",
+        DisplayName = "New in Program and a qualifier in Helper: a default instance")]
+    public async Task TheModulesOffered_AreTheKindsThatServeEveryUse(string body, string written, string? helper, string kinds)
+    {
+        var program = Program(body.Split('|'));
+        var offers = await ModuleOffersAsync(Workspace(program, Helper(helper)), At(program, written, "Foo"));
+
+        CollectionAssert.AreEqual(kinds.Split('|').Select(Enum.Parse<GeneratedModuleKind>).ToArray(), offers.Select(offer => offer.Module!.Value).ToArray());
+        Assert.IsTrue(offers.All(offer => offer.Refusal is null), string.Join(" | ", offers.Select(offer => offer.Refusal)));
+    }
+
+    [TestMethod]
+    public async Task AStandardModule_IsCreatedWithAStubOfEachMemberItsUsesCall()
+    {
+        var program = Program("    Foo.Bar 1, \"a\"");
+        Assert.IsNotEmpty(await ModuleWorkspace.LoadErrorsAsync(Classes, program), "the premise: the program does not compile");
+
+        var (text, _, _) = await AssertCreatedAsync(program, At(program, "Foo.Bar", "Foo"), GeneratedModuleKind.StandardModule);
+
+        Assert.AreEqual(ModuleWorkspace.StandardModule("Foo", "Option Explicit", "",
+            "Public Sub Bar(ByVal firstValue As Long, ByVal secondValue As String)", $"    Err.Raise 5 '{Todo}", "End Sub"), text);
+    }
+
+    // a member its uses assign is a stored property: the module's state is one private record, each member read and written through its property.
+    [TestMethod]
+    [DataRow(nameof(GeneratedModuleKind.StandardModule))]
+    [DataRow(nameof(GeneratedModuleKind.PredeclaredClass))]
+    public async Task AMemberItsUsesAssign_IsAStoredProperty_OfTheModulesInstanceState(string kind)
+    {
+        var program = Program("    Dim n As Long", "    Foo.Total = 3", "    n = Foo.Total", "    Debug.Print n");
+        var (text, classes, modules) = await AssertCreatedAsync(program, At(program, "Foo.Total = 3", "Foo"), Enum.Parse<GeneratedModuleKind>(kind));
+
+        StringAssert.Contains(text, "Option Explicit\r\n\r\nPrivate Type TFoo\r\n    Total As Long\r\nEnd Type\r\n\r\nPrivate this As TFoo\r\n");
+        StringAssert.Contains(text, "\r\nPublic Property Get Total() As Long\r\n    Total = this.Total\r\nEnd Property\r\n");
+        StringAssert.Contains(text, "\r\nPublic Property Let Total(ByVal value As Long)\r\n    this.Total = value\r\nEnd Property\r\n");
+        CollectionAssert.AreEqual(new[] { "3" }, await ModuleWorkspace.RunAsync(classes, modules, program));
+    }
+
+    [TestMethod]
+    public async Task AMemberItsUsesOnlyAssign_IsAStoredPropertyAll_TheSame()
+    {
+        var program = Program("    Foo.Flag = True");
+        var (text, _, _) = await AssertCreatedAsync(program, At(program, "Foo.Flag", "Foo"), GeneratedModuleKind.StandardModule);
+
+        StringAssert.Contains(text, "\r\nPublic Property Get Flag() As Boolean\r\n");
+        StringAssert.Contains(text, "\r\nPublic Property Let Flag(ByVal value As Boolean)\r\n");
+    }
+
+    [TestMethod]
+    public async Task AClassModule_IsCreatedWithoutADefaultInstance_WhereItsNameIsOnlyAType()
+    {
+        var program = Program("    Dim p As Foo", "    Set p = New Foo", "    p.Label = \"x\"", "    Debug.Print p.Label");
+        var (text, classes, modules) = await AssertCreatedAsync(program, At(program, "Dim p As Foo", "Foo"), GeneratedModuleKind.ClassModule);
+
+        StringAssert.Contains(text, "Attribute VB_PredeclaredId = False\r\n");
+        CollectionAssert.AreEqual(new[] { "x" }, await ModuleWorkspace.RunAsync(classes, modules, program));
+    }
+
+    [TestMethod]
+    public async Task AClassWithADefaultInstance_ServesNewInOneModuleAndAQualifierInAnother()
+    {
+        var program = Program("    Dim p As Object", "    Set p = New Foo", "    p.Reset", "    Foo.Reset");
+        var (text, _, _) = await AssertCreatedAsync(
+            program, At(program, "Set p = New Foo", "Foo"), GeneratedModuleKind.PredeclaredClass, Helper("Public Sub Other()|    Foo.Reset|End Sub"));
+
+        StringAssert.Contains(text, "Attribute VB_PredeclaredId = True\r\n");
+        StringAssert.Contains(text, "\r\nPublic Sub Reset()\r\n");
+    }
+
+    // without Option Explicit the name is an implicit local, which RDC00128 reports: the module's members bind once it is created, which a Variant's do not.
+    [TestMethod]
+    public async Task AModule_IsCreatedForAnImplicitLocal_AndEveryUseBindsToIt()
+    {
+        var program = CodeActionFixture.Module(["Public Sub Main()", "    Foo.Total = 3", "    Debug.Print Foo.Total", "End Sub"]);
+        var (_, classes, modules) = await AssertCreatedAsync(program, At(program, "Foo.Total = 3", "Foo"), GeneratedModuleKind.PredeclaredClass);
+
+        CollectionAssert.AreEqual(new[] { "3" }, await ModuleWorkspace.RunAsync(classes, modules, program));
+    }
+
+    // a standard module's members are global: a member named as a function of the standard library would take its calls in another module.
+    [TestMethod]
+    public async Task AStandardModule_IsRefused_WhereAMemberWouldTakeANameAnotherModuleCalls()
+    {
+        var program = Program("    Debug.Print Foo.Left");
+        var workspace = Workspace(program, Helper("Public Sub Other()|    Dim s As String|    s = \"ab\"|    Debug.Print Left(s, 1)|End Sub"));
+        var at = At(program, "Foo.Left", "Foo");
+
+        Task<GenerateFromUseAnswer> Created(GeneratedModuleKind kind)
+            => workspace.Service.GenerateAsync(Document("Program.bas"), at, kind, createsFiles: true, CancellationToken.None);
+        var standard = await Created(GeneratedModuleKind.StandardModule);
+        var predeclared = await Created(GeneratedModuleKind.PredeclaredClass);
+
+        Assert.IsNull(standard.Edit);
+        StringAssert.Contains(standard.Refusal, "Helper", "the refusal names where the name would refer to something else");
+        Assert.IsNull(predeclared.Refusal, predeclared.Refusal);
+    }
+
+    [TestMethod]
+    public async Task AModuleAClassImplements_IsRefused()
+    {
+        (string Name, string Source)[] shape = [("Shape", ModuleWorkspace.ClassModule("Shape", "Option Explicit", "Implements Foo"))];
+        var program = Program("    Dim p As Object", "    Set p = New Foo");
+
+        var offers = await ModuleOffersAsync(Workspace(program, classes: shape), At(program, "New Foo", "Foo"));
+
+        Assert.IsNotEmpty(offers);
+        Assert.IsTrue(offers.All(offer => offer.Refusal?.Contains("Shape", StringComparison.Ordinal) == true),
+            "each is refused, naming where the class implements it: " + string.Join(" | ", offers.Select(offer => offer.Refusal)));
+    }
+
+    // a file the project does not list is nothing of the workspace, but the edit would not create it over one.
+    [TestMethod]
+    public async Task AModuleWhoseFileExists_IsRefused()
+    {
+        var program = Program("    Foo.Bar");
+        var files = new System.IO.Abstractions.TestingHelpers.MockFileSystem();
+        files.AddFile(Path.Combine(Root, "Foo.bas"), new System.IO.Abstractions.TestingHelpers.MockFileData("Attribute VB_Name = \"Foo\""));
+
+        var offers = await ModuleOffersAsync(Workspace(program, fileSystem: files), At(program, "Foo.Bar", "Foo"));
+
+        StringAssert.Contains(offers.Single(offer => offer.Module is GeneratedModuleKind.StandardModule).Refusal, "Foo.bas");
+        Assert.IsNull(offers.Single(offer => offer.Module is GeneratedModuleKind.PredeclaredClass).Refusal, "Foo.cls does not exist");
+    }
+
+    [TestMethod]
+    public async Task AModuleNameLongerThan31Characters_IsRefused()
+    {
+        var name = new string('F', 32);
+        var program = Program($"    {name}.Bar");
+
+        var offers = await ModuleOffersAsync(Workspace(program), At(program, $"{name}.Bar", name));
+
+        Assert.IsNotEmpty(offers);
+        Assert.IsTrue(offers.All(offer => offer.Refusal?.Contains("31", StringComparison.Ordinal) == true),
+            string.Join(" | ", offers.Select(offer => offer.Refusal)));
     }
 
     // ---- the code action ----
@@ -384,6 +593,23 @@ public sealed class GenerateFromUseServiceTests
         StringAssert.Contains(resolved.Edit!.DocumentChanges!.Single().TextDocumentEdit!.Edits.Single().NewText, "Dim total As Long");
     }
 
+    // a client that has not opened the program knows no version of it: the edit it resolves is of the file as it is, as a rename's is.
+    [TestMethod]
+    public async Task TheCodeActionResolved_ForADocumentTheClientHasNotOpened_NamesNoVersion()
+    {
+        var program = Program("    total = 2", "    Debug.Print total");
+        var at = At(program, "total = 2", "total");
+        var workspace = Workspace(program);
+        workspace.Documents.IsOpen(Arg.Any<TextDocumentIdentifier>()).Returns(false);
+        var handler = Handler(workspace, resolvesEdits: true);
+        var position = new Range(at.Start.Line, at.Start.Character, at.Start.Line, at.Start.Character);
+        var offered = (await ActionsAsync(handler, position, CompileError(at, 9302))).Single();
+
+        var resolved = await handler.Handle(offered, CancellationToken.None);
+
+        Assert.IsNull(resolved.Edit!.DocumentChanges!.Single().TextDocumentEdit!.TextDocument.Version);
+    }
+
     [TestMethod]
     public async Task ARefusedGeneration_IsOfferedDisabled_ToAClientThatShowsIt()
     {
@@ -398,7 +624,71 @@ public sealed class GenerateFromUseServiceTests
         Assert.IsEmpty(hidden);
     }
 
-    private static CodeActionHandler Handler(Fixture workspace, bool showsDisabled = false, bool resolvesEdits = false)
+    // a client that creates files and tells the server (TakesFileCreation): a module created is offered to it.
+    [TestMethod]
+    public async Task AModuleCreated_IsOfferedOnTheCompileError_AsAFileCreatedThenWritten()
+    {
+        var program = Program("    Foo.Bar 1, \"a\"");
+        var at = At(program, "Foo.Bar", "Foo");
+        var range = new Range(at.Start.Line, at.Start.Character, at.Start.Line, at.Start.Character);
+
+        var actions = await ActionsAsync(Handler(Workspace(program), createsFiles: true), range, CompileError(at, 9302));
+
+        var standard = actions.Single(action => action.Title == "Create standard module 'Foo'");
+        Assert.IsTrue(actions.Any(action => action.Title == "Create class module 'Foo' with a default instance"));
+        var changes = standard.Edit!.DocumentChanges!.ToArray();
+        Assert.AreEqual(DocumentUri.From(Document("Foo.bas")), changes[0].CreateFile!.Uri, "the file is created first");
+        Assert.AreEqual(DocumentUri.From(Document("Foo.bas")), changes[1].TextDocumentEdit!.TextDocument.Uri, "then written");
+        Assert.IsNull(changes[1].TextDocumentEdit!.TextDocument.Version);
+        Assert.HasCount(2, changes);
+    }
+
+    [TestMethod]
+    public async Task AModuleCreated_IsOfferedOnRDC00128_WithoutOptionExplicit()
+    {
+        var program = CodeActionFixture.Module(["Public Sub Main()", "    Foo.Total = 3", "    Debug.Print Foo.Total", "End Sub"]);
+        var at = At(program, "Foo.Total = 3", "Foo");
+        var undeclared = CompileError(at, 0) with { Code = new RDCoreDiagnosticCode(RDCoreDiagnosticCode.CorePrefix, 128).ToString() };
+
+        var actions = await ActionsAsync(Handler(Workspace(program), createsFiles: true),
+            new Range(at.Start.Line, at.Start.Character, at.Start.Line, at.Start.Character), undeclared);
+
+        CollectionAssert.IsSubsetOf(new[] { "Create standard module 'Foo'", "Create class module 'Foo' with a default instance" },
+            actions.Where(action => action.Diagnostics?.Single() == undeclared).Select(action => action.Title).ToArray());
+    }
+
+    // the project file is the server's to update when the client says it created the file: a client that does not say so is offered it disabled.
+    [TestMethod]
+    public async Task AModuleCreated_IsOfferedDisabled_ToAClientThatDoesNotSayItCreatesFiles()
+    {
+        var program = Program("    Foo.Bar");
+        var at = At(program, "Foo.Bar", "Foo");
+        var range = new Range(at.Start.Line, at.Start.Character, at.Start.Line, at.Start.Character);
+
+        var modules = (await ActionsAsync(Handler(Workspace(program), showsDisabled: true), range, CompileError(at, 9302)))
+            .Where(action => action.Title.StartsWith("Create ", StringComparison.Ordinal)).ToArray();
+
+        Assert.HasCount(2, modules);
+        Assert.IsTrue(modules.All(action => action.Disabled?.Reason is { Length: > 0 } && action.Edit is null));
+    }
+
+    [TestMethod]
+    public async Task AModuleCreated_IsResolvedToTheKindItWasOfferedAs()
+    {
+        var program = Program("    Foo.Bar");
+        var at = At(program, "Foo.Bar", "Foo");
+        var handler = Handler(Workspace(program), resolvesEdits: true, createsFiles: true);
+        var offered = (await ActionsAsync(handler, new Range(at.Start.Line, at.Start.Character, at.Start.Line, at.Start.Character), CompileError(at, 9302)))
+            .Single(action => action.Title == "Create class module 'Foo' with a default instance");
+
+        var resolved = await handler.Handle(offered, CancellationToken.None);
+
+        Assert.IsNull(offered.Edit);
+        Assert.AreEqual(DocumentUri.From(Document("Foo.cls")), resolved.Edit!.DocumentChanges!.First().CreateFile!.Uri);
+        StringAssert.Contains(resolved.Edit.DocumentChanges!.Last().TextDocumentEdit!.Edits.Single().NewText, "Attribute VB_PredeclaredId = True");
+    }
+
+    private static CodeActionHandler Handler(Fixture workspace, bool showsDisabled = false, bool resolvesEdits = false, bool createsFiles = false)
     {
         var options = Options.Create(new SdkAppOptions { Workspace = new SdkWorkspaceOptions { WorkspaceUri = Root, Language = "vba" } });
         var handler = new CodeActionHandler(
@@ -418,7 +708,15 @@ public sealed class GenerateFromUseServiceTests
                         ResolveSupport = resolvesEdits ? new CodeActionCapabilityResolveSupportOptions { Properties = new Container<string>("edit") } : null,
                     },
                 },
-                Workspace = new WorkspaceClientCapabilities { WorkspaceEdit = new WorkspaceEditCapability { DocumentChanges = true } },
+                Workspace = new WorkspaceClientCapabilities
+                {
+                    WorkspaceEdit = new WorkspaceEditCapability
+                    {
+                        DocumentChanges = true,
+                        ResourceOperations = createsFiles ? new Container<ResourceOperationKind>(ResourceOperationKind.Create) : null,
+                    },
+                    FileOperations = new FileOperationsWorkspaceClientCapabilities { DidCreate = createsFiles },
+                },
             });
         return handler;
     }

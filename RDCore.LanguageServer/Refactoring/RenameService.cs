@@ -249,12 +249,12 @@ internal sealed class RenameService(
         var (assembled, _) = ParsedModule.Assemble(workspaceRoot, parts);
         var composition = referencedProjects.Compose(workspaceRoot, root, assembled, _compositions, token);
 
-        // the project again, some of its parts parsed from other texts (by the key of each, RenameModule.Key): what an edit of them would be composed as,
-        // which the cache does not keep.
-        WorkspaceComposition Recompose(IReadOnlyDictionary<string, SDK.Model.AST.ModuleParseResult> edited)
+        // the project again, some of its parts parsed from other texts (by the key of each, RenameModule.Key), and parts it does not have added: what an edit
+        // of them would be composed as, which the cache does not keep.
+        WorkspaceComposition Recompose(IReadOnlyDictionary<string, SDK.Model.AST.ModuleParseResult> edited, IReadOnlyList<ModulePart>? added)
         {
             var (reassembled, _) = ParsedModule.Assemble(workspaceRoot, modules.Select(module
-                => edited.TryGetValue(module.Key, out var parse) ? module.Part! with { Parse = parse } : module.Part!));
+                => edited.TryGetValue(module.Key, out var parse) ? module.Part! with { Parse = parse } : module.Part!).Concat(added ?? []));
             return referencedProjects.Compose(workspaceRoot, root, reassembled);
         }
 
@@ -279,11 +279,17 @@ internal sealed class RenameService(
 internal sealed class RenameWorkspace
 {
     /// <summary>
-    /// A project, composed: what its modules resolve in, the document of each, and the project composed again with some of its modules parsed from other
-    /// texts, by the key of each part (<see cref="RenameModule.Key"/>), or <see langword="null"/> for a project that is composed of nothing else.
+    /// A project composed again with some of its modules parsed from other texts, by the key of each part (<see cref="RenameModule.Key"/>), and the parts
+    /// of modules it does not have that an edit creates.
     /// </summary>
-    internal sealed record class ProjectPart(
-        RenameContext Context, IReadOnlyList<DocumentModule> Modules, Func<IReadOnlyDictionary<string, SDK.Model.AST.ModuleParseResult>, WorkspaceComposition>? Recompose = null);
+    internal delegate WorkspaceComposition Recomposition(
+        IReadOnlyDictionary<string, SDK.Model.AST.ModuleParseResult> edited, IReadOnlyList<ModulePart>? added = null);
+
+    /// <summary>
+    /// A project, composed: what its modules resolve in, the document of each, and the project composed again with some of its modules parsed from other
+    /// texts (<see cref="Recomposition"/>), or <see langword="null"/> for a project that is composed of nothing else.
+    /// </summary>
+    internal sealed record class ProjectPart(RenameContext Context, IReadOnlyList<DocumentModule> Modules, Recomposition? Recompose = null);
 
     /// <summary>
     /// The project and the module of a document; <see langword="null"/> for a document of no project.

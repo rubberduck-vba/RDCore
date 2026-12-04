@@ -53,4 +53,28 @@
   <data name="GenerateFromUseVerification_NewCompileError" xml:space="preserve">
     <value>« {0} » n'est pas créé : un module aurait une erreur de compilation qu'il n'a pas : {2}</value>
   </data>
+  <data name="GenerateFromUse_StandardModule" xml:space="preserve">
+    <value>Créer le module standard « {0} »</value>
+  </data>
+  <data name="GenerateFromUse_PredeclaredClass" xml:space="preserve">
+    <value>Créer le module de classe « {0} » avec une instance par défaut</value>
+  </data>
+  <data name="GenerateFromUse_ClassModule" xml:space="preserve">
+    <value>Créer le module de classe « {0} »</value>
+  </data>
+  <data name="GenerateFromUseRefusal_Implemented" xml:space="preserve">
+    <value>« {0} » n'est pas créé : l'instruction Implements à {1} demande des membres que cette action ne lit pas.</value>
+  </data>
+  <data name="GenerateFromUseRefusal_MemberNotWritten" xml:space="preserve">
+    <value>« {0} » n'est pas créé : son membre « {1} » à {2} ne peut pas être écrit à partir de ses usages.</value>
+  </data>
+  <data name="GenerateFromUseRefusal_FileExists" xml:space="preserve">
+    <value>« {0} » n'est pas créé : le fichier « {1} » existe.</value>
+  </data>
+  <data name="GenerateFromUseRefusal_NameTooLong" xml:space="preserve">
+    <value>« {0} » n'est pas créé : un nom de module compte au plus 31 caractères.</value>
+  </data>
+  <data name="GenerateFromUseRefusal_NoFileCreation" xml:space="preserve">
+    <value>« {0} » n'est pas créé : l'éditeur n'indique pas qu'il crée des fichiers et en avise le serveur.</value>
+  </data>
 </root>
