@@ -20,8 +20,8 @@ namespace RDCore.Symbols;
 /// <remarks>
 /// A declared type reaches the descriptor as a name (<see cref="SymbolDescriptor.DeclaredTypeName"/>), which the host resolves again in its
 /// own session (TypeNameOf): an intrinsic type, a class of the workspace and a type of the standard library (VBA) by their own name, a type of
-/// any other referenced library with the library's name, a user-defined type or an Enum of another module of the workspace with that module's
-/// name, and a name that did not resolve as it was written. A type that is not known has no name to carry, and the descriptor's is <c>null</c>.
+/// any other referenced library with the library's name, a user-defined type of another module of the workspace with that module's name, and a name
+/// that did not resolve as it was written. A type that is not known has no name to carry, and the descriptor's is <c>null</c>.
 /// </remarks>
 public static class SymbolDescriptorProjector
 {
@@ -168,14 +168,14 @@ public static class SymbolDescriptorProjector
     private static string Qualified(Symbol symbol, string name)
         => symbol.GetProperty(SymbolProperties.Library) is { Length: > 0 } library && library != StandardLibrary.LibraryName ? $"{library}.{name}" : name;
 
-    // a user-defined type or an Enum that another module of the workspace declares travels with the name of that module, and the host resolves it within
-    // that module (MS-VBAL 5.6.12). By its bare name the host would bind it again, from the module being defined, and get whatever ranks first there under
-    // that name: a procedural module of the project, a library's class, or another module's type of that name. A type of the module being projected keeps
-    // its bare name, which the host binds to the module's own type first, a Private one included.
+    // a user-defined type that another module of the workspace declares travels with the name of that module, and the host resolves it within that module
+    // (MS-VBAL 5.6.12). By its bare name the host would bind it again, from the module being defined, and get whatever ranks first there under that name: a
+    // procedural module of the project, a library's class, or another module's type of that name. A type of the module being projected keeps its bare
+    // name, which the host binds to the module's own type first, a Private one included. An Enum keeps its bare name always: no module names it, and
+    // MS-VBA reports "User-defined type not defined" for `Module2.Cols` (Excel: oracle module-qualified-type M01).
     private static string? OfAnotherModule(VBType type, string moduleKey) => type switch
     {
         VBUserDefinedType { Symbol: { } symbol } => OfAnotherModule(symbol, moduleKey),
-        VBEnumType { Symbol: { } symbol } => OfAnotherModule(symbol, moduleKey),
         _ => null,
     };
 

@@ -1533,7 +1533,8 @@ internal class DeclarationsParseTreeListener(Uri sourceUri, ModuleNode moduleNod
         var location = context.GetSourceLocation(_rootUri);
         var value = typeText.Split('.');
 
-        var qualifier = value.Length > 1 ? value[0] : null;
+        // the qualifier is everything before the name: `Project1.Module2` names a module of a project, and is no `Project1`.
+        var qualifier = value.Length > 1 ? string.Join('.', value[..^1]) : null;
         var name = value.Last();
 
         // MS-VBAL 5.2.3.1.4: `String * n` - the length is kept as written, a number or the name of a constant, for the symbols to make a fixed-length string of.
