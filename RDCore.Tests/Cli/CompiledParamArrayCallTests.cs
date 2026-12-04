@@ -1,3 +1,4 @@
+using RDCore.Runtime.Compiled;
 using static RDCore.Tests.Cli.CompiledArrayFieldTests;
 using static RDCore.Tests.Cli.CompiledDirectCallTests;
 
@@ -55,11 +56,11 @@ public sealed class CompiledParamArrayCallTests
             "End Function"), [],
             "| 3:1 2:2 5:0.5 2:3 11:True 2:7 5:2.5 8:x 3:300000  24167  41 |", ("Collected", 0), ("Written", 0), ("Bounds", 0));
 
-    // the same variable given twice is one variable: each element refers to it, and the second write sees the first. In a loop, compiled code reads what
-    // the call left in it each time round.
+    // the same variable given twice is one variable: each element refers to it, and the second write sees the first. In a loop, compiled code makes the
+    // call each time round and reads what it left in the variable.
     [TestMethod]
     public async Task AVariableGivenTwice_IsOneVariable_ForBothElements()
-        => await AssertCompiledAsync(Program(
+        => AssertMade(await CompiledErrorHandlingTests.AssertAlikeAsync(Program(
             "Public Sub Main()",
             "    Debug.Print Twice()",
             "End Sub",
@@ -76,7 +77,7 @@ public sealed class CompiledParamArrayCallTests
             "    For K = LBound(Args) To UBound(Args)",
             "        Args(K) = Args(K) * 2",
             "    Next",
-            "End Sub"), [], "| 60 |", ("Twice", 0));
+            "End Sub"), "Twice", 0, expected: "| 60 |"), calls: 2, raised: 0);
 
     // a ParamArray function called within an expression, in a loop, and one with a parameter before its ParamArray, which takes the first argument.
     [TestMethod]
@@ -102,11 +103,12 @@ public sealed class CompiledParamArrayCallTests
             "    Tally = First * 100 + UBound(Rest) + 1",
             "End Function"), [], "| 6018 |", ("Summed", 0));
 
-    // an element whose value raises an error raises it before the call is made, which an On Error of the caller takes (MS-VBAL §5.4.4). The caller hands
-    // the interpreter the error, and the statement Resume Next goes past, as it does an error of any statement: 2 recoveries.
+    // an element whose value raises an error raises it before the call is made, which an On Error of the caller takes (MS-VBAL §5.4.4): compiled code
+    // evaluates the element and raises the error, and makes no call. The caller hands the interpreter the error, and the statement Resume Next goes past,
+    // as it does an error of any statement: 2 recoveries.
     [TestMethod]
     public async Task AnElementThatRaisesAnError_RaisesItBeforeTheCall()
-        => await CompiledErrorHandlingTests.AssertAlikeAsync(Program(
+        => AssertMade(await CompiledErrorHandlingTests.AssertAlikeAsync(Program(
             "Private Calls As Long",
             "Public Sub Main()",
             "    Caller",
@@ -120,13 +122,13 @@ public sealed class CompiledParamArrayCallTests
             "End Sub",
             "Private Sub Noted(ParamArray Args() As Variant)",
             "    Calls = Calls + 1",
-            "End Sub"), "Caller", 2, expected: "| 6  0 |");
+            "End Sub"), "Caller", 2, expected: "| 6  0 |"), calls: 0, raised: 1);
 
     // an error the callee raises is the caller's to handle; what the callee assigned an element before it is in the caller's variable, and what it would
-    // have assigned after it is not.
+    // have assigned after it is not. Compiled code makes the call.
     [TestMethod]
     public async Task AnErrorRaisedInTheCallee_LeavesTheElementsItAssignedBeforeIt()
-        => await CompiledErrorHandlingTests.AssertAlikeAsync(Program(
+        => AssertMade(await CompiledErrorHandlingTests.AssertAlikeAsync(Program(
             "Public Sub Main()",
             "    Caller",
             "End Sub",
@@ -141,7 +143,7 @@ public sealed class CompiledParamArrayCallTests
             "    Args(0) = Args(0) * 10",
             "    Err.Raise 5",
             "    Args(1) = 7",
-            "End Sub"), "Caller", 2, expected: "| 5  10  2 |");
+            "End Sub"), "Caller", 2, expected: "| 5  10  2 |"), calls: 1, raised: 0);
 
     // what compiled code leaves the interpreter to collect - an element that makes a call, a String variable, an omitted element, which is Missing, an
     // element of an array, a member of a user-defined type, an object - is collected by it, in the same order, by reference where the interpreter refers
@@ -177,4 +179,14 @@ public sealed class CompiledParamArrayCallTests
             "        Args(K) = Args(K) & Args(K)",
             "    Next",
             "End Sub"), expected: "| 8 8 10 3 3 9 True2 ; abab 55  44 |");
+
+    // the calls the procedure compiled made through the invoker, a ParamArray's among them, and the errors it raised itself; under the random walk-back
+    // any activation may be handed to the interpreter, which then makes them.
+    private static void AssertMade(CompilationResult result, long calls, long raised)
+    {
+        if (!CompiledExecution.HandsOverAtRandom)
+        {
+            Assert.AreEqual((calls, raised), (result.Body!.IndirectCalls, result.Body.RaisedErrors), "calls made through the invoker, and errors raised");
+        }
+    }
 }
