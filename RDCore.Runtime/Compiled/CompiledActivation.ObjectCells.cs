@@ -291,12 +291,12 @@ public sealed partial class CompiledActivation
     /// the frame of any call lets go of it (MS-VBAL §5.3.1.10). A <c>Class_Terminate</c> that runs then may give the activation its frame, as any call does.
     /// </summary>
     /// <returns>
-    /// What the function returns: the object it was <c>Set</c> to (<c>Nothing</c> when it never was), or the payload its result variable holds;
-    /// <see langword="null"/> when that variable holds no payload, or the procedure is not a function.
+    /// What the function returns: the object it was <c>Set</c> to (<c>Nothing</c> when it never was), the <c>String</c> its result variable holds, or the
+    /// payload; <see langword="null"/> when that variable holds no payload, or the procedure is not a function.
     /// </returns>
     internal VBTypedValue? EndWithoutFrame()
     {
-        var returned = _body.ResultIsObject ? OwnResult() : TryReadResult(out var payload) ? payload.Typed() : null;
+        var returned = _body.ResultIsObject ? OwnResult() : _body.ResultIsText ? HeldResultText() : TryReadResult(out var payload) ? payload.Typed() : null;
         LetGoOfResult();
         LetGoOfObjects(me: null);
         return returned;

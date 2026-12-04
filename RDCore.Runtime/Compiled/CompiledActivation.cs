@@ -55,13 +55,14 @@ public sealed partial class CompiledActivation : ILightActivation
 
     // what an activation without a frame holds in place of one: the procedure it is of, the stack it is on, the instruction of the call it is making and the
     // number of that call among the body's callees (-1 when it is making none), or of the call of a function of the standard library among the body's
-    // libraries (-1 when it is making none), and its function result variable.
+    // libraries (-1 when it is making none), and its function result variable: a payload, or the text of a String (CompiledBody.ResultIsText).
     private readonly VBTypeMemberSymbol? _procedure;
     private readonly RuntimeCallStack? _stack;
     private int _pc;
     private int _call = -1;
     private int _library = -1;
     private ScalarPayload _result;
+    private string? _resultText;
     private bool _hasResult;
 
     // the error handling policy its On Error statements set, which its frame is given when the frame is made: an error compiled code fails at is handed to
@@ -128,7 +129,7 @@ public sealed partial class CompiledActivation : ILightActivation
         (_entered, _instance, _me) = (null, null, null);
         _scopes = scopes ?? _session.Symbols.Scopes;
         _directAt = -1;
-        (_pc, _call, _library, _hasResult, _failed, _unspilled) = (0, -1, -1, false, null, false);
+        (_pc, _call, _library, _hasResult, _resultText, _failed, _unspilled) = (0, -1, -1, false, null, null, false);
         _givenCount = 0;
         _errorHandler = ErrorHandlerState.Disabled;
         _knowns?.Clear();
@@ -216,7 +217,12 @@ public sealed partial class CompiledActivation : ILightActivation
             _ = frame.EnterCall(_body.Libraries[_library].Site);
         }
 
-        if (_hasResult)
+        // a String result is the text it was last assigned, or its type's default before it is first assigned, as the invoker seeds a frame's.
+        if (_body.ResultIsText)
+        {
+            frame.ReturnValue = ObjectReferences.AssignResult(_session, frame.ResultCell, HeldResultText());
+        }
+        else if (_hasResult)
         {
             frame.AssignResult(_result);
         }
@@ -2199,6 +2205,12 @@ internal sealed record class CompiledBody(Func<CompiledActivation, RuntimeExecut
     /// result in a cell of its own.
     /// </summary>
     public bool ResultIsObject { get; init; }
+
+    /// <summary>
+    /// Whether the body is of a function that returns a <c>String</c> of variable length (<see cref="ProcedureAnalysis.ResultIsText"/>): an activation
+    /// without a frame holds the text it was last assigned.
+    /// </summary>
+    public bool ResultIsText { get; init; }
 
     /// <summary>
     /// Whether an activation of the body holds in its frame what compiled code does not (<see cref="ProcedureAnalysis.NeedsFrame"/>): it is called through

@@ -364,6 +364,7 @@ internal sealed class ProcedureCompiler(PersistTarget? persist = null)
             Classes = analysis.Classes, News = analysis.News, EntersWithoutFrame = analysis.EntersWithoutFrame, MeSlot = analysis.MeSlot ?? -1, MemberFields = analysis.MemberFields,
             Libraries = analysis.Libraries, ArithmeticSites = analysis.ArithmeticSites, TextSlots = [.. analysis.TextSlots],
             ObjectSlots = [.. analysis.HeldObjectSlots], AliasSlots = [.. analysis.AliasSlots], ResultIsObject = analysis.ResultIsObject,
+            ResultIsText = analysis.ResultIsText,
         };
 
         // a call the body makes of itself is of the body just made.

@@ -40,18 +40,26 @@ public sealed partial class CompiledActivation
 
     /// <summary>
     /// Assigns the function result variable, of the <c>String</c> type, the text <paramref name="text"/> as it is (MS-VBAL §5.3.1, §5.4.3.8): as the
-    /// interpreter assigns it, where the frame holds it, until the function returns it.
+    /// interpreter assigns it, where the frame holds it, or the activation while it has none, until the function returns it.
     /// </summary>
     /// <param name="text">The text assigned; <see langword="null"/> for <c>vbNullString</c>.</param>
-    /// <returns><see langword="false"/> when the interpreter runs the statement: the activation has no frame to hold the result.</returns>
+    /// <returns><see langword="false"/> when the interpreter runs the statement: only under the random failed accesses.</returns>
     public bool TryAssignResultText(string? text)
     {
-        if (FailsAccessAtRandom() || Frame is not { } frame)
+        if (FailsAccessAtRandom())
         {
             return false;
         }
 
-        frame.ReturnValue = ObjectReferences.AssignResult(_session, frame.ResultCell, new VBStringValue(new ValueBindingHandle(new VBRuntimeValue<string>(text!))));
+        if (_frame is { } frame)
+        {
+            frame.ReturnValue = ObjectReferences.AssignResult(_session, frame.ResultCell, TextValue(text));
+        }
+        else
+        {
+            (_resultText, _hasResult) = (text, true);
+        }
+
         return true;
     }
 
@@ -87,11 +95,13 @@ public sealed partial class CompiledActivation
     /// zero-length string of its type's default before it is first assigned, then the text it was last assigned.
     /// </summary>
     /// <param name="text">The text read; <see langword="null"/> for <c>vbNullString</c>.</param>
-    /// <returns><see langword="false"/> when the interpreter reads it: the activation has no frame, or the frame holds no known text.</returns>
+    /// <returns><see langword="false"/> when the interpreter reads it: the frame holds no known text.</returns>
     public bool TryReadResultText(out string? text)
     {
         text = null;
-        if (FailsAccessAtRandom() || Frame is not { ReturnValue: VBStringValue { IsIndeterminate: false, RuntimeValue: VBRuntimeValue<string> held } })
+        if (FailsAccessAtRandom()
+            || (_frame is { } frame ? frame.ReturnValue : HeldResultText())
+                is not VBStringValue { IsIndeterminate: false, RuntimeValue: VBRuntimeValue<string> held })
         {
             return false;
         }
@@ -99,6 +109,13 @@ public sealed partial class CompiledActivation
         text = held.StoredValue;
         return true;
     }
+
+    // the String the function result variable holds while the activation has no frame: the text it was last assigned, or its type's default before it is
+    // first assigned, as the invoker seeds a frame's (MS-VBAL §5.3.1).
+    private VBTypedValue HeldResultText()
+        => _hasResult ? TextValue(_resultText) : ((VBReturningMemberSymbol)(_entered ?? _procedure)!).ResolvedType.DefaultValue;
+
+    private static VBStringValue TextValue(string? text) => new(new ValueBindingHandle(new VBRuntimeValue<string>(text!)));
 
     /// <summary>
     /// The payload the function result variable, of the <c>Variant</c> type, holds, when it holds one: a known value of a scalar type. When it holds
@@ -181,8 +198,7 @@ public sealed partial class CompiledActivation
         var outcome = returned is not null && _executor.Statements is StatementRuntimeSemanticsProvider statements
             && _list.Items[pc].Node is AssignmentStatementNode assignment
                 ? statements.AssignValue(_session, ContextAt(pc), assignment, returned)
-                : RuntimeExecutionOutcome.InternalError;
-        if (outcome.Kind is RuntimeExecutionOutcomeKind.Next)
+                : RuntimeExecutionOutcome.InternalError;        if (outcome.Kind is RuntimeExecutionOutcomeKind.Next)
         {
             return true;
         }
@@ -192,11 +208,12 @@ public sealed partial class CompiledActivation
         return false;
     }
 
-    // what an activation a call entered directly returned (ReturnedDirectly): the frame's function result, or the payload the activation holds it as while it
-    // has no frame, or the object its own result cell holds (OwnResult).
+    // what an activation a call entered directly returned (ReturnedDirectly): the frame's function result, or the payload or the text the activation holds it
+    // as while it has no frame, or the object its own result cell holds (OwnResult).
     private static VBTypedValue? ReturnedBy(CompiledActivation callee)
         => callee._frame is { } frame ? frame.ReturnValue
             : callee._body.ResultIsObject ? callee.OwnResult()
+            : callee._body.ResultIsText ? callee.HeldResultText()
             : callee.TryReadResult(out var payload) ? payload.Typed()
             : null;
 }
