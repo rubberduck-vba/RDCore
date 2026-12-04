@@ -16,6 +16,7 @@ using RDCore.SDK.Model.Types.Abstract;
 using RDCore.SDK.Model.Types.Complex;
 using RDCore.SDK.Platform;
 using RDCore.SDK.Platform.Protocol;
+using RDCore.SDK.Semantics;
 using RDCore.SDK.Semantics.Refactoring;
 using System.Text.RegularExpressions;
 
@@ -133,7 +134,7 @@ internal static partial class InterfaceImplementation
                 return null;
             }
 
-            target = new ImplementationTarget(implemented.Interface.Name, directive.Location.Range, IsVariable: false);
+            target = new ImplementationTarget(implemented.Interface.Name, directive.SourceLocation.Range, IsVariable: false);
             if (implemented.Invalid)
             {
                 return new ImplementationPlan(target, [], null, new(ImplementationRefusalKind.InvalidDirective));
@@ -175,7 +176,8 @@ internal static partial class InterfaceImplementation
 
     // the directive written on the line a range starts on.
     private static ImplementsDirectiveNode? DirectiveAt(ModuleNode tree, SourceRange range)
-        => tree.Children.OfType<ImplementsDirectiveNode>().FirstOrDefault(directive => directive.NameExpression is not null && OnItsLines(directive.Location.Range, range));
+        => tree.Children.OfType<ImplementsDirectiveNode>().FirstOrDefault(directive => directive.NameExpression is not null
+            && OnItsLines(directive.SourceLocation.Range, range));
 
     // the WithEvents variable declared on the line a range starts on.
     private static VariableDeclarationNode? WithEventsAt(ModuleNode tree, SourceRange range)
@@ -357,7 +359,7 @@ internal static partial class InterfaceImplementation
 
                 if (parameter.Children.OfType<ExpressionNode>().FirstOrDefault(child => child is not AsTypeExpressionNode) is { } value)
                 {
-                    declared += $" = {OneLine(text.Of(value.Location.Range))}";
+                    declared += $" = {OneLine(text.Of(value.SourceLocation.Range))}";
                 }
 
                 written.Add(declared);
@@ -382,13 +384,13 @@ internal static partial class InterfaceImplementation
                 }
 
                 var isParamArray = parameter is ParamArrayParameterSymbol;
-                var array = parameter.ResolvedType is VBArrayType ? "()" : string.Empty;
-                var written = $"{(parameter.IsOptional ? "Optional " : string.Empty)}{(isParamArray ? "ParamArray" : Passing(parameter.ParameterKind))} {parameter.Name}{array} As {NameOfType(parameter.ResolvedType)}";
+                var passing = $"{(parameter.IsOptional ? "Optional " : string.Empty)}{(isParamArray ? "ParamArray" : Passing(parameter.ParameterKind))}";
+                var written = $"{passing} {parameter.Name}{AsClauses.OfDeclarator(parameter.ResolvedType)}";
                 parameters.Add(new Parameter(parameter.Name, written, isParamArray));
             }
 
             var asClause = member is VBFunctionMemberSymbol or VBPropertyGetMemberSymbol && member.ResolvedType is not VBVoidType
-                ? $" As {NameOfType(member.ResolvedType)}"
+                ? AsClauses.OfResult(member.ResolvedType)
                 : string.Empty;
             return new Signature(parameters, string.Empty, asClause, IsObject(member.ResolvedType), member.ResolvedType is VBVariantType);
         }
@@ -404,15 +406,10 @@ internal static partial class InterfaceImplementation
         {
             var declared = context.PartOf(variable)?.Syntax.Children.OfType<VariableDeclarationNode>()
                 .FirstOrDefault(node => node.NameRange?.Start == variable.SelectionRange.Start || string.Equals(node.Name, variable.Name, StringComparison.OrdinalIgnoreCase));
-            return declared?.ChildNodes().OfType<AsTypeExpressionNode>().FirstOrDefault() is { } asType ? TypeNameOf(asType) : NameOfType(variable.ResolvedType);
+            return declared?.ChildNodes().OfType<AsTypeExpressionNode>().FirstOrDefault() is { } asType
+                ? TypeNameOf(asType)
+                : DeclaredTypeKinds.NameOf(variable.ResolvedType)!;
         }
-
-        private static string NameOfType(VBType type) => type switch
-        {
-            VBArrayType { ItemType: { } item } => NameOfType(item),
-            VBFixedStringType => "String",
-            _ => type.Name,
-        };
 
         private static bool IsObject(VBType type) => type is VBClassType or VBObjectType;
 

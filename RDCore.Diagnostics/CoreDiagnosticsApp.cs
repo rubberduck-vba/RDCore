@@ -7,6 +7,7 @@ using OmniSharp.Extensions.LanguageServer.Protocol.Server;
 using RDCore.Diagnostics.Analyzers;
 using RDCore.Diagnostics.Handlers;
 using RDCore.SDK.Client;
+using RDCore.SDK.Extensibility;
 using RDCore.SDK.Model.Diagnostics;
 using RDCore.SDK.Server;
 using RDCore.SDK.Server.Configuration;
@@ -37,18 +38,20 @@ internal class CoreDiagnosticsApp(
     IHealthCheckService<CoreDiagnosticsApp> healthCheckService,
     ILanguageServerProtocolTransportLayer transportLayer,
     ILogger<CoreDiagnosticsApp> logger)
-: RDCoreServerApp(options, serverStateProvider, healthCheckService, transportLayer, logger)
+: RDCoreExtensionServerApp(options, serverStateProvider, healthCheckService, transportLayer, logger)
 {
-    public override CoreServerComponent PlatformComponent => CoreServerComponent.Extension;
-
+    // the core extension's analyzers are built by the container, with the options the host configured: it registers them itself, and gives the base none
+    // (Analyzers), which then registers nothing of its own.
     protected override void ConfigureHandlers(IRDCoreLSPHandlerConfigurationBuilder builder)
     {
+        base.ConfigureHandlers(builder);
         builder.WithHandler<DiagnoseDocumentHandler>();
         builder.WithHandler<DiagnoseProjectHandler>();
     }
 
     protected override void ConfigureServices(IServiceCollection services)
     {
+        base.ConfigureServices(services);
         services.AddSingleton<ICoreDiagnosticsFactory, DiagnosticFactory>();
 
         // the analyzers are built by the container of the language server library, whose own AddOptions would supply an unconfigured default: it is handed the
@@ -115,6 +118,7 @@ internal class CoreDiagnosticsApp(
         services.AddSingleton<IModuleAnalyzer, ParamArrayOptionBaseAnalyzer>();
         services.AddSingleton<IModuleAnalyzer, QualifiedArrayOptionBaseAnalyzer>();
         services.AddSingleton<IModuleAnalyzer, ObsoleteObjectErrorConstantAnalyzer>();
+        services.AddSingleton<IModuleAnalyzer, PropertyAccessorOrderAnalyzer>();
         services.AddSingleton<IModuleAnalyzer, StopStatementAnalyzer>();
         services.AddSingleton<IModuleAnalyzer, VariableNotUsedAnalyzer>();
         services.AddSingleton<IModuleAnalyzer, VariableNotAssignedAnalyzer>();
@@ -202,13 +206,5 @@ internal class CoreDiagnosticsApp(
 
         // every project analyzer, which the project handler calls for each project of the workspace.
         services.AddSingleton<IProjectAnalyzer, DefaultProjectNameAnalyzer>();
-    }
-
-    protected override void Dispose(bool disposing)
-    {
-    }
-
-    protected override void RegisterServerCapabilities(ILanguageServer server, ClientCapabilities clientCapabilities)
-    {
     }
 }

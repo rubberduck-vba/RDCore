@@ -1023,7 +1023,8 @@ internal class DeclarationsParseTreeListener(Uri sourceUri, ModuleNode moduleNod
             && only is not (NamedArgumentNode or MissingArgumentNode or AddressOfExpressionNode)
             && context.lExpression() is VBAParser.IndexExprContext indexContext && indexContext.LPAREN()?.Symbol is { } open)
         {
-            var grouped = new SourceLocation(_rootUri, new SourceRange(new SourcePosition(open.Line - 1, open.Column).AnchoredAt(Anchor), index.Location.Range.End));
+            var grouped = new SourceLocation(_rootUri, new SourceRange(new SourcePosition(open.Line - 1, open.Column).AnchoredAt(Anchor),
+                index.SourceLocation.Range.End));
             callee = index.Callee;
             arguments = [new VBUnaryOperatorExpressionNode(OperatorSymbolNames.UnaryLetCoerceOp, GetCurrentNodeId(), grouped, [only])];
         }
@@ -1034,7 +1035,8 @@ internal class DeclarationsParseTreeListener(Uri sourceUri, ModuleNode moduleNod
             // missing, to the grammar, and it is a syntax error in MS-VBA - is an argument list, and without `Call` there is none to write (MS-VBAL 5.4.2.1). It stays in
             // the tree as it is written, as every statement that is a syntax error does.
             _errors.Report(
-                new SourceLocation(_rootUri, new SourceRange(new SourcePosition(strayOpen.Line - 1, strayOpen.Column).AnchoredAt(Anchor), stray.Location.Range.End)),
+                new SourceLocation(_rootUri, new SourceRange(new SourcePosition(strayOpen.Line - 1, strayOpen.Column).AnchoredAt(Anchor),
+                    stray.SourceLocation.Range.End)),
                 VBCompileErrorId.SyntaxError,
                 Exceptions.VBCompileError_CallArgumentsNeedCall_Verbose);
         }
@@ -1067,7 +1069,7 @@ internal class DeclarationsParseTreeListener(Uri sourceUri, ModuleNode moduleNod
             ObjectPrintExpressionNode print when IsDebugObject(print.Owner)
                 => new DebugPrintStatementNode(identity, location, [.. print.Items, .. AsPrintItems(list, arguments)])
                 {
-                    ObjectRange = print.Owner.Location.Range,
+                    ObjectRange = print.Owner.SourceLocation.Range,
                     MemberRange = (written as VBAParser.ObjectPrintExprContext)?.printMethod()?.SourceRange,
                 },
 
@@ -1075,15 +1077,15 @@ internal class DeclarationsParseTreeListener(Uri sourceUri, ModuleNode moduleNod
                 when IsDebugMember(member, Tokens.Assert)
                 => new DebugAssertStatementNode(identity, location, argument)
                 {
-                    ObjectRange = member.Owner!.Location.Range,
-                    MemberRange = member.Member.Location.Range,
+                    ObjectRange = member.Owner!.SourceLocation.Range,
+                    MemberRange = member.Member.SourceLocation.Range,
                 },
 
             MemberAccessExpressionNode member when IsDebugMember(member, Tokens.Assert) && arguments is [var argument]
                 => new DebugAssertStatementNode(identity, location, argument)
                 {
-                    ObjectRange = member.Owner!.Location.Range,
-                    MemberRange = member.Member.Location.Range,
+                    ObjectRange = member.Owner!.SourceLocation.Range,
+                    MemberRange = member.Member.SourceLocation.Range,
                 },
 
             _ => null,
@@ -1106,7 +1108,7 @@ internal class DeclarationsParseTreeListener(Uri sourceUri, ModuleNode moduleNod
             }
             if (arguments[index] is var argument and not MissingArgumentNode)
             {
-                yield return new PrintOutputItemNode(GetCurrentNodeId(), argument.Location, AsPrintClause(argument), Separator: null);
+                yield return new PrintOutputItemNode(GetCurrentNodeId(), argument.SourceLocation, AsPrintClause(argument), Separator: null);
             }
         }
     }
@@ -1116,14 +1118,14 @@ internal class DeclarationsParseTreeListener(Uri sourceUri, ModuleNode moduleNod
         {
             IndexExpressionNode { Callee: SimpleNameExpressionNode name, Arguments: [var count] }
                 when IsNamed(name, Tokens.Spc) && count is not (NamedArgumentNode or MissingArgumentNode)
-                => new PrintSpcClauseNode(GetCurrentNodeId(), argument.Location, count),
+                => new PrintSpcClauseNode(GetCurrentNodeId(), argument.SourceLocation, count),
 
             IndexExpressionNode { Callee: SimpleNameExpressionNode name, Arguments: [var column] }
                 when IsNamed(name, Tokens.Tab) && column is not (NamedArgumentNode or MissingArgumentNode)
-                => new PrintTabClauseNode(GetCurrentNodeId(), argument.Location, column),
+                => new PrintTabClauseNode(GetCurrentNodeId(), argument.SourceLocation, column),
 
             SimpleNameExpressionNode name when IsNamed(name, Tokens.Tab)
-                => new PrintTabClauseNode(GetCurrentNodeId(), argument.Location, null),
+                => new PrintTabClauseNode(GetCurrentNodeId(), argument.SourceLocation, null),
 
             _ => argument,
         };
@@ -1533,7 +1535,8 @@ internal class DeclarationsParseTreeListener(Uri sourceUri, ModuleNode moduleNod
         var location = context.GetSourceLocation(_rootUri);
         var value = typeText.Split('.');
 
-        var qualifier = value.Length > 1 ? value[0] : null;
+        // the qualifier is everything before the name: `Project1.Module2` is the module of a project, a qualifier of two parts.
+        var qualifier = value.Length > 1 ? string.Join('.', value[..^1]) : null;
         var name = value.Last();
 
         // MS-VBAL 5.2.3.1.4: `String * n` - the length is kept as written, a number or the name of a constant, for the symbols to make a fixed-length string of.
@@ -1739,7 +1742,9 @@ internal class DeclarationsParseTreeListener(Uri sourceUri, ModuleNode moduleNod
             }
         }
 
-        CurrentBuilder.AddChild(new IndexExpressionNode(GetCurrentNodeId(), context.GetSourceLocation(_rootUri), callee, arguments));
+        // MS-VBAL 5.6.10 binds the name Left by the number of arguments it is called with, so a simple name callee carries it.
+        var called = callee is SimpleNameExpressionNode name ? name with { IndexArgumentCount = arguments.Length } : callee;
+        CurrentBuilder.AddChild(new IndexExpressionNode(GetCurrentNodeId(), context.GetSourceLocation(_rootUri), called, arguments));
     }
 
     // the keyword a call is written on, by token: a name written [UBound], or typed with a hint, or a member called that, is

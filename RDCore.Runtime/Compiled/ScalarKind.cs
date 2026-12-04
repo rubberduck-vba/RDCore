@@ -106,19 +106,12 @@ internal static class ScalarKinds
         _ => null,
     };
 
+    // the shared instance of the type of each kind, by the kind's number: the kinds are numbered from 0, in this order. An array, as the speculation's
+    // reads and writes of a Variant look it up each time.
+    private static readonly VBType[] _types = [_byte, _integer, _long, _longLong, _boolean, _currency, _single, _double, _date];
+
     /// <summary>The type of a kind.</summary>
-    public static VBType TypeOf(ScalarKind kind) => kind switch
-    {
-        ScalarKind.Byte => _byte,
-        ScalarKind.Integer => _integer,
-        ScalarKind.Long => _long,
-        ScalarKind.LongLong => _longLong,
-        ScalarKind.Boolean => _boolean,
-        ScalarKind.Currency => _currency,
-        ScalarKind.Single => _single,
-        ScalarKind.Double => _double,
-        _ => _date,
-    };
+    public static VBType TypeOf(ScalarKind kind) => _types[(int)kind];
 
     /// <summary>Whether a value of the kind is held as a <see cref="long"/>: an integer type, a <c>Boolean</c> or a <c>Currency</c>.</summary>
     public static bool IsIntegral(ScalarKind kind) => kind is not (ScalarKind.Single or ScalarKind.Double or ScalarKind.Date);

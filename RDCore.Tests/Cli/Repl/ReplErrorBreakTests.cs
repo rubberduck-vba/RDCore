@@ -70,10 +70,10 @@ public sealed class ReplErrorBreakTests
     {
         var program = new ReplProgram { AttachedToWorkspace = attachedToWorkspace };
         var keys = new ScriptedKeys(interactive: false).Lines(attachedToWorkspace ? lines : [.. Program, .. lines]);
-        var shell = new ReplShell(
-            program, _console, _platform, new ReplDocument(program, _platform),
+        var shell = ReplShells.Of(
+            program, _console, _platform,
             new ReplCommandDispatcher([Quiet(ReplCommandNames.Splash), Quiet(ReplCommandNames.Memory), new RunReplCommand(), new ContReplCommand()]),
-            NullLogger<ReplShell>.Instance, new ConsolePromptEditor(keys, new StringWriter(), () => 80));
+            keys, new ConsolePromptEditor(keys, new StringWriter(), () => 80));
         await shell.RunAsync(CancellationToken.None);
     }
 

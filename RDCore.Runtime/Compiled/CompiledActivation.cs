@@ -12,6 +12,7 @@ using RDCore.SDK.Model.Values.Intrinsic;
 using RDCore.SDK.Model.Values.Runtime;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Runtime.Shared;
+using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 
@@ -54,13 +55,14 @@ public sealed partial class CompiledActivation : ILightActivation
 
     // what an activation without a frame holds in place of one: the procedure it is of, the stack it is on, the instruction of the call it is making and the
     // number of that call among the body's callees (-1 when it is making none), or of the call of a function of the standard library among the body's
-    // libraries (-1 when it is making none), and its function result variable.
+    // libraries (-1 when it is making none), and its function result variable: a payload, or the text of a String (CompiledBody.ResultIsText).
     private readonly VBTypeMemberSymbol? _procedure;
     private readonly RuntimeCallStack? _stack;
     private int _pc;
     private int _call = -1;
     private int _library = -1;
     private ScalarPayload _result;
+    private string? _resultText;
     private bool _hasResult;
 
     // the error handling policy its On Error statements set, which its frame is given when the frame is made: an error compiled code fails at is handed to
@@ -110,6 +112,7 @@ public sealed partial class CompiledActivation : ILightActivation
         _textAliases = body.TextSlots.Length == 0 ? [] : new bool[body.TextSlots.Length];
         _objects = body.ObjectSlots.Length == 0 ? [] : new ValueBindingHandle?[body.ObjectSlots.Length];
         _objectAliases = body.ObjectSlots.Length == 0 ? [] : new bool[body.ObjectSlots.Length];
+        _aliases = body.AliasSlots.Length == 0 ? [] : new IBindingHandle?[body.AliasSlots.Length];
         Begin();
     }
 
@@ -121,11 +124,12 @@ public sealed partial class CompiledActivation : ILightActivation
         Array.Clear(_ownsCell);
         Array.Clear(_texts);
         Array.Clear(_textAliases);
+        Array.Clear(_aliases);
         BeginObjects();
         (_entered, _instance, _me) = (null, null, null);
         _scopes = scopes ?? _session.Symbols.Scopes;
         _directAt = -1;
-        (_pc, _call, _library, _hasResult, _failed, _unspilled) = (0, -1, -1, false, null, false);
+        (_pc, _call, _library, _hasResult, _resultText, _failed, _unspilled) = (0, -1, -1, false, null, null, false);
         _givenCount = 0;
         _errorHandler = ErrorHandlerState.Disabled;
         _knowns?.Clear();
@@ -191,6 +195,12 @@ public sealed partial class CompiledActivation : ILightActivation
 
     private bool FailsAccessAtRandom() => _untilFailedAccess > 0 && --_untilFailedAccess == 0;
 
+    /// <summary>
+    /// Whether the cell compiled code is about to find again, after the interpreter ran an instruction or the program waited, cannot be read: the
+    /// activation is then the interpreter's, from where it is. One fails only under the random failed accesses.
+    /// </summary>
+    public bool FailsReload() => FailsAccessAtRandom();
+
     CallStackFrame ILightActivation.MakeFrame()
     {
         // a member of a class entered on an object (EnterMemberDirectly): its frame holds Me in the cell the activation held it in, which lets go of it.
@@ -207,7 +217,12 @@ public sealed partial class CompiledActivation : ILightActivation
             _ = frame.EnterCall(_body.Libraries[_library].Site);
         }
 
-        if (_hasResult)
+        // a String or a Variant result is what it was last assigned, or its type's default before it is first assigned, as the invoker seeds a frame's.
+        if (_body.ResultIsText || _body.ResultIsVariant)
+        {
+            frame.ReturnValue = ObjectReferences.AssignResult(_session, frame.ResultCell, _body.ResultIsText ? HeldResultText() : HeldResultVariant());
+        }
+        else if (_hasResult)
         {
             frame.AssignResult(_result);
         }
@@ -223,6 +238,7 @@ public sealed partial class CompiledActivation : ILightActivation
         }
 
         GiveObjects(frame);
+        GiveAliases(frame);
         GiveResult(frame);
 
         // a parameter the invoker gave a payload that compiled code has not read yet: the interpreter, given the activation before its entry ran, reads it
@@ -239,7 +255,7 @@ public sealed partial class CompiledActivation : ILightActivation
     }
 
     // the payload of each scalar parameter passed by value the invoker gave an activation it made without a frame (EnterThroughInvoker), and its slot - the
-    // complement of it once compiled code read it as it began (TryReadIntegral, TryReadFloating): from then on, the parameter is compiled code's, as one
+    // complement of it once compiled code read it as it began (TryRead): from then on, the parameter is compiled code's, as one
     // given through a typed entry is.
     private int[] _givenSlots = [];
     private ScalarPayload[] _given = [];
@@ -384,7 +400,7 @@ public sealed partial class CompiledActivation : ILightActivation
     /// <summary>
     /// Whether the cell of a <c>String</c> variable is one a call made directly gives a parameter passed by reference (<see cref="TakeTextReference"/>): a
     /// <see cref="TextCell"/>, which knows the address the variable has. A parameter bound to another cell (an element of an array) is given the address,
-    /// through the invoker (<see cref="SetTextReference"/>).
+    /// through the invoker (<see cref="SetVariableReference"/>).
     /// </summary>
     /// <param name="cell">The cell of the variable given.</param>
     public static bool IsTextCell(object? cell) => cell is TextCell;
@@ -443,17 +459,12 @@ public sealed partial class CompiledActivation : ILightActivation
     }
 
     /// <summary>
-    /// The cell numbered <paramref name="number"/>, of a slot of an integral kind that is not a parameter passed by reference: the frame's, when it holds
-    /// one for it - the cell an interpreted caller gave a parameter, a variable it declared - and one holding <paramref name="value"/> otherwise, which the
-    /// frame is given.
+    /// The cell numbered <paramref name="number"/>, of a scalar slot that is not a parameter passed by reference: the frame's, when it holds one for it (the
+    /// cell an interpreted caller gave a parameter, a variable it declared), and otherwise one holding the payload of the slot's kind, whose other half
+    /// compiled code gives as zero, which the frame is given.
     /// </summary>
     /// <returns><see langword="null"/> when the frame holds the variable in no cell of its kind: the activation is then the interpreter's.</returns>
-    public object? CellOfIntegral(int number, long value) => CellOf(number, value, 0);
-
-    /// <summary>The cell numbered <paramref name="number"/>, of a slot of a floating-point kind (<see cref="CellOfIntegral"/>).</summary>
-    public object? CellOfFloating(int number, double value) => CellOf(number, 0, value);
-
-    private ScalarCell? CellOf(int number, long integral, double floating)
+    public object? CellOf(int number, long integral, double floating)
     {
         var slot = _body.CellSlots[number];
         var type = VBEnumType.AsDeclaredType(((ITypedSymbol)_body.SlotSymbols[slot]).ResolvedType);
@@ -611,17 +622,6 @@ public sealed partial class CompiledActivation : ILightActivation
         return _hasResult;
     }
 
-    private void AssignResult(ScalarPayload payload)
-    {
-        if (_frame is { } frame)
-        {
-            frame.AssignResult(payload);
-            return;
-        }
-
-        (_result, _hasResult) = (payload, true);
-    }
-
     // how many polls go by before the next looks: a program is stopped within a few microseconds all the same.
     private const int PollInterval = 256;
 
@@ -654,6 +654,13 @@ public sealed partial class CompiledActivation : ILightActivation
     // what the last call that did not return did: the error it raised, or that the program was stopped in it; none when the callee was not one compiled code
     // calls, and the interpreter makes the call.
     private RuntimeExecutionOutcome? _failed;
+
+    // _failed of what did not go on: its error, or an internal error when it was stopped, which has no answer the interpreter takes from compiled code.
+    private void Fail(RuntimeExecutionOutcome outcome)
+        => _failed = outcome.Kind is RuntimeExecutionOutcomeKind.Error ? outcome : RuntimeExecutionOutcome.InternalError;
+
+    private void Fail(RuntimeSemanticsEvaluationResult result)
+        => _failed = result.IsInternalError ? RuntimeExecutionOutcome.InternalError : RuntimeExecutionOutcome.Error(result.ErrorInfo!);
 
     // a variable compiled code could not write into its frame (Spill): the frame has the activation as compiled code does not, and the interpreter goes on with it.
     private bool _unspilled;
@@ -691,7 +698,7 @@ public sealed partial class CompiledActivation : ILightActivation
     /// <summary>
     /// Gives the argument at <paramref name="index"/> of the call compiled code is about to make, of a <c>String</c> parameter given Strings: the text they
     /// are (<see langword="null"/> for <c>vbNullString</c>), a <c>String</c> as the interpreter passes one by value. A <c>String</c> variable given by
-    /// reference is given with <see cref="SetTextReference"/>.
+    /// reference is given with <see cref="SetVariableReference"/>.
     /// </summary>
     /// <param name="index">The argument's position in the callee's parameter list.</param>
     /// <param name="text">The text given; <see langword="null"/> for <c>vbNullString</c>.</param>
@@ -722,15 +729,15 @@ public sealed partial class CompiledActivation : ILightActivation
     }
 
     /// <summary>
-    /// Gives the argument at <paramref name="index"/> of the call compiled code is about to make, of a <c>String</c> parameter passed by reference given
-    /// a <c>String</c> variable of the activation: the variable's address, as the interpreter passes it (MS-VBAL §5.3.1.11). The variable has one address
-    /// from then on, whichever name it is read by, so <c>VarPtr</c> of the parameter is <c>VarPtr</c> of the variable; its cell is bound at the address,
-    /// and compiled code goes on reading and writing that cell.
+    /// Gives the argument at <paramref name="index"/> of the call compiled code is about to make, of a <c>String</c> or an object parameter passed by
+    /// reference given a variable of the activation of its type: the variable's address, as the interpreter passes it (MS-VBAL §5.3.1.11). The parameter is
+    /// a second name for the variable: <c>VarPtr</c> of the parameter is <c>VarPtr</c> of the variable, and what the callee assigns or Sets it to is what
+    /// the variable holds after the call, in the cell compiled code reads it from.
     /// </summary>
     /// <param name="index">The argument's position in the callee's parameter list.</param>
     /// <param name="slot">The slot of the variable given.</param>
     /// <returns><see langword="false"/> when the variable cannot be given an address: the interpreter then makes the call.</returns>
-    public bool SetTextReference(int index, int slot)
+    public bool SetVariableReference(int index, int slot)
     {
         // a run that fails accesses at random fails this one too, so the recovery is taken. The interpreter makes the call: the arguments given for it
         // so far are let go of, as a call made lets go of them (ForgetReferences).
@@ -760,7 +767,7 @@ public sealed partial class CompiledActivation : ILightActivation
     /// Calls the procedure numbered <paramref name="callee"/> of the body with the arguments given (<see cref="SetArgument"/>, <see cref="SetReference"/>), as
     /// the interpreter calls a procedure every parameter of which is a scalar passed by value - or, when any is passed by reference, with the cell of each
     /// variable given to one, which the parameter is a second name for (<see cref="CellReference"/>; the address of a <c>String</c> variable,
-    /// <see cref="SetTextReference"/>), and the value of anything else, of which the callee
+    /// <see cref="SetVariableReference"/>), and the value of anything else, of which the callee
     /// makes a cell of its own: the instruction at <paramref name="pc"/> is the one that makes
     /// the call, which the frame says while the callee runs.
     /// </summary>
@@ -904,7 +911,7 @@ public sealed partial class CompiledActivation : ILightActivation
             // an object parameter is one of the member's too, of the very type, which what it is given is Set-coerced to (SetObject). A Variant the call
             // leaves out is one of the member's too, given what the member's parameter is given (SetOmitted), and so is one given a variable's address, passed
             // by reference as the call's is (SetVariantReference). A String of variable length is one of the member's too, given the text or the variable's
-            // address (SetText, SetTextReference). A scalar the call leaves out is given the default the member it was bound to declares, which is this
+            // address (SetText, SetVariableReference). A scalar the call leaves out is given the default the member it was bound to declares, which is this
             // member's: an implemented member declares the defaults of the interface member (MS-VBAL §5.3.1.9), and one that does not is refused before
             // the program runs.
             if (parameter is ParamArrayParameterSymbol || ScalarKinds.Of(parameter.ResolvedType) != called.Parameters[i]
@@ -956,8 +963,8 @@ public sealed partial class CompiledActivation : ILightActivation
         (integral, floating) = (0, 0);
         if (!result.IsSuccess)
         {
-            _failed = result.IsInternalError ? RuntimeExecutionOutcome.InternalError : RuntimeExecutionOutcome.Error(result.ErrorInfo!);
-            EndStatementAfter(called, _failed.Value);
+            Fail(result);
+            EndStatementAfter(called, _failed!.Value);
             return false;
         }
 
@@ -1007,7 +1014,7 @@ public sealed partial class CompiledActivation : ILightActivation
 
     // the arguments as the interpreter passes them (RuntimeExpressionEvaluator.BindArguments): the cell of a variable, or a value of the parameter's type -
     // of which the callee makes a cell of its own when the parameter is passed by reference. They come after the first ones, which are the caller's to give:
-    // the object a member is called on. A String is given the text (SetText), or the address of the String variable given (SetTextReference). A Variant
+    // the object a member is called on. A String is given the text (SetText), or the address of the String variable given (SetVariableReference). A Variant
     // passed by reference given a variable of a scalar type is given its cell and the type the variable is declared as: the parameter reads the variable
     // as a Variant of that type, and what it is assigned is let-coerced to that type (MS-VBAL §5.3.1.11).
     private IRuntimeValue[] ArgumentsOf(CompiledCallee called, int first)
@@ -1243,7 +1250,7 @@ public sealed partial class CompiledActivation : ILightActivation
         if (outcome.Kind is not RuntimeExecutionOutcomeKind.ExitProcedure)
         {
             // as the invoker answers it (InvokeScalars): an error is the call's, and a call that was stopped has no answer.
-            _failed = outcome.Kind is RuntimeExecutionOutcomeKind.Error ? outcome : RuntimeExecutionOutcome.InternalError;
+            Fail(outcome);
             EndStatementAfter(_body.Callees[call], outcome);
             return false;
         }
@@ -1291,22 +1298,20 @@ public sealed partial class CompiledActivation : ILightActivation
     }
 
     // the end of an activation of a member entered without a frame, which still has none (EnterMemberDirectly): Me let go of as the invoker lets go of it
-    // (RuntimeProcedureInvoker.PopMemberActivation) - unless the program was ended in it - while the activation is still on the stack. A Class_Terminate that
-    // runs then gives it its frame, as any call does; it is then taken off the stack with that frame, which holds Me in the same cell, let go of already.
+    // (RuntimeProcedureInvoker.PopMemberActivation), while the activation is still on the stack. A Class_Terminate that runs then gives it its frame, as any
+    // call does; it is then taken off the stack with that frame, which holds Me in the same cell, let go of already. Only a member that returned has no
+    // frame: an error, a halt or a break gives the activation its frame before it ends.
     private RuntimeExecutionOutcome EndMember(CompiledActivation callee, ValueBindingHandle me, RuntimeExecutionOutcome outcome)
     {
-        // what its variables hold is let go of before Me, as the frame lets go of them (RuntimeProcedureInvoker.ReleaseLocals).
-        var released = outcome.Kind is not (RuntimeExecutionOutcomeKind.Halt or RuntimeExecutionOutcomeKind.Break);
-        if (released)
-        {
-            callee.LetGoOfResult();
-            callee.LetGoOfObjects(me);
-        }
+        Debug.Assert(outcome.Kind is RuntimeExecutionOutcomeKind.ExitProcedure, "a member that did not return ends with its frame");
 
+        // what its variables hold is let go of before Me, as the frame lets go of them (RuntimeProcedureInvoker.ReleaseLocals).
+        callee.LetGoOfResult();
+        callee.LetGoOfObjects(me);
         outcome = _invoker.PopCompiledActivation(outcome, light: callee._frame is null);
 
         // a cell that was let go of and given to no frame, not even by a Class_Terminate run as it was let go of, is the next activation's (_spareMe).
-        if (released && callee._frame is null)
+        if (callee._frame is null)
         {
             callee._spareMe = me;
         }
@@ -1502,68 +1507,36 @@ public sealed partial class CompiledActivation : ILightActivation
     }
 
     /// <summary>
-    /// The payload of the variable in <paramref name="slot"/>, of an integral kind, when its cell holds one it knows. When it does not, compiled code hands the
-    /// activation to the interpreter, which reads the variable where the frame has it. A parameter of an activation the invoker made without a frame is
-    /// read, the first time, in the payload it was given (<see cref="GivePayload"/>).
+    /// The payload of the variable in <paramref name="slot"/>, when its cell holds one it knows; compiled code takes the half of the variable's kind. When
+    /// it does not, compiled code hands the activation to the interpreter, which reads the variable where the frame has it. A parameter of an activation
+    /// the invoker made without a frame is read, the first time, in the payload it was given (<see cref="GivePayload"/>).
     /// </summary>
-    public bool TryReadIntegral(int slot, out long value)
+    public bool TryRead(int slot, out long integral, out double floating)
     {
         if (_frame is null && TryTakeGiven(slot, out var given))
         {
-            value = given.Integral;
+            (integral, floating) = (given.Integral, given.Floating);
             return true;
         }
 
-        value = 0;
+        (integral, floating) = (0, 0);
         if (!TryGetScalarCell(slot, out var scalar) || !scalar.TryRead(out var payload))
         {
             return false;
         }
 
-        value = payload.Integral;
+        (integral, floating) = (payload.Integral, payload.Floating);
         return true;
     }
 
     /// <summary>
-    /// The payload of the variable in <paramref name="slot"/>, of a floating-point kind, when its cell holds one it knows. When it does not, compiled code
-    /// hands the activation to the interpreter.
+    /// The payload of the variable in <paramref name="slot"/>, read back after the interpreter ran an instruction or the program waited
+    /// (<see cref="TryRead"/>).
     /// </summary>
-    public bool TryReadFloating(int slot, out double value)
+    public bool TryReload(int slot, out long integral, out double floating)
     {
-        if (_frame is null && TryTakeGiven(slot, out var given))
-        {
-            value = given.Floating;
-            return true;
-        }
-
-        value = 0;
-        if (!TryGetScalarCell(slot, out var scalar) || !scalar.TryRead(out var payload))
-        {
-            return false;
-        }
-
-        value = payload.Floating;
-        return true;
-    }
-
-    /// <summary>
-    /// The payload of the variable in <paramref name="slot"/>, of an integral kind, read back after the interpreter ran an instruction or the program waited
-    /// (<see cref="TryReadIntegral"/>).
-    /// </summary>
-    public bool TryReloadIntegral(int slot, out long value)
-    {
-        value = 0;
-        return !FailsAccessAtRandom() && TryReadIntegral(slot, out value);
-    }
-
-    /// <summary>
-    /// The payload of the variable in <paramref name="slot"/>, of a floating-point kind, read back after the interpreter ran an instruction or the program
-    /// waited (<see cref="TryReadFloating"/>).
-    /// </summary>
-    public bool TryReloadFloating(int slot, out double value)
-    {
-        value = 0;
-        return !FailsAccessAtRandom() && TryReadFloating(slot, out value);
+        (integral, floating) = (0, 0);
+        return !FailsAccessAtRandom() && TryRead(slot, out integral, out floating);
     }
 
     // the cell of the variable in slot: the one its slot holds; or, once the variable was given an address - passed by reference to a Declare, its VarPtr
@@ -1584,21 +1557,15 @@ public sealed partial class CompiledActivation : ILightActivation
         return scalar is not null;
     }
 
-    /// <summary>The payload of the function result variable, of an integral kind, when it holds one: what a debugger may have assigned it while the program waited.</summary>
-    public bool TryReadResultIntegral(out long value)
+    /// <summary>
+    /// The payload of the function result variable, read back when it holds one: what a debugger may have assigned it while the program waited. Compiled
+    /// code takes the half of the result's kind.
+    /// </summary>
+    public bool TryReloadResult(out long integral, out double floating)
     {
         ScalarPayload payload = default;
         var read = !FailsAccessAtRandom() && TryReadResult(out payload);
-        value = read ? payload.Integral : 0;
-        return read;
-    }
-
-    /// <summary>The payload of the function result variable, of a floating-point kind, when it holds one.</summary>
-    public bool TryReadResultFloating(out double value)
-    {
-        ScalarPayload payload = default;
-        var read = !FailsAccessAtRandom() && TryReadResult(out payload);
-        value = read ? payload.Floating : 0;
+        (integral, floating) = read ? (payload.Integral, payload.Floating) : (0, 0);
         return read;
     }
 
@@ -1617,25 +1584,6 @@ public sealed partial class CompiledActivation : ILightActivation
     {
         var frame = Frame;
         return (frame.TryGetSlotCell(slot, out var cell) || frame.TryResolve(_body.SlotSymbols[slot], out cell)) && cell is VariantCell variant ? variant : null;
-    }
-
-    /// <summary>
-    /// The cell of the <c>Variant</c> in <paramref name="slot"/> (<see cref="VariantCellOf"/>), found again after the interpreter ran an instruction or the
-    /// program waited.
-    /// </summary>
-    /// <param name="slot">The slot of the parameter or variable.</param>
-    /// <param name="cell">The cell found, as <see cref="VariantCellOf"/> finds it.</param>
-    /// <returns><see langword="false"/> when the frame cannot be read: the activation is then the interpreter's, from where it is.</returns>
-    public bool TryReloadVariantCell(int slot, out object? cell)
-    {
-        cell = null;
-        if (FailsAccessAtRandom())
-        {
-            return false;
-        }
-
-        cell = VariantCellOf(slot);
-        return true;
     }
 
     /// <summary>
@@ -1673,25 +1621,6 @@ public sealed partial class CompiledActivation : ILightActivation
 
         // a frame made as the call was made, under a debugger, which holds none of the activation's variables: given the variable's cell now.
         return Array.IndexOf(_body.ObjectSlots, slot) is var number and >= 0 ? GiveObject(frame, number) : null;
-    }
-
-    /// <summary>
-    /// The cell of the object in <paramref name="slot"/> (<see cref="ObjectCellOf"/>), found again after the interpreter ran an instruction or the program
-    /// waited. A <c>Set</c> stores the reference into the cell the slot holds, which this finds again.
-    /// </summary>
-    /// <param name="slot">The slot of the parameter or variable.</param>
-    /// <param name="cell">The cell found, as <see cref="ObjectCellOf"/> finds it.</param>
-    /// <returns><see langword="false"/> when the frame cannot be read: the activation is then the interpreter's, from where it is.</returns>
-    public bool TryReloadObjectCell(int slot, out object? cell)
-    {
-        cell = null;
-        if (FailsAccessAtRandom())
-        {
-            return false;
-        }
-
-        cell = ObjectCellOf(slot);
-        return true;
     }
 
     /// <summary>
@@ -1742,25 +1671,6 @@ public sealed partial class CompiledActivation : ILightActivation
         => new(_body.SlotSymbols[slot] is VBLocalVariableSymbol variable
             ? RuntimeProcedureInvoker.DefaultValueOf(_session, variable).Handle.Value
             : new VBRuntimeValue<string>(null!));
-
-    /// <summary>
-    /// The cell of the <c>String</c> in <paramref name="slot"/> (<see cref="StringCellOf"/>), found again after the interpreter ran an instruction or the
-    /// program waited.
-    /// </summary>
-    /// <param name="slot">The slot of the parameter or variable.</param>
-    /// <param name="cell">The cell found, as <see cref="StringCellOf"/> finds it.</param>
-    /// <returns><see langword="false"/> when the frame cannot be read: the activation is then the interpreter's, from where it is.</returns>
-    public bool TryReloadStringCell(int slot, out object? cell)
-    {
-        cell = null;
-        if (FailsAccessAtRandom())
-        {
-            return false;
-        }
-
-        cell = StringCellOf(slot);
-        return true;
-    }
 
     /// <summary>
     /// Two texts compared under the comparison mode of the module (MS-VBAL §5.6.9.5), as the interpreter compares them
@@ -1855,13 +1765,10 @@ public sealed partial class CompiledActivation : ILightActivation
         return 1;
     }
 
-    /// <summary>Writes the variable in <paramref name="slot"/>, of an integral kind, into its cell.</summary>
-    public void SpillIntegral(int slot, long value) => Spill(slot, value, 0);
-
-    /// <summary>Writes the variable in <paramref name="slot"/>, of a floating-point kind, into its cell.</summary>
-    public void SpillFloating(int slot, double value) => Spill(slot, 0, value);
-
-    private void Spill(int slot, long integral, double floating)
+    /// <summary>
+    /// Writes the variable in <paramref name="slot"/> into its cell: the payload of the variable's kind, whose other half compiled code gives as zero.
+    /// </summary>
+    public void Spill(int slot, long integral, double floating)
     {
         if (TryGetScalarCell(slot, out var scalar))
         {
@@ -1887,11 +1794,20 @@ public sealed partial class CompiledActivation : ILightActivation
         }
     }
 
-    /// <summary>Assigns the function result variable a payload of an integral kind.</summary>
-    public void AssignResultIntegral(long value) => AssignResult(new ScalarPayload(ScalarKinds.TypeOf(_body.ResultKind!.Value), value, 0));
+    /// <summary>
+    /// Assigns the function result variable a payload of the result's kind, whose other half compiled code gives as zero.
+    /// </summary>
+    public void AssignResult(long integral, double floating)
+    {
+        var payload = new ScalarPayload(ScalarKinds.TypeOf(_body.ResultKind!.Value), integral, floating);
+        if (_frame is { } frame)
+        {
+            frame.AssignResult(payload);
+            return;
+        }
 
-    /// <summary>Assigns the function result variable a payload of a floating-point kind.</summary>
-    public void AssignResultFloating(double value) => AssignResult(new ScalarPayload(ScalarKinds.TypeOf(_body.ResultKind!.Value), 0, value));
+        (_result, _hasResult) = (payload, true);
+    }
 
     /// <summary>
     /// Writes the state of the <c>For</c> loop numbered <paramref name="loop"/> into the frame, as its opener would have stashed it: its end and its step,
@@ -2069,23 +1985,13 @@ public sealed partial class CompiledActivation : ILightActivation
     }
 
     /// <summary>
-    /// The selector of the <c>Select Case</c> numbered <paramref name="select"/>, of an integral kind, read back from the frame: whether it was evaluated.
+    /// The selector of the <c>Select Case</c> numbered <paramref name="select"/>, read back from the frame: whether it was evaluated. Compiled code takes
+    /// the half of the payload of the selector's kind.
     /// </summary>
-    public bool ReloadSelectorIntegral(int select, out long selector)
+    public bool ReloadSelector(int select, out long integral, out double floating)
     {
         var evaluated = TryReadSelector(Frame, _body.Selects[select], out var payload);
-        selector = payload.Integral;
-        return evaluated;
-    }
-
-    /// <summary>
-    /// The selector of the <c>Select Case</c> numbered <paramref name="select"/>, of a floating-point kind, read back from the frame: whether it was
-    /// evaluated.
-    /// </summary>
-    public bool ReloadSelectorFloating(int select, out double selector)
-    {
-        var evaluated = TryReadSelector(Frame, _body.Selects[select], out var payload);
-        selector = payload.Floating;
+        (integral, floating) = (payload.Integral, payload.Floating);
         return evaluated;
     }
 
@@ -2105,24 +2011,13 @@ public sealed partial class CompiledActivation : ILightActivation
     }
 
     /// <summary>
-    /// The end and the step of the <c>For</c> loop numbered <paramref name="loop"/>, of an integral kind, read back from the frame: whether the loop was
-    /// opened.
+    /// The end and the step of the <c>For</c> loop numbered <paramref name="loop"/>, read back from the frame: whether the loop was opened. Compiled code
+    /// takes the half of each payload of the kind the loop counts in.
     /// </summary>
-    public bool ReloadForLoopIntegral(int loop, out long end, out long step, out bool countsDown)
+    public bool ReloadForLoop(int loop, out long endIntegral, out double endFloating, out long stepIntegral, out double stepFloating, out bool countsDown)
     {
-        var open = TryReadForLoop(Frame, _body.Loops[loop], out var endPayload, out var stepPayload, out countsDown);
-        (end, step) = (endPayload.Integral, stepPayload.Integral);
-        return open;
-    }
-
-    /// <summary>
-    /// The end and the step of the <c>For</c> loop numbered <paramref name="loop"/>, of a floating-point kind, read back from the frame: whether the loop
-    /// was opened.
-    /// </summary>
-    public bool ReloadForLoopFloating(int loop, out double end, out double step, out bool countsDown)
-    {
-        var open = TryReadForLoop(Frame, _body.Loops[loop], out var endPayload, out var stepPayload, out countsDown);
-        (end, step) = (endPayload.Floating, stepPayload.Floating);
+        var open = TryReadForLoop(Frame, _body.Loops[loop], out var end, out var step, out countsDown);
+        (endIntegral, endFloating, stepIntegral, stepFloating) = (end.Integral, end.Floating, step.Integral, step.Floating);
         return open;
     }
 
@@ -2298,10 +2193,28 @@ internal sealed record class CompiledBody(Func<CompiledActivation, RuntimeExecut
     public int[] ObjectSlots { get; init; } = [];
 
     /// <summary>
+    /// The slots of its record and array parameters (<see cref="ProcedureAnalysis.AliasSlots"/>), in order: an activation without a frame holds the cell of
+    /// the caller's variable each is a second name for, by its number here (<see cref="CompiledActivation.TakeAlias"/>).
+    /// </summary>
+    public int[] AliasSlots { get; init; } = [];
+
+    /// <summary>
     /// Whether the body is of a function that returns an object (<see cref="ProcedureAnalysis.ResultIsObject"/>): an activation without a frame holds its
     /// result in a cell of its own.
     /// </summary>
     public bool ResultIsObject { get; init; }
+
+    /// <summary>
+    /// Whether the body is of a function that returns a <c>String</c> of variable length (<see cref="ProcedureAnalysis.ResultIsText"/>): an activation
+    /// without a frame holds the text it was last assigned.
+    /// </summary>
+    public bool ResultIsText { get; init; }
+
+    /// <summary>
+    /// Whether the body is of a function that returns a <c>Variant</c> (<see cref="ProcedureAnalysis.ResultIsVariant"/>): an activation without a frame
+    /// holds the payload it was last assigned, of its own subtype.
+    /// </summary>
+    public bool ResultIsVariant { get; init; }
 
     /// <summary>
     /// Whether an activation of the body holds in its frame what compiled code does not (<see cref="ProcedureAnalysis.NeedsFrame"/>): it is called through

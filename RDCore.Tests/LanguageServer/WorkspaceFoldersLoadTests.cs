@@ -57,7 +57,7 @@ public sealed class WorkspaceFoldersLoadTests
 
     private sealed class Loaded(MockFileSystem files)
     {
-        public readonly ProjectFileService ProjectFiles = new(NullLogger<ProjectFileService>.Instance, files.Path, files.File, new ProjectFileLoader(files), () => SupportedLanguages.RDVBA);
+        public readonly ProjectFileService ProjectFiles = new(NullLogger<ProjectFileService>.Instance, files.Path, files.File, TestProjectFileLoader.Of(files), () => SupportedLanguages.RDVBA);
         public readonly DocumentStateProvider States = new(NullLogger<DocumentStateProvider>.Instance);
         public WorkspaceDocumentService Documents = null!;
         public WorkspaceProjects Projects = null!;
@@ -71,7 +71,7 @@ public sealed class WorkspaceFoldersLoadTests
             Projects = new WorkspaceProjects(ProjectFiles);
             Workspace = new WorkspaceService(
                 state, NullLogger<WorkspaceService>.Instance, files.Path, files.File, ProjectFiles, Documents, States,
-                () => SupportedLanguages.RDVBA, Projects, new ProjectFileLoader(files));
+                () => SupportedLanguages.RDVBA, Projects, TestProjectFileLoader.Of(files));
             await Workspace.LoadAsync(root, folders);
             return this;
         }
@@ -160,6 +160,22 @@ public sealed class WorkspaceFoldersLoadTests
 
         CollectionAssert.AreEqual(new[] { "Main" }, loaded.Names(App));
         Assert.AreEqual((App, Path.Combine("..", "Shared", "Util.bas")), loaded.Projects.Refused.Single());
+    }
+
+    // a .vbp lists any path, as vb6.exe opens it: the project it made lists a file no folder of the workspace holds, and loads it.
+    [TestMethod]
+    public async Task AFileNoFolderOfTheWorkspaceHolds_IsLoaded_WhenTheProjectIsAnImportOfAVbp()
+    {
+        var absolute = Path.Combine(Base, "Elsewhere", "Other.bas");
+        var files = Files();
+        files.AddFile(Path.Combine(App, ProjectFile.FileName),
+            ProjectImportedFrom(App, "App", "App.vbp", "Main.bas", Path.Combine("..", "Shared", "Util.bas"), absolute));
+        files.AddFile(absolute, new MockFileData("Attribute VB_Name = \"Other\"\r\n"));
+
+        var loaded = await new Loaded(files).LoadAsync(App, App);
+
+        CollectionAssert.AreEqual(new[] { "Main", "Other", "Util" }, loaded.Names(App));
+        Assert.IsEmpty(loaded.Projects.Refused);
     }
 
     [TestMethod]

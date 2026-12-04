@@ -51,6 +51,16 @@ public sealed class SplitHeaderParseTests
         Assert.ContainsSingle(procedure.Children.OfType<SDK.Model.AST.Statements.AssignmentStatementNode>(), "one body, read once");
     }
 
+    // the procedure has one End Function, its own: an alternative is a header, with no End of its own (MemberDeclarationNode.HeaderAlternatives).
+    [TestMethod]
+    public void AnAlternative_HasNoEndOfItsOwn()
+    {
+        var procedure = Procedure(Parse(PtrSafe));
+
+        Assert.AreEqual(6, procedure.EndRange?.Start.Line);
+        Assert.IsNull(Assert.ContainsSingle(procedure.HeaderAlternatives).EndRange);
+    }
+
     // a U+2028 or a U+2029 ends a physical line (MS-VBAL §3.2.1), and not the line a position counts (LSP 3.17): a branch starts after one, on that line.
     [TestMethod]
     [DataRow("\u2028", DisplayName = "U+2028 line separator")]

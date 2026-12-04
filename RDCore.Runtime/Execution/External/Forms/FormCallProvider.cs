@@ -18,10 +18,12 @@ using RDCore.SDK.Model.Values.Bindings;
 using RDCore.SDK.Model.Values.Intrinsic;
 using RDCore.SDK.Model.Values.Runtime;
 using RDCore.SDK.Runtime.Abstract.Execution;
+using RDCore.SDK.Runtime.Libraries;
 using RDCore.SDK.Runtime.Shared;
 using RDCore.SDK.Runtime.StdLib;
 using RDCore.SDK.Workspace.Forms;
 using RDCore.Runtime.LanguageCore.Errors;
+using static RDCore.SDK.Runtime.Libraries.MemberKind;
 
 namespace RDCore.Runtime.Execution.External.Forms;
 
@@ -76,7 +78,7 @@ public sealed class FormCallProvider(IRuntimeSession session, ExternalWorld outs
     private static readonly string LoadElementKey = GlobalKey(nameof(IStdGlobalClass.LoadElement));
     private static readonly string UnloadElementKey = GlobalKey(nameof(IStdGlobalClass.UnloadElement));
 
-    private static string GlobalKey(string member) => StdLibSymbolReader.ExternalTargetOf(typeof(IStdGlobalClass), typeof(IStdGlobalClass).GetMethod(member)!);
+    private static string GlobalKey(string member) => StdLibSymbolReader.ExternalTargetOf(typeof(IStdGlobalClass), member);
 
     // the VB library's global Forms, a Visual Basic 6.0 program's loaded forms: the session's one collection of them, answered here as UserForms is by the
     // standard library.
@@ -146,7 +148,12 @@ public sealed class FormCallProvider(IRuntimeSession session, ExternalWorld outs
             return FormsCollection();
         }
 
-        var (form, member, kind) = Parse(key);
+        if (!LibrarySymbolReader.TryParseExternalTarget(key, out var target))
+        {
+            return RuntimeSemanticsEvaluationResult.InternalError();
+        }
+
+        var (form, member, kind) = (target.Owner, target.Member, target.Kind);
         if (request.Arguments is not [VBRuntimeValue<VBRuntimeObjectId> { StoredValue: var identity }, ..])
         {
             return RuntimeSemanticsEvaluationResult.InternalError();
@@ -167,9 +174,9 @@ public sealed class FormCallProvider(IRuntimeSession session, ExternalWorld outs
             var bound = session.ExternalObjects.TryGet(identity, out var owner, out _) && ReferenceEquals(owner, outside.Automation);
             switch (member.ToUpperInvariant(), kind)
             {
-                case ("NAME", "get") when !visualBasic6:
+                case ("NAME", PropertyGet) when !visualBasic6:
                     return RuntimeSemanticsEvaluationResult.Success(new VBStringValue(form));
-                case ("VISIBLE", "get") when !bound && !visualBasic6:
+                case ("VISIBLE", PropertyGet) when !bound && !visualBasic6:
                     return RuntimeSemanticsEvaluationResult.Success(new VBBooleanValue(false));
 
                 // a program run unattended shows no form, modal or not, in the process or through an external host, and makes none to show: nobody is there to
@@ -190,17 +197,17 @@ public sealed class FormCallProvider(IRuntimeSession session, ExternalWorld outs
 
             return (member.ToUpperInvariant(), kind) switch
             {
-                ("NAME", "get") => RuntimeSemanticsEvaluationResult.Success(new VBStringValue(form)),
+                ("NAME", PropertyGet) => RuntimeSemanticsEvaluationResult.Success(new VBStringValue(form)),
                 ("SHOW", _) when visualBasic6 => ShowVisualBasic6(hosted, identity, request, resolver),
                 ("HIDE", _) when visualBasic6 => HideVisualBasic6(hosted, identity, request),
                 ("SHOW", _) => Show(hosted, request, designer),
                 ("HIDE", _) => Hosted(() => outside.Forms.Hide(hosted)),
-                ("CAPTION", "get") => RuntimeSemanticsEvaluationResult.Success(new VBStringValue(Hosted(() => outside.Forms.GetCaption(hosted)))),
-                ("CAPTION", "let") => Hosted(StringOf(request.Arguments[^1]), caption => outside.Forms.SetCaption(hosted, caption)),
-                ("VISIBLE", "get") => RuntimeSemanticsEvaluationResult.Success(new VBBooleanValue(Hosted(() => outside.Forms.IsShown(hosted)))),
-                ("LEFT" or "TOP" or "WIDTH" or "HEIGHT", "get") when !visualBasic6 =>
+                ("CAPTION", PropertyGet) => RuntimeSemanticsEvaluationResult.Success(new VBStringValue(Hosted(() => outside.Forms.GetCaption(hosted)))),
+                ("CAPTION", PropertyLet) => Hosted(StringOf(request.Arguments[^1]), caption => outside.Forms.SetCaption(hosted, caption)),
+                ("VISIBLE", PropertyGet) => RuntimeSemanticsEvaluationResult.Success(new VBBooleanValue(Hosted(() => outside.Forms.IsShown(hosted)))),
+                ("LEFT" or "TOP" or "WIDTH" or "HEIGHT", PropertyGet) when !visualBasic6 =>
                     RuntimeSemanticsEvaluationResult.Success(new VBSingleValue(Side(Hosted(() => outside.Forms.GetBounds(hosted)), member))),
-                ("LEFT" or "TOP" or "WIDTH" or "HEIGHT", "let") when !visualBasic6 =>
+                ("LEFT" or "TOP" or "WIDTH" or "HEIGHT", PropertyLet) when !visualBasic6 =>
                     Hosted(SingleOf(request.Arguments[^1]), side => outside.Forms.SetBounds(hosted, WithSide(outside.Forms.GetBounds(hosted), member, side))),
 
                 // a member of the VBA form object that the form host does not host raises 438 on a UserForm; a Visual Basic 6.0 form's own object model
@@ -609,13 +616,4 @@ public sealed class FormCallProvider(IRuntimeSession session, ExternalWorld outs
 
     private static string StringOf(IRuntimeValue argument)
         => VBStringType.TypeInfo.CreateValue(new ValueBindingHandle(argument)) is VBStringValue { Value: var text } ? text : string.Empty;
-
-    // `UserForms.Form.Member/kind`, as the form's designer stamped it.
-    private static (string Form, string Member, string Kind) Parse(string target)
-    {
-        var slash = target.LastIndexOf('/');
-        var path = target[(FormObject.LibraryName.Length + 1)..slash];
-        var dot = path.IndexOf('.');
-        return (path[..dot], path[(dot + 1)..], target[(slash + 1)..]);
-    }
 }

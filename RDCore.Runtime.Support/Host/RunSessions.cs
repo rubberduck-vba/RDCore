@@ -246,7 +246,7 @@ public sealed class RunSessions(
             && projectUri.AbsolutePath.EndsWith(".rdproj", StringComparison.OrdinalIgnoreCase)
             && Path.GetDirectoryName(projectUri.LocalPath) is { Length: > 0 } folder
                 ? folder
-                : projectUri.IsAbsoluteUri && projectUri.IsFile ? projectUri.LocalPath : projectUri.OriginalString);
+                : SymbolUri.FolderOf(projectUri));
 
     private static RpcErrorException Refused(int code, string message) => new(code, error: null!, message);
 
@@ -384,7 +384,7 @@ public sealed class RunSessions(
                 var parameter = parameters[index];
                 if (parameter is ParamArrayParameterSymbol)
                 {
-                    bound[index] = new VBRuntimeValue<VBRuntimeArrayValue>(new VBRuntimeArrayValue(new VBFixedSizeArrayValue([(0, -1)])));
+                    bound[index] = RuntimeProcedureInvoker.EmptyParamArray();
                 }
                 else if (index < arguments.Count)
                 {

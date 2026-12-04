@@ -1,3 +1,4 @@
+using RDCore.SDK.Platform.Components;
 using RDCore.SDK.Platform.Protocol;
 using RDCore.SDK.Workspace;
 using System.Diagnostics.CodeAnalysis;
@@ -37,12 +38,14 @@ internal interface IDebugWorkspace
     bool TryGetPath(string moduleName, out string path);
 
     /// <summary>
-    /// The modules of the program that declare a procedure it can start with (<see cref="RDCore.SDK.Workspace.ProgramEntryPoint"/>), by programmatic name and in
-    /// order of name, as the environment host defined them: none before the workspace is open, and none of another project's.
+    /// Where the program starts, as a run of it starts (<see cref="ProgramEntryPoint.Of"/>), with the modules of the program as the environment host defined
+    /// them: none before the workspace is open, and none of another project's.
     /// </summary>
-    /// <param name="entryPoint">The name of the procedure.</param>
+    /// <param name="entryPoint">The procedure the launch names, as a project's <c>build</c> section names one; <see langword="null"/> for where a run of the
+    /// project starts.</param>
     /// <param name="token">Cancels the request.</param>
-    Task<IReadOnlyList<string>> ModulesDeclaringAsync(string entryPoint, CancellationToken token);
+    /// <returns>The module and procedure the program starts at, or why it has none.</returns>
+    Task<HostEntryPointsResult> EntryPointAsync(string? entryPoint, CancellationToken token);
 
     /// <summary>
     /// Runs a procedure of a module of the workspace under a debugger.

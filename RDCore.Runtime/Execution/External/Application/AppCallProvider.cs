@@ -13,7 +13,9 @@ using RDCore.SDK.Model.Values.Intrinsic;
 using RDCore.SDK.Model.Values.Runtime;
 using RDCore.SDK.Platform;
 using RDCore.SDK.Runtime.Abstract.Execution;
+using RDCore.SDK.Runtime.Libraries;
 using RDCore.SDK.Runtime.Shared;
+using static RDCore.SDK.Runtime.Libraries.MemberKind;
 
 namespace RDCore.Runtime.Execution.External.Application;
 
@@ -117,60 +119,65 @@ public sealed class AppCallProvider(IRuntimeSession session) : IExternalCallProv
     private RuntimeSemanticsEvaluationResult Member(ExternalCallRequest request, IRuntimeSymbolResolver resolver, string key)
     {
         var application = SessionApplication.Of(session);
-        var slash = key.LastIndexOf('/');
-        var name = key[MemberPrefix.Length..slash];
-        var kind = key[(slash + 1)..];
-
-        return (name.ToUpperInvariant(), kind) switch
+        if (!LibrarySymbolReader.TryParseExternalTarget(key, out var target))
         {
-            ("PATH", "get") => Success(new VBStringValue(application.Folder)),
-            ("EXENAME", "get") => Success(new VBStringValue(application.ExecutableName)),
-            ("TITLE", "get") => Success(new VBStringValue(application.Title)),
-            ("TITLE", "let") => Assigned(request, resolver, value =>
+            return RuntimeSemanticsEvaluationResult.InternalError();
+        }
+
+        var name = target.Member;
+        return (name.ToUpperInvariant(), target.Kind) switch
+        {
+            ("PATH", PropertyGet) => Success(new VBStringValue(application.Folder)),
+            ("EXENAME", PropertyGet) => Success(new VBStringValue(application.ExecutableName)),
+            ("TITLE", PropertyGet) => Success(new VBStringValue(application.Title)),
+            ("TITLE", PropertyLet) => Assigned(request, resolver, value =>
             {
                 application.Title = Text(value);
                 Forms.ApplicationName = application.Title;
             }),
-            ("PREVINSTANCE", "get") => Success(Boolean(application.PrevInstance)),
-            ("STARTMODE", "get") => Success(new VBIntegerValue(StandaloneMode)),
-            ("TASKVISIBLE", "get") => Success(Boolean(application.TaskVisible)),
-            ("TASKVISIBLE", "let") => Assigned(request, resolver, value => application.TaskVisible = value is VBBooleanValue { Value.StoredValue: not 0 }),
-            ("KEEPSYSTEMTHEME", "get") => Success(Boolean(application.KeepSystemTheme)),
-            ("KEEPSYSTEMTHEME", "let") => Assigned(request, resolver, value =>
+            ("PREVINSTANCE", PropertyGet) => Success(Boolean(application.PrevInstance)),
+            ("STARTMODE", PropertyGet) => Success(new VBIntegerValue(StandaloneMode)),
+            ("TASKVISIBLE", PropertyGet) => Success(Boolean(application.TaskVisible)),
+            ("TASKVISIBLE", PropertyLet) =>
+                Assigned(request, resolver, value => application.TaskVisible = value is VBBooleanValue { Value.StoredValue: not 0 }),
+            ("KEEPSYSTEMTHEME", PropertyGet) => Success(Boolean(application.KeepSystemTheme)),
+            ("KEEPSYSTEMTHEME", PropertyLet) => Assigned(request, resolver, value =>
             {
                 application.KeepSystemTheme = value is VBBooleanValue { Value.StoredValue: not 0 };
                 Forms.KeepSystemTheme = application.KeepSystemTheme;
             }),
-            ("OLESERVERBUSYTIMEOUT", "get") => Success(new VBLongValue(application.OleServerBusyTimeout)),
-            ("OLESERVERBUSYTIMEOUT", "let") => Assigned(request, resolver, value => application.OleServerBusyTimeout = Whole(value)),
-            ("OLEREQUESTPENDINGTIMEOUT", "get") => Success(new VBLongValue(application.OleRequestPendingTimeout)),
-            ("OLEREQUESTPENDINGTIMEOUT", "let") => Assigned(request, resolver, value => application.OleRequestPendingTimeout = Whole(value)),
-            ("OLESERVERBUSYRAISEERROR", "get") => Success(Boolean(application.OleServerBusyRaiseError)),
-            ("OLESERVERBUSYRAISEERROR", "let") => Assigned(request, resolver, value => application.OleServerBusyRaiseError = value is VBBooleanValue { Value.StoredValue: not 0 }),
-            ("OLESERVERBUSYMSGTITLE", "get") => Success(new VBStringValue(application.OleServerBusyMessageTitle ?? application.Title)),
-            ("OLESERVERBUSYMSGTITLE", "let") => Assigned(request, resolver, value => application.OleServerBusyMessageTitle = Text(value)),
-            ("OLESERVERBUSYMSGTEXT", "get") => Success(new VBStringValue(application.OleServerBusyMessageText)),
-            ("OLESERVERBUSYMSGTEXT", "let") => Assigned(request, resolver, value => application.OleServerBusyMessageText = Text(value)),
-            ("OLEREQUESTPENDINGMSGTITLE", "get") => Success(new VBStringValue(application.OleRequestPendingMessageTitle ?? application.Title)),
-            ("OLEREQUESTPENDINGMSGTITLE", "let") => Assigned(request, resolver, value => application.OleRequestPendingMessageTitle = Text(value)),
-            ("OLEREQUESTPENDINGMSGTEXT", "get") => Success(new VBStringValue(application.OleRequestPendingMessageText)),
-            ("OLEREQUESTPENDINGMSGTEXT", "let") => Assigned(request, resolver, value => application.OleRequestPendingMessageText = Text(value)),
+            ("OLESERVERBUSYTIMEOUT", PropertyGet) => Success(new VBLongValue(application.OleServerBusyTimeout)),
+            ("OLESERVERBUSYTIMEOUT", PropertyLet) => Assigned(request, resolver, value => application.OleServerBusyTimeout = Whole(value)),
+            ("OLEREQUESTPENDINGTIMEOUT", PropertyGet) => Success(new VBLongValue(application.OleRequestPendingTimeout)),
+            ("OLEREQUESTPENDINGTIMEOUT", PropertyLet) => Assigned(request, resolver, value => application.OleRequestPendingTimeout = Whole(value)),
+            ("OLESERVERBUSYRAISEERROR", PropertyGet) => Success(Boolean(application.OleServerBusyRaiseError)),
+            ("OLESERVERBUSYRAISEERROR", PropertyLet) =>
+                Assigned(request, resolver, value => application.OleServerBusyRaiseError = value is VBBooleanValue { Value.StoredValue: not 0 }),
+            ("OLESERVERBUSYMSGTITLE", PropertyGet) => Success(new VBStringValue(application.OleServerBusyMessageTitle ?? application.Title)),
+            ("OLESERVERBUSYMSGTITLE", PropertyLet) => Assigned(request, resolver, value => application.OleServerBusyMessageTitle = Text(value)),
+            ("OLESERVERBUSYMSGTEXT", PropertyGet) => Success(new VBStringValue(application.OleServerBusyMessageText)),
+            ("OLESERVERBUSYMSGTEXT", PropertyLet) => Assigned(request, resolver, value => application.OleServerBusyMessageText = Text(value)),
+            ("OLEREQUESTPENDINGMSGTITLE", PropertyGet) => Success(new VBStringValue(application.OleRequestPendingMessageTitle ?? application.Title)),
+            ("OLEREQUESTPENDINGMSGTITLE", PropertyLet) => Assigned(request, resolver, value => application.OleRequestPendingMessageTitle = Text(value)),
+            ("OLEREQUESTPENDINGMSGTEXT", PropertyGet) => Success(new VBStringValue(application.OleRequestPendingMessageText)),
+            ("OLEREQUESTPENDINGMSGTEXT", PropertyLet) => Assigned(request, resolver, value => application.OleRequestPendingMessageText = Text(value)),
             // a new project's version, and its version strings, until the project says otherwise.
-            ("MAJOR", "get") => Success(new VBIntegerValue(1)),
-            ("MINOR" or "REVISION", "get") => Success(new VBIntegerValue(0)),
-            ("COMMENTS" or "COMPANYNAME" or "FILEDESCRIPTION" or "LEGALCOPYRIGHT" or "LEGALTRADEMARKS" or "PRODUCTNAME", "get") => Success(new VBStringValue(string.Empty)),
-            ("HINSTANCE", "get") => InstanceHandle(request),
-            ("NONMODALALLOWED", "get") => Success(VBBooleanValue.True),
-            ("UNATTENDEDAPP", "get") => Success(Boolean(session.RunsUnattended)),
-            ("THREADID", "get") => OperatingSystemThread.CurrentId() switch
+            ("MAJOR", PropertyGet) => Success(new VBIntegerValue(1)),
+            ("MINOR" or "REVISION", PropertyGet) => Success(new VBIntegerValue(0)),
+            ("COMMENTS" or "COMPANYNAME" or "FILEDESCRIPTION" or "LEGALCOPYRIGHT" or "LEGALTRADEMARKS" or "PRODUCTNAME", PropertyGet) =>
+                Success(new VBStringValue(string.Empty)),
+            ("HINSTANCE", PropertyGet) => InstanceHandle(request),
+            ("NONMODALALLOWED", PropertyGet) => Success(VBBooleanValue.True),
+            ("UNATTENDEDAPP", PropertyGet) => Success(Boolean(session.RunsUnattended)),
+            ("THREADID", PropertyGet) => OperatingSystemThread.CurrentId() switch
             {
                 { } id when id is >= int.MinValue and <= int.MaxValue => Success(new VBLongValue((int)id)),
                 { } => Error(VBRuntimeErrorId.Overflow, request, "the thread's identifier does not fit a Long"),
                 null => Error(VBRuntimeErrorId.InvalidProcedureCallOrArgument, request, "this operating system gives no thread identifier"),
             },
-            ("RETAINEDPROJECT", "get") => Success(VBBooleanValue.False),
-            ("PLATFORMVERSION", "get") => Success(new VBStringValue(VersionOf(PlatformComponents.Platform) ?? string.Empty)),
-            ("COMPONENTVERSION", "get") => ComponentVersion(request, resolver),
+            ("RETAINEDPROJECT", PropertyGet) => Success(VBBooleanValue.False),
+            ("PLATFORMVERSION", PropertyGet) => Success(new VBStringValue(VersionOf(PlatformComponents.Platform) ?? string.Empty)),
+            ("COMPONENTVERSION", PropertyGet) => ComponentVersion(request, resolver),
             _ => Error(VBRuntimeErrorId.ObjectDoesntSupportThisPropertyOrMethod, request, $"App.{name} is not implemented"),
         };
     }

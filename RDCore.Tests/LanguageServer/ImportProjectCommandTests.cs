@@ -58,9 +58,9 @@ public sealed class ImportProjectCommandTests
         }
     }
 
-    private ImportProjectCommand Sut(IWorkspaceProjects? projects = null)
-        => new(_documents, _reload, _writer, new ProjectFileLoader(_fileSystem), new InMemoryLibrarySource(), _fileSystem, Options.Create(new SdkAppOptions()), _server,
-            Microsoft.Extensions.Logging.Abstractions.NullLogger<ImportProjectCommand>.Instance, projects);
+    private ImportProjectCommand Sut()
+        => new(_documents, _reload, _writer, TestProjectFileLoader.Of(_fileSystem), new InMemoryLibrarySource(), _fileSystem, Options.Create(new SdkAppOptions()), _server,
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<ImportProjectCommand>.Instance);
 
     private void Write(string path, string text) => _fileSystem.AddFile(path, new MockFileData(Encoding.Latin1.GetBytes(text)));
 
@@ -191,26 +191,23 @@ public sealed class ImportProjectCommandTests
 
     // the workspace an import changes is changed as any change of the project is, which asks the client to refresh what it shows (WorkspaceReloadServiceTests).
 
-    // a file the .vbp lists outside its folder is a module of its project when the client gave the folder that holds it; the project is an import of the .vbp,
+    // a file the .vbp lists outside its folder is a module of its project, wherever it is, as in VB6; the project is an import of the .vbp,
     // and stays one when it is imported again.
     [TestMethod]
-    public async Task AFileInAnotherWorkspaceFolder_IsAModuleOfTheProject_AndOneInNoneIsNoted()
+    public async Task AFileOutsideTheVbpsFolder_IsAModuleOfTheProject_WhereverItIs()
     {
         Write(Path.Combine(Root, "NavalBattle.vbp"),
             $"Name=\"NavalBattle\"\r\nModule=Util; ..\\{Path.GetFileName(Other)}\\Util.bas\r\nModule=Gone; ..\\rdcore-import-elsewhere\\Gone.bas\r\n");
-        var projects = Substitute.For<IWorkspaceProjects>();
-        projects.Folders.Returns(new WorkspaceFolders([Root, Other]));
 
-        var answer = (JObject)(await Sut(projects).ExecuteAsync(Argument(Uri(Path.Combine(Root, "NavalBattle.vbp"))), _context, CancellationToken.None))!;
+        var answer = (JObject)(await Sut().ExecuteAsync(Argument(Uri(Path.Combine(Root, "NavalBattle.vbp"))), _context, CancellationToken.None))!;
 
         var change = (Func<ProjectFile, ProjectFile>)_reload.ReceivedCalls().Single().GetArguments()[0]!;
         var imported = change(new ProjectFile(Root)).ProjectInfo;
-        CollectionAssert.AreEqual(new[] { $"../{Path.GetFileName(Other)}/Util.bas" }, imported.Modules.Select(module => module.RelativeUri).ToArray());
+        CollectionAssert.AreEqual(new[] { $"../{Path.GetFileName(Other)}/Util.bas", "../rdcore-import-elsewhere/Gone.bas" },
+            imported.Modules.Select(module => module.RelativeUri).ToArray());
         Assert.AreEqual("NavalBattle.vbp", imported.SourceProject);
         Assert.AreEqual("NavalBattle.vbp", change(new ProjectFile(Root, imported)).ProjectInfo.SourceProject);
-        var note = (JObject)answer["notes"]!.Single();
-        Assert.AreEqual(nameof(VbpImportNoteKind.OutsideProjectFolder), note.Value<string>("kind"));
-        Assert.AreEqual(@"..\rdcore-import-elsewhere\Gone.bas", note.Value<string>("subject"));
+        Assert.IsEmpty(answer["notes"]!);
     }
 
     [TestMethod]

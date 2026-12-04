@@ -69,9 +69,8 @@ internal static class ReplExecution
             else if (result.Outcome is not (ExecutionOutcome.SyntaxError or ExecutionOutcome.NotFound))
             {
                 // the program was loaded as it is typed now, so the platform can say which lines a breakpoint can be on, and the others are dropped. A dropped
-                // breakpoint of a workspace module was set on a line of a file, not of the program, so the shell says it.
-                var dropped = await context.Debugger.PushBreakpointsAsync(context, CancellationToken.None, judge: true);
-                Report(context, [.. dropped.Where(refusal => refusal.Module is not null)]);
+                // breakpoint is said, the program's and a workspace module's alike: it is not left to vanish.
+                Report(context, await context.Debugger.PushBreakpointsAsync(context, CancellationToken.None, judge: true));
             }
         }
         catch
@@ -479,7 +478,7 @@ internal static class ReplExecution
         }
 
         await ListReplCommand.WriteModuleAsync(
-            context, document, text, line - around, line + around, line, context.Debugger.ModuleBreakpoints.Of(module), CancellationToken.None);
+            context, document, text, line - around, line + around, line, context.Debugger.Store.Of(module), CancellationToken.None);
     }
 
     // BASIC has always said which line it died on, and so does this: the title carries the program's own

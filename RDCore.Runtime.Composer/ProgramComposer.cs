@@ -124,7 +124,7 @@ public static class ProgramComposer
             ProgramServices.WorldOf(options.ExternalHost, options.ExtensionLibraries));
 
         var requested = options.Environment ?? RuntimeEnvironmentProfile.Default;
-        var workspace = await ProgramWorkspace.LoadAsync(fileSystem, new ProjectFileLoader(fileSystem), path, cancellationToken,
+        var workspace = await ProgramWorkspace.LoadAsync(fileSystem, new ProjectFileLoader(fileSystem, libraries, requested.AnsiCodePage), path, cancellationToken,
             ansiCodePage: requested.AnsiCodePage, inItsProject: true, workspace: workspaceOptions);
 
         // the program is composed in the environment its image records, as each of its machines is, wherever the image is loaded.

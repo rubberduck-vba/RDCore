@@ -98,24 +98,16 @@ internal sealed partial class ProcedureAnalysis
 
     private bool IsPassedByReference(int slot) => _slotSymbols[slot] is VBParameterSymbol { ParameterKind: var kind } && RuntimeProcedureInvoker.IsByRef(kind);
 
-    // what a Set is given that compiled code reads: an object variable of the activation or an object field it reaches, Me, or Nothing.
+    // what a Set is given that compiled code reads, as an object argument is (TryHeldObject); anything else is refused.
     private bool TrySetSource(BoundNode value, out int? slot)
     {
-        slot = null;
-        switch (value)
+        if (TryHeldObject(value, out slot))
         {
-            case BoundVariable variable when ObjectSlotOf(variable) is { } held:
-                slot = held;
-                return true;
-            case BoundInstance { Slot: { } me } when MeSlot is { } meSlot && ReferenceEquals(me.Layout, _layout) && me.Index == meSlot:
-                slot = meSlot;
-                return true;
-            case BoundLiteral { Literal.StaticValue: VBObjectValue nothing } when nothing.IsNothing():
-                return true;
-            default:
-                _ = Unsupported(value);
-                return false;
+            return true;
         }
+
+        _ = Unsupported(value);
+        return false;
     }
 }
 

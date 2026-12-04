@@ -169,7 +169,7 @@ namespace RDCore.CLI {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Usage: rdc mcp --workspace &lt;path&gt;. The workspace is a folder, with or without a .rdproj..
+        ///   Looks up a localized string similar to Usage: rdc mcp --workspace &lt;path&gt; [options]. The workspace is a folder, with or without a .rdproj; the options are a client's (--language vb6)..
         /// </summary>
         public static string Mcp_Usage {
             get {
@@ -430,7 +430,7 @@ namespace RDCore.CLI {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to The file this replaces states facts of members the library no longer declares; those facts are lost: {0}..
+        ///   Looks up a localized string similar to The file this replaces states facts of classes or members the library no longer declares; those facts are lost: {0}..
         /// </summary>
         public static string ExportLibrary_Lost {
             get {
@@ -680,6 +680,24 @@ namespace RDCore.CLI {
                 return ResourceManager.GetString("ImportProject_SeveralProjects", resourceCulture);
             }
         }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The VB6 project (.vbp) to import, or a folder that has one..
+        /// </summary>
+        public static string ImportProject_PathHelp {
+            get {
+                return ResourceManager.GetString("ImportProject_PathHelp", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Overwrite an existing .rdproj..
+        /// </summary>
+        public static string ImportProject_ForceHelp {
+            get {
+                return ResourceManager.GetString("ImportProject_ForceHelp", resourceCulture);
+            }
+        }
         
         /// <summary>
         ///   Looks up a localized string similar to READY..
@@ -835,6 +853,15 @@ namespace RDCore.CLI {
         public static string Repl_Breakpoint_ConditionRefused {
             get {
                 return ResourceManager.GetString("Repl_Breakpoint_ConditionRefused", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to BREAKPOINT REFUSED AT {0}: {1}.
+        /// </summary>
+        public static string Repl_Breakpoint_Refused {
+            get {
+                return ResourceManager.GetString("Repl_Breakpoint_Refused", resourceCulture);
             }
         }
 

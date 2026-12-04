@@ -7,6 +7,7 @@ using RDCore.SDK.Model.Symbols.VBProject;
 using RDCore.SDK.Model.Types;
 using RDCore.SDK.Model.Types.Complex;
 using RDCore.SDK.Runtime.Abstract.Execution;
+using RDCore.SDK.Runtime.Libraries;
 using System.Collections.Concurrent;
 
 namespace RDCore.Runtime.Execution.External.Automation;
@@ -109,8 +110,9 @@ internal static class LateBinding
     public static VBTypeMemberSymbol WithArgumentNames(VBTypeMemberSymbol member, IReadOnlyList<string> names)
     {
         // `LateBound.Class.Member/kind` (Make).
-        var path = member.GetProperty(SymbolProperties.ExternalTarget)!.Split('/')[0];
-        var classModule = ClassNamed(path[(LibraryName.Length + 1)..path.IndexOf('.', LibraryName.Length + 1)]);
+        var classModule = LibrarySymbolReader.TryParseExternalTarget(member.GetProperty(SymbolProperties.ExternalTarget), out var target)
+            ? ClassNamed(target.Owner)
+            : throw new InvalidOperationException("A late-bound member's external target is not a library member's key.");
         var invocation = member switch
         {
             VBPropertyLetMemberSymbol => AutomationInvocation.Let,

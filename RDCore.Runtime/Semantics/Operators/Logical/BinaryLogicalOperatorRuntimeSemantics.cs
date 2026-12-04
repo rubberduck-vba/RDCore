@@ -105,7 +105,7 @@ public abstract record class BinaryLogicalOperatorRuntimeSemantics(
     protected override OperatorFact? CreateFact(
         string token, ExpressionNode expression, VBType? effectiveType, LogicalOperatorSemanticFlags flags,
         StringComparisonRules comparison, bool isValueKnown, VBErrorInfo? error)
-        => new LogicalOperatorFact(expression.Identity, expression.Location, token, effectiveType, isValueKnown, error, flags);
+        => new LogicalOperatorFact(expression.Identity, expression.SourceLocation, token, effectiveType, isValueKnown, error, flags);
 
     /// <summary>
     /// The operator: one of the <c>Tokens</c> logical operators, which is what its <see cref="OperationPlan"/> is made for.

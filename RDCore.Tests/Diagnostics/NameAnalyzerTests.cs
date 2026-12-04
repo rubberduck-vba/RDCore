@@ -440,7 +440,6 @@ public sealed class NameAnalyzerTests
         Assert.AreEqual("""{"suggestions":["Name"]}""", diagnostic.Data!["rename"]!.ToString(Newtonsoft.Json.Formatting.None));
         CollectionAssert.AreEqual(new[] { "Name" }, DiagnosticFixes.Of(sent)?.Rename?.Suggestions.ToArray());
         Assert.AreEqual("strName", DiagnosticFixes.Of(sent)?.Setting?.Value, "the name to allow travels too");
-        Assert.IsNull(DiagnosticFixes.Of(new Diagnostic { Data = Newtonsoft.Json.Linq.JToken.FromObject(new ErrorDiagnosticMetadata(13, "")) }), "the metadata of an error is no fix");
     }
 
     // the settings of the extension with the item the fix adds, as the platform's settings carry them: its key, of dotted sections.

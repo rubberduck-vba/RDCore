@@ -11,6 +11,7 @@ using RDCore.SDK.Model.Types.Abstract;
 using RDCore.SDK.Model.Types.Complex;
 using RDCore.SDK.Platform.Protocol;
 using RDCore.SDK.Runtime.StdLib;
+using RDCore.SDK.Semantics;
 using RDCore.SDK.Semantics.Refactoring;
 using System.Collections.Immutable;
 
@@ -453,7 +454,7 @@ internal static class ExtractMethodEdit
             var parameters = Given(optional: false)
                 .Select(ParameterText)
                 .Concat(plan.WithTarget is { } target ? [WithTargetText(target)] : [])
-                .Concat(resultCopy is { } copy ? [$"ByRef {copy} As {ResultType()}"] : [])
+                .Concat(resultCopy is { } copy ? [$"ByRef {copy}{ResultCopyAsClause()}"] : [])
                 .Concat(Given(optional: true).Select(ParameterText))
                 .ToArray();
 
@@ -714,7 +715,7 @@ internal static class ExtractMethodEdit
             var result = source.Procedure.Name;
             if (resultCopy is { } copied)
             {
-                lines.Add($"Dim {copied} As {ResultType()}");
+                lines.Add($"Dim {copied}{ResultCopyAsClause()}");
                 lines.Add($"{(ResultIsObject() ? "Set " : string.Empty)}{copied} = {result}");
             }
 
@@ -949,7 +950,7 @@ internal static class ExtractMethodEdit
                 return written;
             }
 
-            return SymbolOf(variable) is ITypedSymbol { ResolvedType: { } type } && type is not VBUnknownType ? NameOfType(type) : "Variant";
+            return SymbolOf(variable) is ITypedSymbol { ResolvedType: { } type } && type is not VBUnknownType ? DeclaredTypeKinds.NameOf(type)! : "Variant";
         }
 
         private string? AsClauseOf(SyntaxNode declaration)
@@ -972,13 +973,6 @@ internal static class ExtractMethodEdit
             return type.Contains('*') ? "String" : type;
         }
 
-        private static string NameOfType(VBType type) => type switch
-        {
-            VBArrayType array when array.ItemType is { } element and not VBArrayType => NameOfType(element),
-            VBFixedStringType => "String",
-            _ => type.Name,
-        };
-
         private bool IsObject(SemanticId variable) => SymbolOf(variable) is ITypedSymbol { ResolvedType: VBClassType or VBObjectType };
 
         // ---- the source's result ----
@@ -996,7 +990,11 @@ internal static class ExtractMethodEdit
             return name;
         }
 
-        private string ResultType() => SymbolOf(source.ProcedureId) is ITypedSymbol { ResolvedType: { } type } && type is not VBUnknownType ? NameOfType(type) : "Variant";
+        // the declarator of a copy of the source's result: its type as the source declares it, an array's parentheses with it.
+        private string ResultCopyAsClause()
+            => SymbolOf(source.ProcedureId) is ITypedSymbol { ResolvedType: { } type } && type is not VBUnknownType
+                ? AsClauses.OfDeclarator(type)
+                : " As Variant";
 
         private bool ResultIsObject() => SymbolOf(source.ProcedureId) is ITypedSymbol { ResolvedType: VBClassType or VBObjectType };
     }

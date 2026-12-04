@@ -1,4 +1,5 @@
 using OmniSharp.Extensions.JsonRpc;
+using OmniSharp.Extensions.JsonRpc.Server;
 using RDCore.SDK.Extensibility;
 using RDCore.SDK.Platform.Components;
 
@@ -7,14 +8,11 @@ namespace RDCore.LanguageServer.Runtime;
 // the extension at the other end of a connection: the one its requests are made for.
 internal sealed record class ExtensionConnection(ExtensionInfo Extension)
 {
-    // LSP "RequestFailed": a refusal whose message reaches the extension as it is, where JSON-RPC's own codes are answered with their own.
-    private const int RequestFailedCode = -32803;
-
     // the extension, when its manifest says it uses the service; a request to a service it does not declare is refused.
     public ExtensionInfo Using<TService>() where TService : PlatformService
         => Extension.Uses<TService>()
             ? Extension
-            : throw new RpcErrorException(RequestFailedCode, error: null!,
+            : throw new RpcErrorException(ErrorCodes.RequestFailed, error: null!,
                 $"The extension '{Extension.Title}' does not declare the '{PlatformService.NameOf<TService>()}' platform service.");
 }
 

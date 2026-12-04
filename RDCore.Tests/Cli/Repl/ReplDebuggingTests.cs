@@ -51,7 +51,9 @@ public sealed class ReplDebuggingTests
 
     private Task RunAsync() => new RunReplCommand().ExecuteAsync(_context, string.Empty, CancellationToken.None);
 
-    private Task CommandAsync(IReplCommand command, string arguments = "") => command.ExecuteAsync(_context, arguments, CancellationToken.None);
+    // as the shell runs one: the dispatcher refuses a command that needs a program that waits when none does.
+    private Task CommandAsync(IReplCommand command, string arguments = "")
+        => new ReplCommandDispatcher([command]).DispatchAsync(_context, command.Name, arguments, CancellationToken.None);
 
     private int[] BreakpointLines() => [.. _context.Debugger.Breakpoints.Select(breakpoint => breakpoint.LineNumber)];
 
@@ -82,6 +84,24 @@ public sealed class ReplDebuggingTests
         await RunAsync();
 
         CollectionAssert.AreEqual(new[] { 10 }, BreakpointLines());
+    }
+
+    [TestMethod]
+    public async Task ABreakpoint_OnALineTheLoadedProgramHasNoStatementOn_IsSaid_WhenTheProgramHasRun()
+    {
+        _ = _context.Debugger.ToggleBreakpoint(10);
+        _ = _context.Debugger.ToggleBreakpoint(20);
+        _platform.SetBreakpointsAsync(Arg.Any<string>(), Arg.Any<IReadOnlyList<SessionBreakpointLine>>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult(new DebugBreakpointsResult
+            {
+                Breakpoints = [new DebugBreakpoint(1, true), new DebugBreakpoint(2, false)],
+                Judged = true,
+            }));
+        ExecuteReturns(new ExecuteResult { Outcome = ExecutionOutcome.Completed });
+
+        await RunAsync();
+
+        _console.Received().WriteMessage(RDCore.CLI.ConsoleIO.Model.MessageKind.Error, string.Format(Resources.Repl_Breakpoint_NoStatement, 20));
     }
 
     [TestMethod]
@@ -439,10 +459,10 @@ public sealed class ReplDebuggingTests
     {
         _platform.Provides<SessionSemanticTokens>().Returns(true);
         _platform.GetFragmentTokensAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<IReadOnlyList<string>>(), Arg.Any<CancellationToken>())
-            .Returns(Task.FromResult<IReadOnlyList<IReadOnlyList<ReplSemanticToken>>>(
+            .Returns(Task.FromResult<IReadOnlyList<IReadOnlyList<DecodedSemanticToken>>>(
             [
-                [new ReplSemanticToken(0, 0, 1, TypeIndex("variable"), 0), new ReplSemanticToken(0, 4, 1, TypeIndex("number"), 0)],
-                [new ReplSemanticToken(0, 0, 3, TypeIndex("variable"), SemanticTokenLegend.ReadOnly)],
+                [new DecodedSemanticToken(0, 0, 1, TypeIndex("variable"), 0), new DecodedSemanticToken(0, 4, 1, TypeIndex("number"), 0)],
+                [new DecodedSemanticToken(0, 0, 3, TypeIndex("variable"), SemanticTokenLegend.ReadOnly)],
             ]));
         await CommandAsync(new BreakReplCommand(), "10 X > 1");
         await CommandAsync(new BreakReplCommand(), "30 Max");
@@ -475,7 +495,7 @@ public sealed class ReplDebuggingTests
     {
         _platform.Provides<SessionSemanticTokens>().Returns(true);
         _platform.GetFragmentTokensAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<IReadOnlyList<string>>(), Arg.Any<CancellationToken>())
-            .Returns<Task<IReadOnlyList<IReadOnlyList<ReplSemanticToken>>>>(_ => throw new InvalidOperationException("no answer"));
+            .Returns<Task<IReadOnlyList<IReadOnlyList<DecodedSemanticToken>>>>(_ => throw new InvalidOperationException("no answer"));
         await CommandAsync(new BreakReplCommand(), "10 X > 1");
         _console.ClearReceivedCalls();
 

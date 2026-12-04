@@ -22,7 +22,8 @@ public static class ExcludedBranchNames
         foreach (var (node, _) in NameOccurrences.Walk(module))
         {
             if (node is SimpleNameExpressionNode name && deadRanges.Any(dead
-                => dead.Uri == name.Location.Uri && dead.Range.Start <= name.Location.Range.Start && name.Location.Range.End <= dead.Range.End))
+                => dead.Uri == name.SourceLocation.Uri && dead.Range.Start <= name.SourceLocation.Range.Start
+                    && name.SourceLocation.Range.End <= dead.Range.End))
             {
                 names.Add(name.IdentifierName);
             }

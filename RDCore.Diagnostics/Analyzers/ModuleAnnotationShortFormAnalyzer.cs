@@ -43,7 +43,7 @@ internal sealed class ModuleAnnotationShortFormAnalyzer : IModuleAnalyzer
             }
 
             var header = module.GetHeaderAnnotations();
-            foreach (var annotation in module.GetModuleAnnotations())
+            foreach (var annotation in module.GetModuleAnnotations(CoreAnnotations.Catalogue))
             {
                 if (!ShortForms.TryGetValue(annotation.Name, out var written))
                 {

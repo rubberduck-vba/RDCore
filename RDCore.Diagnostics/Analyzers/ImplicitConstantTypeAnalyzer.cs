@@ -32,7 +32,7 @@ internal sealed class ImplicitConstantTypeAnalyzer : IModuleAnalyzer
             .Where(constant => constant.ConstKind is not ConstKind.EnumMember && !ImplicitTypes.IsTypeStated(constant, constant.TypeHint))
             .Select(constant => new AnalyzerFinding(
                 RDCoreDiagnosticId.ImplicitConstantType.ToCode(),
-                constant.NameRange ?? constant.Location.Range,
+                constant.NameRange ?? constant.SourceLocation.Range,
                 DiagnosticSeverity.Information,
                 AnalyzerMessages.Format(RDCoreDiagnosticsResources.ImplicitConstantType_Message, constant.Name))
             {

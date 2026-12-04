@@ -62,10 +62,9 @@ public sealed class ReplLineDebuggingTests
         var program = new ReplProgram { AttachedToWorkspace = attachedToWorkspace };
         var keys = new ScriptedKeys(interactive: false).Lines("Main");
         var output = new StringWriter();
-        var shell = new ReplShell(
-            program, _console, _platform, new ReplDocument(program, _platform),
-            new ReplCommandDispatcher([Quiet(ReplCommandNames.Splash), Quiet(ReplCommandNames.Memory)]), NullLogger<ReplShell>.Instance,
-            new ConsolePromptEditor(keys, output, () => 80));
+        var shell = ReplShells.Of(
+            program, _console, _platform, new ReplCommandDispatcher([Quiet(ReplCommandNames.Splash), Quiet(ReplCommandNames.Memory)]),
+            keys, new ConsolePromptEditor(keys, output, () => 80));
 
         await shell.RunAsync(CancellationToken.None);
 
@@ -169,11 +168,11 @@ public sealed class ReplLineDebuggingTests
     [TestMethod]
     public async Task ABreakInAModuleOfTheWorkspace_ListsItsLines_HighlightedByTheTokensOfTheModule()
     {
-        _platform.GetSemanticTokensAsync(new Uri(OtherPath), Arg.Any<CancellationToken>()).Returns(Task.FromResult<IReadOnlyList<ReplSemanticToken>>(
+        _platform.GetSemanticTokensAsync(new Uri(OtherPath), Arg.Any<CancellationToken>()).Returns(Task.FromResult<IReadOnlyList<DecodedSemanticToken>>(
         [
-            new ReplSemanticToken(2, 0, 6, TypeIndex("keyword"), 0),
-            new ReplSemanticToken(4, 4, 4, TypeIndex("keyword"), 0),
-            new ReplSemanticToken(5, 16, 9, TypeIndex("string"), 0),
+            new DecodedSemanticToken(2, 0, 6, TypeIndex("keyword"), 0),
+            new DecodedSemanticToken(4, 4, 4, TypeIndex("keyword"), 0),
+            new DecodedSemanticToken(5, 16, 9, TypeIndex("string"), 0),
         ]));
 
         await BreakInOtherAsync(_platform);

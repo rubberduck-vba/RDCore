@@ -221,7 +221,7 @@ public partial class ModuleParser(
         }
 
         var end = starts[line] + at;
-        while (end < content.Length && (char.IsLetterOrDigit(content[end]) || content[end] == '_'))
+        while (end < content.Length && VBIdentifier.IsIdentifierCharacter(content[end]))
         {
             end++;
         }
@@ -746,12 +746,13 @@ public partial class ModuleParser(
                 continue;
             }
 
+            // the alternative is a header, with no End of its own: the one its branch's parse closed it with is the closer added to the branch's text.
             var procedure = (MemberDeclarationNode)children[found];
             var headerChildren = header.HeaderChildren.ToImmutableArray();
             var ownHeader = procedure.HeaderChildren.ToImmutableArray();
             children[found] = procedure with
             {
-                HeaderAlternatives = [.. procedure.HeaderAlternatives, header with { Children = headerChildren, HeaderAlternatives = [] }, .. header.HeaderAlternatives],
+                HeaderAlternatives = [.. procedure.HeaderAlternatives, header with { Children = headerChildren, HeaderAlternatives = [], EndRange = null }, .. header.HeaderAlternatives],
                 Children = [.. ownHeader, .. procedure.Children.Skip(ownHeader.Length).Concat(header.Children.Skip(headerChildren.Length))
                     .OrderBy(child => child.SourceLocation.Range.Start)],
             };
@@ -1449,7 +1450,7 @@ public partial class ModuleParser(
 
     // a token that is a name, or a keyword spelled as one: what an identifier is written as.
     private static bool IsWord(IToken token)
-        => token.Type == VBALexer.IDENTIFIER || (token.Text.Length > 0 && char.IsLetter(token.Text[0]) && token.Text.All(c => char.IsLetterOrDigit(c) || c == '_'));
+        => token.Type == VBALexer.IDENTIFIER || VBIdentifier.IsIdentifier(token.Text);
 
     // an expression that the expressions in it are nested in (RD-VBAL 2.6.1: an operand, an argument, what parentheses hold, the owner of a member access, the
     // callee of an index expression, what New, TypeOf...Is and AddressOf are written around). What is written around an argument to pass it by name (a:=) or

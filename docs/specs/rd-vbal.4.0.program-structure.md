@@ -5,11 +5,11 @@
 
 An _RD-VBA Environment_ is organized into a number of _workspace source files_ and _host-defined projects_.
 
-The symbol at the top of the abstract syntax tree (AST) of an entire VBA project is of a type inherited from
-[VBProjectType](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.Types.Abstract.VBProjectType.html). These types correspond to the project
-types defined in
-[**MS-VBAL §4.1** Projects](https://learn.microsoft.com/en-us/openspecs/microsoft_general_purpose_programming_languages/ms-vbal/4cd406c7-1ade-4522-8d7b-933183059ac7)
-(see [**RD-VBAL §2.4.2** Non-intrinsic Types](rd-vbal.2.4.2.non-intrinsic-types.md)).
+Each project of
+[**MS-VBAL §4.1** Projects](https://learn.microsoft.com/en-us/openspecs/microsoft_general_purpose_programming_languages/ms-vbal/4cd406c7-1ade-4522-8d7b-933183059ac7),
+the source project or a referenced library, is a
+[VBProjectSymbol](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.Symbols.VBProjectSymbol.html)
+(see [**RD-VBAL §2.4.2.4** Projects](rd-vbal.2.4.2.non-intrinsic-types.md#2424-projects)).
 
 ## Static Execution Context
 

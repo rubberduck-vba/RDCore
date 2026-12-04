@@ -173,7 +173,7 @@ public sealed class ReplCompletionTests
     [TestMethod]
     public void Break_DescribesItsWords_ItsLines_AndItsCondition()
     {
-        var forms = new BreakReplCommand().Descriptor.Forms;
+        var forms = new BreakReplCommand().Forms;
 
         CollectionAssert.AreEqual(new[] { "CLEAR" }, forms[0].Single().Values.Select(value => value.Value).ToArray());
         CollectionAssert.AreEqual(new[] { VerbArgumentKind.Keyword, VerbArgumentKind.LineNumber }, forms[1].Select(argument => argument.Kind).ToArray());
@@ -189,7 +189,7 @@ public sealed class ReplCompletionTests
         themes.Theme.Returns(current);
         themes.ThemeNames.Returns(["zebra", current.Name]);
 
-        var forms = new ThemeReplCommand(themes, new ScriptedKeys()).Descriptor.Forms;
+        var forms = new ThemeReplCommand(themes, new ScriptedKeys()).Forms;
 
         Assert.AreEqual("LIST", forms[0].Single().Values.Single().Value);
         var choices = forms[1].Single().Values;

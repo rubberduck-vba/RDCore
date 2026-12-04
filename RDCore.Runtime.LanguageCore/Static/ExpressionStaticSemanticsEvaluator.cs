@@ -82,7 +82,8 @@ public static class ExpressionStaticSemanticsEvaluator
             PrintTabClauseNode tab => EvaluateOperands(context, tab.Column),
             ObjectPrintExpressionNode print => EvaluateOperands(context, [print.Owner, .. print.Items]),
             // MS-VBAL §3.3.5.3: an intrinsic type is no value, wherever an expression is written with one (MS-VBA: "Syntax error", Excel-verified).
-            BuiltInTypeExpressionNode builtInType => StaticSemanticsEvaluationResult.Error(VBCompileErrorInfo.For(VBCompileErrorId.SyntaxError, builtInType.Location,
+            BuiltInTypeExpressionNode builtInType => StaticSemanticsEvaluationResult.Error(VBCompileErrorInfo.For(VBCompileErrorId.SyntaxError,
+                builtInType.SourceLocation,
                 string.Format(Exceptions.VBCompileError_BuiltInTypeIsNoValue_Verbose, builtInType.TypeName))),
             _ => StaticSemanticsEvaluationResult.Success(VBUnknownType.TypeInfo),
         };
@@ -93,7 +94,7 @@ public static class ExpressionStaticSemanticsEvaluator
     {
         if (item.Value is { } value && Evaluate(context, value) is { IsSuccess: true, Result: VBVoidType })
         {
-            return StaticSemanticsEvaluationResult.Error(VBCompileErrorInfo.For(VBCompileErrorId.ExpectedFunctionOrVariable, value.Location,
+            return StaticSemanticsEvaluationResult.Error(VBCompileErrorInfo.For(VBCompileErrorId.ExpectedFunctionOrVariable, value.SourceLocation,
                 value switch { SimpleNameExpressionNode name => name.IdentifierName, MemberAccessExpressionNode access => access.Member.IdentifierName, _ => string.Empty }));
         }
 
@@ -133,7 +134,8 @@ public static class ExpressionStaticSemanticsEvaluator
         {
             if (IsTakenByAProcedureOfItsClass(context, enumerationType))
             {
-                return StaticSemanticsEvaluationResult.Error(VBCompileErrorInfo.For(VBCompileErrorId.InvalidQualifier, expression.Location, memberAccess.Member.IdentifierName));
+                return StaticSemanticsEvaluationResult.Error(VBCompileErrorInfo.For(VBCompileErrorId.InvalidQualifier, expression.SourceLocation,
+                    memberAccess.Member.IdentifierName));
             }
 
             // an enumeration qualifies the names of its members (`Color.Red`, `Globals.Color.Red`): as the owner of one it is the type, which by itself
@@ -153,7 +155,8 @@ public static class ExpressionStaticSemanticsEvaluator
             // PlayerType`, `PlayerType.ComputerControlled` is the Get's result, or the Get, and is an invalid qualifier (observed in Excel).
             if (ownerType is VBEnumType)
             {
-                return StaticSemanticsEvaluationResult.Error(VBCompileErrorInfo.For(VBCompileErrorId.InvalidQualifier, expression.Location, memberAccess.Member.IdentifierName));
+                return StaticSemanticsEvaluationResult.Error(VBCompileErrorInfo.For(VBCompileErrorId.InvalidQualifier, expression.SourceLocation,
+                    memberAccess.Member.IdentifierName));
             }
         }
         else if (context.EnclosingWithTargetType is { } withTargetType)
@@ -166,7 +169,7 @@ public static class ExpressionStaticSemanticsEvaluator
         {
             // MS-VBAL 5.6.15: "If there is no enclosing With block, the with-expression is invalid."
             return StaticSemanticsEvaluationResult.Error(VBCompileErrorInfo.For(VBCompileErrorId.WithExpressionOutsideWithBlock,
-                expression.Location, $"'.{memberAccess.Member.IdentifierName}' has no enclosing With block."));
+                expression.SourceLocation, $"'.{memberAccess.Member.IdentifierName}' has no enclosing With block."));
         }
 
         return MemberAccessExpressionStaticSemantics.Instance.DetermineDeclaredType(context, expression, ownerType);
@@ -189,7 +192,8 @@ public static class ExpressionStaticSemanticsEvaluator
         };
         var flags = (string.Equals(qualifier.Name, written, StringComparison.Ordinal) ? 0 : ValueExpressionSemanticFlags.CaseMismatch)
             | ExpressionFactDescriber.BindingFlagsOf(qualifier);
-        facts.Record(new ExpressionFact(qualifierExpression.Identity, qualifierExpression.Location, null, ExpressionClassification.Namespace, qualifier.SemanticId, flags));
+        facts.Record(new ExpressionFact(qualifierExpression.Identity, qualifierExpression.SourceLocation, null, ExpressionClassification.Namespace,
+            qualifier.SemanticId, flags));
         if (qualifierExpression is MemberAccessExpressionNode { Owner: { } outer } && context.Resolver.NamespaceOf(outer, context.Scope.Uri) is { } outerQualifier)
         {
             DescribeNamespace(context, outer, outerQualifier);
@@ -215,12 +219,12 @@ public static class ExpressionStaticSemanticsEvaluator
         if (resolved.Symbol is not { } member)
         {
             return StaticSemanticsEvaluationResult.Error(
-                VBCompileErrorInfo.For(VBCompileErrorId.MethodOrDataMemberNotFound, expression.Location, memberName));
+                VBCompileErrorInfo.For(VBCompileErrorId.MethodOrDataMemberNotFound, expression.SourceLocation, memberName));
         }
 
         // a module, a project or an enumeration a namespace declares is no value, qualified as it is not bare (`VBA.Strings`, `Globals.Color`). One that is
         // only the owner of another member access never gets here.
-        if (NameClassificationStaticSemantics.NotAValueError(member, expression.Location, memberName) is { } notAValue)
+        if (NameClassificationStaticSemantics.NotAValueError(member, expression.SourceLocation, memberName) is { } notAValue)
         {
             return StaticSemanticsEvaluationResult.Error(notAValue);
         }
@@ -270,7 +274,7 @@ public static class ExpressionStaticSemanticsEvaluator
             // (Excel-verified): not for a call, whose parameters say what they take.
             if (argumentResult is { Result: VBLongLongType } && indexesAnArray)
             {
-                return StaticSemanticsEvaluationResult.Error(VBCompileErrorInfo.For(VBCompileErrorId.TypeMismatch, argument.Location,
+                return StaticSemanticsEvaluationResult.Error(VBCompileErrorInfo.For(VBCompileErrorId.TypeMismatch, argument.SourceLocation,
                     Exceptions.VBIndex_LongLongSubscript_Verbose));
             }
         }
@@ -318,13 +322,15 @@ public static class ExpressionStaticSemanticsEvaluator
         {
             if (calleeResult.Result is VBNumericType or VBStringType or VBBooleanType or VBDateType)
             {
-                return StaticSemanticsEvaluationResult.Error(VBCompileErrorInfo.For(VBCompileErrorId.ExpectedArray, indexExpression.Callee.Location, name.IdentifierName));
+                return StaticSemanticsEvaluationResult.Error(VBCompileErrorInfo.For(VBCompileErrorId.ExpectedArray, indexExpression.Callee.SourceLocation,
+                    name.IdentifierName));
             }
 
             if (variable.TryGetProperty(SymbolProperties.ArrayBounds, out var bounds) && !bounds.IsDefaultOrEmpty
                 && indexExpression.Arguments is not ([] or [MissingArgumentNode]) && indexExpression.Arguments.Length != bounds.Length)
             {
-                return StaticSemanticsEvaluationResult.Error(VBCompileErrorInfo.For(VBCompileErrorId.WrongNumberOfDimensions, indexExpression.Location, name.IdentifierName));
+                return StaticSemanticsEvaluationResult.Error(VBCompileErrorInfo.For(VBCompileErrorId.WrongNumberOfDimensions, indexExpression.SourceLocation,
+                    name.IdentifierName));
             }
         }
 
@@ -440,9 +446,8 @@ public static class ExpressionStaticSemanticsEvaluator
     internal static bool IsProcedure(object? symbol) => symbol is VBProcedureMemberSymbol or VBFunctionMemberSymbol or VBPropertyGetMemberSymbol;
 
     private static Symbol? ReturningMemberOf(StaticEvaluationContext context, VBClassType owner, MemberAccessExpressionNode access)
-        => Expressions.MemberAccessExpressionStaticSemantics.CurrentMembersOf(context, owner)
-            .FirstOrDefault(member => string.Equals(member.Name, access.Member.IdentifierName, StringComparison.OrdinalIgnoreCase)
-                && member is VBFunctionMemberSymbol or VBPropertyGetMemberSymbol);
+        => Expressions.MemberAccessExpressionStaticSemantics.ValueMemberOf(context, owner, access.Member.IdentifierName)
+            is (VBFunctionMemberSymbol or VBPropertyGetMemberSymbol) and var returning ? returning : null;
 
     // MissingArgumentNode is a placeholder, not a value - nothing to evaluate. NamedArgumentNode and
     // AddressOfExpressionNode wrap the expression actually worth checking for errors; neither has a
@@ -475,7 +480,8 @@ public static class ExpressionStaticSemanticsEvaluator
             && (other is not SimpleNameExpressionNode ownerName || context.Resolver.ResolveValue(ownerName, ScopeKind.Local, context.Scope.Uri).Symbol is not null
                 || context.Resolver.ResolveQualifier(ownerName.IdentifierName, ScopeKind.Global, context.Scope.Uri).Symbol is VBClassModuleSymbol))
         {
-            return StaticSemanticsEvaluationResult.Error(VBCompileErrorInfo.For(VBCompileErrorId.InvalidUseOfAddressOf, target.Location, member.Member.IdentifierName));
+            return StaticSemanticsEvaluationResult.Error(VBCompileErrorInfo.For(VBCompileErrorId.InvalidUseOfAddressOf, target.SourceLocation,
+                member.Member.IdentifierName));
         }
 
         return referenced switch
@@ -485,7 +491,7 @@ public static class ExpressionStaticSemanticsEvaluator
             VBProcedureMemberSymbol or VBFunctionMemberSymbol or VBPropertyGetMemberSymbol
                 => StaticSemanticsEvaluationResult.Success(context.Environment?.PointerType ?? VBUnknownType.TypeInfo),
             ITypedSymbol
-                =>StaticSemanticsEvaluationResult.Error(VBCompileErrorInfo.For(VBCompileErrorId.ExpectedSubFunctionOrProperty, target.Location,
+                =>StaticSemanticsEvaluationResult.Error(VBCompileErrorInfo.For(VBCompileErrorId.ExpectedSubFunctionOrProperty, target.SourceLocation,
                     target switch { SimpleNameExpressionNode simple => simple.IdentifierName, MemberAccessExpressionNode access => access.Member.IdentifierName, _ => string.Empty })),
             _ => Evaluate(context, target),
         };
@@ -524,7 +530,7 @@ public static class ExpressionStaticSemanticsEvaluator
         {
             // MS-VBAL 5.6.15: "If there is no enclosing With block, the with-expression is invalid."
             return StaticSemanticsEvaluationResult.Error(VBCompileErrorInfo.For(VBCompileErrorId.WithExpressionOutsideWithBlock,
-                expression.Location, $"'!{dictionaryAccess.Member.IdentifierName}' has no enclosing With block."));
+                expression.SourceLocation, $"'!{dictionaryAccess.Member.IdentifierName}' has no enclosing With block."));
         }
 
         return DictionaryAccessExpressionStaticSemantics.Instance.DetermineDeclaredType(context, expression, ownerType);
@@ -543,7 +549,7 @@ public static class ExpressionStaticSemanticsEvaluator
             // LBound and UBound are parsed with their operands, which are never written ByVal (MS-VBA: "Syntax error", recorded in Excel).
             if (operand is ByValArgumentExpressionNode byVal)
             {
-                return StaticSemanticsEvaluationResult.Error(VBCompileErrorInfo.For(VBCompileErrorId.SyntaxError, byVal.Location,
+                return StaticSemanticsEvaluationResult.Error(VBCompileErrorInfo.For(VBCompileErrorId.SyntaxError, byVal.SourceLocation,
                     string.Format(Exceptions.VBArgument_ByValInlineFunction_Verbose, arrayBound.Kind is ArrayBoundKind.Lower ? Tokens.LBound : Tokens.UBound)));
             }
 
@@ -553,7 +559,7 @@ public static class ExpressionStaticSemanticsEvaluator
             // syntax error (MS-VBA, observed in Excel).
             if (isArray && operand is LiteralExpressionNode or VBUnaryOperatorExpressionNode or VBBinaryOperatorExpressionNode or TypeOfIsExpressionNode)
             {
-                return StaticSemanticsEvaluationResult.Error(VBCompileErrorInfo.For(VBCompileErrorId.SyntaxError, operand.Location,
+                return StaticSemanticsEvaluationResult.Error(VBCompileErrorInfo.For(VBCompileErrorId.SyntaxError, operand.SourceLocation,
                     arrayBound.Kind is ArrayBoundKind.Lower ? Tokens.LBound : Tokens.UBound));
             }
 
@@ -561,7 +567,8 @@ public static class ExpressionStaticSemanticsEvaluator
             if (isArray && NameClassificationStaticSemantics.IsNotAValue(operand, result.ErrorInfo as VBCompileErrorInfo))
             {
                 // a project, a module or an enumeration is no array either (MS-VBA: "Expected array", observed in Excel).
-                return StaticSemanticsEvaluationResult.Error(VBCompileErrorInfo.For(VBCompileErrorId.ExpectedArray, operand.Location, result.ErrorInfo!.Verbose));
+                return StaticSemanticsEvaluationResult.Error(VBCompileErrorInfo.For(VBCompileErrorId.ExpectedArray, operand.SourceLocation,
+                    result.ErrorInfo!.Verbose));
             }
 
             if (result.IsError)
@@ -573,7 +580,7 @@ public static class ExpressionStaticSemanticsEvaluator
             // user-defined type never holds one (MS-VBA: "Expected array", observed in Excel). A Variant may, when it runs.
             if (isArray && result.Result is VBNumericType or VBStringType or VBBooleanType or VBDateType or VBObjectType or VBClassType or VBUserDefinedType)
             {
-                return StaticSemanticsEvaluationResult.Error(VBCompileErrorInfo.For(VBCompileErrorId.ExpectedArray, operand.Location,
+                return StaticSemanticsEvaluationResult.Error(VBCompileErrorInfo.For(VBCompileErrorId.ExpectedArray, operand.SourceLocation,
                     string.Format(Exceptions.VBCompileError_ExpectedArray_Verbose, result.Result.Name)));
             }
         }
@@ -589,7 +596,7 @@ public static class ExpressionStaticSemanticsEvaluator
         {
             if (element is ByValArgumentExpressionNode byVal)
             {
-                return StaticSemanticsEvaluationResult.Error(VBCompileErrorInfo.For(VBCompileErrorId.TypeMismatch, byVal.Location,
+                return StaticSemanticsEvaluationResult.Error(VBCompileErrorInfo.For(VBCompileErrorId.TypeMismatch, byVal.SourceLocation,
                     string.Format(Exceptions.VBArgument_ByValParamArray_Verbose, "Array")));
             }
 
@@ -610,7 +617,7 @@ public static class ExpressionStaticSemanticsEvaluator
         // error", Excel-verified).
         if (typeOfIs.Operand is VBUnaryOperatorExpressionNode { Token: OperatorSymbolNames.UnaryArithmeticPrecedenceOp or OperatorSymbolNames.UnaryLetCoerceOp } parenthesized)
         {
-            return StaticSemanticsEvaluationResult.Error(VBCompileErrorInfo.For(VBCompileErrorId.SyntaxError, parenthesized.Location,
+            return StaticSemanticsEvaluationResult.Error(VBCompileErrorInfo.For(VBCompileErrorId.SyntaxError, parenthesized.SourceLocation,
                 string.Format(Exceptions.VBCompileError_TypeOfParenthesizedOperand_Verbose, Tokens.TypeOf)));
         }
 
@@ -627,7 +634,7 @@ public static class ExpressionStaticSemanticsEvaluator
     // not its classification: that is what the operand of a unary operator is.
     private static StaticSemanticsEvaluationResult NoOperand(ExpressionNode operand, StaticSemanticsEvaluationResult result)
         => NameClassificationStaticSemantics.IsNotAValue(operand, result.ErrorInfo as VBCompileErrorInfo)
-            ? StaticSemanticsEvaluationResult.Error(VBCompileErrorInfo.For(VBCompileErrorId.TypeMismatch, operand.Location,
+            ? StaticSemanticsEvaluationResult.Error(VBCompileErrorInfo.For(VBCompileErrorId.TypeMismatch, operand.SourceLocation,
                 string.Format(Exceptions.VBCompileError_NameIsNoOperand_Verbose, NameClassificationStaticSemantics.NameOf(operand), result.ErrorInfo!.Verbose)))
             : result;
 

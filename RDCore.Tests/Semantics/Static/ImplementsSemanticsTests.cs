@@ -46,11 +46,14 @@ public sealed class ImplementsSemanticsTests
         "Private Property Let IShape_Title(ByVal Value As String)\r\nEnd Property\r\n";
 
     private static ImmutableArray<VBCompileErrorInfo> Check(string body, params (string Name, string Body)[] others)
+        => CheckInProject(projectName: null, body, others);
+
+    private static ImmutableArray<VBCompileErrorInfo> CheckInProject(string? projectName, string body, params (string Name, string Body)[] others)
     {
         var modules = new List<(Uri, ModuleType, ModuleParseResult)> { Class("IShape", Shape), Class("Disc", body) };
         modules.AddRange(others.Select(other => Class(other.Name, other.Body)));
 
-        var resolver = WorkspaceSymbolResolver.Compose(Root, modules, new IntrinsicSymbolResolver(), true);
+        var resolver = WorkspaceSymbolResolver.Compose(Root, modules, new IntrinsicSymbolResolver(), true, projectName);
         var module = Assert.IsInstanceOfType<VBClassModuleSymbol>(resolver.ResolveType("Disc", ScopeKind.Global, ModuleUri("Disc")).Symbol);
         return ImplementsSemantics.Evaluate(module, resolver);
     }
@@ -286,6 +289,17 @@ public sealed class ImplementsSemanticsTests
             .Replace("Private Sub IShape_Draw()\r\nEnd Sub\r\n", string.Empty));
 
         Assert.AreEqual(1, LineOf(errors.Single()));
+    }
+
+    [TestMethod]
+    public void AnInterfaceNamedByItsProject_IsReportedAtItsDirective()
+    {
+        var errors = CheckInProject("MyProject", "Implements MyProject.IShape\r\n");
+
+        Assert.IsNotEmpty(errors);
+        Assert.IsTrue(errors.All(error => error.VBCompileErrorId == VBCompileErrorId.InterfaceMemberNotImplemented),
+            string.Join("; ", errors.Select(error => error.Verbose)));
+        Assert.IsTrue(errors.All(error => LineOf(error) == 1));
     }
 
     [TestMethod]

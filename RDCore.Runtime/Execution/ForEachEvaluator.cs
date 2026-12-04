@@ -15,6 +15,7 @@ using RDCore.SDK.Model.Values.Meta;
 using RDCore.SDK.Runtime.Abstract;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Runtime.Shared;
+using RDCore.Runtime.Semantics.SetCoercion;
 
 namespace RDCore.Runtime.Execution;
 
@@ -99,7 +100,7 @@ public sealed class ForEachEvaluator(RuntimeExpressionEvaluator expressionEvalua
             var coercionResult = setCoercion.EvaluateSetCoercion(session, locationNode, element, control.ResolvedType);
             if (!coercionResult.IsSuccess)
             {
-                return RuntimeSemanticsEvaluationResult.Error(coercionResult.ErrorInfo!);
+                return coercionResult;
             }
 
             handle.Store(session.Symbols.Resolver, coercionResult.Result!);
@@ -107,7 +108,7 @@ public sealed class ForEachEvaluator(RuntimeExpressionEvaluator expressionEvalua
         }
         else
         {
-            var syntheticOperator = LetOperatorSites.Of(locationNode, locationNode.Identity, locationNode.Location, locationNode, locationNode);
+            var syntheticOperator = LetOperatorSites.Of(locationNode, locationNode.Identity, locationNode.SourceLocation, locationNode, locationNode);
             result = operators.EvaluateBinaryOperator(session, syntheticOperator, new VBSymbolDescValue((Symbol)control), element);
         }
 

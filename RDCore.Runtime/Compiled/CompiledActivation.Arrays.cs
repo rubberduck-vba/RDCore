@@ -9,7 +9,8 @@ public sealed partial class CompiledActivation
     /// <summary>
     /// The cell the frame holds the array parameter or variable in <paramref name="slot"/> in: what compiled code finds an element in
     /// (<see cref="ArrayOperations"/>), for as long as the interpreter runs nothing of the activation. A parameter is in its caller's variable's cell, as a
-    /// <c>Variant</c>'s is (<see cref="VariantCellOf"/>). A <c>ReDim</c> stores the array it makes in the same cell.
+    /// <c>Variant</c>'s is (<see cref="VariantCellOf"/>): the one a call made directly gave an activation without a frame (<see cref="TakeAlias"/>). A
+    /// <c>ReDim</c> stores the array it makes in the same cell.
     /// </summary>
     /// <returns>
     /// <see langword="null"/> when the frame holds it in no cell of a value: compiled code finds no element in it, and the interpreter runs each statement that
@@ -17,24 +18,12 @@ public sealed partial class CompiledActivation
     /// </returns>
     public object? ArrayCellOf(int slot)
     {
-        var frame = Frame;
-        return (frame.TryGetSlotCell(slot, out var cell) || frame.TryResolve(_body.SlotSymbols[slot], out cell)) && cell is ValueBindingHandle handle ? handle : null;
-    }
-
-    /// <summary>
-    /// The cell of the array in <paramref name="slot"/> (<see cref="ArrayCellOf"/>), found again after the interpreter ran an instruction (which may have
-    /// given the variable another array) or the program waited.
-    /// </summary>
-    /// <returns><see langword="false"/> when the frame cannot be read: the activation is then the interpreter's, from where it is.</returns>
-    public bool TryReloadArrayCell(int slot, out object? cell)
-    {
-        cell = null;
-        if (FailsAccessAtRandom())
+        if (TryGetAlias(slot, out var given))
         {
-            return false;
+            return given as ValueBindingHandle;
         }
 
-        cell = ArrayCellOf(slot);
-        return true;
+        var frame = Frame;
+        return (frame.TryGetSlotCell(slot, out var cell) || frame.TryResolve(_body.SlotSymbols[slot], out cell)) && cell is ValueBindingHandle handle ? handle : null;
     }
 }

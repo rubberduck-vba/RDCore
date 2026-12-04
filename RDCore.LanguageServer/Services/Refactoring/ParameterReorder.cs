@@ -320,7 +320,8 @@ public static class ParameterReorder
                 var index = order[position];
                 var argument = index < positional ? index : named.TryGetValue(index, out var passed) ? passed : -1;
                 items.Add(argument < 0 ? string.Empty
-                    : call.Arguments[argument] is NamedArgumentNode { Value: var value } ? TextOf(source.Source, value.Location.Range) : written[argument]);
+                    : call.Arguments[argument] is NamedArgumentNode { Value: var value } ? TextOf(source.Source,
+                        value.SourceLocation.Range) : written[argument]);
                 arguments.Add(argument);
             }
 
@@ -372,12 +373,12 @@ public static class ParameterReorder
                 var (a, b) = (parameterOf[first], parameterOf[second]);
                 if (arguments.IndexOf(first) > arguments.IndexOf(second) || a != b && a < b != positionOf[a] < positionOf[b])
                 {
-                    return (call.Arguments[first].Location.Range.Start, true);
+                    return (call.Arguments[first].SourceLocation.Range.Start, true);
                 }
             }
         }
 
-        return (call.Arguments[evaluated[0]].Location.Range.Start, false);
+        return (call.Arguments[evaluated[0]].SourceLocation.Range.Start, false);
     }
 
     // the parameters that are reordered: a Property Let or Set keeps its value last.

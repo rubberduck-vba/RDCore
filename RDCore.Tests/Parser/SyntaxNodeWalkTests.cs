@@ -86,7 +86,7 @@ public sealed class SyntaxNodeWalkTests
         Assert.IsEmpty(result.SyntaxErrors, string.Join("; ", result.SyntaxErrors.Select(error => error.Verbose)));
 
         var names = result.SyntaxTree!.Descendants().OfType<SimpleNameExpressionNode>()
-            .Select(name => $"{name.IdentifierName}@{name.Location.Range.Start.Line}").ToArray();
+            .Select(name => $"{name.IdentifierName}@{name.SourceLocation.Range.Start.Line}").ToArray();
 
         CollectionAssert.AreEqual(new[] { "i@1", "j@2", "items@2", "j@4", "i@4" }, names);
     }

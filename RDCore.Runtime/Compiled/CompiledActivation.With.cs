@@ -38,10 +38,7 @@ public sealed partial class CompiledActivation
 
         var target = instance.Equals(VBObjectValue.Nothing.Value) ? VBObjectValue.Nothing : new VBObjectValue(instance);
         frame.SetBlockState(opener, target);
-        var holder = frame.BlockHolder(opener, end: null);
-        var before = ObjectReferences.HeldIn(_session, holder);
-        holder.Store(target.RuntimeValue, true);
-        ObjectReferences.Rebind(_session, holder, before);
+        ProcedureExecutor.Hold(_session, frame.BlockHolder(opener, end: null), target);
         return true;
     }
 
@@ -67,11 +64,7 @@ public sealed partial class CompiledActivation
             return false;
         }
 
-        frame.ClearBlockState(opener);
-        if (frame.TakeBlockHolder(opener) is { } held)
-        {
-            ObjectReferences.Release(_session, held);
-        }
+        ProcedureExecutor.EndBlock(_session, frame, opener);
 
         return true;
     }

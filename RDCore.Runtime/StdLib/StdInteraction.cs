@@ -23,6 +23,7 @@ using RDCore.SDK.Runtime.Abstract.StdLib;
 using RDCore.SDK.Runtime.Shared;
 using System.Security;
 using RDCore.Runtime.LanguageCore.Errors;
+using RDCore.Runtime.LanguageCore.Static;
 
 namespace RDCore.Runtime.StdLib;
 
@@ -464,11 +465,11 @@ public sealed class StdInteraction(
     {
         return callType switch
         {
-            VBCallType.VBMethod => candidates.FirstOrDefault(IsMethod) ?? candidates.FirstOrDefault(member => member is VBPropertyGetMemberSymbol),
+            VBCallType.VBMethod => candidates.FirstOrDefault(IsMethod) ?? PropertyBinding.Bind(candidates, PropertyUse.Read) as VBPropertyGetMemberSymbol,
             // a Function is no property to get: VbGet of one is 450, as MS-VBA has it (observed in Excel).
-            VBCallType.VBGet => candidates.FirstOrDefault(member => member is VBPropertyGetMemberSymbol),
-            VBCallType.VBLet => candidates.FirstOrDefault(member => member is VBPropertyLetMemberSymbol),
-            VBCallType.VBSet => candidates.FirstOrDefault(member => member is VBPropertySetMemberSymbol),
+            VBCallType.VBGet => PropertyBinding.Bind(candidates, PropertyUse.Read) as VBPropertyGetMemberSymbol,
+            VBCallType.VBLet => PropertyBinding.Bind(candidates, PropertyUse.LetTarget) as VBPropertyLetMemberSymbol,
+            VBCallType.VBSet => PropertyBinding.Bind(candidates, PropertyUse.SetTarget) as VBPropertySetMemberSymbol,
             _ => null,
         };
     }

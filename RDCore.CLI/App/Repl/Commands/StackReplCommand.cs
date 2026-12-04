@@ -1,4 +1,3 @@
-using RDCore.SDK.Client;
 using RDCore.CLI.ConsoleIO.Model;
 
 namespace RDCore.CLI.App.Repl.Commands;
@@ -16,17 +15,11 @@ namespace RDCore.CLI.App.Repl.Commands;
 internal sealed class StackReplCommand : IReplCommand
 {
     public string Name => ReplCommandNames.Stack;
-    public IReadOnlyList<string> Aliases => [];
     public string Summary => Resources.Repl_Stack_Summary;
+    public (MessageKind Kind, string Message)? NeedsAWaitingProgram => (MessageKind.Warning, Resources.Repl_NotStopped);
 
     public async Task<ReplCommandResult> ExecuteAsync(ReplCommandContext context, string arguments, CancellationToken token)
     {
-        if (context.Debugger.State is not ReplDebugState.Suspended || !context.Platform.Provides<ProgramDebugging>())
-        {
-            context.Console.WriteMessage(MessageKind.Warning, Resources.Repl_NotStopped);
-            return ReplCommandResult.Continue;
-        }
-
         var stack = await context.Platform.GetStackAsync(token);
         foreach (var frame in stack.Frames)
         {

@@ -126,7 +126,8 @@ internal record class WorkspaceDocument
 
     /// <summary>
     /// What host document the project says the document's module is the code of (<see cref="RDCoreModule.Super"/>), which makes it a document module
-    /// (<see cref="ModuleKinds.Of(DocClassType?, string?)"/>); <see langword="null"/> for any other module, and for a document no project lists as one.
+    /// (<see cref="ModuleKinds.Of(DocClassType?, string?, string?)"/>); <see langword="null"/> for any other module, and for a document no project lists as
+    /// one.
     /// </summary>
     /// <remarks>
     /// The project's, not the text's: the document service stamps it from what the project lists (<c>IWorkspaceDocumentService.SetDocumentModules</c>), and an

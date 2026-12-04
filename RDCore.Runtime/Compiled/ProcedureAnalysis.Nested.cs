@@ -36,7 +36,7 @@ internal sealed partial class ProcedureAnalysis
             // a statement with a call for an object that compiled code cannot make is translated again without it, the interpreter making the call.
             if (step is not null && _nesting is not null && CallsForAnObject(step) && (!Admits(step) || ReadAndPassed(step) is not null))
             {
-                _reasons.RemoveRange(before, _reasons.Count - before);
+                ForgetReasonsSince(before);
                 _withoutObjectCalls = true;
                 try
                 {
@@ -94,7 +94,8 @@ internal sealed partial class ProcedureAnalysis
             { Kind: InstructionKind.With, Node: WithStatementNode with }
                 => Bind(with.WithExpression) is var target && (target is BoundNew || Calls(target)),
             { Kind: InstructionKind.Simple, Node: CallStatementNode call }
-                => CallsInside(Bind(call.Arguments.IsEmpty ? call.Callee : new IndexExpressionNode(call.Callee.Identity, call.Callee.Location, call.Callee, call.Arguments))),
+                => CallsInside(Bind(call.Arguments.IsEmpty ? call.Callee : new IndexExpressionNode(call.Callee.Identity, call.Callee.SourceLocation,
+                    call.Callee, call.Arguments))),
             { Kind: InstructionKind.ConditionalBranch, Matching: null } or { Kind: InstructionKind.LoopBack }
                 => ConditionOf(instruction.Node) is ({ } condition, _) && Calls(Bind(condition)),
             // the start, the end and the step of a For, evaluated once, in that order, before the counter is given the start (MS-VBAL §5.4.2.3).
@@ -154,7 +155,7 @@ internal sealed partial class ProcedureAnalysis
     // object. None of the standard library, which compiled code calls otherwise.
     private VBTypeMemberSymbol? WholeCallOf(BoundNode value) => value switch
     {
-        BoundCall { Procedure: VBTypeMemberSymbol called } when !IsCompiledLibrary(called) && !IsVariantLibrary(called) => called,
+        BoundCall { Procedure: VBTypeMemberSymbol called } when !IsCalledOnPayloads(called) => called,
         BoundMember { Member: (VBFunctionMemberSymbol or VBPropertyGetMemberSymbol) and VBTypeMemberSymbol called } member
             when ErrNumberOf(member) is null && LibraryMemberCallOf(member) is null => called,
         _ => null,
@@ -278,8 +279,7 @@ internal sealed partial class ProcedureAnalysis
             _ => null,
         };
 
-        return function is not null && !SymbolProperties.IsOfALibraryProject(function) && function.GetProperty(SymbolProperties.ExternalTarget) is null
-            && IsText(ReturnedType(function))
+        return function is not null && IsWorkspaceProcedure(function) && IsText(ReturnedType(function))
                 ? function
                 : null;
     }
@@ -323,7 +323,7 @@ internal sealed partial class ProcedureAnalysis
         var made = CallFor(node, -1, CallUse.Value, defaultMembers: true);
         if (made is null)
         {
-            _reasons.RemoveRange(before, _reasons.Count - before);
+            ForgetReasonsSince(before);
             return null;
         }
 
@@ -339,7 +339,7 @@ internal sealed partial class ProcedureAnalysis
     // (ValueCallOf), and a Sub or a Function as a statement.
     private CallStep? BareCallOf(VBTypeMemberSymbol function, int offset, CallUse use, ScalarKind? resultKind, ExpressionNode named)
     {
-        if (SymbolProperties.IsOfALibraryProject(function) || function.GetProperty(SymbolProperties.ExternalTarget) is not null || IsDeclared(function))
+        if (!IsWorkspaceProcedure(function) || IsDeclared(function))
         {
             return null;
         }
@@ -497,7 +497,8 @@ internal sealed partial class ProcedureAnalysis
         KnownNode { Value: ElementNode element } => element.Subscripts.All(Admits),
         ObjectArgumentNode { Call: { } returned } => Admits(returned),
         // the selector of a Select Case is what its Select evaluated, which no call changes.
-        KnownNode or ConstantNode or ReferenceNode or VariantReferenceNode or ObjectArgumentNode or ObjectReferenceNode or SelectorNode or OmittedArgumentNode => true,
+        KnownNode or ConstantNode or ReferenceNode or VariantReferenceNode or ObjectArgumentNode or ObjectReferenceNode or AliasReferenceNode or SelectorNode
+            or OmittedArgumentNode => true,
         CallNode call => call.Arguments.All(Admits) && Admits(call.ReceiverCall),
         LibraryCallNode library => library.Arguments.All(argument => argument is VariantOfNode { Value: var value } && Admits(value) || argument is CallValueNode && Admits(argument)),
         ConvertNode convert => Admits(convert.Operand),

@@ -288,7 +288,7 @@ public static class ParameterRemoval
             var argument = call.Arguments[removed] is NamedArgumentNode { Value: var value } ? value : call.Arguments[removed];
             if (!IsInert(context, argument, bindingOf))
             {
-                return new(ParameterRemovalRefusalKind.Evaluated, parameter.Name, Module: source.Module, Position: argument.Location.Range.Start)
+                return new(ParameterRemovalRefusalKind.Evaluated, parameter.Name, Module: source.Module, Position: argument.SourceLocation.Range.Start)
                 {
                     Document = source.Document,
                 };
@@ -405,7 +405,7 @@ public static class ParameterRemoval
                 IndexExpressionNode { Arguments.IsDefaultOrEmpty: false } index => ParenthesizedCall(lines, index,
                     canLoseThem: parent is not IndexExpressionNode { Callee: var indexed } || !ReferenceEquals(indexed, index)),
                 CallStatementNode { Arguments.IsDefaultOrEmpty: false } statement => new Call(statement.Arguments,
-                    new SourceRange(statement.Callee.Location.Range.End, statement.Arguments[^1].Location.Range.End), null),
+                    new SourceRange(statement.Callee.SourceLocation.Range.End, statement.Arguments[^1].SourceLocation.Range.End), null),
                 _ => null,
             };
 
@@ -428,8 +428,8 @@ public static class ParameterRemoval
     // the list of an index expression is in the parentheses after its callee, on the callee's line (F(a), F (a)).
     private static Call ParenthesizedCall(string[] lines, IndexExpressionNode index, bool canLoseThem)
     {
-        var after = index.Callee.Location.Range.End;
-        var end = index.Location.Range.End;
+        var after = index.Callee.SourceLocation.Range.End;
+        var end = index.SourceLocation.Range.End;
         if (after.Line >= lines.Length || lines[after.Line].IndexOf('(', after.Character) is not (>= 0 and var open) || end.Character == 0)
         {
             return new Call(index.Arguments, null, null);
@@ -447,7 +447,8 @@ public static class ParameterRemoval
     {
         foreach (var procedure in source.Syntax.Children.OfType<MemberDeclarationNode>().Where(procedure => procedure.ParameterListRange is not null))
         {
-            if (procedure.Children.OfType<ParameterDeclarationNode>().FirstOrDefault(declared => (declared.NameRange ?? declared.Location.Range).Start == parameter.SelectionRange.Start)
+            if (procedure.Children.OfType<ParameterDeclarationNode>()
+                .FirstOrDefault(declared => (declared.NameRange ?? declared.SourceLocation.Range).Start == parameter.SelectionRange.Start)
                 is { } declaration)
             {
                 return (procedure, declaration);

@@ -27,7 +27,7 @@ internal sealed partial class ProcedureAnalysis
         {
             if (item.Separator is not (null or ";") || item.Value is PrintSpcClauseNode or PrintTabClauseNode)
             {
-                Refuse(IneligibilityKind.Statement, StatementNameOf(print), item.Location);
+                Refuse(IneligibilityKind.Statement, StatementNameOf(print), item.SourceLocation);
                 return null;
             }
 
@@ -39,7 +39,7 @@ internal sealed partial class ProcedureAnalysis
             var bound = Bind(item.Value);
             if (!IsStringItem(bound))
             {
-                Refuse(IneligibilityKind.Statement, StatementNameOf(print), item.Location);
+                Refuse(IneligibilityKind.Statement, StatementNameOf(print), item.SourceLocation);
                 return null;
             }
 
@@ -82,7 +82,7 @@ internal sealed partial class ProcedureAnalysis
 
     // the library's TypeName (IStdInformationModule.TypeName), by the member the library declares it as.
     private static readonly string TypeNameFunction
-        = StdLibSymbolReader.ExternalTargetOf(typeof(IStdInformationModule), typeof(IStdInformationModule).GetMethod(nameof(IStdInformationModule.TypeName))!);
+        = Target<IStdInformationModule>(nameof(IStdInformationModule.TypeName));
 
     private static bool IsTypeName(Symbol symbol)
         => StandardLibrary.IsLibraryMember(symbol) && symbol.GetProperty(SymbolProperties.ExternalTarget) == TypeNameFunction;
@@ -91,7 +91,7 @@ internal sealed partial class ProcedureAnalysis
     // none of them, so that a copy of a variable's text is what it would read of the variable passed by reference.
     private static readonly string[] TextLibraryFunctions =
     [
-        StdLibSymbolReader.ExternalTargetOf(typeof(IStdStringsModule), typeof(IStdStringsModule).GetMethod(nameof(IStdStringsModule.Replace))!),
+        StdLibSymbolReader.ExternalTargetOf(typeof(IStdStringsModule), nameof(IStdStringsModule.Replace)),
     ];
 
     // the functions of the library that return a String, or a Variant that holds one, and take Variants or scalars, which compiled code calls with its
@@ -101,7 +101,7 @@ internal sealed partial class ProcedureAnalysis
     // no String holds, is the interpreter's call (CompiledActivation.TryCallLibraryVariantText).
     private static readonly string[] VariantTextLibraryFunctions =
     [
-        StdLibSymbolReader.ExternalTargetOf(typeof(IStdConversionModule), typeof(IStdConversionModule).GetMethod(nameof(IStdConversionModule.CStr))!),
+        Target<IStdConversionModule>(nameof(IStdConversionModule.CStr)),
         TypeNameFunction,
         .. new[]
         {
@@ -114,7 +114,7 @@ internal sealed partial class ProcedureAnalysis
             nameof(IStdStringsModule.Mid), nameof(IStdStringsModule.MidString),
             nameof(IStdStringsModule.Right), nameof(IStdStringsModule.RightString),
             nameof(IStdStringsModule.UCase), nameof(IStdStringsModule.UCaseString),
-        }.Select(name => StdLibSymbolReader.ExternalTargetOf(typeof(IStdStringsModule), typeof(IStdStringsModule).GetMethod(name)!)),
+        }.Select(name => StdLibSymbolReader.ExternalTargetOf(typeof(IStdStringsModule), name)),
     ];
 
     private static bool IsVariantTextLibrary(Symbol symbol)
@@ -154,13 +154,13 @@ internal sealed partial class ProcedureAnalysis
             return new FieldTypeNameTextNode(Libraries.Count - 1, field);
         }
 
-        if (call.BoundArguments is [{ Passing: ArgumentPassing.Value or ArgumentPassing.Reference, Value: { } value }] && !TryObjectArgument(value, out _))
+        if (call.BoundArguments is [{ Passing: ArgumentPassing.Value or ArgumentPassing.Reference, Value: { } value }] && !TryHeldObject(value, out _))
         {
             return LibraryVariantTextOf(call);
         }
 
         if (call.BoundArguments is not [{ Passing: ArgumentPassing.Value or ArgumentPassing.Reference, Value: { } named }]
-            || !TryObjectArgument(named, out var slot) || call.Procedure is not VBTypeMemberSymbol function)
+            || !TryHeldObject(named, out var slot) || call.Procedure is not VBTypeMemberSymbol function)
         {
             _ = Unsupported(call);
             return null;

@@ -67,17 +67,8 @@ internal sealed partial class ProcedureEmitter
         var receiver = _il.DeclareLocal(typeof(IObjectInstance));
         var held = node.ReceiverField is { } path ? EmitObjectFieldCell(new ObjectFieldNode(path)) : null;
         _il.Emit(OpCodes.Ldarg_0);
-        if (node.WithAt is { } with)
-        {
-            _il.Emit(OpCodes.Ldc_I4, with);
-            _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.LibraryReceiverOfWith))!);
-        }
-        else
-        {
-            _il.Emit(OpCodes.Ldloc, held ?? _objects[node.Receiver!.Value]);
-            _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.LibraryReceiverIn))!);
-        }
-
+        var ofWith = EmitReceiver(node.WithAt, held, node.Receiver);
+        _il.Emit(OpCodes.Call, Activation.GetMethod(ofWith ? nameof(CompiledActivation.LibraryReceiverOfWith) : nameof(CompiledActivation.LibraryReceiverIn))!);
         _il.Emit(OpCodes.Stloc, receiver);
         var (payloads, values) = EmitLibraryArguments(node.Library, node.Arguments, failure);
         LoadLibraryArguments(offset, node.Library, payloads, values, receiver);

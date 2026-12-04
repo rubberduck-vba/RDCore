@@ -12,7 +12,7 @@ Keeping the source code on the file system completely decouples a VBA project fr
 |`.rdworkspace`|`WorkspaceFile`|[**RD-VBAL §2.2.2** WorkspaceFile](rd-vbal.2.2.2.workspacefile.md)|
 |`.rdproj`|[`ProjectFile`](https://rubberduck-vba.github.io/RDCore.SDK.Protocols/api/RDCore.SDK.Workspace.ProjectFile.html)|[**RD-VBAL §2.2.3** ProjectFile](rd-vbal.2.2.3.projectfile.md)|
 
-[`VBSourceProjectType`](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.Types.Complex.VBSourceProjectType.html) corresponds to the content of an RD-VBA workspace folder (`.rdproj`) (see [**RD-VBAL §2.4.2** Non-intrinsic Types](rd-vbal.2.4.2.non-intrinsic-types.md)).
+The content of an RD-VBA workspace folder (`.rdproj`) is the source project (see [**RD-VBAL §2.4.2.4** Projects](rd-vbal.2.4.2.non-intrinsic-types.md#2424-projects)).
 
 ---
 ## In this section

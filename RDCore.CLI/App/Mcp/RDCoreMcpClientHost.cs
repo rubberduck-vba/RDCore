@@ -2,8 +2,6 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
-using OmniSharp.Extensions.LanguageServer.Protocol.Client.Capabilities;
-using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using RDCore.SDK;
 using RDCore.SDK.Assistant;
 using RDCore.SDK.Client;
@@ -44,26 +42,13 @@ internal sealed class RDCoreMcpClientHost(string workspace, Stream input, Stream
         return Task.CompletedTask;
     }
 
-    // the base waits for Ctrl+C; this session lasts as long as the host keeps standard input open, then shuts the platform down.
-    protected override async Task AfterAppRunAsync(IServiceProvider provider)
-    {
-        try
-        {
-            await _server!;
-        }
-        finally
-        {
-            provider.GetRequiredService<IHostApplicationLifetime>().StopApplication();
-            await provider.GetRequiredService<RDCoreMcpClientApp>().ShutdownAsync();
-        }
-    }
+    // the base waits for Ctrl+C; this session lasts as long as the host keeps standard input open.
+    protected override async Task RunSessionAsync(IServiceProvider provider, CancellationToken stopping) => await _server!;
 }
 
 internal sealed class RDCoreMcpClientApp(IOptions<SdkAppOptions> options, IChildConnectionFactory connectionFactory, ILogger<RDCoreMcpClientApp> logger)
     : RDCoreClientApp(options, connectionFactory, logger)
 {
-    public override CoreServerComponent PlatformComponent => CoreServerComponent.ClientApp;
-
     // what an assistant's host is served: the tools. It runs nothing and shows no dialog.
     protected override CorePlatformClientCapabilities GetExpectedCapabilities() => new()
     {
@@ -79,25 +64,6 @@ internal sealed class RDCoreMcpClientApp(IOptions<SdkAppOptions> options, IChild
     protected override void ConfigureServices(IServiceCollection services)
         => services.AddSingleton(_files);
 
-    // edits of text only (no file is created, renamed or deleted), as document changes, and none applied after one fails; the documents stay closed, so the
-    // server reads what another editor saves, and watches the files itself.
-    protected override ClientCapabilities ConfigureClientCapabilities(ClientCapabilities capabilities)
-    {
-        capabilities.Workspace ??= new();
-        capabilities.Workspace.ApplyEdit = true;
-        capabilities.Workspace.WorkspaceEdit = new WorkspaceEditCapability
-        {
-            DocumentChanges = true,
-            ResourceOperations = new Container<ResourceOperationKind>(),
-            FailureHandling = FailureHandlingKind.Abort,
-        };
-        return capabilities;
-    }
-
     protected override void ConfigureHandlers(IRDCoreLSPHandlerConfigurationBuilder builder)
         => builder.WithHandler<McpApplyEditHandler>();
-
-    protected override void Dispose(bool disposing)
-    {
-    }
 }

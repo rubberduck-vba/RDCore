@@ -22,34 +22,33 @@ namespace RDCore.CLI.App.Repl.Commands;
 /// clears them all. A module the workspace does not have is refused, and so is a line no statement of the module begins on, once the platform holds the module's code.
 /// </para>
 /// </remarks>
-internal sealed class BreakReplCommand : IReplCommand, IReplCommandDescriptor
+internal sealed class BreakReplCommand : IReplCommandDescriptor
 {
     private const string Toggle = "TOGGLE";
     private const string Clear = "CLEAR";
 
     public string Name => ReplCommandNames.Break;
-    public IReadOnlyList<string> Aliases => [];
     public string Summary => Resources.Repl_Break_Summary;
 
     // BREAK CLEAR, BREAK TOGGLE <line>, and BREAK <line> [condition] - the condition an expression of the program, completed as one.
-    public VerbDescriptor Descriptor => new()
-    {
-        Name = Name,
-        Summary = Summary,
-        Forms =
+    public IReadOnlyList<IReadOnlyList<VerbArgument>> Forms =>
+    [
+        [new VerbArgument { Name = "clear", Kind = VerbArgumentKind.Keyword, Values = [new() { Value = Clear, Description = Resources.Repl_Break_Clear_Detail }] }],
         [
-            [new VerbArgument { Name = "clear", Kind = VerbArgumentKind.Keyword, Values = [new() { Value = Clear, Description = Resources.Repl_Break_Clear_Detail }] }],
-            [
-                new VerbArgument { Name = "toggle", Kind = VerbArgumentKind.Keyword, Values = [new() { Value = Toggle, Description = Resources.Repl_Break_Toggle_Detail }] },
-                new VerbArgument { Name = "line", Kind = VerbArgumentKind.LineNumber },
-            ],
-            [
-                new VerbArgument { Name = "line", Kind = VerbArgumentKind.LineNumber },
-                // the program waits before the line, and the condition is evaluated there: in its procedure, with its locals.
-                new VerbArgument { Name = "condition", Kind = VerbArgumentKind.Expression, EvaluatedAt = "line" },
-            ],
+            new VerbArgument
+            {
+                Name = "toggle",
+                Kind = VerbArgumentKind.Keyword,
+                Values = [new() { Value = Toggle, Description = Resources.Repl_Break_Toggle_Detail }],
+            },
+            new VerbArgument { Name = "line", Kind = VerbArgumentKind.LineNumber },
         ],
-    };
+        [
+            new VerbArgument { Name = "line", Kind = VerbArgumentKind.LineNumber },
+            // the program waits before the line, and the condition is evaluated there: in its procedure, with its locals.
+            new VerbArgument { Name = "condition", Kind = VerbArgumentKind.Expression, EvaluatedAt = "line" },
+        ],
+    ];
 
     public async Task<ReplCommandResult> ExecuteAsync(ReplCommandContext context, string arguments, CancellationToken token)
     {
@@ -156,7 +155,7 @@ internal sealed class BreakReplCommand : IReplCommand, IReplCommandDescriptor
     // in a workspace, a breakpoint is on a line of one of its modules: BREAK Other 9 [condition], BREAK TOGGLE Other 9, BREAK alone, BREAK CLEAR.
     private static async Task ExecuteInWorkspaceAsync(ReplCommandContext context, string arguments, CancellationToken token)
     {
-        var breakpoints = context.Debugger.ModuleBreakpoints;
+        var breakpoints = context.Debugger.Store;
         var text = arguments.Trim();
         if (text.Length == 0)
         {
@@ -203,7 +202,7 @@ internal sealed class BreakReplCommand : IReplCommand, IReplCommandDescriptor
             return;
         }
 
-        var where = ReplModuleBreakpoints.Where(module, line);
+        var where = ReplBreakpoints.Where(module, line);
         if (toggle)
         {
             var existed = breakpoints.TryGet(module, line, out _);

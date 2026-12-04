@@ -47,7 +47,7 @@ internal sealed class ConfigCommand(IPlatformSettings settings, bool appliesLive
     /// The forms of the verb's arguments, the settings a user can set among them: <c>CONFIG RESET [setting]</c> and <c>CONFIG &lt;setting&gt; [value]</c>.
     /// </summary>
     /// <param name="themes">The names of the themes of the console, which <c>CLI.Theme</c> can be: offered as its values, though any name is kept.</param>
-    public VerbDescriptor Describe(IEnumerable<string> themes)
+    public IReadOnlyList<IReadOnlyList<VerbArgument>> Forms(IEnumerable<string> themes)
     {
         var themeNames = themes.Order(StringComparer.OrdinalIgnoreCase).ToArray();
         IReadOnlyList<SettingDescriptor> settable = [.. settings.Schema.Settings
@@ -56,27 +56,36 @@ internal sealed class ConfigCommand(IPlatformSettings settings, bool appliesLive
                 ? setting with { Choices = themeNames }
                 : setting)];
 
-        return new VerbDescriptor
-        {
-            Name = Name,
-            Aliases = [Alias],
-            Summary = Resources.Config_Summary,
-            Forms =
+        return
+        [
             [
-                [
-                    new VerbArgument { Name = "reset", Kind = VerbArgumentKind.Keyword, Values = [new() { Value = ResetArgument, Description = Resources.Config_Reset_Detail }] },
-                    new VerbArgument { Name = "setting", Kind = VerbArgumentKind.Setting, Settings = settable },
-                ],
-                [
-                    new VerbArgument { Name = "setting", Kind = VerbArgumentKind.Setting, Settings = settable },
-                    new VerbArgument { Name = "value", Kind = VerbArgumentKind.SettingValue, ValueOf = "setting" },
-                ],
-                [
-                    new VerbArgument { Name = "import", Kind = VerbArgumentKind.Keyword, Values = [new() { Value = ImportArgument, Description = Resources.Config_Import_Detail }] },
-                    new VerbArgument { Name = "source", Kind = VerbArgumentKind.Keyword, Values = [new() { Value = RubberduckArgument, Description = Resources.Config_Import_Rubberduck_Detail }] },
-                ],
+                new VerbArgument
+                {
+                    Name = "reset",
+                    Kind = VerbArgumentKind.Keyword,
+                    Values = [new() { Value = ResetArgument, Description = Resources.Config_Reset_Detail }],
+                },
+                new VerbArgument { Name = "setting", Kind = VerbArgumentKind.Setting, Settings = settable },
             ],
-        };
+            [
+                new VerbArgument { Name = "setting", Kind = VerbArgumentKind.Setting, Settings = settable },
+                new VerbArgument { Name = "value", Kind = VerbArgumentKind.SettingValue, ValueOf = "setting" },
+            ],
+            [
+                new VerbArgument
+                {
+                    Name = "import",
+                    Kind = VerbArgumentKind.Keyword,
+                    Values = [new() { Value = ImportArgument, Description = Resources.Config_Import_Detail }],
+                },
+                new VerbArgument
+                {
+                    Name = "source",
+                    Kind = VerbArgumentKind.Keyword,
+                    Values = [new() { Value = RubberduckArgument, Description = Resources.Config_Import_Rubberduck_Detail }],
+                },
+            ],
+        ];
     }
 
     /// <summary>

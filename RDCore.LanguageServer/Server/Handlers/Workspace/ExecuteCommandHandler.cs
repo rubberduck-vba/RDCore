@@ -1,5 +1,6 @@
 ﻿using Newtonsoft.Json.Linq;
 using OmniSharp.Extensions.JsonRpc;
+using OmniSharp.Extensions.JsonRpc.Server;
 using OmniSharp.Extensions.LanguageServer.Protocol.Client.Capabilities;
 using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using OmniSharp.Extensions.LanguageServer.Protocol.Server;
@@ -19,22 +20,19 @@ namespace RDCore.LanguageServer.Server.Handlers.Workspace;
 /// </remarks>
 internal sealed class ExecuteCommandHandler(IEnumerable<IServerCommand> commands, ILanguageServerFacade server) : ExecuteCommandHandlerBase<JToken>
 {
-    /// <summary>JSON-RPC "Request Failed" (<strong>LSP 3.17</strong> <c>ErrorCodes.RequestFailed</c>): the request was valid, and is refused.</summary>
-    private const int RequestFailedCode = -32803;
-
     private readonly IReadOnlyList<IServerCommand> _commands = [.. commands];
 
     public override async Task<JToken> Handle(ExecuteCommandParams<JToken> request, CancellationToken cancellationToken)
     {
         var command = _commands.FirstOrDefault(candidate => string.Equals(candidate.Name, request.Command, StringComparison.Ordinal))
-            ?? throw new RpcErrorException(RequestFailedCode, error: null!, $"The server has no command '{request.Command}'.");
+            ?? throw new RpcErrorException(ErrorCodes.RequestFailed, error: null!, $"The server has no command '{request.Command}'.");
         try
         {
             return await command.ExecuteAsync(request.Arguments, new ClientContext(server), cancellationToken) ?? JValue.CreateNull();
         }
         catch (ServerCommandRefusedException refused)
         {
-            throw new RpcErrorException(RequestFailedCode, error: null!, refused.Message);
+            throw new RpcErrorException(ErrorCodes.RequestFailed, error: null!, refused.Message);
         }
     }
 

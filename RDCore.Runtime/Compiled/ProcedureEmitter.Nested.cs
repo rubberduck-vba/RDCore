@@ -62,17 +62,7 @@ internal sealed partial class ProcedureEmitter
             _il.Emit(OpCodes.Ldarg_0);
             _il.Emit(OpCodes.Ldc_I4, each.Syntax);
             _il.Emit(OpCodes.Ldc_I4, (int)each.Kind);
-            if (ScalarKinds.IsIntegral(each.Kind))
-            {
-                _il.Emit(OpCodes.Ldloc, each.Local);
-                _il.Emit(OpCodes.Ldc_R8, 0.0);
-            }
-            else
-            {
-                _il.Emit(OpCodes.Ldc_I8, 0L);
-                _il.Emit(OpCodes.Ldloc, each.Local);
-            }
-
+            LoadAsBoth(each.Local, each.Kind);
             _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.Know))!);
         }
     }

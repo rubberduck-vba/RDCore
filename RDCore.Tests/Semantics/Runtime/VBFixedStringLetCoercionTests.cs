@@ -98,7 +98,7 @@ public sealed class VBFixedStringLetCoercionTests : LetCoercionRuntimeSemanticsT
     {
         var provider = Substitute.For<ILetCoercionRuntimeSemanticsProvider>();
         provider.EvaluateLetCoercionSemantics(default!, default!, default).ReturnsForAnyArgs(call =>
-            LetCoercionResult.Error(VBRuntimeErrorInfo.For(VBRuntimeErrorId.Overflow, ThrowawayExpression.Location, "no")));
+            LetCoercionResult.Error(VBRuntimeErrorInfo.For(VBRuntimeErrorId.Overflow, ThrowawayExpression.SourceLocation, "no")));
 
         AssertError(Coerce(new VBFixedStringLetCoercionRuntimeSemantics(provider, Formatter()), new VBLongValue(5), new VBFixedStringType(4)),
             VBRuntimeErrorId.Overflow);

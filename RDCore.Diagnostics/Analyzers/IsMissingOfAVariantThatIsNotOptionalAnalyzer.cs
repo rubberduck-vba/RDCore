@@ -47,7 +47,7 @@ internal sealed class IsMissingOfAVariantThatIsNotOptionalAnalyzer : IModuleAnal
             }
         }
 
-        var parameters = module.Descendants().OfType<ParameterDeclarationNode>().ToLookup(parameter => parameter.Location.Range);
+        var parameters = module.Descendants().OfType<ParameterDeclarationNode>().ToLookup(parameter => parameter.SourceLocation.Range);
         var declaredParameters = semantics.Declarations.Where(declaration => declaration.Kind is DeclarationKind.Parameter)
             .ToLookup(declaration => declaration.Symbol.AbsoluteUri, declaration => declaration.Location.Range);
         foreach (var procedure in semantics.Procedures)
@@ -57,7 +57,7 @@ internal sealed class IsMissingOfAVariantThatIsNotOptionalAnalyzer : IModuleAnal
             {
                 if (!calls.TryGetValue(fact.Node, out var written) || written.Call.Arguments is not [SimpleNameExpressionNode argument]
                     || !facts.TryGetValue(argument.Identity, out var given)
-                    || given is not { Binding: { } binding, DeclaredType: { } argumentType }
+                    || given is not { Binding: { } binding, IsArray: false, DeclaredType: { } argumentType }
                     || !string.Equals(argumentType, VBTypeNames.VBVariant, StringComparison.OrdinalIgnoreCase))
                 {
                     continue;
@@ -102,7 +102,7 @@ internal sealed class IsMissingOfAVariantThatIsNotOptionalAnalyzer : IModuleAnal
             return null;
         }
 
-        var parameters = member.Children.OfType<ParameterDeclarationNode>().OrderBy(parameter => parameter.Location.Range.Start).ToArray();
+        var parameters = member.Children.OfType<ParameterDeclarationNode>().OrderBy(parameter => parameter.SourceLocation.Range.Start).ToArray();
         var index = Array.FindIndex(parameters, parameter => string.Equals(parameter.Name, name, StringComparison.OrdinalIgnoreCase));
         if (index < 0 || parameters.Any(parameter => parameter.IsParamArray) || parameters.Skip(index + 1).Any(parameter => !parameter.IsOptional))
         {
@@ -110,6 +110,6 @@ internal sealed class IsMissingOfAVariantThatIsNotOptionalAnalyzer : IModuleAnal
         }
 
         return SyntaxEdits.Fix(AnalyzerMessages.Format(RDCoreDiagnosticsResources.IsMissingOfAVariantThatIsNotOptional_Fix, name),
-            SyntaxEdits.Insert(parameters[index].Location.Range.Start, "Optional "));
+            SyntaxEdits.Insert(parameters[index].SourceLocation.Range.Start, "Optional "));
     }
 }

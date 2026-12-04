@@ -6,8 +6,8 @@ using static RDCore.Tests.Cli.CompiledDirectCallTests;
 namespace RDCore.Tests.Cli;
 
 /// <summary>
-/// A compiled procedure called through the invoker, as every one given a <c>String</c> is, is run in the activation that last returned from a call of it
-/// when that one ran its compiled code to the end: each call begins with its own locals, result and error handling (MS-VBAL §5.3.1), and one that
+/// A compiled procedure called through the invoker, as every one whose frame holds a <c>Static</c> is, is run in the activation that last returned from
+/// a call of it when that one ran its compiled code to the end: each call begins with its own locals, result and error handling (MS-VBAL §5.3.1), and one that
 /// is handed to the interpreter, or that is still running, is not run again.
 /// </summary>
 [TestClass]
@@ -41,7 +41,15 @@ public sealed class CompiledInvokerActivationTests
         return compiled;
     }
 
-    // Tag is given a String, so Go calls it through the invoker, four times. The first call sets On Error Resume Next, assigns a local and returns a result;
+    // how many activations the invoker made of the body of name, which holds a Static in its frame, so that every call of it is made through the invoker.
+    private static long InvokerActivationsOf(EnvironmentSessionProvider provider, string name)
+    {
+        var body = BodyOf(provider, name);
+        Assert.IsTrue(body.NeedsFrame, $"{name} holds a Static in its frame, so it is called through the invoker: the test needs another such callee");
+        return body.InvokerActivationsMade;
+    }
+
+    // Tag holds a Static, so Go calls it through the invoker, four times. The first call sets On Error Resume Next, assigns a local and returns a result;
     // the second, run again in the first's activation, starts with neither, and returns the default String. The third raises an error, which the first's
     // On Error would have resumed: it is Go's to handle, and the interpreter is given the call. The fourth is made in an activation of its own.
     [TestMethod]
@@ -61,6 +69,7 @@ public sealed class CompiledInvokerActivationTests
             "    Go = s",
             "End Function",
             "Private Function Tag(ByVal t As String, ByVal i As Long) As String",
+            "    Static Seen As Long",
             "    Dim kept As String",
             "    If i = 1 Then",
             "        On Error Resume Next",
@@ -68,7 +77,7 @@ public sealed class CompiledInvokerActivationTests
             "    End If",
             "    If i = 3 Then i = i \\ (i - i)",
             "    If i Mod 2 = 1 Then Tag = t & kept",
-            "End Function"), provider => BodyOf(provider, "Tag").InvokerActivationsMade);
+            "End Function"), provider => InvokerActivationsOf(provider, "Tag"));
 
         StringAssert.Contains(observed, "| x1k;;e11;; |");
         if (!CompiledExecution.HandsOverAtRandom)
@@ -77,7 +86,7 @@ public sealed class CompiledInvokerActivationTests
         }
     }
 
-    // Path calls itself through the invoker, given a String: each activation of the recursion is its own, the one still running never run again for the
+    // Path calls itself through the invoker, holding a Static: each activation of the recursion is its own, the one still running never run again for the
     // call it makes, and the calls after it are made in the activation that returned last.
     [TestMethod]
     public async Task ARecursionThroughTheInvoker_RunsEachCallInAnActivationOfItsOwn()
@@ -87,12 +96,13 @@ public sealed class CompiledInvokerActivationTests
             "    Debug.Print Path(\"a\", 3) & \"|\" & Path(\"b\", 2) & \"|\" & Path(\"c\", 0)",
             "End Sub",
             "Private Function Path(ByVal s As String, ByVal n As Long) As String",
+            "    Static Seen As Long",
             "    If n = 0 Then",
             "        Path = s",
             "    Else",
             "        Path = Path(s & n, n - 1) & \"<\" & n",
             "    End If",
-            "End Function"), provider => BodyOf(provider, "Path").InvokerActivationsMade);
+            "End Function"), provider => InvokerActivationsOf(provider, "Path"));
 
         StringAssert.Contains(observed, "| a321<1<2<3|b21<1<2|c |");
         if (!CompiledExecution.HandsOverAtRandom)
@@ -102,7 +112,7 @@ public sealed class CompiledInvokerActivationTests
         }
     }
 
-    // Tag is given a String, so it is called through the invoker. A call of it raises an event, and the event's handler calls Tag while that call runs: the
+    // Tag holds a Static, so it is called through the invoker. A call of it raises an event, and the event's handler calls Tag while that call runs: the
     // handler's call is made in an activation of its own, and the call that raised the event goes on with its own locals once the handler returns.
     [TestMethod]
     public async Task ACallMadeByAnEventHandlerWhileTheCallThatRaisedTheEventRuns_RunsInAnActivationOfItsOwn()
@@ -121,11 +131,12 @@ public sealed class CompiledInvokerActivationTests
             "    Debug.Print Tag(\"a\", 2) & \"|\" & Tag(\"b\", 1) & \"|\" & Heard",
             "End Sub",
             "Public Function Tag(ByVal t As String, ByVal n As Long) As String",
+            "    Static Seen As Long",
             "    Dim mine As String",
             "    mine = t & n",
             "    If n > 0 Then Hub.Note mine",
             "    Tag = mine & \"<\" & n",
-            "End Function"), provider => BodyOf(provider, "Tag").InvokerActivationsMade);
+            "End Function"), provider => InvokerActivationsOf(provider, "Tag"));
 
         StringAssert.Contains(observed, "| a2<2|b1<1|a2e0<0;b1e0<0; |");
         if (!CompiledExecution.HandsOverAtRandom)
@@ -134,7 +145,7 @@ public sealed class CompiledInvokerActivationTests
         }
     }
 
-    // Tag is given a String, so it is called through the invoker. Each call but the last raises an error, and its handler calls Tag: that call runs while
+    // Tag holds a Static, so it is called through the invoker. Each call but the last raises an error, and its handler calls Tag: that call runs while
     // the one that made it waits in its handler, in an activation of its own, and the one that waits then resumes at its label with its own locals.
     [TestMethod]
     public async Task ACallMadeByAnErrorHandler_RunsInAnActivationOfItsOwn_AndTheHandlerResumesAfterIt()
@@ -144,6 +155,7 @@ public sealed class CompiledInvokerActivationTests
             "    Debug.Print Tag(\"a\", 2) & \"|\" & Tag(\"b\", 1)",
             "End Sub",
             "Private Function Tag(ByVal t As String, ByVal n As Long) As String",
+            "    Static Seen As Long",
             "    Dim mine As String, code As Long, inner As String",
             "    On Error GoTo Failed",
             "    mine = t & n",
@@ -156,7 +168,7 @@ public sealed class CompiledInvokerActivationTests
             "    Resume Done",
             "Done:",
             "    Tag = mine & \"(\" & inner & \")\" & code",
-            "End Function"), provider => BodyOf(provider, "Tag").InvokerActivationsMade);
+            "End Function"), provider => InvokerActivationsOf(provider, "Tag"));
 
         StringAssert.Contains(observed, "| a2(ah1(ahh0)5)5|b1(bh0)5 |");
         if (!CompiledExecution.HandsOverAtRandom)

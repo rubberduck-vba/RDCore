@@ -6,7 +6,9 @@ using OmniSharp.Extensions.JsonRpc;
 using OmniSharp.Extensions.LanguageServer.Protocol;
 using OmniSharp.Extensions.LanguageServer.Protocol.Client.Capabilities;
 using OmniSharp.Extensions.LanguageServer.Protocol.Models;
+using RDCore.Diagnostics.Analyzers;
 using RDCore.LanguageServer.Parsing;
+using RDCore.SDK.Extensibility.Diagnostics;
 using RDCore.LanguageServer.Refactoring;
 using RDCore.LanguageServer.Services.Refactoring.MoveMember;
 using RDCore.LanguageServer.Symbols;
@@ -113,6 +115,59 @@ public sealed class MoveMemberServiceTests
         "Public Sub Zeta()\r\n" +
         "End Sub\r\n";
 
+    // Item is written Set, Let, Get, each with a comment or a body of its own; Amount is written Get, then Let, with a Sub between them; Omega and Beta are
+    // not in the order of their names.
+    private const string ItemInOrder =
+        "' written first\r\n" +
+        "Public Property Get Item() As Long\r\n" +
+        "    Item = v\r\n" +
+        "End Property\r\n" +
+        "\r\n" +
+        "Public Property Let Item(ByVal n As Long)\r\n" +
+        "    v = n\r\n" +
+        "End Property\r\n" +
+        "\r\n" +
+        "' written last\r\n" +
+        "Public Property Set Item(ByVal o As Object)\r\n" +
+        "    ' the set body\r\n" +
+        "End Property\r\n";
+
+    private const string ItemOutOfOrder =
+        "' written last\r\n" +
+        "Public Property Set Item(ByVal o As Object)\r\n" +
+        "    ' the set body\r\n" +
+        "End Property\r\n" +
+        "\r\n" +
+        "Public Property Let Item(ByVal n As Long)\r\n" +
+        "    v = n\r\n" +
+        "End Property\r\n" +
+        "\r\n" +
+        "' written first\r\n" +
+        "Public Property Get Item() As Long\r\n" +
+        "    Item = v\r\n" +
+        "End Property\r\n";
+
+    private const string AccessorsTail =
+        "\r\n" +
+        "Public Property Get Amount() As Long\r\n" +
+        "End Property\r\n" +
+        "\r\n" +
+        "Public Sub Beta()\r\n" +
+        "End Sub\r\n" +
+        "\r\n" +
+        "Public Property Let Amount(ByVal n As Long)\r\n" +
+        "End Property\r\n";
+
+    private const string Accessors =
+        "Option Explicit\r\n" +
+        "Private v As Long\r\n" +
+        "\r\n" +
+        "Public Sub Omega()\r\n" +
+        "End Sub\r\n" +
+        "\r\n" +
+        ItemOutOfOrder +
+        AccessorsTail;
+
     private const int Version = 3;
 
     private readonly IWorkspaceDocumentService _documents = Substitute.For<IWorkspaceDocumentService>();
@@ -125,7 +180,11 @@ public sealed class MoveMemberServiceTests
         _documents.WorkspaceRoot.Returns(Root);
         var module = new WorkspaceDocument("Main.bas", Root, Module, version: Version);
         var unsorted = new WorkspaceDocument("Unsorted.bas", Root, Unsorted, version: Version);
-        _documents.GetAllDocuments().Returns([module, unsorted]);
+        var accessors = new WorkspaceDocument("Accessors.bas", Root, Accessors, version: Version);
+        _documents.GetAllDocuments().Returns([module, unsorted, accessors]);
+        var accessorsUri = accessors.Id.Uri.ToUri();
+        _documents.TryGetDocument(accessorsUri, out Arg.Any<WorkspaceDocument>()).Returns(call => { call[1] = accessors; return true; });
+        _parsing.ParseDocumentAsync(accessorsUri, Arg.Any<CancellationToken>()).Returns(Task.FromResult(new ModuleParser().Parse(accessorsUri, Accessors)));
         var uri = module.Id.Uri.ToUri();
         _documents.TryGetDocument(uri, out Arg.Any<WorkspaceDocument>()).Returns(call => { call[1] = module; return true; });
         _parsing.ParseDocumentAsync(uri, Arg.Any<CancellationToken>()).Returns(Task.FromResult(new ModuleParser().Parse(uri, Module)));
@@ -226,7 +285,7 @@ public sealed class MoveMemberServiceTests
     {
         var parse = new ModuleParser().Parse(Document, Module);
         var plan = MemberMoves.Plan(parse, Module, At(5, 4), MemberMoveDirection.Down)!;
-        var moved = DeclarationEdits.ApplyTo(Module, MemberMoves.Edits(Module, plan));
+        var moved = DeclarationEdits.ApplyTo(Module, MemberMoves.Edits(parse, Module, plan));
         var intoTheBlock = Declarations + ValueText + "\r\n#If VBA7 Then\r\n" + FirstText + "\r\nPublic Sub Second()\r\nEnd Sub\r\n\r\nPublic Sub Third()\r\nEnd Sub\r\n#End If\r\n\r\nPublic Sub Last()\r\nEnd Sub\r\n";
 
         Assert.IsTrue(MemberMoves.Verify(plan, new ModuleParser().Parse(Document, moved)));
@@ -381,6 +440,121 @@ public sealed class MoveMemberServiceTests
 
         var edits = resolved.Edit!.DocumentChanges?.Single().TextDocumentEdit!.Edits ?? resolved.Edit.Changes![DocumentUri.From(UnsortedDocument)];
         Assert.HasCount(2, edits);
+    }
+
+    private static Uri AccessorsDocument => DocumentUri.From(Path.Combine(Root, "Accessors.bas")).ToUri();
+
+    // the properties whose accessors the hint reports, in a module's text.
+    private static string[] Hinted(string text)
+        => [.. new PropertyAccessorOrderAnalyzer()
+            .Analyze(new ModuleAnalysisContext(AccessorsDocument, new ModuleParser().Parse(AccessorsDocument, text), null)).Select(finding => finding.Message)];
+
+    // the module once the accessor the hint is first at is moved up, verified as a move is; null when nothing is hinted.
+    private static string? MovedUp(string text)
+    {
+        var parse = new ModuleParser().Parse(AccessorsDocument, text);
+        var findings = new PropertyAccessorOrderAnalyzer().Analyze(new ModuleAnalysisContext(AccessorsDocument, parse, null)).ToArray();
+        if (findings.Length == 0)
+        {
+            return null;
+        }
+
+        var plan = MemberMoves.Plan(parse, text, findings[0].Range, MemberMoveDirection.Up)!;
+        Assert.IsNull(plan.Refusal);
+        var moved = DeclarationEdits.ApplyTo(text, MemberMoves.Edits(parse, text, plan));
+        Assert.IsTrue(MemberMoves.Verify(plan, new ModuleParser().Parse(AccessorsDocument, moved)), "the module the move leaves is the module as it should be");
+        return moved;
+    }
+
+    private const string Heading = "Option Explicit\r\nPrivate v As Long\r\n\r\nPublic Sub Omega()\r\nEnd Sub\r\n\r\n";
+
+    // Set, Let, Get: the Let goes above the Set, then the Get above the Let, each alone with its comment and its body, and the hint is gone.
+    [TestMethod]
+    public void AnAccessorOutOfPlace_MovesUpAlone_AboveTheFirstOneThatReadsBestAfterIt_UntilTheHintIsGone()
+    {
+        var first = MovedUp(Accessors)!;
+        var second = MovedUp(first)!;
+
+        const string Let = "Public Property Let Item(ByVal n As Long)\r\n    v = n\r\nEnd Property\r\n";
+        const string Set = "' written last\r\nPublic Property Set Item(ByVal o As Object)\r\n    ' the set body\r\nEnd Property\r\n";
+        const string Get = "' written first\r\nPublic Property Get Item() As Long\r\n    Item = v\r\nEnd Property\r\n";
+        Assert.AreEqual(Heading + Let + "\r\n" + Set + "\r\n" + Get + AccessorsTail, first);
+        Assert.AreEqual(Heading + ItemInOrder + AccessorsTail, second);
+        Assert.IsNull(MovedUp(second));
+    }
+
+    // a comment line of its own between the accessors stays where it is: only the accessor, with the comments directly above it, moves.
+    [TestMethod]
+    public void AComment_BetweenTwoAccessors_StaysWhereItIs_WhenAnAccessorMovesUp()
+    {
+        const string Set = "Public Property Set V(ByVal o As Object)\r\nEnd Property\r\n";
+        const string Get = "' reads\r\nPublic Property Get V() As Long\r\n    V = 1\r\nEnd Property\r\n";
+
+        Assert.AreEqual(Get + "\r\n" + Set + "\r\n' a comment of its own\r\n", MovedUp(Set + "\r\n' a comment of its own\r\n\r\n" + Get));
+    }
+
+    // another member between the accessors: the accessor goes above the other one, and the member stays after it.
+    [TestMethod]
+    public void AnAccessor_WithAnotherMemberBetween_MovesUp_AboveTheOneThatReadsBestAfterIt_AndPassesNothingElse()
+    {
+        const string Set = "Public Property Set V(ByVal o As Object)\r\nEnd Property\r\n";
+        const string Other = "Public Sub Other()\r\nEnd Sub\r\n";
+        const string Get = "Public Property Get V() As Long\r\n    V = 1\r\nEnd Property\r\n";
+
+        Assert.AreEqual(Get + "\r\n" + Set + "\r\n" + Other, MovedUp(Set + "\r\n" + Other + "\r\n" + Get));
+    }
+
+    // Move Member Up of an accessor that is in its place moves the whole property.
+    [TestMethod]
+    public void AnAccessorInItsPlace_IsMovedWithItsProperty()
+    {
+        var text = Heading + ItemInOrder + AccessorsTail;
+
+        var plan = MemberMoves.Plan(new ModuleParser().Parse(AccessorsDocument, text), text, At(11, 20), MemberMoveDirection.Up)!;
+
+        Assert.HasCount(3, plan.Units[plan.Moved].Members);
+    }
+
+    // a diagnostic that carries the fix of a move up is offered the move, for its range, as the refactoring it is.
+    [TestMethod]
+    public async Task ADiagnosticWhoseFixIsAMoveUp_IsOfferedTheMove()
+    {
+        var fixes = new DiagnosticFixes { Refactoring = new RefactoringFix { Kind = RefactoringKinds.MoveMemberUp } };
+        var diagnostic = new Diagnostic
+        {
+            Code = "RDC00319", Range = new Range(11, 25, 11, 29), Severity = DiagnosticSeverity.Hint, Message = "out of order", Data = fixes.ToData(),
+        };
+        var actions = await Handler().Handle(new CodeActionParams
+        {
+            TextDocument = new TextDocumentIdentifier(DocumentUri.From(AccessorsDocument)),
+            Range = diagnostic.Range,
+            Context = new CodeActionContext
+            {
+                Diagnostics = new Container<Diagnostic>(diagnostic), Only = new Container<CodeActionKind>(new CodeActionKind("refactor.move")),
+            },
+        }, CancellationToken.None);
+
+        var fix = actions!.Select(action => action.CodeAction!).Single(action => action.Kind == CodeActionHandler.RefactorMoveMemberUp);
+        Assert.AreEqual("Move 'Item' up", fix.Title);
+        Assert.AreEqual(diagnostic, fix.Diagnostics!.Single());
+        var edits = fix.Edit!.DocumentChanges?.Single().TextDocumentEdit!.Edits ?? fix.Edit.Changes![DocumentUri.From(AccessorsDocument)];
+        Assert.HasCount(2, edits);
+    }
+
+    // sorting writes the procedures in the order of their kinds and names, and keeps the accessors of a property in the order they are written in: a module
+    // that has the hint keeps it for the property it was about, and one that has none gets none.
+    [TestMethod]
+    public async Task SortingAModule_KeepsTheOrderOfTheAccessorsOfAProperty_AndRaisesNoNewHint()
+    {
+        var answer = await Sut().SortAsync(AccessorsDocument, CancellationToken.None);
+
+        Assert.IsNull(answer.Refusal, answer.Refusal);
+        var sorted = DeclarationEdits.ApplyTo(Accessors, answer.Edits!);
+        Assert.AreNotEqual(Accessors, sorted, "premise: the procedures were not sorted");
+        Assert.AreEqual(1, Hinted(Accessors).Length, "premise: the property out of order has the hint");
+        CollectionAssert.AreEqual(Hinted(Accessors), Hinted(sorted));
+        Assert.IsLessThan(sorted.IndexOf("Property Let Amount", StringComparison.Ordinal), sorted.IndexOf("Property Get Amount", StringComparison.Ordinal));
+        Assert.IsLessThan(sorted.IndexOf("Property Get Item", StringComparison.Ordinal), sorted.IndexOf("Property Set Item", StringComparison.Ordinal));
     }
 
     [TestMethod]

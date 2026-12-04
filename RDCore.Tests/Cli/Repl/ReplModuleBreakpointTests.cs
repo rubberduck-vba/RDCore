@@ -55,10 +55,10 @@ public sealed class ReplModuleBreakpointTests
     {
         var program = new ReplProgram { AttachedToWorkspace = attachedToWorkspace };
         var keys = new ScriptedKeys(interactive: false).Lines(lines);
-        var shell = new ReplShell(
-            program, _console, _platform, new ReplDocument(program, _platform),
-            new ReplCommandDispatcher([Quiet(ReplCommandNames.Splash), Quiet(ReplCommandNames.Memory), new BreakReplCommand()]), NullLogger<ReplShell>.Instance,
-            new ConsolePromptEditor(keys, new StringWriter(), () => 80));
+        var shell = ReplShells.Of(
+            program, _console, _platform,
+            new ReplCommandDispatcher([Quiet(ReplCommandNames.Splash), Quiet(ReplCommandNames.Memory), new BreakReplCommand()]),
+            keys, new ConsolePromptEditor(keys, new StringWriter(), () => 80));
         await shell.RunAsync(CancellationToken.None);
     }
 
@@ -208,6 +208,24 @@ public sealed class ReplModuleBreakpointTests
 
         _console.Received().WriteMessage(MessageKind.Error, string.Format(RDCore.CLI.Resources.Repl_Breakpoint_NoStatement, "Other 2"));
         _console.DidNotReceive().WriteLine(string.Format(RDCore.CLI.Resources.Repl_Breakpoint_Set, "Other 2"));
+        _console.Received().WriteLine(RDCore.CLI.Resources.Repl_Breakpoint_None);
+    }
+
+    [TestMethod]
+    public async Task ABreakpointThePlatformRefusesWithAMessage_IsRefused_WithItsMessage()
+    {
+        const string why = "the module Other is written in several files";
+        _platform.SetBreakpointsAsync("Other", Arg.Any<IReadOnlyList<SessionBreakpointLine>>(), Arg.Any<CancellationToken>())
+            .Returns(call => Task.FromResult(new DebugBreakpointsResult
+            {
+                Breakpoints = [.. call.ArgAt<IReadOnlyList<SessionBreakpointLine>>(1).Select(line => new DebugBreakpoint(line.Line, false, Message: why))],
+                Judged = true,
+            }));
+
+        await RunAsync("BREAK Other 2", "BREAK");
+
+        _console.Received().WriteMessage(MessageKind.Error, string.Format(RDCore.CLI.Resources.Repl_Breakpoint_Refused, "Other 2", why));
+        _console.DidNotReceive().WriteMessage(MessageKind.Error, string.Format(RDCore.CLI.Resources.Repl_Breakpoint_NoStatement, "Other 2"));
         _console.Received().WriteLine(RDCore.CLI.Resources.Repl_Breakpoint_None);
     }
 

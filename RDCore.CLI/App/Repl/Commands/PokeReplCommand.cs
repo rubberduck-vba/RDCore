@@ -13,7 +13,6 @@ namespace RDCore.CLI.App.Repl.Commands;
 internal sealed class PokeReplCommand : IReplCommand
 {
     public string Name => ReplCommandNames.Poke;
-    public IReadOnlyList<string> Aliases => [];
     public string Summary => Resources.Repl_Poke_Summary;
 
     public async Task<ReplCommandResult> ExecuteAsync(ReplCommandContext context, string arguments, CancellationToken token)

@@ -45,6 +45,8 @@ public sealed class IsMissingOfAVariantThatIsNotOptionalAnalyzerTests
     [DataRow("ParamArray p() As Variant", "Debug.Print IsMissing(p)", DisplayName = "a ParamArray")]
     [DataRow("Optional p As Long", "Debug.Print IsMissing(p)", DisplayName = "a name that can never be missing, which is RDC00207")]
     [DataRow("Optional p As Variant", "Dim n As Long\r\nDebug.Print IsMissing(n)", DisplayName = "a variable that is not a Variant, which is RDC00207")]
+    [DataRow("p() As Variant", "Debug.Print IsMissing(p)", DisplayName = "a required array of Variant, which is RDC00207")]
+    [DataRow("Optional p As Variant", "Dim w() As Variant\r\nDebug.Print IsMissing(w)", DisplayName = "an array of Variant, which is RDC00207")]
     [DataRow("Optional p As Variant", "Debug.Print IsMissing(5)", DisplayName = "a literal")]
     public async Task IsMissingOfAnythingElse_IsNotReported(string signature, string body)
         => Assert.IsEmpty(await FindingsAsync(signature, body));

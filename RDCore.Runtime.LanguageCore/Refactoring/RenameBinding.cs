@@ -211,7 +211,8 @@ public static class RenameBinding
     // the object a member is accessed on: the expression before the '.', or the object of the With block the access is in.
     private static ExpressionNode? ReceiverOf(RenameModule module, MemberAccessExpressionNode access)
         => access.Owner ?? module.Syntax.Descendants().OfType<WithStatementNode>()
-            .Where(with => with.SourceLocation.Range.Start <= access.Location.Range.Start && access.Location.Range.End <= with.SourceLocation.Range.End)
+            .Where(with => with.SourceLocation.Range.Start <= access.SourceLocation.Range.Start
+                && access.SourceLocation.Range.End <= with.SourceLocation.Range.End)
             .OrderByDescending(with => with.SourceLocation.Range.Start)
             .FirstOrDefault()?.WithExpression;
 

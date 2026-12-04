@@ -32,7 +32,7 @@ internal sealed class ImplicitByRefModifierAnalyzer(IOptions<DiagnosticsOptions>
                 .Where(parameter => parameter is { ParameterKind: ParameterKind.ImplicitByRef, IsParamArray: false })
                 .Select(parameter => new AnalyzerFinding(
                     RDCoreDiagnosticId.ImplicitByRefModifier.ToCode(),
-                    parameter.Location.Range,
+                    parameter.SourceLocation.Range,
                     DiagnosticSeverity.Information,
                     AnalyzerMessages.Format(RDCoreDiagnosticsResources.ImplicitByRefModifier_Message, parameter.Name)) { Fixes = FixOf(parameter) })
             : [];

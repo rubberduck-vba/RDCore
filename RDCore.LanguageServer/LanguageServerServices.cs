@@ -49,7 +49,8 @@ internal static class LanguageServerServices
             .AddSingleton<IPlatformOrchestrationService, PlatformOrchestrationService>()
             .AddSingleton<Runtime.IHostProgramLane>(_ => new Runtime.HostProgramLane())
             .AddSingleton<Runtime.IRunSessionBroker, Runtime.RunSessionBroker>()
-            .AddSingleton<Runtime.ICliOutputRelay, Runtime.CliOutputRelay>();
+            .AddSingleton<Runtime.ICliOutputRelay, Runtime.CliOutputRelay>()
+            .AddSingleton<Runtime.IExtensionClientRequestRelay, Runtime.ExtensionClientRequestRelay>();
 
         // workspace loader: the project file, its documents, and their load-state machine.
         // IFileSystem is already registered by AppHost; the workspace services take the split
@@ -99,6 +100,7 @@ internal static class LanguageServerServices
             .AddSingleton<RDCore.LanguageServer.Refactoring.IFactoryMethodService, RDCore.LanguageServer.Refactoring.FactoryMethodService>()
             .AddSingleton<RDCore.LanguageServer.Refactoring.IMoveCloserToUsageService, RDCore.LanguageServer.Refactoring.MoveCloserToUsageService>()
             .AddSingleton<RDCore.LanguageServer.Refactoring.IDeclareAsClassService, RDCore.LanguageServer.Refactoring.DeclareAsClassService>()
+            .AddSingleton<RDCore.LanguageServer.Refactoring.IGenerateFromUseService, RDCore.LanguageServer.Refactoring.GenerateFromUseService>()
             .AddSingleton<RDCore.LanguageServer.Refactoring.IParameterReorderService, RDCore.LanguageServer.Refactoring.ParameterReorderService>()
             .AddSingleton<RDCore.LanguageServer.Refactoring.IInlineMemberService, RDCore.LanguageServer.Refactoring.InlineMemberService>()
             .AddSingleton<IDocumentDiagnosticsService, DocumentDiagnosticsService>()

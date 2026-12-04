@@ -45,16 +45,9 @@ internal sealed class SessionExecuteHandler(
     IHostProgramLane? lane = null)
     : RDCoreRequestHandler<SessionExecuteRequest, ExecuteResult>
 {
-    /// <summary>JSON-RPC 2.0 "Invalid Request".</summary>
-    private const int InvalidRequestCode = -32600;
-
     protected override async Task<ExecuteResult> HandleAsync(SessionExecuteRequest request, CancellationToken token)
     {
-        if (!clientCapabilities.Expects(capabilities => capabilities.SessionExecute))
-        {
-            throw new RpcErrorException(InvalidRequestCode, error: null!,
-                $"The client did not advertise the '{nameof(SessionExecute)}' platform capability.");
-        }
+        clientCapabilities.Require(capabilities => capabilities.SessionExecute);
 
         if (orchestration.RuntimeEnvironment is not { } environment)
         {

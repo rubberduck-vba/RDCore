@@ -4,6 +4,7 @@ using OmniSharp.Extensions.JsonRpc.Server;
 using RDCore.SDK.Client;
 using RDCore.SDK.Extensibility;
 using RDCore.SDK.Platform.Components;
+using RDCore.SDK.Platform.Protocol;
 
 namespace RDCore.LanguageServer.Runtime;
 
@@ -39,7 +40,7 @@ internal sealed class RunSessionBroker(IPlatformOrchestrationService orchestrati
     public async Task<HostRunSessionOpenResult> OpenAsync(ExtensionInfo extension, HostRunSessionOpenParams request, CancellationToken token)
     {
         var environment = await EnvironmentAsync(token);
-        var opened = await HostAnswerAsync(() => environment.SendRequestAsync<HostRunSessionOpenParams, HostRunSessionOpenResult>(request, token));
+        var opened = await environment.SendRequestAsync<HostRunSessionOpenParams, HostRunSessionOpenResult>(request, token).RelayedAsync();
         lock (_gate)
         {
             var sessions = SessionsOf(extension);
@@ -69,8 +70,8 @@ internal sealed class RunSessionBroker(IPlatformOrchestrationService orchestrati
         {
             try
             {
-                return await HostAnswerAsync(() => environment.SendRequestAsync<HostRunSessionExecuteParams, HostRunSessionExecuteResult>(
-                    request with { SessionId = hostId }, run.Token));
+                return await environment.SendRequestAsync<HostRunSessionExecuteParams, HostRunSessionExecuteResult>(
+                    request with { SessionId = hostId }, run.Token).RelayedAsync();
             }
             catch (RpcErrorException refused) when (refused.Code == RDCoreComponentErrors.UnknownSession)
             {
@@ -97,8 +98,8 @@ internal sealed class RunSessionBroker(IPlatformOrchestrationService orchestrati
         }
 
         var environment = await EnvironmentAsync(token);
-        return await HostAnswerAsync(() => environment.SendRequestAsync<HostRunSessionCloseParams, HostRunSessionCloseResult>(
-            new HostRunSessionCloseParams { SessionId = hostId }, token));
+        return await environment.SendRequestAsync<HostRunSessionCloseParams, HostRunSessionCloseResult>(
+            new HostRunSessionCloseParams { SessionId = hostId }, token).RelayedAsync();
     }
 
     public async Task ExtensionExitedAsync(ExtensionInfo extension, CancellationToken token)
@@ -182,19 +183,6 @@ internal sealed class RunSessionBroker(IPlatformOrchestrationService orchestrati
 
         await environment.WaitForReadyAsync(token);
         return environment;
-    }
-
-    // the host's refusal is the extension's: the same code, and the same reason.
-    private static async Task<T> HostAnswerAsync<T>(Func<Task<T>> ask)
-    {
-        try
-        {
-            return await ask();
-        }
-        catch (RequestException refused)
-        {
-            throw Refusal(refused.ErrorCode, refused.Message);
-        }
     }
 
     private static RpcErrorException Refusal(int code, string reason) => new(code, error: null!, reason);

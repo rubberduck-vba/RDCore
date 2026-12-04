@@ -252,12 +252,9 @@ public sealed class ExpressionBindings
     // Code of another project calls no Friend member of the class (ProjectVisibility.MembersSeenFrom).
     private static VBTypeMemberSymbol? InvocableMember(StaticEvaluationContext context, VBClassModuleSymbol declared, string name)
     {
-        var members = ProjectVisibility.MembersSeenFrom(declared.DefaultInterfaceMembers, declared, context.Scope).ToArray();
-        return members.FirstOrDefault(candidate =>
-            candidate is VBPropertyGetMemberSymbol or VBFunctionMemberSymbol or VBProcedureMemberSymbol and not (VBPropertyLetMemberSymbol or VBPropertySetMemberSymbol)
-            && string.Equals(candidate.Name, name, StringComparison.OrdinalIgnoreCase))
-        ?? members.FirstOrDefault(candidate =>
-            candidate.Kind is SymbolKindExt.Field or SymbolKindExt.Variable && string.Equals(candidate.Name, name, StringComparison.OrdinalIgnoreCase));
+        var named = ProjectVisibility.MembersSeenFrom(declared.DefaultInterfaceMembers, declared, context.Scope)
+            .Where(candidate => string.Equals(candidate.Name, name, StringComparison.OrdinalIgnoreCase)).ToArray();
+        return PropertyBinding.Invoked(named) ?? named.FirstOrDefault(candidate => candidate.Kind is SymbolKindExt.Field or SymbolKindExt.Variable);
     }
 
     // a Function or Property Get of an object that declares no parameter but its implicit Me, given arguments: they index what it returns.

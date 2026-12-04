@@ -61,8 +61,28 @@ public sealed class FormatTests
     [DataRow(-5d, "$0", "-$5")]
     [DataRow(5d, "0 \\h\\o\\u\\r\\s", "5 hours")]
     [DataRow(5d, "0 \"items\"", "5 items")]
+    // a digit placeholder before a date letter makes the letters literals, as observed in Excel (vb6.exe has
+    // "0 u0it0" for the first).
+    [DataRow(50d, "0 units", "50 units")]
+    [DataRow(5d, "0 units", "5 units")]
+    [DataRow(50d, "0 seconds", "50 seconds")]
+    [DataRow(50d, "0 minutes", "50 minutes")]
+    [DataRow(50d, "0 ni", "50 ni")]
+    [DataRow(50d, "0 d", "50 d")]
+    [DataRow(50d, "0 yyyy", "50 yyyy")]
+    [DataRow(50d, "0yyyy", "50yyyy")]
+    [DataRow(50d, "0 hh", "50 hh")]
+    [DataRow(50d, "0 AM/PM", "50 AM/PM")]
+    [DataRow(50d, "#,##0 n", "50 n")]
+    [DataRow(50d, "0.0 d", "50.0 d")]
+    [DataRow(50d, "0 h 0", "5 h 0")]
     public void UserDefinedNumberFormats(double number, string format, string expected)
         => Assert.AreEqual(expected, Formatted(V(number), format));
+
+    // the converse: a date letter before the digit placeholder makes a date format, whose "0" is a literal (observed in Excel).
+    [TestMethod]
+    public void ADateLetterBeforeADigitPlaceholder_IsADateFormat()
+        => Assert.AreEqual("00 0", Formatted(V(50d), "hh 0"));
 
     [TestMethod]
     [DataRow(2.5, "0", "3")]

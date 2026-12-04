@@ -121,7 +121,6 @@ internal sealed partial class ProcedureAnalysis
                 return new TextSlotNode(slot);
 
             case BoundName { Symbol: var function } when ResultIsText && IsOwnFunction(function):
-                NeedsFrame = true;
                 return new TextResultNode();
 
             // a Variant variable, outside an instruction that calls inside an expression: one that holds what compiled code writes no text of is given to
@@ -237,7 +236,7 @@ internal sealed partial class ProcedureAnalysis
 
     // the library's Chr$ (IStdStringsModule.ChrString), by the member the library declares it as, which no procedure of the workspace is.
     private static readonly string ChrString
-        = StdLibSymbolReader.ExternalTargetOf(typeof(IStdStringsModule), typeof(IStdStringsModule).GetMethod(nameof(IStdStringsModule.ChrString))!);
+        = Target<IStdStringsModule>(nameof(IStdStringsModule.ChrString));
 
     private static bool IsChrString(Symbol symbol)
         => StandardLibrary.IsLibraryMember(symbol) && symbol.GetProperty(SymbolProperties.ExternalTarget) == ChrString;
@@ -246,7 +245,7 @@ internal sealed partial class ProcedureAnalysis
     // its frame's, or the one its frame would have.
     private PayloadNode? CompareText(BoundBinary compared)
     {
-        if (OperatorTokens.ComparisonOf(compared.Plan!.Operator) is not { } comparison)
+        if (VariantOperators.ComparisonOf(compared.Plan!.Operator) is not { } comparison)
         {
             return Unsupported(compared);
         }

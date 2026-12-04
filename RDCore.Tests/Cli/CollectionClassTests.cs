@@ -131,11 +131,6 @@ public sealed class CollectionClassTests
     public async Task AKeyThatIsAlreadyInUse_IsError457_WhateverTheCase()
         => Assert.AreEqual("457", await ErrorOfAsync("c.Add 1, \"k\"", "c.Add 2, \"K\""));
 
-    // vb6.exe: parity-029 collection-empty-key / collection-key-text.
-    [TestMethod]
-    public async Task AKeyThatIsEqualUnderTextCompare_IsError457()
-        => Assert.AreEqual("457", await ErrorOfAsync("c.Add 1, \"abc\"", "c.Add 2, \"ABC\""));
-
     // the key is the one StrComp(a, b, vbTextCompare) calls equal, and that equates "ae" and the ligature (observed in Excel).
     [TestMethod]
     public async Task AKeyThatIsALigatureOfAnotherUnderTextCompare_IsError457()

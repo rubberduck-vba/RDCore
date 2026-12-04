@@ -287,7 +287,7 @@ itself.
 `Asc` is the code of the first character: its ASCII code below 128, and above it its code in the environment's ANSI
 code page ([**RD-VBAL §2.3.1.2** Session Services](rd-vbal.2.3.1.2.session-services.md)), where a double-byte code is
 one negative `Integer` and a character the code page lacks is the code its encoder maps it to. `AscW` is the first code
-unit, as an `Integer`, so one above U+7FFF is negative. `AscB` is the first byte of the `String`'s UTF-16LE data.
+unit, as an `Integer`, so one above U+7FFF is negative. `AscB` is the first byte of the `String`'s UTF-16LE data, as a `Byte`.
 
 A zero-length `String` is error `5` for all three. A `String` of a single byte (`ChrB(65)`) has no first character:
 `Asc` and `AscW` of it are error `5`.
@@ -350,10 +350,10 @@ is `hh:nn AMPM`, and `Short Time` `hh:nn`.
 
 Any other format is **user-defined**, of up to four sections separated by semicolons outside its literals (`"ABC"`, and
 the character after a `\`). What a section formats is read from the characters it uses outside its literals: `@`, `&`,
-`<`, `>` or `!` make it a string section; otherwise any date or time symbol (`c`, `d`, `w`, `m`, `q`, `y`, `h`, `n`, `s`,
-`ttttt`, `AM/PM`, `A/P`, `AMPM`) makes it a date section; otherwise a digit placeholder, a separator, `%` or an exponent
-makes it a number section. So a date or time letter is never a literal unless it is quoted or escaped:
-`"0 h"` is a date format, whose `h` is the hour.
+`<`, `>` or `!` make it a string section; otherwise a date or time symbol (`c`, `d`, `w`, `m`, `q`, `y`, `h`, `n`, `s`,
+`ttttt`, `AM/PM`, `A/P`, `AMPM`) that no digit placeholder (`0`, `#`) comes before makes it a date section; otherwise a digit
+placeholder, a separator, `%` or an exponent makes it a number section. So `"hh 0"` is a date format, and `"0 units"` a number
+format whose letters are literals, as in MS-VBA (recorded in Excel).
 
 - A **number section** writes `Expression`'s magnitude rounded half away from zero on its decimal digits: a whole number,
   a `Currency` and a `Decimal` exactly, a `Single` to 7 significant digits and a `Double` to 15, as a Let-coercion to

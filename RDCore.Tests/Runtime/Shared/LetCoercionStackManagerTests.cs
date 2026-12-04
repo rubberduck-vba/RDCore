@@ -5,6 +5,7 @@ using RDCore.SDK.Model.Values.Intrinsic;
 using RDCore.SDK.Model.Values.Meta;
 using RDCore.SDK.Runtime.Shared;
 using RDCore.SDK.Semantics;
+using RDCore.Runtime.Semantics.LetCoercion;
 
 namespace RDCore.Tests.Runtime.Shared;
 

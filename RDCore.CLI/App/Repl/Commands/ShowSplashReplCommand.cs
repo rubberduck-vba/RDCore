@@ -7,8 +7,6 @@ internal sealed class ShowSplashReplCommand(ReplSplash splash) : IReplCommand
 {
     public string Name => ReplCommandNames.Splash;
 
-    public IReadOnlyList<string> Aliases => [];
-
     public string Summary => Resources.Repl_Splash_Summary;
 
     public Task<ReplCommandResult> ExecuteAsync(ReplCommandContext context, string arguments, CancellationToken token)

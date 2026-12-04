@@ -2,6 +2,7 @@
 using RDCore.CLI.App.Commands;
 using RDCore.CLI.Libraries;
 using RDCore.CLI.ConsoleIO;
+using RDCore.CLI.ConsoleIO.Model;
 using RDCore.SDK.Runtime.Libraries;
 using System.IO.Abstractions.TestingHelpers;
 using System.Runtime.Versioning;
@@ -265,8 +266,8 @@ public sealed class ExportLibraryTests
         Assert.HasCount(others.Count + 1, files.Directory.GetFiles(@"c:\out"), "one file of the library exported");
     }
 
-    // the file of the library exported before, with what a type library cannot state: Dictionary's Item stands for other members, and Count is design-time
-    // only (neither is true of Scripting: the export is told so, to see it kept).
+    // the file of the library exported before, with what a type library cannot state: Dictionary's Item stands for other members, Count is design-time
+    // only, and Exists's Key is given the name of a procedure (none is true of Scripting: the export is told so, to see it kept).
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
     public async Task AnExportThatReplacesTheFileOfItsLibrary_KeepsWhatTheFileStatesThatATypeLibraryCannot()
@@ -280,6 +281,7 @@ public sealed class ExportLibraryTests
                 {
                     { Name: "Item", Kind: MemberKind.PropertyGet } => member with { WrittenAs = new("Item", "Count") },
                     { Name: "Count" } => member with { IsDesignTimeOnly = true },
+                    { Name: "Exists" } => member with { Parameters = [.. member.Parameters.Select(parameter => parameter with { IsProcedureName = true })] },
                     _ => member,
                 })],
             })],
@@ -296,6 +298,36 @@ public sealed class ExportLibraryTests
         var item = dictionary.Members.Single(member => member is { Name: "Item", Kind: MemberKind.PropertyGet });
         Assert.AreEqual(new RDCore.SDK.Semantics.DefaultMemberNames("Item", "Count"), item.WrittenAs);
         Assert.IsTrue(dictionary.Members.Single(member => member.Name == "Count").IsDesignTimeOnly);
+        Assert.IsTrue(dictionary.Members.Single(member => member.Name == "Exists").Parameters.Single().IsProcedureName);
+    }
+
+    // the file of the library exported before states a type name for a class (Gone) that the library no longer declares: the warning names the class.
+    [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
+    public async Task AnExportThatLosesAFactOfAClass_WarnsWithTheNameOfTheClass()
+    {
+        var before = Export();
+        var stated = before with { Classes = [.. before.Classes, new ClassDescription { Name = "Gone", TypeName = "Vanished" }] };
+        var files = new MockFileSystem();
+        files.AddDirectory(@"c:\out");
+        files.AddFile(@"c:\out\Scripting.json", new MockFileData(LibraryJson.Write(stated)));
+        var messages = new List<(MessageKind Kind, string Body)>();
+        var writer = Substitute.For<IConsoleMessageWriter>();
+        writer.When(each => each.WriteMessage(Arg.Any<ConsoleMessageBuilder>())).Do(call =>
+        {
+            var message = call.Arg<ConsoleMessageBuilder>();
+            messages.Add((message.Kind, string.Concat(message.Parts.OfType<ConsoleMessageBodyPart>().Select(part => part.Body))));
+        });
+
+        var exit = await new ExportLibraryCommand(writer, files).ExecuteAsync([ScriptingFile, "-o", @"c:\out"], CancellationToken.None);
+
+        Assert.AreEqual(0, exit);
+        var warning = messages.Single(message => message.Kind == MessageKind.Warning).Body;
+        Assert.AreEqual(string.Format(CLI.Resources.ExportLibrary_Lost, "Gone"), warning);
+        Assert.AreEqual(
+            "The file this replaces states facts of classes or members the library no longer declares; those facts are lost: {0}.",
+            CLI.Resources.ResourceManager.GetString("ExportLibrary_Lost", System.Globalization.CultureInfo.InvariantCulture), "the wording says classes");
+        Assert.IsFalse(LibraryJson.Read(files.File.ReadAllText(@"c:\out\Scripting.json")).Classes.Any(declared => declared.Name == "Gone"));
     }
 
     // stdole2.tlb's StdFunctions: two functions, LoadPicture's optional parameters with the defaults the library gives them.

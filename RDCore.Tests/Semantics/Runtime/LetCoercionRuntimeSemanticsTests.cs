@@ -11,6 +11,7 @@ using RDCore.SDK.Runtime.Shared;
 using RDCore.SDK.Semantics;
 using RDCore.Runtime.LanguageCore.Errors;
 using RDCore.Runtime.Semantics;
+using RDCore.Runtime.Semantics.Abstract;
 
 namespace RDCore.Tests.Semantics.Runtime;
 

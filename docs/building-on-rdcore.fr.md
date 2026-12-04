@@ -54,6 +54,8 @@ public class Program
 }
 ```
 
+Le point d'entrée d'un serveur retourne plutôt `await new MyExtensionAppHost().RunMainAsync(args)`. Il exécute le serveur, écrit sur la sortie d'erreur standard une exception qui s'en échappe, et dispose de l'hôte. Une fois le serveur exécuté, il termine le processus avec le code de sortie de l'exécution si un thread d'arrière-plan garde le processus en vie 10 secondes plus tard.
+
 ### Hôte
 
 Avant de pouvoir écrire ces lignes, il faudra définir votre _hôte_ en héritant de `RDCoreLanguageClientHost` si vous construisez un _client_ :
@@ -76,13 +78,10 @@ internal class RDCoreConsoleClientHost() : RDCoreLanguageClientHost<RDCoreConsol
 ...ou alors en héritant de `RDCorePlatformServerHost` si vous construisez plutôt un _serveur_ :
 
 ```csharp
-internal class CoreDiagnosticsAppHost() : RDCorePlatformServerHost<CoreDiagnosticsApp>()
-{
-    protected override void ConfigureAdditionalExternalServices(IServiceCollection services, IConfiguration configuration)
-    {
-    }
-}
+internal class MyExtensionAppHost() : RDCorePlatformServerHost<MyExtensionApp>();
 ```
+
+Un hôte ne redéfinit `ConfigureAdditionalExternalServices` que pour ajouter ses propres services, comme le fait l'hôte client ci-dessus.
 
 ### Application
 
@@ -97,51 +96,32 @@ internal class RDCoreConsoleClientApp(
     ILogger<RDCoreConsoleClientApp> logger)
     : RDCoreClientApp(options, connectionFactory, logger)
 {
-    public override CoreServerComponent PlatformComponent => CoreServerComponent.ClientApp;
-
     protected override void ConfigureServices(IServiceCollection services)
     {
     }
 
-    protected override ClientCapabilities ConfigureClientCapabilities(ClientCapabilities capabilities)
-    {
-        return capabilities;
-    }
-
     protected override void ConfigureHandlers(IRDCoreLSPHandlerConfigurationBuilder builder)
     {
     }
-
-    protected override void Dispose(bool disposing) { }
 }
 ```
 
-...et pour un serveur, héritez plutôt de `RDCoreServerApp` :
+...et pour le serveur d'une extension, héritez plutôt de `RDCoreExtensionServerApp`. Il rapporte les constats des analyseurs que donne son `Analyzers` sur chaque document que le serveur de langage lui envoie. Une application ajoute ses propres _handlers_ et services dans `ConfigureHandlers` et `ConfigureServices`, après ceux de la base :
 
 ```csharp
-internal class CoreDiagnosticsApp(
+internal class MyExtensionApp(
     IOptions<SdkAppOptions> options,
     IServerStateProvider serverStateProvider,
-    IHealthCheckService<CoreDiagnosticsApp> healthCheckService,
+    IHealthCheckService<MyExtensionApp> healthCheckService,
     ILanguageServerProtocolTransportLayer transportLayer,
-    ILogger<CoreDiagnosticsApp> logger)
-    : RDCoreServerApp(options, serverStateProvider, healthCheckService, transportLayer, logger)
+    ILogger<MyExtensionApp> logger)
+    : RDCoreExtensionServerApp(options, serverStateProvider, healthCheckService, transportLayer, logger)
 {
-    public override CoreServerComponent PlatformComponent => CoreServerComponent.Extension;
-
-    protected override void ConfigureHandlers(IRDCoreLSPHandlerConfigurationBuilder builder)
-    {
-    }
-
-    protected override void RegisterServerCapabilities(ILanguageServer server, ClientCapabilities clientCapabilities)
-    {
-    }
-
-    protected override void Dispose(bool disposing) { }
+    protected override IReadOnlyList<IModuleAnalyzer> Analyzers => [new MyModuleAnalyzer()];
 }
 ```
 
-Dans les deux cas, l'application configure ses _capacités_ LSP, et les _handlers_ qui prennent en charge les requêtes et notifications LSP.
+Dans les deux cas, l'application configure les _handlers_ qui prennent en charge les requêtes et notifications LSP. Un serveur enregistre aussi ses _capacités_ LSP. Un client envoie les capacités que le SDK construit (`GetClientCapabilities`), qu'il redéfinit pour en déclarer davantage, par exemple qu'il applique les modifications du serveur.
 
 
 ### Client ou Serveur?

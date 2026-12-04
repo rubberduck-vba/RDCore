@@ -1,4 +1,6 @@
 using RDCore.CLI.ConsoleIO.Model;
+using RDCore.SDK.Client;
+using System.Diagnostics.CodeAnalysis;
 
 namespace RDCore.CLI.App.Repl;
 
@@ -16,6 +18,13 @@ public interface IReplCommandDispatcher
     /// </summary>
     /// <param name="name">The candidate verb, as typed.</param>
     bool IsCommandName(string name);
+
+    /// <summary>
+    /// The command a verb, or one of its aliases, names.
+    /// </summary>
+    /// <param name="name">The verb, as typed.</param>
+    /// <param name="command">The command; <see langword="null"/> when <paramref name="name"/> names none.</param>
+    bool TryGetCommand(string name, [NotNullWhen(true)] out IReplCommand? command);
 
     /// <summary>
     /// Runs the command <paramref name="name"/> resolves to.
@@ -45,11 +54,22 @@ public sealed class ReplCommandDispatcher(IEnumerable<IReplCommand> commands) : 
     public bool IsCommandName(string name) => _byName.ContainsKey(name);
 
     /// <inheritdoc/>
+    public bool TryGetCommand(string name, [NotNullWhen(true)] out IReplCommand? command) => _byName.TryGetValue(name, out command);
+
+    /// <inheritdoc/>
     public Task<ReplCommandResult> DispatchAsync(ReplCommandContext context, string name, string arguments, CancellationToken token)
     {
         if (!_byName.TryGetValue(name, out var command))
         {
             throw new KeyNotFoundException($"No shell command answers to '{name}'.");
+        }
+
+        // a command that acts on the program that waits has none to act on while the program runs, or is not stopped, or the platform cannot debug it.
+        if (command.NeedsAWaitingProgram is { } refusal
+            && (context.Debugger.State is not ReplDebugState.Suspended || !context.Platform.Provides<ProgramDebugging>()))
+        {
+            context.Console.WriteMessage(refusal.Kind, refusal.Message);
+            return Task.FromResult(ReplCommandResult.Continue);
         }
 
         // in a workspace, "the program" could be any of its modules: a command on the numbered program says so rather than act on a module that is the shell's.

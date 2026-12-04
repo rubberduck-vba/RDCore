@@ -42,7 +42,7 @@ public sealed partial class CompiledActivation
         }
 
         // the program stopped in a callee is the interpreter's to say, from the halt it was asked for (ProcedureExecutor.RunAfter).
-        _failed = outcome.Kind is RuntimeExecutionOutcomeKind.Error ? outcome : RuntimeExecutionOutcome.InternalError;
+        Fail(outcome);
         return false;
     }
 }

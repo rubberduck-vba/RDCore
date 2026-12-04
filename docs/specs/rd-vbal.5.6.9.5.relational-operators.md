@@ -206,6 +206,14 @@ The table gives a `String` and a `Date` the effective type `Date`. The operands 
 their serial, a `Double`. A `String` operand is first Let-coerced to `Date`, which reads the text of a date as one, and is
 then compared by its serial: `"1/2/1900"` compared with a `Date` of `5` compares day 3 with day 5 (`oracle\s48` K04).
 
+### A Byte compared with a Boolean
+
+RD-VBA compares a `Byte` with a `Boolean` **as `Byte` values**, as MS-VBA does: `True` is Let-coerced to `Byte` as `255`
+([**RD-VBAL §5.5.1.2**](rd-vbal.5.5.1.2.runtime-semantics.md)), so `CByte(1) > True` is `False` and `CByte(255) = True` is `True`
+(recorded in Excel).
+
+**RD-VBA differs from MS-VBAL §5.6.9.5,** whose table gives the two the effective type `Integer`, in which `True` is `-1`.
+
 ### String comparison
 
 Each of the six operators compares two `String` operands as

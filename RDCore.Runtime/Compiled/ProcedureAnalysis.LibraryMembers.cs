@@ -1,5 +1,6 @@
 using RDCore.Runtime.Execution;
 using RDCore.Runtime.LanguageCore.Binding;
+using RDCore.Runtime.LanguageCore.StdLib.Abstract;
 using RDCore.Runtime.Semantics;
 using RDCore.SDK.Model;
 using RDCore.SDK.Model.AST.Expressions;
@@ -21,8 +22,8 @@ internal sealed partial class ProcedureAnalysis
     // arguments, and the call changes nothing, so the interpreter makes it again when it is handed the instruction. Count and Item of a Collection
     // (MS-VBAL §6.1.3.1.1.1, §6.1.3.1.1.2).
     private static readonly ImmutableHashSet<string> CompiledLibraryMembers = ImmutableHashSet.Create(StringComparer.Ordinal,
-        "IStdCollectionClass.Count/0",
-        "IStdCollectionClass.Item/1");
+        Target<IStdCollectionClass>(nameof(IStdCollectionClass.Count), 0),
+        Target<IStdCollectionClass>(nameof(IStdCollectionClass.Item)));
 
     // whether symbol is a member of a class of the standard library compiled code calls on an object.
     private static bool IsCompiledLibraryMember(Symbol? symbol)
@@ -37,9 +38,9 @@ internal sealed partial class ProcedureAnalysis
         switch (node)
         {
             case BoundMember { IsLateBound: false, DeclaredClass: not null, Member: var member } named when IsCompiledLibraryMember(member)
-                && TryReceiverOf(named, out var receiver, out var with, out var held):
-                return named.Arguments is null ? (member!, [], receiver, with, held)
-                    : named.BoundArguments is { } bound ? (member!, bound, receiver, with, held)
+                && ReceiverOf(named) is { IsMe: false } receiver:
+                return named.Arguments is null ? (member!, [], receiver.Slot, receiver.WithAt, receiver.Field)
+                    : named.BoundArguments is { } bound ? (member!, bound, receiver.Slot, receiver.WithAt, receiver.Field)
                     : null;
 
             case BoundIndex { Callee: BoundVariable variable, Index: var index }

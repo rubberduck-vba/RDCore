@@ -167,8 +167,6 @@ The default instance of an exposed class whose `VB_PredeclaredId` is `True` (**M
 
 A reference with a `Guid` is resolved against the library descriptions that ship with the platform, without the Windows registry: each description states the identifier and version of the type library it was made from. A reference whose identifier and version match no description cannot be resolved, and the library of its name is not used in its place ([**RD-VBAL §2.3.1.2** Session Services](rd-vbal.2.3.1.2.session-services.md#the-library-a-reference-is)).
 
-An `RDCoreReference` for a reference to a [`VBHostProjectType`](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.Types.Complex.VBHostProjectType.html) project must have the "unremovable" flag (`IsUnremovable`) set (see [**RD-VBAL §2.4.2** Non-intrinsic Types](rd-vbal.2.4.2.non-intrinsic-types.md)).
-
 The order in which project references appear in the `.rdproj` file of a _workspace folder_ determines their _reference precedence_: a reference that appears earlier has the higher precedence (**MS-VBAL §4.1**), and the `VBA` standard library comes before every reference the file lists (see [**RD-VBAL §2.3.1.3** Name Resolution](rd-vbal.2.3.1.3.name-resolution.md#reference-precedence)).
 
 [`IRuntimeSession`](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Runtime.Abstract.Execution.IRuntimeSession.html)`.References` is the runtime-facing view of the `.rdproj` `RDCoreReference` list (see [**RD-VBAL §2.3.1.2** Session Services](rd-vbal.2.3.1.2.session-services.md)).
@@ -262,7 +260,7 @@ A VB6 project (`.vbp`) is imported as the `RDCoreProject` of its folder ([`VbpPr
 
 A path is resolved against the `.vbp`'s folder first: `..\MyProj\Util.bas`, from `MyProj\MyProj.vbp`, is the project's own `Util.bas`, and `Sub\..\Util.bas` is too. The project's folders are those of the files it lists in its own folder.
 
-A file outside the project's folder (`..\Shared\Util.bas`) is a module of this project, as in VB6, when a folder of the workspace holds it: qualified by the project's name, and a copy of its own in each project that lists it. The project file lists it by its path relative to the project's folder (`../Shared/Util.bas`). Its folder, when it holds no `.rdproj`, is a _source folder_ of the workspace, not a project; a folder that holds one is a project of its own, and the file is a module of each project that lists it. A file at an absolute path is listed the same way, relative to the project's folder, when the project's folder or a folder of the workspace holds it: a project file lists no absolute path. The platform never takes in a folder outside the workspace folders it is given, so `rdc import`, which has none, carries over no file outside the project's folder.
+A file outside the project's folder (`..\Shared\Util.bas`) is a module of this project, as in VB6, wherever it is: qualified by the project's name, and a copy of its own in each project that lists it. The project file lists it by its path relative to the project's folder (`../Shared/Util.bas`). Its folder, when it holds no `.rdproj`, is a _source folder_ of the workspace, not a project; a folder that holds one is a project of its own, and the file is a module of each project that lists it. A file at an absolute path is listed the same way, relative to the project's folder: a project file lists no absolute path, so a path that cannot be written relative to the project's folder (another drive) is not carried over. A `.vbp` lists any path, as in VB6. A `.rdworkspace` lists only folders directly under its own.
 
 What cannot be carried over is skipped, and the import says what and why, in the language of the user interface:
 
@@ -271,8 +269,7 @@ What cannot be carried over is skipped, and the import says what and why, in the
 |A reference to a library the platform has no description of|It cannot be resolved.|
 |A reference to another project (`*\A`)|A project cannot reference another one yet.|
 |A control (`Object`)|The platform hosts no ActiveX controls.|
-|A file outside the project's folder and every folder of the workspace (`..\Shared\Utils.bas`)|The platform never takes in a folder outside the workspace folders it is given: open the folder it is in as a workspace folder too, and import the project again.|
-|A file at an absolute path outside the project's folder and every folder of the workspace|A project file lists no absolute path.|
+|A file at an absolute path that cannot be written relative to the project's folder (another drive)|A project file lists no absolute path.|
 |The startup object (`Startup`)|A project file does not say it yet.|
 |The project's type (`Type=Exe`, `OleDll`, `OleExe`, `Control`)|A project file does not say it yet: whether the project is run, or used by being referenced.|
 |Conditional compilation arguments VB6 refuses|VB6 refuses the whole line.|

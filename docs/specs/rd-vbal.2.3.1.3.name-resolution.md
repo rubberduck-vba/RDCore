@@ -93,21 +93,26 @@ In a qualified type name `A.B`, the lookup is positional
 |Part|Bound as|Resolver call|
 |---|---|---|
 |`B`, the last part|Like a bare name, in the type binding context.|`ResolveType`|
-|`A`, the qualifier|A namespace: the project, or a procedural or class module.|`ResolveQualifier`|
+|`A`, the qualifier|A namespace: the project, a procedural or class module, or a project's module (`Project1.Mod2`).|`ResolveQualifier`|
 
 Neither a user-defined type nor an Enum type is a candidate for the qualifier, because neither can contain a type.
 
-When the qualifier is a procedural or class module, `B` is that module's own user-defined type or Enum type, `Public`
+When the qualifier is a procedural or class module, `B` is that module's own user-defined type, `Public`
 unless the name is written in the module itself
 ([**MS-VBAL §5.6.12** Member Access Expressions](https://learn.microsoft.com/en-us/openspecs/microsoft_general_purpose_programming_languages/ms-vbal/af3a4059-3059-4e79-8aa5-685324fb266a)),
-whatever else the project or a library calls `B`. With a procedural module `Helpers` and `Public Enum Helpers` in
-`Mod2`, `Mod2.Helpers` is the Enum, where a bare `Helpers` is the module; with `Public Type TRec` in both `Mod2` and
-`Mod3`, `Mod2.TRec` is `Mod2`'s, where a bare `TRec` does not resolve; and with `Public Type Collection` in `Mod2`,
-`Mod2.Collection` is the type, where a bare `Collection` is the `VBA` library's class (see the note under
-[Lookup order](#lookup-order)). The language server sends a user-defined type or an Enum type that another module
-declares to the environment host with that module's name (`Mod2.TRec`), so that the host, which resolves the name
-again, binds the type the language server bound. A type of the module being defined is sent by its bare name, which
-order 1 of the type binding context binds first.
+whatever else the project or a library calls `B`. With `Public Type TRec` in both `Mod2` and `Mod3`, `Mod2.TRec` is
+`Mod2`'s, where a bare `TRec` does not resolve; and with `Public Type Collection` in `Mod2`, `Mod2.Collection` is the
+type, where a bare `Collection` is the `VBA` library's class (see the note under [Lookup order](#lookup-order)).
+`Project1.Mod2.TRec` is the same type as `Mod2.TRec`.
+
+**RD-VBA differs from MS-VBAL:** an Enum type is named by its own name or its project's only, as in Excel. With `Public Enum Cols` in `Mod2`,
+`Mod2.Cols` and `Project1.Mod2.Cols` are the compile error _User-defined type not defined_, as is an Enum of a class
+module qualified by its class; `Cols` and `Project1.Cols` are the Enum. MS-VBAL §5.6.12 names an Enum as well.
+
+The language server sends a user-defined type that another module declares to the environment host with that module's
+name (`Mod2.TRec`), so that the host, which resolves the name again, binds the type the language server bound. A type of
+the module being defined is sent by its bare name, which order 1 of the type binding context binds first. An Enum type
+is sent by its bare name too.
 
 ### Class names and predeclared instances
 

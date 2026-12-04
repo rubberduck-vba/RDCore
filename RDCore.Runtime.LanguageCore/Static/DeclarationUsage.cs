@@ -98,10 +98,10 @@ public static class DeclarationUsage
     {
         VBParameterSymbol parameter => parameter.ResolvedType,
         VBFunctionMemberSymbol function => function.ResolvedType,
-        IVBPropertyMemberSymbol => candidates.Select(candidate => candidate.Symbol).OfType<VBPropertyGetMemberSymbol>()
-            .FirstOrDefault(get => get.ParentUri.AbsoluteUri == symbol.ParentUri.AbsoluteUri
-                && string.Equals(get.Name, symbol.Name, StringComparison.OrdinalIgnoreCase))
-            ?.ResolvedType,
+        IVBPropertyMemberSymbol => PropertyBinding.Bind(
+            candidates.Select(candidate => candidate.Symbol).Where(member => member is IVBPropertyMemberSymbol
+                && member.ParentUri.AbsoluteUri == symbol.ParentUri.AbsoluteUri && string.Equals(member.Name, symbol.Name, StringComparison.OrdinalIgnoreCase)),
+            PropertyUse.Read) is VBPropertyGetMemberSymbol get ? get.ResolvedType : null,
         _ => null,
     };
 
@@ -614,9 +614,6 @@ public static class DeclarationUsage
             {
                 case SimpleNameExpressionNode name:
                     names.Add(Normalized(name.IdentifierName));
-                    break;
-                case VBTypedDeclarationExpressionNode typed:
-                    names.Add(Normalized(typed.IdentifierName));
                     break;
                 case RedimDeclarationNode redim:
                     names.Add(Normalized(redim.Name));

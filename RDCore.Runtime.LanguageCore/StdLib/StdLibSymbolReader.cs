@@ -127,6 +127,18 @@ public sealed class StdLibSymbolReader
         => $"{declaringType.Name}.{method.Name}/{method.GetParameters().Length}";
 
     /// <summary>
+    /// The key of the member of <paramref name="declaringType"/> named <paramref name="name"/>, as <see cref="ExternalTargetOf(Type, MethodInfo)"/> stamps
+    /// it: the one method of that name, or the one that takes <paramref name="arity"/> parameters, which tells the accessor of a property from its other one.
+    /// </summary>
+    /// <param name="declaringType">The <c>IStd*</c> interface declaring the member.</param>
+    /// <param name="name">The name of the method declaring the member.</param>
+    /// <param name="arity">The number of its parameters; <see langword="null"/> when the interface declares one method of that name.</param>
+    /// <exception cref="InvalidOperationException">The interface declares no such method, or more than one.</exception>
+    public static string ExternalTargetOf(Type declaringType, string name, int? arity = null)
+        => ExternalTargetOf(declaringType, declaringType.GetMethods()
+            .Single(method => method.Name == name && (arity is null || method.GetParameters().Length == arity)));
+
+    /// <summary>
     /// Every type the standard library is declared among: the types this assembly exports, which declare its modules, its classes and most of its
     /// enumerations, and the types the SDK exports, which declare the enumerations its own contracts use (a session's calendar, a file's attributes,
     /// a dialog's buttons).
@@ -477,7 +489,7 @@ public sealed class StdLibSymbolReader
                     $"'{name}' in '{method.DeclaringType?.Name}.{method.Name}' is As Any, which only a required parameter declared as a {nameof(VBLongLongValue)} is.");
             }
 
-            var byRef = parameter.ParameterType.IsByRef || parameter.GetCustomAttribute<StdLibByRefAttribute>() is not null || asAny;
+            var byRef = parameter.ParameterType.IsByRef || asAny;
             var array = parameter.GetCustomAttribute<StdLibArrayAttribute>();
             var paramArray = parameter.GetCustomAttribute<ParamArrayAttribute>() is not null;
 
@@ -534,10 +546,21 @@ public sealed class StdLibSymbolReader
                 symbol = (VBParameterSymbol)symbol.With(SymbolProperties.PassedByAddress, true);
             }
 
+            if (parameter.GetCustomAttribute<StdLibByRefAttribute>() is not null)
+            {
+                symbol = (VBParameterSymbol)symbol.With(StdLibSymbolProperties.ReadsByReference, true);
+            }
+
             // the declared default stays: it is what a caller with no calling module gets.
             if (optionCompare)
             {
                 symbol = (VBParameterSymbol)symbol.With(SymbolProperties.DefaultsToOptionCompare, true);
+            }
+
+            // a parameter given the name of a procedure that its member calls by it: a rename of the procedure renames it in a string given to the parameter.
+            if (parameter.GetCustomAttribute<StdLibProcedureNameAttribute>() is not null)
+            {
+                symbol = (VBParameterSymbol)symbol.With(SymbolProperties.ProcedureName, true);
             }
 
             // the type library declares a Variant parameter a VARIANT*, and a few others by reference too: what refuses a call-site ByVal (RD-VBAL §5.6.13.1). One

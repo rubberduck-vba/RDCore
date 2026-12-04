@@ -40,7 +40,7 @@ public sealed class ExpressionRoundTripTests
     private static IEnumerable<ExpressionNode> WholeExpressionsOf(SyntaxNode tree)
         => tree.Descendants().OfType<StatementNode>().SelectMany(statement => statement.ChildNodes().OfType<ExpressionNode>())
             .Where(expression => expression is not (MissingArgumentNode or NamedArgumentNode or ByValArgumentExpressionNode or PrintOutputItemNode
-                or PrintSpcClauseNode or PrintTabClauseNode or AsTypeExpressionNode or VBTypedDeclarationExpressionNode or UnbuiltExpressionTriviaNode));
+                or PrintSpcClauseNode or PrintTabClauseNode or AsTypeExpressionNode or UnbuiltExpressionTriviaNode));
 
     [TestMethod]
     public void EveryExpressionOfTheCorpus_ParsesBackToItself()
@@ -59,11 +59,11 @@ public sealed class ExpressionRoundTripTests
                 var written = ExpressionWriter.Write(expression);
                 if (written is null)
                 {
-                    failures.Add($"{Path.GetFileName(file)} {expression.Location.Range}: {expression.GetType().Name} not written");
+                    failures.Add($"{Path.GetFileName(file)} {expression.SourceLocation.Range}: {expression.GetType().Name} not written");
                 }
                 else if (!ExpressionEquivalence.AreEquivalent(expression, ValueOf(written)))
                 {
-                    failures.Add($"{Path.GetFileName(file)} {expression.Location.Range}: `{written}` parses to another expression");
+                    failures.Add($"{Path.GetFileName(file)} {expression.SourceLocation.Range}: `{written}` parses to another expression");
                 }
             }
         }

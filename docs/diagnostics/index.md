@@ -63,7 +63,7 @@ token, which literal, which type) are carried in the diagnostic's verbose detail
 |[VBC09302](vbc09302.md)|Variable not defined|A name is used that no declaration defines, under Option Explicit|
 |[VBC09303](vbc09303.md)|Duplicate declaration in current scope|A name is declared more than once at one level of scope|
 |[VBC09304](vbc09304.md)|Invalid use of object|An object is used where a value of another kind is required|
-|[VBC09305](vbc09305.md)|Invalid ParamArray use|A ParamArray passed to a ByRef parameter of your own code|
+|[VBC09305](vbc09305.md)|Invalid ParamArray use|A ParamArray passed to a ByRef parameter of your own code, or given to ReDim or Erase|
 |[VBC09306](vbc09306.md)|Invalid ReDim|A ReDim re-dimensions a member of an object declared As Object|
 |[VBC09307](vbc09307.md)|Expected array|LBound or UBound is asked the bounds of a variable that can never hold an array|
 |[VBC09309](vbc09309.md)|Label not defined|A jump names a line label or line number the procedure does not define|
@@ -312,6 +312,7 @@ token, which literal, which type) are carried in the diagnostic's verbose detail
 |[RDC00314](rdc00314.md)|Redundant ByRef modifier|A parameter that states ByRef, under the convention that leaves it unwritten|
 |[RDC00315](rdc00315.md)|Redundant module option|A module that states Option Base 0 or Option Compare Binary|
 |[RDC00318](rdc00318.md)|Obsolete vbObjectError|The `VBA` library's `vbObjectError`, which code that runs only on RD-VBA does not need|
+|[RDC00319](rdc00319.md)|Property accessor order|The accessors of a property that are not written as Get, Let, Set|
 |[RDC00405](rdc00405.md)|Implementations should be private|A Public implementation of an interface member or handler of an event|
 |[RDC00407](rdc00407.md)|Unmatched event handler|A handler of a form control's event that does not match the event, and that nothing calls|
 |[RDC00408](rdc00408.md)|Underscore in a public class member|A public member of a class module with an underscore in its name|

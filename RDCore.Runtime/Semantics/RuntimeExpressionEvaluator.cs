@@ -45,6 +45,7 @@ using RDCore.Runtime.LanguageCore.Static.Abstract;
 using System.Collections.Immutable;
 using RDCore.Runtime.LanguageCore.Errors;
 using RDCore.Runtime.LanguageCore.Symbols;
+using RDCore.Runtime.Semantics.SetCoercion;
 
 namespace RDCore.Runtime.Semantics;
 
@@ -380,7 +381,8 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
         {
             var defaultMember = (declared as VBClassType)?.DefaultMember;
             member = memberName is not null
-                ? members.FirstOrDefault(candidate => string.Equals(candidate.Name, memberName, StringComparison.OrdinalIgnoreCase))
+                ? PropertyBinding.Bind(
+                    members.Where(candidate => string.Equals(candidate.Name, memberName, StringComparison.OrdinalIgnoreCase)), PropertyUse.Read)
                 : kind.HasFlag(MemberAccessOperationSemanticFlags.DefaultMember) ? defaultMember
                 : kind.HasFlag(MemberAccessOperationSemanticFlags.NewEnumMember) && declared is VBClassType { Symbol: var classModule } ? EnumerationMemberOf(classModule)
                 : null;
@@ -424,7 +426,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
 
         observation.OnOperation(new MemberAccessFact(
             access.Identity,
-            access.Location,
+            access.SourceLocation,
             token,
             (member as ITypedSymbol)?.ResolvedType,
             isKnown,
@@ -793,7 +795,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
                     _ => (VBCompileErrorId?)null,
                 } is { } compileError)
             {
-                errors.Add(VBCompileErrorInfo.For(compileError, value.Location, constant.Name));
+                errors.Add(VBCompileErrorInfo.For(compileError, value.SourceLocation, constant.Name));
             }
         }
 
@@ -856,7 +858,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
 
         return value <= int.MaxValue
             ? Assumed(RuntimeSemanticsEvaluationResult.Success(new VBLongValue((int)value)))
-            : RuntimeSemanticsEvaluationResult.Error(VBRuntimeErrorInfo.For(VBRuntimeErrorId.Overflow, declared.BaseValue?.Location ?? default,
+            : RuntimeSemanticsEvaluationResult.Error(VBRuntimeErrorInfo.For(VBRuntimeErrorId.Overflow, declared.BaseValue?.SourceLocation ?? default,
                 Exceptions.VBRuntimeError_ArithmeticOverflow));
     }
 
@@ -1037,13 +1039,13 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
         if (indexed.IsNothing())
         {
             return RuntimeSemanticsEvaluationResult.Error(VBRuntimeErrorInfo.For(
-                VBRuntimeErrorId.ObjectVariableOrWithBlockVariableNotSet, expression.Location, Exceptions.VBMemberAccess_ObjectVariableNotSet_Verbose));
+                VBRuntimeErrorId.ObjectVariableOrWithBlockVariableNotSet, expression.SourceLocation, Exceptions.VBMemberAccess_ObjectVariableNotSet_Verbose));
         }
 
         if (TryResolveDefaultMember(session, context, indexExpression.Callee, indexed) is not { } defaultMember)
         {
             return RuntimeSemanticsEvaluationResult.Error(VBRuntimeErrorInfo.For(
-                VBRuntimeErrorId.ObjectDoesntSupportThisPropertyOrMethod, expression.Location, "The object has no default member to index."));
+                VBRuntimeErrorId.ObjectDoesntSupportThisPropertyOrMethod, expression.SourceLocation, "The object has no default member to index."));
         }
 
         // MS-VBAL §5.6.13: a default member that takes no parameters is called with none, and the arguments apply to what it returns, as if it were the
@@ -1062,7 +1064,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
             if (returned.IsSuccess && held is not VBObjectValue && DeclaredTypeOfOwner(session, context, indexExpression.Callee) is VBObjectType or VBVariantType)
             {
                 return RuntimeSemanticsEvaluationResult.Error(VBRuntimeErrorInfo.For(VBRuntimeErrorId.PropertyLetNotDefinedPropertyGetDidNotReturnObject,
-                    expression.Location, "The default member takes no arguments, and what it returned is not an object to give them to."));
+                    expression.SourceLocation, "The default member takes no arguments, and what it returned is not an object to give them to."));
             }
 
             isRecursive = returned.IsSuccess && held is VBObjectValue;
@@ -1110,7 +1112,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
         return returned.IsSuccess && UnwrappedOwner(owner) is VBObjectValue && UnwrappedOwner(returned.Result!) is not VBObjectValue
             && DeclaredTypeOfOwner(session, context, qualified.Owner ?? context.EnclosingWithTargetExpression) is VBObjectType or VBVariantType
                 ? (RuntimeSemanticsEvaluationResult.Error(VBRuntimeErrorInfo.For(VBRuntimeErrorId.PropertyLetNotDefinedPropertyGetDidNotReturnObject,
-                    indexExpression.Location, string.Format(Exceptions.VBMemberAccess_TakesNoArguments_Verbose, qualified.Member.IdentifierName))), true)
+                    indexExpression.SourceLocation, string.Format(Exceptions.VBMemberAccess_TakesNoArguments_Verbose, qualified.Member.IdentifierName))), true)
                 : (returned, false);
     }
 
@@ -1138,10 +1140,11 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
         => UnwrappedOwner(owner) switch
         {
             VBObjectValue unset when unset.IsNothing() => RuntimeSemanticsEvaluationResult.Error(VBRuntimeErrorInfo.For(
-                VBRuntimeErrorId.ObjectVariableOrWithBlockVariableNotSet, memberAccess.Location, Exceptions.VBMemberAccess_ObjectVariableNotSet_Verbose)),
+                VBRuntimeErrorId.ObjectVariableOrWithBlockVariableNotSet, memberAccess.SourceLocation, Exceptions.VBMemberAccess_ObjectVariableNotSet_Verbose)),
             VBObjectValue or VBUserDefinedTypeValue => null,
             { IsIndeterminate: false } notAnObject when owner is VBVariantValue { IsIndeterminate: false } => RuntimeSemanticsEvaluationResult.Error(VBRuntimeErrorInfo.For(
-                VBRuntimeErrorId.ObjectRequired, memberAccess.Location, string.Format(Exceptions.VBMemberAccess_ObjectRequired_Verbose, notAnObject.TypeInfo.Name))),
+                VBRuntimeErrorId.ObjectRequired, memberAccess.SourceLocation, string.Format(Exceptions.VBMemberAccess_ObjectRequired_Verbose,
+                    notAnObject.TypeInfo.Name))),
             _ => null,
         };
 
@@ -1233,9 +1236,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
     private static VBTypeMemberSymbol? InvocableMemberOf(VBClassModuleSymbol classModule, IEnumerable<VBTypeMemberSymbol> members, string memberName)
         => Execution.External.Automation.LateBinding.IsLateBound(classModule)
             ? Execution.External.Automation.LateBinding.MemberOf(classModule, memberName, RDCore.External.Automation.AutomationInvocation.Get)
-            : members.FirstOrDefault(candidate =>
-                candidate is VBPropertyGetMemberSymbol or VBFunctionMemberSymbol or VBProcedureMemberSymbol and not (VBPropertyLetMemberSymbol or VBPropertySetMemberSymbol)
-                && string.Equals(candidate.Name, memberName, StringComparison.OrdinalIgnoreCase));
+            : PropertyBinding.Invoked(members.Where(candidate => string.Equals(candidate.Name, memberName, StringComparison.OrdinalIgnoreCase)));
 
     /// <summary>
     /// The default member of an object - the one a class marks with <c>VB_UserMemId = 0</c> - and the object it is invoked on
@@ -1377,10 +1378,8 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
     private static VBTypeMemberSymbol? ImplementationIn(VBClassModuleSymbol actual, VBClassModuleSymbol implementedInterface, string memberName)
     {
         // a public variable or a method: not a Property Let or Set, which are an assignment's business, and not an event.
-        var interfaceMember = implementedInterface.Members.FirstOrDefault(candidate
-            => string.Equals(candidate.Name, memberName, StringComparison.OrdinalIgnoreCase)
-            && (candidate is VBPropertyGetMemberSymbol or VBFunctionMemberSymbol or VBProcedureMemberSymbol and not (VBPropertyLetMemberSymbol or VBPropertySetMemberSymbol)
-                || candidate.Kind == SymbolKindExt.Field));
+        var named = implementedInterface.Members.Where(candidate => string.Equals(candidate.Name, memberName, StringComparison.OrdinalIgnoreCase)).ToArray();
+        var interfaceMember = PropertyBinding.Invoked(named) ?? named.FirstOrDefault(candidate => candidate.Kind == SymbolKindExt.Field);
 
         return interfaceMember is null ? null : actual.FindImplementation(implementedInterface, interfaceMember);
     }
@@ -1494,8 +1493,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
         {
             var interfaceMembers = implementedInterface.Members
                 .Where(candidate => string.Equals(candidate.Name, memberName, StringComparison.OrdinalIgnoreCase)).ToArray();
-            var interfaceMember = interfaceMembers.FirstOrDefault(candidate => candidate.Kind == SymbolKindExt.Field)
-                ?? interfaceMembers.FirstOrDefault(candidate => isSet ? candidate is VBPropertySetMemberSymbol : candidate is VBPropertyLetMemberSymbol);
+            var interfaceMember = PropertyBinding.Assigned(interfaceMembers, isSet ? PropertyUse.SetTarget : PropertyUse.LetTarget);
 
             if (interfaceMember is not null && actual.FindImplementation(implementedInterface, interfaceMember, access) is { } implementation)
             {
@@ -1506,12 +1504,8 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
         var candidates = InterfaceSeenFrom(session, context, actual)
             .Where(candidate => string.Equals(candidate.Name, memberName, StringComparison.OrdinalIgnoreCase)).ToArray();
 
-        if (candidates.FirstOrDefault(candidate => isSet ? candidate is VBPropertySetMemberSymbol : candidate is VBPropertyLetMemberSymbol) is { } accessor)
-        {
-            return (accessor, true);
-        }
-
-        return (candidates.FirstOrDefault(candidate => candidate.Kind == SymbolKindExt.Field), false);
+        var assigned = PropertyBinding.Assigned(candidates, isSet ? PropertyUse.SetTarget : PropertyUse.LetTarget);
+        return (assigned, assigned is VBPropertyLetMemberSymbol or VBPropertySetMemberSymbol);
     }
 
     /// <summary>
@@ -1582,7 +1576,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
             var setResult = SetCoercion.EvaluateSetCoercion(session, source, value, valueParameter.ResolvedType);
             if (!setResult.IsSuccess)
             {
-                return RuntimeSemanticsEvaluationResult.Error(setResult.ErrorInfo!);
+                return setResult;
             }
 
             coerced = setResult.Result!;
@@ -1596,7 +1590,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
             var passed = objectCoercion.EvaluateSetCoercion(session, source, given, valueParameter.ResolvedType);
             if (!passed.IsSuccess)
             {
-                return RuntimeSemanticsEvaluationResult.Error(passed.ErrorInfo!);
+                return passed;
             }
 
             coerced = passed.Result!;
@@ -1620,9 +1614,9 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
                 return RuntimeSemanticsEvaluationResult.Error(
                     lateBound && valueParameter.ResolvedType is VBObjectType or VBClassType && HeldObject(value) is null
                         && letResult.ErrorInfo!.ErrorId == (int)VBRuntimeErrorId.ObjectRequired
-                        ? VBRuntimeErrorInfo.For(VBRuntimeErrorId.TypeMismatch, source.Location, letResult.ErrorInfo.Verbose)
+                        ? VBRuntimeErrorInfo.For(VBRuntimeErrorId.TypeMismatch, source.SourceLocation, letResult.ErrorInfo.Verbose)
                     : lateBound && HeldObject(value) is not null && letResult.ErrorInfo!.ErrorId == (int)VBRuntimeErrorId.ObjectDoesntSupportThisPropertyOrMethod
-                        ? VBRuntimeErrorInfo.For(VBRuntimeErrorId.TypeMismatch, source.Location, letResult.ErrorInfo.Verbose)
+                        ? VBRuntimeErrorInfo.For(VBRuntimeErrorId.TypeMismatch, source.SourceLocation, letResult.ErrorInfo.Verbose)
                         : AsDispatched(session, context, dispatchedThrough, letResult.ErrorInfo!));
             }
 
@@ -1675,7 +1669,8 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
         return member is { Kind: SymbolKindExt.Field or SymbolKindExt.Variable }
             ? ReadVariable(session, member, instance.GetValue(member), referenced: null, member.GetProperty(SymbolProperties.AutoInstantiated))
             : member is null
-                ? RuntimeSemanticsEvaluationResult.Error(VBRuntimeErrorInfo.For(VBRuntimeErrorId.ObjectDoesntSupportThisPropertyOrMethod, memberAccess.Member.Location,
+                ? RuntimeSemanticsEvaluationResult.Error(VBRuntimeErrorInfo.For(VBRuntimeErrorId.ObjectDoesntSupportThisPropertyOrMethod,
+                    memberAccess.Member.SourceLocation,
                     string.Format(Exceptions.VBMemberAccess_NoSuchMember_Verbose, memberName)))
                 : RuntimeSemanticsEvaluationResult.InternalError();
     }
@@ -1841,7 +1836,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
         // Excel).
         if (LanguageCore.Static.Expressions.IndexExpressionStaticSemantics.IsASecondEmptyArgumentList(indexExpression) && DeclaredTypeOfOwner(session, context, indexExpression.Callee) is VBArrayType)
         {
-            return RuntimeSemanticsEvaluationResult.Error(VBRuntimeErrorInfo.For(VBRuntimeErrorId.SubscriptOutOfRange, expression.Location,
+            return RuntimeSemanticsEvaluationResult.Error(VBRuntimeErrorInfo.For(VBRuntimeErrorId.SubscriptOutOfRange, expression.SourceLocation,
                 Exceptions.VBIndex_SecondEmptyArgumentList_Verbose));
         }
 
@@ -1865,7 +1860,8 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
         {
             return element is not null
                 ? Assumed(RuntimeSemanticsEvaluationResult.Success(element))
-                : RuntimeSemanticsEvaluationResult.Error(VBRuntimeErrorInfo.For(VBRuntimeErrorId.SubscriptOutOfRange, expression.Location, string.Join(", ", subscripts)));
+                : RuntimeSemanticsEvaluationResult.Error(VBRuntimeErrorInfo.For(VBRuntimeErrorId.SubscriptOutOfRange, expression.SourceLocation,
+                    string.Join(", ", subscripts)));
         }
 
         if (TryCreateElement(session, context, array, indexExpression.Callee, subscripts, element, out var created))
@@ -1877,7 +1873,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
             ? RuntimeSemanticsEvaluationResult.Success(element)
             : array.IsIndeterminate
                 ? RuntimeSemanticsEvaluationResult.Success(array.ItemType.CreateIndeterminateValue())
-                : RuntimeSemanticsEvaluationResult.Error(VBRuntimeErrorInfo.For(VBRuntimeErrorId.SubscriptOutOfRange, expression.Location,
+                : RuntimeSemanticsEvaluationResult.Error(VBRuntimeErrorInfo.For(VBRuntimeErrorId.SubscriptOutOfRange, expression.SourceLocation,
                     string.Join(", ", subscripts)));
     }
 
@@ -1918,7 +1914,8 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
     // a value that is neither an array nor an object - what a Variant holds when it holds a number or Empty - has nothing to index, read or assigned: a
     // type mismatch (MS-VBA).
     internal static VBRuntimeErrorInfo NothingToIndex(ExpressionNode expression, VBTypedValue? indexed)
-        => VBRuntimeErrorInfo.For(VBRuntimeErrorId.TypeMismatch, expression.Location, string.Format(Exceptions.VBIndex_NothingToIndex_Verbose, indexed?.TypeInfo.Name));
+        => VBRuntimeErrorInfo.For(VBRuntimeErrorId.TypeMismatch, expression.SourceLocation,
+            string.Format(Exceptions.VBIndex_NothingToIndex_Verbose, indexed?.TypeInfo.Name));
 
     // MS-VBAL 5.6.13.1: an empty argument list, of an array declared as one that was not already given one, is the array itself - `f()` is `f`.
     private static bool IsTheArrayItself(IRuntimeSession session, RuntimeEvaluationContext context, IndexExpressionNode indexExpression)
@@ -2205,12 +2202,14 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
             && session.Symbols.TryGetInstance(objectValue.Value, out var instance)
             && !Execution.External.Automation.LateBinding.IsLateBound(instance.ClassModule)
             && !SymbolProperties.IsOfALibraryProject(instance.ClassModule)
-                ? RuntimeSemanticsEvaluationResult.Error(VBRuntimeErrorInfo.For(VBRuntimeErrorId.WrongNumberOfArgumentsOrInvalidPropertyAssignment, access.Location,
+                ? RuntimeSemanticsEvaluationResult.Error(VBRuntimeErrorInfo.For(VBRuntimeErrorId.WrongNumberOfArgumentsOrInvalidPropertyAssignment,
+                    access.SourceLocation,
                     $"'{member.Name}' is a property, which a call statement does not call."))
                 : null;
 
     private IndexExpressionNode StatementCall(ExpressionNode callee, ImmutableArray<ExpressionNode> argumentNodes)
-        => _statementCalls.GetOrAdd(callee, static (node, arguments) => new IndexExpressionNode(node.Identity, node.Location, node, arguments), argumentNodes);
+        => _statementCalls.GetOrAdd(callee, static (node, arguments) => new IndexExpressionNode(node.Identity, node.SourceLocation, node, arguments),
+            argumentNodes);
 
     // the call expression of each call statement written on an object, by its callee (one statement, one callee node): the evaluator lives one execution.
     private readonly ConcurrentDictionary<ExpressionNode, IndexExpressionNode> _statementCalls = new(ReferenceEqualityComparer.Instance);
@@ -2323,8 +2322,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
     private static readonly string LoadTarget = GlobalTargetOf(nameof(IStdGlobalClass.Load));
     private static readonly string UnloadTarget = GlobalTargetOf(nameof(IStdGlobalClass.Unload));
 
-    private static string GlobalTargetOf(string member)
-        => StdLibSymbolReader.ExternalTargetOf(typeof(IStdGlobalClass), typeof(IStdGlobalClass).GetMethod(member)!);
+    private static string GlobalTargetOf(string member) => StdLibSymbolReader.ExternalTargetOf(typeof(IStdGlobalClass), member);
 
     // Load and Unload of an element of a Visual Basic 6.0 control array (Load mnuRecent(3)) do not reach the element, which does not exist before Load: they call
     // the Global's members for an element (IStdGlobalClass.LoadElement), given the array and the index, which bind as their parameters do: the array by value,
@@ -2611,7 +2609,9 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
             }
 
             // an argument bound as no variable is not tried as one - but by a library that takes what it is given, which passes a value by reference too.
-            var aliased = RuntimeProcedureInvoker.IsByRef(parameter.ParameterKind) && (external || boundArgument is not { Passing: ArgumentPassing.Value })
+            // a variable declared As New that holds no object yet is made by a read of it, which a library that only reads it (ReadsByReference) makes too.
+            var aliased = BoundArgument.IsGivenVariable(parameter) && (external || boundArgument is not { Passing: ArgumentPassing.Value })
+                && !(parameter.GetProperty(StdLibSymbolProperties.ReadsByReference) && boundArgument is { Value: BoundVariable { IsAutoInstantiated: true } })
                 || external && parameter.ResolvedType is VBStringType
                 || anyByAddress && parameter.GetProperty(SymbolProperties.PassedByAddress) && argumentNode is not ByValArgumentExpressionNode;
             var value = boundArgument?.Value;
@@ -2630,6 +2630,20 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
                     anyByAddress))
             {
                 bound[i] = reference;
+
+                // a parameter the library only reads (ReadsByReference) is given the variable to be told what it is declared as: what it holds is an argument
+                // of the call as a value is, assumed in an analysis and not known when the variable's cell is not.
+                if (parameter.GetProperty(StdLibSymbolProperties.ReadsByReference))
+                {
+                    if (AssumesVariables)
+                    {
+                        Observation?.Assume();
+                    }
+
+                    isKnown &= !AssumesVariables && !(reference is VBRuntimeReference read
+                        && session.Symbols.Resolver.TryRead(read, parameter.ResolvedType, out var held) && held is IKnowledgeBinding { IsKnown: false });
+                }
+
                 continue;
             }
 
@@ -2727,7 +2741,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
             var setResult = setCoercion.EvaluateSetCoercion(session, argumentNode, passedObject, parameter.ResolvedType);
             if (!setResult.IsSuccess)
             {
-                return RuntimeSemanticsEvaluationResult.Error(setResult.ErrorInfo!);
+                return setResult;
             }
 
             bound = setResult.Result!.RuntimeValue;
@@ -2773,7 +2787,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
 
             if (!session.Storage.TryAllocate(passed.Size, SymbolAddressTable.FreshBinding(passed), out var temporary))
             {
-                return RuntimeSemanticsEvaluationResult.Error(VBRuntimeErrorInfo.For(VBRuntimeErrorId.OutOfMemory, argumentNode.Location,
+                return RuntimeSemanticsEvaluationResult.Error(VBRuntimeErrorInfo.For(VBRuntimeErrorId.OutOfMemory, argumentNode.SourceLocation,
                     Exceptions.VBProcedureCall_OutOfMemory_Temporary_Verbose));
             }
 
@@ -2826,7 +2840,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
         {
             if (!session.Storage.TryAllocate(record.Size, SymbolAddressTable.FreshBinding(record), out var copy))
             {
-                return RuntimeSemanticsEvaluationResult.Error(VBRuntimeErrorInfo.For(VBRuntimeErrorId.OutOfMemory, argumentNode.Location,
+                return RuntimeSemanticsEvaluationResult.Error(VBRuntimeErrorInfo.For(VBRuntimeErrorId.OutOfMemory, argumentNode.SourceLocation,
                     Exceptions.VBProcedureCall_OutOfMemory_Temporary_Verbose));
             }
 
@@ -2859,7 +2873,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
 
         // a ParamArray that collects nothing is still an array of one dimension, with no elements: UBound of it is -1 (whatever Option Base says,
         // it is 0-based), and IsMissing of it is True, as MS-VBA has it.
-        var array = new VBFixedSizeArrayValue([(0, count - 1)]);
+        var array = Execution.RuntimeProcedureInvoker.NewParamArray(count);
         for (var i = 0; i < count; i++)
         {
             var argumentNode = elementNodes.IsDefault ? argumentNodes[i] : elementNodes[i].Expression;
@@ -2900,7 +2914,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
                 var setResult = setCoercion.EvaluateSetCoercion(session, argumentNode, collectedObject, VBVariantType.TypeInfo);
                 if (!setResult.IsSuccess)
                 {
-                    return new ParamArrayCollectResult(null, RuntimeSemanticsEvaluationResult.Error(setResult.ErrorInfo!));
+                    return new ParamArrayCollectResult(null, setResult);
                 }
 
                 array.TrySetElement(CollectedCopy(setResult.Result!), i);
@@ -3052,7 +3066,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
         };
 
         ArgumentMapResult Failed(VBRuntimeErrorId error, string verbose)
-            => new(null, [], RuntimeSemanticsEvaluationResult.Error(VBRuntimeErrorInfo.For(error, map.ErrorAt?.Location ?? default, verbose)));
+            => new(null, [], RuntimeSemanticsEvaluationResult.Error(VBRuntimeErrorInfo.For(error, map.ErrorAt?.SourceLocation ?? default, verbose)));
     }
 
     // MS-VBAL §5.3.1.11: a ByRef parameter whose mapped argument's expression is "classified as a
@@ -3298,7 +3312,8 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
                 if (!indicesKnown || array[indices] is not VBUserDefinedTypeValue held)
                 {
                     evaluated = indicesKnown
-                        ? RuntimeSemanticsEvaluationResult.Error(VBRuntimeErrorInfo.For(VBRuntimeErrorId.SubscriptOutOfRange, element.Location, string.Join(", ", indices)))
+                        ? RuntimeSemanticsEvaluationResult.Error(VBRuntimeErrorInfo.For(VBRuntimeErrorId.SubscriptOutOfRange, element.SourceLocation,
+                            string.Join(", ", indices)))
                         : null;
                     return false;
                 }
@@ -3462,7 +3477,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
 
         if (array.GetElementHandle(indices) is not { } cell)
         {
-            evaluated = RuntimeSemanticsEvaluationResult.Error(VBRuntimeErrorInfo.For(VBRuntimeErrorId.SubscriptOutOfRange, element.Location,
+            evaluated = RuntimeSemanticsEvaluationResult.Error(VBRuntimeErrorInfo.For(VBRuntimeErrorId.SubscriptOutOfRange, element.SourceLocation,
                 string.Join(", ", indices)));
             return false;
         }
@@ -3711,7 +3726,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
 
                 if (array.GetElementHandle(indices) is not { } elementCell)
                 {
-                    evaluated = RuntimeSemanticsEvaluationResult.Error(VBRuntimeErrorInfo.For(VBRuntimeErrorId.SubscriptOutOfRange, element.Location,
+                    evaluated = RuntimeSemanticsEvaluationResult.Error(VBRuntimeErrorInfo.For(VBRuntimeErrorId.SubscriptOutOfRange, element.SourceLocation,
                         string.Join(", ", indices)));
                     return false;
                 }
@@ -3819,7 +3834,8 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
 
         if (!storage.TryGetProcedureAddress(procedure, out var address))
         {
-            return RuntimeSemanticsEvaluationResult.Error(VBRuntimeErrorInfo.For(VBRuntimeErrorId.OutOfMemory, addressOf.Location, addressOf.Target.ToString()));
+            return RuntimeSemanticsEvaluationResult.Error(VBRuntimeErrorInfo.For(VBRuntimeErrorId.OutOfMemory, addressOf.SourceLocation,
+                addressOf.Target.ToString()));
         }
 
         return RuntimeSemanticsEvaluationResult.Success(session.Environment.Is64Bit ? new VBLongPtrValue((long)address.Value) : new VBLongPtrValue(address.Value));
@@ -3868,13 +3884,13 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
         if (owner is not VBObjectValue objectValue)
         {
             return RuntimeSemanticsEvaluationResult.Error(VBRuntimeErrorInfo.For(
-                VBRuntimeErrorId.ObjectRequired, expression.Location, "A dictionary access is a call of the default member of an object."));
+                VBRuntimeErrorId.ObjectRequired, expression.SourceLocation, "A dictionary access is a call of the default member of an object."));
         }
 
         if (objectValue.IsNothing())
         {
             return RuntimeSemanticsEvaluationResult.Error(VBRuntimeErrorInfo.For(
-                VBRuntimeErrorId.ObjectVariableOrWithBlockVariableNotSet, expression.Location, Exceptions.VBMemberAccess_ObjectVariableNotSet_Verbose));
+                VBRuntimeErrorId.ObjectVariableOrWithBlockVariableNotSet, expression.SourceLocation, Exceptions.VBMemberAccess_ObjectVariableNotSet_Verbose));
         }
 
         // owner!member is always sugar for a call through owner's default member (MS-VBAL §5.6.14), with the name of the member as its argument -
@@ -3882,17 +3898,18 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
         if (TryResolveDefaultMember(session, context, dictionaryAccess.Owner, objectValue) is not { } defaultMember)
         {
             return RuntimeSemanticsEvaluationResult.Error(VBRuntimeErrorInfo.For(
-                VBRuntimeErrorId.ObjectDoesntSupportThisPropertyOrMethod, expression.Location, "The object has no default member to call with the name of the member."));
+                VBRuntimeErrorId.ObjectDoesntSupportThisPropertyOrMethod, expression.SourceLocation,
+                    "The object has no default member to call with the name of the member."));
         }
 
         var name = new LiteralExpressionNode(
-            dictionaryAccess.Member.Identity, dictionaryAccess.Member.Location, new VBStringValue(dictionaryAccess.Member.IdentifierName));
+            dictionaryAccess.Member.Identity, dictionaryAccess.Member.SourceLocation, new VBStringValue(dictionaryAccess.Member.IdentifierName));
 
         // MS-VBAL §5.6.14: the access is the index expression of the owner given the name as its argument, so a default member that takes no parameters is
         // called with none, and the name given to what it returns (§5.6.13).
         if (ReturnsToBeIndexed(defaultMember.Member, [name]) && (dictionaryAccess.Owner ?? context.EnclosingWithTargetExpression) is { } callee)
         {
-            var index = new IndexExpressionNode(dictionaryAccess.Identity, dictionaryAccess.Location, callee, [name]);
+            var index = new IndexExpressionNode(dictionaryAccess.Identity, dictionaryAccess.SourceLocation, callee, [name]);
             return CallDefaultMember(session, context, expression, index, objectValue, out isRecursive);
         }
 
@@ -3947,7 +3964,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
         }
 
         return objectValue.IsNothing()
-            ? RuntimeSemanticsEvaluationResult.Error(VBRuntimeErrorInfo.For(VBRuntimeErrorId.ObjectVariableOrWithBlockVariableNotSet, expression.Location,
+            ? RuntimeSemanticsEvaluationResult.Error(VBRuntimeErrorInfo.For(VBRuntimeErrorId.ObjectVariableOrWithBlockVariableNotSet, expression.SourceLocation,
                 Exceptions.VBTypeOf_ObjectVariableNotSet_Verbose))
             : null;
     }

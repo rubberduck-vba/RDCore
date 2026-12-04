@@ -49,11 +49,11 @@ internal sealed class ReplPlatformClient(IRDCoreClientApp client) : IReplPlatfor
     }
 
     /// <inheritdoc/>
-    public async Task<IReadOnlyList<ReplSemanticToken>> GetSemanticTokensAsync(Uri document, CancellationToken token)
+    public async Task<IReadOnlyList<DecodedSemanticToken>> GetSemanticTokensAsync(Uri document, CancellationToken token)
     {
         var tokens = await client.SendRequestAsync<SemanticTokensParams, SemanticTokens?>(
             new SemanticTokensParams { TextDocument = new TextDocumentIdentifier(document) }, token);
-        return tokens is null ? [] : ReplSemanticToken.Decode(tokens.Data);
+        return tokens is null ? [] : SemanticTokensDecoder.Decode(tokens.Data);
     }
 
     /// <inheritdoc/>
@@ -268,11 +268,12 @@ internal sealed class ReplPlatformClient(IRDCoreClientApp client) : IReplPlatfor
             new SessionSignatureHelpParams { Source = source, ModuleName = moduleName, Line = line, Character = character }, token);
 
     /// <inheritdoc/>
-    public async Task<IReadOnlyList<IReadOnlyList<ReplSemanticToken>>> GetFragmentTokensAsync(string source, string moduleName, IReadOnlyList<string> fragments, CancellationToken token)
+    public async Task<IReadOnlyList<IReadOnlyList<DecodedSemanticToken>>> GetFragmentTokensAsync(
+        string source, string moduleName, IReadOnlyList<string> fragments, CancellationToken token)
     {
         var result = await client.SendRequestAsync<SessionSemanticTokensParams, SessionSemanticTokensResult>(
             new SessionSemanticTokensParams { Source = source, ModuleName = moduleName, Fragments = fragments }, token);
-        return [.. result.Fragments.Select(fragment => ReplSemanticToken.Decode(fragment.Data))];
+        return [.. result.Fragments.Select(fragment => SemanticTokensDecoder.Decode(fragment.Data))];
     }
 
     /// <inheritdoc/>

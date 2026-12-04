@@ -183,9 +183,6 @@
   <data name="DiagnosticsUnavailable" xml:space="preserve">
     <value>Aucun diagnostic n'est disponible : la plateforme n'a aucune extension qui analyse le code, comme l'extension Diagnostics.</value>
   </data>
-  <data name="NotAdvertised" xml:space="preserve">
-    <value>Le client n'a pas annoncé la capacité de plateforme « {0} ».</value>
-  </data>
   <data name="DescribeAt_Title" xml:space="preserve">
     <value>Décrire ce qui est écrit à une position</value>
   </data>

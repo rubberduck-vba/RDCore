@@ -171,7 +171,6 @@ what every node repeats is written once. The model each end has is the same: a r
 |A range|Four numbers: `[startLine, startCharacter, endLine, endCharacter]`.|
 |A location|`{"Uri": …, "Range": […]}`, where the `Uri` is written only when it is not the one written last in the payload; a location with none has the last one read.|
 |A node's identity|`{"DocumentUri": …, "Lineage": […]}`, where the `DocumentUri` is written only when it is not the one written last in the payload, the same way.|
-|A node's `SourceLocation`|Not written where it is the node's own `Location`, which it is read back from.|
 |A `null`|Not written: a property that is not there reads back as `null`, or as its declared default.|
 |A syntax tree|`{"$nodes": [...], "$root": n}`: an array of every node of the tree, and the index of its root in the array.|
 |A node a node holds|Its index in the array of its tree, a bare number. A sequence of nodes is an array of indexes.|

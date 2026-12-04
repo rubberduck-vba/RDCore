@@ -24,6 +24,7 @@ using RDCore.SDK.Semantics;
 using RDCore.Runtime.LanguageCore.Errors;
 using RDCore.Runtime.LanguageCore.Static;
 using System.Collections.Immutable;
+using RDCore.Runtime.Semantics.SetCoercion;
 
 namespace RDCore.Runtime.Semantics.Statements;
 
@@ -285,7 +286,8 @@ public sealed class StatementRuntimeSemanticsProvider : IStatementRuntimeSemanti
         {
             return RuntimeExecutionOutcome.Error(value is VBObjectValue
                 ? VBRuntimeErrorInfo.For(VBRuntimeErrorId.ObjectVariableOrWithBlockVariableNotSet, call.SourceLocation, Exceptions.VBMemberAccess_ObjectVariableNotSet_Verbose)
-                : VBRuntimeErrorInfo.For(VBRuntimeErrorId.ObjectRequired, ownerExpression?.Location ?? call.SourceLocation, "Print is a method of an object."));
+                : VBRuntimeErrorInfo.For(VBRuntimeErrorId.ObjectRequired, ownerExpression?.SourceLocation ?? call.SourceLocation,
+                    "Print is a method of an object."));
         }
 
         var called = _expressionEvaluator.InvokeMember(session, context, target, ownerExpression, FormPrintMembers.Print, PrintArguments(call, printed), call);
@@ -539,8 +541,7 @@ public sealed class StatementRuntimeSemanticsProvider : IStatementRuntimeSemanti
         if (!isOwnResult
             && (target is VBFunctionMemberSymbol
                 || target is VBPropertyGetMemberSymbol property && RuntimeProcedureInvoker.GetParameters(property) is not [{ Name: Tokens.Me }, ..]
-                    && !session.Symbols.MembersOf(property.ParentUri).OfType<VBPropertySetMemberSymbol>()
-                        .Any(candidate => string.Equals(candidate.Name, property.Name, StringComparison.OrdinalIgnoreCase))))
+                    && SetAccessorOf(session, property) is null))
         {
             return _assignments.AssignThroughFunction(session, context, assignment, assignment.Target, assignment.Value, valueResult.Result!, isSet: true);
         }
@@ -549,8 +550,7 @@ public sealed class StatementRuntimeSemanticsProvider : IStatementRuntimeSemanti
         // name or through its module (MS-VBA, observed in Excel); one of a class, from the class's own code, on the object whose code it is. It has no storage of
         // its own for the value to be written to.
         if (!isOwnResult && target is IVBPropertyMemberSymbol && ((Symbol)target).Uri.AbsoluteUri != context.Scope.AbsoluteUri
-            && (target as VBPropertySetMemberSymbol ?? session.Symbols.MembersOf(((Symbol)target).ParentUri).OfType<VBPropertySetMemberSymbol>()
-                .FirstOrDefault(candidate => string.Equals(candidate.Name, ((Symbol)target).Name, StringComparison.OrdinalIgnoreCase))) is { } setter)
+            && SetAccessorOf(session, (VBTypeMemberSymbol)target) is { } setter)
         {
             return SetProperty(session, context, assignment, setter, valueResult.Result!);
         }
@@ -610,6 +610,12 @@ public sealed class StatementRuntimeSemanticsProvider : IStatementRuntimeSemanti
         return RuntimeExecutionOutcome.Next;
     }
 
+    // the Property Set of the property an accessor belongs to, which a Set statement of the property calls (MS-VBAL §5.4.3.9); none when it declares none.
+    private static VBPropertySetMemberSymbol? SetAccessorOf(IRuntimeSession session, VBTypeMemberSymbol accessor)
+        => PropertyBinding.Bind(session.Symbols.MembersOf(accessor.ParentUri)
+            .Where(candidate => candidate is IVBPropertyMemberSymbol && string.Equals(candidate.Name, accessor.Name, StringComparison.OrdinalIgnoreCase))
+            .Prepend(accessor), PropertyUse.SetTarget) as VBPropertySetMemberSymbol;
+
     // the Property Set invoked with the value, which it Set-coerces to its value parameter's type: on the object whose code this is when it is a class's, and
     // on nothing when it is a standard module's.
     private RuntimeExecutionOutcome SetProperty(
@@ -618,7 +624,7 @@ public sealed class StatementRuntimeSemanticsProvider : IStatementRuntimeSemanti
         IRuntimeValue? receiver = null;
         if (RuntimeProcedureInvoker.GetParameters(setter) is [{ Name: Tokens.Me }, ..])
         {
-            var me = _expressionEvaluator.Evaluate(session, new InstanceExpressionNode(assignment.Target.Identity, assignment.Target.Location), context);
+            var me = _expressionEvaluator.Evaluate(session, new InstanceExpressionNode(assignment.Target.Identity, assignment.Target.SourceLocation), context);
             if (!me.IsSuccess)
             {
                 return me.IsInternalError ? RuntimeExecutionOutcome.InternalError : RuntimeExecutionOutcome.Error(me.ErrorInfo!);

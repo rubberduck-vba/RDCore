@@ -102,6 +102,26 @@ public sealed class SourceInlayHintsTests
         => CollectionAssert.AreEqual(new[] { (0, 0, "[Public]"), (0, 19, "[ByVal]") },
             HintsIn(InlayHintSite.ImplicitModifiers, "Property Let Value(v As Long)", "End Property"));
 
+    // MS-VBAL §3.4: a procedure whose header is written once in each branch of a #If block has each header hinted where it is written, and its one End
+    // Function hinted once: an alternative header has no End of its own.
+    [TestMethod]
+    public void AProcedureWithAHeaderInEachBranchOfAnIfBlock_IsHintedInEachHeader_AndAtItsOneEnd()
+    {
+        string[] source =
+        [
+            "#If VBA7 Then",
+            "Private Function F(p As LongPtr) As LongPtr",
+            "#Else",
+            "Private Function F(p As Long) As Long",
+            "#End If",
+            "    F = p",
+            "End Function",
+        ];
+
+        CollectionAssert.AreEqual(new[] { (1, 19, "[ByRef]"), (3, 19, "[ByRef]") }, HintsIn(InlayHintSite.ImplicitModifiers, source));
+        CollectionAssert.AreEqual(new[] { (6, 12, "[F]") }, HintsIn(InlayHintSite.BlockEnds, source));
+    }
+
     // ---- block ends ----
 
     [TestMethod]

@@ -50,10 +50,10 @@ internal sealed class IntegerDataTypeAnalyzer : IModuleAnalyzer
             .SelectMany(member => ChosenBy(member, context.Semantics))
             .Select(node => node switch
             {
-                AsTypeExpressionNode asType when IsInteger(asType) => (Range: (SourceRange?)asType.Location.Range, Fix: fixes?.Of(asType)),
+                AsTypeExpressionNode asType when IsInteger(asType) => (Range: (SourceRange?)asType.SourceLocation.Range, Fix: fixes?.Of(asType)),
                 VariableDeclarationNode variable => (Range: IntegerHintOf(variable.TypeHint, variable.NameRange, variable.SourceLocation), Fix: null),
-                ConstantDeclarationNode constant => (Range: IntegerHintOf(constant.TypeHint, constant.NameRange, constant.Location), Fix: null),
-                ParameterDeclarationNode parameter => (Range: IntegerHintOf(parameter.TypeHint, parameter.NameRange, parameter.Location), Fix: null),
+                ConstantDeclarationNode constant => (Range: IntegerHintOf(constant.TypeHint, constant.NameRange, constant.SourceLocation), Fix: null),
+                ParameterDeclarationNode parameter => (Range: IntegerHintOf(parameter.TypeHint, parameter.NameRange, parameter.SourceLocation), Fix: null),
                 MemberDeclarationNode member => (Range: IntegerHintOf(member.TypeHint, member.NameRange, member.SourceLocation), Fix: null),
                 _ => (Range: null, Fix: (EditFix?)null),
             })
@@ -133,7 +133,7 @@ internal sealed class IntegerDataTypeAnalyzer : IModuleAnalyzer
                     && parameter.ParameterKind is ParameterKind.ExplicitByVal or ParameterKind.ImplicitByVal
                     && NeverPassed(DeclarationKind.Parameter, parameter.SourceLocation.Range),
                 ConstantDeclarationNode => member?.MemberKind is not MemberKind.UserDefinedType,
-                VariableDeclarationNode or VBTypedDeclarationExpressionNode => member?.MemberKind is not MemberKind.UserDefinedType
+                VariableDeclarationNode => member?.MemberKind is not MemberKind.UserDefinedType
                     && (member is not null || _isStandardModule || holder is VariableDeclarationNode { AccessModifier: AccessModifier.Private })
                     && NeverPassed(DeclarationKind.Variable, holder.SourceLocation.Range),
                 _ => false,
@@ -151,7 +151,7 @@ internal sealed class IntegerDataTypeAnalyzer : IModuleAnalyzer
                 [
                     new TextEdit
                     {
-                        Range = asType.Location.Range.ToLsp(),
+                        Range = asType.SourceLocation.Range.ToLsp(),
                         NewText = $"As {(asType.QualifierName is { } qualifier ? qualifier + "." : string.Empty)}{VBTypeNames.VBLong}{(asType.IsArrayDef ? "()" : string.Empty)}",
                     },
                 ],

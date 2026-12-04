@@ -155,6 +155,8 @@ internal sealed class CoreLanguageServerApp(
         builder.WithHandler<SessionStatusHandler>();
         builder.WithHandler<SessionExecuteHandler>();
         builder.WithHandler<Runtime.CliVerbExecuteHandler>();
+        // and what a client sends under the prefix of an extension's own protocol goes to that extension.
+        ExternalServices.GetRequiredService<Runtime.IExtensionClientRequestRelay>().Configure(builder);
         builder.WithHandler<SessionDiscardHandler>();
         builder.WithHandler<SessionDebugResumeHandler>();
         builder.WithHandler<SessionDebugPauseHandler>();
@@ -174,11 +176,9 @@ internal sealed class CoreLanguageServerApp(
         builder.WithHandler<SessionCommandsHandler>();
         builder.WithHandler<SessionPeekHandler>();
         builder.WithHandler<SessionPokeHandler>();
-        // what hover and the outline know, as data; and the tools an assistant calls, for a client that advertises them.
+        // what hover and the outline know, as data. The SDK serves the tools an assistant calls, of the catalog registered below.
         builder.WithHandler<Symbols.SemanticsDescribeHandler>();
         builder.WithHandler<Symbols.SemanticsOutlineHandler>();
-        builder.WithHandler<Assistant.ToolsListHandler>();
-        builder.WithHandler<Assistant.ToolsCallHandler>();
 
         // the lifecycle of the documents a client has open.
         builder.WithHandler<DidOpenTextDocumentHandler>();
@@ -217,6 +217,7 @@ internal sealed class CoreLanguageServerApp(
         services.AddSingleton(_ => ExternalServices.GetRequiredService<IImplementInterfaceService>());
         services.AddSingleton(_ => ExternalServices.GetRequiredService<IFactoryMethodService>());
         services.AddSingleton(_ => ExternalServices.GetRequiredService<IDeclareAsClassService>());
+        services.AddSingleton(_ => ExternalServices.GetRequiredService<IGenerateFromUseService>());
         services.AddSingleton(_ => ExternalServices.GetRequiredService<IClientVerbRegistry>());
         services.AddSingleton(_ => ExternalServices.GetRequiredService<IWorkProgressReporter>());
         services.AddSingleton(_ => ExternalServices.GetRequiredService<IWorkspaceDocumentService>());
@@ -247,7 +248,8 @@ internal sealed class CoreLanguageServerApp(
             ExternalServices.GetService<RDCore.SDK.Runtime.Libraries.ILibrarySource>(), ExternalServices.GetService<IEncapsulateFieldService>(),
             ExternalServices.GetService<IImplementInterfaceService>(), ExternalServices.GetService<IMoveCloserToUsageService>(),
             ExternalServices.GetService<IParameterReorderService>(), ExternalServices.GetService<IInlineMemberService>(),
-            ExternalServices.GetService<IFactoryMethodService>(), ExternalServices.GetService<IDeclareAsClassService>()));
+            ExternalServices.GetService<IFactoryMethodService>(), ExternalServices.GetService<IDeclareAsClassService>(),
+            ExternalServices.GetService<IGenerateFromUseService>()));
         services.AddSingleton(provider => new Assistant.FixToolEdits(ExternalServices.GetRequiredService<Assistant.AssistantDocuments>(),
             ExternalServices.GetRequiredService<IDocumentDiagnosticsService>(), ExternalServices.GetRequiredService<IDocumentLifecycleService>(),
             provider.GetRequiredService<ICodeActionService>(), ExternalServices.GetRequiredService<IWorkspaceDocumentService>(),
@@ -391,6 +393,9 @@ internal sealed class CoreLanguageServerApp(
 
         // and what the verbs of the extensions write, as the client runs them.
         ExternalServices.GetRequiredService<Runtime.ICliOutputRelay>().Attach(server);
+
+        // and the notifications of the extensions' own protocols.
+        ExternalServices.GetRequiredService<Runtime.IExtensionClientRequestRelay>().Attach(server);
 
         // and the progress of the work the server does is reported to it, if it shows it.
         progress.Attach(server.WorkDoneManager);

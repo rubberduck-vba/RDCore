@@ -65,7 +65,7 @@ internal sealed class HostSemanticsHandler(
         // annotation it declares as an entry point is said to be one.
         var entryPoint = MemberRoles.EntryPointOf(session, project);
         var models = store.AcrossProject(project, entryPoint, session.Build?.IsLibrary == true, module => image.MembersOf(session, module.Uri),
-                extensionAnnotations is null ? null : extensionAnnotations.IsEntryPoint)
+                extensionAnnotations?.Catalogue)
             .Where(model => named.Contains(model.Module.AbsoluteUri))
             .Select(store.WithNativeCalls)
             .Select(ModuleSemanticsDto.From);

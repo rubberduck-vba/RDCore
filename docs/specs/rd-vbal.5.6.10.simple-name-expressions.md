@@ -35,6 +35,22 @@ The name of a class that is not predeclared, used in an expression, is an undefi
 [**RD-VBAL §3.1.1.6** `VB_PredeclaredId`](rd-vbal.3.1.1.attributes.md#3116-vb_predeclaredid) and
 [**RD-VBAL §2.3.1.3** Name Resolution](rd-vbal.2.3.1.3.name-resolution.md#candidates).
 
+### The Name Left
+
+**MS-VBAL §5.6.10** makes one exception to the lookup: the name `Left` called with 2 arguments (`Left(s, 2)`, `Left$(s, 2)`) does not bind to a `Left` that
+takes no argument and whose declared type is not a specific class, `Object` or `Variant`. The lookup goes on past it, and finds the library's `Left`. In a
+form or a class with a `Left` property of type `Single`, `Left(s, 2)` is the first 2 characters of `s`, and `Left` alone is the property.
+
+|`Left` found first|`Left(s, 2)` calls|
+|---|---|
+|A `Function`, a `Sub` or a property whose `Property Get` takes no argument, of any other type|The `Left` the lookup finds past it: the library's.|
+|One of type `Object`, `Variant` or a specific class|That `Left`, whose value is indexed.|
+|One that takes arguments|That `Left`.|
+
+The parser records the number of arguments on the name (`SimpleNameExpressionNode.IndexArgumentCount`), and
+[SymbolResolverNameExtensions](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Runtime.Abstract.Execution.SymbolResolverNameExtensions.html)`.ResolveValue`
+discards the match through `ISymbolResolver.ResolveValueWithout`.
+
 ### Declared Type
 
 |Resolved entity|Declared type of the simple name expression|

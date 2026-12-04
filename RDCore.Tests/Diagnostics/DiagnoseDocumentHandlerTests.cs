@@ -90,7 +90,6 @@ public sealed class DiagnoseDocumentHandlerTests
             Assert.AreEqual(error.Description, diagnostic.Message);
             Assert.AreEqual("RDCore", diagnostic.Source);
             Assert.AreEqual(DiagnosticSeverity.Error, diagnostic.Severity);
-            Assert.IsNotNull(diagnostic.Data, "the verbose token detail rides Data");
         }
     }
 

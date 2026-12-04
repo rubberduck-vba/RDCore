@@ -30,7 +30,7 @@ internal class RDCoreServerProxyFactory(IServiceProvider services) : IRDCoreServ
 
     // what the environment host says of its own accord - the lines a program prints, the dialogs it opens - is heard by the language server, whoever configured the proxy.
     // and what an extension asks of the platform - the runs of its sessions in the environment host, the modules of the workspace - is answered for that
-    // extension; what its verbs write goes on to the client that runs them.
+    // extension; what its verbs write, and the notifications of its own protocol, go on to the client.
     private Action<IRDCoreLSPHandlerConfigurationBuilder> Handlers(CoreServerComponent component, Action<IRDCoreLSPHandlerConfigurationBuilder>? configure,
         ExtensionInfo? extension)
         => builder =>
@@ -50,6 +50,7 @@ internal class RDCoreServerProxyFactory(IServiceProvider services) : IRDCoreServ
                 builder.WithHandler<ExtensionRunCloseHandler>();
                 builder.WithHandler<ExtensionCliOutputHandler>();
                 builder.WithHandler<ExtensionWorkspaceModulesHandler>();
+                services.GetRequiredService<IExtensionClientRequestRelay>().ConfigureExtension(builder, extension);
             }
         };
 

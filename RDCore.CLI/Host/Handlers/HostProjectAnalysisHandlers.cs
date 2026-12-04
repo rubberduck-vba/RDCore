@@ -26,7 +26,7 @@ internal sealed class HostProjectAnalyzeHandler(
 {
     protected override async Task<HostProjectAnalyzeResult> HandleAsync(HostProjectAnalyzeParams request, CancellationToken token)
     {
-        var root = SymbolUri.Root(request.WorkspaceRoot.IsFile ? request.WorkspaceRoot.LocalPath : request.WorkspaceRoot.OriginalString);
+        var root = SymbolUri.Root(SymbolUri.FolderOf(request.WorkspaceRoot));
         if (!sessionProvider.IsComposed || sessionProvider.WorkspaceRoot is { } runRoot && SymbolUri.SameRoot(runRoot, root))
         {
             if (logger.IsEnabled(LogLevel.Information))
@@ -38,7 +38,7 @@ internal sealed class HostProjectAnalyzeHandler(
             return new HostProjectAnalyzeResult();
         }
 
-        var project = await projectFileLoader.LoadOrSynthesizeAsync(root.IsFile ? root.LocalPath : root.OriginalString, options.Value.Workspace.SupportedLanguage);
+        var project = await projectFileLoader.LoadOrSynthesizeAsync(SymbolUri.FolderOf(root), options.Value.Workspace.SupportedLanguage);
         var analysis = analyses.Analyze(project.ProjectInfo, root);
         return new HostProjectAnalyzeResult { Composed = true, ModuleCount = analysis.ModuleCount };
     }
@@ -54,7 +54,7 @@ internal sealed class HostProjectReleaseHandler(
 {
     protected override Task<HostProjectReleaseResult> HandleAsync(HostProjectReleaseParams request, CancellationToken token)
     {
-        var root = SymbolUri.Root(request.WorkspaceRoot.IsFile ? request.WorkspaceRoot.LocalPath : request.WorkspaceRoot.OriginalString);
+        var root = SymbolUri.Root(SymbolUri.FolderOf(request.WorkspaceRoot));
         var released = analyses.Release(root);
         if (released && logger.IsEnabled(LogLevel.Information))
         {
