@@ -334,6 +334,63 @@ public sealed class CompiledLateBoundCallTests
         AssertCalled(result, "Leftover", 0);
     }
 
+    // the rows of MemberCallArgumentOrderTests observed in Excel for the order a late-bound call evaluates its arguments in (each beside its early-bound
+    // pair), run with Body compiled: what MS-VBA prints, and what compiled code leaves the interpreter. A late-bound function assigned to a String or a
+    // Variant (Sum2F and RefSum return a String) and a Property Let, late-bound or not, are statements the interpreter runs alone, a recovery each; an
+    // error an argument raises, in a statement compiled code makes, is handed to it, a recovery too. The same orders as call statements, which compiled
+    // code makes: Take2 1 / 0, CLng("x") raises 11 and Take2 CLng("x"), 1 / 0 raises 13, as N42 and N45 do; Vl before 1 / 0 runs, Vl after Z \ Z does
+    // not, as in N37 and N38. A bare variable passed by reference before a call that changes it is the variable itself (N58, N59): compiled code calls Bump
+    // and AddTo, 11 + 11. Rows N44, N50 and N55, whose object is Nothing, leave Body nothing to compile: they are the interpreter's whole.
+    [TestMethod]
+    [DataRow("N42", "Dim O As Object ;; Set O = New Box ;; Dim R As Variant ;; On Error Resume Next ;; R = O.Sum2F(1 / 0, CLng(\"x\"))"
+        + " ;; P Err.Number ;; P Trail", "11||", 1, 0)]
+    [DataRow("N43", "Dim B As Box ;; Set B = New Box ;; Dim R As Variant ;; On Error Resume Next ;; R = B.Sum2F(1 / 0, CLng(\"x\"))"
+        + " ;; P Err.Number ;; P Trail", "13||", 1, 0)]
+    [DataRow("N45", "Dim O As Object ;; Set O = New Box ;; Dim R As Variant ;; On Error Resume Next ;; R = O.Sum2F(CLng(\"x\"), 1 / 0)"
+        + " ;; P Err.Number ;; P Trail", "13||", 1, 0)]
+    [DataRow("N46", "Dim B As Box ;; Set B = New Box ;; Dim R As Variant ;; On Error Resume Next ;; R = B.Sum2F(CLng(\"x\"), 1 / 0)"
+        + " ;; P Err.Number ;; P Trail", "11||", 1, 0)]
+    [DataRow("N47", "Dim O As Object ;; Set O = New Box ;; On Error Resume Next ;; O.Item(1 / 0) = Vl(\"b\", 2) ;; P Err.Number ;; P Trail",
+        "11||", 1, 0)]
+    [DataRow("N48", "Dim B As Box ;; Set B = New Box ;; On Error Resume Next ;; B.Item(1 / 0) = Vl(\"b\", 2) ;; P Err.Number ;; P Trail",
+        "11|b |", 1, 0)]
+    [DataRow("N49", "Dim O As Object ;; Set O = New Box ;; On Error Resume Next ;; O.Item(Vl(\"a\", 1)) = 1 / 0 ;; P Err.Number ;; P Trail",
+        "11|a |", 1, 0)]
+    [DataRow("N51", "Dim O As Object ;; Set O = New Box ;; On Error Resume Next ;; O.Item(1 / 0) = CLng(\"x\") ;; P Err.Number ;; P Trail",
+        "11||", 1, 0)]
+    [DataRow("N52", "Dim B As Box ;; Set B = New Box ;; On Error Resume Next ;; B.Item(1 / 0) = CLng(\"x\") ;; P Err.Number ;; P Trail",
+        "13||", 1, 0)]
+    [DataRow("N53", "Dim O As Object ;; Set O = New Box ;; On Error Resume Next ;; O.Item(CLng(\"x\")) = 1 / 0 ;; P Err.Number ;; P Trail",
+        "13||", 1, 0)]
+    [DataRow("N54", "Dim B As Box ;; Set B = New Box ;; On Error Resume Next ;; B.Item(CLng(\"x\")) = 1 / 0 ;; P Err.Number ;; P Trail",
+        "11||", 1, 0)]
+    [DataRow("N56", "Dim O As Object ;; Set O = New Box ;; Dim X As Long ;; X = 1 ;; Dim R As Variant ;; R = O.RefSum(X, Bump(X)) ;; P R ;; P X",
+        "11,11|11|", 1, 0)]
+    [DataRow("N57", "Dim B As Box ;; Set B = New Box ;; Dim X As Long ;; X = 1 ;; Dim R As Variant ;; R = B.RefSum(X, Bump(X)) ;; P R ;; P X",
+        "11,11|11|", 0, 2)]
+    [DataRow("N58", "Dim O As Object ;; Set O = New Box ;; Dim X As Long ;; X = 1 ;; O.AddTo X, Bump(X) ;; P X", "22|", 0, 2)]
+    [DataRow("N59", "Dim B As Box ;; Set B = New Box ;; Dim X As Long ;; X = 1 ;; B.AddTo X, Bump(X) ;; P X", "22|", 0, 2)]
+    [DataRow("N60", "Dim O As Object ;; Set O = New Box ;; Dim X As Long ;; X = 1 ;; Dim R As Variant ;; R = O.RefSum(Bump(X), X) ;; P R ;; P X",
+        "11,11|11|", 1, 0)]
+    [DataRow("N61", "Dim V As Variant ;; Set V = New Box ;; Dim X As Long ;; X = 1 ;; Dim R As Variant ;; R = V.RefSum(X, Bump(X)) ;; P R ;; P X",
+        "11,11|11|", 1, 0)]
+    [DataRow("N42 as a call statement", "Dim O As Object ;; Set O = New Box ;; On Error Resume Next ;; O.Take2 1 / 0, CLng(\"x\") ;; P Err.Number"
+        + " ;; P Trail", "11||", 1, 0)]
+    [DataRow("N45 as a call statement", "Dim O As Object ;; Set O = New Box ;; On Error Resume Next ;; O.Take2 CLng(\"x\"), 1 / 0 ;; P Err.Number"
+        + " ;; P Trail", "13||", 1, 0)]
+    [DataRow("N37 as a call statement", "Dim O As Object ;; Set O = New Box ;; On Error Resume Next ;; O.Take2 Vl(\"a\", 1), 1 / 0 ;; P Err.Number"
+        + " ;; P Trail", "11|a |", 1, 1)]
+    [DataRow("N38 of a variable", "Dim O As Object ;; Set O = New Box ;; Dim Z As Long ;; On Error Resume Next ;; O.Take2 Z \\ Z, Vl(\"b\", 2)"
+        + " ;; P Err.Number ;; P Trail", "11||", 1, 0)]
+    public async Task AnOrderRowObservedInExcel_RunsAlikeWithItsProcedureCompiled(string row, string body, string expected, long recoveries,
+        long calls)
+    {
+        var result = await AssertAlikeAsync(Program([.. MemberCallArgumentOrderTests.Procedures, "Private Sub Body()", .. body.Split(" ;; "), "End Sub",
+            "Public Sub Main()", "    Body", "    Debug.Print acc", "End Sub"]), "Body", recoveries, classes: [MemberCallArgumentOrderTests.Box],
+            expected: $"| {expected} |");
+        AssertCalled(result, row, calls);
+    }
+
     // the calls of members the procedure compiled made itself; under the random walk-back any activation may be handed to the interpreter, which then
     // makes them.
     private static void AssertCalled(RDCore.Runtime.Compiled.CompilationResult result, string compiled, long calls)
