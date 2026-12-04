@@ -313,6 +313,7 @@ token, which literal, which type) are carried in the diagnostic's verbose detail
 |[RDC00315](rdc00315.md)|Redundant module option|A module that states Option Base 0 or Option Compare Binary|
 |[RDC00318](rdc00318.md)|Obsolete vbObjectError|The `VBA` library's `vbObjectError`, which code that runs only on RD-VBA does not need|
 |[RDC00319](rdc00319.md)|Property accessor order|The accessors of a property that are not written as Get, Let, Set|
+|[RDC00404](rdc00404.md)|Invalid annotation|An annotation written where it annotates nothing it applies to|
 |[RDC00405](rdc00405.md)|Implementations should be private|A Public implementation of an interface member or handler of an event|
 |[RDC00407](rdc00407.md)|Unmatched event handler|A handler of a form control's event that does not match the event, and that nothing calls|
 |[RDC00408](rdc00408.md)|Underscore in a public class member|A public member of a class module with an underscore in its name|
@@ -324,6 +325,11 @@ token, which literal, which type) are carried in the diagnostic's verbose detail
 |[RDC00416](rdc00416.md)|Module annotation has a short form|A `'@ModuleDescription` or `'@IgnoreModule` of a block's module, written `'@Description` or `'@Ignore` above the block's header|
 |[RDC00417](rdc00417.md)|Folder annotation not the file's folder|A `'@Folder` that does not name the file's folder under the project's root|
 |[RDC00418](rdc00418.md)|Ignore annotation names no diagnostic|An argument of `'@Ignore` or `'@IgnoreModule` that suppresses nothing|
+|[RDC00419](rdc00419.md)|Unrecognized annotation|An annotation that nothing installed on the platform declares|
+|[RDC00420](rdc00420.md)|Duplicated annotation|An annotation written twice for one module, procedure or variable|
+|[RDC00421](rdc00421.md)|Annotation in an incompatible kind of module|An annotation in a kind of module it does not apply to|
+|[RDC00422](rdc00422.md)|Missing annotation argument|An annotation with no argument for a required parameter|
+|[RDC00423](rdc00423.md)|Superfluous annotation argument|An annotation with more arguments than its parameters take|
 |[RDC01001](rdc01001.md)|Use meaningful identifier names|A name too short, ending with a digit, or without a vowel|
 |[RDC01002](rdc01002.md)|Hungarian notation|A name that begins with a prefix that states its type|
 |[RDC01003](rdc01003.md)|Empty If block|An `If` or `ElseIf` branch with no statement|
