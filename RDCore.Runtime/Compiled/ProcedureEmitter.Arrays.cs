@@ -359,10 +359,12 @@ internal sealed partial class ProcedureEmitter
             throw new InvalidOperationException($"No IL for {node.GetType().Name}.");
         }
 
-        var cell = EmitElementCellOf(element.Array, element.Subscripts, nameof(ArrayOperations.VariantElement), null, failure);
+        // an element read as a value is found as one, which a param array element that refers to a variable of a scalar type is too; the element an
+        // instruction found to write (EmitFoundIn) is a Variant's cell, read as it is.
+        var cell = EmitElementCellOf(element.Array, element.Subscripts, nameof(ArrayOperations.VariantElementToRead), null, failure);
         _il.Emit(OpCodes.Ldloc, cell);
         _il.Emit(OpCodes.Ldloca, result);
-        _il.Emit(OpCodes.Call, Variants.GetMethod(nameof(VariantOperations.Read))!);
+        _il.Emit(OpCodes.Call, Variants.GetMethod(nameof(VariantOperations.ReadElement))!);
         _il.Emit(OpCodes.Brfalse, failure);
     }
 
