@@ -198,7 +198,8 @@ public sealed partial class CompiledActivation
         var outcome = returned is not null && _executor.Statements is StatementRuntimeSemanticsProvider statements
             && _list.Items[pc].Node is AssignmentStatementNode assignment
                 ? statements.AssignValue(_session, ContextAt(pc), assignment, returned)
-                : RuntimeExecutionOutcome.InternalError;        if (outcome.Kind is RuntimeExecutionOutcomeKind.Next)
+                : RuntimeExecutionOutcome.InternalError;
+        if (outcome.Kind is RuntimeExecutionOutcomeKind.Next)
         {
             return true;
         }
