@@ -395,4 +395,24 @@ public sealed class DeclaredTypeErrorTests
 
         CollectionAssert.AreEqual(new[] { "1", "1", "1" }, output);
     }
+
+    [TestMethod]
+    public async Task AnEnumMemberOfAClass_QualifiedByTheClass_WithoutOptionExplicit_IsObjectRequiredAtRunTime()
+    {
+        // Excel: oracle module-qualified-type M39. Class2 is an implicit Variant (Empty), so the member is a property of nothing: 424, at run time.
+        var output = await ModuleWorkspace.RunAsync(
+            [Class2], "Attribute VB_Name = \"Program\"\r\nPublic Sub Main()\r\nDim x\r\nOn Error Resume Next\r\nx = Class2.ceB\r\nDebug.Print Err.Number\r\nEnd Sub\r\n");
+
+        CollectionAssert.AreEqual(new[] { "424" }, output);
+    }
+
+    [TestMethod]
+    public async Task AClassName_WithoutOptionExplicit_IsAnImplicitVariantThatIsEmpty()
+    {
+        // Excel: oracle module-qualified-type M40 and M41.
+        var output = await ModuleWorkspace.RunAsync(
+            [Class2], "Attribute VB_Name = \"Program\"\r\nPublic Sub Main()\r\nDim x\r\nx = Class2\r\nDebug.Print TypeName(Class2)\r\nDebug.Print TypeName(x)\r\nEnd Sub\r\n");
+
+        CollectionAssert.AreEqual(new[] { "Empty", "Empty" }, output);
+    }
 }
