@@ -622,17 +622,6 @@ public sealed partial class CompiledActivation : ILightActivation
         return _hasResult;
     }
 
-    private void AssignResult(ScalarPayload payload)
-    {
-        if (_frame is { } frame)
-        {
-            frame.AssignResult(payload);
-            return;
-        }
-
-        (_result, _hasResult) = (payload, true);
-    }
-
     // how many polls go by before the next looks: a program is stopped within a few microseconds all the same.
     private const int PollInterval = 256;
 
@@ -1809,7 +1798,16 @@ public sealed partial class CompiledActivation : ILightActivation
     /// Assigns the function result variable a payload of the result's kind, whose other half compiled code gives as zero.
     /// </summary>
     public void AssignResult(long integral, double floating)
-        => AssignResult(new ScalarPayload(ScalarKinds.TypeOf(_body.ResultKind!.Value), integral, floating));
+    {
+        var payload = new ScalarPayload(ScalarKinds.TypeOf(_body.ResultKind!.Value), integral, floating);
+        if (_frame is { } frame)
+        {
+            frame.AssignResult(payload);
+            return;
+        }
+
+        (_result, _hasResult) = (payload, true);
+    }
 
     /// <summary>
     /// Writes the state of the <c>For</c> loop numbered <paramref name="loop"/> into the frame, as its opener would have stashed it: its end and its step,
