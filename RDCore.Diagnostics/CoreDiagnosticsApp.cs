@@ -60,7 +60,7 @@ internal class CoreDiagnosticsApp(
         services.AddSingleton(diagnosticsOptions);
 
         // what neither the core nor an extension the platform loads declares is unrecognized.
-        services.AddSingleton(_ => AnnotationDeclarationsAnalyzer.Installed(extensions.Discover()));
+        services.AddSingleton(_ => RDCore.SDK.Extensibility.Annotations.AnnotationCatalogue.From(extensions, logger));
 
         // every analyzer the extension has, which the handler calls for each document it diagnoses.
         services.AddSingleton<IModuleAnalyzer, OptionExplicitAnalyzer>();

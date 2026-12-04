@@ -17,9 +17,6 @@ namespace RDCore.LanguageServer.Diagnostics;
 // can be disabled; a language error (VBC, VBR, VBA) is never suppressed.
 internal static class IgnoreAnnotations
 {
-    private const string Ignore = "Ignore";
-    private const string IgnoreModule = "IgnoreModule";
-
     // RDC00418, which the language server reports itself: the core extension's registry of RDC codes names it IgnoreNamesNoDiagnostic.
     internal static readonly RDCoreDiagnosticCode NamesNoDiagnostic = new(RDCoreDiagnosticCode.CorePrefix, 418);
 
@@ -31,7 +28,7 @@ internal static class IgnoreAnnotations
         Uri file, ModuleParseResult parse, IReadOnlyList<Diagnostic> found, AnalysisPhase phase, IReadOnlySet<RDCoreDiagnosticCode> disabled)
     {
         var annotations = parse.Trivia.OfType<AnnotationTriviaNode>()
-            .Where(annotation => annotation.IsNamed(Ignore) || annotation.IsNamed(IgnoreModule)).ToArray();
+            .Where(annotation => annotation.IsNamed(Annotations.IgnoreAnnotation) || annotation.IsNamed(Annotations.IgnoreModuleAnnotation)).ToArray();
         if (annotations.Length == 0)
         {
             return found;
@@ -58,22 +55,14 @@ internal static class IgnoreAnnotations
     {
         if (!parse.BlockModules.Any())
         {
-            return [.. parse.Trivia.OfType<AnnotationTriviaNode>()
-                .Where(annotation => annotation.IsNamed(Ignore) || annotation.IsNamed(IgnoreModule))
-                .Select(annotation => new Scope(null, null, CodesOf(annotation)))];
+            return [.. parse.GetSuppressionAnnotations(fileHasBlocks: false).Select(annotation => new Scope(null, null, CodesOf(annotation)))];
         }
 
         // a block's module has the comment lines directly above its header, whose annotations are its module's (Annotations.GetHeaderAnnotations).
         var document = new RDCoreDocument(file, parse);
-        return [.. document.ModuleUris.SelectMany(module => SuppressionsOf(document.ParseOf(module))
+        return [.. document.ModuleUris.SelectMany(module => (document.ParseOf(module)?.GetSuppressionAnnotations(fileHasBlocks: true) ?? [])
             .Select(annotation => new Scope(document, module, CodesOf(annotation))))];
     }
-
-    // '@IgnoreModule anywhere in the module's parse, and '@Ignore above a block's header.
-    private static IEnumerable<AnnotationTriviaNode> SuppressionsOf(ModuleParseResult? module)
-        => module is null ? []
-            : [.. module.Trivia.OfType<AnnotationTriviaNode>().Where(annotation => annotation.IsNamed(IgnoreModule)),
-                .. module.GetHeaderAnnotations().Where(annotation => annotation.IsNamed(Ignore))];
 
     // every code that can be disabled when the annotation names none; the codes its arguments name otherwise, which are none when no argument names any.
     private static HashSet<RDCoreDiagnosticCode>? CodesOf(AnnotationTriviaNode annotation)

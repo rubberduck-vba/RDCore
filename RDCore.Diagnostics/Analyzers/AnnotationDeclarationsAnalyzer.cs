@@ -27,13 +27,6 @@ namespace RDCore.Diagnostics.Analyzers;
 /// <param name="installed">The annotations of the core and of every extension the platform loads.</param>
 internal sealed class AnnotationDeclarationsAnalyzer(AnnotationCatalogue installed) : IModuleAnalyzer
 {
-    /// <summary>
-    /// The annotations of each of the extensions, as their manifests carry them: the core extension's among them, which the platform discovers like the others.
-    /// </summary>
-    /// <param name="extensions">The extensions the platform loads (<see cref="IExtensionsProvider.Discover"/>).</param>
-    public static AnnotationCatalogue Installed(IEnumerable<ExtensionInfo> extensions)
-        => new([.. extensions.Select(extension => extension.AnnotationSet)]);
-
     public IReadOnlyList<RDCoreDiagnosticCode> Codes =>
     [
         RDCoreDiagnosticId.UnrecognizedAnnotation.ToCode(),
@@ -55,12 +48,11 @@ internal sealed class AnnotationDeclarationsAnalyzer(AnnotationCatalogue install
             : []);
     }
 
-    // the one rule the suppression follows (RDCore.LanguageServer's IgnoreAnnotations): '@IgnoreModule suppresses in its module wherever it is written, and
-    // '@Ignore in a file without blocks wherever it is written, and in a file with blocks only above a block's header. Where one suppresses, it is not
-    // misplaced, whatever it is bound to; where '@Ignore suppresses nothing, it is.
+    // where an annotation suppresses (Annotations.GetSuppressionAnnotations), it is not misplaced, whatever it is bound to; where '@Ignore suppresses
+    // nothing, it is.
     private static bool? Suppresses(AnnotationTriviaNode annotation, ModuleParseResult parse, bool hasBlocks)
-        => annotation.IsNamed("IgnoreModule") ? true
-            : annotation.IsNamed("Ignore") ? !hasBlocks || parse.GetHeaderAnnotations().Contains(annotation)
+        => annotation.IsNamed(Annotations.IgnoreModuleAnnotation) || annotation.IsNamed(Annotations.IgnoreAnnotation)
+            ? parse.GetSuppressionAnnotations(hasBlocks).Contains(annotation)
             : null;
 
     private IEnumerable<AnalyzerFinding> Analyze(ModuleParseResult parse, AnnotationModuleKinds kind, bool hasBlocks)

@@ -1,4 +1,6 @@
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
+using NSubstitute;
 using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using RDCore.Diagnostics;
 using RDCore.Diagnostics.Analyzers;
@@ -44,6 +46,13 @@ public sealed class AnnotationDeclarationsAnalyzerTests
         return [.. analyzer.Analyze(new ModuleAnalysisContext(Document, parse, null) { ModuleKind = kind })];
     }
 
+    private static AnnotationCatalogue Installed(params ExtensionInfo[] extensions)
+    {
+        var provider = Substitute.For<IExtensionsProvider>();
+        provider.Discover().Returns(extensions);
+        return AnnotationCatalogue.From(provider, NullLogger.Instance);
+    }
+
     private static ExtensionInfo Extension(string title, params AnnotationDeclaration[] annotations) => new()
     {
         Name = $"{title}.exe",
@@ -76,13 +85,13 @@ public sealed class AnnotationDeclarationsAnalyzerTests
         Assert.AreEqual(
             RDCoreDiagnosticId.UnrecognizedAnnotation, Assert.ContainsSingle(Findings(program)).Id, "premise: the core alone does not declare the annotation");
 
-        Assert.IsEmpty(Findings(program, installed: AnnotationDeclarationsAnalyzer.Installed([Extension("Fixture.Web", Declared)])));
+        Assert.IsEmpty(Findings(program, installed: Installed(Extension("Fixture.Web", Declared))));
     }
 
     [TestMethod]
     public void AnAnnotationNoInstalledExtensionDeclares_IsUnrecognized_AndNamedInTheMessage()
     {
-        var installed = AnnotationDeclarationsAnalyzer.Installed([Extension("Fixture.Other")]);
+        var installed = Installed(Extension("Fixture.Other"));
 
         var finding = Assert.ContainsSingle(Findings($"Sub First()|End Sub|'@{ExtensionAnnotation} \"/orders\"|Sub Probe()|End Sub", installed: installed));
 

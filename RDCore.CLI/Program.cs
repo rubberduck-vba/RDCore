@@ -626,7 +626,9 @@ internal class RDCoreConsoleEnvironmentHost : RDCorePlatformServerHost<RDCoreCon
             // the sessions a test runner and the assistant run the project's procedures in, apart from the shell's.
             .AddSingleton<RunSessions>()
             // the annotations the platform's extensions declare, which say the members an extension calls from outside the project.
-            .AddSingleton<HostExtensionAnnotations>();
+            .AddSingleton(provider => RDCore.SDK.Extensibility.Annotations.AnnotationCatalogue.From(
+                provider.GetRequiredService<RDCore.SDK.Extensibility.IExtensionsProvider>(),
+                provider.GetRequiredService<ILoggerFactory>().CreateLogger("RDCore.CLI.Host")));
     }
 
     protected override string? LogFileName => "RDCore.EnvironmentHost.log";
@@ -679,7 +681,7 @@ internal class RDCoreConsoleEnvironmentHostApp(
             .AddSingleton(sessionProvider)
             .AddSingleton(_ => ExternalServices.GetRequiredService<IProjectAnalysisSessions>())
             .AddSingleton(_ => ExternalServices.GetRequiredService<RunSessions>())
-            .AddSingleton(_ => ExternalServices.GetRequiredService<HostExtensionAnnotations>())
+            .AddSingleton(_ => ExternalServices.GetRequiredService<RDCore.SDK.Extensibility.Annotations.AnnotationCatalogue>())
             .AddSingleton(projectFileLoader)
             .AddSingleton(_ => ExternalServices.GetRequiredService<IFileSystem>())
             .AddSingleton(_ => ExternalServices.GetRequiredService<IOptions<SdkAppOptions>>())
