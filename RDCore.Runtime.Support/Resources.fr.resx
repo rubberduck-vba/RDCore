@@ -313,7 +313,7 @@
     <value>la requête ne portait aucune expression</value>
   </data>
   <data name="Host_ModuleInSeveralFiles" xml:space="preserve">
-    <value>le module {0} est écrit dans plusieurs fichiers ; posez ses points d'arrêt depuis le fichier où ils sont</value>
+    <value>le module {0} est écrit dans plusieurs fichiers; posez ses points d'arrêt depuis le fichier où ils sont</value>
   </data>
   <data name="Host_ValueUnavailable" xml:space="preserve">
     <value>&lt;indisponible&gt;</value>

@@ -52,7 +52,9 @@ internal interface IProgramDebugService
     /// <param name="token">A token that cancels the request.</param>
     Task<DebugAck> TerminateAsync(bool wipe, CancellationToken token);
 
-    /// <summary>Sets the lines of a document of a module the program waits at.</summary>
+    /// <summary>
+    /// Sets the lines of a document of a module the program waits at.
+    /// </summary>
     /// <param name="moduleName">The programmatic name of the module.</param>
     /// <param name="document">
     /// The document the lines are of: a file, which a module of parts is written in several of; <see langword="null"/> for a client that names modules only,
