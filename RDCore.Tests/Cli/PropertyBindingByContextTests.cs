@@ -1,4 +1,14 @@
+using NSubstitute;
+using RDCore.Parsing;
+using RDCore.Runtime.LanguageCore.Static;
+using RDCore.SDK.Model;
+using RDCore.SDK.Model.AST.Declarations;
+using RDCore.SDK.Model.Source;
+using RDCore.SDK.Model.Symbols;
+using RDCore.SDK.Model.Symbols.Abstract;
+using RDCore.SDK.Model.Symbols.VBProject;
 using RDCore.SDK.Runtime.Abstract.Execution;
+using RDCore.Symbols;
 using System.Reflection;
 
 namespace RDCore.Tests.Cli;
@@ -118,6 +128,19 @@ public sealed class PropertyBindingByContextTests
         var module1 = ("Module1", ModuleWorkspace.StandardModule("Module1", "Public Const C As Long = 5"));
 
         Assert.AreEqual("5", string.Join(" ", await ModuleWorkspace.RunAsync([], [module1], program, engine)));
+    }
+
+    // MS-VBAL §5.6.2.1: the member a read of a name binds to is the constant the module declares, a data value.
+    [TestMethod]
+    [TestCategory("MS-VBAL 5.6.2.1 Evaluation to a data value")]
+    public void APublicConstOfAModule_IsWhatAReadBindsTo()
+    {
+        var module = TestUri.TestModuleUri();
+        var parsed = new ModuleParser().Parse(module, "Public Const C As Long = 5");
+        var symbols = new SyntaxTreeSymbolProvider(TestUri.WorkspaceRoot(), module, ModuleType.StdModule, parsed, Substitute.For<ISymbolResolver>())
+            .ProvideSymbols().OfType<VBConstantMemberSymbol>().ToArray();
+
+        Assert.AreSame(Assert.ContainsSingle(symbols), PropertyBinding.Bind(symbols, PropertyUse.Read));
     }
 
     // MS-VBAL §5.4.2.1, §5.6.13: the argument list of `Call c.Bags(1)` is not one the Property Get Bags can take, so it indexes the object Bags returns, on
