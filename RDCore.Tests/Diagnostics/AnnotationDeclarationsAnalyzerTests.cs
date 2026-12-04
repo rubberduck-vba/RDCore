@@ -33,16 +33,15 @@ public sealed class AnnotationDeclarationsAnalyzerTests
         Parameters = [new AnnotationParameter { Name = "Path", Takes = AnnotationArgumentKind.Literal }],
     };
 
-    // blocks exist only in a file that may have statements outside its procedures; a file's own module is of the kind its file says (.bas, .cls).
+    // blocks exist only in a file that may have statements outside its procedures; a file's own module is of the kind the context says: a standard module here.
     // the installed annotations are the core's, unless the test installs extensions.
-    private static AnalyzerFinding[] Findings(string program, bool fileLevelStatements = false, AnnotationCatalogue? installed = null, Uri? document = null)
+    private static AnalyzerFinding[] Findings(string program, bool fileLevelStatements = false, AnnotationCatalogue? installed = null)
     {
-        document ??= Document;
         var parser = new ModuleParser(workspaceOptions: Options.Create(new SdkWorkspaceOptions { FileLevelStatements = fileLevelStatements }));
-        var parse = parser.Parse(document, program.Replace("|", "\r\n") + "\r\n");
+        var parse = parser.Parse(Document, program.Replace("|", "\r\n") + "\r\n");
         Assert.IsEmpty(parse.SyntaxErrors, string.Join("; ", parse.SyntaxErrors.Select(error => error.Verbose)));
         var analyzer = new AnnotationDeclarationsAnalyzer(installed ?? CoreAnnotations.Catalogue);
-        return [.. analyzer.Analyze(new ModuleAnalysisContext(document, parse, null))];
+        return [.. analyzer.Analyze(new ModuleAnalysisContext(Document, parse, null))];
     }
 
     private static ExtensionInfo Extension(string title, params AnnotationDeclaration[] annotations) => new()
@@ -157,13 +156,8 @@ public sealed class AnnotationDeclarationsAnalyzerTests
         => Assert.IsEmpty(Findings(annotation + "|Option Explicit"));
 
     [TestMethod]
-    public void AFileModule_IsOfTheKindItsFileSays_WithOrWithoutSemantics()
-    {
-        const string program = "'@Interface|Option Explicit";
-
-        Assert.AreEqual(RDCoreDiagnosticId.AnnotationInIncompatibleComponentType, Assert.ContainsSingle(Findings(program)).Id, "a .bas is a standard module");
-        Assert.IsEmpty(Findings(program, document: new Uri(Path.Combine(ModuleWorkspace.Root, "Helpers.cls"))), "a .cls is a class module");
-    }
+    public void AFileModule_IsOfTheKindTheContextSays_WithNoSemantics()
+        => Assert.AreEqual(RDCoreDiagnosticId.AnnotationInIncompatibleComponentType, Assert.ContainsSingle(Findings("'@Interface|Option Explicit")).Id);
 
     [TestMethod]
     [DataRow("'@Folder", "Path", DisplayName = "no argument for a required one")]
