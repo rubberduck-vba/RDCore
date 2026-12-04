@@ -20,7 +20,7 @@ public sealed partial class RuntimeExpressionEvaluator
         ImmutableArray<ExpressionNode> arguments, ExpressionNode value, TState state, Func<TState, RuntimeSemanticsEvaluationResult?, TResult> assign)
     {
         var calls = EvaluateArgumentsFirst(session, context, owner is null ? null : BoundTreeOf(session, owner, context), default, arguments.Add(value),
-            statement: true, out var error);
+            statement: true, lateBound: false, out var error);
         if (calls is null)
         {
             return assign(state, error);

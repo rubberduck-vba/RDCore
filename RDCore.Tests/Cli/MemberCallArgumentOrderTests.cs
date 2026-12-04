@@ -12,6 +12,7 @@ public sealed class MemberCallArgumentOrderTests
 {
     private static readonly (string Name, string Source) Box = ("Box", ModuleWorkspace.ClassModule("Box",
         "Public Sub Take1(ByVal A As Long)", "End Sub",
+        "Public Sub Take2(ByVal A As Long, ByVal B As Long)", "End Sub",
         "Public Function Sum2F(ByVal A As Long, ByVal B As Long) As String", "    Sum2F = A & \",\" & B", "End Function"));
 
     private static readonly string[] Procedures =
@@ -64,6 +65,28 @@ public sealed class MemberCallArgumentOrderTests
         DisplayName = "N16 an expression on a Variant that holds a number")]
     [DataRow("N17", "Dim V As Variant ;; V = 5 ;; On Error Resume Next ;; V.Take1 Vl(\"v\", 5) ;; P Err.Number ;; P Trail", "424|v |",
         DisplayName = "N17 an argument that calls, then 424, on a Variant that holds a number")]
+    [DataRow("N24", "Dim O As Object ;; Dim R As Variant ;; On Error Resume Next ;; R = O.Sum2F(Vl(\"a\", 1), Vl(\"b\", 2)) ;; P Err.Number ;; P Trail",
+        "91|a b |", DisplayName = "N24 two arguments that call run left to right, then 91")]
+    [DataRow("N25", "Dim O As Object ;; Dim R As Variant ;; On Error Resume Next ;; R = O.Sum2F(1 / 0, Vl(\"b\", 2)) ;; P Err.Number ;; P Trail",
+        "11||", DisplayName = "N25 a late-bound argument that raises first, the call after it never runs")]
+    [DataRow("N33", "Dim O As Object ;; Dim X As Long ;; Dim R As Variant ;; On Error Resume Next ;; R = O.Sum2F(1 / X, Vl(\"b\", 2))"
+        + " ;; P Err.Number ;; P Trail", "11||", DisplayName = "N33 a late-bound division by a variable that raises, the call after it never runs")]
+    [DataRow("N36", "Dim O As Object ;; Set O = New Box ;; Dim R As Variant ;; On Error Resume Next ;; R = O.Sum2F(Vl(\"a\", 1) / 0, Vl(\"b\", 2))"
+        + " ;; P Err.Number ;; P Trail", "11|a |", DisplayName = "N36 a late-bound call inside the argument that raises runs, the next argument does not")]
+    [DataRow("N37", "Dim O As Object ;; Set O = New Box ;; Dim R As Variant ;; On Error Resume Next ;; R = O.Sum2F(Vl(\"a\", 1), 1 / 0)"
+        + " ;; P Err.Number ;; P Trail", "11|a |", DisplayName = "N37 a late-bound call before the argument that raises has run")]
+    [DataRow("N38", "Dim O As Object ;; Set O = New Box ;; On Error Resume Next ;; O.Take2 1 / 0, Vl(\"b\", 2) ;; P Err.Number ;; P Trail",
+        "11||", DisplayName = "N38 a late-bound call statement, the call after the raising argument never runs")]
+    [DataRow("N40", "Dim B As Box ;; Set B = New Box ;; Dim X As Long ;; Dim R As Variant ;; On Error Resume Next ;; R = B.Sum2F(1 / X, Vl(\"b\", 2))"
+        + " ;; P Err.Number ;; P Trail", "11|b |", DisplayName = "N40 an early-bound call is hoisted ahead of the argument that raises")]
+    [DataRow("N26","Dim O As Object ;; Dim R As Variant ;; On Error Resume Next ;; R = O.Sum2F(Vl(\"a\", 1), 1 / 0) ;; P Err.Number ;; P Trail",
+        "11|a |", DisplayName = "N26 a second argument that raises, the first has run")]
+    [DataRow("N30", "Dim O As Object ;; Set O = New Box ;; Dim R As Variant ;; On Error Resume Next ;; R = O.NoSuch(Vl(\"a\", 1), Vl(\"b\", 2))"
+        + " ;; P Err.Number ;; P Trail", "438|a b |", DisplayName = "N30 two arguments that call, then 438")]
+    [DataRow("N31", "Dim V As Variant ;; V = 5 ;; Dim R As Variant ;; On Error Resume Next ;; R = V.Sum2F(Vl(\"a\", 1), Vl(\"b\", 2))"
+        + " ;; P Err.Number ;; P Trail", "424|a b |", DisplayName = "N31 two arguments that call, then 424, on a Variant that holds a number")]
+    [DataRow("N32", "Dim O As Object ;; On Error Resume Next ;; O.Take2 Vl(\"a\", 1), Vl(\"b\", 2) ;; P Err.Number ;; P Trail", "91|a b |",
+        DisplayName = "N32 two arguments that call, then 91, in a call statement")]
     public async Task ACallOfAMember_EvaluatesItsArgumentsBeforeItsReceiverIsChecked(string row, string body, string expected)
     {
         var interpreted = await RunAsync(body, VBExecutionEngine.Interpreter);
