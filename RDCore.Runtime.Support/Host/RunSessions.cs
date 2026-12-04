@@ -384,7 +384,7 @@ public sealed class RunSessions(
                 var parameter = parameters[index];
                 if (parameter is ParamArrayParameterSymbol)
                 {
-                    bound[index] = new VBRuntimeValue<VBRuntimeArrayValue>(new VBRuntimeArrayValue(new VBFixedSizeArrayValue([(0, -1)])));
+                    bound[index] = RuntimeProcedureInvoker.EmptyParamArray();
                 }
                 else if (index < arguments.Count)
                 {

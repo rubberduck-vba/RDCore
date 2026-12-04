@@ -776,7 +776,7 @@ internal sealed class ProgramMachine(EnvironmentSessionProvider provider, IError
             }
             else if (parameter is ParamArrayParameterSymbol)
             {
-                bound[index] = new VBRuntimeValue<VBRuntimeArrayValue>(new VBRuntimeArrayValue(new VBFixedSizeArrayValue([(0, -1)])));
+                bound[index] = RuntimeProcedureInvoker.EmptyParamArray();
             }
             else if (named.TryGetValue(parameter.Name, out var argument))
             {
