@@ -52,6 +52,7 @@ internal sealed class GenerateFromUseService(RenameService rename, IParsingClien
     public async Task<GenerateFromUseOffer?> OfferAsync(Uri documentUri, SourceRange range, CancellationToken token)
         => await PlannedAsync(documentUri, range, token) is { Plan: { } plan } ? new GenerateFromUseOffer(Title(plan), RefusalOf(plan)) : null;
 
+    // the edits are verified on the modules as they leave them: an edited module that does not pass its check refuses them.
     public async Task<GenerateFromUseAnswer> GenerateAsync(Uri documentUri, SourceRange range, CancellationToken token)
     {
         if (await PlannedAsync(documentUri, range, token) is not { Plan: { } plan, Part: var part, Module: var module })
