@@ -995,7 +995,7 @@ internal sealed partial class ProcedureAnalysis
     // as a function is, for what it returns (MS-VBAL §5.3.1.7), never as a statement. A member of the default instance of a class (MS-VBAL §5.2.4.1.2) is
     // called on the object the session holds for it; one that holds none yet is the interpreter's, which makes the object (MS-VBAL §5.2.3.1.4). A member of
     // an object field of one of the procedure's records (this.Owner.Name) is called on the object the field holds, found where the record holds it. A member
-    // of a class of the standard library is no procedure given Me, which the interpreter calls.
+    // of a class of the standard library takes no Me parameter: the interpreter calls it.
     private CallStep? MemberCallOf(BoundMember call, int result, int offset, CallUse use, ScalarKind? resultKind = null)
     {
         if (call is not { DeclaredClass: not null, Member: (VBProcedureMemberSymbol or VBFunctionMemberSymbol or VBPropertyGetMemberSymbol) and var member,
