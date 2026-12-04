@@ -798,7 +798,7 @@ internal sealed partial class ProcedureAnalysis
             case BoundVariable variable when VariantSlotOf(variable) is { } variantSlot:
                 if (AssignedCallOf(assigned, offset) is { } slotAssigned)
                 {
-                    return slotAssigned;
+                    return slotAssigned with { VariantTarget = variantSlot };
                 }
 
                 if (IsLibraryMemberCall(assigned))

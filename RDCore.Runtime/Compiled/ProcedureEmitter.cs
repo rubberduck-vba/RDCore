@@ -1116,9 +1116,20 @@ internal sealed partial class ProcedureEmitter
             _il.Emit(OpCodes.Ldc_I4, call.Callee);
             _il.Emit(OpCodes.Ldloc, callee);
             _il.Emit(OpCodes.Ldloc, outcome);
-            _il.Emit(OpCodes.Ldloca, integral);
-            _il.Emit(OpCodes.Ldloca, floating);
-            _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.ReturnedDirectly))!);
+
+            // what a Variant of the activation is assigned is written to its cell, as a Variant's Let writes a payload.
+            if (call.VariantTarget is { } target)
+            {
+                _il.Emit(OpCodes.Ldloc, _variants[target]);
+                _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.ReturnedDirectlyInto))!);
+            }
+            else
+            {
+                _il.Emit(OpCodes.Ldloca, integral);
+                _il.Emit(OpCodes.Ldloca, floating);
+                _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.ReturnedDirectly))!);
+            }
+
             _il.Emit(OpCodes.Brfalse, Fail(CallFailedAt(call.Offset)));
             _il.Emit(OpCodes.Br, returned);
             _il.MarkLabel(indirect);
