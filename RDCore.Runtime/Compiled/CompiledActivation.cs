@@ -111,6 +111,7 @@ public sealed partial class CompiledActivation : ILightActivation
         _textAliases = body.TextSlots.Length == 0 ? [] : new bool[body.TextSlots.Length];
         _objects = body.ObjectSlots.Length == 0 ? [] : new ValueBindingHandle?[body.ObjectSlots.Length];
         _objectAliases = body.ObjectSlots.Length == 0 ? [] : new bool[body.ObjectSlots.Length];
+        _aliases = body.AliasSlots.Length == 0 ? [] : new IBindingHandle?[body.AliasSlots.Length];
         Begin();
     }
 
@@ -122,6 +123,7 @@ public sealed partial class CompiledActivation : ILightActivation
         Array.Clear(_ownsCell);
         Array.Clear(_texts);
         Array.Clear(_textAliases);
+        Array.Clear(_aliases);
         BeginObjects();
         (_entered, _instance, _me) = (null, null, null);
         _scopes = scopes ?? _session.Symbols.Scopes;
@@ -230,6 +232,7 @@ public sealed partial class CompiledActivation : ILightActivation
         }
 
         GiveObjects(frame);
+        GiveAliases(frame);
         GiveResult(frame);
 
         // a parameter the invoker gave a payload that compiled code has not read yet: the interpreter, given the activation before its entry ran, reads it
@@ -2184,6 +2187,12 @@ internal sealed record class CompiledBody(Func<CompiledActivation, RuntimeExecut
     /// frame holds the cell of each, by its number here (<see cref="CompiledActivation.ObjectCellOf"/>).
     /// </summary>
     public int[] ObjectSlots { get; init; } = [];
+
+    /// <summary>
+    /// The slots of its record and array parameters (<see cref="ProcedureAnalysis.AliasSlots"/>), in order: an activation without a frame holds the cell of
+    /// the caller's variable each is a second name for, by its number here (<see cref="CompiledActivation.TakeAlias"/>).
+    /// </summary>
+    public int[] AliasSlots { get; init; } = [];
 
     /// <summary>
     /// Whether the body is of a function that returns an object (<see cref="ProcedureAnalysis.ResultIsObject"/>): an activation without a frame holds its

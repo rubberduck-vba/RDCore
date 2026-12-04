@@ -157,6 +157,14 @@ internal sealed partial class ProcedureAnalysis
 
     private readonly SortedSet<int> _heldObjectSlots = [];
 
+    /// <summary>
+    /// The slots of the record and array parameters, in order: each is a second name for its caller's variable, held in the caller's cell, which an
+    /// activation without a frame is given by the call (<c>CompiledActivation.TakeAlias</c>) and its frame holds once it has one.
+    /// </summary>
+    public IReadOnlyList<int> AliasSlots => [.. _aliasSlots];
+
+    private readonly SortedSet<int> _aliasSlots = [];
+
     private readonly SortedSet<int> _objectSlots = [];
 
     /// <summary>
@@ -477,9 +485,14 @@ internal sealed partial class ProcedureAnalysis
                 continue;
             }
 
-            // a record is held in the cell its frame holds it in, whose fields compiled code reads and writes.
-            if (parameter is not ParamArrayParameterSymbol && TryHoldRecord(parameter.ResolvedType, _layout.ParameterSlots[i], parameter))
+            // a record or an array, passed by reference (MS-VBAL §5.3.1.11), is a second name for its caller's variable: held in the caller's cell, the one
+            // its frame holds, or the one a call made directly gives its activation (CompiledActivation.TakeAlias), whose fields or elements compiled code
+            // reads and writes.
+            if (parameter is not ParamArrayParameterSymbol && RuntimeProcedureInvoker.IsByRef(parameter.ParameterKind) && _layout.ParameterSlots[i] >= 0
+                && (TryHoldRecord(parameter.ResolvedType, _layout.ParameterSlots[i], parameter, aliased: true)
+                    || TryHoldArray(parameter.ResolvedType, _layout.ParameterSlots[i], parameter)))
             {
+                _ = _aliasSlots.Add(_layout.ParameterSlots[i]);
                 continue;
             }
 
@@ -1071,6 +1084,7 @@ internal sealed partial class ProcedureAnalysis
         bool[]? variants = null;
         int[]? texts = null;
         int[]? objectSlots = null;
+        int[]? aliasSlots = null;
         for (var i = 0; i < parameters.Length; i++)
         {
             // a Variant passed by reference, given a Variant or a String variable or parameter of the activation: its address, which the parameter is a
@@ -1179,6 +1193,32 @@ internal sealed partial class ProcedureAnalysis
                 continue;
             }
 
+            // a record or an array, given the cell of a variable of the activation, in the slot of the callee's layout that holds the parameter
+            // (CompiledCallee.AliasSlots); a member of an object, called through its binding, is given its address, as the interpreter gives it.
+            if (parameters[i] is not ParamArrayParameterSymbol && parameters[i].ResolvedType is VBUserDefinedType or VBArrayType)
+            {
+                if (AliasArgumentOf(arguments[i]) is not { } alias)
+                {
+                    return null;
+                }
+
+                if (site is null && defaultOf is null && receiver is null)
+                {
+                    if (aliasSlots is null)
+                    {
+                        aliasSlots = new int[parameters.Length];
+                        Array.Fill(aliasSlots, -1);
+                    }
+
+                    aliasSlots[i] = FrameLayout.For(procedure).ParameterSlots[i];
+                }
+
+                kinds.Add(null);
+                byReference.Add(true);
+                values.Add(alias);
+                continue;
+            }
+
             if (parameters[i] is ParamArrayParameterSymbol || ScalarKinds.Of(parameters[i].ResolvedType) is not { } kind || ArgumentOf(arguments[i], kind) is not { } value)
             {
                 return null;
@@ -1225,6 +1265,7 @@ internal sealed partial class ProcedureAnalysis
             VariantReferences = variants ?? [],
             TextSlots = texts ?? [],
             ObjectSlots = objectSlots ?? [],
+            AliasSlots = aliasSlots ?? [],
         });
         return new CallStep(offset, Callees.Count - 1, values, result, receiver);
     }
