@@ -7,7 +7,7 @@ namespace RDCore.Tests.Cli;
 /// <summary>
 /// A call compiled code makes of a member of an object (MS-VBAL §5.6.12), of the default member of one (MS-VBAL §5.6.13), or a Property Let of one: the
 /// member the object's class invokes for it, the member implementing it on an object of a class that implements the declared class as an interface
-/// (MS-VBAL §5.3.1.9), is looked up once for a class, and again only for an object of another class. A program runs the same either way.
+/// (MS-VBAL §5.3.1.9), is looked up once for a class, and again only on an object of another class than at the last call. A program runs the same either way.
 /// </summary>
 [TestClass]
 public sealed class CompiledMemberLookupTests
