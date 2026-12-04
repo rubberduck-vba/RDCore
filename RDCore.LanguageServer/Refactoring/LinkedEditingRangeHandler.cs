@@ -13,7 +13,7 @@ namespace RDCore.LanguageServer.Refactoring;
 /// A name of the module or of another module is named outside the procedure, and gets no ranges: a rename changes it everywhere. The answer carries no word
 /// pattern, so a client checks the edited name with its own.
 /// </remarks>
-internal sealed class LinkedEditingRangeHandler(IRenameService workspace) : LinkedEditingRangeHandlerBase
+internal sealed class LinkedEditingRangeHandler(RenameService workspace) : LinkedEditingRangeHandlerBase
 {
     public override async Task<LinkedEditingRanges> Handle(LinkedEditingRangeParams request, CancellationToken cancellationToken)
         => await workspace.ComposeAsync(cancellationToken) is { } composed

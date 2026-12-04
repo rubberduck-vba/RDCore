@@ -19,83 +19,6 @@ using System.Resources;
 namespace RDCore.LanguageServer.Refactoring;
 
 /// <summary>
-/// Extract Method, as a client asks it of a range of a document (<see cref="RefactoringKinds.ExtractMethod"/>): what it asks and what it refuses or would change,
-/// and the edit it makes with the user's answers.
-/// </summary>
-/// <remarks>
-/// It converts a <c>GoSub</c> routine to a procedure as well (<see cref="RefactoringKinds.ConvertGoSub"/>), which extracts the routine a label starts, asked for
-/// by kind: the range is on the label, on a <c>GoSub</c> that names it, or on one of its <c>Return</c>s.
-/// </remarks>
-internal interface IExtractMethodService
-{
-    /// <summary>
-    /// What a refactoring of the kind would ask the user of a range, and what it refuses or would change: Extract Method's, or Convert GoSub's.
-    /// </summary>
-    /// <param name="kind">The refactoring: <see cref="RefactoringKinds.ExtractMethod"/> or <see cref="RefactoringKinds.ConvertGoSub"/>.</param>
-    /// <param name="documentUri">The document.</param>
-    /// <param name="range">The range, in the text of the document.</param>
-    /// <param name="token">A token that cancels the parses.</param>
-    /// <returns>The choices and the notices.</returns>
-    Task<RefactorPrepareResult> PrepareAsync(string kind, Uri documentUri, SourceRange range, CancellationToken token);
-
-    /// <summary>
-    /// The edit a refactoring of the kind makes of a range with the user's answers, verified.
-    /// </summary>
-    /// <param name="kind">The refactoring: <see cref="RefactoringKinds.ExtractMethod"/> or <see cref="RefactoringKinds.ConvertGoSub"/>.</param>
-    /// <param name="documentUri">The document.</param>
-    /// <param name="range">The range, in the text of the document.</param>
-    /// <param name="answers">The user's answers; a choice that is not answered takes its default.</param>
-    /// <param name="accepted">The codes of the changes the user accepts.</param>
-    /// <param name="token">A token that cancels the parses.</param>
-    /// <returns>The edit, or why there is none, in the language of the user interface.</returns>
-    Task<ExtractMethodAnswer> ApplyAsync(
-        string kind, Uri documentUri, SourceRange range, IReadOnlyList<RefactorAnswer> answers, IReadOnlyList<string> accepted, CancellationToken token);
-
-    /// <summary>
-    /// What the name the user is typing for a refactoring of the kind raises before it is applied.
-    /// </summary>
-    /// <param name="kind">The refactoring: <see cref="RefactoringKinds.ExtractMethod"/> or <see cref="RefactoringKinds.ConvertGoSub"/>.</param>
-    /// <param name="documentUri">The document.</param>
-    /// <param name="range">The range, in the text of the document.</param>
-    /// <param name="answers">The user's answers, whose name is checked.</param>
-    /// <param name="token">A token that cancels the parses.</param>
-    /// <returns>The notices, each with the choice it answers.</returns>
-    Task<RefactorIdentifierCheckResult> CheckIdentifierAsync(string kind, Uri documentUri, SourceRange range, IReadOnlyList<RefactorAnswer> answers, CancellationToken token);
-
-    /// <summary>
-    /// What extracting the statements of a range would ask the user, and what it refuses or would change.
-    /// </summary>
-    /// <param name="documentUri">The document.</param>
-    /// <param name="range">The range, in the text of the document.</param>
-    /// <param name="token">A token that cancels the parses.</param>
-    /// <returns>The choices and the notices: a range of no procedure of a module of the workspace is refused, as one that holds no statement is.</returns>
-    Task<RefactorPrepareResult> PrepareAsync(Uri documentUri, SourceRange range, CancellationToken token);
-
-    /// <summary>
-    /// The edit that extracts the statements of a range with the user's answers, verified: the module it leaves parses, binds every name it did, and does what
-    /// it did.
-    /// </summary>
-    /// <param name="documentUri">The document.</param>
-    /// <param name="range">The range, in the text of the document.</param>
-    /// <param name="answers">The user's answers; a choice that is not answered takes its default.</param>
-    /// <param name="accepted">The codes of the changes the user accepts.</param>
-    /// <param name="token">A token that cancels the parses.</param>
-    /// <returns>The edit, or why there is none, in the language of the user interface.</returns>
-    Task<ExtractMethodAnswer> ApplyAsync(Uri documentUri, SourceRange range, IReadOnlyList<RefactorAnswer> answers, IReadOnlyList<string> accepted, CancellationToken token);
-
-    /// <summary>
-    /// What the name the user is typing raises before the extraction is applied: one the code cannot declare there, which <see cref="ApplyAsync"/> refuses, or
-    /// one that hides a declaration outside the module, which it takes.
-    /// </summary>
-    /// <param name="documentUri">The document.</param>
-    /// <param name="range">The range, in the text of the document.</param>
-    /// <param name="answers">The user's answers, whose name is checked; a name that is not answered, or is answered with nothing, raises nothing.</param>
-    /// <param name="token">A token that cancels the parses.</param>
-    /// <returns>The notices, each with the choice it answers; none for a range that <see cref="PrepareAsync"/> refuses.</returns>
-    Task<RefactorIdentifierCheckResult> CheckIdentifierAsync(Uri documentUri, SourceRange range, IReadOnlyList<RefactorAnswer> answers, CancellationToken token);
-}
-
-/// <summary>
 /// What an extraction is answered with: the edit, or why there is none.
 /// </summary>
 /// <param name="Edit">The edit.</param>
@@ -119,7 +42,7 @@ internal sealed record class ExtractMethodAnswer(RefactorWorkspaceEdit? Edit, st
 internal sealed record class ExtractMethodReplacement(string Id, string Label, Uri Document, IReadOnlyList<SourceRange> Ranges);
 
 /// <summary>
-/// Extract Method over the workspace as a rename composes it (<see cref="IRenameService.ComposeAsync"/>): the plan of the selection (<see cref="ExtractionAnalysis"/>),
+/// Extract Method over the workspace as a rename composes it (<see cref="RenameService.ComposeAsync"/>): the plan of the selection (<see cref="ExtractionAnalysis"/>),
 /// the edit it writes (<see cref="ExtractMethodEdit"/>), indented as the user's settings say, and verified against the workspace composed again with the module
 /// as the edit leaves it (<see cref="ExtractionVerification"/>).
 /// </summary>
@@ -133,8 +56,12 @@ internal sealed record class ExtractMethodReplacement(string Id, string Label, U
 /// <para>
 /// A program of the platform's BASIC is not extracted from: its lines are not the module they are the body of.
 /// </para>
+/// <para>
+/// It converts a <c>GoSub</c> routine to a procedure as well (<see cref="RefactoringKinds.ConvertGoSub"/>), which extracts the routine a label starts, asked for
+/// by kind: the range is on the label, on a <c>GoSub</c> that names it, or on one of its <c>Return</c>s.
+/// </para>
 /// </remarks>
-internal sealed class ExtractMethodService(IRenameService rename, IParsingClientService parsing, IOptions<SdkAppOptions> options) : IExtractMethodService
+internal sealed class ExtractMethodService(RenameService rename, IParsingClientService parsing, IOptions<SdkAppOptions> options)
 {
     /// <summary>
     /// The id of the choice of the new procedure's name.
@@ -223,16 +150,50 @@ internal sealed class ExtractMethodService(IRenameService rename, IParsingClient
     /// <param name="kind"><see cref="RefactoringKinds.ExtractMethod"/> or <see cref="RefactoringKinds.ConvertGoSub"/>.</param>
     public static string DocumentChanged(string kind) => Format(kind == RefactoringKinds.ConvertGoSub ? "ConvertGoSub_DocumentChanged" : "ExtractMethod_DocumentChanged");
 
+    /// <summary>
+    /// What extracting the statements of a range would ask the user, and what it refuses or would change.
+    /// </summary>
+    /// <param name="documentUri">The document.</param>
+    /// <param name="range">The range, in the text of the document.</param>
+    /// <param name="token">A token that cancels the parses.</param>
+    /// <returns>The choices and the notices: a range of no procedure of a module of the workspace is refused, as one that holds no statement is.</returns>
     public Task<RefactorPrepareResult> PrepareAsync(Uri documentUri, SourceRange range, CancellationToken token)
         => PrepareAsync(RefactoringKinds.ExtractMethod, documentUri, range, token);
 
+    /// <summary>
+    /// The edit that extracts the statements of a range with the user's answers, verified: the module it leaves parses, binds every name it did, and does what
+    /// it did.
+    /// </summary>
+    /// <param name="documentUri">The document.</param>
+    /// <param name="range">The range, in the text of the document.</param>
+    /// <param name="answers">The user's answers; a choice that is not answered takes its default.</param>
+    /// <param name="accepted">The codes of the changes the user accepts.</param>
+    /// <param name="token">A token that cancels the parses.</param>
+    /// <returns>The edit, or why there is none, in the language of the user interface.</returns>
     public Task<ExtractMethodAnswer> ApplyAsync(
         Uri documentUri, SourceRange range, IReadOnlyList<RefactorAnswer> answers, IReadOnlyList<string> accepted, CancellationToken token)
         => ApplyAsync(RefactoringKinds.ExtractMethod, documentUri, range, answers, accepted, token);
 
+    /// <summary>
+    /// What the name the user is typing raises before the extraction is applied: one the code cannot declare there, which the extraction refuses, or one that
+    /// hides a declaration outside the module, which it takes.
+    /// </summary>
+    /// <param name="documentUri">The document.</param>
+    /// <param name="range">The range, in the text of the document.</param>
+    /// <param name="answers">The user's answers, whose name is checked; a name that is not answered, or is answered with nothing, raises nothing.</param>
+    /// <param name="token">A token that cancels the parses.</param>
+    /// <returns>The notices, each with the choice it answers; none for a range that the extraction refuses.</returns>
     public Task<RefactorIdentifierCheckResult> CheckIdentifierAsync(Uri documentUri, SourceRange range, IReadOnlyList<RefactorAnswer> answers, CancellationToken token)
         => CheckIdentifierAsync(RefactoringKinds.ExtractMethod, documentUri, range, answers, token);
 
+    /// <summary>
+    /// What a refactoring of the kind would ask the user of a range, and what it refuses or would change: Extract Method's, or Convert GoSub's.
+    /// </summary>
+    /// <param name="kind">The refactoring: <see cref="RefactoringKinds.ExtractMethod"/> or <see cref="RefactoringKinds.ConvertGoSub"/>.</param>
+    /// <param name="documentUri">The document.</param>
+    /// <param name="range">The range, in the text of the document.</param>
+    /// <param name="token">A token that cancels the parses.</param>
+    /// <returns>The choices and the notices.</returns>
     public async Task<RefactorPrepareResult> PrepareAsync(string kind, Uri documentUri, SourceRange range, CancellationToken token)
     {
         if (await ExtractionOfAsync(kind, documentUri, range, token) is not { } extraction)
@@ -288,6 +249,15 @@ internal sealed class ExtractMethodService(IRenameService rename, IParsingClient
         return new RefactorPrepareResult { Choices = extraction.Choices(), Notices = notices, Range = moved };
     }
 
+    /// <summary>
+    /// What the name the user is typing for a refactoring of the kind raises before it is applied.
+    /// </summary>
+    /// <param name="kind">The refactoring: <see cref="RefactoringKinds.ExtractMethod"/> or <see cref="RefactoringKinds.ConvertGoSub"/>.</param>
+    /// <param name="documentUri">The document.</param>
+    /// <param name="range">The range, in the text of the document.</param>
+    /// <param name="answers">The user's answers, whose name is checked.</param>
+    /// <param name="token">A token that cancels the parses.</param>
+    /// <returns>The notices, each with the choice it answers.</returns>
     public async Task<RefactorIdentifierCheckResult> CheckIdentifierAsync(
         string kind, Uri documentUri, SourceRange range, IReadOnlyList<RefactorAnswer> answers, CancellationToken token)
     {
@@ -314,6 +284,16 @@ internal sealed class ExtractMethodService(IRenameService rename, IParsingClient
         };
     }
 
+    /// <summary>
+    /// The edit a refactoring of the kind makes of a range with the user's answers, verified.
+    /// </summary>
+    /// <param name="kind">The refactoring: <see cref="RefactoringKinds.ExtractMethod"/> or <see cref="RefactoringKinds.ConvertGoSub"/>.</param>
+    /// <param name="documentUri">The document.</param>
+    /// <param name="range">The range, in the text of the document.</param>
+    /// <param name="answers">The user's answers; a choice that is not answered takes its default.</param>
+    /// <param name="accepted">The codes of the changes the user accepts.</param>
+    /// <param name="token">A token that cancels the parses.</param>
+    /// <returns>The edit, or why there is none, in the language of the user interface.</returns>
     public async Task<ExtractMethodAnswer> ApplyAsync(
         string kind, Uri documentUri, SourceRange range, IReadOnlyList<RefactorAnswer> answers, IReadOnlyList<string> accepted, CancellationToken token)
     {

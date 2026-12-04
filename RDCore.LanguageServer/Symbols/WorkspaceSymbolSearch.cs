@@ -22,17 +22,6 @@ internal sealed record class WorkspaceSymbolEntry(string Name, SymbolKind Kind, 
 /// The symbols of every document of the workspace whose name matches a query, the closest matches first (<see cref="SymbolSearch"/>): what
 /// <c>workspace/symbol</c> answers, and the assistant's <c>find_symbol</c>.
 /// </summary>
-internal interface IWorkspaceSymbolSearch
-{
-    /// <summary>
-    /// The symbols whose name matches a query, the closest matches first.
-    /// </summary>
-    /// <param name="query">The characters a name has, in order and in any case.</param>
-    /// <param name="token">Cancels the parses.</param>
-    Task<IReadOnlyList<WorkspaceSymbolEntry>> SearchAsync(string query, CancellationToken token);
-}
-
-/// <inheritdoc cref="IWorkspaceSymbolSearch"/>
 /// <remarks>
 /// A module, what it declares, and the members of its <c>Enum</c>s and <c>Type</c>s are each a symbol, named with what they are declared in. The outline of
 /// a document is worked out once for each text the document has.
@@ -41,11 +30,16 @@ internal sealed class WorkspaceSymbolSearch(
     IWorkspaceDocumentService documents,
     IParsingClientService parsing,
     ISymbolResolver resolver,
-    IOptions<SdkAppOptions> options) : IWorkspaceSymbolSearch
+    IOptions<SdkAppOptions> options)
 {
     // the symbols of each document, by its URI, for the text they are of.
     private readonly ConcurrentDictionary<string, (string Text, IReadOnlyList<WorkspaceSymbolEntry> Entries)> _outlines = new(StringComparer.Ordinal);
 
+    /// <summary>
+    /// The symbols whose name matches a query, the closest matches first.
+    /// </summary>
+    /// <param name="query">The characters a name has, in order and in any case.</param>
+    /// <param name="token">Cancels the parses.</param>
     public async Task<IReadOnlyList<WorkspaceSymbolEntry>> SearchAsync(string query, CancellationToken token)
     {
         var entries = new List<WorkspaceSymbolEntry>();

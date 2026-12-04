@@ -98,7 +98,7 @@ public sealed class RefactoringWireTests
             .AddHandler(new CodeActionHandler(rename, documents, new System.IO.Abstractions.TestingHelpers.MockFileSystem(), new ExtractMethodService(rename, parsing, options), new MoveMemberService(rename, parsing),
                 Substitute.For<RDCore.SDK.Server.Services.IPlatformClientCapabilitiesService>(), new PullDiagnosticsLspSerializer()))
             // the rename handler asks the client through the server it is a handler of.
-            .WithServices(services => services.AddSingleton<IRenameService>(rename))
+            .WithServices(services => services.AddSingleton<RenameService>(rename))
             .WithHandler<RenameHandler>()
             .AddHandler(new PrepareRenameHandler(rename)), timeout.Token);
         var connecting = LanguageClient.From(client => client.WithInput(toClient.Reader).WithOutput(toServer.Writer)
@@ -181,7 +181,7 @@ public sealed class RefactoringWireTests
             .WithOutput(toClient.Writer)
             // as the platform's servers write a change annotation (RDCoreServerApp).
             .WithSerializer(new PullDiagnosticsLspSerializer())
-            .WithServices(services => services.AddSingleton<IRenameService>(rename).AddSingleton(expectations))
+            .WithServices(services => services.AddSingleton<RenameService>(rename).AddSingleton(expectations))
             .WithHandler<RenameHandler>(), timeout.Token);
         var connecting = LanguageClient.From(client => client.WithInput(toClient.Reader).WithOutput(toServer.Writer)
             .WithClientCapabilities(new OmniSharp.Extensions.LanguageServer.Protocol.Client.Capabilities.ClientCapabilities
@@ -285,7 +285,7 @@ public sealed class RefactoringWireTests
             .WithInput(toServer.Reader)
             .WithOutput(toClient.Writer)
             .WithSerializer(new PullDiagnosticsLspSerializer())
-            .WithServices(services => services.AddSingleton<IRenameService>(rename).AddSingleton(expectations))
+            .WithServices(services => services.AddSingleton<RenameService>(rename).AddSingleton(expectations))
             .WithHandler<RenameHandler>(), timeout.Token);
         var takesAnnotations = answer is "annotations" or "unattended";
         var connecting = LanguageClient.From(client => client.WithInput(toClient.Reader).WithOutput(toServer.Writer)

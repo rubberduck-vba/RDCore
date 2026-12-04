@@ -12,10 +12,10 @@ namespace RDCore.LanguageServer.Symbols;
 /// </summary>
 /// <remarks>
 /// A symbol is what the outline of its document says (<see cref="DocumentOutline"/>): each module, what it declares, and the members of its <c>Enum</c>s and
-/// <c>Type</c>s, each named with what it is declared in (<c>containerName</c>) and located at the name it declares (<see cref="IWorkspaceSymbolSearch"/>).
+/// <c>Type</c>s, each named with what it is declared in (<c>containerName</c>) and located at the name it declares (<see cref="WorkspaceSymbolSearch"/>).
 /// At most <see cref="Limit"/> symbols are answered: a client asks again as its user types.
 /// </remarks>
-internal sealed class WorkspaceSymbolHandler(IWorkspaceSymbolSearch search) : WorkspaceSymbolsHandlerBase
+internal sealed class WorkspaceSymbolHandler(WorkspaceSymbolSearch search) : WorkspaceSymbolsHandlerBase
 {
     /// <summary>The most symbols an answer has.</summary>
     internal const int Limit = 500;

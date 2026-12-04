@@ -16,30 +16,6 @@ using System.Resources;
 namespace RDCore.LanguageServer.Refactoring;
 
 /// <summary>
-/// Declare As Class (<see cref="RefactoringKinds.DeclareAsClass"/>), as a client asks it of a range of a document: a local declared <c>Object</c> or
-/// <c>Variant</c> that the code only <c>Set</c>s to objects of one class, declared as that class (<see cref="DeclareAsClassPlanner"/>).
-/// </summary>
-internal interface IDeclareAsClassService
-{
-    /// <summary>
-    /// The declaration offered at a range: its title, and why it is refused. None where no such local is, or where none of its objects has a known class.
-    /// </summary>
-    /// <param name="documentUri">The document.</param>
-    /// <param name="range">The range: on the local's declaration, or on a <c>CreateObject</c> call a <c>Set</c> statement assigns it.</param>
-    /// <param name="token">A token that cancels the composition of the workspace.</param>
-    Task<DeclareAsClassOffer?> OfferAsync(Uri documentUri, SourceRange range, CancellationToken token);
-
-    /// <summary>
-    /// The edits that declare the local at a range as its class, verified on the module as they leave it; why they are not made when it is refused, or when
-    /// the edited module does not pass its check.
-    /// </summary>
-    /// <param name="documentUri">The document.</param>
-    /// <param name="range">The range: on the local's declaration, or on a <c>CreateObject</c> call a <c>Set</c> statement assigns it.</param>
-    /// <param name="token">A token that cancels the composition of the workspace.</param>
-    Task<DeclareAsClassAnswer> DeclareAsync(Uri documentUri, SourceRange range, CancellationToken token);
-}
-
-/// <summary>
 /// A declaration offered at a range.
 /// </summary>
 /// <param name="Title">Its title, in the language of the user interface.</param>
@@ -55,7 +31,11 @@ internal sealed record class DeclareAsClassOffer(string Title, string? Refusal);
 /// <param name="Refusal">Why they are not made, in the language of the user interface; <see langword="null"/> when they are.</param>
 internal sealed record class DeclareAsClassAnswer(Uri Document, int? Version, IReadOnlyList<RefactorTextEdit>? Edits, string? Refusal);
 
-internal sealed class DeclareAsClassService(IRenameService rename, IParsingClientService parsing) : IDeclareAsClassService
+/// <summary>
+/// Declare As Class (<see cref="RefactoringKinds.DeclareAsClass"/>), as a client asks it of a range of a document: a local declared <c>Object</c> or
+/// <c>Variant</c> that the code only <c>Set</c>s to objects of one class, declared as that class (<see cref="DeclareAsClassPlanner"/>).
+/// </summary>
+internal sealed class DeclareAsClassService(RenameService rename, IParsingClientService parsing)
 {
     private static readonly ResourceManager Messages = new(
         "RDCore.LanguageServer.Services.Refactoring.DeclareAsClass.DeclareAsClassMessages", typeof(DeclareAsClassService).Assembly);
@@ -65,9 +45,22 @@ internal sealed class DeclareAsClassService(IRenameService rename, IParsingClien
     /// </summary>
     public static string DocumentChanged() => Format("DeclareAsClass_DocumentChanged");
 
+    /// <summary>
+    /// The declaration offered at a range: its title, and why it is refused. None where no such local is, or where none of its objects has a known class.
+    /// </summary>
+    /// <param name="documentUri">The document.</param>
+    /// <param name="range">The range: on the local's declaration, or on a <c>CreateObject</c> call a <c>Set</c> statement assigns it.</param>
+    /// <param name="token">A token that cancels the composition of the workspace.</param>
     public async Task<DeclareAsClassOffer?> OfferAsync(Uri documentUri, SourceRange range, CancellationToken token)
         => await PlannedAsync(documentUri, range, token) is { Plan: { } plan } ? new DeclareAsClassOffer(Title(plan), RefusalOf(plan)) : null;
 
+    /// <summary>
+    /// The edits that declare the local at a range as its class, verified on the module as they leave it; why they are not made when it is refused, or when
+    /// the edited module does not pass its check.
+    /// </summary>
+    /// <param name="documentUri">The document.</param>
+    /// <param name="range">The range: on the local's declaration, or on a <c>CreateObject</c> call a <c>Set</c> statement assigns it.</param>
+    /// <param name="token">A token that cancels the composition of the workspace.</param>
     public async Task<DeclareAsClassAnswer> DeclareAsync(Uri documentUri, SourceRange range, CancellationToken token)
     {
         if (await PlannedAsync(documentUri, range, token) is not { Plan: { } plan, Part: var part, Module: var module })

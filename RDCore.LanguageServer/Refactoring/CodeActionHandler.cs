@@ -17,11 +17,11 @@ namespace RDCore.LanguageServer.Refactoring;
 /// <see cref="CodeActionService"/> offers, for the client as it initialized.
 /// </summary>
 internal sealed class CodeActionHandler(
-    IRenameService rename, IWorkspaceDocumentService documents, IFileSystem fileSystem, IExtractMethodService extractMethod, IMoveMemberService moveMember,
+    RenameService rename, IWorkspaceDocumentService documents, IFileSystem fileSystem, ExtractMethodService extractMethod, MoveMemberService moveMember,
     IPlatformClientCapabilitiesService clientCapabilities, OmniSharp.Extensions.JsonRpc.ISerializer serializer, IProjectFileService? projectFiles = null,
-    ILibrarySource? libraries = null, IEncapsulateFieldService? encapsulateField = null, IImplementInterfaceService? implementInterface = null,
-    IMoveCloserToUsageService? closerToUsage = null, IParameterReorderService? parameterReorder = null, IInlineMemberService? inlineMember = null,
-    IFactoryMethodService? factoryMethod = null, IDeclareAsClassService? declareAsClass = null, IGenerateFromUseService? generateFromUse = null)
+    ILibrarySource? libraries = null, EncapsulateFieldService? encapsulateField = null, ImplementInterfaceService? implementInterface = null,
+    MoveCloserToUsageService? closerToUsage = null, ParameterReorderService? parameterReorder = null, InlineMemberService? inlineMember = null,
+    FactoryMethodService? factoryMethod = null, DeclareAsClassService? declareAsClass = null, GenerateFromUseService? generateFromUse = null)
     : CodeActionHandlerBase
 {
     /// <summary>

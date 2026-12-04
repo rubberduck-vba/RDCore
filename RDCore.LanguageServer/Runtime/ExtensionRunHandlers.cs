@@ -16,14 +16,14 @@ internal sealed record class ExtensionConnection(ExtensionInfo Extension)
                 $"The extension '{Extension.Title}' does not declare the '{PlatformService.NameOf<TService>()}' platform service.");
 }
 
-internal sealed class ExtensionRunOpenHandler(ExtensionConnection connection, IRunSessionBroker broker)
+internal sealed class ExtensionRunOpenHandler(ExtensionConnection connection, RunSessionBroker broker)
     : IJsonRpcRequestHandler<RunOpenParams, HostRunSessionOpenResult>
 {
     public Task<HostRunSessionOpenResult> Handle(RunOpenParams request, CancellationToken cancellationToken)
         => broker.OpenAsync(connection.Using<RunProcedures>(), new HostRunSessionOpenParams { ProjectUri = request.ProjectUri }, cancellationToken);
 }
 
-internal sealed class ExtensionRunExecuteHandler(ExtensionConnection connection, IRunSessionBroker broker)
+internal sealed class ExtensionRunExecuteHandler(ExtensionConnection connection, RunSessionBroker broker)
     : IJsonRpcRequestHandler<RunExecuteParams, HostRunSessionExecuteResult>
 {
     public Task<HostRunSessionExecuteResult> Handle(RunExecuteParams request, CancellationToken cancellationToken)
@@ -37,7 +37,7 @@ internal sealed class ExtensionRunExecuteHandler(ExtensionConnection connection,
         }, cancellationToken);
 }
 
-internal sealed class ExtensionRunCloseHandler(ExtensionConnection connection, IRunSessionBroker broker)
+internal sealed class ExtensionRunCloseHandler(ExtensionConnection connection, RunSessionBroker broker)
     : IJsonRpcRequestHandler<RunCloseParams, HostRunSessionCloseResult>
 {
     public Task<HostRunSessionCloseResult> Handle(RunCloseParams request, CancellationToken cancellationToken)

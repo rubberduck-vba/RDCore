@@ -22,7 +22,7 @@ namespace RDCore.LanguageServer.Assistant;
 // previewed or applied.
 
 // what the tools do with the code actions of a document: the actions of a range, found again from an id, and their edits as each document's change.
-internal sealed class FixToolEdits(AssistantDocuments documents, IDocumentDiagnosticsService diagnostics, IDocumentLifecycleService lifecycle, ICodeActionService actions,
+internal sealed class FixToolEdits(AssistantDocuments documents, IDocumentDiagnosticsService diagnostics, IDocumentLifecycleService lifecycle, CodeActionService actions,
     IWorkspaceDocumentService texts, IFileSystem fileSystem, IClientEdits client)
 {
     // what the client the edits are applied by said it can do.
@@ -285,7 +285,7 @@ internal sealed class ApplyFixTool(FixToolEdits fixes) : AssistantTool<ApplyFixT
     protected override string Render(EditToolResult result, CultureInfo culture) => FixToolText.Of(result, culture);
 }
 
-internal sealed class RenameTool(IRenameService rename, FixToolEdits fixes) : AssistantTool<RenameToolArguments, EditToolResult>
+internal sealed class RenameTool(RenameService rename, FixToolEdits fixes) : AssistantTool<RenameToolArguments, EditToolResult>
 {
     public override string Name => CoreAssistantTools.Rename;
 

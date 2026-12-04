@@ -25,23 +25,11 @@ namespace RDCore.LanguageServer.Server.Handlers.Workspace;
 /// of a moment are gathered, and said together once none came for <see cref="Settle"/>.
 /// </para>
 /// </remarks>
-internal interface IWorkspaceFileSystemWatcher : IDisposable
-{
-    /// <summary>
-    /// Watches the workspace's files, unless the client watches them or the setting says never.
-    /// </summary>
-    /// <param name="workspaceRoot">The workspace root.</param>
-    /// <param name="clientWatches">Whether the client said it watches files.</param>
-    /// <param name="server">The server, which tells its client what changed.</param>
-    /// <returns>Whether the server watches.</returns>
-    bool Start(string workspaceRoot, bool clientWatches, ILanguageServerFacade server);
-}
-
 internal sealed class WorkspaceFileSystemWatcher(
     IFileSystem fileSystem,
     IOptions<SdkAppOptions> options,
     IWatchedFileChanges changes,
-    ILogger<WorkspaceFileSystemWatcher> logger) : IWorkspaceFileSystemWatcher
+    ILogger<WorkspaceFileSystemWatcher> logger) : IDisposable
 {
     /// <summary>The extensions of the source files of every language the platform serves, without their dot.</summary>
     public static IReadOnlyList<string> SourceExtensions { get; } = [.. SupportedLanguages.All
@@ -74,6 +62,13 @@ internal sealed class WorkspaceFileSystemWatcher(
     /// <summary>What was last said, for a test to wait on.</summary>
     internal Task Said { get; private set; } = Task.CompletedTask;
 
+    /// <summary>
+    /// Watches the workspace's files, unless the client watches them or the setting says never.
+    /// </summary>
+    /// <param name="workspaceRoot">The workspace root.</param>
+    /// <param name="clientWatches">Whether the client said it watches files.</param>
+    /// <param name="server">The server, which tells its client what changed.</param>
+    /// <returns>Whether the server watches.</returns>
     public bool Start(string workspaceRoot, bool clientWatches, ILanguageServerFacade server)
     {
         if (clientWatches)

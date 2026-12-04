@@ -42,7 +42,7 @@ internal sealed class SessionExecuteHandler(
     IReferencedLibraryService libraries,
     ILogger<SessionExecuteHandler> logger,
     IEditStatusMonitor? editStatus = null,
-    IHostProgramLane? lane = null)
+    HostProgramLane? lane = null)
     : RDCoreRequestHandler<SessionExecuteRequest, ExecuteResult>
 {
     protected override async Task<ExecuteResult> HandleAsync(SessionExecuteRequest request, CancellationToken token)

@@ -33,49 +33,6 @@ using LspRange = OmniSharp.Extensions.LanguageServer.Protocol.Models.Range;
 namespace RDCore.LanguageServer.Refactoring;
 
 /// <summary>
-/// Renames a symbol of the workspace (<strong>LSP 3.17</strong> §Rename Request, §Prepare Rename Request): the names that refer to it in every document, and no
-/// other name (<see cref="SymbolRename"/>).
-/// </summary>
-internal interface IRenameService
-{
-    /// <summary>
-    /// The workspace as a rename works it out: every document the server holds, parsed and composed. What is asked of it is answered for the text of each
-    /// document as it is now: a request that asks several things composes it once.
-    /// </summary>
-    /// <param name="token">A token that cancels the parses.</param>
-    /// <returns>The workspace; <see langword="null"/> when the server holds none.</returns>
-    Task<RenameWorkspace?> ComposeAsync(CancellationToken token);
-
-    /// <summary>
-    /// What a rename at a position of a document would rename: the name there, and the name it is declared with.
-    /// </summary>
-    /// <param name="documentUri">The document.</param>
-    /// <param name="position">A position in the name, in the text of the document.</param>
-    /// <param name="token">A token that cancels the request.</param>
-    /// <param name="client">
-    /// What the client said it can do, as it initialized: a UserForm's control is renamed only for a client that takes the replacement of the form's .frx
-    /// (<see cref="WorkspaceEditExtensions.TakesFileReplacement"/>). None when it is not known, which is a client that does not.
-    /// </param>
-    /// <returns>The name, or why it is not renamed.</returns>
-    Task<RenameAnswer<PlaceholderRange>> PrepareAsync(Uri documentUri, Position position, CancellationToken token, ClientCapabilities? client = null);
-
-    /// <summary>
-    /// The edits that rename the symbol named at a position of a document.
-    /// </summary>
-    /// <param name="documentUri">The document.</param>
-    /// <param name="position">A position in the name, in the text of the document.</param>
-    /// <param name="newName">The new name.</param>
-    /// <param name="token">A token that cancels the request.</param>
-    /// <param name="client">What the client said it can do, as it initialized, as <see cref="PrepareAsync"/> reads it.</param>
-    /// <returns>
-    /// The edits, of every document whose text changes, or why there are none. A UserForm's control is renamed in the form's .frx too: the new file is
-    /// staged beside it (<see cref="StagedFiles"/>), and the edit puts it in place before it edits any text.
-    /// </returns>
-    Task<RenameAnswer<WorkspaceEdit>> RenameAsync(
-        Uri documentUri, Position position, string newName, CancellationToken token, ClientCapabilities? client = null);
-}
-
-/// <summary>
 /// What a rename request is answered with: the answer, or why there is none, said for the reader.
 /// </summary>
 /// <param name="Value">The answer.</param>
@@ -115,7 +72,10 @@ internal sealed record class RenameQuestion(ChangeAnnotationIdentifier Annotatio
 /// </param>
 internal sealed record class WorkspaceLens(LspRange Range, SymbolLensKind Kind, (string Interface, string Member, Location Declaration)? Implemented = null);
 
-/// <inheritdoc cref="IRenameService"/>
+/// <summary>
+/// Renames a symbol of the workspace (<strong>LSP 3.17</strong> §Rename Request, §Prepare Rename Request): the names that refer to it in every document, and no
+/// other name (<see cref="SymbolRename"/>).
+/// </summary>
 /// <remarks>
 /// The workspace is composed from the parse of each document as the server holds it (the text the client last sent), each project among the libraries and the
 /// projects it references, as the symbols of the workspace are (<see cref="IReferencedProjectService.Compose"/>).
@@ -131,17 +91,40 @@ internal sealed class RenameService(
     WorkspaceCompositionCache? compositions = null,
     StagedFiles? stagedFiles = null,
     ModuleLiveBranches? liveBranches = null,
-    ILibrarySource? librarySource = null) : IRenameService
+    ILibrarySource? librarySource = null)
 {
     // the workspace as it was composed last, for as long as no document changed: a prepared rename, the rename and the code actions of a line are of one.
     private readonly WorkspaceCompositionCache _compositions = compositions ?? new();
 
+    /// <summary>
+    /// What a rename at a position of a document would rename: the name there, and the name it is declared with.
+    /// </summary>
+    /// <param name="documentUri">The document.</param>
+    /// <param name="position">A position in the name, in the text of the document.</param>
+    /// <param name="token">A token that cancels the request.</param>
+    /// <param name="client">
+    /// What the client said it can do, as it initialized: a UserForm's control is renamed only for a client that takes the replacement of the form's .frx
+    /// (<see cref="WorkspaceEditExtensions.TakesFileReplacement"/>). None when it is not known, which is a client that does not.
+    /// </param>
+    /// <returns>The name, or why it is not renamed.</returns>
     public async Task<RenameAnswer<PlaceholderRange>> PrepareAsync(
         Uri documentUri, Position position, CancellationToken token, ClientCapabilities? client = null)
         => await ComposeAsync(token) is { } workspace
             ? workspace.Prepare(documentUri, position, client.TakesFileReplacement())
             : RenameWorkspace.NoName<PlaceholderRange>();
 
+    /// <summary>
+    /// The edits that rename the symbol named at a position of a document.
+    /// </summary>
+    /// <param name="documentUri">The document.</param>
+    /// <param name="position">A position in the name, in the text of the document.</param>
+    /// <param name="newName">The new name.</param>
+    /// <param name="token">A token that cancels the request.</param>
+    /// <param name="client">What the client said it can do, as it initialized, as <see cref="PrepareAsync"/> reads it.</param>
+    /// <returns>
+    /// The edits, of every document whose text changes, or why there are none. A UserForm's control is renamed in the form's .frx too: the new file is
+    /// staged beside it (<see cref="StagedFiles"/>), and the edit puts it in place before it edits any text.
+    /// </returns>
     public async Task<RenameAnswer<WorkspaceEdit>> RenameAsync(Uri documentUri, Position position, string newName, CancellationToken token,
         ClientCapabilities? client = null)
     {
@@ -157,6 +140,12 @@ internal sealed class RenameService(
         return answer;
     }
 
+    /// <summary>
+    /// The workspace as a rename works it out: every document the server holds, parsed and composed. What is asked of it is answered for the text of each
+    /// document as it is now: a request that asks several things composes it once.
+    /// </summary>
+    /// <param name="token">A token that cancels the parses.</param>
+    /// <returns>The workspace; <see langword="null"/> when the server holds none.</returns>
     public async Task<RenameWorkspace?> ComposeAsync(CancellationToken token)
     {
         if (string.IsNullOrEmpty(documents.WorkspaceRoot))
@@ -273,7 +262,7 @@ internal sealed class RenameService(
 }
 
 /// <summary>
-/// The workspace, composed for renames (<see cref="IRenameService.ComposeAsync"/>), and the document of each of its modules: what a client asks of it is in
+/// The workspace, composed for renames (<see cref="RenameService.ComposeAsync"/>), and the document of each of its modules: what a client asks of it is in
 /// the text of the document, which for a program of the platform's BASIC is its lines and not the module they are the body of (<see cref="BasicProgramText"/>).
 /// </summary>
 internal sealed class RenameWorkspace
