@@ -522,6 +522,8 @@ internal sealed partial class ProcedureAnalysis
         // calls, and a String variable given by reference, which the call may change before the expression reads it where compiled code does not see a
         // read of it (ReadAndPassed), are the interpreter's.
         TextArgumentNode { Value: var text } => CallsNothing(text),
+        // the elements of a ParamArray, collected as the call is made: none of them calls (ParamArrayOf).
+        ParamArrayArgumentNode collected => collected.Elements.All(Admits),
         _ => false,
     };
 
@@ -573,8 +575,11 @@ internal sealed partial class ProcedureAnalysis
         var after = ReadAfterEveryCall(step);
         var nodes = Within(step).OfType<PayloadNode>().ToList();
         // the arguments of each call: of one inside the expression, and of the call of the statement itself - a call statement, a function whose result
-        // is assigned whole.
-        var given = Within(step).Select(ArgumentsOf).OfType<IReadOnlyList<PayloadNode>>().ToList();
+        // is assigned whole. The elements of a ParamArray are passed as its arguments are.
+        var given = Within(step).Select(ArgumentsOf).OfType<IReadOnlyList<PayloadNode>>()
+            .Select(static list => (IReadOnlyList<PayloadNode>)[
+                .. list.SelectMany(static argument => argument is ParamArrayArgumentNode collected ? collected.Elements : [argument])])
+            .ToList();
         var passed = given.SelectMany(list => list.OfType<ReferenceNode>().Select(reference => reference.Slot)
             .Concat(list.OfType<VariantReferenceNode>().Select(reference => reference.Slot))).ToHashSet();
         var arguments = new HashSet<KnownNode>(given.SelectMany(list => list.SelectMany(Within)).OfType<KnownNode>(), ReferenceEqualityComparer.Instance);

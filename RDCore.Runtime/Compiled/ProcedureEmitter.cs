@@ -1197,6 +1197,12 @@ internal sealed partial class ProcedureEmitter
                 continue;
             }
 
+            if (call.Arguments[i] is ParamArrayArgumentNode)
+            {
+                _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.SetParamArray))!);
+                continue;
+            }
+
             // an object, a record or an array variable given by reference: its address. One compiled code cannot give is the interpreter's, which makes the
             // call.
             if (call.Arguments[i] switch { ObjectReferenceNode byObject => byObject.Slot, AliasReferenceNode byAlias => byAlias.Slot, _ => (int?)null }
@@ -1978,8 +1984,61 @@ internal sealed partial class ProcedureEmitter
             // SetVariantReference).
             case OmittedArgumentNode or VariantReferenceNode:
                 return default;
+
+            // a ParamArray: its array, made as its elements are evaluated, which the call is given as it is made (CompiledActivation.SetParamArray).
+            case ParamArrayArgumentNode collected:
+                EmitParamArray(collected, failure);
+                return default;
             default:
                 return EmitPayload(node, failure);
+        }
+    }
+
+    // the array of a ParamArray, its elements given left to right, as the interpreter collects them: a variable by its cell, a value by a copy
+    // (CompiledActivation.BeginParamArray).
+    private void EmitParamArray(ParamArrayArgumentNode collected, Label failure)
+    {
+        _il.Emit(OpCodes.Ldarg_0);
+        _il.Emit(OpCodes.Ldc_I4, collected.Elements.Count);
+        _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.BeginParamArray))!);
+        _il.Emit(OpCodes.Brfalse, failure);
+        for (var at = 0; at < collected.Elements.Count; at++)
+        {
+            switch (collected.Elements[at])
+            {
+                case ReferenceNode reference:
+                    _il.Emit(OpCodes.Ldarg_0);
+                    _il.Emit(OpCodes.Ldc_I4, at);
+                    _il.Emit(OpCodes.Ldloc, _cells[reference.Slot]);
+                    _il.Emit(OpCodes.Ldc_I4, reference.Slot);
+                    _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.CollectReference))!);
+                    break;
+
+                case VariantReferenceNode variant:
+                    _il.Emit(OpCodes.Ldarg_0);
+                    _il.Emit(OpCodes.Ldc_I4, at);
+                    _il.Emit(OpCodes.Ldloc, _variants[variant.Slot]);
+                    _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.CollectVariantReference))!);
+                    _il.Emit(OpCodes.Brfalse, failure);
+                    break;
+
+                case TextArgumentNode text:
+                    var copied = EmitTextInto(text.Value, failure);
+                    _il.Emit(OpCodes.Ldarg_0);
+                    _il.Emit(OpCodes.Ldc_I4, at);
+                    _il.Emit(OpCodes.Ldloc, copied);
+                    _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.CollectText))!);
+                    break;
+
+                case var value:
+                    var operand = EmitPayload(value, failure);
+                    _il.Emit(OpCodes.Ldarg_0);
+                    _il.Emit(OpCodes.Ldc_I4, at);
+                    _il.Emit(OpCodes.Ldc_I4, (int)value.Kind);
+                    LoadAsBoth(operand, value.Kind);
+                    _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.CollectValue))!);
+                    break;
+            }
         }
     }
 
