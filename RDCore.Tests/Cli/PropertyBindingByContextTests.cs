@@ -46,7 +46,9 @@ public sealed class PropertyBindingByContextTests
 
     private static readonly string[] Containers = [ClassModule, ThroughObject, InsideClass, WithBlock, StandardModule, InsideModule];
 
-    /// <summary>The grid: the accessor order, the use, the container of the property, the engine.</summary>
+    /// <summary>
+    /// The grid: the accessor order, the use, the container of the property, the engine.
+    /// </summary>
     public static IEnumerable<object[]> Grid()
         => from engine in new[] { VBExecutionEngine.Interpreter, VBExecutionEngine.Compiled }
            from container in Containers
@@ -144,7 +146,7 @@ public sealed class PropertyBindingByContextTests
     }
 
     // MS-VBAL §5.4.2.1, §5.6.13: the argument list of `Call c.Bags(1)` is not one the Property Get Bags can take, so it indexes the object Bags returns, on
-    // its default member; the Property Let, which takes its value, is no part of what a call of it is given.
+    // its default member; the Property Let, which takes its value, takes no part in a call of it.
     [TestMethod]
     [TestCategory("MS-VBAL 5.4.2.1 Call Statement")]
     [DataRow(new[] { Let, Get }, DisplayName = "a Let then a Get")]
@@ -175,7 +177,9 @@ public sealed class PropertyBindingByContextTests
         [Set] = ["Public Property Set Value(ByVal v As Slot)", "    Trail = Trail & \"set \"", "End Property"],
     };
 
-    /// <summary>The grid of a Let of a property that has a Property Get and a Property Set, and no Property Let.</summary>
+    /// <summary>
+    /// The grid of a Let of a property that has a Property Get and a Property Set, and no Property Let.
+    /// </summary>
     public static IEnumerable<object[]> LetThroughGrid()
         => from engine in new[] { VBExecutionEngine.Interpreter, VBExecutionEngine.Compiled }
            from container in new[] { ClassModule, ThroughObject }
@@ -205,7 +209,9 @@ public sealed class PropertyBindingByContextTests
 
     private static string[] OnlyAccessor(string header, string tag) => ["Option Explicit", header, $"    Trail = Trail & \"{tag} \"", "End Property"];
 
-    /// <summary>The grid of an assignment to a property that has only the other assignment's accessor: its engine, and the accessor it has.</summary>
+    /// <summary>
+    /// The grid of an assignment to a property that has only the other assignment's accessor: its engine, and the accessor it has.
+    /// </summary>
     public static IEnumerable<object[]> OtherAccessorGrid()
         => from engine in new[] { VBExecutionEngine.Interpreter, VBExecutionEngine.Compiled }
            from only in new[] { Let, Set }

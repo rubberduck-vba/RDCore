@@ -5,16 +5,24 @@ using RDCore.SDK.Model.Symbols.VBProject;
 
 namespace RDCore.Runtime.LanguageCore.Static;
 
-/// <summary>What a property access is used for, which decides the accessor it calls.</summary>
+/// <summary>
+/// What a property access is used for, which decides the accessor it calls.
+/// </summary>
 public enum PropertyUse
 {
-    /// <summary>The access is read as a value, <c>x = c.Value</c> (MS-VBAL §5.6.2.1).</summary>
+    /// <summary>
+    /// The access is read as a value, <c>x = c.Value</c> (MS-VBAL §5.6.2.1).
+    /// </summary>
     Read,
 
-    /// <summary>The access is the target of a Let statement, <c>c.Value = 1</c> (MS-VBAL §5.4.3.8).</summary>
+    /// <summary>
+    /// The access is the target of a Let statement, <c>c.Value = 1</c> (MS-VBAL §5.4.3.8).
+    /// </summary>
     LetTarget,
 
-    /// <summary>The access is the target of a Set statement, <c>Set c.Value = o</c> (MS-VBAL §5.4.3.9).</summary>
+    /// <summary>
+    /// The access is the target of a Set statement, <c>Set c.Value = o</c> (MS-VBAL §5.4.3.9).
+    /// </summary>
     SetTarget,
 }
 
@@ -31,11 +39,12 @@ public static class PropertyBinding
     /// <see cref="PropertyUse.SetTarget"/>. Where the name declares no accessor for the use, the access is made through what the name declares otherwise:
     /// the member itself, which is what a Let or a Set of a public variable assigns, then what the Property Get returns (MS-VBAL §5.4.3.8, §5.4.3.9).
     /// A Let never calls a Property Set, nor a Set a Property Let. What can be read is a Property Get, a Function, a constant (these are returning
-    /// members), a Sub or a variable: any other member of the name, an Event for one, is no candidate.
+    /// members), a Sub or a variable: an access never binds any other member of the name, an Event for one.
     /// </summary>
+    /// <typeparam name="T">The type of the members.</typeparam>
     /// <param name="named">The members one name stands for in one module or class.</param>
     /// <param name="use">What the access is used for.</param>
-    /// <returns>The member, or <see langword="null"/> when <paramref name="named"/> is empty.</returns>
+    /// <returns>The member, or <see langword="null"/> when <paramref name="named"/> holds none an access binds (it is empty, or holds an Event only).</returns>
     public static T? Bind<T>(IEnumerable<T> named, PropertyUse use) where T : Symbol
     {
         T? reader = null, let = null, set = null;
@@ -69,6 +78,7 @@ public static class PropertyBinding
     /// The member an assignment of <paramref name="use"/> writes through: the Property Let or the Property Set it calls, or the variable it stores into.
     /// <see langword="null"/> where the name declares neither, where what is assigned is the default member of what a Property Get returns, or is refused.
     /// </summary>
+    /// <typeparam name="T">The type of the members.</typeparam>
     /// <param name="named">The members one name stands for in one module or class.</param>
     /// <param name="use">What the access is used for: a <see cref="PropertyUse.LetTarget"/> or a <see cref="PropertyUse.SetTarget"/>.</param>
     public static T? Assigned<T>(IEnumerable<T> named, PropertyUse use) where T : Symbol
@@ -80,6 +90,7 @@ public static class PropertyBinding
     /// <see cref="PropertyUse.Read"/>. <see langword="null"/> where the name declares none: nothing but the accessors that assign, which a read does not
     /// call, or a variable, which it does not invoke.
     /// </summary>
+    /// <typeparam name="T">The type of the members.</typeparam>
     /// <param name="named">The members one name stands for in one module or class.</param>
     public static T? Invoked<T>(IEnumerable<T> named) where T : Symbol
         => Bind(named, PropertyUse.Read)

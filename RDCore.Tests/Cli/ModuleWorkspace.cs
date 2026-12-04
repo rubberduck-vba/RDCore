@@ -526,6 +526,10 @@ internal static class ModuleWorkspace
     /// Runs <c>Program.Main</c> like <see cref="RunAsync(IReadOnlyList{ValueTuple{string, string}}, string, VBExecutionEngine)"/>, in a workspace that has
     /// other standard modules besides <c>Program</c>.
     /// </summary>
+    /// <param name="classes">The class modules of the workspace.</param>
+    /// <param name="modules">The standard modules of the workspace other than <c>Program</c> (<see cref="StandardModule"/>).</param>
+    /// <param name="program">The source of the <c>Program</c> standard module.</param>
+    /// <param name="engine">What runs the program, whatever engine the suite runs with.</param>
     public static Task<string[]> RunAsync(
         IReadOnlyList<(string Name, string Source)> classes, IReadOnlyList<(string Name, string Source)> modules, string program, VBExecutionEngine engine)
         => RunCoreAsync(classes, program, errorsOnly: false, modules: modules, engine: engine);
