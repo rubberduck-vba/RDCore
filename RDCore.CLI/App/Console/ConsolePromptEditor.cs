@@ -1,6 +1,7 @@
 ﻿using RDCore.External.Interaction;
 using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using RDCore.SDK.Formatting;
+using RDCore.SDK.Model;
 using System.Globalization;
 using System.Text;
 
@@ -250,7 +251,7 @@ public sealed class ConsolePromptEditor(IConsoleKeys keys, TextWriter output, Fu
         return entered;
     }
 
-    private static bool IsNameCharacter(char character) => char.IsLetterOrDigit(character) || character == '_';
+    private static bool IsNameCharacter(char character) => VBIdentifier.IsIdentifierCharacter(character);
 
     private static string ToColumn(int column) => $"\u001b[{column}G";
 
