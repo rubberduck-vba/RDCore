@@ -34,7 +34,8 @@ public sealed class FewCapabilitiesInitializeTests
         var documents = Substitute.For<IWorkspaceDocumentService>();
         var parsing = Substitute.For<IParsingClientService>();
         var options = Options.Create(new SdkAppOptions());
-        var workspace = new RenameService(documents, parsing, new IntrinsicSymbolResolver(), Substitute.For<IReferencedLibraryService>(), options,
+        var libraries = Substitute.For<IReferencedLibraryService>();
+        var workspace = new RenameService(documents, parsing, OneProject.Composer(documents, parsing, libraries, options), libraries, options,
             Microsoft.Extensions.Logging.Abstractions.NullLogger<RenameService>.Instance, OneProject.Registry());
         server
             .AddHandler(new DefinitionHandler(workspace))
