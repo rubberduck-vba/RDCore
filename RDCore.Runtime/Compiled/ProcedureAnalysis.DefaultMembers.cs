@@ -29,13 +29,13 @@ internal sealed partial class ProcedureAnalysis
             case BoundIndex { Callee: BoundVariable variable, Index: var index }
                 when ObjectSlotOf(variable, receiver: true) is { } slot
                     && variable.Variable is ITypedSymbol { ResolvedType: VBClassType { Symbol: var declared } }
-                    && DefaultMemberOf(declared) is ({ } member, { } resolved) && DefaultArgumentsOf(member, index) is { } arguments:
+                    && DefaultMemberOf(declared) is ({ } member, { } resolved) && BoundArgumentsOf(member, index) is { } arguments:
                 return (member, resolved, arguments, slot, null);
 
             case BoundMember { IsLateBound: false, DeclaredClass: null, Member: null, Arguments: { } index, Access: var access }
                 when ObjectFieldOf(Bind(access)) is { } path
                     && _evaluator.DeclaredTypeOf(_session, access, new RuntimeEvaluationContext(_procedure.Uri)) is VBClassType { Symbol: var declared }
-                    && DefaultMemberOf(declared) is ({ } member, { } resolved) && DefaultArgumentsOf(member, index) is { } arguments:
+                    && DefaultMemberOf(declared) is ({ } member, { } resolved) && BoundArgumentsOf(member, index) is { } arguments:
                 return (member, resolved, arguments, null, path);
 
             default:
@@ -57,7 +57,7 @@ internal sealed partial class ProcedureAnalysis
 
     // the arguments of the index expression, bound for the parameters of the member after Me as the binder binds the arguments of a call of it
     // (MS-VBAL §5.3.1.11).
-    private ImmutableArray<BoundArgument>? DefaultArgumentsOf(VBTypeMemberSymbol member, IndexExpressionNode index)
+    private ImmutableArray<BoundArgument>? BoundArgumentsOf(VBTypeMemberSymbol member, IndexExpressionNode index)
         => ArgumentMapping.Bind(RuntimeProcedureInvoker.GetParameters(member).RemoveAt(0), index.Arguments, Bind,
             argument => _evaluator.DeclaredTypeOf(_session, argument, new RuntimeEvaluationContext(_procedure.Uri)));
 

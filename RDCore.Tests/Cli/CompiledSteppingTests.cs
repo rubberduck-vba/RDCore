@@ -7,14 +7,14 @@ namespace RDCore.Tests.Cli;
 /// <summary>
 /// Instructions compiled code does not do, in a compiled procedure: the interpreter runs each alone, and the activation goes on compiled where it leaves
 /// it. What compiled code holds nothing of (a <c>Static</c>, a variable of the module) is the frame's, and the instructions that read or write it the
-/// interpreter's; so is a call of a member bound late. A program runs the same either way.
+/// interpreter's; so is a call of a member bound late within an expression. A program runs the same either way.
 /// </summary>
 [TestClass]
 public sealed class CompiledSteppingTests
 {
-    // a class whose members are called late-bound, on P, a variable of the module declared As Object: compiled code does not call a member it binds no
-    // declaration of (rd-vbal.3.5.6), so a statement that calls one is the interpreter's by design. It is what the rows below that need a statement
-    // compiled code does not do are given.
+    // a class whose members are called late-bound, on P, a variable of the module declared As Object: what such a call returns is a Variant (MS-VBAL
+    // §5.6.12), and within an expression it is an operand the interpreter evaluates, so a statement that calls one there is the interpreter's. It is what
+    // the rows below that need a statement compiled code does not do are given.
     private static readonly (string Name, string Source)[] Pieces =
     [
         ("Piece", ModuleWorkspace.ClassModule("Piece", "Option Explicit",
@@ -53,7 +53,7 @@ public sealed class CompiledSteppingTests
             "    For I = 1 To N",
             "        S = S & P.Text",
             "    Next",
-            "    Built = P.Size(S)",
+            "    Built = P.Size(S) * 2",
             "End Function");
 
         AssertLateBoundIsStepped(program, await AssertAlikeAsync(program, "Built", recoveries: 4, classes: Pieces));

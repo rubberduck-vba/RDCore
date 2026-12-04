@@ -1225,7 +1225,8 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
     // a member of a class's own interface that a read or a call invokes by name. A Property Let or Set derives from the subroutine's symbol and is not one:
     // reading the property is its Get.
     // A late-bound object's class declares nothing, and every name reaches the member of that name, which the object answers to or not when it is called.
-    private static VBTypeMemberSymbol? InvocableMemberOf(
+    // It is the member compiled code calls late-bound (CompiledActivation.InvokedOf).
+    internal static VBTypeMemberSymbol? InvocableMemberOf(
         IRuntimeSession session, RuntimeEvaluationContext context, VBClassModuleSymbol classModule, string memberName)
         => InvocableMemberOf(classModule, InterfaceSeenFrom(session, context, classModule), memberName);
 
