@@ -134,7 +134,7 @@ public sealed class ReferencedProjectRunTests
     }
 
     // MS-VBAL §5.2.4.2, §5.6.4: the interface a class of a referenced project implements is the class of that project that its Implements directive names,
-    // exposed or not, and never a class of the referencing project with the same name: the call through the interface reaches the class's own IFoo_Run.
+    // exposed or not, whatever class the referencing project has of the same name: the call through the interface reaches the class's own IFoo_Run.
     [TestMethod]
     [DataRow(false, DisplayName = "The session has no class of that name")]
     [DataRow(true, DisplayName = "The session has an interface of that name, implemented by a class of its own")]

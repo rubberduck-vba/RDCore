@@ -14,7 +14,7 @@ namespace RDCore.Tests.Semantics.Static;
 /// <summary>
 /// <strong>MS-VBAL §5.2.4.2</strong>, §5.6.4, §4.1: the name an <c>Implements</c> directive gives is bound from the project of the class that has it, the same
 /// way wherever it is bound: the interfaces the class holds, and the declarations that implement their members. A class of a referenced source project
-/// implements the interface of its own project, which the project does not expose, and never a class of the session's with the same name; a qualified name is
+/// implements the interface of its own project, which the project does not expose, whatever class the session has of the same name; a qualified name is
 /// the class of the project it names.
 /// </summary>
 [TestClass]
