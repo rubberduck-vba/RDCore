@@ -126,7 +126,7 @@ public sealed class MemberCallArgumentOrderTests
         "11,11|11|", DisplayName = "N60 a late-bound call whose first argument calls, the bare variable after it is read after")]
     [DataRow("N61", "Dim V As Variant ;; Set V = New Box ;; Dim X As Long ;; X = 1 ;; Dim R As Variant ;; R = V.RefSum(X, Bump(X)) ;; P R ;; P X",
         "11,11|11|", DisplayName = "N61 a call on a Variant that holds a Box passes a bare variable by reference")]
-    [DataRow("N26","Dim O As Object ;; Dim R As Variant ;; On Error Resume Next ;; R = O.Sum2F(Vl(\"a\", 1), 1 / 0) ;; P Err.Number ;; P Trail",
+    [DataRow("N26", "Dim O As Object ;; Dim R As Variant ;; On Error Resume Next ;; R = O.Sum2F(Vl(\"a\", 1), 1 / 0) ;; P Err.Number ;; P Trail",
         "11|a |", DisplayName = "N26 a second argument that raises, the first has run")]
     [DataRow("N30", "Dim O As Object ;; Set O = New Box ;; Dim R As Variant ;; On Error Resume Next ;; R = O.NoSuch(Vl(\"a\", 1), Vl(\"b\", 2))"
         + " ;; P Err.Number ;; P Trail", "438|a b |", DisplayName = "N30 two arguments that call, then 438")]

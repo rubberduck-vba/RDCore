@@ -37,7 +37,7 @@ public sealed partial class RuntimeExpressionEvaluator
             return ArgumentOrder.InPlace(count);
         }
 
-        // a call bound late evaluates every argument left to right as written, whether any of them calls or not (ArgumentOrder.InWrittenOrder).
+        // a call bound late is ordered by ArgumentOrder.InWrittenOrder.
         var orders = lateBound ? _lateMappedOrders : _mappedOrders;
         return orders.TryGetValue(mapped, out var order) ? order : orders[mapped] = MappedOrder();
 
@@ -66,14 +66,9 @@ public sealed partial class RuntimeExpressionEvaluator
     // makes a call has every argument passed by value evaluated before it, as the call could change what the argument reads; and in a call statement, the
     // calls inside the arguments of the target's member calls are made before the last argument is evaluated (ArgumentOrder.TargetCallsIn). The arguments
     // are given as they are bound with the call, or as they are written. Null when the arguments call nothing and the target nothing either, or reads
-    // nothing the target could change: the target is evaluated first. Otherwise what End lets go of. The calls are made ahead of the arguments that are
-    // none only in a call bound early (observed in Excel: B.Sum2F(1 / X, Vl("b", 2)) runs Vl, as B is a Box): a call bound late, on an Object or a
-    // Variant, always evaluates its arguments left to right as they are written, whether any of them calls or not, and the first that raises stops the
-    // rest (O.Sum2F(CLng("x"), 1 / 0) raises 13, O.Sum2F(1 / 0, CLng("x")) raises 11; B.Sum2F(1 / 0, CLng("x")) as an early-bound call raises 13); an
-    // assignment to a late-bound accessor, or a late-bound call statement, evaluates its arguments, then its value, in that order, calls or not
-    // (O.Item(1 / 0) = CLng("x") raises 11, O.Item(CLng("x")) = 1 / 0 raises 13; early-bound, 13 and 11). A bare variable stays a reference, which
-    // a call among the arguments after it can change. A call bound late in an expression, whose arguments call nothing, is evaluated in that order
-    // where it is bound (OrderOf).
+    // nothing the target could change: the target is evaluated first. Otherwise what End lets go of. A call bound late is evaluated in the order
+    // ArgumentOrder's remarks give (ArgumentOrder.InWrittenOrder); one in an expression whose arguments call nothing is ordered where it is bound
+    // (OrderOf).
     private ArgumentCalls? EvaluateArgumentsFirst(IRuntimeSession session, RuntimeEvaluationContext context, BoundNode? target,
         ImmutableArray<BoundArgument> given, ImmutableArray<ExpressionNode> written, bool statement, bool lateBound,
         out RuntimeSemanticsEvaluationResult? error)
@@ -90,7 +85,8 @@ public sealed partial class RuntimeExpressionEvaluator
         var anyCall = order.AnyCall;
         if (lateBound)
         {
-            // a call bound late has no bound arguments; its arguments are evaluated as written, calls among them or not.
+            // a call bound late has no bound arguments (ArgumentOrder.InWrittenOrder); a call statement with more than one argument to evaluate orders
+            // them here, calls among them or not.
             order = ArgumentOrder.InWrittenOrder(values);
             anyCall |= statement && values.Count(static value => value is { } && !ArgumentOrder.IsReference(value)) > 1;
         }
