@@ -43,6 +43,7 @@ internal sealed partial class ProcedureEmitter
     {
         [nameof(ArrayOperations.ScalarElement)] = nameof(ArrayOperations.KeptScalarElement),
         [nameof(ArrayOperations.VariantElement)] = nameof(ArrayOperations.KeptVariantElement),
+        [nameof(ArrayOperations.VariantElementToRead)] = nameof(ArrayOperations.KeptVariantElementToRead),
         [nameof(ArrayOperations.ObjectElement)] = nameof(ArrayOperations.KeptObjectElement),
         [nameof(ArrayOperations.Bound)] = nameof(ArrayOperations.KeptBound),
     };
