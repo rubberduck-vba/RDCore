@@ -547,6 +547,10 @@ internal sealed record class CallStep(int Offset, int Callee, IReadOnlyList<Payl
     // the call whose object the member is called on: made first, inside the instruction (ObjectCallNode).
     public ObjectCallNode? ReceiverCall { get; init; }
 
+    // the slot of the Variant of the activation the call's statement assigns what it returns (CallUse.Assigned), which a call made directly writes a value
+    // of a scalar type to as a payload (CompiledActivation.ReturnedDirectlyInto).
+    public int? VariantTarget { get; init; }
+
     public bool IsOfAMember => Receiver is not null || WithAt is not null || ReceiverField is not null || ReceiverCall is not null;
 }
 

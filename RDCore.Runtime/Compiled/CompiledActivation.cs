@@ -1243,15 +1243,8 @@ public sealed partial class CompiledActivation : ILightActivation
     public bool ReturnedDirectly(int call, CompiledActivation callee, RuntimeExecutionOutcome outcome, out long integral, out double floating)
     {
         (integral, floating) = (0, 0);
-        outcome = callee._entered is not { } member ? EndProcedure(callee, outcome)
-            : callee._me is { } me && callee._frame is null ? EndMember(callee, me, outcome)
-            : _invoker.PopMemberActivation(callee._frame!, member, outcome);
-        callee.LetGoOfMe();
-        if (outcome.Kind is not RuntimeExecutionOutcomeKind.ExitProcedure)
+        if (!EndedDirectly(call, callee, outcome))
         {
-            // as the invoker answers it (InvokeScalars): an error is the call's, and a call that was stopped has no answer.
-            Fail(outcome);
-            EndStatementAfter(_body.Callees[call], outcome);
             return false;
         }
 
@@ -1296,6 +1289,58 @@ public sealed partial class CompiledActivation : ILightActivation
         (integral, floating) = (payload.Integral, payload.Floating);
         return true;
     }
+
+    /// <summary>
+    /// Ends the activation <paramref name="callee"/> of the call numbered <paramref name="call"/>, as <see cref="ReturnedDirectly"/> ends it, whose statement
+    /// assigns what it returns to a Variant of the activation (<see cref="CallStep.VariantTarget"/>): a value of a scalar type the callee holds with no frame
+    /// is let-assigned to it as a payload, of its own subtype (MS-VBAL §5.5.1.2.12), as a Variant's Let writes one; anything else, as the interpreter assigns
+    /// it (<c>StatementRuntimeSemanticsProvider.AssignValue</c>).
+    /// </summary>
+    /// <param name="call">The number of the call among the body's callees.</param>
+    /// <param name="callee">The activation the call entered.</param>
+    /// <param name="outcome">How the callee's code ended.</param>
+    /// <param name="variant">The cell of the Variant assigned; <see langword="null"/> when its frame holds it in no Variant's cell.</param>
+    /// <returns>
+    /// Whether the call returned and what it returned was assigned; when not, the interpreter is given the call (<see cref="AfterFailedCall"/>).
+    /// </returns>
+    public bool ReturnedDirectlyInto(int call, CompiledActivation callee, RuntimeExecutionOutcome outcome, object? variant)
+    {
+        if (!EndedDirectly(call, callee, outcome))
+        {
+            return false;
+        }
+
+        if (callee.HeldPayload() is { } payload && VariantOperations.Write(variant, new VariantPayload(payload)))
+        {
+            _body.CountPayloadWritten();
+            return true;
+        }
+
+        return AssignReturned(_body.Callees[call], ReturnedBy(callee));
+    }
+
+    // the end of a call made directly, as the invoker ends one: whether it returned. An error is the call's, and a call that was stopped has no answer
+    // (InvokeScalars).
+    private bool EndedDirectly(int call, CompiledActivation callee, RuntimeExecutionOutcome outcome)
+    {
+        outcome = callee._entered is not { } member ? EndProcedure(callee, outcome)
+            : callee._me is { } me && callee._frame is null ? EndMember(callee, me, outcome)
+            : _invoker.PopMemberActivation(callee._frame!, member, outcome);
+        callee.LetGoOfMe();
+        if (outcome.Kind is RuntimeExecutionOutcomeKind.ExitProcedure)
+        {
+            return true;
+        }
+
+        Fail(outcome);
+        EndStatementAfter(_body.Callees[call], outcome);
+        return false;
+    }
+
+    // the value of a scalar type the function result variable holds with no frame, of its own subtype: a Variant's payload, or a scalar function's; none
+    // when it holds anything else, or nothing yet.
+    private ScalarPayload? HeldPayload()
+        => _frame is null && _hasResult && !_body.ResultIsObject && !_body.ResultIsText ? _result : null;
 
     // the end of an activation of a member entered without a frame, which still has none (EnterMemberDirectly): Me let go of as the invoker lets go of it
     // (RuntimeProcedureInvoker.PopMemberActivation), while the activation is still on the stack. A Class_Terminate that runs then gives it its frame, as any
@@ -2141,6 +2186,16 @@ internal sealed record class CompiledBody(Func<CompiledActivation, RuntimeExecut
     public long InvokerActivationsMade => Interlocked.Read(ref _invokerActivationsMade);
 
     internal void CountInvokerActivationMade() => Interlocked.Increment(ref _invokerActivationsMade);
+
+    private long _payloadsWritten;
+
+    /// <summary>
+    /// How many values of a scalar type, returned by calls the body made directly, were written into the Variant of the activation the call's statement
+    /// assigns, as a payload (<see cref="CompiledActivation.ReturnedDirectlyInto"/>). One the interpreter assigned is not counted.
+    /// </summary>
+    public long PayloadsWritten => Interlocked.Read(ref _payloadsWritten);
+
+    internal void CountPayloadWritten() => Interlocked.Increment(ref _payloadsWritten);
 
     // the activation of the body each invoker last returned from a call it made of it, which its next call is made in (RuntimeProcedureInvoker.Run). Keyed
     // weakly by the invoker, which the activation holds: an entry goes with its invoker once the run its pipeline was composed for is over, and every entry
