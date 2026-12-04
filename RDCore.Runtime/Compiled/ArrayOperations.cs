@@ -98,6 +98,14 @@ public static class ArrayOperations
         => VariantCellOf(ElementOf(holder, rank, first, second, third));
 
     /// <summary>
+    /// The cell of an element of an array of <c>Variant</c>s read as a value, as <see cref="VariantElement"/> finds it, or the cell of the variable of a
+    /// scalar type an element of a <c>ParamArray</c> refers to (MS-VBAL §5.3.1.5): what <see cref="VariantOperations.ReadElement"/> reads, and nothing
+    /// writes.
+    /// </summary>
+    public static object? VariantElementToRead(object? holder, int rank, long first, long second, long third)
+        => ReadableCellOf(ElementOf(holder, rank, first, second, third));
+
+    /// <summary>
     /// The cell of an element of an array of objects (<see cref="ScalarElement"/>), whose reference <see cref="ObjectOperations"/> reads: <c>Nothing</c>, of an
     /// element no object was ever <c>Set</c> to. One that holds no reference it reads declines there.
     /// </summary>
@@ -127,6 +135,14 @@ public static class ArrayOperations
         => VariantCellOf(kept.CellAt(holder, rank, first, second, third));
 
     /// <summary>
+    /// The cell of an element of an array of <c>Variant</c>s compiled code keeps, read as a value, as <see cref="VariantElementToRead"/> finds it
+    /// (<see cref="KeptScalarElement"/>).
+    /// </summary>
+    /// <inheritdoc cref="KeptScalarElement" path="/param"/>
+    public static object? KeptVariantElementToRead(ref KeptArray kept, object? holder, int rank, long first, long second, long third)
+        => ReadableCellOf(kept.CellAt(holder, rank, first, second, third));
+
+    /// <summary>
     /// The cell of an element of an array of objects compiled code keeps, as <see cref="ObjectElement"/> finds it (<see cref="KeptScalarElement"/>).
     /// </summary>
     /// <inheritdoc cref="KeptScalarElement" path="/param"/>
@@ -153,6 +169,11 @@ public static class ArrayOperations
         VariantReferenceBindingHandle { DeclaredType: VBVariantType, Variable: VariantCell variable } => variable,
         _ => null,
     };
+
+    // an element of an array of Variants read as a value: in its Variant's cell, or in the cell of the variable of a scalar type a param array element refers
+    // to, whose value the element is, held by a Variant. A Let of the element is the interpreter's, which coerces what is assigned to the variable's type.
+    private static object? ReadableCellOf(IBindingHandle? element)
+        => element is VariantReferenceBindingHandle { Variable: ScalarCell variable } ? variable : VariantCellOf(element);
 
     /// <summary>
     /// <c>LBound</c> (<paramref name="upper"/> <see langword="false"/>) or <c>UBound</c> of the dimension <paramref name="dimension"/>, counted from 1, of the
