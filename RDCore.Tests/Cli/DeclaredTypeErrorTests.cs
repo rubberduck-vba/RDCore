@@ -364,13 +364,22 @@ public sealed class DeclaredTypeErrorTests
 
     [TestMethod]
     [DataRow("Debug.Print Class2.ceB", DisplayName = "The member through its class, as in Excel")]
-    [DataRow("Debug.Print Project1.Class2.ceB", DisplayName = "The member through project and class")]
     public async Task AnEnumMemberOfAClass_QualifiedByTheClass_IsVariableNotDefined(string statement)
     {
         var errors = await ModuleWorkspace.LoadErrorsAsync([Class2], Module2, Program("Option Explicit", "Public Sub Work()", statement, "End Sub"));
 
         Assert.HasCount(1, errors, string.Join("; ", errors));
         StringAssert.Contains(errors[0], RDCore.Runtime.LanguageCore.Exceptions.VBCompileError_VariableNotDefined);
+    }
+
+    [TestMethod]
+    [DataRow("Debug.Print Project1.Class2.ceB", DisplayName = "The member through project and class, as in Excel")]
+    public async Task AnEnumMemberOfAClass_QualifiedByTheProjectAndTheClass_IsMethodOrDataMemberNotFound(string statement)
+    {
+        var errors = await ModuleWorkspace.LoadErrorsAsync([Class2], Module2, Program("Option Explicit", "Public Sub Work()", statement, "End Sub"));
+
+        Assert.HasCount(1, errors, string.Join("; ", errors));
+        StringAssert.Contains(errors[0], RDCore.Runtime.LanguageCore.Exceptions.VBCompileError_MethodOrDataMemberNotFound);
     }
 
     [TestMethod]
