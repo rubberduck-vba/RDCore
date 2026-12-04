@@ -24,52 +24,16 @@ using System.Resources;
 namespace RDCore.LanguageServer.Refactoring;
 
 /// <summary>
-/// What Encapsulate Field refuses or would change of the field named at a position, and the edit that encapsulates it.
-/// </summary>
-internal interface IEncapsulateFieldService
-{
-    /// <summary>
-    /// What the encapsulation of the field named at a position asks its user, and why it is not made or what it would change of what the code does, with the
-    /// defaults.
-    /// </summary>
-    /// <param name="documentUri">The document.</param>
-    /// <param name="position">The position, in the text of the document: on the field's declaration or on a reference to it.</param>
-    /// <param name="token">A token that cancels the parses.</param>
-    /// <returns>The choices, each with its default, and the notices: a refusal, or the changes the user is asked to accept.</returns>
-    Task<RefactorPrepareResult> PrepareAsync(Uri documentUri, SourcePosition position, CancellationToken token);
-
-    /// <summary>
-    /// Whether the name answered for the backing field can be declared in the field's module, before the encapsulation is applied.
-    /// </summary>
-    /// <param name="documentUri">The document.</param>
-    /// <param name="position">The position, in the text of the document.</param>
-    /// <param name="answers">The answers so far.</param>
-    /// <param name="token">A token that cancels the parses.</param>
-    /// <returns>The refusal of the name, if it is refused.</returns>
-    Task<RefactorIdentifierCheckResult> CheckIdentifierAsync(Uri documentUri, SourcePosition position, IReadOnlyList<RefactorAnswer> answers, CancellationToken token);
-
-    /// <summary>
-    /// The edit that encapsulates the field named at a position with the user's answers, verified against the workspace as it leaves it; or why it is not
-    /// made.
-    /// </summary>
-    /// <param name="documentUri">The document.</param>
-    /// <param name="position">The position, in the text of the document.</param>
-    /// <param name="answers">The answers to the choices; a choice that is not answered takes its default.</param>
-    /// <param name="accepted">The codes of the changes the user accepted.</param>
-    /// <param name="token">A token that cancels the parses.</param>
-    /// <returns>The edit, or why it is not made.</returns>
-    Task<EncapsulateFieldAnswer> ApplyAsync(
-        Uri documentUri, SourcePosition position, IReadOnlyList<RefactorAnswer> answers, IReadOnlyList<string> accepted, CancellationToken token);
-}
-
-/// <summary>
 /// The edit that encapsulates a field, or why it is not made.
 /// </summary>
 /// <param name="Edit">The edit; <see langword="null"/> when it is not made.</param>
 /// <param name="Refusal">Why it is not made, in the language of the user interface; <see langword="null"/> when it is.</param>
 internal sealed record class EncapsulateFieldAnswer(RefactorWorkspaceEdit? Edit, string? Refusal);
 
-internal sealed class EncapsulateFieldService(IRenameService rename, IParsingClientService parsing, IOptions<SdkAppOptions> options) : IEncapsulateFieldService
+/// <summary>
+/// What Encapsulate Field refuses or would change of the field named at a position, and the edit that encapsulates it.
+/// </summary>
+internal sealed class EncapsulateFieldService(RenameService rename, IParsingClientService parsing, IOptions<SdkAppOptions> options)
 {
     /// <summary>
     /// The code of the change a reference makes that passes the field to a parameter that may be <c>ByRef</c>: the procedure writes to a copy of the
@@ -251,6 +215,7 @@ internal sealed class EncapsulateFieldService(IRenameService rename, IParsingCli
             : new RefactorIdentifierCheckResult();
     }
 
+    // the edit is verified against the workspace as it leaves it; a choice that is not answered takes its default.
     public async Task<EncapsulateFieldAnswer> ApplyAsync(
         Uri documentUri, SourcePosition position, IReadOnlyList<RefactorAnswer> answers, IReadOnlyList<string> accepted, CancellationToken token)
     {

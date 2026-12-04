@@ -18,30 +18,6 @@ using System.Resources;
 namespace RDCore.LanguageServer.Refactoring;
 
 /// <summary>
-/// Generate From Use (<see cref="RefactoringKinds.GenerateFromUse"/>), as a client asks it of the range of a compile error: what the code uses and nothing
-/// declares, written from the way the code uses it (<see cref="GenerateFromUsePlanner"/>).
-/// </summary>
-internal interface IGenerateFromUseService
-{
-    /// <summary>
-    /// What is offered at a range: its title, and why it is refused. None where nothing at the range is generated.
-    /// </summary>
-    /// <param name="documentUri">The document.</param>
-    /// <param name="range">The range of the compile error.</param>
-    /// <param name="token">A token that cancels the composition of the workspace.</param>
-    Task<GenerateFromUseOffer?> OfferAsync(Uri documentUri, SourceRange range, CancellationToken token);
-
-    /// <summary>
-    /// The edits that write what the code uses at a range, verified on the modules as they leave them; why they are not made when it is refused, or when an
-    /// edited module does not pass its check.
-    /// </summary>
-    /// <param name="documentUri">The document.</param>
-    /// <param name="range">The range of the compile error.</param>
-    /// <param name="token">A token that cancels the composition of the workspace.</param>
-    Task<GenerateFromUseAnswer> GenerateAsync(Uri documentUri, SourceRange range, CancellationToken token);
-}
-
-/// <summary>
 /// What is offered at a range.
 /// </summary>
 /// <param name="Title">Its title, in the language of the user interface.</param>
@@ -56,8 +32,11 @@ internal sealed record class GenerateFromUseOffer(string Title, string? Refusal)
 /// <param name="Refusal">Why they are not made, in the language of the user interface; <see langword="null"/> when they are.</param>
 internal sealed record class GenerateFromUseAnswer(int? Version, RefactorWorkspaceEdit? Edit, string? Refusal);
 
-internal sealed class GenerateFromUseService(IRenameService rename, IParsingClientService parsing, IDisabledDiagnostics? disabled = null)
-    : IGenerateFromUseService
+/// <summary>
+/// Generate From Use (<see cref="RefactoringKinds.GenerateFromUse"/>), as a client asks it of the range of a compile error: what the code uses and nothing
+/// declares, written from the way the code uses it (<see cref="GenerateFromUsePlanner"/>).
+/// </summary>
+internal sealed class GenerateFromUseService(RenameService rename, IParsingClientService parsing, IDisabledDiagnostics? disabled = null)
 {
     private static readonly ResourceManager Messages = new(
         "RDCore.LanguageServer.Services.Refactoring.GenerateFromUse.GenerateFromUseMessages", typeof(GenerateFromUseService).Assembly);

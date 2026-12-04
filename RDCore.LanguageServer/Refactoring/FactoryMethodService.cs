@@ -25,31 +25,6 @@ using System.Resources;
 namespace RDCore.LanguageServer.Refactoring;
 
 /// <summary>
-/// Add Factory Method, as a client asks it of a range of a document: a <c>Public Function Create</c> of a class module that has a default instance
-/// (<see cref="FactoryMethod"/>).
-/// </summary>
-internal interface IFactoryMethodService
-{
-    /// <summary>
-    /// The factory method offered at a range: its title, and why it is refused. None when the range is on neither the class's <c>VB_PredeclaredId</c> nor its
-    /// <c>VB_Name</c> attribute, or the class has no default instance.
-    /// </summary>
-    /// <param name="documentUri">The document of a class module.</param>
-    /// <param name="range">The range: on the line of the attribute.</param>
-    /// <param name="token">A token that cancels the parses.</param>
-    Task<FactoryMethodOffer?> OfferAsync(Uri documentUri, SourceRange range, CancellationToken token);
-
-    /// <summary>
-    /// The edit that writes the factory method offered at a range, indented and verified on a copy of the module; why it is not written when it is refused, or
-    /// when the copy does not pass its check.
-    /// </summary>
-    /// <param name="documentUri">The document of a class module.</param>
-    /// <param name="range">The range: on the line of the attribute.</param>
-    /// <param name="token">A token that cancels the parses.</param>
-    Task<FactoryMethodAnswer> AddAsync(Uri documentUri, SourceRange range, CancellationToken token);
-}
-
-/// <summary>
 /// A factory method offered at a range.
 /// </summary>
 /// <param name="Title">Its title, in the language of the user interface.</param>
@@ -66,7 +41,11 @@ internal sealed record class FactoryMethodOffer(string Title, SourceRange Target
 /// <param name="Refusal">Why it is not written, in the language of the user interface; <see langword="null"/> when it is.</param>
 internal sealed record class FactoryMethodAnswer(Uri Document, int? Version, IReadOnlyList<RefactorTextEdit>? Edits, string? Refusal);
 
-internal sealed class FactoryMethodService(IRenameService rename, IParsingClientService parsing, IOptions<SdkAppOptions> options) : IFactoryMethodService
+/// <summary>
+/// Add Factory Method, as a client asks it of a range of a document: a <c>Public Function Create</c> of a class module that has a default instance
+/// (<see cref="FactoryMethod"/>).
+/// </summary>
+internal sealed class FactoryMethodService(RenameService rename, IParsingClientService parsing, IOptions<SdkAppOptions> options)
 {
     private static readonly ResourceManager Messages = new(
         "RDCore.LanguageServer.Services.Refactoring.FactoryMethod.FactoryMethodMessages", typeof(FactoryMethodService).Assembly);
@@ -81,6 +60,7 @@ internal sealed class FactoryMethodService(IRenameService rename, IParsingClient
             ? new FactoryMethodOffer(Format("FactoryMethod_Title", plan.ClassName), plan.Target, plan.Refusal is { } refusal ? RefusalOf(plan, refusal) : null)
             : null;
 
+    // the edit is verified on a copy of the module: a copy that does not pass its check refuses it.
     public async Task<FactoryMethodAnswer> AddAsync(Uri documentUri, SourceRange range, CancellationToken token)
     {
         if (await PlannedAsync(documentUri, range, token) is not { Plan: { } plan, Part: { } part, Module: { } module })

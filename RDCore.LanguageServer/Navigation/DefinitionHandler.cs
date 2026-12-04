@@ -16,7 +16,7 @@ namespace RDCore.LanguageServer.Navigation;
 /// The answer is made of links - the name the navigation starts from, the whole declaration, and the name it declares - for a client that reads them, and of
 /// locations, the name it declares, for one that does not. A name the workspace does not declare, or whose meaning is not known, is answered with nothing.
 /// </remarks>
-internal sealed class DefinitionHandler(IRenameService workspace) : DefinitionHandlerBase
+internal sealed class DefinitionHandler(RenameService workspace) : DefinitionHandlerBase
 {
     private bool _linkSupport;
 

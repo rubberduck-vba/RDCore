@@ -23,7 +23,7 @@ namespace RDCore.LanguageServer.Workspace.Services;
 /// <remarks>
 /// The project file is read when the server initializes (<see cref="IWorkspaceService.LoadAsync"/>); a client that rewrites it while the server runs says so with
 /// <c>workspace/didChangeWatchedFiles</c>, and this is what is done about it. The client owns the file system: the server is told, and watches only for a client
-/// that does not say it watches (<see cref="Server.Handlers.Workspace.IWorkspaceFileSystemWatcher"/>).
+/// that does not say it watches (<see cref="Server.Handlers.Workspace.WorkspaceFileSystemWatcher"/>).
 /// <para>
 /// The client is told of a workspace that is not what it was (<see cref="IWorkspaceRefresh"/>): what it shows of each document may be of what changed.
 /// </para>
@@ -179,7 +179,7 @@ internal sealed class WorkspaceReloadService(
     IWorkspaceRefresh refresh,
     ILogger<WorkspaceReloadService> logger,
     RDCore.LanguageServer.Debugging.IEditStatusMonitor? editStatus = null,
-    IProjectFileDiagnostics? projectFileDiagnostics = null) : IWorkspaceReloadService
+    ProjectFileDiagnostics? projectFileDiagnostics = null) : IWorkspaceReloadService
 {
     // one reload at a time: a client that writes the project file twice in a row is told about it twice, and the second reload reads what the second write
     // left.

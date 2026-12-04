@@ -49,7 +49,7 @@ internal sealed class WorkspaceDiagnosticHandler(
     ILanguageServerFacade server,
     ISerializer serializer,
     OpenDialogs dialogs,
-    IProjectFileDiagnostics? projectFiles = null) : WorkspaceDiagnosticHandlerBase
+    ProjectFileDiagnostics? projectFiles = null) : WorkspaceDiagnosticHandlerBase
 {
     public override async Task<WorkspaceDiagnosticReport> Handle(WorkspaceDiagnosticParams request, CancellationToken cancellationToken)
     {
