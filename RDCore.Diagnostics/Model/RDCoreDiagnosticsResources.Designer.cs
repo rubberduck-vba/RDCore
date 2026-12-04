@@ -2442,7 +2442,7 @@ namespace RDCore.Diagnostics.Model {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to No loaded extension declares &apos;@{0}&apos;: misspelled, or of an extension not installed or not allowed..
+        ///   Looks up a localized string similar to No loaded extension declares &apos;@{0}&apos;: misspelled, or of one not installed or not allowed..
         /// </summary>
         public static string UnrecognizedAnnotation_Message {
             get {

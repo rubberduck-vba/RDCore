@@ -37,7 +37,7 @@ public sealed class AnnotationDeclarationsAnalyzerTests
     // blocks exist only in a file that may have statements outside its procedures; a file's own module is of the kind the language server sends, which
     // is a standard module unless the test says otherwise. the installed annotations are the core's, unless the test installs extensions.
     private static AnalyzerFinding[] Findings(
-        string program, bool fileLevelStatements = false, AnnotationCatalogue? installed = null, ModuleType kind = ModuleType.StandardModule)
+        string program, bool fileLevelStatements = false, AnnotationCatalogue? installed = null, ModuleType kind = ModuleType.StdModule)
     {
         var parser = new ModuleParser(workspaceOptions: Options.Create(new SdkWorkspaceOptions { FileLevelStatements = fileLevelStatements }));
         var parse = parser.Parse(Document, program.Replace("|", "\r\n") + "\r\n");
