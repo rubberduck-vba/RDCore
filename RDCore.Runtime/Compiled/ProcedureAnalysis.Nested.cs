@@ -9,6 +9,7 @@ using RDCore.SDK.Model.Source;
 using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Model.Symbols.Abstract;
 using RDCore.SDK.Model.Symbols.VBProject;
+using RDCore.SDK.Model.Types;
 using RDCore.Runtime.LanguageCore.Binding;
 using RDCore.SDK.Runtime.StdLib;
 
@@ -161,12 +162,13 @@ internal sealed partial class ProcedureAnalysis
         _ => null,
     };
 
-    // whether a function returns kind, or what is not a scalar: one that returns another scalar kind is called inside the value, as NestedCall calls one,
-    // and what it returns is let-coerced to kind (MS-VBAL §5.4.3.8).
+    // whether a function returns kind, or what is neither a scalar nor a Variant: one that returns another scalar kind is called inside the value, as
+    // NestedCall calls one, and one that returns a Variant as ValueCallOf calls one; what it returns is let-coerced to kind (MS-VBAL §5.4.3.8), and an error
+    // of the coercion (Overflow, Type mismatch) is raised by the interpreter, given what the call returned (UnvariantNode).
     private static bool ReturnsKind(VBTypeMemberSymbol function, ScalarKind kind)
-        => ScalarKinds.Of(ReturnedType(function)) is not { } returned || returned == kind;
+        => ReturnedType(function) is var returned && (ScalarKinds.Of(returned) is { } of ? of == kind : returned is not VBVariantType);
 
-    // a Let of a scalar variable of the activation, or of the scalar result variable, of what a function returns of another scalar kind.
+    // a Let of a scalar variable of the activation, or of the scalar result variable, of what a function returns of another scalar kind or of a Variant.
     private bool CallsForAnotherKind(BoundNode target, BoundNode value)
     {
         var kind = target switch
