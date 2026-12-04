@@ -2715,7 +2715,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
                 return setResult;
             }
 
-            bound =setResult.Result!.RuntimeValue;
+            bound = setResult.Result!.RuntimeValue;
             return null;
         }
 
