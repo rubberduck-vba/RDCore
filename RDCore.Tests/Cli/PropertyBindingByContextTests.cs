@@ -107,6 +107,19 @@ public sealed class PropertyBindingByContextTests
     public async Task APropertyAccess_CallsTheAccessorOfItsContext(string[] order, string use, string container, VBExecutionEngine engine)
         => Assert.AreEqual(ExpectedOf(use), await RunAsync(order, use, container, engine));
 
+    // MS-VBAL §5.6.2.1: a constant of a module, reached by the module's name, is read as a data value.
+    [TestMethod]
+    [TestCategory("MS-VBAL 5.6.2.1 Evaluation to a data value")]
+    [DataRow(VBExecutionEngine.Interpreter, DisplayName = "interpreted")]
+    [DataRow(VBExecutionEngine.Compiled, DisplayName = "compiled")]
+    public async Task APublicConstOfAStandardModule_ReadThroughTheModuleName_IsItsValue(VBExecutionEngine engine)
+    {
+        var program = ModuleWorkspace.StandardModule("Program", "Public Sub Main()", "    Debug.Print Module1.C", "End Sub");
+        var module1 = ("Module1", ModuleWorkspace.StandardModule("Module1", "Public Const C As Long = 5"));
+
+        Assert.AreEqual("5", string.Join(" ", await ModuleWorkspace.RunAsync([], [module1], program, engine)));
+    }
+
     // MS-VBAL §5.4.2.1, §5.6.13: the argument list of `Call c.Bags(1)` is not one the Property Get Bags can take, so it indexes the object Bags returns, on
     // its default member; the Property Let, which takes its value, is no part of what a call of it is given.
     [TestMethod]

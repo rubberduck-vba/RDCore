@@ -51,7 +51,8 @@ public static class PropertyBinding
                 case VBPropertySetMemberSymbol:
                     set ??= member;
                     break;
-                case VBReturningMemberSymbol or VBProcedureMemberSymbol or { Kind: SymbolKindExt.Field or SymbolKindExt.Variable }:
+                case VBReturningMemberSymbol or VBProcedureMemberSymbol
+                    or { Kind: SymbolKindExt.Field or SymbolKindExt.Variable or SymbolKindExt.Constant }:
                     reader ??= member;
                     break;
             }
