@@ -1,0 +1,73 @@
+using RDCore.SDK.Runtime.Abstract.Execution;
+
+namespace RDCore.Tests.Cli;
+
+/// <summary>
+/// The order a call of a member of an object evaluates its parts in: the arguments first, then the receiver is checked (error 91 when it is Nothing),
+/// then the member is resolved (error 438 when the object has none), as <strong>MS-VBA</strong> does it (observed in Excel, 64-bit). An argument that
+/// raises an error wins over the receiver's; an argument that calls runs before it. MS-VBAL §5.6.13 does not say. <c>Vl</c> writes its tag to <c>Trail</c>.
+/// </summary>
+[TestClass]
+public sealed class MemberCallArgumentOrderTests
+{
+    private static readonly (string Name, string Source) Box = ("Box", ModuleWorkspace.ClassModule("Box",
+        "Public Sub Take1(ByVal A As Long)", "End Sub",
+        "Public Function Sum2F(ByVal A As Long, ByVal B As Long) As String", "    Sum2F = A & \",\" & B", "End Function"));
+
+    private static readonly string[] Procedures =
+    [
+        "Public Trail As String",
+        "Private acc As String",
+        "Private Sub P(ByVal x As Variant)", "    acc = acc & CStr(x) & \"|\"", "End Sub",
+        "Private Function Vl(ByVal Tag As String, ByVal V As Long) As Long", "    Trail = Trail & Tag & \" \"", "    Vl = V", "End Function",
+    ];
+
+    private static async Task<string> RunAsync(string body, VBExecutionEngine engine)
+        => string.Join(" ", await ModuleWorkspace.RunAsync([Box], string.Join("\r\n",
+            ["Attribute VB_Name = \"Program\"", "Option Explicit", .. Procedures,
+                "Private Sub Body()", .. body.Split(" ;; "), "End Sub",
+                "Public Sub Main()", "    Body", "    Debug.Print acc", "End Sub", ""]), engine));
+
+    [TestMethod]
+    [TestCategory("MS-VBAL 5.6.13 Index Expressions")]
+    [DataRow("N01", "Dim O As Object ;; On Error Resume Next ;; O.Take1 1 / 0 ;; P Err.Number", "11|", DisplayName = "N01 a call statement on Nothing")]
+    [DataRow("N02", "Dim O As Object ;; Dim V As Variant ;; On Error Resume Next ;; V = O.Sum2F(1 / 0, 2) ;; P Err.Number", "11|",
+        DisplayName = "N02 an expression on Nothing")]
+    [DataRow("N03", "Dim O As Object ;; Set O = New Box ;; On Error Resume Next ;; O.Nope 1 / 0 ;; P Err.Number", "11|",
+        DisplayName = "N03 a call statement on an object with no such member")]
+    [DataRow("N04", "Dim O As Object ;; Set O = New Box ;; Dim V As Variant ;; On Error Resume Next ;; V = O.Nope(1 / 0) ;; P Err.Number", "11|",
+        DisplayName = "N04 an expression on an object with no such member")]
+    [DataRow("N05", "Dim O As Object ;; Set O = New Collection ;; On Error Resume Next ;; O.Nope 1 / 0 ;; P Err.Number", "11|",
+        DisplayName = "N05 a call statement on a library object with no such member")]
+    [DataRow("N06", "Dim T As Box ;; On Error Resume Next ;; T.Take1 1 / 0 ;; P Err.Number", "11|",
+        DisplayName = "N06 early-bound, a call statement on Nothing")]
+    [DataRow("N07", "Dim T As Box ;; Dim V As Variant ;; On Error Resume Next ;; V = T.Sum2F(1 / 0, 2) ;; P Err.Number", "11|",
+        DisplayName = "N07 early-bound, an expression on Nothing")]
+    [DataRow("N08", "Dim N As Integer ;; N = 2 ;; Dim O As Object ;; On Error Resume Next ;; O.Take1 N * 20000 ;; P Err.Number", "6|",
+        DisplayName = "N08 an overflow in a call statement on Nothing")]
+    [DataRow("N09", "Dim N As Integer ;; N = 2 ;; Dim O As Object ;; Dim V As Variant ;; On Error Resume Next ;; V = O.Sum2F(N * 20000, 2)"
+        + " ;; P Err.Number", "6|",
+        DisplayName = "N09 an overflow in an expression on Nothing")]
+    [DataRow("N10", "Dim O As Object ;; On Error Resume Next ;; O.Take1 Vl(\"v\", 5) ;; P Err.Number ;; P Trail", "91|v |",
+        DisplayName = "N10 an argument that calls, then 91, in a call statement")]
+    [DataRow("N11", "Dim O As Object ;; Dim V As Variant ;; On Error Resume Next ;; V = O.Sum2F(Vl(\"v\", 5), 2) ;; P Err.Number ;; P Trail", "91|v |",
+        DisplayName = "N11 an argument that calls, then 91, in an expression")]
+    [DataRow("N12", "Dim O As Object ;; Set O = New Box ;; On Error Resume Next ;; O.Nope Vl(\"v\", 5) ;; P Err.Number ;; P Trail", "438|v |",
+        DisplayName = "N12 an argument that calls, then 438, in a call statement")]
+    [DataRow("N13", "Dim O As Object ;; Set O = New Box ;; Dim V As Variant ;; On Error Resume Next ;; V = O.Nope(Vl(\"v\", 5)) ;; P Err.Number ;; P Trail",
+        "438|v |", DisplayName = "N13 an argument that calls, then 438, in an expression")]
+    [DataRow("N14", "Dim T As Box ;; On Error Resume Next ;; T.Take1 Vl(\"v\", 5) ;; P Err.Number ;; P Trail", "91|v |",
+        DisplayName = "N14 early-bound, an argument that calls, then 91")]
+    [DataRow("N15", "Dim V As Variant ;; V = 5 ;; On Error Resume Next ;; V.Take1 1 / 0 ;; P Err.Number", "11|",
+        DisplayName = "N15 a call statement on a Variant that holds a number")]
+    [DataRow("N16", "Dim V As Variant ;; V = 5 ;; Dim R As Variant ;; On Error Resume Next ;; R = V.Sum2F(1 / 0, 2) ;; P Err.Number", "11|",
+        DisplayName = "N16 an expression on a Variant that holds a number")]
+    [DataRow("N17", "Dim V As Variant ;; V = 5 ;; On Error Resume Next ;; V.Take1 Vl(\"v\", 5) ;; P Err.Number ;; P Trail", "424|v |",
+        DisplayName = "N17 an argument that calls, then 424, on a Variant that holds a number")]
+    public async Task ACallOfAMember_EvaluatesItsArgumentsBeforeItsReceiverIsChecked(string row, string body, string expected)
+    {
+        var interpreted = await RunAsync(body, VBExecutionEngine.Interpreter);
+        var compiled = await RunAsync(body, VBExecutionEngine.Compiled);
+        Assert.IsTrue(expected == interpreted && expected == compiled, $"{row}: expected '{expected}', interpreter '{interpreted}', compiled '{compiled}'");
+    }
+}
