@@ -41,6 +41,12 @@ public sealed class DefaultMemberCallArgumentOrderTests
         DisplayName = "N22 an argument that raises, on a Variant holding an object with no default member")]
     [DataRow("N23", "Dim V As Variant ;; Set V = New Box ;; Dim R As Variant ;; On Error Resume Next ;; R = V(Vl(\"v\", 5)) ;; P Err.Number ;; P Trail",
         "438|v |", DisplayName = "N23 a Variant holding such an object, an argument that calls, then 438")]
+    [DataRow("N27", "Dim O As Object ;; Dim R As Variant ;; On Error Resume Next ;; R = O(Vl(\"a\", 1), Vl(\"b\", 2)) ;; P Err.Number ;; P Trail",
+        "91|a b |", DisplayName = "N27 two arguments that call run left to right, then 91")]
+    [DataRow("N28", "Dim O As Object ;; Dim R As Variant ;; On Error Resume Next ;; R = O(1 / 0, Vl(\"b\", 2)) ;; P Err.Number ;; P Trail",
+        "11||", DisplayName = "N28 a first argument that raises stops the second from running")]
+    [DataRow("N29", "Dim O As Object ;; Set O = New Box ;; Dim R As Variant ;; On Error Resume Next ;; R = O(Vl(\"a\", 1), Vl(\"b\", 2))"
+        + " ;; P Err.Number ;; P Trail", "438|a b |", DisplayName = "N29 two arguments that call, then 438")]
     public async Task ADefaultMemberCall_EvaluatesItsArgumentsBeforeItsReceiverIsChecked(string row, string body, string expected)
     {
         var interpreted = await RunAsync(body, VBExecutionEngine.Interpreter);
