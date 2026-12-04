@@ -996,7 +996,7 @@ internal sealed class CodeActions(
         var refusal = answer.Edit is not null && answer.Version != version ? GenerateFromUseService.DocumentChanged() : answer.Refusal;
         if (refusal is not null || answer.Edit is null)
         {
-            throw new RpcErrorException(RequestFailedCode, error: null!, refusal ?? string.Empty);
+            throw new RpcErrorException(ErrorCodes.RequestFailed, error: null!, refusal ?? string.Empty);
         }
 
         try
@@ -1005,7 +1005,7 @@ internal sealed class CodeActions(
         }
         catch (WorkspaceEditNotSupportedException unsupported)
         {
-            throw new RpcErrorException(RequestFailedCode, error: null!, unsupported.Message);
+            throw new RpcErrorException(ErrorCodes.RequestFailed, error: null!, unsupported.Message);
         }
     }
 

@@ -156,10 +156,10 @@ internal static class GenerateFromUsePlanner
 
         // the innermost access the range is in whose member is one the class does not say it has.
         return procedure.Descendants().OfType<MemberAccessExpressionNode>()
-            .Where(access => access.Owner is SimpleNameExpressionNode && Contains(access.Location.Range, position))
-            .OrderByDescending(access => access.Location.Range.Start)
+            .Where(access => access.Owner is SimpleNameExpressionNode && Contains(access.SourceLocation.Range, position))
+            .OrderByDescending(access => access.SourceLocation.Range.Start)
             .Select(access => (Access: access, Fact: model.DeferredMembers.FirstOrDefault(fact
-                => fact.Uses.Any(use => use.Location.Range == access.Member.Location.Range))))
+                => fact.Uses.Any(use => use.Location.Range == access.Member.SourceLocation.Range))))
             .FirstOrDefault(found => found.Fact is not null) is ({ } at, { } member)
             ? planner.Member(member, (SimpleNameExpressionNode)at.Owner!)
             : null;
@@ -206,7 +206,7 @@ internal static class GenerateFromUsePlanner
                 new()
                 {
                     Range = new SourceRange(at, at),
-                    NewText = $"{DeclarationEdits.IndentOf(source.Source, line)}Dim {name.IdentifierName} As {type}{_newLine}",
+                    NewText = $"{TextLines.Of(source.Source).IndentOf(line)}Dim {name.IdentifierName} As {type}{_newLine}",
                 },
             };
 
@@ -214,9 +214,9 @@ internal static class GenerateFromUsePlanner
             foreach (var use in symbol.Uses.Select(use => NameAt(use.Location.Range)).OfType<SimpleNameExpressionNode>()
                 .Where(use => !string.IsNullOrEmpty(use.TypeHint)))
             {
-                var end = use.Location.Range.End;
-                if (end.Line == use.Location.Range.Start.Line
-                    && end.Character - use.Location.Range.Start.Character == use.IdentifierName.Length + use.TypeHint!.Length)
+                var end = use.SourceLocation.Range.End;
+                if (end.Line == use.SourceLocation.Range.Start.Line
+                    && end.Character - use.SourceLocation.Range.Start.Character == use.IdentifierName.Length + use.TypeHint!.Length)
                 {
                     edits.Add(new RefactorTextEdit { Range = new SourceRange(new SourcePosition(end.Line, end.Character - use.TypeHint.Length), end) });
                 }
@@ -389,8 +389,8 @@ internal static class GenerateFromUsePlanner
 
         private static bool IsCallee(ExpressionNode callee, SourceRange range) => callee switch
         {
-            SimpleNameExpressionNode name => name.Location.Range == range,
-            MemberAccessExpressionNode access => access.Member.Location.Range == range,
+            SimpleNameExpressionNode name => name.SourceLocation.Range == range,
+            MemberAccessExpressionNode access => access.Member.SourceLocation.Range == range,
             _ => false,
         };
 
@@ -411,7 +411,7 @@ internal static class GenerateFromUsePlanner
         private bool ReadInCondition(IEnumerable<DeferredUseFact> uses)
         {
             var conditions = ConditionsOf(procedure.Descendants()).OfType<MemberAccessExpressionNode>()
-                .Select(access => access.Member.Location.Range).ToHashSet();
+                .Select(access => access.Member.SourceLocation.Range).ToHashSet();
             return uses.Any(use => use.Kind is DeferredUseKind.Read && conditions.Contains(use.Location.Range));
         }
 
@@ -491,7 +491,7 @@ internal static class GenerateFromUsePlanner
         }
 
         private Passed? VariableOf(SimpleNameExpressionNode name)
-            => RenameBinding.SymbolAt(context, source.Module, name.Location.Range.Start, source.Document)?.Symbol switch
+            => RenameBinding.SymbolAt(context, source.Module, name.SourceLocation.Range.Start, source.Document)?.Symbol switch
             {
                 VBLocalVariableSymbol => Passed.Local,
                 VBModuleFieldVariableMemberSymbol or VBInstanceFieldVariableMemberSymbol => Passed.Module,
@@ -504,18 +504,18 @@ internal static class GenerateFromUsePlanner
         {
             var written = procedure.Descendants().ToList();
             var targets = written.OfType<AssignmentStatementNode>().Select(assignment => assignment.Target.Identity).ToHashSet();
-            var loops = written.Where(IsLoop).Where(loop => Contains(loop.SourceLocation.Range, argument.Location.Range.Start)).ToList();
+            var loops = written.Where(IsLoop).Where(loop => Contains(loop.SourceLocation.Range, argument.SourceLocation.Range.Start)).ToList();
             return written.OfType<SimpleNameExpressionNode>()
                 .Where(name => name.Identity != argument.Identity && !targets.Contains(name.Identity)
                     && string.Equals(name.IdentifierName, argument.IdentifierName, StringComparison.OrdinalIgnoreCase)
                     && SameSymbol(name, argument))
-                .Any(name => name.Location.Range.Start > argument.Location.Range.End
-                    || loops.Any(loop => Contains(loop.SourceLocation.Range, name.Location.Range.Start)));
+                .Any(name => name.SourceLocation.Range.Start > argument.SourceLocation.Range.End
+                    || loops.Any(loop => Contains(loop.SourceLocation.Range, name.SourceLocation.Range.Start)));
         }
 
         private bool SameSymbol(SimpleNameExpressionNode name, SimpleNameExpressionNode argument)
-            => RenameBinding.SymbolAt(context, source.Module, name.Location.Range.Start, source.Document)?.Symbol?.SemanticId
-                == RenameBinding.SymbolAt(context, source.Module, argument.Location.Range.Start, source.Document)?.Symbol?.SemanticId;
+            => RenameBinding.SymbolAt(context, source.Module, name.SourceLocation.Range.Start, source.Document)?.Symbol?.SemanticId
+                == RenameBinding.SymbolAt(context, source.Module, argument.SourceLocation.Range.Start, source.Document)?.Symbol?.SemanticId;
 
         private static bool IsLoop(SyntaxNode node) => node is ForStatementNode or ForEachStatementNode or DoLoopStatementNode or DoWhileLoopStatementNode
             or DoUntilLoopStatementNode or DoLoopWhileStatementNode or DoLoopUntilStatementNode or WhileWendStatementNode;
@@ -551,7 +551,8 @@ internal static class GenerateFromUsePlanner
         // the classes of the project the receiver's object may be of: its declared class, or else the classes the code Sets it to.
         private List<(string Name, RenameModule Module)> ClassesOf(SimpleNameExpressionNode receiver)
         {
-            ImmutableArray<VBClassType> classes = RenameBinding.SymbolAt(context, source.Module, receiver.Location.Range.Start, source.Document)?.Symbol switch
+            var received = RenameBinding.SymbolAt(context, source.Module, receiver.SourceLocation.Range.Start, source.Document)?.Symbol;
+            ImmutableArray<VBClassType> classes = received switch
             {
                 ITypedSymbol { ResolvedType: VBClassType declared } => [declared],
                 ITypedSymbol { ResolvedType: VBObjectType or VBVariantType } => ObjectClassInference.CandidateClassesOf(
@@ -580,7 +581,7 @@ internal static class GenerateFromUsePlanner
                 })
                 .OfType<SimpleNameExpressionNode>()
                 .Any(callee => string.Equals(callee.IdentifierName, name, StringComparison.OrdinalIgnoreCase)
-                    && RenameBinding.SymbolAt(context, module.Module, callee.Location.Range.Start, module.Document) is null));
+                    && RenameBinding.SymbolAt(context, module.Module, callee.SourceLocation.Range.Start, module.Document) is null));
 
         // ---- writing ----
 
@@ -620,7 +621,7 @@ internal static class GenerateFromUsePlanner
         private bool IsReportedInteger(string type) => integerReported && string.Equals(type, VBTypeNames.VBInteger, StringComparison.OrdinalIgnoreCase);
 
         private SimpleNameExpressionNode? NameAt(SourceRange range)
-            => procedure.Descendants().OfType<SimpleNameExpressionNode>().FirstOrDefault(name => name.Location.Range == range);
+            => procedure.Descendants().OfType<SimpleNameExpressionNode>().FirstOrDefault(name => name.SourceLocation.Range == range);
     }
 
     private static bool Contains(SourceRange range, SourcePosition position) => range.Start <= position && position <= range.End;
