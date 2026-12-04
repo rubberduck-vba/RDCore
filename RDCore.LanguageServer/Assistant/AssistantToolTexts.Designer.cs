@@ -176,12 +176,6 @@ namespace RDCore.LanguageServer.Assistant {
             }
         }
 
-        internal static string NotAdvertised {
-            get {
-                return ResourceManager.GetString("NotAdvertised", resourceCulture);
-            }
-        }
-
         internal static string DescribeAt_Title {
             get {
                 return ResourceManager.GetString("DescribeAt_Title", resourceCulture);

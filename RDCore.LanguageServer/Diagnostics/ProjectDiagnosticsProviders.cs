@@ -25,8 +25,7 @@ internal sealed class ProjectDiagnosticsProviders(IPlatformOrchestrationService 
     public async Task<IReadOnlyList<Diagnostic>> DiagnoseAsync(DiagnoseProjectPayload payload, CancellationToken token)
     {
         var providers = orchestration.Extensions
-            .Where(extension => extension.ExtensionInfo?.Capabilities
-                .Any(capability => capability.Name == nameof(DiagnoseProject) && capability.IsSupported) == true)
+            .Where(extension => extension.ExtensionInfo?.Provides<DiagnoseProject>() == true)
             .ToList();
         if (providers.Count == 0)
         {

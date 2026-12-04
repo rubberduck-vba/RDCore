@@ -20,7 +20,7 @@ internal sealed class SessionPeekHandler(
 {
     protected override async Task<PeekResult> HandleAsync(SessionPeekRequest request, CancellationToken token)
     {
-        SessionMemoryRelay.RequireCapability(clientCapabilities);
+        clientCapabilities.Require(capabilities => capabilities.SessionMemoryAccess);
 
         if (orchestration.RuntimeEnvironment is not { } environment)
         {
@@ -46,7 +46,7 @@ internal sealed class SessionPokeHandler(
 {
     protected override async Task<PokeResult> HandleAsync(SessionPokeRequest request, CancellationToken token)
     {
-        SessionMemoryRelay.RequireCapability(clientCapabilities);
+        clientCapabilities.Require(capabilities => capabilities.SessionMemoryAccess);
 
         if (orchestration.RuntimeEnvironment is not { } environment)
         {
@@ -57,28 +57,5 @@ internal sealed class SessionPokeHandler(
         await environment.WaitForReadyAsync(token);
         return await environment.SendRequestAsync<HostPokeParams, PokeResult>(
             new HostPokeParams { Address = request.Address, Value = request.Value }, token);
-    }
-}
-
-/// <summary>
-/// What the two memory-access relays share: the capability both are gated on.
-/// </summary>
-internal static class SessionMemoryRelay
-{
-    /// <summary>JSON-RPC 2.0 "Invalid Request".</summary>
-    private const int InvalidRequestCode = -32600;
-
-    /// <summary>
-    /// Refuses the request unless the client advertised that it reads and writes session memory.
-    /// </summary>
-    /// <param name="clientCapabilities">What the connected client asked this server for.</param>
-    /// <exception cref="RpcErrorException">The client never advertised the capability.</exception>
-    public static void RequireCapability(IPlatformClientCapabilitiesService clientCapabilities)
-    {
-        if (!clientCapabilities.Expects(capabilities => capabilities.SessionMemoryAccess))
-        {
-            throw new RpcErrorException(InvalidRequestCode, error: null!,
-                $"The client did not advertise the '{nameof(SessionMemoryAccess)}' platform capability.");
-        }
     }
 }

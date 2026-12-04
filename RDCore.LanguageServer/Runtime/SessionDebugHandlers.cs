@@ -23,7 +23,7 @@ internal sealed class SessionDebugResumeHandler(
 {
     protected override async Task<ExecuteResult> HandleAsync(SessionDebugResumeRequest request, CancellationToken token)
     {
-        SessionDebugRelay.RequireCapability(clientCapabilities);
+        clientCapabilities.Require(capabilities => capabilities.ProgramDebugging);
         await lifecycle.WhenAllLoadedAsync(token);
         var result = await debugging.ResumeAsync(request.Step, token);
         await editStatus.CheckAsync(token);
@@ -39,7 +39,7 @@ internal sealed class SessionDebugPauseHandler(IProgramDebugService debugging, I
 {
     protected override Task<DebugAck> HandleAsync(SessionDebugPauseRequest request, CancellationToken token)
     {
-        SessionDebugRelay.RequireCapability(clientCapabilities);
+        clientCapabilities.Require(capabilities => capabilities.ProgramDebugging);
         return debugging.PauseAsync(token);
     }
 }
@@ -57,7 +57,7 @@ internal sealed class SessionDebugGotoHandler(
 {
     protected override async Task<DebugGotoResult> HandleAsync(SessionDebugGotoRequest request, CancellationToken token)
     {
-        SessionDebugRelay.RequireCapability(clientCapabilities);
+        clientCapabilities.Require(capabilities => capabilities.ProgramDebugging);
         await lifecycle.WhenAllLoadedAsync(token);
         var result = await debugging.GotoAsync(request.Line, request.Label, token);
         await editStatus.CheckAsync(token);
@@ -77,7 +77,7 @@ internal sealed class SessionDebugEditStatusHandler(IPlatformClientCapabilitiesS
 {
     protected override async Task<DebugEditStatusResult> HandleAsync(SessionDebugEditStatusRequest request, CancellationToken token)
     {
-        SessionDebugRelay.RequireCapability(clientCapabilities);
+        clientCapabilities.Require(capabilities => capabilities.ProgramDebugging);
         await lifecycle.WhenAllLoadedAsync(token);
         await editStatus.CheckAsync(token);
         return editStatus.Current;
@@ -97,7 +97,7 @@ internal sealed class SessionDebugTerminateHandler(IProgramDebugService debuggin
 {
     protected override async Task<DebugAck> HandleAsync(SessionDebugTerminateRequest request, CancellationToken token)
     {
-        SessionDebugRelay.RequireCapability(clientCapabilities);
+        clientCapabilities.Require(capabilities => capabilities.ProgramDebugging);
         var result = await debugging.TerminateAsync(request.Wipe, token);
         if (!result.Stopping)
         {
@@ -116,7 +116,7 @@ internal sealed class SessionDebugBreakpointsHandler(IProgramDebugService debugg
 {
     protected override Task<DebugBreakpointsResult> HandleAsync(SessionDebugBreakpointsRequest request, CancellationToken token)
     {
-        SessionDebugRelay.RequireCapability(clientCapabilities);
+        clientCapabilities.Require(capabilities => capabilities.ProgramDebugging);
         return debugging.SetBreakpointsAsync(request.ModuleName, request.Breakpoints, token);
     }
 }
@@ -129,32 +129,9 @@ internal sealed class SessionDebugErrorBreakHandler(IProgramDebugService debuggi
 {
     protected override async Task<DebugAck> HandleAsync(SessionDebugErrorBreakRequest request, CancellationToken token)
     {
-        SessionDebugRelay.RequireCapability(clientCapabilities);
+        clientCapabilities.Require(capabilities => capabilities.ProgramDebugging);
         await debugging.SetErrorBreakAsync(request.Mode, token);
         return new DebugAck();
-    }
-}
-
-/// <summary>
-/// What the debugging relays share: the capability they are gated on.
-/// </summary>
-internal static class SessionDebugRelay
-{
-    /// <summary>JSON-RPC 2.0 "Invalid Request".</summary>
-    private const int InvalidRequestCode = -32600;
-
-    /// <summary>
-    /// Refuses the request unless the client advertised that it debugs programs.
-    /// </summary>
-    /// <param name="clientCapabilities">What the connected client asked this server for.</param>
-    /// <exception cref="RpcErrorException">The client never advertised the capability.</exception>
-    public static void RequireCapability(IPlatformClientCapabilitiesService clientCapabilities)
-    {
-        if (!clientCapabilities.Expects(capabilities => capabilities.ProgramDebugging))
-        {
-            throw new RpcErrorException(InvalidRequestCode, error: null!,
-                $"The client did not advertise the '{nameof(ProgramDebugging)}' platform capability.");
-        }
     }
 }
 
@@ -166,7 +143,7 @@ internal sealed class SessionDebugStackHandler(IProgramDebugService debugging, I
 {
     protected override Task<DebugStackResult> HandleAsync(SessionDebugStackRequest request, CancellationToken token)
     {
-        SessionDebugRelay.RequireCapability(clientCapabilities);
+        clientCapabilities.Require(capabilities => capabilities.ProgramDebugging);
         return debugging.StackAsync(token);
     }
 }
@@ -179,7 +156,7 @@ internal sealed class SessionDebugVariablesHandler(IProgramDebugService debuggin
 {
     protected override Task<DebugVariablesResult> HandleAsync(SessionDebugVariablesRequest request, CancellationToken token)
     {
-        SessionDebugRelay.RequireCapability(clientCapabilities);
+        clientCapabilities.Require(capabilities => capabilities.ProgramDebugging);
         return debugging.VariablesAsync(request.FrameId, request.Scope, request.Reference, token);
     }
 }
@@ -193,7 +170,7 @@ internal sealed class SessionDebugEvaluateHandler(IProgramDebugService debugging
 {
     protected override Task<DebugEvaluateResult> HandleAsync(SessionDebugEvaluateRequest request, CancellationToken token)
     {
-        SessionDebugRelay.RequireCapability(clientCapabilities);
+        clientCapabilities.Require(capabilities => capabilities.ProgramDebugging);
         return debugging.EvaluateAsync(request.FrameId, request.Expression, token);
     }
 }
@@ -208,7 +185,7 @@ internal sealed class SessionDebugExecuteHandler(IProgramDebugService debugging,
 {
     protected override async Task<DebugEvaluateResult> HandleAsync(SessionDebugExecuteRequest request, CancellationToken token)
     {
-        SessionDebugRelay.RequireCapability(clientCapabilities);
+        clientCapabilities.Require(capabilities => capabilities.ProgramDebugging);
         var result = await debugging.ExecuteAsync(request.FrameId, request.Statement, token);
 
         // the host has answered: a request cancelled now is not one whose answer is lost.
