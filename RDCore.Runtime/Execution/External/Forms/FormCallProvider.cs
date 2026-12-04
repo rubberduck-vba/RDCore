@@ -615,4 +615,5 @@ public sealed class FormCallProvider(IRuntimeSession session, ExternalWorld outs
         => VBSingleType.TypeInfo.CreateValue(new ValueBindingHandle(argument)) is VBSingleValue { Value: var value } ? value : 0;
 
     private static string StringOf(IRuntimeValue argument)
-        => VBStringType.TypeInfo.CreateValue(new ValueBindingHandle(argument)) is VBStringValue { Value: var text } ? text : string.Empty;}
+        => VBStringType.TypeInfo.CreateValue(new ValueBindingHandle(argument)) is VBStringValue { Value: var text } ? text : string.Empty;
+}
