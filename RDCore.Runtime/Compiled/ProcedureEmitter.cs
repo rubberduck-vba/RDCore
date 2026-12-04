@@ -1117,11 +1117,17 @@ internal sealed partial class ProcedureEmitter
             _il.Emit(OpCodes.Ldloc, callee);
             _il.Emit(OpCodes.Ldloc, outcome);
 
-            // what a Variant of the activation is assigned is written to its cell, as a Variant's Let writes a payload.
+            // what a Variant of the activation is assigned is written to its cell, as a Variant's Let writes a payload; and what a String is assigned, as a
+            // String's Let writes its text (EmitTextLet).
             if (call.VariantTarget is { } target)
             {
                 _il.Emit(OpCodes.Ldloc, _variants[target]);
                 _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.ReturnedDirectlyInto))!);
+            }
+            else if (call.TextTarget is { } text)
+            {
+                _il.Emit(OpCodes.Ldloc, _texts[text]);
+                _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.ReturnedDirectlyIntoText))!);
             }
             else
             {
