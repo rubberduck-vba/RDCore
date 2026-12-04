@@ -35,7 +35,8 @@ internal sealed class ImplementedInterfaceMemberAnalyzer : IModuleAnalyzer
             return [];
         }
 
-        var withCode = module.Children.OfType<MemberDeclarationNode>().Where(member => member.MemberKind.IsProcedure() && BodyOf(member).Any(IsCode)).ToArray();
+        var withCode = module.Children.OfType<MemberDeclarationNode>()
+            .Where(member => member.MemberKind.IsProcedure() && BodyOf(member).Any(IsCode)).ToArray();
         if (withCode.Length == 0)
         {
             return [];
