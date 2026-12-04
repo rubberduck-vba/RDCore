@@ -226,7 +226,8 @@ where a module without `Option Explicit` qualifies a member with it. A name the 
 |A value (`Process Foo`), or a qualifier and a type|A class module with a default instance (`VB_PredeclaredId = True`).|
 
 Each member is written from every use of it, as a member of a class of the project is. A member its uses assign is a `Public Property Get` and a
-`Property Let` (`Property Set` for an object; an `Enum` is a `Long`, so `Let`) over the module's state, which one private record holds:
+`Property Let` (a `Property Set` for an object, and a `Property Let` for an `Enum`, which is a `Long`) over the module's state, which one private record
+holds:
 
 ```vb
 Private Type TFoo
