@@ -39,12 +39,14 @@ public sealed class MemberCallArgumentOrderTests
         DisplayName = "N04 an expression on an object with no such member")]
     [DataRow("N05", "Dim O As Object ;; Set O = New Collection ;; On Error Resume Next ;; O.Nope 1 / 0 ;; P Err.Number", "11|",
         DisplayName = "N05 a call statement on a library object with no such member")]
-    [DataRow("N06", "Dim T As Box ;; On Error Resume Next ;; T.Take1 1 / 0 ;; P Err.Number", "11|", DisplayName = "N06 early-bound, a call statement on Nothing")]
+    [DataRow("N06", "Dim T As Box ;; On Error Resume Next ;; T.Take1 1 / 0 ;; P Err.Number", "11|",
+        DisplayName = "N06 early-bound, a call statement on Nothing")]
     [DataRow("N07", "Dim T As Box ;; Dim V As Variant ;; On Error Resume Next ;; V = T.Sum2F(1 / 0, 2) ;; P Err.Number", "11|",
         DisplayName = "N07 early-bound, an expression on Nothing")]
     [DataRow("N08", "Dim N As Integer ;; N = 2 ;; Dim O As Object ;; On Error Resume Next ;; O.Take1 N * 20000 ;; P Err.Number", "6|",
         DisplayName = "N08 an overflow in a call statement on Nothing")]
-    [DataRow("N09", "Dim N As Integer ;; N = 2 ;; Dim O As Object ;; Dim V As Variant ;; On Error Resume Next ;; V = O.Sum2F(N * 20000, 2) ;; P Err.Number", "6|",
+    [DataRow("N09", "Dim N As Integer ;; N = 2 ;; Dim O As Object ;; Dim V As Variant ;; On Error Resume Next ;; V = O.Sum2F(N * 20000, 2)"
+        + " ;; P Err.Number", "6|",
         DisplayName = "N09 an overflow in an expression on Nothing")]
     [DataRow("N10", "Dim O As Object ;; On Error Resume Next ;; O.Take1 Vl(\"v\", 5) ;; P Err.Number ;; P Trail", "91|v |",
         DisplayName = "N10 an argument that calls, then 91, in a call statement")]
@@ -56,6 +58,12 @@ public sealed class MemberCallArgumentOrderTests
         "438|v |", DisplayName = "N13 an argument that calls, then 438, in an expression")]
     [DataRow("N14", "Dim T As Box ;; On Error Resume Next ;; T.Take1 Vl(\"v\", 5) ;; P Err.Number ;; P Trail", "91|v |",
         DisplayName = "N14 early-bound, an argument that calls, then 91")]
+    [DataRow("N15", "Dim V As Variant ;; V = 5 ;; On Error Resume Next ;; V.Take1 1 / 0 ;; P Err.Number", "11|",
+        DisplayName = "N15 a call statement on a Variant that holds a number")]
+    [DataRow("N16", "Dim V As Variant ;; V = 5 ;; Dim R As Variant ;; On Error Resume Next ;; R = V.Sum2F(1 / 0, 2) ;; P Err.Number", "11|",
+        DisplayName = "N16 an expression on a Variant that holds a number")]
+    [DataRow("N17", "Dim V As Variant ;; V = 5 ;; On Error Resume Next ;; V.Take1 Vl(\"v\", 5) ;; P Err.Number ;; P Trail", "424|v |",
+        DisplayName = "N17 an argument that calls, then 424, on a Variant that holds a number")]
     public async Task ACallOfAMember_EvaluatesItsArgumentsBeforeItsReceiverIsChecked(string row, string body, string expected)
     {
         var interpreted = await RunAsync(body, VBExecutionEngine.Interpreter);
