@@ -44,6 +44,8 @@
     <!-- the program that makes it, run on its own (dotnet run MakeWidgetsTlb.cs): not a source of the tests -->
     <Compile Remove="Cli\Data\MakeWidgetsTlb.cs" />
     <None Include="Cli\Data\MakeWidgetsTlb.cs" />
+    <!-- the core extension's own settings, in the folder it has in a platform root: the test run's appsettings.json is another component's -->
+    <None Include="..\RDCore.Diagnostics\appsettings.json" Link="Extensions\RDCore.Diagnostics\appsettings.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <PropertyGroup>

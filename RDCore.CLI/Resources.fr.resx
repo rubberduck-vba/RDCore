@@ -899,7 +899,7 @@
     <value>Sert les outils de RDCore à un assistant, comme serveur Model Context Protocol sur l'entrée et la sortie standard.</value>
   </data>
   <data name="Mcp_Usage" xml:space="preserve">
-    <value>Utilisation : rdc mcp --workspace &lt;chemin&gt;. L'espace de travail est un dossier, avec ou sans fichier .rdproj.</value>
+    <value>Utilisation : rdc mcp --workspace &lt;chemin&gt; [options]. L'espace de travail est un dossier, avec ou sans fichier .rdproj; les options sont celles d'un client (--language vb6).</value>
   </data>
   <data name="Mcp_NoSuchWorkspace" xml:space="preserve">
     <value>Le dossier d'espace de travail « {0} » n'existe pas.</value>
