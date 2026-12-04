@@ -10,7 +10,6 @@ using RDCore.SDK.Platform.Protocol;
 using RDCore.SDK.Semantics;
 using RDCore.SDK.Semantics.Flags;
 using RDCore.SDK.Server.ProtocolExtensions;
-using ExpressionClassification = RDCore.SDK.Semantics.ExpressionClassification;
 using RDCore.SDK.Extensibility.Diagnostics;
 
 namespace RDCore.Diagnostics.Analyzers;

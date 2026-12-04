@@ -10,11 +10,11 @@ using RDCore.SDK.Model.Source;
 using RDCore.SDK.Model.Types;
 using RDCore.SDK.Model.Values.Intrinsic;
 using RDCore.SDK.Platform.Protocol;
+using RDCore.SDK.Semantics;
 using RDCore.SDK.Semantics.Flags;
 using DeclaredTypeKind = RDCore.SDK.Semantics.DeclaredTypeKind;
 using DefaultMemberFact = RDCore.SDK.Semantics.DefaultMemberFact;
 using VBIdentifier = RDCore.SDK.Model.VBIdentifier;
-using ExpressionClassification = RDCore.SDK.Semantics.ExpressionClassification;
 
 namespace RDCore.Diagnostics.Analyzers;
 
