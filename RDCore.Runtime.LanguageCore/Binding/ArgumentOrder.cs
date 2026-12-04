@@ -24,6 +24,8 @@ namespace RDCore.Runtime.LanguageCore.Binding;
 /// The arguments are counted by parameter: the index of each is the index of the parameter it is given to, and the last argument is the last one given.
 /// A call is a procedure called (a <c>Function</c>, a <c>Property Get</c>, a function of the standard library) or a member of an object, a public variable of
 /// it too; a function the standard library has evaluated inline (<c>Len</c>, <c>Abs</c>, the conversions) is none, and neither is <c>New</c>.
+/// This order is the one of a call bound at compile time. A member call on an object declared <c>Object</c> or <c>Variant</c> is bound at run time and
+/// evaluates its arguments left to right as written, the first error stopping the rest (observed in Excel).
 /// </remarks>
 public readonly struct ArgumentOrder
 {
@@ -82,6 +84,10 @@ public readonly struct ArgumentOrder
     public static ArgumentOrder Of(IReadOnlyList<BoundNode?> arguments, int last)
         => Of(arguments.Count, (arguments, last), last >= 0 && arguments[last] is { } lastValue && ContainsCall(lastValue),
             static (state, i) => state.arguments[i] is { } value ? EvaluationOf(value, i == state.last) : ArgumentEvaluation.Plain);
+
+    // the order of a call bound late: the arguments that are evaluated, left to right as written, then the rest.
+    public static ArgumentOrder InWrittenOrder(int count, Func<int, bool> isEvaluated)
+        => Of(count, isEvaluated, lastCalls: false, static (evaluated, i) => evaluated(i) ? ArgumentEvaluation.Call : ArgumentEvaluation.Plain);
 
     // the order of arguments that call nothing: right to left.
     public static ArgumentOrder InPlace(int count) => new(count, 0, 0, count > 64 ? new ArgumentEvaluation[count] : null, lastCalls: false);
