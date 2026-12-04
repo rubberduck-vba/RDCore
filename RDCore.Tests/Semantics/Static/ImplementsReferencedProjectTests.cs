@@ -41,7 +41,8 @@ public sealed class ImplementsReferencedProjectTests
     {
         var libSymbols = WorkspaceSymbolResolver.ComposeWithScopes(LibRoot, lib, new IntrinsicSymbolResolver(), true, "Lib").Symbols!;
         var composed = WorkspaceSymbolResolver.ComposeWithScopes(
-            SessionRoot, session, new IntrinsicSymbolResolver(), true, "Session", libraries: ReferencedProjectSymbols.Defined(SessionRoot, "Lib", libSymbols, 1));
+            SessionRoot, session, new IntrinsicSymbolResolver(), true, "Session",
+            libraries: ReferencedProjectSymbols.Defined(SessionRoot, "Lib", libSymbols, 1));
         return ([.. composed.Symbols!.OfType<VBClassModuleSymbol>()], composed.Resolver);
     }
 
