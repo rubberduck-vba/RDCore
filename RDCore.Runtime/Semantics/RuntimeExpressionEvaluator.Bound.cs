@@ -410,7 +410,7 @@ public sealed partial class RuntimeExpressionEvaluator
         }
 
         var statement = _statementCallNodes.ContainsKey(written);
-        var first = EvaluateArgumentsFirst(session, context, target, bound.BoundArguments ?? default, written.Arguments, statement, out var error);
+        var first = EvaluateArgumentsFirst(session, context, target, bound.BoundArguments ?? default, written.Arguments, statement, bound.IsLateBound, out var error);
         if (error is not null)
         {
             return error.Value;

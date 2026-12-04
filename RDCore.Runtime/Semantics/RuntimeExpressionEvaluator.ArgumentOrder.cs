@@ -61,9 +61,12 @@ public sealed partial class RuntimeExpressionEvaluator
     // makes a call has every argument passed by value evaluated before it, as the call could change what the argument reads; and in a call statement, the
     // calls inside the arguments of the target's member calls are made before the last argument is evaluated (ArgumentOrder.TargetCallsIn). The arguments
     // are given as they are bound with the call, or as they are written. Null when the arguments call nothing and the target nothing either, or reads
-    // nothing the target could change: the target is evaluated first. Otherwise what End lets go of.
+    // nothing the target could change: the target is evaluated first. Otherwise what End lets go of. The calls are made ahead of the arguments that are
+    // none only in a call bound early (observed in Excel: B.Sum2F(1 / X, Vl("b", 2)) runs Vl, as B is a Box): a call bound late, on an Object or a
+    // Variant, evaluates its arguments left to right as they are written, and the first that raises stops the rest.
     private ArgumentCalls? EvaluateArgumentsFirst(IRuntimeSession session, RuntimeEvaluationContext context, BoundNode? target,
-        ImmutableArray<BoundArgument> given, ImmutableArray<ExpressionNode> written, bool statement, out RuntimeSemanticsEvaluationResult? error)
+        ImmutableArray<BoundArgument> given, ImmutableArray<ExpressionNode> written, bool statement, bool lateBound,
+        out RuntimeSemanticsEvaluationResult? error)
     {
         error = null;
         if (session.CallStack.Current is not CallStackFrame || given.IsDefault && written.IsDefaultOrEmpty || IsAnEvaluatedIndexList(written))
@@ -77,6 +80,11 @@ public sealed partial class RuntimeExpressionEvaluator
         if (!order.AnyCall && !(targetCalls && AnyRead()))
         {
             return null;
+        }
+
+        if (lateBound && given.IsDefault && order.AnyCall)
+        {
+            order = ArgumentOrder.InWrittenOrder(values.Length, i => values[i] is { } value && !IsReference(value));
         }
 
         var calls = ArgumentCalls.Begin(session);
