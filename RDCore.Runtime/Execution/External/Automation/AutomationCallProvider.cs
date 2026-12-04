@@ -15,6 +15,7 @@ using RDCore.SDK.Model.Values.Bindings;
 using RDCore.SDK.Model.Values.Intrinsic;
 using RDCore.SDK.Model.Values.Runtime;
 using RDCore.SDK.Runtime.Abstract.Execution;
+using RDCore.SDK.Runtime.Libraries;
 using RDCore.SDK.Runtime.Shared;
 using System.Runtime.CompilerServices;
 using RDCore.Runtime.LanguageCore.Errors;
@@ -161,7 +162,19 @@ public sealed class AutomationCallProvider(IRuntimeSession session, IAutomationS
     private RuntimeSemanticsEvaluationResult Call(ExternalCallRequest request, IRuntimeSymbolResolver resolver)
     {
         var member = request.Member;
-        var (name, invocation) = ParseTarget(member.GetProperty(SymbolProperties.ExternalTarget)!);
+        if (!LibrarySymbolReader.TryParseExternalTarget(member.GetProperty(SymbolProperties.ExternalTarget), out var external))
+        {
+            return RuntimeSemanticsEvaluationResult.InternalError();
+        }
+
+        var name = external.Member;
+        var invocation = external.Kind switch
+        {
+            MemberKind.PropertyGet => AutomationInvocation.Get,
+            MemberKind.PropertyLet => AutomationInvocation.Let,
+            MemberKind.PropertySet => AutomationInvocation.Set,
+            _ => AutomationInvocation.Method,
+        };
         var parameters = RuntimeProcedureInvoker.GetParameters(member);
 
         if (parameters is not [{ Name: "Me" }, ..] || IdentityOf(request.Arguments[0]) is not { } identity)
@@ -319,20 +332,4 @@ public sealed class AutomationCallProvider(IRuntimeSession session, IAutomationS
 
     private static VBRuntimeObjectId? IdentityOf(IRuntimeValue value)
         => value is VBRuntimeValue<VBRuntimeObjectId> identity ? identity.StoredValue : null;
-
-    // `Library.Class.Member/kind`, as the reader of the description stamped it.
-    private static (string Name, AutomationInvocation Invocation) ParseTarget(string target)
-    {
-        var slash = target.LastIndexOf('/');
-        var path = slash < 0 ? target : target[..slash];
-        var invocation = slash < 0 ? string.Empty : target[(slash + 1)..];
-
-        return (path[(path.LastIndexOf('.') + 1)..], invocation switch
-        {
-            "get" => AutomationInvocation.Get,
-            "let" => AutomationInvocation.Let,
-            "set" => AutomationInvocation.Set,
-            _ => AutomationInvocation.Method,
-        });
-    }
 }
