@@ -363,8 +363,8 @@ public sealed class DeclaredTypeErrorTests
     }
 
     [TestMethod]
-    [DataRow("Debug.Print Class2.ceB", DisplayName = "The member through its class, as in Excel")]
-    [DataRow("Debug.Print Project1.Class2.ceB", DisplayName = "The member through project and class")]
+    [DataRow("Debug.Print Class2.ceB", DisplayName = "Excel: oracle module-qualified-type M37")]
+    [DataRow("Debug.Print Project1.Class2.ceB", DisplayName = "The member through project and class, as M37")]
     public async Task AnEnumMemberOfAClass_QualifiedByTheClass_IsVariableNotDefined(string statement)
     {
         var errors = await ModuleWorkspace.LoadErrorsAsync([Class2], Module2, Program("Option Explicit", "Public Sub Work()", statement, "End Sub"));
@@ -374,9 +374,9 @@ public sealed class DeclaredTypeErrorTests
     }
 
     [TestMethod]
-    [DataRow("Dim y As CE: y = ceB: Debug.Print y", DisplayName = "A local of a class's Enum given its member, as in Excel")]
+    [DataRow("Dim y As CE: y = ceB: Debug.Print y", DisplayName = "Excel: oracle module-qualified-type M32")]
     [DataRow("Debug.Print ceB", DisplayName = "An unqualified member of a class's Enum")]
-    [DataRow("Debug.Print Module2.colB", DisplayName = "A member of a standard module's Enum through its module, as in Excel")]
+    [DataRow("Debug.Print Module2.colB", DisplayName = "Excel: oracle module-qualified-type M18")]
     public async Task AnEnumMember_ThatMsVbaFindsAsAValue_IsFound(string statement)
     {
         var errors = await ModuleWorkspace.LoadErrorsAsync([Class2], Module2, Program("Option Explicit", "Public Sub Work()", statement, "End Sub"));
