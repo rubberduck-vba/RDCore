@@ -873,7 +873,8 @@ public sealed class SymbolBuilder(Uri workspaceRoot, Uri moduleUri, ScopeKind me
 
             // a label is not a value: of a jump, only what selects its label is evaluated.
             case StatementNode statement when statement.JumpTargets() is { IsEmpty: false } targets:
-                foreach (var name in statement.Children.Where(child => !targets.Any(target => ReferenceEquals(target, child))).SelectMany(ValueContextSimpleNames))
+                var selected = statement.Children.Where(child => !targets.Any(target => ReferenceEquals(target, child)));
+                foreach (var name in selected.SelectMany(ValueContextSimpleNames))
                 {
                     yield return name;
                 }

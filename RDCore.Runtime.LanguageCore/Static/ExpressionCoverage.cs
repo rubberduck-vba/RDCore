@@ -37,8 +37,8 @@ internal static class ExpressionCoverage
         switch (node)
         {
             // a label is not a symbol: of a jump, only what selects its label is an expression.
-            case StatementNode statement when statement.JumpTargets() is { IsEmpty: false } targets:
-                foreach (var child in statement.Children.Where(child => !targets.Any(target => ReferenceEquals(target, child))))
+            case StatementNode jump when jump.JumpTargets() is { IsEmpty: false } targets:
+                foreach (var child in jump.Children.Where(child => !targets.Any(target => ReferenceEquals(target, child))))
                 {
                     Visit(child, options, facts, ref covered);
                 }
