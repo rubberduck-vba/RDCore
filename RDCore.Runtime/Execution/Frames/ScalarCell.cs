@@ -260,21 +260,6 @@ internal readonly record struct ScalarPayload(VBType Type, long Integral, double
     /// <summary>The <c>Currency</c> payload of a value scaled by <see cref="CurrencyScale"/>, which any <c>long</c> is.</summary>
     public static ScalarPayload OfCurrency(long scaled) => new(VBCurrencyType.TypeInfo, scaled, 0);
 
-    /// <summary>
-    /// The payload of a floating-point value of <paramref name="type"/>, if it is a finite one in its range - a date's serial, for a <c>Date</c>
-    /// (<see cref="VBDateType.IsValidSerial"/>).
-    /// </summary>
-    public static bool TryFloating(VBType type, double value, out ScalarPayload payload)
-    {
-        payload = new(type, 0, type is VBSingleType ? (float)value : value);
-        return type switch
-        {
-            VBSingleType or VBDoubleType => double.IsFinite(payload.Floating),
-            VBDateType => VBDateType.IsValidSerial(value),
-            _ => false,
-        };
-    }
-
     /// <summary>The runtime value the payload is the value of.</summary>
     public IRuntimeValue Box() => Type switch
     {

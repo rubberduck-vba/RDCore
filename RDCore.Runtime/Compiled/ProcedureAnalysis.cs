@@ -439,7 +439,7 @@ internal sealed partial class ProcedureAnalysis
         if (_procedure is not (VBProcedureMemberSymbol or VBFunctionMemberSymbol or VBPropertyGetMemberSymbol or VBPropertyLetMemberSymbol
             or VBPropertySetMemberSymbol))
         {
-            Refuse(IneligibilityKind.MemberOfAClass, _procedure.Name, LocationOf(_procedure));
+            Refuse(IneligibilityKind.NotAProcedure, _procedure.Name, LocationOf(_procedure));
             return false;
         }
 
@@ -981,8 +981,8 @@ internal sealed partial class ProcedureAnalysis
         }
 
         // a member of Me: the object is the activation's own, held in its Me slot.
-        if (call is { DeclaredClass: not null, Member: VBProcedureMemberSymbol or VBFunctionMemberSymbol or VBPropertyGetMemberSymbol, Owner: BoundInstance { Slot: { } me }, IsLateBound: false }
-            && MeSlot is { } meSlot && ReferenceEquals(me.Layout, _layout) && me.Index == meSlot)
+        if (call is { DeclaredClass: not null, Member: VBProcedureMemberSymbol or VBFunctionMemberSymbol or VBPropertyGetMemberSymbol, IsLateBound: false }
+            && MeSlotOf(call.Owner) is { } meSlot)
         {
             return MemberCallWith(call, result, offset, use, resultKind, meSlot);
         }
@@ -1158,7 +1158,7 @@ internal sealed partial class ProcedureAnalysis
 
             // a String, given its text or the cell of a String of the activation, in the slot of the callee's layout that holds the parameter
             // (CompiledCallee.TextSlots). A member of an object, which is called through its binding, is given it as the interpreter gives it
-            // (CompiledActivation.SetText, SetTextReference), to the parameter of the member the object's class invokes.
+            // (CompiledActivation.SetText, SetVariableReference), to the parameter of the member the object's class invokes.
             if (parameters[i] is not ParamArrayParameterSymbol && IsText(parameters[i].ResolvedType))
             {
                 if (TextArgumentOf(arguments[i]) is not { } text)
@@ -1501,7 +1501,7 @@ internal sealed partial class ProcedureAnalysis
         var valueType = RuntimeExpressionEvaluator.CaseValueTypeOf(selectorType, ScalarKinds.TypeOf(evaluated.Kind));
         if (ScalarKinds.Of(valueType) is not { } valueKind
             || OperationPlanner.ForValues(token, selectorType, valueType) is not { OperandDestination: { } destinationType }
-            || ScalarKinds.Of(destinationType) is not { } destination || OperatorTokens.ComparisonOf(token) is not { } comparison)
+            || ScalarKinds.Of(destinationType) is not { } destination || VariantOperators.ComparisonOf(token) is not { } comparison)
         {
             Refuse(IneligibilityKind.Operator, token, value.Location);
             return null;
@@ -1514,7 +1514,7 @@ internal sealed partial class ProcedureAnalysis
     // a whole number as its digits (Text). Any other value the interpreter's let-coercion writes in the regional settings of the session, and compares.
     private TextCompareNode? TextCaseComparison(string token, int select, ExpressionNode value)
     {
-        if (OperatorTokens.ComparisonOf(token) is not { } comparison)
+        if (VariantOperators.ComparisonOf(token) is not { } comparison)
         {
             Refuse(IneligibilityKind.Operator, token, value.Location);
             return null;
@@ -1555,6 +1555,10 @@ internal sealed partial class ProcedureAnalysis
                 ? slot.Index
                 : FieldSlotOf(variable, receiver) is { } field && _objectSlots.Contains(field) ? field : null;
 
+    // Me, held in the activation's Me slot: that slot, when node is the instance of this procedure.
+    private int? MeSlotOf(BoundNode? node)
+        => node is BoundInstance { Slot: { } me } && MeSlot is { } meSlot && ReferenceEquals(me.Layout, _layout) && me.Index == meSlot ? meSlot : null;
+
     // a type whose values are object references: Object, a class or an interface.
     private static bool IsObjectType(VBType? type) => type is VBObjectType or VBClassType;
 
@@ -1569,7 +1573,7 @@ internal sealed partial class ProcedureAnalysis
             case BoundVariable variable when ObjectSlotOf(variable) is { } held:
                 slot = held;
                 return true;
-            case BoundInstance { Slot: { } me } when MeSlot is { } meSlot && ReferenceEquals(me.Layout, _layout) && me.Index == meSlot:
+            case BoundInstance when MeSlotOf(operand) is { } meSlot:
                 slot = meSlot;
                 return true;
             case BoundVariable { Variable: VBPredeclaredInstanceSymbol } instance when FieldSlotOf(instance, receiver: true) is { } made && _objectSlots.Contains(made):
@@ -1715,7 +1719,7 @@ internal sealed partial class ProcedureAnalysis
 
             // MS-VBAL §5.6.7: what TypeOf tests is the interpreter's own test (RuntimeExpressionEvaluator.IsInstanceOf).
             case BoundTypeOf { Operand: BoundVariable tested } typeOf when ObjectSlotOf(tested) is { } typed:
-                return new TypeOfNode(typed, ClassNumberOf(typeOf.Class));
+                return new ElementTypeOfNode(new ObjectSlotOperand(typed), ClassNumberOf(typeOf.Class));
 
             // of a Variant, the object it holds; one that holds no object is no instance of any class.
             case BoundTypeOf { Operand: BoundVariable tested } variantTypeOf when VariantSlotOf(tested) is { } held:
@@ -1876,13 +1880,14 @@ internal sealed partial class ProcedureAnalysis
                 return Payload(node) is { } compared ? new VariantOfNode(compared) : null;
 
             case BoundBinary { Plan: { IsDeferred: true } plan } binary:
-                if (!IsPayloadOperator(plan.Operator))
+                // the binary operators TryOperateBinary does on payloads: the arithmetic ones but ^, the comparisons and the logical operators.
+                if (VariantOperators.Of(plan.Operator) is not { } @operator)
                 {
                     Refuse(IneligibilityKind.Operator, plan.Operator, binary.Expression.Location);
                     return null;
                 }
 
-                return Dynamic(binary.Left) is { } left && Dynamic(binary.Right) is { } right ? new VariantBinaryNode(plan.Operator, left, right) : null;
+                return Dynamic(binary.Left) is { } left && Dynamic(binary.Right) is { } right ? new VariantBinaryNode(@operator, left, right) : null;
 
             case BoundUnary { Plan: { IsDeferred: true } plan, Operand: var operand } unary when plan.Operator is Tokens.NegationOp or Tokens.LogicalNotOp:
                 return Dynamic(operand) is { } value ? new VariantUnaryNode(plan.Operator, value, unary.NegatesAConstantExpression) : null;
@@ -1914,11 +1919,6 @@ internal sealed partial class ProcedureAnalysis
                 return Payload(node) is { } payload ? new VariantOfNode(payload) : null;
         }
     }
-
-    // the binary operators TryOperateBinary does on payloads: the arithmetic ones but ^, the comparisons and the logical operators.
-    private static bool IsPayloadOperator(string token)
-        => token is Tokens.AdditionOp or Tokens.SubtractionOp or Tokens.MultiplicationOp or Tokens.DivisionOp or Tokens.IntegerDivisionOp or Tokens.ModuloOp
-            || OperatorTokens.ComparisonOf(token) is not null || OperatorTokens.LogicalOf(token) is not null;
 
     private PayloadNode? Constant(BoundNode node, Symbol constant)
     {
@@ -1969,7 +1969,7 @@ internal sealed partial class ProcedureAnalysis
         if (ExtendedIntermediates.IsComparison(plan.Operator) && ExtendedIntermediates.IsFloating(plan.EffectiveType))
         {
             return ExtendedOperand(binary.Left) is { } left && ExtendedOperand(binary.Right) is { } right
-                ? new ExtendedCompareNode(OperatorTokens.ComparisonOf(plan.Operator)!.Value, left, right, ScalarKinds.Of(plan.EffectiveType)!.Value)
+                ? new ExtendedCompareNode(VariantOperators.ComparisonOf(plan.Operator)!.Value, left, right, ScalarKinds.Of(plan.EffectiveType)!.Value)
                 : null;
         }
 
@@ -1997,12 +1997,12 @@ internal sealed partial class ProcedureAnalysis
             return new IntegralNode(plan.Operator, l, r, effective, ArithmeticSiteOf(binary));
         }
 
-        if (OperatorTokens.ComparisonOf(plan.Operator) is { } comparison)
+        if (VariantOperators.ComparisonOf(plan.Operator) is { } comparison)
         {
             return new CompareNode(comparison, l, r);
         }
 
-        if (OperatorTokens.LogicalOf(plan.Operator) is { } logical && ScalarKinds.IsIntegral(destination))
+        if (VariantOperators.LogicalOf(plan.Operator) is { } logical && ScalarKinds.IsIntegral(destination))
         {
             return new LogicalNode(logical, l, r, effective);
         }

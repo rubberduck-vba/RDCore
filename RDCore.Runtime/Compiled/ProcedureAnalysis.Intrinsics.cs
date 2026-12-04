@@ -265,10 +265,15 @@ internal sealed partial class ProcedureAnalysis
         return whole is ConstantNode { Integral: var digits } ? new TextConstantNode(StringOperations.OfWhole(digits)) : new WholeTextNode(whole);
     }
 
-    // the conversions to a numeric type (MS-VBAL §6.1.2.3.1), by name.
+    // the conversions to a numeric type (MS-VBAL §6.1.2.3.1), by the members the library declares them as.
     private static readonly ImmutableHashSet<string> NumericConversions = ImmutableHashSet.Create(StringComparer.Ordinal,
-        nameof(IStdConversionModule.CByte), nameof(IStdConversionModule.CInt), nameof(IStdConversionModule.CLng), nameof(IStdConversionModule.CLngLng),
-        nameof(IStdConversionModule.CSng), nameof(IStdConversionModule.CDbl), nameof(IStdConversionModule.CCur));
+    [
+        .. new[]
+        {
+            nameof(IStdConversionModule.CByte), nameof(IStdConversionModule.CInt), nameof(IStdConversionModule.CLng), nameof(IStdConversionModule.CLngLng),
+            nameof(IStdConversionModule.CSng), nameof(IStdConversionModule.CDbl), nameof(IStdConversionModule.CCur),
+        }.Select(name => Target<IStdConversionModule>(name)),
+    ]);
 
     // a conversion to a numeric type of a whole number, of a Single or a Double to an integral type, or of a value of that type: the value let-coerced to
     // it, as compiled code let-coerces a payload (Converted): a whole number out of the type's range declines, and a Single or a Double is rounded half to
@@ -276,7 +281,8 @@ internal sealed partial class ProcedureAnalysis
     private PayloadNode? ConversionOf(BoundCall call)
     {
         if (_nesting is not null || call.Procedure is not VBTypeMemberSymbol function || SoleArgumentOf(call) is not { } argument
-            || !IsCompiledLibrary(function) || !NumericConversions.Contains(function.Name) || ScalarKinds.Of(ReturnedType(function)) is not { } to
+            || !IsCompiledLibrary(function) || !NumericConversions.Contains(function.GetProperty(SymbolProperties.ExternalTarget)!)
+            || ScalarKinds.Of(ReturnedType(function)) is not { } to
             || IsVariant(argument) || IsExtended(argument) || DeclaredTypeOf(argument) is not { } declared
             || ScalarKinds.Of(declared) is not { } from
             || from != to && !PayloadOperations.IsWholeKind(from) && !(from is ScalarKind.Single or ScalarKind.Double && PayloadOperations.IsWholeKind(to))

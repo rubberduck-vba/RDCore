@@ -246,7 +246,7 @@ internal sealed partial class ProcedureAnalysis
     // its frame's, or the one its frame would have.
     private PayloadNode? CompareText(BoundBinary compared)
     {
-        if (OperatorTokens.ComparisonOf(compared.Plan!.Operator) is not { } comparison)
+        if (VariantOperators.ComparisonOf(compared.Plan!.Operator) is not { } comparison)
         {
             return Unsupported(compared);
         }

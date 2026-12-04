@@ -43,6 +43,15 @@ public sealed class ScalarKindsTests
     }
 
     [TestMethod]
+    public void TheTypeOfEachKind_IsTheSharedInstanceOfTheKind()
+    {
+        foreach (var kind in Enum.GetValues<ScalarKind>())
+        {
+            Assert.AreEqual(kind, ScalarKinds.OfShared(ScalarKinds.TypeOf(kind)), kind.ToString());
+        }
+    }
+
+    [TestMethod]
     public void ATypeThatIsNoScalarType_IsNoKind()
     {
         Assert.IsNull(ScalarKinds.Of(VBStringType.TypeInfo));

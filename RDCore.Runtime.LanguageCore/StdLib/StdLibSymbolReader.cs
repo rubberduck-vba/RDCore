@@ -127,6 +127,17 @@ public sealed class StdLibSymbolReader
         => $"{declaringType.Name}.{method.Name}/{method.GetParameters().Length}";
 
     /// <summary>
+    /// The key of the member of <paramref name="declaringType"/> named <paramref name="name"/> that takes <paramref name="arity"/> parameters, as
+    /// <see cref="ExternalTargetOf(Type, MethodInfo)"/> stamps it: the accessor of a property is told from its other one by its arity.
+    /// </summary>
+    /// <param name="declaringType">The <c>IStd*</c> interface declaring the member.</param>
+    /// <param name="name">The name of the method declaring the member.</param>
+    /// <param name="arity">The number of its parameters.</param>
+    /// <exception cref="InvalidOperationException">The interface declares no such method, or more than one.</exception>
+    public static string ExternalTargetOf(Type declaringType, string name, int arity)
+        => ExternalTargetOf(declaringType, declaringType.GetMethods().Single(method => method.Name == name && method.GetParameters().Length == arity));
+
+    /// <summary>
     /// Every type the standard library is declared among: the types this assembly exports, which declare its modules, its classes and most of its
     /// enumerations, and the types the SDK exports, which declare the enumerations its own contracts use (a session's calendar, a file's attributes,
     /// a dialog's buttons).

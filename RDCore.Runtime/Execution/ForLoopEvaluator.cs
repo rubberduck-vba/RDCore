@@ -193,7 +193,11 @@ public sealed class ForLoopEvaluator(
         return widest?.Type ?? VBByteType.TypeInfo;
     }
 
-    private static (int Rank, VBType Type)? RankOf(VBTypedValue value) => IntrinsicVBTypes.AliasedTypeOf(value.TypeInfo) switch
+    private static (int Rank, VBType Type)? RankOf(VBTypedValue value) => RankOf(value.TypeInfo);
+
+    // the rank of a type among the types of a For's start, end and step, and the type a loop of it counts in, which compiled code ranks a Variant counter's
+    // subtypes by too (VariantSpeculation.CountingKindOf).
+    internal static (int Rank, VBType Type)? RankOf(VBType type) => IntrinsicVBTypes.AliasedTypeOf(type) switch
     {
         VBEmptyType => null,
         VBByteType => (1, VBByteType.TypeInfo),
