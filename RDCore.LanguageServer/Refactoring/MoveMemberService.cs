@@ -91,7 +91,7 @@ internal sealed class MoveMemberService(IRenameService rename, IParsingClientSer
             return new MemberMoveAnswer(documentUri, version, null, RefusalOf(plan, refusal));
         }
 
-        var edits = MemberMoves.Edits(module.Source, plan);
+        var edits = MemberMoves.Edits(module.Parse, module.Source, plan);
         var moved = await parsing.ParseFragmentAsync(module.Document.Id.Uri.ToUri(), DeclarationEdits.ApplyTo(module.Source, edits), token);
         return MemberMoves.Verify(plan, module.PartOf(moved))
             ? new MemberMoveAnswer(documentUri, version, edits, null)
