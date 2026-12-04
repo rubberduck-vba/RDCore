@@ -274,7 +274,7 @@ internal sealed partial class ProcedureAnalysis
     // instruction that calls inside an expression (ObjectCallOf): `IntersectsAny(Position) Is Nothing`.
     private bool IsReturnedObject(BoundNode node)
         => _nesting is not null && !_withoutObjectCalls
-            && (node is BoundCall { Procedure: var called } && !IsCompiledLibrary(called) && !IsVariantLibrary(called)
+            && (node is BoundCall { Procedure: var called } && !IsCalledOnPayloads(called)
                 || node is BoundMember { Member: VBFunctionMemberSymbol or VBPropertyGetMemberSymbol });
 
     // left Is right where either is an element of an array of objects, an object field of a record, or what a call returns (MS-VBAL §5.6.9.7): each operand
@@ -372,7 +372,7 @@ internal sealed partial class ProcedureAnalysis
         var mark = _reasons.Count;
         var payloads = bounds?.Dimensions.All(dimension => (dimension.LowerBound is not { } lower || Payload(Bind(lower)) is not null)
             && Payload(Bind(dimension.UpperBound)) is not null) ?? true;
-        _reasons.RemoveRange(mark, _reasons.Count - mark);
+        ForgetReasonsSince(mark);
         return payloads;
     }
 }

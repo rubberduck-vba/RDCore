@@ -303,7 +303,7 @@ internal sealed partial class ProcedureAnalysis
                 _stepped.AddRange(_reasons.Count > before
                     ? _reasons.Skip(before).Select(reason => reason.Location is null ? reason with { Location = location } : reason)
                     : [new Ineligibility(IneligibilityKind.Instruction, instruction.Kind.ToString(), location)]);
-                _reasons.RemoveRange(before, _reasons.Count - before);
+                ForgetReasonsSince(before);
                 step = new SteppedStep(instruction.Offset);
             }
 
@@ -850,6 +850,14 @@ internal sealed partial class ProcedureAnalysis
     // stepped, so the procedure goes on compiled after it.
     private static bool IsDeclared(VBTypeMemberSymbol procedure) => procedure is VBExternalFunctionMemberSymbol or VBExternalSubMemberSymbol;
 
+    // a procedure of the workspace, whose code the session runs: none of a library project, nor of the standard library (an external target). A Declare
+    // is one, which compiled code does not call itself (IsDeclared).
+    private static bool IsWorkspaceProcedure(VBTypeMemberSymbol procedure)
+        => !SymbolProperties.IsOfALibraryProject(procedure) && procedure.GetProperty(SymbolProperties.ExternalTarget) is null;
+
+    // the reasons found since mark, of what was only looked at or not made: not the procedure's to refuse it for.
+    private void ForgetReasonsSince(int mark) => _reasons.RemoveRange(mark, _reasons.Count - mark);
+
     // a call of a procedure of the workspace in a standard module - no Me to give it - every parameter a scalar of its own kind, none a Variant, and given an
     // argument of its kind, or a String given Strings (TextArgumentOf); of a function returning resultKind when what it returns is read, and of a scalar
     // kind when it is not - what it returns is let go of as a temporary of the statement, which compiled code holds none of. A parameter passed by
@@ -861,8 +869,8 @@ internal sealed partial class ProcedureAnalysis
     private CallStep? CallOf(BoundCall call, int result, int offset, CallUse use, ScalarKind? resultKind = null)
     {
         if (call is not { Procedure: VBTypeMemberSymbol procedure, BoundArguments: { } arguments, ResultType: null }
-            || SymbolProperties.IsOfALibraryProject(procedure) || procedure.GetProperty(SymbolProperties.ExternalTarget) is not null
-            || IsDeclared(procedure) || procedure is not (VBProcedureMemberSymbol or VBFunctionMemberSymbol or VBPropertyGetMemberSymbol))
+            || !IsWorkspaceProcedure(procedure) || IsDeclared(procedure)
+            || procedure is not (VBProcedureMemberSymbol or VBFunctionMemberSymbol or VBPropertyGetMemberSymbol))
         {
             return null;
         }
@@ -959,7 +967,7 @@ internal sealed partial class ProcedureAnalysis
 
         if (call is null)
         {
-            _reasons.RemoveRange(before, _reasons.Count - before);
+            ForgetReasonsSince(before);
         }
 
         return call;
@@ -1027,6 +1035,9 @@ internal sealed partial class ProcedureAnalysis
         {
             return null;
         }
+
+        // a procedure of a standard module, given no object, is the one call made directly (CompiledCallee.IsOfAModule).
+        var ofAModule = site is null && defaultOf is null && receiver is null;
 
         var kinds = new List<ScalarKind?>(parameters.Length);
         var byReference = new List<bool>(parameters.Length);
@@ -1104,7 +1115,7 @@ internal sealed partial class ProcedureAnalysis
                     return null;
                 }
 
-                if (site is null && defaultOf is null && receiver is null)
+                if (ofAModule)
                 {
                     if (objectSlots is null)
                     {
@@ -1182,6 +1193,7 @@ internal sealed partial class ProcedureAnalysis
             Site = site,
             DefaultOf = defaultOf,
             CallsOwnMember = site is null && defaultOf is null && receiver is not null,
+            IsOfAModule = ofAModule,
             CallLocation = at,
             Use = use,
             HoldsWhatItReturns = use is CallUse.Assigned || use is not CallUse.Read && ReturnedType(procedure) is VBVariantType,
@@ -1352,7 +1364,7 @@ internal sealed partial class ProcedureAnalysis
     {
         var mark = _reasons.Count;
         var kind = Dynamic(Bind(expression)) is VariantOfNode { Value.Kind: var payload } ? payload : (ScalarKind?)null;
-        _reasons.RemoveRange(mark, _reasons.Count - mark);
+        ForgetReasonsSince(mark);
         return kind;
     }
 
@@ -1609,11 +1621,11 @@ internal sealed partial class ProcedureAnalysis
     private bool CallsForAVariant(BoundNode node) => _nesting is not null && node switch
     {
         BoundIndex or BoundMember when DefaultCallOf(node) is ({ } defaultMember, _, _, _, _) => ReturnedType(defaultMember) is VBVariantType,
-        BoundCall { Procedure: VBTypeMemberSymbol called } => !IsCompiledLibrary(called) && !IsVariantLibrary(called) && ReturnedType(called) is VBVariantType,
+        BoundCall { Procedure: VBTypeMemberSymbol called } => !IsCalledOnPayloads(called) && ReturnedType(called) is VBVariantType,
         BoundMember { Member: (VBFunctionMemberSymbol or VBPropertyGetMemberSymbol) and VBTypeMemberSymbol called } member
             => LibraryMemberCallOf(member) is null && ReturnedType(called) is VBVariantType,
         BoundName { Symbol: (VBFunctionMemberSymbol or VBPropertyGetMemberSymbol) and VBTypeMemberSymbol called }
-            => !IsOwnFunction(called) && !IsCompiledLibrary(called) && !IsVariantLibrary(called) && ReturnedType(called) is VBVariantType,
+            => !IsOwnFunction(called) && !IsCalledOnPayloads(called) && ReturnedType(called) is VBVariantType,
         _ => false,
     };
 

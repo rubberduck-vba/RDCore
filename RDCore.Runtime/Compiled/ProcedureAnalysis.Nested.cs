@@ -36,7 +36,7 @@ internal sealed partial class ProcedureAnalysis
             // a statement with a call for an object that compiled code cannot make is translated again without it, the interpreter making the call.
             if (step is not null && _nesting is not null && CallsForAnObject(step) && (!Admits(step) || ReadAndPassed(step) is not null))
             {
-                _reasons.RemoveRange(before, _reasons.Count - before);
+                ForgetReasonsSince(before);
                 _withoutObjectCalls = true;
                 try
                 {
@@ -154,7 +154,7 @@ internal sealed partial class ProcedureAnalysis
     // object. None of the standard library, which compiled code calls otherwise.
     private VBTypeMemberSymbol? WholeCallOf(BoundNode value) => value switch
     {
-        BoundCall { Procedure: VBTypeMemberSymbol called } when !IsCompiledLibrary(called) && !IsVariantLibrary(called) => called,
+        BoundCall { Procedure: VBTypeMemberSymbol called } when !IsCalledOnPayloads(called) => called,
         BoundMember { Member: (VBFunctionMemberSymbol or VBPropertyGetMemberSymbol) and VBTypeMemberSymbol called } member
             when ErrNumberOf(member) is null && LibraryMemberCallOf(member) is null => called,
         _ => null,
@@ -278,8 +278,7 @@ internal sealed partial class ProcedureAnalysis
             _ => null,
         };
 
-        return function is not null && !SymbolProperties.IsOfALibraryProject(function) && function.GetProperty(SymbolProperties.ExternalTarget) is null
-            && IsText(ReturnedType(function))
+        return function is not null && IsWorkspaceProcedure(function) && IsText(ReturnedType(function))
                 ? function
                 : null;
     }
@@ -323,7 +322,7 @@ internal sealed partial class ProcedureAnalysis
         var made = CallFor(node, -1, CallUse.Value, defaultMembers: true);
         if (made is null)
         {
-            _reasons.RemoveRange(before, _reasons.Count - before);
+            ForgetReasonsSince(before);
             return null;
         }
 
@@ -339,7 +338,7 @@ internal sealed partial class ProcedureAnalysis
     // (ValueCallOf), and a Sub or a Function as a statement.
     private CallStep? BareCallOf(VBTypeMemberSymbol function, int offset, CallUse use, ScalarKind? resultKind, ExpressionNode named)
     {
-        if (SymbolProperties.IsOfALibraryProject(function) || function.GetProperty(SymbolProperties.ExternalTarget) is not null || IsDeclared(function))
+        if (!IsWorkspaceProcedure(function) || IsDeclared(function))
         {
             return null;
         }

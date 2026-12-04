@@ -89,7 +89,7 @@ internal sealed partial class ProcedureAnalysis
         var mark = _reasons.Count;
         if (PayloadAs(assigned, kind) is not { } value)
         {
-            _reasons.RemoveRange(mark, _reasons.Count - mark);
+            ForgetReasonsSince(mark);
             return null;
         }
 
@@ -127,7 +127,7 @@ internal sealed partial class ProcedureAnalysis
             target with { Member = accessor, DeclaredClass = declared }, receiver.Slot, at: null);
         if (call is null)
         {
-            _reasons.RemoveRange(mark, _reasons.Count - mark);
+            ForgetReasonsSince(mark);
             return null;
         }
 

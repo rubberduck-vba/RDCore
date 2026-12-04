@@ -800,6 +800,13 @@ internal sealed record class CompiledCallee(SDK.Model.Symbols.Abstract.VBTypeMem
     public bool CallsOwnMember { get; init; }
 
     /// <summary>
+    /// Whether the call is of a procedure of a standard module, given no object: neither a member of an object (<see cref="Site"/>), a default member
+    /// (<see cref="DefaultOf"/>) nor a member of the class whose code runs (<see cref="CallsOwnMember"/>). Only such a call is made directly, through
+    /// the callee's typed entry, and gives an object parameter in the slot of the callee's layout that holds it (<see cref="ObjectSlots"/>).
+    /// </summary>
+    public bool IsOfAModule { get; init; }
+
+    /// <summary>
     /// Where the call expression is: what the activation that makes the call is located at while the callee runs (<c>CallStackFrame.EnterCall</c>), as the
     /// interpreter locates it.
     /// </summary>
