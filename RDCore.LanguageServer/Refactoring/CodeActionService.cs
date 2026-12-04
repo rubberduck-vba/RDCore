@@ -1,5 +1,6 @@
 using Newtonsoft.Json.Linq;
 using OmniSharp.Extensions.JsonRpc;
+using OmniSharp.Extensions.JsonRpc.Server;
 using OmniSharp.Extensions.LanguageServer.Protocol;
 using OmniSharp.Extensions.LanguageServer.Protocol.Client.Capabilities;
 using OmniSharp.Extensions.LanguageServer.Protocol.Document;
@@ -157,9 +158,6 @@ internal sealed class CodeActions(
     IMoveCloserToUsageService? closerToUsage = null, IParameterReorderService? parameterReorder = null, IInlineMemberService? inlineMember = null,
     IFactoryMethodService? factoryMethod = null, IDeclareAsClassService? declareAsClass = null)
 {
-    // LSP "RequestFailed": the request is valid, and is refused.
-    private const int RequestFailedCode = -32803;
-
     // the member of an action's data that names the refactoring it resolves to.
     private const string ExtractionDataKey = "refactoring";
 
@@ -582,7 +580,7 @@ internal sealed class CodeActions(
         var refusal = answer.Edit is { } edit && edit.Documents.Any(document => document.Version != version) ? ExtractMethodService.DocumentChanged(kind) : answer.Refusal;
         if (refusal is not null || answer.Edit is null)
         {
-            throw new RpcErrorException(RequestFailedCode, error: null!, refusal ?? string.Empty);
+            throw new RpcErrorException(ErrorCodes.RequestFailed, error: null!, refusal ?? string.Empty);
         }
 
         try
@@ -595,7 +593,7 @@ internal sealed class CodeActions(
         }
         catch (WorkspaceEditNotSupportedException unsupported)
         {
-            throw new RpcErrorException(RequestFailedCode, error: null!, unsupported.Message);
+            throw new RpcErrorException(ErrorCodes.RequestFailed, error: null!, unsupported.Message);
         }
     }
 
@@ -670,7 +668,7 @@ internal sealed class CodeActions(
         var refusal = answer.Edits is not null && answer.Version != version ? MoveMemberService.DocumentChanged(kind) : answer.Refusal;
         if (refusal is not null || answer.Edits is null)
         {
-            throw new RpcErrorException(RequestFailedCode, error: null!, refusal ?? string.Empty);
+            throw new RpcErrorException(ErrorCodes.RequestFailed, error: null!, refusal ?? string.Empty);
         }
 
         try
@@ -679,7 +677,7 @@ internal sealed class CodeActions(
         }
         catch (WorkspaceEditNotSupportedException unsupported)
         {
-            throw new RpcErrorException(RequestFailedCode, error: null!, unsupported.Message);
+            throw new RpcErrorException(ErrorCodes.RequestFailed, error: null!, unsupported.Message);
         }
     }
 
@@ -786,7 +784,7 @@ internal sealed class CodeActions(
         var refusal = answer.Edit is { } edit && edit.Documents.Any(document => document.Version != version) ? EncapsulateFieldService.DocumentChanged() : answer.Refusal;
         if (refusal is not null || answer.Edit is null)
         {
-            throw new RpcErrorException(RequestFailedCode, error: null!, refusal ?? string.Empty);
+            throw new RpcErrorException(ErrorCodes.RequestFailed, error: null!, refusal ?? string.Empty);
         }
 
         try
@@ -800,7 +798,7 @@ internal sealed class CodeActions(
         }
         catch (WorkspaceEditNotSupportedException unsupported)
         {
-            throw new RpcErrorException(RequestFailedCode, error: null!, unsupported.Message);
+            throw new RpcErrorException(ErrorCodes.RequestFailed, error: null!, unsupported.Message);
         }
     }
 
@@ -905,7 +903,7 @@ internal sealed class CodeActions(
         var refusal = answer.Edits is not null && answer.Version != version ? DeclareAsClassService.DocumentChanged() : answer.Refusal;
         if (refusal is not null || answer.Edits is null)
         {
-            throw new RpcErrorException(RequestFailedCode, error: null!, refusal ?? string.Empty);
+            throw new RpcErrorException(ErrorCodes.RequestFailed, error: null!, refusal ?? string.Empty);
         }
 
         try
@@ -914,7 +912,7 @@ internal sealed class CodeActions(
         }
         catch (WorkspaceEditNotSupportedException unsupported)
         {
-            throw new RpcErrorException(RequestFailedCode, error: null!, unsupported.Message);
+            throw new RpcErrorException(ErrorCodes.RequestFailed, error: null!, unsupported.Message);
         }
     }
 
@@ -931,7 +929,7 @@ internal sealed class CodeActions(
         var refusal = answer.Edits is not null && answer.Version != version ? ImplementInterfaceService.DocumentChanged() : answer.Refusal;
         if (refusal is not null || answer.Edits is null)
         {
-            throw new RpcErrorException(RequestFailedCode, error: null!, refusal ?? string.Empty);
+            throw new RpcErrorException(ErrorCodes.RequestFailed, error: null!, refusal ?? string.Empty);
         }
 
         try
@@ -943,7 +941,7 @@ internal sealed class CodeActions(
         }
         catch (WorkspaceEditNotSupportedException unsupported)
         {
-            throw new RpcErrorException(RequestFailedCode, error: null!, unsupported.Message);
+            throw new RpcErrorException(ErrorCodes.RequestFailed, error: null!, unsupported.Message);
         }
     }
 
@@ -993,7 +991,7 @@ internal sealed class CodeActions(
         var refusal = answer.Edits is not null && answer.Version != version ? FactoryMethodService.DocumentChanged() : answer.Refusal;
         if (refusal is not null || answer.Edits is null)
         {
-            throw new RpcErrorException(RequestFailedCode, error: null!, refusal ?? string.Empty);
+            throw new RpcErrorException(ErrorCodes.RequestFailed, error: null!, refusal ?? string.Empty);
         }
 
         try
@@ -1005,7 +1003,7 @@ internal sealed class CodeActions(
         }
         catch (WorkspaceEditNotSupportedException unsupported)
         {
-            throw new RpcErrorException(RequestFailedCode, error: null!, unsupported.Message);
+            throw new RpcErrorException(ErrorCodes.RequestFailed, error: null!, unsupported.Message);
         }
     }
 
