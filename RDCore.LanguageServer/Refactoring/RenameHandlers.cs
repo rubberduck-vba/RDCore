@@ -1,4 +1,5 @@
 using OmniSharp.Extensions.JsonRpc;
+using OmniSharp.Extensions.JsonRpc.Server;
 using OmniSharp.Extensions.LanguageServer.Protocol.Client.Capabilities;
 using OmniSharp.Extensions.LanguageServer.Protocol.Document;
 using OmniSharp.Extensions.LanguageServer.Protocol.Models;
@@ -85,7 +86,7 @@ internal sealed class RenameHandler(IRenameService rename, ILanguageServerFacade
         catch (WorkspaceEditNotSupportedException refused)
         {
             Discard();
-            throw new RpcErrorException(RenameAnswer<WorkspaceEdit>.RequestFailedCode, error: null!, refused.Message);
+            throw new RpcErrorException(ErrorCodes.RequestFailed, error: null!, refused.Message);
         }
     }
 

@@ -28,7 +28,6 @@ internal sealed class UninstallCommand(IConsoleMessageWriter writer, IOptions<Sd
     private InstallLocations Locations { get; } = locations ?? InstallLocations.ForThisUser();
 
     public string Name => CommandNames.UninstallCommand;
-    public IReadOnlyList<string> Aliases => [];
     public string Summary => Resources.Uninstall_Summary;
 
     public async Task<int> ExecuteAsync(IReadOnlyList<string> args, CancellationToken token)

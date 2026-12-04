@@ -32,15 +32,15 @@ internal sealed partial class ProcedureAnalysis
 
     private readonly SortedSet<int> _recordSlots = [];
 
-    // a record parameter or variable, held in its frame.
-    private bool TryHoldRecord(VBType? type, int slot, Symbol symbol)
+    // a record parameter or variable, held in its frame; or a parameter held in its caller's cell (aliased), which needs no frame of its own.
+    private bool TryHoldRecord(VBType? type, int slot, Symbol symbol, bool aliased = false)
     {
         if (type is not VBUserDefinedType || slot < 0)
         {
             return false;
         }
 
-        NeedsFrame = true;
+        NeedsFrame |= !aliased;
         _ = _recordSlots.Add(slot);
         _slotSymbols[slot] = symbol;
         return true;
@@ -55,6 +55,23 @@ internal sealed partial class ProcedureAnalysis
         }
 
         return FieldSlotOf(variable) is { } field && _recordSlots.Contains(field) ? field : null;
+    }
+
+    // the argument of a record or array parameter (MS-VBAL §5.3.1.11): a record or array variable or parameter of the activation of the parameter's very
+    // type, given by reference, is given its cell, which the parameter is a second name for. Any other argument (an element, a field, a variable of a module,
+    // an array of another declared type) is the interpreter's to give, which makes the call.
+    private AliasReferenceNode? AliasArgumentOf(BoundArgument argument)
+    {
+        if (argument is not { Passing: ArgumentPassing.Reference, Value: BoundVariable { IsAutoInstantiated: false, Slot: { } slot } variable }
+            || !ReferenceEquals(slot.Layout, _layout) || variable.Variable is not ITypedSymbol { ResolvedType: { } declared }
+            || !declared.Equals(argument.Parameter.ResolvedType))
+        {
+            return null;
+        }
+
+        return declared is VBUserDefinedType ? (_recordSlots.Contains(slot.Index) ? new AliasReferenceNode(slot.Index, IsArray: false) : null)
+            : ArrayOf(variable) is { Slot: var array } && array == slot.Index ? new AliasReferenceNode(slot.Index, IsArray: true)
+            : null;
     }
 
     // a field of a record of the activation - `r.X`, `r.Inner.X` - and the type it is declared as: a member access of a record, which is bound with no

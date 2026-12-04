@@ -72,7 +72,7 @@ public sealed partial class CompiledActivation
 
     /// <summary>
     /// Whether the cell of an object variable is one a call made directly gives a parameter passed by reference (<see cref="TakeObjectReference"/>): one
-    /// compiled code reads the reference in. A variable held in no such cell is given its address, through the invoker (<see cref="SetObjectReference"/>).
+    /// compiled code reads the reference in. A variable held in no such cell is given its address, through the invoker (<see cref="SetVariableReference"/>).
     /// </summary>
     /// <param name="cell">The cell of the variable given, as <see cref="ObjectCellOf"/> found it.</param>
     public static bool IsObjectCell(object? cell) => cell is ValueBindingHandle;
@@ -216,10 +216,10 @@ public sealed partial class CompiledActivation
     }
 
     // the arguments the frame's end reads which parameters were their caller's variable from (RuntimeProcedureInvoker.ReleaseLocals): the cell of each that
-    // was, for a reference to it; none when no parameter is an object.
+    // was, an object's or a record's or an array's (TakeAlias), for a reference to it; none when no parameter is.
     private IRuntimeValue[]? ArgumentsAsGiven()
     {
-        if (_objectAliases.Length == 0 || Array.IndexOf(_objectAliases, true) < 0)
+        if (Array.IndexOf(_objectAliases, true) < 0 && Array.FindIndex(_aliases, cell => cell is not null) < 0)
         {
             return null;
         }
@@ -230,7 +230,9 @@ public sealed partial class CompiledActivation
         for (var i = 0; i < slots.Length; i++)
         {
             var number = Array.IndexOf(_body.ObjectSlots, slots[i]);
-            arguments[i] = number >= 0 && _objectAliases[number] ? new CellReference(_objects[number]!) : VBObjectValue.Nothing.RuntimeValue;
+            arguments[i] = number >= 0 && _objectAliases[number] ? new CellReference(_objects[number]!)
+                : TryGetGivenAlias(slots[i]) is { } given ? new CellReference(given)
+                : VBObjectValue.Nothing.RuntimeValue;
         }
 
         return arguments;

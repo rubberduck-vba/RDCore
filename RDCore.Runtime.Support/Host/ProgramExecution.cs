@@ -66,6 +66,9 @@ public enum ProgramState
 public sealed class ProgramExecution(IEnvironmentSessionProvider provider, ILogger? logger = null)
 {
     private readonly Lock _sync = new();
+
+    // the breakpoints of a module that was not defined when they were set: a client's own module is defined by the run that first loads it.
+    private readonly Dictionary<string, (Uri? Document, IReadOnlyList<HostBreakpointLine> Lines)> _undefinedModuleBreakpoints = new(StringComparer.OrdinalIgnoreCase);
     private ProgramState _state;
     private SuspendableExecution? _execution;
 
@@ -580,6 +583,11 @@ public sealed class ProgramExecution(IEnvironmentSessionProvider provider, ILogg
         // the module of that name, and not what the name means in code: a class module's name is no value, and a form's is its default instance.
         if (!session.Symbols.TryGetModule(moduleName, out var module))
         {
+            lock (_undefinedModuleBreakpoints)
+            {
+                _undefinedModuleBreakpoints[moduleName] = (documentUri, breakpoints);
+            }
+
             return new DebugBreakpointsResult { Breakpoints = [.. breakpoints.Select(breakpoint => new DebugBreakpoint(breakpoint.Line, false))] };
         }
 
@@ -621,6 +629,25 @@ public sealed class ProgramExecution(IEnvironmentSessionProvider provider, ILogg
                 => new DebugBreakpoint(breakpoint.Line, BreakpointTable.Verify(bodies, document, breakpoint.Line), refused[i]))],
             Judged = bodies.Any(),
         };
+    }
+
+    /// <summary>
+    /// Sets the breakpoints that were asked of a module before it was defined, now that its code is loaded.
+    /// </summary>
+    /// <param name="moduleName">The programmatic name of the module.</param>
+    public void ApplyBreakpointsAskedBeforeDefinition(string moduleName)
+    {
+        (Uri? Document, IReadOnlyList<HostBreakpointLine> Lines) asked;
+        bool kept;
+        lock (_undefinedModuleBreakpoints)
+        {
+            kept = _undefinedModuleBreakpoints.Remove(moduleName, out asked);
+        }
+
+        if (kept)
+        {
+            _ = SetBreakpoints(moduleName, asked.Document, asked.Lines);
+        }
     }
 
     // the documents a module is written in: those its members name (WorkspaceSymbol.DocumentUri), one per part for a module of parts. A module no file

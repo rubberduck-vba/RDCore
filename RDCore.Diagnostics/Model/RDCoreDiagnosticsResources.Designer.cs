@@ -2235,6 +2235,15 @@ namespace RDCore.Diagnostics.Model {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to The accessors of property &apos;{0}&apos; read best as Get, Let, Set..
+        /// </summary>
+        public static string PropertyAccessorOrder_Message {
+            get {
+                return ResourceManager.GetString("PropertyAccessorOrder_Message", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to Module &apos;{0}&apos; declares nothing..
         /// </summary>
         public static string EmptyModule_Message {

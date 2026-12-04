@@ -63,7 +63,7 @@ public sealed partial class CompiledActivation
 
         if (_executor.Expressions.BindArgumentValue(_session, ContextAt(pc), _body.Libraries[library].Parameters[index], written, returned, out var bound) is { } error)
         {
-            _failed = error.IsInternalError ? RuntimeExecutionOutcome.InternalError : RuntimeExecutionOutcome.Error(error.ErrorInfo!);
+            Fail(error);
             return returned;
         }
 

@@ -532,6 +532,8 @@
   href: rdc00315.md
 - name: "RDC00318: Obsolete vbObjectError"
   href: rdc00318.md
+- name: "RDC00319: Property accessor order"
+  href: rdc00319.md
 - name: "RDC00405: Implementations should be private"
   href: rdc00405.md
 - name: "RDC00407: Unmatched event handler"

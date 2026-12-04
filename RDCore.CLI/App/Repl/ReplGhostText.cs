@@ -19,19 +19,13 @@ internal sealed class ReplGhostText(ReplProgram program)
     /// <returns>The rest of the line; <see langword="null"/> when there is no such line, or what is typed is not the start of it.</returns>
     public string? For(string typed)
     {
-        var digits = 0;
-        while (digits < typed.Length && char.IsAsciiDigit(typed[digits]))
-        {
-            digits++;
-        }
-
         // the statement as it is typed: its indentation is the program's, which storing it gives it again. The ghost is asked at each key, and the program is
         // not indented for it.
-        if (digits == 0 || !int.TryParse(typed[..digits], out var number) || program.StatementOf(number) is not { } statement)
+        if (!ReplInputParser.TrySplitNumber(typed, out var number, out var rest) || program.StatementOf(number) is not { } statement)
         {
             return null;
         }
-        var rest = typed[digits..];
+
         if (rest.Length == 0)
         {
             return " " + statement;

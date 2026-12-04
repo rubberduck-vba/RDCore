@@ -14,7 +14,8 @@ namespace RDCore.Runtime.LanguageCore.Static;
 
 // MS-VBAL §5.6.12: a member of an object whose declared type is Object or Variant is bound when the access runs, and a member a class of the project does not
 // declare is a compile error. Either way, what the code does with the member is a fact for tooling (RD-VBA addition), never a declaration. A receiver is a
-// name: what a With block's target or another member gives is not one.
+// name: what a With block's target or another member gives is not one. The fact of a receiver declared As a type nothing declares names that type, as its As
+// clause writes it.
 public static class DeferredMemberAnalysis
 {
     public static ImmutableArray<DeferredMemberFact> Of(
@@ -74,7 +75,12 @@ public static class DeferredMemberAnalysis
 
         public DeferredMemberFact ToFact() => new(receiver, member, Location, [.. Uses], Candidates.Names)
         {
-            ReceiverType = receiverFact.DeclaredType is { } type and not VBUnknownType ? type.Name : null,
+            ReceiverType = receiverFact.DeclaredType switch
+            {
+                VBUnresolvedType unresolved => unresolved.DeclaredName,
+                VBUnknownType or null => null,
+                var type => type.Name,
+            },
             ReceiverVariable = receiverFact.Binding?.Uri,
             Resolved = Candidates.Resolved,
         };

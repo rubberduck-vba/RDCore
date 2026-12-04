@@ -198,8 +198,6 @@ internal class RDCoreConsoleClientHost(ReplWorkspace? scratchWorkspace = null) :
             .AddSingleton<IConsoleMessageWriter, SpectreConsoleMessageWriter>()
             .AddSingleton<IConsoleShellFrame, ConsoleShellFrame>()
             .AddSingleton<ReplSplash>()
-            .AddSingleton<ShowSplashReplCommand>()
-            .AddSingleton<ShowMemoryReplCommand>()
             // the interactive shell and everything it acts on:
             // the program's statements are stored indented by the settings as they are, and indented again when they change. A shell that was given a workspace
             // (no scratch one of its own) runs its lines in that workspace's project, and has no numbered program.

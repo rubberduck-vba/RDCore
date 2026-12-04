@@ -393,6 +393,34 @@ public sealed class CompiledLibraryCallTests
         StringAssert.Contains(observed, "| 5693106 |");
     }
 
+    // MS-VBAL §6.1.2.11.1.22: Len and LenB of a variable of each numeric type and of a Date, an enumeration's and a parameter's by reference included, are
+    // the bytes its type occupies, which compiled code knows without calling the library or reading the variable.
+    [TestMethod]
+    public async Task LenOfAVariableOfEachNumericType_IsItsSizeInCompiledCode()
+    {
+        var observed = await AssertAlikeAsync(Program(
+            "Private Enum Shade",
+            "    Light = 1",
+            "End Enum",
+            "Public Sub Main()",
+            "    Dim N As Long",
+            "    Debug.Print Sized(N)",
+            "End Sub",
+            "Private Function Sized(ByRef P As Long) As Double",
+            "    Dim Y As Byte, K As Integer, L As Long, F As Single, D As Double, C As Currency, T As Date, H As Shade",
+            "    Sized = Len(Y)",
+            "    Sized = Sized * 10 + LenB(K)",
+            "    Sized = Sized * 10 + Len(L)",
+            "    Sized = Sized * 10 + LenB(F)",
+            "    Sized = Sized * 10 + Len(D)",
+            "    Sized = Sized * 10 + LenB(C)",
+            "    Sized = Sized * 10 + Len(T)",
+            "    Sized = Sized * 10 + Len(H)",
+            "    Sized = Sized * 10 + LenB(P)",
+            "End Function"), [("Sized", 0)]);
+        StringAssert.Contains(observed, "| 124488844 |");
+    }
+
     // Len of a Variant that holds a String, Empty or Null. The Len of Null is Null, which compiled code holds in no payload: the interpreter is given the
     // instruction, once.
     [TestMethod]
@@ -410,6 +438,17 @@ public sealed class CompiledLibraryCallTests
             "    If Not U Then Measured = Len(V)",
             "    Measured = Measured * 10 - U",
             "End Function"), [("Measured", 0)], walkBacks: 1);
+
+    // Len and LenB of a Variant that holds a number or a Boolean: the length of its text, as Excel gives it, not its size.
+    [TestMethod]
+    public async Task LenOfAVariantHoldingANumber_IsCalledByCompiledCode()
+        => await AssertAlikeAsync(Program(
+            "Public Sub Main()",
+            "    Debug.Print Measured(12345), Measured(1.5), Measured(True)",
+            "End Sub",
+            "Private Function Measured(ByVal V As Variant) As Long",
+            "    Measured = Len(V) * 100 + LenB(V)",
+            "End Function"), [("Measured", 0)]);
 
     // MS-VBAL §6.1.2.3.1.12: CStr of a Long, a Double, a Boolean, a Date and a Variant, written by Debug.Print and joined to a String, in the session's
     // regional settings: a comma for the decimal separator (fr-FR) and the date in its order.

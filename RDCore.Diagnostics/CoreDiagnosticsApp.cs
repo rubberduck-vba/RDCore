@@ -118,6 +118,7 @@ internal class CoreDiagnosticsApp(
         services.AddSingleton<IModuleAnalyzer, ParamArrayOptionBaseAnalyzer>();
         services.AddSingleton<IModuleAnalyzer, QualifiedArrayOptionBaseAnalyzer>();
         services.AddSingleton<IModuleAnalyzer, ObsoleteObjectErrorConstantAnalyzer>();
+        services.AddSingleton<IModuleAnalyzer, PropertyAccessorOrderAnalyzer>();
         services.AddSingleton<IModuleAnalyzer, StopStatementAnalyzer>();
         services.AddSingleton<IModuleAnalyzer, VariableNotUsedAnalyzer>();
         services.AddSingleton<IModuleAnalyzer, VariableNotAssignedAnalyzer>();

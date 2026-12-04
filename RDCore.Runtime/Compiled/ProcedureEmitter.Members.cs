@@ -17,29 +17,11 @@ internal sealed partial class ProcedureEmitter
         var held = let.ReceiverField is { } path ? EmitObjectFieldCell(new ObjectFieldNode(path)) : null;
         _il.Emit(OpCodes.Ldarg_0);
         _il.Emit(OpCodes.Ldc_I4, let.Field);
-        if (let.WithAt is { } with)
-        {
-            _il.Emit(OpCodes.Ldc_I4, with);
-        }
-        else
-        {
-            _il.Emit(OpCodes.Ldloc, held ?? _objects[let.Receiver!.Value]);
-        }
-
-        if (ScalarKinds.IsIntegral(kind))
-        {
-            _il.Emit(OpCodes.Ldloc, value);
-            _il.Emit(OpCodes.Ldc_R8, 0.0);
-        }
-        else
-        {
-            _il.Emit(OpCodes.Ldc_I8, 0L);
-            _il.Emit(OpCodes.Ldloc, value);
-        }
-
-        _il.Emit(OpCodes.Call, Activation.GetMethod(let.WithAt is null
-            ? nameof(CompiledActivation.TryLetMemberField)
-            : nameof(CompiledActivation.TryLetMemberFieldOfWith))!);
+        var ofWith = EmitReceiver(let.WithAt, held, let.Receiver);
+        LoadAsBoth(value, kind);
+        _il.Emit(OpCodes.Call, Activation.GetMethod(ofWith
+            ? nameof(CompiledActivation.TryLetMemberFieldOfWith)
+            : nameof(CompiledActivation.TryLetMemberField))!);
         _il.Emit(OpCodes.Brfalse, Fail(RecoverAt(let.Offset)));
     }
 
@@ -58,23 +40,6 @@ internal sealed partial class ProcedureEmitter
         _il.Emit(OpCodes.Ldloc, value);
         _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.LetMember))!);
         _il.Emit(OpCodes.Brfalse, CallFailedAfterSpillAt(let.Offset));
-
-        // asked as after a call, which the random failed accesses fail the first read-back after a wait by, whatever the seed.
-        var read = _il.DefineLabel();
-        var unread = _il.DefineLabel();
-        _il.Emit(OpCodes.Ldarg_0);
-        _il.Emit(OpCodes.Call, Activation.GetProperty(nameof(CompiledActivation.ReadsBackAfterCall))!.GetMethod!);
-        _il.Emit(OpCodes.Pop);
-        EmitReload(unread);
-        _il.Emit(OpCodes.Br, read);
-        _il.MarkLabel(unread);
-        _il.Emit(OpCodes.Ldc_I4, let.Offset + 1);
-        _il.Emit(OpCodes.Stloc, _pc);
-        _il.Emit(OpCodes.Br, _unread);
-        _il.MarkLabel(read);
-
-        _il.Emit(OpCodes.Ldarg_0);
-        _il.Emit(OpCodes.Call, Activation.GetProperty(nameof(CompiledActivation.WantsInterpreterAfterCall))!.GetMethod!);
-        _il.Emit(OpCodes.Brtrue, WalkBackAt(let.Offset + 1));
+        EmitReadBack(let.Offset + 1);
     }
 }

@@ -417,9 +417,7 @@ public sealed class ReplServerQuestionsTests
         var editor = new ConsolePromptEditor(new EndingInput(() => { }), new Console(), () => 80);
         var program = new ReplProgram();
         var platform = Substitute.For<IReplPlatformClient>();
-        var shell = new ReplShell(
-            program, console, platform, new ReplDocument(program, platform), Substitute.For<IReplCommandDispatcher>(), NullLogger<ReplShell>.Instance,
-            editor, questions: questions, keys: keys);
+        var shell = ReplShells.Of(program, console, platform, Substitute.For<IReplCommandDispatcher>(), keys, editor, questions: questions);
 
         Assert.IsFalse(answer.IsCompleted, "nothing is asked before the shell runs");
         await shell.RunAsync(Token);
@@ -467,9 +465,8 @@ public sealed class ReplServerQuestionsTests
 
         var program = new ReplProgram();
         var platform = Substitute.For<IReplPlatformClient>();
-        var shell = new ReplShell(
-            program, Substitute.For<IReplConsole>(), platform, new ReplDocument(program, platform), Substitute.For<IReplCommandDispatcher>(), NullLogger<ReplShell>.Instance,
-            editor, questions: questions, keys: keys);
+        var shell = ReplShells.Of(
+            program, Substitute.For<IReplConsole>(), platform, Substitute.For<IReplCommandDispatcher>(), keys, editor, questions: questions);
 
         await shell.RunAsync(Token);
 

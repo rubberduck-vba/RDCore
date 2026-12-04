@@ -741,6 +741,28 @@ public sealed class ProgramExecutionTests
             Assert.AreEqual(ExecutionOutcome.Completed, (await Resume(provider)).Outcome);
         });
 
+    // the shell's program is a module of the client's own, which the run that first sends it defines:
+    // the breakpoint the person set before that run is still waited at.
+    [TestMethod]
+    public async Task ABreakpoint_SetBeforeTheModuleIsDefined_IsWaitedAtByTheFirstRun()
+    {
+        var shell = Program("Public Sub Main()", "    Debug.Print \"A\"", "    Debug.Print \"B\"", "End Sub");
+        var ran = await ModuleWorkspace.RunSessionModuleAsync(
+            [], Program("Public Sub Main()", "End Sub"), "Shell", shell, "Main", debug: true,
+            beforeDefining: async provider =>
+            {
+                var line = new HostBreakpointLine { Line = 2 };
+                var set = await new HostDebugBreakpointsHandler(provider)
+                    .Handle(new HostDebugBreakpointsParams { ModuleName = "Shell", Breakpoints = [line] }, CancellationToken.None);
+
+                Assert.IsFalse(set.Breakpoints.Single().Verified, "nothing is loaded to verify it against yet");
+            });
+
+        Assert.AreEqual(ExecutionOutcome.Suspended, ran.Outcome, ran.ErrorMessage);
+        Assert.AreEqual(2, ran.ErrorLine);
+        CollectionAssert.AreEqual(new[] { "A" }, Lines(ran), "the line before it ran, and the line has not");
+    }
+
     [TestMethod]
     public async Task ABreakpoint_OnALineWithNoStatement_IsNotVerified()
         => await DebugAsync(Counting, async (provider, _, _) =>

@@ -37,7 +37,7 @@ public sealed partial class CompiledActivation
             }
 
             frame.Pc = pc;
-            _failed = stopped.Kind is RuntimeExecutionOutcomeKind.Error ? stopped : RuntimeExecutionOutcome.InternalError;
+            Fail(stopped);
             return -1;
         }
 

@@ -9,22 +9,22 @@ namespace RDCore.Runtime.Compiled;
 /// </summary>
 public enum IneligibilityKind
 {
-    /// <summary>A member of a class: it is called on an object, which compiled code is not given.</summary>
-    MemberOfAClass,
+    /// <summary>
+    /// A member other than a <c>Sub</c>, <c>Function</c> or <c>Property</c> procedure: compiled code compiles procedures only, of a standard module or of
+    /// a class.
+    /// </summary>
+    NotAProcedure,
 
     /// <summary>
-    /// A <c>ParamArray</c> parameter: its elements are the caller's variables, passed by reference, which compiled code holds none of. A scalar parameter
-    /// passed by reference is compiled.
+    /// A field of a record, read or assigned, of a type other than a scalar, a <c>String</c> or a <c>Variant</c>: compiled code reads and writes those fields
+    /// only. Its detail is the field.
     /// </summary>
-    ParameterByReference,
-
-    /// <summary>A parameter, a variable or a result of a type that is no scalar: compiled code holds only scalars, in locals.</summary>
     NotAScalar,
 
-    /// <summary>A <c>Static</c> variable: it outlives the activation, and compiled code keeps its variables in locals that go with it.</summary>
-    StaticVariable,
-
-    /// <summary>An instruction compiled code does not do: a <c>With</c>, a <c>Select Case</c>, a <c>For Each</c>.</summary>
+    /// <summary>
+    /// An instruction compiled code does not do, which the interpreter runs as a step of its own. Its detail is the instruction's kind, or <c>Case</c> for a
+    /// <c>Case</c> clause compiled code does not test.
+    /// </summary>
     Instruction,
 
     /// <summary>A statement compiled code does not do: a call, a <c>Set</c>, a file statement. Its detail is the statement's node.</summary>
@@ -39,7 +39,10 @@ public enum IneligibilityKind
     /// </summary>
     ForCounter,
 
-    /// <summary>A call: compiled code makes none, and a call is the interpreter's to make.</summary>
+    /// <summary>
+    /// A call compiled code does not make itself, which the interpreter makes: as a support call, or as a step of its own. Its detail is the procedure or the
+    /// statement called.
+    /// </summary>
     Call,
 
     /// <summary>
@@ -51,7 +54,10 @@ public enum IneligibilityKind
     /// <summary>A member of an object: compiled code holds no object.</summary>
     Member,
 
-    /// <summary>An element of an array, or a call of a default member: compiled code holds no array and no object.</summary>
+    /// <summary>
+    /// An element of an array compiled code does not read or write: of a rank it does not index, of an array it does not hold, or of the array a
+    /// <c>Variant</c> holds where a subscript and the value both make calls. Its detail is the rank, the bound function or the element.
+    /// </summary>
     Element,
 
     /// <summary>A name bound late, which is resolved when it is evaluated.</summary>
@@ -66,7 +72,10 @@ public enum IneligibilityKind
     /// </summary>
     ForeignVariable,
 
-    /// <summary>A literal that is no scalar - a <c>String</c>, <c>Nothing</c>, <c>Null</c>, <c>Empty</c>: compiled code holds only scalars.</summary>
+    /// <summary>
+    /// A literal of no scalar type (a <c>String</c>, <c>Nothing</c>, <c>Null</c>, <c>Empty</c>) where compiled code evaluates a scalar. Its detail is the
+    /// literal's type.
+    /// </summary>
     Literal,
 
     /// <summary>
@@ -257,7 +266,7 @@ internal sealed record class StringArgumentNode(TextNode Text) : VariantNode;
 internal sealed record class VariantOfNode(PayloadNode Value) : VariantNode;
 
 // an operation of a Variant operand (VariantOperations.Binary): planned for the subtypes of the payloads, as the interpreter plans it.
-internal sealed record class VariantBinaryNode(string Token, VariantNode Left, VariantNode Right) : VariantNode;
+internal sealed record class VariantBinaryNode(VariantOperator Operator, VariantNode Left, VariantNode Right) : VariantNode;
 
 // a negation or a Not of a Variant operand (VariantOperations.Unary).
 internal sealed record class VariantUnaryNode(string Token, VariantNode Operand, bool OfAConstantExpression) : VariantNode;
@@ -290,9 +299,6 @@ internal enum VariantInformation
 // left Is right, of two object variables of the activation, by the slot each is held in; a slot of none is Nothing (ObjectOperations.Is, IsNothing). An
 // operand that is the default instance of a class (LeftMade, RightMade) is compared only once it holds an object (ObjectOperations.HoldsAnObject).
 internal sealed record class IsNode(int? Left, int? Right, bool LeftMade = false, bool RightMade = false) : PayloadNode(ScalarKind.Boolean);
-
-// TypeOf of an object variable of the activation, against the class the body knows by its number (CompiledActivation.TypeOf).
-internal sealed record class TypeOfNode(int Slot, int Class) : PayloadNode(ScalarKind.Boolean);
 
 // an expression of Strings, as RuntimeExpressionEvaluator.TryEvaluateText evaluates it: to the text it is, with no value made of it.
 internal abstract record class TextNode;
@@ -389,6 +395,11 @@ internal sealed record class ObjectArgumentNode(int? Slot) : PayloadNode(default
 // the argument of an object parameter passed by reference that is an object variable of the activation of the parameter's very type (MS-VBAL §5.3.1.11):
 // the variable's address, which the parameter is a second name for, as the interpreter gives it. Only an argument of a call; its Kind is not read.
 internal sealed record class ObjectReferenceNode(int Slot) : PayloadNode(default(ScalarKind));
+
+// the argument of a record or array parameter (MS-VBAL §5.3.1.11: both are passed by reference) that is a record or array variable or parameter of the
+// activation of the parameter's very type: the cell of the variable, which the parameter is a second name for, for a call made directly
+// (CompiledActivation.TakeAlias), or its address, as the interpreter gives it. Only an argument of a call; its Kind is not read.
+internal sealed record class AliasReferenceNode(int Slot, bool IsArray) : PayloadNode(default(ScalarKind));
 
 // the argument of a Variant parameter passed by reference that is a Variant variable or parameter of the activation, or a String variable or parameter of
 // it (MS-VBAL §5.3.1.11): the variable's address, which the parameter is a second name for, as the interpreter gives it
@@ -721,7 +732,7 @@ internal sealed record class CompiledCallee(SDK.Model.Symbols.Abstract.VBTypeMem
     /// <see langword="null"/> (<see cref="TextArgumentNode"/>, <see cref="TextReferenceNode"/>); -1 for any other. Empty when the call has no
     /// <c>String</c> parameter. A call made directly gives the callee's activation its argument in that slot (<see cref="CompiledActivation.TakeText"/>,
     /// <see cref="CompiledActivation.TakeTextReference"/>). A call of a member of an object is made through its binding, which is given the argument
-    /// (<see cref="CompiledActivation.SetText"/>, <see cref="CompiledActivation.SetTextReference"/>): the slot is the one of the member it was bound to.
+    /// (<see cref="CompiledActivation.SetText"/>, <see cref="CompiledActivation.SetVariableReference"/>): the slot is the one of the member it was bound to.
     /// </summary>
     public IReadOnlyList<int> TextSlots { get; init; } = [];
 
@@ -734,8 +745,15 @@ internal sealed record class CompiledCallee(SDK.Model.Symbols.Abstract.VBTypeMem
     public IReadOnlyList<int> ObjectSlots { get; init; } = [];
 
     /// <summary>
-    /// Whether every parameter is a scalar, a <c>String</c> of variable length or an object given in a slot of the callee's layout: what a call made
-    /// through the callee's typed entry gives.
+    /// For each parameter, the slot of the callee's layout a record or array parameter is held in, whose <see cref="Parameters"/> kind is
+    /// <see langword="null"/> (<see cref="AliasReferenceNode"/>); -1 for any other. Empty when the call has no such parameter, or is of a member of an object.
+    /// A call made directly gives the callee's activation the cell of the caller's variable in that slot (<see cref="CompiledActivation.TakeAlias"/>).
+    /// </summary>
+    public IReadOnlyList<int> AliasSlots { get; init; } = [];
+
+    /// <summary>
+    /// Whether every parameter is a scalar, or a <c>String</c> of variable length, an object, a record or an array given in a slot of the callee's layout:
+    /// what a call made through the callee's typed entry gives.
     /// </summary>
     public bool GivesWhatTheEntryTakes
     {
@@ -743,7 +761,8 @@ internal sealed record class CompiledCallee(SDK.Model.Symbols.Abstract.VBTypeMem
         {
             for (var i = 0; i < Parameters.Count; i++)
             {
-                if (Parameters[i] is null && (i >= TextSlots.Count || TextSlots[i] < 0) && (i >= ObjectSlots.Count || ObjectSlots[i] < 0))
+                if (Parameters[i] is null && (i >= TextSlots.Count || TextSlots[i] < 0) && (i >= ObjectSlots.Count || ObjectSlots[i] < 0)
+                    && (i >= AliasSlots.Count || AliasSlots[i] < 0))
                 {
                     return false;
                 }
@@ -792,6 +811,13 @@ internal sealed record class CompiledCallee(SDK.Model.Symbols.Abstract.VBTypeMem
     /// <see cref="CompiledActivation.CallMember"/>). <see cref="Site"/> is then <see langword="null"/>.
     /// </summary>
     public bool CallsOwnMember { get; init; }
+
+    /// <summary>
+    /// Whether the call is of a procedure of a standard module, given no object: neither a member of an object (<see cref="Site"/>), a default member
+    /// (<see cref="DefaultOf"/>) nor a member of the class whose code runs (<see cref="CallsOwnMember"/>). Only such a call is made directly, through
+    /// the callee's typed entry, and gives an object parameter in the slot of the callee's layout that holds it (<see cref="ObjectSlots"/>).
+    /// </summary>
+    public bool IsOfAModule { get; init; }
 
     /// <summary>
     /// Where the call expression is: what the activation that makes the call is located at while the callee runs (<c>CallStackFrame.EnterCall</c>), as the

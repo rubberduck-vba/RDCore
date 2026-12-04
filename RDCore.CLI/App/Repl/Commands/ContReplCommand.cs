@@ -1,4 +1,3 @@
-using RDCore.SDK.Client;
 using RDCore.CLI.ConsoleIO.Model;
 
 namespace RDCore.CLI.App.Repl.Commands;
@@ -16,15 +15,10 @@ internal sealed class ContReplCommand : IReplCommand
     public string Name => ReplCommandNames.Cont;
     public IReadOnlyList<string> Aliases => [ReplCommandNames.Continue];
     public string Summary => Resources.Repl_Cont_Summary;
+    public (MessageKind Kind, string Message)? NeedsAWaitingProgram => (MessageKind.Error, Resources.Repl_CantContinue);
 
     public async Task<ReplCommandResult> ExecuteAsync(ReplCommandContext context, string arguments, CancellationToken token)
     {
-        if (context.Debugger.State is not ReplDebugState.Suspended || !context.Platform.Provides<ProgramDebugging>())
-        {
-            context.Console.WriteMessage(MessageKind.Error, Resources.Repl_CantContinue);
-            return ReplCommandResult.Continue;
-        }
-
         var text = arguments.Trim();
         if (text.Length > 0)
         {

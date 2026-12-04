@@ -14,7 +14,6 @@ namespace RDCore.CLI.App.Repl.Commands;
 internal sealed class EditsReplCommand : IReplCommand
 {
     public string Name => ReplCommandNames.Edits;
-    public IReadOnlyList<string> Aliases => [];
     public string Summary => Resources.Repl_Edits_Summary;
 
     public async Task<ReplCommandResult> ExecuteAsync(ReplCommandContext context, string arguments, CancellationToken token)

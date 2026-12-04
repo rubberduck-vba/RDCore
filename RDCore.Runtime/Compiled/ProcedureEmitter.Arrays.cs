@@ -38,9 +38,18 @@ internal sealed partial class ProcedureEmitter
     // whether the step being emitted keeps the arrays it finds (KeepsArrays).
     private bool _keepsArrays = true;
 
+    // each operation of ArrayOperations that finds an array in its holder, and its twin that finds the array compiled code keeps.
+    private static readonly Dictionary<string, string> KeptOperations = new(StringComparer.Ordinal)
+    {
+        [nameof(ArrayOperations.ScalarElement)] = nameof(ArrayOperations.KeptScalarElement),
+        [nameof(ArrayOperations.VariantElement)] = nameof(ArrayOperations.KeptVariantElement),
+        [nameof(ArrayOperations.ObjectElement)] = nameof(ArrayOperations.KeptObjectElement),
+        [nameof(ArrayOperations.Bound)] = nameof(ArrayOperations.KeptBound),
+    };
+
     // what an element is found in, onto the stack, for the operation of ArrayOperations named: the array compiled code keeps (by reference) and its holder,
-    // for the operation that finds it there, whose name is the operation's prefixed with Kept; or the holder alone. A step that may give a holder another
-    // array finds each in its holder. The name of the operation to call is returned.
+    // for the operation's twin that finds it there (KeptOperations); or the holder alone. A step that may give a holder another array finds each in its
+    // holder. The name of the operation to call is returned.
     private string LoadArrayFor(int array, string operation)
     {
         if (!_keepsArrays || !_knownArrays.TryGetValue(array, out var known))
@@ -51,7 +60,7 @@ internal sealed partial class ProcedureEmitter
 
         _il.Emit(OpCodes.Ldloca, known);
         LoadArrayHolder(array);
-        return "Kept" + operation;
+        return KeptOperations[operation];
     }
 
     // every array compiled code keeps, let go of: each is found in its holder again.
@@ -78,25 +87,8 @@ internal sealed partial class ProcedureEmitter
     // each array's cell, as the frame holds it: none, for one the frame holds no array in yet, whose elements compiled code then finds none of.
     private void EmitArrayEntry()
     {
-        foreach (var slot in _arrays.Keys)
-        {
-            EmitArrayCellOf(slot);
-        }
-
+        EmitSlotCells(_arrays, nameof(CompiledActivation.ArrayCellOf));
         EmitForgetArrays();
-    }
-
-    // each array's cell, found again: what the interpreter ran may have bound the slot to another.
-    private void EmitArrayReload(Label unread)
-    {
-        foreach (var (slot, holder) in _arrays)
-        {
-            _il.Emit(OpCodes.Ldarg_0);
-            _il.Emit(OpCodes.Ldc_I4, slot);
-            _il.Emit(OpCodes.Ldloca, holder);
-            _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.TryReloadArrayCell))!);
-            _il.Emit(OpCodes.Brfalse, unread);
-        }
     }
 
     // the cell an array is held in, onto the stack: an array slot's local; the array an array field is, found through its record now, none when there is no
@@ -303,6 +295,7 @@ internal sealed partial class ProcedureEmitter
                 return AsBoolean();
             }
 
+            // TypeOf, as the interpreter tests it; of Nothing, which raises error 91, the interpreter's.
             case ElementTypeOfNode typeOf:
             {
                 var cell = EmitObjectOperand(typeOf.Element, failure);

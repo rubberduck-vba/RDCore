@@ -78,7 +78,7 @@ public sealed class FormCallProvider(IRuntimeSession session, ExternalWorld outs
     private static readonly string LoadElementKey = GlobalKey(nameof(IStdGlobalClass.LoadElement));
     private static readonly string UnloadElementKey = GlobalKey(nameof(IStdGlobalClass.UnloadElement));
 
-    private static string GlobalKey(string member) => StdLibSymbolReader.ExternalTargetOf(typeof(IStdGlobalClass), typeof(IStdGlobalClass).GetMethod(member)!);
+    private static string GlobalKey(string member) => StdLibSymbolReader.ExternalTargetOf(typeof(IStdGlobalClass), member);
 
     // the VB library's global Forms, a Visual Basic 6.0 program's loaded forms: the session's one collection of them, answered here as UserForms is by the
     // standard library.

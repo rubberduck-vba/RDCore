@@ -858,6 +858,9 @@
   <data name="ObsoleteObjectErrorConstant_Message" xml:space="preserve">
     <value>RD-VBA n&apos;a pas besoin de vbObjectError : une erreur que le programme lève ne se confond jamais avec une erreur d&apos;exécution. Gardez-le seulement dans du code qui s&apos;exécute aussi sous MS-VBA ou VB6.</value>
   </data>
+  <data name="PropertyAccessorOrder_Message" xml:space="preserve">
+    <value>Les accesseurs de la propriété &apos;{0}&apos; se lisent mieux dans l&apos;ordre Get, Let, Set.</value>
+  </data>
   <data name="BooleanAssignedInIfElse_Fix" xml:space="preserve">
     <value>Affecter la condition à &apos;{0}&apos;</value>
   </data>

@@ -1,4 +1,5 @@
 using OmniSharp.Extensions.JsonRpc;
+using OmniSharp.Extensions.JsonRpc.Server;
 using RDCore.SDK.Client;
 using RDCore.SDK.Platform.Protocol;
 using RDCore.SDK.Semantics.Refactoring;
@@ -53,29 +54,29 @@ internal sealed class RefactorApplyHandler(
         if (request.Kind == RefactoringKinds.InlineMember)
         {
             var inlined = await inlineMember!.ApplyAsync(request.Uri!, request.Range.Start, request.Answers, request.Accepted, token);
-            return inlined.Edit ?? throw new RpcErrorException(RefactorRequests.RequestFailedCode, error: null!, inlined.Refusal ?? string.Empty);
+            return inlined.Edit ?? throw new RpcErrorException(ErrorCodes.RequestFailed, error: null!, inlined.Refusal ?? string.Empty);
         }
 
         if (request.Kind == RefactoringKinds.EncapsulateField)
         {
             var encapsulated = await encapsulateField!.ApplyAsync(request.Uri!, request.Range.Start, request.Answers, request.Accepted, token);
-            return encapsulated.Edit ?? throw new RpcErrorException(RefactorRequests.RequestFailedCode, error: null!, encapsulated.Refusal ?? string.Empty);
+            return encapsulated.Edit ?? throw new RpcErrorException(ErrorCodes.RequestFailed, error: null!, encapsulated.Refusal ?? string.Empty);
         }
 
         if (request.Kind == RefactoringKinds.MoveCloserToUsage)
         {
             var moved = await closerToUsage!.ApplyAsync(request.Uri!, request.Range.Start, request.Answers, request.Accepted, token);
-            return moved.Edit ?? throw new RpcErrorException(RefactorRequests.RequestFailedCode, error: null!, moved.Refusal ?? string.Empty);
+            return moved.Edit ?? throw new RpcErrorException(ErrorCodes.RequestFailed, error: null!, moved.Refusal ?? string.Empty);
         }
 
         if (request.Kind == RefactoringKinds.ReorderParameters)
         {
             var reordered = await parameterReorder!.ApplyAsync(request.Uri!, request.Range.Start, request.Answers, request.Accepted, token);
-            return reordered.Edit ?? throw new RpcErrorException(RefactorRequests.RequestFailedCode, error: null!, reordered.Refusal ?? string.Empty);
+            return reordered.Edit ?? throw new RpcErrorException(ErrorCodes.RequestFailed, error: null!, reordered.Refusal ?? string.Empty);
         }
 
         var answer = await extractMethod.ApplyAsync(request.Kind, request.Uri!, request.Range, request.Answers, request.Accepted, token);
-        return answer.Edit ?? throw new RpcErrorException(RefactorRequests.RequestFailedCode, error: null!, answer.Refusal ?? string.Empty);
+        return answer.Edit ?? throw new RpcErrorException(ErrorCodes.RequestFailed, error: null!, answer.Refusal ?? string.Empty);
     }
 }
 
@@ -99,9 +100,6 @@ internal sealed class RefactorIdentifierCheckHandler(
 // what the refactor requests check before they are served.
 file static class RefactorRequests
 {
-    // LSP "RequestFailed": the request is valid, and is refused.
-    public const int RequestFailedCode = -32803;
-
     // JSON-RPC 2.0 "Invalid Params".
     private const int InvalidParamsCode = -32602;
 

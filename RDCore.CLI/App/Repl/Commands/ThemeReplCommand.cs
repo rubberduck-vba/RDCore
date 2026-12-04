@@ -15,39 +15,39 @@ namespace RDCore.CLI.App.Repl.Commands;
 /// <param name="Themes">The themes, and the current one.</param>
 /// <param name="Keys">Where the choice is read.</param>
 /// <param name="Output">Where the menu is drawn; the console unless said otherwise.</param>
-internal record class ThemeReplCommand(IAppThemeService Themes, IConsoleKeys Keys, TextWriter? Output = null) : IReplCommand, IReplCommandDescriptor
+internal record class ThemeReplCommand(IAppThemeService Themes, IConsoleKeys Keys, TextWriter? Output = null) : IReplCommandDescriptor
 {
     private const string Indent = "  ";
     private const string ListArgument = "LIST";
 
     public string Name => ReplCommandNames.Theme;
 
-    public IReadOnlyList<string> Aliases => [];
-
     public string Summary => Resources.Repl_Theme_Summary;
 
     // THEME LIST, and THEME <name> - of the themes there are now, the current one marked.
-    public VerbDescriptor Descriptor => new()
-    {
-        Name = Name,
-        Summary = Summary,
-        Forms =
+    public IReadOnlyList<IReadOnlyList<VerbArgument>> Forms =>
+    [
         [
-            [new VerbArgument { Name = "list", Kind = VerbArgumentKind.Keyword, Values = [new() { Value = ListArgument, Description = Resources.Repl_Theme_List_Detail }] }],
-            [
-                new VerbArgument
-                {
-                    Name = "theme",
-                    Kind = VerbArgumentKind.Choice,
-                    Values = [.. Themes.ThemeNames.Order(StringComparer.OrdinalIgnoreCase).Select(theme => new VerbArgumentValue
-                    {
-                        Value = theme,
-                        Description = theme.Equals(Themes.Theme.Name, StringComparison.OrdinalIgnoreCase) ? "🎨" : null,
-                    })],
-                },
-            ],
+            new VerbArgument
+            {
+                Name = "list",
+                Kind = VerbArgumentKind.Keyword,
+                Values = [new() { Value = ListArgument, Description = Resources.Repl_Theme_List_Detail }],
+            },
         ],
-    };
+        [
+            new VerbArgument
+            {
+                Name = "theme",
+                Kind = VerbArgumentKind.Choice,
+                Values = [.. Themes.ThemeNames.Order(StringComparer.OrdinalIgnoreCase).Select(theme => new VerbArgumentValue
+                {
+                    Value = theme,
+                    Description = theme.Equals(Themes.Theme.Name, StringComparison.OrdinalIgnoreCase) ? "🎨" : null,
+                })],
+            },
+        ],
+    ];
 
     public async Task<ReplCommandResult> ExecuteAsync(ReplCommandContext context, string arguments, CancellationToken token)
     {

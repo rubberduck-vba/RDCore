@@ -485,8 +485,10 @@ public interface IReplCommand
     /// <summary>The command's primary name, as <c>HELP</c> lists it. Matched case-insensitively.</summary>
     string Name { get; }
 
-    /// <summary>Alternative spellings that resolve to this command.</summary>
-    IReadOnlyList<string> Aliases { get; }
+    /// <summary>
+    /// Alternative spellings that resolve to this command; none by default.
+    /// </summary>
+    IReadOnlyList<string> Aliases => [];
 
     /// <summary>A one-line description, for <c>HELP</c>.</summary>
     string Summary { get; }
@@ -496,6 +498,12 @@ public interface IReplCommand
     /// (<see cref="ReplProgram.AttachedToWorkspace"/>).
     /// </summary>
     bool WorksOnTheProgram => false;
+
+    /// <summary>
+    /// What the dispatcher says, as which kind of message, instead of running a command that acts on the program that waits when none does;
+    /// <see langword="null"/> for a command that does not need one.
+    /// </summary>
+    (MessageKind Kind, string Message)? NeedsAWaitingProgram => null;
 
     /// <summary>
     /// Runs the command.
@@ -513,8 +521,15 @@ public interface IReplCommand
 /// The arguments of a command are no VBA - but for the ones that are an expression of the program, which the descriptor says - and a command that describes none is
 /// given no list after its verb at all.
 /// </remarks>
-public interface IReplCommandDescriptor
+public interface IReplCommandDescriptor : IReplCommand
 {
-    /// <summary>The verb and the forms of its arguments, as they are now: a choice can be of what the shell has at the time (its themes).</summary>
-    VerbDescriptor Descriptor { get; }
+    /// <summary>
+    /// The forms of the verb's arguments, as they are when asked: a choice can be of what the shell has at the time (its themes).
+    /// </summary>
+    IReadOnlyList<IReadOnlyList<VerbArgument>> Forms { get; }
+
+    /// <summary>
+    /// The verb, as the command is named, and the forms of its arguments.
+    /// </summary>
+    VerbDescriptor Descriptor => new() { Name = Name, Aliases = Aliases, Summary = Summary, Forms = Forms };
 }

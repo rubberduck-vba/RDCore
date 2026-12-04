@@ -238,6 +238,30 @@ public static class PayloadOperations
     }
 
     /// <summary>
+    /// The operation of payloads of an integral kind <paramref name="operator"/> is (<c>+</c>, <c>-</c>, <c>*</c>, <c>\</c>, <c>Mod</c>), done in
+    /// <paramref name="kind"/>; <see cref="PayloadStatus.Decline"/> for any other operator.
+    /// </summary>
+    internal static PayloadStatus OperateIntegral(VariantOperator @operator, ScalarKind kind, long left, long right, out long result)
+    {
+        switch (@operator)
+        {
+            case VariantOperator.Add:
+                return Add(kind, left, right, out result);
+            case VariantOperator.Subtract:
+                return Subtract(kind, left, right, out result);
+            case VariantOperator.Multiply:
+                return Multiply(kind, left, right, out result);
+            case VariantOperator.IntegerDivide:
+                return IntegerDivide(kind, left, right, out result);
+            case VariantOperator.Modulo:
+                return Modulo(kind, left, right, out result);
+            default:
+                result = 0;
+                return PayloadStatus.Decline;
+        }
+    }
+
+    /// <summary>
     /// <c>left ^ right</c>, of two <c>Double</c>s (<strong>MS-VBAL §5.6.9.3.7</strong>): the left operand raised to the power of the right, 1 when both are
     /// 0, as the boxed evaluation computes it (<see cref="Math.Pow"/>). It declines 0 raised to a negative power, which is error 5, and a power that is no
     /// finite number: of a negative number raised to a fraction, error 5; past the range of a <c>Double</c>, error 6. The boxed evaluation raises them.
@@ -334,6 +358,15 @@ public static class PayloadOperations
         _ => order >= 0,
     };
 
+    // whether Convert converts every value of from to to, short of one out of the range of to: a value of to; an integer or a Boolean, to any kind (a
+    // LongLong to a Single excepted); a Single or a Double, to a Single, a Double, a Boolean or an integer type, which it rounds. What it declines of a value
+    // in range (a Currency, a Date) the boxed coercion converts.
+    internal static bool DeclinesOnlyOutOfRange(ScalarKind from, ScalarKind to)
+        => from == to
+            || from is ScalarKind.Byte or ScalarKind.Integer or ScalarKind.Long or ScalarKind.Boolean
+            || from is ScalarKind.LongLong && to is not ScalarKind.Single
+            || from is ScalarKind.Single or ScalarKind.Double && (to is ScalarKind.Single or ScalarKind.Double or ScalarKind.Boolean || IsWholeKind(to));
+
     /// <summary>
     /// A payload of <paramref name="from"/> converted to <paramref name="to"/> (<strong>MS-VBAL §5.5.1.2.1</strong>), in three cases:
     /// <list type="bullet">
@@ -381,6 +414,14 @@ public static class PayloadOperations
         if (to is ScalarKind.Boolean)
         {
             resultIntegral = (isIntegral ? integral != 0 : floating != 0) ? -1 : 0;
+            return PayloadStatus.Ok;
+        }
+
+        // MS-VBAL §5.5.1.2.2: True let-coerced to a Byte is 255, where every other numeric type takes it as -1, as the boxed coercion does. A Byte compared
+        // with a Boolean is compared as Bytes (OperationPlanner), through this conversion.
+        if (from is ScalarKind.Boolean && to is ScalarKind.Byte)
+        {
+            resultIntegral = integral != 0 ? byte.MaxValue : 0;
             return PayloadStatus.Ok;
         }
 

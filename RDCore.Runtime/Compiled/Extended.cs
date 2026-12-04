@@ -388,15 +388,7 @@ public readonly struct Extended
         return PayloadStatus.Ok;
     }
 
-    private static string TokenOf(ComparisonOperator @operator) => @operator switch
-    {
-        ComparisonOperator.Equal => SDK.Model.Tokens.CompareEqualOp,
-        ComparisonOperator.NotEqual => SDK.Model.Tokens.CompareNotEqualOp,
-        ComparisonOperator.Less => SDK.Model.Tokens.CompareLessThanOp,
-        ComparisonOperator.LessOrEqual => SDK.Model.Tokens.CompareLessThanOrEqualOp,
-        ComparisonOperator.Greater => SDK.Model.Tokens.CompareGreaterThanOp,
-        _ => SDK.Model.Tokens.CompareGreaterThanOrEqualOp,
-    };
+    private static string TokenOf(ComparisonOperator @operator) => VariantOperators.TokenOf(VariantOperators.OperatorOf(@operator));
 
     /// <summary>The value, as the interpreter computes with it: what a test compares the two with.</summary>
     internal WideValue AsWide(ScalarKind type) => new(Wide, ScalarKinds.TypeOf(type), _pending);
