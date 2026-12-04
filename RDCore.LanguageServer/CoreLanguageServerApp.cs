@@ -155,6 +155,8 @@ internal sealed class CoreLanguageServerApp(
         builder.WithHandler<SessionStatusHandler>();
         builder.WithHandler<SessionExecuteHandler>();
         builder.WithHandler<Runtime.CliVerbExecuteHandler>();
+        // and what a client sends under the prefix of an extension's own protocol goes to that extension.
+        ExternalServices.GetRequiredService<Runtime.IExtensionClientRequestRelay>().Configure(builder);
         builder.WithHandler<SessionDiscardHandler>();
         builder.WithHandler<SessionDebugResumeHandler>();
         builder.WithHandler<SessionDebugPauseHandler>();
@@ -389,6 +391,9 @@ internal sealed class CoreLanguageServerApp(
 
         // and what the verbs of the extensions write, as the client runs them.
         ExternalServices.GetRequiredService<Runtime.ICliOutputRelay>().Attach(server);
+
+        // and the notifications of the extensions' own protocols.
+        ExternalServices.GetRequiredService<Runtime.IExtensionClientRequestRelay>().Attach(server);
 
         // and the progress of the work the server does is reported to it, if it shows it.
         progress.Attach(server.WorkDoneManager);

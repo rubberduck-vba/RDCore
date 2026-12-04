@@ -1,4 +1,5 @@
 using MediatR;
+using Microsoft.Extensions.Logging;
 using OmniSharp.Extensions.JsonRpc;
 using OmniSharp.Extensions.JsonRpc.Server;
 using OmniSharp.Extensions.LanguageServer.Protocol.Server;
@@ -42,8 +43,8 @@ internal sealed class ExtensionCliOutputHandler(ICliOutputRelay relay) : IJsonRp
 
 // rdcore/cli/execute, from the client: the verb is run by the extension that declares it, once the workspace the platform was brought up with is defined in
 // the host, which is what a verb that runs its procedures needs.
-internal sealed class CliVerbExecuteHandler(IPlatformOrchestrationService orchestration, IWorkspaceDocumentService documents, ISymbolSyncService symbols)
-    : IJsonRpcRequestHandler<CliExecuteParams, CliExecuteResult>
+internal sealed class CliVerbExecuteHandler(IPlatformOrchestrationService orchestration, IWorkspaceDocumentService documents, ISymbolSyncService symbols,
+    ILogger<CliVerbExecuteHandler> logger) : IJsonRpcRequestHandler<CliExecuteParams, CliExecuteResult>
 {
     public async Task<CliExecuteResult> Handle(CliExecuteParams request, CancellationToken cancellationToken)
     {
@@ -54,9 +55,8 @@ internal sealed class CliVerbExecuteHandler(IPlatformOrchestrationService orches
             await symbols.WorkspaceDefinedAsync(cancellationToken);
         }
 
-        await extension.WaitForReadyAsync(cancellationToken);
-        // the extension's refusal is the client's: the same code, and the same reason.
-        return await extension.SendRequestAsync<CliExecuteParams, CliExecuteResult>(request, cancellationToken).RelayedAsync();
+        return await ExtensionRequests.ForwardAsync(extension, CliVerbRequests.Execute, logger,
+            cancel => extension.SendRequestAsync<CliExecuteParams, CliExecuteResult>(request, cancel), cancellationToken);
     }
 }
 
