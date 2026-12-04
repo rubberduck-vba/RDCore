@@ -78,8 +78,7 @@ Each let-coercion step yields a [LetCoercionResult](https://rubberduck-vba.githu
 
 ## Let-coercion strategies
 
-The let-coercion strategy contract is
-[ILetCoercionRuntimeSemantics](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Runtime.Abstract.ILetCoercionRuntimeSemantics.html).
+The let-coercion strategy contract is `ILetCoercionRuntimeSemantics`.
 `ILetCoercionRuntimeSemantics.EvaluateLetCoercion` and `ILetCoercionRuntimeSemantics.Analyze` take the coerced value's
 own [ExpressionNode](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.AST.Abstract.ExpressionNode.html) rather than a
 [VBOperatorExpression](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.AST.Expressions.VBOperatorExpression.html).

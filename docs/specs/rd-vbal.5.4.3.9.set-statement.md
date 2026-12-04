@@ -91,4 +91,4 @@ the operator pipeline. Let-assignment, by contrast, reuses the operator pipeline
 |Type or member|Role|
 |---|---|
 |`RDCore.Runtime.Semantics.Statements.StatementRuntimeSemanticsProvider`|Dispatches an `AssignmentStatementNode` whose `Kind` is `Set`.|
-|[ISetCoercionRuntimeSemantics](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Runtime.Abstract.ISetCoercionRuntimeSemantics.html)`.EvaluateSetCoercion`|The direct Set-coercion entry point, shared with `WithStatementRuntimeSemantics`.|
+|`ISetCoercionRuntimeSemantics.EvaluateSetCoercion`|The direct Set-coercion entry point, shared with `WithStatementRuntimeSemantics`.|

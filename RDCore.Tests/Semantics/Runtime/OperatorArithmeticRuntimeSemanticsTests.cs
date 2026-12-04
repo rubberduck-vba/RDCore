@@ -18,6 +18,7 @@ using RDCore.SDK.Semantics.Builders;
 using RDCore.SDK.Semantics.Context;
 using RDCore.Runtime.LanguageCore.Errors;
 using RDCore.Runtime.Semantics;
+using RDCore.Runtime.Semantics.Abstract;
 
 namespace RDCore.Tests.Semantics.Runtime;
 

@@ -3,8 +3,7 @@
 > [!NOTE]
 > This section describes the implementation of [**MS-VBAL §5.5.2.2** Runtime semantics](https://learn.microsoft.com/en-us/openspecs/microsoft_general_purpose_programming_languages/ms-vbal/bdd2d85a-3236-4381-b289-002bf0bf8ffd).
 
-Set-coercion is evaluated by `SetCoercionRuntimeSemantics`, through
-[ISetCoercionRuntimeSemantics](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Runtime.Abstract.ISetCoercionRuntimeSemantics.html).
+Set-coercion is evaluated by `SetCoercionRuntimeSemantics`, through `ISetCoercionRuntimeSemantics`.
 
 |Construct|Set-coercion entry point|See|
 |---|---|---|
