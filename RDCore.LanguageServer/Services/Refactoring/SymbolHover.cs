@@ -94,8 +94,8 @@ public sealed record class SymbolHover(string Declaration, string? Container, st
 
     private string? MemberOf(CultureInfo? culture) => Container is null ? null : SymbolTexts.MemberOf(Container, culture);
 
-    // the declaration as code writes it: what is called by its signature, what holds a value by its type. An intrinsic type (MS-VBAL §2.1), which nothing
-    // declares, is its name: Long.
+    // the declaration as code writes it: what is called by its signature, what holds a value by its type (an array by its bounds and its element type,
+    // AsClauses). An intrinsic type (MS-VBAL §2.1), which nothing declares, is its name: Long.
     private static string DeclarationOf(Symbol symbol)
     {
         var access = symbol is AccessibleTypedSymbol { AccessModifier: not AccessModifier.Implicit and var modifier } ? $"{modifier} " : string.Empty;
@@ -112,12 +112,13 @@ public sealed record class SymbolHover(string Declaration, string? Container, st
             VBEnumConstMemberSymbol => symbol.Name,
             VBUserDefinedTypeMemberSymbol => $"{access}Type {symbol.Name}",
             ParamArrayParameterSymbol => $"ParamArray {symbol.Name}() As Variant",
-            VBParameterSymbol parameter => $"{(parameter.IsOptional ? "Optional " : string.Empty)}{PassingOf(parameter.ParameterKind)}{symbol.Name}{AsTypeOf(symbol)}",
-            VBLocalConstantSymbol => $"Const {symbol.Name}{AsTypeOf(symbol)}",
-            VBConstantMemberSymbol => $"{access}Const {symbol.Name}{AsTypeOf(symbol)}",
-            VBLocalVariableSymbol local => $"{(local.IsStatic ? "Static" : "Dim")} {symbol.Name}{AsTypeOf(symbol)}",
-            VBUserDefinedTypeFieldSymbol => $"{symbol.Name}{AsTypeOf(symbol)}",
-            _ => $"{(access.Length > 0 ? access : "Dim ")}{symbol.Name}{AsTypeOf(symbol)}",
+            VBParameterSymbol parameter
+                => $"{(parameter.IsOptional ? "Optional " : string.Empty)}{PassingOf(parameter.ParameterKind)}{symbol.Name}{AsClauses.Of(symbol)}",
+            VBLocalConstantSymbol => $"Const {symbol.Name}{AsClauses.Of(symbol)}",
+            VBConstantMemberSymbol => $"{access}Const {symbol.Name}{AsClauses.Of(symbol)}",
+            VBLocalVariableSymbol local => $"{(local.IsStatic ? "Static" : "Dim")} {symbol.Name}{AsClauses.Of(symbol)}",
+            VBUserDefinedTypeFieldSymbol => $"{symbol.Name}{AsClauses.Of(symbol)}",
+            _ => $"{(access.Length > 0 ? access : "Dim ")}{symbol.Name}{AsClauses.Of(symbol)}",
         };
     }
 
@@ -128,7 +129,4 @@ public sealed record class SymbolHover(string Declaration, string? Container, st
         _ => string.Empty,
     };
 
-    // the type a value is declared as; nothing when it is not known.
-    private static string AsTypeOf(Symbol symbol)
-        => symbol is ITypedSymbol { ResolvedType: { } type } && type is not VBUnknownType ? $" As {type.Name}" : string.Empty;
 }

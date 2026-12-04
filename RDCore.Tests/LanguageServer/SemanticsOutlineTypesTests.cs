@@ -2,6 +2,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using NSubstitute;
 using OmniSharp.Extensions.LanguageServer.Protocol;
+using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using RDCore.LanguageServer.Diagnostics;
 using RDCore.LanguageServer.Parsing;
 using RDCore.LanguageServer.Refactoring;
@@ -22,7 +23,8 @@ namespace RDCore.Tests.LanguageServer;
 
 /// <summary>
 /// <c>rdcore/semantics/outline</c>: what a module declares is outlined with the types the project declares (its classes, enumerations and user-defined
-/// types), as a description of the same declaration says them, and not only the intrinsic types.
+/// types), as a description of the same declaration says them, and not only the intrinsic types. An array is written as its declaration writes it: its bounds
+/// and its element type (MS-VBAL §5.2.3.1.3, §5.3.1.4).
 /// </summary>
 [TestClass]
 public sealed class SemanticsOutlineTypesTests
@@ -34,16 +36,25 @@ public sealed class SemanticsOutlineTypesTests
         "Public Enum Colour",
         "    Red",
         "End Enum",
+        "Private Const GridSize As Long = 3",
         "Private Type TShape",
         "    Tint As Colour",
+        "    State(1 To GridSize, 1 To GridSize) As Colour",
         "End Type",
         "Private this As TShape",
+        "Private rows() As Shape",
+        "Public Function AllRows() As Shape()",
+        "End Function",
         "Public Function Grow(ByVal by As Colour, ByVal other As Shape) As Shape",
         "End Function",
         "Public Property Get Size() As Long",
         "End Property");
 
-    private static async Task<ModuleOutline> OutlineAsync()
+    private static readonly Uri Uri = new WorkspaceDocument("Shape.cls", Root, Shape, version: 1).Id.Uri.ToUri();
+
+    private static async Task<ModuleOutline> OutlineAsync() => (await Service().OutlineAsync(Uri, CancellationToken.None))!;
+
+    private static SemanticsDescriptionService Service()
     {
         var document = new WorkspaceDocument("Shape.cls", Root, Shape, version: 1);
         var uri = document.Id.Uri.ToUri();
@@ -62,10 +73,8 @@ public sealed class SemanticsOutlineTypesTests
         var workspace = new RenameService(
             documents, parsing, OneProject.Composer(documents, parsing, libraries, options), libraries, options, NullLogger<RenameService>.Instance,
             OneProject.Registry());
-        var semantics = new SemanticsDescriptionService(
+        return new SemanticsDescriptionService(
             workspace, Substitute.For<IDocumentDiagnosticsService>(), documents, parsing, new IntrinsicSymbolResolver(), options);
-
-        return (await semantics.OutlineAsync(uri, CancellationToken.None))!;
     }
 
     [TestMethod]
@@ -81,10 +90,40 @@ public sealed class SemanticsOutlineTypesTests
     }
 
     [TestMethod]
-    public async Task AMemberOfAUserDefinedType_IsOutlinedWithItsType()
+    [DataRow("Tint", "Tint As Colour", DisplayName = "a field of an Enum of the module")]
+    [DataRow("State", "State(1 To GridSize, 1 To GridSize) As Colour", DisplayName = "a fixed-size array field of an Enum of the module, by its bounds")]
+    public async Task AMemberOfAUserDefinedType_IsOutlinedWithItsType(string name, string declaration)
     {
         var type = (await OutlineAsync()).Entries.Single(each => each.Name == "TShape");
 
-        Assert.AreEqual("Tint As Colour", Assert.ContainsSingle(type.Children).Declaration);
+        Assert.AreEqual(declaration, type.Children.Single(each => each.Name == name).Declaration);
+    }
+
+    [TestMethod]
+    [DataRow("rows", "Private rows() As Shape", DisplayName = "a dynamic array of a class of the project")]
+    [DataRow("AllRows", "Public Function AllRows() As Shape()", DisplayName = "a function that returns an array of a class of the project")]
+    public async Task AnArray_IsOutlinedByItsBoundsAndItsElementType(string name, string declaration)
+    {
+        var entry = (await OutlineAsync()).Entries.Single(each => each.Name == name);
+
+        Assert.IsTrue(entry.IsArray, "the premise: its declared type is an array");
+        Assert.AreEqual(declaration, entry.Declaration);
+    }
+
+    // describe_at and outline say one declaration the same way: what the outline writes is what a description of it at its name writes.
+    [TestMethod]
+    public async Task AnArrayMemberOfAUserDefinedType_IsDescribedAsItIsOutlined()
+    {
+        var service = Service();
+        var lines = Shape.Split("\r\n");
+        var line = Array.FindIndex(lines, text => text.TrimStart().StartsWith("State(", StringComparison.Ordinal));
+        var at = new Position(line, lines[line].IndexOf("State", StringComparison.Ordinal) + 1);
+
+        var described = await service.DescribeAsync(Uri, at, CancellationToken.None);
+        var outlined = (await service.OutlineAsync(Uri, CancellationToken.None))!.Entries.Single(each => each.Name == "TShape").Children
+            .Single(each => each.Name == "State");
+
+        Assert.AreEqual("State", described.Symbol?.Name, "the premise: the position is the field's name");
+        Assert.AreEqual(outlined.Declaration, described.Symbol!.Declaration);
     }
 }
