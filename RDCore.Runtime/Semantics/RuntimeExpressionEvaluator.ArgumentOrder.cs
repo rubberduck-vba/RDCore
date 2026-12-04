@@ -73,7 +73,7 @@ public sealed partial class RuntimeExpressionEvaluator
 
         var values = given.IsDefault ? WrittenValues(session, context, written) : default;
         var order = given.IsDefault ? ArgumentOrder.Of(values, LastOf(values)) : ArgumentOrder.Of(given);
-        var targetCalls = target is not null && (ArgumentOrder.ContainsCall(target) || ArgumentOrder.NewIn(target).Any());
+        var targetCalls = target is not null && (ArgumentOrder.ContainsCall(target) || ArgumentOrder.ContainsNew(target));
         if (!order.AnyCall && !(targetCalls && AnyRead()))
         {
             return null;
@@ -137,7 +137,7 @@ public sealed partial class RuntimeExpressionEvaluator
         RuntimeSemanticsEvaluationResult? Evaluated(BoundNode node, Evaluation evaluation, bool byValue)
         {
             if (evaluation is Evaluation.Whole
-                || evaluation is Evaluation.Rest && !IsReference(node) && (ArgumentOrder.ContainsCall(node) || ArgumentOrder.NewIn(node).Any())
+                || evaluation is Evaluation.Rest && !IsReference(node) && (ArgumentOrder.ContainsCall(node) || ArgumentOrder.ContainsNew(node))
                 || evaluation is Evaluation.Rest && targetCalls && node is not BoundLiteral && (!IsReference(node) || byValue && IsScalarVariable(node)))
             {
                 return calls.Know(this, session, node, context, whole: true);
@@ -148,7 +148,7 @@ public sealed partial class RuntimeExpressionEvaluator
                 return callFailed;
             }
 
-            if (evaluation is Evaluation.Rest)
+            if (evaluation is Evaluation.Rest && ArgumentOrder.ContainsNew(node))
             {
                 foreach (var created in ArgumentOrder.NewIn(node))
                 {
