@@ -16,8 +16,8 @@ namespace RDCore.Runtime.Semantics.Abstract;
 /// <summary>
 /// The class at the base of the runtime semantics type hierarchy that implements all the runtime semantic rules defined in MS-VBAL.
 /// </summary>
-/// <typeparam name="TContext">The </typeparam>
-/// <typeparam name="TFlags"></typeparam>
+/// <typeparam name="TContext">The semantic context <c>Analyze</c> builds for an operation and <c>Evaluate</c> runs it in.</typeparam>
+/// <typeparam name="TFlags">The semantic flags that describe the operation.</typeparam>
 public abstract record class RuntimeSemantics<TContext, TFlags>()
     where TContext : SemanticContext<TFlags>, new()
     where TFlags : struct, Enum
@@ -26,6 +26,7 @@ public abstract record class RuntimeSemantics<TContext, TFlags>()
     /// Analyzes the specified <c>SyntaxNode</c> in the specified execution context, using the specified inputs.
     /// </summary>
     /// <param name="session">The current execution session: its <c>Symbols.Resolver</c> is the read face over the current execution context.</param>
+    /// <param name="conversionContext">The semantic context of the data type conversions of the inputs.</param>
     /// <param name="builder">A <em>semantic flags builder</em> specifically for the operation defined by the <c>node</c> under scrutiny.</param>
     /// <param name="node">The bound node to analyze.</param>
     /// <param name="inputs">The inputs of the bound node.</param>
@@ -45,8 +46,10 @@ public abstract record class RuntimeSemantics<TContext, TFlags>()
     /// <remarks>
     /// ⚠️ <strong>Does not throw</strong> any run-time errors; instead it packages the error metadata in the result.
     /// </remarks>
-    /// <param name="session">The current execution session: its <c>Symbols.Resolver</c> is the read face over the current execution context;
-    /// <c>Objects</c>/<c>CallStack</c> are here for the runtime semantics that need to instantiate an object or push/pop an activation.</param>
+    /// <param name="session">
+    /// The current execution session: its <c>Symbols.Resolver</c> is the read face over the current execution context, and its <c>Objects</c> and
+    /// <c>CallStack</c> serve the runtime semantics that create an object or push or pop an activation.
+    /// </param>
     /// <param name="context">The semantic context of this operation, built by <c>Analyze</c>.</param>
     /// <param name="node">The bound node to be evaluated.</param>
     /// <param name="inputs">The inputs of the bound node.</param>
