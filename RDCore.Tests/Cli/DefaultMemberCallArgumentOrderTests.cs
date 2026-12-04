@@ -10,6 +10,9 @@ namespace RDCore.Tests.Cli;
 [TestClass]
 public sealed class DefaultMemberCallArgumentOrderTests
 {
+    private static readonly (string Name, string Source) Box = ("Box", ModuleWorkspace.ClassModule("Box",
+        "Public Sub Take1(ByVal A As Long)", "End Sub"));
+
     private static readonly string[] Procedures =
     [
         "Public Trail As String",
@@ -19,7 +22,7 @@ public sealed class DefaultMemberCallArgumentOrderTests
     ];
 
     private static async Task<string> RunAsync(string body, VBExecutionEngine engine)
-        => string.Join(" ", await ModuleWorkspace.RunAsync([], string.Join("\r\n",
+        => string.Join(" ", await ModuleWorkspace.RunAsync([Box], string.Join("\r\n",
             ["Attribute VB_Name = \"Program\"", "Option Explicit", .. Procedures,
                 "Private Sub Body()", .. body.Split(" ;; "), "End Sub",
                 "Public Sub Main()", "    Body", "    Debug.Print acc", "End Sub", ""]), engine));
@@ -30,6 +33,14 @@ public sealed class DefaultMemberCallArgumentOrderTests
         DisplayName = "N18 an argument that raises, on Nothing")]
     [DataRow("N19", "Dim O As Object ;; Dim R As Variant ;; On Error Resume Next ;; R = O(Vl(\"v\", 5)) ;; P Err.Number ;; P Trail", "91|v |",
         DisplayName = "N19 an argument that calls, then 91")]
+    [DataRow("N20", "Dim O As Object ;; Set O = New Box ;; Dim R As Variant ;; On Error Resume Next ;; R = O(1 / 0) ;; P Err.Number", "11|",
+        DisplayName = "N20 an argument that raises, on an object with no default member")]
+    [DataRow("N21", "Dim O As Object ;; Set O = New Box ;; Dim R As Variant ;; On Error Resume Next ;; R = O(Vl(\"v\", 5)) ;; P Err.Number ;; P Trail",
+        "438|v |", DisplayName = "N21 an argument that calls, then 438")]
+    [DataRow("N22", "Dim V As Variant ;; Set V = New Box ;; Dim R As Variant ;; On Error Resume Next ;; R = V(1 / 0) ;; P Err.Number", "11|",
+        DisplayName = "N22 an argument that raises, on a Variant holding an object with no default member")]
+    [DataRow("N23", "Dim V As Variant ;; Set V = New Box ;; Dim R As Variant ;; On Error Resume Next ;; R = V(Vl(\"v\", 5)) ;; P Err.Number ;; P Trail",
+        "438|v |", DisplayName = "N23 a Variant holding such an object, an argument that calls, then 438")]
     public async Task ADefaultMemberCall_EvaluatesItsArgumentsBeforeItsReceiverIsChecked(string row, string body, string expected)
     {
         var interpreted = await RunAsync(body, VBExecutionEngine.Interpreter);
