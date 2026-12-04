@@ -838,22 +838,10 @@ public sealed partial class CompiledActivation : ILightActivation
     // Property Let or Set, as an assignment finds it (ResolveAssignableMember): the accessor itself, of an object of the class the call was bound to, and the
     // one implementing it, of a class that implements that class as an interface. A member of the class whose code runs, named bare, has no site: it is
     // called on Me, which is of that class, and whose class is not looked up. What an object of a class invokes is the same at every call, so the call keeps
-    // the last class's (Invoked).
+    // the last class's (Invoked), and looks the member up (InvokedOf) only for an object of another class.
     private VBTypeMemberSymbol? MemberOf(CompiledCallee called, IObjectInstance target)
     {
-        // the default member of an object of the class it is declared as, and the member implementing it of an object of a class that implements that class
-        // as an interface (MS-VBAL §5.3.1.9), as the interpreter finds it (RuntimeExpressionEvaluator.TryResolveDefaultMember). One of any other class is the
-        // interpreter's to resolve.
-        if (called.DefaultOf is { } declared)
-        {
-            var implementing = target.ClassModule;
-            return ReferenceEquals(implementing, declared) ? called.Procedure
-                : implementing.ImplementedInterfaces.Any(implemented => implemented.Uri.AbsoluteUri == declared.Uri.AbsoluteUri)
-                    ? implementing.FindImplementation(declared, called.Procedure)
-                    : null;
-        }
-
-        if (called.Site is null)
+        if (called.DefaultOf is null && called.Site is null)
         {
             return called.Procedure;
         }
@@ -864,7 +852,7 @@ public sealed partial class CompiledActivation : ILightActivation
             return invoked.Member;
         }
 
-        if (InvokedOf(called, called.Site, actual) is not { } member)
+        if (InvokedOf(called, actual) is not { } member)
         {
             return null;
         }
@@ -873,11 +861,17 @@ public sealed partial class CompiledActivation : ILightActivation
         return member;
     }
 
-    private VBTypeMemberSymbol? InvokedOf(CompiledCallee called, LanguageCore.Binding.BoundMember site, VBClassModuleSymbol actual)
+    // the default member of an object of the class it is declared as, and the member implementing it of an object of a class that implements that class as an
+    // interface (MS-VBAL §5.3.1.9), as the interpreter finds it (RuntimeExpressionEvaluator.TryResolveDefaultMember); one of any other class is the
+    // interpreter's to resolve. A Property Let or Set is found the same way from the class its site is declared as, and any other member as the interpreter
+    // finds it for an expression.
+    private VBTypeMemberSymbol? InvokedOf(CompiledCallee called, VBClassModuleSymbol actual)
     {
-        if (called.Procedure is not (VBPropertyLetMemberSymbol or VBPropertySetMemberSymbol) || site.DeclaredClass is not { } declared)
+        _body.CountMemberLookedUp();
+        var declared = called.DefaultOf ?? (called.Procedure is VBPropertyLetMemberSymbol or VBPropertySetMemberSymbol ? called.Site!.DeclaredClass : null);
+        if (declared is null)
         {
-            return _executor.Expressions.MemberOf(site, actual);
+            return _executor.Expressions.MemberOf(called.Site!, actual);
         }
 
         return ReferenceEquals(actual, declared) ? called.Procedure
@@ -2166,6 +2160,16 @@ internal sealed record class CompiledBody(Func<CompiledActivation, RuntimeExecut
     public long TextsCopied => Interlocked.Read(ref _textsCopied);
 
     internal void CountTextCopied() => Interlocked.Increment(ref _textsCopied);
+
+    private long _membersLookedUp;
+
+    /// <summary>
+    /// How many times a call of a member of an object, or of the default member of one, that the body made looked up the member the object's class invokes
+    /// for it (<see cref="CompiledActivation.CanCallMember"/>): once for a class, and again only for an object of another one.
+    /// </summary>
+    public long MembersLookedUp => Interlocked.Read(ref _membersLookedUp);
+
+    internal void CountMemberLookedUp() => Interlocked.Increment(ref _membersLookedUp);
 
     private long _activationsMade;
 
