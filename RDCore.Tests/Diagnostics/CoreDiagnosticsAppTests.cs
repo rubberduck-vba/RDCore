@@ -26,7 +26,8 @@ public sealed class CoreDiagnosticsAppTests
         extensions.Discover().Returns(_ => throw new InvalidOperationException("discovery failed"));
         var state = Substitute.For<IServerStateProvider>();
         using var app = new CoreDiagnosticsApp(Options.Create(new SdkAppOptions()), Options.Create(new DiagnosticsOptions()), state,
-            new HealthCheckService<CoreDiagnosticsApp>(NullLogger<HealthCheckService<CoreDiagnosticsApp>>.Instance, state, Options.Create(new SdkServerOptions())),
+            new HealthCheckService<CoreDiagnosticsApp>(
+                NullLogger<HealthCheckService<CoreDiagnosticsApp>>.Instance, state, Options.Create(new SdkServerOptions())),
             Substitute.For<ILanguageServerProtocolTransportLayer>(), extensions, NullLogger<CoreDiagnosticsApp>.Instance);
         var services = new ServiceCollection();
         typeof(CoreDiagnosticsApp).GetMethod("ConfigureServices", BindingFlags.Instance | BindingFlags.NonPublic, [typeof(IServiceCollection)])!
