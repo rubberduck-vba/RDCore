@@ -26,7 +26,7 @@ public sealed class InvalidParamArrayUseTests
     [DataRow("Inner p")]
     [DataRow("Inner (p)")]
     [DataRow("Call Inner(p)")]
-    [DataRow("InnerArr p", DisplayName = "Excel: oracle paramarray-resizable P7: passed on to a resizable array parameter")]
+    [DataRow("InnerArr p", DisplayName = "Excel: passed on to a resizable array parameter")]
     [DataRow("InnerImplicit p")]
     [DataRow("Dim t As New Taker: t.Take p")]
     [DataRow("v = Fn(p)")]
@@ -43,18 +43,18 @@ public sealed class InvalidParamArrayUseTests
     public async Task AParamArray_PassedAnyOtherWay_Compiles(string statement)
         => Assert.IsEmpty(await ErrorsOf(statement));
 
-    // MS-VBAL §5.3.1.5: a ParamArray is a resizable array of Variant, which another array is assigned to (§5.5.1.2.7); its dimensions are still the
+    // MS-VBAL §5.3.1.5: a ParamArray is a resizable array of Variant, which another array is assigned to (§5.5.1.2.7); its dimensions are the
     // call's, which nothing gives it or takes away.
     [TestMethod]
-    [DataRow("ReDim p(1)", DisplayName = "Excel: oracle paramarray-resizable P2b and P6: ReDim")]
-    [DataRow("ReDim Preserve p(1)", DisplayName = "Excel: oracle paramarray-resizable P3: ReDim Preserve")]
-    [DataRow("Erase p", DisplayName = "Excel: oracle paramarray-resizable P4: Erase")]
+    [DataRow("ReDim p(1)", DisplayName = "Excel: ReDim")]
+    [DataRow("ReDim Preserve p(1)", DisplayName = "Excel: ReDim Preserve")]
+    [DataRow("Erase p", DisplayName = "Excel: Erase")]
     public async Task AParamArray_GivenOtherDimensions_IsInvalidParamArrayUse(string statement)
         => StringAssert.StartsWith(Assert.ContainsSingle(await ErrorsOf(statement)),
             RDCore.Runtime.LanguageCore.Exceptions.VBCompileError_InvalidParamArrayUse);
 
     [TestMethod]
     public async Task AParamArray_AssignedAnotherArray_Compiles()
-        // Excel: oracle paramarray-resizable P1
-        =>Assert.IsEmpty(await ErrorsOf("p = Array(1)"));
+        // Excel compiles and runs it.
+        => Assert.IsEmpty(await ErrorsOf("p = Array(1)"));
 }

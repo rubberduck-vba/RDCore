@@ -5,7 +5,7 @@
 /// §5.5.1.2.7</strong>), and a copy of it is a resizable <c>Variant()</c>.
 /// </summary>
 /// <remarks>
-/// Each expected outcome is what MS-VBA printed for the same code, in Excel (64-bit, en-US): oracle paramarray-resizable, the row each case names.
+/// Each expected outcome is what MS-VBA printed for the same code, in Excel (64-bit, en-US).
 /// </remarks>
 [TestClass]
 [TestCategory("MS-VBAL 5.3.1.5 Parameter Lists")]
@@ -31,15 +31,15 @@ public sealed class ParamArrayAssignmentTests
 
     [TestMethod]
     [DataRow("p = Array(9) ;; Debug.Print UBound(p) & \"|\" & p(0)", "1, 2", "0|9",
-        DisplayName = "Excel: oracle paramarray-resizable P1: assigned an array, it is that array")]
+        DisplayName = "Excel: assigned an array, it is that array")]
     [DataRow("p = Array(7, 8) ;; Debug.Print UBound(p) & \"|\" & p(1)", "", "1|8",
         DisplayName = "assigned an array when given nothing, it is that array")]
     [DataRow("p(0) = 5 ;; Debug.Print p(0) & \"|\" & p(1)", "1, 2", "5|2",
-        DisplayName = "Excel: oracle paramarray-resizable P5: an element is written in place")]
+        DisplayName = "Excel: an element is written in place")]
     [DataRow("Debug.Print UBound(p) & \"|\" & IsMissing(p)", "", "-1|True",
-        DisplayName = "Excel: oracle paramarray-resizable P6a: given nothing, it has no elements and is missing")]
+        DisplayName = "Excel: given nothing, it has no elements and is missing")]
     [DataRow("v = p ;; ReDim Preserve v(3) ;; Debug.Print TypeName(v) & \"|\" & UBound(v) & \"|\" & v(1)", "1, 2", "Variant()|3|2",
-        DisplayName = "Excel: oracle paramarray-resizable P8: a copy is a resizable array")]
+        DisplayName = "Excel: a copy is a resizable array")]
     public async Task AParamArray_IsAResizableArrayOfVariant(string body, string arguments, string expected)
         => Assert.AreEqual(expected, await RunAsync(body, arguments));
 }
