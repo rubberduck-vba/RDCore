@@ -109,7 +109,8 @@ internal sealed class NumberTextAnalyzer : IModuleAnalyzer
             return literal.StaticValue is VBNumericTypedValue number && Math.Abs(number.AsDouble) is > 0 and < 1;
         }
 
-        return facts.TryGetValue(value.Identity, out var fact) && fact.DeclaredType is "Single" or "Double" or "Currency" or "Decimal" or "Variant";
+        return facts.TryGetValue(value.Identity, out var fact)
+            && fact is { IsArray: false, DeclaredType: "Single" or "Double" or "Currency" or "Decimal" or "Variant" };
     }
 
     private static ExpressionNode Unparenthesized(ExpressionNode expression)

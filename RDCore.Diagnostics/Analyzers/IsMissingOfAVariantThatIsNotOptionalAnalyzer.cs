@@ -57,7 +57,7 @@ internal sealed class IsMissingOfAVariantThatIsNotOptionalAnalyzer : IModuleAnal
             {
                 if (!calls.TryGetValue(fact.Node, out var written) || written.Call.Arguments is not [SimpleNameExpressionNode argument]
                     || !facts.TryGetValue(argument.Identity, out var given)
-                    || given is not { Binding: { } binding, DeclaredType: { } argumentType }
+                    || given is not { Binding: { } binding, IsArray: false, DeclaredType: { } argumentType }
                     || !string.Equals(argumentType, VBTypeNames.VBVariant, StringComparison.OrdinalIgnoreCase))
                 {
                     continue;

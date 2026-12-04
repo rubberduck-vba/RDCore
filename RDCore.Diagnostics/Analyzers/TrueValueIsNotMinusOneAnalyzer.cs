@@ -60,7 +60,8 @@ internal sealed class TrueValueIsNotMinusOneAnalyzer : IModuleAnalyzer
 
         // an operand combined with what holds a number nobody knows is a mask: the bits are what is meant.
         bool IsAMask(ExpressionNode sibling)
-            => facts.TryGetValue(sibling.Identity, out var fact) && IsNumeric(fact.DeclaredType) && !IsConstant(Unparenthesized(sibling), facts, constants);
+            => facts.TryGetValue(sibling.Identity, out var fact) && !fact.IsArray && IsNumeric(fact.DeclaredType)
+                && !IsConstant(Unparenthesized(sibling), facts, constants);
 
         return module.Descendants().Select(ConditionOf).OfType<ExpressionNode>()
             .SelectMany(condition => TruthReads(condition, IsAMask))
@@ -99,7 +100,7 @@ internal sealed class TrueValueIsNotMinusOneAnalyzer : IModuleAnalyzer
             return TruthOperand.Of(value);
         }
 
-        return fact?.DeclaredType switch
+        return fact is { IsArray: true } ? TruthOperand.Opaque : fact?.DeclaredType switch
         {
             VBTypeNames.VBBoolean => TruthOperand.AnyBoolean,
             VBTypeNames.VBVariant or VBTypeNames.VBUnknown => TruthOperand.Unknown,

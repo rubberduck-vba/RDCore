@@ -54,7 +54,7 @@ internal sealed class IsMissingAlwaysFalseAnalyzer : IModuleAnalyzer
                     continue;
                 }
 
-                var isVariant = string.Equals(argumentType, VBTypeNames.VBVariant, StringComparison.OrdinalIgnoreCase);
+                var isVariant = !given.IsArray && string.Equals(argumentType, VBTypeNames.VBVariant, StringComparison.OrdinalIgnoreCase);
                 string message;
                 if (declaredParameters[binding.AbsoluteUri].SelectMany(range => parameters[range]).FirstOrDefault() is { } parameter)
                 {
