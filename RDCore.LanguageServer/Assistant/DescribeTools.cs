@@ -11,7 +11,8 @@ namespace RDCore.LanguageServer.Assistant;
 // the tools that say what code is: each a projection of what rdcore/semantics/describe and /outline answer, with 1-based positions and paths from the
 // workspace root.
 
-internal sealed class DescribeAtTool(AssistantDocuments documents, SemanticsDescriptionService semantics) : AssistantTool<PositionToolArguments, DescribeToolResult>
+internal sealed class DescribeAtTool(AssistantDocuments documents, SemanticsDescriptionService semantics)
+    : AssistantTool<PositionToolArguments, DescribeToolResult>
 {
     public override string Name => CoreAssistantTools.DescribeAt;
 

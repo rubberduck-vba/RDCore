@@ -55,7 +55,9 @@ public sealed class LanguageServerContainersTests
         var path = staged.Staged.GetFileSystemPath();
 
         // the client is about to rename the staged file, which the server's handler verifies with the host's staged files; then it stops the server.
-        await ServeAsync(host, state, async (client, token) => Assert.IsNull(await client.SendRequest("workspace/willRenameFiles", new WillRenameWorkspaceFilesParams
+        await ServeAsync(host, state, async (client, token) => Assert.IsNull(await client.SendRequest(
+            "workspace/willRenameFiles",
+            new WillRenameWorkspaceFilesParams
         {
             Files = [new WorkspaceFileRename { OldUri = staged.Staged.ToString(), NewUri = staged.Target.ToString() }],
         }).Returning<WorkspaceEdit?>(token), "the server answers without an edit"));
@@ -88,7 +90,8 @@ public sealed class LanguageServerContainersTests
     private static IEnumerable<Type> SdkServicesTaken(IServiceCollection services)
         => typeof(CoreLanguageServerApp).Assembly.GetTypes()
             .Where(type => type is { IsClass: true, IsAbstract: false })
-            .SelectMany(type => type.GetConstructors(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance))
+            .SelectMany(type => type.GetConstructors(
+                System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance))
             .SelectMany(constructor => constructor.GetParameters())
             .Select(parameter => parameter.ParameterType)
             .Concat([typeof(ILiveSettings), typeof(IPlatformEnvironment)])
@@ -103,7 +106,8 @@ public sealed class LanguageServerContainersTests
         using var timeout = new CancellationTokenSource(SafetyCap);
         var pipeName = $"rdcore-containers-{Guid.NewGuid():N}";
         var transport = Substitute.For<ILanguageServerProtocolTransportLayer>();
-        transport.ConfigureServer().Returns(_ => new NamedPipeServerStream(pipeName, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous));
+        transport.ConfigureServer().Returns(_ => new NamedPipeServerStream(
+            pipeName, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous));
         using var app = App(host, state, transport);
         var serving = app.RunAsync(host, []);
 
@@ -139,11 +143,14 @@ public sealed class LanguageServerContainersTests
         var parsing = Substitute.For<IParsingClientService>();
         var diagnostics = Substitute.For<IDocumentDiagnosticsService>();
         var publisher = Substitute.For<IDiagnosticsPublisher>();
-        return new CoreLanguageServerApp(host.GetRequiredService<IOptions<SdkAppOptions>>(), state, Substitute.For<IPlatformCompositionService>(), orchestration,
+        return new CoreLanguageServerApp(
+            host.GetRequiredService<IOptions<SdkAppOptions>>(), state, Substitute.For<IPlatformCompositionService>(), orchestration,
             extensions, Substitute.For<IHealthCheckService<CoreLanguageServerApp>>(), transport, Substitute.For<IWorkspaceService>(), documents,
             Substitute.For<IWorkspaceProjects>(), parsing, Substitute.For<ISymbolSyncService>(), diagnostics, publisher,
-            new EditStatusPublication(Substitute.For<IEditStatusMonitor>(), documents, parsing, diagnostics, publisher, NullLogger<EditStatusPublication>.Instance),
-            Substitute.For<IClientInteractionRelay>(), Substitute.For<ISessionStopRelay>(), Substitute.For<IWorkProgressReporter>(), Substitute.For<IWorkspaceRefresh>(),
+            new EditStatusPublication(
+                Substitute.For<IEditStatusMonitor>(), documents, parsing, diagnostics, publisher, NullLogger<EditStatusPublication>.Instance),
+            Substitute.For<IClientInteractionRelay>(), Substitute.For<ISessionStopRelay>(), Substitute.For<IWorkProgressReporter>(),
+            Substitute.For<IWorkspaceRefresh>(),
             NullLogger<CoreLanguageServerApp>.Instance);
     }
 }

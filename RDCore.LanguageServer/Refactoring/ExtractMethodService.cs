@@ -42,8 +42,9 @@ internal sealed record class ExtractMethodAnswer(RefactorWorkspaceEdit? Edit, st
 internal sealed record class ExtractMethodReplacement(string Id, string Label, Uri Document, IReadOnlyList<SourceRange> Ranges);
 
 /// <summary>
-/// Extract Method over the workspace as a rename composes it (<see cref="RenameService.ComposeAsync"/>): the plan of the selection (<see cref="ExtractionAnalysis"/>),
-/// the edit it writes (<see cref="ExtractMethodEdit"/>), indented as the user's settings say, and verified against the workspace composed again with the module
+/// Extract Method over the workspace as a rename composes it (<see cref="RenameService.ComposeAsync"/>): the plan of the selection
+/// (<see cref="ExtractionAnalysis"/>), the edit it writes (<see cref="ExtractMethodEdit"/>), indented as the user's settings say, and verified against the
+/// workspace composed again with the module
 /// as the edit leaves it (<see cref="ExtractionVerification"/>).
 /// </summary>
 /// <remarks>
@@ -57,8 +58,8 @@ internal sealed record class ExtractMethodReplacement(string Id, string Label, U
 /// A program of the platform's BASIC is not extracted from: its lines are not the module they are the body of.
 /// </para>
 /// <para>
-/// It converts a <c>GoSub</c> routine to a procedure as well (<see cref="RefactoringKinds.ConvertGoSub"/>), which extracts the routine a label starts, asked for
-/// by kind: the range is on the label, on a <c>GoSub</c> that names it, or on one of its <c>Return</c>s.
+/// It converts a <c>GoSub</c> routine to a procedure as well (<see cref="RefactoringKinds.ConvertGoSub"/>), which extracts the routine a label
+/// starts, asked for by kind: the range is on the label, on a <c>GoSub</c> that names it, or on one of its <c>Return</c>s.
 /// </para>
 /// </remarks>
 internal sealed class ExtractMethodService(RenameService rename, IParsingClientService parsing, IOptions<SdkAppOptions> options)

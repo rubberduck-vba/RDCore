@@ -73,8 +73,8 @@ internal sealed record class RenameQuestion(ChangeAnnotationIdentifier Annotatio
 internal sealed record class WorkspaceLens(LspRange Range, SymbolLensKind Kind, (string Interface, string Member, Location Declaration)? Implemented = null);
 
 /// <summary>
-/// Renames a symbol of the workspace (<strong>LSP 3.17</strong> §Rename Request, §Prepare Rename Request): the names that refer to it in every document, and no
-/// other name (<see cref="SymbolRename"/>).
+/// Renames a symbol of the workspace (<strong>LSP 3.17</strong> §Rename Request, §Prepare Rename Request): the names that refer to it in every document,
+/// and no other name (<see cref="SymbolRename"/>).
 /// </summary>
 /// <remarks>
 /// The workspace is composed from the parse of each document as the server holds it (the text the client last sent), each project among the libraries and the

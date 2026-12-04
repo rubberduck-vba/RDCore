@@ -319,7 +319,8 @@ public sealed class EncapsulateFieldCodeActionTests
             CancellationToken.None);
         Assert.IsTrue(applied.Documents.Single().Edits.Any(each => each.NewText.Contains("Public Property Get count() As Long")));
 
-        await Assert.ThrowsExactlyAsync<RpcErrorException>(() => new RefactorApplyHandler(new ExtractMethodService(_rename, _parsing, _options), _capabilities, Sut()).Handle(
+        var apply = new RefactorApplyHandler(new ExtractMethodService(_rename, _parsing, _options), _capabilities, Sut());
+        await Assert.ThrowsExactlyAsync<RpcErrorException>(() => apply.Handle(
             new RefactorApplyRequest { Kind = RefactoringKinds.EncapsulateField, Uri = Document.ToUri(), Range = range }, CancellationToken.None));
     }
 
