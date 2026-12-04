@@ -108,6 +108,11 @@ they are given to, named arguments included, and the last argument is the last o
    With `Tagged` returning a new object and `Pick` returning its first argument,
    `Pick(Tagged("a"), Tagged("b")).Pair(Tagged("c"), Tagged("d"))` frees `b`, then `c` and `d`, then `a`, which `Pick` returned.
 
+A member call bound late, on an object declared `Object` or on a `Variant`, evaluates its arguments left to right as they are written,
+in place of steps 1 and 3, and the first argument that raises an error stops the rest. With `O` declared `Object`,
+`R = O.Sum2F(1 / X, Vl("b", 2))` raises 11 (Division by zero) for `X` at `0` and does not call `Vl`; with `B` declared as the class,
+`R = B.Sum2F(1 / X, Vl("b", 2))` calls `Vl` first, then raises 11.
+
 A call is a `Function`, `Sub` or `Property Get` called, a member of an object (a public variable of an object included), or a
 function of the standard library. `New` is not a call. The standard library evaluates `Len`, `LenB`, `InStr`, `StrComp`, `Abs`,
 `Sgn`, `Int`, `Fix`, `CBool`, `CByte`, `CCur`, `CDate`, `CDbl`, `CInt`, `CLng`, `CLngLng`, `CLngPtr`, `CSng`, `CStr` and `CVar`

@@ -79,7 +79,7 @@ public sealed class MemberCallArgumentOrderTests
         "11||", DisplayName = "N38 a late-bound call statement, the call after the raising argument never runs")]
     [DataRow("N40", "Dim B As Box ;; Set B = New Box ;; Dim X As Long ;; Dim R As Variant ;; On Error Resume Next ;; R = B.Sum2F(1 / X, Vl(\"b\", 2))"
         + " ;; P Err.Number ;; P Trail", "11|b |", DisplayName = "N40 an early-bound call is hoisted ahead of the argument that raises")]
-    [DataRow("N26","Dim O As Object ;; Dim R As Variant ;; On Error Resume Next ;; R = O.Sum2F(Vl(\"a\", 1), 1 / 0) ;; P Err.Number ;; P Trail",
+    [DataRow("N26", "Dim O As Object ;; Dim R As Variant ;; On Error Resume Next ;; R = O.Sum2F(Vl(\"a\", 1), 1 / 0) ;; P Err.Number ;; P Trail",
         "11|a |", DisplayName = "N26 a second argument that raises, the first has run")]
     [DataRow("N30", "Dim O As Object ;; Set O = New Box ;; Dim R As Variant ;; On Error Resume Next ;; R = O.NoSuch(Vl(\"a\", 1), Vl(\"b\", 2))"
         + " ;; P Err.Number ;; P Trail", "438|a b |", DisplayName = "N30 two arguments that call, then 438")]
