@@ -1038,8 +1038,8 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
         isRecursive = false;
         if (indexed.IsNothing())
         {
-            return RuntimeSemanticsEvaluationResult.Error(VBRuntimeErrorInfo.For(
-                VBRuntimeErrorId.ObjectVariableOrWithBlockVariableNotSet, expression.SourceLocation, Exceptions.VBMemberAccess_ObjectVariableNotSet_Verbose));
+            return ArgumentsBeforeReceiverError(session, context, indexExpression.Arguments, RuntimeSemanticsEvaluationResult.Error(VBRuntimeErrorInfo.For(
+                VBRuntimeErrorId.ObjectVariableOrWithBlockVariableNotSet, expression.SourceLocation, Exceptions.VBMemberAccess_ObjectVariableNotSet_Verbose)));
         }
 
         if (TryResolveDefaultMember(session, context, indexExpression.Callee, indexed) is not { } defaultMember)

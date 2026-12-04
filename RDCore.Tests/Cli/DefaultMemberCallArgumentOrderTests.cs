@@ -1,0 +1,39 @@
+using RDCore.SDK.Runtime.Abstract.Execution;
+
+namespace RDCore.Tests.Cli;
+
+/// <summary>
+/// The order a default-member call, <c>O(args)</c>, evaluates its parts in: the arguments first, then the receiver is checked (error 91 when it is
+/// Nothing), as <strong>MS-VBA</strong> does it (observed in Excel, 64-bit). An argument that raises an error wins over the receiver's; an argument
+/// that calls runs before it. MS-VBAL §5.6.13 does not say. <c>Vl</c> writes its tag to <c>Trail</c>.
+/// </summary>
+[TestClass]
+public sealed class DefaultMemberCallArgumentOrderTests
+{
+    private static readonly string[] Procedures =
+    [
+        "Public Trail As String",
+        "Private acc As String",
+        "Private Sub P(ByVal x As Variant)", "    acc = acc & CStr(x) & \"|\"", "End Sub",
+        "Private Function Vl(ByVal Tag As String, ByVal V As Long) As Long", "    Trail = Trail & Tag & \" \"", "    Vl = V", "End Function",
+    ];
+
+    private static async Task<string> RunAsync(string body, VBExecutionEngine engine)
+        => string.Join(" ", await ModuleWorkspace.RunAsync([], string.Join("\r\n",
+            ["Attribute VB_Name = \"Program\"", "Option Explicit", .. Procedures,
+                "Private Sub Body()", .. body.Split(" ;; "), "End Sub",
+                "Public Sub Main()", "    Body", "    Debug.Print acc", "End Sub", ""]), engine));
+
+    [TestMethod]
+    [TestCategory("MS-VBAL 5.6.13 Index Expressions")]
+    [DataRow("N18", "Dim O As Object ;; Dim R As Variant ;; On Error Resume Next ;; R = O(1 / 0) ;; P Err.Number", "11|",
+        DisplayName = "N18 an argument that raises, on Nothing")]
+    [DataRow("N19", "Dim O As Object ;; Dim R As Variant ;; On Error Resume Next ;; R = O(Vl(\"v\", 5)) ;; P Err.Number ;; P Trail", "91|v |",
+        DisplayName = "N19 an argument that calls, then 91")]
+    public async Task ADefaultMemberCall_EvaluatesItsArgumentsBeforeItsReceiverIsChecked(string row, string body, string expected)
+    {
+        var interpreted = await RunAsync(body, VBExecutionEngine.Interpreter);
+        var compiled = await RunAsync(body, VBExecutionEngine.Compiled);
+        Assert.IsTrue(expected == interpreted && expected == compiled, $"{row}: expected '{expected}', interpreter '{interpreted}', compiled '{compiled}'");
+    }
+}
