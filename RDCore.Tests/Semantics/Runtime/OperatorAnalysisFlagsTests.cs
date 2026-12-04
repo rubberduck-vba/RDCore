@@ -35,7 +35,7 @@ public sealed class OperatorAnalysisFlagsTests : LetCoercionRuntimeSemanticsTest
     private static VBUnaryOperatorExpressionNode UnaryOf(string token)
         => new(token, NodeId, TestLocations.TestLocation, [new LiteralExpressionNode(default, TestLocations.TestLocation, new VBIntegerValue((short)0))]);
 
-    private static TFlags FlagsOf<TContext, TFlags>(IRuntimeSemantics<TContext, TFlags> semantics, params VBTypedValue[] operands)
+    private static TFlags FlagsOf<TContext, TFlags>(RuntimeSemantics<TContext, TFlags> semantics, params VBTypedValue[] operands)
         where TContext : SemanticContext<TFlags>, new() where TFlags : struct, Enum
         => OperatorAnalysisHarness.Analyze(semantics, operands.Length == 1 ? UnaryOf("-") : ThrowawayExpression, operands).Flags;
 
@@ -266,18 +266,18 @@ public sealed class OperatorAnalysisFlagsTests : LetCoercionRuntimeSemanticsTest
         yield return [new BinaryImpLogicalOperatorRuntimeSemantics(Provider(), Formatter())];
     }
 
-    private static LogicalOperatorSemanticFlags Logic(IRuntimeSemantics<BinaryLogicalOperatorSemanticContext, LogicalOperatorSemanticFlags> op, VBTypedValue left, VBTypedValue right)
+    private static LogicalOperatorSemanticFlags Logic(RuntimeSemantics<BinaryLogicalOperatorSemanticContext, LogicalOperatorSemanticFlags> op, VBTypedValue left, VBTypedValue right)
         => FlagsOf(op, left, right);
 
     [TestMethod]
     [DynamicData(nameof(LogicalOperators))]
-    public void IntegralOperands_MakeABitwiseOperation_InTheirOwnType(IRuntimeSemantics<BinaryLogicalOperatorSemanticContext, LogicalOperatorSemanticFlags> op)
+    public void IntegralOperands_MakeABitwiseOperation_InTheirOwnType(RuntimeSemantics<BinaryLogicalOperatorSemanticContext, LogicalOperatorSemanticFlags> op)
         => Assert.AreEqual(LogicalOperatorSemanticFlags.IsBitwiseSemantics | LogicalOperatorSemanticFlags.LongEffectiveType,
             Logic(op, new VBLongValue(6), new VBLongValue(3)));
 
     [TestMethod]
     [DynamicData(nameof(LogicalOperators))]
-    public void BooleanOperands_MakeALogicalOperation_NotABitwiseOne(IRuntimeSemantics<BinaryLogicalOperatorSemanticContext, LogicalOperatorSemanticFlags> op)
+    public void BooleanOperands_MakeALogicalOperation_NotABitwiseOne(RuntimeSemantics<BinaryLogicalOperatorSemanticContext, LogicalOperatorSemanticFlags> op)
         => Assert.AreEqual(LogicalOperatorSemanticFlags.BooleanEffectiveType, Logic(op, VBBooleanValue.True, VBBooleanValue.False));
 
     [TestMethod]
@@ -294,7 +294,7 @@ public sealed class OperatorAnalysisFlagsTests : LetCoercionRuntimeSemanticsTest
 
     [TestMethod]
     [DynamicData(nameof(LogicalOperators))]
-    public void ALongLong_IsALongLong_NotALong(IRuntimeSemantics<BinaryLogicalOperatorSemanticContext, LogicalOperatorSemanticFlags> op)
+    public void ALongLong_IsALongLong_NotALong(RuntimeSemantics<BinaryLogicalOperatorSemanticContext, LogicalOperatorSemanticFlags> op)
     {
         var flags = Logic(op, new VBLongLongValue(1), new VBLongLongValue(3));
 
@@ -304,17 +304,17 @@ public sealed class OperatorAnalysisFlagsTests : LetCoercionRuntimeSemanticsTest
 
     [TestMethod]
     [DynamicData(nameof(LogicalOperators))]
-    public void ANullOperand_IsFlagged(IRuntimeSemantics<BinaryLogicalOperatorSemanticContext, LogicalOperatorSemanticFlags> op)
+    public void ANullOperand_IsFlagged(RuntimeSemantics<BinaryLogicalOperatorSemanticContext, LogicalOperatorSemanticFlags> op)
         => Assert.IsTrue(Logic(op, VBNullValue.Null, new VBLongValue(3)).HasFlag(LogicalOperatorSemanticFlags.HasNullOperand));
 
     [TestMethod]
     [DynamicData(nameof(LogicalOperators))]
-    public void TwoNulls_HaveANullEffectiveType_AndAreNotBitwise(IRuntimeSemantics<BinaryLogicalOperatorSemanticContext, LogicalOperatorSemanticFlags> op)
+    public void TwoNulls_HaveANullEffectiveType_AndAreNotBitwise(RuntimeSemantics<BinaryLogicalOperatorSemanticContext, LogicalOperatorSemanticFlags> op)
         => Assert.AreEqual(LogicalOperatorSemanticFlags.HasNullOperand | LogicalOperatorSemanticFlags.NullEffectiveType, Logic(op, VBNullValue.Null, VBNullValue.Null));
 
     [TestMethod]
     [DynamicData(nameof(LogicalOperators))]
-    public void ANonNullOperation_HasNoNullOperand(IRuntimeSemantics<BinaryLogicalOperatorSemanticContext, LogicalOperatorSemanticFlags> op)
+    public void ANonNullOperation_HasNoNullOperand(RuntimeSemantics<BinaryLogicalOperatorSemanticContext, LogicalOperatorSemanticFlags> op)
         => Assert.IsFalse(Logic(op, new VBLongValue(1), new VBLongValue(3)).HasFlag(LogicalOperatorSemanticFlags.HasNullOperand));
 
     [TestMethod]
@@ -395,7 +395,7 @@ public sealed class OperatorAnalysisFlagsTests : LetCoercionRuntimeSemanticsTest
 
     // an object is no operand of any operator here: there is no effective type to report, and the operation's error says why.
 
-    private static void AssertNoEffectiveType<TContext, TFlags>(IRuntimeSemantics<TContext, TFlags> op, params VBTypedValue[] operands)
+    private static void AssertNoEffectiveType<TContext, TFlags>(RuntimeSemantics<TContext, TFlags> op, params VBTypedValue[] operands)
         where TContext : SemanticContext<TFlags>, new()
         where TFlags : struct, Enum
     {

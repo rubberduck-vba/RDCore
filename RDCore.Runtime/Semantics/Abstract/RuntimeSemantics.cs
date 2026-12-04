@@ -18,14 +18,14 @@ namespace RDCore.Runtime.Semantics.Abstract;
 /// </summary>
 /// <typeparam name="TContext">The </typeparam>
 /// <typeparam name="TFlags"></typeparam>
-public abstract record class RuntimeSemantics<TContext, TFlags>() : IRuntimeSemantics<TContext, TFlags>
+public abstract record class RuntimeSemantics<TContext, TFlags>()
     where TContext : SemanticContext<TFlags>, new()
     where TFlags : struct, Enum
 {
     /// <summary>
     /// Analyzes the specified <c>SyntaxNode</c> in the specified execution context, using the specified inputs.
     /// </summary>
-    /// <param name="resolver">A read-only interface over the current execution context..</param>
+    /// <param name="session">The current execution session: its <c>Symbols.Resolver</c> is the read face over the current execution context.</param>
     /// <param name="builder">A <em>semantic flags builder</em> specifically for the operation defined by the <c>node</c> under scrutiny.</param>
     /// <param name="node">The bound node to analyze.</param>
     /// <param name="inputs">The inputs of the bound node.</param>
@@ -45,7 +45,8 @@ public abstract record class RuntimeSemantics<TContext, TFlags>() : IRuntimeSema
     /// <remarks>
     /// ⚠️ <strong>Does not throw</strong> any run-time errors; instead it packages the error metadata in the result.
     /// </remarks>
-    /// <param name="resolver">A read-only interface over the current execution context.</param>
+    /// <param name="session">The current execution session: its <c>Symbols.Resolver</c> is the read face over the current execution context;
+    /// <c>Objects</c>/<c>CallStack</c> are here for the runtime semantics that need to instantiate an object or push/pop an activation.</param>
     /// <param name="context">The semantic context of this operation, built by <c>Analyze</c>.</param>
     /// <param name="node">The bound node to be evaluated.</param>
     /// <param name="inputs">The inputs of the bound node.</param>
@@ -61,7 +62,7 @@ public abstract record class RuntimeSemantics<TContext, TFlags>() : IRuntimeSema
     /// <remarks>
     /// ⚠️ <strong>Must not throw, nor implicate any side-effecting run-time calls.</strong> Base implementation invokes the base <c>abstract Evaluate</c> templated method.
     /// </remarks>
-    /// <param name="resolver">A read-only interface over the current execution context..</param>
+    /// <param name="session">The current execution session: its <c>Symbols.Resolver</c> is the read face over the current execution context.</param>
     /// <param name="context">The semantic context of this operation, built by <c>Analyze</c>.</param>
     /// <param name="node">The <em>bound node</em> to be evaluated.</param>
     /// <param name="effectiveType">The <em>effective type</em> of the operation.</param>

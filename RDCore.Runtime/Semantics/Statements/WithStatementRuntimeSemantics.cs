@@ -85,10 +85,7 @@ public sealed record class WithStatementRuntimeSemantics(
 
         if (held is VBObjectValue)
         {
-            var setResult = SetCoercionSemantics.EvaluateSetCoercion(session, withStatement.WithExpression, held, held.TypeInfo);
-            return setResult.IsSuccess
-                ? RuntimeSemanticsEvaluationResult.Success(setResult.Result!)
-                : RuntimeSemanticsEvaluationResult.Error(setResult.ErrorInfo!);
+            return SetCoercionSemantics.EvaluateSetCoercion(session, withStatement.WithExpression, held, held.TypeInfo);
         }
 
         if (held is not VBUserDefinedTypeValue)

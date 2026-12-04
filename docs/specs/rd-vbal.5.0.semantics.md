@@ -8,7 +8,7 @@ RD-VBA defines two types of _abstract semantics_:
 |Semantics|Defined by|Availability to the _semantic analysis layer_|
 |---|---|---|
 |_Static semantics_ ([**§5.0.1**](#501-static-semantics))|`IStaticSemantics`|Fully available.|
-|_Runtime semantics_ ([**§5.0.2**](#502-runtime-semantics))|`IRuntimeSemantics<TContext, TFlags>` (RDCore.Runtime)|Partially available, for simulated execution pipelines.|
+|_Runtime semantics_ ([**§5.0.2**](#502-runtime-semantics))|`RuntimeSemantics<TContext, TFlags>` (RDCore.Runtime)|Partially available, for simulated execution pipelines.|
 
 _Static semantics_ are effective in _design-time_. _Runtime semantics_ are generally unavailable in a _static
 context_.
