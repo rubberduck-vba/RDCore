@@ -45,7 +45,8 @@ public static class InlayHints
             return null;
         }
 
-        var scope = context.ScopeTree.ScopeFor(CompletionCandidates.OriginAt(context.ScopeTree, module.Module, callee.Location.Range.Start, module.Document));
+        var scope = context.ScopeTree.ScopeFor(CompletionCandidates.OriginAt(context.ScopeTree, module.Module, callee.SourceLocation.Range.Start,
+            module.Document));
         return context.Resolver.ResolveValue(name.IdentifierName, ScopeKind.Global, scope.Uri).Symbol;
     }
 }

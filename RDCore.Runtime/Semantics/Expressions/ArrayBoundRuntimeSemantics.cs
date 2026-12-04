@@ -97,5 +97,5 @@ public static class ArrayBoundRuntimeSemantics
     }
 
     private static RuntimeSemanticsEvaluationResult Fail(ArrayBoundExpressionNode node, VBRuntimeErrorId id, string verbose)
-        => RuntimeSemanticsEvaluationResult.Error(VBRuntimeErrorInfo.For(id, node.Location, verbose));
+        => RuntimeSemanticsEvaluationResult.Error(VBRuntimeErrorInfo.For(id, node.SourceLocation, verbose));
 }

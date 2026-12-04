@@ -27,7 +27,7 @@ internal sealed class ProcedureConstantLengthAnalyzer : IModuleAnalyzer
                 .Where(constant => constant.ConstKind == ConstKind.Local && constant.Descendants().OfType<IndexExpressionNode>().Any(IsLen))
                 .Select(constant => new AnalyzerFinding(
                     RDCoreDiagnosticId.ProcedureConstantLength.ToCode(),
-                    constant.Location.Range,
+                    constant.SourceLocation.Range,
                     DiagnosticSeverity.Warning,
                     AnalyzerMessages.Format(RDCoreDiagnosticsResources.ProcedureConstantLength_Message, constant.Name)))
             : [];

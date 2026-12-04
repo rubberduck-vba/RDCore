@@ -40,7 +40,7 @@ internal sealed class IsMissingAlwaysFalseAnalyzer : IModuleAnalyzer
         }
 
         var calls = module.Descendants().OfType<IndexExpressionNode>().ToDictionary(call => call.Identity);
-        var parameters = module.Descendants().OfType<ParameterDeclarationNode>().ToLookup(parameter => parameter.Location.Range);
+        var parameters = module.Descendants().OfType<ParameterDeclarationNode>().ToLookup(parameter => parameter.SourceLocation.Range);
         var declaredParameters = semantics.Declarations.Where(declaration => declaration.Kind is DeclarationKind.Parameter)
             .ToLookup(declaration => declaration.Symbol.AbsoluteUri, declaration => declaration.Location.Range);
         foreach (var procedure in semantics.Procedures)
@@ -89,7 +89,7 @@ internal sealed class IsMissingAlwaysFalseAnalyzer : IModuleAnalyzer
                             new EditFix
                             {
                                 Title = AnalyzerMessages.Format(RDCoreDiagnosticsResources.IsMissingAlwaysFalse_Fix, argument.IdentifierName),
-                                Edits = [new TextEdit { Range = call.Location.Range.ToLsp(), NewText = "False" }],
+                                Edits = [new TextEdit { Range = call.SourceLocation.Range.ToLsp(), NewText = "False" }],
                             },
                         ],
                     },

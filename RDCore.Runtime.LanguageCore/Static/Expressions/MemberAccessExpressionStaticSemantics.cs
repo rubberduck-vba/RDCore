@@ -46,7 +46,8 @@ public sealed record class MemberAccessExpressionStaticSemantics : IStaticSemant
             // a number, a String, a Boolean or a Date has no members, nor does an array, fixed-size or resizable, read or assigned: MS-VBA refuses a member of one at
             // compile time (observed in Excel). Any other type that is not known to own members is deferred, not an error.
             return owner is VBNumericType or VBStringType or VBBooleanType or VBDateType or VBArrayType
-                ? StaticSemanticsEvaluationResult.Error(VBCompileErrorInfo.For(VBCompileErrorId.InvalidQualifier, expression.Location, memberAccess.Member.IdentifierName))
+                ? StaticSemanticsEvaluationResult.Error(VBCompileErrorInfo.For(VBCompileErrorId.InvalidQualifier, expression.SourceLocation,
+                    memberAccess.Member.IdentifierName))
                 : StaticSemanticsEvaluationResult.Success(VBUnknownType.TypeInfo);
         }
 
@@ -63,7 +64,7 @@ public sealed record class MemberAccessExpressionStaticSemantics : IStaticSemant
         // member of it at compile time (Excel-verified).
         return owner is VBClassType classType && IsExtensible(context, classType)
             ? StaticSemanticsEvaluationResult.Success(VBUnknownType.TypeInfo)
-            : StaticSemanticsEvaluationResult.Error(VBCompileErrorInfo.For(VBCompileErrorId.MethodOrDataMemberNotFound, expression.Location, memberName));
+            : StaticSemanticsEvaluationResult.Error(VBCompileErrorInfo.For(VBCompileErrorId.MethodOrDataMemberNotFound, expression.SourceLocation, memberName));
     }
 
     // MS-VBAL §5.6.2.1: a property is evaluated as a data value through its Property Get, which a Property Let or Set of the same name declared before it

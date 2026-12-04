@@ -71,7 +71,7 @@ public abstract record class BinaryRelationalOperatorRuntimeSemantics(
     protected sealed override OperatorFact? CreateFact(
         string token, ExpressionNode expression, VBType? effectiveType, ComparisonOperatorSemanticFlags flags,
         StringComparisonRules comparison, bool isValueKnown, VBErrorInfo? error)
-        => new ComparisonOperatorFact(expression.Identity, expression.Location, token, effectiveType, isValueKnown, error, flags, comparison);
+        => new ComparisonOperatorFact(expression.Identity, expression.SourceLocation, token, effectiveType, isValueKnown, error, flags, comparison);
 
     protected sealed override OperatorFact WithOperands(OperatorFact fact, IRuntimeSymbolResolver resolver, ExpressionNode expression, VBTypedValue[] operands)
         => fact is ComparisonOperatorFact comparison && StringOperandOf(resolver, expression, operands) is { } operand

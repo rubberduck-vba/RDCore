@@ -47,19 +47,19 @@ internal static class ArgumentListStaticSemantics
             {
                 if (own.IsEmpty)
                 {
-                    return VBCompileErrorInfo.For(VBCompileErrorId.WrongNumberOfArgumentsOrInvalidPropertyAssignment, named.Location, procedure.Name);
+                    return VBCompileErrorInfo.For(VBCompileErrorId.WrongNumberOfArgumentsOrInvalidPropertyAssignment, named.SourceLocation, procedure.Name);
                 }
 
                 var parameter = own.FirstOrDefault(candidate => candidate is not ParamArrayParameterSymbol
                     && string.Equals(candidate.Name, named.Name, StringComparison.OrdinalIgnoreCase));
                 if (parameter is null)
                 {
-                    return VBCompileErrorInfo.For(VBCompileErrorId.NamedArgumentNotFound, named.Location, named.Name);
+                    return VBCompileErrorInfo.For(VBCompileErrorId.NamedArgumentNotFound, named.SourceLocation, named.Name);
                 }
 
                 if (!given.Add(parameter.Name))
                 {
-                    return VBCompileErrorInfo.For(VBCompileErrorId.NamedArgumentAlreadySpecified, named.Location, named.Name);
+                    return VBCompileErrorInfo.For(VBCompileErrorId.NamedArgumentAlreadySpecified, named.SourceLocation, named.Name);
                 }
 
                 if ((AnyError(context, procedure, parameter, named.Value) ?? RecordError(context, procedure, parameter, named.Value)
@@ -78,7 +78,7 @@ internal static class ArgumentListStaticSemantics
                 // what a ParamArray collects is any number of arguments.
                 if (!hasParamArray)
                 {
-                    return VBCompileErrorInfo.For(VBCompileErrorId.WrongNumberOfArgumentsOrInvalidPropertyAssignment, argument.Location, procedure.Name);
+                    return VBCompileErrorInfo.For(VBCompileErrorId.WrongNumberOfArgumentsOrInvalidPropertyAssignment, argument.SourceLocation, procedure.Name);
                 }
 
                 if (RecordError(context, procedure, own[^1], argument) is { } collected)
@@ -107,7 +107,7 @@ internal static class ArgumentListStaticSemantics
         }
 
         return own.FirstOrDefault(parameter => !parameter.IsOptional && parameter is not ParamArrayParameterSymbol && !given.Contains(parameter.Name)) is { } missing
-            ? VBCompileErrorInfo.For(VBCompileErrorId.ArgumentNotOptional, call.Location, missing.Name)
+            ? VBCompileErrorInfo.For(VBCompileErrorId.ArgumentNotOptional, call.SourceLocation, missing.Name)
             : null;
     }
 
@@ -125,7 +125,7 @@ internal static class ArgumentListStaticSemantics
             return null;
         }
 
-        return VBCompileErrorInfo.For(VBCompileErrorId.TypeMismatch, argument.Location,
+        return VBCompileErrorInfo.For(VBCompileErrorId.TypeMismatch, argument.SourceLocation,
             string.Format(Exceptions.VBArgument_ArrayToAsAny_Verbose, name.IdentifierName));
     }
 
@@ -147,10 +147,10 @@ internal static class ArgumentListStaticSemantics
 
         // an array of records is refused a Variant too; given to a record parameter it is the ByRef mismatch ByRefError reports.
         return toVariant
-            ? VBCompileErrorInfo.For(VBCompileErrorId.UserDefinedTypeNotCoercibleToVariant, argument.Location,
+            ? VBCompileErrorInfo.For(VBCompileErrorId.UserDefinedTypeNotCoercibleToVariant, argument.SourceLocation,
                 string.Format(Exceptions.VBCompileError_UserDefinedTypeNotCoercibleToVariant_Verbose, record))
             : given is VBUserDefinedType && argument is VBUnaryOperatorExpressionNode { Token: OperatorSymbolNames.UnaryLetCoerceOp }
-                ? VBCompileErrorInfo.For(VBCompileErrorId.VariableRequired, argument.Location, record)
+                ? VBCompileErrorInfo.For(VBCompileErrorId.VariableRequired, argument.SourceLocation, record)
                 : null;
     }
 
@@ -192,10 +192,10 @@ internal static class ArgumentListStaticSemantics
         {
             (VBArrayType, _) => null,
             (var expected, var given) when IsIntrinsic(expected) && (IsIntrinsic(given) || given is VBVariantType) && !ParameterLists.SameType(expected, given)
-                => VBCompileErrorInfo.For(VBCompileErrorId.ByRefArgumentTypeMismatch, argument.Location, name.IdentifierName),
+                => VBCompileErrorInfo.For(VBCompileErrorId.ByRefArgumentTypeMismatch, argument.SourceLocation, name.IdentifierName),
             // a Variant is no variable of a class, whatever it holds; an Object variable is, and a class variable is an Object (Excel-verified).
             (VBClassType, VBVariantType)
-                => VBCompileErrorInfo.For(VBCompileErrorId.ByRefArgumentTypeMismatch, argument.Location, name.IdentifierName),
+                => VBCompileErrorInfo.For(VBCompileErrorId.ByRefArgumentTypeMismatch, argument.SourceLocation, name.IdentifierName),
             _ => null,
         };
     }
@@ -227,7 +227,8 @@ internal static class ArgumentListStaticSemantics
             VBVariantType => true,
             _ => IsIntrinsic(given),
         };
-        return mismatched ? VBCompileErrorInfo.For(VBCompileErrorId.TypeMismatchArrayOrUserDefinedTypeExpected, argument.Location, NameOf(argument)) : null;
+        return mismatched ? VBCompileErrorInfo.For(VBCompileErrorId.TypeMismatchArrayOrUserDefinedTypeExpected, argument.SourceLocation,
+            NameOf(argument)) : null;
     }
 
 
@@ -283,7 +284,7 @@ internal static class ArgumentListStaticSemantics
         }
 
         return ExpressionStaticSemanticsEvaluator.Evaluate(context with { Facts = null, Bindings = null }, passed) is { IsSuccess: true, Result: VBVoidType }
-            ? VBCompileErrorInfo.For(VBCompileErrorId.ExpectedFunctionOrVariable, passed.Location,
+            ? VBCompileErrorInfo.For(VBCompileErrorId.ExpectedFunctionOrVariable, passed.SourceLocation,
                 passed switch { SimpleNameExpressionNode name => name.IdentifierName, MemberAccessExpressionNode access => access.Member.IdentifierName, _ => string.Empty })
             : null;
     }

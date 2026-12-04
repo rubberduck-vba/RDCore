@@ -72,10 +72,10 @@ internal sealed class MemberNotOnDeclaredInterfaceAnalyzer : IModuleAnalyzer
         }
 
         // the innermost With block whose body the access is in, for an access the host states is on the With block's object.
-        var range = memberAccess.Location.Range;
+        var range = memberAccess.SourceLocation.Range;
         var owner = access.MemberAccessOpSemanticFlags is { } flags && flags.HasFlag(MemberAccessOperationSemanticFlags.WithBlockVariable)
             ? module.Descendants().OfType<WithStatementNode>()
-                .Where(with => with.WithExpression.Location.Range.End <= range.Start && range.End <= with.SourceLocation.Range.End)
+                .Where(with => with.WithExpression.SourceLocation.Range.End <= range.Start && range.End <= with.SourceLocation.Range.End)
                 .OrderByDescending(with => with.SourceLocation.Range.Start)
                 .Select(with => with.WithExpression)
                 .FirstOrDefault()

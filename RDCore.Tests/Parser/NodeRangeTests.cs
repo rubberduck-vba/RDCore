@@ -272,8 +272,9 @@ public sealed class NodeRangeTests
         var (operatorLocation, location) = Descendants(tree)
             .Select(node => node switch
             {
-                VBBinaryOperatorExpressionNode binary => (binary.OperatorLocation, binary.Location),
-                VBUnaryOperatorExpressionNode { Token: not OperatorSymbolNames.UnaryArithmeticPrecedenceOp } unary => (unary.OperatorLocation, unary.Location),
+                VBBinaryOperatorExpressionNode binary => (binary.OperatorLocation, binary.SourceLocation),
+                VBUnaryOperatorExpressionNode { Token: not OperatorSymbolNames.UnaryArithmeticPrecedenceOp } unary => (unary.OperatorLocation,
+                    unary.SourceLocation),
                 _ => ((SourceLocation?, SourceLocation)?)null,
             })
             .OfType<(SourceLocation?, SourceLocation)>()

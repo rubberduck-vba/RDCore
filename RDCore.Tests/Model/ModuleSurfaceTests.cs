@@ -189,7 +189,7 @@ public sealed class ModuleSurfaceTests
         typeof(SDK.Model.AST.Abstract.SyntaxNode), typeof(SDK.Model.Source.SourceRange), typeof(SDK.Model.Source.SourceLocation), typeof(SDK.Model.AST.Abstract.SyntaxNodeId),
     ];
 
-    private static readonly HashSet<string> Placement = ["Identity", "SourceLocation", "Location", "NameRange", "Children", "EqualityContract"];
+    private static readonly HashSet<string> Placement = ["Identity", "SourceLocation", "NameRange", "Children", "EqualityContract"];
 
     // what of a type the surface cannot tell: none, for a type it tells, a node, or where something is; for a record of the tree's own, what of its values it cannot.
     private static IEnumerable<string> Untold(Type owner, HashSet<Type> seen)

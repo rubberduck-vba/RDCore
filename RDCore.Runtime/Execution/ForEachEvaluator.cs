@@ -107,7 +107,7 @@ public sealed class ForEachEvaluator(RuntimeExpressionEvaluator expressionEvalua
         }
         else
         {
-            var syntheticOperator = LetOperatorSites.Of(locationNode, locationNode.Identity, locationNode.Location, locationNode, locationNode);
+            var syntheticOperator = LetOperatorSites.Of(locationNode, locationNode.Identity, locationNode.SourceLocation, locationNode, locationNode);
             result = operators.EvaluateBinaryOperator(session, syntheticOperator, new VBSymbolDescValue((Symbol)control), element);
         }
 

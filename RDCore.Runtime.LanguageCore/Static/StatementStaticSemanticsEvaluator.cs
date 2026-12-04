@@ -118,11 +118,11 @@ public static class StatementStaticSemanticsEvaluator
                     EvaluateDeclarationExpressions(context, declaration, walk);
                     goto default;
                 case ConstantDeclarationNode { Name: var name } declaration:
-                    ReportDuplicateDeclaration(walk, name, declaration.Location);
+                    ReportDuplicateDeclaration(walk, name, declaration.SourceLocation);
                     EvaluateDeclarationExpressions(context, declaration, walk);
                     goto default;
                 case ParameterDeclarationNode { Name: var name } declaration:
-                    ReportDuplicateDeclaration(walk, name, declaration.Location);
+                    ReportDuplicateDeclaration(walk, name, declaration.SourceLocation);
                     // the default of an optional parameter is a constant expression of the procedure's header (MS-VBAL §5.3.1.5), a Declare's too.
                     EvaluateDeclarationExpressions(context, declaration, walk);
                     goto default;
@@ -293,7 +293,7 @@ public static class StatementStaticSemanticsEvaluator
             && debugPrint.Items.FirstOrDefault(item => item.Value is { } printed
                 && ExpressionStaticSemanticsEvaluator.Evaluate(context, printed) is { IsSuccess: true, Result: VBArrayType }) is { Value: { } printedArray })
         {
-            walk.Errors.Add(VBCompileErrorInfo.For(VBCompileErrorId.TypeMismatch, printedArray.Location, Exceptions.VBCompileError_ArrayPrinted_Verbose));
+            walk.Errors.Add(VBCompileErrorInfo.For(VBCompileErrorId.TypeMismatch, printedArray.SourceLocation, Exceptions.VBCompileError_ArrayPrinted_Verbose));
         }
 
         // AssignmentStatementNode needs both Target's and Value's declared types kept around (not just
@@ -321,7 +321,7 @@ public static class StatementStaticSemanticsEvaluator
             // rather than what the name is classified as.
             if (assignment.Kind == AssignmentKind.Set && NameClassificationStaticSemantics.IsNotAValue(assignment.Value, valueResult.ErrorInfo as VBCompileErrorInfo))
             {
-                valueResult = StaticSemanticsEvaluationResult.Error(VBCompileErrorInfo.For(VBCompileErrorId.TypeMismatch, assignment.Value.Location,
+                valueResult = StaticSemanticsEvaluationResult.Error(VBCompileErrorInfo.For(VBCompileErrorId.TypeMismatch, assignment.Value.SourceLocation,
                     string.Format(Exceptions.VBCompileError_NameIsNoObject_Verbose, NameClassificationStaticSemantics.NameOf(assignment.Value),
                         valueResult.ErrorInfo!.Verbose)));
             }
@@ -365,7 +365,7 @@ public static class StatementStaticSemanticsEvaluator
                 && valueResult.IsSuccess && valueResult.Result is VBNumericType or VBBooleanType or VBDateType or VBStringType
                 && !(valueResult.Result is VBStringType && itemType is VBByteType))
             {
-                walk.Errors.Add(VBCompileErrorInfo.For(VBCompileErrorId.CantAssignToArray, assignment.Target.Location, arrayName.IdentifierName));
+                walk.Errors.Add(VBCompileErrorInfo.For(VBCompileErrorId.CantAssignToArray, assignment.Target.SourceLocation, arrayName.IdentifierName));
                 return;
             }
 
@@ -502,7 +502,7 @@ public static class StatementStaticSemanticsEvaluator
                     {
                         // a constant - the module's, another's, the library's (vbCrLf), a member of an enumeration - is the name the ReDim matches, and no array
                         // (MS-VBA: "Expected array", observed in Excel), rather than a constant that is assigned.
-                        walk.Errors.Add(VBCompileErrorInfo.For(VBCompileErrorId.ExpectedArray, redim.Target.Location,
+                        walk.Errors.Add(VBCompileErrorInfo.For(VBCompileErrorId.ExpectedArray, redim.Target.SourceLocation,
                             string.Format(Exceptions.VBCompileError_RedimOfAConstant_Verbose, redimensionedSymbol.Name)));
                     }
                     else if (RequireVariable(context, redim.Target, "The target of a ReDim statement", "5.4.3.3", walk)
@@ -511,13 +511,13 @@ public static class StatementStaticSemanticsEvaluator
                     {
                         // an array declared with fixed dimensions keeps them, this module's or another's, bare or qualified (MS-VBA: "Array already
                         // dimensioned", observed in Excel).
-                        walk.Errors.Add(VBCompileErrorInfo.For(VBCompileErrorId.ArrayAlreadyDimensioned, redim.Target.Location, array.Name));
+                        walk.Errors.Add(VBCompileErrorInfo.For(VBCompileErrorId.ArrayAlreadyDimensioned, redim.Target.SourceLocation, array.Name));
                     }
                     else if (redimensioned.Result is VBNumericType or VBStringType or VBBooleanType or VBDateType)
                     {
                         // what is re-dimensioned is an array, as what is erased is: a variable of an intrinsic type other than Variant never holds one (MS-VBA:
                         // "Expected array", Excel-verified).
-                        walk.Errors.Add(VBCompileErrorInfo.For(VBCompileErrorId.ExpectedArray, redim.Target.Location,
+                        walk.Errors.Add(VBCompileErrorInfo.For(VBCompileErrorId.ExpectedArray, redim.Target.SourceLocation,
                             redim.Target is SimpleNameExpressionNode scalar ? scalar.IdentifierName : string.Empty));
                     }
                     else if (redimensioned.Result is VBResizableArrayType { ItemType: var itemType } && redim.AsType is { } asType
@@ -529,7 +529,7 @@ public static class StatementStaticSemanticsEvaluator
                         // is one of automatic instantiation variables, which one that is not declared so is not (MS-VBA: "Can't change data types of array
                         // elements", observed in Excel). Its As clause may be As New, as MS-VBA has it, where the specification says it
                         // MUST NOT (RD-VBAL §5.4.3.3).
-                        walk.Errors.Add(VBCompileErrorInfo.For(VBCompileErrorId.CantChangeDataTypesOfArrayElements, redim.Target.Location,
+                        walk.Errors.Add(VBCompileErrorInfo.For(VBCompileErrorId.CantChangeDataTypesOfArrayElements, redim.Target.SourceLocation,
                             string.Format(Exceptions.VBCompileError_CantChangeDataTypesOfArrayElements_Verbose, redim.Name, itemType.Name,
                                 asType.AsAutoObject ? $"{Tokens.New} {stated.Name}" : stated.Name)));
                     }
@@ -551,7 +551,8 @@ public static class StatementStaticSemanticsEvaluator
                     {
                         if (ExpressionStaticSemanticsEvaluator.Evaluate(context with { Facts = null, Bindings = null }, element).Result is VBNumericType or VBStringType or VBBooleanType or VBDateType)
                         {
-                            walk.Errors.Add(VBCompileErrorInfo.For(VBCompileErrorId.ExpectedArray, element.Location, element is SimpleNameExpressionNode erased ? erased.IdentifierName : string.Empty));
+                            walk.Errors.Add(VBCompileErrorInfo.For(VBCompileErrorId.ExpectedArray, element.SourceLocation,
+                                element is SimpleNameExpressionNode erased ? erased.IdentifierName : string.Empty));
                         }
                     }
 
@@ -690,12 +691,14 @@ public static class StatementStaticSemanticsEvaluator
     {
         if (NameClassificationStaticSemantics.IsNotAValue(target, result.ErrorInfo as VBCompileErrorInfo))
         {
-            return StaticSemanticsEvaluationResult.Error(VBCompileErrorInfo.For(VBCompileErrorId.WithObjectMustBeUserDefinedTypeObjectOrVariant, target.Location,
+            return StaticSemanticsEvaluationResult.Error(VBCompileErrorInfo.For(VBCompileErrorId.WithObjectMustBeUserDefinedTypeObjectOrVariant,
+                target.SourceLocation,
                 string.Format(Exceptions.VBCompileError_WithName_Verbose, result.ErrorInfo!.Verbose)));
         }
 
         return result is { IsSuccess: true, Result: var type } && !HasMembers(type!)
-            ? StaticSemanticsEvaluationResult.Error(VBCompileErrorInfo.For(VBCompileErrorId.WithObjectMustBeUserDefinedTypeObjectOrVariant, target.Location,
+            ? StaticSemanticsEvaluationResult.Error(VBCompileErrorInfo.For(VBCompileErrorId.WithObjectMustBeUserDefinedTypeObjectOrVariant,
+                target.SourceLocation,
                 string.Format(Exceptions.VBCompileError_WithObject_Verbose, NameClassificationStaticSemantics.NameOf(target) is { Length: > 0 } name ? name : type!.Name, type!.Name)))
             : result;
     }
@@ -709,17 +712,19 @@ public static class StatementStaticSemanticsEvaluator
     {
         if (source is LiteralExpressionNode or VBUnaryOperatorExpressionNode or VBBinaryOperatorExpressionNode or TypeOfIsExpressionNode)
         {
-            return StaticSemanticsEvaluationResult.Error(VBCompileErrorInfo.For(VBCompileErrorId.SyntaxError, source.Location, Tokens.In));
+            return StaticSemanticsEvaluationResult.Error(VBCompileErrorInfo.For(VBCompileErrorId.SyntaxError, source.SourceLocation, Tokens.In));
         }
 
         if (NameClassificationStaticSemantics.IsNotAValue(source, result.ErrorInfo as VBCompileErrorInfo))
         {
-            return StaticSemanticsEvaluationResult.Error(VBCompileErrorInfo.For(VBCompileErrorId.ForEachMayOnlyIterateOverACollectionObjectOrAnArray, source.Location,
+            return StaticSemanticsEvaluationResult.Error(VBCompileErrorInfo.For(VBCompileErrorId.ForEachMayOnlyIterateOverACollectionObjectOrAnArray,
+                source.SourceLocation,
                 string.Format(Exceptions.VBCompileError_ForEachName_Verbose, result.ErrorInfo!.Verbose)));
         }
 
         return result is { IsSuccess: true, Result: VBNumericType or VBStringType or VBBooleanType or VBDateType or VBUserDefinedType }
-            ? StaticSemanticsEvaluationResult.Error(VBCompileErrorInfo.For(VBCompileErrorId.ForEachMayOnlyIterateOverACollectionObjectOrAnArray, source.Location,
+            ? StaticSemanticsEvaluationResult.Error(VBCompileErrorInfo.For(VBCompileErrorId.ForEachMayOnlyIterateOverACollectionObjectOrAnArray,
+                source.SourceLocation,
                 string.Format(Exceptions.VBCompileError_ForEachSource_Verbose,
                     NameClassificationStaticSemantics.NameOf(source) is { Length: > 0 } name ? name : result.Result!.Name, result.Result!.Name)))
             : result;
@@ -748,8 +753,8 @@ public static class StatementStaticSemanticsEvaluator
         }
 
         return named.ScopeKind is ScopeKind.Local
-            ? VBCompileErrorInfo.For(VBCompileErrorId.ExpectedSubFunctionOrProperty, call.Callee.Location, name)
-            : VBCompileErrorInfo.For(VBCompileErrorId.ExpectedProcedureNotVariable, call.Callee.Location, name);
+            ? VBCompileErrorInfo.For(VBCompileErrorId.ExpectedSubFunctionOrProperty, call.Callee.SourceLocation, name)
+            : VBCompileErrorInfo.For(VBCompileErrorId.ExpectedProcedureNotVariable, call.Callee.SourceLocation, name);
     }
 
     // MS-VBAL §5.4.2.1: a call statement calls a subroutine or a function, and a property is neither. MS-VBA refuses one bound early, with Call or without, with
@@ -765,7 +770,7 @@ public static class StatementStaticSemanticsEvaluator
             return null;
         }
 
-        return VBCompileErrorInfo.For(VBCompileErrorId.InvalidUseOfProperty, callee.Location, property.Name);
+        return VBCompileErrorInfo.For(VBCompileErrorId.InvalidUseOfProperty, callee.SourceLocation, property.Name);
     }
 
     private static VBTypeMemberSymbol? PropertyNamedBy(StaticEvaluationContext context, ExpressionNode callee)
@@ -851,7 +856,7 @@ public static class StatementStaticSemanticsEvaluator
         var controlName = control is SimpleNameExpressionNode { IdentifierName: var name } ? name : null;
         if (controlName is not null && !walk.Structural && walk.ControlVariables.Contains(controlName, StringComparer.OrdinalIgnoreCase))
         {
-            walk.Errors.Add(VBCompileErrorInfo.For(VBCompileErrorId.ForControlVariableAlreadyInUse, control!.Location, controlName));
+            walk.Errors.Add(VBCompileErrorInfo.For(VBCompileErrorId.ForControlVariableAlreadyInUse, control!.SourceLocation, controlName));
         }
 
         if (controlName is not null)
@@ -913,7 +918,7 @@ public static class StatementStaticSemanticsEvaluator
         ExpressionStaticSemanticsEvaluator.MarkPassedAsArguments(context, declared?.Parameters, arguments, recordsParameters: false);
         if (declared is null)
         {
-            walk.Errors.Add(VBCompileErrorInfo.For(VBCompileErrorId.EventNotDefined, eventName.Location,
+            walk.Errors.Add(VBCompileErrorInfo.For(VBCompileErrorId.EventNotDefined, eventName.SourceLocation,
                 $"'{eventName.IdentifierName}' is not an event of the class module this RaiseEvent is written in."));
             return;
         }
@@ -938,7 +943,7 @@ public static class StatementStaticSemanticsEvaluator
 
             if (ArgumentIncompatibility(context, parameter, arguments[i], argumentType) is { } reason)
             {
-                walk.Errors.Add(VBCompileErrorInfo.For(VBCompileErrorId.EventArgumentsIncompatible, arguments[i].Location,
+                walk.Errors.Add(VBCompileErrorInfo.For(VBCompileErrorId.EventArgumentsIncompatible, arguments[i].SourceLocation,
                     $"Argument {i + 1} of event '{declared.Name}' is not compatible with parameter '{parameter.Name}': {reason} (MS-VBAL §5.3.1.11)."));
             }
             else if (!IsByRef(parameter.ParameterKind) && parameter.ResolvedType is not (VBClassType or VBObjectType))
@@ -1055,12 +1060,12 @@ public static class StatementStaticSemanticsEvaluator
         {
             if (!LabelOperands.TryGetLabelName(operand, out var name))
             {
-                walk.Errors.Add(VBCompileErrorInfo.For(VBCompileErrorId.LabelNotDefined, operand.Location,
+                walk.Errors.Add(VBCompileErrorInfo.For(VBCompileErrorId.LabelNotDefined, operand.SourceLocation,
                     "A jump target must be a line label or a line number."));
             }
             else if (!walk.LabelDefinitions.Contains(name))
             {
-                walk.Errors.Add(VBCompileErrorInfo.For(VBCompileErrorId.LabelNotDefined, operand.Location, name));
+                walk.Errors.Add(VBCompileErrorInfo.For(VBCompileErrorId.LabelNotDefined, operand.SourceLocation, name));
             }
         }
     }
@@ -1111,7 +1116,7 @@ public static class StatementStaticSemanticsEvaluator
         };
 
         return id is { } refused
-            ? VBCompileErrorInfo.For(refused, target.Location, string.Format(Exceptions.VBCompileError_ReDimOfAMemberOfAnObject_Verbose, target))
+            ? VBCompileErrorInfo.For(refused, target.SourceLocation, string.Format(Exceptions.VBCompileError_ReDimOfAMemberOfAnObject_Verbose, target))
             : null;
     }
 
@@ -1122,7 +1127,7 @@ public static class StatementStaticSemanticsEvaluator
         if (next is SimpleNameExpressionNode { IdentifierName: var named } && control is SimpleNameExpressionNode { IdentifierName: var controlName }
             && !string.Equals(named, controlName, StringComparison.OrdinalIgnoreCase))
         {
-            walk.Errors.Add(VBCompileErrorInfo.For(VBCompileErrorId.InvalidNextControlVariableReference, next.Location, named));
+            walk.Errors.Add(VBCompileErrorInfo.For(VBCompileErrorId.InvalidNextControlVariableReference, next.SourceLocation, named));
         }
     }
 
@@ -1198,14 +1203,16 @@ public static class StatementStaticSemanticsEvaluator
                 continue;
             }
 
-            var at = redim.Location.Range.Start;
+            var at = redim.SourceLocation.Range.Start;
             var usedBefore = nodes.OfType<SimpleNameExpressionNode>()
-                .Where(used => used.Location.Range.Start < at && string.Equals(used.IdentifierName, name.IdentifierName, StringComparison.OrdinalIgnoreCase))
+                .Where(used => used.SourceLocation.Range.Start < at && string.Equals(used.IdentifierName, name.IdentifierName,
+                    StringComparison.OrdinalIgnoreCase))
                 .ToArray();
             if (usedBefore.Length > 0)
             {
                 walk.NamesUsedBeforeTheirReDim[name.IdentifierName] = at;
-                walk.Errors.AddRange(usedBefore.Select(used => VBCompileErrorInfo.For(VBCompileErrorId.VariableNotDefined, used.Location, used.WrittenName)));
+                walk.Errors.AddRange(usedBefore.Select(used => VBCompileErrorInfo.For(VBCompileErrorId.VariableNotDefined, used.SourceLocation,
+                    used.WrittenName)));
             }
         }
     }
@@ -1240,7 +1247,7 @@ public static class StatementStaticSemanticsEvaluator
         var (bound, _) = TypeNameClassifier.Classify(asType.QualifierName is { Length: > 0 } ? asType.QualifierName : null, asType.TypeName,
             context.Scope.Uri, context.Resolver, ProjectVisibility.ProjectOf(context.Scope));
         var written = asType.QualifierName is { Length: > 0 } qualifier ? $"{qualifier}.{asType.TypeName}" : asType.TypeName;
-        return DeclarationStaticSemanticsEvaluator.NoTypeError(bound, written, asType.Location);
+        return DeclarationStaticSemanticsEvaluator.NoTypeError(bound, written, asType.SourceLocation);
     }
 
     // whether the variable a bare name refers to is declared As New (MS-VBAL §2.5.1).
@@ -1265,7 +1272,7 @@ public static class StatementStaticSemanticsEvaluator
     // (§5.4.3.8, §5.4.3.9); and the default member a Let statement assigns through an object, which must be callable with no argument (§5.4.3.8).
     private static VBCompileErrorInfo? TargetKindError(StaticEvaluationContext context, AssignmentStatementNode assignment, VBType target)
     {
-        var location = assignment.Target.Location;
+        var location = assignment.Target.SourceLocation;
         var name = assignment.Target is MemberAccessExpressionNode { Member: var member } ? member.IdentifierName : target.Name;
 
         // a property with nothing to assign it through says so first: the type it reads as is not what the assignment writes (MS-VBA, Excel-verified:
@@ -1371,9 +1378,9 @@ public static class StatementStaticSemanticsEvaluator
         return member switch
         {
             VBPropertyGetMemberSymbol when HasOnlyAPropertyGet(context, callee, isSet: false)
-                => VBCompileErrorInfo.For(VBCompileErrorId.CantAssignToReadOnlyProperty, assignment.Target.Location, name.IdentifierName),
+                => VBCompileErrorInfo.For(VBCompileErrorId.CantAssignToReadOnlyProperty, assignment.Target.SourceLocation, name.IdentifierName),
             VBFunctionMemberSymbol => VBCompileErrorInfo.For(
-                VBCompileErrorId.FunctionCallOnLeftHandSideMustReturnVariantOrObject, assignment.Target.Location, name.IdentifierName),
+                VBCompileErrorId.FunctionCallOnLeftHandSideMustReturnVariantOrObject, assignment.Target.SourceLocation, name.IdentifierName),
             _ => null,
         };
     }

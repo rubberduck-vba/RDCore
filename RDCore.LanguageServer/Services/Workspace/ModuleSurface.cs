@@ -21,7 +21,7 @@ namespace RDCore.LanguageServer.Services.Workspace;
 public sealed record class ModuleSurface(string Declarations, string References)
 {
     // the properties of a node that say where it is, or which node it is, and not what it says.
-    private static readonly HashSet<string> Placement = ["Identity", "SourceLocation", "Location", "NameRange", "Children", "EqualityContract"];
+    private static readonly HashSet<string> Placement = ["Identity", "SourceLocation", "NameRange", "Children", "EqualityContract"];
 
     private static readonly ConcurrentDictionary<Type, PropertyInfo[]> Properties = new();
 

@@ -40,7 +40,7 @@ public record class BinaryConcatOperatorRuntimeSemantics(
     protected override OperatorFact? CreateFact(
         string token, ExpressionNode expression, VBType? effectiveType, ConcatOperationSemanticFlags flags,
         StringComparisonRules comparison, bool isValueKnown, VBErrorInfo? error)
-        => new ConcatOperatorFact(expression.Identity, expression.Location, token, effectiveType, isValueKnown, error, flags);
+        => new ConcatOperatorFact(expression.Identity, expression.SourceLocation, token, effectiveType, isValueKnown, error, flags);
 
     protected override ISemanticContextContributor<ConcatOperationSemanticContext, ConcatOperationSemanticFlags> Analyze(
         IRuntimeSymbolResolver resolver, 

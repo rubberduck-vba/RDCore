@@ -42,7 +42,7 @@ public sealed record class SimpleNameExpressionStaticSemantics : IStaticSemantic
             // a project, a procedural module and an enumeration only qualify the names of what they declare (MS-VBAL §5.6.12, which classifies them before
             // they are ever evaluated as an owner): by itself each is no value, variable or procedure (MS-VBA: "Expected variable or procedure, not
             // module", "not project", "not enum type", observed in Excel).
-            if (NameClassificationStaticSemantics.NotAValueError(result.Symbol!, expression.Location, simpleName.WrittenName) is { } notAValue)
+            if (NameClassificationStaticSemantics.NotAValueError(result.Symbol!, expression.SourceLocation, simpleName.WrittenName) is { } notAValue)
             {
                 return StaticSemanticsEvaluationResult.Error(notAValue);
             }
@@ -52,7 +52,8 @@ public sealed record class SimpleNameExpressionStaticSemantics : IStaticSemantic
             // the name as a syntax error (observed in Excel).
             if (StandardLibrary.IsDebugObject(result.Symbol!))
             {
-                return StaticSemanticsEvaluationResult.Error(VBCompileErrorInfo.For(VBCompileErrorId.SyntaxError, expression.Location, simpleName.WrittenName));
+                return StaticSemanticsEvaluationResult.Error(VBCompileErrorInfo.For(VBCompileErrorId.SyntaxError, expression.SourceLocation,
+                    simpleName.WrittenName));
             }
 
             return StaticSemanticsEvaluationResult.Success(result.Symbol is ITypedSymbol typed ? typed.ResolvedType : VBUnknownType.TypeInfo);
@@ -62,7 +63,8 @@ public sealed record class SimpleNameExpressionStaticSemantics : IStaticSemantic
         // Excel, and never an implicit variable, Option Explicit or not: RD-VBA hosts no application to evaluate it.
         if (simpleName.IsBracketed)
         {
-            return StaticSemanticsEvaluationResult.Error(VBCompileErrorInfo.For(VBCompileErrorId.NoHostApplicationToEvaluateExpression, expression.Location,
+            return StaticSemanticsEvaluationResult.Error(VBCompileErrorInfo.For(VBCompileErrorId.NoHostApplicationToEvaluateExpression,
+                expression.SourceLocation,
                 string.Format(Exceptions.VBCompileError_NoHostApplicationToEvaluateExpression_Verbose, simpleName.IdentifierName)));
         }
 
@@ -70,7 +72,8 @@ public sealed record class SimpleNameExpressionStaticSemantics : IStaticSemantic
         // it's a compile error; otherwise it's IVBInferableType's job to narrow the type from use —
         // this rule only ever answers VBUnknownType.
         return context.Scope.EnclosingModuleDirectives()?.Explicit == true
-            ? StaticSemanticsEvaluationResult.Error(VBCompileErrorInfo.For(VBCompileErrorId.VariableNotDefined, expression.Location, simpleName.WrittenName))
+            ? StaticSemanticsEvaluationResult.Error(VBCompileErrorInfo.For(VBCompileErrorId.VariableNotDefined, expression.SourceLocation,
+                simpleName.WrittenName))
             : StaticSemanticsEvaluationResult.Success(VBUnknownType.TypeInfo);
     }
 
@@ -93,7 +96,7 @@ public sealed record class SimpleNameExpressionStaticSemantics : IStaticSemantic
             return null;
         }
 
-        return VBCompileErrorInfo.For(VBCompileErrorId.TypeDeclarationCharacterDoesNotMatch, name.Location,
+        return VBCompileErrorInfo.For(VBCompileErrorId.TypeDeclarationCharacterDoesNotMatch, name.SourceLocation,
             $"'{name.WrittenName}': '{hint}' is {hinted.Name}, and '{name.IdentifierName}' is declared as {declared.Name}.");
     }
 
@@ -102,6 +105,6 @@ public sealed record class SimpleNameExpressionStaticSemantics : IStaticSemantic
 
     internal static VBCompileErrorInfo GetResolutionErrorInfo(
         ExpressionNode expression, string name, VBCompileErrorId errorId, ImmutableArray<Symbol> candidates)
-        => VBCompileErrorInfo.For(errorId, expression.Location,
+        => VBCompileErrorInfo.For(errorId, expression.SourceLocation,
             $"'{name}' — {candidates.Length} candidates: {string.Join(", ", candidates.Select(candidate => SymbolUri.QualifiedNameOf(candidate.ParentUri)))}");
 }

@@ -285,7 +285,8 @@ public sealed class StatementRuntimeSemanticsProvider : IStatementRuntimeSemanti
         {
             return RuntimeExecutionOutcome.Error(value is VBObjectValue
                 ? VBRuntimeErrorInfo.For(VBRuntimeErrorId.ObjectVariableOrWithBlockVariableNotSet, call.SourceLocation, Exceptions.VBMemberAccess_ObjectVariableNotSet_Verbose)
-                : VBRuntimeErrorInfo.For(VBRuntimeErrorId.ObjectRequired, ownerExpression?.Location ?? call.SourceLocation, "Print is a method of an object."));
+                : VBRuntimeErrorInfo.For(VBRuntimeErrorId.ObjectRequired, ownerExpression?.SourceLocation ?? call.SourceLocation,
+                    "Print is a method of an object."));
         }
 
         var called = _expressionEvaluator.InvokeMember(session, context, target, ownerExpression, FormPrintMembers.Print, PrintArguments(call, printed), call);
@@ -618,7 +619,7 @@ public sealed class StatementRuntimeSemanticsProvider : IStatementRuntimeSemanti
         IRuntimeValue? receiver = null;
         if (RuntimeProcedureInvoker.GetParameters(setter) is [{ Name: Tokens.Me }, ..])
         {
-            var me = _expressionEvaluator.Evaluate(session, new InstanceExpressionNode(assignment.Target.Identity, assignment.Target.Location), context);
+            var me = _expressionEvaluator.Evaluate(session, new InstanceExpressionNode(assignment.Target.Identity, assignment.Target.SourceLocation), context);
             if (!me.IsSuccess)
             {
                 return me.IsInternalError ? RuntimeExecutionOutcome.InternalError : RuntimeExecutionOutcome.Error(me.ErrorInfo!);

@@ -123,7 +123,8 @@ internal sealed partial class ProcedureAnalysis
     {
         if (index.Arguments.Length is < 1 or > MaxElementRank)
         {
-            Refuse(IneligibilityKind.Element, index.Arguments.Length.ToString(System.Globalization.CultureInfo.InvariantCulture), index.Expression.Location);
+            Refuse(IneligibilityKind.Element, index.Arguments.Length.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                index.Expression.SourceLocation);
             return null;
         }
 
@@ -161,7 +162,7 @@ internal sealed partial class ProcedureAnalysis
 
         if (ArrayOf(bound.Array) is not { } array)
         {
-            Refuse(IneligibilityKind.Element, bound.ArrayBound.Kind == ArrayBoundKind.Upper ? "UBound" : "LBound", bound.Expression.Location);
+            Refuse(IneligibilityKind.Element, bound.ArrayBound.Kind == ArrayBoundKind.Upper ? "UBound" : "LBound", bound.Expression.SourceLocation);
             return null;
         }
 

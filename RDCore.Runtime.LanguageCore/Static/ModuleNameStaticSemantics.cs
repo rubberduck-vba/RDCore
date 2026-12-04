@@ -50,5 +50,5 @@ public static class ModuleNameStaticSemantics
 
     // the name is reported where the module says it, and at the start of the module when its file says it.
     private static SourceLocation LocationOf(ModuleNode module)
-        => module.GetDeclaredNameDirective()?.Location ?? new SourceLocation(module.SourceLocation.Uri, new SourceRange(0, 0, 0, 0));
+        => module.GetDeclaredNameDirective()?.SourceLocation ?? new SourceLocation(module.SourceLocation.Uri, new SourceRange(0, 0, 0, 0));
 }

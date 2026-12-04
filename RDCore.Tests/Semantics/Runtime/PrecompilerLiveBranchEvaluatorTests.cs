@@ -134,7 +134,7 @@ public sealed class PrecompilerLiveBranchEvaluatorTests
 
     // an expression kept as text, at the place of one the parser built: what the parser makes of one nested past the limit.
     private static ExpressionNode KeptAsText(ExpressionNode expression)
-        => new UnbuiltExpressionTriviaNode(expression.Identity, expression.Location, "<past the limit>", []);
+        => new UnbuiltExpressionTriviaNode(expression.Identity, expression.SourceLocation, "<past the limit>", []);
 
     // a chain of a binary operator `levels` deep, its left operand the innermost: `x + 0 + 0 …`, as the directive parse builds it.
     private static ExpressionNode Chain(VBBinaryOperatorExpressionNode binary, int levels)

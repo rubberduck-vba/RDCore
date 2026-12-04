@@ -100,8 +100,8 @@ public sealed class CompletionCandidatesTests
     [TestMethod]
     public void TheNames_AreWhatTheProcedureTheModuleTheProjectAndTheLanguageDeclare()
     {
-        var (tree, _) = Workspace();
-        var labels = Labels(CompletionCandidates.Names(tree, InRun(tree)));
+        var (tree, resolver) = Workspace();
+        var labels = Labels(CompletionCandidates.Names(tree, resolver, InRun(tree)));
 
         CollectionAssert.IsSubsetOf(new[] { "Amount", "Widget", "Counter", "Total", "Run", "Twice", "Helpers", "MsgBox", "Len" }, labels);
         CollectionAssert.DoesNotContain(labels, "Secret", "a Private member of another module is not accessible");
@@ -112,8 +112,8 @@ public sealed class CompletionCandidatesTests
     [TestMethod]
     public void ANameDeclaredNearer_ShadowsOneDeclaredFarther_AndIsOfferedOnce()
     {
-        var (tree, _) = Workspace();
-        var counter = CompletionCandidates.Names(tree, InRun(tree)).Single(candidate => candidate.Label == "Counter");
+        var (tree, resolver) = Workspace();
+        var counter = CompletionCandidates.Names(tree, resolver, InRun(tree)).Single(candidate => candidate.Label == "Counter");
 
         Assert.AreEqual("Counter As String", counter.Detail, "the local, not the module's field");
         Assert.AreEqual(CompletionItemKind.Variable, counter.Kind);
@@ -122,8 +122,8 @@ public sealed class CompletionCandidatesTests
     [TestMethod]
     public void AProcedure_IsDescribedByItsSignature()
     {
-        var (tree, _) = Workspace();
-        var twice = CompletionCandidates.Names(tree, InRun(tree)).Single(candidate => candidate.Label == "Twice");
+        var (tree, resolver) = Workspace();
+        var twice = CompletionCandidates.Names(tree, resolver, InRun(tree)).Single(candidate => candidate.Label == "Twice");
 
         Assert.AreEqual(CompletionItemKind.Function, twice.Kind);
         Assert.AreEqual("Function Twice(ByVal Value As Long) As Long", twice.Detail);
@@ -132,8 +132,8 @@ public sealed class CompletionCandidatesTests
     [TestMethod]
     public void TheTypes_AreTheIntrinsicOnes_AndWhatTheProjectAndTheLibrariesDeclare()
     {
-        var (tree, _) = Workspace();
-        var labels = Labels(CompletionCandidates.Types(tree, InRun(tree), creatable: false));
+        var (tree, resolver) = Workspace();
+        var labels = Labels(CompletionCandidates.Types(tree, resolver, InRun(tree), creatable: false));
 
         CollectionAssert.IsSubsetOf(new[] { "Long", "String", "Variant", "Widget", "Point", "Collection", "VBA", "New" }, labels);
         CollectionAssert.DoesNotContain(labels, "Amount", "a local is no type");
@@ -145,8 +145,8 @@ public sealed class CompletionCandidatesTests
     [TestMethod]
     public void New_IsOfferedTheClassesThatCanBeCreated()
     {
-        var (tree, _) = Workspace();
-        var labels = Labels(CompletionCandidates.Types(tree, InRun(tree), creatable: true));
+        var (tree, resolver) = Workspace();
+        var labels = Labels(CompletionCandidates.Types(tree, resolver, InRun(tree), creatable: true));
 
         CollectionAssert.IsSubsetOf(new[] { "Widget", "Collection" }, labels);
         CollectionAssert.DoesNotContain(labels, "Point");
@@ -351,9 +351,10 @@ public sealed class CompletionCandidatesTests
     [TestMethod]
     public void TheItems_RankWhatIsNearerFirst()
     {
-        var (tree, _) = Workspace();
+        var (tree, resolver) = Workspace();
         var placement = new CompletionPlacement(CompletionProcedure.Sub, [], [], []);
-        var items = CompletionRules.At(tree, InRun(tree), new CompletionSite(CompletionSiteKind.Name, IsStatementStart: true), placement, new CompletionLanguage())
+        var items = CompletionRules.At(
+                tree, resolver, InRun(tree), new CompletionSite(CompletionSiteKind.Name, IsStatementStart: true), placement, new CompletionLanguage())
             .Select(candidate => candidate.ToCompletionItem()).ToList();
 
         string SortOf(string label) => items.Single(item => item.Label == label).SortText!;

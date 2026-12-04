@@ -115,10 +115,10 @@ public sealed record class SetCoercionRuntimeSemantics(IErrorDetailsRecorder Err
     }
 
     private VBRuntimeErrorInfo OnSetCoercionTypeMismatch(ExpressionNode expression) =>
-        VBRuntimeErrorInfo.For(VBRuntimeErrorId.TypeMismatch, expression.Location,
+        VBRuntimeErrorInfo.For(VBRuntimeErrorId.TypeMismatch, expression.SourceLocation,
             ErrorDetails.Record(Exceptions.SetCoercionRuntimeErrorExceptionTypeMismatch_Verbose, expression, []));
 
     private VBRuntimeErrorInfo OnSetCoercionObjectRequired(ExpressionNode expression) =>
-        VBRuntimeErrorInfo.For(VBRuntimeErrorId.ObjectRequired, expression.Location,
+        VBRuntimeErrorInfo.For(VBRuntimeErrorId.ObjectRequired, expression.SourceLocation,
             ErrorDetails.Record(Exceptions.SetCoercionRuntimeErrorExceptionObjectRequired_Verbose, expression, []));
 }

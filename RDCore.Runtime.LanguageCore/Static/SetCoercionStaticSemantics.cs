@@ -31,7 +31,8 @@ public record class SetCoercionStaticSemantics : StaticSemantics
         // a Variant holds whatever it is Set to, and what is Set is an object: a value that is none is refused for what it is not (MS-VBA: "Object
         // required"); a variable of a class, or Object, refuses the value for its type (MS-VBA: "Type mismatch"). Both Excel-verified.
         var id = destinationType is VBVariantType ? VBCompileErrorId.ObjectRequired : VBCompileErrorId.TypeMismatch;
-        return StaticSemanticsEvaluationResult.Error(VBCompileErrorInfo.For(id, expression.Location, Exceptions.VBCompileError_SetCoercionTypeMismatch_Verbose));
+        return StaticSemanticsEvaluationResult.Error(VBCompileErrorInfo.For(id, expression.SourceLocation,
+            Exceptions.VBCompileError_SetCoercionTypeMismatch_Verbose));
     }
 
     // VBUnknownType on either side cannot be shown to violate the rule: deferred, not flagged.

@@ -63,7 +63,8 @@ public record class LetCoercionStaticSemantics : StaticSemantics
         // type mismatch.
         if (RecordOf(sourceType) is { } record && destinationType is VBVariantType)
         {
-            return StaticSemanticsEvaluationResult.Error(VBCompileErrorInfo.For(VBCompileErrorId.UserDefinedTypeNotCoercibleToVariant, expression.Location,
+            return StaticSemanticsEvaluationResult.Error(VBCompileErrorInfo.For(VBCompileErrorId.UserDefinedTypeNotCoercibleToVariant,
+                expression.SourceLocation,
                 string.Format(Exceptions.VBCompileError_UserDefinedTypeNotCoercibleToVariant_Verbose, record)));
         }
 

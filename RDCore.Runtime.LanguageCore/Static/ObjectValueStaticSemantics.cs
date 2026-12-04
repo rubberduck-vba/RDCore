@@ -34,14 +34,15 @@ public static class ObjectValueStaticSemantics
 
         if (IsNothingLiteral(expression))
         {
-            return StaticSemanticsEvaluationResult.Error(VBCompileErrorInfo.For(VBCompileErrorId.InvalidUseOfObject, expression.Location,
+            return StaticSemanticsEvaluationResult.Error(VBCompileErrorInfo.For(VBCompileErrorId.InvalidUseOfObject, expression.SourceLocation,
                 Exceptions.VBCompileError_NothingIsNotAValue_Verbose));
         }
 
         // MS-VBAL §5.6.2.1: a subroutine has no value to evaluate to (MS-VBA: "Expected Function or variable", Excel-verified).
         if (declaredType is VBVoidType)
         {
-            return StaticSemanticsEvaluationResult.Error(VBCompileErrorInfo.For(VBCompileErrorId.ExpectedFunctionOrVariable, expression.Location, NameOf(expression) ?? string.Empty));
+            return StaticSemanticsEvaluationResult.Error(VBCompileErrorInfo.For(VBCompileErrorId.ExpectedFunctionOrVariable, expression.SourceLocation,
+                NameOf(expression) ?? string.Empty));
         }
 
         if (declaredType is not VBClassType declaredClass)
@@ -59,7 +60,7 @@ public static class ObjectValueStaticSemantics
 
         if (OwnParameters(ParametersOf(defaultMember)).Any(parameter => !parameter.IsOptional && parameter is not ParamArrayParameterSymbol))
         {
-            return StaticSemanticsEvaluationResult.Error(VBCompileErrorInfo.For(VBCompileErrorId.ArgumentNotOptional, expression.Location,
+            return StaticSemanticsEvaluationResult.Error(VBCompileErrorInfo.For(VBCompileErrorId.ArgumentNotOptional, expression.SourceLocation,
                 string.Format(Exceptions.VBCompileError_DefaultMemberTakesArguments_Verbose, classType.Name, defaultMember.Name)));
         }
 
@@ -67,7 +68,8 @@ public static class ObjectValueStaticSemantics
         {
             return destination switch
             {
-                ValueDestination.TypedValue => StaticSemanticsEvaluationResult.Error(VBCompileErrorInfo.For(VBCompileErrorId.TypeMismatch, expression.Location,
+                ValueDestination.TypedValue => StaticSemanticsEvaluationResult.Error(VBCompileErrorInfo.For(VBCompileErrorId.TypeMismatch,
+                    expression.SourceLocation,
                     string.Format(Exceptions.VBCompileError_DefaultMemberReturnsAnObject_Verbose, classType.Name, defaultMember.Name))),
                 // parentheses read the default member once: what it returns is the object it is declared as.
                 ValueDestination.SimpleDataValue => StaticSemanticsEvaluationResult.Success(defaultMember.ResolvedType),
@@ -188,7 +190,7 @@ public static class ObjectValueStaticSemantics
             : position >= 0 && position < own.Length ? own[position] : null;
 
         return parameter is not null && DestinationOf(parameter) is ValueDestination.StringOrVariable
-            ? VBCompileErrorInfo.For(VBCompileErrorId.VariableRequired, value.Location,
+            ? VBCompileErrorInfo.For(VBCompileErrorId.VariableRequired, value.SourceLocation,
                 string.Format(Exceptions.VBCompileError_NameIsNoVariable_Verbose, NameClassificationStaticSemantics.NameOf(value), error!.Verbose))
             : null;
     }
@@ -207,13 +209,13 @@ public static class ObjectValueStaticSemantics
         {
             return IsReadAsAString(defaultMember.ResolvedType) && defaultMember.ResolvedType is not (VBClassType or VBObjectType)
                 ? null
-                : VBCompileErrorInfo.For(VBCompileErrorId.VariableRequired, expression.Location,
+                : VBCompileErrorInfo.For(VBCompileErrorId.VariableRequired, expression.SourceLocation,
                     string.Format(Exceptions.VBCompileError_LenOfADefaultMemberValue_Verbose, classType.Name, defaultMember.Name, defaultMember.ResolvedType.Name));
         }
 
         return type is VBClassType || IsReadAsAString(type) || DenotesAVariable(context, expression)
             ? null
-            : VBCompileErrorInfo.For(VBCompileErrorId.VariableRequired, expression.Location,
+            : VBCompileErrorInfo.For(VBCompileErrorId.VariableRequired, expression.SourceLocation,
                 string.Format(Exceptions.VBCompileError_LenOfAValue_Verbose, type.Name));
     }
 

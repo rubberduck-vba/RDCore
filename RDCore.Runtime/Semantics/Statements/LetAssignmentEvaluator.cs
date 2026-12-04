@@ -213,7 +213,8 @@ public sealed class LetAssignmentEvaluator(
         IRuntimeSession session, RuntimeEvaluationContext context, StatementNode statement, ExpressionNode target, ExpressionNode source, VBTypedValue value)
         // an array that is locked is not assigned another (MS-VBA, recorded in Excel): error 10, as a ReDim of it is.
         => IsALockedArray(session, context, target, value)
-            ? RuntimeExecutionOutcome.Error(VBRuntimeErrorInfo.For(VBRuntimeErrorId.ThisArrayIsFixedOrTemporarilyLocked, target.Location, $"{target} is locked"))
+            ? RuntimeExecutionOutcome.Error(VBRuntimeErrorInfo.For(VBRuntimeErrorId.ThisArrayIsFixedOrTemporarilyLocked, target.SourceLocation,
+                $"{target} is locked"))
             // `Module1.Count = 5` is a variable of the module, assigned as its bare name is (MS-VBAL §5.6.12): not a member of a value.
             : target is MemberAccessExpressionNode qualifiedAccess && expressions.ResolveNamespaceQualified(session, context, qualifiedAccess) is { } qualified
             ? Assign(session, context, statement, qualified, target, source, value)
@@ -416,7 +417,7 @@ public sealed class LetAssignmentEvaluator(
         if (indicesKnown && !isElement && (!array.IsIndeterminate || array is VBFixedSizeArrayValue { IsInitialized: true }))
         {
             return RuntimeExecutionOutcome.Error(VBRuntimeErrorInfo.For(
-                VBRuntimeErrorId.SubscriptOutOfRange, arrayExpression.Location, string.Join(", ", indices)));
+                VBRuntimeErrorId.SubscriptOutOfRange, arrayExpression.SourceLocation, string.Join(", ", indices)));
         }
 
         // an element of a param array given a variable is the variable, assigned as it is declared (MS-VBAL §5.3.1.5; VariantReferenceBindingHandle).
@@ -592,7 +593,8 @@ public sealed class LetAssignmentEvaluator(
             VBUserDefinedTypeValue => RuntimeExecutionOutcome.InternalError,
             // a Variant that holds neither an object nor a record - an array, a number - has no member to assign, indexed or Set: 424 (MS-VBA, observed in
             // Excel), as AssignField raises for `v.Foo = 1`.
-            _ => RuntimeExecutionOutcome.Error(VBRuntimeErrorInfo.For(VBRuntimeErrorId.ObjectRequired, memberAccess.Location, memberAccess.Member.IdentifierName)),
+            _ => RuntimeExecutionOutcome.Error(VBRuntimeErrorInfo.For(VBRuntimeErrorId.ObjectRequired, memberAccess.SourceLocation,
+                memberAccess.Member.IdentifierName)),
         };
     }
 
@@ -610,7 +612,7 @@ public sealed class LetAssignmentEvaluator(
         if (owner.IsNothing())
         {
             return RuntimeExecutionOutcome.Error(VBRuntimeErrorInfo.For(
-                VBRuntimeErrorId.ObjectVariableOrWithBlockVariableNotSet, indexed.Location, Exceptions.VBMemberAccess_ObjectVariableNotSet_Verbose));
+                VBRuntimeErrorId.ObjectVariableOrWithBlockVariableNotSet, indexed.SourceLocation, Exceptions.VBMemberAccess_ObjectVariableNotSet_Verbose));
         }
 
         var name = session.Symbols.TryGetInstance(owner.Value, out var instance)
@@ -619,7 +621,7 @@ public sealed class LetAssignmentEvaluator(
         if (name is null)
         {
             return RuntimeExecutionOutcome.Error(VBRuntimeErrorInfo.For(
-                VBRuntimeErrorId.ObjectDoesntSupportThisPropertyOrMethod, indexed.Location, Exceptions.VBMemberAssignment_NotAssignable_Verbose));
+                VBRuntimeErrorId.ObjectDoesntSupportThisPropertyOrMethod, indexed.SourceLocation, Exceptions.VBMemberAssignment_NotAssignable_Verbose));
         }
 
         return AssignMemberOf(session, context, statement, DefaultMemberAccess(indexed, name), arguments, owner, source, value, isSet, throughDefaultMember: true);
@@ -738,7 +740,7 @@ public sealed class LetAssignmentEvaluator(
         if (owner.IsNothing())
         {
             return RuntimeExecutionOutcome.Error(VBRuntimeErrorInfo.For(
-                VBRuntimeErrorId.ObjectVariableOrWithBlockVariableNotSet, memberAccess.Location, Exceptions.VBMemberAccess_ObjectVariableNotSet_Verbose));
+                VBRuntimeErrorId.ObjectVariableOrWithBlockVariableNotSet, memberAccess.SourceLocation, Exceptions.VBMemberAccess_ObjectVariableNotSet_Verbose));
         }
 
         if (expressions.ResolveAssignableMember(session, context, memberAccess, owner, isSet) is not { } member)
@@ -768,12 +770,13 @@ public sealed class LetAssignmentEvaluator(
             var name = memberAccess.Member.IdentifierName;
             return RuntimeExecutionOutcome.Error(
                 isSet && HasPropertyGet(session, context, owner, name, returningAValueOnly: false)
-                    ? VBRuntimeErrorInfo.For(VBRuntimeErrorId.WrongNumberOfArgumentsOrInvalidPropertyAssignment, memberAccess.Location,
+                    ? VBRuntimeErrorInfo.For(VBRuntimeErrorId.WrongNumberOfArgumentsOrInvalidPropertyAssignment, memberAccess.SourceLocation,
                         string.Format(Exceptions.VBMemberAssignment_ReadOnlyProperty_Verbose, name))
                 : !isSet && HasPropertyGet(session, context, owner, name, returningAValueOnly: true)
-                    ? VBRuntimeErrorInfo.For(VBRuntimeErrorId.PropertyLetNotDefinedPropertyGetDidNotReturnObject, memberAccess.Location,
+                    ? VBRuntimeErrorInfo.For(VBRuntimeErrorId.PropertyLetNotDefinedPropertyGetDidNotReturnObject, memberAccess.SourceLocation,
                         string.Format(Exceptions.VBMemberAssignment_ReadOnlyProperty_Verbose, name))
-                : VBRuntimeErrorInfo.For(VBRuntimeErrorId.ObjectDoesntSupportThisPropertyOrMethod, memberAccess.Location, Exceptions.VBMemberAssignment_NotAssignable_Verbose));
+                : VBRuntimeErrorInfo.For(VBRuntimeErrorId.ObjectDoesntSupportThisPropertyOrMethod, memberAccess.SourceLocation,
+                    Exceptions.VBMemberAssignment_NotAssignable_Verbose));
         }
 
         if (member.Accessor is { } accessor)
@@ -922,14 +925,14 @@ public sealed class LetAssignmentEvaluator(
             && parameters.Length == 0 && !indexArguments.IsEmpty && !isSet && !throughAVariant)
         {
             return RuntimeExecutionOutcome.Error(VBRuntimeErrorInfo.For(VBRuntimeErrorId.PropertyLetNotDefinedPropertyGetDidNotReturnObject,
-                memberAccess.Location, string.Format(Exceptions.VBMemberAccess_TakesNoArguments_Verbose, name)));
+                memberAccess.SourceLocation, string.Format(Exceptions.VBMemberAccess_TakesNoArguments_Verbose, name)));
         }
 
         if (read is null || indexArguments.Length < required || !isProperty && (isSet || indexArguments.IsEmpty || throughAVariant)
             || isSet && indexArguments.IsEmpty && returnsAnObject || throughAVariant && tooMany)
         {
             return RuntimeExecutionOutcome.Error(VBRuntimeErrorInfo.For(
-                VBRuntimeErrorId.ObjectDoesntSupportThisPropertyOrMethod, memberAccess.Location, Exceptions.VBMemberAssignment_NotAssignable_Verbose));
+                VBRuntimeErrorId.ObjectDoesntSupportThisPropertyOrMethod, memberAccess.SourceLocation, Exceptions.VBMemberAssignment_NotAssignable_Verbose));
         }
 
         // the property is read for its arguments to be converted, and is not assigned what it returns.
@@ -941,7 +944,8 @@ public sealed class LetAssignmentEvaluator(
 
         if (isSet || throughAVariant || indexArguments.IsEmpty && !returnsAnObject)
         {
-            return RuntimeExecutionOutcome.Error(VBRuntimeErrorInfo.For(VBRuntimeErrorId.WrongNumberOfArgumentsOrInvalidPropertyAssignment, memberAccess.Location,
+            return RuntimeExecutionOutcome.Error(VBRuntimeErrorInfo.For(VBRuntimeErrorId.WrongNumberOfArgumentsOrInvalidPropertyAssignment,
+                memberAccess.SourceLocation,
                 string.Format(Exceptions.VBMemberAssignment_ReadOnlyProperty_Verbose, name)));
         }
 
@@ -955,9 +959,9 @@ public sealed class LetAssignmentEvaluator(
         return held is VBObjectValue result
             ? AssignDefaultMemberOf(session, context, statement, memberAccess, result, source, value)
             : RuntimeExecutionOutcome.Error(indexArguments.IsEmpty
-                ? VBRuntimeErrorInfo.For(VBRuntimeErrorId.WrongNumberOfArgumentsOrInvalidPropertyAssignment, memberAccess.Location,
+                ? VBRuntimeErrorInfo.For(VBRuntimeErrorId.WrongNumberOfArgumentsOrInvalidPropertyAssignment, memberAccess.SourceLocation,
                     string.Format(Exceptions.VBMemberAssignment_ReadOnlyProperty_Verbose, name))
-                : VBRuntimeErrorInfo.For(VBRuntimeErrorId.PropertyLetNotDefinedPropertyGetDidNotReturnObject, memberAccess.Location,
+                : VBRuntimeErrorInfo.For(VBRuntimeErrorId.PropertyLetNotDefinedPropertyGetDidNotReturnObject, memberAccess.SourceLocation,
                     string.Format(Exceptions.VBMemberAssignment_ReadOnlyProperty_Verbose, name)));
     }
 
@@ -999,7 +1003,8 @@ public sealed class LetAssignmentEvaluator(
         var reachedThrough = memberAccess.Owner ?? context.EnclosingWithTargetExpression;
         if (isSet && reachedThrough is not null && RuntimeExpressionEvaluator.DeclaredTypeOfOwner(session, context, reachedThrough) is VBObjectType or VBVariantType)
         {
-            return RuntimeExecutionOutcome.Error(VBRuntimeErrorInfo.For(VBRuntimeErrorId.WrongNumberOfArgumentsOrInvalidPropertyAssignment, memberAccess.Location,
+            return RuntimeExecutionOutcome.Error(VBRuntimeErrorInfo.For(VBRuntimeErrorId.WrongNumberOfArgumentsOrInvalidPropertyAssignment,
+                memberAccess.SourceLocation,
                 string.Format(Exceptions.VBMemberAssignment_ReadOnlyProperty_Verbose, memberAccess.Member.IdentifierName)));
         }
 
@@ -1013,7 +1018,7 @@ public sealed class LetAssignmentEvaluator(
             && RuntimeExpressionEvaluator.DeclaredTypeOfOwner(session, context, reachedThrough) is VBObjectType or VBVariantType)
         {
             return RuntimeExecutionOutcome.Error(VBRuntimeErrorInfo.For(VBRuntimeErrorId.PropertyLetNotDefinedPropertyGetDidNotReturnObject,
-                memberAccess.Location, string.Format(Exceptions.VBMemberAccess_TakesNoArguments_Verbose, memberAccess.Member.IdentifierName)));
+                memberAccess.SourceLocation, string.Format(Exceptions.VBMemberAccess_TakesNoArguments_Verbose, memberAccess.Member.IdentifierName)));
         }
 
         switch (Held(returned.Result))
@@ -1049,14 +1054,15 @@ public sealed class LetAssignmentEvaluator(
                 break;
         }
 
-        return RuntimeExecutionOutcome.Error(VBRuntimeErrorInfo.For(VBRuntimeErrorId.ObjectRequired, memberAccess.Location, "The function returned no object to assign through."));
+        return RuntimeExecutionOutcome.Error(VBRuntimeErrorInfo.For(VBRuntimeErrorId.ObjectRequired, memberAccess.SourceLocation,
+            "The function returned no object to assign through."));
     }
 
     // the call of a member with the arguments an assignment's target gives it: one for each access, as the bound tree of an expression is the expression's.
     private IndexExpressionNode CallOf(MemberAccessExpressionNode access, System.Collections.Immutable.ImmutableArray<ExpressionNode> arguments)
         => _memberCalls.TryGetValue(access, out var call) && call.Arguments == arguments
             ? call
-            : _memberCalls[access] = new IndexExpressionNode(access.Identity, access.Location, access, arguments);
+            : _memberCalls[access] = new IndexExpressionNode(access.Identity, access.SourceLocation, access, arguments);
 
     private readonly System.Collections.Concurrent.ConcurrentDictionary<MemberAccessExpressionNode, IndexExpressionNode> _memberCalls =
         new(ReferenceEqualityComparer.Instance);
@@ -1070,7 +1076,7 @@ public sealed class LetAssignmentEvaluator(
             ? target
             : _elements.TryGetValue(arrayExpression, out var element) && element.Arguments == subscripts
             ? element
-            : _elements[arrayExpression] = new IndexExpressionNode(arrayExpression.Identity, arrayExpression.Location, arrayExpression, subscripts);
+            : _elements[arrayExpression] = new IndexExpressionNode(arrayExpression.Identity, arrayExpression.SourceLocation, arrayExpression, subscripts);
 
     private readonly System.Collections.Concurrent.ConcurrentDictionary<ExpressionNode, IndexExpressionNode> _elements = new(ReferenceEqualityComparer.Instance);
 
@@ -1118,7 +1124,8 @@ public sealed class LetAssignmentEvaluator(
             // member to assign: 424 (MS-VBA, observed in Excel); a variable declared as one is a compile error, Invalid qualifier.
             return owner is VBObjectValue objectOwner
                 ? AssignObjectMember(session, context, statement, memberAccess, [], objectOwner, source, value, isSet: false)
-                : RuntimeExecutionOutcome.Error(VBRuntimeErrorInfo.For(VBRuntimeErrorId.ObjectRequired, memberAccess.Location, memberAccess.Member.IdentifierName));
+                : RuntimeExecutionOutcome.Error(VBRuntimeErrorInfo.For(VBRuntimeErrorId.ObjectRequired, memberAccess.SourceLocation,
+                    memberAccess.Member.IdentifierName));
         }
 
         var name = memberAccess.Member.IdentifierName;
@@ -1405,13 +1412,13 @@ public sealed class LetAssignmentEvaluator(
             return property is VBPropertyGetMemberSymbol { ResolvedType: VBClassType or VBObjectType or VBVariantType }
                 ? AssignDefaultMember(session, context, statement, target, source, value)
                 : RuntimeExecutionOutcome.Error(VBRuntimeErrorInfo.For(
-                    VBRuntimeErrorId.PropertyLetNotDefinedPropertyGetDidNotReturnObject, target.Location, $"'{property.Name}' has no Property Let."));
+                    VBRuntimeErrorId.PropertyLetNotDefinedPropertyGetDidNotReturnObject, target.SourceLocation, $"'{property.Name}' has no Property Let."));
         }
 
         IRuntimeValue? receiver = null;
         if (RuntimeProcedureInvoker.GetParameters(accessor) is [{ Name: Tokens.Me }, ..])
         {
-            var me = expressions.Evaluate(session, new InstanceExpressionNode(target.Identity, target.Location), context);
+            var me = expressions.Evaluate(session, new InstanceExpressionNode(target.Identity, target.SourceLocation), context);
             if (!me.IsSuccess)
             {
                 return me.IsInternalError ? RuntimeExecutionOutcome.InternalError : RuntimeExecutionOutcome.Error(me.ErrorInfo!);
@@ -1447,7 +1454,8 @@ public sealed class LetAssignmentEvaluator(
         if (held is not VBObjectValue owner)
         {
             return RuntimeExecutionOutcome.Error(VBRuntimeErrorInfo.For(
-                VBRuntimeErrorId.PropertyLetNotDefinedPropertyGetDidNotReturnObject, target.Location, "The property has no Property Let, and its Property Get returned no object."));
+                VBRuntimeErrorId.PropertyLetNotDefinedPropertyGetDidNotReturnObject, target.SourceLocation,
+                    "The property has no Property Let, and its Property Get returned no object."));
         }
 
         return AssignDefaultMemberOf(session, context, statement, target, owner, source, value);
@@ -1474,14 +1482,15 @@ public sealed class LetAssignmentEvaluator(
         if (owner.IsNothing())
         {
             return RuntimeExecutionOutcome.Error(VBRuntimeErrorInfo.For(
-                VBRuntimeErrorId.ObjectVariableOrWithBlockVariableNotSet, reachedThrough.Location, Exceptions.VBMemberAccess_ObjectVariableNotSet_Verbose));
+                VBRuntimeErrorId.ObjectVariableOrWithBlockVariableNotSet, reachedThrough.SourceLocation,
+                    Exceptions.VBMemberAccess_ObjectVariableNotSet_Verbose));
         }
 
         if (!session.Symbols.TryGetInstance(owner.Value, out var instance)
             || Execution.ObjectDefaultMember.Of(instance.ClassModule, Assigned(isSet)) is not { } defaultMember)
         {
             return RuntimeExecutionOutcome.Error(VBRuntimeErrorInfo.For(
-                VBRuntimeErrorId.ObjectDoesntSupportThisPropertyOrMethod, reachedThrough.Location, Exceptions.VBMemberAssignment_NotAssignable_Verbose));
+                VBRuntimeErrorId.ObjectDoesntSupportThisPropertyOrMethod, reachedThrough.SourceLocation, Exceptions.VBMemberAssignment_NotAssignable_Verbose));
         }
 
         // MS-VBAL §5.4.3.8 let-assigns the default property of the object, and a function is not a property: error 438. MS-VBA refuses the statement at
@@ -1496,7 +1505,7 @@ public sealed class LetAssignmentEvaluator(
                 expressions.DeclaredTypeOf(session, reachedThrough, context) is VBClassType
                     ? VBRuntimeErrorId.ObjectDoesntSupportThisPropertyOrMethod
                     : VBRuntimeErrorId.WrongNumberOfArgumentsOrInvalidPropertyAssignment,
-                reachedThrough.Location, Exceptions.VBMemberAssignment_NotAssignable_Verbose));
+                reachedThrough.SourceLocation, Exceptions.VBMemberAssignment_NotAssignable_Verbose));
         }
 
         var access = DefaultMemberAccess(reachedThrough, defaultMember.Name);
@@ -1536,7 +1545,7 @@ public sealed class LetAssignmentEvaluator(
 
         return returned is VBObjectValue owner
             ? AssignDefaultMemberOf(session, context, statement, target, owner, source, value, isSet)
-            : RuntimeExecutionOutcome.Error(VBRuntimeErrorInfo.For(VBRuntimeErrorId.ObjectRequired, target.Location,
+            : RuntimeExecutionOutcome.Error(VBRuntimeErrorInfo.For(VBRuntimeErrorId.ObjectRequired, target.SourceLocation,
                 "The function returned no object to assign through."));
     }
 
@@ -1545,8 +1554,8 @@ public sealed class LetAssignmentEvaluator(
     private MemberAccessExpressionNode DefaultMemberAccess(ExpressionNode reachedThrough, string name)
         => _defaultMemberAccesses.TryGetValue(reachedThrough, out var access) && string.Equals(access.Member.IdentifierName, name, StringComparison.OrdinalIgnoreCase)
             ? access
-            : _defaultMemberAccesses[reachedThrough] = new MemberAccessExpressionNode(reachedThrough.Identity, reachedThrough.Location, reachedThrough,
-                new SimpleNameExpressionNode(reachedThrough.Identity, reachedThrough.Location, name));
+            : _defaultMemberAccesses[reachedThrough] = new MemberAccessExpressionNode(reachedThrough.Identity, reachedThrough.SourceLocation, reachedThrough,
+                new SimpleNameExpressionNode(reachedThrough.Identity, reachedThrough.SourceLocation, name));
 
     private readonly System.Collections.Concurrent.ConcurrentDictionary<ExpressionNode, MemberAccessExpressionNode> _defaultMemberAccesses =
         new(ReferenceEqualityComparer.Instance);

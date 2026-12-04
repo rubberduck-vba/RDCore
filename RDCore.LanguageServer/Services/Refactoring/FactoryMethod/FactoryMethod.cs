@@ -96,7 +96,8 @@ internal static class FactoryMethod
         if (parse.SyntaxTree is not { } tree
             || NameOccurrences.SymbolOf(context, new SemanticId(module.Module)) is not VBClassModuleSymbol { IsDocument: false } type
             || !type.GetProperty(SymbolProperties.PredeclaredId)
-            || tree.Children.OfType<AttributeDirectiveNode>().FirstOrDefault(attribute => IsOfferedAt(attribute) && OnItsLines(attribute.Location.Range, range))
+            || tree.Children.OfType<AttributeDirectiveNode>().FirstOrDefault(attribute => IsOfferedAt(attribute) && OnItsLines(attribute.SourceLocation.Range,
+                range))
                 is not { } target)
         {
             return null;
@@ -106,13 +107,13 @@ internal static class FactoryMethod
         var names = injected.Select(property => property.Name).ToArray();
         if (type.Members.FirstOrDefault(member => string.Equals(member.Name, Name, StringComparison.OrdinalIgnoreCase)) is { } declared)
         {
-            return new FactoryMethodPlan(type.Name, target.Location.Range, names, null, FactoryMethodRefusalKind.NameTaken, declared.Name);
+            return new FactoryMethodPlan(type.Name, target.SourceLocation.Range, names, null, FactoryMethodRefusalKind.NameTaken, declared.Name);
         }
 
-        if (ClashOf([.. injected.Select(property => property.Parameter), Local], NameOccurrences.ScopeOf(context, module, target.Location.Range.Start))
+        if (ClashOf([.. injected.Select(property => property.Parameter), Local], NameOccurrences.ScopeOf(context, module, target.SourceLocation.Range.Start))
             is { } clash)
         {
-            return new FactoryMethodPlan(type.Name, target.Location.Range, names, null, FactoryMethodRefusalKind.NameClash, clash);
+            return new FactoryMethodPlan(type.Name, target.SourceLocation.Range, names, null, FactoryMethodRefusalKind.NameClash, clash);
         }
 
         var text = TextLines.Of(module.Source);
@@ -132,8 +133,8 @@ internal static class FactoryMethod
         };
 
         return edit is null
-            ? new FactoryMethodPlan(type.Name, target.Location.Range, names, null, FactoryMethodRefusalKind.Conditional)
-            : new FactoryMethodPlan(type.Name, target.Location.Range, names, edit, null);
+            ? new FactoryMethodPlan(type.Name, target.SourceLocation.Range, names, null, FactoryMethodRefusalKind.Conditional)
+            : new FactoryMethodPlan(type.Name, target.SourceLocation.Range, names, edit, null);
     }
 
     // a property the factory sets, and the parameter it is set from.

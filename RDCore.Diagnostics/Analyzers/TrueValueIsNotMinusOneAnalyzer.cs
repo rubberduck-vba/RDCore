@@ -143,7 +143,7 @@ internal sealed class TrueValueIsNotMinusOneAnalyzer : IModuleAnalyzer
 
         return roots.SelectMany(root => TruthReads(root, _ => false))
             .Where(read => Misleads(read, constants, project))
-            .Select(read => Finding(read, read.Location.Range));
+            .Select(read => Finding(read, read.SourceLocation.Range));
     }
 
     private static AnalyzerFinding Finding(ExpressionNode operation, SDK.Model.Source.SourceRange range)
