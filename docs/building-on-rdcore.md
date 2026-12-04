@@ -54,6 +54,8 @@ public class Program
 }
 ```
 
+A server's entry point returns `await new MyExtensionAppHost().RunMainAsync(args)` instead. It runs the server, writes an exception that escapes it to the standard error, and disposes of the host. Once the server has run, it ends the process with the run's exit code if a background thread keeps the process alive 10 seconds later.
+
 ### Host
 
 Before you can write these lines, you must define a _host_ by inheriting `RDCoreLanguageClientHost` if you're writing a _client_ :
@@ -76,7 +78,7 @@ internal class RDCoreConsoleClientHost() : RDCoreLanguageClientHost<RDCoreConsol
 ...or by inheriting `RDCorePlatformServerHost` if you're building a _server_ app instead:
 
 ```csharp
-internal class CoreDiagnosticsAppHost() : RDCorePlatformServerHost<CoreDiagnosticsApp>()
+internal class MyExtensionAppHost() : RDCorePlatformServerHost<MyExtensionApp>()
 {
     protected override void ConfigureAdditionalExternalServices(IServiceCollection services, IConfiguration configuration)
     {
@@ -116,28 +118,18 @@ internal class RDCoreConsoleClientApp(
 }
 ```
 
-...and for a server, inherit `RDCoreServerApp` instead:
+...and for an extension's server, inherit `RDCoreExtensionServerApp` instead. It reports the findings of the analyzers its `Analyzers` gives on each document the language server sends it. An app adds its own handlers and services in `ConfigureHandlers` and `ConfigureServices`, after the base's:
 
 ```csharp
-internal class CoreDiagnosticsApp(
+internal class MyExtensionApp(
     IOptions<SdkAppOptions> options,
     IServerStateProvider serverStateProvider,
-    IHealthCheckService<CoreDiagnosticsApp> healthCheckService,
+    IHealthCheckService<MyExtensionApp> healthCheckService,
     ILanguageServerProtocolTransportLayer transportLayer,
-    ILogger<CoreDiagnosticsApp> logger)
-    : RDCoreServerApp(options, serverStateProvider, healthCheckService, transportLayer, logger)
+    ILogger<MyExtensionApp> logger)
+    : RDCoreExtensionServerApp(options, serverStateProvider, healthCheckService, transportLayer, logger)
 {
-    public override CoreServerComponent PlatformComponent => CoreServerComponent.Extension;
-
-    protected override void ConfigureHandlers(IRDCoreLSPHandlerConfigurationBuilder builder)
-    {
-    }
-
-    protected override void RegisterServerCapabilities(ILanguageServer server, ClientCapabilities clientCapabilities)
-    {
-    }
-
-    protected override void Dispose(bool disposing) { }
+    protected override IReadOnlyList<IModuleAnalyzer> Analyzers => [new MyModuleAnalyzer()];
 }
 ```
 
