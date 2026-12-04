@@ -1292,9 +1292,9 @@ public sealed partial class CompiledActivation : ILightActivation
 
     /// <summary>
     /// Ends the activation <paramref name="callee"/> of the call numbered <paramref name="call"/>, whose statement assigns what it returns to a Variant of
-    /// the activation (<see cref="CallStep.VariantTarget"/>), as <see cref="ReturnedDirectly"/> ends it: a value of a scalar type the callee holds with no frame
-    /// is let-assigned to it as a payload, of its own subtype (MS-VBAL §5.5.1.2.12), as a Variant's Let writes one; anything else, as the interpreter assigns
-    /// it (<c>StatementRuntimeSemanticsProvider.AssignValue</c>).
+    /// the activation (<see cref="CallStep.VariantTarget"/>), as <see cref="ReturnedDirectly"/> ends it: a value of a scalar type the callee holds with no
+    /// frame is let-assigned to it as a payload, of its own subtype (MS-VBAL §5.5.1.2.12), as a Variant's Let writes one; anything else, as the interpreter
+    /// assigns it (<c>StatementRuntimeSemanticsProvider.AssignValue</c>).
     /// </summary>
     /// <param name="call">The number of the call among the body's callees.</param>
     /// <param name="callee">The activation the call entered.</param>
