@@ -454,12 +454,9 @@ public sealed partial class RuntimeExpressionEvaluator
 
         RuntimeSemanticsEvaluationResult result;
         var isCall = true;
-        if (ObjectNotSet(bound.Access, owner) is { } notSet)
-        {
-            result = notSet;
-        }
-        else if (bound.DeclaredClass is not null
-            && UnwrappedOwner(owner) is VBObjectValue objectValue && session.Symbols.TryGetInstance(objectValue.Value, out var instance)
+        if (bound.DeclaredClass is not null
+            && UnwrappedOwner(owner) is VBObjectValue objectValue && !objectValue.IsNothing()
+            && session.Symbols.TryGetInstance(objectValue.Value, out var instance)
             && ImplementationOf(bound, instance.ClassModule) is { } member)
         {
             // a public variable of the object is read, as EvaluateInstanceField reads it - and what follows it in parentheses indexes it.

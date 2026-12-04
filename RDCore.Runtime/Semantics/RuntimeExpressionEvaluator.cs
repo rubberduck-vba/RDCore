@@ -1075,19 +1075,40 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
             call: indexExpression);
     }
 
+    // MS-VBA evaluates the arguments of a call of a member before it raises the error the receiver has - 91 for no object, 438 for no such member - and an
+    // argument that raises one wins (observed in Excel): the arguments are evaluated for what they do, and the receiver's error is what is left.
+    private RuntimeSemanticsEvaluationResult ArgumentsBeforeReceiverError(
+        IRuntimeSession session, RuntimeEvaluationContext context, ImmutableArray<ExpressionNode> arguments, RuntimeSemanticsEvaluationResult receiverError)
+    {
+        foreach (var argument in arguments)
+        {
+            if (WrittenValueOf(argument) is not (MissingArgumentNode or AddressOfExpressionNode) and var value
+                && Evaluate(session, value, context) is { IsSuccess: false } failed)
+            {
+                return failed;
+            }
+        }
+
+        return receiverError;
+    }
+
     // a member of an object called with the arguments of the index (IsCall), or read to be indexed by them: a function that declares no parameters returns what is indexed.
     private (RuntimeSemanticsEvaluationResult Result, bool IsCall) CallMember(
         IRuntimeSession session, RuntimeEvaluationContext context, IndexExpressionNode indexExpression, MemberAccessExpressionNode qualified, VBTypedValue owner)
     {
         if (ObjectNotSet(qualified, owner) is { } notSet)
         {
-            return (notSet, true);
+            return (ArgumentsBeforeReceiverError(session, context, indexExpression.Arguments, notSet), true);
         }
 
         RuntimeSemanticsEvaluationResult returned;
         if (TryResolveInvocableMember(session, context, qualified.Owner, owner, qualified.Member.IdentifierName) is not { } found)
         {
             returned = EvaluateInstanceField(session, context, qualified, owner, qualified.Member.IdentifierName);
+            if (!returned.IsSuccess)
+            {
+                returned = ArgumentsBeforeReceiverError(session, context, indexExpression.Arguments, returned);
+            }
         }
         else
         {
