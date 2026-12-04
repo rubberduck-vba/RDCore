@@ -32,11 +32,11 @@ internal sealed class AnnotationDeclarationsAnalyzer(AnnotationCatalogue install
         = ExtensionAnnotationsAttribute.Read(typeof(CoreAnnotations).Assembly) ?? throw new InvalidOperationException("no core annotations");
 
     /// <summary>
-    /// The annotations of the core and of each of the extensions, as their manifests carry them.
+    /// The annotations of each of the extensions, as their manifests carry them: the core extension's among them, which the platform discovers like the others.
     /// </summary>
     /// <param name="extensions">The extensions the platform loads (<see cref="IExtensionsProvider.Discover"/>).</param>
     public static AnnotationCatalogue Installed(IEnumerable<ExtensionInfo> extensions)
-        => new([CoreSet, .. extensions.Select(extension => extension.AnnotationSet)]);
+        => new([.. extensions.Select(extension => extension.AnnotationSet)]);
 
     private static readonly AnnotationCatalogue Catalogue = new([CoreSet]);
 
@@ -57,11 +57,19 @@ internal sealed class AnnotationDeclarationsAnalyzer(AnnotationCatalogue install
         return document.ModuleUris.SelectMany(uri => document.ParseOf(uri) is { } module
             ? Analyze(module, context.ParseResult.BlockModules.FirstOrDefault(block => block.Uri == uri) is { } block
                 ? block.Kind == ModuleType.ClassModule ? AnnotationModuleKinds.Class : AnnotationModuleKinds.Standard
-                : KindOf(context))
+                : KindOf(context), context.ParseResult.BlockModules.Any())
             : []);
     }
 
-    private IEnumerable<AnalyzerFinding> Analyze(ModuleParseResult parse, AnnotationModuleKinds? kind)
+    // the one rule the suppression follows (RDCore.LanguageServer's IgnoreAnnotations): '@IgnoreModule suppresses in its module wherever it is written, and
+    // '@Ignore in a file without blocks wherever it is written, and in a file with blocks only above a block's header. Where one suppresses, it is not
+    // misplaced, whatever it is bound to; where '@Ignore suppresses nothing, it is.
+    private static bool? Suppresses(AnnotationTriviaNode annotation, ModuleParseResult parse, bool hasBlocks)
+        => annotation.IsNamed("IgnoreModule") ? true
+            : annotation.IsNamed("Ignore") ? !hasBlocks || parse.GetHeaderAnnotations().Contains(annotation)
+            : null;
+
+    private IEnumerable<AnalyzerFinding> Analyze(ModuleParseResult parse, AnnotationModuleKinds? kind, bool hasBlocks)
     {
         if (parse.SyntaxTree is not { } module)
         {
@@ -97,7 +105,7 @@ internal sealed class AnnotationDeclarationsAnalyzer(AnnotationCatalogue install
                 continue;
             }
 
-            if (!bound.ContainsKey(annotation))
+            if (!(Suppresses(annotation, parse, hasBlocks) ?? bound.ContainsKey(annotation)))
             {
                 yield return Finding(RDCoreDiagnosticId.InvalidAnnotation, annotation.SourceLocation.Range,
                     AnalyzerMessages.Format(RDCoreDiagnosticsResources.InvalidAnnotation_Message, annotation.Name, Words(declared.Targets)));

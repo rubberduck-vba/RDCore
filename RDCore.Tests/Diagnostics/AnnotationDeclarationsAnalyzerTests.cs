@@ -122,6 +122,27 @@ public sealed class AnnotationDeclarationsAnalyzerTests
         Assert.IsEmpty(Findings($"'@{ExtensionAnnotation} \"/orders\"|Sub Probe()|End Sub", installed: installed));
     }
 
+    // the one rule the suppression follows (IgnoreAnnotations): '@IgnoreModule suppresses in its module wherever it is written, and '@Ignore in a file
+    // without blocks wherever it is written, and in a file with blocks only above a block's header. An annotation that suppresses is never misplaced.
+    [TestMethod]
+    [DataRow("Option Explicit|Sub First()|End Sub|'@Ignore RDC00101|Sub Probe()|End Sub", false, DisplayName = "'@Ignore above a procedure, in a file without blocks")]
+    [DataRow("Option Explicit|Sub First()|End Sub|'@IgnoreModule RDC00101|Sub Probe()|End Sub", false, DisplayName = "'@IgnoreModule above a procedure, no blocks")]
+    [DataRow("Class Helpers|Sub First()|End Sub|'@IgnoreModule RDC00101|Sub Probe()|End Sub|End Class", true, DisplayName = "'@IgnoreModule above a procedure, in a block")]
+    [DataRow("'@Ignore RDC00101|Class Helpers|Sub Probe()|End Sub|End Class", true, DisplayName = "'@Ignore above a block's header")]
+    public void AnAnnotationThatSuppressesWhereItIsWritten_IsNotAnInvalidAnnotation(string program, bool fileLevelStatements)
+        => Assert.IsEmpty(Findings(program, fileLevelStatements));
+
+    [TestMethod]
+    [DataRow("Class Helpers|Sub First()|End Sub|'@Ignore RDC00101|Sub Probe()|End Sub|End Class", 3, DisplayName = "'@Ignore above a procedure of a block")]
+    [DataRow("Class Helpers|'@Ignore RDC00101|Option Explicit|Sub Probe()|End Sub|End Class", 1, DisplayName = "'@Ignore in a block's declarations")]
+    public void AnIgnoreAnnotationThatSuppressesNothingInAFileWithBlocks_IsAnInvalidAnnotation(string program, int line)
+    {
+        var finding = Assert.ContainsSingle(Findings(program, fileLevelStatements: true));
+
+        Assert.AreEqual(RDCoreDiagnosticId.InvalidAnnotation, finding.Id);
+        Assert.AreEqual(line, finding.Range.Start.Line);
+    }
+
     [TestMethod]
     [DataRow("Sub First()|End Sub|'@Folder \"Parent\"|Sub Probe()|End Sub", 2, DisplayName = "a module annotation above a procedure")]
     [DataRow("'@Obsolete|Option Explicit|Sub Probe()|End Sub", 0, DisplayName = "a member annotation that annotates the module")]
