@@ -380,14 +380,15 @@ internal sealed class ProgramDebugAdapter(
             };
         }
 
-        // a client sets the breakpoints of a file, and the host those of a module: each module of the file is given the ones on its lines, and one given none
-        // has its breakpoints cleared. Each answers for its own, which are put back in the order they were asked for.
+        // a client sets the breakpoints of a file, and the host those of a module in a file: each module of the file is given the ones on its lines, and one
+        // given none has its breakpoints in the file cleared; those a module of parts has in its other files stay. Each answers for its own, which are put
+        // back in the order they were asked for.
         var set = new DebugBreakpoint[requested.Length];
         var modules = requested.Select(breakpoint => ModuleAt(file, breakpoint.Line)).ToArray();
         foreach (var module in file.ModuleUris.Select(address => file.NameOf(address)!))
         {
             var at = Enumerable.Range(0, requested.Length).Where(index => string.Equals(modules[index], module, StringComparison.Ordinal)).ToArray();
-            var result = await debugging.SetBreakpointsAsync(module, [.. at.Select(index => requested[index])], cancellationToken);
+            var result = await debugging.SetBreakpointsAsync(module, file.File, [.. at.Select(index => requested[index])], cancellationToken);
             foreach (var (index, breakpoint) in at.Zip(result.Breakpoints))
             {
                 set[index] = breakpoint;
@@ -410,7 +411,7 @@ internal sealed class ProgramDebugAdapter(
                 Verified = IsWaitedAt(breakpoint),
                 Line = ToClientLine(breakpoint.Line),
                 Source = request.Source,
-                Message = breakpoint.ConditionError ?? (breakpoint.Verified ? null : DebuggerMessages.NoStatementOnLine),
+                Message = breakpoint.ConditionError ?? breakpoint.Message ?? (breakpoint.Verified ? null : DebuggerMessages.NoStatementOnLine),
             })),
         };
     }

@@ -839,6 +839,15 @@ namespace RDCore.CLI {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to BREAKPOINT REFUSED AT {0}: {1}.
+        /// </summary>
+        public static string Repl_Breakpoint_Refused {
+            get {
+                return ResourceManager.GetString("Repl_Breakpoint_Refused", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to BREAKPOINT DISABLED AT {0}.
         /// </summary>
         public static string Repl_Breakpoint_Disabled {

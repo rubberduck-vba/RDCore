@@ -117,7 +117,7 @@ internal sealed class SessionDebugBreakpointsHandler(IProgramDebugService debugg
     protected override Task<DebugBreakpointsResult> HandleAsync(SessionDebugBreakpointsRequest request, CancellationToken token)
     {
         clientCapabilities.Require(capabilities => capabilities.ProgramDebugging);
-        return debugging.SetBreakpointsAsync(request.ModuleName, request.Breakpoints, token);
+        return debugging.SetBreakpointsAsync(request.ModuleName, document: null, request.Breakpoints, token);
     }
 }
 

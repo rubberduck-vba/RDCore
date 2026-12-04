@@ -74,7 +74,7 @@ public sealed class ProgramDebugAdapterTests
                 return true;
             });
             Workspace.TryGetFile(Arg.Is<string>(path => path != Path), out Arg.Any<RDCoreDocument?>()).Returns(false);
-            Debugging.SetBreakpointsAsync(Arg.Any<string>(), Arg.Any<IReadOnlyList<SessionBreakpointLine>>(), Arg.Any<CancellationToken>())
+            Debugging.SetBreakpointsAsync(Arg.Any<string>(), Arg.Any<Uri?>(), Arg.Any<IReadOnlyList<SessionBreakpointLine>>(), Arg.Any<CancellationToken>())
                 .Returns(call => Task.FromResult(new DebugBreakpointsResult
                 {
                     Breakpoints = [.. call.Arg<IReadOnlyList<SessionBreakpointLine>>().Select(breakpoint => new DebugBreakpoint(breakpoint.Line, true))],
@@ -490,7 +490,10 @@ public sealed class ProgramDebugAdapterTests
             Breakpoints = new Container<SourceBreakpoint>(new SourceBreakpoint { Line = 12 }, new SourceBreakpoint { Line = 20 }),
         });
 
-        await session.Debugging.Received(1).SetBreakpointsAsync("Prog", Arg.Is<IReadOnlyList<SessionBreakpointLine>>(bp => bp.SequenceEqual(new[] { new SessionBreakpointLine { Line = 11 }, new SessionBreakpointLine { Line = 19 } })), Arg.Any<CancellationToken>());
+        await session.Debugging.Received(1).SetBreakpointsAsync("Prog", FileUri,
+            Arg.Is<IReadOnlyList<SessionBreakpointLine>>(bp => bp.SequenceEqual(
+                new[] { new SessionBreakpointLine { Line = 11 }, new SessionBreakpointLine { Line = 19 } })),
+            Arg.Any<CancellationToken>());
         CollectionAssert.AreEqual(new[] { 12, 20 }, response.Breakpoints.Select(breakpoint => breakpoint.Line!.Value).ToArray());
         Assert.IsTrue(response.Breakpoints.All(breakpoint => breakpoint.Verified));
     }
@@ -516,11 +519,11 @@ public sealed class ProgramDebugAdapterTests
                 new SourceBreakpoint { Line = 16 }, new SourceBreakpoint { Line = 3 }, new SourceBreakpoint { Line = 18 }),
         });
 
-        await session.Debugging.Received(1).SetBreakpointsAsync("Helpers",
+        await session.Debugging.Received(1).SetBreakpointsAsync("Helpers", FileUri,
             Arg.Is<IReadOnlyList<SessionBreakpointLine>>(bp => bp.Select(each => each.Line).SequenceEqual(new[] { 15, 17 })), Arg.Any<CancellationToken>());
-        await session.Debugging.Received(1).SetBreakpointsAsync("Prog",
+        await session.Debugging.Received(1).SetBreakpointsAsync("Prog", FileUri,
             Arg.Is<IReadOnlyList<SessionBreakpointLine>>(bp => bp.Select(each => each.Line).SequenceEqual(new[] { 2 })), Arg.Any<CancellationToken>());
-        await session.Debugging.Received(1).SetBreakpointsAsync("Account",
+        await session.Debugging.Received(1).SetBreakpointsAsync("Account", FileUri,
             Arg.Is<IReadOnlyList<SessionBreakpointLine>>(bp => bp.Count == 0), Arg.Any<CancellationToken>());
         CollectionAssert.AreEqual(new[] { 16, 3, 18 }, response.Breakpoints.Select(breakpoint => breakpoint.Line!.Value).ToArray());
     }
@@ -547,7 +550,9 @@ public sealed class ProgramDebugAdapterTests
             Breakpoints = new Container<SourceBreakpoint>(new SourceBreakpoint { Line = 11 }),
         });
 
-        await session.Debugging.Received(1).SetBreakpointsAsync("Prog", Arg.Is<IReadOnlyList<SessionBreakpointLine>>(bp => bp.SequenceEqual(new[] { new SessionBreakpointLine { Line = 11 } })), Arg.Any<CancellationToken>());
+        await session.Debugging.Received(1).SetBreakpointsAsync("Prog", FileUri,
+            Arg.Is<IReadOnlyList<SessionBreakpointLine>>(bp => bp.SequenceEqual(new[] { new SessionBreakpointLine { Line = 11 } })),
+            Arg.Any<CancellationToken>());
         Assert.AreEqual(11, response.Breakpoints.Single().Line);
     }
 
@@ -564,14 +569,16 @@ public sealed class ProgramDebugAdapterTests
             Breakpoints = new Container<SourceBreakpoint>(new SourceBreakpoint { Line = 12, Condition = "i > 5" }),
         });
 
-        await session.Debugging.Received(1).SetBreakpointsAsync("Prog", Arg.Is<IReadOnlyList<SessionBreakpointLine>>(bp => bp.SequenceEqual(new[] { new SessionBreakpointLine { Line = 11, Condition = "i > 5" } })), Arg.Any<CancellationToken>());
+        await session.Debugging.Received(1).SetBreakpointsAsync("Prog", FileUri,
+            Arg.Is<IReadOnlyList<SessionBreakpointLine>>(bp => bp.SequenceEqual(new[] { new SessionBreakpointLine { Line = 11, Condition = "i > 5" } })),
+            Arg.Any<CancellationToken>());
     }
 
     [TestMethod]
     public async Task ABreakpoint_WhoseConditionIsRefused_IsNotVerified_AndSaysWhy()
     {
         await using var session = new Session();
-        session.Debugging.SetBreakpointsAsync("Prog", Arg.Any<IReadOnlyList<SessionBreakpointLine>>(), Arg.Any<CancellationToken>())
+        session.Debugging.SetBreakpointsAsync("Prog", FileUri, Arg.Any<IReadOnlyList<SessionBreakpointLine>>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromResult(new DebugBreakpointsResult { Breakpoints = [new DebugBreakpoint(11, true, "expected an expression")], Judged = true }));
         await session.StartAsync();
         await session.LaunchAsync();
@@ -590,7 +597,7 @@ public sealed class ProgramDebugAdapterTests
     public async Task ABreakpoint_OnALineThatNoStatementBeginsOn_IsNotVerified()
     {
         await using var session = new Session();
-        session.Debugging.SetBreakpointsAsync("Prog", Arg.Any<IReadOnlyList<SessionBreakpointLine>>(), Arg.Any<CancellationToken>())
+        session.Debugging.SetBreakpointsAsync("Prog", FileUri, Arg.Any<IReadOnlyList<SessionBreakpointLine>>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromResult(new DebugBreakpointsResult { Breakpoints = [new DebugBreakpoint(3, false)] }));
         await session.StartAsync();
         await session.LaunchAsync();
@@ -603,6 +610,29 @@ public sealed class ProgramDebugAdapterTests
 
         Assert.IsFalse(response.Breakpoints.Single().Verified);
         Assert.AreEqual(4, response.Breakpoints.Single().Line);
+    }
+
+    [TestMethod]
+    public async Task ABreakpoint_TheHostRefusesWithAMessage_IsNotVerified_AndSaysTheHostsMessage()
+    {
+        await using var session = new Session();
+        session.Debugging.SetBreakpointsAsync("Prog", FileUri, Arg.Any<IReadOnlyList<SessionBreakpointLine>>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult(new DebugBreakpointsResult
+            {
+                Breakpoints = [new DebugBreakpoint(3, false, Message: "the host says why")],
+                Judged = true,
+            }));
+        await session.StartAsync();
+        await session.LaunchAsync();
+
+        var response = await session.SendAsync(new SetBreakpointsArguments
+        {
+            Source = new Source { Path = Path },
+            Breakpoints = new Container<SourceBreakpoint>(new SourceBreakpoint { Line = 4 }),
+        });
+
+        Assert.IsFalse(response.Breakpoints.Single().Verified);
+        Assert.AreEqual("the host says why", response.Breakpoints.Single().Message, "the DAP breakpoint's message is the host's");
     }
 
     [TestMethod]
@@ -619,7 +649,7 @@ public sealed class ProgramDebugAdapterTests
         });
 
         Assert.IsFalse(response.Breakpoints.Single().Verified);
-        await session.Debugging.DidNotReceiveWithAnyArgs().SetBreakpointsAsync(default!, default!, default);
+        await session.Debugging.DidNotReceiveWithAnyArgs().SetBreakpointsAsync(default!, default, default!, default);
     }
 
     [TestMethod]
@@ -699,7 +729,7 @@ public sealed class ProgramDebugAdapterTests
 
         Assert.IsFalse(running.Task.IsCompleted, "the program still runs");
         Assert.IsTrue(response.Breakpoints.Single().Verified);
-        _ = await session.Debugging.Received(1).SetBreakpointsAsync("Prog",
+        _ = await session.Debugging.Received(1).SetBreakpointsAsync("Prog", FileUri,
             Arg.Is<IReadOnlyList<SessionBreakpointLine>>(lines => lines.Single().Line == 2), Arg.Any<CancellationToken>());
 
         running.SetResult(new ExecuteResult { Outcome = ExecutionOutcome.Completed });

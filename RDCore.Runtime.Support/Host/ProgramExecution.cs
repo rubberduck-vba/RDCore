@@ -561,7 +561,11 @@ public sealed class ProgramExecution(IEnvironmentSessionProvider provider, ILogg
     /// Sets the lines of a module that a program under a debugger waits at.
     /// </summary>
     /// <param name="moduleName">The programmatic name of the module.</param>
-    /// <param name="breakpoints">The breakpoints, one per zero-based line of the source. None removes them.</param>
+    /// <param name="documentUri">
+    /// The document the lines are of (<see cref="HostDebugBreakpointsParams.DocumentUri"/>), or none. A module written in one document takes them as that
+    /// document's lines; a module of parts, as those of the part it names.
+    /// </param>
+    /// <param name="breakpoints">The breakpoints, one per zero-based line of the document. None removes them.</param>
     /// <returns>Each line, and whether a statement of the module's loaded code begins on it.</returns>
     /// <remarks>
     /// A breakpoint is where an instruction is, and a line no statement begins on is reported as not verified - nothing would ever wait there, and a client is to drop it.
@@ -569,7 +573,7 @@ public sealed class ProgramExecution(IEnvironmentSessionProvider provider, ILogg
     /// verified is a fact about the code that is loaded now. Whether it is the code the person means is what <see cref="DebugBreakpointsResult.Judged"/> says.
     /// A disabled breakpoint is judged as any other is, and is not waited at; neither is one whose condition the request did not carry an expression for.
     /// </remarks>
-    public DebugBreakpointsResult SetBreakpoints(string moduleName, IReadOnlyList<HostBreakpointLine> breakpoints)
+    public DebugBreakpointsResult SetBreakpoints(string moduleName, Uri? documentUri, IReadOnlyList<HostBreakpointLine> breakpoints)
     {
         var session = provider.Session;
 
@@ -577,6 +581,22 @@ public sealed class ProgramExecution(IEnvironmentSessionProvider provider, ILogg
         if (!session.Symbols.TryGetModule(moduleName, out var module))
         {
             return new DebugBreakpointsResult { Breakpoints = [.. breakpoints.Select(breakpoint => new DebugBreakpoint(breakpoint.Line, false))] };
+        }
+
+        // the lines are of the one document the module is written in, however the request writes its address; a module of parts written in several takes
+        // them as lines of the one the request names. Lines of none of them are lines of no file: each breakpoint is refused, with why, and not set in every
+        // file.
+        var bodies = provider.Image.BodiesOf(module.Uri);
+        var documents = DocumentsOf(module, bodies);
+        var document = documents.Length == 1 ? documents[0] : documents.FirstOrDefault(each => each == documentUri);
+        if (document is null)
+        {
+            var why = string.Format(Resources.Host_ModuleInSeveralFiles, moduleName);
+            return new DebugBreakpointsResult
+            {
+                Breakpoints = [.. breakpoints.Select(breakpoint => new DebugBreakpoint(breakpoint.Line, false, Message: why))],
+                Judged = true,
+            };
         }
 
         var refused = new string?[breakpoints.Count];
@@ -594,13 +614,28 @@ public sealed class ProgramExecution(IEnvironmentSessionProvider provider, ILogg
             }
         }
 
-        session.Halt.Breakpoints.Set(module.Uri.AbsoluteUri, waited);
-        var bodies = provider.Image.BodiesOf(module.Uri);
+        session.Halt.Breakpoints.Set(module.Uri.AbsoluteUri, document, waited);
         return new DebugBreakpointsResult
         {
-            Breakpoints = [.. breakpoints.Select((breakpoint, i) => new DebugBreakpoint(breakpoint.Line, BreakpointTable.Verify(bodies, breakpoint.Line), refused[i]))],
+            Breakpoints = [.. breakpoints.Select((breakpoint, i)
+                => new DebugBreakpoint(breakpoint.Line, BreakpointTable.Verify(bodies, document, breakpoint.Line), refused[i]))],
             Judged = bodies.Any(),
         };
+    }
+
+    // the documents a module is written in: those its members name (WorkspaceSymbol.DocumentUri), one per part for a module of parts. A module no file
+    // holds, as a session's, is written where its loaded code is (the location its instructions carry), or else at its own address before it is loaded.
+    private static Uri[] DocumentsOf(VBModuleSymbol module, IReadOnlyList<InstructionList> bodies)
+    {
+        Uri[] named = [.. module.Members.OfType<WorkspaceSymbol>().Select(member => member.DocumentUri).OfType<Uri>().Distinct()];
+        if (named.Length > 0)
+        {
+            return named;
+        }
+
+        Uri[] loaded = [.. bodies.SelectMany(body => body.Items).Select(BreakpointTable.LocationOf).OfType<SourceLocation>().Select(location => location.Uri)
+            .Distinct()];
+        return loaded.Length > 0 ? loaded : [module.Uri];
     }
 
     // a breakpoint without a condition has none to read; one with a condition that is not an expression's tree is refused.

@@ -188,7 +188,7 @@ public sealed class ReplDebugger
                 else if (told.Judged && !told.Breakpoints[i].Verified)
                 {
                     ModuleBreakpoints.Remove(module, moduleBreakpoints[i].LineNumber);
-                    refused.Add(new ReplBreakpointRefusal(moduleBreakpoints[i], module, ConditionError: null));
+                    refused.Add(new ReplBreakpointRefusal(moduleBreakpoints[i], module, ConditionError: null, told.Breakpoints[i].Message));
                 }
             }
         }
@@ -205,8 +205,13 @@ public sealed class ReplDebugger
 /// </summary>
 /// <param name="Breakpoint">The breakpoint, by the line number of the program or the line of its module.</param>
 /// <param name="Module">The module of the workspace it is in; <see langword="null"/> for one of the program.</param>
-/// <param name="ConditionError">Why its condition is not an expression; <see langword="null"/> when it was refused because no statement begins on its line.</param>
-public readonly record struct ReplBreakpointRefusal(Breakpoint Breakpoint, string? Module, string? ConditionError)
+/// <param name="ConditionError">Why its condition is not an expression; <see langword="null"/> when it was refused for its line.</param>
+/// <param name="Why">
+/// Why its line was refused, as the platform says it (<see cref="DebugBreakpoint.Message"/>): a module written in several files has its breakpoints
+/// set from its file.
+/// <see langword="null"/> when it says nothing, for a line no statement begins on.
+/// </param>
+public readonly record struct ReplBreakpointRefusal(Breakpoint Breakpoint, string? Module, string? ConditionError, string? Why = null)
 {
     /// <summary>
     /// Where the breakpoint is, as <c>BREAK</c> is told it: the line number of the program, or the module and its line.
@@ -218,7 +223,9 @@ public readonly record struct ReplBreakpointRefusal(Breakpoint Breakpoint, strin
     /// </summary>
     public string Message => ConditionError is { } reason
         ? string.Format(Resources.Repl_Breakpoint_ConditionRefused, Where, reason)
-        : string.Format(Resources.Repl_Breakpoint_NoStatement, Where);
+        : Why is { } why
+            ? string.Format(Resources.Repl_Breakpoint_Refused, Where, why)
+            : string.Format(Resources.Repl_Breakpoint_NoStatement, Where);
 }
 
 /// <summary>

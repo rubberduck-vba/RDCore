@@ -312,6 +312,9 @@
   <data name="Host_RequestCarriedNoExpression" xml:space="preserve">
     <value>the request carried no expression</value>
   </data>
+  <data name="Host_ModuleInSeveralFiles" xml:space="preserve">
+    <value>the module {0} is written in several files; set its breakpoints from the file they are in</value>
+  </data>
   <data name="Host_ValueUnavailable" xml:space="preserve">
     <value>&lt;unavailable&gt;</value>
   </data>
