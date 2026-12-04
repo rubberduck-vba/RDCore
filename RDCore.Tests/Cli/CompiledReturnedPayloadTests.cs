@@ -117,7 +117,7 @@ public sealed class CompiledReturnedPayloadTests
     // what the function returns is not a value of a scalar type held with no frame, or V holds an object: the interpreter assigns it, and lets go of the
     // object V held. Only the last value is written.
     [TestMethod]
-    public async Task WhatACallReturns_ThatIsNoPayloadOrIsAssignedOverAnObject_IsAssignedAsTheInterpreterAssignsIt()
+    public async Task WhatACallReturns_ThatIsNotAPayloadOrIsAssignedOverAnObject_IsAssignedAsTheInterpreterAssignsIt()
     {
         var (observed, compiled) = await AssertAlikeAsync(Program(
             "Public Sub Main()",
