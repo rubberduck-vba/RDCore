@@ -17,8 +17,8 @@ namespace RDCore.Runtime.LanguageCore.Static;
 
 internal static class ObjectCreationFacts
 {
-    private static readonly string CreateObjectTarget = StdLibSymbolReader.ExternalTargetOf(
-        typeof(IStdInteractionModule), typeof(IStdInteractionModule).GetMethod(nameof(IStdInteractionModule.CreateObject))!);
+    private static readonly string CreateObjectTarget
+        = StdLibSymbolReader.ExternalTargetOf(typeof(IStdInteractionModule), nameof(IStdInteractionModule.CreateObject));
 
     public static ObjectCreationFact? Of(StaticEvaluationContext context, IndexExpressionNode call, Symbol procedure)
     {

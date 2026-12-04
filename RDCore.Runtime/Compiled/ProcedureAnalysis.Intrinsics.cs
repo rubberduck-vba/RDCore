@@ -80,7 +80,7 @@ internal sealed partial class ProcedureAnalysis
 
     // the library's Sgn (IStdMathModule.Sgn), by the member the library declares it as.
     private static readonly string SgnFunction
-        = StdLibSymbolReader.ExternalTargetOf(typeof(IStdMathModule), typeof(IStdMathModule).GetMethod(nameof(IStdMathModule.Sgn))!);
+        = Target<IStdMathModule>(nameof(IStdMathModule.Sgn));
 
     // Sgn of an extended intermediate, computed on its 80 bits as the interpreter computes it (EvaluateWideConversion): never a typed form, which is given
     // the argument stored, so that Sgn(1E-200 * 1E-200) is 1, where the Double it is stored as is 0 (MS-VBAL §6.1.2.10.1.8, §5.6.9.3; observed in VBA7).
@@ -268,7 +268,7 @@ internal sealed partial class ProcedureAnalysis
 
     // the library's CStr (IStdConversionModule.CStr), by the member the library declares it as.
     private static readonly string CStrFunction
-        = StdLibSymbolReader.ExternalTargetOf(typeof(IStdConversionModule), typeof(IStdConversionModule).GetMethod(nameof(IStdConversionModule.CStr))!);
+        = Target<IStdConversionModule>(nameof(IStdConversionModule.CStr));
 
     // CStr of a whole number, outside an instruction that calls inside an expression: the number let-coerced to String (MS-VBAL §6.1.2.3.1.12), which is
     // its digits whatever the regional settings (WholeTextNode). None for any other call, and nothing is refused then.

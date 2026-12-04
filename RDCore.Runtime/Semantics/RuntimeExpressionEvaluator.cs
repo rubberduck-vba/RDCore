@@ -2323,8 +2323,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
     private static readonly string LoadTarget = GlobalTargetOf(nameof(IStdGlobalClass.Load));
     private static readonly string UnloadTarget = GlobalTargetOf(nameof(IStdGlobalClass.Unload));
 
-    private static string GlobalTargetOf(string member)
-        => StdLibSymbolReader.ExternalTargetOf(typeof(IStdGlobalClass), typeof(IStdGlobalClass).GetMethod(member)!);
+    private static string GlobalTargetOf(string member) => StdLibSymbolReader.ExternalTargetOf(typeof(IStdGlobalClass), member);
 
     // Load and Unload of an element of a Visual Basic 6.0 control array (Load mnuRecent(3)) do not reach the element, which does not exist before Load: they call
     // the Global's members for an element (IStdGlobalClass.LoadElement), given the array and the index, which bind as their parameters do: the array by value,
