@@ -53,7 +53,7 @@ public sealed partial class CompiledActivation
     public object? TakeReturnedValue(int pc, int library, int index, int syntax, out IRuntimeValue? argument)
     {
         argument = null;
-        var returned = _returnedObject;
+        var returned = TakeReturnedVariant();
         _returnedObject = null;
         if (returned is null || _list.Items[pc].Node is not { } statement || KnownOperands.At(statement, syntax) is not ExpressionNode written)
         {

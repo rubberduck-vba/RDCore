@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using RDCore.Runtime.Execution.Frames;
 using RDCore.Runtime.LanguageCore.Instructions;
+using RDCore.SDK.Model.Types;
 using RDCore.SDK.Model.Values.Abstract;
 using RDCore.SDK.Model.Values.Bindings;
 using RDCore.SDK.Model.Values.Intrinsic;
@@ -40,6 +41,34 @@ public sealed partial class CompiledActivation
         {
             (_knownObjects ??= []).Add((syntax, value));
         }
+    }
+
+    /// <summary>
+    /// Keeps what a call of an instruction returned of the <c>Variant</c> type (<see cref="TakeReturnedPayload"/>), for the interpreter it hands the
+    /// activation to after the call, as <see cref="KnowObject"/> keeps it: the value as the call returned it, or, of a call made directly that returned a
+    /// payload, a <c>Variant</c> holding the payload, made for it.
+    /// </summary>
+    /// <param name="syntax">Where the call is in the instruction's statement (<c>KnownOperands.IndexOf</c>).</param>
+    /// <param name="returned">The value, as <see cref="TakeReturnedPayload"/> took it; <see langword="null"/> when the call returned a payload.</param>
+    /// <param name="value">The payload, as <see cref="TakeReturnedPayload"/> took it.</param>
+    public void KnowReturned(int syntax, object? returned, VariantPayload value)
+        => KnowObject(syntax, returned ?? VariantOf(value.Value, VBVariantType.TypeInfo));
+
+    // the payload of a value of a scalar type the last call of a function that returns a Variant returned, made directly, with no frame (CallUse.Value):
+    // taken as it is (TakeReturnedPayload), or as a Variant holding it (TakeReturnedValue).
+    private ScalarPayload _returnedPayload;
+    private bool _returnsPayload;
+
+    // what the last call returned that is taken as a Variant: the payload kept, made a Variant holding it, or what was returned.
+    private VBTypedValue? TakeReturnedVariant()
+    {
+        if (!_returnsPayload)
+        {
+            return _returnedObject;
+        }
+
+        _returnsPayload = false;
+        return VariantOf(_returnedPayload, VBVariantType.TypeInfo);
     }
 
     // what the last call of a function or a Property Get that returns an object returned (CallUse.Object).
@@ -121,6 +150,12 @@ public sealed partial class CompiledActivation
     /// the interpreter is given it, and goes on with the statement.</returns>
     public bool TakeReturnedPayload(out object? returned, out VariantPayload value)
     {
+        if (_returnsPayload)
+        {
+            (returned, value, _returnsPayload) = (null, new VariantPayload(_returnedPayload), false);
+            return true;
+        }
+
         var held = _returnedObject;
         _returnedObject = null;
         returned = held;

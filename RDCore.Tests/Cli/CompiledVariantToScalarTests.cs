@@ -20,6 +20,10 @@ public sealed class CompiledVariantToScalarTests
             "    Count = Count + 1",
             "    Tag = Count * 1.5",
             "End Property")),
+        ("Probe", ModuleWorkspace.ClassModule("Probe", "Option Explicit",
+            "Private Sub Class_Terminate()",
+            "    Debug.Print \"probe terminated\"",
+            "End Sub")),
     ];
 
     // the program run to its end with engine: what it did, and the bodies compiled for it, by name.
@@ -93,6 +97,7 @@ public sealed class CompiledVariantToScalarTests
             "End Function",
             "Private Function Digits() As Variant",
             "    Calls = Calls + 1",
+            "    Digits = 0",
             "    Digits = \"12\"",
             "End Function",
             "Private Function Unassigned() As Variant",
@@ -105,8 +110,8 @@ public sealed class CompiledVariantToScalarTests
         if (!CompiledExecution.HandsOverAtRandom)
         {
             var go = Body(compiled, "Go");
-            Assert.AreEqual(10L, go.DirectCalls + go.IndirectCalls, "Go's calls are compiled code's to make");
-            Assert.AreEqual(1L, Body(compiled, "Own").DirectCalls + Body(compiled, "Own").IndirectCalls, "Own's call is compiled code's to make");
+            Assert.AreEqual((10L, 0L), (go.DirectCalls, go.IndirectCalls), "Go's calls made directly, and through the invoker");
+            Assert.AreEqual((1L, 0L), (Body(compiled, "Own").DirectCalls, Body(compiled, "Own").IndirectCalls), "Own's call made directly");
         }
     }
 
@@ -143,10 +148,12 @@ public sealed class CompiledVariantToScalarTests
             "End Function",
             "Private Function Texty() As Variant",
             "    Calls = Calls + 1",
+            "    Texty = 0",
             "    Texty = \"abc\"",
             "End Function",
             "Private Function Nil() As Variant",
             "    Calls = Calls + 1",
+            "    Nil = 0",
             "    Nil = Null",
             "End Function",
             "Private Function Wide() As Variant",
@@ -160,7 +167,41 @@ public sealed class CompiledVariantToScalarTests
         if (!CompiledExecution.HandsOverAtRandom)
         {
             var go = Body(compiled, "Go");
-            Assert.AreEqual(4L, go.DirectCalls + go.IndirectCalls, "Go's calls are compiled code's to make");
+            Assert.AreEqual((4L, 0L), (go.DirectCalls, go.IndirectCalls), "Go's calls made directly, and through the invoker");
+        }
+    }
+
+    // what a function that returns a Variant returns, given to the standard library: a payload, given as a Variant holding it; an object, held by the
+    // statement until it ends, as the interpreter holds it.
+    [TestMethod]
+    public async Task WhatAVariantFunctionReturns_GivenToTheStandardLibrary_IsGivenAsTheInterpreterGivesIt()
+    {
+        var (observed, compiled) = await AssertAlikeAsync(Program(
+            "Public Sub Main()",
+            "    Debug.Print Go()",
+            "End Sub",
+            "Private Function Go() As String",
+            "    Dim B As Boolean, N As Integer, E As Boolean",
+            "    B = IsEmpty(Boxed(2))",
+            "    N = VarType(Boxed(3))",
+            "    E = IsObject(Made())",
+            "    Debug.Print \"made\"",
+            "    Go = B & \",\" & N & \",\" & E",
+            "End Function",
+            "Private Function Boxed(ByVal N As Long) As Variant",
+            "    Boxed = N - 0.5",
+            "End Function",
+            "Private Function Made() As Variant",
+            "    Set Made = New Probe",
+            "End Function"));
+
+        StringAssert.Contains(observed, "| probe terminated ; made ; False,5,True |");
+
+        // under the random walk-back any activation may be handed to the interpreter, which makes the calls after.
+        if (!CompiledExecution.HandsOverAtRandom)
+        {
+            var go = Body(compiled, "Go");
+            Assert.AreEqual(3L, go.DirectCalls + go.IndirectCalls, "Go's calls are compiled code's to make");
         }
     }
 }
