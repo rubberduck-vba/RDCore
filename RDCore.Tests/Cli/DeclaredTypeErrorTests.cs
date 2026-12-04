@@ -364,6 +364,28 @@ public sealed class DeclaredTypeErrorTests
     }
 
     [TestMethod]
+    [DataRow("Debug.Print Class2.ceB", DisplayName = "Excel: oracle module-qualified-type M37")]
+    [DataRow("Debug.Print Project1.Class2.ceB", DisplayName = "The member through project and class, as M37")]
+    public async Task AnEnumMemberOfAClass_QualifiedByTheClass_IsVariableNotDefined(string statement)
+    {
+        var errors = await ModuleWorkspace.LoadErrorsAsync([Class2], Module2, Program("Option Explicit", "Public Sub Work()", statement, "End Sub"));
+
+        Assert.HasCount(1, errors, string.Join("; ", errors));
+        StringAssert.Contains(errors[0], RDCore.Runtime.LanguageCore.Exceptions.VBCompileError_VariableNotDefined);
+    }
+
+    [TestMethod]
+    [DataRow("Dim y As CE: y = ceB: Debug.Print y", DisplayName = "Excel: oracle module-qualified-type M32")]
+    [DataRow("Debug.Print ceB", DisplayName = "An unqualified member of a class's Enum")]
+    [DataRow("Debug.Print Module2.colB", DisplayName = "Excel: oracle module-qualified-type M18")]
+    public async Task AnEnumMember_ThatMsVbaFindsAsAValue_IsFound(string statement)
+    {
+        var errors = await ModuleWorkspace.LoadErrorsAsync([Class2], Module2, Program("Option Explicit", "Public Sub Work()", statement, "End Sub"));
+
+        Assert.IsEmpty(errors, string.Join("; ", errors));
+    }
+
+    [TestMethod]
     public async Task AnEnumsMembers_AreValuesOfItsModule_ThoughTheEnumIsNoTypeOfIt()
     {
         // Excel: oracle module-qualified-type M17, M18 and M19.
