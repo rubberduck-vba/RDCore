@@ -109,9 +109,17 @@ they are given to, named arguments included, and the last argument is the last o
    `Pick(Tagged("a"), Tagged("b")).Pair(Tagged("c"), Tagged("d"))` frees `b`, then `c` and `d`, then `a`, which `Pick` returned.
 
 A member call bound late, on an object declared `Object` or on a `Variant`, evaluates its arguments left to right as they are written,
-in place of steps 1 and 3, and the first argument that raises an error stops the rest. With `O` declared `Object`,
-`R = O.Sum2F(1 / X, Vl("b", 2))` raises 11 (Division by zero) for `X` at `0` and does not call `Vl`; with `B` declared as the class,
-`R = B.Sum2F(1 / X, Vl("b", 2))` calls `Vl` first, then raises 11.
+in place of steps 1 and 3, whether any of them is a call or none is, and the first argument that raises an error stops the rest. An
+assignment to such a member is the call statement of its accessor, so its arguments are evaluated before its value. A variable, an
+element or a field given as an argument is passed as itself, so a call among the arguments after it changes what the member reads.
+With `O` declared `Object`, `B` declared as the class, and `X` at `0`:
+
+|Code|Late bound (`O`)|Early bound (`B`)|
+|---|---|---|
+|`R = O.Sum2F(1 / X, Vl("b", 2))`|raises 11 (Division by zero); `Vl` is not called|calls `Vl`, then raises 11|
+|`R = O.Sum2F(1 / 0, CLng("x"))`|raises 11|raises 13 (Type mismatch)|
+|`O.Item(1 / 0) = CLng("x")`|raises 11|raises 13|
+|`O.Item(CLng("x")) = 1 / 0`|raises 13|raises 11|
 
 A call is a `Function`, `Sub` or `Property Get` called, a member of an object (a public variable of an object included), or a
 function of the standard library. `New` is not a call. The standard library evaluates `Len`, `LenB`, `InStr`, `StrComp`, `Abs`,
