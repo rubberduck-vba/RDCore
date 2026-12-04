@@ -167,11 +167,46 @@ public sealed class CompiledLateBoundCallTests
         AssertCalled(result, "Caller", 0);
     }
 
-    // what compiled code leaves the interpreter to call: a named argument (MS-VBAL §5.3.1.11: N:=3 gives Twice 3, so 6), an argument that makes a call (the
-    // total is 7), a Property Get called as a statement (error 450, observed in Excel), a member that returns another kind than the
-    // variable assigned (5 * 2 + 7 = 17), and a late-bound call within an expression: its declared type is Variant (MS-VBAL §5.6.12), and a Variant
-    // operand's Integer sum that overflows is a Long (MS-VBAL §5.6.9.3), 60000. The two call statements are support calls; the other three calls and the
-    // three Debug.Print are run by the interpreter alone, and the error the Property Get raises is handed to it: 7 recoveries.
+    // the arguments of a late-bound call are evaluated before the receiver's error is raised, and an error one raises wins (observed in Excel): Integer
+    // 2 * 20000 overflows (MS-VBAL §5.6.9.3), error 6 on Nothing; Counted runs once, then error 91, V keeps its 0. On a Tally, arguments that compute and
+    // call are given to its members: the total 2 * 3 + 1 = 7, Twice(20) = 47, Counted run twice in all. Compiled code calls Counted twice, Add and Twice;
+    // the interpreter prints each number (Debug.Print is stepped), and the 6 and the 91 are handed to it: 5 recoveries.
+    [TestMethod]
+    public async Task ALateBoundCallsArguments_AreEvaluatedBeforeItsReceiverRaisesAnError()
+    {
+        var result = await AssertAlikeAsync(Program(
+            "Private Calls As Long",
+            "Public Sub Main()",
+            "    Ordered",
+            "End Sub",
+            "Private Sub Ordered()",
+            "    Dim O As Object",
+            "    Dim N As Integer, V As Long",
+            "    N = 2",
+            "    On Error Resume Next",
+            "    O.Add N * 20000",
+            "    Debug.Print Err.Number",
+            "    Err.Clear",
+            "    V = O.Twice(Counted(3))",
+            "    Debug.Print Err.Number; Calls; V",
+            "    Err.Clear",
+            "    Set O = New Tally",
+            "    O.Add N * 3 + Counted(1)",
+            "    V = O.Twice(N * 10)",
+            "    Debug.Print Calls; V; Err.Number",
+            "End Sub",
+            "Private Function Counted(ByVal N As Long) As Long",
+            "    Calls = Calls + 1",
+            "    Counted = N",
+            "End Function"), "Ordered", 5, classes: Classes, expected: "| 6 ; 91  1  0 ; 2  47  0 |");
+        AssertCalled(result, "Ordered", 4);
+    }
+
+    // what compiled code leaves the interpreter to call: a named argument (MS-VBAL §5.3.1.11: N:=3 gives Twice 3, so 6), a Property Get called as a
+    // statement (error 450, observed in Excel), a member that returns another kind than the variable assigned (5 * 2 = 10), and a late-bound call within
+    // an expression: its declared type is Variant (MS-VBAL §5.6.12), and a Variant operand's Integer sum that overflows is a Long (MS-VBAL §5.6.9.3),
+    // 60000. The call statement is a support call; the other three calls and the three Debug.Print are run by the interpreter alone, and the error the
+    // Property Get raises is handed to it: 7 recoveries.
     [TestMethod]
     public async Task LateBoundCallsCompiledCodeLeaves_RunAsTheInterpreterRunsThem()
     {
@@ -185,7 +220,6 @@ public sealed class CompiledLateBoundCallTests
             "    Set O = New Tally",
             "    On Error Resume Next",
             "    V = O.Twice(N:=3)",
-            "    O.Add Seven()",
             "    Debug.Print V; Err.Number",
             "    Err.Clear",
             "    O.Count",
@@ -194,10 +228,7 @@ public sealed class CompiledLateBoundCallTests
             "    D = O.Twice(5)",
             "    V = O.Big + O.Big",
             "    Debug.Print D; V; Err.Number",
-            "End Sub",
-            "Private Function Seven() As Long",
-            "    Seven = 7",
-            "End Function"), "Leftover", 7, classes: Classes, expected: "| 6  0 ; 450 ; 17  60000  0 |");
+            "End Sub"), "Leftover", 7, classes: Classes, expected: "| 6  0 ; 450 ; 10  60000  0 |");
         AssertCalled(result, "Leftover", 0);
     }
 

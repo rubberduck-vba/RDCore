@@ -216,6 +216,9 @@ internal sealed partial class ProcedureAnalysis
         BoundCall { BoundArguments: { } arguments } => arguments.Any(argument => Calls(argument.Value)),
         BoundMember { Member: VBFunctionMemberSymbol or VBProcedureMemberSymbol, BoundArguments: { } arguments } member
             => arguments.Any(argument => Calls(argument.Value)) || Calls(member.Owner),
+        // a late-bound call compiled code makes (ProcedureAnalysis.LateBound.cs), given the value of a call as one bound early is.
+        BoundMember { IsLateBound: true } late
+            => ResolvedLateBound(late) is { BoundArguments: { } arguments } && arguments.Any(argument => Calls(argument.Value)),
         _ => Calls(node),
     };
 
