@@ -11,9 +11,12 @@ namespace RDCore.Tests.Cli;
 public sealed class MemberCallArgumentOrderTests
 {
     private static readonly (string Name, string Source) Box = ("Box", ModuleWorkspace.ClassModule("Box",
+        "Private mItems(1 To 3) As Long",
         "Public Sub Take1(ByVal A As Long)", "End Sub",
         "Public Sub Take2(ByVal A As Long, ByVal B As Long)", "End Sub",
-        "Public Function Sum2F(ByVal A As Long, ByVal B As Long) As String", "    Sum2F = A & \",\" & B", "End Function"));
+        "Public Function Sum2F(ByVal A As Long, ByVal B As Long) As String", "    Sum2F = A & \",\" & B", "End Function",
+        "Public Property Get Item(ByVal K As Long) As Long", "    Item = mItems(K)", "End Property",
+        "Public Property Let Item(ByVal K As Long, ByVal V As Long)", "    mItems(K) = V", "End Property"));
 
     private static readonly string[] Procedures =
     [
@@ -79,6 +82,24 @@ public sealed class MemberCallArgumentOrderTests
         "11||", DisplayName = "N38 a late-bound call statement, the call after the raising argument never runs")]
     [DataRow("N40", "Dim B As Box ;; Set B = New Box ;; Dim X As Long ;; Dim R As Variant ;; On Error Resume Next ;; R = B.Sum2F(1 / X, Vl(\"b\", 2))"
         + " ;; P Err.Number ;; P Trail", "11|b |", DisplayName = "N40 an early-bound call is hoisted ahead of the argument that raises")]
+    [DataRow("N42", "Dim O As Object ;; Set O = New Box ;; Dim R As Variant ;; On Error Resume Next ;; R = O.Sum2F(1 / 0, CLng(\"x\"))"
+        + " ;; P Err.Number ;; P Trail", "11||", DisplayName = "N42 late-bound arguments that call nothing run left to right")]
+    [DataRow("N43", "Dim B As Box ;; Set B = New Box ;; Dim R As Variant ;; On Error Resume Next ;; R = B.Sum2F(1 / 0, CLng(\"x\"))"
+        + " ;; P Err.Number ;; P Trail", "13||", DisplayName = "N43 early-bound arguments that call nothing run right to left")]
+    [DataRow("N44", "Dim O As Object ;; Dim R As Variant ;; On Error Resume Next ;; R = O.Sum2F(1 / 0, CLng(\"x\")) ;; P Err.Number ;; P Trail",
+        "11||", DisplayName = "N44 late-bound arguments that call nothing, on Nothing, run left to right")]
+    [DataRow("N45", "Dim O As Object ;; Set O = New Box ;; Dim R As Variant ;; On Error Resume Next ;; R = O.Sum2F(CLng(\"x\"), 1 / 0)"
+        + " ;; P Err.Number ;; P Trail", "13||", DisplayName = "N45 late-bound, the first argument raises 13 before the second raises 11")]
+    [DataRow("N46", "Dim B As Box ;; Set B = New Box ;; Dim R As Variant ;; On Error Resume Next ;; R = B.Sum2F(CLng(\"x\"), 1 / 0)"
+        + " ;; P Err.Number ;; P Trail", "11||", DisplayName = "N46 early-bound, the last argument raises 11 before the first raises 13")]
+    [DataRow("N47", "Dim O As Object ;; Set O = New Box ;; On Error Resume Next ;; O.Item(1 / 0) = Vl(\"b\", 2) ;; P Err.Number ;; P Trail",
+        "11||", DisplayName = "N47 a late-bound Property Let evaluates its index before its value")]
+    [DataRow("N48", "Dim B As Box ;; Set B = New Box ;; On Error Resume Next ;; B.Item(1 / 0) = Vl(\"b\", 2) ;; P Err.Number ;; P Trail",
+        "11|b |", DisplayName = "N48 an early-bound Property Let hoists the call in its value")]
+    [DataRow("N49", "Dim O As Object ;; Set O = New Box ;; On Error Resume Next ;; O.Item(Vl(\"a\", 1)) = 1 / 0 ;; P Err.Number ;; P Trail",
+        "11|a |", DisplayName = "N49 a late-bound Property Let runs the index call before the value raises")]
+    [DataRow("N50", "Dim O As Object ;; On Error Resume Next ;; O.Item(1 / 0) = Vl(\"b\", 2) ;; P Err.Number ;; P Trail",
+        "11||", DisplayName = "N50 a late-bound Property Let on Nothing evaluates its index first")]
     [DataRow("N26","Dim O As Object ;; Dim R As Variant ;; On Error Resume Next ;; R = O.Sum2F(Vl(\"a\", 1), 1 / 0) ;; P Err.Number ;; P Trail",
         "11|a |", DisplayName = "N26 a second argument that raises, the first has run")]
     [DataRow("N30", "Dim O As Object ;; Set O = New Box ;; Dim R As Variant ;; On Error Resume Next ;; R = O.NoSuch(Vl(\"a\", 1), Vl(\"b\", 2))"

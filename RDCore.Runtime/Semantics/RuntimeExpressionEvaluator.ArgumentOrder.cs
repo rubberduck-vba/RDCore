@@ -22,8 +22,17 @@ public sealed partial class RuntimeExpressionEvaluator
     // MS-VBAL §5.3.1.11 does not say when an argument is evaluated: the order MS-VBA evaluates them in (ArgumentOrder), of the arguments as they are bound
     // with the call, or as they are mapped to the parameters.
     private ArgumentOrder OrderOf(IRuntimeSession session, RuntimeEvaluationContext context, int count, ImmutableArray<BoundArgument> given,
-        ExpressionNode?[]? mapped, ImmutableArray<ExpressionNode> paramArrayArguments)
+        ExpressionNode?[]? mapped, ImmutableArray<ExpressionNode> paramArrayArguments, bool lateBound)
     {
+        if (lateBound && count > 1)
+        {
+            // a call bound late evaluates every argument left to right as written, whether any of them calls or not (ArgumentOrder.InWrittenOrder).
+            var last = paramArrayArguments.IsDefaultOrEmpty ? -1 : count - 1;
+            return ArgumentOrder.InWrittenOrder(count, i => i == last
+                || (given.IsDefault ? mapped is not null && i < mapped.Length && mapped[i] is not (null or MissingArgumentNode)
+                    : given[i].Passing is not ArgumentPassing.Omitted));
+        }
+
         if (!given.IsDefault)
         {
             return ArgumentOrder.Of(given);
@@ -63,7 +72,10 @@ public sealed partial class RuntimeExpressionEvaluator
     // are given as they are bound with the call, or as they are written. Null when the arguments call nothing and the target nothing either, or reads
     // nothing the target could change: the target is evaluated first. Otherwise what End lets go of. The calls are made ahead of the arguments that are
     // none only in a call bound early (observed in Excel: B.Sum2F(1 / X, Vl("b", 2)) runs Vl, as B is a Box): a call bound late, on an Object or a
-    // Variant, evaluates its arguments left to right as they are written, and the first that raises stops the rest.
+    // Variant, always evaluates its arguments left to right as they are written, whether any of them calls or not, and the first that raises stops the
+    // rest (O.Sum2F(CLng("x"), 1 / 0) raises 13, O.Sum2F(1 / 0, CLng("x")) raises 11; B.Sum2F(1 / 0, CLng("x")) as an early-bound call raises 13); an
+    // assignment to a late-bound accessor evaluates its arguments, then its value, in that order. A call bound late whose arguments call nothing is
+    // evaluated in that order where it is bound (OrderOf), and one that calls here.
     private ArgumentCalls? EvaluateArgumentsFirst(IRuntimeSession session, RuntimeEvaluationContext context, BoundNode? target,
         ImmutableArray<BoundArgument> given, ImmutableArray<ExpressionNode> written, bool statement, bool lateBound,
         out RuntimeSemanticsEvaluationResult? error)

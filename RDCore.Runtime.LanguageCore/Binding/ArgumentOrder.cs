@@ -25,7 +25,10 @@ namespace RDCore.Runtime.LanguageCore.Binding;
 /// A call is a procedure called (a <c>Function</c>, a <c>Property Get</c>, a function of the standard library) or a member of an object, a public variable of
 /// it too; a function the standard library has evaluated inline (<c>Len</c>, <c>Abs</c>, the conversions) is none, and neither is <c>New</c>.
 /// This order is the one of a call bound at compile time. A member call on an object declared <c>Object</c> or <c>Variant</c> is bound at run time and
-/// evaluates its arguments left to right as written, the first error stopping the rest (observed in Excel).
+/// always evaluates its arguments left to right as written (<see cref="InWrittenOrder"/>), whether any of them calls or not, the first error stopping the
+/// rest (observed in Excel: <c>O.Sum2F(1 / 0, CLng("x"))</c> raises 11 and <c>O.Sum2F(CLng("x"), 1 / 0)</c> raises 13, while the same calls on a variable
+/// declared as a class raise 13 and 11). An assignment to such a member evaluates its arguments, then its value, in that order
+/// (<c>O.Item(1 / 0) = Vl("b", 2)</c> raises before <c>Vl</c> runs).
 /// </remarks>
 public readonly struct ArgumentOrder
 {
