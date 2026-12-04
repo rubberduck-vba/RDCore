@@ -69,7 +69,7 @@ internal enum GenerateFromUseRefusalKind
     Implemented,
 
     /// <summary>
-    /// A member of the module is used in a way none of its shapes is written from: assigned with an index, or called with a missing argument.
+    /// A member of the module is used in a way none of its shapes is written from: assigned with an index, or a Type, or called with a missing argument.
     /// </summary>
     MemberNotWritten,
 
@@ -540,9 +540,6 @@ internal static partial class GenerateFromUsePlanner
             VBFixedStringType => VBTypeNames.VBString,
             _ => type.Name,
         };
-
-        private static bool IsObjectTypeName(string type)
-            => !IntrinsicVBTypes.TryResolve(type, out _) || type.Equals(VBTypeNames.VBObject, StringComparison.OrdinalIgnoreCase);
 
         // ---- the target ----
 

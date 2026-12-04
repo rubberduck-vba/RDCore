@@ -94,7 +94,7 @@ public sealed class GenerateFromUseServiceTests
         disabled.Codes.Returns(integerReported
             ? new HashSet<RDCoreDiagnosticCode>()
             : new HashSet<RDCoreDiagnosticCode> { RDCoreDiagnosticId.IntegerDataTypeDeclaration.ToCode() });
-        return new(new GenerateFromUseService(rename, parsing, disabled, fileSystem ?? new System.IO.Abstractions.TestingHelpers.MockFileSystem()),
+        return new(new GenerateFromUseService(rename, parsing, fileSystem ?? new System.IO.Abstractions.TestingHelpers.MockFileSystem(), disabled),
             rename, documents, parsing);
     }
 
@@ -290,6 +290,27 @@ public sealed class GenerateFromUseServiceTests
         StringAssert.Contains(written, $"Public Property Let Weight(ByVal value As Double)\n    Err.Raise 5 '{Todo}\nEnd Property\n");
     }
 
+    // the type a member's uses give is resolved where they are written: an Enum is a Long, assigned with Let; a Type is not a property's.
+    [TestMethod]
+    public async Task AMemberAssignedAnEnum_IsAPairOfPropertyAccessors_WithLet()
+    {
+        var program = Program("    Dim box As Box", "    Set box = New Box", "    Dim c As Colors", "    c = Green", "    box.Shade = c");
+        var (_, classes) = await AssertGeneratedAsync(program, At(program, "box.Shade = c", "Shade"), Helper("Public Enum Colors|    Red|    Green|End Enum"));
+
+        var written = classes.Single(each => each.Name == "Box").Source.ReplaceLineEndings("\n");
+        StringAssert.Contains(written, $"Public Property Let Shade(ByVal value As Colors)\n    Err.Raise 5 '{Todo}\nEnd Property\n");
+        Assert.IsFalse(written.Contains("Property Set Shade", StringComparison.Ordinal), written);
+    }
+
+    [TestMethod]
+    public async Task AMemberAssignedAType_IsNotOffered()
+    {
+        var program = Program("    Dim box As Box", "    Set box = New Box", "    Dim r As Record", "    box.Data = r");
+        var (service, _, _, _) = Workspace(program, Helper("Public Type Record|    Value As Long|End Type"));
+
+        Assert.IsNull(await OfferAsync(service, At(program, "box.Data = r", "Data")));
+    }
+
     // an Object is bound when the code runs: no compile error, but the class it is Set to is known.
     [TestMethod]
     public async Task AMemberOfAnObjectSetToOneClass_IsWrittenInThatClass()
@@ -416,6 +437,8 @@ public sealed class GenerateFromUseServiceTests
         DisplayName = "a value: a default instance")]
     [DataRow("    Dim p As Object|    Set p = New Foo", "New Foo", "Public Sub Other()|    Foo.Reset|End Sub", "PredeclaredClass",
         DisplayName = "New in Program and a qualifier in Helper: a default instance")]
+    [DataRow("    Foo.Bar", "Foo.Bar", "Private Type Foo|    Value As Long|End Type|Public Sub Other()|    Dim t As Foo|    t.Value = 1|End Sub",
+        "StandardModule|PredeclaredClass", DisplayName = "a qualifier, and a Type of that name in Helper: Helper's uses are its Type's")]
     public async Task TheModulesOffered_AreTheKindsThatServeEveryUse(string body, string written, string? helper, string kinds)
     {
         var program = Program(body.Split('|'));
@@ -460,6 +483,20 @@ public sealed class GenerateFromUseServiceTests
 
         StringAssert.Contains(text, "\r\nPublic Property Get Flag() As Boolean\r\n");
         StringAssert.Contains(text, "\r\nPublic Property Let Flag(ByVal value As Boolean)\r\n");
+    }
+
+    // an Enum is a Long (MS-VBAL §5.2.3.4): a stored property of one is assigned with Let, never Set.
+    [TestMethod]
+    public async Task AMemberItsUsesAssignAnEnum_IsAStoredProperty_ThatIsLet()
+    {
+        var program = Program("    Dim c As Colors", "    c = Green", "    Foo.Shade = c", "    Debug.Print Foo.Shade");
+        var (text, classes, modules) = await AssertCreatedAsync(
+            program, At(program, "Foo.Shade = c", "Foo"), GeneratedModuleKind.StandardModule, Helper("Public Enum Colors|    Red|    Green|End Enum"));
+
+        StringAssert.Contains(text, "\r\n    Shade As Colors\r\n");
+        StringAssert.Contains(text, "\r\nPublic Property Let Shade(ByVal value As Colors)\r\n    this.Shade = value\r\nEnd Property\r\n");
+        Assert.IsFalse(text.Contains("Property Set", StringComparison.Ordinal), text);
+        CollectionAssert.AreEqual(new[] { "1" }, await ModuleWorkspace.RunAsync(classes, modules, program));
     }
 
     [TestMethod]

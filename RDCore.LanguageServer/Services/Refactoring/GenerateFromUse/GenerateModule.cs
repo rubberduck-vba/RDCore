@@ -58,9 +58,6 @@ internal sealed record class GenerateModulePlan(string Name, GeneratedModuleKind
 // instance state (InstanceState), any other as a stub.
 internal static partial class GenerateFromUsePlanner
 {
-    // the longest name a module has (MS-VBAL §4.2).
-    private const int MaxModuleName = 31;
-
     /// <summary>
     /// The modules that may be written from the uses of the name at a range, one of each kind that serves them all; none where the name is not used as a
     /// module, or something declares it.
@@ -88,7 +85,7 @@ internal static partial class GenerateFromUsePlanner
             _ => [],
         };
 
-        var refusal = name.Length > MaxModuleName ? new GenerateFromUseRefusal(GenerateFromUseRefusalKind.NameTooLong)
+        var refusal = name.Length > SymbolRename.MaxModuleName ?new GenerateFromUseRefusal(GenerateFromUseRefusalKind.NameTooLong)
             : uses.Implements is { } implemented ? new GenerateFromUseRefusal(GenerateFromUseRefusalKind.Implemented, Where: implemented)
             : null;
         var newLine = TextLines.Of(source.Source).NewLine;
@@ -122,9 +119,15 @@ internal static partial class GenerateFromUsePlanner
 
     // whether the project has a module of the name, or the name is a type its module sees.
     private static bool IsDeclared(RenameContext context, RenameModule source, string name)
-        => context.Modules.Any(module => Is(SymbolUri.ModuleNameOf(module.Module), name))
-            || (NameOccurrences.SymbolOf(context, new SemanticId(source.Module)) is { } module
-                && VBProjectSymbol.ResolveQualifiedType(context.Resolver, null, name, module.Uri, ProjectVisibility.Instance, module.WorkspaceRoot).IsResolved);
+        => context.Modules.Any(module => Is(SymbolUri.ModuleNameOf(module.Module), name)) || TypeIn(context, source.Module, name) is not null;
+
+    // the type a name is where a module writes it: a class, an Enum or a Type its project declares or a library has; null where it is none.
+    private static Symbol? TypeIn(RenameContext context, Uri module, string name)
+        => NameOccurrences.SymbolOf(context, new SemanticId(module)) is { } symbol
+            && VBProjectSymbol.ResolveQualifiedType(context.Resolver, null, name, symbol.Uri, ProjectVisibility.Instance, symbol.WorkspaceRoot) is
+                { IsResolved: true } resolved
+            ? resolved.Symbol
+            : null;
 
     // the uses of a name in the modules of the project, the asking module's first; null where the code assigns it or calls it, which makes it no module.
     private static ModuleUses? ModuleUsesOf(
@@ -139,16 +142,17 @@ internal static partial class GenerateFromUsePlanner
                 continue;
             }
 
+            // a type position is a use where the name is no type the module sees: a module's own Enum or Type of the name is what it writes there.
             var nodes = module.Syntax.Descendants().ToList();
-
-            uses.Type |= nodes.Any(node => node switch
+            var typed = TypeIn(context, module.Module, name) is null;
+            uses.Type |= typed && nodes.Any(node => node switch
             {
                 AsTypeExpressionNode { QualifierName: null } asType => Is(asType.TypeName, name),
                 NewExpressionNode { TypeExpression: SimpleNameExpressionNode type } => Is(type.IdentifierName, name),
                 TypeOfIsExpressionNode { TypeExpression: SimpleNameExpressionNode type } => Is(type.IdentifierName, name),
                 _ => false,
             });
-            if (nodes.OfType<ImplementsDirectiveNode>().FirstOrDefault(node => node.NameExpression is SimpleNameExpressionNode implemented
+            if (typed && nodes.OfType<ImplementsDirectiveNode>().FirstOrDefault(node => node.NameExpression is SimpleNameExpressionNode implemented
                 && Is(implemented.IdentifierName, name)) is { } directive)
             {
                 uses.Type = true;
@@ -183,7 +187,8 @@ internal static partial class GenerateFromUsePlanner
                     // a Variant every Set of which is a New object of it.
                     var qualified = Is(member.Receiver, name)
                         && (member.ReceiverVariable is null || member.ReceiverVariable.AbsoluteUri == symbol?.Variable?.AbsoluteUri);
-                    if (qualified || Is(member.ReceiverType, name) || (member.ReceiverVariable is not null && IsCreated(procedure, member.Receiver, name)))
+                    if (qualified
+                        || typed && (Is(member.ReceiverType, name) || member.ReceiverVariable is not null && IsCreated(procedure, member.Receiver, name)))
                     {
                         uses.Qualifier |= qualified;
                         uses.Members.Add((member.Member, new MemberUse(planner, member)));
@@ -249,7 +254,7 @@ internal static partial class GenerateFromUsePlanner
                 if (shape.Keyword == "Property")
                 {
                     stored.Add($"{memberName} As {shape.Type}");
-                    var properties = InstanceState.Properties(memberName, TypeOf(shape.Type!), shape.Type!, $"{InstanceState.Variable}.{memberName}",
+                    var properties = InstanceState.Properties(memberName, shape.Declared!, shape.Type!, $"{InstanceState.Variable}.{memberName}",
                         readOnly: false, (AccessModifier.Public, AccessModifier.Public), newLine);
                     written.Add(properties[..^newLine.Length]);
                 }
@@ -267,11 +272,5 @@ internal static partial class GenerateFromUsePlanner
                 : [InstanceState.Declarations(InstanceState.HolderTypeOf(name), stored, newLine), .. written];
             return (header + "Option Explicit" + newLine + string.Concat(blocks.Select(block => newLine + block + newLine)), null);
         }
-
-        // the type a stored property is declared as: an intrinsic type, or else an object, which a class is.
-        private static VBType TypeOf(string type)
-            => IntrinsicVBTypes.TryResolve(type, out var intrinsic) ? intrinsic
-                : IntrinsicVBTypes.TryResolve(VBTypeNames.VBObject, out var objectType) ? objectType
-                : throw new InvalidOperationException("Object is an intrinsic type.");
     }
 }

@@ -222,11 +222,11 @@ where a module without `Option Explicit` qualifies a member with it. A name the 
 |Its uses, in every module of the project|Offered|
 |---|---|
 |A qualifier of its members (`Foo.Bar`)|A standard module, and a class module with a default instance.|
-|A type (`As Foo`, `New Foo`, `TypeOf x Is Foo`, `Implements Foo`)|A class module.|
+|A type (`As Foo`, `New Foo`, `TypeOf x Is Foo`)|A class module.|
 |A value (`Process Foo`), or a qualifier and a type|A class module with a default instance (`VB_PredeclaredId = True`).|
 
 Each member is written from every use of it, as a member of a class of the project is. A member its uses assign is a `Public Property Get` and a
-`Property Let` (`Property Set` for an object) over the module's state, which one private record holds:
+`Property Let` (`Property Set` for an object; an `Enum` is a `Long`, so `Let`) over the module's state, which one private record holds:
 
 ```vb
 Private Type TFoo
@@ -246,7 +246,7 @@ disabled.
 |Refused when|Why|
 |---|---|
 |A class implements the name (`Implements Foo`).|The members an interface needs are not read from its uses.|
-|A member is assigned with an index, or called with an argument left out.|The member cannot be written from its uses.|
+|A member is assigned with an index, or assigned a `Type`, or called with an argument left out.|The member cannot be written from its uses.|
 |The folder has a file of the module's name.|The edit does not create a file over another.|
 |The name is longer than 31 characters.|A module name is at most 31 characters.|
 

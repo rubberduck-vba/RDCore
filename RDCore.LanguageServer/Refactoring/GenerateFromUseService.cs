@@ -65,7 +65,7 @@ internal sealed record class GenerateFromUseOffer(string Title, string? Refusal,
 internal sealed record class GenerateFromUseAnswer(int? Version, RefactorWorkspaceEdit? Edit, string? Refusal);
 
 internal sealed class GenerateFromUseService(
-    IRenameService rename, IParsingClientService parsing, IDisabledDiagnostics? disabled = null, IFileSystem? fileSystem = null)
+    IRenameService rename, IParsingClientService parsing, IFileSystem fileSystem, IDisabledDiagnostics? disabled = null)
     : IGenerateFromUseService
 {
     private static readonly ResourceManager Messages = new(
@@ -78,8 +78,6 @@ internal sealed class GenerateFromUseService(
     /// The refusal of a generation whose document has changed since it was offered.
     /// </summary>
     public static string DocumentChanged() => Format("GenerateFromUse_DocumentChanged");
-
-    private readonly IFileSystem _fileSystem = fileSystem ?? new FileSystem();
 
     public async Task<IReadOnlyList<GenerateFromUseOffer>> OfferAsync(Uri documentUri, SourceRange range, bool createsFiles, CancellationToken token)
     {
@@ -141,7 +139,7 @@ internal sealed class GenerateFromUseService(
             edited.Add((document, text, parse, edit.Edits));
         }
 
-        if (Verified(part, plan, edited) is { } failure)
+        if (Verified(part, plan.Name, plan.Written, edited) is { } failure)
         {
             return new GenerateFromUseAnswer(version, null, failure);
         }
@@ -166,8 +164,9 @@ internal sealed class GenerateFromUseService(
         }
 
         var file = FileOf(planned, created);
+        var kind = created.Kind is GeneratedModuleKind.StandardModule ? ModuleType.StdModule : ModuleType.ClassModule;
         var parse = await parsing.ParseFragmentAsync(file, created.Text, token);
-        if (VerifiedModule(planned.Part, created, file, parse) is { } failure)
+        if (Verified(planned.Part, created.Name, null, [], new CreatedModule(file, created.Name, kind, created.Text, parse)) is { } failure)
         {
             return new GenerateFromUseAnswer(version, null, failure);
         }
@@ -208,52 +207,7 @@ internal sealed class GenerateFromUseService(
         }
 
         var file = FileOf(planned, created).LocalPath;
-        return _fileSystem.File.Exists(file) ? Format("GenerateFromUseRefusal_FileExists", created.Name, Path.GetFileName(file)) : null;
-    }
-
-    // the module verified on the project composed again with it: it parses; every name of the project refers to what it referred to, but for a name that
-    // referred to nothing, which is what the module is created for; it has no compile error, and the modules that use it have none they did not have.
-    private static string? VerifiedModule(RenameWorkspace.ProjectPart part, GenerateModulePlan created, Uri file, ModuleParseResult parse)
-    {
-        if (!parse.IsSuccess || parse.SyntaxTree is null || part.Recompose is not { } recompose || part.Context.Modules.Count == 0)
-        {
-            return Format("GenerateFromUseVerification_DoesNotParse", created.Name);
-        }
-
-        var kind = created.Kind is GeneratedModuleKind.StandardModule ? ModuleType.StdModule : ModuleType.ClassModule;
-        var added = ParsedModules.Of(SymbolUri.ProjectRootOf(part.Context.Modules[0].Module), file, parse, created.Name, kind)[0];
-        var composition = recompose(new Dictionary<string, ModuleParseResult>(), [.. ParsedModules.PartsOf(file, parse, created.Name, kind)]);
-        var module = new RenameModule(added.Uri, added.Parse.SyntaxTree!, created.Text);
-        var after = part.Context with { Resolver = composition.Resolver, ScopeTree = composition.ScopeTree, Modules = [.. part.Context.Modules, module] };
-
-        // the module is one edit, the whole of its text: every name it declares or refers to is bound in every module of the project, before and after.
-        var edits = new Dictionary<string, IReadOnlyList<RefactorTextEdit>> { [module.Key] = [new RefactorTextEdit { NewText = created.Text }] };
-        if (BindingCheck.Changes(part.Context, after, edits)
-            .FirstOrDefault(change => change.Kind is not BindingChangeKind.Written && change.Was is not null) is { } changed)
-        {
-            var where = RenameWorkspace.Locator(part)(changed.Module, changed.Before!.Value.Start);
-            return Format("GenerateFromUseVerification_Rebinds", created.Name, null, where);
-        }
-
-        var analysis = ExtractionModuleAnalysis.Of(added.Uri, created.Text, added.Parse, after.Resolver, after.ScopeTree, after.DeadTestOf(added.Parse));
-        if (EditedModuleCheck.Of(null, [], analysis, ProceduresOf(analysis, added.Parse)) is { } problem)
-        {
-            return Format($"GenerateFromUseVerification_{problem.Kind}", created.Name, null, problem.Detail);
-        }
-
-        // a module that writes the name has no compile error it did not have.
-        foreach (var user in part.Modules.Where(each => each.Parse.SyntaxTree is { } tree && GenerateFromUsePlanner.Writes(tree, created.Name)))
-        {
-            var before = ExtractionModuleAnalysis.Of(user.Module, user.Source, user.Parse, part.Context.Resolver, part.Context.ScopeTree,
-                part.Context.DeadTestOf(user.Parse));
-            var now = ExtractionModuleAnalysis.Of(user.Module, user.Source, user.Parse, after.Resolver, after.ScopeTree, after.DeadTestOf(user.Parse));
-            if (EditedModuleCheck.Of(before, ProceduresOf(before, user.Parse), now, ProceduresOf(now, user.Parse)) is { } used)
-            {
-                return Format($"GenerateFromUseVerification_{used.Kind}", created.Name, null, used.Detail);
-            }
-        }
-
-        return null;
+        return fileSystem.File.Exists(file) ? Format("GenerateFromUseRefusal_FileExists", created.Name, Path.GetFileName(file)) : null;
     }
 
     private sealed record class Planned(
@@ -281,43 +235,78 @@ internal sealed class GenerateFromUseService(
             part, module);
     }
 
-    // the edits verified on the project composed again with the modules as they leave them: each parses; every name each had refers to what it referred to,
-    // but for a name that referred to nothing, which is what is generated for; and none has a compile error it did not have.
+    // a module an edit creates: its file, its name and kind, its text, and the parse of it.
+    private sealed record class CreatedModule(Uri File, string Name, ModuleType Kind, string Text, ModuleParseResult Parse);
+
+    // the edits verified on the project composed again with the modules as they leave them, and with the module they create: each parses; every name of the
+    // project refers to what it referred to, but for a name that referred to nothing, which is what is generated for; no edited module has a compile error it
+    // did not have; a created module has none, and nor does a module that writes its name.
     private static string? Verified(
-        RenameWorkspace.ProjectPart part, GenerateFromUsePlan plan,
-        IReadOnlyList<(RenameWorkspace.DocumentModule Module, string Text, ModuleParseResult Parse, IReadOnlyList<RefactorTextEdit> Edits)> edited)
+        RenameWorkspace.ProjectPart part, string name, string? written,
+        IReadOnlyList<(RenameWorkspace.DocumentModule Module, string Text, ModuleParseResult Parse, IReadOnlyList<RefactorTextEdit> Edits)> edited,
+        CreatedModule? created = null)
     {
-        if (edited.Any(each => !each.Parse.IsSuccess || each.Parse.SyntaxTree is null) || part.Recompose is not { } recompose)
+        string Say(string key, object? detail = null) => Format(key, name, written, detail);
+        if (edited.Any(each => !each.Parse.IsSuccess || each.Parse.SyntaxTree is null) || part.Recompose is not { } recompose
+            || created is not null && (!created.Parse.IsSuccess || created.Parse.SyntaxTree is null || part.Context.Modules.Count == 0))
         {
-            return Format("GenerateFromUseVerification_DoesNotParse", plan.Name, plan.Written);
+            return Say("GenerateFromUseVerification_DoesNotParse");
         }
 
-        var composition = recompose(edited.ToDictionary(each => each.Module.Key, each => each.Parse));
+        var added = created is null
+            ? null
+            : ParsedModules.Of(SymbolUri.ProjectRootOf(part.Context.Modules[0].Module), created.File, created.Parse, created.Name, created.Kind)[0];
+        var composition = recompose(edited.ToDictionary(each => each.Module.Key, each => each.Parse),
+            created is null ? null : [.. ParsedModules.PartsOf(created.File, created.Parse, created.Name, created.Kind)]);
+        var module = added is null ? null : new RenameModule(added.Uri, added.Parse.SyntaxTree!, created!.Text);
         var byKey = edited.ToDictionary(each => each.Module.Key);
         var after = part.Context with
         {
             Resolver = composition.Resolver,
             ScopeTree = composition.ScopeTree,
-            Modules = [.. part.Context.Modules.Select(each => byKey.TryGetValue(each.Key, out var changed)
-                ? new RenameModule(each.Module, changed.Parse.SyntaxTree!, changed.Text, changed.Parse.Designer)
-                : each)],
+            Modules =
+            [
+                .. part.Context.Modules.Select(each => byKey.TryGetValue(each.Key, out var changed)
+                    ? new RenameModule(each.Module, changed.Parse.SyntaxTree!, changed.Text, changed.Parse.Designer)
+                    : each),
+                .. module is null ? Array.Empty<RenameModule>() : [module],
+            ],
         };
 
-        var locate = RenameWorkspace.Locator(part);
-        if (BindingCheck.Changes(part.Context, after, edited.ToDictionary(each => each.Module.Key, each => each.Edits))
-            .FirstOrDefault(change => change.Kind is not BindingChangeKind.Written && change.Was is not null) is { } changed)
+        // a created module is one edit, the whole of its text: every name it declares or refers to is bound in every module, before and after.
+        var edits = edited.ToDictionary(each => each.Module.Key, each => each.Edits);
+        if (module is not null)
         {
-            return Format("GenerateFromUseVerification_Rebinds", plan.Name, plan.Written, locate(changed.Module, changed.Before!.Value.Start));
+            edits[module.Key] = [new RefactorTextEdit { NewText = created!.Text }];
         }
 
-        foreach (var (module, text, parse, _) in edited)
+        if (BindingCheck.Changes(part.Context, after, edits)
+            .FirstOrDefault(change => change.Kind is not BindingChangeKind.Written && change.Was is not null) is { } changed)
         {
-            var before = ExtractionModuleAnalysis.Of(module.Module, module.Source, module.Parse, part.Context.Resolver, part.Context.ScopeTree,
-                part.Context.DeadTestOf(module.Parse));
-            var analysis = ExtractionModuleAnalysis.Of(module.Module, text, parse, after.Resolver, after.ScopeTree, after.DeadTestOf(parse));
-            if (EditedModuleCheck.Of(before, ProceduresOf(before, module.Parse), analysis, ProceduresOf(analysis, parse)) is { } problem)
+            return Say("GenerateFromUseVerification_Rebinds", RenameWorkspace.Locator(part)(changed.Module, changed.Before!.Value.Start));
+        }
+
+        // each module as it was, if it was, and as it is after: the edited ones; a created one and, for it, each module that writes its name.
+        var checkedModules = new List<(Uri Module, (string Source, ModuleParseResult Parse)? Before, string Text, ModuleParseResult Parse)>();
+        checkedModules.AddRange(edited.Select(each
+            => (each.Module.Module, ((string, ModuleParseResult)?)(each.Module.Source, each.Module.Parse), each.Text, each.Parse)));
+        if (added is not null)
+        {
+            checkedModules.Add((added.Uri, null, created!.Text, added.Parse));
+            checkedModules.AddRange(part.Modules.Where(each => each.Parse.SyntaxTree is { } tree && GenerateFromUsePlanner.Writes(tree, created.Name))
+                .Select(each => (each.Module, ((string, ModuleParseResult)?)(each.Source, each.Parse), each.Source, each.Parse)));
+        }
+
+        foreach (var (uri, was, text, parse) in checkedModules)
+        {
+            var before = was is var (source, parsed)
+                ? ExtractionModuleAnalysis.Of(uri, source, parsed, part.Context.Resolver, part.Context.ScopeTree, part.Context.DeadTestOf(parsed))
+                : null;
+            var analysis = ExtractionModuleAnalysis.Of(uri, text, parse, after.Resolver, after.ScopeTree, after.DeadTestOf(parse));
+            if (EditedModuleCheck.Of(before, before is null ? [] : ProceduresOf(before, was!.Value.Parse), analysis, ProceduresOf(analysis, parse)) is
+                { } problem)
             {
-                return Format($"GenerateFromUseVerification_{problem.Kind}", plan.Name, plan.Written, problem.Detail);
+                return Say($"GenerateFromUseVerification_{problem.Kind}", problem.Detail);
             }
         }
 

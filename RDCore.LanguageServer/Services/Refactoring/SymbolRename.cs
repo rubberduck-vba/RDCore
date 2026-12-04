@@ -536,8 +536,8 @@ public static class SymbolRename
 
     private static string ProjectOf(Uri module) => new UriBuilder(module) { Fragment = string.Empty }.Uri.AbsoluteUri;
 
-    // MS-VBAL §4.2
-    private const int MaxModuleName = 31;
+    // the longest name a module has (MS-VBAL §4.2).
+    internal const int MaxModuleName = 31;
 
     // a module is named by its VB_Name attribute (MS-VBAL §4.2), where its name means it, in the Implements directives of the classes that implement it, and
     // in the procedures that implement its members, which are named after it (MS-VBAL §5.3.1.9): only the part before the underscore is renamed.

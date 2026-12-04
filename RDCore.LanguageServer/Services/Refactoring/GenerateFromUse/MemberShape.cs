@@ -1,6 +1,9 @@
 using RDCore.Runtime.LanguageCore.Static;
 using RDCore.SDK.Model;
+using RDCore.SDK.Model.Symbols.VBProject;
 using RDCore.SDK.Model.Types;
+using RDCore.SDK.Model.Types.Abstract;
+using RDCore.SDK.Model.Types.Complex;
 using RDCore.SDK.Semantics;
 
 namespace RDCore.LanguageServer.Services.Refactoring.GenerateFromUse;
@@ -11,12 +14,27 @@ internal static partial class GenerateFromUsePlanner
     private sealed record class MemberUse(Planner Planner, DeferredMemberFact Fact);
 
     // what a member is written as, from every use of it: a pair of property accessors (Keyword "Property") of a Type, its setter Let or Set, when a use
-    // assigns it; otherwise a Sub, or a Function of a Type, with the Parameters of its first call. Refusal says why it is not written.
+    // assigns it; otherwise a Sub, or a Function of a Type, with the Parameters of its first call. Refusal says why it is not written. Declared is the type
+    // a property's Type names (TypeNamed).
     private sealed record class MemberShape(
-        string Keyword, string? Type, string Setter, IReadOnlyList<string> Parameters, GenerateFromUseRefusal? Refusal);
+        string Keyword, string? Type, string Setter, IReadOnlyList<string> Parameters, GenerateFromUseRefusal? Refusal, VBType? Declared = null);
 
     private sealed partial class Planner
     {
+        // the type a name is where the use is written: an intrinsic type; an object, for a class of the project or a library, or a class nothing declares;
+        // the Long an Enum holds. Null for a Type (a record), which a property of a module the code has, or creates, is not written as.
+        public VBType? TypeNamed(string name)
+            => IntrinsicVBTypes.TryResolve(name, out var intrinsic) ? intrinsic
+                : TypeIn(context, source.Module, name) switch
+                {
+                    VBUserDefinedTypeMemberSymbol => null,
+                    VBEnumMemberSymbol => Intrinsic(VBTypeNames.VBLong),
+                    _ => Intrinsic(VBTypeNames.VBObject),
+                };
+
+        private static VBType Intrinsic(string name)
+            => IntrinsicVBTypes.TryResolve(name, out var type) ? type : throw new InvalidOperationException($"{name} is an intrinsic type.");
+
         // the shape of a member from its uses in one procedure or several, the first use's procedure first; null where its uses cannot write it: a use
         // that assigns it with an index, which an indexed property or an array would be, or a call with a missing argument.
         public static MemberShape? ShapeOf(string name, IReadOnlyList<MemberUse> uses)
@@ -33,9 +51,13 @@ internal static partial class GenerateFromUsePlanner
 
                 var setUsed = kinds.Contains(DeferredUseKind.Set);
                 var type = resolved ?? (setUsed ? VBTypeNames.VBObject : VBTypeNames.VBVariant);
-                var isObject = setUsed || IsObjectTypeName(type);
-                var setter = isObject && !string.Equals(type, VBTypeNames.VBVariant, StringComparison.OrdinalIgnoreCase) ? "Set" : "Let";
-                return new("Property", type, setter, [], null);
+                if (uses[0].Planner.TypeNamed(type) is not { } declared)
+                {
+                    return null;
+                }
+
+                var setter = declared is VBObjectType || setUsed && declared is not VBVariantType ? "Set" : "Let";
+                return new("Property", type, setter, [], null, declared);
             }
 
             var called = new List<(Planner Planner, IReadOnlyList<Call> Calls)>();
