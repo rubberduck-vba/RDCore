@@ -171,7 +171,12 @@ public interface IEnvironmentSessionProvider
     /// <param name="workspaceRoot">The workspace root the project's modules are relative to.</param>
     /// <param name="language">The language the project is written in.</param>
     /// <param name="referencedProjects">The projects of the workspace the project references; none when omitted.</param>
-    IRuntimeSession Compose(RDCoreProject project, Uri workspaceRoot, SupportedLanguage language, IReadOnlyList<ReferencedProject>? referencedProjects = null);
+    /// <param name="known">
+    /// The modules of each file whose source is not read, by its <c>RelativeUri</c> in the project
+    /// (<see cref="RDCore.SDK.Platform.Components.HostProjectReloadParams.KnownModules"/>); every file is read when omitted.
+    /// </param>
+    IRuntimeSession Compose(RDCoreProject project, Uri workspaceRoot, SupportedLanguage language, IReadOnlyList<ReferencedProject>? referencedProjects = null,
+        IReadOnlyDictionary<string, IReadOnlyList<DeclaredModule>>? known = null);
 
     /// <summary>
     /// The module symbols a project lists, each a standard module or a class as <see cref="Compose"/> composes it, without composing anything: what a project
@@ -310,7 +315,8 @@ public sealed class EnvironmentSessionProvider(
 
     /// <inheritdoc/>
     public IRuntimeSession Compose(
-        RDCoreProject project, Uri workspaceRoot, SupportedLanguage language, IReadOnlyList<ReferencedProject>? referencedProjects = null)
+        RDCoreProject project, Uri workspaceRoot, SupportedLanguage language, IReadOnlyList<ReferencedProject>? referencedProjects = null,
+        IReadOnlyDictionary<string, IReadOnlyList<DeclaredModule>>? known = null)
     {
         ArgumentNullException.ThrowIfNull(language);
         if (language.Id != _environment.Language.Id)
@@ -318,7 +324,7 @@ public sealed class EnvironmentSessionProvider(
             _environment = RDCore.SDK.Runtime.RuntimeEnvironmentProfile.Of(_environment) with { SourceLanguage = language };
         }
 
-        return Compose(project, workspaceRoot, known: null, referencedProjects);
+        return Compose(project, workspaceRoot, known, referencedProjects);
     }
 
     /// <summary>

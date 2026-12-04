@@ -179,7 +179,8 @@ internal sealed class WorkspaceReloadService(
     IWorkspaceRefresh refresh,
     ILogger<WorkspaceReloadService> logger,
     RDCore.LanguageServer.Debugging.IEditStatusMonitor? editStatus = null,
-    IProjectFileDiagnostics? projectFileDiagnostics = null) : IWorkspaceReloadService
+    IProjectFileDiagnostics? projectFileDiagnostics = null,
+    Microsoft.Extensions.Options.IOptions<RDCore.SDK.Server.Configuration.SdkAppOptions>? options = null) : IWorkspaceReloadService
 {
     // one reload at a time: a client that writes the project file twice in a row is told about it twice, and the second reload reads what the second write
     // left.
@@ -758,8 +759,26 @@ internal sealed class WorkspaceReloadService(
         }
 
         var result = await host.SendRequestAsync<HostProjectReloadParams, HostProjectReloadResult>(
-            new HostProjectReloadParams { WorkspaceRoot = SymbolUri.Root(documents.WorkspaceRoot), Language = language }, token);
+            new HostProjectReloadParams { WorkspaceRoot = SymbolUri.Root(documents.WorkspaceRoot), Language = language, KnownModules = ModulesOfOpenDocuments() }, token);
         return (result.Composed, result.IsProgramRunning);
+    }
+
+    // a file that is open has its text in the client's buffer, which the host cannot read: a class created in an editor is an empty file on disk until it is saved.
+    private Dictionary<string, IReadOnlyList<DeclaredModule>>? ModulesOfOpenDocuments()
+    {
+        var root = projectFiles.Project.Uri;
+        var workspaceOptions = options?.Value.Workspace ?? new();
+        var known = new Dictionary<string, IReadOnlyList<DeclaredModule>>(StringComparer.OrdinalIgnoreCase);
+        foreach (var module in projectFiles.Project.ProjectInfo.Modules)
+        {
+            var id = IdOf(root, module.RelativeUri);
+            if (documents.IsOpen(id) && documents.TryGetDocument(id.Uri.ToUri(), out var document))
+            {
+                known[module.RelativeUri] = ModuleKinds.ModulesOf(module, document.Text, workspaceOptions);
+            }
+        }
+
+        return known.Count == 0 ? null : known;
     }
 
     // what the project lists, by the path relative to the workspace root it is listed under, and whether it is a module (a source file) or another file.

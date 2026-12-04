@@ -122,10 +122,9 @@ public sealed class CreatedFileHostReloadTests
         });
     }
 
-    // red on main: rdcore/host/project/reload carries no module kinds (HostProjectReloadParams has WorkspaceRoot and Language), so the host composes Foo from the empty file
-    // on disk as a standard module; the fix is an SDK protocol field the language server fills from ParsingClientService.ModuleTypeOf.
+    // rdcore/host/project/reload carries the modules of the open documents (HostProjectReloadParams.KnownModules), so the host does not read Foo from the empty file
+    // on disk as a standard module.
     [TestMethod]
-    [Ignore("The host's reload reads each module's kind from disk; the SDK's HostProjectReloadParams has no field for the language server's kinds yet.")]
     public async Task AClassCreatedAndOpenWithItsFileEmptyOnDisk_IsAPredeclaredClassOfTheHostsSession_OnceTheReloadIsDone()
     {
         // the host composed its session at start-up, from the project as it was.
