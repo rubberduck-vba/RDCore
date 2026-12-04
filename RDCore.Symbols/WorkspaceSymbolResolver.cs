@@ -216,9 +216,8 @@ public static class WorkspaceSymbolResolver
     /// computed inline in the per-module loop above.
     /// </summary>
     /// <remarks>
-    /// A class name is a project-level identifier with no lexical scoping/shadowing concerns, so a
-    /// direct case-insensitive lookup among this composition's own class modules is enough here — no
-    /// need for a full <see cref="ISymbolResolver"/> round-trip. A name that doesn't resolve to a class
+    /// A name is bound by the type names of the symbols composed, from the implementing class's own project
+    /// (<see cref="ImplementedInterfaceResolution"/>). A name that doesn't resolve to a class
     /// in this composition, or that resolves back to the same class, is silently dropped rather than
     /// reported: full MS-VBAL §5.2.4.2/§5.3.1.9 validity checking (self-reference, duplicate interfaces,
     /// name collisions, member-shape matching) is not modeled yet.
@@ -237,7 +236,8 @@ public static class WorkspaceSymbolResolver
     private static void ResolveImplementedInterfaces(List<Symbol> symbols)
     {
         // shared with the environment host, which composes class modules from what it is sent one at a time.
-        var resolved = ImplementedInterfaceResolution.Resolve(symbols.OfType<VBClassModuleSymbol>());
+        var typeNames = new ScopeTreeSymbolResolver(ProjectVisibility.ScopeTreeOf(symbols.Where(ScopeTreeSymbolResolver.IsTypeCandidate)));
+        var resolved = ImplementedInterfaceResolution.Resolve(symbols.OfType<VBClassModuleSymbol>(), typeNames);
         for (var i = 0; i < symbols.Count; i++)
         {
             if (symbols[i] is VBClassModuleSymbol classModule && resolved.TryGetValue(classModule.Uri.AbsoluteUri, out var composed))

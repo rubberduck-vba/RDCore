@@ -133,6 +133,37 @@ public sealed class ReferencedProjectRunTests
         CollectionAssert.AreEqual(new[] { "5" }, output, string.Join("|", output));
     }
 
+    // MS-VBAL §5.2.4.2, §5.6.4: the interface a class of a referenced project implements is the class of that project that its Implements directive names,
+    // exposed or not, and never a class of the referencing project with the same name: the call through the interface reaches the class's own IFoo_Run.
+    [TestMethod]
+    [DataRow(false, DisplayName = "The session has no class of that name")]
+    [DataRow(true, DisplayName = "The session has an interface of that name, implemented by a class of its own")]
+    public async Task AClassOfAReferencedProject_IsCalledThroughTheInterfaceItsProjectDoesNotExpose(bool sessionHasItsOwn)
+    {
+        var interfaceOfLib = ModuleWorkspace.ClassModule("IFoo", "Attribute VB_Exposed = False", "Option Explicit", "Public Sub Run()", "End Sub");
+        var widget = ModuleWorkspace.ClassModule("Widget", "Attribute VB_Exposed = True", "Option Explicit", "Implements IFoo",
+            "Private Sub IFoo_Run()", "    Debug.Print \"library widget\"", "End Sub",
+            "Public Sub Go()", "    Dim f As IFoo", "    Set f = Me", "    f.Run", "End Sub");
+        var interfaceOfSession = ModuleWorkspace.ClassModule("IFoo", "Option Explicit", "Public Sub Run()", "End Sub");
+        var impl = ModuleWorkspace.ClassModule("Impl", "Option Explicit", "Implements IFoo",
+            "Private Sub IFoo_Run()", "    Debug.Print \"session impl\"", "End Sub");
+        string[] ownCall = ["    Dim f As IFoo", "    Set f = New Impl", "    f.Run"];
+        var program = ModuleWorkspace.StandardModule("Program", ["Option Explicit", "Public Sub Main()", "    Dim w As New Widget", "    w.Go",
+            .. sessionHasItsOwn ? ownCall : [], "End Sub"]);
+        (string File, string Text)[] consoleModules = sessionHasItsOwn
+            ? [("Program.bas", program), ("IFoo.cls", interfaceOfSession), ("Impl.cls", impl)]
+            : [("Program.bas", program)];
+        var fileSystem = new MockFileSystem();
+        WriteWorkspace(fileSystem, Root, ["NavalConsole", "NavalLib"],
+            ("NavalConsole", "NavalConsole", ["NavalLib"], consoleModules),
+            ("NavalLib", "NavalLib", [], [("IFoo.cls", interfaceOfLib), ("Widget.cls", widget)]));
+
+        var (exit, output, error) = await RunAsync(fileSystem);
+
+        Assert.AreEqual(0, exit, error);
+        CollectionAssert.AreEqual(sessionHasItsOwn ? new[] { "library widget", "session impl" } : new[] { "library widget" }, output, string.Join("|", output));
+    }
+
     [TestMethod]
     public async Task AReferenceThatNoProjectOfTheWorkspaceHas_RefusesTheRun_NamingTheReference()
     {
