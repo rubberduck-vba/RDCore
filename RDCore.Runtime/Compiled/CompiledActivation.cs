@@ -215,10 +215,10 @@ public sealed partial class CompiledActivation : ILightActivation
             _ = frame.EnterCall(_body.Libraries[_library].Site);
         }
 
-        // a String result is the text it was last assigned, or its type's default before it is first assigned, as the invoker seeds a frame's.
-        if (_body.ResultIsText)
+        // a String or a Variant result is what it was last assigned, or its type's default before it is first assigned, as the invoker seeds a frame's.
+        if (_body.ResultIsText || _body.ResultIsVariant)
         {
-            frame.ReturnValue = ObjectReferences.AssignResult(_session, frame.ResultCell, HeldResultText());
+            frame.ReturnValue = ObjectReferences.AssignResult(_session, frame.ResultCell, _body.ResultIsText ? HeldResultText() : HeldResultVariant());
         }
         else if (_hasResult)
         {
@@ -2202,6 +2202,12 @@ internal sealed record class CompiledBody(Func<CompiledActivation, RuntimeExecut
     /// without a frame holds the text it was last assigned.
     /// </summary>
     public bool ResultIsText { get; init; }
+
+    /// <summary>
+    /// Whether the body is of a function that returns a <c>Variant</c> (<see cref="ProcedureAnalysis.ResultIsVariant"/>): an activation without a frame
+    /// holds the payload it was last assigned, of its own subtype.
+    /// </summary>
+    public bool ResultIsVariant { get; init; }
 
     /// <summary>
     /// Whether an activation of the body holds in its frame what compiled code does not (<see cref="ProcedureAnalysis.NeedsFrame"/>): it is called through

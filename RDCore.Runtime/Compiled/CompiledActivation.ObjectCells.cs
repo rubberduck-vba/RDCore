@@ -252,10 +252,11 @@ public sealed partial class CompiledActivation
     // the end of an activation of a procedure compiled code called directly (EnterDirectly), as the invoker ends one: in its frame, when it has one, which
     // lets go of what its variables hold as the frame of any call does, unless the program was stopped or ended in it
     // (RuntimeProcedureInvoker.PopMemberActivation); without one, the activation lets go of them itself, and is taken off the stack
-    // (RuntimeProcedureInvoker.PopCompiledActivation).
+    // (RuntimeProcedureInvoker.PopCompiledActivation). A Variant result holds an object only in a frame, the interpreter's assignment or a Set having given
+    // it one.
     private RuntimeExecutionOutcome EndProcedure(CompiledActivation callee, RuntimeExecutionOutcome outcome)
     {
-        if (callee._body.ObjectSlots.Length == 0 && !callee._body.ResultIsObject)
+        if (callee._body.ObjectSlots.Length == 0 && !callee._body.ResultIsObject && !(callee._body.ResultIsVariant && callee._frame is not null))
         {
             return _invoker.PopCompiledActivation(outcome, light: callee._frame is null);
         }
@@ -289,12 +290,12 @@ public sealed partial class CompiledActivation
     /// the frame of any call lets go of it (MS-VBAL §5.3.1.10). A <c>Class_Terminate</c> that runs then may give the activation its frame, as any call does.
     /// </summary>
     /// <returns>
-    /// What the function returns: the object it was <c>Set</c> to (<c>Nothing</c> when it never was), the <c>String</c> its result variable holds, or the
-    /// payload; <see langword="null"/> when that variable holds no payload, or the procedure is not a function.
+    /// What the function returns: the object it was <c>Set</c> to (<c>Nothing</c> when it never was), the <c>String</c> or the <c>Variant</c> its result
+    /// variable holds, or the payload; <see langword="null"/> when that variable holds no payload, or the procedure is not a function.
     /// </returns>
     internal VBTypedValue? EndWithoutFrame()
     {
-        var returned = _body.ResultIsObject ? OwnResult() : _body.ResultIsText ? HeldResultText() : TryReadResult(out var payload) ? payload.Typed() : null;
+        var returned = HeldResult();
         LetGoOfResult();
         LetGoOfObjects(me: null);
         return returned;
