@@ -64,7 +64,8 @@ public sealed class CreatedFileHostReloadTests
         }))));
 
         // the environment host: the real session and the real handler of the reload, over the same files.
-        _session = new EnvironmentSessionProvider(new RuntimeEnvironmentProfile(Is64Bit: true, 0, 1252, false), _files, NullLogger<EnvironmentSessionProvider>.Instance);
+        _session = new EnvironmentSessionProvider(new RuntimeEnvironmentProfile(Is64Bit: true, 0, 1252, false), _files,
+            NullLogger<EnvironmentSessionProvider>.Instance);
         var reloading = new HostProjectReloadHandler(_session, TestProjectFileLoader.Of(_files),
             Microsoft.Extensions.Options.Options.Create(new RDCore.SDK.Server.Configuration.SdkAppOptions()), NullLogger<HostProjectReloadHandler>.Instance);
         _host.WaitForReadyAsync(Arg.Any<CancellationToken>()).Returns(Task.CompletedTask);
@@ -107,10 +108,12 @@ public sealed class CreatedFileHostReloadTests
                 var name = parse.SyntaxTree?.GetDeclaredName() ?? document.Name;
                 return (Uri: new UriBuilder(root) { Fragment = name }.Uri, Name: name, Type: ParsingClientService.ModuleTypeOf(document), Parse: parse);
             }).ToList();
-            var resolver = WorkspaceSymbolResolver.Compose(root, parsed.Select(module => (module.Uri, module.Type, module.Parse)), new IntrinsicSymbolResolver(), true);
+            var resolver = WorkspaceSymbolResolver.Compose(root, parsed.Select(module => (module.Uri, module.Type, module.Parse)),
+                new IntrinsicSymbolResolver(), true);
             foreach (var module in parsed)
             {
-                var symbols = new SyntaxTreeSymbolProvider(root, module.Uri, module.Type, module.Parse, resolver, withImplicitDeclarations: true).ProvideSymbols();
+                var symbols = new SyntaxTreeSymbolProvider(root, module.Uri, module.Type, module.Parse, resolver,
+                    withImplicitDeclarations: true).ProvideSymbols();
                 await define.Handle(new DefineSymbolsParams
                 {
                     WorkspaceRoot = root,
@@ -147,7 +150,8 @@ public sealed class CreatedFileHostReloadTests
         var symbols = _session.Session.Symbols;
         Assert.IsTrue(symbols.TryGetModule("Foo", out var module));
         Assert.IsInstanceOfType<VBClassModuleSymbol>(module, "the host's session has a class module for Foo");
-        var instance = symbols.Resolver.ResolveValue("Foo", ScopeKind.Module, symbols.TryGetModule("Program", out var program1) ? program1!.Uri : module!.Uri).Symbol;
+        var instance = symbols.Resolver.ResolveValue(
+            "Foo", ScopeKind.Module, symbols.TryGetModule("Program", out var program1) ? program1!.Uri : module!.Uri).Symbol;
         Assert.IsInstanceOfType<VBPredeclaredInstanceSymbol>(instance, "Foo is the default instance of the class, as code of every module names it");
     }
 }
