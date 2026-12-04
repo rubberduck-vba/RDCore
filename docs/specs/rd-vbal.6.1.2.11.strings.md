@@ -563,7 +563,7 @@ parentheses or not, a field of a record, an element of an array - whose size is 
 `Len(True)`, `Len(FnLong())`, `Len(k)` of a constant and `Len(o.Value)` of a property are
 [`VBC09333`](../diagnostics/vbc09333.md) Variable required.
 
-An object of a variable declared as its class stands for what its default member returns, which is no variable:
+An object of a variable declared as its class stands for what its default member returns, which is not a variable:
 `Len` of an object whose default member returns a `String` or a `Variant` counts its characters, and of one whose
 default member returns anything else (a `Long`, an object) is `VBC09333`. An object in an `Object` variable or a
 `Variant` is late-bound, and its default value is measured as the table says. An object whose class has no default
