@@ -13,8 +13,7 @@ The node types derived directly from `SyntaxNode` are as follows:
 |[ExpressionNode](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.AST.Abstract.ExpressionNode.html)|[**RD-VBAL §3.2.0** Literal Expressions](rd-vbal.3.2.0.literals.md), [**RD-VBAL §3.3.0** Operator Expressions](rd-vbal.3.3.0.operators.md), [**RD-VBAL §5.6** Expressions](rd-vbal.5.6.expressions.md)|
 |[StatementNode](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.AST.Abstract.StatementNode.html)|[**RD-VBAL §3.4.0** Statements](rd-vbal.3.4.0.statements.md)|
 
-Every statement node derives from `StatementNode`, which implements
-[IExecutableNode](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.AST.Abstract.IExecutableNode.html). A statement node's `Inputs` are the
+Every statement node derives from `StatementNode`. A statement node's `Inputs` are the
 expressions evaluated immediately before the statement executes.
 
 ## Expression Nodes
