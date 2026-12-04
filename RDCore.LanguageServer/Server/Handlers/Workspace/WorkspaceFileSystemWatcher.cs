@@ -62,13 +62,6 @@ internal sealed class WorkspaceFileSystemWatcher(
     /// <summary>What was last said, for a test to wait on.</summary>
     internal Task Said { get; private set; } = Task.CompletedTask;
 
-    /// <summary>
-    /// Watches the workspace's files, unless the client watches them or the setting says never.
-    /// </summary>
-    /// <param name="workspaceRoot">The workspace root.</param>
-    /// <param name="clientWatches">Whether the client said it watches files.</param>
-    /// <param name="server">The server, which tells its client what changed.</param>
-    /// <returns>Whether the server watches.</returns>
     public bool Start(string workspaceRoot, bool clientWatches, ILanguageServerFacade server)
     {
         if (clientWatches)

@@ -45,22 +45,10 @@ internal sealed class DeclareAsClassService(RenameService rename, IParsingClient
     /// </summary>
     public static string DocumentChanged() => Format("DeclareAsClass_DocumentChanged");
 
-    /// <summary>
-    /// The declaration offered at a range: its title, and why it is refused. None where no such local is, or where none of its objects has a known class.
-    /// </summary>
-    /// <param name="documentUri">The document.</param>
-    /// <param name="range">The range: on the local's declaration, or on a <c>CreateObject</c> call a <c>Set</c> statement assigns it.</param>
-    /// <param name="token">A token that cancels the composition of the workspace.</param>
     public async Task<DeclareAsClassOffer?> OfferAsync(Uri documentUri, SourceRange range, CancellationToken token)
         => await PlannedAsync(documentUri, range, token) is { Plan: { } plan } ? new DeclareAsClassOffer(Title(plan), RefusalOf(plan)) : null;
 
-    /// <summary>
-    /// The edits that declare the local at a range as its class, verified on the module as they leave it; why they are not made when it is refused, or when
-    /// the edited module does not pass its check.
-    /// </summary>
-    /// <param name="documentUri">The document.</param>
-    /// <param name="range">The range: on the local's declaration, or on a <c>CreateObject</c> call a <c>Set</c> statement assigns it.</param>
-    /// <param name="token">A token that cancels the composition of the workspace.</param>
+    // the edits are verified on the module as they leave it: a module that does not pass its check refuses them.
     public async Task<DeclareAsClassAnswer> DeclareAsync(Uri documentUri, SourceRange range, CancellationToken token)
     {
         if (await PlannedAsync(documentUri, range, token) is not { Plan: { } plan, Part: var part, Module: var module })

@@ -49,12 +49,6 @@ internal sealed class InlineMemberService(RenameService rename, IParsingClientSe
     /// </summary>
     public const string RemoveChoice = "remove";
 
-    /// <summary>
-    /// The calls inlined from a position, each a site the user ticks, and the removal of the member; the sites that are refused, with why.
-    /// </summary>
-    /// <param name="documentUri">The document.</param>
-    /// <param name="position">The position, in the text of the document: on a call of the member, or on its name where it is declared.</param>
-    /// <param name="token">A token that cancels the composition of the workspace.</param>
     public async Task<RefactorPrepareResult> PrepareAsync(Uri documentUri, SourcePosition position, CancellationToken token)
     {
         var (target, refusal) = await TargetAsync(documentUri, position, token, tried: true);
@@ -138,14 +132,7 @@ internal sealed class InlineMemberService(RenameService rename, IParsingClientSe
         return new RefactorPrepareResult { Choices = choices, Notices = notices, Range = SourceRangeOf(target.Document.ToTextRange(target.Range)) };
     }
 
-    /// <summary>
-    /// The edit that inlines the calls the user ticked, and removes the member when the user ticked its removal; or why it is not made.
-    /// </summary>
-    /// <param name="documentUri">The document.</param>
-    /// <param name="position">The position, in the text of the document.</param>
-    /// <param name="answers">The answers to the sites and to the removal; a site that is not answered is inlined, and the removal has its default.</param>
-    /// <param name="accepted">The codes of the changes the user accepted.</param>
-    /// <param name="token">A token that cancels the composition of the workspace.</param>
+    // a site that is not answered is inlined, and the removal of the member has its default.
     public async Task<InlineMemberAnswer> ApplyAsync(
         Uri documentUri, SourcePosition position, IReadOnlyList<RefactorAnswer> answers, IReadOnlyList<string> accepted, CancellationToken token)
     {
@@ -262,12 +249,6 @@ internal sealed class InlineMemberService(RenameService rename, IParsingClientSe
         }, null);
     }
 
-    /// <summary>
-    /// The title of the code action that inlines the member at a position, and why it is refused; <see langword="null"/> where no member that is inlined is.
-    /// </summary>
-    /// <param name="documentUri">The document.</param>
-    /// <param name="position">The position, in the text of the document.</param>
-    /// <param name="token">A token that cancels the composition of the workspace.</param>
     public async Task<(string Title, string? Refusal)?> OfferAsync(Uri documentUri, SourcePosition position, CancellationToken token)
     {
         var (target, refusal) = await TargetAsync(documentUri, position, token);

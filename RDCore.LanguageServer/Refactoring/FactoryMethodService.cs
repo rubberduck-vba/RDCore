@@ -55,25 +55,12 @@ internal sealed class FactoryMethodService(RenameService rename, IParsingClientS
     /// </summary>
     public static string DocumentChanged() => Format("FactoryMethod_DocumentChanged");
 
-    /// <summary>
-    /// The factory method offered at a range: its title, and why it is refused. None when the range is on neither the class's <c>VB_PredeclaredId</c> nor its
-    /// <c>VB_Name</c> attribute, or the class has no default instance.
-    /// </summary>
-    /// <param name="documentUri">The document of a class module.</param>
-    /// <param name="range">The range: on the line of the attribute.</param>
-    /// <param name="token">A token that cancels the parses.</param>
     public async Task<FactoryMethodOffer?> OfferAsync(Uri documentUri, SourceRange range, CancellationToken token)
         => await PlannedAsync(documentUri, range, token) is { Plan: { } plan }
             ? new FactoryMethodOffer(Format("FactoryMethod_Title", plan.ClassName), plan.Target, plan.Refusal is { } refusal ? RefusalOf(plan, refusal) : null)
             : null;
 
-    /// <summary>
-    /// The edit that writes the factory method offered at a range, indented and verified on a copy of the module; why it is not written when it is refused, or
-    /// when the copy does not pass its check.
-    /// </summary>
-    /// <param name="documentUri">The document of a class module.</param>
-    /// <param name="range">The range: on the line of the attribute.</param>
-    /// <param name="token">A token that cancels the parses.</param>
+    // the edit is verified on a copy of the module: a copy that does not pass its check refuses it.
     public async Task<FactoryMethodAnswer> AddAsync(Uri documentUri, SourceRange range, CancellationToken token)
     {
         if (await PlannedAsync(documentUri, range, token) is not { Plan: { } plan, Part: { } part, Module: { } module })

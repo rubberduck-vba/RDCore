@@ -30,14 +30,6 @@ internal sealed class ParameterReorderService(RenameService rename)
     /// </summary>
     public const string EvaluatedCode = "reorderParameters.evaluated";
 
-    /// <summary>
-    /// The parameters of the procedure at a position, as a list the user puts in another order, and why their order cannot be changed, or what an order can
-    /// change of what the code does.
-    /// </summary>
-    /// <param name="documentUri">The document.</param>
-    /// <param name="position">The position, in the text of the document: on the procedure's name, or on the declaration of one of its parameters.</param>
-    /// <param name="token">A token that cancels the composition of the workspace.</param>
-    /// <returns>The choice and the notices: a refusal, or the calls whose arguments an order can evaluate in another order.</returns>
     public async Task<RefactorPrepareResult> PrepareAsync(Uri documentUri, SourcePosition position, CancellationToken token)
     {
         var (planned, refusal) = await PlannedAsync(documentUri, position, answers: null, token);
@@ -66,16 +58,7 @@ internal sealed class ParameterReorderService(RenameService rename)
         };
     }
 
-    /// <summary>
-    /// The edit that puts the parameters of the procedure at a position in the order the user answers, with the arguments of every call to it; or why it is
-    /// not made.
-    /// </summary>
-    /// <param name="documentUri">The document.</param>
-    /// <param name="position">The position, in the text of the document.</param>
-    /// <param name="answers">The answer to the list of the parameters; an item that is not answered stays where it is.</param>
-    /// <param name="accepted">The codes of the changes the user accepted.</param>
-    /// <param name="token">A token that cancels the composition of the workspace.</param>
-    /// <returns>The edit, or why it is not made.</returns>
+    // the arguments of every call follow the parameters; a parameter the answer does not list stays where it is.
     public async Task<ParameterReorderAnswer> ApplyAsync(
         Uri documentUri, SourcePosition position, IReadOnlyList<RefactorAnswer> answers, IReadOnlyList<string> accepted, CancellationToken token)
     {
@@ -113,13 +96,6 @@ internal sealed class ParameterReorderService(RenameService rename)
         }, null);
     }
 
-    /// <summary>
-    /// The title of the code action that reorders the parameters of the procedure at a position, and why it is refused; <see langword="null"/> where no
-    /// procedure has parameters to reorder.
-    /// </summary>
-    /// <param name="documentUri">The document.</param>
-    /// <param name="position">The position, in the text of the document.</param>
-    /// <param name="token">A token that cancels the composition of the workspace.</param>
     public async Task<(string Title, string? Refusal)?> OfferAsync(Uri documentUri, SourcePosition position, CancellationToken token)
     {
         if (await rename.ComposeAsync(token) is not { } workspace

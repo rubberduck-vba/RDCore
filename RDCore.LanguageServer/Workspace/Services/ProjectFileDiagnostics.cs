@@ -25,10 +25,6 @@ internal sealed class ProjectFileDiagnostics(
     private readonly SemaphoreSlim _publishing = new(1, 1);
     private HashSet<DocumentUri> _published = [];
 
-    /// <summary>
-    /// The diagnostics of each <c>.rdproj</c> that has some, as the projects are now; none of a code that is disabled.
-    /// </summary>
-    /// <param name="token">A token that cancels the requests to the extensions.</param>
     public async Task<IReadOnlyList<(DocumentUri Uri, IReadOnlyList<Diagnostic> Diagnostics)>> CurrentAsync(CancellationToken token)
     {
         var all = projects.Projects.Where(project => project.Project.ProjectInfo is not null).ToList();
@@ -65,10 +61,7 @@ internal sealed class ProjectFileDiagnostics(
         return found;
     }
 
-    /// <summary>
-    /// Publishes the diagnostics of each <c>.rdproj</c> to a client that does not pull them, and clears those of a <c>.rdproj</c> that has none now.
-    /// </summary>
-    /// <param name="token">A token that cancels the requests to the extensions.</param>
+    // for a client that does not pull them; a .rdproj that has none now has the ones published before cleared.
     public async Task PublishAsync(CancellationToken token)
     {
         if (!publisher.IsEnabled)

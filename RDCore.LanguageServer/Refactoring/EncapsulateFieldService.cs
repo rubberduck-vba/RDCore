@@ -169,14 +169,6 @@ internal sealed class EncapsulateFieldService(RenameService rename, IParsingClie
     /// </summary>
     public static string DocumentChanged() => Format("EncapsulateField_DocumentChanged");
 
-    /// <summary>
-    /// What the encapsulation of the field named at a position asks its user, and why it is not made or what it would change of what the code does, with the
-    /// defaults.
-    /// </summary>
-    /// <param name="documentUri">The document.</param>
-    /// <param name="position">The position, in the text of the document: on the field's declaration or on a reference to it.</param>
-    /// <param name="token">A token that cancels the parses.</param>
-    /// <returns>The choices, each with its default, and the notices: a refusal, or the changes the user is asked to accept.</returns>
     public async Task<RefactorPrepareResult> PrepareAsync(Uri documentUri, SourcePosition position, CancellationToken token)
     {
         var (planned, part, refusal) = await PlannedAsync(documentUri, position, [], token);
@@ -200,14 +192,6 @@ internal sealed class EncapsulateFieldService(RenameService rename, IParsingClie
         };
     }
 
-    /// <summary>
-    /// Whether the name answered for the backing field can be declared in the field's module, before the encapsulation is applied.
-    /// </summary>
-    /// <param name="documentUri">The document.</param>
-    /// <param name="position">The position, in the text of the document.</param>
-    /// <param name="answers">The answers so far.</param>
-    /// <param name="token">A token that cancels the parses.</param>
-    /// <returns>The refusal of the name, if it is refused.</returns>
     public async Task<RefactorIdentifierCheckResult> CheckIdentifierAsync(
         Uri documentUri, SourcePosition position, IReadOnlyList<RefactorAnswer> answers, CancellationToken token)
     {
@@ -231,16 +215,7 @@ internal sealed class EncapsulateFieldService(RenameService rename, IParsingClie
             : new RefactorIdentifierCheckResult();
     }
 
-    /// <summary>
-    /// The edit that encapsulates the field named at a position with the user's answers, verified against the workspace as it leaves it; or why it is not
-    /// made.
-    /// </summary>
-    /// <param name="documentUri">The document.</param>
-    /// <param name="position">The position, in the text of the document.</param>
-    /// <param name="answers">The answers to the choices; a choice that is not answered takes its default.</param>
-    /// <param name="accepted">The codes of the changes the user accepted.</param>
-    /// <param name="token">A token that cancels the parses.</param>
-    /// <returns>The edit, or why it is not made.</returns>
+    // the edit is verified against the workspace as it leaves it; a choice that is not answered takes its default.
     public async Task<EncapsulateFieldAnswer> ApplyAsync(
         Uri documentUri, SourcePosition position, IReadOnlyList<RefactorAnswer> answers, IReadOnlyList<string> accepted, CancellationToken token)
     {

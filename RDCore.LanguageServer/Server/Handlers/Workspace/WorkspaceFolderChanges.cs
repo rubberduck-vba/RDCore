@@ -34,11 +34,6 @@ internal sealed class WorkspaceFolderChanges(
     private readonly object _gate = new();
     private Task _last = Task.CompletedTask;
 
-    /// <summary>
-    /// Reads the folders the client adds and removes from the workspace folder manager, until what is returned is disposed.
-    /// </summary>
-    /// <param name="folders">OmniSharp's workspace folder manager, which serves the notification.</param>
-    /// <param name="server">The server, which tells its client.</param>
     public IDisposable Attach(ILanguageServerWorkspaceFolderManager folders, ILanguageServerFacade server)
     {
         ArgumentNullException.ThrowIfNull(folders);
@@ -60,13 +55,7 @@ internal sealed class WorkspaceFolderChanges(
         }
     }
 
-    /// <summary>
-    /// Makes the workspace what its folders are now, and tells the client of each file a project lists that no folder holds now.
-    /// </summary>
-    /// <param name="added">The folders the client added.</param>
-    /// <param name="removed">The folders the client removed.</param>
-    /// <param name="server">The server, which tells its client.</param>
-    /// <returns>A task that completes once the documents are what the projects list: the environment host and the symbols follow.</returns>
+    // completes once the documents are what the projects list: the environment host and the symbols follow after it.
     public async Task ChangedAsync(IReadOnlyList<string> added, IReadOnlyList<string> removed, ILanguageServerFacade server)
     {
         try

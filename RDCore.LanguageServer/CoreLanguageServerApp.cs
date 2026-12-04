@@ -203,7 +203,7 @@ internal sealed class CoreLanguageServerApp(
     protected override void ConfigureServices(IServiceCollection services)
     {
         // the handlers are built by the OmniSharp container, which resolves what it does not register itself from the external (host) container: the same
-        // singletons, which that container owns and disposes. OmniSharp registers the open IOptions<>, so the configured options are said here.
+        // singletons, which that container owns and disposes. OmniSharp registers the open IOptions<>, so the configured options are registered here.
         services.AddSingleton(_ => ExternalServices.GetRequiredService<IOptions<SdkAppOptions>>());
 
         // the code actions, as textDocument/codeAction answers them, for the tools that fix code; the catalog holds those and the host's read tools.
