@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using OmniSharp.Extensions.JsonRpc;
+using OmniSharp.Extensions.JsonRpc.Server;
 using OmniSharp.Extensions.LanguageServer.Protocol;
 using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using RDCore.LanguageServer.Parsing;
@@ -91,11 +92,8 @@ internal sealed record class RenameAnswer<T>(T? Value, string? Refusal, IReadOnl
     /// <param name="annotation">The annotation of the edits.</param>
     public bool Asks(ChangeAnnotationIdentifier annotation) => Questions?.Any(question => question.Annotation == annotation) == true;
 
-    /// <summary>JSON-RPC "Request Failed" (<strong>LSP 3.17</strong> <c>ErrorCodes.RequestFailed</c>): the request was valid, and is refused.</summary>
-    public const int RequestFailedCode = -32803;
-
     /// <summary>The answer, or the error response that says why there is none.</summary>
-    public T ValueOrRefusal() => Value ?? throw new RpcErrorException(RequestFailedCode, error: null!, Refusal ?? string.Empty);
+    public T ValueOrRefusal() => Value ?? throw new RpcErrorException(ErrorCodes.RequestFailed, error: null!, Refusal ?? string.Empty);
 }
 
 /// <summary>
