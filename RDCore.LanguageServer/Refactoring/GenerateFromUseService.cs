@@ -54,14 +54,8 @@ internal sealed class GenerateFromUseService(RenameService rename, IParsingClien
     /// </summary>
     public static string DocumentChanged() => Format("GenerateFromUse_DocumentChanged");
 
-    /// <summary>
-    /// What is offered at a range: what is written in a module the code has, then each kind of module that may be created, each with its title and why it
-    /// is refused. None where nothing at the range is generated.
-    /// </summary>
-    /// <param name="documentUri">The document.</param>
-    /// <param name="range">The range of the compile error.</param>
-    /// <param name="createsFiles">Whether the client creates a file and tells the server, which a module it creates needs.</param>
-    /// <param name="token">A token that cancels the composition of the workspace.</param>
+    // what is offered at a range: what is written in a module the code has, then each kind of module that may be created (a module the client creates the
+    // file of, which createsFiles says it does), each with its title and why it is refused; none where nothing at the range is generated.
     public async Task<IReadOnlyList<GenerateFromUseOffer>> OfferAsync(Uri documentUri, SourceRange range, bool createsFiles, CancellationToken token)
     {
         if (await PlannedAsync(documentUri, range, written: true, created: true, token) is not { } planned)
@@ -80,15 +74,8 @@ internal sealed class GenerateFromUseService(RenameService rename, IParsingClien
         return offers;
     }
 
-    /// <summary>
-    /// The edits that write what the code uses at a range, verified on the modules as they leave them; why they are not made when it is refused, or when an
-    /// edited module does not pass its check.
-    /// </summary>
-    /// <param name="documentUri">The document.</param>
-    /// <param name="range">The range of the compile error.</param>
-    /// <param name="module">The kind of module created, as it was offered; <see langword="null"/> for what is written in a module the code has.</param>
-    /// <param name="createsFiles">Whether the client creates a file and tells the server, which a module it creates needs.</param>
-    /// <param name="token">A token that cancels the composition of the workspace.</param>
+    // the edits that write what the code uses at a range, in a module the code has, or in a module of the kind offered: the edits are verified on the
+    // modules as they leave them, and an edited module that does not pass its check refuses them, as a refused plan does.
     public async Task<GenerateFromUseAnswer> GenerateAsync(
         Uri documentUri, SourceRange range, GeneratedModuleKind? module, bool createsFiles, CancellationToken token)
     {
