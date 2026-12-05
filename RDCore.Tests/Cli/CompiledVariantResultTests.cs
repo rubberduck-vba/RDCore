@@ -40,8 +40,8 @@ public sealed class CompiledVariantResultTests
         }
     }
 
-    // a Variant function assigned a value of each scalar type holds it as its own subtype, which its caller is assigned as it is and adds as it is. The
-    // recovery is the sum with a Currency, which compiled code's Variant arithmetic declines.
+    // a Variant function assigned a value of each scalar type holds it as its own subtype, which its caller is assigned as it is and adds as it is: the
+    // sum with a Currency is a Currency, made the Double Summed is by compiled code too.
     [TestMethod]
     public async Task AVariantResultOfEachScalarSubtype_IsAssignedAndReadInCompiledCode()
         => await AssertRunAsync(Program(
@@ -97,7 +97,7 @@ public sealed class CompiledVariantResultTests
             "        Case 8",
             "            Made = Y",
             "    End Select",
-            "End Function"), "2,3,4,5,6,7,11,17,100220.25", ("Summed", 1, 0), ("Made", 0, 0));
+            "End Function"), "2,3,4,5,6,7,11,17,100220.25", ("Summed", 0, 0), ("Made", 0, 0));
 
     // a Variant function's result read in its own body, and assigned what it read: a sum it keeps of its own subtype, Integer then Double.
     [TestMethod]
