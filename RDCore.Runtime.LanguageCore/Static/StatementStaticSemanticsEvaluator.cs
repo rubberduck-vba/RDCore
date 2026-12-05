@@ -1014,12 +1014,16 @@ public static class StatementStaticSemanticsEvaluator
             return false;
         }
 
-        if (!walk.Structural)
+        var selector = statement switch
         {
-            foreach (var selector in statement.Children.Where(child => !targets.Any(target => ReferenceEquals(target, child))).OfType<ExpressionNode>())
-            {
-                CollectError(ExpressionStaticSemanticsEvaluator.Evaluate(context, selector), walk);
-            }
+            OnGoToStatementNode onGoTo => onGoTo.Selector,
+            OnGoSubStatementNode onGoSub => onGoSub.Selector,
+            _ => null,
+        };
+
+        if (selector is not null && !walk.Structural)
+        {
+            CollectError(ExpressionStaticSemanticsEvaluator.Evaluate(context, selector), walk);
         }
 
         foreach (var target in targets.Where(target => !NamesNoLabel(statement, target)))
