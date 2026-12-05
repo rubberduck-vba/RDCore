@@ -459,7 +459,8 @@ public sealed class ReferencedClassMemberTests
     [DataRow(true, "Seal", "Crate.Seal Friend", DisplayName = "a Friend member, from the code of its own project")]
     public async Task ALateBoundAccessOfAnObjectOfAReferencedProjectsClass_MayReachTheMembersItsCodeSees(bool fromItsProject, string member, string expected)
     {
-        var crate = new Source("Crate", ModuleType.ClassModule, ModuleWorkspace.ClassModule("Crate", "Attribute VB_Creatable = True", "Attribute VB_Exposed = True", "Option Explicit",
+        var crate = new Source("Crate", ModuleType.ClassModule, ModuleWorkspace.ClassModule("Crate",
+            "Attribute VB_Creatable = True", "Attribute VB_Exposed = True", "Option Explicit",
             "Public Function Label() As String", "End Function", "Friend Function Seal() As Long", "End Function"));
         string[] body = ["    Dim o As Object", "    Dim x As Variant", "    Set o = New Crate", $"    x = o.{member}"];
         var crates = new Source("Crates", ModuleType.StdModule,
