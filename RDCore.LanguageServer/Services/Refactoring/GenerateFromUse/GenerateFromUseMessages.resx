@@ -53,4 +53,34 @@
   <data name="GenerateFromUseVerification_NewCompileError" xml:space="preserve">
     <value>'{0}' is not created: a module would have a compile error it does not have: {2}</value>
   </data>
+  <data name="GenerateFromUse_StandardModule" xml:space="preserve">
+    <value>Create standard module '{0}'</value>
+  </data>
+  <data name="GenerateFromUse_PredeclaredClass" xml:space="preserve">
+    <value>Create class module '{0}' with a default instance</value>
+  </data>
+  <data name="GenerateFromUse_ClassModule" xml:space="preserve">
+    <value>Create class module '{0}'</value>
+  </data>
+  <data name="GenerateFromUseRefusal_Implemented" xml:space="preserve">
+    <value>'{0}' is not created: the Implements statement at {1} needs members this action does not read.</value>
+  </data>
+  <data name="GenerateFromUseRefusal_MemberNotWritten" xml:space="preserve">
+    <value>'{0}' is not created: its member '{1}' at {2} cannot be written from its uses.</value>
+  </data>
+  <data name="GenerateFromUseRefusal_DefaultMember" xml:space="preserve">
+    <value>'{0}' is not created: 'Item' at {1} does not take one String, which its bang accesses pass.</value>
+  </data>
+  <data name="GenerateFromUseRefusal_NotCreatable" xml:space="preserve">
+    <value>'{0}' is not created: {1} makes one with New from another project, and the class is not creatable from another project.</value>
+  </data>
+  <data name="GenerateFromUseRefusal_FileExists" xml:space="preserve">
+    <value>'{0}' is not created: the file '{1}' exists.</value>
+  </data>
+  <data name="GenerateFromUseRefusal_NameTooLong" xml:space="preserve">
+    <value>'{0}' is not created: a module name is at most 31 characters.</value>
+  </data>
+  <data name="GenerateFromUseRefusal_NoFileCreation" xml:space="preserve">
+    <value>'{0}' is not created: the editor does not say it creates files and tells the server.</value>
+  </data>
 </root>

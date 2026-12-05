@@ -62,6 +62,42 @@ internal enum GenerateFromUseRefusalKind
     /// The module's last procedure, or the end of its declarations, is in a branch of an <c>#If</c> block.
     /// </summary>
     Conditional,
+
+    /// <summary>
+    /// A class implements the module's name: its members are the implementing class's to say.
+    /// </summary>
+    Implemented,
+
+    /// <summary>
+    /// A member of the module is used in a way none of its shapes is written from: assigned with an index, or a Type, or called with a missing argument.
+    /// </summary>
+    MemberNotWritten,
+
+    /// <summary>
+    /// A use writes the default member a bang access calls (<c>Item</c>) out, and does not pass it one <c>String</c>, which a bang access does.
+    /// </summary>
+    DefaultMember,
+
+    /// <summary>
+    /// A project that references the module's makes an object of it with <c>New</c>, which a class not creatable (<c>VB_Creatable = False</c>) does not let
+    /// it do (MS-VBAL §5.2.4.1.1).
+    /// </summary>
+    NotCreatable,
+
+    /// <summary>
+    /// The module's name is longer than a module's name is (MS-VBAL §4.2).
+    /// </summary>
+    NameTooLong,
+
+    /// <summary>
+    /// The module's file exists.
+    /// </summary>
+    FileExists,
+
+    /// <summary>
+    /// The client does not say it creates files and tells the server it did.
+    /// </summary>
+    NoFileCreation,
 }
 
 /// <summary>
@@ -69,7 +105,12 @@ internal enum GenerateFromUseRefusalKind
 /// </summary>
 /// <param name="Kind">Why.</param>
 /// <param name="Classes">The classes, for <see cref="GenerateFromUseRefusalKind.SeveralClasses"/>; empty otherwise.</param>
-internal sealed record class GenerateFromUseRefusal(GenerateFromUseRefusalKind Kind, ImmutableArray<string> Classes = default);
+/// <param name="Member">The member of a module that is refused for it; <see langword="null"/> otherwise.</param>
+/// <param name="Keyword">The keyword of that member, as it would be written; <see langword="null"/> otherwise.</param>
+/// <param name="Where">The use that refuses it, in the document it is written in; <see langword="null"/> when no use does.</param>
+internal sealed record class GenerateFromUseRefusal(
+    GenerateFromUseRefusalKind Kind, ImmutableArray<string> Classes = default, string? Member = null, string? Keyword = null,
+    (Uri Document, SourcePosition At)? Where = null);
 
 /// <summary>
 /// The edits of one module.
@@ -118,7 +159,7 @@ internal sealed record class GenerateFromUsePlan(
 /// each one and <c>RDC01023</c> each <c>ByRef</c> one until the body is written, since both findings are true of a body that does not use them yet.
 /// </para>
 /// </remarks>
-internal static class GenerateFromUsePlanner
+internal static partial class GenerateFromUsePlanner
 {
     private static readonly string[] Ordinals =
         ["first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth", "eleventh", "twelfth"];
@@ -165,7 +206,7 @@ internal static class GenerateFromUsePlanner
             : null;
     }
 
-    private sealed class Planner(
+    private sealed partial class Planner(
         RenameContext context, RenameModule source, ModuleParseResult parse, MemberDeclarationNode procedure, LexicalScope scope,
         Func<RenameModule, ModuleParseResult?> parseOf, bool integerReported, string todo)
     {
@@ -279,55 +320,23 @@ internal static class GenerateFromUsePlanner
             }
 
             var (className, module) = target[0];
-            if (parseOf(module) is not { } targetParse)
+            if (parseOf(module) is not { } targetParse || ShapeOf(memberName, [new(this, member)]) is not { } shape)
             {
                 return null;
             }
 
-            if (assigned)
+            if (shape.Refusal is { } refused)
             {
-                var type = Declarable(member.Resolved)
-                    ?? (uses.Any(use => use.Kind is DeferredUseKind.Set) ? VBTypeNames.VBObject : VBTypeNames.VBVariant);
-                var isObject = uses.Any(use => use.Kind is DeferredUseKind.Set) || IsObjectTypeName(type);
-                var setter = isObject && !string.Equals(type, VBTypeNames.VBVariant, StringComparison.OrdinalIgnoreCase) ? "Set" : "Let";
-                var body = Body();
-                var pair = string.Join(_newLine + _newLine,
-                    string.Join(_newLine, [$"Public Property Get {memberName}() As {type}", .. body, "End Property"]),
-                    string.Join(_newLine, [$"Public Property {setter} {memberName}(ByVal value As {type})", .. body, "End Property"]));
-                return Inserted(GenerateFromUseShape.Member, memberName, "Property", className, module, targetParse, pair);
+                return Refused(GenerateFromUseShape.Member, memberName, shape.Keyword, className, refused);
             }
 
-            var calls = CallsOf(uses.Where(use => use.Kind is DeferredUseKind.Call).Select(use => use.Location.Range));
-            if (calls is null)
-            {
-                return null;
-            }
-
-            // a member whose value is read, or accessed a member of, is a Function too.
-            var isFunction = uses.Any(use => use.Kind is DeferredUseKind.Read or DeferredUseKind.MemberAccess)
-                || calls.Any(call => call.Use is not CallUse.Discarded);
-            var keyword = isFunction ? "Function" : "Sub";
-            var returned = isFunction
-                ? ReturnTypeOf(member.Resolved, calls, accessed: uses.Any(use => use.Kind is DeferredUseKind.MemberAccess), condition: ReadInCondition(uses))
-                : null;
-            if (returned is { Refusal: { } refused })
-            {
-                return Refused(GenerateFromUseShape.Member, memberName, keyword, className, refused);
-            }
-
-            var parameters = calls.Count == 0 ? new Parameters([], null) : ParametersOf(calls[0].Arguments, memberName);
-            if (parameters is null)
-            {
-                return null;
-            }
-
-            if (parameters.Refusal is { } refusal)
-            {
-                return Refused(GenerateFromUseShape.Member, memberName, keyword, className, refusal);
-            }
-
-            var text = Stub("Public", keyword, memberName, parameters.Written, returned?.Type);
-            return Inserted(GenerateFromUseShape.Member, memberName, keyword, className, module, targetParse, text);
+            // a member of a class the code has: a pair of property accessors is written as stubs, as a procedure is.
+            var text = shape.Keyword == "Property"
+                ? string.Join(_newLine + _newLine,
+                    string.Join(_newLine, [$"Public Property Get {memberName}() As {shape.Type}", .. Body(), "End Property"]),
+                    string.Join(_newLine, [$"Public Property {shape.Setter} {memberName}(ByVal value As {shape.Type})", .. Body(), "End Property"]))
+                : Stub("Public", shape.Keyword, memberName, shape.Parameters, shape.Type);
+            return Inserted(GenerateFromUseShape.Member, memberName, shape.Keyword, className, module, targetParse, text);
         }
 
         // ---- calls ----
@@ -542,9 +551,6 @@ internal static class GenerateFromUsePlanner
             VBFixedStringType => VBTypeNames.VBString,
             _ => type.Name,
         };
-
-        private static bool IsObjectTypeName(string type)
-            => !IntrinsicVBTypes.TryResolve(type, out _) || type.Equals(VBTypeNames.VBObject, StringComparison.OrdinalIgnoreCase);
 
         // ---- the target ----
 

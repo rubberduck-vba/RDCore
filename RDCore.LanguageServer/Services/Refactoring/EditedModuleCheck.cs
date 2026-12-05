@@ -51,13 +51,13 @@ internal static class EditedModuleCheck
     /// <summary>
     /// Whether the edited procedures bind every name they write, and have no compile error the procedures they replace did not have.
     /// </summary>
-    /// <param name="before">The module as it is.</param>
+    /// <param name="before">The module as it is; <see langword="null"/> for a module the edit creates.</param>
     /// <param name="originals">The procedures the edit changes, as they are.</param>
     /// <param name="after">The module as the edit leaves it.</param>
     /// <param name="edited">The procedures the edit changes or adds, as it leaves them.</param>
     /// <returns>What is wrong; <see langword="null"/> when nothing is.</returns>
     public static EditedModuleProblem? Of(
-        ExtractionModuleAnalysis before, IReadOnlyList<ExtractionProcedureAnalysis> originals,
+        ExtractionModuleAnalysis? before, IReadOnlyList<ExtractionProcedureAnalysis> originals,
         ExtractionModuleAnalysis after, IReadOnlyList<ExtractionProcedureAnalysis> edited)
     {
         // a variable declared by being named is one a procedure had, whichever procedure now names it.
@@ -68,7 +68,7 @@ internal static class EditedModuleCheck
         }
 
         // an error is new when there are more of its kind than there were: the edit moves where every error is.
-        var errorsBefore = before.DeclarationErrors.Concat(originals.SelectMany(procedure => procedure.Model.CompileErrors))
+        var errorsBefore = (before?.DeclarationErrors ?? []).Concat(originals.SelectMany(procedure => procedure.Model.CompileErrors))
             .CountBy(error => error.ErrorId).ToDictionary();
         var errorsAfter = after.DeclarationErrors.Concat(edited.SelectMany(procedure => procedure.Model.CompileErrors)).ToArray();
         if (errorsAfter.CountBy(error => error.ErrorId)
