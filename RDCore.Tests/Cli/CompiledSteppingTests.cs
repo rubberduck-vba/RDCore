@@ -479,8 +479,8 @@ public sealed class CompiledSteppingTests
         DisplayName = "a loop around one that does something compiled")]
     [DataRow("Do|    S = S & P.Text|    Select Case T|        Case 1|    End Select|Loop Until P.Size(S) >= 10", true,
         DisplayName = "a loop whose Select Case compares compiled")]
-    [DataRow("Do|    Select Case True|        Case P.Size(S) = 0|            S = P.Text|        Case Else|            S = S & P.Text|    End Select|Loop Until P.Size(S) >= 10",
-        false, DisplayName = "a loop whose Select Case compares nothing compiled")]
+    [DataRow("Do|    Select Case True|        Case P.Size(S) = 0|            S = P.Text & S|        Case Else|            S = S & P.Text|    End Select"
+        + "|Loop Until P.Size(S) >= 10", false, DisplayName = "a loop whose Select Case compares nothing compiled")]
     public async Task EachLoop_GainsForItself(string loops, bool compiles)
     {
         var program = LateBound([

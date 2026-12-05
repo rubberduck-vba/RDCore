@@ -13,7 +13,7 @@ public sealed class CompiledLateBoundCallTests
 {
     // each row folds what each call gives into the number it prints, in order: a call made on the wrong object, of the wrong member, or with the wrong
     // argument is another number. Tally and Tripled have members of the same names and shapes, which do different things; Widened has a Half that takes
-    // another type; ByOnes has its members only through the interface it implements.
+    // another type; ByOnes has its members only through the interface it implements; Labelled has a Total that returns a String.
     private static readonly (string Name, string Source)[] Classes =
     [
         ("Tally", ModuleWorkspace.ClassModule("Tally", "Option Explicit",
@@ -65,6 +65,10 @@ public sealed class CompiledLateBoundCallTests
             "Implements ICounter",
             "Private Sub ICounter_Increment(ByVal By As Long)",
             "End Sub")),
+        ("Labelled", ModuleWorkspace.ClassModule("Labelled", "Option Explicit",
+            "Public Function Total() As String",
+            "    Total = \"t\"",
+            "End Function")),
     ];
 
     // a Sub called as a statement, given a variable and a literal; a Function and a Property Get whose result is assigned whole to a variable of the kind it
@@ -304,6 +308,41 @@ public sealed class CompiledLateBoundCallTests
         AssertCalled(result, "Narrowed", 2);
     }
 
+    // a late-bound call returns a Variant (MS-VBAL §5.6.12): assigned whole to a Variant, it holds what the member found returns, of its own type, a
+    // Labelled's String "t" and a new Tally's Long 0. Compiled code makes each call: one an activation, no recovery.
+    [TestMethod]
+    public async Task ALateBoundResult_AssignedToAVariant_IsWhatTheMemberFoundReturns()
+    {
+        var result = await AssertAlikeAsync(Program(
+            "Public Sub Main()",
+            "    Debug.Print TypeName(Assigned(1)); \" \"; Assigned(1); \" \"; TypeName(Assigned(2)); \" \"; CStr(Assigned(2))",
+            "End Sub",
+            "Private Function Assigned(ByVal I As Long) As Variant",
+            "    Dim O As Object, V As Variant",
+            "    If I Mod 2 = 0 Then Set O = New Tally Else Set O = New Labelled",
+            "    V = O.Total()",
+            "    Assigned = V",
+            "End Function"), "Assigned", 0, classes: Classes, expected: "| String t Long 0 |");
+        AssertCalled(result, "Assigned", 4);
+    }
+
+    // the same, assigned to a String: a Labelled's "t" as it is, a Tally's 0 let-coerced to "0" (MS-VBAL §5.5.1.2.4).
+    [TestMethod]
+    public async Task ALateBoundResult_AssignedToAString_IsWhatTheMemberFoundReturnsAsText()
+    {
+        var result = await AssertAlikeAsync(Program(
+            "Public Sub Main()",
+            "    Debug.Print Texted(1); \" \"; Texted(2)",
+            "End Sub",
+            "Private Function Texted(ByVal I As Long) As String",
+            "    Dim O As Object, S As String",
+            "    If I Mod 2 = 0 Then Set O = New Tally Else Set O = New Labelled",
+            "    S = O.Total()",
+            "    Texted = S",
+            "End Function"), "Texted", 0, classes: Classes, expected: "| t 0 |");
+        AssertCalled(result, "Texted", 2);
+    }
+
     // what compiled code leaves the interpreter to call: a named argument (MS-VBAL §5.3.1.11: N:=3 gives Twice 3, so 6), a Property Get called as a
     // statement (error 450, observed in Excel), a member that returns another kind than the variable assigned (5 * 2 = 10), and a late-bound call within
     // an expression: its declared type is Variant (MS-VBAL §5.6.12), and a Variant operand's Integer sum that overflows is a Long (MS-VBAL §5.6.9.3),
@@ -335,12 +374,14 @@ public sealed class CompiledLateBoundCallTests
     }
 
     // the rows of MemberCallArgumentOrderTests observed in Excel for the order a late-bound call evaluates its arguments in (each beside its early-bound
-    // pair), run with Body compiled: what MS-VBA prints, and what compiled code leaves the interpreter. A late-bound function assigned to a String or a
-    // Variant (Sum2F and RefSum return a String) and a Property Let, late-bound or not, are statements the interpreter runs alone, a recovery each; an
-    // error an argument raises, in a statement compiled code makes, is handed to it, a recovery too. The same orders as call statements, which compiled
-    // code makes: Take2 1 / 0, CLng("x") raises 11 and Take2 CLng("x"), 1 / 0 raises 13, as N42 and N45 do; Vl before 1 / 0 runs, Vl after Z \ Z does
-    // not, as in N37 and N38. A bare variable passed by reference before a call that changes it is the variable itself (N58, N59): compiled code calls Bump
-    // and AddTo, 11 + 11. Rows N44, N50 and N55, whose object is Nothing, leave Body nothing to compile: they are the interpreter's whole.
+    // pair), run with Body compiled: what MS-VBA prints, and what compiled code leaves the interpreter. A late-bound function assigned whole to a String
+    // or a Variant (Sum2F and RefSum return a String) is made by compiled code; an error an argument raises in a statement compiled code makes is handed
+    // to the interpreter, a recovery (N42, N43, N45, N46). A Property Let, late-bound or not, is a statement the interpreter runs alone, a recovery. The
+    // same orders as call statements: Take2 1 / 0, CLng("x") raises 11 and Take2 CLng("x"), 1 / 0 raises 13, as N42 and N45 do; Vl before 1 / 0 runs,
+    // Vl after Z \ Z does not, as in N37 and N38. A bare variable passed by reference before a call that changes it is the variable itself (N56 to N59):
+    // compiled code calls Bump and RefSum or AddTo, 11 + 11. What a call returns given to a ByRef parameter of a member found late (N60) and a member of
+    // a Variant (N61) are the interpreter's, a recovery each. Rows N44, N50 and N55, whose object is Nothing, leave Body nothing to compile: they are the
+    // interpreter's whole.
     [TestMethod]
     [DataRow("N42", "Dim O As Object ;; Set O = New Box ;; Dim R As Variant ;; On Error Resume Next ;; R = O.Sum2F(1 / 0, CLng(\"x\"))"
         + " ;; P Err.Number ;; P Trail", "11||", 1, 0)]
@@ -365,7 +406,7 @@ public sealed class CompiledLateBoundCallTests
     [DataRow("N54", "Dim B As Box ;; Set B = New Box ;; On Error Resume Next ;; B.Item(CLng(\"x\")) = 1 / 0 ;; P Err.Number ;; P Trail",
         "11||", 1, 0)]
     [DataRow("N56", "Dim O As Object ;; Set O = New Box ;; Dim X As Long ;; X = 1 ;; Dim R As Variant ;; R = O.RefSum(X, Bump(X)) ;; P R ;; P X",
-        "11,11|11|", 1, 0)]
+        "11,11|11|", 0, 2)]
     [DataRow("N57", "Dim B As Box ;; Set B = New Box ;; Dim X As Long ;; X = 1 ;; Dim R As Variant ;; R = B.RefSum(X, Bump(X)) ;; P R ;; P X",
         "11,11|11|", 0, 2)]
     [DataRow("N58", "Dim O As Object ;; Set O = New Box ;; Dim X As Long ;; X = 1 ;; O.AddTo X, Bump(X) ;; P X", "22|", 0, 2)]
