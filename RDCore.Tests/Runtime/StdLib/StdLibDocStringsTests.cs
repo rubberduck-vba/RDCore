@@ -45,7 +45,8 @@ public sealed class StdLibDocStringsTests
         var left = Member(symbols, "Strings", "Left");
 
         Assert.AreEqual("The first characters of a string.", left.GetProperty(SymbolProperties.DocString));
-        Assert.AreEqual("How many characters.", MemberParameters.Of((VBTypeMemberSymbol)left).Single(parameter => parameter.Name == "Length").GetProperty(SymbolProperties.DocString));
+        var length = MemberParameters.Of((VBTypeMemberSymbol)left).Single(parameter => parameter.Name == "Length");
+        Assert.AreEqual("How many characters.", length.GetProperty(SymbolProperties.DocString));
         Assert.AreEqual(left.GetProperty(SymbolProperties.DocString), Member(symbols, "Strings", "Left$").GetProperty(SymbolProperties.DocString));
     }
 
