@@ -1008,56 +1008,36 @@ public static class StatementStaticSemanticsEvaluator
     // are expressions (an On...GoTo/On...GoSub selector) go through the expression evaluator.
     private static bool TryEvaluateJump(StaticEvaluationContext context, StatementNode statement, Walk walk)
     {
-        switch (statement)
+        var targets = statement.JumpTargets();
+        if (targets.IsEmpty)
         {
-            case GoToStatementNode goTo:
-                ReferenceLabel(goTo.LabelExpression, walk);
-                return true;
-            case GoSubStatementNode goSub:
-                ReferenceLabel(goSub.LabelExpression, walk);
-                return true;
-            case OnGoToStatementNode onGoTo:
-                if (!walk.Structural)
-                {
-                    CollectError(ExpressionStaticSemanticsEvaluator.Evaluate(context, onGoTo.Selector), walk);
-                }
-
-                foreach (var label in onGoTo.Labels)
-                {
-                    ReferenceLabel(label, walk);
-                }
-                return true;
-            case OnGoSubStatementNode onGoSub:
-                if (!walk.Structural)
-                {
-                    CollectError(ExpressionStaticSemanticsEvaluator.Evaluate(context, onGoSub.Selector), walk);
-                }
-
-                foreach (var label in onGoSub.Labels)
-                {
-                    ReferenceLabel(label, walk);
-                }
-                return true;
-            case OnErrorGoToStatementNode onError:
-                // MS-VBAL §5.4.4.1 makes the line number 0 mean "error handling disabled", and VBA treats
-                // -1 (clear the active error) the same way: neither is a label, so neither can be undefined.
-                if (!LabelOperands.IsIntegerConstant(onError.LabelExpression, 0)
-                    && !LabelOperands.IsIntegerConstant(onError.LabelExpression, -1))
-                {
-                    ReferenceLabel(onError.LabelExpression, walk);
-                }
-                return true;
-            case ResumeStatementNode { LabelExpression: { } resumeTarget }:
-                // MS-VBAL §5.4.4.2 carves out the line number 0 here as well.
-                if (!LabelOperands.IsIntegerConstant(resumeTarget, 0))
-                {
-                    ReferenceLabel(resumeTarget, walk);
-                }
-                return true;
-            default:
-                return false;
+            return false;
         }
+
+        if (!walk.Structural)
+        {
+            foreach (var selector in statement.Children.Where(child => !targets.Any(target => ReferenceEquals(target, child))).OfType<ExpressionNode>())
+            {
+                CollectError(ExpressionStaticSemanticsEvaluator.Evaluate(context, selector), walk);
+            }
+        }
+
+        foreach (var target in targets.Where(target => !NamesNoLabel(statement, target)))
+        {
+            ReferenceLabel(target, walk);
+        }
+
+        return true;
     }
+
+    // MS-VBAL §5.4.4.1 makes the line number 0 mean "error handling disabled", and VBA treats -1 (clear the active
+    // error) the same way; §5.4.4.2 carves out 0 for Resume: neither is a label, so neither can be undefined.
+    private static bool NamesNoLabel(StatementNode statement, ExpressionNode target) => statement switch
+    {
+        OnErrorGoToStatementNode => LabelExpressions.LineNumberOf(target) is 0 or -1,
+        ResumeStatementNode => LabelExpressions.LineNumberOf(target) == 0,
+        _ => false,
+    };
 
     // Labels are scoped to the procedure, not the block, and a jump may precede its target - so a
     // reference is only recorded while walking, and checked once every definition has been seen.
@@ -1067,7 +1047,7 @@ public static class StatementStaticSemanticsEvaluator
     {
         foreach (var operand in walk.LabelReferences)
         {
-            if (!LabelOperands.TryGetLabelName(operand, out var name))
+            if (LabelExpressions.LabelNameOf(operand) is not { } name)
             {
                 walk.Errors.Add(VBCompileErrorInfo.For(VBCompileErrorId.LabelNotDefined, operand.SourceLocation,
                     "A jump target must be a line label or a line number."));

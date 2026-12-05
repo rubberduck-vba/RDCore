@@ -273,13 +273,13 @@ public static class InstructionListLowering
     // (OnErrorReset). Neither sentinel gets a PendingJumps entry: neither has a Target.
     private static void LowerOnErrorGoTo(OnErrorGoToStatementNode onErrorGoTo, LoweringState state, LoweringScope scope)
     {
-        if (LabelOperands.IsIntegerConstant(onErrorGoTo.LabelExpression, 0))
+        if (LabelExpressions.LineNumberOf(onErrorGoTo.LabelExpression) == 0)
         {
             Emit(state, scope, onErrorGoTo, InstructionKind.OnErrorDisable);
             return;
         }
 
-        if (LabelOperands.IsIntegerConstant(onErrorGoTo.LabelExpression, -1))
+        if (LabelExpressions.LineNumberOf(onErrorGoTo.LabelExpression) == -1)
         {
             Emit(state, scope, onErrorGoTo, InstructionKind.OnErrorReset);
             return;
@@ -294,7 +294,7 @@ public static class InstructionListLowering
     // (ResumeLabel, resolved the same way GoTo's own label is).
     private static void LowerResume(ResumeStatementNode resume, LoweringState state, LoweringScope scope)
     {
-        if (resume.LabelExpression is null || LabelOperands.IsIntegerConstant(resume.LabelExpression, 0))
+        if (resume.LabelExpression is null || LabelExpressions.LineNumberOf(resume.LabelExpression) == 0)
         {
             Emit(state, scope, resume, InstructionKind.ResumeCurrentStatement);
             return;
@@ -508,7 +508,7 @@ public static class InstructionListLowering
 
     // a jump whose operand is no label, or names one that is not defined, lands nowhere: the static pass reports it.
     private static int? ResolveLabel(ExpressionNode operand, IReadOnlyDictionary<string, int> labels)
-        => LabelOperands.TryGetLabelName(operand, out var name) && labels.TryGetValue(name, out var target) ? target : null;
+        => LabelExpressions.LabelNameOf(operand) is { } name && labels.TryGetValue(name, out var target) ? target : null;
 
     // Shared, mutable across the whole recursive lowering of one procedure body.
     private sealed class LoweringState(InstructionLoweringOptions options, MemberKind? procedure)
