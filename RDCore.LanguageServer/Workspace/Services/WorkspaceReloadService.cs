@@ -1,4 +1,5 @@
 ﻿using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using OmniSharp.Extensions.LanguageServer.Protocol;
 using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using RDCore.LanguageServer.Parsing;
@@ -8,6 +9,7 @@ using RDCore.SDK.Client;
 using RDCore.SDK.Model.AST.Declarations;
 using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Platform.Protocol;
+using RDCore.SDK.Server.Configuration;
 using RDCore.SDK.Server.Services.States;
 using RDCore.SDK.Workspace;
 using System.Text.Json;
@@ -178,6 +180,7 @@ internal sealed class WorkspaceReloadService(
     System.IO.Abstractions.IPath ioPath,
     IWorkspaceRefresh refresh,
     ILogger<WorkspaceReloadService> logger,
+    IOptions<SdkAppOptions> options,
     RDCore.LanguageServer.Debugging.IEditStatusMonitor? editStatus = null,
     ProjectFileDiagnostics? projectFileDiagnostics = null) : IWorkspaceReloadService
 {
@@ -758,8 +761,32 @@ internal sealed class WorkspaceReloadService(
         }
 
         var result = await host.SendRequestAsync<HostProjectReloadParams, HostProjectReloadResult>(
-            new HostProjectReloadParams { WorkspaceRoot = SymbolUri.Root(documents.WorkspaceRoot), Language = language }, token);
+            new HostProjectReloadParams
+            {
+                WorkspaceRoot = SymbolUri.Root(documents.WorkspaceRoot),
+                Language = language,
+                KnownModules = ModulesOfOpenDocuments(),
+            }, token);
         return (result.Composed, result.IsProgramRunning);
+    }
+
+    // a file that is open has its text in the client's buffer, which the host cannot read: a class created in an editor is an empty file on disk until it is
+    // saved.
+    private Dictionary<string, IReadOnlyList<DeclaredModule>>? ModulesOfOpenDocuments()
+    {
+        var root = projectFiles.Project.Uri;
+        var workspaceOptions = options.Value.Workspace;
+        var known = new Dictionary<string, IReadOnlyList<DeclaredModule>>(StringComparer.OrdinalIgnoreCase);
+        foreach (var module in projectFiles.Project.ProjectInfo.Modules)
+        {
+            var id = IdOf(root, module.RelativeUri);
+            if (documents.IsOpen(id) && documents.TryGetDocument(id.Uri.ToUri(), out var document))
+            {
+                known[module.RelativeUri] = ModuleKinds.ModulesOf(module, document.Text, workspaceOptions);
+            }
+        }
+
+        return known.Count == 0 ? null : known;
     }
 
     // what the project lists, by the path relative to the workspace root it is listed under, and whether it is a module (a source file) or another file.

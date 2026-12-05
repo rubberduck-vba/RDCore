@@ -617,7 +617,8 @@ public sealed class WorkspaceLoaderTests
         running.State.Returns(ServerState.Running);
         var reload = new WorkspaceReloadService(running, projectFiles, documents, sut, documentStates, Substitute.For<RDCore.LanguageServer.Parsing.IParsingClientService>(),
             Substitute.For<RDCore.LanguageServer.Symbols.ISymbolSyncService>(), Substitute.For<RDCore.LanguageServer.IPlatformOrchestrationService>(), fs.Path,
-            Substitute.For<IWorkspaceRefresh>(), NullLogger<WorkspaceReloadService>.Instance);
+            Substitute.For<IWorkspaceRefresh>(), NullLogger<WorkspaceReloadService>.Instance,
+            Microsoft.Extensions.Options.Options.Create(new RDCore.SDK.Server.Configuration.SdkAppOptions()));
 
         var step = await reload.BeginChangeAsync(project => project.WithModule(new RDCoreModule { RelativeUri = "src/Renamed.bas" }), CancellationToken.None);
 
