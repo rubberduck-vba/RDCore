@@ -205,8 +205,8 @@ object's class implements it with. It then calls that member as the interpreter 
 the call. A call on `Nothing` is the interpreter's, which raises error 91, and so is a call of a variable declared `Variant`.
 
 A call of a variable declared `Object` is late-bound (MS-VBAL §5.6.12). Compiled code makes it when it is a call statement (`O.Touch I`) or the whole
-value of a `Let` to a scalar variable of the procedure or to the function's scalar result (`S = O.AddL(I, 1)`), and it calls a `Sub`, `Function` or
-`Property Get`. A `Let` to a `Variant` or a `String` is the interpreter's.
+value of a `Let` to a variable of the procedure of a scalar type, `Variant` or `String`, or to the function's result of one of those types
+(`S = O.AddL(I, 1)`, `V = O.Total()`), and it calls a `Sub`, `Function` or `Property Get`.
 The call is compiled for the first member of that name a class of the workspace has. When it runs, compiled code evaluates the arguments left to right
 as they are written, as MS-VBA does ([**RD-VBAL §5.3.1.11** Order of
 Evaluation](rd-vbal.5.3.1.11.procedure-invocation-argument-processing.md#order-of-evaluation)), and let-coerces each value to its parameter's type. It
