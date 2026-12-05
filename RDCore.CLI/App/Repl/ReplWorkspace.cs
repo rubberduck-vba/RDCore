@@ -37,9 +37,9 @@ public sealed class ReplWorkspace : IDisposable
     /// written, as the language server is sent its text and does not read it.
     /// </summary>
     /// <remarks>
-    /// Named as the module the shell runs and has analyzed (<see cref="ReplProgram.ModuleName"/>): the host holds one module by a name, so the buffer is one module
-    /// there. A document of another name would be a second module of the same code, whose every <c>Public</c> member the first would hide, and whose every
-    /// finding would be said twice.
+    /// Named as the module the shell runs and has analyzed (<see cref="ReplProgram.ModuleName"/>): the host holds one module by a name, so the buffer is
+    /// one module there. A document of another name would be a second module of the same code, whose every <c>Public</c> member the first would hide, and
+    /// whose every finding would be said twice.
     /// </remarks>
     public string ListingPath => _fileSystem.Path.Combine(Root, $"{ReplProgram.ModuleName}{BasicProgramText.Extension}");
 
