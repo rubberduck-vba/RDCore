@@ -502,7 +502,7 @@ internal static class EncapsulateField
     // the references that are the target of a Mid statement, in any of its forms (Mid, Mid$, MidB, MidB$): `Mid(Field, 1, 1) = "x"`.
     private static List<NameOccurrence> MidTargets(RenameContext context, IEnumerable<NameOccurrence> occurrences)
     {
-        var parents = new Dictionary<string, Dictionary<SyntaxNode, SyntaxNode>>(StringComparer.Ordinal);
+        var parents = new Dictionary<string, IReadOnlyDictionary<SyntaxNode, SyntaxNode>>(StringComparer.Ordinal);
         var targets = new List<NameOccurrence>();
         foreach (var occurrence in occurrences)
         {
@@ -514,8 +514,7 @@ internal static class EncapsulateField
 
             if (!parents.TryGetValue(module.Key, out var parentOf))
             {
-                parentOf = NameOccurrences.Walk(module.Syntax).Where(pair => pair.Parent is not null)
-                    .ToDictionary<(SyntaxNode Node, SyntaxNode? Parent), SyntaxNode, SyntaxNode>(pair => pair.Node, pair => pair.Parent!, ReferenceEqualityComparer.Instance);
+                parentOf = module.Syntax.WrittenParents();
                 parents[module.Key] = parentOf;
             }
 
@@ -533,7 +532,7 @@ internal static class EncapsulateField
     private static NameOccurrence? WriteThroughACopy(
         RenameContext context, IReadOnlyList<NameOccurrence> outside, IReadOnlyDictionary<(string, SourcePosition), SymbolReference> references)
     {
-        var parents = new Dictionary<string, Dictionary<SyntaxNode, SyntaxNode>>(StringComparer.Ordinal);
+        var parents = new Dictionary<string, IReadOnlyDictionary<SyntaxNode, SyntaxNode>>(StringComparer.Ordinal);
         var bindings = new Dictionary<string, Func<ExpressionNode, SemanticId?>>(StringComparer.Ordinal);
         var memberReferences = new Dictionary<SemanticId, SymbolReferences>();
         foreach (var occurrence in outside)
@@ -552,8 +551,7 @@ internal static class EncapsulateField
 
             if (!parents.TryGetValue(module.Key, out var parentOf))
             {
-                parentOf = NameOccurrences.Walk(module.Syntax).Where(pair => pair.Parent is not null)
-                    .ToDictionary<(SyntaxNode Node, SyntaxNode? Parent), SyntaxNode, SyntaxNode>(pair => pair.Node, pair => pair.Parent!, ReferenceEqualityComparer.Instance);
+                parentOf = module.Syntax.WrittenParents();
                 parents[module.Key] = parentOf;
             }
 
@@ -627,7 +625,7 @@ internal static class EncapsulateField
     private static IReadOnlyList<(NameOccurrence Occurrence, SourceRange Range, bool Writes)> ElementsOf(RenameContext context, IReadOnlyList<NameOccurrence> occurrences)
     {
         var found = new List<(NameOccurrence, SourceRange, bool)>();
-        var parents = new Dictionary<string, Dictionary<SyntaxNode, SyntaxNode>>(StringComparer.Ordinal);
+        var parents = new Dictionary<string, IReadOnlyDictionary<SyntaxNode, SyntaxNode>>(StringComparer.Ordinal);
         foreach (var occurrence in occurrences)
         {
             if (occurrence.Node is not ExpressionNode expression
@@ -638,8 +636,7 @@ internal static class EncapsulateField
 
             if (!parents.TryGetValue(module.Key, out var parentOf))
             {
-                parentOf = NameOccurrences.Walk(module.Syntax).Where(pair => pair.Parent is not null)
-                    .ToDictionary<(SyntaxNode Node, SyntaxNode? Parent), SyntaxNode, SyntaxNode>(pair => pair.Node, pair => pair.Parent!, ReferenceEqualityComparer.Instance);
+                parentOf = module.Syntax.WrittenParents();
                 parents[module.Key] = parentOf;
             }
 

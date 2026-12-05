@@ -19,7 +19,7 @@ public static class ExcludedBranchNames
         }
 
         // the member of an access is a simple name too, so `a.b` gives both.
-        foreach (var (node, _) in NameOccurrences.Walk(module))
+        foreach (var (node, _) in module.WrittenNodesWithParent())
         {
             if (node is SimpleNameExpressionNode name && deadRanges.Any(dead
                 => dead.Uri == name.SourceLocation.Uri && dead.Range.Start <= name.SourceLocation.Range.Start
