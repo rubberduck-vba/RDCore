@@ -46,14 +46,6 @@ public abstract record class UnaryArithmeticOperatorRuntimeSemantics(
         };
     }
 
-    protected override OperatorAnalysisContext<ArithmeticOperatorSemanticFlags> CreateAnalysisContext(
-        SyntaxNode node,
-        DetermineOperatorEffectiveTypeResult determineOperatorEffectiveTypeResult,
-        LetCoercionAnalysisContext coercionResult,
-        RuntimeSemanticsEvaluationResult evaluationResult,
-        ArithmeticOperatorSemanticFlags semanticFlags)
-        => new(node.Identity, determineOperatorEffectiveTypeResult, coercionResult, evaluationResult, semanticFlags);
-
     protected override OperatorFact? CreateFact(
         string token, ExpressionNode expression, VBType? effectiveType, ArithmeticOperatorSemanticFlags flags,
         StringComparisonRules comparison, bool isValueKnown, VBErrorInfo? error)

@@ -60,14 +60,6 @@ public abstract record class BinaryRelationalOperatorRuntimeSemantics(
     /// </summary>
     protected virtual bool ComparesValues => true;
 
-    protected override OperatorAnalysisContext<ComparisonOperatorSemanticFlags> CreateAnalysisContext(
-        SyntaxNode node,
-        DetermineOperatorEffectiveTypeResult determineOperatorEffectiveTypeResult,
-        LetCoercionAnalysisContext coercionResult,
-        RuntimeSemanticsEvaluationResult evaluationResult,
-        ComparisonOperatorSemanticFlags semanticFlags)
-        => new(node.Identity, determineOperatorEffectiveTypeResult, coercionResult, evaluationResult, semanticFlags);
-
     protected sealed override OperatorFact? CreateFact(
         string token, ExpressionNode expression, VBType? effectiveType, ComparisonOperatorSemanticFlags flags,
         StringComparisonRules comparison, bool isValueKnown, VBErrorInfo? error)
@@ -111,7 +103,7 @@ public abstract record class BinaryRelationalOperatorRuntimeSemantics(
         ConversionOperationSemanticContext coercionContext, 
         ISemanticContextContributor<BinaryOperatorSemanticContext<ComparisonOperatorSemanticFlags>, ComparisonOperatorSemanticFlags> builder, 
         ExpressionNode expression, 
-        OperatorAnalysisContext<ComparisonOperatorSemanticFlags> analysisContext, params VBTypedValue[] operands)
+        OperatorAnalysisContext analysisContext, params VBTypedValue[] operands)
     {
         // MS-VBAL 5.6.9.5: comparing two Error values is only defined when both hold a standard error code.
         if (analysisContext.EffectiveTypeResult.Result is VBErrorType

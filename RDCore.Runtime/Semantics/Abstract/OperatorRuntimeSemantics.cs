@@ -105,12 +105,13 @@ where TFlags : struct, Enum
         frame = frame with { EffectiveType = effectiveTypeResult.Result ?? frame.EffectiveType };
 
         // 2. validate the operands (let-coerce non-null operands); with no effective type there is nothing to coerce them to:
-        var coercionResult = operandsInfo
-            .Select(info => effectiveTypeResult.Result is null
-                ? new LetCoercionAnalysisContext(frame.NodeId, LetCoercionResult.Success(frame[info.Index], []))
-                : AnalyzeValidateOperand(resolver, conversionContextBuilder, expression, frame, info.Index))
-            // merging the results aggregates their respective sub operations into a single unified coercion stack:
-            .Aggregate((context, operation) => context.Merge(operation));
+        if (effectiveTypeResult.Result is not null)
+        {
+            foreach (var (_, operandIndex) in operandsInfo)
+            {
+                AnalyzeValidateOperand(resolver, conversionContextBuilder, expression, frame, operandIndex);
+            }
+        }
 
         // what the operation does to each of its operands, and what is known about them, is part of the context of the operation:
         foreach (var (_, operandIndex) in operandsInfo)
@@ -129,25 +130,9 @@ where TFlags : struct, Enum
         builder.AddOnError(evaluationResult.ErrorInfo?.AsErrorInfo);
 
         // 4. ...profit:
-        var analysisContext = CreateAnalysisContext(expression, effectiveTypeResult, coercionResult, evaluationResult, initialContext.Flags)
-            with { Comparison = comparison };
+        var analysisContext = new OperatorAnalysisContext(effectiveTypeResult, evaluationResult, comparison);
         return Analyze(resolver, conversionContextBuilder.Build(), builder, expression, analysisContext, [.. frame.Operands]);
     }
-
-    /// <summary>
-    /// Creates and returns the specific <see cref="OperatorAnalysisContext{TFlags}"/> instance for this operator.
-    /// </summary>
-    /// <param name="node">The <em>operator expression bound node</em>.</param>
-    /// <param name="determineOperatorEffectiveTypeResult">The result of the <em>determine effective type</em> (first) evaluation step.</param>
-    /// <param name="coercionResult">The result of the <em>validate operand data types</em> (second) evaluation step.</param>
-    /// <param name="evaluationResult">The result of the <em>evaluate result</em> (third/last) evaluation step.</param>
-    /// <param name="semanticFlags">The <em>semantic flags</em> associated with this operation evaluation.</param>
-    /// <returns></returns>
-    protected abstract OperatorAnalysisContext<TFlags> CreateAnalysisContext(SyntaxNode node, 
-        DetermineOperatorEffectiveTypeResult determineOperatorEffectiveTypeResult,
-        LetCoercionAnalysisContext coercionResult,
-        RuntimeSemanticsEvaluationResult evaluationResult,
-        TFlags semanticFlags);
 
     /// <summary>
     /// Analyzes the specified <c>ExpressionNode</c> node in the specified execution context, using the specified operands.
@@ -171,7 +156,7 @@ where TFlags : struct, Enum
         ConversionOperationSemanticContext coercionContext, 
         ISemanticContextContributor<TContext, TFlags> builder,
         ExpressionNode expression, 
-        OperatorAnalysisContext<TFlags> analysisContext, 
+        OperatorAnalysisContext analysisContext, 
         params VBTypedValue[] operands);
 
     /// <summary>
