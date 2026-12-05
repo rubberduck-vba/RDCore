@@ -701,7 +701,7 @@ public sealed class LetAssignmentEvaluator(
         };
     }
 
-    private static int OwnParameterCount(VBTypeMemberSymbol member) => MemberParameters.Of(member).Count(parameter => parameter.Name != Tokens.Me);
+    private static int OwnParameterCount(VBTypeMemberSymbol member) => MemberParameters.Of(member).Count(parameter => !parameter.IsImplicitMe);
 
     // the member of an object or of a record that an assignment writes is a member the code accesses, and is stated as one (MemberAccessFact): one the code
     // names is explicit, and the default member that takes a value assigned to the object itself (`h = 5`) is implicit.
@@ -894,7 +894,7 @@ public sealed class LetAssignmentEvaluator(
 
         var isProperty = read is VBPropertyGetMemberSymbol;
         var returnsAnObject = read is VBPropertyGetMemberSymbol { ResolvedType: VBClassType or VBObjectType };
-        var parameters = read is null ? [] : MemberParameters.Of(read).Where(parameter => parameter.Name != Tokens.Me).ToArray();
+        var parameters = read is null ? [] : MemberParameters.WithoutMe(MemberParameters.Of(read)).ToArray();
         var required = parameters.Count(parameter => parameter is not ParamArrayParameterSymbol && !parameter.IsOptional);
         var reachedThrough = memberAccess.Owner ?? context.EnclosingWithTargetExpression;
         var tooMany = !parameters.OfType<ParamArrayParameterSymbol>().Any() && indexArguments.Length > parameters.Length;

@@ -2263,7 +2263,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
 
         // a call made on an object supplies its own implicit Me (parameter 0), so the arguments written at the call
         // site map onto the parameters after it - made once for each member.
-        var parameters = receiver is not null && allParameters is [{ Name: "Me" }, ..]
+        var parameters = receiver is not null && allParameters is [{ IsImplicitMe: true }, ..]
             ? _parametersAfterMe.TryGetValue(procedure, out var afterMe) ? afterMe : _parametersAfterMe.GetOrAdd(procedure, allParameters.RemoveAt(0))
             : allParameters;
         if (ProcedureInvoker is null)
