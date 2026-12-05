@@ -60,8 +60,8 @@ internal class CoreDiagnosticsApp(
         // instance the host configured.
         services.AddSingleton(diagnosticsOptions);
 
-        // what neither the core nor an extension the platform loads declares is unrecognized: a platform whose extensions cannot be discovered has no
-        // catalogue to say it by, and says nothing, where an empty one would call every annotation of an extension unrecognized.
+        // what neither the core nor an extension the platform loads declares is unrecognized. When the extensions cannot be discovered, Discover throws,
+        // and a request to diagnose a document fails, where an empty catalogue would call every annotation of an extension unrecognized.
         services.AddSingleton(_ => new AnnotationCatalogue([.. extensions.Discover().Select(extension => extension.AnnotationSet)]));
 
         // every analyzer the extension has, which the handler calls for each document it diagnoses.
