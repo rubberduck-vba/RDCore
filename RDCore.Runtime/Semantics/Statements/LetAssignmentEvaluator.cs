@@ -227,7 +227,7 @@ public sealed class LetAssignmentEvaluator(
             ? AssignThroughFunction(session, context, statement, target, source, value, isSet: false)
             // `Scaled(2) = 5`, `Module1.Scaled(2) = 5`: the Property Let of a module, given the target's arguments and then the value (MS-VBAL §5.4.3.8).
             : target is IndexExpressionNode indexed && IndexedPropertyOf(session, context, target, isSet: false) is { } indexedProperty
-            ? AssignIndexedProperty(session, context, statement, indexedProperty, indexed, source, value, isSet: false)
+            ? AssignProperty(session, context, statement, indexedProperty, target, source, value, indexed.Arguments, isSet: false)
             : IsMemberOfObject(target) && !IsElementOfAQualifiedArray(session, context, target)
                 ? AssignObjectMember(session, context, statement, target, source, value, isSet: false)
                 : target is IndexExpressionNode element
@@ -296,26 +296,19 @@ public sealed class LetAssignmentEvaluator(
     /// arguments besides the value: the target calls it with them, then the value (MS-VBAL §5.4.3.8, §5.4.3.9). A Property Let that takes only the value
     /// leaves the arguments to what the property's Get returns.
     /// </summary>
-    /// <returns>The property, to assign with <see cref="AssignIndexedProperty"/>; <see langword="null"/> when <paramref name="target"/> names none.</returns>
+    /// <returns>The property, to assign with <see cref="AssignProperty"/>; <see langword="null"/> when <paramref name="target"/> names none.</returns>
     internal VBTypeMemberSymbol? IndexedPropertyOf(IRuntimeSession session, RuntimeEvaluationContext context, ExpressionNode target, bool isSet)
         => CalleeOf(session, context, target) is IVBPropertyMemberSymbol and VBTypeMemberSymbol property
             && AccessorOf(session, property, isSet) is { } accessor && OwnParameterCount(accessor) > 1
             ? property
             : null;
 
-    /// <summary>
-    /// Assigns through the <paramref name="property"/> that <see cref="IndexedPropertyOf"/> found for the index expression <paramref name="target"/>.
-    /// </summary>
-    internal RuntimeExecutionOutcome AssignIndexedProperty(
-        IRuntimeSession session, RuntimeEvaluationContext context, StatementNode statement, VBTypeMemberSymbol property, IndexExpressionNode target,
-        ExpressionNode source, VBTypedValue value, bool isSet)
-        => AssignProperty(session, context, statement, property, target, source, value, target.Arguments, isSet);
-
-    // the accessor of the module that declares the property which an assignment (<paramref name="use"/>) invokes.
+    // the accessor of the module that declares the property which an assignment invokes: for a Let or, with isSet, a Set assignment.
     private static VBTypeMemberSymbol? AccessorOf(IRuntimeSession session, VBTypeMemberSymbol property, bool isSet)
         => PropertyBinding.Bind(session.Symbols.MembersOf(property.ParentUri)
             .Where(candidate => candidate is IVBPropertyMemberSymbol && string.Equals(candidate.Name, property.Name, StringComparison.OrdinalIgnoreCase))
-            .Prepend(property), isSet ? PropertyUse.SetTarget : PropertyUse.LetTarget) is (VBPropertyLetMemberSymbol or VBPropertySetMemberSymbol) and var accessor
+            .Prepend(property),
+                isSet ? PropertyUse.SetTarget : PropertyUse.LetTarget) is (VBPropertyLetMemberSymbol or VBPropertySetMemberSymbol) and var accessor
             ? accessor
             : null;
 
@@ -1425,7 +1418,7 @@ public sealed class LetAssignmentEvaluator(
     // the Property Let of the name, of the module that declares the property: invoked on the object whose code this is when the module is a class, and on
     // nothing when it is a standard module. A property with no Let whose Get returns an object assigns the default member of that object (MS-VBAL §5.4.3.8),
     // and one whose Get does not is error 451.
-    private RuntimeExecutionOutcome AssignProperty(
+    internal RuntimeExecutionOutcome AssignProperty(
         IRuntimeSession session, RuntimeEvaluationContext context, StatementNode statement, VBTypeMemberSymbol property,
         ExpressionNode target, ExpressionNode source, VBTypedValue value, ImmutableArray<ExpressionNode> arguments = default,
         bool isSet = false)

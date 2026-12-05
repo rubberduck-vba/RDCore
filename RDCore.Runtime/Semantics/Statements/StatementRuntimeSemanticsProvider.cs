@@ -496,11 +496,13 @@ public sealed class StatementRuntimeSemanticsProvider : IStatementRuntimeSemanti
         }
 
         // `Set Holder(2) = x`, `Set Module1.Holder(2) = x`: the Property Set of a module, given the target's arguments and then the object.
-        if (assignment.Target is IndexExpressionNode indexedTarget && _assignments.IndexedPropertyOf(session, context, indexedTarget, isSet: true) is { } indexedProperty)
+        if (assignment.Target is IndexExpressionNode indexedTarget
+            && _assignments.IndexedPropertyOf(session, context, indexedTarget, isSet: true) is { } indexedProperty)
         {
             var propertyValue = _expressionEvaluator.Evaluate(session, assignment.Value, context);
             return propertyValue.IsSuccess
-                ? _assignments.AssignIndexedProperty(session, context, assignment, indexedProperty, indexedTarget, assignment.Value, propertyValue.Result!, isSet: true)
+                ? _assignments.AssignProperty(session, context, assignment, indexedProperty, indexedTarget, assignment.Value, propertyValue.Result!,
+                    indexedTarget.Arguments, isSet: true)
                 : propertyValue.IsInternalError ? RuntimeExecutionOutcome.InternalError : RuntimeExecutionOutcome.Error(propertyValue.ErrorInfo!);
         }
 
