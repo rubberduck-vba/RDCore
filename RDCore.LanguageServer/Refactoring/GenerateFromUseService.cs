@@ -295,8 +295,15 @@ internal sealed class GenerateFromUseService(
         }
 
         // each module as it was, if it was, and as it is after: the edited ones; a created one and, for it, each other module that writes a name the edits
-        // declare or refer to (its name, or a member a standard module makes global).
-        var names = BindingCheck.NamesOf(after, edits).Append(name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        // declare at module level (its name, a member a standard module makes global, a module variable). The edits only insert: a module they do not
+        // touch binds otherwise, or has a new error, only through such a name. S8's plan declares its one name.
+        HashSet<string> names = new(StringComparer.OrdinalIgnoreCase) { name };
+        names.UnionWith(created?.Parse.SyntaxTree?.Children.Select(node => node switch
+        {
+            MemberDeclarationNode member => member.Name,
+            VariableDeclarationNode variable => variable.Name,
+            _ => null,
+        }).OfType<string>() ?? []);
         var checkedModules = new List<CheckedModule>();
         checkedModules.AddRange(edited.Select(each
             => new CheckedModule(each.Module.Module, (each.Module.Source, each.Module.Parse), each.Text, each.Parse)));
@@ -311,7 +318,7 @@ internal sealed class GenerateFromUseService(
             return failure;
         }
 
-        // a project that references this one, bound to it as the edits leave it: none of its modules is edited, but a name the edits write can refer to
+        // a project that references this one, bound to it as the edits leave it: none of its modules is edited, but a name the edits declare can refer to
         // something else in it (a Public member, ahead of a project it references after this one), and each module that writes one is checked.
         if (referencing is not { Count: > 0 } || part.Project is not { } project || composition.Symbols is not { } symbols)
         {

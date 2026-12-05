@@ -74,7 +74,7 @@ internal static class BindingCheck
     /// </summary>
     /// <param name="before">The project before the edit.</param>
     /// <param name="after">The project after the edit: the same modules, bound among the edited project's names.</param>
-    /// <param name="names">The names the edit writes in the other project (<see cref="NamesOf"/>): those that can refer to something else after it.</param>
+    /// <param name="names">The names the edit declares at module level: those that can refer to something else after it.</param>
     public static IReadOnlyList<BindingChange> Changes(RenameContext before, RenameContext after, IEnumerable<string> names)
         => Changes(before, after, new Dictionary<string, IReadOnlyList<RefactorTextEdit>>(), names);
 
@@ -135,12 +135,8 @@ internal static class BindingCheck
 
     private static (string, SourcePosition) Key(NameOccurrence occurrence) => (occurrence.Key, occurrence.Range.Start);
 
-    /// <summary>
-    /// Every name the edited modules write: their references, and their declarations, which a module that is not edited may refer to.
-    /// </summary>
-    /// <param name="context">The workspace, before or after the edit.</param>
-    /// <param name="edits">The edits of each edited module, by the key of the part it is (<see cref="RenameModule.Key"/>).</param>
-    public static IEnumerable<string> NamesOf(RenameContext context, IReadOnlyDictionary<string, IReadOnlyList<RefactorTextEdit>> edits)
+    // every name the edited modules write: their references, and their declarations, which a module that is not edited may refer to.
+    private static IEnumerable<string> NamesOf(RenameContext context, IReadOnlyDictionary<string, IReadOnlyList<RefactorTextEdit>> edits)
     {
         foreach (var module in context.Modules.Where(module => edits.ContainsKey(module.Key)))
         {
