@@ -14,9 +14,9 @@ using RDCore.Runtime.LanguageCore.Errors;
 namespace RDCore.Tests.Semantics.Refactoring;
 
 /// <summary>
-/// A procedure whose header is written once in each branch of a <c>#If</c> block has the other headers as its alternatives (<see cref="MemberDeclarationNode.HeaderAlternatives"/>): an
-/// expression nested past the limit in a parameter default of one of them is the syntax error <c>VBC00060</c> as in any header (<strong>RD-VBAL §2.6.1</strong>), and the module's
-/// names are renamed and found with no tree deeper than the limit.
+/// A procedure whose header is written once in each branch of a <c>#If</c> block has the other headers as its alternatives
+/// (<see cref="MemberDeclarationNode.HeaderAlternatives"/>): an expression nested past the limit in a parameter default of one of them is the syntax
+/// error <c>VBC00060</c> as in any header (<strong>RD-VBAL §2.6.1</strong>), and the module's names are renamed and found with no tree deeper than the limit.
 /// </summary>
 [TestClass]
 [TestCategory("RD-VBAL 2.6.1 Syntax Errors")]
