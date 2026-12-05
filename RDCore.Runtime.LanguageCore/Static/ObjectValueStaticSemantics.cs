@@ -263,8 +263,10 @@ public static class ObjectValueStaticSemantics
         };
 
         // a name bound in a module or a procedure is called only when it is a procedure; a variable, field or constant of it is indexed. A member of an
-        // object is asked for its arguments whatever it is (MS-VBA: "Wrong number of arguments or invalid property assignment", Excel-verified).
-        return symbol is VBReturningMemberSymbol or VBProcedureMemberSymbol && (callee is MemberAccessExpressionNode || ExpressionStaticSemanticsEvaluator.IsProcedure(symbol))
+        // object is asked for its arguments whatever it is (MS-VBA: "Wrong number of arguments or invalid property assignment", Excel-verified). A Property
+        // Let or Set is no call: an assignment invokes it, with the value as its last argument (MS-VBAL §5.4.3.8), as CalledMemberOf has it of a class's.
+        return symbol is (VBReturningMemberSymbol or VBProcedureMemberSymbol) and not (VBPropertyLetMemberSymbol or VBPropertySetMemberSymbol)
+            && (callee is MemberAccessExpressionNode || ExpressionStaticSemanticsEvaluator.IsProcedure(symbol))
             ? (VBTypeMemberSymbol)symbol : null;
     }
 
