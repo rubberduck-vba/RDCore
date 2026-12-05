@@ -41,7 +41,7 @@ public sealed class InstanceExpressionRuntimeSemanticsTests
 
     // mirrors exactly what SymbolBuilder.BuildParameters synthesizes at slot 0 of a class-module member.
     private static VBParameterSymbol MeParameter(Uri procedureUri)
-        => new(Root, procedureUri, "Me", R, R, ParameterKind.ImplicitByRef, VBObjectType.TypeInfo);
+        => VBParameterSymbol.ImplicitMe(Root, procedureUri, R);
 
     [TestMethod]
     public void Evaluate_MeBoundOnTheActiveFrame_ReturnsTheLiveObjectReference()

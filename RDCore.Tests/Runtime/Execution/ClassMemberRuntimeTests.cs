@@ -64,7 +64,7 @@ public sealed class ClassMemberRuntimeTests
             var procedure = new VBProcedureMemberSymbol(Root, box.Uri, name, ScopeKind.Instance, SymbolKindExt.Procedure, VBVoidType.TypeInfo, R, R, AccessModifier.Public);
             procedure = procedure with
             {
-                Parameters = [new VBParameterSymbol(Root, procedure.Uri, "Me", R, R, ParameterKind.ImplicitByRef, VBObjectType.TypeInfo),
+                Parameters = [VBParameterSymbol.ImplicitMe(Root, procedure.Uri, R),
                     .. parameters.Select(p => new VBParameterSymbol(Root, procedure.Uri, p.Name, R, R, ParameterKind.ExplicitByVal, p.Type))],
             };
             bodies[procedure.SemanticId] = Lower(statements);
@@ -80,7 +80,7 @@ public sealed class ClassMemberRuntimeTests
         var bump = new VBProcedureMemberSymbol(Root, box.Uri, "Bump", ScopeKind.Instance, SymbolKindExt.Procedure, VBVoidType.TypeInfo, R, R, AccessModifier.Public);
         bump = bump with
         {
-            Parameters = [new VBParameterSymbol(Root, bump.Uri, "Me", R, R, ParameterKind.ImplicitByRef, VBObjectType.TypeInfo),
+            Parameters = [VBParameterSymbol.ImplicitMe(Root, bump.Uri, R),
                 new VBParameterSymbol(Root, bump.Uri, "n", R, R, ParameterKind.ExplicitByRef, VBLongType.TypeInfo)],
         };
         bodies[bump.SemanticId] = Lower("n = n + 1");

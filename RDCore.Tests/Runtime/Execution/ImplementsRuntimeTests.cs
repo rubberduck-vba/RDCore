@@ -55,7 +55,7 @@ public sealed class ImplementsRuntimeTests
         return result.InstructionList;
     }
 
-    private static VBParameterSymbol Me(Symbol owner) => new(Root, owner.Uri, "Me", R, R, ParameterKind.ImplicitByRef, VBObjectType.TypeInfo);
+    private static VBParameterSymbol Me(Symbol owner) => VBParameterSymbol.ImplicitMe(Root, owner.Uri, R);
 
     private static string[] Run(params string[] body)
     {

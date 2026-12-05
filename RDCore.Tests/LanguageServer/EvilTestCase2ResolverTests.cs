@@ -13,6 +13,7 @@ using RDCore.SDK.Model.Types;
 using RDCore.SDK.Model.Types.Complex;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Runtime.Shared;
+using RDCore.SDK.Semantics;
 using RDCore.Runtime.LanguageCore.Static;
 using RDCore.Runtime.LanguageCore.Static.Abstract;
 using RDCore.Symbols;
@@ -382,7 +383,7 @@ public sealed class EvilTestCase2ResolverTests
         Assert.HasCount(3, sets);
         // each Set takes one declared parameter (plus the implicit Me), typed Interface even though its
         // name is that of another member of the interface.
-        Assert.IsTrue(sets.All(set => set.Parameters.Single(parameter => parameter.Name != "Me").ResolvedType is VBClassType { Name: "Interface" }));
+        Assert.IsTrue(sets.All(set => MemberParameters.WithoutMe(set.Parameters).Single().ResolvedType is VBClassType { Name: "Interface" }));
     }
 
     [TestMethod]

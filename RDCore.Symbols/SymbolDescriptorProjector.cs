@@ -323,6 +323,7 @@ public static class SymbolDescriptorProjector
             {
                 Name = parameter.Name,
                 ParameterKind = parameter.ParameterKind,
+                IsImplicitMe = parameter.IsImplicitMe,
                 IsOptional = parameter.IsOptional,
                 IsParamArray = parameter is ParamArrayParameterSymbol,
                 DefaultValue = parameter.DefaultValue,
