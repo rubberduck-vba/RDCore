@@ -258,12 +258,16 @@ public sealed class ReferencedClassMemberTests
     }
 
     // MS-VBAL §5.2.3.1.4, §5.2.4.1.1: an exposed class of the referenced project that is not creatable is created As New by the referenced project's code,
-    // and by none of the project's.
+    // and by none of the project's. A class with no VB_Creatable line is not creatable: vb6.exe builds it without TYPEFLAG_FCANCREATE, as it does
+    // VB_Creatable = False, and MS-VBA refuses New of it from another project.
     [TestMethod]
-    public async Task AClassAReferencedProjectDoesNotMakeCreatable_IsCreatedAsNewInItsOwnProjectOnly()
+    [DataRow("Attribute VB_Creatable = False", DisplayName = "VB_Creatable = False")]
+    [DataRow(null, DisplayName = "no VB_Creatable line")]
+    public async Task AClassAReferencedProjectDoesNotMakeCreatable_IsCreatedAsNewInItsOwnProjectOnly(string? creatableLine)
     {
         var ledger = new Source("Ledger", ModuleType.ClassModule, ModuleWorkspace.ClassModule("Ledger",
-            "Attribute VB_Creatable = False", "Attribute VB_Exposed = True", "Option Explicit", "Public Sub Post()", "End Sub"));
+            [.. creatableLine is null ? Array.Empty<string>() : [creatableLine],
+                "Attribute VB_Exposed = True", "Option Explicit", "Public Sub Post()", "End Sub"]));
         var books = new Source("Books", ModuleType.StdModule, ModuleWorkspace.StandardModule("Books", "Option Explicit",
             "Public Function Opened() As String", "    Dim l As New Ledger", "    l.Post", "    Opened = TypeName(l)", "End Function"));
         var accounts = new Source("Accounts", ModuleType.StdModule, ModuleWorkspace.StandardModule("Accounts", "Option Explicit",
@@ -455,7 +459,8 @@ public sealed class ReferencedClassMemberTests
     [DataRow(true, "Seal", "Crate.Seal Friend", DisplayName = "a Friend member, from the code of its own project")]
     public async Task ALateBoundAccessOfAnObjectOfAReferencedProjectsClass_MayReachTheMembersItsCodeSees(bool fromItsProject, string member, string expected)
     {
-        var crate = new Source("Crate", ModuleType.ClassModule, ModuleWorkspace.ClassModule("Crate", "Attribute VB_Exposed = True", "Option Explicit",
+        var crate = new Source("Crate", ModuleType.ClassModule, ModuleWorkspace.ClassModule("Crate",
+            "Attribute VB_Creatable = True", "Attribute VB_Exposed = True", "Option Explicit",
             "Public Function Label() As String", "End Function", "Friend Function Seal() As Long", "End Function"));
         string[] body = ["    Dim o As Object", "    Dim x As Variant", "    Set o = New Crate", $"    x = o.{member}"];
         var crates = new Source("Crates", ModuleType.StdModule,

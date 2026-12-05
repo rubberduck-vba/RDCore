@@ -55,8 +55,9 @@ public sealed class SymbolRenameTests
     private static RenameContext ComposeWithHost(params (string Name, string Source)[] modules)
         => ComposeReferencing(
             [
-                .. new LibrarySymbolProvider(Root, ReferencedLibraries.Load(new InMemoryLibrarySource(), [], [StandardLibrary.LibraryName])).ProvideSymbols(),
-                .. new LibrarySymbolReader(Root).Read([Host]),
+                .. new LibrarySymbolProvider(Root, ReferencedLibraries.Load(new InMemoryLibrarySource(), [], [StandardLibrary.LibraryName]), true)
+                    .ProvideSymbols(),
+                .. new LibrarySymbolReader(Root, true).Read([Host]),
             ], modules);
 
     // a host's library: the members a host calls a procedure by its name with (a macro it runs, a procedure it runs at a time or on a key, a control's
@@ -138,7 +139,7 @@ public sealed class SymbolRenameTests
         Assert.IsTrue(parse.IsSuccess, string.Join("; ", parse.SyntaxErrors.Select(error => error.Verbose)));
         var libraries = referencesExcel
             ? new LibrarySymbolProvider(Root, LibrarySymbolProvider.Load(RDCore.Tests.Cli.DocumentModuleTests.Excel.Source,
-                [new RDCore.SDK.Workspace.RDCoreReference { Name = "Excel" }])).ProvideSymbols().ToList()
+                [new RDCore.SDK.Workspace.RDCoreReference { Name = "Excel" }]), true).ProvideSymbols().ToList()
             : null;
         var uri = ModuleUri("ThisWorkbook");
         var composition = WorkspaceSymbolResolver.ComposeWithScopes(Root, [(uri, ModuleType.DocumentModule, parse)], new IntrinsicSymbolResolver(), true,
@@ -657,7 +658,7 @@ public sealed class SymbolRenameTests
     private static RenameContext ComposeWithWidgets(params (string Name, string Source)[] modules)
         => ComposeReferencing(
             [.. new LibrarySymbolProvider(Root, LibrarySymbolProvider.Load(new InMemoryLibrarySource(LibraryFixtures.Widgets),
-                [new RDCore.SDK.Workspace.RDCoreReference { Name = "Widgets" }])).ProvideSymbols()], modules);
+                [new RDCore.SDK.Workspace.RDCoreReference { Name = "Widgets" }]), true).ProvideSymbols()], modules);
 
     // a handler's name is its source's and its event's: when the workspace declares one of them only, renaming the handler renames that one.
     [TestMethod]
@@ -713,7 +714,7 @@ public sealed class SymbolRenameTests
             [new FormControlDescriptor("Ok", new FormControlClass("MSForms", "CommandButton"), TabIndex: null, Index: null, [])]);
         var parse = new ModuleParser().Parse(new Uri("file:///c:/ws/Picker.frm"), Picker) with { Designer = designer };
         var libraries = new LibrarySymbolProvider(Root, LibrarySymbolProvider.Load(new InMemoryLibrarySource(MSForms),
-            [new RDCore.SDK.Workspace.RDCoreReference { Name = "MSForms" }])).ProvideSymbols().ToList();
+            [new RDCore.SDK.Workspace.RDCoreReference { Name = "MSForms" }]), true).ProvideSymbols().ToList();
         var composition = WorkspaceSymbolResolver.ComposeWithScopes(Root, [(uri, ModuleType.ClassModule, parse)], new IntrinsicSymbolResolver(), true,
             libraries: libraries);
         return new RenameContext(composition.Resolver, composition.ScopeTree, [new RenameModule(uri, parse.SyntaxTree!, Picker, designer)]);
@@ -1828,7 +1829,8 @@ public sealed class SymbolRenameTests
     public void AProject_IsNotRenamedTo_TheNameOfAPublicTypeOfALibraryItReferences()
     {
         // MS-VBAL §5.2.3.4: VbMsgBoxStyle is a Public Enum of the standard library.
-        var standardLibrary = new LibrarySymbolProvider(Root, ReferencedLibraries.Load(new InMemoryLibrarySource(), [], [StandardLibrary.LibraryName])).ProvideSymbols();
+        var standardLibrary = new LibrarySymbolProvider(Root, ReferencedLibraries.Load(new InMemoryLibrarySource(), [], [StandardLibrary.LibraryName]), true)
+            .ProvideSymbols();
         var context = ComposeReferencing([.. standardLibrary], Qualified, projectName: "Billing");
 
         var plan = Rename(context, "Main", "Billing.Tools.Go", "Billing", "VbMsgBoxStyle");

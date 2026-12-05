@@ -76,6 +76,7 @@ public sealed class SyntaxNodeJsonRedundancyTests
             End With
             Call Beta(1, 2)
             Beta 3, 4
+            Circle (1, 1), 2, , 3
             x = Beta(1)(2)
             On Error GoTo ErrHandler
             Print #1, "x"; "y", "z"

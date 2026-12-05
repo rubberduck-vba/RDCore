@@ -69,6 +69,26 @@ public static class VariantOperations
     }
 
     /// <summary>
+    /// The value of an element of an array of <c>Variant</c>s, in the cell <see cref="ArrayOperations.VariantElementToRead"/> found: the payload its
+    /// Variant holds, as <see cref="Read"/> reads it, or the value of the variable of a scalar type an element of a <c>ParamArray</c> refers to, as a
+    /// Variant holds it (<see cref="ScalarPayload.HeldByAVariant"/>), when it is known.
+    /// </summary>
+    /// <param name="cell">The cell found; <see langword="null"/> when there is none compiled code reads.</param>
+    /// <param name="value">The payload read.</param>
+    /// <returns>Whether the element holds a payload compiled code reads.</returns>
+    public static bool ReadElement(object? cell, out VariantPayload value)
+    {
+        if (cell is ScalarCell variable)
+        {
+            var known = variable.TryRead(out var payload);
+            value = new VariantPayload(payload.HeldByAVariant());
+            return known;
+        }
+
+        return Read(cell, out value);
+    }
+
+    /// <summary>
     /// <c>IsEmpty</c> of the Variant held in <paramref name="cell"/> (MS-VBAL §6.1.2.7.1.4): whether it holds <c>Empty</c>. A Variant that holds a value of
     /// a scalar type, a <c>String</c>, <c>Null</c>, an error or an array does not.
     /// </summary>

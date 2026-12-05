@@ -15,6 +15,7 @@ using RDCore.SDK.Model.Values.Bindings;
 using RDCore.SDK.Model.Values.Intrinsic;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Runtime.Shared;
+using RDCore.SDK.Semantics;
 using RDCore.Runtime.LanguageCore.Errors;
 using RDCore.Runtime.LanguageCore.Symbols;
 
@@ -319,7 +320,7 @@ public sealed record class ArrayStatementRuntimeSemantics(
 
         return symbol is SDK.Model.Symbols.VBProject.VBFunctionMemberSymbol or SDK.Model.Symbols.VBProject.VBPropertyGetMemberSymbol
             && symbol.Uri.AbsoluteUri != context.Scope.AbsoluteUri
-            && RuntimeProcedureInvoker.GetParameters((VBTypeMemberSymbol)symbol) is not [{ Name: Tokens.Me }, ..];
+            && MemberParameters.Of((VBTypeMemberSymbol)symbol) is not [{ IsImplicitMe: true }, ..];
     }
 
     // classified by the type the owner is declared as, without evaluating it again. A Variant owner is one too: what it holds is an object by the time the

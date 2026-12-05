@@ -55,7 +55,7 @@ public sealed record class LateBoundNames(IReadOnlySet<string> Members, bool Cal
         }
 
         var callsByName = false;
-        foreach (var (node, _) in NameOccurrences.Walk(module))
+        foreach (var (node, _) in module.WrittenNodesWithParent())
         {
             switch (node)
             {

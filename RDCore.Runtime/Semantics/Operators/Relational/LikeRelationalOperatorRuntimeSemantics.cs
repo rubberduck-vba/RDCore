@@ -81,7 +81,7 @@ public sealed record class LikeRelationalOperatorRuntimeSemantics(
         ConversionOperationSemanticContext coercionContext,
         ISemanticContextContributor<BinaryOperatorSemanticContext<ComparisonOperatorSemanticFlags>, ComparisonOperatorSemanticFlags> builder,
         ExpressionNode expression,
-        OperatorAnalysisContext<ComparisonOperatorSemanticFlags> analysisContext, params VBTypedValue[] operands)
+        OperatorAnalysisContext analysisContext, params VBTypedValue[] operands)
     {
         if (expression is VBBinaryOperatorExpressionNode { Right: LiteralExpressionNode { StaticValue: VBStringValue literal } })
         {

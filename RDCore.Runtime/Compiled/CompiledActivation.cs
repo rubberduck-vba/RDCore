@@ -12,6 +12,7 @@ using RDCore.SDK.Model.Values.Intrinsic;
 using RDCore.SDK.Model.Values.Runtime;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Runtime.Shared;
+using RDCore.SDK.Semantics;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
@@ -717,8 +718,8 @@ public sealed partial class CompiledActivation : ILightActivation
     public bool SetOmitted(int index, int callee)
     {
         var called = _body.Callees[callee];
-        var parameters = RuntimeProcedureInvoker.GetParameters(called.Site is not null || called.CallsOwnMember ? _member! : called.Procedure);
-        var first = parameters is [{ Name: SDK.Model.Tokens.Me }, ..] ? 1 : 0;
+        var parameters = MemberParameters.Of(called.Site is not null || called.CallsOwnMember ? _member! : called.Procedure);
+        var first = parameters is [{ IsImplicitMe: true }, ..] ? 1 : 0;
         if (_executor.Expressions.OmittedArgument(_session, parameters[first + index]) is not { IsSuccess: true, Result: { } omitted })
         {
             return false;
@@ -838,22 +839,10 @@ public sealed partial class CompiledActivation : ILightActivation
     // Property Let or Set, as an assignment finds it (ResolveAssignableMember): the accessor itself, of an object of the class the call was bound to, and the
     // one implementing it, of a class that implements that class as an interface. A member of the class whose code runs, named bare, has no site: it is
     // called on Me, which is of that class, and whose class is not looked up. What an object of a class invokes is the same at every call, so the call keeps
-    // the last class's (Invoked).
+    // the last class's (Invoked), and looks the member up (InvokedOf) only for an object of another class than the last.
     private VBTypeMemberSymbol? MemberOf(CompiledCallee called, IObjectInstance target)
     {
-        // the default member of an object of the class it is declared as, and the member implementing it of an object of a class that implements that class
-        // as an interface (MS-VBAL §5.3.1.9), as the interpreter finds it (RuntimeExpressionEvaluator.TryResolveDefaultMember). One of any other class is the
-        // interpreter's to resolve.
-        if (called.DefaultOf is { } declared)
-        {
-            var implementing = target.ClassModule;
-            return ReferenceEquals(implementing, declared) ? called.Procedure
-                : implementing.ImplementedInterfaces.Any(implemented => implemented.Uri.AbsoluteUri == declared.Uri.AbsoluteUri)
-                    ? implementing.FindImplementation(declared, called.Procedure)
-                    : null;
-        }
-
-        if (called.Site is null)
+        if (called.DefaultOf is null && called.Site is null)
         {
             return called.Procedure;
         }
@@ -864,7 +853,7 @@ public sealed partial class CompiledActivation : ILightActivation
             return invoked.Member;
         }
 
-        if (InvokedOf(called, called.Site, actual) is not { } member)
+        if (InvokedOf(called, actual) is not { } member)
         {
             return null;
         }
@@ -873,11 +862,17 @@ public sealed partial class CompiledActivation : ILightActivation
         return member;
     }
 
-    private VBTypeMemberSymbol? InvokedOf(CompiledCallee called, LanguageCore.Binding.BoundMember site, VBClassModuleSymbol actual)
+    // the default member of an object of the class it is declared as, and the member implementing it of an object of a class that implements that class as an
+    // interface (MS-VBAL §5.3.1.9), as the interpreter finds it (RuntimeExpressionEvaluator.TryResolveDefaultMember); one of any other class is the
+    // interpreter's to resolve. A Property Let or Set is found the same way from the class its site is declared as, and any other member as the interpreter
+    // finds it for an expression.
+    private VBTypeMemberSymbol? InvokedOf(CompiledCallee called, VBClassModuleSymbol actual)
     {
-        if (called.Procedure is not (VBPropertyLetMemberSymbol or VBPropertySetMemberSymbol) || site.DeclaredClass is not { } declared)
+        _body.CountMemberLookedUp();
+        var declared = called.DefaultOf ?? (called.Procedure is VBPropertyLetMemberSymbol or VBPropertySetMemberSymbol ? called.Site!.DeclaredClass : null);
+        if (declared is null)
         {
-            return _executor.Expressions.MemberOf(site, actual);
+            return _executor.Expressions.MemberOf(called.Site!, actual);
         }
 
         return ReferenceEquals(actual, declared) ? called.Procedure
@@ -894,8 +889,8 @@ public sealed partial class CompiledActivation : ILightActivation
             return true;
         }
 
-        var parameters = RuntimeProcedureInvoker.GetParameters(member);
-        if (member is not (VBProcedureMemberSymbol or VBFunctionMemberSymbol or VBPropertyGetMemberSymbol) || parameters is not [{ Name: SDK.Model.Tokens.Me }, ..]
+        var parameters = MemberParameters.Of(member);
+        if (member is not (VBProcedureMemberSymbol or VBFunctionMemberSymbol or VBPropertyGetMemberSymbol) || parameters is not [{ IsImplicitMe: true }, ..]
             || parameters.Length - 1 != called.Parameters.Count || !ProcedureAnalysis.Serves(member, called.Use, called.Result))
         {
             return false;
@@ -1243,15 +1238,8 @@ public sealed partial class CompiledActivation : ILightActivation
     public bool ReturnedDirectly(int call, CompiledActivation callee, RuntimeExecutionOutcome outcome, out long integral, out double floating)
     {
         (integral, floating) = (0, 0);
-        outcome = callee._entered is not { } member ? EndProcedure(callee, outcome)
-            : callee._me is { } me && callee._frame is null ? EndMember(callee, me, outcome)
-            : _invoker.PopMemberActivation(callee._frame!, member, outcome);
-        callee.LetGoOfMe();
-        if (outcome.Kind is not RuntimeExecutionOutcomeKind.ExitProcedure)
+        if (!EndedDirectly(call, callee, outcome))
         {
-            // as the invoker answers it (InvokeScalars): an error is the call's, and a call that was stopped has no answer.
-            Fail(outcome);
-            EndStatementAfter(_body.Callees[call], outcome);
             return false;
         }
 
@@ -1264,6 +1252,21 @@ public sealed partial class CompiledActivation : ILightActivation
         // code takes it (TakeReturnedObject), as it takes what a call through the invoker returns.
         if (called.Use is CallUse.Object)
         {
+            _returnedObject = ReturnedBy(callee);
+            _failed = _returnedObject is null ? RuntimeExecutionOutcome.InternalError : null;
+            return _returnedObject is not null;
+        }
+
+        // a Variant, which compiled code takes the payload of (TakeReturnedPayload) or gives to the standard library (TakeReturnedValue): a value of a scalar
+        // type the callee holds with no frame is kept as its payload, which nothing holds; anything else, as an object is.
+        if (called.Use is CallUse.Value)
+        {
+            if (callee.HeldPayload() is { } held)
+            {
+                (_returnedPayload, _returnsPayload) = (held, true);
+                return true;
+            }
+
             _returnedObject = ReturnedBy(callee);
             _failed = _returnedObject is null ? RuntimeExecutionOutcome.InternalError : null;
             return _returnedObject is not null;
@@ -1296,6 +1299,87 @@ public sealed partial class CompiledActivation : ILightActivation
         (integral, floating) = (payload.Integral, payload.Floating);
         return true;
     }
+
+    /// <summary>
+    /// Ends the activation <paramref name="callee"/> of the call numbered <paramref name="call"/>, whose statement assigns what it returns to a Variant of
+    /// the activation (<see cref="CallStep.VariantTarget"/>), as <see cref="ReturnedDirectly"/> ends it: a value of a scalar type the callee holds with no
+    /// frame is let-assigned to it as a payload, of its own subtype (MS-VBAL §5.5.1.2.12), as a Variant's Let writes one; anything else, as the interpreter
+    /// assigns it (<c>StatementRuntimeSemanticsProvider.AssignValue</c>).
+    /// </summary>
+    /// <param name="call">The number of the call among the body's callees.</param>
+    /// <param name="callee">The activation the call entered.</param>
+    /// <param name="outcome">How the callee's code ended.</param>
+    /// <param name="variant">The cell of the Variant assigned; <see langword="null"/> when its frame holds it in no Variant's cell.</param>
+    /// <returns>
+    /// Whether the call returned and what it returned was assigned; when not, the interpreter is given the call (<see cref="AfterFailedCall"/>).
+    /// </returns>
+    public bool ReturnedDirectlyInto(int call, CompiledActivation callee, RuntimeExecutionOutcome outcome, object? variant)
+    {
+        if (!EndedDirectly(call, callee, outcome))
+        {
+            return false;
+        }
+
+        if (callee.HeldPayload() is { } payload && VariantOperations.Write(variant, new VariantPayload(payload)))
+        {
+            _body.CountPayloadWritten();
+            return true;
+        }
+
+        return AssignReturned(_body.Callees[call], ReturnedBy(callee));
+    }
+
+    /// <summary>
+    /// Ends the activation <paramref name="callee"/> of the call numbered <paramref name="call"/>, whose statement assigns what it returns to a
+    /// <c>String</c> of the activation (<see cref="CallStep.TextTarget"/>), as <see cref="ReturnedDirectly"/> ends it: the text of a <c>String</c>
+    /// function the callee holds with no frame is let-assigned to it as it is (MS-VBAL §5.4.3.8), as a String's Let writes it
+    /// (<see cref="StringOperations.Write"/>); anything else, as the interpreter assigns it (<c>StatementRuntimeSemanticsProvider.AssignValue</c>).
+    /// </summary>
+    /// <param name="call">The number of the call among the body's callees.</param>
+    /// <param name="callee">The activation the call entered.</param>
+    /// <param name="outcome">How the callee's code ended.</param>
+    /// <param name="cell">The cell of the String assigned; <see langword="null"/> when its frame holds it in no cell compiled code writes.</param>
+    /// <returns>
+    /// Whether the call returned and what it returned was assigned; when not, the interpreter is given the call (<see cref="AfterFailedCall"/>).
+    /// </returns>
+    public bool ReturnedDirectlyIntoText(int call, CompiledActivation callee, RuntimeExecutionOutcome outcome, object? cell)
+    {
+        if (!EndedDirectly(call, callee, outcome))
+        {
+            return false;
+        }
+
+        if (callee is { _frame: null, _hasResult: true, _body.ResultIsText: true } && StringOperations.Write(cell, callee._resultText))
+        {
+            _body.CountTextWritten();
+            return true;
+        }
+
+        return AssignReturned(_body.Callees[call], ReturnedBy(callee));
+    }
+
+    // the end of a call made directly, as the invoker ends one: whether it returned. An error is the call's, and a call that was stopped has no answer
+    // (InvokeScalars).
+    private bool EndedDirectly(int call, CompiledActivation callee, RuntimeExecutionOutcome outcome)
+    {
+        outcome = callee._entered is not { } member ? EndProcedure(callee, outcome)
+            : callee._me is { } me && callee._frame is null ? EndMember(callee, me, outcome)
+            : _invoker.PopMemberActivation(callee._frame!, member, outcome);
+        callee.LetGoOfMe();
+        if (outcome.Kind is RuntimeExecutionOutcomeKind.ExitProcedure)
+        {
+            return true;
+        }
+
+        Fail(outcome);
+        EndStatementAfter(_body.Callees[call], outcome);
+        return false;
+    }
+
+    // the value of a scalar type the function result variable holds with no frame, of its own subtype: a Variant's payload, or a scalar function's; none
+    // when it holds anything else, or nothing before it is first assigned.
+    private ScalarPayload? HeldPayload()
+        => _frame is null && _hasResult && !_body.ResultIsObject && !_body.ResultIsText ? _result : null;
 
     // the end of an activation of a member entered without a frame, which still has none (EnterMemberDirectly): Me let go of as the invoker lets go of it
     // (RuntimeProcedureInvoker.PopMemberActivation), while the activation is still on the stack. A Class_Terminate that runs then gives it its frame, as any
@@ -2122,6 +2206,16 @@ internal sealed record class CompiledBody(Func<CompiledActivation, RuntimeExecut
 
     internal void CountTextCopied() => Interlocked.Increment(ref _textsCopied);
 
+    private long _membersLookedUp;
+
+    /// <summary>
+    /// How many times the body's calls of a member of an object, or of the default member of one, looked up the member the object's class invokes for them
+    /// (<see cref="CompiledActivation.CanCallMember"/>): a call looks it up once for a class, and again only on an object of another class than at its last.
+    /// </summary>
+    public long MembersLookedUp => Interlocked.Read(ref _membersLookedUp);
+
+    internal void CountMemberLookedUp() => Interlocked.Increment(ref _membersLookedUp);
+
     private long _activationsMade;
 
     /// <summary>
@@ -2141,6 +2235,26 @@ internal sealed record class CompiledBody(Func<CompiledActivation, RuntimeExecut
     public long InvokerActivationsMade => Interlocked.Read(ref _invokerActivationsMade);
 
     internal void CountInvokerActivationMade() => Interlocked.Increment(ref _invokerActivationsMade);
+
+    private long _payloadsWritten;
+
+    /// <summary>
+    /// How many values of a scalar type, returned by calls the body made directly, were written into the Variant of the activation the call's statement
+    /// assigns, as a payload (<see cref="CompiledActivation.ReturnedDirectlyInto"/>). One the interpreter assigned is not counted.
+    /// </summary>
+    public long PayloadsWritten => Interlocked.Read(ref _payloadsWritten);
+
+    internal void CountPayloadWritten() => Interlocked.Increment(ref _payloadsWritten);
+
+    private long _textsWritten;
+
+    /// <summary>
+    /// How many texts of <c>String</c> functions, returned by calls the body made directly, were written into the <c>String</c> of the activation the call's
+    /// statement assigns, as they are (<see cref="CompiledActivation.ReturnedDirectlyIntoText"/>). One the interpreter assigned is not counted.
+    /// </summary>
+    public long TextsWritten => Interlocked.Read(ref _textsWritten);
+
+    internal void CountTextWritten() => Interlocked.Increment(ref _textsWritten);
 
     // the activation of the body each invoker last returned from a call it made of it, which its next call is made in (RuntimeProcedureInvoker.Run). Keyed
     // weakly by the invoker, which the activation holds: an entry goes with its invoker once the run its pipeline was composed for is over, and every entry

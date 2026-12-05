@@ -120,7 +120,7 @@ public sealed class AssistantToolsWireTests
     }
 
     // the tools, and what answers rdcore/semantics/describe and /outline, over the two documents, once the workspace is loaded.
-    private static (AssistantToolCatalog Catalog, ISemanticsDescriptionService Semantics) Serve(HeldLoad load, TimeSpan loadBound, bool served)
+    private static (AssistantToolCatalog Catalog, SemanticsDescriptionService Semantics) Serve(HeldLoad load, TimeSpan loadBound, bool served)
     {
         var documents = Substitute.For<IWorkspaceDocumentService>();
         var parsing = Substitute.For<IParsingClientService>();
@@ -154,7 +154,8 @@ public sealed class AssistantToolsWireTests
 
         var libraries = Substitute.For<IReferencedLibraryService>();
         libraries.SymbolsUnder(Arg.Any<Uri>()).Returns(call
-            => [.. new LibrarySymbolProvider(call.Arg<Uri>(), ReferencedLibraries.Load(new InMemoryLibrarySource(), [], [StandardLibrary.LibraryName])).ProvideSymbols()]);
+            => [.. new LibrarySymbolProvider(call.Arg<Uri>(), ReferencedLibraries.Load(new InMemoryLibrarySource(), [], [StandardLibrary.LibraryName]), true)
+                .ProvideSymbols()]);
         // a .bas declares blocks only in a workspace that allows file-level statements (RD-VBAL §5.1).
         var options = Options.Create(new SdkAppOptions
         {

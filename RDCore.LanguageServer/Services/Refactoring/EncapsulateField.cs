@@ -194,9 +194,6 @@ internal sealed record class EncapsulatedField(Symbol Field, string Holder, Immu
 // MS-VBAL §5.2.3.1.1, §5.2.3.1.2, §5.2.3.3, §5.3.1.7, §5.3.1.8
 internal static class EncapsulateField
 {
-    private static readonly MemberKind[] Procedures =
-        [MemberKind.Procedure, MemberKind.Function, MemberKind.PropertyGet, MemberKind.PropertyLet, MemberKind.PropertySet];
-
     // the field named at a position of a module: its declaration or a reference to it.
     public static Symbol? FieldAt(RenameContext context, Uri module, SourcePosition position, Uri? document = null)
         => RenameBinding.SymbolAt(context, module, position, document)
@@ -236,13 +233,15 @@ internal static class EncapsulateField
 
         var newLine = TextLines.Of(source.Source).NewLine;
         var holder = byBackingField ? null : HolderOf(context, source, tree);
-        var holderType = $"T{SymbolUri.ModuleNameOf(fields[0].Field.Uri)}";
-        if (!byBackingField && holder is null && new[] { holderType, "this" }.FirstOrDefault(name => IsTaken(context, source, name)) is { } taken)
+        var holderType = InstanceState.HolderTypeOf(SymbolUri.ModuleNameOf(fields[0].Field.Uri));
+        if (!byBackingField && holder is null
+            && new[] { holderType, InstanceState.Variable }.FirstOrDefault(name => IsTaken(context, source, name)) is { } taken)
         {
             return (null, new(EncapsulationRefusalKind.NameTaken, taken, Field: fields[0].Field));
         }
 
-        var shared = new SharedPlan(context, module, parse, source, tree, holder, holder?.Variable ?? "this", fields[0].Options.InsideThroughProperties, newLine);
+        var shared = new SharedPlan(
+            context, module, parse, source, tree, holder, holder?.Variable ?? InstanceState.Variable, fields[0].Options.InsideThroughProperties, newLine);
         var planned = new List<FieldPlan>();
         var backingFields = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var (field, options) in fields)
@@ -270,7 +269,7 @@ internal static class EncapsulateField
         var edits = planned.SelectMany(each => each.Removed.Concat(each.References)).ToList();
         var properties = string.Join(newLine, planned.Select(each => each.Properties));
         var lastProcedure = tree.Children.OfType<MemberDeclarationNode>()
-            .Where(candidate => Procedures.Contains(candidate.MemberKind))
+            .Where(candidate => candidate.MemberKind.IsProcedure())
             .Select(candidate => MemberEdits.Extent(parse, source.Source, candidate))
             .LastOrDefault(extent => !extent.IsConditional);
 
@@ -288,8 +287,7 @@ internal static class EncapsulateField
         }
         else
         {
-            declarations = string.Join(newLine,
-                [$"Private Type {holderType}", .. planned.Select(each => $"    {each.Declared(each.Field.Name)}"), "End Type", string.Empty, $"Private this As {holderType}"]);
+            declarations = InstanceState.Declarations(holderType, planned.Select(each => each.Declared(each.Field.Name)), newLine);
         }
 
         // a module with no procedure has its properties written after its declarations.
@@ -446,7 +444,7 @@ internal static class EncapsulateField
         var typeName = TypeNameOf(variable, type is VBArrayType array ? array.ItemType : type);
         var length = variable.ChildNodes().OfType<AsTypeExpressionNode>().FirstOrDefault()?.FixedLength;
         string Declared(string name) => type is VBArrayType ? $"{name}() As {typeName}" : length is { } n ? $"{name} As {typeName} * {n}" : $"{name} As {typeName}";
-        var properties = Properties(field.Name, type, typeName, state, options.ReadOnly, (options.ReadAccess, writeAccess), shared.NewLine);
+        var properties = InstanceState.Properties(field.Name, type, typeName, state, options.ReadOnly, (options.ReadAccess, writeAccess), shared.NewLine);
 
         // a name written alone inside the module that goes through the state is the field's value, which the holder now has; a qualified one (`Module1.Name`,
         // `Me.Name`) is left to refer to the property, as are those that go through the properties.
@@ -504,7 +502,7 @@ internal static class EncapsulateField
     // the references that are the target of a Mid statement, in any of its forms (Mid, Mid$, MidB, MidB$): `Mid(Field, 1, 1) = "x"`.
     private static List<NameOccurrence> MidTargets(RenameContext context, IEnumerable<NameOccurrence> occurrences)
     {
-        var parents = new Dictionary<string, Dictionary<SyntaxNode, SyntaxNode>>(StringComparer.Ordinal);
+        var parents = new Dictionary<string, IReadOnlyDictionary<SyntaxNode, SyntaxNode>>(StringComparer.Ordinal);
         var targets = new List<NameOccurrence>();
         foreach (var occurrence in occurrences)
         {
@@ -516,8 +514,7 @@ internal static class EncapsulateField
 
             if (!parents.TryGetValue(module.Key, out var parentOf))
             {
-                parentOf = NameOccurrences.Walk(module.Syntax).Where(pair => pair.Parent is not null)
-                    .ToDictionary<(SyntaxNode Node, SyntaxNode? Parent), SyntaxNode, SyntaxNode>(pair => pair.Node, pair => pair.Parent!, ReferenceEqualityComparer.Instance);
+                parentOf = module.Syntax.WrittenParents();
                 parents[module.Key] = parentOf;
             }
 
@@ -535,7 +532,7 @@ internal static class EncapsulateField
     private static NameOccurrence? WriteThroughACopy(
         RenameContext context, IReadOnlyList<NameOccurrence> outside, IReadOnlyDictionary<(string, SourcePosition), SymbolReference> references)
     {
-        var parents = new Dictionary<string, Dictionary<SyntaxNode, SyntaxNode>>(StringComparer.Ordinal);
+        var parents = new Dictionary<string, IReadOnlyDictionary<SyntaxNode, SyntaxNode>>(StringComparer.Ordinal);
         var bindings = new Dictionary<string, Func<ExpressionNode, SemanticId?>>(StringComparer.Ordinal);
         var memberReferences = new Dictionary<SemanticId, SymbolReferences>();
         foreach (var occurrence in outside)
@@ -554,8 +551,7 @@ internal static class EncapsulateField
 
             if (!parents.TryGetValue(module.Key, out var parentOf))
             {
-                parentOf = NameOccurrences.Walk(module.Syntax).Where(pair => pair.Parent is not null)
-                    .ToDictionary<(SyntaxNode Node, SyntaxNode? Parent), SyntaxNode, SyntaxNode>(pair => pair.Node, pair => pair.Parent!, ReferenceEqualityComparer.Instance);
+                parentOf = module.Syntax.WrittenParents();
                 parents[module.Key] = parentOf;
             }
 
@@ -629,7 +625,7 @@ internal static class EncapsulateField
     private static IReadOnlyList<(NameOccurrence Occurrence, SourceRange Range, bool Writes)> ElementsOf(RenameContext context, IReadOnlyList<NameOccurrence> occurrences)
     {
         var found = new List<(NameOccurrence, SourceRange, bool)>();
-        var parents = new Dictionary<string, Dictionary<SyntaxNode, SyntaxNode>>(StringComparer.Ordinal);
+        var parents = new Dictionary<string, IReadOnlyDictionary<SyntaxNode, SyntaxNode>>(StringComparer.Ordinal);
         foreach (var occurrence in occurrences)
         {
             if (occurrence.Node is not ExpressionNode expression
@@ -640,8 +636,7 @@ internal static class EncapsulateField
 
             if (!parents.TryGetValue(module.Key, out var parentOf))
             {
-                parentOf = NameOccurrences.Walk(module.Syntax).Where(pair => pair.Parent is not null)
-                    .ToDictionary<(SyntaxNode Node, SyntaxNode? Parent), SyntaxNode, SyntaxNode>(pair => pair.Node, pair => pair.Parent!, ReferenceEqualityComparer.Instance);
+                parentOf = module.Syntax.WrittenParents();
                 parents[module.Key] = parentOf;
             }
 
@@ -780,41 +775,6 @@ internal static class EncapsulateField
             ? written.QualifierName is { } qualifier ? $"{qualifier}.{written.TypeName}" : written.TypeName
             : type.Name;
 
-    // the properties of the field: its value read and written through what holds it (`this.Name`, or the backing field), the way its type is assigned
-    // (MS-VBAL §5.4.3.8, §5.4.3.9); a Get only when it is read-only. The parameter of a Let or a Set is named like neither the property nor the backing field.
-    // The type name of an array is its element type's. The Get, and the Let and Set, are declared with the access modifiers chosen.
-    private static string Properties(
-        string name, VBType type, string typeName, string held, bool readOnly, (AccessModifier Read, AccessModifier Write) access, string newLine)
-    {
-        var (read, write) = (Keyword(access.Read), Keyword(access.Write));
-        var value = new[] { "value", "newValue", "assigned" }.First(candidate
-            => !string.Equals(candidate, name, StringComparison.OrdinalIgnoreCase) && !string.Equals(candidate, held, StringComparison.OrdinalIgnoreCase));
-        string[] get = type switch
-        {
-            VBClassType or VBObjectType => [$"    Set {name} = {held}"],
-            VBVariantType => [$"    If IsObject({held}) Then", $"        Set {name} = {held}", "    Else", $"        {name} = {held}", "    End If"],
-            _ => [$"    {name} = {held}"],
-        };
-
-        // an array is given as an array of its element type, and taken by reference: a parameter that is an array cannot be ByVal.
-        var isArray = type is VBArrayType;
-        var blocks = new List<string> { Block($"{read} Property Get {name}() As {typeName}{(isArray ? "()" : string.Empty)}", get) };
-        if (!readOnly && type is not (VBClassType or VBObjectType or VBUserDefinedType or VBExternalUserDefinedType))
-        {
-            var parameter = isArray ? $"{value}() As {typeName}" : $"ByVal {value} As {typeName}";
-            blocks.Add(Block($"{write} Property Let {name}({parameter})", [$"    {held} = {value}"]));
-        }
-
-        if (!readOnly && type is VBClassType or VBObjectType or VBVariantType)
-        {
-            blocks.Add(Block($"{write} Property Set {name}(ByVal {value} As {typeName})", [$"    Set {held} = {value}"]));
-        }
-
-        return string.Join(newLine + newLine, blocks) + newLine;
-
-        string Block(string header, string[] body) => string.Join(newLine, [header, .. body, "End Property"]);
-    }
-
     // whether the field is of an object module (a class, a form, a document), whose procedures may be Friend (MS-VBAL §5.3.1.1): a variable of an object
     // module is a field of the instance scope.
     public static bool IsOfAnObjectModule(Symbol field)
@@ -823,11 +783,4 @@ internal static class EncapsulateField
     // the access modifier of the Let and the Set: the one chosen, or the module's default.
     private static AccessModifier WriteAccessOf(Symbol field, EncapsulationOptions options)
         => options.WriteAccess ?? (IsOfAnObjectModule(field) ? AccessModifier.Friend : AccessModifier.Public);
-
-    private static string Keyword(AccessModifier access) => access switch
-    {
-        AccessModifier.Friend => Tokens.Friend,
-        AccessModifier.Private => Tokens.Private,
-        _ => Tokens.Public,
-    };
 }

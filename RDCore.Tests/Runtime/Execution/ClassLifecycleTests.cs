@@ -76,7 +76,7 @@ public sealed class ClassLifecycleTests
                 name.Contains('_') ? AccessModifier.Private : AccessModifier.Public);
             handler = handler with
             {
-                Parameters = [new VBParameterSymbol(Root, handler.Uri, "Me", R, R, ParameterKind.ImplicitByRef, VBObjectType.TypeInfo)],
+                Parameters = [VBParameterSymbol.ImplicitMe(Root, handler.Uri, R)],
             };
             bodies[handler.SemanticId] = Lower(body);
             members.Add(handler);

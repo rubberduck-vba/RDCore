@@ -14,6 +14,7 @@ using RDCore.SDK.Model.Values.Intrinsic;
 using RDCore.SDK.Runtime.Abstract.StdLib;
 using RDCore.SDK.Runtime.StdLib;
 using RDCore.SDK.Runtime.Shared;
+using RDCore.SDK.Semantics;
 using System.Collections.Immutable;
 using System.Reflection;
 
@@ -372,12 +373,7 @@ public sealed class StdLibSymbolReader
     private static Symbol WithDocStrings(Symbol member, string ownerName)
     {
         var key = $"{ownerName}_{member.Name.TrimEnd('$')}";
-        var parameters = member switch
-        {
-            VBReturningMemberSymbol returning => returning.Parameters,
-            VBProcedureMemberSymbol procedure => procedure.Parameters,
-            _ => [],
-        };
+        var parameters = member is VBTypeMemberSymbol typeMember ? MemberParameters.Of(typeMember) : [];
 
         ImmutableArray<VBParameterSymbol> described = [.. parameters.Select(parameter => DocString($"{key}_{parameter.Name}") is { } docString
             ? (VBParameterSymbol)parameter.With(SymbolProperties.DocString, docString)
@@ -458,9 +454,7 @@ public sealed class StdLibSymbolReader
         // exactly as SymbolBuilder gives a class module's own members one.
         if (scope is ScopeKind.Instance)
         {
-            builder.Add(new VBParameterSymbol(
-                _workspaceRoot, memberUri, "Me", SourceRange.Empty, SourceRange.Empty,
-                ParameterKind.ImplicitByRef, VBObjectType.TypeInfo));
+            builder.Add(VBParameterSymbol.ImplicitMe(_workspaceRoot, memberUri, SourceRange.Empty));
         }
 
         foreach (var parameter in parameters)
@@ -534,7 +528,7 @@ public sealed class StdLibSymbolReader
             // `As Any` has no declared type, as a Declare's parameter has none: it takes whatever it is given.
             var declaredType = asAny ? VBUnknownType.TypeInfo
                 : array is not null
-                ? ArrayTypeOf(DeclaredTypeOf(array.ElementType, method, enumTypes, classTypes))
+                ? VBResizableArrayType.Of(DeclaredTypeOf(array.ElementType, method, enumTypes, classTypes))
                 : DeclaredTypeOf(declared, method, enumTypes, classTypes);
             var symbol = new VBParameterSymbol(
                 _workspaceRoot, memberUri, name, SourceRange.Empty, SourceRange.Empty,
@@ -640,10 +634,6 @@ public sealed class StdLibSymbolReader
             $"'{declared.Name}' in '{method.DeclaringType?.Name}.{method.Name}' names no VBA type: a standard-library " +
             $"declaration states one with a {nameof(VBTypedValue)} implementation, or with a marked enumeration or class.");
     }
-
-    // the array type a Dim declares for the same element type, Byte's included: a Byte() is a type of its own.
-    private static VBType ArrayTypeOf(VBType elementType)
-        => elementType is VBByteType ? VBResizableByteArrayType.TypeInfo : new VBResizableArrayType(elementType);
 
     // an enumeration constant is the one <default-value> clause expressible as a C# default, and is read
     // off it. Any other optional is `= default`, which is no clause at all - an unmapped argument then

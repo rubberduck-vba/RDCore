@@ -20,6 +20,7 @@ using RDCore.SDK.Platform.Protocol;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Runtime.Hosting;
 using RDCore.SDK.Runtime.Shared;
+using RDCore.SDK.Semantics;
 using System.Globalization;
 using System.Text.Json.Nodes;
 
@@ -72,7 +73,8 @@ internal sealed class ProgramMachine(EnvironmentSessionProvider provider, IError
             {
                 ExecutionOutcome.Completed when run.Returns => ProgramInvocationResult.Returned(run.Value),
                 ExecutionOutcome.Completed => ProgramInvocationResult.Completed(),
-                ExecutionOutcome.RuntimeError => ProgramInvocationResult.RuntimeError(result.ErrorNumber, result.ErrorMessage, result.ErrorCode),
+                ExecutionOutcome.RuntimeError => ProgramInvocationResult.RuntimeError(result.ErrorNumber, result.ErrorMessage, result.ErrorCode)
+                    with { ErrorVerbose = result.ErrorVerbose },
                 ExecutionOutcome.Halted => ProgramInvocationResult.Ended(ExecutionOutcome.Halted, Resources.Host_TheProgramEnded),
                 var other => ProgramInvocationResult.Ended(other, result.ErrorMessage),
             };
@@ -741,12 +743,12 @@ internal sealed class ProgramMachine(EnvironmentSessionProvider provider, IError
         IRuntimeSession session, RuntimeExecutionPipeline pipeline, VBTypeMemberSymbol procedure,
         (Func<RuntimeSemanticsEvaluationResult> Make, string Class)? me, IReadOnlyList<ProgramArgument> arguments, Given given)
     {
-        var parameters = RuntimeProcedureInvoker.GetParameters(procedure);
+        var parameters = MemberParameters.Of(procedure);
         var named = new Dictionary<string, ProgramArgument>(StringComparer.OrdinalIgnoreCase);
         foreach (var argument in arguments)
         {
             var name = argument.Parameter;
-            if (!parameters.Any(parameter => parameter is not ParamArrayParameterSymbol && !IsMe(parameter)
+            if (!parameters.Any(parameter => parameter is not ParamArrayParameterSymbol && !parameter.IsImplicitMe
                 && parameter.Name.Equals(name, StringComparison.OrdinalIgnoreCase)))
             {
                 return (null, Refused(VBRuntimeErrorId.NamedArgumentNotFound, Verbose(Resources.Host_NamedArgumentNotFound_Verbose, procedure.Name, name)));
@@ -763,7 +765,7 @@ internal sealed class ProgramMachine(EnvironmentSessionProvider provider, IError
         for (var index = 0; index < parameters.Length; index++)
         {
             var parameter = parameters[index];
-            if (IsMe(parameter) && me is { } target)
+            if (parameter.IsImplicitMe && me is { } target)
             {
                 var made = target.Make();
                 if (!made.IsSuccess || made.Result is not VBObjectValue instance)
@@ -846,9 +848,6 @@ internal sealed class ProgramMachine(EnvironmentSessionProvider provider, IError
             ? null
             : Refused(VBRuntimeErrorId.TypeMismatch, Verbose(Resources.Host_ResultNotVariant_Verbose, parameter.Name));
     }
-
-    // the first parameter of every member of a class, which no argument names.
-    private static bool IsMe(VBParameterSymbol parameter) => parameter.Name == Tokens.Me && parameter.ParameterKind == ParameterKind.ImplicitByRef;
 
     private static VBRuntimeErrorInfo Refused(VBRuntimeErrorId id, string verbose) => VBRuntimeErrorInfo.For(id, default, verbose);
 

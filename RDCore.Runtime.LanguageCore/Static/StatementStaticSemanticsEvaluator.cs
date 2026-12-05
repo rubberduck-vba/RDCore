@@ -15,6 +15,7 @@ using RDCore.SDK.Model.Types.Complex;
 using RDCore.SDK.Semantics.Flags;
 using RDCore.Runtime.LanguageCore.Static.Abstract;
 using System.Collections.Immutable;
+using System.Globalization;
 using RDCore.SDK.Semantics;
 using RDCore.SDK;
 using RDCore.Runtime.LanguageCore.Errors;
@@ -774,7 +775,8 @@ public static class StatementStaticSemanticsEvaluator
         var indexed = call.IsExplicitCall ? call.Callee as IndexExpressionNode : null;
         var callee = indexed?.Callee ?? call.Callee;
         if (PropertyNamedBy(context, callee) is not { } property
-            || indexed is not null && !IndexExpressionNode.IsEmptyArgumentList(indexed.Arguments) && !OwnParametersOf(property).Any())
+            || indexed is not null && !IndexExpressionNode.IsEmptyArgumentList(indexed.Arguments)
+                && MemberParameters.WithoutMe(MemberParameters.Of(property)).IsEmpty)
         {
             return null;
         }
@@ -804,15 +806,6 @@ public static class StatementStaticSemanticsEvaluator
         => PropertyBinding.Bind(
             Expressions.MemberAccessExpressionStaticSemantics.MembersNamed(context, owner, access.Member.IdentifierName)
                 .Where(member => member is VBPropertyGetMemberSymbol or VBPropertyLetMemberSymbol or VBPropertySetMemberSymbol), PropertyUse.Read);
-
-    // the parameters a call gives arguments to: a member of a class has an implicit Me at parameter 0, which is the object the call is on.
-    private static IEnumerable<VBParameterSymbol> OwnParametersOf(VBTypeMemberSymbol member)
-        => (member switch
-        {
-            VBReturningMemberSymbol returning => returning.Parameters,
-            VBProcedureMemberSymbol procedure => procedure.Parameters,
-            _ => [],
-        }).Where(parameter => !(parameter.Name == Tokens.Me && parameter.ParameterKind == ParameterKind.ImplicitByRef));
 
     // the variables a file statement reads into (MS-VBAL §5.4.5): every variable of an Input #, the variable of a Line Input # and of a Get #, which is its last
     // operand, after the file number and the record number, written or not.
@@ -1008,56 +1001,48 @@ public static class StatementStaticSemanticsEvaluator
     // are expressions (an On...GoTo/On...GoSub selector) go through the expression evaluator.
     private static bool TryEvaluateJump(StaticEvaluationContext context, StatementNode statement, Walk walk)
     {
-        switch (statement)
+        var targets = statement.JumpTargets();
+        if (targets.IsEmpty)
         {
-            case GoToStatementNode goTo:
-                ReferenceLabel(goTo.LabelExpression, walk);
-                return true;
-            case GoSubStatementNode goSub:
-                ReferenceLabel(goSub.LabelExpression, walk);
-                return true;
-            case OnGoToStatementNode onGoTo:
-                if (!walk.Structural)
-                {
-                    CollectError(ExpressionStaticSemanticsEvaluator.Evaluate(context, onGoTo.Selector), walk);
-                }
-
-                foreach (var label in onGoTo.Labels)
-                {
-                    ReferenceLabel(label, walk);
-                }
-                return true;
-            case OnGoSubStatementNode onGoSub:
-                if (!walk.Structural)
-                {
-                    CollectError(ExpressionStaticSemanticsEvaluator.Evaluate(context, onGoSub.Selector), walk);
-                }
-
-                foreach (var label in onGoSub.Labels)
-                {
-                    ReferenceLabel(label, walk);
-                }
-                return true;
-            case OnErrorGoToStatementNode onError:
-                // MS-VBAL §5.4.4.1 makes the line number 0 mean "error handling disabled", and VBA treats
-                // -1 (clear the active error) the same way: neither is a label, so neither can be undefined.
-                if (!LabelOperands.IsIntegerConstant(onError.LabelExpression, 0)
-                    && !LabelOperands.IsIntegerConstant(onError.LabelExpression, -1))
-                {
-                    ReferenceLabel(onError.LabelExpression, walk);
-                }
-                return true;
-            case ResumeStatementNode { LabelExpression: { } resumeTarget }:
-                // MS-VBAL §5.4.4.2 carves out the line number 0 here as well.
-                if (!LabelOperands.IsIntegerConstant(resumeTarget, 0))
-                {
-                    ReferenceLabel(resumeTarget, walk);
-                }
-                return true;
-            default:
-                return false;
+            return false;
         }
+
+        var selector = statement switch
+        {
+            OnGoToStatementNode onGoTo => onGoTo.Selector,
+            OnGoSubStatementNode onGoSub => onGoSub.Selector,
+            _ => null,
+        };
+
+        if (selector is not null && !walk.Structural)
+        {
+            CollectError(ExpressionStaticSemanticsEvaluator.Evaluate(context, selector), walk);
+        }
+
+        foreach (var target in targets.Where(target => !NamesNoLabel(statement, target)))
+        {
+            ReferenceLabel(target, walk);
+        }
+
+        return true;
     }
+
+    // MS-VBAL §5.4.4.1 makes the line number 0 mean "error handling disabled", and VBA treats -1 (clear the active
+    // error) the same way; §5.4.4.2 carves out 0 for Resume: neither is a label, so neither can be undefined.
+    private static bool NamesNoLabel(StatementNode statement, ExpressionNode target) => statement switch
+    {
+        OnErrorGoToStatementNode onError => onError.Behavior is not OnErrorGoToBehavior.GoToLabel,
+        ResumeStatementNode => LabelExpressions.LineNumberOf(target) == 0,
+        _ => false,
+    };
+
+    // the label an operand of a jump names: a name, or a line number written as a literal (a negated one names no line), as its digits.
+    internal static string? LabelNameOf(ExpressionNode operand) => operand switch
+    {
+        SimpleNameExpressionNode name => name.IdentifierName,
+        LiteralExpressionNode when LabelExpressions.LineNumberOf(operand) is >= 0 and var number => number.ToString(CultureInfo.InvariantCulture),
+        _ => null,
+    };
 
     // Labels are scoped to the procedure, not the block, and a jump may precede its target - so a
     // reference is only recorded while walking, and checked once every definition has been seen.
@@ -1067,7 +1052,7 @@ public static class StatementStaticSemanticsEvaluator
     {
         foreach (var operand in walk.LabelReferences)
         {
-            if (!LabelOperands.TryGetLabelName(operand, out var name))
+            if (LabelNameOf(operand) is not { } name)
             {
                 walk.Errors.Add(VBCompileErrorInfo.For(VBCompileErrorId.LabelNotDefined, operand.SourceLocation,
                     "A jump target must be a line label or a line number."));
@@ -1379,7 +1364,7 @@ public static class StatementStaticSemanticsEvaluator
                 { ResolvedType: not (VBVariantType or VBObjectType or VBClassType or VBUnknownType) } member
             || SymbolProperties.IsOfALibraryProject(member)
             || ObjectValueStaticSemantics.ParametersOfCallee(context, callee) is not { } parameters
-            || parameters.Any(parameter => !(parameter.Name == "Me" && parameter.ParameterKind == ParameterKind.ImplicitByRef)))
+            || MemberParameters.WithoutMe(parameters).Any())
         {
             return null;
         }

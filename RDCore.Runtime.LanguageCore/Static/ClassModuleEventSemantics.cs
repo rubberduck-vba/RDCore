@@ -7,6 +7,7 @@ using RDCore.SDK.Model.Symbols.VBProject;
 using RDCore.SDK.Model.Types;
 using RDCore.SDK.Model.Types.Complex;
 using RDCore.SDK.Runtime.Abstract.Execution;
+using RDCore.SDK.Semantics;
 using System.Collections.Immutable;
 using RDCore.Runtime.LanguageCore.Errors;
 
@@ -109,7 +110,7 @@ public static class ClassModuleEventSemantics
                     errors.Add(VBCompileErrorInfo.For(VBCompileErrorId.InvalidEventHandler, LocationOf(candidate),
                         $"'{candidate.Name}' handles event '{handled.Name}' of '{variable.Name}', and an event handler must be a subroutine (MS-VBAL §5.3.1.8)."));
                 }
-                else if (ParameterLists.Incompatibility(ParameterLists.Of(candidate), handled.Parameters) is { } reason)
+                else if (ParameterLists.Incompatibility(MemberParameters.Of(candidate), handled.Parameters) is { } reason)
                 {
                     errors.Add(VBCompileErrorInfo.For(VBCompileErrorId.InvalidEventHandler, LocationOf(candidate),
                         $"'{candidate.Name}' handles event '{handled.Name}' of '{variable.Name}', and its parameter list is not compatible with the event's: {reason} (MS-VBAL §5.3.1.8)."));
@@ -127,7 +128,7 @@ public static class ClassModuleEventSemantics
     internal static bool Matches(VBTypeMemberSymbol candidate, VBEventMemberSymbol handled) => Matches(candidate, handled.Parameters);
 
     internal static bool Matches(VBTypeMemberSymbol candidate, System.Collections.Immutable.ImmutableArray<VBParameterSymbol> required)
-        => IsSubroutine(candidate) && ParameterLists.Incompatibility(ParameterLists.Of(candidate), required) is null;
+        => IsSubroutine(candidate) && ParameterLists.Incompatibility(MemberParameters.Of(candidate), required) is null;
 
     private static bool IsProcedure(VBTypeMemberSymbol member) => member is VBProcedureMemberSymbol or VBFunctionMemberSymbol;
 

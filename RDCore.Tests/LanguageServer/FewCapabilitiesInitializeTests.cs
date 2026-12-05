@@ -31,10 +31,12 @@ public sealed class FewCapabilitiesInitializeTests
     // every handler that reads its client capability, and the others of the same families.
     private static void AddHandlers(OmniSharp.Extensions.LanguageServer.Server.LanguageServerOptions server)
     {
-        var workspace = Substitute.For<IRenameService>();
         var documents = Substitute.For<IWorkspaceDocumentService>();
         var parsing = Substitute.For<IParsingClientService>();
         var options = Options.Create(new SdkAppOptions());
+        var libraries = Substitute.For<IReferencedLibraryService>();
+        var workspace = new RenameService(documents, parsing, OneProject.Composer(documents, parsing, libraries, options), libraries, options,
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<RenameService>.Instance, OneProject.Registry());
         server
             .AddHandler(new DefinitionHandler(workspace))
             .AddHandler(new DeclarationHandler(workspace))

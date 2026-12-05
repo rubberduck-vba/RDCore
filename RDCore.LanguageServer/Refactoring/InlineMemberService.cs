@@ -22,47 +22,17 @@ using RDCore.SDK.Server.Configuration;
 namespace RDCore.LanguageServer.Refactoring;
 
 /// <summary>
-/// Inline Member (<see cref="RefactoringKinds.InlineMember"/>), of the member at a position of a document: the calls it inlines and why it refuses the others,
-/// whether it removes the member, and the edit it makes with the user's answers.
-/// </summary>
-internal interface IInlineMemberService
-{
-    /// <summary>
-    /// The calls inlined from a position, each a site the user ticks, and the removal of the member; the sites that are refused, with why.
-    /// </summary>
-    /// <param name="documentUri">The document.</param>
-    /// <param name="position">The position, in the text of the document: on a call of the member, or on its name where it is declared.</param>
-    /// <param name="token">A token that cancels the composition of the workspace.</param>
-    Task<RefactorPrepareResult> PrepareAsync(Uri documentUri, SourcePosition position, CancellationToken token);
-
-    /// <summary>
-    /// The edit that inlines the calls the user ticked, and removes the member when the user ticked its removal; or why it is not made.
-    /// </summary>
-    /// <param name="documentUri">The document.</param>
-    /// <param name="position">The position, in the text of the document.</param>
-    /// <param name="answers">The answers to the sites and to the removal; a site that is not answered is inlined, and the removal has its default.</param>
-    /// <param name="accepted">The codes of the changes the user accepted.</param>
-    /// <param name="token">A token that cancels the composition of the workspace.</param>
-    Task<InlineMemberAnswer> ApplyAsync(
-        Uri documentUri, SourcePosition position, IReadOnlyList<RefactorAnswer> answers, IReadOnlyList<string> accepted, CancellationToken token);
-
-    /// <summary>
-    /// The title of the code action that inlines the member at a position, and why it is refused; <see langword="null"/> where no member that is inlined is.
-    /// </summary>
-    /// <param name="documentUri">The document.</param>
-    /// <param name="position">The position, in the text of the document.</param>
-    /// <param name="token">A token that cancels the composition of the workspace.</param>
-    Task<(string Title, string? Refusal)?> OfferAsync(Uri documentUri, SourcePosition position, CancellationToken token);
-}
-
-/// <summary>
 /// The edit that inlines calls of a member, or why it is not made.
 /// </summary>
 /// <param name="Edit">The edit; <see langword="null"/> when it is not made.</param>
 /// <param name="Refusal">Why it is not made, in the language of the user interface; <see langword="null"/> when it is.</param>
 internal sealed record class InlineMemberAnswer(RefactorWorkspaceEdit? Edit, string? Refusal);
 
-internal sealed class InlineMemberService(IRenameService rename, IParsingClientService parsing, IOptions<SdkAppOptions> options) : IInlineMemberService
+/// <summary>
+/// Inline Member (<see cref="RefactoringKinds.InlineMember"/>), of the member at a position of a document: the calls it inlines and why it refuses the others,
+/// whether it removes the member, and the edit it makes with the user's answers.
+/// </summary>
+internal sealed class InlineMemberService(RenameService rename, IParsingClientService parsing, IOptions<SdkAppOptions> options)
 {
     /// <summary>
     /// The choice of the calls that are inlined: a list, whose items are the calls, each with the flag <see cref="InlineChoice"/>.
@@ -162,6 +132,7 @@ internal sealed class InlineMemberService(IRenameService rename, IParsingClientS
         return new RefactorPrepareResult { Choices = choices, Notices = notices, Range = SourceRangeOf(target.Document.ToTextRange(target.Range)) };
     }
 
+    // a site that is not answered is inlined, and the removal of the member has its default.
     public async Task<InlineMemberAnswer> ApplyAsync(
         Uri documentUri, SourcePosition position, IReadOnlyList<RefactorAnswer> answers, IReadOnlyList<string> accepted, CancellationToken token)
     {

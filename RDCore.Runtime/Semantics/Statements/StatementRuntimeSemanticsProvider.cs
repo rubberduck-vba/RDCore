@@ -382,7 +382,7 @@ public sealed class StatementRuntimeSemanticsProvider : IStatementRuntimeSemanti
             return isSet ? ExecuteSetAssignment(session, context, assignment) : ExecuteLetAssignment(session, context, assignment);
         }
 
-        return _expressionEvaluator.WithAccessorArgumentsFirst(session, context, owner, arguments, assignment.Value,
+        return _expressionEvaluator.WithAccessorArgumentsFirst(session, context, assignment.Target, owner, arguments, assignment.Value,
             (Provider: this, session, context, assignment, isSet),
             static (state, failed) => failed is { } error
                 ? error.IsInternalError ? RuntimeExecutionOutcome.InternalError : RuntimeExecutionOutcome.Error(error.ErrorInfo!)
@@ -495,6 +495,17 @@ public sealed class StatementRuntimeSemanticsProvider : IStatementRuntimeSemanti
                 : called.IsInternalError ? RuntimeExecutionOutcome.InternalError : RuntimeExecutionOutcome.Error(called.ErrorInfo!);
         }
 
+        // `Set Holder(2) = x`, `Set Module1.Holder(2) = x`: the Property Set of a module, given the target's arguments and then the object.
+        if (assignment.Target is IndexExpressionNode indexedTarget
+            && _assignments.IndexedPropertyOf(session, context, indexedTarget, isSet: true) is { } indexedProperty)
+        {
+            var propertyValue = _expressionEvaluator.Evaluate(session, assignment.Value, context);
+            return propertyValue.IsSuccess
+                ? _assignments.AssignProperty(session, context, assignment, indexedProperty, indexedTarget, assignment.Value, propertyValue.Result!,
+                    indexedTarget.Arguments, isSet: true)
+                : propertyValue.IsInternalError ? RuntimeExecutionOutcome.InternalError : RuntimeExecutionOutcome.Error(propertyValue.ErrorInfo!);
+        }
+
         if (qualified is null && !isElementOfAQualifiedArray && assignment.Target is MemberAccessExpressionNode or IndexExpressionNode { Callee: MemberAccessExpressionNode })
         {
             var memberValue = _expressionEvaluator.Evaluate(session, assignment.Value, context);
@@ -540,7 +551,7 @@ public sealed class StatementRuntimeSemanticsProvider : IStatementRuntimeSemanti
         var isOwnResult = target is VBFunctionMemberSymbol or VBPropertyGetMemberSymbol && ((Symbol)target).Uri.AbsoluteUri == context.Scope.AbsoluteUri;
         if (!isOwnResult
             && (target is VBFunctionMemberSymbol
-                || target is VBPropertyGetMemberSymbol property && RuntimeProcedureInvoker.GetParameters(property) is not [{ Name: Tokens.Me }, ..]
+                || target is VBPropertyGetMemberSymbol property && MemberParameters.Of(property) is not [{ IsImplicitMe: true }, ..]
                     && SetAccessorOf(session, property) is null))
         {
             return _assignments.AssignThroughFunction(session, context, assignment, assignment.Target, assignment.Value, valueResult.Result!, isSet: true);
@@ -622,7 +633,7 @@ public sealed class StatementRuntimeSemanticsProvider : IStatementRuntimeSemanti
         IRuntimeSession session, RuntimeEvaluationContext context, AssignmentStatementNode assignment, VBPropertySetMemberSymbol setter, VBTypedValue value)
     {
         IRuntimeValue? receiver = null;
-        if (RuntimeProcedureInvoker.GetParameters(setter) is [{ Name: Tokens.Me }, ..])
+        if (MemberParameters.Of(setter) is [{ IsImplicitMe: true }, ..])
         {
             var me = _expressionEvaluator.Evaluate(session, new InstanceExpressionNode(assignment.Target.Identity, assignment.Target.SourceLocation), context);
             if (!me.IsSuccess)

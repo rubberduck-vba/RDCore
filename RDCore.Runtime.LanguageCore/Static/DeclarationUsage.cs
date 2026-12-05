@@ -16,7 +16,6 @@ using RDCore.SDK.Workspace.Forms;
 using System.Collections.Immutable;
 using System.Text.RegularExpressions;
 using RDCore.SDK.Semantics;
-using ExpressionClassification = RDCore.SDK.Semantics.ExpressionClassification;
 
 namespace RDCore.Runtime.LanguageCore.Static;
 
@@ -81,7 +80,7 @@ public static class DeclarationUsage
                 AutoInstantiates = ClassFacts.AutoInstantiatedClassOf(symbol)?.SemanticId,
                 CompiledOn = statements?.Aggregate(CompiledPlatforms.None, (all, statement) => all | statement),
                 StatementsCompiledOn = statements ?? default,
-                TypeKind = TypeKindOf(symbol),
+                TypeKind = DeclaredTypeKinds.Of((symbol as ITypedSymbol)?.ResolvedType).Kind,
                 IsArray = symbol is ITypedSymbol { ResolvedType: VBArrayType },
                 DeclaredClasses = classModuleOf is not null && ReadOrGivenAs(symbol, candidates) is { } declaredType
                     ? DeclaredClassFact.Of(declaredType, classModuleOf)
@@ -105,20 +104,6 @@ public static class DeclarationUsage
         _ => null,
     };
 
-    // MS-VBAL §5.2.3.1.4, §5.2.3.1.5: the type a declaration is declared as, of its elements for an array; what a function or a property returns. A Sub and an
-    // Event have none (Void), and a type that did not resolve is not known.
-    private static DeclaredTypeKind? TypeKindOf(Symbol symbol)
-        => (symbol is ITypedSymbol { ResolvedType: var type } ? type is VBArrayType array ? array.ItemType : type : null) switch
-        {
-            VBVariantType => DeclaredTypeKind.Variant,
-            VBObjectType => DeclaredTypeKind.Object,
-            VBClassType => DeclaredTypeKind.Class,
-            VBUserDefinedType => DeclaredTypeKind.UserDefinedType,
-            VBEnumType => DeclaredTypeKind.Enum,
-            VBIntrinsicType => DeclaredTypeKind.Intrinsic,
-            _ => null,
-        };
-
     /// <summary>
     /// What the calls of a module's code do with the arguments they take by reference, where the procedure called is one of the module's own: those each
     /// call is known to assign, whatever the rest of the module is, and those it only reads, once every procedure of the module was fully analyzed. What
@@ -134,7 +119,7 @@ public static class DeclarationUsage
         // assigned.
         var bodiless = declared.OfType<VBTypeMemberSymbol>()
             .Where(member => member is VBExternalFunctionMemberSymbol or VBExternalSubMemberSymbol)
-            .SelectMany(member => DeclarationStaticSemanticsEvaluator.ParametersOf(member))
+            .SelectMany(member => MemberParameters.Of(member))
             .Select(parameter => parameter.SemanticId)
             .ToHashSet();
         var parameters = declared.OfType<VBParameterSymbol>().Select(parameter => parameter.SemanticId).Where(id => !bodiless.Contains(id)).ToHashSet();
@@ -404,8 +389,7 @@ public static class DeclarationUsage
     private static bool HandsOutObjects(List<VBModuleSymbol> project, Func<VBModuleSymbol, IEnumerable<VBTypeMemberSymbol>> membersOf)
         => project.Where(ReferencedProjectSymbols.IsAccessible)
             .SelectMany(module => membersOf(module).Where(member => ReferencedProjectSymbols.IsAccessible(member, module)))
-            .SelectMany(member => DeclarationStaticSemanticsEvaluator.ParametersOf(member)
-                .Where(parameter => !(parameter.Name == "Me" && parameter.ParameterKind == ParameterKind.ImplicitByRef))
+            .SelectMany(member => MemberParameters.WithoutMe(MemberParameters.Of(member))
                 .Cast<Symbol>()
                 .Prepend(member))
             .Any(symbol => symbol is ITypedSymbol typed && (typed.ResolvedType is not { } type || CanHoldAnObject(type, [])));
@@ -555,8 +539,8 @@ public static class DeclarationUsage
         => members.SelectMany(member => FormObject.IsDeclaredBy(member)
             ? new Symbol[] { member }
             : new Symbol[] { member }
-                .Concat(DeclarationStaticSemanticsEvaluator.ParametersOf(member))
-                .Concat(DeclarationStaticSemanticsEvaluator.LocalsOf(member)));
+                .Concat(MemberParameters.Of(member))
+                .Concat(MemberLocals.Of(member)));
 
     // a local, a parameter, and a variable or a constant of the module that is not Public or Friend: nothing outside the module's code can refer to them, and
     // what refers to one by name is an expression. A procedure, a property or an event can be called with no expression that names it.
@@ -670,7 +654,7 @@ public static class DeclarationUsage
     {
         // Me is the current instance (MS-VBAL §5.6.11), held as an implicit parameter of each member of a class: no code declares it, and nothing is
         // said of it as a declaration.
-        VBParameterSymbol { Name: "Me", ParameterKind: ParameterKind.ImplicitByRef } => null,
+        VBParameterSymbol { IsImplicitMe: true } => null,
         VBParameterSymbol => DeclarationKind.Parameter,
         VBLocalVariableSymbol or VBModuleFieldVariableMemberSymbol => DeclarationKind.Variable,
         VBLocalConstantSymbol or VBConstantMemberSymbol => DeclarationKind.Constant,

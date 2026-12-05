@@ -155,6 +155,7 @@ public sealed class BinaryLetAssignmentOperatorRuntimeTests
         symbols.Resolver.Returns(resolver);
         var session = Substitute.For<IRuntimeSession>();
         session.Symbols.Returns(symbols);
+        session.Environment.Returns(RuntimeEnvironmentProfile.Default);
         var op = Sut(FakeCoercionProvider());
 
         var result = Evaluate(op, session, target, new VBLongValue(1));

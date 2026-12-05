@@ -79,8 +79,8 @@ namespace RDCore.Runtime.Semantics;
 /// as before — those two sites just fall back to <c>InternalError</c> the same way they always did.
 /// </para>
 /// <para>
-/// A jump statement's own label operand is never evaluated here — <see cref="LabelOperands"/> reads it
-/// directly, the same way <see cref="StatementStaticSemanticsEvaluator"/> does; a label is not a symbol.
+/// A jump statement's own label operand is never evaluated here: <see cref="LabelExpressions"/> reads it
+/// directly, as <see cref="StatementStaticSemanticsEvaluator"/> does, and a label is not a symbol.
 /// </para>
 /// <para>
 /// Every operator's runtime semantics comes from <see cref="IOperatorRuntimeSemanticsProvider"/> - one
@@ -1038,14 +1038,14 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
         isRecursive = false;
         if (indexed.IsNothing())
         {
-            return RuntimeSemanticsEvaluationResult.Error(VBRuntimeErrorInfo.For(
-                VBRuntimeErrorId.ObjectVariableOrWithBlockVariableNotSet, expression.SourceLocation, Exceptions.VBMemberAccess_ObjectVariableNotSet_Verbose));
+            return ArgumentsBeforeReceiverError(session, context, indexExpression.Arguments, RuntimeSemanticsEvaluationResult.Error(VBRuntimeErrorInfo.For(
+                VBRuntimeErrorId.ObjectVariableOrWithBlockVariableNotSet, expression.SourceLocation, Exceptions.VBMemberAccess_ObjectVariableNotSet_Verbose)));
         }
 
         if (TryResolveDefaultMember(session, context, indexExpression.Callee, indexed) is not { } defaultMember)
         {
-            return RuntimeSemanticsEvaluationResult.Error(VBRuntimeErrorInfo.For(
-                VBRuntimeErrorId.ObjectDoesntSupportThisPropertyOrMethod, expression.SourceLocation, "The object has no default member to index."));
+            return ArgumentsBeforeReceiverError(session, context, indexExpression.Arguments, RuntimeSemanticsEvaluationResult.Error(VBRuntimeErrorInfo.For(
+                VBRuntimeErrorId.ObjectDoesntSupportThisPropertyOrMethod, expression.SourceLocation, "The object has no default member to index.")));
         }
 
         // MS-VBAL §5.6.13: a default member that takes no parameters is called with none, and the arguments apply to what it returns, as if it were the
@@ -1075,19 +1075,40 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
             call: indexExpression);
     }
 
+    // MS-VBA evaluates the arguments of a call of a member before it raises the error the receiver has - 91 for no object, 438 for no such member - and an
+    // argument that raises one wins (observed in Excel): the arguments are evaluated for what they do, and the receiver's error is what is left.
+    private RuntimeSemanticsEvaluationResult ArgumentsBeforeReceiverError(
+        IRuntimeSession session, RuntimeEvaluationContext context, ImmutableArray<ExpressionNode> arguments, RuntimeSemanticsEvaluationResult receiverError)
+    {
+        foreach (var argument in arguments)
+        {
+            if (WrittenValueOf(argument) is not (MissingArgumentNode or AddressOfExpressionNode) and var value
+                && Evaluate(session, value, context) is { IsSuccess: false } failed)
+            {
+                return failed;
+            }
+        }
+
+        return receiverError;
+    }
+
     // a member of an object called with the arguments of the index (IsCall), or read to be indexed by them: a function that declares no parameters returns what is indexed.
     private (RuntimeSemanticsEvaluationResult Result, bool IsCall) CallMember(
         IRuntimeSession session, RuntimeEvaluationContext context, IndexExpressionNode indexExpression, MemberAccessExpressionNode qualified, VBTypedValue owner)
     {
         if (ObjectNotSet(qualified, owner) is { } notSet)
         {
-            return (notSet, true);
+            return (ArgumentsBeforeReceiverError(session, context, indexExpression.Arguments, notSet), true);
         }
 
         RuntimeSemanticsEvaluationResult returned;
         if (TryResolveInvocableMember(session, context, qualified.Owner, owner, qualified.Member.IdentifierName) is not { } found)
         {
             returned = EvaluateInstanceField(session, context, qualified, owner, qualified.Member.IdentifierName);
+            if (!returned.IsSuccess)
+            {
+                returned = ArgumentsBeforeReceiverError(session, context, indexExpression.Arguments, returned);
+            }
         }
         else
         {
@@ -1532,9 +1553,8 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
         var assigned = false;
         try
         {
-            var lateBound = receiver is not null && reachedThrough is not null && DeclaredTypeOfOwner(session, context, reachedThrough) is VBObjectType or VBVariantType;
             var result = InvokeAssignment(session, context, accessor, receiver, indexArguments, value, source, isSet, borrowed,
-                DispatchedThrough(accessor, reachedThrough), lateBound);
+                DispatchedThrough(accessor, reachedThrough), receiver is not null ? reachedThrough : null);
             assigned = result.IsSuccess;
             return result;
         }
@@ -1547,10 +1567,10 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
     private RuntimeSemanticsEvaluationResult InvokeAssignment(
         IRuntimeSession session, RuntimeEvaluationContext context, VBTypeMemberSymbol accessor, IRuntimeValue? receiver,
         ImmutableArray<ExpressionNode> indexArguments, VBTypedValue value, ExpressionNode source, bool isSet, List<MemoryAddress> borrowed,
-        ExpressionNode? dispatchedThrough, bool lateBound)
+        ExpressionNode? dispatchedThrough, ExpressionNode? reachedThrough)
     {
-        var parameters = RuntimeProcedureInvoker.GetParameters(accessor);
-        parameters = receiver is not null && parameters is [{ Name: "Me" }, ..] ? parameters.RemoveAt(0) : parameters;
+        var parameters = MemberParameters.Of(accessor);
+        parameters = receiver is not null ? MemberParameters.WithoutMe(parameters) : parameters;
         if (ProcedureInvoker is null || LetCoercionProvider is null || parameters.IsEmpty)
         {
             // static semantics rejects a Property Let or Set with no value parameter (VBC09321).
@@ -1612,10 +1632,11 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
                 // a value that is no object, given late bound to a value parameter of a class or Object, is a type mismatch too, not error 424 (observed in
                 // Excel).
                 return RuntimeSemanticsEvaluationResult.Error(
-                    lateBound && valueParameter.ResolvedType is VBObjectType or VBClassType && HeldObject(value) is null
-                        && letResult.ErrorInfo!.ErrorId == (int)VBRuntimeErrorId.ObjectRequired
+                    valueParameter.ResolvedType is VBObjectType or VBClassType && HeldObject(value) is null
+                        && letResult.ErrorInfo!.ErrorId == (int)VBRuntimeErrorId.ObjectRequired && IsLateBound(session, context, reachedThrough)
                         ? VBRuntimeErrorInfo.For(VBRuntimeErrorId.TypeMismatch, source.SourceLocation, letResult.ErrorInfo.Verbose)
-                    : lateBound && HeldObject(value) is not null && letResult.ErrorInfo!.ErrorId == (int)VBRuntimeErrorId.ObjectDoesntSupportThisPropertyOrMethod
+                    : HeldObject(value) is not null && letResult.ErrorInfo!.ErrorId == (int)VBRuntimeErrorId.ObjectDoesntSupportThisPropertyOrMethod
+                        && IsLateBound(session, context, reachedThrough)
                         ? VBRuntimeErrorInfo.For(VBRuntimeErrorId.TypeMismatch, source.SourceLocation, letResult.ErrorInfo.Verbose)
                         : AsDispatched(session, context, dispatchedThrough, letResult.ErrorInfo!));
             }
@@ -1961,8 +1982,8 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
 
         // the implicit Me of a member of a class is never written at the call: it is the object the member is called on, or, for one named bare in its class's
         // code (mnuRecent(2) in its form's), the activation's own Me (InvokeProcedureFrom).
-        var parameters = RuntimeProcedureInvoker.GetParameters(member);
-        return parameters.Length == (parameters is [{ Name: Tokens.Me }, ..] ? 1 : 0);
+        var parameters = MemberParameters.Of(member);
+        return parameters.Length == (parameters is [{ IsImplicitMe: true }, ..] ? 1 : 0);
     }
 
     /// <summary>
@@ -2251,11 +2272,11 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
             boundArguments = null;
         }
 
-        var allParameters = RuntimeProcedureInvoker.GetParameters(procedure);
+        var allParameters = MemberParameters.Of(procedure);
 
         // MS-VBAL §5.6.10: a member of the class whose code is running, named bare - `Helper`, `Twice(3)`, a Property Get read by its name - is a member
         // of the current instance, and is invoked on it: the call is made on the activation's own Me.
-        if (receiver is null && allParameters is [{ Name: Tokens.Me }, ..]
+        if (receiver is null && allParameters is [{ IsImplicitMe: true }, ..]
             && session.Symbols.Resolver.ResolveValue(Tokens.Me, ScopeKind.Local, context.Scope).Symbol is { } me)
         {
             receiver = new VBObjectValue(session.Symbols.Resolver.GetValue(me)).RuntimeValue;
@@ -2263,7 +2284,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
 
         // a call made on an object supplies its own implicit Me (parameter 0), so the arguments written at the call
         // site map onto the parameters after it - made once for each member.
-        var parameters = receiver is not null && allParameters is [{ Name: "Me" }, ..]
+        var parameters = receiver is not null && allParameters is [{ IsImplicitMe: true }, ..]
             ? _parametersAfterMe.TryGetValue(procedure, out var afterMe) ? afterMe : _parametersAfterMe.GetOrAdd(procedure, allParameters.RemoveAt(0))
             : allParameters;
         if (ProcedureInvoker is null)
@@ -2293,7 +2314,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
                     external: external, cellReferences: InvokerOf(procedure) is not null, boundArguments: boundArguments,
                     anyByAddress: !external && procedure.GetProperty(SymbolProperties.ExternalTarget) is not null,
                     dispatchedThrough: DispatchedThrough(procedure, reachedThrough),
-                    lateBound: reachedThrough is not null && DeclaredTypeOfOwner(session, context, reachedThrough) is VBObjectType or VBVariantType)
+                    reachedThrough: reachedThrough)
                 is { } bindingError)
             {
                 return bindingError;
@@ -2348,11 +2369,18 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
     // the arguments of each Load or Unload of an element, by its index expression (one statement, one node): the array, then the index.
     private readonly ConcurrentDictionary<IndexExpressionNode, ImmutableArray<ExpressionNode>> _elementLoads = new(ReferenceEqualityComparer.Instance);
 
+    // whether a member of an object is reached through an expression declared Object or Variant, whatever its object is: MS-VBA's late-bound call, through
+    // the object's IDispatch. Asked of an error, as AsDispatched asks, and once for the order of a call site with no bound arguments (OrderOf), so that a
+    // call that binds pays for the static evaluation at most once for its call site.
+    private static bool IsLateBound(IRuntimeSession session, RuntimeEvaluationContext context, ExpressionNode? reachedThrough)
+        => reachedThrough is not null && DeclaredTypeOfOwner(session, context, reachedThrough) is VBObjectType or VBVariantType;
+
     // MS-VBA calls a member of an object of the standard library that is reached late-bound - through an expression declared Object or Variant - by the
     // object's IDispatch, which is given each argument as a Variant and converts it to the type of the parameter with VariantChangeType: Null converts to
     // none, a type mismatch (13), where the let-coercion of a call bound to the member is "Invalid use of Null" (94). Observed in Excel:
     // String, Boolean and Long parameters and property values of RegExp, MatchCollection, SubMatches and ErrObject,
     // as of Scripting's Dictionary; the same calls early-bound are 94. Asked only of an error, so that a call that binds pays nothing for it.
+
     private static IVBRaisableError AsDispatched(
         IRuntimeSession session, RuntimeEvaluationContext context, ExpressionNode? dispatchedThrough, IVBRaisableError error)
         => error.ErrorId == (int)VBRuntimeErrorId.InvalidUseOfNull && dispatchedThrough is not null
@@ -2505,16 +2533,16 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
     /// For a member of an object of the standard library, the expression the object was reached through: when it is declared <c>Object</c> or
     /// <c>Variant</c>, the call is MS-VBA's late-bound one, through the object's <c>IDispatch</c> (<see cref="AsDispatched"/>).
     /// </param>
-    /// <param name="lateBound">
-    /// Whether the member is reached through an expression declared <c>Object</c> or <c>Variant</c>, whatever its object is: a value other than an object,
-    /// given to a parameter of a class or <c>Object</c>, is then a type mismatch.
+    /// <param name="reachedThrough">
+    /// For a member of an object, the expression the object was reached through: when it is declared <c>Object</c> or <c>Variant</c>, whatever its object
+    /// is, a value other than an object given to a parameter of a class or <c>Object</c> is a type mismatch (<see cref="IsLateBound"/>).
     /// </param>
     /// <returns>The error that stopped the binding, or <see langword="null"/> when every argument was bound.</returns>
     private RuntimeSemanticsEvaluationResult? BindArguments(
         IRuntimeSession session, RuntimeEvaluationContext context, ImmutableArray<VBParameterSymbol> parameters,
         ImmutableArray<ExpressionNode> argumentNodes, out IRuntimeValue[] arguments, out bool isKnown, List<MemoryAddress> borrowed, bool external = false,
         bool cellReferences = false, ImmutableArray<BoundArgument>? boundArguments = null, bool anyByAddress = false, ExpressionNode? dispatchedThrough = null,
-        bool lateBound = false)
+        ExpressionNode? reachedThrough = null)
     {
         arguments = [];
         isKnown = true;
@@ -2531,12 +2559,12 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
         }
 
         var bound = new IRuntimeValue[parameters.Length];
-        var order = OrderOf(session, context, parameters.Length, given, mapResult.Mapped, mapResult.ParamArrayArguments);
+        var order = OrderOf(session, context, parameters.Length, given, mapResult.Mapped, mapResult.ParamArrayArguments, reachedThrough);
         var calls = ArgumentCalls.Begin(session);
         try
         {
             if (BindArgumentsInOrder(session, context, parameters, order, given, mapResult, bound, calls, ref isKnown, borrowed, external, cellReferences,
-                    anyByAddress, dispatchedThrough, lateBound) is { } error)
+                    anyByAddress, dispatchedThrough, reachedThrough) is { } error)
             {
                 return error;
             }
@@ -2557,7 +2585,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
     private RuntimeSemanticsEvaluationResult? BindArgumentsInOrder(IRuntimeSession session, RuntimeEvaluationContext context,
         ImmutableArray<VBParameterSymbol> parameters, ArgumentOrder order, ImmutableArray<BoundArgument> given, ArgumentMapResult mapResult,
         IRuntimeValue[] bound, ArgumentCalls calls, ref bool isKnown, List<MemoryAddress> borrowed, bool external, bool cellReferences, bool anyByAddress,
-        ExpressionNode? dispatchedThrough, bool lateBound)
+        ExpressionNode? dispatchedThrough, ExpressionNode? reachedThrough)
     {
         var mapped = mapResult.Mapped;
         foreach (var step in order)
@@ -2685,7 +2713,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
 
             // what is passed is a value, which keeps nothing of whether it is known: the call is told here.
             isKnown &= !argumentResult.Value.Result!.IsIndeterminate;
-            if (BindValue(session, context, parameter, argumentNode, argumentResult.Value.Result!, external, anyByAddress, lateBound, dispatchedThrough,
+            if (BindValue(session, context, parameter, argumentNode, argumentResult.Value.Result!, external, anyByAddress, reachedThrough, dispatchedThrough,
                 out bound[i]) is { } bindingError)
             {
                 return bindingError;
@@ -2711,12 +2739,14 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
     {
         bound = null!;
         return LetCoercionProvider is null ? RuntimeSemanticsEvaluationResult.InternalError()
-            : BindValue(session, context, parameter, argumentNode, value, external: false, anyByAddress: false, lateBound: false, dispatchedThrough: null, out bound);
+            : BindValue(session, context, parameter, argumentNode, value, external: false, anyByAddress: false, reachedThrough: null, dispatchedThrough: null,
+                out bound);
     }
 
     // the parameter given the value its argument evaluated to, for BindArguments: held in a Variant, Set-coerced, or let-coerced to the parameter's type.
     private RuntimeSemanticsEvaluationResult? BindValue(IRuntimeSession session, RuntimeEvaluationContext context, VBParameterSymbol parameter,
-        ExpressionNode argumentNode, VBTypedValue value, bool external, bool anyByAddress, bool lateBound, ExpressionNode? dispatchedThrough, out IRuntimeValue bound)
+        ExpressionNode argumentNode, VBTypedValue value, bool external, bool anyByAddress, ExpressionNode? reachedThrough, ExpressionNode? dispatchedThrough,
+        out IRuntimeValue bound)
     {
         bound = null!;
 
@@ -2823,8 +2853,8 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
             // goes through makes it, and not error 424; the member is not entered (observed in VB6: a class's method and PaintPicture's picture).
             var error = coercionResult.ErrorInfo!;
             return RuntimeSemanticsEvaluationResult.Error(
-                lateBound && error.ErrorId == (int)VBRuntimeErrorId.ObjectRequired && parameter.ResolvedType is VBObjectType or VBClassType
-                    && HeldObject(value) is null
+                error.ErrorId == (int)VBRuntimeErrorId.ObjectRequired && parameter.ResolvedType is VBObjectType or VBClassType
+                    && HeldObject(value) is null && IsLateBound(session, context, reachedThrough)
                     ? VBRuntimeErrorInfo.For(VBRuntimeErrorId.TypeMismatch, error.Location, error.Verbose)
                     : AsDispatched(session, context, dispatchedThrough, error));
         }

@@ -37,16 +37,8 @@ internal sealed class LineLabelNotUsedAnalyzer : IModuleAnalyzer
         foreach (var procedure in module.Children.OfType<MemberDeclarationNode>())
         {
             var targets = procedure.Descendants()
-                .SelectMany<SyntaxNode, ExpressionNode?>(node => node switch
-                {
-                    GoToStatementNode jump => [jump.LabelExpression],
-                    GoSubStatementNode jump => [jump.LabelExpression],
-                    OnGoToStatementNode jump => (IEnumerable<ExpressionNode?>)jump.Labels,
-                    OnGoSubStatementNode jump => (IEnumerable<ExpressionNode?>)jump.Labels,
-                    ResumeStatementNode jump => [jump.LabelExpression],
-                    OnErrorGoToStatementNode jump => [jump.LabelExpression],
-                    _ => [],
-                })
+                .OfType<StatementNode>()
+                .SelectMany(statement => statement.JumpTargets())
                 .OfType<SimpleNameExpressionNode>()
                 .Select(name => name.IdentifierName)
                 .ToHashSet(StringComparer.OrdinalIgnoreCase);

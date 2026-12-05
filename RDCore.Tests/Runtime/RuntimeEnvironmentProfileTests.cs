@@ -44,7 +44,7 @@ public sealed class RuntimeEnvironmentProfileTests
             AllowDllImports = false,
         };
 
-        IRuntimeEnvironmentProfile sut = RuntimeEnvironmentProfile.From(options);
+        RuntimeEnvironmentProfile sut = RuntimeEnvironmentProfile.From(options);
 
         Assert.IsFalse(sut.Is64Bit);
         Assert.AreEqual(1036, sut.Lcid);
@@ -106,35 +106,5 @@ public sealed class RuntimeEnvironmentProfileTests
         var options = configuration.GetSection("Configuration").Get<SdkAppOptions>()!.Environment;
 
         Assert.AreEqual(OptionCompare.Binary, RuntimeEnvironmentProfile.From(options).DatabaseCompare);
-    }
-
-    [TestMethod]
-    public void AProfileOfAnotherKind_IsCopiedWithEveryOneOfItsProperties()
-    {
-        // every property of the interface, each a value a profile does not have unless it is given it, behind something that is no RuntimeEnvironmentProfile:
-        // a property added to the interface and not to Of differs here, and one added without a value here fails the first assertion.
-        var source = new RuntimeEnvironmentProfile(false, 1036, 1250, true, OptionCompare.Binary, VBErlLineNumbering.DocumentLine + 1, false,
-            SDK.Workspace.SupportedLanguages.BASIC, false, true, RegionalSettings.Default with { DecimalSymbol = "," }, VBExecutionEngine.Interpreter,
-            VBBuildConfiguration.Release, true, VBErlAfterErrClear.Kept, VBOperatingSystem.Linux, Win64OnlySetOnWindows: true);
-        var baseline = new RuntimeEnvironmentProfile(true, 0, 1252, false);
-        var other = System.Reflection.DispatchProxy.Create<IRuntimeEnvironmentProfile, Forwarding>();
-        ((Forwarding)(object)other).Target = source;
-
-        var copy = RuntimeEnvironmentProfile.Of(other);
-
-        Assert.AreNotSame(source, copy);
-        foreach (var property in typeof(IRuntimeEnvironmentProfile).GetProperties())
-        {
-            Assert.AreNotEqual(property.GetValue(baseline), property.GetValue(source), $"{property.Name}: give it a value no profile has unless it is given it");
-            Assert.AreEqual(property.GetValue(source), property.GetValue(copy), property.Name);
-        }
-    }
-
-    // a profile that is no RuntimeEnvironmentProfile, and answers as the one it is given does.
-    public class Forwarding : System.Reflection.DispatchProxy
-    {
-        public IRuntimeEnvironmentProfile Target { get; set; } = RuntimeEnvironmentProfile.Default;
-
-        protected override object? Invoke(System.Reflection.MethodInfo? targetMethod, object?[]? args) => targetMethod!.Invoke(Target, args);
     }
 }

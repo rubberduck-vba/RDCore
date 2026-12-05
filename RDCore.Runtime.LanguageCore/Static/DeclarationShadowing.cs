@@ -14,12 +14,6 @@ public static class DeclarationShadowing
 {
     public static HiddenDeclaration? Of(Symbol declared, ISymbolResolver resolver, ScopeTree scopes, Uri module)
     {
-        // Me is the object a member is called on, which no other declaration can be named (MS-VBAL 5.3.1.5).
-        if (string.Equals(declared.Name, "Me", StringComparison.OrdinalIgnoreCase))
-        {
-            return null;
-        }
-
         var hidden = declared switch
         {
             // a local or a parameter hides what the name means in the rest of its module.

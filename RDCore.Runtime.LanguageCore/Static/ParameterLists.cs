@@ -5,6 +5,7 @@ using RDCore.SDK.Model.Symbols.VBProject;
 using RDCore.SDK.Model.Types;
 using RDCore.SDK.Model.Types.Abstract;
 using RDCore.SDK.Model.Types.Complex;
+using RDCore.SDK.Semantics;
 using System.Collections.Immutable;
 
 namespace RDCore.Runtime.LanguageCore.Static;
@@ -15,8 +16,8 @@ internal static class ParameterLists
     public static string? Incompatibility(
         ImmutableArray<VBParameterSymbol> candidate, ImmutableArray<VBParameterSymbol> required, bool optionalsAndDefaults = false)
     {
-        candidate = WithoutMe(candidate);
-        required = WithoutMe(required);
+        candidate = MemberParameters.WithoutMe(candidate);
+        required = MemberParameters.WithoutMe(required);
 
         if (candidate.Length != required.Length)
         {
@@ -44,21 +45,9 @@ internal static class ParameterLists
         return null;
     }
 
-    public static ImmutableArray<VBParameterSymbol> Of(VBTypeMemberSymbol member) => member switch
-    {
-        // a Property Let and a Property Set are subroutines' symbols; a Function and a Property Get, returning members'.
-        VBProcedureMemberSymbol procedure => procedure.Parameters,
-        VBReturningMemberSymbol returning => returning.Parameters,
-        _ => [],
-    };
-
     public static bool SameType(VBType left, VBType right)
         => left is VBUnknownType || right is VBUnknownType
             || string.Equals(VBEnumType.AsDeclaredType(left).Name, VBEnumType.AsDeclaredType(right).Name, StringComparison.OrdinalIgnoreCase);
-
-    // the implicit Me every member of a class module has at parameter 0 is not a parameter of its parameter list.
-    public static ImmutableArray<VBParameterSymbol> WithoutMe(ImmutableArray<VBParameterSymbol> parameters)
-        => parameters is [{ Name: "Me" }, ..] ? parameters.RemoveAt(0) : parameters;
 
     private static bool IsByRef(ParameterKind kind) => kind is ParameterKind.ImplicitByRef or ParameterKind.ExplicitByRef;
 

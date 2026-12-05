@@ -9,50 +9,17 @@ using RDCore.SDK.Semantics.Refactoring;
 namespace RDCore.LanguageServer.Refactoring;
 
 /// <summary>
-/// Move Closer To Usage (<see cref="RefactoringKinds.MoveCloserToUsage"/>), of the variable named at a position of a document: what it asks and what it
-/// refuses or changes, and the edit it makes with the user's answer.
-/// </summary>
-internal interface IMoveCloserToUsageService
-{
-    /// <summary>
-    /// The keyword a variable of a module is declared with in the procedure that uses it, and why its declaration is not moved, or what each keyword changes.
-    /// </summary>
-    /// <param name="documentUri">The document.</param>
-    /// <param name="position">The position, in the text of the document: on the variable's declaration or on a use of it.</param>
-    /// <param name="token">A token that cancels the composition of the workspace.</param>
-    /// <returns>The choice, for a variable of a module, and the notices: a refusal, or the changes the user is asked to accept.</returns>
-    Task<RefactorPrepareResult> PrepareAsync(Uri documentUri, SourcePosition position, CancellationToken token);
-
-    /// <summary>
-    /// The edit that moves the declaration of the variable named at a position, with the keyword answered; or why it is not made.
-    /// </summary>
-    /// <param name="documentUri">The document.</param>
-    /// <param name="position">The position, in the text of the document.</param>
-    /// <param name="answers">The answer to the keyword; <c>Static</c> when it is not answered.</param>
-    /// <param name="accepted">The codes of the changes the user accepted.</param>
-    /// <param name="token">A token that cancels the composition of the workspace.</param>
-    /// <returns>The edit, or why it is not made.</returns>
-    Task<MoveCloserToUsageAnswer> ApplyAsync(
-        Uri documentUri, SourcePosition position, IReadOnlyList<RefactorAnswer> answers, IReadOnlyList<string> accepted, CancellationToken token);
-
-    /// <summary>
-    /// The title of the code action that moves the declaration of the variable named at a position, why it is refused, and whether it changes what the code
-    /// does with the default keyword; <see langword="null"/> where no variable is named.
-    /// </summary>
-    /// <param name="documentUri">The document.</param>
-    /// <param name="position">The position, in the text of the document.</param>
-    /// <param name="token">A token that cancels the composition of the workspace.</param>
-    Task<(string Title, string? Refusal, bool Changes)?> OfferAsync(Uri documentUri, SourcePosition position, CancellationToken token);
-}
-
-/// <summary>
 /// The edit that moves a declaration, or why it is not made.
 /// </summary>
 /// <param name="Edit">The edit; <see langword="null"/> when it is not made.</param>
 /// <param name="Refusal">Why it is not made, in the language of the user interface; <see langword="null"/> when it is.</param>
 internal sealed record class MoveCloserToUsageAnswer(RefactorWorkspaceEdit? Edit, string? Refusal);
 
-internal sealed class MoveCloserToUsageService(IRenameService rename) : IMoveCloserToUsageService
+/// <summary>
+/// Move Closer To Usage (<see cref="RefactoringKinds.MoveCloserToUsage"/>), of the variable named at a position of a document: what it asks and what it
+/// refuses or changes, and the edit it makes with the user's answer.
+/// </summary>
+internal sealed class MoveCloserToUsageService(RenameService rename)
 {
     /// <summary>
     /// The choice of the keyword a variable of a module is declared with in the procedure: <see cref="StaticKeyword"/> or <see cref="DimKeyword"/>.
@@ -111,6 +78,7 @@ internal sealed class MoveCloserToUsageService(IRenameService rename) : IMoveClo
         };
     }
 
+    // a keyword that is not answered is Static.
     public async Task<MoveCloserToUsageAnswer> ApplyAsync(
         Uri documentUri, SourcePosition position, IReadOnlyList<RefactorAnswer> answers, IReadOnlyList<string> accepted, CancellationToken token)
     {

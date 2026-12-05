@@ -248,7 +248,9 @@ public sealed class EncapsulateFieldTests
     // Module1 and other modules, composed with the VBA library referenced.
     private static Workspace ComposeWithLibraries(string module1, params (Uri Uri, ModuleType Type, string Text)[] others)
     {
-        IReadOnlyList<Symbol> libraries = [.. new LibrarySymbolProvider(Root, ReferencedLibraries.Load(new InMemoryLibrarySource(), [], [StandardLibrary.LibraryName])).ProvideSymbols()];
+        IReadOnlyList<Symbol> libraries =
+            [.. new LibrarySymbolProvider(Root, ReferencedLibraries.Load(new InMemoryLibrarySource(), [], [StandardLibrary.LibraryName]), true)
+                .ProvideSymbols()];
         var modules = new[] { (Uri: Module1, Type: ModuleType.StdModule, Text: module1) }.Concat(others)
             .Select(module => (module.Uri, module.Type, module.Text, Parse: new ModuleParser().Parse(module.Uri, module.Text)))
             .ToList();

@@ -241,7 +241,7 @@ public static class SymbolRename
     // the event names the RaiseEvent statements of a module write.
     private static IEnumerable<(string Name, SourceRange Range)> RaisedNames(RenameModule source)
     {
-        foreach (var (node, _) in NameOccurrences.Walk(source.Syntax))
+        foreach (var (node, _) in source.Syntax.WrittenNodesWithParent())
         {
             if (node is KeywordStatementNode { Token: Tokens.RaiseEvent, Inputs: [SimpleNameExpressionNode name, ..] })
             {
@@ -536,8 +536,8 @@ public static class SymbolRename
 
     private static string ProjectOf(Uri module) => new UriBuilder(module) { Fragment = string.Empty }.Uri.AbsoluteUri;
 
-    // MS-VBAL §4.2
-    private const int MaxModuleName = 31;
+    // the longest name a module has (MS-VBAL §4.2).
+    internal const int MaxModuleName = 31;
 
     // a module is named by its VB_Name attribute (MS-VBAL §4.2), where its name means it, in the Implements directives of the classes that implement it, and
     // in the procedures that implement its members, which are named after it (MS-VBAL §5.3.1.9): only the part before the underscore is renamed.
@@ -763,7 +763,7 @@ public static class SymbolRename
 
         var line = ModuleHeader.AttributesLineOf(source.Source);
         var newLine = source.Source.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
-        return new RenameEdit(source.Module, new SourceRange(line, 0, line, 0), $"Attribute VB_Name = \"{newName}\"{newLine}", Document: source.Document);
+        return new RenameEdit(source.Module, new SourceRange(line, 0, line, 0), ModuleHeader.NameAttribute(newName, newLine), Document: source.Document);
     }
 
     // a form, a user control, a designer: the designer's text names the module too, on its first Begin line (Begin VB.Form Form1,

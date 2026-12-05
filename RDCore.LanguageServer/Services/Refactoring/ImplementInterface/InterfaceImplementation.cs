@@ -102,9 +102,6 @@ internal sealed record class ImplementationPlan(ImplementationTarget Target, IRe
 /// </remarks>
 internal static partial class InterfaceImplementation
 {
-    private static readonly MemberKind[] Procedures =
-        [MemberKind.Procedure, MemberKind.Function, MemberKind.PropertyGet, MemberKind.PropertyLet, MemberKind.PropertySet];
-
     /// <summary>
     /// The procedures the directive or the <c>WithEvents</c> variable at a range of a class module calls for, and the edit that writes them after the module's
     /// last procedure; or <see langword="null"/> when the range is on neither, or names no interface or class the workspace knows.
@@ -165,7 +162,7 @@ internal static partial class InterfaceImplementation
 
         var written = string.Join(text.NewLine + text.NewLine, stubs.Select(stub => stub.Text));
         var last = tree.Children.OfType<MemberDeclarationNode>()
-            .Where(member => member is not ExternalMemberDeclarationNode && Procedures.Contains(member.MemberKind))
+            .Where(member => member.MemberKind.IsProcedure())
             .Select(member => MemberEdits.Extent(parse, module.Source, member))
             .LastOrDefault(extent => !extent.IsConditional);
         var edit = last is not null ? MemberEdits.InsertAfter(module.Source, last, written) : DeclarationEdits.Insert(parse, module.Source, written);
@@ -456,7 +453,7 @@ internal static partial class InterfaceImplementation
             }
 
             if (own.FirstOrDefault(candidate => ImplementsSemantics.KindOf(candidate) == kind) is not { } target
-                || ParameterLists.Incompatibility(ParameterLists.Of(target), ParameterLists.Of(member), optionalsAndDefaults: true) is not null
+                || ParameterLists.Incompatibility(MemberParameters.Of(target), MemberParameters.Of(member), optionalsAndDefaults: true) is not null
                 || (kind is MemberKind.Function or MemberKind.PropertyGet && (!SameType(target.ResolvedType, member.ResolvedType) || signature.IsVariant)))
             {
                 return null;

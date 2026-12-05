@@ -353,7 +353,7 @@ public sealed class ModuleLoader(IRuntimeSession session, ProgramImage image, IE
     private static ClassModuleSemanticFlags ClassFlagsOf(VBClassModuleSymbol classModule, IReadOnlyList<VBTypeMemberSymbol> members)
         => (classModule.GetProperty(SymbolProperties.PredeclaredId) ? ClassModuleSemanticFlags.DefaultInstance : ClassModuleSemanticFlags.None)
             | (members.Any(member => member is VBModuleFieldVariableMemberSymbol
-                || RuntimeProcedureInvoker.GetLocals(member).Any(local => local is VBLocalVariableSymbol { IsStatic: true }))
+                || MemberLocals.Of(member).Any(local => local is VBLocalVariableSymbol { IsStatic: true }))
                 ? ClassModuleSemanticFlags.Stateful
                 : ClassModuleSemanticFlags.None)
             // MS-VBAL §5.2.4.1.1: VB_Exposed = True makes the class accessible to the projects that reference this one.
@@ -494,7 +494,7 @@ public sealed class ModuleLoader(IRuntimeSession session, ProgramImage image, IE
     {
         foreach (var declaration in syntaxTree.Children.OfType<ConstantDeclarationNode>())
         {
-            if (session.Symbols.TryResolveValue(declaration.Name, module, out var constant) && constant is not null)
+            if (session.Symbols.TryResolveValue(declaration.Name, module, out var constant))
             {
                 yield return constant;
             }
@@ -502,13 +502,7 @@ public sealed class ModuleLoader(IRuntimeSession session, ProgramImage image, IE
 
         foreach (var member in members)
         {
-            var locals = member switch
-            {
-                VBReturningMemberSymbol returning => returning.Locals,
-                VBProcedureMemberSymbol procedure => procedure.Locals,
-                _ => [],
-            };
-            foreach (var local in locals.OfType<VBLocalConstantSymbol>())
+            foreach (var local in MemberLocals.Of(member).OfType<VBLocalConstantSymbol>())
             {
                 yield return local;
             }

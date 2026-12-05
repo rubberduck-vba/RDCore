@@ -73,7 +73,8 @@ Two things happen around the assignment of an object to a variable.
   ([**RD-VBAL §5.4.2.20**](rd-vbal.5.4.2.20.raiseevent-statement.md)); an object that is destroyed handles no more.
 
 A property of a standard module that has a `Property Set` is assigned by invoking its `Property Set` with the value, on no object:
-by its bare name or through its module (`Set Store.Items = New Collection`), from any module. A property of a class, Set by its bare
+by its bare name or through its module (`Set Store.Items = New Collection`), from any module. An indexed one takes the target's arguments before
+the object (`Set Holder(2) = obj`). A property of a class, Set by its bare
 name in the class's own code, is invoked on the object whose code it is.
 
 `Set obj.Member = value` assigns a member as `Let` does ([**RD-VBAL §5.4.3.8**](rd-vbal.5.4.3.8.let-statement.md)), through the

@@ -18,6 +18,7 @@ using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Runtime.Libraries;
 using RDCore.SDK.Runtime.Shared;
 using RDCore.SDK.Runtime.Stdole;
+using RDCore.SDK.Semantics;
 using RDCore.SDK.Workspace.Pictures;
 
 namespace RDCore.Runtime.Execution.External.Pictures;
@@ -288,7 +289,7 @@ public sealed class PictureCallProvider(IRuntimeSession session) : IExternalCall
     // the arguments as the types their parameters declare, which the caller Let-coerced them to. A procedure of a module has no receiver to skip.
     private static VBTypedValue?[] Arguments(ExternalCallRequest request, IRuntimeSymbolResolver resolver)
     {
-        var parameters = RuntimeProcedureInvoker.GetParameters(request.Member);
+        var parameters = MemberParameters.Of(request.Member);
         return [.. request.Arguments.Select((argument, index) => index < parameters.Length ? Read(argument, parameters[index].ResolvedType, resolver) : null)];
     }
 

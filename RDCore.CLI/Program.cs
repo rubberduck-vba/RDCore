@@ -626,7 +626,9 @@ internal class RDCoreConsoleEnvironmentHost : RDCorePlatformServerHost<RDCoreCon
             // the sessions a test runner and the assistant run the project's procedures in, apart from the shell's.
             .AddSingleton<RunSessions>()
             // the annotations the platform's extensions declare, which say the members an extension calls from outside the project.
-            .AddSingleton<HostExtensionAnnotations>();
+            .AddSingleton(provider => RDCore.SDK.Extensibility.Annotations.AnnotationCatalogue.From(
+                provider.GetRequiredService<RDCore.SDK.Extensibility.IExtensionsProvider>(),
+                provider.GetRequiredService<ILoggerFactory>().CreateLogger("RDCore.CLI.Host")));
     }
 
     protected override string? LogFileName => "RDCore.EnvironmentHost.log";
@@ -672,18 +674,13 @@ internal class RDCoreConsoleEnvironmentHostApp(
             .WithHandler<HostPeekHandler>()
             .WithHandler<HostPokeHandler>();
 
-    // bridge the outer-container singleton into the language-server handler container so a handler
-    // resolves the same session provider the app composes on initialize.
+    // the handlers are built by the language-server container, which resolves what it does not register from the outer (host) container: the same singletons,
+    // which the outer container owns and disposes. These are the instances the app composes on initialize, and the configured options.
     protected override void ConfigureServices(IServiceCollection services)
         => services
             .AddSingleton(sessionProvider)
-            .AddSingleton(_ => ExternalServices.GetRequiredService<IProjectAnalysisSessions>())
-            .AddSingleton(_ => ExternalServices.GetRequiredService<RunSessions>())
-            .AddSingleton(_ => ExternalServices.GetRequiredService<HostExtensionAnnotations>())
             .AddSingleton(projectFileLoader)
-            .AddSingleton(_ => ExternalServices.GetRequiredService<IFileSystem>())
-            .AddSingleton(_ => ExternalServices.GetRequiredService<IOptions<SdkAppOptions>>())
-            .AddSingleton(_ => ExternalServices.GetRequiredService<IErrorDetailsRecorder>());
+            .AddSingleton(_ => ExternalServices.GetRequiredService<IOptions<SdkAppOptions>>());
 
     protected override void RegisterServerCapabilities(ILanguageServer server, ClientCapabilities clientCapabilities) { }
 

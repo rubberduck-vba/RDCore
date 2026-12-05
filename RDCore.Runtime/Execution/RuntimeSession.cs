@@ -15,10 +15,12 @@ using RDCore.SDK.Model.Values.Bindings;
 using RDCore.SDK.Model.Values.Runtime;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Runtime.Shared;
+using RDCore.SDK.Semantics;
 using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 using RDCore.Runtime.LanguageCore.Services;
+using RDCore.SDK.Runtime;
 [assembly: InternalsVisibleTo("RDCore.Runtime.Support")]
 [assembly: InternalsVisibleTo("RDCore.Tests")]
 [assembly: InternalsVisibleTo("DynamicProxyGenAssembly2")]
@@ -26,7 +28,7 @@ using RDCore.Runtime.LanguageCore.Services;
 namespace RDCore.Runtime.Execution;
 
 internal sealed class RuntimeSession(
-    IRuntimeEnvironmentProfile environment,
+    RuntimeEnvironmentProfile environment,
     ISessionMemoryAllocator memory,
     ISessionStorage storage,
     ISessionSymbols symbols,
@@ -38,7 +40,7 @@ internal sealed class RuntimeSession(
     IReadOnlyList<ReferencePriorityInfo> references,
     IRuntimeOutput output) : IRuntimeSession
 {
-    public IRuntimeEnvironmentProfile Environment { get; init; } = environment;
+    public RuntimeEnvironmentProfile Environment { get; init; } = environment;
     public ISessionMemoryAllocator Memory { get; init; } = memory;
     public ISessionStorage Storage { get; init; } = storage;
     public ISessionSymbols Symbols { get; init; } = symbols;
@@ -818,7 +820,7 @@ internal sealed class SessionSymbols(ISessionStorage storage, RuntimeCallStack c
 
     // the Static variables a procedure declares.
     private static IEnumerable<VBLocalVariableSymbol> StaticsOf(VBTypeMemberSymbol member)
-        => RuntimeProcedureInvoker.GetLocals(member).OfType<VBLocalVariableSymbol>().Where(local => local.IsStatic);
+        => MemberLocals.Of(member).OfType<VBLocalVariableSymbol>().Where(local => local.IsStatic);
 
     // the Statics held as they were while a program is in progress, by identity: each as it was declared when it was given its storage.
     private ImmutableDictionary<SemanticId, VBLocalVariableSymbol> _heldStatics = ImmutableDictionary<SemanticId, VBLocalVariableSymbol>.Empty;
@@ -1132,24 +1134,6 @@ internal sealed class SessionSymbols(ISessionStorage storage, RuntimeCallStack c
     public bool TryGetModule(string moduleName, [NotNullWhen(true)] out VBModuleSymbol? module) => table.TryGetModule(moduleName, out module);
 
     public bool TryGetModule(Uri moduleUri, [NotNullWhen(true)] out VBModuleSymbol? module) => table.TryGetModule(moduleUri, out module);
-
-    public bool TryResolveValue(string name, Symbol scope, out Symbol? symbol)
-    {
-        symbol = Resolver.ResolveValue(name, ScopeKind.Unallocated, scope.Uri).Symbol;
-        return symbol is not null;
-    }
-
-    public bool TryResolveType(string name, Symbol scope, out Symbol? symbol)
-    {
-        symbol = Resolver.ResolveType(name, ScopeKind.Unallocated, scope.Uri).Symbol;
-        return symbol is not null;
-    }
-
-    public bool TryResolveConditionalConstant(string name, Symbol scope, out Symbol? symbol)
-    {
-        symbol = Resolver.ResolveConditionalConstant(name, ScopeKind.Unallocated, scope.Uri).Symbol;
-        return symbol is not null;
-    }
 
     public ICallStackFrame CreateFrame(SyntaxNodeId nodeId, StaticSymbol procedure, ModuleDirectives directives = default)
         => new CallStackFrame(nodeId, procedure, [], storage, directives);

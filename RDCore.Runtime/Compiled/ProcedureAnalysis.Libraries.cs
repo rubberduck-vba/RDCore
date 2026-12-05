@@ -10,6 +10,7 @@ using RDCore.SDK.Model.Types;
 using RDCore.SDK.Model.Types.Abstract;
 using RDCore.SDK.Model.Types.Complex;
 using RDCore.SDK.Runtime.StdLib;
+using RDCore.SDK.Semantics;
 using System.Collections.Immutable;
 
 namespace RDCore.Runtime.Compiled;
@@ -95,7 +96,7 @@ internal sealed partial class ProcedureAnalysis
     // (LibraryArgumentsOf).
     private VariantNode? LibraryVariantOf(BoundNode call, VBTypeMemberSymbol function, ImmutableArray<BoundArgument>? bound)
     {
-        var parameters = RuntimeProcedureInvoker.GetParameters(function);
+        var parameters = MemberParameters.Of(function);
         if (bound is not { } arguments || LibraryArgumentsOf(parameters, arguments) is not { } values)
         {
             Unsupported(call);
@@ -221,7 +222,7 @@ internal sealed partial class ProcedureAnalysis
     // in any other, it is of a function that keeps nothing, which the interpreter makes again when the instruction is handed to it.
     private PayloadNode? LibraryCallOf(BoundNode node, VBTypeMemberSymbol function, ImmutableArray<BoundArgument>? bound, VBType? resultType)
     {
-        var parameters = RuntimeProcedureInvoker.GetParameters(function);
+        var parameters = MemberParameters.Of(function);
         var syntax = _nesting is null ? -1 : KnownOperands.IndexOf(_nesting, node.Expression);
         var keeps = function.GetProperty(SymbolProperties.ExternalTarget) == RndFunction;
         if (bound is not { } arguments || ScalarKinds.Of(resultType ?? ReturnedType(function)) is not { } kind || _nesting is not null && syntax < 0 || keeps && syntax < 0

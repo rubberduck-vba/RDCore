@@ -24,30 +24,11 @@ namespace RDCore.LanguageServer.Server.Handlers.Workspace;
 /// The manager also says the folders of <c>initialize</c> once the server started: they are folders of the workspace already, and nothing is done.
 /// </para>
 /// </remarks>
-internal interface IWorkspaceFolderChanges
-{
-    /// <summary>
-    /// Reads the folders the client adds and removes from the workspace folder manager, until what is returned is disposed.
-    /// </summary>
-    /// <param name="folders">OmniSharp's workspace folder manager, which serves the notification.</param>
-    /// <param name="server">The server, which tells its client.</param>
-    IDisposable Attach(ILanguageServerWorkspaceFolderManager folders, ILanguageServerFacade server);
-
-    /// <summary>
-    /// Makes the workspace what its folders are now, and tells the client of each file a project lists that no folder holds now.
-    /// </summary>
-    /// <param name="added">The folders the client added.</param>
-    /// <param name="removed">The folders the client removed.</param>
-    /// <param name="server">The server, which tells its client.</param>
-    /// <returns>A task that completes once the documents are what the projects list: the environment host and the symbols follow.</returns>
-    Task ChangedAsync(IReadOnlyList<string> added, IReadOnlyList<string> removed, ILanguageServerFacade server);
-}
-
 internal sealed class WorkspaceFolderChanges(
     IWorkspaceReloadService reload,
     IWorkspaceService workspace,
     IWorkspaceProjects projects,
-    ILogger<WorkspaceFolderChanges> logger) : IWorkspaceFolderChanges
+    ILogger<WorkspaceFolderChanges> logger)
 {
     // the changes are made in the order the manager said them, each from what the one before made of the workspace.
     private readonly object _gate = new();
@@ -74,6 +55,7 @@ internal sealed class WorkspaceFolderChanges(
         }
     }
 
+    // completes once the documents are what the projects list: the environment host and the symbols follow after it.
     public async Task ChangedAsync(IReadOnlyList<string> added, IReadOnlyList<string> removed, ILanguageServerFacade server)
     {
         try

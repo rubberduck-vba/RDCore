@@ -108,7 +108,8 @@ public sealed class VisualBasicFormLanguageTests
         var root = Wire.FileUri(ModuleWorkspace.Root);
         var formUri = new UriBuilder(root) { Fragment = "Form1" }.Uri;
         var parse = new ModuleParser().Parse(formUri, form) with { Designer = FormDesigner.Read(form) };
-        var libraries = new LibrarySymbolProvider(root, LibrarySymbolProvider.Load(Libraries().Source, [], SupportedLanguages.VB6)).ProvideSymbols().ToList();
+        var libraries = new LibrarySymbolProvider(root, LibrarySymbolProvider.Load(Libraries().Source, [], SupportedLanguages.VB6), true)
+            .ProvideSymbols().ToList();
         var resolver = WorkspaceSymbolResolver.Compose(root, [(formUri, ModuleType.ClassModule, parse)], new IntrinsicSymbolResolver(), true, libraries: libraries);
         return Assert.IsInstanceOfType<VBClassModuleSymbol>(resolver.ResolveType("Form1", ScopeKind.Global, formUri).Symbol);
     }
@@ -161,7 +162,8 @@ public sealed class VisualBasicFormLanguageTests
         var formUri = new UriBuilder(root) { Fragment = "Form1" }.Uri;
         var source = Based(designerClass, "    BackColor = vbRed");
         var parse = new ModuleParser().Parse(formUri, source) with { Designer = FormDesigner.Read(source) };
-        var libraries = new LibrarySymbolProvider(root, LibrarySymbolProvider.Load(Libraries().Source, [], SupportedLanguages.VB6)).ProvideSymbols().ToList();
+        var libraries = new LibrarySymbolProvider(root, LibrarySymbolProvider.Load(Libraries().Source, [], SupportedLanguages.VB6), true)
+            .ProvideSymbols().ToList();
         var resolver = WorkspaceSymbolResolver.Compose(root, [(formUri, ModuleType.ClassModule, parse)], new IntrinsicSymbolResolver(), true, libraries: libraries);
         var paint = resolver.ResolveValue("Paint", ScopeKind.Global, formUri).Symbol!;
 
@@ -532,7 +534,9 @@ public sealed class VisualBasicFormLanguageTests
         var source = Libraries().Source;
         var libraries = Substitute.For<IReferencedLibraryService>();
         libraries.SymbolsUnder(Arg.Any<Uri>()).Returns(call
-            => [.. new LibrarySymbolProvider(call.Arg<Uri>(), LibrarySymbolProvider.Load(source, [new RDCoreReference { Name = "MSForms" }], SupportedLanguages.VB6)).ProvideSymbols()]);
+            => [.. new LibrarySymbolProvider(
+                call.Arg<Uri>(), LibrarySymbolProvider.Load(source, [new RDCoreReference { Name = "MSForms" }], SupportedLanguages.VB6), true)
+                .ProvideSymbols()]);
         var options = Options.Create(new SDK.Server.Configuration.SdkAppOptions
         {
             Workspace = new SDK.Server.Configuration.SdkWorkspaceOptions { WorkspaceUri = root, Language = "vb6" },

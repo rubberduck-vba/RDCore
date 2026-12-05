@@ -419,6 +419,11 @@ internal sealed record class VariantReferenceNode(int Slot) : PayloadNode(defaul
 // the call is made (CompiledActivation.SetOmitted). Only an argument of a call; its Kind is not read.
 internal sealed record class OmittedArgumentNode() : PayloadNode(default(ScalarKind));
 
+// the argument of a ParamArray parameter (CompiledCallee.Parameters, null): the array of what it collects (MS-VBAL §5.3.1.5), made as its elements are
+// evaluated, left to right (CompiledActivation.BeginParamArray): each a ReferenceNode or a VariantReferenceNode, of a variable the element refers to, or a
+// value it holds a copy of, a TextArgumentNode's or a payload's. Only an argument of a call; its Kind is not read.
+internal sealed record class ParamArrayArgumentNode(IReadOnlyList<PayloadNode> Elements) : PayloadNode(default(ScalarKind));
+
 // an object parameter of a procedure a compiled body calls: the argument's expression, where an error Set-coercing what it gives is raised, and the
 // parameter's declared type (Object, a class or an interface), which the object given is Set-coerced to. An optional parameter the call leaves out has no
 // argument: it is given the default value of its type, Nothing, as the interpreter gives it (RuntimeExpressionEvaluator.OmittedArgument).
@@ -546,6 +551,14 @@ internal sealed record class CallStep(int Offset, int Callee, IReadOnlyList<Payl
 
     // the call whose object the member is called on: made first, inside the instruction (ObjectCallNode).
     public ObjectCallNode? ReceiverCall { get; init; }
+
+    // the slot of the Variant of the activation the call's statement assigns what it returns (CallUse.Assigned), which a call made directly writes a value
+    // of a scalar type to as a payload (CompiledActivation.ReturnedDirectlyInto).
+    public int? VariantTarget { get; init; }
+
+    // the slot of the String of the activation the call's statement assigns what it returns (CallUse.Assigned), which a call made directly writes the text
+    // of a String function to as it is (CompiledActivation.ReturnedDirectlyIntoText).
+    public int? TextTarget { get; init; }
 
     public bool IsOfAMember => Receiver is not null || WithAt is not null || ReceiverField is not null || ReceiverCall is not null;
 }

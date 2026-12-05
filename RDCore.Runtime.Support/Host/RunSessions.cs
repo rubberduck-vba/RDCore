@@ -26,7 +26,9 @@ using RDCore.SDK.Platform.Components;
 using RDCore.SDK.Platform.Protocol;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Runtime.Libraries;
+using RDCore.SDK.Semantics;
 using RDCore.SDK.Server.Configuration;
+using RDCore.SDK.Runtime;
 
 namespace RDCore.Runtime.Support.Host;
 
@@ -49,7 +51,7 @@ namespace RDCore.Runtime.Support.Host;
 /// <param name="options">The workspace's settings; the defaults when <see langword="null"/>.</param>
 public sealed class RunSessions(
     IEnvironmentSessionProvider shell,
-    IRuntimeEnvironmentProfile environment,
+    RuntimeEnvironmentProfile environment,
     IFileSystem fileSystem,
     ILoggerFactory loggers,
     IErrorDetailsRecorder errorDetails,
@@ -369,7 +371,7 @@ public sealed class RunSessions(
         private static (IRuntimeValue[]? Bound, IVBRaisableError? Refusal) Bind(
             IRuntimeSession session, RuntimeExecutionPipeline pipeline, VBTypeMemberSymbol procedure, IReadOnlyList<RunValue> arguments)
         {
-            var parameters = RuntimeProcedureInvoker.GetParameters(procedure);
+            var parameters = MemberParameters.Of(procedure);
             var takes = parameters.Count(parameter => parameter is not ParamArrayParameterSymbol);
             if (arguments.Count > takes)
             {

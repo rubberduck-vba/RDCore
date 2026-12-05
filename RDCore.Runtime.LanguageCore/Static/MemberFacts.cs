@@ -10,7 +10,6 @@ using RDCore.SDK.Model.Types.Abstract;
 using RDCore.SDK.Model.Types.Complex;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Semantics;
-using ExpressionClassification = RDCore.SDK.Semantics.ExpressionClassification;
 
 namespace RDCore.Runtime.LanguageCore.Static;
 
@@ -93,11 +92,7 @@ internal static class MemberFacts
     };
 
     // the parameters a call must be given, leaving out Me, the implicit first parameter of a member of a class.
-    private static int RequiredParametersOf(Symbol member) => (member switch
-    {
-        VBReturningMemberSymbol returning => returning.Parameters,
-        VBProcedureMemberSymbol procedure => procedure.Parameters,
-        _ => [],
-    }).Count(parameter => !(parameter.Name == Tokens.Me && parameter.ParameterKind == ParameterKind.ImplicitByRef)
-        && !parameter.IsOptional && parameter is not ParamArrayParameterSymbol);
+    private static int RequiredParametersOf(VBTypeMemberSymbol member)
+        => MemberParameters.Of(member).Count(parameter => !parameter.IsImplicitMe
+            && !parameter.IsOptional && parameter is not ParamArrayParameterSymbol);
 }

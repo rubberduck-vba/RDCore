@@ -11,6 +11,7 @@ using RDCore.SDK.Model.Types;
 using RDCore.SDK.Model.Types.Abstract;
 using RDCore.SDK.Model.Types.Complex;
 using RDCore.SDK.Platform.Protocol;
+using RDCore.SDK.Semantics;
 using RDCore.SDK.Semantics.Refactoring;
 
 namespace RDCore.LanguageServer.Services.Refactoring.FactoryMethod;
@@ -80,9 +81,6 @@ internal static class FactoryMethod
     // the local the new object is held in.
     private const string Local = "result";
 
-    private static readonly MemberKind[] Procedures =
-        [MemberKind.Procedure, MemberKind.Function, MemberKind.PropertyGet, MemberKind.PropertyLet, MemberKind.PropertySet];
-
     /// <summary>
     /// The factory method of a class module at a range, and the edit that writes it; or <see langword="null"/> when the range is on neither the
     /// <c>VB_PredeclaredId</c> nor the <c>VB_Name</c> attribute, or the class has no default instance.
@@ -122,7 +120,7 @@ internal static class FactoryMethod
         var written = Written(type.Name, returned, injected, text.NewLine);
 
         var first = tree.Children.OfType<MemberDeclarationNode>()
-            .Where(member => member is not ExternalMemberDeclarationNode && Procedures.Contains(member.MemberKind))
+            .Where(member => member.MemberKind.IsProcedure())
             .Select(member => MemberEdits.Extent(parse, module.Source, member))
             .FirstOrDefault();
         var edit = first switch
@@ -156,7 +154,7 @@ internal static class FactoryMethod
             VBType? carried = member switch
             {
                 VBPropertyLetMemberSymbol or VBPropertySetMemberSymbol when member.AccessModifier is AccessModifier.Public or AccessModifier.Implicit
-                    && ((VBProcedureMemberSymbol)member).Parameters.Where(parameter => parameter.Name != "Me").ToArray() is [var value]
+                    && MemberParameters.WithoutMe(((VBProcedureMemberSymbol)member).Parameters).ToArray() is [var value]
                     => value.ResolvedType,
                 VBModuleFieldVariableMemberSymbol or VBInstanceFieldVariableMemberSymbol
                     when member.AccessModifier is AccessModifier.Public => member.ResolvedType,

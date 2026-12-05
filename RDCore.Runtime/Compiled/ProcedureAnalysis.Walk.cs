@@ -72,6 +72,7 @@ internal sealed partial class ProcedureAnalysis
         VariantInformationNode information => [information.Variant, information.Library],
         TextCompareNode compare => [compare.Left, compare.Right],
         TextArgumentNode argument => [argument.Value],
+        ParamArrayArgumentNode collected => collected.Elements,
 
         ElementNode element => element.Subscripts,
         ArrayBoundNode bound => [bound.Dimension],

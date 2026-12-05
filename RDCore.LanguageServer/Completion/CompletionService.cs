@@ -140,12 +140,12 @@ internal sealed class CompletionService(
     IReferencedProjectService referencedProjects,
     IReferencedLibraryService referencedLibraries,
     ILibrarySource librarySource,
-    IClientVerbRegistry verbs,
+    ClientVerbRegistry verbs,
     IOptions<SdkAppOptions> options,
     ILogger<CompletionService> logger,
     IWorkspaceProjects workspaceProjects,
     WorkspaceCompositionCache? compositions = null,
-    IPlatformAnnotations? annotations = null) : ICompletionService
+    PlatformAnnotations? annotations = null) : ICompletionService
 {
     // the name the expression a member is accessed on is assigned to, in the line that stands for the one being typed: a name no module declares.
     private const string Probe = "RDCoreCompletionProbe";
@@ -674,7 +674,7 @@ internal sealed class CompletionService(
         }
 
         return CompletionCandidates.NamespaceOf(composition.Resolver, origin, context.Qualifier, typeContext: true) is { } owner
-            ? CompletionCandidates.TypesOf(composition.ScopeTree, owner, creatable)
+            ? CompletionCandidates.TypesOf(composition.ScopeTree, owner, origin, creatable)
             : [];
     }
 

@@ -982,9 +982,10 @@ internal sealed partial class ProcedureEmitter
         // way (CompiledActivation.EnterDirectly); through the invoker otherwise. A member of an object is the object's class's to say: its typed entry is the
         // one EnterMemberDirectly entered, called through its pointer, of the signature the member it was bound to has. A member given an object is called
         // through its binding, which gives the object to its parameter as the interpreter gives it, and so is one given a Variant it leaves out. One that
-        // returns a String or a Variant given to the standard library is called through the invoker, which holds what it returns as the statement's
-        // temporary; one that returns an object holds it so as it returns (CompiledActivation.ReturnedDirectly).
-        var returnsWhole = _analysis.Callees[call.Callee] is { Use: CallUse.Value };
+        // returns a String given to the standard library is called through the invoker, which holds what it returns as the statement's temporary; one that
+        // returns an object or a Variant holds it so as it returns, and a Variant's payload is kept as it is (CompiledActivation.ReturnedDirectly).
+        var returnsWhole = _analysis.Callees[call.Callee] is { Use: CallUse.Value, Procedure: var valued }
+            && ProcedureAnalysis.ReturnedType(valued) is not SDK.Model.Types.VBVariantType;
         var direct = returnsWhole ? null : _directs[call.Callee];
         if (direct is not null || call.IsOfAMember && !_analysis.Callees[call.Callee].Parameters.Contains(null) && !returnsWhole)
         {
@@ -1116,9 +1117,26 @@ internal sealed partial class ProcedureEmitter
             _il.Emit(OpCodes.Ldc_I4, call.Callee);
             _il.Emit(OpCodes.Ldloc, callee);
             _il.Emit(OpCodes.Ldloc, outcome);
-            _il.Emit(OpCodes.Ldloca, integral);
-            _il.Emit(OpCodes.Ldloca, floating);
-            _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.ReturnedDirectly))!);
+
+            // what a Variant of the activation is assigned is written to its cell, as a Variant's Let writes a payload; and what a String is assigned, as a
+            // String's Let writes its text (EmitTextLet).
+            if (call.VariantTarget is { } target)
+            {
+                _il.Emit(OpCodes.Ldloc, _variants[target]);
+                _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.ReturnedDirectlyInto))!);
+            }
+            else if (call.TextTarget is { } text)
+            {
+                _il.Emit(OpCodes.Ldloc, _texts[text]);
+                _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.ReturnedDirectlyIntoText))!);
+            }
+            else
+            {
+                _il.Emit(OpCodes.Ldloca, integral);
+                _il.Emit(OpCodes.Ldloca, floating);
+                _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.ReturnedDirectly))!);
+            }
+
             _il.Emit(OpCodes.Brfalse, Fail(CallFailedAt(call.Offset)));
             _il.Emit(OpCodes.Br, returned);
             _il.MarkLabel(indirect);
@@ -1176,6 +1194,12 @@ internal sealed partial class ProcedureEmitter
                 _il.Emit(OpCodes.Ldc_I4, variant.Slot);
                 _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.SetVariantReference))!);
                 _il.Emit(OpCodes.Brfalse, Fail(RecoverAt(call.Offset)));
+                continue;
+            }
+
+            if (call.Arguments[i] is ParamArrayArgumentNode)
+            {
+                _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.SetParamArray))!);
                 continue;
             }
 
@@ -1960,8 +1984,61 @@ internal sealed partial class ProcedureEmitter
             // SetVariantReference).
             case OmittedArgumentNode or VariantReferenceNode:
                 return default;
+
+            // a ParamArray: its array, made as its elements are evaluated, which the call is given as it is made (CompiledActivation.SetParamArray).
+            case ParamArrayArgumentNode collected:
+                EmitParamArray(collected, failure);
+                return default;
             default:
                 return EmitPayload(node, failure);
+        }
+    }
+
+    // the array of a ParamArray, its elements given left to right, as the interpreter collects them: a variable by its cell, a value by a copy
+    // (CompiledActivation.BeginParamArray).
+    private void EmitParamArray(ParamArrayArgumentNode collected, Label failure)
+    {
+        _il.Emit(OpCodes.Ldarg_0);
+        _il.Emit(OpCodes.Ldc_I4, collected.Elements.Count);
+        _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.BeginParamArray))!);
+        _il.Emit(OpCodes.Brfalse, failure);
+        for (var at = 0; at < collected.Elements.Count; at++)
+        {
+            switch (collected.Elements[at])
+            {
+                case ReferenceNode reference:
+                    _il.Emit(OpCodes.Ldarg_0);
+                    _il.Emit(OpCodes.Ldc_I4, at);
+                    _il.Emit(OpCodes.Ldloc, _cells[reference.Slot]);
+                    _il.Emit(OpCodes.Ldc_I4, reference.Slot);
+                    _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.CollectReference))!);
+                    break;
+
+                case VariantReferenceNode variant:
+                    _il.Emit(OpCodes.Ldarg_0);
+                    _il.Emit(OpCodes.Ldc_I4, at);
+                    _il.Emit(OpCodes.Ldloc, _variants[variant.Slot]);
+                    _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.CollectVariantReference))!);
+                    _il.Emit(OpCodes.Brfalse, failure);
+                    break;
+
+                case TextArgumentNode text:
+                    var copied = EmitTextInto(text.Value, failure);
+                    _il.Emit(OpCodes.Ldarg_0);
+                    _il.Emit(OpCodes.Ldc_I4, at);
+                    _il.Emit(OpCodes.Ldloc, copied);
+                    _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.CollectText))!);
+                    break;
+
+                case var value:
+                    var operand = EmitPayload(value, failure);
+                    _il.Emit(OpCodes.Ldarg_0);
+                    _il.Emit(OpCodes.Ldc_I4, at);
+                    _il.Emit(OpCodes.Ldc_I4, (int)value.Kind);
+                    LoadAsBoth(operand, value.Kind);
+                    _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.CollectValue))!);
+                    break;
+            }
         }
     }
 

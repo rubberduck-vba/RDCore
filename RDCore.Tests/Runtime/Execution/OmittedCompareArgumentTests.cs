@@ -86,7 +86,7 @@ public sealed class OmittedCompareArgumentTests
         // takes Widget's, and called from the body takes the body's: the caller's, never the declaring module's of what is called.
         var widget = new VBClassModuleSymbol(Workspace, Workspace, "Widget") { Directives = new ModuleDirectives(Compare: OptionCompare.Text) };
         var go = new VBProcedureMemberSymbol(Workspace, widget.Uri, "Go", ScopeKind.Instance, SymbolKindExt.Procedure, VBVoidType.TypeInfo, R, R, AccessModifier.Public);
-        go = go with { Parameters = [new VBParameterSymbol(Workspace, go.Uri, "Me", R, R, ParameterKind.ImplicitByRef, VBObjectType.TypeInfo)] };
+        go = go with { Parameters = [VBParameterSymbol.ImplicitMe(Workspace, go.Uri, R)] };
         widget = widget with { Members = [go], DefaultInterfaceMembers = [go] };
         var w = new VBModuleFieldVariableMemberSymbol(Workspace, RuntimeSourceHarness.ModuleUri, "W", ScopeKind.Module,
             VBClassType.FromClassModule(widget), R, R, AccessModifier.Private);

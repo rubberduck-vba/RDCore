@@ -565,7 +565,7 @@ public sealed class StdLibDispatchTests
         var widget = new VBClassModuleSymbol(Root, Root, "Widget") { Directives = new ModuleDirectives(Compare: OptionCompare.Text) };
         var go = new VBProcedureMemberSymbol(Root, widget.Uri, "Go", ScopeKind.Instance, SymbolKindExt.Procedure, VBVoidType.TypeInfo,
             SourceRange.Empty, SourceRange.Empty, AccessModifier.Public);
-        go = go with { Parameters = [new VBParameterSymbol(Root, go.Uri, "Me", SourceRange.Empty, SourceRange.Empty, ParameterKind.ImplicitByRef, VBObjectType.TypeInfo)] };
+        go = go with { Parameters = [VBParameterSymbol.ImplicitMe(Root, go.Uri, SourceRange.Empty)] };
         widget = widget with { Members = [go], DefaultInterfaceMembers = [go] };
         var w = new VBModuleFieldVariableMemberSymbol(Root, RuntimeSourceHarness.ModuleUri, "W", ScopeKind.Module, VBClassType.FromClassModule(widget),
             SourceRange.Empty, SourceRange.Empty, AccessModifier.Private);

@@ -128,7 +128,7 @@ public sealed class StdInteractionTests
     [TestMethod]
     public void IIf_ReturnsThePartAsItIs_NotAsAString()
     {
-        var module = new StdInteraction(Substitute.For<IRuntimeSession>());
+        var module = new StdInteraction(SubstituteSession.Create());
         var (one, half) = (new VBVariantValue(new VBIntegerValue(1)), new VBVariantValue(new VBDoubleValue(2.5)));
 
         Assert.AreSame(one, module.IIf(new VBVariantValue(new VBBooleanValue(true)), one, half).Result);
@@ -220,7 +220,7 @@ public sealed class StdInteractionTests
     {
         var interaction = Substitute.For<IUserInteraction>();
         interaction.ShowMessage(Arg.Any<MessageBoxRequest>(), Arg.Any<CancellationToken>()).Throws(new OperationCanceledException());
-        var session = Substitute.For<IRuntimeSession>();
+        var session = SubstituteSession.Create();
 
         var result = new StdInteraction(session, With(interaction)).MsgBox(new VBVariantValue(new VBStringValue("x")), VBMsgBoxStyle.VBOKCancel);
 
@@ -249,7 +249,7 @@ public sealed class StdInteractionTests
     public void ARelativeHelpFile_IsTakenFromTheCurrentDirectory()
     {
         var interaction = Substitute.For<IUserInteraction>();
-        var session = Substitute.For<IRuntimeSession>();
+        var session = SubstituteSession.Create();
         var current = Path.GetTempPath();
         session.Files.TryGetCurrentDirectory(Arg.Any<string?>(), out Arg.Any<string>()).Returns(call =>
         {
@@ -303,7 +303,7 @@ public sealed class StdInteractionTests
     public void InputBox_ThatWasCancelled_IsVbNullString_AndOneConfirmedEmpty_IsAZeroLengthString()
     {
         var interaction = Substitute.For<IUserInteraction>();
-        var module = new StdInteraction(Substitute.For<IRuntimeSession>(), With(interaction));
+        var module = new StdInteraction(SubstituteSession.Create(), With(interaction));
         var prompt = new VBVariantValue(new VBStringValue("Name?"));
 
         interaction.Prompt(Arg.Any<InputBoxRequest>(), Arg.Any<CancellationToken>()).Returns((string?)null);
@@ -335,7 +335,7 @@ public sealed class StdInteractionTests
         var interaction = Substitute.For<IUserInteraction>();
         interaction.Prompt(Arg.Any<InputBoxRequest>(), Arg.Any<CancellationToken>()).Throws(new OperationCanceledException());
 
-        var result = new StdInteraction(Substitute.For<IRuntimeSession>(), With(interaction)).InputBox(new VBVariantValue(new VBStringValue("x")));
+        var result = new StdInteraction(SubstituteSession.Create(), With(interaction)).InputBox(new VBVariantValue(new VBStringValue("x")));
 
         Assert.IsTrue(result.Result!.IsNullString);
     }
@@ -349,7 +349,7 @@ public sealed class StdInteractionTests
     {
         var interaction = Substitute.For<IUserInteraction>();
         using var stop = new CancellationTokenSource();
-        var module = new StdInteraction(Substitute.For<IRuntimeSession>(), With(interaction), stop.Token);
+        var module = new StdInteraction(SubstituteSession.Create(), With(interaction), stop.Token);
 
         module.MsgBox(new VBVariantValue(new VBStringValue("x")));
         module.InputBox(new VBVariantValue(new VBStringValue("x")));
@@ -475,7 +475,7 @@ public sealed class StdInteractionTests
         => Assert.AreEqual(94, Fail("Debug.Print Environ(Null)").Number);
 
     private static StdInteraction ModuleOver(Dictionary<string, string> variables, bool expandsMacros)
-        => new(Substitute.For<IRuntimeSession>(), environment: new ProcessEnvironment(() => variables, expandsMacros));
+        => new(SubstituteSession.Create(), environment: new ProcessEnvironment(() => variables, expandsMacros));
 
     [TestMethod]
     public void Environ_OnWindows_ExpandsTheMacrosOfAValue()
@@ -539,7 +539,7 @@ public sealed class StdInteractionTests
     [TestMethod]
     public void GetAllSettings_ASectionThatIsNotThere_IsEmpty()
     {
-        var module = new StdInteraction(Substitute.For<IRuntimeSession>(), WithSettings().World);
+        var module = new StdInteraction(SubstituteSession.Create(), WithSettings().World);
         var settings = module.GetAllSettings(new VBStringValue("MyApp"), new VBStringValue("Nothing")).Result!;
         Assert.IsInstanceOfType<VBEmptyValue>(settings.TypedValue);
     }

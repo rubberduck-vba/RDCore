@@ -30,6 +30,7 @@ internal static class CodeActionFixture
     private static object ArgumentOf(ParameterInfo parameter)
         => parameter.ParameterType == typeof(IOptions<DiagnosticsOptions>) ? Options.Create(new DiagnosticsOptions())
             : parameter.ParameterType == typeof(IOptions<SdkAppOptions>) ? Options.Create(new SdkAppOptions())
+            : parameter.ParameterType == typeof(RDCore.SDK.Extensibility.Annotations.AnnotationCatalogue) ? CoreAnnotations.Catalogue
             : throw new NotSupportedException($"an analyzer takes a {parameter.ParameterType}, which the fixture does not make");
 
     /// <summary>

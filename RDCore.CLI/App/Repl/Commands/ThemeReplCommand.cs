@@ -14,8 +14,7 @@ namespace RDCore.CLI.App.Repl.Commands;
 /// </remarks>
 /// <param name="Themes">The themes, and the current one.</param>
 /// <param name="Keys">Where the choice is read.</param>
-/// <param name="Output">Where the menu is drawn; the console unless said otherwise.</param>
-internal record class ThemeReplCommand(IAppThemeService Themes, IConsoleKeys Keys, TextWriter? Output = null) : IReplCommandDescriptor
+internal record class ThemeReplCommand(IAppThemeService Themes, IConsoleKeys Keys) : IReplCommandDescriptor
 {
     private const string Indent = "  ";
     private const string ListArgument = "LIST";
@@ -78,7 +77,7 @@ internal record class ThemeReplCommand(IAppThemeService Themes, IConsoleKeys Key
 
     private void Choose(ReplCommandContext context, IReadOnlyList<string> themes, string current, CancellationToken token)
     {
-        var output = Output ?? System.Console.Out;
+        var output = System.Console.Out;
         var selected = Math.Max(0, themes.ToList().FindIndex(theme => theme.Equals(current, StringComparison.OrdinalIgnoreCase)));
         var menu = new ConsoleMenu(themes, selected);
 

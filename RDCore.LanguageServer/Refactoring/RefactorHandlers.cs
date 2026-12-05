@@ -21,8 +21,8 @@ namespace RDCore.LanguageServer.Refactoring;
 /// answered an error.
 /// </remarks>
 internal sealed class RefactorPrepareHandler(
-    IExtractMethodService extractMethod, IPlatformClientCapabilitiesService clientCapabilities, IEncapsulateFieldService? encapsulateField = null,
-    IMoveCloserToUsageService? closerToUsage = null, IParameterReorderService? parameterReorder = null, IInlineMemberService? inlineMember = null)
+    ExtractMethodService extractMethod, IPlatformClientCapabilitiesService clientCapabilities, EncapsulateFieldService? encapsulateField = null,
+    MoveCloserToUsageService? closerToUsage = null, ParameterReorderService? parameterReorder = null, InlineMemberService? inlineMember = null)
     : RDCoreRequestHandler<RefactorPrepareRequest, RefactorPrepareResult>
 {
     protected override async Task<RefactorPrepareResult> HandleAsync(RefactorPrepareRequest request, CancellationToken token)
@@ -44,8 +44,8 @@ internal sealed class RefactorPrepareHandler(
 /// the client's to apply.
 /// </summary>
 internal sealed class RefactorApplyHandler(
-    IExtractMethodService extractMethod, IPlatformClientCapabilitiesService clientCapabilities, IEncapsulateFieldService? encapsulateField = null,
-    IMoveCloserToUsageService? closerToUsage = null, IParameterReorderService? parameterReorder = null, IInlineMemberService? inlineMember = null)
+    ExtractMethodService extractMethod, IPlatformClientCapabilitiesService clientCapabilities, EncapsulateFieldService? encapsulateField = null,
+    MoveCloserToUsageService? closerToUsage = null, ParameterReorderService? parameterReorder = null, InlineMemberService? inlineMember = null)
     : RDCoreRequestHandler<RefactorApplyRequest, RefactorWorkspaceEdit>
 {
     protected override async Task<RefactorWorkspaceEdit> HandleAsync(RefactorApplyRequest request, CancellationToken token)
@@ -85,7 +85,7 @@ internal sealed class RefactorApplyHandler(
 /// declares it, and what it would hide, before the refactoring is applied. A client's dialog asks it as its user types.
 /// </summary>
 internal sealed class RefactorIdentifierCheckHandler(
-    IExtractMethodService extractMethod, IPlatformClientCapabilitiesService clientCapabilities, IEncapsulateFieldService? encapsulateField = null)
+    ExtractMethodService extractMethod, IPlatformClientCapabilitiesService clientCapabilities, EncapsulateFieldService? encapsulateField = null)
     : RDCoreRequestHandler<RefactorCheckIdentifierRequest, RefactorIdentifierCheckResult>
 {
     protected override async Task<RefactorIdentifierCheckResult> HandleAsync(RefactorCheckIdentifierRequest request, CancellationToken token)
@@ -106,8 +106,8 @@ file static class RefactorRequests
     // Encapsulate Field is served when its service is, by prepare, checkIdentifier and apply; Move Closer To Usage, Reorder Parameters and Inline Member, by
     // prepare and apply: they ask no name to check.
     public static void Check(
-        IPlatformClientCapabilitiesService clientCapabilities, string kind, Uri? document, IEncapsulateFieldService? encapsulateField = null,
-        IMoveCloserToUsageService? closerToUsage = null, IParameterReorderService? parameterReorder = null, IInlineMemberService? inlineMember = null)
+        IPlatformClientCapabilitiesService clientCapabilities, string kind, Uri? document, EncapsulateFieldService? encapsulateField = null,
+        MoveCloserToUsageService? closerToUsage = null, ParameterReorderService? parameterReorder = null, InlineMemberService? inlineMember = null)
     {
         clientCapabilities.Require(capabilities => capabilities.Refactoring);
 

@@ -102,7 +102,7 @@ internal sealed class IntegerDataTypeAnalyzer : IModuleAnalyzer
     /// </summary>
     private sealed class Fixes
     {
-        private readonly Dictionary<SyntaxNode, SyntaxNode> _parents = new(ReferenceEqualityComparer.Instance);
+        private readonly IReadOnlyDictionary<SyntaxNode, SyntaxNode> _parents;
         private readonly DeclarationFactDto[] _declarations;
         private readonly MemberDeclarationNode[] _properties;
         private readonly bool _isStandardModule;
@@ -111,14 +111,8 @@ internal sealed class IntegerDataTypeAnalyzer : IModuleAnalyzer
         {
             _declarations = [.. declarations];
             _isStandardModule = isStandardModule;
-            _properties = [.. module.Children.OfType<MemberDeclarationNode>().Where(IsProperty)];
-            foreach (var node in module.Descendants().Prepend(module))
-            {
-                foreach (var child in node.Children)
-                {
-                    _parents.TryAdd(child, node);
-                }
-            }
+            _properties = [.. module.Children.OfType<MemberDeclarationNode>().Where(member => member.MemberKind.IsProperty())];
+            _parents = module.WrittenParents();
         }
 
         public EditFix? Of(AsTypeExpressionNode asType)
@@ -174,12 +168,11 @@ internal sealed class IntegerDataTypeAnalyzer : IModuleAnalyzer
         // the signature is the member's own: not an event's, not one that the other procedures of a property state too, and not one of a class's public
         // members, which a class that implements it states as well.
         private bool IsChosenHere(MemberDeclarationNode member)
-            => member.MemberKind is MemberKind.Procedure or MemberKind.Function or MemberKind.PropertyGet or MemberKind.PropertyLet or MemberKind.PropertySet
+            => member.MemberKind.IsProcedure()
                && (_isStandardModule || member.AccessModifier is AccessModifier.Private)
-               && !(IsProperty(member) && _properties.Any(other => !ReferenceEquals(other, member) && string.Equals(other.Name, member.Name, StringComparison.OrdinalIgnoreCase)));
-
-        private static bool IsProperty(MemberDeclarationNode member)
-            => member.MemberKind is MemberKind.PropertyGet or MemberKind.PropertyLet or MemberKind.PropertySet;
+               && !(member.MemberKind.IsProperty()
+                    && _properties.Any(other => !ReferenceEquals(other, member)
+                        && string.Equals(other.Name, member.Name, StringComparison.OrdinalIgnoreCase)));
 
         // every reference is known, and none passes it as an argument, which a ByRef parameter of type Integer takes only as an Integer.
         private bool NeverPassed(DeclarationKind kind, SourceRange declared)

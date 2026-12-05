@@ -1,5 +1,6 @@
 using RDCore.SDK.Model.Types;
 using RDCore.SDK.Model.Types.Abstract;
+using RDCore.SDK.Model.Values.Runtime;
 using System.Runtime.CompilerServices;
 
 namespace RDCore.Runtime.Compiled;
@@ -69,13 +70,15 @@ public enum LogicalOperator
 
 /// <summary>
 /// The operations of payloads of an integer type, a <c>Boolean</c> or a <c>Currency</c>, their comparisons, and the exact conversions of a payload from one
-/// scalar type to another, with a floating-point number's to an integer type: one static method per operation, told the type it operates in, that says what
-/// it did (<see cref="PayloadStatus"/>). The interpreter's evaluation on payloads and compiled code both call them, so the two are one implementation.
+/// scalar type to another, with a floating-point number's to an integer type and a <c>Currency</c>'s to a floating-point type: one static method per
+/// operation, told the type it operates in, that says what it did (<see cref="PayloadStatus"/>). The interpreter's evaluation on payloads and compiled code
+/// both call them, so the two are one implementation.
 /// </summary>
 /// <remarks>
 /// The operations are those of <strong>MS-VBAL §5.6.9.3</strong> in the type's own width, checked: a result that does not fit is an overflow, and an integer
 /// division or a modulo by zero a division by zero. An operation the boxed evaluation does by rounding declines: a <c>Currency</c> product that is not a
-/// whole number of ten-thousandths, or a conversion that is not exact, other than a floating-point number's to an integer type.
+/// whole number of ten-thousandths, or a conversion that is not exact, other than a floating-point number's to an integer type and a <c>Currency</c>'s to a
+/// floating-point type.
 /// </remarks>
 public static class PayloadOperations
 {
@@ -359,23 +362,26 @@ public static class PayloadOperations
     };
 
     // whether Convert converts every value of from to to, short of one out of the range of to: a value of to; an integer or a Boolean, to any kind (a
-    // LongLong to a Single excepted); a Single or a Double, to a Single, a Double, a Boolean or an integer type, which it rounds. What it declines of a value
-    // in range (a Currency, a Date) the boxed coercion converts.
+    // LongLong to a Single excepted); a Single or a Double, to a Single, a Double, a Boolean or an integer type, which it rounds; a Currency, to a Single, a
+    // Double or a Boolean. What it declines of a value in range (a Currency to an integer type, a Date) the boxed coercion converts.
     internal static bool DeclinesOnlyOutOfRange(ScalarKind from, ScalarKind to)
         => from == to
             || from is ScalarKind.Byte or ScalarKind.Integer or ScalarKind.Long or ScalarKind.Boolean
             || from is ScalarKind.LongLong && to is not ScalarKind.Single
-            || from is ScalarKind.Single or ScalarKind.Double && (to is ScalarKind.Single or ScalarKind.Double or ScalarKind.Boolean || IsWholeKind(to));
+            || from is ScalarKind.Single or ScalarKind.Double && (to is ScalarKind.Single or ScalarKind.Double or ScalarKind.Boolean || IsWholeKind(to))
+            || from is ScalarKind.Currency && to is ScalarKind.Single or ScalarKind.Double or ScalarKind.Boolean;
 
     /// <summary>
-    /// A payload of <paramref name="from"/> converted to <paramref name="to"/> (<strong>MS-VBAL §5.5.1.2.1</strong>), in three cases:
+    /// A payload of <paramref name="from"/> converted to <paramref name="to"/> (<strong>MS-VBAL §5.5.1.2.1</strong>), in these cases:
     /// <list type="bullet">
     /// <item><description>the conversion is exact, with no rounding to decide: an integer in the range of an integer type, an integer as a floating-point
     /// value, a <c>Date</c> as its serial, any number as a <c>Boolean</c>;</description></item>
     /// <item><description>a <c>Single</c> or a <c>Double</c> made an integer by Banker's rounding (<strong>§5.5.1.2.1.1</strong>), which overflows past
     /// the range of the type;</description></item>
     /// <item><description>a <c>Double</c>, or a <c>Date</c>'s serial (<strong>§5.5.1.2.3</strong>), made the nearest <c>Single</c>, which overflows past
-    /// the magnitude range of a <c>Single</c>.</description></item>
+    /// the magnitude range of a <c>Single</c>;</description></item>
+    /// <item><description>a <c>Currency</c> made the nearest <c>Single</c> or <c>Double</c>, rounded once, as the boxed coercion makes it
+    /// (<see cref="VBCurrencyType.ToDouble"/>, <see cref="VBCurrencyType.ToSingle"/>).</description></item>
     /// </list>
     /// Anything else is the boxed coercion's, which rounds, and declines.
     /// </summary>
@@ -425,14 +431,21 @@ public static class PayloadOperations
             return PayloadStatus.Ok;
         }
 
-        // a Currency is a whole number in an integer type when it is one, which nothing rounds; as a floating-point value it is the Double nearest a decimal
-        // number, which is the boxed coercion's.
+        // a Currency is a whole number in an integer type when it is one, which nothing rounds; as a Single or a Double it is the one nearest the decimal
+        // number it is, rounded once, as the boxed coercion makes it (VBCurrencyType).
         if (from is ScalarKind.Currency)
         {
             if (to is ScalarKind.Byte or ScalarKind.Integer or ScalarKind.Long or ScalarKind.LongLong && integral % CurrencyScale == 0
                 && IsInRange(to, integral / CurrencyScale))
             {
                 resultIntegral = integral / CurrencyScale;
+                return PayloadStatus.Ok;
+            }
+
+            if (to is ScalarKind.Single or ScalarKind.Double)
+            {
+                var currency = new VBRuntimeCurrencyValue(integral);
+                resultFloating = to is ScalarKind.Double ? VBCurrencyType.ToDouble(currency) : VBCurrencyType.ToSingle(currency);
                 return PayloadStatus.Ok;
             }
 

@@ -1,4 +1,5 @@
 using RDCore.Runtime.Execution;
+using RDCore.SDK.Semantics;
 using RDCore.Runtime.LanguageCore.Instructions;
 using RDCore.Runtime.Semantics;
 using RDCore.SDK.Model.Symbols;
@@ -114,7 +115,7 @@ internal sealed partial class ProcedureAnalysis
         if (Bind(assignment.Target) is not BoundMember { IsLateBound: false, Arguments: null } target
             || (target.DeclaredClass ?? DeclaredClassOf(target)) is not { } declared
             || AccessorOf(declared, target.Access.Member.IdentifierName, isSet) is not { } accessor
-            || RuntimeProcedureInvoker.GetParameters(accessor) is not [{ Name: SDK.Model.Tokens.Me }, var valueParameter]
+            || MemberParameters.Of(accessor) is not [{ IsImplicitMe: true }, var valueParameter]
             || IsObjectType(valueParameter.ResolvedType) != isSet
             || !ConvertsWithoutDeclining(assignment.Value, valueParameter)
             || ReceiverOf(target) is not { IsMe: false } receiver)
@@ -136,10 +137,10 @@ internal sealed partial class ProcedureAnalysis
     }
 
     // whether compiled code converts the value to the kind of the parameter without declining, whatever value of its declared type it is, short of one out of
-    // the parameter's range, which is an error the interpreter raises (PayloadOperations.DeclinesOnlyOutOfRange). What it would decline (a Currency, a
-    // Variant, a Date) it hands the interpreter to assign, as any member's (MemberLetStep). An object parameter's value is Set-coerced, and declines nothing.
-    // A String parameter of variable length is given the value's text: compiled code evaluates it (TextArgumentNode), or leaves the assignment to the
-    // interpreter.
+    // the parameter's range, which is an error the interpreter raises (PayloadOperations.DeclinesOnlyOutOfRange). What it would decline (a Currency to an
+    // integer type, a Variant, a Date) it hands the interpreter to assign, as any member's (MemberLetStep). An object parameter's value is Set-coerced, and
+    // declines nothing. A String parameter of variable length is given the value's text: compiled code evaluates it (TextArgumentNode), or leaves the
+    // assignment to the interpreter.
     private bool ConvertsWithoutDeclining(ExpressionNode value, VBParameterSymbol parameter)
     {
         if (IsObjectType(parameter.ResolvedType) || IsText(parameter.ResolvedType))

@@ -63,15 +63,10 @@ internal readonly record struct NameOccurrence(
 
 internal sealed record class NameOccurrences(IReadOnlyList<NameOccurrence> Occurrences, IReadOnlyList<NameOccurrence> Unknown)
 {
-    private static readonly IReadOnlySet<MemberKind> Procedures = new HashSet<MemberKind>
-    {
-        MemberKind.Procedure, MemberKind.Function, MemberKind.PropertyGet, MemberKind.PropertyLet, MemberKind.PropertySet,
-    };
-
     public static string? NameAt(RenameModule module, SourcePosition position)
     {
         var lines = LinesOf(module.Source);
-        foreach (var (node, parent) in Walk(module.Syntax))
+        foreach (var (node, parent) in module.Syntax.WrittenNodesWithParent())
         {
             if (WrittenName(node, parent, lines) is { } written && Contains(written.Range, position))
             {
@@ -88,7 +83,7 @@ internal sealed record class NameOccurrences(IReadOnlyList<NameOccurrence> Occur
     public static IEnumerable<(string Name, SourceRange Range)> TypeNamesIn(RenameModule module)
     {
         var lines = LinesOf(module.Source);
-        foreach (var (node, _) in Walk(module.Syntax))
+        foreach (var (node, _) in module.Syntax.WrittenNodesWithParent())
         {
             if (node is not AsTypeExpressionNode { TypeName: { Length: > 0 } name } clause)
             {
@@ -116,11 +111,11 @@ internal sealed record class NameOccurrences(IReadOnlyList<NameOccurrence> Occur
     public static IReadOnlyDictionary<SourcePosition, NameAccess> AssignedIn(RenameModule module)
     {
         var assigned = new Dictionary<SourcePosition, NameAccess>();
-        foreach (var procedure in module.Syntax.Descendants().OfType<MemberDeclarationNode>().Where(member => Procedures.Contains(member.MemberKind)))
+        foreach (var procedure in module.Syntax.Descendants().OfType<MemberDeclarationNode>().Where(member => member.MemberKind.IsProcedure()))
         {
             if (procedure.MemberKind is MemberKind.Function or MemberKind.PropertyGet)
             {
-                foreach (var (node, parent) in Walk(procedure))
+                foreach (var (node, parent) in procedure.WrittenNodesWithParent())
                 {
                     // the name before a dot is the result variable, an object the member after it is of (Filled.Add): the member is not.
                     if (node is SimpleNameExpressionNode name
@@ -175,7 +170,7 @@ internal sealed record class NameOccurrences(IReadOnlyList<NameOccurrence> Occur
     {
         var lines = LinesOf(module.Source);
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var (node, parent) in Walk(module.Syntax))
+        foreach (var (node, parent) in module.Syntax.WrittenNodesWithParent())
         {
             if (WrittenName(node, parent, lines) is { Kind: OccurrenceKind.Name or OccurrenceKind.Member } written
                 && Contains(range, written.Range.Start) && seen.Add(written.Name))
@@ -188,7 +183,7 @@ internal sealed record class NameOccurrences(IReadOnlyList<NameOccurrence> Occur
     public static IEnumerable<SourcePosition> DeclarationsIn(RenameModule module, SourceRange range)
     {
         var lines = LinesOf(module.Source);
-        foreach (var (node, parent) in Walk(module.Syntax))
+        foreach (var (node, parent) in module.Syntax.WrittenNodesWithParent())
         {
             if (WrittenName(node, parent, lines) is { Kind: OccurrenceKind.Declaration } written && Contains(range, written.Range.Start))
             {
@@ -209,7 +204,7 @@ internal sealed record class NameOccurrences(IReadOnlyList<NameOccurrence> Occur
         var facts = FactsOf(context, module);
         var lines = LinesOf(module.Source);
         var written = new List<NameOccurrence>();
-        foreach (var (node, parent) in Walk(module.Syntax))
+        foreach (var (node, parent) in module.Syntax.WrittenNodesWithParent())
         {
             if (WrittenName(node, parent, lines) is not { Kind: OccurrenceKind.Name } name || !Contains(range, name.Range.Start))
             {
@@ -240,7 +235,7 @@ internal sealed record class NameOccurrences(IReadOnlyList<NameOccurrence> Occur
         {
             var facts = FactsOf(context, module);
             var lines = LinesOf(module.Source);
-            foreach (var (node, parent) in Walk(module.Syntax))
+            foreach (var (node, parent) in module.Syntax.WrittenNodesWithParent())
             {
                 // a name written in an expression the parser kept as text is not analyzed (RD-VBAL 2.6.1): what it refers to there is not known.
                 if (node is UnbuiltExpressionTriviaNode unbuilt)
@@ -347,7 +342,7 @@ internal sealed record class NameOccurrences(IReadOnlyList<NameOccurrence> Occur
         }
 
         var facts = new Dictionary<SyntaxNodeId, ExpressionFact>();
-        foreach (var declaration in module.Syntax.Children.OfType<MemberDeclarationNode>().Where(declaration => Procedures.Contains(declaration.MemberKind)))
+        foreach (var declaration in module.Syntax.Children.OfType<MemberDeclarationNode>().Where(declaration => declaration.MemberKind.IsProcedure()))
         {
             var origin = CompletionCandidates.OriginAt(context.ScopeTree, module.Module, declaration.SourceLocation.Range.Start, module.Document);
             var scope = context.ScopeTree.ScopeFor(origin);
@@ -640,22 +635,6 @@ internal sealed record class NameOccurrences(IReadOnlyList<NameOccurrence> Occur
     {
         var procedure = text[(text.LastIndexOf('!') + 1)..].Trim();
         return string.Equals(procedure[(procedure.LastIndexOf('.') + 1)..], name, StringComparison.OrdinalIgnoreCase);
-    }
-
-    public static IEnumerable<(SyntaxNode Node, SyntaxNode? Parent)> Walk(SyntaxNode root)
-    {
-        var pending = new Stack<(SyntaxNode Node, SyntaxNode? Parent)>();
-        pending.Push((root, null));
-        while (pending.Count > 0)
-        {
-            var (node, parent) = pending.Pop();
-            yield return (node, parent);
-            // what is written, the headers of a procedure in the other branches of a #If block among it: a name there is renamed and found too.
-            foreach (var child in node.WrittenChildNodes().Reverse())
-            {
-                pending.Push((child, node));
-            }
-        }
     }
 
     public static Func<ExpressionNode, SemanticId?> BindingsOf(RenameContext context, RenameModule module)

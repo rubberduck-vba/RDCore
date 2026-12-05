@@ -72,7 +72,7 @@ internal sealed class RunCommand(IFileSystem fileSystem, IProjectFileLoader proj
             return ProgramRunner.Refused;
         }
 
-        var profile = RuntimeEnvironmentProfile.Of(runner.Environment) with { Configuration = options.Configuration };
+        var profile = runner.Environment with { Configuration = options.Configuration };
         var (provider, modules, problems) = await runner.LoadProgramAsync(workspace, profile, DialogsOf(workspace.Project.Build), token);
         using var session = provider;
 

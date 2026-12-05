@@ -22,7 +22,7 @@ public sealed partial class RuntimeExpressionEvaluator
     // MS-VBAL §5.3.1.11 does not say when an argument is evaluated: the order MS-VBA evaluates them in (ArgumentOrder), of the arguments as they are bound
     // with the call, or as they are mapped to the parameters.
     private ArgumentOrder OrderOf(IRuntimeSession session, RuntimeEvaluationContext context, int count, ImmutableArray<BoundArgument> given,
-        ExpressionNode?[]? mapped, ImmutableArray<ExpressionNode> paramArrayArguments)
+        ExpressionNode?[]? mapped, ImmutableArray<ExpressionNode> paramArrayArguments, ExpressionNode? reachedThrough)
     {
         if (!given.IsDefault)
         {
@@ -34,6 +34,7 @@ public sealed partial class RuntimeExpressionEvaluator
             return ArgumentOrder.InPlace(count);
         }
 
+        // a call bound late is ordered by ArgumentOrder.InWrittenOrder. A map is one call site's, so whether it is late-bound is asked once, with the order.
         return _mappedOrders.TryGetValue(mapped, out var order) ? order : _mappedOrders[mapped] = MappedOrder();
 
         ArgumentOrder MappedOrder()
@@ -52,7 +53,7 @@ public sealed partial class RuntimeExpressionEvaluator
                 values[i] = value is AddressOfExpressionNode ? null : BoundTreeOf(session, value, context);
             }
 
-            return ArgumentOrder.Of(values, last);
+            return IsLateBound(session, context, reachedThrough) ? ArgumentOrder.InWrittenOrder(values) : ArgumentOrder.Of(values, last);
         }
     }
 
@@ -61,9 +62,12 @@ public sealed partial class RuntimeExpressionEvaluator
     // makes a call has every argument passed by value evaluated before it, as the call could change what the argument reads; and in a call statement, the
     // calls inside the arguments of the target's member calls are made before the last argument is evaluated (ArgumentOrder.TargetCallsIn). The arguments
     // are given as they are bound with the call, or as they are written. Null when the arguments call nothing and the target nothing either, or reads
-    // nothing the target could change: the target is evaluated first. Otherwise what End lets go of.
+    // nothing the target could change: the target is evaluated first. Otherwise what End lets go of. A call bound late is evaluated in the order
+    // ArgumentOrder's remarks give (ArgumentOrder.InWrittenOrder); one in an expression whose arguments call nothing is ordered where it is bound
+    // (OrderOf).
     private ArgumentCalls? EvaluateArgumentsFirst(IRuntimeSession session, RuntimeEvaluationContext context, BoundNode? target,
-        ImmutableArray<BoundArgument> given, ImmutableArray<ExpressionNode> written, bool statement, out RuntimeSemanticsEvaluationResult? error)
+        ImmutableArray<BoundArgument> given, ImmutableArray<ExpressionNode> written, bool statement, bool lateBound,
+        out RuntimeSemanticsEvaluationResult? error)
     {
         error = null;
         if (session.CallStack.Current is not CallStackFrame || given.IsDefault && written.IsDefaultOrEmpty || IsAnEvaluatedIndexList(written))
@@ -73,8 +77,17 @@ public sealed partial class RuntimeExpressionEvaluator
 
         var values = given.IsDefault ? WrittenValues(session, context, written) : default;
         var order = given.IsDefault ? ArgumentOrder.Of(values, LastOf(values)) : ArgumentOrder.Of(given);
-        var targetCalls = target is not null && (ArgumentOrder.ContainsCall(target) || ArgumentOrder.NewIn(target).Any());
-        if (!order.AnyCall && !(targetCalls && AnyRead()))
+        var targetCalls = target is not null && (ArgumentOrder.ContainsCall(target) || ArgumentOrder.ContainsNew(target));
+        var anyCall = order.AnyCall;
+        if (lateBound)
+        {
+            // a call bound late has no bound arguments (ArgumentOrder.InWrittenOrder); a call statement with more than one argument to evaluate orders
+            // them here, calls among them or not.
+            order = ArgumentOrder.InWrittenOrder(values);
+            anyCall |= statement && values.Count(static value => value is { } && !ArgumentOrder.IsReference(value)) > 1;
+        }
+
+        if (!anyCall && !(targetCalls && AnyRead()))
         {
             return null;
         }
@@ -137,8 +150,9 @@ public sealed partial class RuntimeExpressionEvaluator
         RuntimeSemanticsEvaluationResult? Evaluated(BoundNode node, Evaluation evaluation, bool byValue)
         {
             if (evaluation is Evaluation.Whole
-                || evaluation is Evaluation.Rest && !IsReference(node) && (ArgumentOrder.ContainsCall(node) || ArgumentOrder.NewIn(node).Any())
-                || evaluation is Evaluation.Rest && targetCalls && node is not BoundLiteral && (!IsReference(node) || byValue && IsScalarVariable(node)))
+                || evaluation is Evaluation.Rest && !ArgumentOrder.IsReference(node) && (ArgumentOrder.ContainsCall(node) || ArgumentOrder.ContainsNew(node))
+                || evaluation is Evaluation.Rest && targetCalls && node is not BoundLiteral
+                    && (!ArgumentOrder.IsReference(node) || byValue && IsScalarVariable(node)))
             {
                 return calls.Know(this, session, node, context, whole: true);
             }
@@ -148,7 +162,7 @@ public sealed partial class RuntimeExpressionEvaluator
                 return callFailed;
             }
 
-            if (evaluation is Evaluation.Rest)
+            if (evaluation is Evaluation.Rest && ArgumentOrder.ContainsNew(node))
             {
                 foreach (var created in ArgumentOrder.NewIn(node))
                 {
@@ -165,7 +179,7 @@ public sealed partial class RuntimeExpressionEvaluator
         // whether an argument reads what a call could change: one passed by value, or one that is not a reference and not a literal.
         bool AnyRead()
             => given.IsDefault
-                ? values.Any(static value => value is not null and not BoundLiteral && !IsReference(value))
+                ? values.Any(static value => value is not null and not BoundLiteral && !ArgumentOrder.IsReference(value))
                 : given.Any(static argument => argument is { Passing: ArgumentPassing.Value, Value: not null and not BoundLiteral }
                     || argument.Elements.Any(static element => element is not BoundLiteral));
 
@@ -238,9 +252,6 @@ public sealed partial class RuntimeExpressionEvaluator
         CallsOnly,
         Rest,
     }
-
-    // an argument a parameter passed by reference can be given as the variable, the element or the field it is: not evaluated ahead of the binding.
-    private static bool IsReference(BoundNode node) => node is BoundVariable || node is BoundIndex or BoundMember && !ArgumentOrder.IsCall(node);
 
     private ImmutableArray<BoundNode?> WrittenValues(IRuntimeSession session, RuntimeEvaluationContext context, ImmutableArray<ExpressionNode> written)
     {

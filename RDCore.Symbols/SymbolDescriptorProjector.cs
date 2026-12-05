@@ -6,6 +6,7 @@ using RDCore.SDK.Model.Types.Abstract;
 using RDCore.SDK.Model.Types.Complex;
 using RDCore.SDK.Platform.Protocol;
 using RDCore.SDK.Runtime.StdLib;
+using RDCore.SDK.Semantics;
 using RDCore.SDK.Workspace.Forms;
 using System.Collections.Immutable;
 
@@ -211,12 +212,7 @@ public static class SymbolDescriptorProjector
     // projected twice and allocated twice on every activation.
     private static ImmutableArray<LocalDescriptor> LocalsOf(Symbol symbol, IEnumerable<Symbol> children, string moduleKey)
     {
-        var declared = symbol switch
-        {
-            VBReturningMemberSymbol returning => returning.Locals,
-            VBProcedureMemberSymbol procedure => procedure.Locals,
-            _ => ImmutableArray<BoundTypedSymbol>.Empty,
-        };
+        var declared = symbol is VBTypeMemberSymbol member ? MemberLocals.Of(member) : ImmutableArray<BoundTypedSymbol>.Empty;
 
         // a local reaches the projector two ways: on its own procedure's Locals, and as a child of it
         // in the flat symbol stream (by ParentUri). Which of the two a given provider populates is its
@@ -267,8 +263,7 @@ public static class SymbolDescriptorProjector
         var declared = symbol switch
         {
             VBConstantMemberSymbol moduleConstant => [moduleConstant],
-            VBReturningMemberSymbol returning => returning.Locals.OfType<Symbol>(),
-            VBProcedureMemberSymbol procedure => procedure.Locals.OfType<Symbol>(),
+            VBTypeMemberSymbol member => MemberLocals.Of(member).OfType<Symbol>(),
             _ => [],
         };
 
@@ -309,13 +304,7 @@ public static class SymbolDescriptorProjector
 
     private static ImmutableArray<ParameterDescriptor> ParametersOf(Symbol symbol, string moduleKey)
     {
-        var parameters = symbol switch
-        {
-            VBReturningMemberSymbol returning => returning.Parameters,
-            VBProcedureMemberSymbol procedure => procedure.Parameters,
-            VBEventMemberSymbol @event => @event.Parameters,
-            _ => [],
-        };
+        var parameters = symbol is VBTypeMemberSymbol member ? MemberParameters.Of(member) : [];
         if (parameters.IsDefaultOrEmpty)
         {
             return [];
@@ -328,6 +317,7 @@ public static class SymbolDescriptorProjector
             {
                 Name = parameter.Name,
                 ParameterKind = parameter.ParameterKind,
+                IsImplicitMe = parameter.IsImplicitMe,
                 IsOptional = parameter.IsOptional,
                 IsParamArray = parameter is ParamArrayParameterSymbol,
                 DefaultValue = parameter.DefaultValue,

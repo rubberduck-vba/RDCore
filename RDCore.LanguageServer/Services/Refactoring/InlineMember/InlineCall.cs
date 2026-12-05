@@ -302,7 +302,7 @@ internal static class InlineCall
             _ => false,
         };
 
-        var nodes = NameOccurrences.Walk(module).Select(each => each.Node).ToArray();
+        var nodes = module.WrittenNodesWithParent().Select(each => each.Node).ToArray();
         foreach (var node in nodes)
         {
             switch (node)
@@ -492,13 +492,6 @@ internal static class InlineCall
             .Order(StringComparer.OrdinalIgnoreCase);
     }
 
-    private static System.Collections.Immutable.ImmutableArray<VBParameterSymbol> ParametersOf(Symbol member) => ParameterLists.WithoutMe(member switch
-    {
-        VBProcedureMemberSymbol procedure => procedure.Parameters,
-        VBReturningMemberSymbol returning => returning.Parameters,
-        _ => [],
-    });
-
     // writes the inlined body at the call: syntax and text are the caller's module, source and sourceText the callee's, the same module or another one.
     private sealed class Writer(
         RenameContext context, RenameModule syntax, TextLines text, RenameModule source, TextLines sourceText, Symbol callee,
@@ -628,7 +621,7 @@ internal static class InlineCall
                 return null;
             }
 
-            var parameters = ParametersOf(callee);
+            var parameters = ParameterRemoval.ParametersOf(callee);
             var map = ArgumentMapping.Map(parameters, site.Arguments);
             if (map.Error is not ArgumentMappingError.None || map.Mapped is not { } mapped
                 || parameters.Any(parameter => parameter is ParamArrayParameterSymbol))
@@ -726,7 +719,7 @@ internal static class InlineCall
         }
 
         private SourceRange CallerRange()
-            => NameOccurrences.Walk(syntax.Syntax).Select(each => each.Node).OfType<MemberDeclarationNode>()
+            => syntax.Syntax.WrittenNodesWithParent().Select(each => each.Node).OfType<MemberDeclarationNode>()
                 .First(member => member.SourceLocation.Range.Start <= call.SourceLocation.Range.Start
                     && call.SourceLocation.Range.End <= member.SourceLocation.Range.End)
                 .SourceLocation.Range;
@@ -734,7 +727,7 @@ internal static class InlineCall
         // each parameter bound to its argument, in parameter order (MS-VBAL §5.3.1.11).
         private InlineRefusal? Arguments()
         {
-            var parameters = ParametersOf(callee);
+            var parameters = ParameterRemoval.ParametersOf(callee);
             var map = ArgumentMapping.Map(parameters, site.Arguments);
             if (map.Error is not ArgumentMappingError.None || map.Mapped is not { } mapped)
             {
@@ -1375,7 +1368,7 @@ internal static class InlineCall
         // a label no line of the caller has, and no name it writes (MS-VBAL §5.4.1.1: labels are unique within a procedure).
         private string FreshLabel(string stem)
         {
-            var labels = NameOccurrences.Walk(syntax.Syntax).Select(each => each.Node).OfType<LineLabelNode>()
+            var labels = syntax.Syntax.WrittenNodesWithParent().Select(each => each.Node).OfType<LineLabelNode>()
                 .Where(each => Within(each.SourceLocation.Range, CallerRange())).Select(each => each.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
             if (NewNames.ValidityOf(stem) is not NewNameValidity.Valid)
             {

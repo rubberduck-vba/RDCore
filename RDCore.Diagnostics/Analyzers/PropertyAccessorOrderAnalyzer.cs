@@ -37,11 +37,12 @@ internal sealed class PropertyAccessorOrderAnalyzer : IModuleAnalyzer
         }
 
         var blocks = ConditionalCompilationBlocks.Of(parse.PrecompilerTrivia);
-        var properties = module.Children.OfType<MemberDeclarationNode>().Where(member => member is not ExternalMemberDeclarationNode && RankOf(member) >= 0);
+        var properties = module.Children.OfType<MemberDeclarationNode>().Where(member => member.MemberKind.IsProperty());
         foreach (var accessors in properties.GroupBy(member => member.Name, StringComparer.OrdinalIgnoreCase))
         {
             var written = accessors.ToList();
-            var misplaced = written.Where((accessor, index) => written.Take(index).Any(earlier => RankOf(earlier) > RankOf(accessor)
+            var misplaced = written.Where((accessor, index) => written.Take(index).Any(earlier
+                => earlier.MemberKind.AccessorRank() > accessor.MemberKind.AccessorRank()
                 && !blocks.AreAlternatives(earlier.SourceLocation, accessor.SourceLocation))).FirstOrDefault();
             if (misplaced is not null)
             {
@@ -56,13 +57,4 @@ internal sealed class PropertyAccessorOrderAnalyzer : IModuleAnalyzer
             }
         }
     }
-
-    // where an accessor reads best: Get, then Let, then Set; negative for any other member.
-    private static int RankOf(MemberDeclarationNode member) => member.MemberKind switch
-    {
-        MemberKind.PropertyGet => 0,
-        MemberKind.PropertyLet => 1,
-        MemberKind.PropertySet => 2,
-        _ => -1,
-    };
 }

@@ -20,7 +20,7 @@ public sealed class StdFileSystemTests
 {
     private static IRuntimeSession SessionWithOpen(params int[] fileNumbers)
     {
-        var session = Substitute.For<IRuntimeSession>();
+        var session = SubstituteSession.Create();
         var files = Substitute.For<IFileChannels>();
         files.TryGet(Arg.Any<int>(), out Arg.Any<IFileChannel?>())
             .Returns(call => fileNumbers.Contains(call.ArgAt<int>(0)));

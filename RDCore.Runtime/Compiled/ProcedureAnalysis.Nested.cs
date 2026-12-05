@@ -9,8 +9,10 @@ using RDCore.SDK.Model.Source;
 using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Model.Symbols.Abstract;
 using RDCore.SDK.Model.Symbols.VBProject;
+using RDCore.SDK.Model.Types;
 using RDCore.Runtime.LanguageCore.Binding;
 using RDCore.SDK.Runtime.StdLib;
+using RDCore.SDK.Semantics;
 
 namespace RDCore.Runtime.Compiled;
 
@@ -161,12 +163,13 @@ internal sealed partial class ProcedureAnalysis
         _ => null,
     };
 
-    // whether a function returns kind, or what is not a scalar: one that returns another scalar kind is called inside the value, as NestedCall calls one,
-    // and what it returns is let-coerced to kind (MS-VBAL §5.4.3.8).
+    // whether a function returns kind, or what is neither a scalar nor a Variant: one that returns another scalar kind is called inside the value, as
+    // NestedCall calls one, and one that returns a Variant as ValueCallOf calls one; what it returns is let-coerced to kind (MS-VBAL §5.4.3.8), and an error
+    // of the coercion (Overflow, Type mismatch) is raised by the interpreter, given what the call returned (UnvariantNode).
     private static bool ReturnsKind(VBTypeMemberSymbol function, ScalarKind kind)
-        => ScalarKinds.Of(ReturnedType(function)) is not { } returned || returned == kind;
+        => ReturnedType(function) is var returned && (ScalarKinds.Of(returned) is { } of ? of == kind : returned is not VBVariantType);
 
-    // a Let of a scalar variable of the activation, or of the scalar result variable, of what a function returns of another scalar kind.
+    // a Let of a scalar variable of the activation, or of the scalar result variable, of what a function returns of another scalar kind or of a Variant.
     private bool CallsForAnotherKind(BoundNode target, BoundNode value)
     {
         var kind = target switch
@@ -344,9 +347,9 @@ internal sealed partial class ProcedureAnalysis
             return null;
         }
 
-        var parameters = RuntimeProcedureInvoker.GetParameters(function).AsSpan();
+        var parameters = MemberParameters.Of(function).AsSpan();
         int? receiver = null;
-        if (parameters is [{ Name: Tokens.Me }, ..])
+        if (parameters is [{ IsImplicitMe: true }, ..])
         {
             if (OwnMemberReceiver(function, named) is not { } me || !CalledAs(function, use))
             {
@@ -520,6 +523,8 @@ internal sealed partial class ProcedureAnalysis
         // calls, and a String variable given by reference, which the call may change before the expression reads it where compiled code does not see a
         // read of it (ReadAndPassed), are the interpreter's.
         TextArgumentNode { Value: var text } => CallsNothing(text),
+        // the elements of a ParamArray, collected as the call is made: none of them calls (ParamArrayOf).
+        ParamArrayArgumentNode collected => collected.Elements.All(Admits),
         _ => false,
     };
 
@@ -571,8 +576,11 @@ internal sealed partial class ProcedureAnalysis
         var after = ReadAfterEveryCall(step);
         var nodes = Within(step).OfType<PayloadNode>().ToList();
         // the arguments of each call: of one inside the expression, and of the call of the statement itself - a call statement, a function whose result
-        // is assigned whole.
-        var given = Within(step).Select(ArgumentsOf).OfType<IReadOnlyList<PayloadNode>>().ToList();
+        // is assigned whole. The elements of a ParamArray are passed as its arguments are.
+        var given = Within(step).Select(ArgumentsOf).OfType<IReadOnlyList<PayloadNode>>()
+            .Select(static list => (IReadOnlyList<PayloadNode>)[
+                .. list.SelectMany(static argument => argument is ParamArrayArgumentNode collected ? collected.Elements : [argument])])
+            .ToList();
         var passed = given.SelectMany(list => list.OfType<ReferenceNode>().Select(reference => reference.Slot)
             .Concat(list.OfType<VariantReferenceNode>().Select(reference => reference.Slot))).ToHashSet();
         var arguments = new HashSet<KnownNode>(given.SelectMany(list => list.SelectMany(Within)).OfType<KnownNode>(), ReferenceEqualityComparer.Instance);

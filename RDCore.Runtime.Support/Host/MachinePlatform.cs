@@ -3,6 +3,7 @@ using RDCore.External.Settings;
 using RDCore.External.Windows.Interaction;
 using RDCore.External.Windows.Settings;
 using RDCore.SDK.Runtime.Abstract.Execution;
+using RDCore.SDK.Runtime;
 
 namespace RDCore.Runtime.Support.Host;
 
@@ -31,6 +32,6 @@ internal static class MachinePlatform
     /// </summary>
     /// <param name="environment">The environment, which says whether the registry is asked for.</param>
     /// <param name="workspace">The workspace application settings.</param>
-    public static IProgramSettings ProgramSettings(IRuntimeEnvironmentProfile environment, IWorkspaceSettings workspace)
+    public static IProgramSettings ProgramSettings(RuntimeEnvironmentProfile environment, IWorkspaceSettings workspace)
         => environment.LegacyRegistrySettings && OperatingSystem.IsWindows() ? new RegistryProgramSettings() : new JsonProgramSettings(workspace);
 }

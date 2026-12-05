@@ -209,9 +209,7 @@ public static class DeclarationStaticSemanticsEvaluator
 
     private static bool AreOneDeclaration((MemberKind? Kind, SourceLocation Location) prior, (MemberKind? Kind, SourceLocation Location) next, ConditionalCompilationBlocks blocks)
         => blocks.AreAlternatives(prior.Location, next.Location)
-            || (IsAccessor(prior.Kind) && IsAccessor(next.Kind) && prior.Kind != next.Kind);
-
-    private static bool IsAccessor(MemberKind? kind) => kind is MemberKind.PropertyGet or MemberKind.PropertyLet or MemberKind.PropertySet;
+            || (prior.Kind is { } priorKind && priorKind.IsProperty() && next.Kind is { } nextKind && nextKind.IsProperty() && priorKind != nextKind);
 
     // the directive an option is a value of: each value of Option Compare and of Option Base is that one directive (MS-VBAL §5.2.1.1, §5.2.1.2).
     private static ModuleOptions DirectiveOf(ModuleOptions option) => option switch
@@ -240,7 +238,7 @@ public static class DeclarationStaticSemanticsEvaluator
         foreach (var member in members)
         {
             CheckDeclaredType(module, member, member.SelectionRange, member.ParentUri, resolver, errors);
-            CheckAutoInstantiation(member, member.SelectionRange, member.ParentUri, errors);
+            CheckAutoInstantiation(module, member, member.SelectionRange, member.ParentUri, errors);
 
             // a field of a user-defined type is the type's, not the module's, and comes with it. Only a procedural module is refused as its type: a name that
             // does not resolve is not checked there, and loads as it did before a field's type was checked at all.
@@ -249,7 +247,7 @@ public static class DeclarationStaticSemanticsEvaluator
                 CheckDeclaredType(module, field, field.SelectionRange, member.ParentUri, resolver, errors, onlyAModule: true);
             }
 
-            foreach (var parameter in ParametersOf(member))
+            foreach (var parameter in MemberParameters.Of(member))
             {
                 CheckDeclaredType(module, parameter, parameter.SelectionRange, member.ParentUri, resolver, errors,
                     mayBeAny: member is VBExternalFunctionMemberSymbol or VBExternalSubMemberSymbol);
@@ -262,33 +260,19 @@ public static class DeclarationStaticSemanticsEvaluator
 
             // a local constant's type is refused only for a procedural module, as a field's is: a name that does not resolve loads, as it did when the
             // language server sent that name as no type at all.
-            foreach (var local in LocalsOf(member))
+            foreach (var local in MemberLocals.Of(member))
             {
                 CheckDeclaredType(module, local, local.SelectionRange, member.ParentUri, resolver, errors, onlyAModule: local is VBLocalConstantSymbol);
-                CheckAutoInstantiation(local, local.SelectionRange, member.ParentUri, errors);
+                CheckAutoInstantiation(module, local, local.SelectionRange, member.ParentUri, errors);
             }
         }
     }
 
-    internal static ImmutableArray<VBParameterSymbol> ParametersOf(VBTypeMemberSymbol member) => member switch
-    {
-        VBReturningMemberSymbol returning => returning.Parameters,
-        VBProcedureMemberSymbol procedure => procedure.Parameters,
-        VBEventMemberSymbol declaredEvent => declaredEvent.Parameters,
-        _ => [],
-    };
-
-    internal static ImmutableArray<BoundTypedSymbol> LocalsOf(VBTypeMemberSymbol member) => member switch
-    {
-        VBReturningMemberSymbol returning => returning.Locals,
-        VBProcedureMemberSymbol procedure => procedure.Locals,
-        _ => [],
-    };
-
     // MS-VBAL §5.2.3.1.4: "The specified type of an <as-auto-object> element MUST be a named class", of which an object is created - of an array's, each
     // element's. MS-VBA reads the name of a type that is no class at all - a number, a String, a Boolean, a Date, Variant, Object - as a syntax error, and
     // calls one that is no class - a user-defined type, an enumeration - an invalid use of New (observed in Excel).
-    private static void CheckAutoInstantiation(Symbol declared, SourceRange range, Uri document, ImmutableArray<VBCompileErrorInfo>.Builder errors)
+    private static void CheckAutoInstantiation(
+        Symbol module, Symbol declared, SourceRange range, Uri document, ImmutableArray<VBCompileErrorInfo>.Builder errors)
     {
         if (!declared.GetProperty(SymbolProperties.AutoInstantiated) || declared is not ITypedSymbol { ResolvedType: var declaredType })
         {
@@ -341,7 +325,7 @@ public static class DeclarationStaticSemanticsEvaluator
                 errors.Add(VBCompileErrorInfo.For(VBCompileErrorId.InvalidUseOfNewKeyword, location,
                     string.Format(Exceptions.VBCompileError_InvalidUseOfNewKeyword_NotCreatable_Verbose, declared.Name, classModule.Name, library)));
             }
-            else if (!string.Equals(declared.WorkspaceRoot.AbsoluteUri, classModule.WorkspaceRoot.AbsoluteUri, StringComparison.Ordinal))
+            else if (!SymbolProperties.IsDefinedInProject(classModule, module.WorkspaceRoot))
             {
                 errors.Add(VBCompileErrorInfo.For(VBCompileErrorId.InvalidUseOfNewKeyword, location, string.Format(
                     Exceptions.VBCompileError_InvalidUseOfNewKeyword_NotCreatableFromAnotherProject_Verbose, declared.Name, classModule.Name, library)));

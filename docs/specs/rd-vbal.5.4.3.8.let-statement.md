@@ -44,6 +44,10 @@ library's (`Now`, `Timer`) as the workspace's: what it returns is assigned throu
 |A property of a module of such a type|[`VBC09341`](../diagnostics/vbc09341.md) _Can't assign to read-only property_|`Timer = 5`|
 |One that takes an argument|[`VBC09339`](../diagnostics/vbc09339.md) _Argument not optional_|`Left = "x"`, `Strings.Left = "x"`, `Environ = "x"`|
 
+A property of a standard module that has a `Property Let` is assigned by invoking its `Property Let` with the value, by its bare name or through its
+module. An indexed one takes the target's arguments before the value: `Scaled(2) = 5` and `Module1.Scaled(2) = 5` invoke
+`Property Let Scaled(ByVal i As Long, ByVal v As Long)` with 2 and 5.
+
 An array is assigned an array, or a `Variant` that may hold one (and a `Byte()` a `String`, **MS-VBAL §5.5.1.2.6**). A fixed-size array is assigned nothing,
 and a resizable array - declared (`Dim a() As Long`), or implicitly by a `ReDim` - no number, `String` (but a `Byte()`'s), `Boolean` or `Date`: both are
 [`VBC09360`](../diagnostics/vbc09360.md) _Can't assign to array_, as in MS-VBA (recorded in Excel), before what the value would be Let-coerced to: `a = 5` of a

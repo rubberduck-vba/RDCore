@@ -70,6 +70,16 @@ public sealed class ExpressionNestingTests
     }
 
     [TestMethod]
+    public void AnExpressionPastTheLimit_InAGraphicsStatementWithAnOmittedArgument_IsExpressionNestedTooDeeply()
+    {
+        var result = new ModuleParser().Parse(TestUri.TestModuleUri(),
+            $"Public Sub Main()\r\n    Circle (1, 1), {Parenthesized(ModuleParser.MaxExpressionNesting + 1)}, , 3\r\nEnd Sub\r\n");
+
+        Assert.AreEqual(VBCompileErrorId.ExpressionNestedTooDeeply, (VBCompileErrorId)Assert.ContainsSingle(result.SyntaxErrors, Describe(result)).ErrorId);
+        Assert.IsNotNull(result.SyntaxTree, "the pruned tree");
+    }
+
+    [TestMethod]
     public void AChainPastTheLimit_IsExpressionNestedTooDeeply_Once()
     {
         // the first term of a chain of additions is nested in every addition but none: 2,502 terms are 2,501 additions.

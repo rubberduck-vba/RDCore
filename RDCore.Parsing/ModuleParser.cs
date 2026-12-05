@@ -762,10 +762,7 @@ public partial class ModuleParser(
     }
 
     // a Sub, a Function or a Property: a member declaration is also a field, a Type, an Enum, an Event or a Declare.
-    private static bool IsProcedure(SyntaxNode node) => node is MemberDeclarationNode
-    {
-        MemberKind: MemberKind.Procedure or MemberKind.Function or MemberKind.PropertyGet or MemberKind.PropertyLet or MemberKind.PropertySet,
-    };
+    private static bool IsProcedure(SyntaxNode node) => node is MemberDeclarationNode member && member.MemberKind.IsProcedure();
 
     private static ModuleNode EmptyModule(Uri uri, Uri module, SourceRange wholeText)
         => new(new SyntaxNodeId(module.AbsolutePath, []), new(uri, wholeText), []);
@@ -1261,7 +1258,6 @@ public partial class ModuleParser(
         var path = new List<SyntaxNode>();
         var reported = new HashSet<ExpressionNode>(ReferenceEqualityComparer.Instance);
         var pruned = new Dictionary<SyntaxNode, SyntaxNode>(ReferenceEqualityComparer.Instance);
-        var holders = new Dictionary<SyntaxNode, int>(ReferenceEqualityComparer.Instance);
         int[]? lineStarts = null;
 
         pending.Push((module, 0, 0, null));
@@ -1300,12 +1296,6 @@ public partial class ModuleParser(
                             Names = NamesWrittenIn(text, prunedNode.SourceLocation.Range.Start),
                         });
                     }
-                    var holder = at - 1;
-                    while (holder >= 0 && holders.TryAdd(path[holder], holder))
-                    {
-                        holder--;
-                    }
-
                     continue;
                 }
             }
@@ -1325,7 +1315,7 @@ public partial class ModuleParser(
             }
         }
 
-        return pruned.Count == 0 ? module : (TNode)SyntaxTreePruning.Replaced(module, pruned, holders);
+        return pruned.Count == 0 ? module : (TNode)SyntaxTreePruning.Replaced(module, pruned);
     }
 
     // a tree salvaged from a parse that failed, pruned as a module that was read is (PruneExpressionsNestedTooDeeply), or none if that fails too: no tree comes
