@@ -41,8 +41,8 @@ internal sealed class PropertyAccessorOrderAnalyzer : IModuleAnalyzer
         foreach (var accessors in properties.GroupBy(member => member.Name, StringComparer.OrdinalIgnoreCase))
         {
             var written = accessors.ToList();
-            var misplaced = written.Where((accessor, index) => written.Take(index).Any(earlier => earlier.MemberKind.AccessorRank() > accessor.MemberKind.AccessorRank()
-                && !blocks.AreAlternatives(earlier.SourceLocation, accessor.SourceLocation))).FirstOrDefault();
+            var misplaced = written.Where((accessor, index) => written.Take(index).Any(earlier
+                => earlier.MemberKind.AccessorRank() > accessor.MemberKind.AccessorRank() && !blocks.AreAlternatives(earlier.SourceLocation, accessor.SourceLocation))).FirstOrDefault();
             if (misplaced is not null)
             {
                 yield return new AnalyzerFinding(
