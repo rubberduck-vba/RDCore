@@ -807,12 +807,7 @@ public static class StatementStaticSemanticsEvaluator
 
     // the parameters a call gives arguments to: a member of a class has an implicit Me at parameter 0, which is the object the call is on.
     private static IEnumerable<VBParameterSymbol> OwnParametersOf(VBTypeMemberSymbol member)
-        => (member switch
-        {
-            VBReturningMemberSymbol returning => returning.Parameters,
-            VBProcedureMemberSymbol procedure => procedure.Parameters,
-            _ => [],
-        }).Where(parameter => !(parameter.Name == Tokens.Me && parameter.ParameterKind == ParameterKind.ImplicitByRef));
+        => MemberParameters.Of(member).Where(parameter => !(parameter.Name == Tokens.Me && parameter.ParameterKind == ParameterKind.ImplicitByRef));
 
     // the variables a file statement reads into (MS-VBAL §5.4.5): every variable of an Input #, the variable of a Line Input # and of a Get #, which is its last
     // operand, after the file number and the record number, written or not.

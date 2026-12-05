@@ -8,6 +8,7 @@ using RDCore.SDK.Model.Types;
 using RDCore.SDK.Model.Types.Abstract;
 using RDCore.SDK.Model.Types.Complex;
 using RDCore.SDK.Runtime.Abstract.Execution;
+using RDCore.SDK.Semantics;
 using System.Collections.Immutable;
 using RDCore.SDK;
 using RDCore.Runtime.LanguageCore.Errors;
@@ -98,7 +99,7 @@ public static class PublicMemberSemantics
             return (own, member.SelectionRange);
         }
 
-        foreach (var parameter in DeclarationStaticSemanticsEvaluator.ParametersOf(member))
+        foreach (var parameter in MemberParameters.Of(member))
         {
             if (IsPrivateType(parameter.ResolvedType, module, isObjectModule, resolver))
             {

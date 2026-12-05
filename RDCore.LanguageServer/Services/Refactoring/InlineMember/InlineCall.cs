@@ -492,13 +492,6 @@ internal static class InlineCall
             .Order(StringComparer.OrdinalIgnoreCase);
     }
 
-    private static System.Collections.Immutable.ImmutableArray<VBParameterSymbol> ParametersOf(Symbol member) => ParameterLists.WithoutMe(member switch
-    {
-        VBProcedureMemberSymbol procedure => procedure.Parameters,
-        VBReturningMemberSymbol returning => returning.Parameters,
-        _ => [],
-    });
-
     // writes the inlined body at the call: syntax and text are the caller's module, source and sourceText the callee's, the same module or another one.
     private sealed class Writer(
         RenameContext context, RenameModule syntax, TextLines text, RenameModule source, TextLines sourceText, Symbol callee,
@@ -628,7 +621,7 @@ internal static class InlineCall
                 return null;
             }
 
-            var parameters = ParametersOf(callee);
+            var parameters = ParameterRemoval.ParametersOf(callee);
             var map = ArgumentMapping.Map(parameters, site.Arguments);
             if (map.Error is not ArgumentMappingError.None || map.Mapped is not { } mapped
                 || parameters.Any(parameter => parameter is ParamArrayParameterSymbol))
@@ -734,7 +727,7 @@ internal static class InlineCall
         // each parameter bound to its argument, in parameter order (MS-VBAL §5.3.1.11).
         private InlineRefusal? Arguments()
         {
-            var parameters = ParametersOf(callee);
+            var parameters = ParameterRemoval.ParametersOf(callee);
             var map = ArgumentMapping.Map(parameters, site.Arguments);
             if (map.Error is not ArgumentMappingError.None || map.Mapped is not { } mapped)
             {

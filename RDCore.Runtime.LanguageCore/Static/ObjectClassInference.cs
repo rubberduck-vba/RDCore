@@ -260,7 +260,7 @@ public static class ObjectClassInference
                 return null;
             }
 
-            var position = ParameterLists.WithoutMe(DeclarationStaticSemanticsEvaluator.ParametersOf(procedure))
+            var position = ParameterLists.WithoutMe(MemberParameters.Of(procedure))
                 .Select(each => each.SemanticId).ToList().IndexOf(parameter.SemanticId);
             VBClassType? passed = null;
             foreach (var (uri, module) in project)

@@ -134,7 +134,7 @@ public static class DeclarationUsage
         // assigned.
         var bodiless = declared.OfType<VBTypeMemberSymbol>()
             .Where(member => member is VBExternalFunctionMemberSymbol or VBExternalSubMemberSymbol)
-            .SelectMany(member => DeclarationStaticSemanticsEvaluator.ParametersOf(member))
+            .SelectMany(member => MemberParameters.Of(member))
             .Select(parameter => parameter.SemanticId)
             .ToHashSet();
         var parameters = declared.OfType<VBParameterSymbol>().Select(parameter => parameter.SemanticId).Where(id => !bodiless.Contains(id)).ToHashSet();
@@ -404,7 +404,7 @@ public static class DeclarationUsage
     private static bool HandsOutObjects(List<VBModuleSymbol> project, Func<VBModuleSymbol, IEnumerable<VBTypeMemberSymbol>> membersOf)
         => project.Where(ReferencedProjectSymbols.IsAccessible)
             .SelectMany(module => membersOf(module).Where(member => ReferencedProjectSymbols.IsAccessible(member, module)))
-            .SelectMany(member => DeclarationStaticSemanticsEvaluator.ParametersOf(member)
+            .SelectMany(member => MemberParameters.Of(member)
                 .Where(parameter => !(parameter.Name == "Me" && parameter.ParameterKind == ParameterKind.ImplicitByRef))
                 .Cast<Symbol>()
                 .Prepend(member))
@@ -555,7 +555,7 @@ public static class DeclarationUsage
         => members.SelectMany(member => FormObject.IsDeclaredBy(member)
             ? new Symbol[] { member }
             : new Symbol[] { member }
-                .Concat(DeclarationStaticSemanticsEvaluator.ParametersOf(member))
+                .Concat(MemberParameters.Of(member))
                 .Concat(DeclarationStaticSemanticsEvaluator.LocalsOf(member)));
 
     // a local, a parameter, and a variable or a constant of the module that is not Public or Friend: nothing outside the module's code can refer to them, and

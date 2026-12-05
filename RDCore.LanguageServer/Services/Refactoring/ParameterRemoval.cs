@@ -463,14 +463,5 @@ public static class ParameterRemoval
 
     // the parameters a procedure's declaration writes, in order: a class member's implicit Me, its parameter 0, is none of them.
     internal static ImmutableArray<VBParameterSymbol> ParametersOf(Symbol symbol)
-    {
-        ImmutableArray<VBParameterSymbol> parameters = symbol switch
-        {
-            VBReturningMemberSymbol member => member.Parameters,
-            VBProcedureMemberSymbol member => member.Parameters,
-            VBEventMemberSymbol member => member.Parameters,
-            _ => [],
-        };
-        return parameters is [{ Name: SDK.Model.Tokens.Me }, ..] ? parameters.RemoveAt(0) : parameters;
-    }
+        => symbol is VBTypeMemberSymbol member ? ParameterLists.WithoutMe(MemberParameters.Of(member)) : [];
 }

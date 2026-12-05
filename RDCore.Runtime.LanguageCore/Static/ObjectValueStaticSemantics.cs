@@ -58,7 +58,7 @@ public static class ObjectValueStaticSemantics
             return StaticSemanticsEvaluationResult.Success(VBObjectType.TypeInfo);
         }
 
-        if (OwnParameters(ParametersOf(defaultMember)).Any(parameter => !parameter.IsOptional && parameter is not ParamArrayParameterSymbol))
+        if (OwnParameters(MemberParameters.Of(defaultMember)).Any(parameter => !parameter.IsOptional && parameter is not ParamArrayParameterSymbol))
         {
             return StaticSemanticsEvaluationResult.Error(VBCompileErrorInfo.For(VBCompileErrorId.ArgumentNotOptional, expression.SourceLocation,
                 string.Format(Exceptions.VBCompileError_DefaultMemberTakesArguments_Verbose, classType.Name, defaultMember.Name)));
@@ -246,7 +246,7 @@ public static class ObjectValueStaticSemantics
     private static bool IsAVariable(Symbol? symbol) => symbol is { Kind: SymbolKindExt.Variable or SymbolKindExt.Field } or VBParameterSymbol;
 
     public static ImmutableArray<VBParameterSymbol>? ParametersOfCallee(StaticEvaluationContext context, ExpressionNode callee)
-        => MemberOfCallee(context, callee) is { } member ? ParametersOf(member) : null;
+        => MemberOfCallee(context, callee) is { } member ? MemberParameters.Of(member) : null;
 
     public static VBTypeMemberSymbol? MemberOfCallee(StaticEvaluationContext context, ExpressionNode callee)
     {
@@ -294,21 +294,14 @@ public static class ObjectValueStaticSemantics
             : null;
     }
 
-    // the parameters of a procedure, whichever kind of member declares it.
-    private static ImmutableArray<VBParameterSymbol> ParametersOf(VBTypeMemberSymbol member) => member switch
-    {
-        VBReturningMemberSymbol returning => returning.Parameters,
-        VBProcedureMemberSymbol procedure => procedure.Parameters,
-        _ => [],
-    };
 
     // MS-VBAL §5.6.13: a Function or Property Get that declares no parameters, which an argument list does not call: it is called with none, and the
     // arguments apply to what it returns.
     public static bool ReturnsWhatArgumentsApplyTo(VBTypeMemberSymbol member)
-        => member is VBFunctionMemberSymbol or VBPropertyGetMemberSymbol && !OwnParameters(ParametersOf(member)).Any();
+        => member is VBFunctionMemberSymbol or VBPropertyGetMemberSymbol && !OwnParameters(MemberParameters.Of(member)).Any();
 
     // the parameters the arguments of a call of a member are given to, in order: its own, without the implicit Me of a member of a class.
-    internal static IReadOnlyList<VBParameterSymbol> ArgumentParametersOf(VBTypeMemberSymbol member) => [.. OwnParameters(ParametersOf(member))];
+    internal static IReadOnlyList<VBParameterSymbol> ArgumentParametersOf(VBTypeMemberSymbol member) => [.. OwnParameters(MemberParameters.Of(member))];
 
     // a member of a class has an implicit Me at parameter 0, which is the object the call is on and no argument of it.
     private static IEnumerable<VBParameterSymbol> OwnParameters(ImmutableArray<VBParameterSymbol> parameters)

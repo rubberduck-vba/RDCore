@@ -6,6 +6,7 @@ using RDCore.SDK.Model.Types.Abstract;
 using RDCore.SDK.Model.Types.Complex;
 using RDCore.SDK.Platform.Protocol;
 using RDCore.SDK.Runtime.StdLib;
+using RDCore.SDK.Semantics;
 using RDCore.SDK.Workspace.Forms;
 using System.Collections.Immutable;
 
@@ -309,13 +310,7 @@ public static class SymbolDescriptorProjector
 
     private static ImmutableArray<ParameterDescriptor> ParametersOf(Symbol symbol, string moduleKey)
     {
-        var parameters = symbol switch
-        {
-            VBReturningMemberSymbol returning => returning.Parameters,
-            VBProcedureMemberSymbol procedure => procedure.Parameters,
-            VBEventMemberSymbol @event => @event.Parameters,
-            _ => [],
-        };
+        var parameters = symbol is VBTypeMemberSymbol member ? MemberParameters.Of(member) : [];
         if (parameters.IsDefaultOrEmpty)
         {
             return [];

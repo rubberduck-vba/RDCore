@@ -14,6 +14,7 @@ using RDCore.SDK.Model.Values.Intrinsic;
 using RDCore.SDK.Runtime.Abstract.StdLib;
 using RDCore.SDK.Runtime.StdLib;
 using RDCore.SDK.Runtime.Shared;
+using RDCore.SDK.Semantics;
 using System.Collections.Immutable;
 using System.Reflection;
 
@@ -372,12 +373,7 @@ public sealed class StdLibSymbolReader
     private static Symbol WithDocStrings(Symbol member, string ownerName)
     {
         var key = $"{ownerName}_{member.Name.TrimEnd('$')}";
-        var parameters = member switch
-        {
-            VBReturningMemberSymbol returning => returning.Parameters,
-            VBProcedureMemberSymbol procedure => procedure.Parameters,
-            _ => [],
-        };
+        var parameters = member is VBTypeMemberSymbol typeMember ? MemberParameters.Of(typeMember) : [];
 
         ImmutableArray<VBParameterSymbol> described = [.. parameters.Select(parameter => DocString($"{key}_{parameter.Name}") is { } docString
             ? (VBParameterSymbol)parameter.With(SymbolProperties.DocString, docString)
