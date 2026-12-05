@@ -308,7 +308,7 @@ public static class ExpressionStaticSemanticsEvaluator
                 return StaticSemanticsEvaluationResult.Success(typed);
             }
 
-            var indexesResult = procedure.Parameters.All(MemberParameters.IsMe)
+            var indexesResult = procedure.Parameters.All(parameter => parameter.IsImplicitMe)
                 && indexExpression.Arguments is not ([] or [MissingArgumentNode]);
             return indexesResult
                 ? IndexExpressionStaticSemantics.Instance.DetermineDeclaredType(context, expression, calleeResult.Result!)

@@ -47,23 +47,19 @@ internal sealed partial class JsonValues
             ? member.AccessModifier is AccessModifier.Public or AccessModifier.Global
             : member.AccessModifier is AccessModifier.Public or AccessModifier.Implicit;
 
-    // the parameters a call gives: all of them but the Me every member of a class has.
-    private static VBParameterSymbol[] Given(IEnumerable<VBParameterSymbol> parameters)
-        => [.. MemberParameters.WithoutMe(parameters)];
-
     // the members of an instance's JSON object, in the order the class declares them: a public variable, and a Property Get that takes no argument. A Friend
     // or a Private member, a method, a Property Let or Set that has no Get, and a Get that takes arguments are not members of it.
     internal static IEnumerable<VBTypeMemberSymbol> JsonMembersOf(VBClassModuleSymbol classModule)
         => InDeclarationOrder(classModule.DefaultInterfaceMembers
-            .Where(member => IsPublic(member) && (IsVariable(member) || member is VBPropertyGetMemberSymbol get && Given(get.Parameters).Length == 0)));
+            .Where(member => IsPublic(member) && (IsVariable(member) || member is VBPropertyGetMemberSymbol get && MemberParameters.WithoutMe(get.Parameters).IsEmpty)));
 
     // the members a key can give a value to, in the order the class declares them, each once: a public variable, and a Property Let or Set that takes
     // nothing but its value.
     private static IEnumerable<VBTypeMemberSymbol> SettableMembersOf(VBClassModuleSymbol classModule)
         => InDeclarationOrder(classModule.DefaultInterfaceMembers.Where(member => IsPublic(member)
                 && (IsVariable(member)
-                    || member is VBPropertyLetMemberSymbol let && Given(let.Parameters).Length == 1
-                    || member is VBPropertySetMemberSymbol set && Given(set.Parameters).Length == 1)))
+                    || member is VBPropertyLetMemberSymbol let && MemberParameters.WithoutMe(let.Parameters).Length == 1
+                    || member is VBPropertySetMemberSymbol set && MemberParameters.WithoutMe(set.Parameters).Length == 1)))
             .DistinctBy(member => member.Name, StringComparer.OrdinalIgnoreCase);
 
     private static IEnumerable<VBTypeMemberSymbol> InDeclarationOrder(IEnumerable<VBTypeMemberSymbol> members)
@@ -106,12 +102,13 @@ internal sealed partial class JsonValues
         }
 
         var writers = named.OfType<VBProcedureMemberSymbol>()
-            .Where(member => member is VBPropertyLetMemberSymbol or VBPropertySetMemberSymbol && Given(member.Parameters).Length == 1).ToArray();
+            .Where(member => member is VBPropertyLetMemberSymbol or VBPropertySetMemberSymbol && MemberParameters.WithoutMe(member.Parameters).Length == 1)
+            .ToArray();
         // a JSON value is written through the accessor that suits it, or the only one the member has: the JSON value chooses, since no Let or Set
         // statement is written.
         var use = json is JsonObject or null ? PropertyUse.SetTarget : PropertyUse.LetTarget;
         return (PropertyBinding.Bind(writers, use) ?? writers.FirstOrDefault()) is { } accessor
-            ? new(accessor.Name, Given(accessor.Parameters)[0].ResolvedType, accessor is VBPropertySetMemberSymbol ? VBCallType.VBSet : VBCallType.VBLet)
+            ? new(accessor.Name, MemberParameters.WithoutMe(accessor.Parameters)[0].ResolvedType, accessor is VBPropertySetMemberSymbol ? VBCallType.VBSet : VBCallType.VBLet)
             : null;
     }
 

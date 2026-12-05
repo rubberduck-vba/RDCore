@@ -462,7 +462,7 @@ internal sealed partial class ProcedureAnalysis
             var parameter = parameters[i];
 
             // Me is held as an object parameter is (below), in the cell its frame holds it in - or its activation, for a member entered without a frame.
-            if (i == 0 && parameter.IsImplicitMe &&IsObjectType(parameter.ResolvedType) && _layout.ParameterSlots[i] >= 0)
+            if (i == 0 && parameter.IsImplicitMe && IsObjectType(parameter.ResolvedType) && _layout.ParameterSlots[i] >= 0)
             {
                 MeSlot = _layout.ParameterSlots[i];
                 _ = _objectSlots.Add(_layout.ParameterSlots[i]);

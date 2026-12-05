@@ -260,7 +260,7 @@ public sealed class ExpressionBindings
     // a Function or Property Get of an object that declares no parameter but its implicit Me, given arguments: they index what it returns.
     private static bool ReturnsToBeIndexed(VBTypeMemberSymbol member, ImmutableArray<ExpressionNode> arguments)
         => member is VBFunctionMemberSymbol or VBPropertyGetMemberSymbol && !arguments.IsDefaultOrEmpty && arguments is not [MissingArgumentNode]
-            && MemberParameters.Of(member).All(MemberParameters.IsMe);
+            && MemberParameters.Of(member).All(parameter => parameter.IsImplicitMe);
 
     // how each argument of a call is passed, bound once: to the parameters of the procedure after its Me, if it has one - a member called
     // on an object is given that object, and one of the class named bare in its own code the current instance (MS-VBAL §5.6.10).

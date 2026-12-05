@@ -94,6 +94,6 @@ internal static class MemberFacts
 
     // the parameters a call must be given, leaving out Me, the implicit first parameter of a member of a class.
     private static int RequiredParametersOf(VBTypeMemberSymbol member)
-        => MemberParameters.Of(member).Count(parameter => !MemberParameters.IsMe(parameter)
+        => MemberParameters.Of(member).Count(parameter => !parameter.IsImplicitMe
             && !parameter.IsOptional && parameter is not ParamArrayParameterSymbol);
 }
