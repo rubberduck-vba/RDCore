@@ -29,7 +29,7 @@ using RDCore.Runtime.Semantics;
 namespace RDCore.Tests.LanguageServer;
 
 /// <summary>
-/// A class the client created and has open, its file still empty on disk (Generate From Use makes one so): once the language server reloads for
+/// A class the client created and has open, its file empty on disk (Generate From Use makes one so): once the language server reloads for
 /// <c>workspace/didCreateFiles</c>, the environment host has it as the class its buffer says it is, with its default instance.
 /// </summary>
 [TestClass]
