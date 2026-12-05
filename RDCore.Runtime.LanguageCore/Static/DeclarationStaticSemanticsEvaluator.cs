@@ -240,7 +240,7 @@ public static class DeclarationStaticSemanticsEvaluator
         foreach (var member in members)
         {
             CheckDeclaredType(module, member, member.SelectionRange, member.ParentUri, resolver, errors);
-            CheckAutoInstantiation(member, member.SelectionRange, member.ParentUri, errors);
+            CheckAutoInstantiation(module, member, member.SelectionRange, member.ParentUri, errors);
 
             // a field of a user-defined type is the type's, not the module's, and comes with it. Only a procedural module is refused as its type: a name that
             // does not resolve is not checked there, and loads as it did before a field's type was checked at all.
@@ -265,7 +265,7 @@ public static class DeclarationStaticSemanticsEvaluator
             foreach (var local in LocalsOf(member))
             {
                 CheckDeclaredType(module, local, local.SelectionRange, member.ParentUri, resolver, errors, onlyAModule: local is VBLocalConstantSymbol);
-                CheckAutoInstantiation(local, local.SelectionRange, member.ParentUri, errors);
+                CheckAutoInstantiation(module, local, local.SelectionRange, member.ParentUri, errors);
             }
         }
     }
@@ -288,7 +288,8 @@ public static class DeclarationStaticSemanticsEvaluator
     // MS-VBAL §5.2.3.1.4: "The specified type of an <as-auto-object> element MUST be a named class", of which an object is created - of an array's, each
     // element's. MS-VBA reads the name of a type that is no class at all - a number, a String, a Boolean, a Date, Variant, Object - as a syntax error, and
     // calls one that is no class - a user-defined type, an enumeration - an invalid use of New (observed in Excel).
-    private static void CheckAutoInstantiation(Symbol declared, SourceRange range, Uri document, ImmutableArray<VBCompileErrorInfo>.Builder errors)
+    private static void CheckAutoInstantiation(
+        Symbol module, Symbol declared, SourceRange range, Uri document, ImmutableArray<VBCompileErrorInfo>.Builder errors)
     {
         if (!declared.GetProperty(SymbolProperties.AutoInstantiated) || declared is not ITypedSymbol { ResolvedType: var declaredType })
         {
@@ -341,7 +342,7 @@ public static class DeclarationStaticSemanticsEvaluator
                 errors.Add(VBCompileErrorInfo.For(VBCompileErrorId.InvalidUseOfNewKeyword, location,
                     string.Format(Exceptions.VBCompileError_InvalidUseOfNewKeyword_NotCreatable_Verbose, declared.Name, classModule.Name, library)));
             }
-            else if (!string.Equals(declared.WorkspaceRoot.AbsoluteUri, classModule.WorkspaceRoot.AbsoluteUri, StringComparison.Ordinal))
+            else if (!SymbolProperties.IsDefinedInProject(classModule, module.WorkspaceRoot))
             {
                 errors.Add(VBCompileErrorInfo.For(VBCompileErrorId.InvalidUseOfNewKeyword, location, string.Format(
                     Exceptions.VBCompileError_InvalidUseOfNewKeyword_NotCreatableFromAnotherProject_Verbose, declared.Name, classModule.Name, library)));

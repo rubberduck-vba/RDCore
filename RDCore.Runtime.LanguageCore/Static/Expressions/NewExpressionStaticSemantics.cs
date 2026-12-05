@@ -71,7 +71,9 @@ public sealed record class NewExpressionStaticSemantics : IStaticSemantics
         {
             // MS-VBAL §5.2.4.1.1 (instancing): a class that is Public Not Creatable cannot be instantiated from another project, and a Private one - the
             // default, with VB_Creatable = False too - from none but its own.
-            return classModule.GetProperty(SymbolProperties.Creatable) || IsInTheProjectOf(context, classModule)
+            return classModule.GetProperty(SymbolProperties.Creatable)
+                || context.Scope.SelfAndAncestors().FirstOrDefault(scope => scope.Kind == LexicalScopeKind.Project) is { } project
+                && SymbolProperties.IsDefinedInProject(classModule, project.Uri)
                 ? StaticSemanticsEvaluationResult.Success(VBClassType.Of(classModule))
                 : StaticSemanticsEvaluationResult.Error(VBCompileErrorInfo.For(VBCompileErrorId.TypeMismatch, expression.SourceLocation,
                     $"'{typeName}' is not creatable (Attribute VB_Creatable = False)."));
@@ -93,10 +95,4 @@ public sealed record class NewExpressionStaticSemantics : IStaticSemantics
         return StaticSemanticsEvaluationResult.Error(VBCompileErrorInfo.For(VBCompileErrorId.TypeMismatch, expression.SourceLocation,
             $"'{typeName}' does not reference an instantiable class."));
     }
-
-    // the project is the class module's parent, and the one the expression is written in is the project scope above it. (Compared by the whole address:
-    // a Uri's equality ignores its fragment.)
-    private static bool IsInTheProjectOf(StaticEvaluationContext context, VBClassModuleSymbol classModule)
-        => context.Scope.SelfAndAncestors().FirstOrDefault(scope => scope.Kind == LexicalScopeKind.Project) is { } project
-            && string.Equals(project.Uri.AbsoluteUri, classModule.ParentUri.AbsoluteUri, StringComparison.Ordinal);
 }
