@@ -556,6 +556,7 @@ public sealed class ImplementInterfaceServiceTests
         return typeof(RDCore.Diagnostics.CoreDiagnosticsApp).Assembly.GetTypes()
             .Where(type => type is { IsClass: true, IsAbstract: false } && typeof(IModuleAnalyzer).IsAssignableFrom(type))
             .Select(type => (IModuleAnalyzer)(type.GetConstructors(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic)
-                .Single().GetParameters().Length == 0 ? Activator.CreateInstance(type, nonPublic: true)! : Activator.CreateInstance(type, options)!));
+                .Single().GetParameters() is not [var parameter] ? Activator.CreateInstance(type, nonPublic: true)!
+                : Activator.CreateInstance(type, parameter.ParameterType.IsInstanceOfType(options) ? options : RDCore.Diagnostics.CoreAnnotations.Catalogue)!));
     }
 }
