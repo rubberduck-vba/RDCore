@@ -15,6 +15,7 @@ using RDCore.SDK.Model.Types.Complex;
 using RDCore.SDK.Semantics.Flags;
 using RDCore.Runtime.LanguageCore.Static.Abstract;
 using System.Collections.Immutable;
+using System.Globalization;
 using RDCore.SDK.Semantics;
 using RDCore.SDK;
 using RDCore.Runtime.LanguageCore.Errors;
@@ -1038,9 +1039,17 @@ public static class StatementStaticSemanticsEvaluator
     // error) the same way; §5.4.4.2 carves out 0 for Resume: neither is a label, so neither can be undefined.
     private static bool NamesNoLabel(StatementNode statement, ExpressionNode target) => statement switch
     {
-        OnErrorGoToStatementNode => LabelExpressions.LineNumberOf(target) is 0 or -1,
+        OnErrorGoToStatementNode onError => onError.Behavior is not OnErrorGoToBehavior.GoToLabel,
         ResumeStatementNode => LabelExpressions.LineNumberOf(target) == 0,
         _ => false,
+    };
+
+    // the label an operand of a jump names: a name, or a line number written as a literal (a negated one is no line number), as its digits.
+    internal static string? LabelNameOf(ExpressionNode operand) => operand switch
+    {
+        SimpleNameExpressionNode name => name.IdentifierName,
+        LiteralExpressionNode when LabelExpressions.LineNumberOf(operand) is >= 0 and var number => number.ToString(CultureInfo.InvariantCulture),
+        _ => null,
     };
 
     // Labels are scoped to the procedure, not the block, and a jump may precede its target - so a
@@ -1051,7 +1060,7 @@ public static class StatementStaticSemanticsEvaluator
     {
         foreach (var operand in walk.LabelReferences)
         {
-            if (LabelExpressions.LabelNameOf(operand) is not { } name)
+            if (LabelNameOf(operand) is not { } name)
             {
                 walk.Errors.Add(VBCompileErrorInfo.For(VBCompileErrorId.LabelNotDefined, operand.SourceLocation,
                     "A jump target must be a line label or a line number."));

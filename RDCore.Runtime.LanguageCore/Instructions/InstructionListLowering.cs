@@ -273,19 +273,18 @@ public static class InstructionListLowering
     // (OnErrorReset). Neither sentinel gets a PendingJumps entry: neither has a Target.
     private static void LowerOnErrorGoTo(OnErrorGoToStatementNode onErrorGoTo, LoweringState state, LoweringScope scope)
     {
-        if (LabelExpressions.LineNumberOf(onErrorGoTo.LabelExpression) == 0)
+        switch (onErrorGoTo.Behavior)
         {
-            Emit(state, scope, onErrorGoTo, InstructionKind.OnErrorDisable);
-            return;
+            case OnErrorGoToBehavior.Disable:
+                Emit(state, scope, onErrorGoTo, InstructionKind.OnErrorDisable);
+                break;
+            case OnErrorGoToBehavior.ClearError:
+                Emit(state, scope, onErrorGoTo, InstructionKind.OnErrorReset);
+                break;
+            default:
+                state.PendingJumps.Add((Emit(state, scope, onErrorGoTo, InstructionKind.OnErrorGoTo), onErrorGoTo.LabelExpression));
+                break;
         }
-
-        if (LabelExpressions.LineNumberOf(onErrorGoTo.LabelExpression) == -1)
-        {
-            Emit(state, scope, onErrorGoTo, InstructionKind.OnErrorReset);
-            return;
-        }
-
-        state.PendingJumps.Add((Emit(state, scope, onErrorGoTo, InstructionKind.OnErrorGoTo), onErrorGoTo.LabelExpression));
     }
 
     // MS-VBAL §5.4.4.2: a bare Resume and a Resume whose label is the line-number-label 0 both
@@ -508,7 +507,7 @@ public static class InstructionListLowering
 
     // a jump whose operand is no label, or names one that is not defined, lands nowhere: the static pass reports it.
     private static int? ResolveLabel(ExpressionNode operand, IReadOnlyDictionary<string, int> labels)
-        => LabelExpressions.LabelNameOf(operand) is { } name && labels.TryGetValue(name, out var target) ? target : null;
+        => StatementStaticSemanticsEvaluator.LabelNameOf(operand) is { } name && labels.TryGetValue(name, out var target) ? target : null;
 
     // Shared, mutable across the whole recursive lowering of one procedure body.
     private sealed class LoweringState(InstructionLoweringOptions options, MemberKind? procedure)
