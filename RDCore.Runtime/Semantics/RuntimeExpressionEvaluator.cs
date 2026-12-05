@@ -79,8 +79,8 @@ namespace RDCore.Runtime.Semantics;
 /// as before — those two sites just fall back to <c>InternalError</c> the same way they always did.
 /// </para>
 /// <para>
-/// A jump statement's own label operand is never evaluated here — <see cref="LabelExpressions"/> reads it
-/// directly, the same way <see cref="StatementStaticSemanticsEvaluator"/> does; a label is not a symbol.
+/// A jump statement's own label operand is never evaluated here: <see cref="LabelExpressions"/> reads it
+/// directly, as <see cref="StatementStaticSemanticsEvaluator"/> does, and a label is not a symbol.
 /// </para>
 /// <para>
 /// Every operator's runtime semantics comes from <see cref="IOperatorRuntimeSemanticsProvider"/> - one
