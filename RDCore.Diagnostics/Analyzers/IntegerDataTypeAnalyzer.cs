@@ -177,7 +177,8 @@ internal sealed class IntegerDataTypeAnalyzer : IModuleAnalyzer
             => member.MemberKind.IsProcedure()
                && (_isStandardModule || member.AccessModifier is AccessModifier.Private)
                && !(member.MemberKind.IsProperty()
-                    && _properties.Any(other => !ReferenceEquals(other, member) && string.Equals(other.Name, member.Name, StringComparison.OrdinalIgnoreCase)));
+                    && _properties.Any(other => !ReferenceEquals(other, member)
+                        && string.Equals(other.Name, member.Name, StringComparison.OrdinalIgnoreCase)));
 
         // every reference is known, and none passes it as an argument, which a ByRef parameter of type Integer takes only as an Integer.
         private bool NeverPassed(DeclarationKind kind, SourceRange declared)
