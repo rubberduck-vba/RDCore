@@ -1,4 +1,5 @@
 using RDCore.Runtime.Execution;
+using RDCore.SDK.Semantics;
 using RDCore.Runtime.LanguageCore.Instructions;
 using RDCore.Runtime.Semantics;
 using RDCore.SDK.Model.Symbols;
@@ -114,7 +115,7 @@ internal sealed partial class ProcedureAnalysis
         if (Bind(assignment.Target) is not BoundMember { IsLateBound: false, Arguments: null } target
             || (target.DeclaredClass ?? DeclaredClassOf(target)) is not { } declared
             || AccessorOf(declared, target.Access.Member.IdentifierName, isSet) is not { } accessor
-            || RuntimeProcedureInvoker.GetParameters(accessor) is not [{ Name: SDK.Model.Tokens.Me }, var valueParameter]
+            || MemberParameters.Of(accessor) is not [{ Name: SDK.Model.Tokens.Me }, var valueParameter]
             || IsObjectType(valueParameter.ResolvedType) != isSet
             || !ConvertsWithoutDeclining(assignment.Value, valueParameter)
             || ReceiverOf(target) is not { IsMe: false } receiver)

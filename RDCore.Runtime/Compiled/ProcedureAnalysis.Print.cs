@@ -11,6 +11,7 @@ using RDCore.SDK.Model.Symbols.Operators;
 using RDCore.SDK.Model.Types;
 using RDCore.SDK.Model.Values.Intrinsic;
 using RDCore.SDK.Runtime.StdLib;
+using RDCore.SDK.Semantics;
 
 namespace RDCore.Runtime.Compiled;
 
@@ -127,7 +128,7 @@ internal sealed partial class ProcedureAnalysis
     private TextNode? LibraryVariantTextOf(BoundCall call)
     {
         var function = (VBTypeMemberSymbol)call.Procedure;
-        var parameters = RuntimeProcedureInvoker.GetParameters(function);
+        var parameters = MemberParameters.Of(function);
         if (_nesting is not null && !IsTypeName(function) || call.BoundArguments is not { } arguments || LibraryArgumentsOf(parameters, arguments) is not { } values)
         {
             _ = Unsupported(call);
@@ -150,7 +151,7 @@ internal sealed partial class ProcedureAnalysis
         if (call.BoundArguments is [{ Passing: ArgumentPassing.Value or ArgumentPassing.Reference, Value: { } argument }] && ObjectFieldOf(argument) is { } field
             && call.Procedure is VBTypeMemberSymbol typeName)
         {
-            Libraries.Add(new CompiledLibraryCall(typeName, RuntimeProcedureInvoker.GetParameters(typeName), call.Expression.SourceLocation));
+            Libraries.Add(new CompiledLibraryCall(typeName, MemberParameters.Of(typeName), call.Expression.SourceLocation));
             return new FieldTypeNameTextNode(Libraries.Count - 1, field);
         }
 
@@ -166,7 +167,7 @@ internal sealed partial class ProcedureAnalysis
             return null;
         }
 
-        Libraries.Add(new CompiledLibraryCall(function, RuntimeProcedureInvoker.GetParameters(function), call.Expression.SourceLocation));
+        Libraries.Add(new CompiledLibraryCall(function, MemberParameters.Of(function), call.Expression.SourceLocation));
         return new TypeNameTextNode(Libraries.Count - 1, slot);
     }
 
@@ -175,7 +176,7 @@ internal sealed partial class ProcedureAnalysis
     private TextNode? LibraryTextOf(BoundCall call)
     {
         var function = (VBTypeMemberSymbol)call.Procedure;
-        var parameters = RuntimeProcedureInvoker.GetParameters(function);
+        var parameters = MemberParameters.Of(function);
         if (_nesting is not null || call.BoundArguments is not { } arguments)
         {
             _ = Unsupported(call);

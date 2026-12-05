@@ -15,6 +15,7 @@ using RDCore.SDK.Platform;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Runtime.Libraries;
 using RDCore.SDK.Runtime.Shared;
+using RDCore.SDK.Semantics;
 using static RDCore.SDK.Runtime.Libraries.MemberKind;
 
 namespace RDCore.Runtime.Execution.External.Application;
@@ -200,7 +201,7 @@ public sealed class AppCallProvider(IRuntimeSession session) : IExternalCallProv
     // the version of the component the program names: none for any other name, or for a component not installed.
     private RuntimeSemanticsEvaluationResult ComponentVersion(ExternalCallRequest request, IRuntimeSymbolResolver resolver)
     {
-        var parameters = RuntimeProcedureInvoker.GetParameters(request.Member);
+        var parameters = MemberParameters.Of(request.Member);
         if (request.Arguments is not [_, .., var name] || parameters.Length == 0)
         {
             return RuntimeSemanticsEvaluationResult.InternalError();
@@ -212,7 +213,7 @@ public sealed class AppCallProvider(IRuntimeSession session) : IExternalCallProv
     // a Property Let: the value it is given, as its parameter declares it.
     private static RuntimeSemanticsEvaluationResult Assigned(ExternalCallRequest request, IRuntimeSymbolResolver resolver, Action<VBTypedValue?> assign)
     {
-        var parameters = RuntimeProcedureInvoker.GetParameters(request.Member);
+        var parameters = MemberParameters.Of(request.Member);
         if (request.Arguments is not [_, .., var value] || parameters.Length == 0)
         {
             return RuntimeSemanticsEvaluationResult.InternalError();

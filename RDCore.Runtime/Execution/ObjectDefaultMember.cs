@@ -8,6 +8,7 @@ using RDCore.SDK.Model.Values.Intrinsic;
 using RDCore.SDK.Model.Values.Runtime;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Runtime.Shared;
+using RDCore.SDK.Semantics;
 using System.Diagnostics.CodeAnalysis;
 using RDCore.Runtime.LanguageCore.Errors;
 
@@ -56,7 +57,7 @@ internal static class ObjectDefaultMember
         member = Of(classModule, RDCore.External.Automation.AutomationInvocation.Get) as VBReturningMemberSymbol;
 
         // SymbolBuilder.BuildParameters gives every member of a class an implicit Me at slot 0; anything after it is the member's own.
-        var parameters = member is null ? [] : RuntimeProcedureInvoker.GetParameters(member);
+        var parameters = member is null ? [] : MemberParameters.Of(member);
         if (parameters.Length == 0 || parameters.Skip(1).Any(parameter => parameter is not ParamArrayParameterSymbol && !parameter.IsOptional))
         {
             member = null;
@@ -81,7 +82,7 @@ internal static class ObjectDefaultMember
     public static RuntimeSemanticsEvaluationResult? ArgumentsOf(
         VBReturningMemberSymbol member, VBObjectValue receiver, Func<VBParameterSymbol, RuntimeSemanticsEvaluationResult> omitted, out IRuntimeValue[] arguments)
     {
-        var parameters = RuntimeProcedureInvoker.GetParameters(member);
+        var parameters = MemberParameters.Of(member);
         var filled = new IRuntimeValue[parameters.Length];
         filled[0] = receiver.RuntimeValue;
         arguments = [];

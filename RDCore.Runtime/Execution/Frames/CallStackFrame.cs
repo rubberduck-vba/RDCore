@@ -13,6 +13,7 @@ using RDCore.SDK.Model.Values.Intrinsic;
 using RDCore.SDK.Model.Values.Runtime;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Runtime.Shared;
+using RDCore.SDK.Semantics;
 using RDCore.Runtime.LanguageCore.Binding;
 using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
@@ -1507,7 +1508,7 @@ public sealed record class CallStackFrame(SyntaxNodeId NodeId, StaticSymbol Stat
             return referenced;
         }
 
-        foreach (var declared in Procedure is { } procedure ? RuntimeProcedureInvoker.GetParameters(procedure) : [])
+        foreach (var declared in Procedure is { } procedure ? MemberParameters.Of(procedure) : [])
         {
             if (declared.SemanticId == parameter)
             {

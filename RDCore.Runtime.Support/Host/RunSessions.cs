@@ -26,6 +26,7 @@ using RDCore.SDK.Platform.Components;
 using RDCore.SDK.Platform.Protocol;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Runtime.Libraries;
+using RDCore.SDK.Semantics;
 using RDCore.SDK.Server.Configuration;
 
 namespace RDCore.Runtime.Support.Host;
@@ -369,7 +370,7 @@ public sealed class RunSessions(
         private static (IRuntimeValue[]? Bound, IVBRaisableError? Refusal) Bind(
             IRuntimeSession session, RuntimeExecutionPipeline pipeline, VBTypeMemberSymbol procedure, IReadOnlyList<RunValue> arguments)
         {
-            var parameters = RuntimeProcedureInvoker.GetParameters(procedure);
+            var parameters = MemberParameters.Of(procedure);
             var takes = parameters.Count(parameter => parameter is not ParamArrayParameterSymbol);
             if (arguments.Count > takes)
             {

@@ -1549,7 +1549,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
         ImmutableArray<ExpressionNode> indexArguments, VBTypedValue value, ExpressionNode source, bool isSet, List<MemoryAddress> borrowed,
         ExpressionNode? dispatchedThrough, bool lateBound)
     {
-        var parameters = RuntimeProcedureInvoker.GetParameters(accessor);
+        var parameters = MemberParameters.Of(accessor);
         parameters = receiver is not null && parameters is [{ Name: "Me" }, ..] ? parameters.RemoveAt(0) : parameters;
         if (ProcedureInvoker is null || LetCoercionProvider is null || parameters.IsEmpty)
         {
@@ -1961,7 +1961,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
 
         // the implicit Me of a member of a class is never written at the call: it is the object the member is called on, or, for one named bare in its class's
         // code (mnuRecent(2) in its form's), the activation's own Me (InvokeProcedureFrom).
-        var parameters = RuntimeProcedureInvoker.GetParameters(member);
+        var parameters = MemberParameters.Of(member);
         return parameters.Length == (parameters is [{ Name: Tokens.Me }, ..] ? 1 : 0);
     }
 
@@ -2251,7 +2251,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
             boundArguments = null;
         }
 
-        var allParameters = RuntimeProcedureInvoker.GetParameters(procedure);
+        var allParameters = MemberParameters.Of(procedure);
 
         // MS-VBAL §5.6.10: a member of the class whose code is running, named bare - `Helper`, `Twice(3)`, a Property Get read by its name - is a member
         // of the current instance, and is invoked on it: the call is made on the activation's own Me.

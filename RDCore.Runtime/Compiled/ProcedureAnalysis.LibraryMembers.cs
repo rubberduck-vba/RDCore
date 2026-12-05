@@ -9,6 +9,7 @@ using RDCore.SDK.Model.Symbols.Abstract;
 using RDCore.SDK.Model.Symbols.VBProject;
 using RDCore.SDK.Model.Types.Complex;
 using RDCore.SDK.Runtime.StdLib;
+using RDCore.SDK.Semantics;
 using System.Collections.Immutable;
 
 namespace RDCore.Runtime.Compiled;
@@ -72,7 +73,7 @@ internal sealed partial class ProcedureAnalysis
     // a named or an omitted one is the interpreter's, and so are more than the member has.
     private ImmutableArray<BoundArgument>? ArgumentsOf(VBTypeMemberSymbol member, IndexExpressionNode index)
     {
-        var parameters = RuntimeProcedureInvoker.GetParameters(member).RemoveAt(0);
+        var parameters = MemberParameters.Of(member).RemoveAt(0);
         if (index.Arguments.Length > parameters.Length || index.Arguments.Any(argument => argument is NamedArgumentNode or MissingArgumentNode))
         {
             return null;
@@ -94,7 +95,7 @@ internal sealed partial class ProcedureAnalysis
             return null;
         }
 
-        var parameters = RuntimeProcedureInvoker.GetParameters(member).RemoveAt(0);
+        var parameters = MemberParameters.Of(member).RemoveAt(0);
         if (LibraryArgumentsOf(parameters, arguments) is not { } values)
         {
             Unsupported(node);

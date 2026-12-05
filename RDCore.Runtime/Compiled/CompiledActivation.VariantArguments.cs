@@ -1,4 +1,5 @@
 using RDCore.Runtime.Execution;
+using RDCore.SDK.Semantics;
 using RDCore.Runtime.Execution.Frames;
 using RDCore.Runtime.Semantics;
 using RDCore.SDK.Model.AST.Abstract;
@@ -25,7 +26,7 @@ public sealed partial class CompiledActivation
     public bool SetVariantReference(int index, int callee, int slot)
     {
         var called = _body.Callees[callee];
-        var parameters = RuntimeProcedureInvoker.GetParameters(called.Site is not null || called.CallsOwnMember ? _member! : called.Procedure);
+        var parameters = MemberParameters.Of(called.Site is not null || called.CallsOwnMember ? _member! : called.Procedure);
         var first = parameters is [{ Name: SDK.Model.Tokens.Me }, ..] ? 1 : 0;
         if (FailsAccessAtRandom() || !RuntimeExpressionEvaluator.TryReferenceTo(Frame, _body.SlotSymbols[slot], parameters[first + index], out var reference))
         {
