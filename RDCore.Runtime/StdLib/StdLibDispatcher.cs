@@ -391,7 +391,7 @@ public sealed class StdLibDispatcher : IExternalCallProvider
 
     // the reader gives an instance member an implicit Me at parameter 0, exactly as a workspace class's members have.
     internal static bool HasReceiver(VBTypeMemberSymbol member)
-        => MemberParameters.Of(member) is [{ Name: "Me", ParameterKind: ParameterKind.ImplicitByRef }, ..];
+        => MemberParameters.Of(member) is [{ IsImplicitMe: true }, ..];
 
     // typed: the typed value argument is the storage of (TypedValue).
     private static bool TryMarshal(IRuntimeValue argument, VBTypedValue? typed, Type parameterType, out object? marshalled)

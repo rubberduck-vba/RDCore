@@ -177,7 +177,7 @@ public sealed class AutomationCallProvider(IRuntimeSession session, IAutomationS
         };
         var parameters = MemberParameters.Of(member);
 
-        if (parameters is not [{ Name: "Me" }, ..] || IdentityOf(request.Arguments[0]) is not { } identity)
+        if (parameters is not [{ IsImplicitMe: true }, ..] || IdentityOf(request.Arguments[0]) is not { } identity)
         {
             return RuntimeSemanticsEvaluationResult.InternalError();
         }

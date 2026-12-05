@@ -120,7 +120,7 @@ public sealed class RuntimeProcedureInvoker(IRuntimeSession Session, IReadOnlyDi
     private Func<VBParameterSymbol, IRuntimeValue> AssumedArgument(VBTypeMemberSymbol procedure) => parameter =>
     {
         // the class is the module the member is declared in, found by its address: a referenced project's class of a name the project also has is its own.
-        if (parameter.Name == "Me" && Session.Symbols.TryGetModule(procedure.ParentUri, out var module) && module is VBClassModuleSymbol classModule)
+        if (parameter.IsImplicitMe && Session.Symbols.TryGetModule(procedure.ParentUri, out var module) && module is VBClassModuleSymbol classModule)
         {
             var objectId = Session.Objects.CreateObject();
             Session.Symbols.CreateInstance(objectId, classModule);
@@ -177,7 +177,7 @@ public sealed class RuntimeProcedureInvoker(IRuntimeSession Session, IReadOnlyDi
 
         // the first parameter of a member of a class is its Me, and the object the member is a call on is what its
         // fields are the storage of.
-        if (parameters is [{ Name: "Me" }, ..] && arguments is [VBRuntimeValue<VBRuntimeObjectId> { StoredValue: var target }, ..])
+        if (parameters is [{ IsImplicitMe: true }, ..] && arguments is [VBRuntimeValue<VBRuntimeObjectId> { StoredValue: var target }, ..])
         {
             frame.Target = target;
         }

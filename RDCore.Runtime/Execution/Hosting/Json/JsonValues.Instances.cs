@@ -48,7 +48,7 @@ internal sealed partial class JsonValues
 
     // the parameters a call gives: all of them but the Me every member of a class has.
     private static VBParameterSymbol[] Given(IEnumerable<VBParameterSymbol> parameters)
-        => [.. parameters.Where(parameter => !(parameter.Name == "Me" && parameter.ParameterKind == ParameterKind.ImplicitByRef))];
+        => [.. MemberParameters.WithoutMe(parameters)];
 
     // the members of an instance's JSON object, in the order the class declares them: a public variable, and a Property Get that takes no argument. A Friend
     // or a Private member, a method, a Property Let or Set that has no Get, and a Get that takes arguments are not members of it.

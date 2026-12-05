@@ -193,7 +193,7 @@ internal sealed class ServerEventRouter(
 
     // the parameters a member of a class declares: its first is its Me, which the call is made on, and no argument of the event's.
     private static VBParameterSymbol[] DeclaredParametersOf(VBTypeMemberSymbol member)
-        => MemberParameters.Of(member) is [{ Name: Tokens.Me }, .. var declared] ? [.. declared] : [.. MemberParameters.Of(member)];
+        => [.. MemberParameters.WithoutMe(MemberParameters.Of(member))];
 
     // runs the handlers of an event with its arguments, read as `parameters` declares them: whether they all ran.
     private bool Run(

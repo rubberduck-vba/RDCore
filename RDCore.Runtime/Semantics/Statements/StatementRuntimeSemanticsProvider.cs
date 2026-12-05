@@ -540,7 +540,7 @@ public sealed class StatementRuntimeSemanticsProvider : IStatementRuntimeSemanti
         var isOwnResult = target is VBFunctionMemberSymbol or VBPropertyGetMemberSymbol && ((Symbol)target).Uri.AbsoluteUri == context.Scope.AbsoluteUri;
         if (!isOwnResult
             && (target is VBFunctionMemberSymbol
-                || target is VBPropertyGetMemberSymbol property && MemberParameters.Of(property) is not [{ Name: Tokens.Me }, ..]
+                || target is VBPropertyGetMemberSymbol property && MemberParameters.Of(property) is not [{ IsImplicitMe: true }, ..]
                     && SetAccessorOf(session, property) is null))
         {
             return _assignments.AssignThroughFunction(session, context, assignment, assignment.Target, assignment.Value, valueResult.Result!, isSet: true);
@@ -622,7 +622,7 @@ public sealed class StatementRuntimeSemanticsProvider : IStatementRuntimeSemanti
         IRuntimeSession session, RuntimeEvaluationContext context, AssignmentStatementNode assignment, VBPropertySetMemberSymbol setter, VBTypedValue value)
     {
         IRuntimeValue? receiver = null;
-        if (MemberParameters.Of(setter) is [{ Name: Tokens.Me }, ..])
+        if (MemberParameters.Of(setter) is [{ IsImplicitMe: true }, ..])
         {
             var me = _expressionEvaluator.Evaluate(session, new InstanceExpressionNode(assignment.Target.Identity, assignment.Target.SourceLocation), context);
             if (!me.IsSuccess)

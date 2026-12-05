@@ -837,7 +837,7 @@ internal static class FormHandlers
         }
 
         // MS-VBAL §5.4.2.20: an argument passed by reference is a location the handler can write to, which is where the cancellation is read from.
-        var parameters = MemberParameters.Of(handler).Where(parameter => parameter.Name != "Me").ToArray();
+        var parameters = MemberParameters.WithoutMe(MemberParameters.Of(handler)).ToArray();
         var values = given.Select(value => new VBIntegerValue(value)).ToArray();
         var temporaries = new List<MemoryAddress>();
         var arguments = new List<IRuntimeValue> { new VBObjectValue(form).RuntimeValue };

@@ -980,7 +980,7 @@ public sealed class LetAssignmentEvaluator(
             {
                 VBFunctionMemberSymbol => true,
                 VBPropertyGetMemberSymbol get => !isSet && get.ResolvedType is VBClassType or VBObjectType or VBVariantType
-                    || MemberParameters.Of(get) is [] or [{ Name: Tokens.Me }] && !arguments.IsEmpty,
+                    || MemberParameters.Of(get) is [] or [{ IsImplicitMe: true }] && !arguments.IsEmpty,
                 _ => false,
             };
 
@@ -990,7 +990,7 @@ public sealed class LetAssignmentEvaluator(
             && PropertyBinding.Invoked(RuntimeExpressionEvaluator.InterfaceSeenFrom(session, context, instance.ClassModule)
                 .Where(member => string.Equals(member.Name, name, StringComparison.OrdinalIgnoreCase)))
                 is (VBFunctionMemberSymbol or VBPropertyGetMemberSymbol) and var reader
-            && MemberParameters.Of(reader) is [] or [{ Name: Tokens.Me }]
+            && MemberParameters.Of(reader) is [] or [{ IsImplicitMe: true }]
                 ? reader
                 : null;
 
@@ -1407,7 +1407,7 @@ public sealed class LetAssignmentEvaluator(
         {
             // a property of a module is called as a function is, and what it returns that is no object is error 424 (MS-VBA, observed in Excel: `Now = 5`); a
             // class's own, invoked on the object, is error 451.
-            if (property is VBPropertyGetMemberSymbol && MemberParameters.Of(property) is not [{ Name: Tokens.Me }, ..])
+            if (property is VBPropertyGetMemberSymbol && MemberParameters.Of(property) is not [{ IsImplicitMe: true }, ..])
             {
                 return AssignThroughFunction(session, context, statement, target, source, value, isSet: false);
             }
@@ -1419,7 +1419,7 @@ public sealed class LetAssignmentEvaluator(
         }
 
         IRuntimeValue? receiver = null;
-        if (MemberParameters.Of(accessor) is [{ Name: Tokens.Me }, ..])
+        if (MemberParameters.Of(accessor) is [{ IsImplicitMe: true }, ..])
         {
             var me = expressions.Evaluate(session, new InstanceExpressionNode(target.Identity, target.SourceLocation), context);
             if (!me.IsSuccess)
@@ -1502,7 +1502,7 @@ public sealed class LetAssignmentEvaluator(
         // raises it.
         if (!isSet && defaultMember is VBFunctionMemberSymbol function
             && MemberParameters.Of(function).All(parameter
-                => parameter.Name == Tokens.Me || parameter is ParamArrayParameterSymbol || parameter.IsOptional))
+                => parameter.IsImplicitMe || parameter is ParamArrayParameterSymbol || parameter.IsOptional))
         {
             return RuntimeExecutionOutcome.Error(VBRuntimeErrorInfo.For(
                 expressions.DeclaredTypeOf(session, reachedThrough, context) is VBClassType
