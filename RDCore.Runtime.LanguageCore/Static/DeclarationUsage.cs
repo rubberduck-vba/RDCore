@@ -404,7 +404,7 @@ public static class DeclarationUsage
     private static bool HandsOutObjects(List<VBModuleSymbol> project, Func<VBModuleSymbol, IEnumerable<VBTypeMemberSymbol>> membersOf)
         => project.Where(ReferencedProjectSymbols.IsAccessible)
             .SelectMany(module => membersOf(module).Where(member => ReferencedProjectSymbols.IsAccessible(member, module)))
-            .SelectMany(member => MemberParameters.WithoutMe(MemberParameters.Of(member).AsEnumerable())
+            .SelectMany(member => MemberParameters.WithoutMe(MemberParameters.Of(member))
                 .Cast<Symbol>()
                 .Prepend(member))
             .Any(symbol => symbol is ITypedSymbol typed && (typed.ResolvedType is not { } type || CanHoldAnObject(type, [])));

@@ -83,6 +83,17 @@ public sealed class ComposedProgramFileTests
         await Assert.ThrowsExactlyAsync<InvalidDataException>(() => ComposedProgramFile.LoadAsync(other));
     }
 
+    // a version 2 composition holds no mark on the implicit Me of its class members, so it would load with another meaning: it is refused.
+    [TestMethod]
+    public async Task AVersion2Composition_IsRefused_WhatItHoldsHasNoMarkOnTheImplicitMe()
+    {
+        var (image, file) = await WriteCompositionAsync();
+        await File.WriteAllTextAsync(file, (image with { FormatVersion = 2 }).ToJson());
+
+        var error = await Assert.ThrowsExactlyAsync<InvalidDataException>(() => ComposedProgramFile.LoadAsync(file));
+        StringAssert.Contains(error.Message, "format 2; this platform reads format 3");
+    }
+
     // the JSON schemas describe the procedures a machine invokes, named in any case, as the program's symbols bind their parameters and their types.
     [TestMethod]
     public async Task TheJsonSchemas_AreThoseOfTheProceduresAMachineInvokes_AsTheyAreBound()

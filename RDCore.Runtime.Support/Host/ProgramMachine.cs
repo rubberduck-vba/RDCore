@@ -747,7 +747,7 @@ internal sealed class ProgramMachine(EnvironmentSessionProvider provider, IError
         foreach (var argument in arguments)
         {
             var name = argument.Parameter;
-            if (!parameters.Any(parameter => parameter is not ParamArrayParameterSymbol && !MemberParameters.IsMe(parameter)
+            if (!parameters.Any(parameter => parameter is not ParamArrayParameterSymbol && !parameter.IsImplicitMe
                 && parameter.Name.Equals(name, StringComparison.OrdinalIgnoreCase)))
             {
                 return (null, Refused(VBRuntimeErrorId.NamedArgumentNotFound, Verbose(Resources.Host_NamedArgumentNotFound_Verbose, procedure.Name, name)));
@@ -764,7 +764,7 @@ internal sealed class ProgramMachine(EnvironmentSessionProvider provider, IError
         for (var index = 0; index < parameters.Length; index++)
         {
             var parameter = parameters[index];
-            if (MemberParameters.IsMe(parameter) && me is { } target)
+            if (parameter.IsImplicitMe && me is { } target)
             {
                 var made = target.Make();
                 if (!made.IsSuccess || made.Result is not VBObjectValue instance)

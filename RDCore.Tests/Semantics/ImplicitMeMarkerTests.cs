@@ -16,7 +16,7 @@ namespace RDCore.Tests.Semantics;
 
 /// <summary>
 /// The implicit <c>Me</c> of a class member is marked where a source symbol is built, and the mark survives a symbol's trip to the host as a descriptor:
-/// <c>Me</c> is found by the mark (<see cref="MemberParameters.IsMe"/>), not by its name.
+/// <c>Me</c> is found by the mark (<see cref="VBParameterSymbol.IsImplicitMe"/>), not by its name.
 /// </summary>
 [TestClass]
 public sealed class ImplicitMeMarkerTests
@@ -48,8 +48,8 @@ public sealed class ImplicitMeMarkerTests
     {
         var parameters = MemberParameters.Of(Run("Thing", ModuleType.ClassModule, ClassSource));
 
-        Assert.IsTrue(MemberParameters.IsMe(parameters[0]));
-        Assert.IsFalse(parameters.Skip(1).Any(MemberParameters.IsMe));
+        Assert.IsTrue(parameters[0].IsImplicitMe);
+        Assert.IsFalse(parameters.Skip(1).Any(parameter => parameter.IsImplicitMe));
         CollectionAssert.AreEqual(new[] { "a" }, MemberParameters.WithoutMe(parameters).Select(parameter => parameter.Name).ToArray());
     }
 
@@ -58,8 +58,19 @@ public sealed class ImplicitMeMarkerTests
     {
         var parameters = MemberParameters.Of(Run("Mod1", ModuleType.StdModule, ModuleSource));
 
-        Assert.IsFalse(parameters.Any(MemberParameters.IsMe));
+        Assert.IsFalse(parameters.Any(parameter => parameter.IsImplicitMe));
         Assert.AreEqual(1, parameters.Length);
+    }
+
+    // a foreign name, [Me], declares a parameter named Me (MS-VBAL §3.3.5.3): the mark tells it from the implicit Me, the name does not.
+    [TestMethod]
+    public void ADeclaredParameterNamedMe_IsNotMarked_AndWithoutMeKeepsIt()
+    {
+        var parameters = MemberParameters.Of(Run("Mod1", ModuleType.StdModule, ModuleSource.Replace("ByVal a", "ByVal [Me]")));
+
+        Assert.AreEqual("Me", parameters.Single().Name);
+        Assert.IsFalse(parameters.Single().IsImplicitMe);
+        Assert.AreEqual(1, MemberParameters.WithoutMe(parameters).Length);
     }
 
     [TestMethod]
@@ -78,7 +89,7 @@ public sealed class ImplicitMeMarkerTests
         var read = SymbolDescriptorReader.Read(descriptors, name => IntrinsicVBTypes.TryResolve(name, out var type) ? type : null)
             .OfType<VBProcedureMemberSymbol>().Single(member => member.Name == "Run");
 
-        Assert.IsTrue(MemberParameters.IsMe(read.Parameters[0]));
-        Assert.IsFalse(MemberParameters.IsMe(read.Parameters[1]));
+        Assert.IsTrue(read.Parameters[0].IsImplicitMe);
+        Assert.IsFalse(read.Parameters[1].IsImplicitMe);
     }
 }

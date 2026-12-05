@@ -774,7 +774,8 @@ public static class StatementStaticSemanticsEvaluator
         var indexed = call.IsExplicitCall ? call.Callee as IndexExpressionNode : null;
         var callee = indexed?.Callee ?? call.Callee;
         if (PropertyNamedBy(context, callee) is not { } property
-            || indexed is not null && !IndexExpressionNode.IsEmptyArgumentList(indexed.Arguments) && !OwnParametersOf(property).Any())
+            || indexed is not null && !IndexExpressionNode.IsEmptyArgumentList(indexed.Arguments)
+                && MemberParameters.WithoutMe(MemberParameters.Of(property)).IsEmpty)
         {
             return null;
         }
@@ -804,10 +805,6 @@ public static class StatementStaticSemanticsEvaluator
         => PropertyBinding.Bind(
             Expressions.MemberAccessExpressionStaticSemantics.MembersNamed(context, owner, access.Member.IdentifierName)
                 .Where(member => member is VBPropertyGetMemberSymbol or VBPropertyLetMemberSymbol or VBPropertySetMemberSymbol), PropertyUse.Read);
-
-    // the parameters a call gives arguments to: a member of a class has an implicit Me at parameter 0, which is the object the call is on.
-    private static IEnumerable<VBParameterSymbol> OwnParametersOf(VBTypeMemberSymbol member)
-        => MemberParameters.WithoutMe(MemberParameters.Of(member).AsEnumerable());
 
     // the variables a file statement reads into (MS-VBAL §5.4.5): every variable of an Input #, the variable of a Line Input # and of a Get #, which is its last
     // operand, after the file number and the record number, written or not.

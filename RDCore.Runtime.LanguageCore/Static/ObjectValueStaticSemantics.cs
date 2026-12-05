@@ -58,7 +58,8 @@ public static class ObjectValueStaticSemantics
             return StaticSemanticsEvaluationResult.Success(VBObjectType.TypeInfo);
         }
 
-        if (OwnParameters(MemberParameters.Of(defaultMember)).Any(parameter => !parameter.IsOptional && parameter is not ParamArrayParameterSymbol))
+        if (MemberParameters.WithoutMe(MemberParameters.Of(defaultMember))
+            .Any(parameter => !parameter.IsOptional && parameter is not ParamArrayParameterSymbol))
         {
             return StaticSemanticsEvaluationResult.Error(VBCompileErrorInfo.For(VBCompileErrorId.ArgumentNotOptional, expression.SourceLocation,
                 string.Format(Exceptions.VBCompileError_DefaultMemberTakesArguments_Verbose, classType.Name, defaultMember.Name)));
@@ -110,7 +111,7 @@ public static class ObjectValueStaticSemantics
     // MS-VBAL §5.3.1.11
     public static VBCompileErrorInfo? ArgumentsError(StaticEvaluationContext context, ImmutableArray<VBParameterSymbol> parameters, IEnumerable<ExpressionNode> arguments)
     {
-        var own = OwnParameters(parameters).ToImmutableArray();
+        var own = MemberParameters.WithoutMe(parameters);
         var position = 0;
         foreach (var argument in arguments)
         {
@@ -183,7 +184,7 @@ public static class ObjectValueStaticSemantics
             return null;
         }
 
-        var own = OwnParameters(parameters).ToImmutableArray();
+        var own = MemberParameters.WithoutMe(parameters);
         var position = arguments.IndexOf(argument);
         var parameter = argument is NamedArgumentNode { Name: var name }
             ? own.FirstOrDefault(candidate => string.Equals(candidate.Name, name, StringComparison.OrdinalIgnoreCase))
@@ -298,14 +299,11 @@ public static class ObjectValueStaticSemantics
     // MS-VBAL §5.6.13: a Function or Property Get that declares no parameters, which an argument list does not call: it is called with none, and the
     // arguments apply to what it returns.
     public static bool ReturnsWhatArgumentsApplyTo(VBTypeMemberSymbol member)
-        => member is VBFunctionMemberSymbol or VBPropertyGetMemberSymbol && !OwnParameters(MemberParameters.Of(member)).Any();
+        => member is VBFunctionMemberSymbol or VBPropertyGetMemberSymbol && MemberParameters.WithoutMe(MemberParameters.Of(member)).IsEmpty;
 
     // the parameters the arguments of a call of a member are given to, in order: its own, without the implicit Me of a member of a class.
-    internal static IReadOnlyList<VBParameterSymbol> ArgumentParametersOf(VBTypeMemberSymbol member) => [.. OwnParameters(MemberParameters.Of(member))];
-
-    // a member of a class has an implicit Me at parameter 0, which is the object the call is on and no argument of it.
-    private static IEnumerable<VBParameterSymbol> OwnParameters(ImmutableArray<VBParameterSymbol> parameters)
-        => MemberParameters.WithoutMe(parameters.AsEnumerable());
+    internal static IReadOnlyList<VBParameterSymbol> ArgumentParametersOf(VBTypeMemberSymbol member)
+        => MemberParameters.WithoutMe(MemberParameters.Of(member));
 
     // the name a subroutine is written by, for the message of the error.
     private static string? NameOf(ExpressionNode expression) => expression switch
