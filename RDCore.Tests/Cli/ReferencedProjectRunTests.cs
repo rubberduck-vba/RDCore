@@ -28,7 +28,7 @@ public sealed class ReferencedProjectRunTests
     private static readonly string Greetings = ModuleWorkspace.StandardModule("Greetings", "Option Explicit",
         "Public Function Greeting(ByVal Name As String) As String", "    Greeting = \"ahoy \" & Name", "End Function");
 
-    private static readonly string GridCoord = ModuleWorkspace.ClassModule("GridCoord", "Attribute VB_Exposed = True", "Option Explicit",
+    private static readonly string GridCoord = ModuleWorkspace.ClassModule("GridCoord", "Attribute VB_Creatable = True", "Attribute VB_Exposed = True", "Option Explicit",
         "Public X As Long", "Public Function Moved(ByVal By As Long) As Long", "    Moved = X + By", "End Function");
 
     private static readonly string Program = ModuleWorkspace.StandardModule("Program", "Option Explicit", "Public Sub Main()",

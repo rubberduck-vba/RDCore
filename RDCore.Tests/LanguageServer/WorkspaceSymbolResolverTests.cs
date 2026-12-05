@@ -211,8 +211,8 @@ public sealed class WorkspaceSymbolResolverTests
     }
 
     [TestMethod]
-    public void AClassModuleWithoutVB_Creatable_DefaultsToCreatable()
-        // VBE's own default: a class module that declares no Attribute VB_Creatable is creatable.
+    public void AClassModuleWithoutVB_Creatable_IsNotCreatable()
+        // MS-VBAL §4.2: a class module that declares no Attribute VB_Creatable is not creatable; vb6.exe builds it without TYPEFLAG_FCANCREATE.
     {
         var target = ClassModule("Widget", "Public Total As Long\r\n");
         var resolver = WorkspaceSymbolResolver.Compose(WorkspaceRoot, [target], new IntrinsicSymbolResolver(), true);
@@ -220,7 +220,7 @@ public sealed class WorkspaceSymbolResolverTests
         var module = Assert.IsInstanceOfType<VBClassModuleSymbol>(
             resolver.ResolveType("Widget", ScopeKind.Global, target.Uri).Symbol);
 
-        Assert.IsTrue(module.GetProperty(SymbolProperties.Creatable));
+        Assert.IsFalse(module.GetProperty(SymbolProperties.Creatable));
     }
 
     [TestMethod]
