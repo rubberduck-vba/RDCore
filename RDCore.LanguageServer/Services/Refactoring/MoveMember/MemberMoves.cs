@@ -167,7 +167,9 @@ internal static class MemberMoves
     {
         var accessors = AccessorsAt(parse, range);
         var at = accessors.FirstOrDefault(candidate => Holds(candidate.SourceLocation.Range, range));
-        var above = at is null ? null : accessors.TakeWhile(candidate => candidate != at).FirstOrDefault(earlier => AccessorRank(earlier) > AccessorRank(at));
+        var above = at is null
+            ? null
+            : accessors.TakeWhile(candidate => candidate != at).FirstOrDefault(earlier => earlier.MemberKind.AccessorRank() > at?.MemberKind.AccessorRank());
         return (at, above);
     }
 
@@ -180,7 +182,7 @@ internal static class MemberMoves
             return [];
         }
 
-        var accessors = parse.SyntaxTree.Children.OfType<MemberDeclarationNode>().Where(IsAccessor).ToArray();
+        var accessors = parse.SyntaxTree.Children.OfType<MemberDeclarationNode>().Where(member => member.MemberKind.IsProperty()).ToArray();
         if (accessors.FirstOrDefault(accessor => Holds(accessor.SourceLocation.Range, range)) is not { } at)
         {
             return [];
@@ -190,17 +192,6 @@ internal static class MemberMoves
         return [.. accessors.Where(accessor => accessor.Name.Equals(at.Name, StringComparison.OrdinalIgnoreCase)
             && (accessor == at || !blocks.AreAlternatives(at.SourceLocation, accessor.SourceLocation)))];
     }
-
-    private static bool IsAccessor(MemberDeclarationNode member) => AccessorRank(member) >= 0;
-
-    // Get, then Let, then Set.
-    private static int AccessorRank(MemberDeclarationNode member) => member.MemberKind switch
-    {
-        MemberKind.PropertyGet => 0,
-        MemberKind.PropertyLet => 1,
-        MemberKind.PropertySet => 2,
-        _ => -1,
-    };
 
     // by kind, then by name: the Subs, then the Functions, then the properties.
     private static int SortOrder(MemberUnit first, MemberUnit second)
