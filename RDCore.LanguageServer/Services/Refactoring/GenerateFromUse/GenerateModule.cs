@@ -67,7 +67,9 @@ internal static partial class GenerateFromUsePlanner
     /// <param name="range">The range, in the text of the module.</param>
     /// <param name="parseOf">The parse of a module of the workspace.</param>
     /// <param name="referencing">The projects of the workspace that reference the module's, bound: their uses of the name are its uses too.</param>
-    /// <param name="project">The name of the module's project, which a type of the module may be written with (<c>As ProjA.Foo</c>); none when it has none.</param>
+    /// <param name="project">
+    /// The name of the module's project, which a type of the module may be written with (<c>As ProjA.Foo</c>); none when it has none.
+    /// </param>
     /// <param name="integerReported">Whether <c>RDC00201</c> reports a declaration <c>As Integer</c>.</param>
     /// <param name="todo">The comment written in a generated body, in the language of the user interface.</param>
     public static IReadOnlyList<GenerateModulePlan> Modules(RenameContext context, RenameModule source, SourceRange range,
@@ -166,13 +168,12 @@ internal static partial class GenerateFromUsePlanner
             var positions = typed ? nodes.Where(node => node switch
             {
                 AsTypeExpressionNode asType => IsTheType(asType.QualifierName is { } qualifier ? $"{qualifier}.{asType.TypeName}" : asType.TypeName),
-                NewExpressionNode { TypeExpression: SimpleNameExpressionNode type } => Is(type.IdentifierName, name),
-                TypeOfIsExpressionNode { TypeExpression: SimpleNameExpressionNode type } => Is(type.IdentifierName, name),
+                NewExpressionNode { TypeExpression: var type } => IsTheType(TypeWritten(type)),
+                TypeOfIsExpressionNode { TypeExpression: var type } => IsTheType(TypeWritten(type)),
                 _ => false,
             }).ToList() : [];
             uses.Type |= positions.Count > 0;
-            if (typed && nodes.OfType<ImplementsDirectiveNode>().FirstOrDefault(node => node.NameExpression is SimpleNameExpressionNode implemented
-                && Is(implemented.IdentifierName, name)) is { } directive)
+            if (typed && nodes.OfType<ImplementsDirectiveNode>().FirstOrDefault(node => IsTheType(TypeWritten(node.NameExpression))) is { } directive)
             {
                 uses.Type = true;
                 uses.Implements ??= (module.Module, directive.SourceLocation.Range.Start);
@@ -217,7 +218,7 @@ internal static partial class GenerateFromUsePlanner
                     var qualified = Is(member.Receiver, name)
                         && (member.ReceiverVariable is null || member.ReceiverVariable.AbsoluteUri == symbol?.Variable?.AbsoluteUri);
                     if (qualified
-                        || typed && (IsTheType(member.ReceiverType) || member.ReceiverVariable is not null && IsCreated(procedure, member.Receiver, name)))
+                        || typed && (IsTheType(member.ReceiverType) || member.ReceiverVariable is not null && IsCreated(procedure, member.Receiver, IsTheType)))
                     {
                         uses.Qualifier |= qualified;
                         uses.Members.Add((member.Member, new MemberUse(planner, member)));
@@ -229,7 +230,7 @@ internal static partial class GenerateFromUsePlanner
                 {
                     if (bang.Owner is SimpleNameExpressionNode owner
                         && (Is(owner.IdentifierName, name) ? symbol is not null
-                            : typed && (IsTheType(DeclaredAs(context, module, owner)) || IsCreated(procedure, owner.IdentifierName, name))))
+                            : typed && (IsTheType(DeclaredAs(context, module, owner)) || IsCreated(procedure, owner.IdentifierName, IsTheType))))
                     {
                         uses.Bangs.Add(new BangUse(planner, bang));
                     }
@@ -249,22 +250,31 @@ internal static partial class GenerateFromUsePlanner
     /// <param name="name">The name.</param>
     public static bool Writes(SyntaxNode module, string name) => module.Descendants().Any(node => Names(node, name));
 
+    // a name, or the member of a qualified type (ProjA.Foo), or the type of an As clause.
     private static bool Names(SyntaxNode node, string name) => node switch
     {
         SimpleNameExpressionNode simple => Is(simple.IdentifierName, name),
+        MemberAccessExpressionNode { Owner: SimpleNameExpressionNode, Member: var member } => Is(member.IdentifierName, name),
         AsTypeExpressionNode asType => Is(asType.TypeName, name),
         _ => false,
     };
 
-    // whether a variable of a procedure is Set, and every Set of it is a New object of the class of a name.
-    private static bool IsCreated(MemberDeclarationNode procedure, string variable, string name)
+    // the type an expression writes: a name, or a name qualified with another (ProjA.Foo); null for any other expression.
+    private static string? TypeWritten(SyntaxNode? type) => type switch
+    {
+        SimpleNameExpressionNode simple => simple.IdentifierName,
+        MemberAccessExpressionNode { Owner: SimpleNameExpressionNode qualifier, Member: var member } => $"{qualifier.IdentifierName}.{member.IdentifierName}",
+        _ => null,
+    };
+
+    // whether a variable of a procedure is Set, and every Set of it is a New object of a type that is the module's.
+    private static bool IsCreated(MemberDeclarationNode procedure, string variable, Func<string?, bool> isTheType)
     {
         var sets = procedure.Descendants().OfType<AssignmentStatementNode>()
             .Where(assignment => assignment.Kind is AssignmentKind.Set
                 && assignment.Target is SimpleNameExpressionNode target && Is(target.IdentifierName, variable))
             .ToList();
-        return sets.Count > 0 && sets.All(assignment
-            => assignment.Value is NewExpressionNode { TypeExpression: SimpleNameExpressionNode type } && Is(type.IdentifierName, name));
+        return sets.Count > 0 && sets.All(assignment => assignment.Value is NewExpressionNode { TypeExpression: var type } && isTheType(TypeWritten(type)));
     }
 
     // the type a variable is declared As that nothing declares, as its As clause writes it; null for a variable of another type.

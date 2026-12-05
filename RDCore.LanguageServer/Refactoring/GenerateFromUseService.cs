@@ -115,7 +115,8 @@ internal sealed class GenerateFromUseService(
     // the edits that write what the code uses at a range in the modules the code has.
     private async Task<GenerateFromUseAnswer> GenerateAsync(Uri documentUri, SourceRange range, CancellationToken token)
     {
-        if (await PlannedAsync(documentUri, range, written: true, created: false, token) is not { Plan: { } plan, Part: var part, Module: var module })
+        if (await PlannedAsync(documentUri, range, written: true, created: false, token) is not
+            { Plan: { } plan, Part: var part, Module: var module, Referencing: var referencing })
         {
             return new GenerateFromUseAnswer(null, null, Format("GenerateFromUse_Nothing"));
         }
@@ -140,7 +141,7 @@ internal sealed class GenerateFromUseService(
             edited.Add((document, text, parse, edit.Edits));
         }
 
-        if (Verified(part, plan.Name, plan.Written, edited) is { } failure)
+        if (Verified(part, plan.Name, plan.Written, edited, referencing: referencing) is { } failure)
         {
             return new GenerateFromUseAnswer(version, null, failure);
         }
@@ -233,7 +234,7 @@ internal sealed class GenerateFromUseService(
 
         var start = module.ToModulePosition(at);
         var end = module.ToModulePosition(new OmniSharp.Extensions.LanguageServer.Protocol.Models.Position(range.End.Line, range.End.Character));
-        var referencing = created ? workspace.ReferencingPartsOf(part) : [];
+        var referencing = workspace.ReferencingPartsOf(part);
         ModuleParseResult? ParseOf(RenameModule each) => part.Modules.Concat(referencing.SelectMany(other => other.Modules))
             .FirstOrDefault(document => document.Key == each.Key)?.Parse;
         var integerReported = disabled?.Codes.Contains(IntegerDeclaration) != true;
@@ -253,7 +254,7 @@ internal sealed class GenerateFromUseService(
     // the edits verified on the project composed again with the modules as they leave them, and with the module they create: each parses; every name of the
     // project refers to what it referred to, but for a name that referred to nothing, which is what is generated for; no edited module has a compile error it
     // did not have; a created module has none, and nor does a module that writes its name. Each project that references it is composed again with the
-    // project as the edits leave it, and is held to the same.
+    // project as the edits leave it: no name the edits write refers to something else in it, and no module of it that writes the name has a new error.
     private static string? Verified(
         RenameWorkspace.ProjectPart part, string name, string? written,
         IReadOnlyList<(RenameWorkspace.DocumentModule Module, string Text, ModuleParseResult Parse, IReadOnlyList<RefactorTextEdit> Edits)> edited,
@@ -293,29 +294,32 @@ internal sealed class GenerateFromUseService(
             edits[module.Key] = [new RefactorTextEdit { NewText = created!.Text }];
         }
 
-        // each module as it was, if it was, and as it is after: the edited ones; a created one and, for it, each module that writes its name.
+        // each module as it was, if it was, and as it is after: the edited ones; a created one and, for it, each other module that writes a name the edits
+        // declare or refer to (its name, or a member a standard module makes global).
+        var names = BindingCheck.NamesOf(after, edits).Append(name).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var checkedModules = new List<CheckedModule>();
         checkedModules.AddRange(edited.Select(each
             => new CheckedModule(each.Module.Module, (each.Module.Source, each.Module.Parse), each.Text, each.Parse)));
         if (added is not null)
         {
             checkedModules.Add(new CheckedModule(added.Uri, null, created!.Text, added.Parse));
-            checkedModules.AddRange(WritingTheName(part, created.Name));
+            checkedModules.AddRange(Writing(part, names).Where(each => !edited.Any(changed => changed.Module.Module == each.Module)));
         }
 
-        if (Checked(part, after, edits, checkedModules, Say) is { } failure)
+        if (Checked(part, after, BindingCheck.Changes(part.Context, after, edits), checkedModules, Say) is { } failure)
         {
             return failure;
         }
 
-        // a project that references this one, bound to it as the edits leave it: none of its modules is edited, and each that writes the name is checked.
-        if (added is null || part.Project is not { } project || composition.Symbols is not { } symbols)
+        // a project that references this one, bound to it as the edits leave it: none of its modules is edited, but a name the edits write can refer to
+        // something else in it (a Public member, ahead of a project it references after this one), and each module that writes one is checked.
+        if (referencing is not { Count: > 0 } || part.Project is not { } project || composition.Symbols is not { } symbols)
         {
             return null;
         }
 
         var given = new Dictionary<string, IReadOnlyList<Symbol>>(StringComparer.OrdinalIgnoreCase) { [project] = symbols };
-        foreach (var other in referencing ?? [])
+        foreach (var other in referencing)
         {
             if (other.Recompose is not { } again)
             {
@@ -324,8 +328,7 @@ internal sealed class GenerateFromUseService(
 
             var bound = again(new Dictionary<string, ModuleParseResult>(), null, given);
             var otherAfter = other.Context with { Resolver = bound.Resolver, ScopeTree = bound.ScopeTree };
-            if (Checked(other, otherAfter, new Dictionary<string, IReadOnlyList<RefactorTextEdit>>(), [.. WritingTheName(other, created!.Name)], Say) is
-                { } refused)
+            if (Checked(other, otherAfter, BindingCheck.Changes(other.Context, otherAfter, names), [.. Writing(other, names)], Say) is { } refused)
             {
                 return refused;
             }
@@ -337,18 +340,17 @@ internal sealed class GenerateFromUseService(
     // a module checked as it was, if it was, and as it is after an edit.
     private sealed record class CheckedModule(Uri Module, (string Source, ModuleParseResult Parse)? Before, string Text, ModuleParseResult Parse);
 
-    // the modules of a project that write a name, which an edit that creates the module of the name binds anew.
-    private static IEnumerable<CheckedModule> WritingTheName(RenameWorkspace.ProjectPart part, string name)
-        => part.Modules.Where(each => each.Parse.SyntaxTree is { } tree && GenerateFromUsePlanner.Writes(tree, name))
+    // the modules of a project that write one of the names an edit declares or refers to, which it may bind anew.
+    private static IEnumerable<CheckedModule> Writing(RenameWorkspace.ProjectPart part, IReadOnlySet<string> names)
+        => part.Modules.Where(each => each.Parse.SyntaxTree is { } tree && names.Any(name => GenerateFromUsePlanner.Writes(tree, name)))
             .Select(each => new CheckedModule(each.Module, (each.Source, each.Parse), each.Source, each.Parse));
 
-    // a project as an edit leaves it: every name refers to what it referred to, but for a name that referred to nothing; no module checked has a compile
-    // error it did not have.
-    private static string? Checked(RenameWorkspace.ProjectPart part, RenameContext after, IReadOnlyDictionary<string, IReadOnlyList<RefactorTextEdit>> edits,
+    // a project as an edit leaves it: every name refers to what it referred to (its binding changes), but for a name that referred to nothing; no module
+    // checked has a compile error it did not have.
+    private static string? Checked(RenameWorkspace.ProjectPart part, RenameContext after, IReadOnlyList<BindingChange> changes,
         IReadOnlyList<CheckedModule> modules, Func<string, object?, string> say)
     {
-        if (BindingCheck.Changes(part.Context, after, edits)
-            .FirstOrDefault(change => change.Kind is not BindingChangeKind.Written && change.Was is not null) is { } changed)
+        if (changes.FirstOrDefault(change => change.Kind is not BindingChangeKind.Written && change.Was is not null) is { } changed)
         {
             return say("GenerateFromUseVerification_Rebinds", RenameWorkspace.Locator(part)(changed.Module, changed.Before!.Value.Start));
         }

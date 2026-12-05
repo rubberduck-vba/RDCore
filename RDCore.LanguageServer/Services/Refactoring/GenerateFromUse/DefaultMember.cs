@@ -1,3 +1,4 @@
+using RDCore.SDK.Model;
 using RDCore.SDK.Model.AST.Abstract;
 using RDCore.SDK.Model.AST.Expressions;
 using RDCore.SDK.Model.AST.Statements;
@@ -19,47 +20,56 @@ internal static partial class GenerateFromUsePlanner
     {
         // the default member of a module from its bang accesses and the uses that write it out (`Foo.Item("Key")`): a Property Get Item(ByVal key As String)
         // with the default member's attribute, of the type its reads give it as a Function's (ReturnTypeOf), then a Property Let or Set of it where a bang
-        // access is assigned; refused where a use written out does not pass one String, or its type is a Type.
+        // access is assigned; refused where a use written out is assigned or does not pass one String, or its type is a Type. There is a bang access.
         public static (string? Text, GenerateFromUseRefusal? Refusal) DefaultMember(
             IReadOnlyList<BangUse> bangs, IReadOnlyList<MemberUse> written, string newLine)
         {
             var calls = new List<Call>();
             foreach (var use in written)
             {
+                // a use assigned with its key is no call (CallsOf), as for any member assigned with an index (ShapeOf).
                 var ranges = use.Fact.Uses.Select(each => each.Location.Range).ToList();
-                if (use.Planner.CallsOf(ranges) is not { } called || called.Any(call => !use.Planner.IsKey(call.Arguments)))
+                var at = use.Fact.Uses[0].Location;
+                if (use.Planner.CallsOf(ranges) is not { } called)
                 {
-                    var at = use.Fact.Uses[0].Location;
+                    return (null, new(GenerateFromUseRefusalKind.MemberNotWritten, Member: DefaultMemberName, Where: (at.Uri, at.Range.Start)));
+                }
+
+                if (called.Any(call => !use.Planner.IsKey(call.Arguments)))
+                {
                     return (null, new(GenerateFromUseRefusalKind.DefaultMember, Where: (at.Uri, at.Range.Start)));
                 }
 
                 calls.AddRange(called);
             }
 
+            // an access Set is an object, as a member Set is (ShapeOf).
             var accesses = bangs.Select(bang => (bang.Planner, Access: bang.Planner.AccessOf(bang.Access))).ToList();
-            calls.AddRange(accesses.Where(each => each.Access.Assigned is null).Select(each => new Call(each.Access.Use, [])));
+            calls.AddRange(accesses.Where(each => each.Access.Assigned is not DeferredUseKind.Let)
+                .Select(each => new Call(each.Access.Assigned is DeferredUseKind.Set ? CallUse.SetTo : each.Access.Use, [])));
             var resolved = written.Select(use => use.Planner.Declarable(use.Fact.Resolved))
                 .Concat(accesses.Select(each => each.Access.Type))
                 .FirstOrDefault(type => type is not null);
-            var planner = bangs.Count > 0 ? bangs[0].Planner : written[0].Planner;
-            var accessed = accesses.Any(each => each.Access.Accessed) || written.Any(use => use.Fact.Uses.Any(each => each.Kind is DeferredUseKind.MemberAccess));
+            var planner = bangs[0].Planner;
+            var accessed = accesses.Any(each => each.Access.Accessed)
+                || written.Any(use => use.Fact.Uses.Any(each => each.Kind is DeferredUseKind.MemberAccess));
             var type = planner.ReturnTypeOf(resolved, calls, accessed, condition: false).Type!;
             if (planner.TypeNamed(type) is not { } declared)
             {
-                var at = bangs.Count > 0 ? bangs[0].Access.SourceLocation : written[0].Fact.Uses[0].Location;
+                var at = bangs[0].Access.SourceLocation;
                 return (null, new(GenerateFromUseRefusalKind.MemberNotWritten, Member: DefaultMemberName, Where: (at.Uri, at.Range.Start)));
             }
 
             const string key = "ByVal key As String";
             List<string> blocks =
             [
-                string.Join(newLine, [$"Public Property Get {DefaultMemberName}({key}) As {type}", $"Attribute {DefaultMemberName}.VB_UserMemId = 0",
+                string.Join(newLine, [$"Public Property Get {DefaultMemberName}({key}) As {type}", $"Attribute {DefaultMemberName}.{Tokens.VB_UserMemId} = 0",
                     .. planner.Body(), "End Property"]),
             ];
             var assigned = accesses.Select(each => each.Access.Assigned).OfType<DeferredUseKind>().ToList();
             if (assigned.Count > 0)
             {
-                var setter = declared is VBObjectType || assigned.Contains(DeferredUseKind.Set) && declared is not VBVariantType ? "Set" : "Let";
+                var setter = SetterOf(declared, assigned.Contains(DeferredUseKind.Set));
                 blocks.Add(string.Join(newLine,
                     [$"Public Property {setter} {DefaultMemberName}({key}, ByVal value As {type})", .. planner.Body(), "End Property"]));
             }

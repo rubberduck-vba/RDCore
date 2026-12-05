@@ -41,6 +41,13 @@ internal interface IReferencedProjectService
     IReadOnlyList<ReferencedProject> ProjectsReferencedBy(string projectRoot) => [];
 
     /// <summary>
+    /// The name a project is composed under (<see cref="Compose"/>), as its project file gives it; the primary project's, which a document of no project's
+    /// has too, is the server's project's. None when the file gives none.
+    /// </summary>
+    /// <param name="projectRoot">The folder of the project; empty for a document of no project's.</param>
+    string? NameOf(string projectRoot);
+
+    /// <summary>
     /// A project composed of its modules, as every service that binds its names composes it: among what it references (<see cref="LibrariesOf"/>), under its
     /// name, each document module with the host document it is the code of, and each module of parts with the directives its parts state.
     /// </summary>
@@ -203,8 +210,9 @@ internal sealed class ReferencedProjectService(
         return Compose(root, project.Root, modules, LibrariesOf(root, project.Root, composing, token), _compositions).Symbols ?? [];
     }
 
-    public WorkspaceComposition Compose(Uri workspaceRoot, string projectRoot, IReadOnlyList<ParsedModule> modules, WorkspaceCompositionCache? compositions = null,
-        CancellationToken token = default, IReadOnlyDictionary<string, IReadOnlyList<Symbol>>? referenced = null)
+    public WorkspaceComposition Compose(Uri workspaceRoot, string projectRoot, IReadOnlyList<ParsedModule> modules,
+        WorkspaceCompositionCache? compositions = null, CancellationToken token = default,
+        IReadOnlyDictionary<string, IReadOnlyList<Symbol>>? referenced = null)
         => Compose(workspaceRoot, projectRoot, modules,
             LibrariesOf(workspaceRoot, projectRoot, new HashSet<string>(StringComparer.OrdinalIgnoreCase), token, referenced), compositions);
 
@@ -222,9 +230,7 @@ internal sealed class ReferencedProjectService(
             : compositions.GetOrCompose(workspaceRoot, parsed, resolver, is64Bit, name, scope, symbols, hosts, directives);
     }
 
-    // the project's name, as its project file gives it; the primary project's, which a document of no project's has too, is the server's project's. None
-    // when the file gives none.
-    private string? NameOf(string projectRoot)
+    public string? NameOf(string projectRoot)
     {
         var name = projects.Projects.FirstOrDefault(candidate => projectRoot.Length > 0 && WorkspacePaths.Same(candidate.Root, projectRoot))
                 ?.Project.ProjectInfo.Name

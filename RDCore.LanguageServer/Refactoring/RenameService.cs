@@ -271,7 +271,7 @@ internal sealed class RenameService(
         };
         return new RenameWorkspace.ProjectPart(context, modules, Recompose)
         {
-            Project = workspaceProjects.Projects.FirstOrDefault(each => WorkspacePaths.Same(each.Root, root))?.Project.ProjectInfo.Name,
+            Project = referencedProjects.NameOf(root),
             References = [.. referencedProjects.ProjectsReferencedBy(root).Select(each => each.Name)],
         };
     }

@@ -35,6 +35,7 @@ public sealed class GenerateFromUseProjectsTests
     private static readonly string Base = Path.Combine(Path.GetTempPath(), "rdcore-generatefromuse-projects");
     private static readonly string RootA = Path.Combine(Base, "ProjA");
     private static readonly string RootB = Path.Combine(Base, "ProjB");
+    private static readonly string RootL = Path.Combine(Base, "ProjL");
 
     private static Uri UriOf(string root, string file) => DocumentUri.From(Path.Combine(root, file)).ToUri();
 
@@ -47,8 +48,9 @@ public sealed class GenerateFromUseProjectsTests
     private static readonly string Factory = ModuleWorkspace.StandardModule("Fac", "Option Explicit",
         "Public Function Make() As Foo", "    Set Make = New Foo", "End Function");
 
-    // ProjA, the workspace's project, with its modules; and ProjB, which references it, with its one module UseIt.
-    private static GenerateFromUseService Service((string File, string Source)[] projA, string useIt)
+    // ProjA, the workspace's project, with its modules; and ProjB, which references it, with its one module UseIt. With ProjL's modules, ProjB references
+    // ProjL too, after ProjA: a name both give ProjB is ProjA's (MS-VBAL §4.1).
+    private static GenerateFromUseService Service((string File, string Source)[] projA, string useIt, (string File, string Source)[]? projL = null)
     {
         var documents = Substitute.For<IWorkspaceDocumentService>();
         var parsing = Substitute.For<IParsingClientService>();
@@ -57,6 +59,7 @@ public sealed class GenerateFromUseProjectsTests
         [
             .. projA.Select(each => new WorkspaceDocument(each.File, RootA, each.Source, version: 1) { Projects = [RootA] }),
             new("UseIt.bas", RootB, useIt, version: 1) { Projects = [RootB] },
+            .. (projL ?? []).Select(each => new WorkspaceDocument(each.File, RootL, each.Source, version: 1) { Projects = [RootL] }),
         ];
         documents.GetAllDocuments().Returns(all);
         documents.IsOpen(Arg.Any<TextDocumentIdentifier>()).Returns(true);
@@ -75,11 +78,19 @@ public sealed class GenerateFromUseProjectsTests
 
         var primary = Substitute.For<IProjectFileService>();
         var infoA = new RDCoreProject { Name = "ProjA" };
-        var infoB = new RDCoreProject { Name = "ProjB", References = [new RDCoreReference { Name = "ProjA", IsProject = true }] };
+        var infoB = new RDCoreProject
+        {
+            Name = "ProjB",
+            References = [.. new[] { "ProjA" }.Concat(projL is null ? [] : ["ProjL"]).Select(name => new RDCoreReference { Name = name, IsProject = true })],
+        };
         primary.Project.Returns(new ProjectFile(RootA, infoA));
         var projects = new WorkspaceProjects(primary);
-        projects.Initialize(RootA, [RootA, RootB], []);
+        projects.Initialize(RootA, [RootA, RootB, RootL], []);
         projects.Add(new WorkspaceProject(RootB, new ProjectFile(RootB, infoB)));
+        if (projL is not null)
+        {
+            projects.Add(new WorkspaceProject(RootL, new ProjectFile(RootL, new RDCoreProject { Name = "ProjL" })));
+        }
 
         // the standard library is every project's; a reference to a project loads nothing, and keeps its place in the order.
         var libraries = Substitute.For<IReferencedLibraryService>();
@@ -161,10 +172,101 @@ public sealed class GenerateFromUseProjectsTests
         CollectionAssert.AreEqual(new[] { "3" }, await RunProjBAsync([("Program.bas", program), ("Foo.cls", text)], useIt));
     }
 
+    // ProjL's standard module with a Public Bar, which ProjB calls, until ProjA gives it a Bar of its own.
+    private static readonly (string File, string Source)[] ProjL =
+        [("Lib.bas", ModuleWorkspace.StandardModule("Lib", "Option Explicit", "Public Sub Bar()", "End Sub"))];
+
+    // where ProjB calls Bar, as a refusal names it.
+    private static string WhereUseItCallsBar(string useIt)
+    {
+        var at = At(useIt, "    Bar", "Bar");
+        return $"UseIt.bas {at.Start.Line + 1}:{at.Start.Character + 1}";
+    }
+
+    // the members of a standard module are names of a project that references its project: ProjB's Bar would be ProjA's new Foo.Bar, ahead of ProjL's.
+    // A class with a default instance that ProjB does not use is private, and names nothing there.
+    [TestMethod]
+    public async Task AStandardModuleWhoseMemberAReferencingProjectNamesAsAnothers_IsRefused_ThePrivateClassIsNot()
+    {
+        var program = Program("    Foo.Bar");
+        var useIt = UseIt("    Bar");
+        var service = Service([("Program.bas", program)], useIt, ProjL);
+
+        var standard = await service.GenerateAsync(
+            UriOf(RootA, "Program.bas"), At(program, "Foo.Bar", "Foo"), GeneratedModuleKind.StandardModule, createsFiles: true, CancellationToken.None);
+        var predeclared = await service.GenerateAsync(
+            UriOf(RootA, "Program.bas"), At(program, "Foo.Bar", "Foo"), GeneratedModuleKind.PredeclaredClass, createsFiles: true, CancellationToken.None);
+
+        StringAssert.Contains(standard.Refusal, WhereUseItCallsBar(useIt), "the standard module would take ProjB's call");
+        Assert.IsNull(predeclared.Refusal, predeclared.Refusal);
+    }
+
+    // S8's own edit: a procedure written Public in a standard module of ProjA is a name of ProjB too.
+    [TestMethod]
+    public async Task AProcedureWrittenPublic_WhoseNameAReferencingProjectGivesAnother_IsRefused()
+    {
+        var program = Program("    Bar");
+        var helper = ModuleWorkspace.StandardModule("Helper", "Option Explicit", "Public Sub Other()", "    Bar", "End Sub");
+        var useIt = UseIt("    Bar");
+
+        var answer = await Service([("Program.bas", program), ("Helper.bas", helper)], useIt, ProjL)
+            .GenerateAsync(UriOf(RootA, "Program.bas"), At(program, "    Bar", "Bar"), module: null, createsFiles: true, CancellationToken.None);
+
+        StringAssert.Contains(answer.Refusal, WhereUseItCallsBar(useIt), "the Public Sub Bar would take ProjB's call");
+    }
+
+    // the start of the refusal of a module or procedure, named, that would leave a module with a compile error it does not have; the error follows.
+    private static string NewCompileErrorOf(string name)
+    {
+        var messages = new System.Resources.ResourceManager(
+            "RDCore.LanguageServer.Services.Refactoring.GenerateFromUse.GenerateFromUseMessages", typeof(GenerateFromUseService).Assembly);
+        var format = messages.GetString("GenerateFromUseVerification_NewCompileError", System.Globalization.CultureInfo.CurrentUICulture)!;
+        return string.Format(System.Globalization.CultureInfo.CurrentUICulture, format, name, name, "");
+    }
+
+    // a member of a standard module is global wherever its project is seen: a call of Bar with an argument that named nothing, in the project or in one
+    // that references it, calls Foo's Bar(), a compile error. A module that does not write Foo is checked too. A class's Bar is not global.
+    [TestMethod]
+    [DataRow(true, DisplayName = "in a referencing project")]
+    [DataRow(false, DisplayName = "in the module's own project")]
+    public async Task AStandardModuleWhoseMemberAModuleCallsAsAnother_IsRefused_ThePrivateClassIsNot(bool referencing)
+    {
+        var program = Program("    Foo.Bar");
+        var other = ModuleWorkspace.StandardModule("Other", "Option Explicit", "Public Sub Run()", "    Bar 1", "End Sub");
+        var service = referencing
+            ? Service([("Program.bas", program)], UseIt("    Bar 1"))
+            : Service([("Program.bas", program), ("Other.bas", other)], UseIt("    Debug.Print 1"));
+
+        var standard = await service.GenerateAsync(
+            UriOf(RootA, "Program.bas"), At(program, "Foo.Bar", "Foo"), GeneratedModuleKind.StandardModule, createsFiles: true, CancellationToken.None);
+        var predeclared = await service.GenerateAsync(
+            UriOf(RootA, "Program.bas"), At(program, "Foo.Bar", "Foo"), GeneratedModuleKind.PredeclaredClass, createsFiles: true, CancellationToken.None);
+
+        Assert.IsNotNull(standard.Refusal, "the standard module's Bar() would take the call with an argument");
+        StringAssert.StartsWith(standard.Refusal, NewCompileErrorOf("Foo"));
+        Assert.IsNull(predeclared.Refusal, predeclared.Refusal);
+    }
+
+    // S8's own edit: a procedure written Public, since two modules call it, is a name of the projects that reference its project.
+    [TestMethod]
+    public async Task AProcedureWrittenPublic_ThatAReferencingProjectCallsAsAnother_IsRefused()
+    {
+        var program = Program("    Bar");
+        var helper = ModuleWorkspace.StandardModule("Helper", "Option Explicit", "Public Sub Other()", "    Bar", "End Sub");
+        var useIt = UseIt("    Bar 1");
+
+        var answer = await Service([("Program.bas", program), ("Helper.bas", helper)], useIt)
+            .GenerateAsync(UriOf(RootA, "Program.bas"), At(program, "    Bar", "Bar"), module: null, createsFiles: true, CancellationToken.None);
+
+        Assert.IsNotNull(answer.Refusal, "the Public Sub Bar() would take ProjB's call with an argument");
+        StringAssert.StartsWith(answer.Refusal, NewCompileErrorOf("Bar"));
+    }
+
     // oracle vb-creatable XPROJ: New of a class of a referenced VBA project is a compile error, Invalid use of New keyword.
     [TestMethod]
     [DataRow("    Dim p As Foo|    Set p = New Foo", "New Foo", "New", DisplayName = "Set to New: at New")]
     [DataRow("    Dim p As New Foo", "As New Foo", "As", DisplayName = "As New: at its As clause")]
+    [DataRow("    Dim p As Object|    Set p = New ProjA.Foo", "New ProjA.Foo", "New", DisplayName = "Set to New, qualified with its project: at New")]
     public async Task AClassAReferencingProjectMakesWithNew_IsRefused_WhereItMakesIt(string body, string written, string word)
     {
         var program = Program("    Dim f As Foo", "    Debug.Print TypeName(f)");

@@ -67,15 +67,28 @@ internal static class BindingCheck
     /// <param name="after">The workspace after the edit: the same modules, the edited ones parsed from the text the edit leaves.</param>
     /// <param name="edits">The edits of each edited module, by the key of the part it is (<see cref="RenameModule.Key"/>); they do not overlap.</param>
     public static IReadOnlyList<BindingChange> Changes(RenameContext before, RenameContext after, IReadOnlyDictionary<string, IReadOnlyList<RefactorTextEdit>> edits)
+        => Changes(before, after, edits, null);
+
+    /// <summary>
+    /// The changes an edit of another project makes to the references of names in a project that references it, none of whose modules it edits.
+    /// </summary>
+    /// <param name="before">The project before the edit.</param>
+    /// <param name="after">The project after the edit: the same modules, bound among the edited project's names.</param>
+    /// <param name="names">The names the edit writes in the other project (<see cref="NamesOf"/>): those that can refer to something else after it.</param>
+    public static IReadOnlyList<BindingChange> Changes(RenameContext before, RenameContext after, IEnumerable<string> names)
+        => Changes(before, after, new Dictionary<string, IReadOnlyList<RefactorTextEdit>>(), names);
+
+    private static IReadOnlyList<BindingChange> Changes(
+        RenameContext before, RenameContext after, IReadOnlyDictionary<string, IReadOnlyList<RefactorTextEdit>> edits, IEnumerable<string>? names)
     {
         // the static pass recurses once per expression level: one large-stack thread for the whole check.
         if (!LargeStackThread.IsCurrent)
         {
-            return LargeStackThread.Run(() => Changes(before, after, edits));
+            return LargeStackThread.Run(() => Changes(before, after, edits, names));
         }
 
         var changes = new List<BindingChange>();
-        foreach (var name in NamesOf(before, edits).Union(NamesOf(after, edits), StringComparer.OrdinalIgnoreCase))
+        foreach (var name in (names ?? NamesOf(before, edits).Concat(NamesOf(after, edits))).Distinct(StringComparer.OrdinalIgnoreCase))
         {
             var was = NameOccurrences.Find(before, name, before.Modules);
             var now = NameOccurrences.Find(after, name, after.Modules);
@@ -122,8 +135,12 @@ internal static class BindingCheck
 
     private static (string, SourcePosition) Key(NameOccurrence occurrence) => (occurrence.Key, occurrence.Range.Start);
 
-    // every name the edited modules write: their references, and their declarations, which a module that is not edited may refer to.
-    private static IEnumerable<string> NamesOf(RenameContext context, IReadOnlyDictionary<string, IReadOnlyList<RefactorTextEdit>> edits)
+    /// <summary>
+    /// Every name the edited modules write: their references, and their declarations, which a module that is not edited may refer to.
+    /// </summary>
+    /// <param name="context">The workspace, before or after the edit.</param>
+    /// <param name="edits">The edits of each edited module, by the key of the part it is (<see cref="RenameModule.Key"/>).</param>
+    public static IEnumerable<string> NamesOf(RenameContext context, IReadOnlyDictionary<string, IReadOnlyList<RefactorTextEdit>> edits)
     {
         foreach (var module in context.Modules.Where(module => edits.ContainsKey(module.Key)))
         {

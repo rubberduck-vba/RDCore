@@ -32,6 +32,9 @@ internal static partial class GenerateFromUsePlanner
                     _ => VBObjectType.TypeInfo,
                 };
 
+        // the setter of a property of a declared type: Set for an object, and for a type a Set gives other than a Variant (a class); Let otherwise.
+        public static string SetterOf(VBType declared, bool setUsed) => declared is VBObjectType || setUsed && declared is not VBVariantType ? "Set" : "Let";
+
         // the shape of a member from its uses in one procedure or several, the first use's procedure first; null where its uses cannot write it: a use
         // that assigns it with an index, which an indexed property or an array would be, or a Type, or a call with a missing argument.
         public static MemberShape? ShapeOf(string name, IReadOnlyList<MemberUse> uses)
@@ -53,8 +56,7 @@ internal static partial class GenerateFromUsePlanner
                     return null;
                 }
 
-                var setter = declared is VBObjectType || setUsed && declared is not VBVariantType ? "Set" : "Let";
-                return new("Property", type, setter, [], null, declared);
+                return new("Property", type, SetterOf(declared, setUsed), [], null, declared);
             }
 
             var called = new List<(Planner Planner, IReadOnlyList<Call> Calls)>();

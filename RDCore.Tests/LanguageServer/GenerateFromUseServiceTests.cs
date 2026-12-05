@@ -600,17 +600,21 @@ public sealed class GenerateFromUseServiceTests
             "Attribute Item.VB_UserMemId = 0", $"    Err.Raise 5 '{Todo}", "End Property", ""]));
     }
 
+    // a bang access assigned is the default member's setter: Let a value, Set an object, a Variant's included, as a member assigned is (ShapeOf).
     [TestMethod]
-    public async Task ABangAccessAssigned_IsTheDefaultMembersLet_OnAClassOfAVariableDeclaredAsIt()
+    [DataRow("    d!Key = \"x\"", "String", "Let", DisplayName = "Let a String")]
+    [DataRow("    Dim v As Variant|    Set v = New Collection|    Set d!Key = v", "Object", "Set", DisplayName = "Set a Variant")]
+    public async Task ABangAccessAssigned_IsTheDefaultMembersSetter_OnAClassOfAVariableDeclaredAsIt(string assignment, string type, string setter)
     {
-        var program = Program("    Dim d As Foo", "    Set d = New Foo", "    d!Key = \"x\"");
+        var program = Program(["    Dim d As Foo", "    Set d = New Foo", .. assignment.Split('|')]);
         var offers = await ModuleOffersAsync(Workspace(program), At(program, "Dim d As Foo", "Foo"));
         CollectionAssert.AreEqual(new[] { GeneratedModuleKind.ClassModule }, offers.Select(offer => offer.Module!.Value).ToArray());
 
         var (text, _, _) = await AssertCreatedAsync(program, At(program, "Dim d As Foo", "Foo"), GeneratedModuleKind.ClassModule);
 
-        StringAssert.Contains(text, "\r\nPublic Property Get Item(ByVal key As String) As String\r\nAttribute Item.VB_UserMemId = 0\r\n");
-        StringAssert.Contains(text, $"\r\nPublic Property Let Item(ByVal key As String, ByVal value As String)\r\n    Err.Raise 5 '{Todo}\r\nEnd Property\r\n");
+        StringAssert.Contains(text, $"\r\nPublic Property Get Item(ByVal key As String) As {type}\r\nAttribute Item.VB_UserMemId = 0\r\n");
+        StringAssert.Contains(text,
+            $"\r\nPublic Property {setter} Item(ByVal key As String, ByVal value As {type})\r\n    Err.Raise 5 '{Todo}\r\nEnd Property\r\n");
     }
 
     // a use that writes the default member out is the same member: it takes the key a bang access passes, one String, or the module is refused.
@@ -624,6 +628,26 @@ public sealed class GenerateFromUseServiceTests
         Assert.IsTrue(offers.All(offer => offer.Refusal?.Contains($"'Item' at Program.bas {At(program, "Foo.Item(1, 2)", "Item").Start.Line + 1}:",
                 StringComparison.Ordinal) == true),
             "each is refused, naming the use: " + string.Join(" | ", offers.Select(offer => offer.Refusal)));
+    }
+
+    // a use that writes the default member out and assigns it with its key is no call, as any member assigned with an index (ShapeOf): the default member
+    // cannot be written from it, whatever its key.
+    [TestMethod]
+    public async Task ADefaultMemberWrittenOutAndAssigned_IsAMemberNotWritten()
+    {
+        var program = Program("    Dim n As Long", "    n = Foo!Total", "    Foo.Item(\"a\") = 1");
+        var at = At(program, "Foo.Item(\"a\")", "Item");
+        var messages = new System.Resources.ResourceManager(
+            "RDCore.LanguageServer.Services.Refactoring.GenerateFromUse.GenerateFromUseMessages", typeof(GenerateFromUseService).Assembly);
+        var expected = string.Format(System.Globalization.CultureInfo.CurrentUICulture,
+            messages.GetString("GenerateFromUseRefusal_MemberNotWritten", System.Globalization.CultureInfo.CurrentUICulture)!,
+            "Foo", "Item", $"Program.bas {at.Start.Line + 1}:{at.Start.Character + 1}");
+
+        var offers = await ModuleOffersAsync(Workspace(program), At(program, "Foo!Total", "Foo"));
+
+        Assert.IsNotEmpty(offers);
+        Assert.IsTrue(offers.All(offer => offer.Refusal?.Contains(expected, StringComparison.Ordinal) == true),
+            $"each is refused as '{expected}': " + string.Join(" | ", offers.Select(offer => offer.Refusal)));
     }
 
     [TestMethod]
