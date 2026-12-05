@@ -224,6 +224,9 @@ public sealed class LetAssignmentEvaluator(
             // `G() = 6`, `Left("ab", 1) = "x"`: a call of a function, given its arguments, assigned through what it returns.
             : IsACallOfAFunction(session, context, target)
             ? AssignThroughFunction(session, context, statement, target, source, value, isSet: false)
+            // `Scaled(2) = 5`, `Module1.Scaled(2) = 5`: the Property Let of a module, given the target's arguments and then the value (MS-VBAL §5.4.3.8).
+            : target is IndexExpressionNode { Arguments: var propertyArguments } && IndexedPropertyOf(session, context, target) is { } indexedProperty
+            ? AssignProperty(session, context, statement, indexedProperty, target, source, value, propertyArguments)
             : IsMemberOfObject(target) && !IsElementOfAQualifiedArray(session, context, target)
                 ? AssignObjectMember(session, context, statement, target, source, value, isSet: false)
                 : target is IndexExpressionNode element
@@ -277,17 +280,25 @@ public sealed class LetAssignmentEvaluator(
     /// what an assignment to it assigns through is what it returns (<see cref="AssignThroughFunction"/>).
     /// </summary>
     public bool IsACallOfAFunction(IRuntimeSession session, RuntimeEvaluationContext context, ExpressionNode target)
-    {
-        var callee = target is IndexExpressionNode { Callee: var named } ? named : null;
-        var symbol = callee switch
-        {
-            SimpleNameExpressionNode name => session.Symbols.Resolver.ResolveValue(name, ScopeKind.Local, context.Scope).Symbol,
-            MemberAccessExpressionNode access => expressions.ResolveNamespaceQualified(session, context, access),
-            _ => null,
-        };
+        => CalleeOf(session, context, target) is VBFunctionMemberSymbol function && function.Uri.AbsoluteUri != context.Scope.AbsoluteUri;
 
-        return symbol is VBFunctionMemberSymbol function && function.Uri.AbsoluteUri != context.Scope.AbsoluteUri;
-    }
+    // what the callee of an index expression names, by its name or qualified by its module.
+    private Symbol? CalleeOf(IRuntimeSession session, RuntimeEvaluationContext context, ExpressionNode target) => target switch
+    {
+        IndexExpressionNode { Callee: SimpleNameExpressionNode name } => session.Symbols.Resolver.ResolveValue(name, ScopeKind.Local, context.Scope).Symbol,
+        IndexExpressionNode { Callee: MemberAccessExpressionNode access } => expressions.ResolveNamespaceQualified(session, context, access),
+        _ => null,
+    };
+
+    // the property a module declares that an index expression names, when it has a Property Let that takes arguments besides the value: the target calls it
+    // (a Property Let that takes only the value leaves the arguments to what the property's Get returns).
+    private VBTypeMemberSymbol? IndexedPropertyOf(IRuntimeSession session, RuntimeEvaluationContext context, ExpressionNode target)
+        => CalleeOf(session, context, target) is IVBPropertyMemberSymbol and VBTypeMemberSymbol property
+            && PropertyBinding.Bind(session.Symbols.MembersOf(property.ParentUri).Where(candidate => candidate is IVBPropertyMemberSymbol
+                && string.Equals(candidate.Name, property.Name, StringComparison.OrdinalIgnoreCase)).Prepend(property), PropertyUse.LetTarget)
+                is VBPropertyLetMemberSymbol let && OwnParameterCount(let) > 1
+            ? property
+            : null;
 
     // `owner.Property(index) = value`: an index expression whose callee is a member access.
     private static bool IsMemberOfObject(ExpressionNode target) => target is IndexExpressionNode { Callee: MemberAccessExpressionNode };
@@ -1397,7 +1408,7 @@ public sealed class LetAssignmentEvaluator(
     // and one whose Get does not is error 451.
     private RuntimeExecutionOutcome AssignProperty(
         IRuntimeSession session, RuntimeEvaluationContext context, StatementNode statement, VBTypeMemberSymbol property,
-        ExpressionNode target, ExpressionNode source, VBTypedValue value)
+        ExpressionNode target, ExpressionNode source, VBTypedValue value, System.Collections.Immutable.ImmutableArray<ExpressionNode> arguments = default)
     {
         var accessor = PropertyBinding.Bind(session.Symbols.MembersOf(property.ParentUri)
             .Where(candidate => candidate is IVBPropertyMemberSymbol && string.Equals(candidate.Name, property.Name, StringComparison.OrdinalIgnoreCase))
@@ -1430,7 +1441,7 @@ public sealed class LetAssignmentEvaluator(
             receiver = me.Result!.RuntimeValue;
         }
 
-        var invocation = expressions.InvokeAssignment(session, context, accessor, receiver, [], value, source, isSet: false);
+        var invocation = expressions.InvokeAssignment(session, context, accessor, receiver, arguments.IsDefault ? [] : arguments, value, source, isSet: false);
         return invocation.IsSuccess ? RuntimeExecutionOutcome.Next
             : invocation.IsInternalError ? RuntimeExecutionOutcome.InternalError
             : RuntimeExecutionOutcome.Error(invocation.ErrorInfo!);
