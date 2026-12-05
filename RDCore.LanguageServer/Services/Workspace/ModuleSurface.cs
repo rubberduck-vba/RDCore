@@ -85,7 +85,7 @@ public sealed record class ModuleSurface(string Declarations, string References)
     }
 
     private static bool IsProcedure(SyntaxNode node)
-        => node is MemberDeclarationNode { MemberKind: MemberKind.Procedure or MemberKind.Function or MemberKind.PropertyGet or MemberKind.PropertyLet or MemberKind.PropertySet };
+        => node is MemberDeclarationNode member && member.MemberKind.IsProcedure();
 
     // a directive, and those nested in it: the directives of the module are held in the code they are written in (PrecompilerTriviaNode), which is the syntax
     // tree's, and is not told. An #If inside a procedure, and what its condition is made of, is that procedure's body's; a #Const is told wherever it is.

@@ -534,7 +534,7 @@ public sealed class StdLibSymbolReader
             // `As Any` has no declared type, as a Declare's parameter has none: it takes whatever it is given.
             var declaredType = asAny ? VBUnknownType.TypeInfo
                 : array is not null
-                ? ArrayTypeOf(DeclaredTypeOf(array.ElementType, method, enumTypes, classTypes))
+                ? VBResizableArrayType.Of(DeclaredTypeOf(array.ElementType, method, enumTypes, classTypes))
                 : DeclaredTypeOf(declared, method, enumTypes, classTypes);
             var symbol = new VBParameterSymbol(
                 _workspaceRoot, memberUri, name, SourceRange.Empty, SourceRange.Empty,
@@ -640,10 +640,6 @@ public sealed class StdLibSymbolReader
             $"'{declared.Name}' in '{method.DeclaringType?.Name}.{method.Name}' names no VBA type: a standard-library " +
             $"declaration states one with a {nameof(VBTypedValue)} implementation, or with a marked enumeration or class.");
     }
-
-    // the array type a Dim declares for the same element type, Byte's included: a Byte() is a type of its own.
-    private static VBType ArrayTypeOf(VBType elementType)
-        => elementType is VBByteType ? VBResizableByteArrayType.TypeInfo : new VBResizableArrayType(elementType);
 
     // an enumeration constant is the one <default-value> clause expressible as a C# default, and is read
     // off it. Any other optional is `= default`, which is no clause at all - an unmapped argument then

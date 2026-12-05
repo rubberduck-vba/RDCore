@@ -14,17 +14,12 @@ namespace RDCore.LanguageServer.Services.Refactoring;
 // brackets are not part of the name, and nor is any name of a procedure that writes a name whose meaning is not known.
 public static class LinkedEditingLookups
 {
-    private static readonly IReadOnlySet<MemberKind> Procedures = new HashSet<MemberKind>
-    {
-        MemberKind.Procedure, MemberKind.Function, MemberKind.PropertyGet, MemberKind.PropertyLet, MemberKind.PropertySet,
-    };
-
     // the document names the part of a module of parts (RD-VBAL §5.1) the position is in; null for the first part at the address.
     public static IReadOnlyList<SourceRange> At(RenameContext context, Uri module, SourcePosition position, Uri? document = null)
     {
         if (context.Modules.FirstOrDefault(candidate => candidate.Is(module, document)) is not { } source
             || source.Syntax.Children.OfType<MemberDeclarationNode>()
-                .FirstOrDefault(member => Procedures.Contains(member.MemberKind) && Contains(member.SourceLocation.Range, position)) is not { } procedure)
+                .FirstOrDefault(member => member.MemberKind.IsProcedure() && Contains(member.SourceLocation.Range, position)) is not { } procedure)
         {
             return [];
         }

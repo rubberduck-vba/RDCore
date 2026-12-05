@@ -167,7 +167,9 @@ internal static class MemberMoves
     {
         var accessors = AccessorsAt(parse, range);
         var at = accessors.FirstOrDefault(candidate => Holds(candidate.SourceLocation.Range, range));
-        var above = at is null ? null : accessors.TakeWhile(candidate => candidate != at).FirstOrDefault(earlier => AccessorRank(earlier) > AccessorRank(at));
+        var above = at is null
+            ? null
+            : accessors.TakeWhile(candidate => candidate != at).FirstOrDefault(earlier => earlier.MemberKind.AccessorRank() > at?.MemberKind.AccessorRank());
         return (at, above);
     }
 
@@ -180,7 +182,7 @@ internal static class MemberMoves
             return [];
         }
 
-        var accessors = parse.SyntaxTree.Children.OfType<MemberDeclarationNode>().Where(IsAccessor).ToArray();
+        var accessors = parse.SyntaxTree.Children.OfType<MemberDeclarationNode>().Where(member => member.MemberKind.IsProperty()).ToArray();
         if (accessors.FirstOrDefault(accessor => Holds(accessor.SourceLocation.Range, range)) is not { } at)
         {
             return [];
@@ -190,17 +192,6 @@ internal static class MemberMoves
         return [.. accessors.Where(accessor => accessor.Name.Equals(at.Name, StringComparison.OrdinalIgnoreCase)
             && (accessor == at || !blocks.AreAlternatives(at.SourceLocation, accessor.SourceLocation)))];
     }
-
-    private static bool IsAccessor(MemberDeclarationNode member) => AccessorRank(member) >= 0 && member is not ExternalMemberDeclarationNode;
-
-    // Get, then Let, then Set.
-    private static int AccessorRank(MemberDeclarationNode member) => member.MemberKind switch
-    {
-        MemberKind.PropertyGet => 0,
-        MemberKind.PropertyLet => 1,
-        MemberKind.PropertySet => 2,
-        _ => -1,
-    };
 
     // by kind, then by name: the Subs, then the Functions, then the properties.
     private static int SortOrder(MemberUnit first, MemberUnit second)
@@ -223,7 +214,7 @@ internal static class MemberMoves
         foreach (var (member, branches) in ProceduresOf(parse))
         {
             var extent = MemberEdits.Extent(parse, text, member);
-            if (units is [.., var last] && IsProperty(member) && IsProperty(last.Members[^1])
+            if (units is [.., var last] && member.MemberKind.IsProperty() && last.Members[^1].MemberKind.IsProperty()
                 && alone?.Contains(member) != true && alone?.Contains(last.Members[^1]) != true
                 && last.Name.Equals(member.Name, StringComparison.OrdinalIgnoreCase) && last.Branches.SequenceEqual(branches))
             {
@@ -245,17 +236,12 @@ internal static class MemberMoves
     // are counted: their ordinals are the same before a move and after it.
     private static IReadOnlyList<(MemberDeclarationNode Member, IReadOnlyList<(int Block, int Branch)> Branches)> ProceduresOf(ModuleParseResult parse)
     {
-        var procedures = parse.SyntaxTree!.Children.OfType<MemberDeclarationNode>().Where(member => IsProcedure(member.MemberKind)).ToArray();
+        var procedures = parse.SyntaxTree!.Children.OfType<MemberDeclarationNode>().Where(member => member.MemberKind.IsProcedure()).ToArray();
         var blocks = ConditionalCompilationBlocks.Of(parse.PrecompilerTrivia);
         bool OfTheModule(SourceLocation block)
             => !procedures.Any(procedure => procedure.SourceLocation.Uri == block.Uri && Holds(procedure.SourceLocation.Range, block.Range));
         return [.. procedures.Select(procedure => (procedure, blocks.BranchesAt(procedure.SourceLocation, OfTheModule)))];
     }
-
-    private static bool IsProcedure(MemberKind kind)
-        => kind is MemberKind.Procedure or MemberKind.Function or MemberKind.PropertyGet or MemberKind.PropertyLet or MemberKind.PropertySet;
-
-    private static bool IsProperty(MemberDeclarationNode member) => member.MemberKind is MemberKind.PropertyGet or MemberKind.PropertyLet or MemberKind.PropertySet;
 
     // whether a range is in another: a position at the end of the other is in it only when the other ends on its last line, at the end of the text.
     private static bool Holds(SourceRange outer, SourceRange inner)

@@ -14,18 +14,13 @@ namespace RDCore.LanguageServer.Services.Refactoring;
 // the module. A name that calls a procedure, or names a constant, has no value to look up, and the lines below the stop have not run.
 public static class InlineValueLookups
 {
-    private static readonly IReadOnlySet<MemberKind> Procedures = new HashSet<MemberKind>
-    {
-        MemberKind.Procedure, MemberKind.Function, MemberKind.PropertyGet, MemberKind.PropertyLet, MemberKind.PropertySet,
-    };
-
     // the document names the part of a module of parts (RD-VBAL §5.1) the program is stopped in; null for the first part at the address.
     public static IReadOnlyList<(string Name, SourceRange Range)> In(
         RenameContext context, Uri module, SourceRange range, SourcePosition stopped, Uri? document = null)
     {
         if (context.Modules.FirstOrDefault(candidate => candidate.Is(module, document)) is not { } source
             || source.Syntax.Descendants().OfType<MemberDeclarationNode>()
-                .FirstOrDefault(member => Procedures.Contains(member.MemberKind) && Contains(member.SourceLocation.Range, stopped)) is not { } procedure)
+                .FirstOrDefault(member => member.MemberKind.IsProcedure() && Contains(member.SourceLocation.Range, stopped)) is not { } procedure)
         {
             return [];
         }

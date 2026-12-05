@@ -209,9 +209,7 @@ public static class DeclarationStaticSemanticsEvaluator
 
     private static bool AreOneDeclaration((MemberKind? Kind, SourceLocation Location) prior, (MemberKind? Kind, SourceLocation Location) next, ConditionalCompilationBlocks blocks)
         => blocks.AreAlternatives(prior.Location, next.Location)
-            || (IsAccessor(prior.Kind) && IsAccessor(next.Kind) && prior.Kind != next.Kind);
-
-    private static bool IsAccessor(MemberKind? kind) => kind is MemberKind.PropertyGet or MemberKind.PropertyLet or MemberKind.PropertySet;
+            || (prior.Kind is { } priorKind && priorKind.IsProperty() && next.Kind is { } nextKind && nextKind.IsProperty() && priorKind != nextKind);
 
     // the directive an option is a value of: each value of Option Compare and of Option Base is that one directive (MS-VBAL §5.2.1.1, §5.2.1.2).
     private static ModuleOptions DirectiveOf(ModuleOptions option) => option switch

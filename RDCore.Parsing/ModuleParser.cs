@@ -762,10 +762,7 @@ public partial class ModuleParser(
     }
 
     // a Sub, a Function or a Property: a member declaration is also a field, a Type, an Enum, an Event or a Declare.
-    private static bool IsProcedure(SyntaxNode node) => node is MemberDeclarationNode
-    {
-        MemberKind: MemberKind.Procedure or MemberKind.Function or MemberKind.PropertyGet or MemberKind.PropertyLet or MemberKind.PropertySet,
-    };
+    private static bool IsProcedure(SyntaxNode node) => node is MemberDeclarationNode member && member.MemberKind.IsProcedure();
 
     private static ModuleNode EmptyModule(Uri uri, Uri module, SourceRange wholeText)
         => new(new SyntaxNodeId(module.AbsolutePath, []), new(uri, wholeText), []);

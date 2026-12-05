@@ -315,10 +315,7 @@ public static class ModuleAssembly
     }
 
     // MS-VBAL §5.3: a procedure of the code section, which follows the declarations of the module.
-    private static bool IsProcedure(SyntaxNode node) => node is MemberDeclarationNode
-    {
-        MemberKind: MemberKind.Procedure or MemberKind.Function or MemberKind.PropertyGet or MemberKind.PropertyLet or MemberKind.PropertySet,
-    };
+    private static bool IsProcedure(SyntaxNode node) => node is MemberDeclarationNode member && member.MemberKind.IsProcedure();
 
     // a part is reported at the word of its kind in its header, and a file part where it says its name, or at the start of its file.
     private static SourceLocation KindLocationOf(ModulePart part) => part.IsBlock

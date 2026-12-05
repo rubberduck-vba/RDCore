@@ -26,13 +26,12 @@ internal sealed record class LabelOccurrences(
 // never renamed (Erl reads it).
 internal static class LabelRename
 {
-    private static readonly MemberKind[] Procedures = [MemberKind.Procedure, MemberKind.Function, MemberKind.PropertyGet, MemberKind.PropertyLet, MemberKind.PropertySet];
-
     // the label named at a position of a module, with the places its procedure names it; null when no label is named there.
     public static LabelOccurrences? At(RenameModule module, SourcePosition position)
     {
         if (module.Syntax.Children.OfType<MemberDeclarationNode>()
-                .FirstOrDefault(member => Procedures.Contains(member.MemberKind) && SymbolRename.Contains(member.SourceLocation.Range, position)) is not { } procedure)
+                .FirstOrDefault(member => member.MemberKind.IsProcedure()
+                    && SymbolRename.Contains(member.SourceLocation.Range, position)) is not { } procedure)
         {
             return null;
         }
@@ -53,7 +52,7 @@ internal static class LabelRename
     // the labels a range of a module defines, each where it is written.
     public static IEnumerable<SourcePosition> DefinitionsIn(RenameModule module, SourceRange range)
         => module.Syntax.Children.OfType<MemberDeclarationNode>()
-            .Where(member => Procedures.Contains(member.MemberKind))
+            .Where(member => member.MemberKind.IsProcedure())
             .SelectMany(procedure => Named(procedure))
             .Where(name => name.IsDefinition && SymbolRename.Contains(range, name.Range.Start))
             .Select(name => name.Range.Start);
