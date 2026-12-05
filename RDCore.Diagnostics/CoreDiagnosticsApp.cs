@@ -8,6 +8,7 @@ using RDCore.Diagnostics.Analyzers;
 using RDCore.Diagnostics.Handlers;
 using RDCore.SDK.Client;
 using RDCore.SDK.Extensibility;
+using RDCore.SDK.Extensibility.Annotations;
 using RDCore.SDK.Model.Diagnostics;
 using RDCore.SDK.Server;
 using RDCore.SDK.Server.Configuration;
@@ -37,6 +38,7 @@ internal class CoreDiagnosticsApp(
     IServerStateProvider serverStateProvider,
     IHealthCheckService<CoreDiagnosticsApp> healthCheckService,
     ILanguageServerProtocolTransportLayer transportLayer,
+    IExtensionsProvider extensions,
     ILogger<CoreDiagnosticsApp> logger)
 : RDCoreExtensionServerApp(options, serverStateProvider, healthCheckService, transportLayer, logger)
 {
@@ -58,9 +60,14 @@ internal class CoreDiagnosticsApp(
         // instance the host configured.
         services.AddSingleton(diagnosticsOptions);
 
+        // what neither the core nor an extension the platform loads declares is unrecognized: a platform whose extensions cannot be discovered has no
+        // catalogue to say it by, and says nothing, where an empty one would call every annotation of an extension unrecognized.
+        services.AddSingleton(_ => new AnnotationCatalogue([.. extensions.Discover().Select(extension => extension.AnnotationSet)]));
+
         // every analyzer the extension has, which the handler calls for each document it diagnoses.
         services.AddSingleton<IModuleAnalyzer, OptionExplicitAnalyzer>();
         services.AddSingleton<IModuleAnalyzer, UndeclaredVariableAnalyzer>();
+        services.AddSingleton<IModuleAnalyzer, AnnotationDeclarationsAnalyzer>();
         services.AddSingleton<IModuleAnalyzer, ObsoleteCallStatementAnalyzer>();
         services.AddSingleton<IModuleAnalyzer, NotAllPathsReturnValueAnalyzer>();
         services.AddSingleton<IModuleAnalyzer, IsMissingAlwaysFalseAnalyzer>();

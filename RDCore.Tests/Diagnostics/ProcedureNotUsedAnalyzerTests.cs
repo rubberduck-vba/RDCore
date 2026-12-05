@@ -2,6 +2,7 @@ using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using RDCore.Diagnostics;
 using RDCore.Diagnostics.Analyzers;
 using RDCore.Parsing;
+using RDCore.SDK.Extensibility.Annotations;
 using RDCore.SDK.Extensibility.Diagnostics;
 using RDCore.SDK.Server.ProtocolExtensions;
 using RDCore.SDK.Workspace;
@@ -38,12 +39,12 @@ public sealed class ProcedureNotUsedAnalyzerTests
     }
 
     private static Task<(AnalyzerFinding[] Findings, string Source)> FindingsAsync(
-        Project project, string module, ProjectBuild? build = null, RDCore.CLI.Host.HostExtensionAnnotations? extensionAnnotations = null)
+        Project project, string module, ProjectBuild? build = null, AnnotationCatalogue? extensionAnnotations = null)
         => FindingsAsync(new ProcedureNotUsedAnalyzer(), RDCoreDiagnosticId.ProcedureNotUsed, project, module, build, extensionAnnotations);
 
     private static async Task<(AnalyzerFinding[] Findings, string Source)> FindingsAsync(
         IModuleAnalyzer analyzer, RDCoreDiagnosticId id, Project project, string module, ProjectBuild? build = null,
-        RDCore.CLI.Host.HostExtensionAnnotations? extensionAnnotations = null)
+        AnnotationCatalogue? extensionAnnotations = null)
     {
         var payload = await ModuleWorkspace.SemanticsAsync(project.Classes, project.Program, modules: project.Modules, build: build,
             extensionAnnotations: extensionAnnotations);

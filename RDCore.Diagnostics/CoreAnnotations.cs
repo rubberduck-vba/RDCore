@@ -41,7 +41,7 @@ public sealed class CoreAnnotations : IAnnotationDeclarations
         new()
         {
             Name = "Ignore", Targets = AnnotationTargets.Module, Repeats = true,
-            Parameters = [Required("Codes", AnnotationArgumentKind.DiagnosticCode) with { Repeats = true }],
+            Parameters = [Optional("Codes", AnnotationArgumentKind.DiagnosticCode) with { Repeats = true }],
         },
         new()
         {
