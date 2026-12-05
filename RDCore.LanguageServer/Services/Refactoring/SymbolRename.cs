@@ -241,7 +241,7 @@ public static class SymbolRename
     // the event names the RaiseEvent statements of a module write.
     private static IEnumerable<(string Name, SourceRange Range)> RaisedNames(RenameModule source)
     {
-        foreach (var (node, _) in NameOccurrences.Walk(source.Syntax))
+        foreach (var (node, _) in source.Syntax.WrittenNodesWithParent())
         {
             if (node is KeywordStatementNode { Token: Tokens.RaiseEvent, Inputs: [SimpleNameExpressionNode name, ..] })
             {

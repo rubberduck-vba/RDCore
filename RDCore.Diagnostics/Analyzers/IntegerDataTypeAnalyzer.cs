@@ -112,11 +112,11 @@ internal sealed class IntegerDataTypeAnalyzer : IModuleAnalyzer
             _declarations = [.. declarations];
             _isStandardModule = isStandardModule;
             _properties = [.. module.Children.OfType<MemberDeclarationNode>().Where(IsProperty)];
-            foreach (var node in module.Descendants().Prepend(module))
+            foreach (var (node, parent) in module.WrittenNodesWithParent())
             {
-                foreach (var child in node.Children)
+                if (parent is not null)
                 {
-                    _parents.TryAdd(child, node);
+                    _parents[node] = parent;
                 }
             }
         }

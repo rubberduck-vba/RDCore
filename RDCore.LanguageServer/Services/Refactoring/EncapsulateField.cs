@@ -516,7 +516,7 @@ internal static class EncapsulateField
 
             if (!parents.TryGetValue(module.Key, out var parentOf))
             {
-                parentOf = NameOccurrences.Walk(module.Syntax).Where(pair => pair.Parent is not null)
+                parentOf = module.Syntax.WrittenNodesWithParent().Where(pair => pair.Parent is not null)
                     .ToDictionary<(SyntaxNode Node, SyntaxNode? Parent), SyntaxNode, SyntaxNode>(pair => pair.Node, pair => pair.Parent!, ReferenceEqualityComparer.Instance);
                 parents[module.Key] = parentOf;
             }
@@ -554,7 +554,7 @@ internal static class EncapsulateField
 
             if (!parents.TryGetValue(module.Key, out var parentOf))
             {
-                parentOf = NameOccurrences.Walk(module.Syntax).Where(pair => pair.Parent is not null)
+                parentOf = module.Syntax.WrittenNodesWithParent().Where(pair => pair.Parent is not null)
                     .ToDictionary<(SyntaxNode Node, SyntaxNode? Parent), SyntaxNode, SyntaxNode>(pair => pair.Node, pair => pair.Parent!, ReferenceEqualityComparer.Instance);
                 parents[module.Key] = parentOf;
             }
@@ -640,7 +640,7 @@ internal static class EncapsulateField
 
             if (!parents.TryGetValue(module.Key, out var parentOf))
             {
-                parentOf = NameOccurrences.Walk(module.Syntax).Where(pair => pair.Parent is not null)
+                parentOf = module.Syntax.WrittenNodesWithParent().Where(pair => pair.Parent is not null)
                     .ToDictionary<(SyntaxNode Node, SyntaxNode? Parent), SyntaxNode, SyntaxNode>(pair => pair.Node, pair => pair.Parent!, ReferenceEqualityComparer.Instance);
                 parents[module.Key] = parentOf;
             }

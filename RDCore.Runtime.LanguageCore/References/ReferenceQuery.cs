@@ -255,7 +255,7 @@ public static class ReferenceQuery
                 _parents = new Dictionary<SyntaxNode, SyntaxNode>(ReferenceEqualityComparer.Instance);
                 if (module is not null)
                 {
-                    foreach (var (child, parent) in NameOccurrences.Walk(module.Syntax))
+                    foreach (var (child, parent) in module.Syntax.WrittenNodesWithParent())
                     {
                         if (parent is not null)
                         {

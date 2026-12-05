@@ -142,7 +142,7 @@ internal static class ExtractionDuplicates
 
                 var candidate = new Side(text, bindings, procedure.Model.Procedure);
                 var memberSource = new ExtractionSource(analysis.Parse, member, procedure.Model.Procedure, analysis.Text, analysis.Scopes);
-                foreach (var (node, _) in NameOccurrences.Walk(member))
+                foreach (var (node, _) in member.WrittenNodesWithParent())
                 {
                     var children = node.ChildNodes().ToArray();
                     for (var index = 0; index + run.Length <= children.Length; index++)
@@ -176,7 +176,7 @@ internal static class ExtractionDuplicates
     private static SyntaxNode[]? RunOf(MemberDeclarationNode procedure, ExtractionPlan plan)
     {
         var first = plan.Selection.Statements[0];
-        if (NameOccurrences.Walk(procedure).FirstOrDefault(each => ReferenceEquals(each.Node, first)).Parent is not { } parent)
+        if (procedure.WrittenNodesWithParent().FirstOrDefault(each => ReferenceEquals(each.Node, first)).Parent is not { } parent)
         {
             return null;
         }

@@ -398,7 +398,7 @@ public static class ParameterRemoval
     {
         var lines = source.Source.Split('\n');
         var calls = new Dictionary<SyntaxNode, Call>(ReferenceEqualityComparer.Instance);
-        foreach (var (node, parent) in NameOccurrences.Walk(source.Syntax))
+        foreach (var (node, parent) in source.Syntax.WrittenNodesWithParent())
         {
             Call? call = node switch
             {

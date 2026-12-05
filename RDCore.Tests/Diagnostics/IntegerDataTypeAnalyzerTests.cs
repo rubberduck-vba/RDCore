@@ -113,6 +113,28 @@ public sealed class IntegerDataTypeAnalyzerTests
     }
 
     [TestMethod]
+    [DataRow("If True Then", "End If")]
+    [DataRow("For i = 1 To 2", "Next i")]
+    [DataRow("With Me", "End With")]
+    public async Task TheFix_IsOffered_ForALocalWrittenInTheBlockOfAStatement_OfAClassModule(string open, string close)
+    {
+        var source = ModuleWorkspace.ClassModule("Widget",
+            "Option Explicit",
+            "Public Sub Run()",
+            "    Dim i As Long",
+            $"    {open}",
+            "        Dim local As Integer",
+            "        Debug.Print local",
+            $"    {close}",
+            "End Sub");
+
+        var (reported, fixedLines) = Lines(await AnalyzeAsync("Widget", source));
+
+        CollectionAssert.AreEqual(new[] { LineOf(source, "Dim local") }, reported);
+        CollectionAssert.AreEqual(new[] { LineOf(source, "Dim local") }, fixedLines);
+    }
+
+    [TestMethod]
     public async Task TheFix_IsNotOffered_ForAPublicMemberOfAClass_NorForAPropertyWhoseOtherProceduresStateTheType()
     {
         var source = ModuleWorkspace.ClassModule("Widget",

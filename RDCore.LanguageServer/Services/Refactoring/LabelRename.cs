@@ -61,7 +61,7 @@ internal static class LabelRename
     // every label a procedure defines and every one its statements name, without brackets, with the range of the name as it is written.
     private static IEnumerable<(string Label, SourceRange Range, bool IsDefinition, bool IsBracketed)> Named(SyntaxNode procedure)
     {
-        foreach (var (node, _) in NameOccurrences.Walk(procedure))
+        foreach (var (node, _) in procedure.WrittenNodesWithParent())
         {
             switch (node)
             {
