@@ -44,7 +44,9 @@ the same way ([**RD-VBAL §5.4.2.10**](rd-vbal.5.4.2.10.select-case-statement.md
 
 A `Double` assigned to a variable of the `Single` type, or given to a parameter of one, is the `Single` nearest it, ties to even (MS-VBAL §5.5.1.2.1). So
 is a `Date` assigned to one, as its serial (MS-VBAL §5.5.1.2.3), and a `Variant` that holds a `Double` or a `Date`. A value past the magnitude range of a
-`Single` is given to the interpreter, which raises error 6 (Overflow).
+`Single` is given to the interpreter, which raises error 6 (Overflow). A `Currency` assigned to a variable of the `Single` or `Double` type, or given to a
+parameter of one, and a `Variant` that holds a `Currency`, is the value of that type nearest it, ties to even, rounded once from the `Currency`'s decimal
+value (MS-VBAL §5.5.1.2.1).
 
 When a procedure is compiled, the compiler also guesses the type each of its `Variant`s holds. The guess comes from what the procedure assigns the
 `Variant` and from the type a `For` loop of a `Variant` counter counts in. For `S = 0#` and then `S = S + I` with `I` an `Integer`, it guesses `Double`. An
@@ -286,8 +288,9 @@ declared as, or the one implementing it when the object's class implements that 
 passed as a value, even to a parameter declared `ByRef`: what the property procedure writes to its parameter is not written to the variable the value was
 read from. While the property procedure runs, its caller is located at the statement. Compiled code makes this call only for a value it converts to the
 parameter's type itself: a value of the parameter's type, an integer or a `Boolean` (except a `LongLong` given to a `Single`), or a `Single` or `Double`
-given to a `Single`, a `Double`, a `Boolean` or an integer type, which it rounds (above). Any other value (a `Currency`, a `Variant`, a `Date`), a member
-of `Me`, and a public field are assigned by the interpreter, as above.
+given to a `Single`, a `Double`, a `Boolean` or an integer type, which it rounds (above), or a `Currency` given to a `Single`, a `Double` or a
+`Boolean`. Any other value (a `Currency` given to an integer type, a `Variant`, a `Date`), a member of `Me`, and a public field are assigned by the
+interpreter, as above.
 
 Compiled code also calls a member of the object of a `With` block (`.Add 1`, `N = .Total()`, `If .IsSunken Then`) as it calls a member of an object
 variable (see Objects, above), inside an expression too (see Calls inside an expression, below). It runs the `With` statement of an object variable or
