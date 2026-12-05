@@ -18,6 +18,7 @@ using RDCore.Runtime.Semantics;
 using RDCore.Symbols;
 using System.Diagnostics;
 using System.IO.Abstractions;
+using RDCore.SDK.Runtime;
 
 namespace RDCore.Runtime.Composer;
 
@@ -39,15 +40,15 @@ internal sealed class WorkspaceProgramLoader(
 
     // the language is the one the project file says, as the language server takes it, over the setting's: a project imported from a .vbp is Visual Basic 6.0
     // (SupportedLanguages.OfProject). No client names one here.
-    public static IRuntimeEnvironmentProfile InTheLanguageOf(ProgramWorkspace workspace, IRuntimeEnvironmentProfile profile)
+    public static RuntimeEnvironmentProfile InTheLanguageOf(ProgramWorkspace workspace, RuntimeEnvironmentProfile profile)
         => SupportedLanguages.OfProject(workspace.Project) is { } language && language != profile.Language
-            ? SDK.Runtime.RuntimeEnvironmentProfile.Of(profile) with { SourceLanguage = language }
+            ? profile with { SourceLanguage = language }
             : profile;
 
     // the workspace parsed, its symbols defined, its code loaded and swept, in a session composed for profile and reaching the outside world it is given
     // (outside), or the machine's when outside is null; what was defined in it, in order, kept in definitions when it is given. The caller disposes the
     // provider: the session's current directory is the workspace, which the caller may delete.
-    public async Task<LoadedProgram> LoadAsync(ProgramWorkspace workspace, IRuntimeEnvironmentProfile profile, ExternalWorld? outside, CancellationToken token,
+    public async Task<LoadedProgram> LoadAsync(ProgramWorkspace workspace, RuntimeEnvironmentProfile profile, ExternalWorld? outside, CancellationToken token,
         List<DefineSymbolsParams>? definitions = null)
     {
         var root = workspace.RootUri;

@@ -19,6 +19,7 @@ using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 using RDCore.Runtime.LanguageCore.Services;
+using RDCore.SDK.Runtime;
 [assembly: InternalsVisibleTo("RDCore.Runtime.Support")]
 [assembly: InternalsVisibleTo("RDCore.Tests")]
 [assembly: InternalsVisibleTo("DynamicProxyGenAssembly2")]
@@ -26,7 +27,7 @@ using RDCore.Runtime.LanguageCore.Services;
 namespace RDCore.Runtime.Execution;
 
 internal sealed class RuntimeSession(
-    IRuntimeEnvironmentProfile environment,
+    RuntimeEnvironmentProfile environment,
     ISessionMemoryAllocator memory,
     ISessionStorage storage,
     ISessionSymbols symbols,
@@ -38,7 +39,7 @@ internal sealed class RuntimeSession(
     IReadOnlyList<ReferencePriorityInfo> references,
     IRuntimeOutput output) : IRuntimeSession
 {
-    public IRuntimeEnvironmentProfile Environment { get; init; } = environment;
+    public RuntimeEnvironmentProfile Environment { get; init; } = environment;
     public ISessionMemoryAllocator Memory { get; init; } = memory;
     public ISessionStorage Storage { get; init; } = storage;
     public ISessionSymbols Symbols { get; init; } = symbols;

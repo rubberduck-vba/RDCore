@@ -26,7 +26,7 @@ public sealed record class ProgramCompositionOptions
     /// <see cref="RuntimeEnvironmentProfile.Default"/> when it is not given. The language a <c>.rdproj</c> or <c>.vbp</c> says is the program's over this
     /// one's.
     /// </summary>
-    public IRuntimeEnvironmentProfile? Environment { get; init; }
+    public RuntimeEnvironmentProfile? Environment { get; init; }
 
     /// <summary>
     /// The folder of the descriptions of the libraries a project references, read as the platform's <c>Symbols</c> folder is

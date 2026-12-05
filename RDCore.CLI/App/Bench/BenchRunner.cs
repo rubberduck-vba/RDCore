@@ -28,6 +28,7 @@ using System.Globalization;
 using System.Runtime;
 using System.IO.Abstractions;
 using RDCore.SDK.Platform.Components;
+using RDCore.SDK.Runtime;
 
 namespace RDCore.CLI.App.Bench;
 
@@ -158,7 +159,7 @@ internal sealed record class BenchReport(
 /// <param name="Libraries">The descriptions of the libraries the project references, and of those they depend on: what the built program's session reads.</param>
 internal sealed record class BuiltWorkspace(
     IReadOnlyList<(string Module, ProcedureCompilation Compilation)> Procedures, IReadOnlyList<string> Problems, IReadOnlyList<DefineSymbolsParams> Definitions,
-    IReadOnlyList<string> Modules, EnvironmentSessionProvider Provider, IRuntimeEnvironmentProfile Environment, IReadOnlyList<LibraryDescription> Libraries);
+    IReadOnlyList<string> Modules, EnvironmentSessionProvider Provider, RuntimeEnvironmentProfile Environment, IReadOnlyList<LibraryDescription> Libraries);
 
 /// <summary>
 /// Runs the benchmarks of a workspace in-process, the way the environment host runs a program: the session composed from the project, each module's symbols and
@@ -188,7 +189,7 @@ internal sealed record class BuiltWorkspace(
 /// The defaults when none are given, under which a script (a <c>.vbs</c> document) has them.
 /// </param>
 internal sealed class BenchRunner(
-    IRuntimeEnvironmentProfile environment, IFileSystem fileSystem, IErrorDetailsRecorder errorDetails, ILoggerFactory loggers, ILibrarySource libraries,
+    RuntimeEnvironmentProfile environment, IFileSystem fileSystem, IErrorDetailsRecorder errorDetails, ILoggerFactory loggers, ILibrarySource libraries,
     IOptions<SdkAppOptions>? options = null)
 {
     private readonly IOptions<SdkWorkspaceOptions> _workspace
@@ -213,7 +214,7 @@ internal sealed class BenchRunner(
     public const int IndentRuns = 10;
 
     /// <summary>The environment the session is composed for: what runs the cases, and how they are built.</summary>
-    public IRuntimeEnvironmentProfile Environment => environment;
+    public RuntimeEnvironmentProfile Environment => environment;
 
     /// <summary>
     /// The workspace's settings, which its modules are parsed and listed by (<see cref="ProgramWorkspace.LoadAsync"/>).
@@ -231,7 +232,7 @@ internal sealed class BenchRunner(
         ProgramWorkspace workspace, BenchOptions options, Action<string>? progress = null, CancellationToken token = default)
     {
         // whatever implements the environment: --engine is never ignored.
-        var profile = options.Engine is { } engine ? SDK.Runtime.RuntimeEnvironmentProfile.Of(environment) with { ExecutionEngine = engine } : environment;
+        var profile = options.Engine is { } engine ? environment with { ExecutionEngine = engine } : environment;
         var load = await _loader.LoadAsync(workspace, profile, ExternalWorld.None, token);
         using var provider = load.Provider;
 
@@ -339,7 +340,7 @@ internal sealed class BenchRunner(
     /// <param name="builder">The program's assembly.</param>
     /// <param name="profile">The environment the program is built for; the runner's when omitted.</param>
     /// <param name="token">Stops the load.</param>
-    public async Task<BuiltWorkspace> BuildAsync(ProgramWorkspace workspace, ProgramAssemblyBuilder builder, IRuntimeEnvironmentProfile? profile = null,
+    public async Task<BuiltWorkspace> BuildAsync(ProgramWorkspace workspace, ProgramAssemblyBuilder builder, RuntimeEnvironmentProfile? profile = null,
         CancellationToken token = default)
     {
         var definitions = new List<DefineSymbolsParams>();
@@ -387,7 +388,7 @@ internal sealed class BenchRunner(
     /// <param name="token">Stops the load.</param>
     /// <returns>The session, which the caller disposes; the modules that loaded; and what kept a module from being parsed or loaded.</returns>
     public async Task<(EnvironmentSessionProvider Provider, IReadOnlyList<string> Modules, IReadOnlyList<string> Problems)> LoadProgramAsync(
-        ProgramWorkspace workspace, IRuntimeEnvironmentProfile? profile = null, IUserInteraction? dialogs = null, CancellationToken token = default)
+        ProgramWorkspace workspace, RuntimeEnvironmentProfile? profile = null, IUserInteraction? dialogs = null, CancellationToken token = default)
     {
         // a program reaches the outside world of the machine, as the built program does: its automation servers, its native libraries and its dialogs.
         var outside = dialogs is null ? null : MachineExternal.World with { Interaction = dialogs };

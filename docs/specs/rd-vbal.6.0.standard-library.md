@@ -165,4 +165,4 @@ pointer width. `LongPtr` is a different type in each pointer width
 The pointer width belongs to the environment. The environment host passes
 `StdLibSymbolProvider` the pointer width of its own
 runtime profile
-([IRuntimeEnvironmentProfile](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Runtime.Abstract.Execution.IRuntimeEnvironmentProfile.html)).
+([RuntimeEnvironmentProfile](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Runtime.RuntimeEnvironmentProfile.html)).

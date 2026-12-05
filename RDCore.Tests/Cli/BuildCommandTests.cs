@@ -146,7 +146,7 @@ public sealed class BuildCommandTests
     private static (BuildCommand Command, List<(MessageKind Kind, string Text)> Messages) Command(MockFileSystem fileSystem, bool hasHost = true,
         RDCore.SDK.Runtime.Libraries.ILibrarySource? libraries = null, AppOptions? settings = null, IOptions<SdkAppOptions>? workspace = null,
         RDCore.SDK.Extensibility.Libraries.ExtensionLibraries? extensions = null, RDCore.SDK.Platform.IPlatformEnvironment? platform = null,
-        RDCore.SDK.Runtime.Abstract.Execution.IRuntimeEnvironmentProfile? environment = null)
+        RuntimeEnvironmentProfile? environment = null)
     {
         var messages = new List<(MessageKind, string)>();
         var writer = Substitute.For<IConsoleMessageWriter>();
@@ -474,7 +474,7 @@ public sealed class BuildCommandTests
         var fileSystem = Files(("Program.bas", Module("Program", "Public Sub Main()", "    Debug.Print CStr(1.5)", "End Sub")));
         var configured = RDCore.SDK.Runtime.RegionalSettings.Default with { DecimalSymbol = ",", DigitGroupingSymbol = " " };
         Assert.AreNotEqual(RDCore.SDK.Runtime.RegionalSettings.Default.DecimalSymbol, configured.DecimalSymbol);
-        var regional = RuntimeEnvironmentProfile.Of(RuntimeEnvironmentProfile.Default) with { RegionalSettings = configured };
+        var regional = RuntimeEnvironmentProfile.Default with { RegionalSettings = configured };
         var (command, messages) = Command(fileSystem, environment: regional);
         Assert.AreEqual(0, await command.ExecuteAsync([Root, "--name", "Regional", "--output", Output], CancellationToken.None),
             string.Join("; ", messages.Select(message => message.Text)));
@@ -894,7 +894,8 @@ public sealed class BuildCommandTests
             new RDCore.SDK.Runtime.Libraries.DirectoryLibrarySource(fileSystem, string.Empty));
         var workspace = await ProgramWorkspace.LoadAsync(fileSystem, TestProjectFileLoader.Of(fileSystem), Root, CancellationToken.None);
         var built = await runner.BuildAsync(workspace, new ProgramAssemblyBuilder(new System.Reflection.AssemblyName("Hello")),
-            RuntimeEnvironmentProfile.Of(runner.Environment) with { Configuration = Enum.Parse<RDCore.SDK.Runtime.Abstract.Execution.VBBuildConfiguration>(configuration) }, CancellationToken.None);
+            runner.Environment with { Configuration = Enum.Parse<RDCore.SDK.Runtime.Abstract.Execution.VBBuildConfiguration>(configuration) },
+            CancellationToken.None);
         using (built.Provider)
         {
             var address = built.Procedures.Where(procedure => procedure.Module == "Reference" && procedure.Compilation.Procedure.Name == "Address").ToList();

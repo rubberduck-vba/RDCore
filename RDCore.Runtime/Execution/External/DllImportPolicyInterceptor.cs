@@ -1,4 +1,5 @@
 using RDCore.SDK.Runtime.Abstract.Execution;
+using RDCore.SDK.Runtime;
 
 namespace RDCore.Runtime.Execution.External;
 
@@ -6,7 +7,7 @@ namespace RDCore.Runtime.Execution.External;
 /// The platform's own policy over library imports: whether a <c>Declare</c>'d library import may be called at all.
 /// </summary>
 /// <remarks>
-/// 🎯 Reads the rule of <c>LibraryImports</c> in <c>IRuntimeEnvironmentProfile.ExecutionPolicy</c>, which an administrator sets and a workspace
+/// 🎯 Reads the rule of <c>LibraryImports</c> in <c>RuntimeEnvironmentProfile.ExecutionPolicy</c>, which an administrator sets and a workspace
 /// cannot. It is deliberately blunt — every library import or none — because it is the answer that needs no
 /// extension installed to work, and because the refusal path has to be exercisable on a platform where
 /// nobody has written a policy yet.

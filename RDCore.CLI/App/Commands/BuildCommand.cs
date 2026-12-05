@@ -86,7 +86,7 @@ internal sealed class BuildCommand(IConsoleMessageWriter writer, IFileSystem fil
         }
 
         var runtime = options.Runtime ?? AppHost.CurrentRuntime;
-        var profile = RuntimeEnvironmentProfile.Of(runner.Environment) with { Configuration = options.Configuration };
+        var profile = runner.Environment with { Configuration = options.Configuration };
         var builder = new ProgramAssemblyBuilder(new AssemblyName(name));
         foreach (var module in workspace.Modules)
         {

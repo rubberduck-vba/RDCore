@@ -70,7 +70,7 @@ internal static class RuntimeSourceHarness
         /// The environment the session runs under: 64-bit, the current culture, Windows-1252, and no
         /// <c>Option Compare Database</c>, unless a test says otherwise.
         /// </summary>
-        public IRuntimeEnvironmentProfile Environment { get; init; } = new RuntimeEnvironmentProfile(Is64Bit: true, 0, 1252, false);
+        public RuntimeEnvironmentProfile Environment { get; init; } = new RuntimeEnvironmentProfile(Is64Bit: true, 0, 1252, false);
 
         /// <summary>
         /// The module dials the body runs under - <c>Option Base</c> and the rest, which ride on the executing

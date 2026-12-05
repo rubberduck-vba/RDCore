@@ -14,6 +14,7 @@ using RDCore.SDK.Runtime.Libraries;
 using RDCore.SDK.Server.Configuration;
 using RDCore.SDK.Workspace;
 using System.IO.Abstractions;
+using RDCore.SDK.Runtime;
 
 namespace RDCore.Runtime.Support.Host;
 
@@ -41,7 +42,7 @@ internal sealed record class ProgramCompositionImage(
     public IReadOnlyList<ReferencedProject> ReferencedProjects { get; init; } = [];
 
     [System.Text.Json.Serialization.JsonIgnore]
-    public IRuntimeEnvironmentProfile Profile => Environment.Profile with { ExecutionEngine = ExecutionEngine };
+    public RuntimeEnvironmentProfile Profile => Environment.Profile with { ExecutionEngine = ExecutionEngine };
 
     // the modules of each file, by its path relative to the root, as a session is composed with them (EnvironmentSessionProvider.Compose).
     [System.Text.Json.Serialization.JsonIgnore]
