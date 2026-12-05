@@ -283,8 +283,10 @@ public sealed class SymbolBuilder(Uri workspaceRoot, Uri moduleUri, ScopeKind me
         ImmutableArray<VBParameterSymbol> RehomedParameters(Uri owner) => [.. parameters.Select(parameter => parameter switch
         {
             { IsImplicitMe: true } => VBParameterSymbol.ImplicitMe(workspaceRoot, owner, SourceRange.Empty),
-            ParamArrayParameterSymbol => new ParamArrayParameterSymbol(workspaceRoot, owner, parameter.Name, SourceRange.Empty, SourceRange.Empty, parameter.ParameterKind),
-            _ => new VBParameterSymbol(workspaceRoot, owner, parameter.Name, SourceRange.Empty, SourceRange.Empty, parameter.ParameterKind, parameter.ResolvedType,
+            ParamArrayParameterSymbol => new ParamArrayParameterSymbol(
+                workspaceRoot, owner, parameter.Name, SourceRange.Empty, SourceRange.Empty, parameter.ParameterKind),
+            _ => new VBParameterSymbol(
+                workspaceRoot, owner, parameter.Name, SourceRange.Empty, SourceRange.Empty, parameter.ParameterKind, parameter.ResolvedType,
                 parameter.IsOptional, parameter.DefaultValue),
         })];
         rehomed = rehomed switch

@@ -208,7 +208,8 @@ internal sealed class StatementOperandChecks(StaticEvaluationContext context)
     {
         var holdsAnything = function.ResolvedType is VBVariantType or VBUnknownType;
         var holdsAnObject = function.ResolvedType is VBObjectType or VBClassType;
-        var takesAnArgument = function.Parameters.Any(parameter => !MemberParameters.IsMe(parameter) && !parameter.IsOptional && parameter is not ParamArrayParameterSymbol);
+        var takesAnArgument = function.Parameters.Any(
+            parameter => !MemberParameters.IsMe(parameter) && !parameter.IsOptional && parameter is not ParamArrayParameterSymbol);
         var isProperty = function is VBPropertyGetMemberSymbol;
         var what = $"the {(isProperty ? "property" : "function")} {function.Name}";
 

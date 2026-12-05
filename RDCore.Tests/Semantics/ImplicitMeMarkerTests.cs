@@ -39,7 +39,9 @@ public sealed class ImplicitMeMarkerTests
         return (module?.Members.OfType<Symbol>() ?? symbols).OfType<VBTypeMemberSymbol>().Single(member => member.Name == "Run");
     }
 
-    private const string ClassSource = "VERSION 1.0 CLASS\r\nBEGIN\r\n  MultiUse = -1  'True\r\nEND\r\nAttribute VB_Name = \"Thing\"\r\nPublic Sub Run(ByVal a As Long)\r\nEnd Sub\r\n";
+    private const string ClassSource =
+        "VERSION 1.0 CLASS\r\nBEGIN\r\n  MultiUse = -1  'True\r\nEND\r\nAttribute VB_Name = \"Thing\"\r\nPublic Sub Run(ByVal a As Long)\r\nEnd Sub\r\n";
+    private const string ModuleSource = "Attribute VB_Name = \"Mod1\"\r\nPublic Sub Run(ByVal a As Long)\r\nEnd Sub\r\n";
 
     [TestMethod]
     public void AClassMemberFromSource_HasTheImplicitMeMarked_AtParameterZero()
@@ -54,7 +56,7 @@ public sealed class ImplicitMeMarkerTests
     [TestMethod]
     public void AStandardModuleMemberFromSource_HasNoMe()
     {
-        var parameters = MemberParameters.Of(Run("Mod1", ModuleType.StdModule, "Attribute VB_Name = \"Mod1\"\r\nPublic Sub Run(ByVal a As Long)\r\nEnd Sub\r\n"));
+        var parameters = MemberParameters.Of(Run("Mod1", ModuleType.StdModule, ModuleSource));
 
         Assert.IsFalse(parameters.Any(MemberParameters.IsMe));
         Assert.AreEqual(1, parameters.Length);
