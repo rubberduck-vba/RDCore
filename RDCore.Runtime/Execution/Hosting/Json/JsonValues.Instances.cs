@@ -51,7 +51,8 @@ internal sealed partial class JsonValues
     // or a Private member, a method, a Property Let or Set that has no Get, and a Get that takes arguments are not members of it.
     internal static IEnumerable<VBTypeMemberSymbol> JsonMembersOf(VBClassModuleSymbol classModule)
         => InDeclarationOrder(classModule.DefaultInterfaceMembers
-            .Where(member => IsPublic(member) && (IsVariable(member) || member is VBPropertyGetMemberSymbol get && MemberParameters.WithoutMe(get.Parameters).IsEmpty)));
+            .Where(member => IsPublic(member)
+                && (IsVariable(member) || member is VBPropertyGetMemberSymbol get && MemberParameters.WithoutMe(get.Parameters).IsEmpty)));
 
     // the members a key can give a value to, in the order the class declares them, each once: a public variable, and a Property Let or Set that takes
     // nothing but its value.
@@ -108,7 +109,8 @@ internal sealed partial class JsonValues
         // statement is written.
         var use = json is JsonObject or null ? PropertyUse.SetTarget : PropertyUse.LetTarget;
         return (PropertyBinding.Bind(writers, use) ?? writers.FirstOrDefault()) is { } accessor
-            ? new(accessor.Name, MemberParameters.WithoutMe(accessor.Parameters)[0].ResolvedType, accessor is VBPropertySetMemberSymbol ? VBCallType.VBSet : VBCallType.VBLet)
+            ? new(accessor.Name, MemberParameters.WithoutMe(accessor.Parameters)[0].ResolvedType,
+                accessor is VBPropertySetMemberSymbol ? VBCallType.VBSet : VBCallType.VBLet)
             : null;
     }
 

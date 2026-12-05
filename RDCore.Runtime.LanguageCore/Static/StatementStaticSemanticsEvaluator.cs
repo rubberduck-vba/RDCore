@@ -774,7 +774,8 @@ public static class StatementStaticSemanticsEvaluator
         var indexed = call.IsExplicitCall ? call.Callee as IndexExpressionNode : null;
         var callee = indexed?.Callee ?? call.Callee;
         if (PropertyNamedBy(context, callee) is not { } property
-            || indexed is not null && !IndexExpressionNode.IsEmptyArgumentList(indexed.Arguments) && MemberParameters.WithoutMe(MemberParameters.Of(property)).IsEmpty)
+            || indexed is not null && !IndexExpressionNode.IsEmptyArgumentList(indexed.Arguments)
+                && MemberParameters.WithoutMe(MemberParameters.Of(property)).IsEmpty)
         {
             return null;
         }

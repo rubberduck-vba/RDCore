@@ -58,7 +58,8 @@ public static class ObjectValueStaticSemantics
             return StaticSemanticsEvaluationResult.Success(VBObjectType.TypeInfo);
         }
 
-        if (MemberParameters.WithoutMe(MemberParameters.Of(defaultMember)).Any(parameter => !parameter.IsOptional && parameter is not ParamArrayParameterSymbol))
+        if (MemberParameters.WithoutMe(MemberParameters.Of(defaultMember))
+            .Any(parameter => !parameter.IsOptional && parameter is not ParamArrayParameterSymbol))
         {
             return StaticSemanticsEvaluationResult.Error(VBCompileErrorInfo.For(VBCompileErrorId.ArgumentNotOptional, expression.SourceLocation,
                 string.Format(Exceptions.VBCompileError_DefaultMemberTakesArguments_Verbose, classType.Name, defaultMember.Name)));
@@ -301,7 +302,8 @@ public static class ObjectValueStaticSemantics
         => member is VBFunctionMemberSymbol or VBPropertyGetMemberSymbol && MemberParameters.WithoutMe(MemberParameters.Of(member)).IsEmpty;
 
     // the parameters the arguments of a call of a member are given to, in order: its own, without the implicit Me of a member of a class.
-    internal static IReadOnlyList<VBParameterSymbol> ArgumentParametersOf(VBTypeMemberSymbol member) => MemberParameters.WithoutMe(MemberParameters.Of(member));
+    internal static IReadOnlyList<VBParameterSymbol> ArgumentParametersOf(VBTypeMemberSymbol member)
+        => MemberParameters.WithoutMe(MemberParameters.Of(member));
 
     // the name a subroutine is written by, for the message of the error.
     private static string? NameOf(ExpressionNode expression) => expression switch
