@@ -14,6 +14,7 @@ using RDCore.SDK.Model.Values.Runtime;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Runtime.Libraries;
 using RDCore.SDK.Runtime.Shared;
+using RDCore.SDK.Semantics;
 using static RDCore.SDK.Runtime.Libraries.MemberKind;
 
 namespace RDCore.Runtime.Execution.External.ScriptHost;
@@ -312,7 +313,7 @@ public sealed class ScriptHostCallProvider(IRuntimeSession session, Cancellation
     // the items of Echo's ParamArray, which the caller collected into one array.
     private static IEnumerable<VBTypedValue> Items(ExternalCallRequest request, IRuntimeSymbolResolver resolver)
     {
-        var parameters = RuntimeProcedureInvoker.GetParameters(request.Member);
+        var parameters = MemberParameters.Of(request.Member);
         if (parameters.Length < 2 || request.Arguments.Length < 2
             || parameters[1].ResolvedType.CreateValue(new ValueBindingHandle(request.Arguments[1])) is not VBArrayValue items)
         {
@@ -331,7 +332,7 @@ public sealed class ScriptHostCallProvider(IRuntimeSession session, Cancellation
     // the arguments as the types their parameters declare, which the caller Let-coerced them to: the receiver first.
     private static VBTypedValue?[] Parameters(ExternalCallRequest request, IRuntimeSymbolResolver resolver)
     {
-        var parameters = RuntimeProcedureInvoker.GetParameters(request.Member);
+        var parameters = MemberParameters.Of(request.Member);
         return [.. request.Arguments.Select((argument, index)
             => index < parameters.Length ? Unwrapped(Read(argument, parameters[index].ResolvedType, resolver)) : null)];
     }

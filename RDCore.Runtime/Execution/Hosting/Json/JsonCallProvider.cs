@@ -13,6 +13,7 @@ using RDCore.SDK.Model.Values.Runtime;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Runtime.Libraries;
 using RDCore.SDK.Runtime.Shared;
+using RDCore.SDK.Semantics;
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -198,7 +199,7 @@ internal sealed class JsonCallProvider(IRuntimeSession session) : IExternalCallP
     // the arguments as the types their parameters declare, which the caller Let-coerced them to.
     private static VBTypedValue?[] Arguments(ExternalCallRequest request, IRuntimeSymbolResolver resolver)
     {
-        var parameters = RuntimeProcedureInvoker.GetParameters(request.Member);
+        var parameters = MemberParameters.Of(request.Member);
         return [.. request.Arguments.Select((argument, index) => index < parameters.Length ? Read(argument, parameters[index].ResolvedType, resolver) : null)];
     }
 

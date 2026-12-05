@@ -2,6 +2,7 @@ using RDCore.Runtime.LanguageCore.StdLib;
 using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Model.Symbols.Abstract;
 using RDCore.SDK.Model.Symbols.VBProject;
+using RDCore.SDK.Semantics;
 using System.Collections;
 using System.Globalization;
 using System.Resources;
@@ -31,13 +32,6 @@ public sealed class StdLibDocStringsTests
         }
     }
 
-    private static IEnumerable<VBParameterSymbol> ParametersOf(Symbol symbol) => symbol switch
-    {
-        VBReturningMemberSymbol member => member.Parameters,
-        VBProcedureMemberSymbol member => member.Parameters,
-        _ => [],
-    };
-
     private static Symbol Member(List<Symbol> symbols, string module, string name)
     {
         var owner = symbols.Single(symbol => symbol is VBStandardModuleSymbol && symbol.Name == module);
@@ -51,7 +45,8 @@ public sealed class StdLibDocStringsTests
         var left = Member(symbols, "Strings", "Left");
 
         Assert.AreEqual("The first characters of a string.", left.GetProperty(SymbolProperties.DocString));
-        Assert.AreEqual("How many characters.", ParametersOf(left).Single(parameter => parameter.Name == "Length").GetProperty(SymbolProperties.DocString));
+        var length = MemberParameters.Of((VBTypeMemberSymbol)left).Single(parameter => parameter.Name == "Length");
+        Assert.AreEqual("How many characters.", length.GetProperty(SymbolProperties.DocString));
         Assert.AreEqual(left.GetProperty(SymbolProperties.DocString), Member(symbols, "Strings", "Left$").GetProperty(SymbolProperties.DocString));
     }
 
@@ -69,7 +64,7 @@ public sealed class StdLibDocStringsTests
         {
             var key = $"{owners[member.ParentUri.AbsoluteUri]}_{member.Name.TrimEnd('$')}";
             keys.Add(key);
-            keys.UnionWith(ParametersOf(member).Select(parameter => $"{key}_{parameter.Name}"));
+            keys.UnionWith(member is VBTypeMemberSymbol typed ? MemberParameters.Of(typed).Select(parameter => $"{key}_{parameter.Name}") : []);
         }
 
         var described = DocStrings.GetResourceSet(CultureInfo.InvariantCulture, createIfNotExists: true, tryParents: false)!

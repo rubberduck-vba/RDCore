@@ -453,7 +453,7 @@ internal static partial class InterfaceImplementation
             }
 
             if (own.FirstOrDefault(candidate => ImplementsSemantics.KindOf(candidate) == kind) is not { } target
-                || ParameterLists.Incompatibility(ParameterLists.Of(target), ParameterLists.Of(member), optionalsAndDefaults: true) is not null
+                || ParameterLists.Incompatibility(MemberParameters.Of(target), MemberParameters.Of(member), optionalsAndDefaults: true) is not null
                 || (kind is MemberKind.Function or MemberKind.PropertyGet && (!SameType(target.ResolvedType, member.ResolvedType) || signature.IsVariant)))
             {
                 return null;

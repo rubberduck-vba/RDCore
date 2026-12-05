@@ -20,6 +20,7 @@ using RDCore.SDK.Platform.Protocol;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Runtime.Hosting;
 using RDCore.SDK.Runtime.Shared;
+using RDCore.SDK.Semantics;
 using System.Globalization;
 using System.Text.Json.Nodes;
 
@@ -742,7 +743,7 @@ internal sealed class ProgramMachine(EnvironmentSessionProvider provider, IError
         IRuntimeSession session, RuntimeExecutionPipeline pipeline, VBTypeMemberSymbol procedure,
         (Func<RuntimeSemanticsEvaluationResult> Make, string Class)? me, IReadOnlyList<ProgramArgument> arguments, Given given)
     {
-        var parameters = RuntimeProcedureInvoker.GetParameters(procedure);
+        var parameters = MemberParameters.Of(procedure);
         var named = new Dictionary<string, ProgramArgument>(StringComparer.OrdinalIgnoreCase);
         foreach (var argument in arguments)
         {

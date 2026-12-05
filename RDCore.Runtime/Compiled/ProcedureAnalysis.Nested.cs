@@ -12,6 +12,7 @@ using RDCore.SDK.Model.Symbols.VBProject;
 using RDCore.SDK.Model.Types;
 using RDCore.Runtime.LanguageCore.Binding;
 using RDCore.SDK.Runtime.StdLib;
+using RDCore.SDK.Semantics;
 
 namespace RDCore.Runtime.Compiled;
 
@@ -346,7 +347,7 @@ internal sealed partial class ProcedureAnalysis
             return null;
         }
 
-        var parameters = RuntimeProcedureInvoker.GetParameters(function).AsSpan();
+        var parameters = MemberParameters.Of(function).AsSpan();
         int? receiver = null;
         if (parameters is [{ Name: Tokens.Me }, ..])
         {

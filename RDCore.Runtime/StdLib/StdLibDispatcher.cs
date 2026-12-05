@@ -14,6 +14,7 @@ using RDCore.SDK.Model.Values.Runtime;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Runtime.Shared;
 using RDCore.SDK.Runtime.StdLib;
+using RDCore.SDK.Semantics;
 using System.Collections.Concurrent;
 using System.Collections.Immutable;
 using System.Reflection;
@@ -199,7 +200,7 @@ public sealed class StdLibDispatcher : IExternalCallProvider
         // receiver - the error object is a view of the session's - so the implementation is written without it, and it is the arguments after it
         // that marshal.
         var hasReceiver = HasReceiver(member);
-        var symbols = RuntimeProcedureInvoker.GetParameters(member);
+        var symbols = MemberParameters.Of(member);
         symbols = hasReceiver ? symbols.RemoveAt(0) : symbols;
         var parameters = method.GetParameters().Select((parameter, index) => new StdLibParameter(
             parameter, parameter.ParameterType, parameter.GetCustomAttribute<ParamArrayAttribute>() is not null, parameter.IsOptional,
@@ -390,7 +391,7 @@ public sealed class StdLibDispatcher : IExternalCallProvider
 
     // the reader gives an instance member an implicit Me at parameter 0, exactly as a workspace class's members have.
     internal static bool HasReceiver(VBTypeMemberSymbol member)
-        => RuntimeProcedureInvoker.GetParameters(member) is [{ Name: "Me", ParameterKind: ParameterKind.ImplicitByRef }, ..];
+        => MemberParameters.Of(member) is [{ Name: "Me", ParameterKind: ParameterKind.ImplicitByRef }, ..];
 
     // typed: the typed value argument is the storage of (TypedValue).
     private static bool TryMarshal(IRuntimeValue argument, VBTypedValue? typed, Type parameterType, out object? marshalled)

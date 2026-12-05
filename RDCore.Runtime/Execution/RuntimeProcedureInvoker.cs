@@ -18,6 +18,7 @@ using RDCore.SDK.Model.Values.Intrinsic;
 using RDCore.SDK.Model.Values.Runtime;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Runtime.Shared;
+using RDCore.SDK.Semantics;
 using RDCore.Runtime.LanguageCore.Static;
 using System.Collections.Immutable;
 using System.Runtime.CompilerServices;
@@ -82,7 +83,7 @@ public sealed class RuntimeProcedureInvoker(IRuntimeSession Session, IReadOnlyDi
     /// <param name="arguments">What the program was started with, one argument each.</param>
     public static IRuntimeValue[] ProgramArguments(VBTypeMemberSymbol entryPoint, IReadOnlyList<string> arguments)
     {
-        if (GetParameters(entryPoint) is not [ParamArrayParameterSymbol])
+        if (MemberParameters.Of(entryPoint) is not [ParamArrayParameterSymbol])
         {
             return [];
         }
@@ -114,7 +115,7 @@ public sealed class RuntimeProcedureInvoker(IRuntimeSession Session, IReadOnlyDi
     /// entered with a <c>Me</c> that is an instance of its class, made for the occasion and not initialized.
     /// </remarks>
     public bool Sweep(VBTypeMemberSymbol procedure)
-        => Activate(procedure, [.. GetParameters(procedure).Select(AssumedArgument(procedure))], [], sweep: true).IsSuccess;
+        => Activate(procedure, [.. MemberParameters.Of(procedure).Select(AssumedArgument(procedure))], [], sweep: true).IsSuccess;
 
     private Func<VBParameterSymbol, IRuntimeValue> AssumedArgument(VBTypeMemberSymbol procedure) => parameter =>
     {
@@ -147,7 +148,7 @@ public sealed class RuntimeProcedureInvoker(IRuntimeSession Session, IReadOnlyDi
             return RuntimeSemanticsEvaluationResult.InternalError();
         }
 
-        var parameters = GetParameters(procedure);
+        var parameters = MemberParameters.Of(procedure);
         if (parameters.Length != (arguments?.Length ?? payloads.Length))
         {
             // arity mismatch: a real static-semantics gap (no call-site argument-count check exists yet
@@ -797,7 +798,7 @@ public sealed class RuntimeProcedureInvoker(IRuntimeSession Session, IReadOnlyDi
 
         // Me is held as Activate holds a parameter given a copy of its argument: the member runs on a live object, whatever its code does with the
         // variables that refer to it.
-        var me = GetParameters(member)[0];
+        var me = MemberParameters.Of(member)[0];
         if ((frame.HoldArgument(me, me.ResolvedType, receiver, frame.Layout!.ParameterSlots[0]) ?? (frame.TryResolve(me, out var resolved) ? resolved : null)) is { } cell)
         {
             ObjectReferences.Rebind(Session, cell, ObjectReferences.Held.None);
@@ -827,7 +828,7 @@ public sealed class RuntimeProcedureInvoker(IRuntimeSession Session, IReadOnlyDi
             frame.ReturnValue = returning.ResolvedType.DefaultValue;
         }
 
-        var parameter = GetParameters(member)[0];
+        var parameter = MemberParameters.Of(member)[0];
         frame.PushObject(parameter, parameter.ResolvedType, me, frame.Layout!.ParameterSlots[0]);
         return frame;
     }
@@ -850,7 +851,7 @@ public sealed class RuntimeProcedureInvoker(IRuntimeSession Session, IReadOnlyDi
     {
         if (outcome.Kind is not (RuntimeExecutionOutcomeKind.Halt or RuntimeExecutionOutcomeKind.Break) && !EndsTheProgram(outcome))
         {
-            ReleaseLocals(frame, GetLocals(member), GetParameters(member), arguments);
+            ReleaseLocals(frame, GetLocals(member), MemberParameters.Of(member), arguments);
         }
 
         return PopCompiledActivation(outcome);
@@ -950,13 +951,6 @@ public sealed class RuntimeProcedureInvoker(IRuntimeSession Session, IReadOnlyDi
         => session.Callables is RuntimeCallableBindingFactory { Invoker: RuntimeProcedureInvoker invoker }
             ? invoker.Executor.Expressions.OmittedArgument(session, parameter)
             : RuntimeSemanticsEvaluationResult.Success(parameter.DefaultValue is null ? OmittedArgumentValue(parameter) : parameter.ResolvedType.DefaultValue);
-
-    internal static ImmutableArray<VBParameterSymbol> GetParameters(VBTypeMemberSymbol procedure) => procedure switch
-    {
-        VBProcedureMemberSymbol sub => sub.Parameters,
-        VBReturningMemberSymbol returning => returning.Parameters,
-        _ => [],
-    };
 
     internal static ImmutableArray<BoundTypedSymbol> GetLocals(VBTypeMemberSymbol procedure) => procedure switch
     {

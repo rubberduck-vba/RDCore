@@ -247,7 +247,7 @@ public static class DeclarationStaticSemanticsEvaluator
                 CheckDeclaredType(module, field, field.SelectionRange, member.ParentUri, resolver, errors, onlyAModule: true);
             }
 
-            foreach (var parameter in ParametersOf(member))
+            foreach (var parameter in MemberParameters.Of(member))
             {
                 CheckDeclaredType(module, parameter, parameter.SelectionRange, member.ParentUri, resolver, errors,
                     mayBeAny: member is VBExternalFunctionMemberSymbol or VBExternalSubMemberSymbol);
@@ -267,14 +267,6 @@ public static class DeclarationStaticSemanticsEvaluator
             }
         }
     }
-
-    internal static ImmutableArray<VBParameterSymbol> ParametersOf(VBTypeMemberSymbol member) => member switch
-    {
-        VBReturningMemberSymbol returning => returning.Parameters,
-        VBProcedureMemberSymbol procedure => procedure.Parameters,
-        VBEventMemberSymbol declaredEvent => declaredEvent.Parameters,
-        _ => [],
-    };
 
     internal static ImmutableArray<BoundTypedSymbol> LocalsOf(VBTypeMemberSymbol member) => member switch
     {

@@ -44,14 +44,6 @@ internal static class ParameterLists
         return null;
     }
 
-    public static ImmutableArray<VBParameterSymbol> Of(VBTypeMemberSymbol member) => member switch
-    {
-        // a Property Let and a Property Set are subroutines' symbols; a Function and a Property Get, returning members'.
-        VBProcedureMemberSymbol procedure => procedure.Parameters,
-        VBReturningMemberSymbol returning => returning.Parameters,
-        _ => [],
-    };
-
     public static bool SameType(VBType left, VBType right)
         => left is VBUnknownType || right is VBUnknownType
             || string.Equals(VBEnumType.AsDeclaredType(left).Name, VBEnumType.AsDeclaredType(right).Name, StringComparison.OrdinalIgnoreCase);

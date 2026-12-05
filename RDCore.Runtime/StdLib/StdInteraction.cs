@@ -21,6 +21,7 @@ using RDCore.SDK.Model.Values.Runtime;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Runtime.Abstract.StdLib;
 using RDCore.SDK.Runtime.Shared;
+using RDCore.SDK.Semantics;
 using System.Security;
 using RDCore.Runtime.LanguageCore.Errors;
 using RDCore.Runtime.LanguageCore.Static;
@@ -258,7 +259,7 @@ public sealed class StdInteraction(
                 : Fail<VBVariantValue>(VBRuntimeErrorId.ObjectDoesntSupportThisPropertyOrMethod, $"The object has no member '{procName.Value}' that can be called as {callType}.");
         }
 
-        var parameters = RuntimeProcedureInvoker.GetParameters(target).Where(parameter => parameter.Name != "Me").ToArray();
+        var parameters = MemberParameters.Of(target).Where(parameter => parameter.Name != "Me").ToArray();
 
         // VbLet and VbSet assign the last argument, which is the property's last parameter - its value - whatever index parameters come before it, Optional ones
         // included: CallByName(c, "List", VbLet, v) is c.List = v, of Microsoft Forms' List(Optional pvargIndex, Optional pvargColumn).

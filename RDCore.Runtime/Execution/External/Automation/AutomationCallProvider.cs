@@ -17,6 +17,7 @@ using RDCore.SDK.Model.Values.Runtime;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Runtime.Libraries;
 using RDCore.SDK.Runtime.Shared;
+using RDCore.SDK.Semantics;
 using System.Runtime.CompilerServices;
 using RDCore.Runtime.LanguageCore.Errors;
 
@@ -174,7 +175,7 @@ public sealed class AutomationCallProvider(IRuntimeSession session, IAutomationS
             MemberKind.PropertySet => AutomationInvocation.Set,
             _ => AutomationInvocation.Method,
         };
-        var parameters = RuntimeProcedureInvoker.GetParameters(member);
+        var parameters = MemberParameters.Of(member);
 
         if (parameters is not [{ Name: "Me" }, ..] || IdentityOf(request.Arguments[0]) is not { } identity)
         {

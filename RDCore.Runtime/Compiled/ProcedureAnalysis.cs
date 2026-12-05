@@ -17,6 +17,7 @@ using RDCore.SDK.Model.Types.Abstract;
 using RDCore.SDK.Model.Types.Complex;
 using RDCore.SDK.Model.Values.Intrinsic;
 using RDCore.SDK.Runtime.Abstract.Execution;
+using RDCore.SDK.Semantics;
 using RDCore.Runtime.LanguageCore.Binding;
 using RDCore.Runtime.LanguageCore.Plans;
 using RDCore.Runtime.LanguageCore.Static;
@@ -455,7 +456,7 @@ internal sealed partial class ProcedureAnalysis
         }
 
         // a member of a class is called on an object, Me (MS-VBAL §5.6.11), which its frame holds: what reads it, the interpreter runs.
-        var parameters = RuntimeProcedureInvoker.GetParameters(_procedure);
+        var parameters = MemberParameters.Of(_procedure);
         for (var i = 0; i < parameters.Length; i++)
         {
             var parameter = parameters[i];
@@ -892,7 +893,7 @@ internal sealed partial class ProcedureAnalysis
             return null;
         }
 
-        var parameters = RuntimeProcedureInvoker.GetParameters(procedure).AsSpan();
+        var parameters = MemberParameters.Of(procedure).AsSpan();
         int? receiver = null;
         if (parameters is [{ Name: Tokens.Me }, ..])
         {
@@ -1003,7 +1004,7 @@ internal sealed partial class ProcedureAnalysis
     {
         if (call is not { DeclaredClass: not null, Member: (VBProcedureMemberSymbol or VBFunctionMemberSymbol or VBPropertyGetMemberSymbol) and var member,
                 IsLateBound: false }
-            || !CalledAs(member, use) || RuntimeProcedureInvoker.GetParameters(member) is not [{ Name: Tokens.Me }, ..])
+            || !CalledAs(member, use) || MemberParameters.Of(member) is not [{ Name: Tokens.Me }, ..])
         {
             return null;
         }
@@ -1024,7 +1025,7 @@ internal sealed partial class ProcedureAnalysis
 
     private CallStep? MemberCallWith(BoundMember call, int result, int offset, CallUse use, ScalarKind? resultKind, int? receiver)
     {
-        var parameters = RuntimeProcedureInvoker.GetParameters(call.Member!);
+        var parameters = MemberParameters.Of(call.Member!);
         if (parameters is not [{ Name: Tokens.Me }, ..])
         {
             return null;
@@ -1182,7 +1183,7 @@ internal sealed partial class ProcedureAnalysis
                     Array.Fill(texts, -1);
                 }
 
-                texts[i] = FrameLayout.For(procedure).ParameterSlots[RuntimeProcedureInvoker.GetParameters(procedure).IndexOf(parameters[i])];
+                texts[i] = FrameLayout.For(procedure).ParameterSlots[MemberParameters.Of(procedure).IndexOf(parameters[i])];
                 kinds.Add(null);
                 byReference.Add(RuntimeProcedureInvoker.IsByRef(parameters[i].ParameterKind));
                 values.Add(text);

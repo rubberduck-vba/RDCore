@@ -8,6 +8,7 @@ using RDCore.SDK.Model.Symbols.VBProject;
 using RDCore.SDK.Model.Types;
 using RDCore.SDK.Model.Types.Complex;
 using RDCore.SDK.Runtime.Abstract.Execution;
+using RDCore.SDK.Semantics;
 using System.Collections.Immutable;
 using RDCore.Runtime.LanguageCore.Errors;
 
@@ -243,7 +244,7 @@ public static class ImplementsSemantics
             // the type a property carries: what a Get returns, and what the value parameter of a Let or a Set takes.
             var type = shape == Shape.PropertyGet
                 ? candidate.ResolvedType
-                : ParameterLists.Of(candidate) is { Length: > 0 } parameters ? parameters[^1].ResolvedType : null;
+                : MemberParameters.Of(candidate) is { Length: > 0 } parameters ? parameters[^1].ResolvedType : null;
             return type is not null && !ParameterLists.SameType(type, member.ResolvedType)
                 ? $"its type, {type.Name}, is not the interface member's, {member.ResolvedType.Name}"
                 : null;
@@ -254,7 +255,7 @@ public static class ImplementsSemantics
             return $"'{member.Name}' is a {Describe(ShapeOf(member)!.Value)}, and this is a {Describe(shape)}";
         }
 
-        if (ParameterLists.Incompatibility(ParameterLists.Of(candidate), ParameterLists.Of(member), optionalsAndDefaults: true) is { } reason)
+        if (ParameterLists.Incompatibility(MemberParameters.Of(candidate), MemberParameters.Of(member), optionalsAndDefaults: true) is { } reason)
         {
             return $"its parameter list is not equivalent to the interface member's: {reason}";
         }

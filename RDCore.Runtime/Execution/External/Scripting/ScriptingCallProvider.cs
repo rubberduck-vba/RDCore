@@ -18,6 +18,7 @@ using RDCore.SDK.Model.Values.Runtime;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Runtime.Libraries;
 using RDCore.SDK.Runtime.Shared;
+using RDCore.SDK.Semantics;
 
 namespace RDCore.Runtime.Execution.External.Scripting;
 
@@ -240,7 +241,7 @@ public sealed partial class ScriptingCallProvider(IRuntimeSession session) : IEx
 
         var name = target.Member;
         var kind = target.Kind switch { MemberKind.PropertyLet => Let, MemberKind.PropertySet => Set, _ => Read };
-        var parameters = RuntimeProcedureInvoker.GetParameters(request.Member);
+        var parameters = MemberParameters.Of(request.Member);
         var assigning = kind is not Read;
 
         if (!LateBinding.IsLateBoundMember(request.Member))

@@ -43,8 +43,8 @@ internal static class BoundParameters
                 continue;
             }
 
-            var declared = DeclarationStaticSemanticsEvaluator.ParametersOf(boundMember);
-            var own = DeclarationStaticSemanticsEvaluator.ParametersOf(member);
+            var declared = MemberParameters.Of(boundMember);
+            var own = MemberParameters.Of(member);
             // the handler of an event of a control array is told which control raised it before the event's own parameters.
             var offset = Math.Max(0, own.Length - declared.Length);
             for (var index = 0; index < declared.Length && offset + index < own.Length; index++)

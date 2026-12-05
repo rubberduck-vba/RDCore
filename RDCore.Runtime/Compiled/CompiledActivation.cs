@@ -12,6 +12,7 @@ using RDCore.SDK.Model.Values.Intrinsic;
 using RDCore.SDK.Model.Values.Runtime;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Runtime.Shared;
+using RDCore.SDK.Semantics;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
@@ -717,7 +718,7 @@ public sealed partial class CompiledActivation : ILightActivation
     public bool SetOmitted(int index, int callee)
     {
         var called = _body.Callees[callee];
-        var parameters = RuntimeProcedureInvoker.GetParameters(called.Site is not null || called.CallsOwnMember ? _member! : called.Procedure);
+        var parameters = MemberParameters.Of(called.Site is not null || called.CallsOwnMember ? _member! : called.Procedure);
         var first = parameters is [{ Name: SDK.Model.Tokens.Me }, ..] ? 1 : 0;
         if (_executor.Expressions.OmittedArgument(_session, parameters[first + index]) is not { IsSuccess: true, Result: { } omitted })
         {
@@ -888,7 +889,7 @@ public sealed partial class CompiledActivation : ILightActivation
             return true;
         }
 
-        var parameters = RuntimeProcedureInvoker.GetParameters(member);
+        var parameters = MemberParameters.Of(member);
         if (member is not (VBProcedureMemberSymbol or VBFunctionMemberSymbol or VBPropertyGetMemberSymbol) || parameters is not [{ Name: SDK.Model.Tokens.Me }, ..]
             || parameters.Length - 1 != called.Parameters.Count || !ProcedureAnalysis.Serves(member, called.Use, called.Result))
         {

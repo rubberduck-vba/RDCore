@@ -15,6 +15,7 @@ using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Runtime.Libraries;
 using RDCore.SDK.Runtime.Shared;
 using RDCore.SDK.Runtime.Stdole;
+using RDCore.SDK.Semantics;
 
 namespace RDCore.Runtime.Execution.External.Fonts;
 
@@ -205,7 +206,7 @@ public sealed class FontCallProvider(IRuntimeSession session) : IExternalCallPro
     // the arguments as the types their parameters declare, which the caller Let-coerced them to: a Size is a Currency, a Weight an Integer.
     private static VBTypedValue?[] Arguments(ExternalCallRequest request, IRuntimeSymbolResolver resolver)
     {
-        var parameters = RuntimeProcedureInvoker.GetParameters(request.Member);
+        var parameters = MemberParameters.Of(request.Member);
         return [.. request.Arguments.Select((argument, index) => index < parameters.Length ? Read(argument, parameters[index].ResolvedType, resolver) : null)];
     }
 
