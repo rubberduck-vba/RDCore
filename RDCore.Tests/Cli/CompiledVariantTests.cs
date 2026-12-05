@@ -492,9 +492,10 @@ public sealed class CompiledVariantTests
             "    Counted = Counted & TypeName(I)",
             "End Function"), "Counted");
 
-    // a statement the interpreter runs alone in the middle of a speculated loop (a Let of a Variant holding a Currency to a Single, which compiled code
-    // leaves to the boxed coercion), and compiled code goes on after it, with what the Variant V then holds: never handed to the interpreter for good.
-    // F = C at each of the 6 passes; and the last Let joins Strings, which is the interpreter's: 7.
+    // a statement the interpreter runs alone in the middle of a speculated loop (a Let of a Variant holding a Currency with a fraction to a Long, which
+    // compiled code leaves to the boxed coercion: 2.5 rounds to the even 2, MS-VBAL §5.5.1.2.1.1), and compiled code goes on after it, with what the
+    // Variant V then holds: never handed to the interpreter for good. M = C at each of the 6 passes; and the last Let joins Strings, which is the
+    // interpreter's: 7. V goes 0.75, 1.5, ... 4.5, and L, rounded half to even at each pass, 1, 2, 4, 7, 11, 16.
     [TestMethod]
     public async Task AStatementTheInterpreterRunsInASpeculatedLoop_IsGoneOnFrom()
         => await AssertAlikeAsync(Program(
@@ -504,17 +505,17 @@ public sealed class CompiledVariantTests
             "Private Function Rounded() As String",
             "    Dim I As Long",
             "    Dim L As Long",
-            "    Dim F As Single",
+            "    Dim M As Long",
             "    Dim V As Variant, C As Variant",
             "    V = 0",
-            "    C = 1.25@",
+            "    C = 2.5@",
             "    For I = 1 To 6",
             "        V = V + 0.75",
             "        L = L + V",
-            "        F = C",
+            "        M = C",
             "    Next",
-            "    Rounded = L & \" \" & V & \" \" & TypeName(V) & \" \" & F",
-            "End Function"), "Rounded", recoveries: 7);
+            "    Rounded = L & \" \" & V & \" \" & TypeName(V) & \" \" & M",
+            "End Function"), "Rounded", recoveries: 7, expected: "| 16 4.5 Double 2 |");
 
     // a Variant counter stepped by a Double, in a loop whose body compiled code runs whole: each Next steps it as the loop decided at its For, from the
     // state it found then.
