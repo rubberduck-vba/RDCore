@@ -250,7 +250,7 @@ internal sealed class StatementOperandChecks(StaticEvaluationContext context)
         {
             VBFunctionMemberSymbol function when function.Uri.AbsoluteUri != context.Scope.Uri.AbsoluteUri => function,
             VBPropertyGetMemberSymbol property when property.Uri.AbsoluteUri != context.Scope.Uri.AbsoluteUri
-                && property.Parameters is not [{ Name: Tokens.Me }, ..] && !HasAccessorFor(property, use) => property,
+                && (property.Parameters is not [var first, ..] || !MemberParameters.IsMe(first)) && !HasAccessorFor(property, use) => property,
             _ => null,
         };
     }

@@ -454,9 +454,7 @@ public sealed class StdLibSymbolReader
         // exactly as SymbolBuilder gives a class module's own members one.
         if (scope is ScopeKind.Instance)
         {
-            builder.Add(new VBParameterSymbol(
-                _workspaceRoot, memberUri, "Me", SourceRange.Empty, SourceRange.Empty,
-                ParameterKind.ImplicitByRef, VBObjectType.TypeInfo));
+            builder.Add(VBParameterSymbol.ImplicitMe(_workspaceRoot, memberUri, SourceRange.Empty));
         }
 
         foreach (var parameter in parameters)

@@ -305,7 +305,7 @@ public static class ObjectValueStaticSemantics
 
     // a member of a class has an implicit Me at parameter 0, which is the object the call is on and no argument of it.
     private static IEnumerable<VBParameterSymbol> OwnParameters(ImmutableArray<VBParameterSymbol> parameters)
-        => parameters.Where(parameter => !(parameter.Name == "Me" && parameter.ParameterKind == ParameterKind.ImplicitByRef));
+        => MemberParameters.WithoutMe(parameters.AsEnumerable());
 
     // the name a subroutine is written by, for the message of the error.
     private static string? NameOf(ExpressionNode expression) => expression switch

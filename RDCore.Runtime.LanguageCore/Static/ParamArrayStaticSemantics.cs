@@ -1,4 +1,5 @@
 using RDCore.SDK.Model;
+using RDCore.SDK.Semantics;
 using RDCore.SDK.Model.AST.Abstract;
 using RDCore.SDK.Model.AST.Expressions;
 using RDCore.SDK.Model.Errors;
@@ -29,7 +30,7 @@ public static class ParamArrayStaticSemantics
             return null;
         }
 
-        var own = parameters.Where(parameter => !(parameter.Name == "Me" && parameter.ParameterKind == ParameterKind.ImplicitByRef)).ToImmutableArray();
+        var own = MemberParameters.WithoutMe(parameters);
         var position = 0;
         foreach (var argument in arguments)
         {

@@ -308,7 +308,7 @@ public static class ExpressionStaticSemanticsEvaluator
                 return StaticSemanticsEvaluationResult.Success(typed);
             }
 
-            var indexesResult = procedure.Parameters.All(parameter => parameter.Name == "Me")
+            var indexesResult = procedure.Parameters.All(MemberParameters.IsMe)
                 && indexExpression.Arguments is not ([] or [MissingArgumentNode]);
             return indexesResult
                 ? IndexExpressionStaticSemantics.Instance.DetermineDeclaredType(context, expression, calleeResult.Result!)
@@ -367,7 +367,7 @@ public static class ExpressionStaticSemanticsEvaluator
         }
 
         ImmutableArray<VBParameterSymbol>? own = parameters is { } declared
-            ? [.. declared.Where(parameter => !(parameter.Name == "Me" && parameter.ParameterKind == ParameterKind.ImplicitByRef))]
+            ? MemberParameters.WithoutMe(declared)
             : null;
         for (var index = 0; index < arguments.Count; index++)
         {

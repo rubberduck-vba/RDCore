@@ -404,8 +404,7 @@ public static class DeclarationUsage
     private static bool HandsOutObjects(List<VBModuleSymbol> project, Func<VBModuleSymbol, IEnumerable<VBTypeMemberSymbol>> membersOf)
         => project.Where(ReferencedProjectSymbols.IsAccessible)
             .SelectMany(module => membersOf(module).Where(member => ReferencedProjectSymbols.IsAccessible(member, module)))
-            .SelectMany(member => MemberParameters.Of(member)
-                .Where(parameter => !(parameter.Name == "Me" && parameter.ParameterKind == ParameterKind.ImplicitByRef))
+            .SelectMany(member => MemberParameters.WithoutMe(MemberParameters.Of(member).AsEnumerable())
                 .Cast<Symbol>()
                 .Prepend(member))
             .Any(symbol => symbol is ITypedSymbol typed && (typed.ResolvedType is not { } type || CanHoldAnObject(type, [])));
@@ -670,7 +669,7 @@ public static class DeclarationUsage
     {
         // Me is the current instance (MS-VBAL §5.6.11), held as an implicit parameter of each member of a class: no code declares it, and nothing is
         // said of it as a declaration.
-        VBParameterSymbol { Name: "Me", ParameterKind: ParameterKind.ImplicitByRef } => null,
+        VBParameterSymbol { IsImplicitMe: true } => null,
         VBParameterSymbol => DeclarationKind.Parameter,
         VBLocalVariableSymbol or VBModuleFieldVariableMemberSymbol => DeclarationKind.Variable,
         VBLocalConstantSymbol or VBConstantMemberSymbol => DeclarationKind.Constant,
