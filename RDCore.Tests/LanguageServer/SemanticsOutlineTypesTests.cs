@@ -68,7 +68,7 @@ public sealed class SemanticsOutlineTypesTests
             .Returns(Task.FromResult(new ModuleParser().Parse(uri, ParsingClientService.ModuleSourceOf(document))));
         var libraries = Substitute.For<IReferencedLibraryService>();
         var standard = ReferencedLibraries.Load(new InMemoryLibrarySource(), [], [StandardLibrary.LibraryName]);
-        libraries.SymbolsUnder(Arg.Any<Uri>()).Returns(call => [.. new LibrarySymbolProvider(call.Arg<Uri>(), standard).ProvideSymbols()]);
+        libraries.SymbolsUnder(Arg.Any<Uri>()).Returns(call => [.. new LibrarySymbolProvider(call.Arg<Uri>(), standard, true).ProvideSymbols()]);
         var options = Options.Create(new SdkAppOptions { Workspace = new SdkWorkspaceOptions { WorkspaceUri = Root, Language = "vba" } });
         var workspace = new RenameService(
             documents, parsing, OneProject.Composer(documents, parsing, libraries, options), libraries, options, NullLogger<RenameService>.Instance,

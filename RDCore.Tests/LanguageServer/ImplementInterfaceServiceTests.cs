@@ -257,7 +257,7 @@ public sealed class ImplementInterfaceServiceTests
         var libraries = Substitute.For<IReferencedLibraryService>();
         libraries.SymbolsUnder(Arg.Any<Uri>()).Returns(call
             => [.. new LibrarySymbolProvider(call.Arg<Uri>(),
-                ReferencedLibraries.Load(new InMemoryLibrarySource(Grids), ["Grids"], [StandardLibrary.LibraryName])).ProvideSymbols()]);
+                ReferencedLibraries.Load(new InMemoryLibrarySource(Grids), ["Grids"], [StandardLibrary.LibraryName]), true).ProvideSymbols()]);
         _liveBranches = new ModuleLiveBranches(_documents, _parsing);
         _rename = new RenameService(
             _documents, _parsing, OneProject.Composer(_documents, _parsing, libraries, _options), libraries, _options, NullLogger<RenameService>.Instance,

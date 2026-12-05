@@ -84,8 +84,9 @@ public sealed class ControlRenameTests
         Assert.IsTrue(parse.IsSuccess, string.Join("; ", parse.SyntaxErrors.Select(error => error.Verbose)));
         parse = parse with { Designer = designer ?? FormDesigner.Read(source) };
         var libraries = designer is null
-            ? new LibrarySymbolProvider(Root, LibrarySymbolProvider.Load(ShippedLibrariesTests.Platform, [], SupportedLanguages.VB6)).ProvideSymbols().ToList()
-            : new LibrarySymbolProvider(Root, ReferencedLibraries.Load(ShippedLibrariesTests.Platform, ["MSForms"], ["VBA"])).ProvideSymbols().ToList();
+            ? new LibrarySymbolProvider(Root, LibrarySymbolProvider.Load(ShippedLibrariesTests.Platform, [], SupportedLanguages.VB6), true)
+                .ProvideSymbols().ToList()
+            : new LibrarySymbolProvider(Root, ReferencedLibraries.Load(ShippedLibrariesTests.Platform, ["MSForms"], ["VBA"]), true).ProvideSymbols().ToList();
         var uri = ModuleUri(name);
         var composition = WorkspaceSymbolResolver.ComposeWithScopes(
             Root, [(uri, ModuleType.ClassModule, parse)], new IntrinsicSymbolResolver(), true, libraries: libraries);

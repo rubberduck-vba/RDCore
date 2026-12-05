@@ -50,7 +50,8 @@ public sealed class InlayHintsTests
         var parse = new ModuleParser().Parse(new Uri("file:///c:/ws/Module1.bas"), Module1);
         Assert.IsTrue(parse.IsSuccess, string.Join("; ", parse.SyntaxErrors.Select(error => error.Verbose)));
 
-        var libraries = new LibrarySymbolProvider(Root, ReferencedLibraries.Load(new InMemoryLibrarySource(), [], [StandardLibrary.LibraryName])).ProvideSymbols();
+        var libraries = new LibrarySymbolProvider(Root, ReferencedLibraries.Load(new InMemoryLibrarySource(), [], [StandardLibrary.LibraryName]), true)
+            .ProvideSymbols();
         var composition = WorkspaceSymbolResolver.ComposeWithScopes(Root, [(Module, ModuleType.StdModule, parse)], new IntrinsicSymbolResolver(), true, libraries: [.. libraries]);
         return new RenameContext(composition.Resolver, composition.ScopeTree, [new RenameModule(Module, parse.SyntaxTree!, Module1)]);
     }
