@@ -1570,7 +1570,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
         ExpressionNode? dispatchedThrough, ExpressionNode? reachedThrough)
     {
         var parameters = MemberParameters.Of(accessor);
-        parameters = receiver is not null && parameters is [{ Name: "Me" }, ..] ? parameters.RemoveAt(0) : parameters;
+        parameters = receiver is not null ? MemberParameters.WithoutMe(parameters) : parameters;
         if (ProcedureInvoker is null || LetCoercionProvider is null || parameters.IsEmpty)
         {
             // static semantics rejects a Property Let or Set with no value parameter (VBC09321).
@@ -1983,7 +1983,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
         // the implicit Me of a member of a class is never written at the call: it is the object the member is called on, or, for one named bare in its class's
         // code (mnuRecent(2) in its form's), the activation's own Me (InvokeProcedureFrom).
         var parameters = MemberParameters.Of(member);
-        return parameters.Length == (parameters is [{ Name: Tokens.Me }, ..] ? 1 : 0);
+        return parameters.Length == (parameters is [{ IsImplicitMe: true }, ..] ? 1 : 0);
     }
 
     /// <summary>
@@ -2276,7 +2276,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
 
         // MS-VBAL §5.6.10: a member of the class whose code is running, named bare - `Helper`, `Twice(3)`, a Property Get read by its name - is a member
         // of the current instance, and is invoked on it: the call is made on the activation's own Me.
-        if (receiver is null && allParameters is [{ Name: Tokens.Me }, ..]
+        if (receiver is null && allParameters is [{ IsImplicitMe: true }, ..]
             && session.Symbols.Resolver.ResolveValue(Tokens.Me, ScopeKind.Local, context.Scope).Symbol is { } me)
         {
             receiver = new VBObjectValue(session.Symbols.Resolver.GetValue(me)).RuntimeValue;
@@ -2284,7 +2284,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
 
         // a call made on an object supplies its own implicit Me (parameter 0), so the arguments written at the call
         // site map onto the parameters after it - made once for each member.
-        var parameters = receiver is not null && allParameters is [{ Name: "Me" }, ..]
+        var parameters = receiver is not null && allParameters is [{ IsImplicitMe: true }, ..]
             ? _parametersAfterMe.TryGetValue(procedure, out var afterMe) ? afterMe : _parametersAfterMe.GetOrAdd(procedure, allParameters.RemoveAt(0))
             : allParameters;
         if (ProcedureInvoker is null)

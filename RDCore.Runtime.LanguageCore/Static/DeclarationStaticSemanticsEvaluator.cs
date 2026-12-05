@@ -260,20 +260,13 @@ public static class DeclarationStaticSemanticsEvaluator
 
             // a local constant's type is refused only for a procedural module, as a field's is: a name that does not resolve loads, as it did when the
             // language server sent that name as no type at all.
-            foreach (var local in LocalsOf(member))
+            foreach (var local in MemberLocals.Of(member))
             {
                 CheckDeclaredType(module, local, local.SelectionRange, member.ParentUri, resolver, errors, onlyAModule: local is VBLocalConstantSymbol);
                 CheckAutoInstantiation(module, local, local.SelectionRange, member.ParentUri, errors);
             }
         }
     }
-
-    internal static ImmutableArray<BoundTypedSymbol> LocalsOf(VBTypeMemberSymbol member) => member switch
-    {
-        VBReturningMemberSymbol returning => returning.Locals,
-        VBProcedureMemberSymbol procedure => procedure.Locals,
-        _ => [],
-    };
 
     // MS-VBAL §5.2.3.1.4: "The specified type of an <as-auto-object> element MUST be a named class", of which an object is created - of an array's, each
     // element's. MS-VBA reads the name of a type that is no class at all - a number, a String, a Boolean, a Date, Variant, Object - as a syntax error, and

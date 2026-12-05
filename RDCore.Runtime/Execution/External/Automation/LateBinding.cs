@@ -156,7 +156,7 @@ internal static class LateBinding
         // and DISPATCH_PROPERTYPUT takes in that order.
         System.Collections.Immutable.ImmutableArray<VBParameterSymbol> parameters =
         [
-            new VBParameterSymbol(Root, member.Uri, Tokens.Me, SourceRange.Empty, SourceRange.Empty, ParameterKind.ImplicitByRef, VBObjectType.TypeInfo),
+            VBParameterSymbol.ImplicitMe(Root, member.Uri, SourceRange.Empty),
             // a param array has no parameter mechanism, and its elements are ByRef: what MS-VBA gives a server for a variable is the variable (MS-VBAL §5.3.1.5).
             new ParamArrayParameterSymbol(Root, member.Uri, "Arguments", SourceRange.Empty, SourceRange.Empty, ParameterKind.ImplicitByRef),
             // a named argument is the variable it is given, as an element of the param array is.

@@ -1,4 +1,5 @@
 using RDCore.SDK.Model;
+using RDCore.SDK.Semantics;
 using RDCore.SDK.Model.AST.Abstract;
 using RDCore.SDK.Model.AST.Declarations;
 using RDCore.SDK.Model.AST.Expressions;
@@ -106,7 +107,7 @@ internal static class BareFunctionReferenceStaticSemantics
             return null;
         }
 
-        return procedure.Parameters.FirstOrDefault(parameter => !(parameter.Name == Tokens.Me && parameter.ParameterKind == ParameterKind.ImplicitByRef)
+        return procedure.Parameters.FirstOrDefault(parameter => !parameter.IsImplicitMe
             && !parameter.IsOptional && parameter is not ParamArrayParameterSymbol) is { } required
             ? VBCompileErrorInfo.For(VBCompileErrorId.ArgumentNotOptional, expression.SourceLocation,
                 string.Format(Exceptions.VBCompileError_NamedWithoutItsArguments_Verbose, procedure.Name, required.Name))

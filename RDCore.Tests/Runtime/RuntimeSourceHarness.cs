@@ -19,6 +19,7 @@ using RDCore.SDK.Platform.Protocol;
 using RDCore.SDK.Runtime;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Runtime.Shared;
+using RDCore.SDK.Semantics;
 using RDCore.SDK.Semantics.Facts;
 using RDCore.Tests.Semantics.Runtime;
 using System.IO.Abstractions;
@@ -337,7 +338,7 @@ internal static class RuntimeSourceHarness
         var frame = session.Symbols.CreateFrame(
             nodeId, new StaticSymbol(ProcedureName, SymbolKindExt.Procedure, VBVoidType.TypeInfo), surroundings.Directives);
         session.CallStack.TryPush(frame);
-        RuntimeProcedureInvoker.HoistLocals(session, (CallStackFrame)frame, RuntimeProcedureInvoker.GetLocals(procedure));
+        RuntimeProcedureInvoker.HoistLocals(session, (CallStackFrame)frame, MemberLocals.Of(procedure));
         arrange?.Invoke(session);
 
         var outcome = pipeline.Executor.Run(session, frame, Lower(parse), new RuntimeEvaluationContext(procedureUri));

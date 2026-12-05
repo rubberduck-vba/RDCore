@@ -46,7 +46,7 @@ public static class ConstantExpressionStaticSemantics
                 }
             }
 
-            foreach (var local in DeclarationStaticSemanticsEvaluator.LocalsOf(member))
+            foreach (var local in MemberLocals.Of(member))
             {
                 if (local is VBLocalConstantSymbol { Value: { } localValue }
                     && (ValueErrorOf(resolver, local, localValue) ?? CycleError(resolver, local, localValue)) is { } localError)

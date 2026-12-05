@@ -462,7 +462,7 @@ internal sealed partial class ProcedureAnalysis
             var parameter = parameters[i];
 
             // Me is held as an object parameter is (below), in the cell its frame holds it in - or its activation, for a member entered without a frame.
-            if (i == 0 && parameter.Name == Tokens.Me && IsObjectType(parameter.ResolvedType) && _layout.ParameterSlots[i] >= 0)
+            if (i == 0 && parameter.IsImplicitMe && IsObjectType(parameter.ResolvedType) && _layout.ParameterSlots[i] >= 0)
             {
                 MeSlot = _layout.ParameterSlots[i];
                 _ = _objectSlots.Add(_layout.ParameterSlots[i]);
@@ -524,7 +524,7 @@ internal sealed partial class ProcedureAnalysis
             }
         }
 
-        var locals = RuntimeProcedureInvoker.GetLocals(_procedure);
+        var locals = MemberLocals.Of(_procedure);
         for (var i = 0; i < locals.Length; i++)
         {
             switch (locals[i])
@@ -895,7 +895,7 @@ internal sealed partial class ProcedureAnalysis
 
         var parameters = MemberParameters.Of(procedure).AsSpan();
         int? receiver = null;
-        if (parameters is [{ Name: Tokens.Me }, ..])
+        if (parameters is [{ IsImplicitMe: true }, ..])
         {
             if (OwnMemberReceiver(procedure, call.Call.Callee) is not { } me || !CalledAs(procedure, use))
             {
@@ -1004,7 +1004,7 @@ internal sealed partial class ProcedureAnalysis
     {
         if (call is not { DeclaredClass: not null, Member: (VBProcedureMemberSymbol or VBFunctionMemberSymbol or VBPropertyGetMemberSymbol) and var member,
                 IsLateBound: false }
-            || !CalledAs(member, use) || MemberParameters.Of(member) is not [{ Name: Tokens.Me }, ..])
+            || !CalledAs(member, use) || MemberParameters.Of(member) is not [{ IsImplicitMe: true }, ..])
         {
             return null;
         }
@@ -1026,7 +1026,7 @@ internal sealed partial class ProcedureAnalysis
     private CallStep? MemberCallWith(BoundMember call, int result, int offset, CallUse use, ScalarKind? resultKind, int? receiver)
     {
         var parameters = MemberParameters.Of(call.Member!);
-        if (parameters is not [{ Name: Tokens.Me }, ..])
+        if (parameters is not [{ IsImplicitMe: true }, ..])
         {
             return null;
         }

@@ -212,7 +212,7 @@ public sealed class SymbolBuilder(Uri workspaceRoot, Uri moduleUri, ScopeKind me
         return (property with
                 {
                     ResolvedType = type,
-                    Parameters = [new VBParameterSymbol(workspaceRoot, property.Uri, "Me", SourceRange.Empty, SourceRange.Empty, ParameterKind.ImplicitByRef, VBObjectType.TypeInfo)],
+                    Parameters = [VBParameterSymbol.ImplicitMe(workspaceRoot, property.Uri, SourceRange.Empty)],
                 })
             .With(SymbolProperties.WithEvents, true)
             .With(SymbolProperties.DesignerControl, true)
@@ -280,10 +280,15 @@ public sealed class SymbolBuilder(Uri workspaceRoot, Uri moduleUri, ScopeKind me
         };
 
         var parameters = MemberParameters.Of(member);
-        ImmutableArray<VBParameterSymbol> RehomedParameters(Uri owner) => [.. parameters.Select(parameter => parameter is ParamArrayParameterSymbol
-            ? new ParamArrayParameterSymbol(workspaceRoot, owner, parameter.Name, SourceRange.Empty, SourceRange.Empty, parameter.ParameterKind)
-            : new VBParameterSymbol(workspaceRoot, owner, parameter.Name, SourceRange.Empty, SourceRange.Empty, parameter.ParameterKind, parameter.ResolvedType,
-                parameter.IsOptional, parameter.DefaultValue))];
+        ImmutableArray<VBParameterSymbol> RehomedParameters(Uri owner) => [.. parameters.Select(parameter => parameter switch
+        {
+            { IsImplicitMe: true } => VBParameterSymbol.ImplicitMe(workspaceRoot, owner, SourceRange.Empty),
+            ParamArrayParameterSymbol => new ParamArrayParameterSymbol(
+                workspaceRoot, owner, parameter.Name, SourceRange.Empty, SourceRange.Empty, parameter.ParameterKind),
+            _ => new VBParameterSymbol(
+                workspaceRoot, owner, parameter.Name, SourceRange.Empty, SourceRange.Empty, parameter.ParameterKind, parameter.ResolvedType,
+                parameter.IsOptional, parameter.DefaultValue),
+        })];
         rehomed = rehomed switch
         {
             VBReturningMemberSymbol returning => returning with { Parameters = RehomedParameters(returning.Uri) },
@@ -367,8 +372,7 @@ public sealed class SymbolBuilder(Uri workspaceRoot, Uri moduleUri, ScopeKind me
             // enclosing class's own VBClassType independently, since this symbol is built before the
             // module's Members list exists yet (WorkspaceSymbolResolver.Compose's second pass).
             var range = RangeOf(member);
-            builder.Add(new VBParameterSymbol(
-                workspaceRoot, memberUri, "Me", range, range, ParameterKind.ImplicitByRef, VBObjectType.TypeInfo));
+            builder.Add(VBParameterSymbol.ImplicitMe(workspaceRoot, memberUri, range));
         }
         foreach (var parameter in parameters)
         {

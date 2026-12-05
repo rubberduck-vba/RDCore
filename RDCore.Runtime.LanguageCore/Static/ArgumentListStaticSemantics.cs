@@ -1,4 +1,5 @@
 using RDCore.SDK.Model;
+using RDCore.SDK.Semantics;
 using RDCore.SDK.Model.AST.Abstract;
 using RDCore.SDK.Model.AST.Expressions;
 using RDCore.SDK.Model.Errors;
@@ -24,7 +25,7 @@ internal static class ArgumentListStaticSemantics
         StaticEvaluationContext context, ExpressionNode call, VBTypeMemberSymbol procedure, ImmutableArray<VBParameterSymbol> parameters,
         ImmutableArray<ExpressionNode> arguments)
     {
-        var own = parameters.Where(parameter => !(parameter.Name == "Me" && parameter.ParameterKind == ParameterKind.ImplicitByRef)).ToImmutableArray();
+        var own = MemberParameters.WithoutMe(parameters);
 
         // `F()` is written with an empty argument list, which is not an argument: it is the call itself.
         var written = arguments.IsDefault || arguments is [MissingArgumentNode] ? [] : arguments;

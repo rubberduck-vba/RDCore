@@ -30,7 +30,7 @@ public static class ObjectVariableArgumentStaticSemantics
         {
             return member.GetProperty(SymbolProperties.ExternalTarget) is null
                 && ObjectValueStaticSemantics.ParametersOfCallee(context, callee) is { } declared
-                && ParameterOf([.. declared.Where(parameter => !(parameter.Name == "Me" && parameter.ParameterKind == ParameterKind.ImplicitByRef))], position, name)
+                && ParameterOf(MemberParameters.WithoutMe(declared), position, name)
                     is { ParameterKind: not ParameterKind.ExplicitByVal };
         }
 

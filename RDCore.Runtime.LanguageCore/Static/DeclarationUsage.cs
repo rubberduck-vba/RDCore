@@ -389,8 +389,7 @@ public static class DeclarationUsage
     private static bool HandsOutObjects(List<VBModuleSymbol> project, Func<VBModuleSymbol, IEnumerable<VBTypeMemberSymbol>> membersOf)
         => project.Where(ReferencedProjectSymbols.IsAccessible)
             .SelectMany(module => membersOf(module).Where(member => ReferencedProjectSymbols.IsAccessible(member, module)))
-            .SelectMany(member => MemberParameters.Of(member)
-                .Where(parameter => !(parameter.Name == "Me" && parameter.ParameterKind == ParameterKind.ImplicitByRef))
+            .SelectMany(member => MemberParameters.WithoutMe(MemberParameters.Of(member))
                 .Cast<Symbol>()
                 .Prepend(member))
             .Any(symbol => symbol is ITypedSymbol typed && (typed.ResolvedType is not { } type || CanHoldAnObject(type, [])));
@@ -541,7 +540,7 @@ public static class DeclarationUsage
             ? new Symbol[] { member }
             : new Symbol[] { member }
                 .Concat(MemberParameters.Of(member))
-                .Concat(DeclarationStaticSemanticsEvaluator.LocalsOf(member)));
+                .Concat(MemberLocals.Of(member)));
 
     // a local, a parameter, and a variable or a constant of the module that is not Public or Friend: nothing outside the module's code can refer to them, and
     // what refers to one by name is an expression. A procedure, a property or an event can be called with no expression that names it.
@@ -655,7 +654,7 @@ public static class DeclarationUsage
     {
         // Me is the current instance (MS-VBAL §5.6.11), held as an implicit parameter of each member of a class: no code declares it, and nothing is
         // said of it as a declaration.
-        VBParameterSymbol { Name: "Me", ParameterKind: ParameterKind.ImplicitByRef } => null,
+        VBParameterSymbol { IsImplicitMe: true } => null,
         VBParameterSymbol => DeclarationKind.Parameter,
         VBLocalVariableSymbol or VBModuleFieldVariableMemberSymbol => DeclarationKind.Variable,
         VBLocalConstantSymbol or VBConstantMemberSymbol => DeclarationKind.Constant,

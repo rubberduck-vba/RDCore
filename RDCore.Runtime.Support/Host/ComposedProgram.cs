@@ -26,7 +26,8 @@ internal sealed record class ProgramCompositionImage(
     IReadOnlyList<DefineSymbolsParams> Definitions, IReadOnlyList<RDCoreDocument> Documents)
 {
     // the version of the format this platform writes, and the only one it reads. Version 2 names the extension libraries the project references.
-    public const int CurrentFormatVersion = 2;
+    // Version 3 marks the implicit Me of a class member in the symbols it defines.
+    public const int CurrentFormatVersion = 3;
 
     // the extension of a composition file, as rdc compose names it.
     public const string Extension = ".rdcomposition";

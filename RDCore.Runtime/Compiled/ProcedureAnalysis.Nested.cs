@@ -349,7 +349,7 @@ internal sealed partial class ProcedureAnalysis
 
         var parameters = MemberParameters.Of(function).AsSpan();
         int? receiver = null;
-        if (parameters is [{ Name: Tokens.Me }, ..])
+        if (parameters is [{ IsImplicitMe: true }, ..])
         {
             if (OwnMemberReceiver(function, named) is not { } me || !CalledAs(function, use))
             {

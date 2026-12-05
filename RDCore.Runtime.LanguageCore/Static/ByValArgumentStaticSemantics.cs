@@ -78,9 +78,7 @@ public static class ByValArgumentStaticSemantics
             yield break;
         }
 
-        var parameters = ObjectValueStaticSemantics.ParametersOfCallee(context, callee)!.Value
-            .Where(parameter => !(parameter.Name == "Me" && parameter.ParameterKind == ParameterKind.ImplicitByRef))
-            .ToImmutableArray();
+        var parameters = MemberParameters.WithoutMe(ObjectValueStaticSemantics.ParametersOfCallee(context, callee)!.Value);
         var isExternal = member is VBExternalFunctionMemberSymbol or VBExternalSubMemberSymbol;
         var isLibrary = !isExternal && member.GetProperty(SymbolProperties.ExternalTarget) is not null;
         foreach (var argument in byVals)

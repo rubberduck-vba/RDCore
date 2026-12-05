@@ -208,7 +208,8 @@ internal sealed class StatementOperandChecks(StaticEvaluationContext context)
     {
         var holdsAnything = function.ResolvedType is VBVariantType or VBUnknownType;
         var holdsAnObject = function.ResolvedType is VBObjectType or VBClassType;
-        var takesAnArgument = function.Parameters.Any(parameter => parameter.Name != Tokens.Me && !parameter.IsOptional && parameter is not ParamArrayParameterSymbol);
+        var takesAnArgument = function.Parameters.Any(
+            parameter => !parameter.IsImplicitMe && !parameter.IsOptional && parameter is not ParamArrayParameterSymbol);
         var isProperty = function is VBPropertyGetMemberSymbol;
         var what = $"the {(isProperty ? "property" : "function")} {function.Name}";
 
@@ -250,7 +251,7 @@ internal sealed class StatementOperandChecks(StaticEvaluationContext context)
         {
             VBFunctionMemberSymbol function when function.Uri.AbsoluteUri != context.Scope.Uri.AbsoluteUri => function,
             VBPropertyGetMemberSymbol property when property.Uri.AbsoluteUri != context.Scope.Uri.AbsoluteUri
-                && property.Parameters is not [{ Name: Tokens.Me }, ..] && !HasAccessorFor(property, use) => property,
+                && property.Parameters is not [{ IsImplicitMe: true }, ..] && !HasAccessorFor(property, use) => property,
             _ => null,
         };
     }

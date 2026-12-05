@@ -719,7 +719,7 @@ public sealed partial class CompiledActivation : ILightActivation
     {
         var called = _body.Callees[callee];
         var parameters = MemberParameters.Of(called.Site is not null || called.CallsOwnMember ? _member! : called.Procedure);
-        var first = parameters is [{ Name: SDK.Model.Tokens.Me }, ..] ? 1 : 0;
+        var first = parameters is [{ IsImplicitMe: true }, ..] ? 1 : 0;
         if (_executor.Expressions.OmittedArgument(_session, parameters[first + index]) is not { IsSuccess: true, Result: { } omitted })
         {
             return false;
@@ -890,7 +890,7 @@ public sealed partial class CompiledActivation : ILightActivation
         }
 
         var parameters = MemberParameters.Of(member);
-        if (member is not (VBProcedureMemberSymbol or VBFunctionMemberSymbol or VBPropertyGetMemberSymbol) || parameters is not [{ Name: SDK.Model.Tokens.Me }, ..]
+        if (member is not (VBProcedureMemberSymbol or VBFunctionMemberSymbol or VBPropertyGetMemberSymbol) || parameters is not [{ IsImplicitMe: true }, ..]
             || parameters.Length - 1 != called.Parameters.Count || !ProcedureAnalysis.Serves(member, called.Use, called.Result))
         {
             return false;

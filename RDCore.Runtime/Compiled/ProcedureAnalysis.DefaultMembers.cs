@@ -51,7 +51,7 @@ internal sealed partial class ProcedureAnalysis
         var resolved = VBProjectSymbol.ResolveClass(_session.Symbols.Resolver, declared) ?? declared;
         return resolved.DefaultInterfaceMembers.FirstOrDefault(candidate => candidate is VBPropertyGetMemberSymbol or VBFunctionMemberSymbol
                 && candidate.TryGetProperty(SymbolProperties.UserMemId, out var userMemId) && userMemId == WellKnownDispIds.Value) is VBTypeMemberSymbol member
-            && !StandardLibrary.IsLibraryMember(member) && MemberParameters.Of(member) is [{ Name: Tokens.Me }, ..]
+            && !StandardLibrary.IsLibraryMember(member) && MemberParameters.Of(member) is [{ IsImplicitMe: true }, ..]
                 ? (member, resolved)
                 : null;
     }

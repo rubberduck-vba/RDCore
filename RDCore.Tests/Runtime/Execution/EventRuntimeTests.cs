@@ -74,7 +74,7 @@ public sealed class EventRuntimeTests
         var procedure = new VBProcedureMemberSymbol(Root, owner.Uri, name, ScopeKind.Instance, SymbolKindExt.Procedure, VBVoidType.TypeInfo, R, R, access);
         procedure = procedure with
         {
-            Parameters = [Parameter(procedure, "Me", ParameterKind.ImplicitByRef, VBObjectType.TypeInfo),
+            Parameters = [VBParameterSymbol.ImplicitMe(Root, procedure.Uri, R),
                 .. parameters.Select(p => Parameter(procedure, p.Name, p.Kind, p.Type))],
         };
         bodies[procedure.SemanticId] = Lower(body);

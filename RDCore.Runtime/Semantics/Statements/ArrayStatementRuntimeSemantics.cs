@@ -320,7 +320,7 @@ public sealed record class ArrayStatementRuntimeSemantics(
 
         return symbol is SDK.Model.Symbols.VBProject.VBFunctionMemberSymbol or SDK.Model.Symbols.VBProject.VBPropertyGetMemberSymbol
             && symbol.Uri.AbsoluteUri != context.Scope.AbsoluteUri
-            && MemberParameters.Of((VBTypeMemberSymbol)symbol) is not [{ Name: Tokens.Me }, ..];
+            && MemberParameters.Of((VBTypeMemberSymbol)symbol) is not [{ IsImplicitMe: true }, ..];
     }
 
     // classified by the type the owner is declared as, without evaluating it again. A Variant owner is one too: what it holds is an object by the time the
