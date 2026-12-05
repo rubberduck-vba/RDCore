@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using RDCore.Runtime.Execution;
 using RDCore.Runtime.Execution.Frames;
 using RDCore.Runtime.Semantics;
@@ -225,8 +226,8 @@ public sealed class LetAssignmentEvaluator(
             : IsACallOfAFunction(session, context, target)
             ? AssignThroughFunction(session, context, statement, target, source, value, isSet: false)
             // `Scaled(2) = 5`, `Module1.Scaled(2) = 5`: the Property Let of a module, given the target's arguments and then the value (MS-VBAL §5.4.3.8).
-            : target is IndexExpressionNode { Arguments: var propertyArguments } && IndexedPropertyOf(session, context, target) is { } indexedProperty
-            ? AssignProperty(session, context, statement, indexedProperty, target, source, value, propertyArguments)
+            : target is IndexExpressionNode indexed && IndexedPropertyOf(session, context, target, isSet: false) is { } indexedProperty
+            ? AssignIndexedProperty(session, context, statement, indexedProperty, indexed, source, value, isSet: false)
             : IsMemberOfObject(target) && !IsElementOfAQualifiedArray(session, context, target)
                 ? AssignObjectMember(session, context, statement, target, source, value, isSet: false)
                 : target is IndexExpressionNode element
@@ -290,14 +291,32 @@ public sealed class LetAssignmentEvaluator(
         _ => null,
     };
 
-    // the property a module declares that an index expression names, when it has a Property Let that takes arguments besides the value: the target calls it
-    // (a Property Let that takes only the value leaves the arguments to what the property's Get returns).
-    private VBTypeMemberSymbol? IndexedPropertyOf(IRuntimeSession session, RuntimeEvaluationContext context, ExpressionNode target)
+    /// <summary>
+    /// Assigns through the property a module declares that an index expression names, when its Property Let (its Property Set for a <c>Set</c>) takes
+    /// arguments besides the value: the target calls it with them, then the value (MS-VBAL §5.4.3.8, §5.4.3.9). A Property Let that takes only the value
+    /// leaves the arguments to what the property's Get returns.
+    /// </summary>
+    /// <returns>The property, to assign with <see cref="AssignIndexedProperty"/>; <see langword="null"/> when <paramref name="target"/> names none.</returns>
+    internal VBTypeMemberSymbol? IndexedPropertyOf(IRuntimeSession session, RuntimeEvaluationContext context, ExpressionNode target, bool isSet)
         => CalleeOf(session, context, target) is IVBPropertyMemberSymbol and VBTypeMemberSymbol property
-            && PropertyBinding.Bind(session.Symbols.MembersOf(property.ParentUri).Where(candidate => candidate is IVBPropertyMemberSymbol
-                && string.Equals(candidate.Name, property.Name, StringComparison.OrdinalIgnoreCase)).Prepend(property), PropertyUse.LetTarget)
-                is VBPropertyLetMemberSymbol let && OwnParameterCount(let) > 1
+            && AccessorOf(session, property, isSet) is { } accessor && OwnParameterCount(accessor) > 1
             ? property
+            : null;
+
+    /// <summary>
+    /// Assigns through the <paramref name="property"/> that <see cref="IndexedPropertyOf"/> found for the index expression <paramref name="target"/>.
+    /// </summary>
+    internal RuntimeExecutionOutcome AssignIndexedProperty(
+        IRuntimeSession session, RuntimeEvaluationContext context, StatementNode statement, VBTypeMemberSymbol property, IndexExpressionNode target,
+        ExpressionNode source, VBTypedValue value, bool isSet)
+        => AssignProperty(session, context, statement, property, target, source, value, target.Arguments, isSet);
+
+    // the accessor of the module that declares the property which an assignment (<paramref name="use"/>) invokes.
+    private static VBTypeMemberSymbol? AccessorOf(IRuntimeSession session, VBTypeMemberSymbol property, bool isSet)
+        => PropertyBinding.Bind(session.Symbols.MembersOf(property.ParentUri)
+            .Where(candidate => candidate is IVBPropertyMemberSymbol && string.Equals(candidate.Name, property.Name, StringComparison.OrdinalIgnoreCase))
+            .Prepend(property), isSet ? PropertyUse.SetTarget : PropertyUse.LetTarget) is (VBPropertyLetMemberSymbol or VBPropertySetMemberSymbol) and var accessor
+            ? accessor
             : null;
 
     // `owner.Property(index) = value`: an index expression whose callee is a member access.
@@ -1408,11 +1427,10 @@ public sealed class LetAssignmentEvaluator(
     // and one whose Get does not is error 451.
     private RuntimeExecutionOutcome AssignProperty(
         IRuntimeSession session, RuntimeEvaluationContext context, StatementNode statement, VBTypeMemberSymbol property,
-        ExpressionNode target, ExpressionNode source, VBTypedValue value, System.Collections.Immutable.ImmutableArray<ExpressionNode> arguments = default)
+        ExpressionNode target, ExpressionNode source, VBTypedValue value, ImmutableArray<ExpressionNode> arguments = default,
+        bool isSet = false)
     {
-        var accessor = PropertyBinding.Bind(session.Symbols.MembersOf(property.ParentUri)
-            .Where(candidate => candidate is IVBPropertyMemberSymbol && string.Equals(candidate.Name, property.Name, StringComparison.OrdinalIgnoreCase))
-            .Prepend(property), PropertyUse.LetTarget) as VBPropertyLetMemberSymbol;
+        var accessor = AccessorOf(session, property, isSet);
 
         if (accessor is null)
         {
@@ -1441,7 +1459,7 @@ public sealed class LetAssignmentEvaluator(
             receiver = me.Result!.RuntimeValue;
         }
 
-        var invocation = expressions.InvokeAssignment(session, context, accessor, receiver, arguments.IsDefault ? [] : arguments, value, source, isSet: false);
+        var invocation = expressions.InvokeAssignment(session, context, accessor, receiver, arguments.IsDefault ? [] : arguments, value, source, isSet);
         return invocation.IsSuccess ? RuntimeExecutionOutcome.Next
             : invocation.IsInternalError ? RuntimeExecutionOutcome.InternalError
             : RuntimeExecutionOutcome.Error(invocation.ErrorInfo!);

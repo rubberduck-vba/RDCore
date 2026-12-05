@@ -31,4 +31,18 @@ public sealed class PropertyLetIndexAssignmentTests
         CollectionAssert.AreEqual(new[] { "10" }, await RunAsync([], Program(property, assignment), VBExecutionEngine.Interpreter), "interpreter");
         CollectionAssert.AreEqual(new[] { "10" }, await RunAsync([], Program(property, assignment), VBExecutionEngine.Compiled), "compiled");
     }
+
+    // MS-VBAL §5.4.3.9: a Set statement invokes the Property Set, the object its last argument.
+    [TestMethod]
+    [TestCategory("MS-VBAL 5.4.3.9 Set Statement")]
+    [DataRow("Set Holder(2) = New Collection", DisplayName = "a Set, by its name")]
+    [DataRow("Set Program.Holder(2) = New Collection", DisplayName = "a Set, qualified by its module")]
+    public async Task ASetAssignment_ToAPropertySetWithAnIndex_PassesTheObjectAsTheLastArgument(string assignment)
+    {
+        const string property = "Public Property Set Holder(ByVal i As Long, ByVal o As Object)\r\n    m = i\r\n    Debug.Print TypeName(o)\r\nEnd Property";
+        foreach (var engine in new[] { VBExecutionEngine.Interpreter, VBExecutionEngine.Compiled })
+        {
+            CollectionAssert.AreEqual(new[] { "Collection", "2" }, await RunAsync([], Program(property, assignment), engine), engine.ToString());
+        }
+    }
 }
