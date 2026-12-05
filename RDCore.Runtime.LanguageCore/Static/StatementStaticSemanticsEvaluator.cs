@@ -1044,7 +1044,7 @@ public static class StatementStaticSemanticsEvaluator
         _ => false,
     };
 
-    // the label an operand of a jump names: a name, or a line number written as a literal (a negated one is no line number), as its digits.
+    // the label an operand of a jump names: a name, or a line number written as a literal (a negated one names no line), as its digits.
     internal static string? LabelNameOf(ExpressionNode operand) => operand switch
     {
         SimpleNameExpressionNode name => name.IdentifierName,
