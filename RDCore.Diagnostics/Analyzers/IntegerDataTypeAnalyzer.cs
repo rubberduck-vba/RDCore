@@ -102,7 +102,7 @@ internal sealed class IntegerDataTypeAnalyzer : IModuleAnalyzer
     /// </summary>
     private sealed class Fixes
     {
-        private readonly Dictionary<SyntaxNode, SyntaxNode> _parents = new(ReferenceEqualityComparer.Instance);
+        private readonly IReadOnlyDictionary<SyntaxNode, SyntaxNode> _parents;
         private readonly DeclarationFactDto[] _declarations;
         private readonly MemberDeclarationNode[] _properties;
         private readonly bool _isStandardModule;
@@ -112,13 +112,7 @@ internal sealed class IntegerDataTypeAnalyzer : IModuleAnalyzer
             _declarations = [.. declarations];
             _isStandardModule = isStandardModule;
             _properties = [.. module.Children.OfType<MemberDeclarationNode>().Where(IsProperty)];
-            foreach (var (node, parent) in module.WrittenNodesWithParent())
-            {
-                if (parent is not null)
-                {
-                    _parents[node] = parent;
-                }
-            }
+            _parents = module.WrittenParents();
         }
 
         public EditFix? Of(AsTypeExpressionNode asType)

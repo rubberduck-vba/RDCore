@@ -232,7 +232,7 @@ public static class ReferenceQuery
     private sealed class ModuleIndex(RenameModule? module)
     {
         private IReadOnlyDictionary<SourcePosition, NameAccess>? _access;
-        private Dictionary<SyntaxNode, SyntaxNode>? _parents;
+        private IReadOnlyDictionary<SyntaxNode, SyntaxNode>? _parents;
 
         public ReferenceUse AccessOf(SourcePosition start)
         {
@@ -250,21 +250,7 @@ public static class ReferenceQuery
 
         public SyntaxNode? ParentOf(SyntaxNode node)
         {
-            if (_parents is null)
-            {
-                _parents = new Dictionary<SyntaxNode, SyntaxNode>(ReferenceEqualityComparer.Instance);
-                if (module is not null)
-                {
-                    foreach (var (child, parent) in module.Syntax.WrittenNodesWithParent())
-                    {
-                        if (parent is not null)
-                        {
-                            _parents[child] = parent;
-                        }
-                    }
-                }
-            }
-
+            _parents ??= module?.Syntax.WrittenParents() ?? new Dictionary<SyntaxNode, SyntaxNode>();
             return _parents.GetValueOrDefault(node);
         }
     }
