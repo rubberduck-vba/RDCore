@@ -13,24 +13,8 @@ namespace RDCore.LanguageServer.Workspace.Services;
 /// (RDC31001, <see cref="ProjectReferenceCycles"/>), and what the project analyzers of the extensions find of each project
 /// (<see cref="IProjectDiagnosticsProviders"/>).
 /// </summary>
-internal interface IProjectFileDiagnostics
-{
-    /// <summary>
-    /// The diagnostics of each <c>.rdproj</c> that has some, as the projects are now; none of a code that is disabled.
-    /// </summary>
-    /// <param name="token">A token that cancels the requests to the extensions.</param>
-    Task<IReadOnlyList<(DocumentUri Uri, IReadOnlyList<Diagnostic> Diagnostics)>> CurrentAsync(CancellationToken token);
-
-    /// <summary>
-    /// Publishes the diagnostics of each <c>.rdproj</c> to a client that does not pull them, and clears those of a <c>.rdproj</c> that has none now.
-    /// </summary>
-    /// <param name="token">A token that cancels the requests to the extensions.</param>
-    Task PublishAsync(CancellationToken token);
-}
-
 internal sealed class ProjectFileDiagnostics(
     IWorkspaceProjects projects, IDiagnosticsPublisher publisher, IDisabledDiagnostics? disabled = null, IProjectDiagnosticsProviders? providers = null)
-    : IProjectFileDiagnostics
 {
     // a core diagnostic the language server reports itself, of a project rather than of a module: the core extension's registry of RDC codes names it
     // CircularProjectReference.
@@ -77,6 +61,7 @@ internal sealed class ProjectFileDiagnostics(
         return found;
     }
 
+    // for a client that does not pull them; a .rdproj that has none now has the ones published before cleared.
     public async Task PublishAsync(CancellationToken token)
     {
         if (!publisher.IsEnabled)

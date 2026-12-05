@@ -17,7 +17,7 @@ namespace RDCore.LanguageServer.Navigation;
 /// is Markdown - the declaration in a block of VBA - for a client that reads it, and plain text for one that does not; no name, or a name whose meaning is not
 /// known, is answered with nothing.
 /// </remarks>
-internal sealed class HoverHandler(IRenameService workspace) : HoverHandlerBase
+internal sealed class HoverHandler(RenameService workspace) : HoverHandlerBase
 {
     private bool _markdown = true;
 

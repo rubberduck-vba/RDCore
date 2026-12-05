@@ -80,7 +80,7 @@ public sealed class AnnotationCompletionTests
 
     private CompletionService Sut() => Sut(_annotations);
 
-    private CompletionService Sut(IPlatformAnnotations annotations)
+    private CompletionService Sut(PlatformAnnotations annotations)
     {
         var source = new InMemoryLibrarySource();
         var options = Options.Create(new SdkAppOptions { Workspace = new SdkWorkspaceOptions { WorkspaceUri = Root, Language = "vba" } });
@@ -182,7 +182,7 @@ public sealed class AnnotationCompletionTests
     }
 
     // the language server as it starts: it finds the extensions, then stops before a client connects to its pipe.
-    private static async Task StartedUpToItsPipeAsync(IExtensionsProvider extensions, IPlatformAnnotations annotations)
+    private static async Task StartedUpToItsPipeAsync(IExtensionsProvider extensions, PlatformAnnotations annotations)
     {
         var state = Substitute.For<IServerStateProvider>();
         using var stopped = new CancellationTokenSource();

@@ -15,19 +15,8 @@ namespace RDCore.LanguageServer.Runtime;
 
 // the protocols of the extensions' own (ExtensionInfo.ClientRequests): what a client sends under an extension's prefix goes to that extension, and the
 // notifications the extension declares go to the client. The language server reads none of what it relays.
-internal interface IExtensionClientRequestRelay
-{
-    // the language server's handlers, one per method a client sends, of the protocols the platform relays.
-    void Configure(IRDCoreLSPHandlerConfigurationBuilder builder);
-
-    // the handlers of an extension's connection, one per notification it declares.
-    void ConfigureExtension(IRDCoreLSPHandlerConfigurationBuilder builder, ExtensionInfo extension);
-
-    void Attach(IResponseRouter client);
-}
-
 internal sealed class ExtensionClientRequestRelay(IPlatformOrchestrationService orchestration, IWorkspaceDocumentService documents,
-    ISymbolSyncService symbols, ILogger<ExtensionClientRequestRelay> logger) : IExtensionClientRequestRelay
+    ISymbolSyncService symbols, ILogger<ExtensionClientRequestRelay> logger)
 {
     private volatile IResponseRouter? _client;
 
@@ -36,6 +25,7 @@ internal sealed class ExtensionClientRequestRelay(IPlatformOrchestrationService 
 
     public void Attach(IResponseRouter client) => _client = client;
 
+    // the language server's handlers, one per method a client sends, of the protocols the platform relays.
     public void Configure(IRDCoreLSPHandlerConfigurationBuilder builder)
     {
         var relayed = new Dictionary<string, IRDCoreClientApp>(StringComparer.Ordinal);
@@ -62,6 +52,7 @@ internal sealed class ExtensionClientRequestRelay(IPlatformOrchestrationService 
         _relayed = relayed;
     }
 
+    // the handlers of an extension's connection, one per notification it declares.
     public void ConfigureExtension(IRDCoreLSPHandlerConfigurationBuilder builder, ExtensionInfo extension)
     {
         // every notification the manifest declares is heard; one of a protocol the platform does not relay goes no further.

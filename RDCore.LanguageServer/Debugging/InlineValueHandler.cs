@@ -14,7 +14,7 @@ namespace RDCore.LanguageServer.Debugging;
 /// The names are those of the procedure the program is stopped in, from its first line to the line of the stop: a local variable, a parameter, or a module's
 /// variable. A request whose stop is in no procedure of the document is answered with no names.
 /// </remarks>
-internal sealed class InlineValueHandler(IRenameService workspace) : InlineValuesHandlerBase
+internal sealed class InlineValueHandler(RenameService workspace) : InlineValuesHandlerBase
 {
     public override async Task<Container<InlineValueBase>?> Handle(InlineValueParams request, CancellationToken cancellationToken)
         => await workspace.ComposeAsync(cancellationToken) is { } composed

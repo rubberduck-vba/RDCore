@@ -17,7 +17,7 @@ namespace RDCore.LanguageServer.Navigation;
 /// the first written, whichever are compiled. It is answered as <see cref="DefinitionHandler"/> answers: links for a client that reads them, a location
 /// otherwise, and nothing for a name the workspace does not declare.
 /// </remarks>
-internal sealed class DeclarationHandler(IRenameService workspace) : DeclarationHandlerBase
+internal sealed class DeclarationHandler(RenameService workspace) : DeclarationHandlerBase
 {
     private bool _linkSupport;
 

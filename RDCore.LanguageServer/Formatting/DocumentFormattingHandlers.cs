@@ -14,7 +14,7 @@ namespace RDCore.LanguageServer.Formatting;
 /// indentation is set, through the configuration the client owns. A change to the document that arrives meanwhile ends the request, answered
 /// <c>ContentModified</c>: edits of a text that is not there any more would put the wrong lines in the wrong places.
 /// </remarks>
-internal sealed class DocumentFormattingHandler(ICodeFormattingService formatting, TextDocumentSelector selector, IncomingDocumentChanges incoming)
+internal sealed class DocumentFormattingHandler(CodeFormattingService formatting, TextDocumentSelector selector, IncomingDocumentChanges incoming)
     : DocumentFormattingHandlerBase
 {
     public override async Task<TextEditContainer?> Handle(DocumentFormattingParams request, CancellationToken cancellationToken)
@@ -37,7 +37,7 @@ internal sealed class DocumentFormattingHandler(ICodeFormattingService formattin
 /// empty lines between two procedures are spaced only when the range takes in the line above them and the first line of the procedure after them: no line
 /// outside of the range is changed.
 /// </remarks>
-internal sealed class DocumentRangeFormattingHandler(ICodeFormattingService formatting, TextDocumentSelector selector, IncomingDocumentChanges incoming)
+internal sealed class DocumentRangeFormattingHandler(CodeFormattingService formatting, TextDocumentSelector selector, IncomingDocumentChanges incoming)
     : DocumentRangeFormattingHandlerBase
 {
     public override async Task<TextEditContainer> Handle(DocumentRangeFormattingParams request, CancellationToken cancellationToken)
@@ -62,7 +62,7 @@ internal sealed class DocumentRangeFormattingHandler(ICodeFormattingService form
 /// position of the request is on the new line, after the break. A change to the document that arrives meanwhile ends the request, answered
 /// <c>ContentModified</c>.
 /// </remarks>
-internal sealed class DocumentOnTypeFormattingHandler(ICodeFormattingService formatting, TextDocumentSelector selector, IncomingDocumentChanges incoming)
+internal sealed class DocumentOnTypeFormattingHandler(CodeFormattingService formatting, TextDocumentSelector selector, IncomingDocumentChanges incoming)
     : DocumentOnTypeFormattingHandlerBase
 {
     private const string LineBreak = "\n";
