@@ -30,7 +30,8 @@ internal static class LabelRename
     public static LabelOccurrences? At(RenameModule module, SourcePosition position)
     {
         if (module.Syntax.Children.OfType<MemberDeclarationNode>()
-                .FirstOrDefault(member => member.MemberKind.IsProcedure() && SymbolRename.Contains(member.SourceLocation.Range, position)) is not { } procedure)
+                .FirstOrDefault(member => member.MemberKind.IsProcedure()
+                    && SymbolRename.Contains(member.SourceLocation.Range, position)) is not { } procedure)
         {
             return null;
         }
