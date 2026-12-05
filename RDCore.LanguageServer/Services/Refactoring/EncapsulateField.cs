@@ -194,9 +194,6 @@ internal sealed record class EncapsulatedField(Symbol Field, string Holder, Immu
 // MS-VBAL §5.2.3.1.1, §5.2.3.1.2, §5.2.3.3, §5.3.1.7, §5.3.1.8
 internal static class EncapsulateField
 {
-    private static readonly MemberKind[] Procedures =
-        [MemberKind.Procedure, MemberKind.Function, MemberKind.PropertyGet, MemberKind.PropertyLet, MemberKind.PropertySet];
-
     // the field named at a position of a module: its declaration or a reference to it.
     public static Symbol? FieldAt(RenameContext context, Uri module, SourcePosition position, Uri? document = null)
         => RenameBinding.SymbolAt(context, module, position, document)
@@ -270,7 +267,7 @@ internal static class EncapsulateField
         var edits = planned.SelectMany(each => each.Removed.Concat(each.References)).ToList();
         var properties = string.Join(newLine, planned.Select(each => each.Properties));
         var lastProcedure = tree.Children.OfType<MemberDeclarationNode>()
-            .Where(candidate => Procedures.Contains(candidate.MemberKind))
+            .Where(candidate => candidate.MemberKind.IsProcedure())
             .Select(candidate => MemberEdits.Extent(parse, source.Source, candidate))
             .LastOrDefault(extent => !extent.IsConditional);
 

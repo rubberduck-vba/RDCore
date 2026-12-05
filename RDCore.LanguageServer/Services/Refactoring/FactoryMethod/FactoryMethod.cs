@@ -80,9 +80,6 @@ internal static class FactoryMethod
     // the local the new object is held in.
     private const string Local = "result";
 
-    private static readonly MemberKind[] Procedures =
-        [MemberKind.Procedure, MemberKind.Function, MemberKind.PropertyGet, MemberKind.PropertyLet, MemberKind.PropertySet];
-
     /// <summary>
     /// The factory method of a class module at a range, and the edit that writes it; or <see langword="null"/> when the range is on neither the
     /// <c>VB_PredeclaredId</c> nor the <c>VB_Name</c> attribute, or the class has no default instance.
@@ -122,7 +119,7 @@ internal static class FactoryMethod
         var written = Written(type.Name, returned, injected, text.NewLine);
 
         var first = tree.Children.OfType<MemberDeclarationNode>()
-            .Where(member => member is not ExternalMemberDeclarationNode && Procedures.Contains(member.MemberKind))
+            .Where(member => member.MemberKind.IsProcedure())
             .Select(member => MemberEdits.Extent(parse, module.Source, member))
             .FirstOrDefault();
         var edit = first switch

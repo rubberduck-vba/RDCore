@@ -63,11 +63,6 @@ internal readonly record struct NameOccurrence(
 
 internal sealed record class NameOccurrences(IReadOnlyList<NameOccurrence> Occurrences, IReadOnlyList<NameOccurrence> Unknown)
 {
-    private static readonly IReadOnlySet<MemberKind> Procedures = new HashSet<MemberKind>
-    {
-        MemberKind.Procedure, MemberKind.Function, MemberKind.PropertyGet, MemberKind.PropertyLet, MemberKind.PropertySet,
-    };
-
     public static string? NameAt(RenameModule module, SourcePosition position)
     {
         var lines = LinesOf(module.Source);
@@ -116,7 +111,7 @@ internal sealed record class NameOccurrences(IReadOnlyList<NameOccurrence> Occur
     public static IReadOnlyDictionary<SourcePosition, NameAccess> AssignedIn(RenameModule module)
     {
         var assigned = new Dictionary<SourcePosition, NameAccess>();
-        foreach (var procedure in module.Syntax.Descendants().OfType<MemberDeclarationNode>().Where(member => Procedures.Contains(member.MemberKind)))
+        foreach (var procedure in module.Syntax.Descendants().OfType<MemberDeclarationNode>().Where(member => member.MemberKind.IsProcedure()))
         {
             if (procedure.MemberKind is MemberKind.Function or MemberKind.PropertyGet)
             {
@@ -347,7 +342,7 @@ internal sealed record class NameOccurrences(IReadOnlyList<NameOccurrence> Occur
         }
 
         var facts = new Dictionary<SyntaxNodeId, ExpressionFact>();
-        foreach (var declaration in module.Syntax.Children.OfType<MemberDeclarationNode>().Where(declaration => Procedures.Contains(declaration.MemberKind)))
+        foreach (var declaration in module.Syntax.Children.OfType<MemberDeclarationNode>().Where(declaration => declaration.MemberKind.IsProcedure()))
         {
             var origin = CompletionCandidates.OriginAt(context.ScopeTree, module.Module, declaration.SourceLocation.Range.Start, module.Document);
             var scope = context.ScopeTree.ScopeFor(origin);

@@ -191,7 +191,7 @@ internal static class MemberMoves
             && (accessor == at || !blocks.AreAlternatives(at.SourceLocation, accessor.SourceLocation)))];
     }
 
-    private static bool IsAccessor(MemberDeclarationNode member) => AccessorRank(member) >= 0 && member is not ExternalMemberDeclarationNode;
+    private static bool IsAccessor(MemberDeclarationNode member) => AccessorRank(member) >= 0;
 
     // Get, then Let, then Set.
     private static int AccessorRank(MemberDeclarationNode member) => member.MemberKind switch
@@ -223,7 +223,7 @@ internal static class MemberMoves
         foreach (var (member, branches) in ProceduresOf(parse))
         {
             var extent = MemberEdits.Extent(parse, text, member);
-            if (units is [.., var last] && IsProperty(member) && IsProperty(last.Members[^1])
+            if (units is [.., var last] && member.MemberKind.IsProperty() && last.Members[^1].MemberKind.IsProperty()
                 && alone?.Contains(member) != true && alone?.Contains(last.Members[^1]) != true
                 && last.Name.Equals(member.Name, StringComparison.OrdinalIgnoreCase) && last.Branches.SequenceEqual(branches))
             {
@@ -251,8 +251,6 @@ internal static class MemberMoves
             => !procedures.Any(procedure => procedure.SourceLocation.Uri == block.Uri && Holds(procedure.SourceLocation.Range, block.Range));
         return [.. procedures.Select(procedure => (procedure, blocks.BranchesAt(procedure.SourceLocation, OfTheModule)))];
     }
-
-    private static bool IsProperty(MemberDeclarationNode member) => member.MemberKind is MemberKind.PropertyGet or MemberKind.PropertyLet or MemberKind.PropertySet;
 
     // whether a range is in another: a position at the end of the other is in it only when the other ends on its last line, at the end of the text.
     private static bool Holds(SourceRange outer, SourceRange inner)

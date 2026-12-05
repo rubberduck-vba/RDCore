@@ -111,7 +111,7 @@ internal sealed class IntegerDataTypeAnalyzer : IModuleAnalyzer
         {
             _declarations = [.. declarations];
             _isStandardModule = isStandardModule;
-            _properties = [.. module.Children.OfType<MemberDeclarationNode>().Where(IsProperty)];
+            _properties = [.. module.Children.OfType<MemberDeclarationNode>().Where(member => member.MemberKind.IsProperty())];
             foreach (var node in module.Descendants().Prepend(module))
             {
                 foreach (var child in node.Children)
@@ -176,10 +176,7 @@ internal sealed class IntegerDataTypeAnalyzer : IModuleAnalyzer
         private bool IsChosenHere(MemberDeclarationNode member)
             => member.MemberKind.IsProcedure()
                && (_isStandardModule || member.AccessModifier is AccessModifier.Private)
-               && !(IsProperty(member) && _properties.Any(other => !ReferenceEquals(other, member) && string.Equals(other.Name, member.Name, StringComparison.OrdinalIgnoreCase)));
-
-        private static bool IsProperty(MemberDeclarationNode member)
-            => member.MemberKind is MemberKind.PropertyGet or MemberKind.PropertyLet or MemberKind.PropertySet;
+               && !(member.MemberKind.IsProperty() && _properties.Any(other => !ReferenceEquals(other, member) && string.Equals(other.Name, member.Name, StringComparison.OrdinalIgnoreCase)));
 
         // every reference is known, and none passes it as an argument, which a ByRef parameter of type Integer takes only as an Integer.
         private bool NeverPassed(DeclarationKind kind, SourceRange declared)
