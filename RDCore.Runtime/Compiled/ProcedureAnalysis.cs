@@ -524,7 +524,7 @@ internal sealed partial class ProcedureAnalysis
             }
         }
 
-        var locals = RuntimeProcedureInvoker.GetLocals(_procedure);
+        var locals = MemberLocals.Of(_procedure);
         for (var i = 0; i < locals.Length; i++)
         {
             switch (locals[i])

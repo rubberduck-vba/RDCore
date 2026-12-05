@@ -555,7 +555,7 @@ public static class DeclarationUsage
             ? new Symbol[] { member }
             : new Symbol[] { member }
                 .Concat(MemberParameters.Of(member))
-                .Concat(DeclarationStaticSemanticsEvaluator.LocalsOf(member)));
+                .Concat(MemberLocals.Of(member)));
 
     // a local, a parameter, and a variable or a constant of the module that is not Public or Friend: nothing outside the module's code can refer to them, and
     // what refers to one by name is an expression. A procedure, a property or an event can be called with no expression that names it.

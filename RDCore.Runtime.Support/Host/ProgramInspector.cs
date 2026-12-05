@@ -8,6 +8,7 @@ using RDCore.SDK.Model.Values.Abstract;
 using RDCore.SDK.Model.Values.Bindings;
 using RDCore.SDK.Platform.Protocol;
 using RDCore.SDK.Runtime.Abstract.Execution;
+using RDCore.SDK.Semantics;
 
 namespace RDCore.Runtime.Support.Host;
 
@@ -105,12 +106,9 @@ internal sealed class ProgramInspector(IEnvironmentSessionProvider provider)
     // of its own named like the procedure (MS-VBAL 5.3.1).
     private IEnumerable<DebugVariable> Locals(CallStackFrame frame)
     {
-        var (parameters, locals) = frame.Procedure switch
-        {
-            VBReturningMemberSymbol function => (function.Parameters.Cast<Symbol>(), function.Locals.Cast<Symbol>()),
-            VBProcedureMemberSymbol procedure => (procedure.Parameters.Cast<Symbol>(), procedure.Locals.Cast<Symbol>()),
-            _ => ([], Enumerable.Empty<Symbol>()),
-        };
+        var (parameters, locals) = frame.Procedure is { } member
+            ? (MemberParameters.Of(member).Cast<Symbol>(), MemberLocals.Of(member).Cast<Symbol>())
+            : ([], Enumerable.Empty<Symbol>());
 
         foreach (var symbol in InDeclarationOrder(parameters.Concat(locals).Where(symbol => symbol is VBParameterSymbol or VBLocalVariableSymbol)))
         {

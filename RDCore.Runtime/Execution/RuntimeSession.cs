@@ -15,6 +15,7 @@ using RDCore.SDK.Model.Values.Bindings;
 using RDCore.SDK.Model.Values.Runtime;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Runtime.Shared;
+using RDCore.SDK.Semantics;
 using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
@@ -818,7 +819,7 @@ internal sealed class SessionSymbols(ISessionStorage storage, RuntimeCallStack c
 
     // the Static variables a procedure declares.
     private static IEnumerable<VBLocalVariableSymbol> StaticsOf(VBTypeMemberSymbol member)
-        => RuntimeProcedureInvoker.GetLocals(member).OfType<VBLocalVariableSymbol>().Where(local => local.IsStatic);
+        => MemberLocals.Of(member).OfType<VBLocalVariableSymbol>().Where(local => local.IsStatic);
 
     // the Statics held as they were while a program is in progress, by identity: each as it was declared when it was given its storage.
     private ImmutableDictionary<SemanticId, VBLocalVariableSymbol> _heldStatics = ImmutableDictionary<SemanticId, VBLocalVariableSymbol>.Empty;

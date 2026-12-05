@@ -12,6 +12,7 @@ using RDCore.SDK.Model.Types;
 using RDCore.SDK.Model.Values.Abstract;
 using RDCore.SDK.Model.Values.Intrinsic;
 using RDCore.SDK.Runtime.Abstract.Execution;
+using RDCore.SDK.Semantics;
 using RDCore.Runtime.LanguageCore.Static;
 using System.Collections.Immutable;
 using RDCore.Runtime.LanguageCore.Errors;
@@ -85,14 +86,7 @@ public static class DeclaredSizeStaticSemantics
         {
             yield return member;
 
-            var locals = member switch
-            {
-                VBReturningMemberSymbol returning => returning.Locals,
-                VBProcedureMemberSymbol procedure => procedure.Locals,
-                _ => [],
-            };
-
-            foreach (var local in locals)
+            foreach (var local in MemberLocals.Of(member))
             {
                 yield return local;
             }
