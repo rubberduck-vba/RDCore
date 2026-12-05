@@ -93,7 +93,7 @@ public sealed class ReferencedProjectRunTests
     {
         var output = new StringWriter();
         var error = new StringWriter();
-        var profile = engine is { } pinned ? RuntimeEnvironmentProfile.Of(RuntimeEnvironmentProfile.Default) with { ExecutionEngine = pinned }
+        var profile = engine is { } pinned ? RuntimeEnvironmentProfile.Default with { ExecutionEngine = pinned }
             : RuntimeEnvironmentProfile.Default;
         var runner = new BenchRunner(profile, fileSystem, Substitute.For<IErrorDetailsRecorder>(), NullLoggerFactory.Instance,
             new DirectoryLibrarySource(fileSystem, string.Empty));

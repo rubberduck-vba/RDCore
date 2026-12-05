@@ -95,7 +95,8 @@ public sealed class GenerateFromUseProjectsTests
         // the standard library is every project's; a reference to a project loads nothing, and keeps its place in the order.
         var libraries = Substitute.For<IReferencedLibraryService>();
         Symbol[] StandardLibraryUnder(Uri root)
-            => [.. new LibrarySymbolProvider(root, ReferencedLibraries.Load(new InMemoryLibrarySource(), [], [StandardLibrary.LibraryName])).ProvideSymbols()];
+            => [.. new LibrarySymbolProvider(root, ReferencedLibraries.Load(new InMemoryLibrarySource(), [], [StandardLibrary.LibraryName]), true)
+                .ProvideSymbols()];
         libraries.SymbolsUnder(Arg.Any<Uri>()).Returns(call => StandardLibraryUnder(call.Arg<Uri>()));
         libraries.SymbolsOf(Arg.Any<Uri>(), Arg.Any<RDCoreProject>()).Returns(call => StandardLibraryUnder(call.Arg<Uri>()));
         libraries.Libraries.Returns(LibrarySymbolProvider.Load(Substitute.For<ILibrarySource>(), []));
