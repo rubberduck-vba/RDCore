@@ -274,7 +274,8 @@ internal sealed class GenerateFromUseService(RenameService rename, IParsingClien
 
         // each module as it was, if it was, and as it is after: the edited ones; a created one and, for it, each other module that writes a name the edits
         // declare at module level (its name, a member a standard module makes global, a module variable). The edits only insert: a module they do not
-        // touch binds otherwise, or has a new error, only through such a name. S8's plan declares its one name.
+        // touch binds otherwise, or has a new error, only through such a name. A member written in a module the
+        // code has declares its one name.
         HashSet<string> names = new(StringComparer.OrdinalIgnoreCase) { name };
         names.UnionWith(created?.Parse.SyntaxTree?.Children.Select(node => node switch
         {

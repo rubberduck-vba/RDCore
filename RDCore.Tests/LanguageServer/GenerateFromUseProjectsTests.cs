@@ -262,7 +262,7 @@ public sealed class GenerateFromUseProjectsTests
         StringAssert.StartsWith(answer.Refusal, NewCompileErrorOf("Bar"));
     }
 
-    // oracle vb-creatable XPROJ: New of a class of a referenced VBA project is a compile error, Invalid use of New keyword.
+    // observed in Excel: New of a class of a referenced VBA project is a compile error, Invalid use of New keyword.
     [TestMethod]
     [DataRow("    Dim p As Foo|    Set p = New Foo", "New Foo", "New", DisplayName = "Set to New: at New")]
     [DataRow("    Dim p As New Foo", "As New Foo", "As", DisplayName = "As New: at its As clause")]

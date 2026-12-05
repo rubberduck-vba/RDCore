@@ -27,7 +27,7 @@ internal static partial class GenerateFromUsePlanner
             var calls = new List<Call>();
             foreach (var use in written)
             {
-                // a use assigned with its key is no call (CallsOf), as for any member assigned with an index (ShapeOf).
+                // a use assigned with its key is not a call (CallsOf), as for any member assigned with an index (ShapeOf).
                 var ranges = use.Fact.Uses.Select(each => each.Location.Range).ToList();
                 var at = use.Fact.Uses[0].Location;
                 if (use.Planner.CallsOf(ranges) is not { } called)

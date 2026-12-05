@@ -286,10 +286,14 @@ internal sealed class RenameWorkspace
     /// </summary>
     internal sealed record class ProjectPart(RenameContext Context, IReadOnlyList<DocumentModule> Modules, Recomposition? Recompose = null)
     {
-        /// <summary>The project's name, as its project file gives it; none when no file gives one.</summary>
+        /// <summary>
+        /// The project's name, as its project file gives it; none when no file gives one.
+        /// </summary>
         public string? Project { get; init; }
 
-        /// <summary>The names of the projects of the workspace it references (<see cref="IReferencedProjectService.ProjectsReferencedBy"/>).</summary>
+        /// <summary>
+        /// The names of the projects of the workspace it references (<see cref="IReferencedProjectService.ProjectsReferencedBy"/>).
+        /// </summary>
         public IReadOnlyList<string> References { get; init; } = [];
     }
 

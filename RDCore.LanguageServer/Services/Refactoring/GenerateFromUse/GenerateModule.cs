@@ -89,7 +89,7 @@ internal static partial class GenerateFromUsePlanner
             _ => [],
         };
 
-        // a class another project uses is exposed to it, and is not creatable: a VBA project has no creatable class (oracle vb-creatable).
+        // a class another project uses is exposed to it, and is not creatable: a VBA project has no class another project can create (observed in Excel).
         var refusal = name.Length > SymbolRename.MaxModuleName ? new GenerateFromUseRefusal(GenerateFromUseRefusalKind.NameTooLong)
             : uses.Implements is { } implemented ? new GenerateFromUseRefusal(GenerateFromUseRefusalKind.Implemented, Where: implemented)
             : uses.CreatedElsewhere is { } elsewhere ? new GenerateFromUseRefusal(GenerateFromUseRefusalKind.NotCreatable, Where: elsewhere)

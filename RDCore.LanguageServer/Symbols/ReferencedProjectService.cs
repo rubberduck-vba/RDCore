@@ -107,7 +107,7 @@ internal sealed class ReferencedProjectService(
         => LibrariesOf(workspaceRoot, projectRoot, new HashSet<string>(StringComparer.OrdinalIgnoreCase), token);
 
     // the projects being composed, each for the one before it, are those a reference to closes a circle. A project referenced that an edit gives the symbols
-    // of is composed of them, and the list made of them is not kept: it is no list of the workspace as it is.
+    // of is composed of them, and the list made of them is not kept: the workspace as it is has other symbols.
     private IReadOnlyList<Symbol> LibrariesOf(Uri workspaceRoot, string projectRoot, HashSet<string> composing, CancellationToken token,
         IReadOnlyDictionary<string, IReadOnlyList<Symbol>>? given = null)
     {

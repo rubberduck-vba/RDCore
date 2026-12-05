@@ -241,14 +241,14 @@ A `!` access (`Foo!Key`, or `d!Key` of a variable declared `As Foo`) calls the d
 ([**RD-VBAL §5.6.14** Dictionary Access Expressions](rd-vbal.5.6.14.dictionary-access-expressions.md)). The module's default member is then
 `Item`, written last: a `Public Property Get Item(ByVal key As String)` with `Attribute Item.VB_UserMemId = 0`, of the type the accesses resolve to,
 and a `Property Let` when an access is assigned, or a `Property Set` of an object when one is `Set`, as for any member its uses assign. A use that
-writes `Item` out is a use of the same member. A `!` access is reported by **RDC00123** _Bang notation_, which is true of the user's code and no
-finding of the action.
+writes `Item` out is a use of the same member. **RDC00123** _Bang notation_ reports each `!` access of the user's code;
+the edit adds none.
 
 A class that a project referencing the module's project uses is exposed to it (`VB_Exposed = True`), and is not creatable from it
 (`VB_Creatable = False`): a referencing project uses its default instance, a variable of it, and the objects the class's own project makes. A
 class no other project uses is private. A type written with the project's name (`As ProjA.Foo`, `New ProjA.Foo`, `TypeOf x Is ProjA.Foo`) is the
-module's too; a default instance written with it (`ProjA.Foo.Reset`) is not read, and is no use of the module. MS-VBA gives a referencing project
-the default instance of an exposed class, and refuses it `New` of the class ([oracle rows](#tests)).
+module's too; a default instance written with it (`ProjA.Foo.Reset`) is not read as a use of the module. MS-VBA gives a referencing project
+the default instance of an exposed class, and refuses it `New` of the class ([Tests](#tests)).
 
 The edit creates the file in the folder of the document the action is asked in, named as the module (`Foo.bas`, `Foo.cls`), and writes in it the
 header the VBE exports, `Option Explicit`, the record and its variable, then the members in the order of their first use. The client tells the server it
@@ -265,9 +265,8 @@ disabled.
 |The name is longer than 31 characters.|A module name is at most 31 characters.|
 
 The project is compiled again with the module: the module raises no compile error, a module that writes its name or a name it declares raises none it
-did not, and every name of
-the project refers to what it did, but for a name that referred to nothing. Each project that references it is compiled again with the project as the
-edit leaves it, and is held to the same. The members of a standard module are global, so a member named as a function
+did not, and every name of the project refers to what it did, but for a name that referred to nothing. Each project that references it is compiled
+again with the project as the edit leaves it, and is held to the same. The members of a standard module are global, so a member named as a function
 another module calls (`Foo.Left` beside `Left(s, 1)`) refuses the standard module; a class with a default instance serves it. They are global to a
 referencing project too, ahead of the projects it references after the module's: its call of another project's `Bar`, or a `Bar 1` that called nothing,
 refuses a standard module with a `Bar()`.
