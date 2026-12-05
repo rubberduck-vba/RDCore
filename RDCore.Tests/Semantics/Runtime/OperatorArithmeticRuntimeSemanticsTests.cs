@@ -42,7 +42,7 @@ public abstract class OperatorArithmeticRuntimeSemanticsTests
     /// </summary>
     protected static IRuntimeSession FakeSession()
     {
-        var session = Substitute.For<IRuntimeSession>();
+        var session = SubstituteSession.Create();
         session.Symbols.Returns(Substitute.For<ISessionSymbols>());
         return session;
     }

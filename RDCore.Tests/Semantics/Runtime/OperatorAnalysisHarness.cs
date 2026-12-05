@@ -26,7 +26,7 @@ internal static class OperatorAnalysisHarness
     {
         var symbols = Substitute.For<ISessionSymbols>();
         symbols.Resolver.Returns(Substitute.For<IRuntimeSymbolResolver>());
-        var session = Substitute.For<IRuntimeSession>();
+        var session = SubstituteSession.Create();
         session.Symbols.Returns(symbols);
         return session;
     }
