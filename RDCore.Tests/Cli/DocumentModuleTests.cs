@@ -122,6 +122,34 @@ public sealed class DocumentModuleTests
         Assert.IsFalse(errors.Any(error => error.Contains("Invalid use of Me", StringComparison.OrdinalIgnoreCase)), "the module is a class module all the same: " + string.Join("\n", errors));
     }
 
+    // MS-VBA (Excel, Debug > Compile VBAProject): Me is early-bound in a document module as in a class (MS-VBAL §5.6.11). A member neither the module nor its
+    // host's class declares is "Method or data member not found", at `.Stack`; one the host's class declares (`Me.Name`) compiles.
+    [TestMethod]
+    [DataRow("Sheet1", DocClassType.ExcelWorksheet, DisplayName = "a worksheet's module")]
+    [DataRow("ThisWorkbook", DocClassType.ExcelWorkbook, DisplayName = "a workbook's module")]
+    public async Task AMemberOfMeThatNeitherTheModuleNorItsHostDeclares_IsMethodOrDataMemberNotFound(string name, DocClassType super)
+    {
+        var errors = await LoadDocumentsAsync([(name, ProcedureOf("    Me.Stack 3"), super)], Program, Excel);
+
+        Assert.IsTrue(errors.Any(error => error.Contains(RDCore.Runtime.LanguageCore.Exceptions.VBCompileError_MethodOrDataMemberNotFound, StringComparison.Ordinal)
+            && error.Contains("Stack", StringComparison.Ordinal)), string.Join("\n", errors));
+        Assert.IsEmpty(await LoadDocumentsAsync([(name, ProcedureOf("    Debug.Print Me.Name"), super)], Program, Excel), "the host's class declares Name");
+    }
+
+    // without the host's library, what the host's class declares is not known: no member of Me is refused, the host's or not.
+    [TestMethod]
+    [DataRow("    Debug.Print Me.Name", DisplayName = "a member of the host's class")]
+    [DataRow("    Me.Stack 3", DisplayName = "a member of no class")]
+    public async Task AMemberOfMe_InTheCodeOfAWorksheet_ThatTheProjectGivesNoExcel_IsNotRefused(string body)
+    {
+        var errors = await LoadDocumentsAsync([("Sheet1", ProcedureOf(body), DocClassType.ExcelWorksheet)], Program, libraries: null);
+
+        Assert.IsEmpty(errors, string.Join("\n", errors));
+    }
+
+    // the code of a document module: one procedure, under Option Explicit.
+    private static string ProcedureOf(string body) => string.Join("\r\n", "Option Explicit", "Public Sub Fill()", body, "End Sub", "");
+
     [TestMethod]
     [DataRow("    Dim sheet As New GameSheet")]
     [DataRow("    Dim sheet As Object\r\n    Set sheet = New GameSheet")]
