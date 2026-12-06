@@ -76,7 +76,9 @@ internal sealed class RuntimeSession(
 
     public IObjectLifecycle? Lifecycle { get; set; }
 
-    public ISessionExternalObjects ExternalObjects => LazyInitializer.EnsureInitialized(ref _externalObjects, () => new SessionExternalObjects(Turn));
+    // read at every object release: the initializer's lambda, which captures the session, is made only until the first read.
+    public ISessionExternalObjects ExternalObjects
+        => _externalObjects ?? LazyInitializer.EnsureInitialized(ref _externalObjects, () => new SessionExternalObjects(Turn));
 
     private SessionExternalObjects? _externalObjects;
 
