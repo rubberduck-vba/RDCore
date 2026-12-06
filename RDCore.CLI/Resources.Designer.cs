@@ -1496,6 +1496,24 @@ namespace RDCore.CLI {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to rdc config --schema vscode [folder] writes the platform&apos;s settings as the VS Code extension contributes them, to the folder given or the current one..
+        /// </summary>
+        public static string Config_Schema_Usage {
+            get {
+                return ResourceManager.GetString("Config_Schema_Usage", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to {0} settings written for VS Code to {1}..
+        /// </summary>
+        public static string Config_Schema_Written {
+            get {
+                return ResourceManager.GetString("Config_Schema_Written", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to Puts a setting, a section, or every setting back as the platform was deployed.
         /// </summary>
         public static string Config_Reset_Detail {

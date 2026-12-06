@@ -611,13 +611,45 @@ public sealed class DocumentDiagnosticsServiceTests
             Arg.Is<HostSemanticsParams>(request => request.ModuleName.Contains("Mod1")), Arg.Any<CancellationToken>());
     }
 
-    // a document that is no file is no module of the host's: a module of the workspace by its name is another module, and what the host found of that one is
-    // nothing of this one. Its syntax is what is analyzed.
+    private static WorkspaceDocument Lone(Uri address)
+        => address.IsFile
+            ? new WorkspaceDocument(address.LocalPath, string.Empty, "Public Sub Foo()\r\nEnd Sub") { Projects = [] }
+            : new WorkspaceDocument(address, "Public Sub Foo()\r\nEnd Sub");
+
+    // a document that is a module of no project (an untitled buffer, a file no project lists in a folder-less server, one outside the workspace's folders)
+    // is a project of its own, which the host analyzes in a session of its own: the module is asked for by its address under the document's own, and what
+    // the host found of it is what the provider is given. A module of the workspace by its name is another module, and is never the one asked for.
     [TestMethod]
-    public async Task ADocumentThatIsNoFile_IsAnalyzedForItsSyntax_AndTheHostIsNotAskedOfIt()
+    [DataRow("untitled:Untitled-1")]
+    [DataRow("file:///rdcore-lone/Other.bas")]
+    public async Task ADocumentThatIsAModuleOfNoProject_IsAskedOfTheHostUnderItsOwnAddress_AndWhatTheHostFoundIsHandedToTheProvider(string address)
     {
-        var untitled = new WorkspaceDocument(new Uri("untitled:Untitled-1"), Root, "Public Sub Foo()\r\nEnd Sub");
+        var lone = Lone(new Uri(address));
+        WorkspaceHas(lone);
+        _documents.WorkspaceRoot.Returns(Root);
+        ParseYields();
+        var expected = SymbolUri.Module(lone.ProjectRoot, lone.Name);
+        var host = HostThatProvidesSemantics(PlatformJson.Serialize(new SemanticsPayload([new ModuleSemanticsDto(expected, true, [], [], [])])),
+            nameof(ProjectAnalysis));
+        var provider = Provider("RDCore.Diagnostics", 1);
+        ProvidersAre(provider);
+
+        await Sut().GetAsync(lone.Id.Uri.ToUri(), previousResultId: null, CancellationToken.None);
+
+        await host.Received(1).SendRequestAsync<HostSemanticsParams, HostSemanticsResult>(
+            Arg.Is<HostSemanticsParams>(request => request.ModuleUri != null && request.ModuleUri.AbsoluteUri == expected.AbsoluteUri
+                && request.ModuleUri.AbsoluteUri.StartsWith(lone.ProjectRoot.AbsoluteUri, StringComparison.Ordinal)), Arg.Any<CancellationToken>());
+        Assert.IsNotNull(PayloadSentTo(provider).Semantics);
+    }
+
+    // a host that analyzes no other project holds none of the document's: its syntax is what is analyzed, and the module of the workspace of its name is not
+    // asked.
+    [TestMethod]
+    public async Task ADocumentThatIsAModuleOfNoProject_WithoutProjectAnalysis_IsAnalyzedForItsSyntax_AndTheHostIsNotAskedOfIt()
+    {
+        var untitled = Lone(new Uri("untitled:Untitled-1"));
         WorkspaceHas(untitled);
+        _documents.WorkspaceRoot.Returns(Root);
         ParseYields();
         var host = HostThatProvidesSemantics(PlatformJson.Serialize(new SemanticsPayload([])));
         var provider = Provider("RDCore.Diagnostics", 1, Diag(1));
@@ -974,6 +1006,38 @@ public sealed class DocumentDiagnosticsServiceTests
         await Sut().AnalyzeFragmentAsync(FragmentUri, source, CancellationToken.None);
 
         Assert.AreEqual(kind, PayloadSentTo(provider).ModuleKind);
+    }
+
+    // the shell's ANALYZE: the module is the client's own, which the host is told of as the session's, and of no project.
+    [TestMethod]
+    public async Task AModuleTheClientSupplied_IsSentAsAModuleOfNoProject()
+    {
+        FragmentParses();
+        var provider = Provider("RDCore.Diagnostics", 0);
+        ProvidersAre(provider);
+
+        await Sut().AnalyzeFragmentAsync(FragmentUri, "Public Sub Foo()\r\nEnd Sub", CancellationToken.None);
+
+        Assert.IsTrue(PayloadSentTo(provider).BelongsToNoProject);
+    }
+
+    // a program of the BASIC belongs to no project, which lists none (RD-VBAL §2.2.3): the shell's, saved or not, and one an editor or a workspace
+    // holds, whatever its name.
+    [TestMethod]
+    [DataRow("src/Program.rdc", true, DisplayName = "the shell's program, which is no file's")]
+    [DataRow("src/hello.rdc", true, DisplayName = "a program loaded from a file, or saved to one")]
+    [DataRow("src/Program.bas", false, DisplayName = "a module of a project, named as the shell's program is")]
+    public async Task TheDocumentOfAProgramOfTheBasic_IsSentAsAModuleOfNoProject_AndOneOfAProjectIsNot(string file, bool noProject)
+    {
+        var document = new WorkspaceDocument(file, Root, "100 X = 1\r\n", version: 1);
+        WorkspaceHas(document);
+        ParseYields();
+        var provider = Provider("RDCore.Diagnostics", 1);
+        ProvidersAre(provider);
+
+        await Sut().GetAsync(document.Id.Uri.ToUri(), previousResultId: null, CancellationToken.None);
+
+        Assert.AreEqual(noProject, PayloadSentTo(provider).BelongsToNoProject);
     }
 
     // what an analysis reports of its progress, as it reports it.

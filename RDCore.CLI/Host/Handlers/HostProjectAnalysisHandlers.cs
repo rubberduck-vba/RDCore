@@ -27,19 +27,28 @@ internal sealed class HostProjectAnalyzeHandler(
     protected override async Task<HostProjectAnalyzeResult> HandleAsync(HostProjectAnalyzeParams request, CancellationToken token)
     {
         var root = SymbolUri.Root(SymbolUri.FolderOf(request.WorkspaceRoot));
-        if (!sessionProvider.IsComposed || sessionProvider.WorkspaceRoot is { } runRoot && SymbolUri.SameRoot(runRoot, root))
+        var running = sessionProvider.Composed;
+        if (running is null || SymbolUri.SameRoot(running.WorkspaceRoot, root))
         {
             if (logger.IsEnabled(LogLevel.Information))
             {
                 logger.LogInformation("🔍 {root} is not analyzed apart: {reason}.", root,
-                    sessionProvider.IsComposed ? "it is the project the runtime session runs" : "the runtime session is not composed yet");
+                    running is null ? "the runtime session is not composed yet" : "it is the project the runtime session runs");
             }
 
             return new HostProjectAnalyzeResult();
         }
 
-        var project = await projectFileLoader.LoadOrSynthesizeAsync(SymbolUri.FolderOf(root), options.Value.Workspace.SupportedLanguage);
-        var analysis = analyses.Analyze(project.ProjectInfo, root);
+        // the implicit project of a document no project lists has no folder: it has the name of the project the host runs and the libraries that project
+        // references, as the language server composes a document of no project, and no project of the workspace.
+        var info = request.Implicit
+            ? new RDCoreProject
+            {
+                Name = running.Project.Name,
+                References = [.. running.Project.References.Where(reference => !reference.IsProject)],
+            }
+            : (await projectFileLoader.LoadOrSynthesizeAsync(SymbolUri.FolderOf(root), options.Value.Workspace.SupportedLanguage)).ProjectInfo;
+        var analysis = analyses.Analyze(info, root);
         return new HostProjectAnalyzeResult { Composed = true, ModuleCount = analysis.ModuleCount };
     }
 }

@@ -18,6 +18,12 @@ internal interface IPlatformSettings
     /// </summary>
     SettingsSchema Schema { get; }
 
+    /// <summary>
+    /// Every setting of the platform, as <see cref="Schema"/> has them, described in the given language.
+    /// </summary>
+    /// <param name="culture">The language the settings are described in.</param>
+    SettingsSchema SchemaIn(CultureInfo culture);
+
     /// <summary>The settings the user set (<see cref="UserSettingsStore"/>).</summary>
     UserSettingsStore Store { get; }
 
@@ -41,18 +47,18 @@ internal sealed class PlatformSettings(
 {
     private SettingsSchema? _schema;
 
-    public SettingsSchema Schema => _schema ??= Read();
+    public SettingsSchema Schema => _schema ??= SchemaIn(CultureInfo.CurrentUICulture);
 
     public UserSettingsStore Store => new(fileSystem, UserSettingsStore.PathIn(environment), Schema, configuration);
 
     public WorkspaceSettingsStore Workspace => new(fileSystem, Schema);
 
-    private SettingsSchema Read()
+    public SettingsSchema SchemaIn(CultureInfo culture)
     {
-        var settings = SettingsSchema.Platform.Combine(AppOptions.Schema).Settings.ToList();
+        var settings = SettingsSchema.PlatformIn(culture).Combine(AppOptions.SchemaIn(culture)).Settings.ToList();
         foreach (var extension in extensions.Discover())
         {
-            settings.AddRange(extension.SettingsIn(CultureInfo.CurrentUICulture).Settings
+            settings.AddRange(extension.SettingsIn(culture).Settings
                 .Where(setting => !settings.Any(other => string.Equals(other.Key, setting.Key, StringComparison.OrdinalIgnoreCase))));
         }
 

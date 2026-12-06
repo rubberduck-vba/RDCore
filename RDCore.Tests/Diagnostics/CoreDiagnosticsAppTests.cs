@@ -1,5 +1,4 @@
 using System.IO.Pipes;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
@@ -32,7 +31,7 @@ public sealed class CoreDiagnosticsAppTests
     {
         var extensions = Substitute.For<IExtensionsProvider>();
         extensions.Discover().Returns(_ => throw new InvalidOperationException("discovery failed"));
-        using var state = new ServerStateProvider(new ConfigurationBuilder().Build());
+        using var state = new ServerStateProvider(Options.Create(new SdkServerOptions()));
         using var external = new ServiceCollection().AddLogging().AddSingleton<IServerStateProvider>(state).BuildServiceProvider();
         using var timeout = new CancellationTokenSource(Bound);
         var pipeName = $"rdcore-diagnostics-test-{Guid.NewGuid():N}";

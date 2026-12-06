@@ -154,6 +154,8 @@ internal sealed class DocumentDiagnosticsService(
             DisabledCodes = [.. Disabled],
             ModuleKind = kind,
             ModuleName = moduleName,
+            // the module the host was just given as the client's own (AnalyzeInHostAsync), of the session and of no project.
+            BelongsToNoProject = true,
         });
         var reports = await ProvidersAsync(providers, documentUri, [payloadJson], token, progress);
 
@@ -309,6 +311,10 @@ internal sealed class DocumentDiagnosticsService(
         // of that name, if anything, is another module. Only that module's semantics are left out.
         var isHostModule = IsHostModule(document);
         var root = SemanticsRootOf(document, isHostModule);
+        // a program of the BASIC (a .rdc file) belongs to no project, which lists none (RD-VBAL §2.2.3), whoever opens it: the shell, whose program it
+        // is, an editor, or a workspace that holds the file. What is about a module's place in a project (its name as the project's other modules see it,
+        // the folder it is filed under) is not about it, as it is not about the shell's program that ANALYZE sends (AnalyzeFragmentAsync).
+        var belongsToNoProject = BasicProgramText.IsProgram(document.Id.Uri.GetFileSystemPath());
         return await Task.WhenAll(modules.Select(async module =>
         {
             var semantics = refused.Values.Any(errors => errors.Any(each => string.Equals(each.ModuleName, module.Name, StringComparison.OrdinalIgnoreCase)))
@@ -321,6 +327,7 @@ internal sealed class DocumentDiagnosticsService(
                 DisabledCodes = [.. Disabled],
                 ModuleKind = module.Kind,
                 ModuleName = module.Name,
+                BelongsToNoProject = belongsToNoProject,
             };
         }));
     }
@@ -328,7 +335,7 @@ internal sealed class DocumentDiagnosticsService(
     // the errors of the modules the document's project refuses, by the document each is in (ProjectModules.Refused); none for a document of no project.
     private IReadOnlyDictionary<string, IReadOnlyList<(string ModuleName, VBCompileErrorInfo Error)>> RefusedOf(
         WorkspaceDocument document, CancellationToken token)
-        => document.IsFile && document.WorkspaceRoot.Length > 0
+        => document.WorkspaceRoot.Length > 0
             ? ProjectModules.Refused(documents, parsing, document.WorkspaceRoot, token)
             : new Dictionary<string, IReadOnlyList<(string ModuleName, VBCompileErrorInfo Error)>>();
 
@@ -346,7 +353,8 @@ internal sealed class DocumentDiagnosticsService(
     // (IEditStatusMonitor.Changed).
     // a module the host has: a file of the primary project, or any file of a workspace that has no root.
     private bool IsHostModule(WorkspaceDocument document)
-        => document.IsFile && (documents.WorkspaceRoot.Length == 0 || document.Projects.Any(root => WorkspacePaths.Same(root, documents.WorkspaceRoot)));
+        => !document.IsLone
+            && (documents.WorkspaceRoot.Length == 0 || document.Projects.Any(root => WorkspacePaths.Same(root, documents.WorkspaceRoot)));
 
     private AnalysisPhase PhaseNow(AnalysisPhase phase) => editStatus?.Current.Suspended == true ? phase & ~AnalysisPhase.Runtime : phase;
 
@@ -452,7 +460,14 @@ internal sealed class DocumentDiagnosticsService(
     // not analyze.
     private Uri? SemanticsRootOf(WorkspaceDocument document, bool isHostModule)
     {
-        if (!document.IsFile || documents.WorkspaceRoot.Length == 0)
+        // a document that is a module of no project is a project of its own, which the host analyzes in a session of its own, composed when the language
+        // server synchronizes the document (SymbolSyncService.SyncDocumentAsync): this asks and composes nothing.
+        if (document.IsLone)
+        {
+            return orchestration.RuntimeEnvironment?.PlatformInfo?.Provides<ProjectAnalysis>() == true ? document.ProjectRoot : null;
+        }
+
+        if (documents.WorkspaceRoot.Length == 0)
         {
             return null;
         }
@@ -462,7 +477,7 @@ internal sealed class DocumentDiagnosticsService(
             return SymbolUri.Root(documents.WorkspaceRoot);
         }
 
-        return document.WorkspaceRoot.Length > 0 && orchestration.RuntimeEnvironment?.PlatformInfo?.Provides<ProjectAnalysis>() == true
+        return orchestration.RuntimeEnvironment?.PlatformInfo?.Provides<ProjectAnalysis>() == true
             ? SymbolUri.Root(document.WorkspaceRoot)
             : null;
     }
@@ -562,7 +577,7 @@ internal sealed class DocumentDiagnosticsService(
     private async Task<IReadOnlyList<Diagnostic>> ProjectModulesFindingsAsync(WorkspaceDocument document, AnalysisPhase phase, CancellationToken token)
     {
         var providers = ProjectModulesProviders();
-        if (providers.Length == 0 || !document.IsFile || document.WorkspaceRoot.Length == 0)
+        if (providers.Length == 0 || document.WorkspaceRoot.Length == 0)
         {
             return [];
         }

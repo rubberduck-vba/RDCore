@@ -108,14 +108,16 @@ public sealed class CompletionServiceTests
         ],
     };
 
+    // the libraries of a primary project that references a project of the workspace, which ranks it: a test that brings its own.
+    private ReferencedLibraries? _ranked;
+
     private CompletionService Sut(string language = "vba", ILibrarySource? source = null, params string[] references)
     {
         source ??= new InMemoryLibrarySource(Lab);
         var libraries = Substitute.For<IReferencedLibraryService>();
-        libraries.SymbolsUnder(Arg.Any<Uri>()).Returns(call
-            => [.. new LibrarySymbolProvider(
-                call.Arg<Uri>(), ReferencedLibraries.Load(source, references.Select(name => new LibraryIdentity(name)), [StandardLibrary.LibraryName]),
-                true).ProvideSymbols()]);
+        var loaded = ReferencedLibraries.Load(source, references.Select(name => new LibraryIdentity(name)), [StandardLibrary.LibraryName]);
+        libraries.Libraries.Returns(_ranked ?? loaded);
+        libraries.SymbolsUnder(Arg.Any<Uri>()).Returns(call => [.. new LibrarySymbolProvider(call.Arg<Uri>(), loaded, true).ProvideSymbols()]);
         libraries.DescribedSymbolsOf(Arg.Any<Uri>(), Arg.Any<string>()).Returns(call
             => LibrarySymbolProvider.ReadDescribed(source, call.Arg<Uri>(), call.Arg<string>(), true));
         var options = Options.Create(
@@ -163,7 +165,7 @@ public sealed class CompletionServiceTests
     [TestMethod]
     public async Task ADocumentThatIsNoFile_IsCompleted_AsAProjectOfItsOwn()
     {
-        var labels = await DocumentLabelsAsync(new WorkspaceDocument(new Uri("untitled:Untitled-1"), Root, Untitled), new Position(1, 13));
+        var labels = await DocumentLabelsAsync(new WorkspaceDocument(new Uri("untitled:Untitled-1"), Untitled), new Position(1, 13));
 
         CollectionAssert.Contains(labels, "Long");
         CollectionAssert.DoesNotContain(labels, "Widget");
@@ -179,6 +181,41 @@ public sealed class CompletionServiceTests
         var labels = await DocumentLabelsAsync(alone, new Position(1, 13));
 
         CollectionAssert.Contains(labels, "Long");
+    }
+
+    // a document of no project is a project of its own that references libraries only: the projects of the workspace the primary project references are not
+    // among its types, as they are not among those of the host's analysis of it.
+    [TestMethod]
+    public async Task ALoneFile_IsCompletedWithTheLibrariesOnly_NotWithTheProjectsThePrimaryProjectReferences()
+    {
+        var otherRoot = Path.Combine(Path.GetTempPath(), "rdcore-completion-other");
+        var exposed = Widget.Replace("Widget", "Gadget")
+            .Replace("Attribute VB_Name = \"Gadget\"", "Attribute VB_Name = \"Gadget\"\r\nAttribute VB_Exposed = True");
+        var gadget = new WorkspaceDocument("Gadget.cls", otherRoot, exposed);
+        var main = new WorkspaceDocument("Main.bas", Root, Untitled);
+        var lone = new WorkspaceDocument(Path.Combine(Path.GetTempPath(), "rdcore-elsewhere", "Lone.bas"), string.Empty, Untitled) { Projects = [] };
+        var primary = new RDCoreProject { Name = "Main", References = [new RDCoreReference { Name = "Other", IsProject = true }] };
+        _projects.Projects.Returns(
+        [
+            new WorkspaceProject(Root, new ProjectFile(Root, primary)),
+            new WorkspaceProject(otherRoot, new ProjectFile(otherRoot, new RDCoreProject { Name = "Other" })),
+        ]);
+        _documents.GetProjectDocuments(otherRoot).Returns([gadget]);
+        WorkspaceHas(main, lone, gadget);
+        var source = new InMemoryLibrarySource(Lab);
+        _ranked = LibrarySymbolProvider.Load(source, primary);
+
+        async Task<string[]> LabelsOfAsync(WorkspaceDocument document)
+        {
+            var uri = document.Id.Uri.ToUri();
+            var list = await Sut(source: source).CompleteDocumentAsync(uri, new Position(1, 13), CancellationToken.None);
+            return [.. list.Items.Select(item => item.Label)];
+        }
+
+        static bool IsGadget(string label) => label.EndsWith("Gadget", StringComparison.Ordinal);
+
+        Assert.IsTrue((await LabelsOfAsync(main)).Any(IsGadget), "the primary project is offered the project it references");
+        Assert.IsFalse((await LabelsOfAsync(lone)).Any(IsGadget));
     }
 
     // ---- a directive's condition: the conditional-compilation constants (MS-VBAL 5.6.10) ----

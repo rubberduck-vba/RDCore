@@ -46,6 +46,19 @@ public sealed class BlockModuleAnalyzerTests
         StringAssert.Contains(finding.Message, "'Helpers'");
     }
 
+    // 'Shared' is a reserved identifier: the block says no VB_Name, so the finding goes where its code starts, which is the line after the header, and
+    // inside the block's own module, where its '@IgnoreModule is read.
+    [TestMethod]
+    public void AReservedBlockName_IsReportedOnTheLineAfterItsHeader()
+    {
+        var context = ContextOf("Public Sub Main()\r\nEnd Sub\r\nModule Shared\r\nDim x As Long\r\nEnd Module\r\n", "Shared");
+
+        var finding = Assert.ContainsSingle(new DeclarationNameDivergenceAnalyzer().Analyze(context));
+
+        Assert.AreEqual(new SourcePosition(3, 0), finding.Range.Start);
+        StringAssert.Contains(finding.Message, "'Shared'");
+    }
+
     // a block that holds nothing of its own, in a file that is not named for it.
     [TestMethod]
     public void AnEmptyBlock_IsNamedByItsHeader_NotByItsFile()

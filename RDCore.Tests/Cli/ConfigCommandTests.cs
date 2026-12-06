@@ -15,6 +15,7 @@ using RDCore.SDK.Platform;
 using RDCore.SDK.Platform.Commands;
 using RDCore.SDK.Server.Configuration;
 using System.IO.Abstractions.TestingHelpers;
+using System.Text.Json.Nodes;
 
 namespace RDCore.Tests.Cli;
 
@@ -244,11 +245,42 @@ public sealed class ConfigCommandTests
     [TestMethod]
     public async Task TheCommandModeVerb_FailsWhereTheShellsSaysSo()
     {
-        var command = new ConfigCliCommand(Sut, Substitute.For<IConsoleMessageWriter>());
+        var command = CliCommand();
 
         Assert.AreEqual(0, await command.ExecuteAsync(["Server.Verbose", "false"], CancellationToken.None));
         Assert.AreEqual(1, await command.ExecuteAsync(["Server.Verbose", "maybe"], CancellationToken.None));
         Assert.AreEqual(0, await command.ExecuteAsync(["Platform.Extensions.Allowed", "A,", "B"], CancellationToken.None), "a value is the rest of the line");
         Assert.AreEqual("B", UserSettings()["Configuration:Platform:Extensions:Allowed:1"]);
+    }
+
+    private ConfigCliCommand CliCommand() => new(Sut, _settings, _fileSystem, Substitute.For<IConsoleMessageWriter>());
+
+    private JsonNode WrittenIn(string folder, string file) => JsonNode.Parse(_fileSystem.File.ReadAllText(Path.Combine(folder, file)))!;
+
+    // the VS Code extension's settings are made from a platform: its extensions' settings are offered with the platform's, each described in each language.
+    [TestMethod]
+    public async Task TheSchemaForVSCode_OffersTheExtensionsSettings_DescribedInEachLanguage()
+    {
+        var folder = Path.Combine(UserFolder, "vscode");
+
+        Assert.AreEqual(0, await CliCommand().ExecuteAsync([ConfigCliCommand.SchemaOption, ConfigCliCommand.VsCodeFormat, folder], CancellationToken.None));
+
+        var offered = WrittenIn(folder, ConfigCliCommand.ConfigurationFile).AsArray()
+            .SelectMany(category => category!["properties"]!.AsObject().Select(property => property.Key))
+            .ToArray();
+        CollectionAssert.Contains(offered, "rdcore.diagnostics.forStep");
+        var descriptions = SettingsSchema.Languages
+            .Select(language => (string?)WrittenIn(folder, ConfigCliCommand.TextsFileOf(language))["rdcore.diagnostics.forStep.description"])
+            .ToArray();
+        CollectionAssert.AllItemsAreNotNull(descriptions);
+        CollectionAssert.AllItemsAreUnique(descriptions, "each language has the description in its own words");
+    }
+
+    [TestMethod]
+    public async Task ASchemaOfAnotherFormat_IsRefused_AndNothingWritten()
+    {
+        Assert.AreEqual(2, await CliCommand().ExecuteAsync([ConfigCliCommand.SchemaOption, "intellij", UserFolder], CancellationToken.None));
+
+        Assert.IsFalse(_fileSystem.File.Exists(Path.Combine(UserFolder, ConfigCliCommand.ConfigurationFile)));
     }
 }
