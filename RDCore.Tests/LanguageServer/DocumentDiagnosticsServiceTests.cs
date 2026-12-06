@@ -989,7 +989,7 @@ public sealed class DocumentDiagnosticsServiceTests
         Assert.IsTrue(PayloadSentTo(provider).BelongsToNoProject);
     }
 
-    // a program of the BASIC is never a module of a project (RD-VBAL §2.2.3): the shell's, saved or not, and one an editor or a workspace holds, whatever
+    // a program of the BASIC belongs to no project, which lists none (RD-VBAL §2.2.3): the shell's, saved or not, and one an editor or a workspace holds, whatever
     // its name.
     [TestMethod]
     [DataRow("src/Program.rdc", true, DisplayName = "the shell's program, which is no file's")]
