@@ -14,6 +14,7 @@ using RDCore.Symbols;
 using RDCore.Tests.Runtime.Libraries;
 using RDCore.Runtime.LanguageCore.Refactoring;
 using RDCore.Runtime.LanguageCore.References;
+using RDCore.Runtime.LanguageCore.Static;
 
 namespace RDCore.Tests.Semantics.References;
 
@@ -304,6 +305,68 @@ public sealed class ReferenceQueryTests
         var named = Single(context, found.Unknown, "Program", "CallByName o, \"Bump\"", "Bump");
         Assert.AreEqual((ReferenceForm.String, ReferenceUse.None), FormAndUse(named));
         Assert.IsFalse(found.Unknown.Any(reference => reference.Range.Start == Start(context, "Program", "\"Other.Bump\"", "Bump")));
+    }
+
+    // a module of two parts (RD-VBAL §5.1), each in a file of its own: both name count at their line 4, column 16, each line counted from its part's start.
+    private static readonly string PlainPart =
+        "Attribute VB_Name = \"Program\"\r\nOption Explicit\r\nPublic count As Long\r\nPublic Sub Show()\r\n    Debug.Print count\r\nEnd Sub\r\n";
+
+    private static readonly string PartialPart =
+        "Attribute VB_Name = \"Extra\"\r\nPartial Module Program\r\nPublic Sub Bump()\r\n    Dim x As Long\r\n" +
+        "    x = x + 10: count = 1\r\nEnd Sub\r\nEnd Module\r\n";
+
+    [TestMethod]
+    [DataRow("Program.bas", "Extra.bas", DisplayName = "the plain part's document first")]
+    [DataRow("Zprogram.bas", "Extra.bas", DisplayName = "the plain part's document last")]
+    public void AField_NamedAtOneLineAndColumnInTwoParts_IsReferencedInEachPart(string plainFile, string partialFile)
+    {
+        var root = new Uri("file:///c:/ws/");
+        Uri plain = new(root, plainFile), partial = new(root, partialFile);
+        (Uri File, string Name, string Text)[] files = [(plain, "Program", PlainPart), (partial, "Extra", PartialPart)];
+        var parsed = files.Select(file =>
+        {
+            var parse = FileLevelStatementsOn.Parser().Parse(file.File, file.Text);
+            Assert.IsTrue(parse.IsSuccess, string.Join("; ", parse.SyntaxErrors.Select(error => error.Verbose)));
+            return parse;
+        }).ToList();
+        // a file's parts: its own module and each block's, the parse of each its own (RDCoreDocument.ParseOf), with the text of its file.
+        var parts = files.Zip(parsed).SelectMany(each => ModulePart.PartsOf(each.First.File, each.First.Name, ModuleType.StdModule, each.Second)
+            .Select(part => (Part: part, each.First.Text))).ToList();
+        var (assembled, refused) = ParsedModule.Assemble(root, parts.Select(each => each.Part));
+        Assert.IsEmpty(refused, string.Join("; ", refused.SelectMany(module => module.Errors)));
+        var module = assembled.Single(each => each.Name == "Program");
+        var composition = WorkspaceSymbolResolver.ComposeWithScopes(
+            root, assembled.Select(each => (each.Uri, each.Kind, each.Parse)), new IntrinsicSymbolResolver(), true,
+            directives: ParsedModule.DirectivesOf(assembled));
+
+        // the parts of the module, each with its own tree and the text of its document, as the language server's rename context has them.
+        var context = new RenameContext(composition.Resolver, composition.ScopeTree,
+            [.. parts.Where(each => each.Part.Name == "Program")
+                .Select(each => new RenameModule(module.Uri, each.Part.Parse.SyntaxTree!, each.Text) { IsBlock = each.Part.IsBlock })]);
+        Assert.HasCount(2, context.Modules);
+
+        // where `count` begins on the line of the text that has `line`.
+        static SourcePosition Count(string text, string line)
+        {
+            var lines = text.Split("\r\n");
+            var index = Array.FindIndex(lines, candidate => candidate.Contains(line, StringComparison.Ordinal));
+            return new SourcePosition(index, lines[index].IndexOf("count", StringComparison.Ordinal));
+        }
+
+        var declaration = Count(PlainPart, "Public count");
+        var read = Count(PlainPart, "Debug.Print count");
+        var write = Count(PartialPart, "count = 1");
+        Assert.AreEqual(read, write, "the two parts name it at one line and column");
+
+        var references = ReferenceQuery.At(context, module.Uri, new SourcePosition(declaration.Line, declaration.Character + 1))!.References;
+
+        Assert.HasCount(3, references, string.Join("; ", references.Select(reference => $"{reference.Document} {reference.Range.Start} {reference.Use}")));
+        CollectionAssert.AreEquivalent(
+            new[] { (declaration, ReferenceUse.None), (read, ReferenceUse.Read) },
+            references.Where(reference => reference.Document == plain).Select(reference => (reference.Range.Start, reference.Use)).ToList());
+        CollectionAssert.AreEqual(
+            new[] { (write, ReferenceUse.Let) },
+            references.Where(reference => reference.Document == partial).Select(reference => (reference.Range.Start, reference.Use)).ToList());
     }
 
     private static (ReferenceForm, ReferenceUse) FormAndUse(SymbolReference reference) => (reference.Form, reference.Use);

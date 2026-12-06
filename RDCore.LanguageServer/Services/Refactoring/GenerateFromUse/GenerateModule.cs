@@ -75,7 +75,7 @@ internal static partial class GenerateFromUsePlanner
     public static IReadOnlyList<GenerateModulePlan> Modules(RenameContext context, RenameModule source, SourceRange range,
         Func<RenameModule, ModuleParseResult?> parseOf, IReadOnlyList<RenameContext> referencing, string? project, bool integerReported, string todo)
     {
-        if (NameUsedAt(source, range.Start) is not { } name || IsDeclared(context, source, name)
+        if ((ClassAccessedAt(context, source, range.Start) ?? NameUsedAt(source, range.Start)) is not { } name || IsDeclared(context, source, name)
             || ModuleUsesOf(context, source, name, referencing, project, parseOf, integerReported, todo) is not { } uses)
         {
             return [];
@@ -131,6 +131,16 @@ internal static partial class GenerateFromUsePlanner
         return nodes.OfType<SimpleNameExpressionNode>().OrderByDescending(node => node.SourceLocation.Range.Start).FirstOrDefault()?.IdentifierName
             ?? nodes.OfType<AsTypeExpressionNode>().FirstOrDefault(node => node.QualifierName is null)?.TypeName;
     }
+
+    // the type nothing declares that the innermost member access at a position is accessed on a variable of: Thing, at `c.Run` where `Dim c As Thing`
+    // declares c. Its class is written from the uses of Thing, as it is at the As clause.
+    private static string? ClassAccessedAt(RenameContext context, RenameModule source, SourcePosition position)
+        => source.Syntax.Descendants().OfType<MemberAccessExpressionNode>()
+            .Where(access => access.Owner is SimpleNameExpressionNode && Contains(access.SourceLocation.Range, position))
+            .OrderByDescending(access => access.SourceLocation.Range.Start)
+            .FirstOrDefault()?.Owner is SimpleNameExpressionNode variable
+            ? DeclaredAs(context, source, variable)
+            : null;
 
     // whether the project has a module of the name, or the name is a type its module sees.
     private static bool IsDeclared(RenameContext context, RenameModule source, string name)
