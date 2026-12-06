@@ -71,8 +71,9 @@ public sealed class BlockModuleAnalyzerTests
         StringAssert.Contains(finding.Message, "'Shared'");
     }
 
+    // a module of its own file, which the language server does not name: the context names it after its file.
     [TestMethod]
-    public void AnEmptyFileModule_IsStillNamedByItsFile()
+    public void AnEmptyFileModule_IsNamedByItsFile()
     {
         var document = new Uri(Path.Combine(ModuleWorkspace.Root, "Module1.bas"));
         var context = new ModuleAnalysisContext(document, new ModuleParser().Parse(document, "Option Explicit\r\n"), StandardModule(document));
