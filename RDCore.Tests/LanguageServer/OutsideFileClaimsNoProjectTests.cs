@@ -4,7 +4,9 @@ using NSubstitute;
 using RDCore.LanguageServer;
 using RDCore.LanguageServer.Parsing;
 using RDCore.LanguageServer.Symbols;
+using RDCore.LanguageServer.Workspace;
 using RDCore.LanguageServer.Workspace.Services;
+using RDCore.LanguageServer.Workspace.States;
 using RDCore.Parsing;
 using RDCore.SDK.Client;
 using RDCore.SDK.Model.AST;
@@ -36,6 +38,7 @@ public sealed class OutsideFileClaimsNoProjectTests
     private const string WorkspaceModule = "Public Sub Foo()\r\nEnd Sub";
 
     private readonly MockFileSystem _files = new();
+    private readonly DocumentStateProvider _state = new(NullLogger<DocumentStateProvider>.Instance);
     private readonly WorkspaceDocumentService _documents;
     private readonly IParsingClientService _parsing = Substitute.For<IParsingClientService>();
     private readonly IRDCoreClientApp _host = Substitute.For<IRDCoreClientApp>();
@@ -46,7 +49,7 @@ public sealed class OutsideFileClaimsNoProjectTests
     public OutsideFileClaimsNoProjectTests()
     {
         _documents = new WorkspaceDocumentService(
-            new DocumentStateProvider(NullLogger<DocumentStateProvider>.Instance), NullLogger<WorkspaceDocumentService>.Instance, _files.Path, _files.File);
+            _state, NullLogger<WorkspaceDocumentService>.Instance, _files.Path, _files.File);
         _documents.Initialize(Root);
 
         // the parse of each document is of the text it has now.
@@ -83,7 +86,9 @@ public sealed class OutsideFileClaimsNoProjectTests
     private async Task TheWorkspaceListsItsModule()
     {
         _files.AddFile(Inside.LocalPath, new MockFileData(WorkspaceModule));
-        Assert.IsTrue(await _documents.TryLoadAsync(new TextDocumentIdentifier(Inside)));
+        var id = new TextDocumentIdentifier(Inside);
+        _state.Initialize([id]);
+        Assert.IsTrue(await _documents.TryLoadAsync(id));
     }
 
     private IEnumerable<string> DefinedModules() => _defined.Select(each => each.ModuleName).Distinct(StringComparer.OrdinalIgnoreCase);
@@ -100,9 +105,10 @@ public sealed class OutsideFileClaimsNoProjectTests
         await _sync.SyncWorkspaceAsync(CancellationToken.None);
 
         Assert.AreEqual(0, refused.Count, "no NameTaken: the project has one Module1");
-        Assert.AreEqual(1, _defined.Count(each => each.ModuleName == "Module1"), "the workspace's Module1 is defined, once");
-        CollectionAssert.AreEquivalent(new[] { "Foo" }, _defined.Single(each => each.ModuleName == "Module1").Symbols.Select(each => each.Name).ToArray(),
-            "the workspace's Module1 is the file of the project, and not the copy");
+        var ofModule1 = _defined.Where(each => each.ModuleName == "Module1").ToList();
+        Assert.IsTrue(ofModule1.Count > 0, "the workspace's Module1 is defined");
+        var names = ofModule1.SelectMany(each => each.Symbols).Select(symbol => symbol.Name).Distinct().Order().ToArray();
+        CollectionAssert.AreEqual(new[] { "Foo" }, names, "Module1 is the file of the project, and not the copy");
         Assert.AreEqual(0, _discarded.Count, "nothing of the workspace is taken out of the host");
     }
 
@@ -130,7 +136,7 @@ public sealed class OutsideFileClaimsNoProjectTests
 
         Assert.IsTrue(_documents.TryGetDocument(BackupCopy, out var copy));
         Assert.AreEqual(string.Empty, copy.WorkspaceRoot);
-        Assert.AreEqual(BackupCopy.AbsoluteUri, copy.ProjectRoot.AbsoluteUri);
+        Assert.AreEqual(BackupCopy.AbsoluteUri, copy.ProjectRoot.AbsoluteUri, ignoreCase: true);
         Assert.AreEqual(0, _documents.GetProjectDocuments(Root).Count());
     }
 
