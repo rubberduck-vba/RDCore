@@ -34,7 +34,13 @@ internal sealed class DeclarationNameDivergenceAnalyzer : SyntaxTreeAnalyzer
     private static bool IsRefusedByMSVBAButAsATypeMember(string name)
         => VBIdentifier.IsReserved(name) && !VBIdentifier.IsReservedIdentifier(name) || string.Equals(name, "Local", StringComparison.OrdinalIgnoreCase);
 
-    protected override IEnumerable<AnalyzerFinding> Analyze(ModuleNode module)
+    // a module of no project has a name no other module of a project sees, and no project's author renames it: its own name is left out.
+    public override IEnumerable<AnalyzerFinding> Analyze(ModuleAnalysisContext context)
+        => context.BelongsToNoProject && context.ParseResult.SyntaxTree is { } module ? MembersOf(module) : base.Analyze(context);
+
+    protected override IEnumerable<AnalyzerFinding> Analyze(ModuleNode module) => OwnNameOf(module).Concat(MembersOf(module));
+
+    private static IEnumerable<AnalyzerFinding> OwnNameOf(ModuleNode module)
     {
         // the module's own name (MS-VBAL §4.2): its VB_Name, or its file's when it says none. MS-VBA refuses to rename or import a module so named.
         var said = module.GetDeclaredNameDirective();
@@ -51,7 +57,10 @@ internal sealed class DeclarationNameDivergenceAnalyzer : SyntaxTreeAnalyzer
             yield return Finding(RDCoreDiagnosticId.NameRefusedByMSVBA, said?.SourceLocation.Range ?? new SourceRange(0, 0, 0, 0),
                 RDCoreDiagnosticsResources.NameRefusedByMSVBA_ModuleMessage, moduleName);
         }
+    }
 
+    private static IEnumerable<AnalyzerFinding> MembersOf(ModuleNode module)
+    {
         foreach (var node in module.Descendants())
         {
             var (name, range, kind) = node switch

@@ -15,7 +15,7 @@ internal abstract class SyntaxTreeAnalyzer : IModuleAnalyzer
 {
     public abstract IReadOnlyList<RDCoreDiagnosticCode> Codes { get; }
 
-    public IEnumerable<AnalyzerFinding> Analyze(ModuleAnalysisContext context)
+    public virtual IEnumerable<AnalyzerFinding> Analyze(ModuleAnalysisContext context)
         => context.ParseResult.SyntaxTree is { } module ? Analyze(module) : [];
 
     /// <summary>

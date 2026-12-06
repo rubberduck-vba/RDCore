@@ -947,6 +947,37 @@ public sealed class DocumentDiagnosticsServiceTests
         Assert.AreEqual(kind, PayloadSentTo(provider).ModuleKind);
     }
 
+    // the shell's ANALYZE: the module is the client's own, which the host is told of as the session's, and of no project.
+    [TestMethod]
+    public async Task AModuleTheClientSupplied_IsSentAsAModuleOfNoProject()
+    {
+        FragmentParses();
+        var provider = Provider("RDCore.Diagnostics", 0);
+        ProvidersAre(provider);
+
+        await Sut().AnalyzeFragmentAsync(FragmentUri, "Public Sub Foo()\r\nEnd Sub", CancellationToken.None);
+
+        Assert.IsTrue(PayloadSentTo(provider).BelongsToNoProject);
+    }
+
+    // a program of the BASIC is no module of a project (RD-VBAL §2.2.3): the shell's, saved or not, and one an editor or a workspace holds, whatever its name.
+    [TestMethod]
+    [DataRow("src/Program.rdc", true, DisplayName = "the shell's program, which is no file's")]
+    [DataRow("src/hello.rdc", true, DisplayName = "a program loaded from a file, or saved to one")]
+    [DataRow("src/Program.bas", false, DisplayName = "a module of a project, named as the shell's program is")]
+    public async Task TheDocumentOfAProgramOfTheBasic_IsSentAsAModuleOfNoProject_AndOneOfAProjectIsNot(string file, bool noProject)
+    {
+        var document = new WorkspaceDocument(file, Root, "100 X = 1\r\n", version: 1);
+        WorkspaceHas(document);
+        ParseYields();
+        var provider = Provider("RDCore.Diagnostics", 1);
+        ProvidersAre(provider);
+
+        await Sut().GetAsync(document.Id.Uri.ToUri(), previousResultId: null, CancellationToken.None);
+
+        Assert.AreEqual(noProject, PayloadSentTo(provider).BelongsToNoProject);
+    }
+
     // what an analysis reports of its progress, as it reports it.
     private sealed class Steps : IProgress<WorkProgressStep>
     {
