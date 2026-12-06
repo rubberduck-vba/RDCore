@@ -6,6 +6,7 @@ using RDCore.SDK.Extensibility.Diagnostics;
 using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Platform.Protocol;
 using RDCore.Tests.Cli;
+using RDCore.Tests.Platform;
 
 namespace RDCore.Tests.Diagnostics;
 
@@ -58,7 +59,8 @@ public sealed class ModuleOfNoProjectExemptionTests
         StringAssert.Contains(finding.Message, ReservedName);
     }
 
-    private static Uri Document(string name) => new(Path.Combine(ModuleWorkspace.Root, name));
+    // the document as the client names it: a file URI, as the language server receives it (a path is no address on Linux).
+    private static Uri Document(string name) => Wire.FileUri(Path.Combine(ModuleWorkspace.Root, name));
 
     // a module named as the file is named, with a member of a user-defined type named as MS-VBA refuses.
     private static readonly string NamedByItsFile = "Private Type T\r\n    Me As Long\r\nEnd Type\r\n";
