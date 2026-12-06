@@ -135,8 +135,8 @@ internal interface ICompletionService
 /// description when the project does not reference it, without the workspace being composed with it. That is a fact for the list only: the member stays late-bound.
 /// </para>
 /// <para>
-/// A member the procedure accesses on a name that its type does not say it has - of a class of the project, of a type nothing declares, an <c>Object</c> or
-/// a <c>Variant</c>, or a name nothing declares - is offered too, marked as inferred from the code's use of it (RD-VBAL §2.4.4): the static pass of the
+/// A member the procedure accesses on a name that its type does not say it has (of a class of the project, of a type nothing declares, an <c>Object</c> or
+/// a <c>Variant</c>, or a name nothing declares) is offered too, marked as inferred from the code's use of it (RD-VBAL §2.4.4): the static pass of the
 /// procedure states it (<see cref="DeferredMemberFact"/>), as it does for Generate From Use, which writes the member.
 /// </para>
 /// </remarks>
