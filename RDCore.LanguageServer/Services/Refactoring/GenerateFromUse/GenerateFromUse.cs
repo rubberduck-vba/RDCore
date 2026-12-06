@@ -579,7 +579,7 @@ internal static partial class GenerateFromUsePlanner
 
         // the modules a member accessed on the receiver is written in: the standard module it names, or else the class of its object, its declared class or
         // the classes the code Sets it to (a class reached through its default instance is the class of that object). A module the project does not have, a
-        // library's or another project's, is named with no part.
+        // library's or another project's, has its name and no module.
         private List<(string Name, RenameModule? Module)> ModulesOf(SimpleNameExpressionNode receiver)
         {
             var received = RenameBinding.SymbolAt(context, source.Module, receiver.SourceLocation.Range.Start, source.Document)?.Symbol;
