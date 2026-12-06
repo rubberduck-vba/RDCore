@@ -83,4 +83,7 @@
   <data name="GenerateFromUseRefusal_NoFileCreation" xml:space="preserve">
     <value>'{0}' is not created: the editor does not say it creates files and tells the server.</value>
   </data>
+  <data name="GenerateFromUseRefusal_ReferencedModule" xml:space="preserve">
+    <value>'{0}' is not created: {2} is not a module of the project the code is in.</value>
+  </data>
 </root>

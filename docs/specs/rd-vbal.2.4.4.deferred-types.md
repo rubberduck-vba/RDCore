@@ -174,12 +174,13 @@ it. It is offered on three compile errors, and on the name or the member at a po
 |---|---|
 |**VBC09302** _Variable not defined_|A `Dim` before the first statement of the procedure.|
 |**VBC09331** _Sub or Function not defined_|A procedure after the calling procedure, `Private` unless another module calls it too.|
-|**VBC09316** _Method or data member not found_|A `Public` member of the class of the project, after the last procedure of its module.|
+|**VBC09316** _Method or data member not found_|A `Public` member of the class or the standard module of the project, after the last procedure of its module.|
 
 The `Dim` declares the type of the name's type character, else of the `Def`_Type_ directive that covers it, else the type its uses resolve to, else
 `Variant`. Each use is then written without its type character, which the `As` clause makes obsolete (**RDC00307**). A procedure is `Public` when a
-standard module calls it and another module calls it too. A member of an `Object` or a `Variant` that the code `Set`s to objects of one class of the
-project is written in that class.
+standard module calls it and another module calls it too. A member is written in the standard module the code names (`Helper.Pack`), or in the class
+of the object it is accessed on: the class a variable is declared as, a class reached through its default instance (`Shelf.Stack`), or the one class
+of the project that the code `Set`s an `Object` or a `Variant` to objects of.
 
 A procedure or a member takes its shape from its uses:
 
@@ -205,17 +206,19 @@ parameters of a stub are reported by **RDC01013** _Parameter not used_, and its 
 value_, until the body is written, since both findings are true of a body that does not use them yet. While **RDC00201** _Integer data type_ is
 enabled, an `Integer` is written `Long`; a type character or a `ByRef` argument that says `Integer` refuses the action.
 
-It is refused, with why, when the object may be of two classes of the project (it names them), and when the last procedure of the module is in a branch
-of an `#If` block. Every module the edit changes is compiled again: a compile error it did not have refuses the edit, as does a name that would refer
-to something else, in the project or in a project of the workspace that references it. A local that a module without `Option Explicit` uses
+It is refused, with why, when the object may be of two classes of the project (it names them), when the module is not one of the project (a module or
+a class of a referenced library, or of another project: it names it), and when the last procedure of the module is in a branch of an `#If` block.
+Every module the edit changes is compiled again, and so is every module that writes the name of the procedure or the member it writes, since a
+`Public` member of a standard module is global: a compile error it did not have refuses the edit, as does a name that would refer to something else,
+in the project or in a project of the workspace that references it. A local that a module without `Option Explicit` uses
 undeclared is the fix of **RDC00128** instead.
 
 ### A Module From Its Uses
 
 A name that nothing declares and that the code uses as a module is offered the modules that serve every use of it in the project, and in each project of
 the workspace that references the project. It is offered on **VBC09302** where the name qualifies a member or is a value, on **VBC09311** _User-defined
-type not defined_ where it is a type, and on **RDC00128** where a module without `Option Explicit` qualifies a member with it. A name the code assigns or
-calls is not a module.
+type not defined_ where it is a type, and on **RDC00128** where a module without `Option Explicit` qualifies a member with it. A member accessed on a
+variable declared as the name (`c.Run`, where `Dim c As Foo`) is offered its class too. A name the code assigns or calls is not a module.
 
 |Its uses, in every module of the project and of the projects that reference it|Offered|
 |---|---|
