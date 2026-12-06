@@ -38,7 +38,8 @@ internal enum GenerateFromUseShape
     Procedure,
 
     /// <summary>
-    /// A <c>Sub</c>, a <c>Function</c> or a pair of property accessors, in the module of the class of the object it is accessed on.
+    /// A <c>Sub</c>, a <c>Function</c> or a pair of property accessors, in the standard module it is accessed on, or in the module of the class of the
+    /// object it is accessed on.
     /// </summary>
     Member,
 }
@@ -98,13 +99,21 @@ internal enum GenerateFromUseRefusalKind
     /// The client does not say it creates files and tells the server it did.
     /// </summary>
     NoFileCreation,
+
+    /// <summary>
+    /// The member's module is not one of the project: a library's, or another project's, which the action does not write.
+    /// </summary>
+    ReferencedModule,
 }
 
 /// <summary>
 /// Why what the code uses is not generated.
 /// </summary>
 /// <param name="Kind">Why.</param>
-/// <param name="Classes">The classes, for <see cref="GenerateFromUseRefusalKind.SeveralClasses"/>; empty otherwise.</param>
+/// <param name="Classes">
+/// The classes, for <see cref="GenerateFromUseRefusalKind.SeveralClasses"/>; the modules, for <see cref="GenerateFromUseRefusalKind.ReferencedModule"/>; empty
+/// otherwise.
+/// </param>
 /// <param name="Member">The member of a module that is refused for it; <see langword="null"/> otherwise.</param>
 /// <param name="Keyword">The keyword of that member, as it would be written; <see langword="null"/> otherwise.</param>
 /// <param name="Where">The use that refuses it, in the document it is written in; <see langword="null"/> when no use does.</param>
@@ -127,7 +136,10 @@ internal sealed record class GenerateFromUseEdit(RenameModule Module, IReadOnlyL
 /// <param name="Written">
 /// The type of a <see cref="GenerateFromUseShape.Variable"/>; the keyword of a procedure or a member: <c>Sub</c>, <c>Function</c> or <c>Property</c>.
 /// </param>
-/// <param name="ClassName">The class of a <see cref="GenerateFromUseShape.Member"/>; <see langword="null"/> otherwise, and when it is not one class.</param>
+/// <param name="ClassName">
+/// The module of a <see cref="GenerateFromUseShape.Member"/>, a class or a standard module; <see langword="null"/> otherwise, and when it is not one module of
+/// the project.
+/// </param>
 /// <param name="Edits">The edits of each module; empty when it is refused.</param>
 /// <param name="Refusal">Why it is refused; <see langword="null"/> when it is not.</param>
 internal sealed record class GenerateFromUsePlan(
@@ -140,13 +152,16 @@ internal sealed record class GenerateFromUsePlan(
 /// <remarks>
 /// <para>
 /// A variable that is not defined (<c>Option Explicit</c>) is declared with a <c>Dim</c> before the first statement of its procedure, of the type of its
-/// type hint, or else of the <c>Def</c><em>Type</em> directive that covers its name, or else the type its uses give it, or else <c>Variant</c>.
+/// type hint, or else of the <c>Def</c><em>Type</em> directive that covers its name, or else the type its uses give it, or else <c>Variant</c>. Neither it
+/// nor a <c>Sub</c> or <c>Function</c> is written under the name of a module of the project or of a type its module sees (<strong>MS-VBAL §5.6.10</strong>):
+/// it would shadow the module or the type. A document module is such a module: RD-VBA hosts no document, so its name is reported not defined.
 /// </para>
 /// <para>
 /// A <c>Sub</c> or <c>Function</c> that is not defined is written after the calling procedure, <c>Private</c> unless a standard module calls it and another
-/// module calls it too. A member a class of the project does not have is written <c>Public</c> in the class's module, after its last procedure: a pair of
-/// property accessors when it is assigned to, otherwise a procedure. A procedure whose value no use discards is a <c>Function</c>: of the type its uses
-/// give it, or else <c>Object</c> when it is <c>Set</c> or accessed a member of, or else <c>Boolean</c> when it is a condition, or else <c>Variant</c>.
+/// module calls it too. A member a module of the project does not have, a class or a standard module the code names, is written <c>Public</c> in that
+/// module, after its last procedure: a pair of property accessors when it is assigned to, otherwise a procedure. A procedure whose value no use discards
+/// is a <c>Function</c>: of the type its uses give it, or else <c>Object</c> when it is <c>Set</c> or accessed a member of, or else <c>Boolean</c> when it
+/// is a condition, or else <c>Variant</c>.
 /// </para>
 /// <para>
 /// Its parameters are the arguments of its first call: each named as the variable passed, or as the named argument, or else by its position
@@ -197,12 +212,12 @@ internal static partial class GenerateFromUsePlanner
 
         // the innermost access the range is in whose member is one the class does not say it has.
         return procedure.Descendants().OfType<MemberAccessExpressionNode>()
-            .Where(access => access.Owner is SimpleNameExpressionNode && Contains(access.SourceLocation.Range, position))
+            .Where(access => access.Owner is SimpleNameExpressionNode or InstanceExpressionNode && Contains(access.SourceLocation.Range, position))
             .OrderByDescending(access => access.SourceLocation.Range.Start)
             .Select(access => (Access: access, Fact: model.DeferredMembers.FirstOrDefault(fact
                 => fact.Uses.Any(use => use.Location.Range == access.Member.SourceLocation.Range))))
             .FirstOrDefault(found => found.Fact is not null) is ({ } at, { } member)
-            ? planner.Member(member, (SimpleNameExpressionNode)at.Owner!)
+            ? planner.Member(member, at.Owner!)
             : null;
     }
 
@@ -215,7 +230,7 @@ internal static partial class GenerateFromUsePlanner
 
         public GenerateFromUsePlan? Variable(DeferredSymbolFact symbol)
         {
-            if (NameAt(symbol.Location.Range) is not { } name)
+            if (NameAt(symbol.Location.Range) is not { } name || IsDeclared(context, source, name.IdentifierName))
             {
                 return null;
             }
@@ -268,7 +283,7 @@ internal static partial class GenerateFromUsePlanner
 
         public GenerateFromUsePlan? Procedure(DeferredSymbolFact symbol)
         {
-            if (NameAt(symbol.Location.Range) is not { } name)
+            if (NameAt(symbol.Location.Range) is not { } name || IsDeclared(context, source, name.IdentifierName))
             {
                 return null;
             }
@@ -302,15 +317,25 @@ internal static partial class GenerateFromUsePlanner
             return Inserted(GenerateFromUseShape.Procedure, name.IdentifierName, keyword, null, source, parse, text);
         }
 
-        public GenerateFromUsePlan? Member(DeferredMemberFact member, SimpleNameExpressionNode receiver)
+        public GenerateFromUsePlan? Member(DeferredMemberFact member, ExpressionNode receiver)
         {
-            var target = ClassesOf(receiver);
-            if (target.Count == 0)
+            var modules = receiver is SimpleNameExpressionNode name ? ModulesOf(name) : ThisClass();
+            if (modules.Count == 0)
             {
                 return null;
             }
 
             var memberName = member.Member;
+            if (modules.All(each => each.Module is null))
+            {
+                return ShapeOf(memberName, [new(this, member)]) is { } written
+                    ? Refused(GenerateFromUseShape.Member, memberName, written.Keyword, null,
+                        new(GenerateFromUseRefusalKind.ReferencedModule, [.. modules.Select(each => each.Name)]))
+                    : null;
+            }
+
+            // the classes the object may be of that the project has: one of a library is not written, and is not said either.
+            var target = modules.Where(each => each.Module is not null).ToList();
             var uses = member.Uses;
             var assigned = uses.Any(use => use.Kind is DeferredUseKind.Let or DeferredUseKind.Set);
             if (target.Count > 1)
@@ -319,7 +344,7 @@ internal static partial class GenerateFromUsePlanner
                     new(GenerateFromUseRefusalKind.SeveralClasses, [.. target.Select(each => each.Name)]));
             }
 
-            var (className, module) = target[0];
+            var (className, module) = (target[0].Name, target[0].Module!);
             if (parseOf(module) is not { } targetParse || ShapeOf(memberName, [new(this, member)]) is not { } shape)
             {
                 return null;
@@ -330,7 +355,7 @@ internal static partial class GenerateFromUsePlanner
                 return Refused(GenerateFromUseShape.Member, memberName, shape.Keyword, className, refused);
             }
 
-            // a member of a class the code has: a pair of property accessors is written as stubs, as a procedure is.
+            // a member of a module the code has: a pair of property accessors is written as stubs, as a procedure is.
             var text = shape.Keyword == "Property"
                 ? string.Join(_newLine + _newLine,
                     string.Join(_newLine, [$"Public Property Get {memberName}() As {shape.Type}", .. Body(), "End Property"]),
@@ -554,10 +579,17 @@ internal static partial class GenerateFromUsePlanner
 
         // ---- the target ----
 
-        // the classes of the project the receiver's object may be of: its declared class, or else the classes the code Sets it to.
-        private List<(string Name, RenameModule Module)> ClassesOf(SimpleNameExpressionNode receiver)
+        // the modules a member accessed on the receiver is written in: the standard module it names, or else the class of its object, its declared class or
+        // the classes the code Sets it to (a class reached through its default instance is the class of that object). A module the project does not have, a
+        // library's or another project's, has its name and no module.
+        private List<(string Name, RenameModule? Module)> ModulesOf(SimpleNameExpressionNode receiver)
         {
             var received = RenameBinding.SymbolAt(context, source.Module, receiver.SourceLocation.Range.Start, source.Document)?.Symbol;
+            if (received is VBStandardModuleSymbol standard)
+            {
+                return [(standard.Name, context.Modules.FirstOrDefault(module => module.Module.AbsoluteUri == standard.SemanticId.Uri.AbsoluteUri))];
+            }
+
             ImmutableArray<VBClassType> classes = received switch
             {
                 ITypedSymbol { ResolvedType: VBClassType declared } => [declared],
@@ -569,10 +601,12 @@ internal static partial class GenerateFromUsePlanner
             return [.. classes
                 .Select(each => (each.Name, Module: context.Modules.FirstOrDefault(module
                     => IsClass(module) && module.Module.AbsoluteUri == each.Symbol.SemanticId.Uri.AbsoluteUri)))
-                .Where(each => each.Module is not null)
-                .Select(each => (each.Name, each.Module!))
-                .DistinctBy(each => each.Item2.Key)];
+                .DistinctBy(each => each.Module?.Key ?? each.Name)];
         }
+
+        // the class whose code names Me (MS-VBAL §5.6.11).
+        private List<(string Name, RenameModule? Module)> ThisClass()
+            => NameOccurrences.SymbolOf(context, new SemanticId(source.Module)) is VBClassModuleSymbol self ? [(self.Name, source)] : [];
 
         private bool IsClass(RenameModule module) => NameOccurrences.SymbolOf(context, new SemanticId(module.Module)) is VBClassModuleSymbol;
 

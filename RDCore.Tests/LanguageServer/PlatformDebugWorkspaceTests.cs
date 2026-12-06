@@ -138,9 +138,7 @@ public sealed class PlatformDebugWorkspaceTests : IDisposable
     public async Task TheEntryPoint_IsNotFound_BeforeTheWorkspaceIsOpen()
     {
         var options = Options.Create(new SdkAppOptions { Workspace = new SdkWorkspaceOptions { WorkspaceUri = _root } });
-        var workspace = new PlatformDebugWorkspace(Substitute.For<IServiceProvider>(), Substitute.For<IServerStateProvider>(), _orchestration,
-            Substitute.For<IWorkspaceService>(), _documents, _parsing, _symbols, _reload, new System.IO.Abstractions.FileSystem(), options,
-            NullLogger<PlatformDebugWorkspace>.Instance);
+        var workspace = Workspace(Substitute.For<IWorkspaceService>(), new System.IO.Abstractions.FileSystem(), options);
 
         Assert.AreEqual(ProgramEntryPointRefusal.NotFound, (await workspace.EntryPointAsync(null, CancellationToken.None)).Refusal);
         _ = _host.DidNotReceive().SendRequestAsync<HostEntryPointsParams, HostEntryPointsResult>(Arg.Any<HostEntryPointsParams>(), Arg.Any<CancellationToken>());
@@ -167,21 +165,26 @@ public sealed class PlatformDebugWorkspaceTests : IDisposable
         var options = Options.Create(new SdkAppOptions { Workspace = new SdkWorkspaceOptions { WorkspaceUri = root } });
         string? started = null;
         _host.When(host => host.RunAsync(Arg.Any<IServiceProvider>(), Arg.Any<string[]>())).Do(_ => started = options.Value.Workspace.Language);
-        var workspace = new PlatformDebugWorkspace(Substitute.For<IServiceProvider>(), Substitute.For<IServerStateProvider>(), _orchestration,
-            WorkspaceLanguageTests.Service(fs, () => options.Value.Workspace.SupportedLanguage), _documents, _parsing, _symbols, _reload, fs, options,
-            NullLogger<PlatformDebugWorkspace>.Instance);
+        var workspace = Workspace(WorkspaceLanguageTests.Service(fs, () => options.Value.Workspace.SupportedLanguage), fs, options);
 
         await workspace.OpenAsync(CancellationToken.None);
 
         Assert.AreEqual(expected, started, "the language the host was started with");
     }
 
+    // the debug adapter's workspace over the test's components, and its programs over the same.
+    private PlatformDebugWorkspace Workspace(IWorkspaceService workspace, System.IO.Abstractions.IFileSystem fileSystem, IOptions<SdkAppOptions> options)
+    {
+        var services = Substitute.For<IServiceProvider>();
+        return new PlatformDebugWorkspace(services, Substitute.For<IServerStateProvider>(), _orchestration, workspace, _parsing, _symbols,
+            new WorkspacePrograms(services, _orchestration, _documents, _parsing, _symbols, _reload, fileSystem), options,
+            NullLogger<PlatformDebugWorkspace>.Instance);
+    }
+
     private async Task<PlatformDebugWorkspace> OpenedAsync()
     {
         var options = Options.Create(new SdkAppOptions { Workspace = new SdkWorkspaceOptions { WorkspaceUri = _root } });
-        var workspace = new PlatformDebugWorkspace(Substitute.For<IServiceProvider>(), Substitute.For<IServerStateProvider>(), _orchestration,
-            Substitute.For<IWorkspaceService>(), _documents, _parsing, _symbols, _reload, new System.IO.Abstractions.FileSystem(), options,
-            NullLogger<PlatformDebugWorkspace>.Instance);
+        var workspace = Workspace(Substitute.For<IWorkspaceService>(), new System.IO.Abstractions.FileSystem(), options);
         await workspace.OpenAsync(CancellationToken.None);
         return workspace;
     }
