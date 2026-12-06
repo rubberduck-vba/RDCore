@@ -27,12 +27,13 @@ internal sealed class HostProjectAnalyzeHandler(
     protected override async Task<HostProjectAnalyzeResult> HandleAsync(HostProjectAnalyzeParams request, CancellationToken token)
     {
         var root = SymbolUri.Root(SymbolUri.FolderOf(request.WorkspaceRoot));
-        if (!sessionProvider.IsComposed || sessionProvider.WorkspaceRoot is { } runRoot && SymbolUri.SameRoot(runRoot, root))
+        var running = sessionProvider.Composed;
+        if (running is null || SymbolUri.SameRoot(running.WorkspaceRoot, root))
         {
             if (logger.IsEnabled(LogLevel.Information))
             {
                 logger.LogInformation("🔍 {root} is not analyzed apart: {reason}.", root,
-                    sessionProvider.IsComposed ? "it is the project the runtime session runs" : "the runtime session is not composed yet");
+                    running is null ? "the runtime session is not composed yet" : "it is the project the runtime session runs");
             }
 
             return new HostProjectAnalyzeResult();
@@ -43,8 +44,8 @@ internal sealed class HostProjectAnalyzeHandler(
         var info = request.Implicit
             ? new RDCoreProject
             {
-                Name = sessionProvider.Composed!.Project.Name,
-                References = [.. sessionProvider.Composed.Project.References.Where(reference => !reference.IsProject)],
+                Name = running.Project.Name,
+                References = [.. running.Project.References.Where(reference => !reference.IsProject)],
             }
             : (await projectFileLoader.LoadOrSynthesizeAsync(SymbolUri.FolderOf(root), options.Value.Workspace.SupportedLanguage)).ProjectInfo;
         var analysis = analyses.Analyze(info, root);

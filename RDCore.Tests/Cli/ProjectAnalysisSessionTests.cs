@@ -151,6 +151,24 @@ public sealed class ProjectAnalysisSessionTests
         Assert.IsFalse(_analyses.TryGet(root, out _));
     }
 
+    // the session is set a moment before what it was composed from is: a request that arrives between the two is answered as one before the session is.
+    [TestMethod]
+    public async Task AnImplicitProject_IsNotComposed_WhileWhatTheSessionWasComposedFromIsNotSetYet()
+    {
+        var provider = Substitute.For<IEnvironmentSessionProvider>();
+        provider.IsComposed.Returns(true);
+        provider.Composed.Returns((ComposedProject?)null);
+        var root = SymbolUri.Root(Path.Combine(Path.GetTempPath(), "rdcore-implicit-between", "Lone.bas"));
+        var options = Microsoft.Extensions.Options.Options.Create(new RDCore.SDK.Server.Configuration.SdkAppOptions());
+        var handler = new HostProjectAnalyzeHandler(
+            provider, _analyses, TestProjectFileLoader.Of(_files), options, NullLogger<HostProjectAnalyzeHandler>.Instance);
+
+        var analyzed = await handler.Handle(new HostProjectAnalyzeParams { WorkspaceRoot = root, Implicit = true }, CancellationToken.None);
+
+        Assert.IsFalse(analyzed.Composed);
+        Assert.IsFalse(_analyses.TryGet(root, out _));
+    }
+
     [TestMethod]
     public async Task AnotherProject_IsAnalyzedInASessionOfItsOwn_AndItsModuleIsAskedForByItsAddress()
     {
