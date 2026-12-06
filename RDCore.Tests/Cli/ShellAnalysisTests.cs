@@ -16,9 +16,11 @@ namespace RDCore.Tests.Cli;
 [TestClass]
 public sealed class ShellAnalysisTests
 {
-    private static async Task<Diagnostic[]> AnalyzeAsync(params (int Number, string Statement)[] lines)
+    private static Task<Diagnostic[]> AnalyzeAsync(params (int Number, string Statement)[] lines) => AnalyzeAsync(ShellHost.ComposeScaffold(), lines);
+
+    private static async Task<Diagnostic[]> AnalyzeAsync(ShellHost shell, params (int Number, string Statement)[] lines)
     {
-        var (parse, semantics) = await ShellHost.ComposeScaffold().AnalyzeAsync(lines);
+        var (parse, semantics) = await shell.AnalyzeAsync(lines);
         var handler = new DiagnoseDocumentHandler(
             new DiagnosticFactory(), [new OptionExplicitAnalyzer(), new AssignmentNotUsedAnalyzer()], NullLogger<DiagnoseDocumentHandler>.Instance);
         var result = await handler.Handle(new DiagnoseDocumentParams
@@ -72,6 +74,19 @@ public sealed class ShellAnalysisTests
         var found = await AnalyzeAsync((10, "PRINT #1, 1 / 0"));
 
         Assert.AreEqual(0, Count(found, "VBR00011"), string.Join(", ", found.Select(diagnostic => diagnostic.Code)));
+    }
+
+    // an analysis evaluates what a bare Print is given, and raises what it raises; it writes nothing the user is shown. The division after the Print is what
+    // shows the analysis went through the Print and on: a sweep that stopped at the first would say nothing of its output either.
+    [TestMethod, Timeout(60_000)]
+    public async Task AnAnalysisOfABarePrint_EvaluatesItsItems_AndWritesNothingToTheSessionsOutput()
+    {
+        var shell = ShellHost.ComposeScaffold();
+
+        var found = await AnalyzeAsync(shell, (10, "PRINT \"x\""), (20, "PRINT 1 / 0"));
+
+        Assert.AreEqual(1, Count(found, "VBR00011"), string.Join(", ", found.Select(diagnostic => diagnostic.Code)));
+        Assert.IsEmpty(shell.Printed.Lines, string.Join("|", shell.Printed.Lines));
     }
 
     [TestMethod, Timeout(60_000)]
