@@ -64,4 +64,23 @@ public sealed class ShellAnalysisTests
         Assert.IsNotNull(semantics, "the host has the module, whatever it holds");
         Assert.IsNull(semantics.OptionExplicit, "BASIC has no Option Explicit to be missing (RDC00101 is VBA's)");
     }
+
+    // a Print to a file channel relies on the state of the files, which an analysis does not know: what it raises is not known to be the code's.
+    [TestMethod, Timeout(60_000)]
+    public async Task APrintToAFile_IsAssumed_SoWhatItRaisesIsNotStated()
+    {
+        var found = await AnalyzeAsync((10, "PRINT #1, 1 / 0"));
+
+        Assert.AreEqual(0, Count(found, "VBR00011"), string.Join(", ", found.Select(diagnostic => diagnostic.Code)));
+    }
+
+    [TestMethod, Timeout(60_000)]
+    public async Task ABarePrint_StillPrints_WhenTheProgramRuns_AndWhenALineIsTyped()
+    {
+        var program = await ShellHost.Compose().RunAsync([(10, "PRINT 1 + 1")]);
+        var typed = await ShellHost.Compose().ImmediateAsync([(10, "DIM N AS LONG")], "PRINT 3");
+
+        Assert.AreEqual("2", string.Concat(program.Output).Trim(), $"{program.Outcome}: {program.ErrorNumber} {program.ErrorMessage}");
+        Assert.AreEqual("3", string.Concat(typed.Output).Trim(), $"{typed.Outcome}: {typed.ErrorNumber} {typed.ErrorMessage}");
+    }
 }
