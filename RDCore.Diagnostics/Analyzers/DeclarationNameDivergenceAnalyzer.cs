@@ -37,22 +37,23 @@ internal sealed class DeclarationNameDivergenceAnalyzer : IModuleAnalyzer
     // a module that belongs to no project has no place in one: it is never imported into MS-VBA (RD-VBAL §2.2.3), so its own name is left out.
     public IEnumerable<AnalyzerFinding> Analyze(ModuleAnalysisContext context)
         => context.ParseResult.SyntaxTree is { } module
-            ? (context.BelongsToNoProject ? [] : OwnNameOf(module, context.ModuleName)).Concat(MembersOf(module))
+            ? (context.BelongsToNoProject ? [] : OwnNameOf(module, context.ModuleName, ModuleStart.LineOf(context))).Concat(MembersOf(module))
             : [];
 
-    private static IEnumerable<AnalyzerFinding> OwnNameOf(ModuleNode module, string moduleName)
+    private static IEnumerable<AnalyzerFinding> OwnNameOf(ModuleNode module, string moduleName, int startLine)
     {
+        // a module that says no name is reported where its code starts: the line after a block's header, so that a block's own '@IgnoreModule reaches it.
         // the module's own name (MS-VBAL §4.2): its VB_Name, or its file's when it says none, as the language server names the module. MS-VBA refuses to
         // rename or import a module so named.
         var said = module.GetDeclaredNameDirective();
         if (VBIdentifier.IsReservedIdentifier(moduleName))
         {
-            yield return Finding(RDCoreDiagnosticId.ModuleNamedWithAReservedIdentifier, said?.SourceLocation.Range ?? new SourceRange(0, 0, 0, 0),
+            yield return Finding(RDCoreDiagnosticId.ModuleNamedWithAReservedIdentifier, said?.SourceLocation.Range ?? new SourceRange(startLine, 0, startLine, 0),
                 RDCoreDiagnosticsResources.ModuleNamedWithAReservedIdentifier_Message, moduleName);
         }
         else if (IsRefusedByMSVBAButAsATypeMember(moduleName))
         {
-            yield return Finding(RDCoreDiagnosticId.NameRefusedByMSVBA, said?.SourceLocation.Range ?? new SourceRange(0, 0, 0, 0),
+            yield return Finding(RDCoreDiagnosticId.NameRefusedByMSVBA, said?.SourceLocation.Range ?? new SourceRange(startLine, 0, startLine, 0),
                 RDCoreDiagnosticsResources.NameRefusedByMSVBA_ModuleMessage, moduleName);
         }
     }
