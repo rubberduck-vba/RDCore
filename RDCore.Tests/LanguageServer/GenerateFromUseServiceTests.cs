@@ -360,6 +360,7 @@ public sealed class GenerateFromUseServiceTests
     [TestMethod]
     [DataRow("    Dim count As Long|    count = 1", "count = 1", "count", DisplayName = "a declared variable")]
     [DataRow("    Debug.Print Len(\"box\")", "Debug.Print Len", "Len", DisplayName = "a function of the standard library")]
+    [DataRow("    Me.Stack 3", "Me.Stack 3", "Stack", DisplayName = "Me, in a standard module")]
     public async Task NothingIsOffered_Where(string body, string written, string word)
     {
         var program = Program(body.Split('|'));
@@ -376,6 +377,46 @@ public sealed class GenerateFromUseServiceTests
 
         Assert.IsEmpty(await Workspace(program).Service.OfferAsync(Document("Program.bas"), At(program, "total = 2", "total"), createsFiles: true,
             CancellationToken.None));
+    }
+
+    // ---- Me ----
+
+    // the object the code of a class names with Me is of that class (MS-VBAL §5.6.11): a member it does not have is written in it, Public, as Me reaches a
+    // class's Public members only.
+    [TestMethod]
+    [DataRow("    Me.Stack 3", "Me.Stack 3", "Stack", "Public Sub Stack(ByVal firstValue As Long)|    Err.Raise 5 '{0}|End Sub", DisplayName = "a Sub called")]
+    [DataRow("    Me.Weight = 2.5|    Debug.Print Me.Weight", "Me.Weight = 2.5", "Weight",
+        "Public Property Get Weight() As Double|    Err.Raise 5 '{0}|End Property|"
+            + "|Public Property Let Weight(ByVal value As Double)|    Err.Raise 5 '{0}|End Property",
+        DisplayName = "a property assigned and read")]
+    public async Task AMemberTheCodeOfAClassUsesOnMe_IsWrittenInTheClass(string body, string written, string word, string member)
+    {
+        var shelf = ModuleWorkspace.ClassModule("Shelf", ["Option Explicit", "Public Label As String", "", "Public Sub Fill()", .. body.Split('|'), "End Sub"]);
+        var program = Program("    Dim s As Shelf", "    Set s = New Shelf", "    s.Fill");
+        Assert.IsNotEmpty(await ModuleWorkspace.LoadErrorsAsync([.. Classes, ("Shelf", shelf)], program), "the premise: the class does not compile");
+
+        var answer = await Workspace(program, classes: [("Shelf", shelf)]).Service.GenerateAsync(
+            Document("Shelf.cls"), At(shelf, written, word), module: null, createsFiles: true, CancellationToken.None);
+
+        Assert.IsNull(answer.Refusal, answer.Refusal);
+        var edited = answer.Edit!.Documents.Single();
+        Assert.AreEqual("Shelf", Path.GetFileNameWithoutExtension(edited.Uri!.LocalPath));
+        var after = DeclarationEdits.ApplyTo(shelf, edited.Edits);
+        Assert.IsEmpty(await ModuleWorkspace.LoadErrorsAsync([.. Classes, ("Shelf", after)], program), "the project compiles");
+        StringAssert.EndsWith(after.ReplaceLineEndings("\n"), string.Join("\n", ["End Sub", "", .. string.Format(member, Todo).Split('|'), ""]));
+    }
+
+    // what the class declares Private, Me does not reach: a member of the name is not written again.
+    [TestMethod]
+    public async Task AMemberOfMeThatTheClassDeclaresPrivate_IsNotWrittenAgain()
+    {
+        var shelf = ModuleWorkspace.ClassModule("Shelf",
+            ["Option Explicit", "Public Sub Fill()", "    Me.Stack 3", "End Sub", "", "Private Sub Stack(ByVal count As Long)", "End Sub"]);
+
+        var answer = await Workspace(Program(), classes: [("Shelf", shelf)]).Service.GenerateAsync(
+            Document("Shelf.cls"), At(shelf, "Me.Stack 3", "Stack"), module: null, createsFiles: true, CancellationToken.None);
+
+        Assert.IsNull(answer.Edit, string.Join(" | ", answer.Edit?.Documents.SelectMany(each => each.Edits).Select(each => each.NewText) ?? []));
     }
 
     // ---- modules (RD-VBAL §2.4.4.6) ----

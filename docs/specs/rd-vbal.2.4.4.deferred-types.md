@@ -105,6 +105,10 @@ variable of a class of the project that declares no member of that name (**MS-VB
 member's name, every access (its value read, a value assigned to it, a call with its argument types, or a member of what it returns), and the candidates
 of its value with the type they resolve to. What a `With` block's target or another member gives is not a receiver.
 
+In the code of a class module, `Me` is a receiver too (**MS-VBAL §5.6.11**): its declared type is the class, and a member the class does not declare
+is stated on it, which _Generate From Use_ writes `Public` in that class (`Me.Stack 3`). `Me` reaches the `Public` members only,
+so a member the class declares `Private` under the name is not written again.
+
 ### Candidate Classes
 
 The classes an `Object` or a `Variant` may hold come from what the project's code `Set`s it to (`ObjectClassInference`), by bindings only:

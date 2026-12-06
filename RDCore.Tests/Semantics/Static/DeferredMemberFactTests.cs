@@ -103,6 +103,22 @@ public sealed class DeferredMemberFactTests
         Assert.AreEqual("Widget", owner.Resolved);
     }
 
+    // Me is the object the code of a class is, of that class (MS-VBAL §5.6.11): a member the class does not declare is stated on it, as it is on a variable
+    // of the class.
+    [TestMethod]
+    public async Task AMemberOfMeThatTheClassDoesNotDeclare_IsStated_OfTheClass()
+    {
+        var shelf = ModuleWorkspace.ClassModule("Shelf",
+            "Option Explicit", "Public Name As String", "Public Sub Fill()", "    Me.Stack 3", "    Debug.Print Me.Name", "End Sub");
+        var model = await ModuleWorkspace.ModelAsync([("Shelf", shelf)], "Attribute VB_Name = \"Program\"\r\nOption Explicit\r\n", moduleName: "Shelf");
+        var fill = model.Procedures.Single();
+
+        var stack = MemberNamed(fill, "Me", "Stack");
+        Assert.AreEqual("Shelf", stack.ReceiverType);
+        Assert.AreEqual(DeferredUseKind.Call, stack.Uses.Single().Kind);
+        Assert.IsFalse(fill.DeferredMembers.Any(fact => fact.Member == "Name"), "Shelf declares Name");
+    }
+
     // Gadget is declared nowhere (VBC09311 at the As clause): each member the code uses on g is stated, with Gadget as its receiver type.
     [TestMethod]
     [DataRow("Dim g As Gadget|Set g = New Gadget|g.Label = \"x\"", DisplayName = "As Gadget, Set to a New one")]
