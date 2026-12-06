@@ -80,8 +80,9 @@ public sealed class MsVbaErrorParityTests
 
         var errors = await LoadErrorsAsync(classes, Modules, Program("Debug.Print 1"));
 
-        Assert.IsTrue(errors.Any(error => error.Contains(RDCore.Runtime.LanguageCore.Exceptions.VBCompileError_MethodOrDataMemberNotFound, StringComparison.Ordinal)
-            && error.Contains("Stack", StringComparison.Ordinal)), string.Join("\n", errors));
+        var notFound = RDCore.Runtime.LanguageCore.Exceptions.VBCompileError_MethodOrDataMemberNotFound;
+        Assert.IsTrue(errors.Any(error => error.Contains(notFound, StringComparison.Ordinal) && error.Contains("Stack", StringComparison.Ordinal)),
+            string.Join("\n", errors));
     }
 
     // MS-VBA's compile errors, by their message.

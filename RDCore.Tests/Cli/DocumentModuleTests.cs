@@ -131,8 +131,9 @@ public sealed class DocumentModuleTests
     {
         var errors = await LoadDocumentsAsync([(name, ProcedureOf("    Me.Stack 3"), super)], Program, Excel);
 
-        Assert.IsTrue(errors.Any(error => error.Contains(RDCore.Runtime.LanguageCore.Exceptions.VBCompileError_MethodOrDataMemberNotFound, StringComparison.Ordinal)
-            && error.Contains("Stack", StringComparison.Ordinal)), string.Join("\n", errors));
+        var notFound = RDCore.Runtime.LanguageCore.Exceptions.VBCompileError_MethodOrDataMemberNotFound;
+        Assert.IsTrue(errors.Any(error => error.Contains(notFound, StringComparison.Ordinal) && error.Contains("Stack", StringComparison.Ordinal)),
+            string.Join("\n", errors));
         Assert.IsEmpty(await LoadDocumentsAsync([(name, ProcedureOf("    Debug.Print Me.Name"), super)], Program, Excel), "the host's class declares Name");
     }
 
