@@ -148,6 +148,22 @@ public sealed class DocumentModuleTests
         Assert.IsEmpty(errors, string.Join("\n", errors));
     }
 
+    // MS-VBA (Excel): `Sheet1.Stack 42` in Module1 is "Method or data member not found" at `.Stack`: the document's type is early-bound in another module
+    // too. RD-VBA hosts no document, so there `Sheet1` names nothing (TheNameOfADocumentModule_StandsForNoDocument_InAnotherModule); a variable declared as
+    // the module's class is early-bound the same way.
+    [TestMethod]
+    public async Task AMemberOfAVariableOfADocumentModulesClass_ThatNeitherTheModuleNorItsHostDeclares_IsMethodOrDataMemberNotFound()
+    {
+        var errors = await LoadDocumentsAsync([("Sheet1", ProcedureOf("    Debug.Print 1"), DocClassType.ExcelWorksheet)],
+            ProgramThat("    Dim s As Sheet1", "    s.Stack 42"), Excel);
+
+        var notFound = RDCore.Runtime.LanguageCore.Exceptions.VBCompileError_MethodOrDataMemberNotFound;
+        Assert.IsTrue(errors.Any(error => error.Contains(notFound, StringComparison.Ordinal) && error.Contains("Stack", StringComparison.Ordinal)),
+            string.Join("\n", errors));
+        Assert.IsEmpty(await LoadDocumentsAsync([("Sheet1", ProcedureOf("    Debug.Print 1"), DocClassType.ExcelWorksheet)],
+            ProgramThat("    Dim s As Sheet1", "    Debug.Print s.Name"), Excel), "the host's class declares Name");
+    }
+
     // the code of a document module: one procedure, under Option Explicit.
     private static string ProcedureOf(string body) => string.Join("\r\n", "Option Explicit", "Public Sub Fill()", body, "End Sub", "");
 
