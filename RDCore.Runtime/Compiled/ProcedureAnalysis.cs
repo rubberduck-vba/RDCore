@@ -757,6 +757,14 @@ internal sealed partial class ProcedureAnalysis
         var assigned = Bind(assignment.Value);
         switch (Bind(assignment.Target))
         {
+            // a late-bound call (MS-VBAL §5.6.12) returns a Variant: called for the whole value, it is what a member of the kind assigned returns, as it is
+            // assigned; within an expression, it is a Variant operand, which the interpreter evaluates.
+            case BoundName { Symbol: var function }
+                when ResultKind is { } lateResult && IsOwnFunction(function) && assigned is BoundMember { IsLateBound: true } late:
+                return MemberCallOf(late, -1, offset, CallUse.Read, lateResult) ?? RefusedCall(late.Access, assignment.SourceLocation);
+            case BoundVariable variable when assigned is BoundMember { IsLateBound: true } late && SlotOf(variable) is { } lateSlot:
+                return MemberCallOf(late, lateSlot, offset, CallUse.Read, _slots[lateSlot])
+                    ?? RefusedCall(late.Access, assignment.SourceLocation);
             case BoundName { Symbol: var function } when ResultKind is { } result && IsOwnFunction(function):
                 return WholeCallOf(assigned) is { } resultCalled && ReturnsKind(resultCalled, result)
                     ? assigned switch
@@ -999,9 +1007,14 @@ internal sealed partial class ProcedureAnalysis
     // as a function is, for what it returns (MS-VBAL §5.3.1.7), never as a statement. A member of the default instance of a class (MS-VBAL §5.2.4.1.2) is
     // called on the object the session holds for it; one that holds none yet is the interpreter's, which makes the object (MS-VBAL §5.2.3.1.4). A member of
     // an object field of one of the procedure's records (this.Owner.Name) is called on the object the field holds, found where the record holds it. A member
-    // of a class of the standard library takes no Me parameter: the interpreter calls it.
+    // of a class of the standard library takes no Me parameter: the interpreter calls it. One of an object declared As Object is found late (LateBoundCallOf).
     private CallStep? MemberCallOf(BoundMember call, int result, int offset, CallUse use, ScalarKind? resultKind = null)
     {
+        if (call.IsLateBound)
+        {
+            return LateBoundCallOf(call, result, offset, use, resultKind);
+        }
+
         if (call is not { DeclaredClass: not null, Member: (VBProcedureMemberSymbol or VBFunctionMemberSymbol or VBPropertyGetMemberSymbol) and var member,
                 IsLateBound: false }
             || !CalledAs(member, use) || MemberParameters.Of(member) is not [{ IsImplicitMe: true }, ..])
@@ -1236,7 +1249,11 @@ internal sealed partial class ProcedureAnalysis
         // made in; a call more than one of whose arguments and target hold objects puts them in MS-VBA's order once they are evaluated
         // (CompiledCallee.SettlesTemporaries), and when only one holds them, the order they were made in is MS-VBA's. A call that makes a call inside an
         // argument that is not a call ahead of a call after it, or whose target's member calls make calls among their arguments, is the interpreter's.
-        var order = ArgumentOrder.Of(arguments);
+        // a call bound late evaluates its arguments as the interpreter does (ArgumentOrder.InWrittenOrder): one compiled code makes has no named or omitted
+        // argument, so its arguments by parameter are its arguments as written.
+        var order = site is { IsLateBound: true }
+            ? ArgumentOrder.InWrittenOrder(arguments.Select(static argument => argument.Value).ToArray())
+            : ArgumentOrder.Of(arguments);
         var returnedObjects = values.Count(static value => value is ObjectArgumentNode { Call: not null });
         var holdingObjects = values.Count(static value => Within(value).Any(static node => node is ObjectCallNode));
         var targetReturned = site is { Owner: { } target } && ArgumentOrder.IsCall(target) ? 1 : 0;
