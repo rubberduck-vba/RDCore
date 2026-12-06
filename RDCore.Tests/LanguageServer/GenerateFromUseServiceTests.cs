@@ -810,6 +810,38 @@ public sealed class GenerateFromUseServiceTests
         Assert.AreEqual(3, action.Edit!.DocumentChanges!.Single().TextDocumentEdit!.TextDocument.Version);
     }
 
+    // RD-VBA hosts no document: the name of a document module is reported not defined, and nothing declares it, which a variable or a procedure of its
+    // name would shadow (MS-VBAL §5.6.10): Sheet1 is Empty then, and Sheet1.TryStuff raises 424 when it runs.
+    [TestMethod]
+    [DataRow(9302, "    Sheet1.TryStuff", "Sheet1.TryStuff", DisplayName = "a member of the document, qualified")]
+    [DataRow(9302, "    Debug.Print Sheet1", "Sheet1", DisplayName = "its name as a value")]
+    [DataRow(9331, "    Sheet1 1", "Sheet1", DisplayName = "its name called")]
+    public async Task TheNameOfADocumentModule_IsNeverDeclared_ByTheCodeAction(int number, string statement, string written)
+    {
+        var program = Program(statement);
+        var at = At(program, written, "Sheet1");
+        var range = new Range(at.Start.Line, at.Start.Character, at.Start.Line, at.Start.Character);
+        var workspace = Workspace(program, sheets: [("Sheet1", "Option Explicit\r\nPublic Sub TryStuff()\r\nEnd Sub\r\n")]);
+
+        var actions = await ActionsAsync(Handler(workspace, createsFiles: true), range, CompileError(at, number));
+
+        Assert.IsFalse(actions.Any(action => action.Title.Contains("'Sheet1'", StringComparison.Ordinal)),
+            "no action names Sheet1: " + string.Join(" | ", actions.Select(action => action.Title)));
+    }
+
+    // the same use of a name no module has is declared, as it was: the document module is what the name is, where there is one.
+    [TestMethod]
+    public async Task TheNameOfNoModule_IsDeclaredAsAVariant_WhereItsMembersAreUsed()
+    {
+        var program = Program("    Foo.Bar");
+        var at = At(program, "Foo.Bar", "Foo");
+        var range = new Range(at.Start.Line, at.Start.Character, at.Start.Line, at.Start.Character);
+
+        var actions = await ActionsAsync(Handler(Workspace(program), createsFiles: true), range, CompileError(at, 9302));
+
+        CollectionAssert.Contains(actions.Select(action => action.Title).ToList(), "Declare 'Foo' As Variant");
+    }
+
     [TestMethod]
     public async Task TheCodeAction_IsResolvedToItsEdit_ForAClientThatResolvesIt()
     {

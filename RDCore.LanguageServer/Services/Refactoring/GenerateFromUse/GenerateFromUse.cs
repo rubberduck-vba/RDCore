@@ -152,7 +152,9 @@ internal sealed record class GenerateFromUsePlan(
 /// <remarks>
 /// <para>
 /// A variable that is not defined (<c>Option Explicit</c>) is declared with a <c>Dim</c> before the first statement of its procedure, of the type of its
-/// type hint, or else of the <c>Def</c><em>Type</em> directive that covers its name, or else the type its uses give it, or else <c>Variant</c>.
+/// type hint, or else of the <c>Def</c><em>Type</em> directive that covers its name, or else the type its uses give it, or else <c>Variant</c>. Neither it
+/// nor a <c>Sub</c> or <c>Function</c> is written under the name of a module of the project or of a type its module sees (<strong>MS-VBAL §5.6.10</strong>):
+/// it would shadow the module, which a document module, that RD-VBA does not host, is one of.
 /// </para>
 /// <para>
 /// A <c>Sub</c> or <c>Function</c> that is not defined is written after the calling procedure, <c>Private</c> unless a standard module calls it and another
@@ -228,7 +230,7 @@ internal static partial class GenerateFromUsePlanner
 
         public GenerateFromUsePlan? Variable(DeferredSymbolFact symbol)
         {
-            if (NameAt(symbol.Location.Range) is not { } name)
+            if (NameAt(symbol.Location.Range) is not { } name || IsDeclared(context, source, name.IdentifierName))
             {
                 return null;
             }
@@ -281,7 +283,7 @@ internal static partial class GenerateFromUsePlanner
 
         public GenerateFromUsePlan? Procedure(DeferredSymbolFact symbol)
         {
-            if (NameAt(symbol.Location.Range) is not { } name)
+            if (NameAt(symbol.Location.Range) is not { } name || IsDeclared(context, source, name.IdentifierName))
             {
                 return null;
             }
