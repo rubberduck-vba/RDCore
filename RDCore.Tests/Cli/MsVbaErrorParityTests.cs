@@ -71,7 +71,7 @@ public sealed class MsVbaErrorParityTests
     public async Task AnUnknownMemberOfAClosedSet_IsMethodOrDataMemberNotFound(string body)
         => StringAssert.Contains(string.Join(" / ", await LoadErrorsAsync(Classes, Modules, Program(body))), "Method or data member not found");
 
-    // MS-VBA: Compile error: Method or data member not found, at `.Stack` - Me is the object of the class its code is in (MS-VBAL §5.6.11), early-bound.
+    // MS-VBA: Compile error: Method or data member not found, at `.Stack`: Me is the object of the class its code is in (MS-VBAL §5.6.11), early-bound.
     [TestMethod]
     public async Task AnUnknownMemberOfMe_InAClassModule_IsMethodOrDataMemberNotFound()
     {
