@@ -148,23 +148,36 @@ internal sealed class RenameService(
     /// <returns>The workspace; <see langword="null"/> when the server holds none.</returns>
     public async Task<RenameWorkspace?> ComposeAsync(CancellationToken token)
     {
-        if (string.IsNullOrEmpty(documents.WorkspaceRoot))
+        var lone = documents.GetOpenLoneDocuments().ToList();
+        var hasWorkspace = !string.IsNullOrEmpty(documents.WorkspaceRoot);
+        if (!hasWorkspace && lone.Count == 0)
         {
             return null;
         }
 
         // the project the server runs, then the others: each is composed of its own modules, so that a name resolves in the project of the module that writes it.
-        List<RenameWorkspace.ProjectPart> parts = [await ComposeProjectAsync(documents.WorkspaceRoot, token)];
-        foreach (var other in workspaceProjects.Projects.Skip(1))
+        List<RenameWorkspace.ProjectPart> parts = [];
+        if (hasWorkspace)
         {
-            parts.Add(await ComposeProjectAsync(other.Root, token));
+            parts.Add(await ComposeProjectAsync(documents.WorkspaceRoot, token));
+            foreach (var other in workspaceProjects.Projects.Skip(1))
+            {
+                parts.Add(await ComposeProjectAsync(other.Root, token));
+            }
         }
 
+        // a document that is a module of no project is a project of its own, of its own module: a name of it is renamed there, and nowhere else.
+        foreach (var document in lone)
+        {
+            parts.Add(await ComposeProjectAsync(document.ProjectRoot, string.Empty, [document], token));
+        }
+
+        var described = hasWorkspace ? SymbolUri.Root(documents.WorkspaceRoot) : lone[0].ProjectRoot;
         return new RenameWorkspace(parts)
         {
             IsOpen = documents.IsOpen, ProjectFileEdit = ProjectFileEditOf, Stage = stagedFiles is null ? null : stagedFiles.Stage,
             Libraries = librarySource,
-            Described = library => referencedLibraries.DescribedSymbolsOf(SymbolUri.Root(documents.WorkspaceRoot), library),
+            Described = library => referencedLibraries.DescribedSymbolsOf(described, library),
         };
     }
 
@@ -202,12 +215,17 @@ internal sealed class RenameService(
             : null;
     }
 
-    private async Task<RenameWorkspace.ProjectPart> ComposeProjectAsync(string root, CancellationToken token)
+    private Task<RenameWorkspace.ProjectPart> ComposeProjectAsync(string root, CancellationToken token)
+        => ComposeProjectAsync(SymbolUri.Root(root), root, documents.GetProjectDocuments(root), token);
+
+    // the project of the documents, addressed under the root: a folder's, or the address of the one document of a project of its own
+    // (WorkspaceDocument.ProjectRoot).
+    private async Task<RenameWorkspace.ProjectPart> ComposeProjectAsync(
+        Uri workspaceRoot, string root, IEnumerable<WorkspaceDocument> projectDocuments, CancellationToken token)
     {
-        var workspaceRoot = SymbolUri.Root(root);
         var modules = new List<RenameWorkspace.DocumentModule>();
         var parts = new List<ModulePart>();
-        foreach (var document in documents.GetProjectDocuments(root))
+        foreach (var document in projectDocuments)
         {
             var parse = await parsing.ParseDocumentAsync(document.Id.Uri.ToUri(), token);
             if (parse.SyntaxTree is null)

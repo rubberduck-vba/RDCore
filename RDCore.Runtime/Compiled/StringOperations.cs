@@ -21,14 +21,8 @@ public static class StringOperations
     /// <returns>Whether the cell holds a text compiled code reads.</returns>
     public static bool TryRead(object? cell, out string? text)
     {
-        if (cell is ValueBindingHandle { IsKnown: true, Value: VBRuntimeValue<string> held })
-        {
-            text = held.StoredValue;
-            return true;
-        }
-
         text = null;
-        return false;
+        return cell is ValueBindingHandle { IsKnown: true } handle && handle.TryGetText(out text);
     }
 
     /// <summary>
@@ -50,7 +44,7 @@ public static class StringOperations
 
     /// <summary>
     /// Let-assigns <paramref name="text"/> to the String variable held in <paramref name="cell"/> (MS-VBAL §5.4.3.8): the variable holds the String it is
-    /// assigned, as it is.
+    /// assigned, as it is, held as its text (<see cref="ValueBindingHandle.StoreText"/>).
     /// </summary>
     /// <param name="cell">The cell of the String variable.</param>
     /// <param name="text">The text assigned; <see langword="null"/> for <c>vbNullString</c>.</param>
@@ -62,7 +56,7 @@ public static class StringOperations
             return false;
         }
 
-        handle.Store(new VBRuntimeValue<string>(text!), isKnown: true);
+        handle.StoreText(text);
         return true;
     }
 
@@ -90,7 +84,7 @@ public static class StringOperations
                 return false;
             }
 
-            handle.Store(new VBRuntimeValue<string>(string.Concat(held, text)), isKnown: true);
+            handle.StoreText(string.Concat(held, text));
             appender = new TextAppender();
             return true;
         }

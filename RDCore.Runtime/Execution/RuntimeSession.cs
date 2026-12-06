@@ -60,6 +60,15 @@ internal sealed class RuntimeSession(
         get => _runsUnattended;
         set => _runsUnattended = value;
     }
+
+    // set by the run's start, and by code run beside a stop, and read by the program's waits on the person, on its own thread.
+    private volatile RunningClock? _runningClock;
+
+    public RunningClock? RunningClock
+    {
+        get => _runningClock;
+        set => _runningClock = value;
+    }
     public IReadOnlyList<ReferencePriorityInfo> References { get; init; } = references;
     public IRuntimeOutput Output { get; init; } = output;
     public RDCore.SDK.Runtime.Libraries.ILibrarySource? Libraries { get; init; }
@@ -67,7 +76,9 @@ internal sealed class RuntimeSession(
 
     public IObjectLifecycle? Lifecycle { get; set; }
 
-    public ISessionExternalObjects ExternalObjects => LazyInitializer.EnsureInitialized(ref _externalObjects, () => new SessionExternalObjects(Turn));
+    // read at every object release: the initializer's lambda, which captures the session, is made only until the first read.
+    public ISessionExternalObjects ExternalObjects
+        => _externalObjects ?? LazyInitializer.EnsureInitialized(ref _externalObjects, () => new SessionExternalObjects(Turn));
 
     private SessionExternalObjects? _externalObjects;
 

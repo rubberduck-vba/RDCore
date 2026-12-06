@@ -35,6 +35,12 @@ internal static class WorkspaceFileOperationFilters
     /// </summary>
     public static DidRenameFileRegistrationOptions.StaticOptions DidRename { get; } = new() { Filters = All };
 
+    /// <summary>
+    /// The file a client's URI names, read as a document URI is: a client escapes a drive letter's colon (file:///c%3A/...), which <see cref="Uri.LocalPath"/>
+    /// of the URI as it arrived does not undo.
+    /// </summary>
+    public static Uri LocalUri(Uri uri) => DocumentUri.From(uri.OriginalString).ToUri();
+
     private static FileOperationFilter Filter(string glob, FileOperationPatternKind kind) => new()
     {
         Scheme = "file",
@@ -107,7 +113,7 @@ internal sealed class DidCreateWorkspaceFilesHandler(
 {
     public override async Task<Unit> Handle(DidCreateFileParams request, CancellationToken cancellationToken)
     {
-        var uris = request.Files.Select(file => file.Uri).ToList();
+        var uris = request.Files.Select(file => WorkspaceFileOperationFilters.LocalUri(file.Uri)).ToList();
         await WorkspaceFileOperationFilters.ReportAsync(files.CreatedAsync(uris, CancellationToken.None), server, logger);
         return Unit.Value;
     }
@@ -150,7 +156,7 @@ internal sealed class DidDeleteWorkspaceFilesHandler(
 {
     public override async Task<Unit> Handle(DidDeleteFileParams request, CancellationToken cancellationToken)
     {
-        var uris = request.Files.Select(file => file.Uri).ToList();
+        var uris = request.Files.Select(file => WorkspaceFileOperationFilters.LocalUri(file.Uri)).ToList();
         await WorkspaceFileOperationFilters.ReportAsync(files.DeletedAsync(uris, CancellationToken.None), server, logger);
         return Unit.Value;
     }

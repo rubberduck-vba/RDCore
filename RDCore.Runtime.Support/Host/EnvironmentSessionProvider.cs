@@ -214,7 +214,7 @@ public sealed class EnvironmentSessionProvider(
     public IHostInteractionChannel? Interaction { get; set; }
 
     /// <inheritdoc/>
-    public bool IsComposed => _session is not null;
+    public bool IsComposed => Composed is not null;
 
     /// <inheritdoc/>
     public string ProjectName { get; private set; } = string.Empty;

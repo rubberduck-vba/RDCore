@@ -719,6 +719,12 @@
   <data name="Config_Summary" xml:space="preserve">
     <value>Shows the settings of the platform, and sets them for you</value>
   </data>
+  <data name="Config_Schema_Usage" xml:space="preserve">
+    <value>rdc config --schema vscode [folder] writes the platform's settings as the VS Code extension contributes them, to the folder given or the current one.</value>
+  </data>
+  <data name="Config_Schema_Written" xml:space="preserve">
+    <value>{0} settings written for VS Code to {1}.</value>
+  </data>
   <data name="Config_Reset_Detail" xml:space="preserve">
     <value>Puts a setting, a section, or every setting back as the platform was deployed</value>
   </data>
