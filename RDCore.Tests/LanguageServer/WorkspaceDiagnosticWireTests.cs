@@ -222,7 +222,7 @@ public sealed class WorkspaceDiagnosticWireTests
         await started.Task.WaitAsync(timeout.Token);
         _incoming.Arrived(new Uri(Path.Combine(Root, "Elsewhere.bas")));
 
-        // a client answers ContentModified with an empty report and does not pull again; ServerCancelled with retriggerRequest it does.
+        // a client answers ContentModified with an empty report and does not pull again; it pulls again on ServerCancelled with retriggerRequest.
         await Assert.ThrowsAsync<Exception>(() => pulling);
         JObject error;
         lock (wire)
