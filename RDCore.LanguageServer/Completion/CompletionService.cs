@@ -582,7 +582,7 @@ internal sealed class CompletionService(
 
         // a document of no project's - one that is no file, or of a server with no workspace - is a project of its own: no module of the workspace is composed
         // with it. A fragment the shell completes is of the workspace.
-        var isOwnProject = !address.IsFile || documents.WorkspaceRoot.Length == 0;
+        var isOwnProject = !address.IsFile || documents.WorkspaceRoot.Length == 0 || documents.IsLone(address);
 
         // any other document is completed in the project that loaded it, and so is a line typed at a prompt: the primary project's.
         var root = !isOwnProject && documents.TryGetDocument(address, out var holder) ? holder.WorkspaceRoot : documents.WorkspaceRoot;
@@ -611,7 +611,7 @@ internal sealed class CompletionService(
     // a document of no project's has none.
     private IEnumerable<string> ProjectConstantsOf(Uri address)
     {
-        if (!address.IsFile || documents.WorkspaceRoot.Length == 0)
+        if (!address.IsFile || documents.WorkspaceRoot.Length == 0 || documents.IsLone(address))
         {
             return [];
         }

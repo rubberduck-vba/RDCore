@@ -123,7 +123,7 @@ internal sealed class SemanticTokensService(IWorkspaceDocumentService documents,
 
         // the class modules of the document's project are types, whatever module is being highlighted. A document that is no file, or of a server with no workspace,
         // is a project of its own (SymbolUri.RootOf), as completion composes it: its own module is the only one there is.
-        var isOwnProject = !documentUri.IsFile || documents.WorkspaceRoot.Length == 0;
+        var isOwnProject = !documentUri.IsFile || documents.WorkspaceRoot.Length == 0 || documents.IsLone(documentUri);
         IEnumerable<WorkspaceDocument> modules = isOwnProject
             ? (documents.TryGetModule(documentUri, out var own) ? [own] : [])
             : documents.TryGetDocument(documentUri, out var holder) ? documents.GetProjectDocuments(holder.WorkspaceRoot) : documents.GetAllDocuments();
