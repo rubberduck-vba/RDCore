@@ -1,6 +1,9 @@
 using System.IO.Abstractions.TestingHelpers;
 using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
+using OmniSharp.Extensions.LanguageServer.Protocol.Models;
+using OmniSharp.Extensions.LanguageServer.Protocol.Server;
+using RDCore.LanguageServer.Server.Handlers.Workspace;
 using RDCore.LanguageServer.Workspace.Services;
 using RDCore.SDK.Workspace;
 
@@ -161,13 +164,27 @@ public sealed class WorkspaceFileOperationServiceTests
     [TestMethod]
     public async Task AModuleDeleted_ByAClientThatEscapesTheDriveColon_IsRemoved_AndTheOthersStay()
     {
-        // VS Code sends file:///c%3A/... for a file on drive C:.
-        var escaped = new Uri("file://" + (Root.Contains(':') ? "/" : string.Empty) + Root.Replace(":", "%3A").Replace('\\', '/') + "/A.bas");
+        var handler = new DidDeleteWorkspaceFilesHandler(_sut, Substitute.For<ILanguageServerFacade>(), NullLogger<DidDeleteWorkspaceFilesHandler>.Instance);
 
-        await _sut.DeletedAsync([RDCore.LanguageServer.Server.Handlers.Workspace.WorkspaceFileOperationFilters.LocalUri(escaped)], CancellationToken.None);
+        await handler.Handle(new DidDeleteFileParams { Files = new Container<FileDelete>(new FileDelete { Uri = ClientUriOf("A.bas") }) }, CancellationToken.None);
 
         CollectionAssert.AreEqual(new[] { "src/B.cls", "src/Sheet1.doccls" }, Modules);
     }
+
+    [TestMethod]
+    public async Task AModuleCreated_ByAClientThatEscapesTheDriveColon_IsAdded()
+    {
+        Write("New.bas", "New");
+        var handler = new DidCreateWorkspaceFilesHandler(_sut, Substitute.For<ILanguageServerFacade>(), NullLogger<DidCreateWorkspaceFilesHandler>.Instance);
+
+        await handler.Handle(new DidCreateFileParams { Files = new Container<FileCreate>(new FileCreate { Uri = ClientUriOf("New.bas") }) }, CancellationToken.None);
+
+        CollectionAssert.AreEqual(new[] { "A.bas", "src/B.cls", "src/Sheet1.doccls", "New.bas" }, Modules);
+    }
+
+    // VS Code sends file:///c%3A/... for a file on drive C:.
+    private static Uri ClientUriOf(string relativePath)
+        => new("file://" + (Root.Contains(':') ? "/" : string.Empty) + Root.Replace(":", "%3A").Replace('\\', '/') + "/" + relativePath);
 
     [TestMethod]
     public async Task WhatIsOutsideTheWorkspace_InADotFolder_OrTheProjectFile_IsNothingOfTheProject()
