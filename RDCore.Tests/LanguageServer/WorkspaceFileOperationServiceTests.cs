@@ -166,7 +166,9 @@ public sealed class WorkspaceFileOperationServiceTests
     {
         var handler = new DidDeleteWorkspaceFilesHandler(_sut, Substitute.For<ILanguageServerFacade>(), NullLogger<DidDeleteWorkspaceFilesHandler>.Instance);
 
-        await handler.Handle(new DidDeleteFileParams { Files = new Container<FileDelete>(new FileDelete { Uri = ClientUriOf("A.bas") }) }, CancellationToken.None);
+        var deleted = new DidDeleteFileParams { Files = new Container<FileDelete>(new FileDelete { Uri = ClientUriOf("A.bas") }) };
+
+        await handler.Handle(deleted, CancellationToken.None);
 
         CollectionAssert.AreEqual(new[] { "src/B.cls", "src/Sheet1.doccls" }, Modules);
     }
@@ -177,7 +179,9 @@ public sealed class WorkspaceFileOperationServiceTests
         Write("New.bas", "New");
         var handler = new DidCreateWorkspaceFilesHandler(_sut, Substitute.For<ILanguageServerFacade>(), NullLogger<DidCreateWorkspaceFilesHandler>.Instance);
 
-        await handler.Handle(new DidCreateFileParams { Files = new Container<FileCreate>(new FileCreate { Uri = ClientUriOf("New.bas") }) }, CancellationToken.None);
+        var created = new DidCreateFileParams { Files = new Container<FileCreate>(new FileCreate { Uri = ClientUriOf("New.bas") }) };
+
+        await handler.Handle(created, CancellationToken.None);
 
         CollectionAssert.AreEqual(new[] { "A.bas", "src/B.cls", "src/Sheet1.doccls", "New.bas" }, Modules);
     }
