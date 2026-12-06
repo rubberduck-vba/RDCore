@@ -3,6 +3,7 @@ using RDCore.Parsing;
 using RDCore.SDK.Extensibility.Diagnostics;
 using RDCore.SDK.Model.Source;
 using RDCore.SDK.Platform.Protocol;
+using RDCore.SDK.Workspace;
 using RDCore.Tests.Cli;
 
 namespace RDCore.Tests.Diagnostics;
@@ -42,4 +43,22 @@ public sealed class ModuleFindingRangeTests
     [DynamicData(nameof(Analyzers))]
     public void AModuleWithALineAfterTheFirst_IsReportedOnItsFirstLineWhole(IModuleAnalyzer analyzer)
         => Assert.AreEqual(Range(0, 0, 1, 0), RangeOf(analyzer, "' hi\r\n"));
+
+    // a block's code is the lines between its header and its end: with none, the module's text is empty and ends where it starts, on the line after the header.
+    [TestMethod]
+    [DynamicData(nameof(Analyzers))]
+    public void ABlockWithAnEmptyBody_EndsWhereItsOwnTextEnds(IModuleAnalyzer analyzer)
+    {
+        var file = new Uri(Path.Combine(ModuleWorkspace.Root, "Shapes.cls"));
+        var parse = FileLevelStatementsOn.Parser().Parse(file, "Public Sub Main()\r\nEnd Sub\r\nModule Helpers\r\nEnd Module\r\n");
+        var uri = RDCoreDocument.BlockUri(file, "Helpers");
+        var block = new RDCoreDocument(file, parse).ParseOf(uri)!;
+        var semantics = new ModuleSemanticsDto(uri, false, [], [], []);
+
+        var range = analyzer.Analyze(new ModuleAnalysisContext(uri, block, semantics)).Single().Range;
+
+        var own = block.SyntaxTree!.SourceLocation.Range;
+        Assert.AreEqual(new SourceRange(new SourcePosition(own.Start.Line, 0), own.End), range);
+        Assert.IsLessThan(0, range.End.CompareTo(new SourcePosition(own.Start.Line + 1, 0)), "it ends before the line after it, where the block's own end is");
+    }
 }
