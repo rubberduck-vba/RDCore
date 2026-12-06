@@ -29,7 +29,7 @@ pulls diagnostics is answered when every phase is. An analyzer that does not say
 The severity of a finding is a choice of the analyzer ([**RD-VBAL §2.6** Diagnostics](rd-vbal.2.6.diagnostics.md)): a **Hint** states a fact, an **Information**
 (a *suggestion*) is a finding that a code action could fix, and a **Warning** is serious enough to break a build that treats warnings as errors.
 
-A module can belong to no project (`DiagnoseDocumentPayload.BelongsToNoProject`, `ModuleAnalysisContext.BelongsToNoProject`): the program a client itself runs and edits, which the host holds as the session's module, and a `.rdc` program, which is no module of a project whoever opens it (**RD-VBAL §2.2.3**). What only a project's author can act on is not said of it: the findings about the module's own name (`RDC11034`, `RDC11054`) and `RDC00417`.
+A module can belong to no project (`DiagnoseDocumentPayload.BelongsToNoProject`, `ModuleAnalysisContext.BelongsToNoProject`): the program a client itself runs and edits, which the host holds as the session's module, and a `.rdc` program, which is never a module of a project, whoever opens it (**RD-VBAL §2.2.3**). What is about a module's place in a project is not said of it: the findings about the module's own name (`RDC11034`, `RDC11054`), which MS-VBA would refuse on import, and `RDC00417`, which files the module in a folder of the project.
 
 |Code|Title|Severity|Reads|
 |---|---|---|---|
