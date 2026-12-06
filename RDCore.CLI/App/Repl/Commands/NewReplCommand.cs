@@ -12,7 +12,7 @@ internal sealed class NewReplCommand : IReplCommand
     public async Task<ReplCommandResult> ExecuteAsync(ReplCommandContext context, string arguments, CancellationToken token)
     {
         // the variables the program made are gone: a new program starts from nothing. It is the module of the document the program is that goes, and the
-        // document is still the program's.
+        // document stays the program's.
         await ReplExecution.DiscardProgramAsync(context, token);
 
         // a new program is not the file that was loaded: the language server is told the document is closed, not that it was emptied.
