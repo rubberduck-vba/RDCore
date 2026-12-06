@@ -1349,6 +1349,36 @@ public sealed class CompletionServiceTests
         Assert.IsTrue(items.All(item => item.LabelDetails?.Description is { Length: > 0 } == inferred), string.Join(", ", items.Select(item => item.Label)));
     }
 
+    // a member the procedure accesses on a name that its type does not say it has is offered after the dot, marked as inferred from the code's use of it:
+    // Generate From Use writes it from the same facts (RD-VBAL §2.4.4).
+    [TestMethod]
+    [DataRow("Dim c As Thing", DisplayName = "a type nothing declares")]
+    [DataRow("Dim c As Widget", DisplayName = "a class of the project that has no such member")]
+    [DataRow("Dim c As Object", DisplayName = "an Object")]
+    [DataRow("Dim c As Variant", DisplayName = "a Variant")]
+    [DataRow("Debug.Print 1", DisplayName = "a name nothing declares")]
+    public async Task AMemberTheProcedureUsesThatNothingDeclares_IsOffered_AsInferred(string declaration)
+    {
+        var (source, position) = At($"Attribute VB_Name = \"Main\"\r\nPublic Sub Run()\r\n    {declaration}\r\n    c.TrySomething 1\r\n    c.|\r\nEnd Sub\r\n");
+
+        var items = (await Sut().CompleteFragmentAsync("Main", source, position, CancellationToken.None)).Items.ToArray();
+
+        var item = items.SingleOrDefault(each => each.Label == "TrySomething");
+        Assert.IsNotNull(item, string.Join(", ", items.Select(each => each.Label)));
+        Assert.IsTrue(item.LabelDetails?.Description is { Length: > 0 }, "marked as inferred");
+    }
+
+    // a member the procedure accesses on another name is that name's: it is not offered after this one's dot.
+    [TestMethod]
+    public async Task AMemberTheProcedureUsesOnAnotherObject_IsNotOffered()
+    {
+        var labels = await LabelsAsync(
+            "Attribute VB_Name = \"Main\"\r\nPublic Sub Run()\r\n    Dim c As Widget\r\n    Dim d As Object\r\n    d.TrySomething 1\r\n    c.|\r\nEnd Sub\r\n");
+
+        CollectionAssert.Contains(labels, "Grow", "the class's own members are offered");
+        CollectionAssert.DoesNotContain(labels, "TrySomething");
+    }
+
     // an Object Set to what CreateObject creates is known, by the list, to be of the class the identifier names: whether or not the project references its library.
     [TestMethod]
     [DataRow(new string[0], DisplayName = "not referenced")]

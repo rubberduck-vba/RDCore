@@ -25,6 +25,7 @@ using RDCore.SDK.Platform.Protocol;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Runtime.Libraries;
 using RDCore.SDK.Runtime.StdLib;
+using RDCore.SDK.Semantics;
 using RDCore.Runtime.LanguageCore.Static;
 using RDCore.Runtime.LanguageCore.Static.Abstract;
 using RDCore.SDK.Server.Configuration;
@@ -132,6 +133,11 @@ internal interface ICompletionService
 /// An <c>Object</c> or a <c>Variant</c> has no members known when the code is written. For a variable of one, the list offers the members of the classes the module
 /// <c>Set</c>s it to an object of, when <c>CreateObject</c> creates it with a constant identifier (<see cref="ObjectClassInference"/>) - read from the library's
 /// description when the project does not reference it, without the workspace being composed with it. That is a fact for the list only: the member stays late-bound.
+/// </para>
+/// <para>
+/// A member the procedure accesses on a name that its type does not say it has - of a class of the project, of a type nothing declares, an <c>Object</c> or
+/// a <c>Variant</c>, or a name nothing declares - is offered too, marked as inferred from the code's use of it (RD-VBAL §2.4.4): the static pass of the
+/// procedure states it (<see cref="DeferredMemberFact"/>), as it does for Generate From Use, which writes the member.
 /// </para>
 /// </remarks>
 internal sealed class CompletionService(
@@ -728,10 +734,46 @@ internal sealed class CompletionService(
         WorkspaceComposition Composition, Uri WorkspaceRoot, Uri ModuleUri, ModuleNode Module, ProjectModules Project, LexicalScope Scope,
         StaticEnvironment Environment);
 
+    // the members of the value of an expression, as its type gives them (KnownMembersOf); and the members the procedure accesses on it that its type does not
+    // say it has (UsedMembersOf), each once.
+    private IReadOnlyList<CompletionCandidate> MembersOfValue(MemberSite site, ExpressionNode expression, VBType? with, VBType? type)
+    {
+        var known = KnownMembersOf(site, expression, with, type);
+        var used = UsedMembersOf(site, expression)
+            .Where(candidate => !known.Any(member => string.Equals(member.Label, candidate.Label, StringComparison.OrdinalIgnoreCase)))
+            .ToList();
+        return used.Count == 0 ? known : [.. known, .. used];
+    }
+
+    // the members a procedure accesses on a name that its type does not say it has (DeferredMemberFact), the static pass of the procedure the name is written
+    // in states: after `c.Pack 3`, `c.` offers Pack, whether c is of a class of the project that has no Pack, of a type nothing declares, an Object, or a
+    // name nothing declares. Each is marked as inferred, from the code's use of it; Generate From Use writes it from the same facts.
+    private static IEnumerable<CompletionCandidate> UsedMembersOf(MemberSite site, ExpressionNode expression)
+    {
+        if (expression is not SimpleNameExpressionNode name
+            || site.Module.Children.OfType<MemberDeclarationNode>().FirstOrDefault(member => member is not ExternalMemberDeclarationNode
+                && member.SourceLocation.Range.Start <= name.SourceLocation.Range.Start
+                && name.SourceLocation.Range.End <= member.SourceLocation.Range.End) is not { } procedure)
+        {
+            return [];
+        }
+
+        var model = StatementStaticSemanticsEvaluator.Analyze(new SDK.Model.Symbols.Abstract.SemanticId(site.Scope.Uri), new StatementBlock([.. procedure.Children]), default,
+            procedure.MemberKind, new StaticEvaluationContext(site.Composition.Resolver, site.Scope, Environment: site.Environment));
+        return model.DeferredMembers
+            .Where(fact => string.Equals(fact.Receiver, name.IdentifierName, StringComparison.OrdinalIgnoreCase))
+            .DistinctBy(fact => fact.Member, StringComparer.OrdinalIgnoreCase)
+            .Select(fact => new CompletionCandidate(fact.Member,
+                fact.Uses.Any(use => use.Kind is DeferredUseKind.Call) ? CompletionItemKind.Method : CompletionItemKind.Property, null, null, null, 0)
+            {
+                IsInferred = true,
+            });
+    }
+
     // the members of the value of an expression: those of its declared type; or, when that is an Object or a Variant, which has none known when the code is
     // written, those of every class the project Sets it to an object of (ObjectClassInference), each marked as inferred - a fact for the list, which changes
     // nothing of what the expression is.
-    private IReadOnlyList<CompletionCandidate> MembersOfValue(MemberSite site, ExpressionNode expression, VBType? with, VBType? type)
+    private IReadOnlyList<CompletionCandidate> KnownMembersOf(MemberSite site, ExpressionNode expression, VBType? with, VBType? type)
     {
         var context = new StaticEvaluationContext(site.Composition.Resolver, site.Scope, EnclosingWithTargetType: with, Environment: site.Environment);
 

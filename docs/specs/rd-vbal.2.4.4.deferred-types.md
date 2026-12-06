@@ -103,7 +103,8 @@ A `DeferredMemberFact` states a member accessed on a receiver that is a name: a 
 variable of a class of the project that declares no member of that name (**MS-VBAL §5.6.12**), or a variable declared as a type nothing declares
 (**VBC09311** _User-defined type not defined_), whose declared type is the name its `As` clause writes. It holds the receiver's name and declared type, the
 member's name, every access (its value read, a value assigned to it, a call with its argument types, or a member of what it returns), and the candidates
-of its value with the type they resolve to. What a `With` block's target or another member gives is not a receiver.
+of its value with the type they resolve to. What a `With` block's target or another member gives is not a receiver. Completion offers each member the
+procedure accesses on the receiver after the receiver's dot, marked inferred.
 
 ### Candidate Classes
 
@@ -300,6 +301,7 @@ refuses a standard module with a `Bar()`.
 |The class `CreateObject` creates, by its programmatic identifier|`ObjectCreationFactTests`|
 |What a hover says a name may hold|`CandidateHoverTests`|
 |The members of the inferred classes, marked inferred|`CompletionServiceTests`|
+|The members the procedure accesses on the receiver, marked inferred; none of another receiver|`CompletionServiceTests`|
 |The type the fixes of **RDC00106** and **RDC00117** declare|`MaterializedTypeFixTests`|
 |The type the fix of **RDC00128** declares|`UndeclaredVariableAnalyzerTests`|
 |Declare As Class: each offer runs the same program and raises no new diagnostic; each refusal and where|`DeclareAsClassServiceTests`|
