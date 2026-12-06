@@ -48,11 +48,7 @@ internal static class AnalysisFixture
                     throw new InvalidOperationException($"The workspace did not load: {string.Join("; ", problems)}");
                 }
 
-                var analyses = new RDCore.Runtime.Support.Host.ProjectAnalysisSessions(RuntimeEnvironmentProfile.Default, fileSystem,
-                    NullLogger<RDCore.Runtime.Support.Host.ProjectAnalysisSessions>.Instance);
-                var result = await new HostSemanticsHandler(provider, analyses,
-                        RDCore.SDK.Extensibility.Annotations.AnnotationCatalogue.From(new NoExtensions(), NullLogger.Instance))
-                    .Handle(new HostSemanticsParams { ModuleName = Modules.BigName }, CancellationToken.None);
+                var result = await new HostSemanticsHandler(provider, new RDCore.Runtime.Support.Host.ProjectAnalysisSessions(RuntimeEnvironmentProfile.Default, fileSystem, NullLogger<RDCore.Runtime.Support.Host.ProjectAnalysisSessions>.Instance)).Handle(new HostSemanticsParams { ModuleName = Modules.BigName }, CancellationToken.None);
                 var semantics = PlatformJson.Deserialize<SemanticsPayload>(result.Json).Modules
                     .Single(module => module.Module.Fragment.TrimStart('#') == Modules.BigName);
                 var uri = workspace.DocumentOf(workspace.Modules.Single(module => module.Name == Modules.BigName));
@@ -63,18 +59,6 @@ internal static class AnalysisFixture
         {
             Directory.Delete(folder, recursive: true);
         }
-    }
-
-    // a platform with no extensions: no member of the module is an entry point an extension calls.
-    private sealed class NoExtensions : RDCore.SDK.Extensibility.IExtensionsProvider
-    {
-        public RDCore.SDK.Extensibility.ExtensionInfo? Describe(string name, string description, string? runtimeIdentifier = null) => null;
-
-        public IEnumerable<RDCore.SDK.Extensibility.ExtensionInfo> Discover() => [];
-
-        public bool Allow(RDCore.SDK.Extensibility.ExtensionInfo extension) => false;
-
-        public bool Block(RDCore.SDK.Extensibility.ExtensionInfo extension) => false;
     }
 }
 

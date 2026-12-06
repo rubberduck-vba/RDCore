@@ -104,7 +104,7 @@ public sealed class ProjectAnalysisSessionTests
 
     private async Task<string[]> ModelsAtAsync(string root, string module)
     {
-        var result = await new HostSemanticsHandler(_runtime, _analyses, ModuleWorkspace.NoExtensionAnnotations()).Handle(
+        var result = await new HostSemanticsHandler(_runtime, _analyses).Handle(
             new HostSemanticsParams { ModuleName = module, ModuleUri = SymbolUri.Module(root, module) }, CancellationToken.None);
         return [.. PlatformJson.Deserialize<SemanticsPayload>(result.Json).Modules.Select(model => model.Module.AbsoluteUri)];
     }
