@@ -57,6 +57,12 @@ internal record class WorkspaceDocument
     public IReadOnlyList<string> Projects { get; init; }
 
     /// <summary>
+    /// Whether the document is a module of no project: one the client opened that no project lists, a file or not. It is a project of its own, which the host
+    /// analyzes in a session of its own (<see cref="ProjectRoot"/>).
+    /// </summary>
+    public bool IsLone => Projects.Count == 0;
+
+    /// <summary>
     /// A unique identifier for the document, represented as a URI.
     /// </summary>
     /// <remarks>
