@@ -616,7 +616,7 @@ public sealed class DocumentDiagnosticsServiceTests
             ? new WorkspaceDocument(address.LocalPath, string.Empty, "Public Sub Foo()\r\nEnd Sub") { Projects = [] }
             : new WorkspaceDocument(address, "Public Sub Foo()\r\nEnd Sub");
 
-    // a document that is a module of no project - an untitled buffer, a file no project lists in a folder-less server, one outside the workspace's folders -
+    // a document that is a module of no project (an untitled buffer, a file no project lists in a folder-less server, one outside the workspace's folders)
     // is a project of its own, which the host analyzes in a session of its own: the module is asked for by its address under the document's own, and what
     // the host found of it is what the provider is given. A module of the workspace by its name is another module, and is never the one asked for.
     [TestMethod]

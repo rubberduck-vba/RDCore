@@ -444,7 +444,7 @@ internal sealed class SymbolSyncService(
 
     // the implicit project of each document the client holds open that no project lists is analyzed by the host, in a session of its own that is never run:
     // the document is the only module of it. The documents are the ones the document service says (GetOpenLoneDocuments), whichever sync is running; the
-    // project of one that closed, or that a project lists now, is let go of.
+    // project of one that closed, or that a project lists, is let go of.
     private async Task SyncLoneProjectsAsync(IRDCoreClientApp host, CancellationToken token)
     {
         var lone = documents.GetOpenLoneDocuments().ToList();
@@ -515,7 +515,7 @@ internal sealed class SymbolSyncService(
         }
     }
 
-    // the implicit project of the root is composed in the host, against the primary project as it is now.
+    // the implicit project of the root is composed in the host, against the current primary project.
     private bool IsLoneComposed(Uri root) => _analyzedLone.TryGetValue(root, out var against) && ReferenceEquals(against, PrimaryProject());
 
     private ProjectFile? PrimaryProject()
@@ -644,7 +644,7 @@ internal sealed class SymbolSyncService(
             return;
         }
 
-        // a document that is a module of no project is the only module of a project of its own: it is no module of the workspace, and none is defined by it.
+        // a document that is a module of no project is the only module of a project of its own: it defines no module of the workspace.
         if (document.IsLone)
         {
             await SyncLoneDocumentAsync(host, document, parseResult, token);
