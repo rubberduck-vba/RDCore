@@ -42,18 +42,18 @@ internal sealed class DeclarationNameDivergenceAnalyzer : IModuleAnalyzer
 
     private static IEnumerable<AnalyzerFinding> OwnNameOf(ModuleNode module, string moduleName, int startLine)
     {
-        // a module that says no name is reported where its code starts: the line after a block's header, so that a block's own '@IgnoreModule reaches it.
         // the module's own name (MS-VBAL §4.2): its VB_Name, or its file's when it says none, as the language server names the module. MS-VBA refuses to
         // rename or import a module so named.
-        var said = module.GetDeclaredNameDirective();
+        // a module that says no name is reported where its code starts: the line after a block's header, so that a block's own '@IgnoreModule reaches it.
+        var where = module.GetDeclaredNameDirective()?.SourceLocation.Range ?? new SourceRange(startLine, 0, startLine, 0);
         if (VBIdentifier.IsReservedIdentifier(moduleName))
         {
-            yield return Finding(RDCoreDiagnosticId.ModuleNamedWithAReservedIdentifier, said?.SourceLocation.Range ?? new SourceRange(startLine, 0, startLine, 0),
+            yield return Finding(RDCoreDiagnosticId.ModuleNamedWithAReservedIdentifier, where,
                 RDCoreDiagnosticsResources.ModuleNamedWithAReservedIdentifier_Message, moduleName);
         }
         else if (IsRefusedByMSVBAButAsATypeMember(moduleName))
         {
-            yield return Finding(RDCoreDiagnosticId.NameRefusedByMSVBA, said?.SourceLocation.Range ?? new SourceRange(startLine, 0, startLine, 0),
+            yield return Finding(RDCoreDiagnosticId.NameRefusedByMSVBA, where,
                 RDCoreDiagnosticsResources.NameRefusedByMSVBA_ModuleMessage, moduleName);
         }
     }
