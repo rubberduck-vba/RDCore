@@ -23,7 +23,8 @@ public sealed class ReplBufferModuleTests
 {
     private static readonly string Root = Path.Combine(Path.GetTempPath(), "rdcore-repl-buffer");
 
-    private readonly MockFileSystem _files = new(new Dictionary<string, MockFileData> { [Path.Combine(Root, "FIZZBUZZ.rdc")] = new("10 Dim Left As Long\r\n20 Left = 1\r\n") }, Root);
+    private readonly MockFileSystem _files = new(
+        new Dictionary<string, MockFileData> { [Path.Combine(Root, "FIZZBUZZ.rdc")] = new("10 Dim Left As Long\r\n20 Left = 1\r\n") }, Root);
     private readonly ReplProgram _program = new();
     private readonly IReplPlatformClient _platform = Substitute.For<IReplPlatformClient>();
     private ReplWorkspace? _workspace;
@@ -47,7 +48,8 @@ public sealed class ReplBufferModuleTests
             .Returns(Task.FromResult(new DebugBreakpointsResult()));
         _platform.ExecuteAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromResult(new ExecuteResult { Outcome = ExecutionOutcome.Completed }));
-        _platform.AnalyzeAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(new SessionAnalyzeResult { Diagnostics = [], Providers = 1 });
+        _platform.AnalyzeAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(new SessionAnalyzeResult { Diagnostics = [], Providers = 1 });
 
         _workspace = await ReplWorkspace.CreateAsync(new MockFileSystem(), Substitute.For<IProjectFileWriter>());
         _document = new ReplDocument(_program, _platform, _workspace);
@@ -128,7 +130,8 @@ public sealed class ReplBufferModuleTests
 
         // what the host holds: the module the shell runs, and the document the language server has open, which are one module when they are named alike.
         var body = _program.ToModuleSource();
-        var names = new[] { ModulesNamedTo(nameof(IReplPlatformClient.ExecuteAsync), 1).Last(), DocumentModule }.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        var run = ModulesNamedTo(nameof(IReplPlatformClient.ExecuteAsync), 1).Last();
+        var names = new[] { run, DocumentModule }.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
         var sources = names.ToDictionary(name => name, name => ModuleWorkspace.StandardModule(name, body), StringComparer.OrdinalIgnoreCase);
         const string workspacesOwn = "Program";
         var host = await ModuleWorkspace.SemanticsAsync([], sources.GetValueOrDefault(workspacesOwn) ?? ModuleWorkspace.StandardModule(workspacesOwn),
