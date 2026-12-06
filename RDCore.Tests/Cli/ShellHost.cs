@@ -169,7 +169,8 @@ internal sealed class ShellHost
         var define = new DefineSymbolsHandler(_provider, Substitute.For<IProjectAnalysisSessions>(), Substitute.For<IErrorDetailsRecorder>(),
             NullLogger<DefineSymbolsHandler>.Instance);
         await define.Handle(Wire.RoundTrip(definition), CancellationToken.None);
-        var loaded = await define.Handle(Wire.RoundTrip(definition with { CodeOnly = true, ParseResultJson = PlatformJson.Serialize(parse) }), CancellationToken.None);
+        var code = definition with { CodeOnly = true, ParseResultJson = PlatformJson.Serialize(parse) };
+        var loaded = await define.Handle(Wire.RoundTrip(code), CancellationToken.None);
         Assert.AreEqual(0, loaded.CodeErrors.Count, string.Join("; ", loaded.CodeErrors));
 
         var answer = await new HostSemanticsHandler(_provider, Substitute.For<IProjectAnalysisSessions>())

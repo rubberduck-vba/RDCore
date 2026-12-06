@@ -429,8 +429,8 @@ internal sealed class DocumentDiagnosticsService(
         Uri moduleUri;
         try
         {
-            // the module is the client's own, of the session, which the project of the workspace does not list: the host has no module of that name until it is
-            // told (DefineSymbolsParams.SessionModule), and loads the code of none it has not.
+            // the module is the client's own, of the session, which the project of the workspace does not list: the host has no module of that name until
+            // it is told (DefineSymbolsParams.SessionModule), and loads the code of none it has not.
             moduleUri = await symbols.SyncModuleAsync(moduleName, parseResult, token, sessionModule: true);
             await symbols.LoadModuleCodeAsync(moduleName, parseResult, token);
         }
