@@ -914,8 +914,8 @@ public sealed class DocumentLifecycleServiceTests
         await _symbols.Received(1).DiscardModuleAsync("Program1", Arg.Any<CancellationToken>());
     }
 
-    // a file from outside the workspace's folder that no project lists was never defined in the host: closing it takes nothing out, and a module of the workspace
-    // that has its name is not that file's.
+    // a file from outside the workspace's folder that no project lists was never defined in the host: closing it takes nothing out, and a module of the
+    // workspace that has its name is not that file's.
     [TestMethod]
     public async Task AFileFromOutsideTheWorkspaceThatNoProjectLists_TakesNothingOutOfTheHost_OnceClosed()
     {

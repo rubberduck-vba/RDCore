@@ -21,8 +21,9 @@ using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 namespace RDCore.Tests.LanguageServer;
 
 /// <summary>
-/// A file a client opens from outside the workspace's folder, that no project lists, is a module of no project (<c>SymbolUri.RootOf</c>): the workspace does not
-/// define it in the host, and no module of the workspace binds its names. A program a shell opens is a module of the workspace's project by what it is.
+/// A file a client opens from outside the workspace's folder, that no project lists, is a module of no project (<c>SymbolUri.RootOf</c>): the workspace
+/// does not define it in the host, and no module of the workspace binds its names. A program a shell opens is a module of the workspace's project by what
+/// it is.
 /// </summary>
 [TestClass]
 public sealed class OutsideFileClaimsNoProjectTests
