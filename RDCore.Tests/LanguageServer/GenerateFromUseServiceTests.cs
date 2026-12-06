@@ -717,8 +717,8 @@ public sealed class GenerateFromUseServiceTests
         Assert.AreEqual(3, action.Edit!.DocumentChanges!.Single().TextDocumentEdit!.TextDocument.Version);
     }
 
-    // RD-VBA hosts no document: the name of a document module is reported not defined, and nothing declares it, which a variable or a procedure of its
-    // name would shadow (MS-VBAL §5.6.10): Sheet1 is Empty then, and Sheet1.TryStuff raises 424 when it runs.
+    // RD-VBA hosts no document: the name of a document module is reported not defined. A variable or a procedure of its name would shadow the module
+    // (MS-VBAL §5.6.10): Sheet1 would be Empty, and Sheet1.TryStuff would raise 424 when it runs.
     [TestMethod]
     [DataRow(9302, "    Sheet1.TryStuff", "Sheet1.TryStuff", DisplayName = "a member of the document, qualified")]
     [DataRow(9302, "    Debug.Print Sheet1", "Sheet1", DisplayName = "its name as a value")]
@@ -736,7 +736,7 @@ public sealed class GenerateFromUseServiceTests
             "no action names Sheet1: " + string.Join(" | ", actions.Select(action => action.Title)));
     }
 
-    // the same use of a name no module has is declared, as it was: the document module is what the name is, where there is one.
+    // the same use of a name that no module has is declared: only the name of a module or a type is left undeclared.
     [TestMethod]
     public async Task TheNameOfNoModule_IsDeclaredAsAVariant_WhereItsMembersAreUsed()
     {
