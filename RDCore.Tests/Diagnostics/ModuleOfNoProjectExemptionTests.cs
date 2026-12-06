@@ -25,13 +25,37 @@ public sealed class ModuleOfNoProjectExemptionTests
     // the analyzers as the extension runs them, over a payload as the language server sends it: through the host, which hands the mark to their context.
     private static RDCoreDiagnosticId[] Reported(
         IModuleAnalyzer[] analyzers, Uri document, string source, ModuleSemanticsDto? semantics, bool belongsToNoProject)
+        => [.. FindingsOf(analyzers, document, source, semantics, belongsToNoProject, moduleName: null)
+            .Select(finding => finding.Id).OfType<RDCoreDiagnosticId>().Order()];
+
+    // the module's name is the one the language server says when it says one, as it does of every module it sends.
+    private static IReadOnlyList<AnalyzerFinding> FindingsOf(
+        IModuleAnalyzer[] analyzers, Uri document, string source, ModuleSemanticsDto? semantics, bool belongsToNoProject, string? moduleName)
     {
         var parsed = new ModuleParser().Parse(document, source);
         Assert.IsEmpty(parsed.SyntaxErrors, string.Join("; ", parsed.SyntaxErrors.Select(error => error.Verbose)));
-        var payload = new DiagnoseDocumentPayload(document, 1, parsed, semantics, AnalysisPhase.All) { BelongsToNoProject = belongsToNoProject };
+        var payload = new DiagnoseDocumentPayload(document, 1, parsed, semantics, AnalysisPhase.All)
+        {
+            BelongsToNoProject = belongsToNoProject,
+            ModuleName = moduleName,
+        };
         payload = PlatformJson.Deserialize<DiagnoseDocumentPayload>(PlatformJson.Serialize(payload));
 
-        return [.. ModuleAnalyzerHost.Run(analyzers, payload, NullLogger.Instance).Select(finding => finding.Id).OfType<RDCoreDiagnosticId>().Order()];
+        return ModuleAnalyzerHost.Run(analyzers, payload, NullLogger.Instance);
+    }
+
+    // the address a module the client supplies is analyzed under: the root of the workspace the shell is in, with the module's name as its fragment. The root
+    // is a folder (the shell's scratch workspace is one named for its process), so the name is not the address's file.
+    [TestMethod]
+    public void TheNameOfAModuleTheClientSupplied_IsTheOneTheLanguageServerSays_NotTheOneItsAddressHas()
+    {
+        var address = SymbolUri.Module(SymbolUri.Root(Path.Combine(ModuleWorkspace.Root, "4242")), ReservedName);
+
+        var found = FindingsOf(OwnNameAndMembers, address, "Option Explicit\r\n", semantics: null, belongsToNoProject: false, moduleName: ReservedName);
+
+        var finding = Assert.ContainsSingle(found);
+        Assert.AreEqual(RDCoreDiagnosticId.ModuleNamedWithAReservedIdentifier, finding.Id);
+        StringAssert.Contains(finding.Message, ReservedName);
     }
 
     private static Uri Document(string name) => new(Path.Combine(ModuleWorkspace.Root, name));
