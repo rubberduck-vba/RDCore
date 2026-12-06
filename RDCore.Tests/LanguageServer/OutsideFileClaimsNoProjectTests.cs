@@ -180,7 +180,7 @@ public sealed class OutsideFileClaimsNoProjectTests
         Assert.IsTrue(await _documents.TryLoadAsync(new TextDocumentIdentifier(BackupCopy), Root));
         var refused = ProjectModules.Refused(_documents, _parsing, Root, CancellationToken.None);
 
-        CollectionAssert.Contains(refused.Keys.ToArray(), BackupCopy.AbsoluteUri, "two modules of one name are the project's to refuse, the copy's among them");
+        CollectionAssert.Contains(refused.Keys.ToArray(), BackupCopy.AbsoluteUri, "two modules of one name are refused, the copy's among them");
     }
 
     [TestMethod]

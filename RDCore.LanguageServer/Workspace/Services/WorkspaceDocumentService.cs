@@ -313,7 +313,8 @@ internal class WorkspaceDocumentService(IDocumentStateProvider documentStateProv
         {
             if (_documents.TryGetValue(id, out var listed) && !listed.Projects.Any(root => WorkspacePaths.Same(root, projectRoot)))
             {
-                // a document that was a module of no project has no folder to be addressed from: the project that lists it first is the one it is addressed from.
+                // a document that was a module of no project has no folder to be addressed from: the project that lists it first is the one it is
+                // addressed from.
                 IReadOnlyList<string> projects = [.. listed.Projects, projectRoot];
                 _documents[id] = listed.WorkspaceRoot.Length == 0 && projectRoot.Length > 0
                     ? AddressedFrom(listed, projectRoot, path, projects)
