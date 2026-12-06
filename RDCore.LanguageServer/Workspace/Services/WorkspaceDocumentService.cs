@@ -36,6 +36,12 @@ internal interface IWorkspaceDocumentService
     IEnumerable<WorkspaceDocument> GetAllDocuments();
 
     /// <summary>
+    /// The documents the client holds open that are a module of no project (<see cref="WorkspaceDocument.IsLone"/>), files or not: each is a project of its
+    /// own, which the host analyzes in a session of its own.
+    /// </summary>
+    IEnumerable<WorkspaceDocument> GetOpenLoneDocuments();
+
+    /// <summary>
     /// Loads a file a project lists, as <see cref="TryLoadAsync(TextDocumentIdentifier)"/> does for the primary project's: addressed relative to that project's
     /// folder. A file another project listed before is the same document, and this project is one more it is a module of.
     /// </summary>
@@ -237,6 +243,9 @@ internal class WorkspaceDocumentService(IDocumentStateProvider documentStateProv
         return [.. _documents.Where(document => document.Value.IsFile && !others.Contains(document.Key)).Select(document => document.Value)];
     }
 
+    public IEnumerable<WorkspaceDocument> GetOpenLoneDocuments()
+        => [.. _documents.Values.Where(document => document.IsLone && IsOpen(document.Id))];
+
     public void SetOtherFiles(IEnumerable<TextDocumentIdentifier> ids) => _otherFiles = new HashSet<TextDocumentIdentifier>(ids);
 
     // the document modules each project lists, by document, in the order the projects said them: one project's are replaced whole each time it is applied,
@@ -426,8 +435,11 @@ internal class WorkspaceDocumentService(IDocumentStateProvider documentStateProv
                 return;
             }
 
-            // another project still lists it, or the client has it open: it is the document of the projects that are left, and of none at all when the client keeps it open.
-            _documents[id] = document with { Projects = remaining };
+            // another project still lists it, or the client has it open: it is the document of the projects that are left, and of none at all when the client
+            // keeps it open: a lone document, addressed from no folder.
+            _documents[id] = remaining.Count == 0 && id.Uri.ToUri().IsFile
+                ? AddressedFrom(document, string.Empty, id.Uri.GetFileSystemPath(), [])
+                : document with { Projects = remaining };
         }
     }
 
@@ -553,7 +565,8 @@ internal class WorkspaceDocumentService(IDocumentStateProvider documentStateProv
                 // a file outside the workspace's folder that no project lists is a module of none (SymbolUri.RootOf): it is not defined in the host, and
                 // no module of the workspace binds its names. A program a shell opens is the exception, by what it is (BASIC, RD-VBAL §2.2.3): it runs
                 // with the workspace's modules.
-                var lone = existing is null && outside && owner.Length > 0 && !BasicProgramText.IsProgram(path);
+                // The same holds of a server with no workspace folder: every file is outside it.
+                var lone = existing is null && outside && !BasicProgramText.IsProgram(path);
                 document = new WorkspaceDocument(outside ? path : relativePath, lone ? string.Empty : owner, text, version)
                 {
                     Projects = lone ? [] : existing?.Projects ?? [owner],
@@ -563,7 +576,8 @@ internal class WorkspaceDocumentService(IDocumentStateProvider documentStateProv
             }
             else
             {
-                document = new WorkspaceDocument(documentUri, owner, text, version);
+                // a document that is no file is the client's alone: a module of no project, and a project of its own.
+                document = new WorkspaceDocument(documentUri, text, version);
             }
 
             _documents[id] = document;

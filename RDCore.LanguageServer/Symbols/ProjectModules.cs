@@ -41,6 +41,15 @@ internal static class ProjectModules
             .GroupBy(each => each.Error.Location.Uri.AbsoluteUri)
             .ToDictionary(file => file.Key, file => (IReadOnlyList<(string, VBCompileErrorInfo)>)[.. file]);
 
+    // the modules of the implicit project of a document that is a module of no project (WorkspaceDocument.IsLone): the document's own, and each of its
+    // blocks', addressed under the document's own address (WorkspaceDocument.ProjectRoot).
+    public static List<ParsedModule> Of(WorkspaceDocument document, ModuleParseResult parse)
+    {
+        var parts = ParsedModules.PartsOf(document.Id.Uri.ToUri(), parse, document.Name, ParsingClientService.ModuleTypeOf(document));
+        var (modules, _) = ParsedModule.Assemble(document.ProjectRoot, parts);
+        return [.. modules];
+    }
+
     // the parts the documents are the text of: each one's own module, named by its Attribute VB_Name or else its file, of the kind its raw source says (never
     // a parser input, as the parsing pass reads it), then each of its blocks'.
     private static IEnumerable<ModulePart> PartsOf(List<(WorkspaceDocument Document, string Name, ModuleParseResult Parse)> parsed)
@@ -55,8 +64,7 @@ internal static class ProjectModules
         {
             token.ThrowIfCancellationRequested();
 
-            // a document of a server with no workspace is a project of its own, of which the host has no session.
-            if (document.WorkspaceRoot.Length == 0 || !parsing.TryGetCached(document.Id.Uri.ToUri(), out var parseResult) || parseResult.SyntaxTree is null)
+            if (!parsing.TryGetCached(document.Id.Uri.ToUri(), out var parseResult) || parseResult.SyntaxTree is null)
             {
                 continue;
             }
