@@ -21,13 +21,19 @@ namespace RDCore.CLI.App.Commands;
 /// <param name="writer">Where what it says is written.</param>
 internal sealed class ConfigCliCommand(ConfigCommand config, IPlatformSettings settings, IFileSystem fileSystem, IConsoleMessageWriter writer) : ICliCommand
 {
-    /// <summary>The option that writes a schema of the settings rather than showing or setting them.</summary>
+    /// <summary>
+    /// The option that writes a schema of the settings.
+    /// </summary>
     public const string SchemaOption = "--schema";
 
-    /// <summary>The format of the schema VS Code's settings are contributed with.</summary>
+    /// <summary>
+    /// The format of the schema VS Code's settings are contributed with.
+    /// </summary>
     public const string VsCodeFormat = "vscode";
 
-    /// <summary>The file the <c>contributes.configuration</c> of the extension's <c>package.json</c> is written to.</summary>
+    /// <summary>
+    /// The file the <c>contributes.configuration</c> of the extension's <c>package.json</c> is written to.
+    /// </summary>
     public const string ConfigurationFile = "rdcore.configuration.json";
 
     private static readonly JsonSerializerOptions Indented = new() { WriteIndented = true, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };

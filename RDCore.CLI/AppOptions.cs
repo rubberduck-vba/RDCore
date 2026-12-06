@@ -17,7 +17,9 @@ public class AppOptions
     /// <summary>The settings of the console, described in the language of the user interface.</summary>
     public static SettingsSchema Schema => SchemaIn(System.Globalization.CultureInfo.CurrentUICulture);
 
-    /// <summary>The settings of the console, described in the given language.</summary>
+    /// <summary>
+    /// The settings of the console, described in the given language.
+    /// </summary>
     /// <param name="culture">The language the settings are described in.</param>
     public static SettingsSchema SchemaIn(System.Globalization.CultureInfo culture)
         => SettingsSchema.For(typeof(AppOptions), Section, Resources.ResourceManager, culture);
