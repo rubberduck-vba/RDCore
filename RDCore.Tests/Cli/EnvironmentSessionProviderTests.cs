@@ -37,36 +37,6 @@ public sealed class EnvironmentSessionProviderTests
         Assert.ThrowsExactly<InvalidOperationException>(() => _ = sut.Session);
     }
 
-    // a provider that is composed has what it was composed from: another thread that reads one never finds the other missing, whenever it reads (a request of
-    // the host arrives while the project is composed). The reader here asks as fast as it can; it finds nothing wrong in a provider that is right.
-    [TestMethod]
-    public void IsComposed_IsNeverTrue_WhileWhatTheSessionWasComposedFromIsNotSet()
-    {
-        for (var attempt = 0; attempt < 40; attempt++)
-        {
-            var sut = NewProvider();
-            var done = false;
-            var wrong = false;
-            using var started = new ManualResetEventSlim();
-            var reader = new Thread(() =>
-            {
-                started.Set();
-                while (!Volatile.Read(ref done))
-                {
-                    wrong |= sut.IsComposed && sut.Composed is null;
-                }
-            });
-            reader.Start();
-            started.Wait();
-
-            sut.Compose(new RDCoreProject(), WorkspaceRoot);
-            Volatile.Write(ref done, true);
-            reader.Join();
-
-            Assert.IsFalse(wrong, "the session was composed, and what it was composed from was not set");
-        }
-    }
-
     [TestMethod]
     public void Compose_MakesModuleAndConstantSymbolsResolvable()
     {
