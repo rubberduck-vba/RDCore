@@ -212,12 +212,12 @@ internal static partial class GenerateFromUsePlanner
 
         // the innermost access the range is in whose member is one the class does not say it has.
         return procedure.Descendants().OfType<MemberAccessExpressionNode>()
-            .Where(access => access.Owner is SimpleNameExpressionNode && Contains(access.SourceLocation.Range, position))
+            .Where(access => access.Owner is SimpleNameExpressionNode or InstanceExpressionNode && Contains(access.SourceLocation.Range, position))
             .OrderByDescending(access => access.SourceLocation.Range.Start)
             .Select(access => (Access: access, Fact: model.DeferredMembers.FirstOrDefault(fact
                 => fact.Uses.Any(use => use.Location.Range == access.Member.SourceLocation.Range))))
             .FirstOrDefault(found => found.Fact is not null) is ({ } at, { } member)
-            ? planner.Member(member, (SimpleNameExpressionNode)at.Owner!)
+            ? planner.Member(member, at.Owner!)
             : null;
     }
 
@@ -317,9 +317,9 @@ internal static partial class GenerateFromUsePlanner
             return Inserted(GenerateFromUseShape.Procedure, name.IdentifierName, keyword, null, source, parse, text);
         }
 
-        public GenerateFromUsePlan? Member(DeferredMemberFact member, SimpleNameExpressionNode receiver)
+        public GenerateFromUsePlan? Member(DeferredMemberFact member, ExpressionNode receiver)
         {
-            var modules = ModulesOf(receiver);
+            var modules = receiver is SimpleNameExpressionNode name ? ModulesOf(name) : ThisClass();
             if (modules.Count == 0)
             {
                 return null;
@@ -603,6 +603,10 @@ internal static partial class GenerateFromUsePlanner
                     => IsClass(module) && module.Module.AbsoluteUri == each.Symbol.SemanticId.Uri.AbsoluteUri)))
                 .DistinctBy(each => each.Module?.Key ?? each.Name)];
         }
+
+        // the class whose code names Me (MS-VBAL §5.6.11).
+        private List<(string Name, RenameModule? Module)> ThisClass()
+            => NameOccurrences.SymbolOf(context, new SemanticId(source.Module)) is VBClassModuleSymbol self ? [(self.Name, source)] : [];
 
         private bool IsClass(RenameModule module) => NameOccurrences.SymbolOf(context, new SemanticId(module.Module)) is VBClassModuleSymbol;
 
