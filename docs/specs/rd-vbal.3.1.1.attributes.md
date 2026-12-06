@@ -247,3 +247,8 @@ An extensible module cannot have an `Implements` directive
 ([**RD-VBAL §5.2.4.2**](rd-vbal.5.2.4.class-module-declarations.md)): [VBC09328](../diagnostics/vbc09328.md). A document module
 ([**RD-VBAL §2.2.3.3**](rd-vbal.2.2.3.projectfile.md)) is extensible too, and MS-VBA compiles and runs the directives of a worksheet's module: RD-VBA
 does the same, and warns that the specification says otherwise ([RDC11024](../diagnostics/rdc11024.md)).
+
+A document module extends its host's class, and adds no member to it when the code runs. When the project references the host's library, the members of
+the module are its own and its host class's, and a member that neither declares is a compile error,
+[VBC09316](../diagnostics/vbc09316.md) _Method or data member not found_, on `Me` as on a variable of the module's class: MS-VBA refuses `Me.Stack 3`
+in a worksheet's or a workbook's module. Without that library, the host class's members are not known, and no member of the module is refused.

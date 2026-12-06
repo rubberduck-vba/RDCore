@@ -471,4 +471,95 @@ public sealed class DefineSymbolsHandlerTests
         Assert.AreEqual(0, (await handler.Handle(Code("    Debug.Print 1"), CancellationToken.None)).CodeErrors.Count);
         Assert.AreEqual(1, logger.Entries.Count(entry => entry.Message.Contains("loads again")));
     }
+
+    private static DefineSymbolsParams CodeOf(string module, bool declareTypesOnly = false) => Request() with
+    {
+        ModuleName = module,
+        CodeOnly = !declareTypesOnly,
+        DeclareTypesOnly = declareTypesOnly,
+        ParseResultJson = PlatformJson.Serialize(
+            new RDCore.Parsing.ModuleParser().Parse(new Uri($"file:///c:/ws/src/{module}.bas"), "Public Sub Foo()\r\nEnd Sub\r\n")),
+    };
+
+    private static List<string> MissingModuleWarnings(RecordingLogger logger, string module)
+        => [.. logger.Entries
+            .Where(entry => entry.Level == Microsoft.Extensions.Logging.LogLevel.Warning && entry.Message.StartsWith($"{module} was not loaded"))
+            .Select(entry => entry.Message)];
+
+    private static void AssertNoWarnings(RecordingLogger logger)
+        => Assert.IsEmpty(logger.Entries.Where(entry => entry.Level >= Microsoft.Extensions.Logging.LogLevel.Warning),
+            string.Join("\n", logger.Entries.Select(entry => entry.Message)));
+
+    // the code of a module the session does not have is not analyzed or run, which nothing else says: it is said once for each module.
+    [TestMethod]
+    public async Task TheCodeOfAModuleTheSessionDoesNotHave_IsWarnedOfOnce_ForEachModule()
+    {
+        var logger = new RecordingLogger();
+        var handler = NewHandler(logger: logger);
+        string[] sent = ["Ghost", "Phantom", "Ghost", "Phantom", "Ghost"];
+
+        foreach (var module in sent)
+        {
+            var result = await handler.Handle(CodeOf(module), CancellationToken.None);
+            Assert.AreEqual(0, result.CodeErrors.Count, "it still loads nothing, and refuses nothing");
+        }
+
+        foreach (var module in sent.Distinct())
+        {
+            Assert.HasCount(1, MissingModuleWarnings(logger, module), string.Join("\n", logger.Entries.Select(entry => entry.Message)));
+        }
+
+        StringAssert.Contains(MissingModuleWarnings(logger, "Ghost")[0], "no module of that name");
+    }
+
+    // what the request says it does not load: the phase that declares types alone reads no code, whatever it carries.
+    [TestMethod]
+    public async Task ARequestThatDeclaresTypesAlone_ForAModuleTheSessionDoesNotHave_WarnsOfNothing()
+    {
+        var logger = new RecordingLogger();
+
+        await NewHandler(logger: logger).Handle(CodeOf("Ghost", declareTypesOnly: true), CancellationToken.None);
+
+        AssertNoWarnings(logger);
+    }
+
+    // a request that has no code to load is not one that finds its module missing.
+    [TestMethod]
+    public async Task ARequestWithoutAParse_ForAModuleTheSessionDoesNotHave_WarnsOfNothing()
+    {
+        var logger = new RecordingLogger();
+
+        await NewHandler(logger: logger).Handle(Request(Procedure("Foo")) with { ModuleName = "Ghost" }, CancellationToken.None);
+
+        AssertNoWarnings(logger);
+    }
+
+    [TestMethod]
+    public async Task AModuleThatLoads_AndIsThenMissingAgain_IsWarnedOfAgain()
+    {
+        var logger = new RecordingLogger();
+        var provider = new EnvironmentSessionProvider(
+            new RuntimeEnvironmentProfile(Is64Bit: true, 0, 1252, false),
+            new MockFileSystem(),
+            NullLogger<EnvironmentSessionProvider>.Instance);
+        provider.Compose(new RDCoreProject { Modules = [new RDCoreModule { RelativeUri = "src/Mod1.bas" }] }, WorkspaceRoot);
+        var handler = new DefineSymbolsHandler(
+            provider, Substitute.For<RDCore.Runtime.Support.Host.IProjectAnalysisSessions>(), Substitute.For<IErrorDetailsRecorder>(), logger);
+
+        await handler.Handle(CodeOf("Ghost"), CancellationToken.None);
+        Assert.HasCount(1, MissingModuleWarnings(logger, "Ghost"), "premise: missing the first time");
+
+        await handler.Handle(Request(Procedure("Foo")) with { ModuleName = "Ghost", SessionModule = true }, CancellationToken.None);
+        await handler.Handle(CodeOf("Ghost"), CancellationToken.None);
+        Assert.AreEqual(1, logger.Entries.Count(entry => entry.Message == "Ghost loads again."), "premise: it loaded");
+
+        Assert.IsTrue(provider.Session.Symbols.TryGetModule("Ghost", out var ghost));
+        Assert.IsTrue(provider.Session.Symbols.TryUndefine(ghost, ghost.ScopeKind));
+        Assert.IsFalse(provider.Session.Symbols.TryGetModule("Ghost", out _), "premise: missing again");
+
+        await handler.Handle(CodeOf("Ghost"), CancellationToken.None);
+        await handler.Handle(CodeOf("Ghost"), CancellationToken.None);
+
+        Assert.HasCount(2, MissingModuleWarnings(logger, "Ghost"), string.Join("\n", logger.Entries.Select(entry => entry.Message)));
+    }
 }

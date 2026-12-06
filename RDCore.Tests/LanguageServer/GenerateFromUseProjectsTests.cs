@@ -248,6 +248,27 @@ public sealed class GenerateFromUseProjectsTests
         Assert.IsNull(predeclared.Refusal, predeclared.Refusal);
     }
 
+    // a member written in a standard module the code has is global as well: a call of Pack with an argument that named nothing, in the project or in one
+    // that references it, would call the Pack() the edit writes, a compile error.
+    [TestMethod]
+    [DataRow(true, DisplayName = "in a referencing project")]
+    [DataRow(false, DisplayName = "in the module's own project")]
+    public async Task AMemberWrittenInAStandardModule_ThatAModuleCallsAsAnother_IsRefused(bool referencing)
+    {
+        var program = Program("    Helper.Pack");
+        var helper = ModuleWorkspace.StandardModule("Helper", "Option Explicit");
+        var other = ModuleWorkspace.StandardModule("Other", "Option Explicit", "Public Sub Run()", "    Pack 1", "End Sub");
+        var service = referencing
+            ? Service([("Program.bas", program), ("Helper.bas", helper)], UseIt("    Pack 1"))
+            : Service([("Program.bas", program), ("Helper.bas", helper), ("Other.bas", other)], UseIt("    Debug.Print 1"));
+
+        var answer = await service.GenerateAsync(
+            UriOf(RootA, "Program.bas"), At(program, "Helper.Pack", "Pack"), module: null, createsFiles: true, CancellationToken.None);
+
+        Assert.IsNotNull(answer.Refusal, "the Public Sub Pack() would take the call with an argument");
+        StringAssert.StartsWith(answer.Refusal, NewCompileErrorOf("Pack"));
+    }
+
     // S8's own edit: a procedure written Public, since two modules call it, is a name of the projects that reference its project.
     [TestMethod]
     public async Task AProcedureWrittenPublic_ThatAReferencingProjectCallsAsAnother_IsRefused()

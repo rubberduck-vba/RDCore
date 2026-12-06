@@ -57,7 +57,7 @@ public sealed class GenerateFromUseServiceTests
 
     private static Fixture Workspace(
         string program, (string Name, string Source)[]? modules = null, bool integerReported = true, (string Name, string Source)[]? classes = null,
-        System.IO.Abstractions.IFileSystem? fileSystem = null)
+        System.IO.Abstractions.IFileSystem? fileSystem = null, (string Name, string Source)[]? sheets = null)
     {
         var documents = Substitute.For<IWorkspaceDocumentService>();
         var parsing = Substitute.For<IParsingClientService>();
@@ -67,6 +67,11 @@ public sealed class GenerateFromUseServiceTests
             new("Program.bas", Root, program, version: 3),
             .. Classes.Concat(classes ?? []).Select(each => new WorkspaceDocument(each.Name + ".cls", Root, each.Source, version: 1)),
             .. (modules ?? []).Select(each => new WorkspaceDocument(each.Name + ".bas", Root, each.Source, version: 2)),
+            // the code of a worksheet, which the project says is a document module.
+            .. (sheets ?? []).Select(each => new WorkspaceDocument(each.Name + ".doccls", Root, each.Source, version: 1)
+            {
+                Super = DocClassType.ExcelWorksheet,
+            }),
         ];
         documents.GetAllDocuments().Returns(all);
         // the client has them open, so their edits name the version it has.
@@ -148,9 +153,15 @@ public sealed class GenerateFromUseServiceTests
     // modules raise nothing new but RDC01013 and RDC01023, on the parameters of the stub.
     private static async Task<(string Program, (string Name, string Source)[] Classes)> AssertGeneratedAsync(
         string program, SourceRange at, (string Name, string Source)[]? modules = null, bool integerReported = true)
+        => await AssertGeneratedAsync(program, at, modules, integerReported, classes: null) is var (generated, classes, _) ? (generated, classes) : default;
+
+    // the same, with the workspace's own classes and more, and the standard modules as they are made too.
+    private static async Task<(string Program, (string Name, string Source)[] Classes, (string Name, string Source)[] Modules)> AssertGeneratedAsync(
+        string program, SourceRange at, (string Name, string Source)[]? modules, bool integerReported, (string Name, string Source)[]? classes)
     {
-        Assert.IsNotEmpty(await ModuleWorkspace.LoadErrorsAsync(Classes, modules ?? [], program), "the premise: the program does not compile");
-        var answer = await GenerateAsync(Workspace(program, modules, integerReported).Service, at);
+        (string Name, string Source)[] before = [.. Classes.Concat(classes ?? [])];
+        Assert.IsNotEmpty(await ModuleWorkspace.LoadErrorsAsync(before, modules ?? [], program), "the premise: the program does not compile");
+        var answer = await GenerateAsync(Workspace(program, modules, integerReported, classes).Service, at);
         Assert.IsNull(answer.Refusal, answer.Refusal);
         Assert.AreEqual(3, answer.Version);
 
@@ -159,14 +170,15 @@ public sealed class GenerateFromUseServiceTests
                 ? DeclarationEdits.ApplyTo(source, edited.Edits)
                 : source;
         var generated = Edited("Program", program);
-        (string Name, string Source)[] classes = [.. Classes.Select(each => (each.Name, Edited(each.Name, each.Source)))];
-        Assert.IsEmpty(await ModuleWorkspace.LoadErrorsAsync(classes, modules ?? [], generated), "the project compiles");
+        (string Name, string Source)[] after = [.. before.Select(each => (each.Name, Edited(each.Name, each.Source)))];
+        (string Name, string Source)[] made = [.. (modules ?? []).Select(each => (each.Name, Edited(each.Name, each.Source)))];
+        Assert.IsEmpty(await ModuleWorkspace.LoadErrorsAsync(after, made, generated), "the project compiles");
 
-        foreach (var module in new[] { "Program" }.Concat(Classes.Select(each => each.Name)))
+        foreach (var module in new[] { "Program" }.Concat(before.Select(each => each.Name)).Concat(made.Select(each => each.Name)))
         {
-            var source = module == "Program" ? generated : classes.Single(each => each.Name == module).Source;
-            var said = (await FindingsOfAsync(program, Classes, module)).Select(each => each.Text).ToList();
-            var appeared = (await FindingsOfAsync(generated, classes, module)).Where(each => !said.Remove(each.Text)).ToArray();
+            var source = module == "Program" ? generated : after.Concat(made).Single(each => each.Name == module).Source;
+            var said = (await FindingsOfAsync(program, before, module, modules)).Select(each => each.Text).ToList();
+            var appeared = (await FindingsOfAsync(generated, after, module, made)).Where(each => !said.Remove(each.Text)).ToArray();
             bool Allowed((string Text, SourceRange Range) finding)
                 => StubCodes.Any(code => finding.Text.StartsWith(code + ":", StringComparison.Ordinal)) && IsStubParameter(source, finding.Range)
                     // the user disabled RDC00201, which the fixture's analyzers report all the same.
@@ -176,7 +188,7 @@ public sealed class GenerateFromUseServiceTests
                 + string.Join(" | ", appeared.Select(each => $"{each.Text} at {each.Range}")));
         }
 
-        return (generated, classes);
+        return (generated, after, made);
     }
 
     // ---- variables ----
@@ -323,6 +335,91 @@ public sealed class GenerateFromUseServiceTests
         StringAssert.Contains(answer.Edit.Documents.Single().Edits.Single().NewText, "Public Sub Unpack()");
     }
 
+    // a standard module of the project that the code names: the member is Public there, after the module's last procedure, or else its declarations.
+    [TestMethod]
+    [DataRow("Option Explicit", "    Helper.Pack 3", "Helper.Pack 3", "Pack", "Option Explicit", "Public Sub Pack(ByVal firstValue As Long)", "End Sub",
+        DisplayName = "a Sub, in a module with no procedure")]
+    [DataRow("Option Explicit|Public Sub Other()|End Sub", "    Dim total As Long|    total = Helper.Weight(2)|    Debug.Print total", "Helper.Weight(2)",
+        "Weight", "End Sub", "Public Function Weight(ByVal firstValue As Long) As Long", "End Function",
+        DisplayName = "a Function, after the module's last procedure")]
+    public async Task AMemberAStandardModuleOfTheProjectDoesNotHave_IsWrittenPublicInIt(
+        string module, string body, string written, string word, string before, string header, string end)
+    {
+        var program = Program(body.Split('|'));
+        (string Name, string Source)[] modules = [("Helper", ModuleWorkspace.StandardModule("Helper", module.Split('|')))];
+        var (generated, _, made) = await AssertGeneratedAsync(program, At(program, written, word), modules, integerReported: true, classes: null);
+
+        Assert.AreEqual(program, generated, "the program is as it was");
+        StringAssert.EndsWith(made.Single().Source.ReplaceLineEndings("\n"), string.Join("\n", [before, "", header, $"    Err.Raise 5 '{Todo}", end, ""]));
+    }
+
+    // a class reached through its default instance: the object the code names is of that class.
+    [TestMethod]
+    public async Task AMemberOfAClassReachedThroughItsDefaultInstance_IsWrittenInTheClass()
+    {
+        (string Name, string Source)[] shelf =
+            [("Shelf", ModuleWorkspace.ClassModule("Shelf", "Attribute VB_PredeclaredId = True", "Option Explicit", "Public Label As String"))];
+        var program = Program("    Shelf.Stack 3");
+        var (generated, classes, _) = await AssertGeneratedAsync(program, At(program, "Shelf.Stack 3", "Stack"), modules: null, integerReported: true, shelf);
+
+        Assert.AreEqual(program, generated, "the program is as it was");
+        StringAssert.EndsWith(classes.Single(each => each.Name == "Shelf").Source.ReplaceLineEndings("\n"), string.Join("\n", [
+            "Public Label As String", "", "Public Sub Stack(ByVal firstValue As Long)", $"    Err.Raise 5 '{Todo}", "End Sub", ""]));
+    }
+
+    // a member of a module of a referenced library: the code of the library is not the workspace's to write.
+    [TestMethod]
+    [DataRow("    Strings.TryStuff 1", "Strings.TryStuff 1", "Strings", DisplayName = "a standard module of the standard library")]
+    [DataRow("    Dim c As Object|    Set c = New Collection|    c.TryStuff 1", "c.TryStuff 1", "Collection",
+        DisplayName = "a class of the standard library that an Object is Set to")]
+    public async Task AMemberOfAModuleOfAReferencedLibrary_IsRefused_NamingTheModule(string body, string written, string module)
+    {
+        var program = Program(body.Split('|'));
+        var (service, _, _, _) = Workspace(program);
+        var at = At(program, written, "TryStuff");
+
+        var offer = await OfferAsync(service, at);
+        var answer = await GenerateAsync(service, at);
+
+        Assert.AreEqual(GenerateFromUseService.RefusalOf(new GenerateFromUsePlan(GenerateFromUseShape.Member, "TryStuff", "Sub", null, [],
+            new GenerateFromUseRefusal(GenerateFromUseRefusalKind.ReferencedModule, [module]))), offer?.Refusal);
+        Assert.AreEqual(offer!.Refusal, answer.Refusal);
+        Assert.IsNull(answer.Edit);
+    }
+
+    // a member accessed on a variable of a type nothing declares: the class is offered there too, as it is at the As clause, with the member.
+    [TestMethod]
+    public async Task AMemberOfAVariableOfATypeNothingDeclares_OffersItsClass()
+    {
+        var program = Program("    Dim c As Foo", "    Set c = New Foo", "    c.TrySomething 1");
+        var at = At(program, "c.TrySomething 1", "TrySomething");
+
+        var offers = await Workspace(program).Service.OfferAsync(Document("Program.bas"), at, createsFiles: true, CancellationToken.None);
+        var (text, _, _) = await AssertCreatedAsync(program, at, GeneratedModuleKind.ClassModule);
+
+        var offer = offers.SingleOrDefault(each => each.Module is GeneratedModuleKind.ClassModule);
+        Assert.IsNotNull(offer, string.Join(" | ", offers.Select(each => $"{each.Module}: {each.Title}")));
+        Assert.IsNull(offer.Refusal, offer.Refusal);
+        StringAssert.Contains(text, "Public Sub TrySomething(ByVal firstValue As Long)");
+    }
+
+    // a document module is a module of the project like any other: what its own code calls is written in it. In another module its name stands for no
+    // document, since RD-VBA hosts none: there `Sheet1.Run` is a name not defined, which no member written in the sheet would define.
+    [TestMethod]
+    public async Task AProcedureTheCodeOfADocumentModuleCalls_IsWrittenInIt()
+    {
+        var sheet = ModuleWorkspace.StandardModule("Sheet1", "Option Explicit", "Public Sub Reset()", "    TryStuff 42", "End Sub");
+        var (service, _, _, _) = Workspace(Program("    Debug.Print 1"), sheets: [("Sheet1", sheet)]);
+
+        var answer = await service.GenerateAsync(
+            Document("Sheet1.doccls"), At(sheet, "TryStuff 42", "TryStuff"), module: null, createsFiles: true, CancellationToken.None);
+
+        Assert.IsNull(answer.Refusal, answer.Refusal);
+        var written = answer.Edit!.Documents.Single();
+        Assert.AreEqual("Sheet1.doccls", Path.GetFileName(written.Uri!.LocalPath));
+        StringAssert.Contains(written.Edits.Single().NewText, "Private Sub TryStuff(ByVal firstValue As Long)");
+    }
+
     // ---- refusals ----
 
     [TestMethod]
@@ -360,6 +457,7 @@ public sealed class GenerateFromUseServiceTests
     [TestMethod]
     [DataRow("    Dim count As Long|    count = 1", "count = 1", "count", DisplayName = "a declared variable")]
     [DataRow("    Debug.Print Len(\"box\")", "Debug.Print Len", "Len", DisplayName = "a function of the standard library")]
+    [DataRow("    Me.Stack 3", "Me.Stack 3", "Stack", DisplayName = "Me, in a standard module")]
     public async Task NothingIsOffered_Where(string body, string written, string word)
     {
         var program = Program(body.Split('|'));
@@ -376,6 +474,46 @@ public sealed class GenerateFromUseServiceTests
 
         Assert.IsEmpty(await Workspace(program).Service.OfferAsync(Document("Program.bas"), At(program, "total = 2", "total"), createsFiles: true,
             CancellationToken.None));
+    }
+
+    // ---- Me ----
+
+    // the object the code of a class names with Me is of that class (MS-VBAL §5.6.11): a member it does not have is written in it, Public, as Me reaches a
+    // class's Public members only.
+    [TestMethod]
+    [DataRow("    Me.Stack 3", "Me.Stack 3", "Stack", "Public Sub Stack(ByVal firstValue As Long)|    Err.Raise 5 '{0}|End Sub", DisplayName = "a Sub called")]
+    [DataRow("    Me.Weight = 2.5|    Debug.Print Me.Weight", "Me.Weight = 2.5", "Weight",
+        "Public Property Get Weight() As Double|    Err.Raise 5 '{0}|End Property|"
+            + "|Public Property Let Weight(ByVal value As Double)|    Err.Raise 5 '{0}|End Property",
+        DisplayName = "a property assigned and read")]
+    public async Task AMemberTheCodeOfAClassUsesOnMe_IsWrittenInTheClass(string body, string written, string word, string member)
+    {
+        var shelf = ModuleWorkspace.ClassModule("Shelf", ["Option Explicit", "Public Label As String", "", "Public Sub Fill()", .. body.Split('|'), "End Sub"]);
+        var program = Program("    Dim s As Shelf", "    Set s = New Shelf", "    s.Fill");
+        Assert.IsNotEmpty(await ModuleWorkspace.LoadErrorsAsync([.. Classes, ("Shelf", shelf)], program), "the premise: the class does not compile");
+
+        var answer = await Workspace(program, classes: [("Shelf", shelf)]).Service.GenerateAsync(
+            Document("Shelf.cls"), At(shelf, written, word), module: null, createsFiles: true, CancellationToken.None);
+
+        Assert.IsNull(answer.Refusal, answer.Refusal);
+        var edited = answer.Edit!.Documents.Single();
+        Assert.AreEqual("Shelf", Path.GetFileNameWithoutExtension(edited.Uri!.LocalPath));
+        var after = DeclarationEdits.ApplyTo(shelf, edited.Edits);
+        Assert.IsEmpty(await ModuleWorkspace.LoadErrorsAsync([.. Classes, ("Shelf", after)], program), "the project compiles");
+        StringAssert.EndsWith(after.ReplaceLineEndings("\n"), string.Join("\n", ["End Sub", "", .. string.Format(member, Todo).Split('|'), ""]));
+    }
+
+    // what the class declares Private, Me does not reach: a member of the name is not written again.
+    [TestMethod]
+    public async Task AMemberOfMeThatTheClassDeclaresPrivate_IsNotWrittenAgain()
+    {
+        var shelf = ModuleWorkspace.ClassModule("Shelf",
+            ["Option Explicit", "Public Sub Fill()", "    Me.Stack 3", "End Sub", "", "Private Sub Stack(ByVal count As Long)", "End Sub"]);
+
+        var answer = await Workspace(Program(), classes: [("Shelf", shelf)]).Service.GenerateAsync(
+            Document("Shelf.cls"), At(shelf, "Me.Stack 3", "Stack"), module: null, createsFiles: true, CancellationToken.None);
+
+        Assert.IsNull(answer.Edit, string.Join(" | ", answer.Edit?.Documents.SelectMany(each => each.Edits).Select(each => each.NewText) ?? []));
     }
 
     // ---- modules (RD-VBAL §2.4.4.6) ----
@@ -711,6 +849,38 @@ public sealed class GenerateFromUseServiceTests
         Assert.AreEqual(title, action.Title);
         Assert.AreEqual(diagnostic, action.Diagnostics!.Single());
         Assert.AreEqual(3, action.Edit!.DocumentChanges!.Single().TextDocumentEdit!.TextDocument.Version);
+    }
+
+    // RD-VBA hosts no document: the name of a document module is reported not defined. A variable or a procedure of its name would shadow the module
+    // (MS-VBAL §5.6.10): Sheet1 would be Empty, and Sheet1.TryStuff would raise 424 when it runs.
+    [TestMethod]
+    [DataRow(9302, "    Sheet1.TryStuff", "Sheet1.TryStuff", DisplayName = "a member of the document, qualified")]
+    [DataRow(9302, "    Debug.Print Sheet1", "Sheet1", DisplayName = "its name as a value")]
+    [DataRow(9331, "    Sheet1 1", "Sheet1", DisplayName = "its name called")]
+    public async Task TheNameOfADocumentModule_IsNeverDeclared_ByTheCodeAction(int number, string statement, string written)
+    {
+        var program = Program(statement);
+        var at = At(program, written, "Sheet1");
+        var range = new Range(at.Start.Line, at.Start.Character, at.Start.Line, at.Start.Character);
+        var workspace = Workspace(program, sheets: [("Sheet1", "Option Explicit\r\nPublic Sub TryStuff()\r\nEnd Sub\r\n")]);
+
+        var actions = await ActionsAsync(Handler(workspace, createsFiles: true), range, CompileError(at, number));
+
+        Assert.IsFalse(actions.Any(action => action.Title.Contains("'Sheet1'", StringComparison.Ordinal)),
+            "no action names Sheet1: " + string.Join(" | ", actions.Select(action => action.Title)));
+    }
+
+    // the same use of a name that no module has is declared: only the name of a module or a type is left undeclared.
+    [TestMethod]
+    public async Task TheNameOfNoModule_IsDeclaredAsAVariant_WhereItsMembersAreUsed()
+    {
+        var program = Program("    Foo.Bar");
+        var at = At(program, "Foo.Bar", "Foo");
+        var range = new Range(at.Start.Line, at.Start.Character, at.Start.Line, at.Start.Character);
+
+        var actions = await ActionsAsync(Handler(Workspace(program), createsFiles: true), range, CompileError(at, 9302));
+
+        CollectionAssert.Contains(actions.Select(action => action.Title).ToList(), "Declare 'Foo' As Variant");
     }
 
     [TestMethod]

@@ -484,10 +484,20 @@ internal sealed class DefineSymbolsHandler(
     private ImmutableArray<string> LoadCode(Target target, DefineSymbolsParams request)
     {
         var session = target.Session;
-        if (request.ParseResultJson.Length == 0
-            || ParseOf(request) is not { } parseResult
-            || !session.Symbols.TryGetModule(request.ModuleName, out var module))
+        if (request.ParseResultJson.Length == 0 || ParseOf(request) is not { } parseResult)
         {
+            return [];
+        }
+
+        if (!session.Symbols.TryGetModule(request.ModuleName, out var module))
+        {
+            // nothing is loaded by the phase that declares types alone (DefineSymbolsParams.DeclareTypesOnly); any other request that carries a parse
+            // and finds no module leaves its code unanalyzed and not run, and is said once, as a module that fails to load is.
+            if (!request.DeclareTypesOnly)
+            {
+                Report(session, request.ModuleName, ["the session has no module of that name, so its code is not analyzed or run"]);
+            }
+
             return [];
         }
 
@@ -522,10 +532,15 @@ internal sealed class DefineSymbolsHandler(
 
     private ImmutableArray<string> Load(Target target, string name, VBModuleSymbol module, ModuleParseResult parseResult)
     {
-        var session = target.Session;
         var errors = new ModuleLoader(target.Session, target.Image, errorDetails) { Checks = Replay is not { IsChecked: true } }.Load(module, parseResult);
+        Report(target.Session, name, errors);
+        return errors;
+    }
 
-        // a module is loaded again at every edit of it: what a load failed with is said once, as long as the next fails with the same, and so is that it loads again.
+    // a module is loaded again at every edit of it: what a load failed with is said once, as long as the next fails with the same, and so is that
+    // it loads again.
+    private void Report(IRuntimeSession session, string name, IReadOnlyList<string> errors)
+    {
         switch (LoadFailuresBySession.GetOrCreateValue(session).Record(name, errors))
         {
             case ModuleLoadChange.Failed:
@@ -539,8 +554,6 @@ internal sealed class DefineSymbolsHandler(
                 logger.LogInformation("{module} loads again.", name);
                 break;
         }
-
-        return errors;
     }
 
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<IRuntimeSession, ModuleLoadFailures> LoadFailuresBySession = new();

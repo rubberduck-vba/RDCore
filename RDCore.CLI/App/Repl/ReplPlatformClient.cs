@@ -185,9 +185,11 @@ internal sealed class ReplPlatformClient(IRDCoreClientApp client) : IReplPlatfor
     public Task<SessionStatusResult> GetSessionStatusAsync(int waitMilliseconds, CancellationToken token)
         => Platform.StatusAsync(new SessionStatusParams { WaitMilliseconds = waitMilliseconds }, token);
 
+    // what the shell runs is its program, whatever the module is named: its own module, of the session, which the project of a workspace the shell is attached
+    // to does not list (SessionExecuteParams.SessionModule).
     /// <inheritdoc/>
     public Task<ExecuteResult> ExecuteAsync(string source, string moduleName, string entryPoint, CancellationToken token)
-        => Platform.ExecuteAsync(new SessionExecuteParams { Source = source, ModuleName = moduleName, EntryPoint = entryPoint, SessionModule = IsProgram(moduleName) }, token);
+        => Platform.ExecuteAsync(new SessionExecuteParams { Source = source, ModuleName = moduleName, EntryPoint = entryPoint, SessionModule = true }, token);
 
     /// <inheritdoc/>
     public Task<DiscardResult> DiscardAsync(string moduleName, CancellationToken token)
@@ -201,13 +203,8 @@ internal sealed class ReplPlatformClient(IRDCoreClientApp client) : IReplPlatfor
     public Task<ExecuteResult> ExecuteAsync(string source, string moduleName, string entryPoint, bool debug, CancellationToken token)
         => Platform.ExecuteAsync(new SessionExecuteParams
         {
-            Source = source, ModuleName = moduleName, EntryPoint = entryPoint, Debug = debug, SessionModule = IsProgram(moduleName),
+            Source = source, ModuleName = moduleName, EntryPoint = entryPoint, Debug = debug, SessionModule = true,
         }, token);
-
-    // the shell's program is its own module, of the session: the project of a workspace the shell is attached to does not list it (SessionExecuteParams.SessionModule).
-    private static bool IsProgram(string moduleName)
-        => string.Equals(moduleName, ReplProgram.ModuleName, StringComparison.OrdinalIgnoreCase)
-            || string.Equals(moduleName, ReplProgram.ImmediateModuleName, StringComparison.OrdinalIgnoreCase);
 
     /// <inheritdoc/>
     public Task<ExecuteResult> ResumeAsync(StepKind? step, CancellationToken token)

@@ -313,7 +313,12 @@ internal class WorkspaceDocumentService(IDocumentStateProvider documentStateProv
         {
             if (_documents.TryGetValue(id, out var listed) && !listed.Projects.Any(root => WorkspacePaths.Same(root, projectRoot)))
             {
-                _documents[id] = listed with { Projects = [.. listed.Projects, projectRoot] };
+                // a document that was a module of no project has no folder to be addressed from: the project that lists it first is the one it is
+                // addressed from.
+                IReadOnlyList<string> projects = [.. listed.Projects, projectRoot];
+                _documents[id] = listed.WorkspaceRoot.Length == 0 && projectRoot.Length > 0
+                    ? AddressedFrom(listed, projectRoot, path, projects)
+                    : listed with { Projects = projects };
                 return true;
             }
         }
@@ -426,6 +431,16 @@ internal class WorkspaceDocumentService(IDocumentStateProvider documentStateProv
         }
     }
 
+    // the document as it is, addressed from the root of a project: a path that climbs out of it is the file it names.
+    private WorkspaceDocument AddressedFrom(WorkspaceDocument document, string root, string path, IReadOnlyList<string> projects)
+        => new(root.Length == 0 ? path : ioPath.GetRelativePath(root, path), root, document.Text, document.Version)
+        {
+            IsDirty = document.IsDirty,
+            Companion = document.Companion,
+            Projects = projects,
+            Super = document.Super,
+        };
+
     public bool IsOpen(TextDocumentIdentifier id) => documentStateProvider.IsTracked(id) && documentStateProvider.GetCurrentState(id) is OpenedDocumentState;
 
     public bool Move(TextDocumentIdentifier id, TextDocumentIdentifier newId)
@@ -441,13 +456,8 @@ internal class WorkspaceDocumentService(IDocumentStateProvider documentStateProv
 
             // the document is addressed from the root of the project that loaded it first; a path that climbs out of it is the file it names.
             var root = document.WorkspaceRoot;
-            var moved = new WorkspaceDocument(ioPath.GetRelativePath(root, newId.Uri.GetFileSystemPath()), root, document.Text, document.Version)
-            {
-                IsDirty = document.IsDirty,
-                Companion = document.Companion,
-                Projects = document.Projects,
-                Super = document.Super,
-            };
+            var newPath = newId.Uri.GetFileSystemPath();
+            var moved = AddressedFrom(document, root, newPath, document.Projects);
 
             // a client closes the old path and opens the new one before it says the file was renamed: a document the client has open at the new path is the client's - its text,
             // its version, and that it is open - and is a module of the projects the old one was. One that is not open was only read from disk, and the document that was moved
@@ -538,9 +548,15 @@ internal class WorkspaceDocumentService(IDocumentStateProvider documentStateProv
             if (documentUri.IsFile)
             {
                 var relativePath = owner.Length == 0 ? path : ioPath.GetRelativePath(owner, path);
-                document = new WorkspaceDocument(relativePath.StartsWith("..", StringComparison.Ordinal) || ioPath.IsPathRooted(relativePath) ? path : relativePath, owner, text, version)
+                var outside = relativePath.StartsWith("..", StringComparison.Ordinal) || ioPath.IsPathRooted(relativePath);
+
+                // a file outside the workspace's folder that no project lists is a module of none (SymbolUri.RootOf): it is not defined in the host, and
+                // no module of the workspace binds its names. A program a shell opens is the exception, by what it is (BASIC, RD-VBAL §2.2.3): it runs
+                // with the workspace's modules.
+                var lone = existing is null && outside && owner.Length > 0 && !BasicProgramText.IsProgram(path);
+                document = new WorkspaceDocument(outside ? path : relativePath, lone ? string.Empty : owner, text, version)
                 {
-                    Projects = existing?.Projects ?? [owner],
+                    Projects = lone ? [] : existing?.Projects ?? [owner],
                     Companion = companion,
                     Super = SuperOf(id),
                 };
