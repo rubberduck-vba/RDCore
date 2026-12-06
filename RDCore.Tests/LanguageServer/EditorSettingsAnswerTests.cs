@@ -33,7 +33,8 @@ namespace RDCore.Tests.LanguageServer;
 /// <summary>
 /// What VS Code answers for the section the language server asks for (<c>rdcore</c>): only what its user set, each key in camel case, objects nested, a list as
 /// an array (RDCore.VSCode's settings middleware). The language server reads it as the settings it has, and serves with them: a hint turned off is not
-/// answered, a document is indented as set, a diagnostic turned off is turned off; what is VS Code's own in the section is none of the server's settings.
+/// answered, a document is indented as set, the diagnostics turned off are the server's list; what is VS Code's own in the section is none of the server's
+/// settings.
 /// </summary>
 [TestClass]
 public sealed class EditorSettingsAnswerTests
@@ -43,8 +44,8 @@ public sealed class EditorSettingsAnswerTests
 
     private static readonly string Root = Path.Combine(Path.GetTempPath(), "rdcore-editor-settings-ws");
 
-    // the settings a language server has once its client answered the section with the answer given, as the server app's follower applies them: what the
-    // client said, read from the server's configuration, on settings that are the server's own.
+    // the settings a language server has once its client answered the section with the answer given, as the SDK's ClientConfigurationFollower applies
+    // them: what the client said, read from the server's configuration, on settings that are the server's own.
     private static async Task<SdkAppOptions> AnsweredAsync(string answer)
     {
         var options = new SdkAppOptions();
