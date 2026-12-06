@@ -560,7 +560,7 @@ internal class WorkspaceDocumentService(IDocumentStateProvider documentStateProv
                 var outside = relativePath.StartsWith("..", StringComparison.Ordinal) || ioPath.IsPathRooted(relativePath);
 
                 // a file outside the workspace's folder that no project lists is a module of none (SymbolUri.RootOf): it is not defined in the host, and
-                // no module of the workspace binds its names. A program a shell opens is the exception, by what it is (BASIC, RD-VBAL 2.2.3): it runs
+                // no module of the workspace binds its names. A program a shell opens is the exception, by what it is (BASIC, RD-VBAL §2.2.3): it runs
                 // with the workspace's modules.
                 // The same holds of a server with no workspace folder: every file is outside it.
                 var lone = existing is null && outside && !BasicProgramText.IsProgram(path);

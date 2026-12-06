@@ -94,10 +94,22 @@ public sealed class ReplProgram
     public bool AttachedToWorkspace { get; init; }
 
     /// <summary>
-    /// The name of the module the buffer renders to: <see cref="ImmediateModuleName"/> when the shell is attached to a workspace, <see cref="ModuleName"/>
-    /// otherwise.
+    /// The name of the module the buffer renders to: <see cref="ImmediateModuleName"/> when the shell is attached to a workspace, the name of the document the
+    /// buffer is when it is one (<see cref="DocumentModule"/>), <see cref="ModuleName"/> otherwise.
     /// </summary>
-    public string Module => AttachedToWorkspace ? ImmediateModuleName : ModuleName;
+    public string Module => AttachedToWorkspace ? ImmediateModuleName : _documentModule ?? ModuleName;
+
+    private volatile string? _documentModule;
+
+    /// <summary>
+    /// The name of the module of the document the buffer is, <see langword="null"/> when it is none. The host holds one module by a name, and the document is
+    /// that module in it: the module the buffer is run and analyzed as is the document's, and not a second one of the same code.
+    /// </summary>
+    internal string? DocumentModule
+    {
+        get => _documentModule;
+        set => _documentModule = value;
+    }
 
     /// <summary>
     /// The name of the procedure a line typed at the prompt is wrapped in: <see cref="WorkspaceImmediateEntryPointName"/> when the shell is attached to a

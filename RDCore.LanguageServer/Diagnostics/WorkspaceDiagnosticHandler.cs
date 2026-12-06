@@ -30,8 +30,9 @@ namespace RDCore.LanguageServer.Diagnostics;
 /// answered every report at once. The work is reported module by module to the <c>workDoneToken</c>.
 /// </para>
 /// <para>
-/// A change to any document that arrives while the modules are being analyzed ends the pull, answered <c>ContentModified</c> (-32801): the change, and the
-/// client's next request, do not wait for the whole workspace (<see cref="IncomingDocumentChanges.WhileWorkspaceCurrentAsync{T}"/>).
+/// A change to any document that arrives while the modules are being analyzed ends the pull, answered <c>ServerCancelled</c> (-32802) to retrigger: the
+/// change, and the client's next request, do not wait for the whole workspace, and the client pulls again
+/// (<see cref="IncomingDocumentChanges.WhileWorkspaceDiagnosticsCurrentAsync{T}"/>).
 /// </para>
 /// <para>
 /// What is found of a module is of the text the environment host has: the pull waits for the host to have every document as it is, each refresh that waits
@@ -62,7 +63,8 @@ internal sealed class WorkspaceDiagnosticHandler(
         var partial = request.PartialResultToken;
 
         // a dialog of the program that is open, or opens, ends the pull, answered ServerCancelled: the program waits for the client (OpenDialogs).
-        var reports = await incoming.WhileWorkspaceCurrentAsync(cancellationToken, current => dialogs.UnlessADialogIsOpenAsync(current, async token =>
+        var reports = await incoming.WhileWorkspaceDiagnosticsCurrentAsync(cancellationToken,
+            current => dialogs.UnlessADialogIsOpenAsync(current, async token =>
         {
             await lifecycle.WhenAllSyncedAsync(token);
             var modules =documents.GetAllDocuments().OrderBy(document => document.Id.Uri.ToString(), StringComparer.Ordinal).ToList();

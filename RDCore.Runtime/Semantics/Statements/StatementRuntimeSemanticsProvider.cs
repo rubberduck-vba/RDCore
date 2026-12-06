@@ -94,6 +94,8 @@ public sealed class StatementRuntimeSemanticsProvider : IStatementRuntimeSemanti
             // and the bare object-relative form needs an enclosing form or report, which does not either.
             // MS-VBAL §5.4.5.8-9. The bare object-relative form prints on the Visual Basic 6.0 form whose code it is.
             PrintStatementNode bare when PrintsOnMe(session, context, bare, out var me) => PrintOn(session, context, me!, null, bare.Items, bare),
+            // a bare Print writes to the session's own output, where no file's state decides what it raises: what it raises is the code's.
+            PrintStatementNode { FileNumber: null } bare => _files.ExecutePrint(session, context, bare),
             PrintStatementNode print => OnFiles(_files.ExecutePrint(session, context, print)),
             // MS-VBAL §5.4.5.6: Line Input # reads one line and Let-assigns it.
             KeywordStatementNode { Token: Tokens.LineInput } lineInput => OnFiles(_files.ExecuteLineInput(session, context, lineInput)),

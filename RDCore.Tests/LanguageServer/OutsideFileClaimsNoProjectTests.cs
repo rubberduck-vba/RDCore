@@ -114,7 +114,7 @@ public sealed class OutsideFileClaimsNoProjectTests
     }
 
     [TestMethod]
-    public async Task AFileOfAnotherNameOpenedFromElsewhere_IsNoModuleOfTheWorkspace_AsItIsNotWithTheFileClosed()
+    public async Task AFileOfAnotherNameOpenedFromElsewhere_IsNoModuleOfTheWorkspace_AsWhenTheFileIsClosed()
     {
         await TheWorkspaceListsItsModule();
         await _sync.SyncWorkspaceAsync(CancellationToken.None);
@@ -155,7 +155,7 @@ public sealed class OutsideFileClaimsNoProjectTests
         CollectionAssert.Contains(DefinedModules().ToArray(), "Program1", "the host runs it with the workspace's modules");
     }
 
-    // the project that lists the file the client has open is the one it is addressed from from then on: it is a module of that project in every way.
+    // a file the client has open, which a project then lists, is addressed from that project's root: it is a module of that project in every way.
     [TestMethod]
     public async Task ALoneFileThatTheWorkspacesProjectThenLists_IsDefinedInTheHostAsAModuleOfIt()
     {
