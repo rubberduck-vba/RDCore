@@ -122,8 +122,8 @@ public sealed class ProjectAnalysisSessionTests
     private static string[] ReferencesOf(SDK.Runtime.Abstract.Execution.IRuntimeSession session)
         => [.. session.References.Select(reference => reference.Name).Order(StringComparer.OrdinalIgnoreCase)];
 
-    // the implicit project of a document no project lists has no folder to read: it is a new project of the language's, with the libraries the project the
-    // host runs references, as the language server binds the document, and none of the workspace's projects.
+    // the implicit project of a document no project lists has no folder to read: it has the name and the libraries of the project the host runs, as the
+    // language server binds the document, and none of the workspace's projects.
     [TestMethod]
     public async Task AnImplicitProject_IsComposedOfNoFolder_WithTheLibrariesTheRunningProjectReferences()
     {
@@ -135,7 +135,7 @@ public sealed class ProjectAnalysisSessionTests
         Assert.IsTrue(analyzed.Composed);
         Assert.AreEqual(0, analyzed.ModuleCount, "it has no module until the language server defines the document in it");
         Assert.IsTrue(_analyses.TryGet(root, out var analysis));
-        Assert.AreEqual(RDCoreProject.DefaultName, analysis.ProjectName, "the name of a new project, and not the one of the folder the document is in");
+        Assert.AreEqual(_runtime.Composed!.Project.Name, analysis.ProjectName, "the name of the running project, and not the folder's");
         CollectionAssert.AreEqual(ReferencesOf(_runtime.Session), ReferencesOf(analysis.Session));
     }
 

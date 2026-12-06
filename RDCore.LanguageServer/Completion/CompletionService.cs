@@ -586,13 +586,14 @@ internal sealed class CompletionService(
             parse = WithDesigner(parse, designer);
         }
 
-        // a document of no project's - one that is no file, or of a server with no workspace - is a project of its own: no module of the workspace is composed
+        // a document of no project's - a lone one, or of a server with no workspace - is a project of its own: no module of the workspace is composed
         // with it. A fragment the shell completes is of the workspace.
-        var isOwnProject = !address.IsFile || documents.WorkspaceRoot.Length == 0 || documents.IsLone(address);
+        var isOwnProject = documents.WorkspaceRoot.Length == 0 || documents.IsLone(address);
 
-        // any other document is completed in the project that loaded it, and so is a line typed at a prompt: the primary project's.
-        var root = !isOwnProject && documents.TryGetDocument(address, out var holder) ? holder.WorkspaceRoot : documents.WorkspaceRoot;
-        var workspaceRoot = isOwnProject ? SymbolUri.RootOf(address, documents.WorkspaceRoot) : SymbolUri.Root(root);
+        // any other document is completed in the project that loaded it, and so is a line typed at a prompt: the primary project's. A project of its own has
+        // the document's address for a root, and references libraries only, as the host's analysis of it does.
+        var root = isOwnProject ? string.Empty : documents.TryGetDocument(address, out var holder) ? holder.WorkspaceRoot : documents.WorkspaceRoot;
+        var workspaceRoot = isOwnProject ? SymbolUri.RootOf(address, null) : SymbolUri.Root(root);
         var its = ParsedModules.Of(workspaceRoot, address, parse, moduleName, kind);
         var completed = its.FirstOrDefault(module => module.Range is { } range && line >= range.Start.Line && line <= range.End.Line) ?? its[0];
         if (completed.Parse.SyntaxTree is not { } syntaxTree)
@@ -617,7 +618,7 @@ internal sealed class CompletionService(
     // a document of no project's has none.
     private IEnumerable<string> ProjectConstantsOf(Uri address)
     {
-        if (!address.IsFile || documents.WorkspaceRoot.Length == 0 || documents.IsLone(address))
+        if (documents.WorkspaceRoot.Length == 0 || documents.IsLone(address))
         {
             return [];
         }

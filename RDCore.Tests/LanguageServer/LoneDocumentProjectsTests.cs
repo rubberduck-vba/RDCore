@@ -44,6 +44,7 @@ public sealed class LoneDocumentProjectsTests
     private readonly WorkspaceDocumentService _documents;
     private readonly IParsingClientService _parsing = Substitute.For<IParsingClientService>();
     private readonly IRDCoreClientApp _host = Substitute.For<IRDCoreClientApp>();
+    private readonly IWorkspaceProjects _projects = OneProject.Registry();
     private readonly List<DefineSymbolsParams> _defined = [];
     private readonly List<HostDiscardParams> _discarded = [];
     private readonly List<HostProjectAnalyzeParams> _analyzed = [];
@@ -81,9 +82,9 @@ public sealed class LoneDocumentProjectsTests
         orchestration.RuntimeEnvironment.Returns(_host);
 
         var options = Options.Create(new SdkAppOptions());
-        var composer = OneProject.Composer(_documents, _parsing, new NoLibraries(), options);
+        var composer = OneProject.Composer(_documents, _parsing, new NoLibraries(), options, _projects);
         _sync = new SymbolSyncService(orchestration, _parsing, _documents, new IntrinsicSymbolResolver(), options,
-            NullLogger<SymbolSyncService>.Instance, OneProject.Registry(), composer);
+            NullLogger<SymbolSyncService>.Instance, _projects, composer);
     }
 
     private bool Parsed(Uri uri, NSubstitute.Core.CallInfo call, int outIndex)
@@ -260,6 +261,39 @@ public sealed class LoneDocumentProjectsTests
         Assert.AreEqual(1, _released.Count);
         Assert.IsTrue(Same(_released[0].WorkspaceRoot, root));
         CollectionAssert.Contains(DefinedUnder(SymbolUri.Root(Root)).ToArray(), "Alpha", "it is a module of the project that lists it now");
+    }
+
+    // an open module the project that listed it drops is a module of none: addressed from no folder, as one that was never listed is.
+    [TestMethod]
+    public async Task AnOpenModule_ThatItsProjectDrops_IsAProjectOfItsOwnAtItsOwnAddress()
+    {
+        await TheWorkspaceListsItsModule();
+        _documents.Open(Inside, Text, 1);
+
+        _documents.Leave(new TextDocumentIdentifier(Inside), Root);
+
+        Assert.IsTrue(_documents.TryGetDocument(Inside, out var dropped));
+        Assert.IsTrue(dropped.IsLone);
+        Assert.AreEqual(0, dropped.WorkspaceRoot.Length, "it is addressed from no folder");
+        Assert.IsTrue(Same(dropped.ProjectRoot, SymbolUri.RootOf(Inside, null)), "its project is the one of its own address, and not the workspace's root");
+        Assert.AreEqual(0, _documents.GetProjectDocuments(Root).Count());
+    }
+
+    // the implicit project references the libraries of the project the host runs: when that project is another, the host's session is composed again.
+    [TestMethod]
+    public async Task AnImplicitProject_IsComposedAgain_WhenThePrimaryProjectIsAnother()
+    {
+        Opened(OneFile);
+        _projects.Projects.Returns([new WorkspaceProject(Root, new ProjectFile(Root, new RDCoreProject { Name = "First" }))]);
+        await _sync.SyncDocumentAsync(OneFile, CancellationToken.None);
+        await _sync.SyncDocumentAsync(OneFile, CancellationToken.None);
+        Assert.AreEqual(1, _analyzed.Count, "a project that is what it was is composed once");
+
+        _projects.Projects.Returns([new WorkspaceProject(Root, new ProjectFile(Root, new RDCoreProject { Name = "Second" }))]);
+        await _sync.SyncWorkspaceAsync(CancellationToken.None);
+
+        Assert.AreEqual(2, _analyzed.Count);
+        Assert.IsTrue(_analyzed.All(each => each.Implicit && Same(each.WorkspaceRoot, RootOfLone(OneFile))));
     }
 
     // a sync that waited for the hold while the client closed the document composes nothing: its project would be held for the host's lifetime.

@@ -221,9 +221,6 @@ internal sealed class DocumentLifecycleService(
         // the names the host has the document's modules under are read off the text they were defined from, which is gone once the document is.
         var moduleNames = ModuleNamesOf(documentUri);
 
-        // a document that is a module of no project has a project of its own in the host, which the sync that follows lets go of: no module of the
-        // workspace is discarded by its name, as a module of that name is another's.
-        var wasLone = documents.IsLone(documentUri);
         var document = await documents.CloseAsync(documentUri);
         parsing.Invalidate(documentUri);
 
@@ -234,11 +231,11 @@ internal sealed class DocumentLifecycleService(
         {
             ScheduleRefresh(documentUri, publish: false);
         }
-        else if (moduleNames is not null || wasLone)
+        else if (moduleNames is not null)
         {
             // the workspace has no document of it any more, and so none of its modules: what the host holds of them - the variables their lines declared, and
             // the storage they were given - is not the workspace's either, and what the other modules found of them is gone.
-            foreach (var moduleName in moduleNames ?? [])
+            foreach (var moduleName in moduleNames)
             {
                 await DiscardModuleAsync(moduleName);
             }
@@ -270,10 +267,11 @@ internal sealed class DocumentLifecycleService(
     }
 
     private IReadOnlyList<string>? ModuleNamesOf(Uri documentUri)
-        // a document that is a module of no project was never defined in the host, and a module of that name there is another's.
-        => documents.TryGetDocument(documentUri, out var document) && document.Projects.Count > 0
-            && parsing.TryGetCached(documentUri, out var parse) && parse.SyntaxTree is not null
-            ? ParsedModules.NamesOf(parse, document.Name)
+        // a document that is a module of no project has a project of its own in the host, which the sync that follows lets go of: no module of the workspace
+        // is discarded by its name, as a module of that name is another's.
+        => documents.TryGetDocument(documentUri, out var document)
+            ? document.IsLone ? []
+            : parsing.TryGetCached(documentUri, out var parse) && parse.SyntaxTree is not null ? ParsedModules.NamesOf(parse, document.Name) : null
             : null;
 
     private async Task DiscardModuleAsync(string moduleName)

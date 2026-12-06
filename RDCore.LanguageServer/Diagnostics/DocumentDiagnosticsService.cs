@@ -328,7 +328,7 @@ internal sealed class DocumentDiagnosticsService(
     // the errors of the modules the document's project refuses, by the document each is in (ProjectModules.Refused); none for a document of no project.
     private IReadOnlyDictionary<string, IReadOnlyList<(string ModuleName, VBCompileErrorInfo Error)>> RefusedOf(
         WorkspaceDocument document, CancellationToken token)
-        => document.IsFile && document.WorkspaceRoot.Length > 0
+        => document.WorkspaceRoot.Length > 0
             ? ProjectModules.Refused(documents, parsing, document.WorkspaceRoot, token)
             : new Dictionary<string, IReadOnlyList<(string ModuleName, VBCompileErrorInfo Error)>>();
 
@@ -346,7 +346,7 @@ internal sealed class DocumentDiagnosticsService(
     // (IEditStatusMonitor.Changed).
     // a module the host has: a file of the primary project, or any file of a workspace that has no root.
     private bool IsHostModule(WorkspaceDocument document)
-        => document.IsFile && !document.IsLone
+        => !document.IsLone
             && (documents.WorkspaceRoot.Length == 0 || document.Projects.Any(root => WorkspacePaths.Same(root, documents.WorkspaceRoot)));
 
     private AnalysisPhase PhaseNow(AnalysisPhase phase) => editStatus?.Current.Suspended == true ? phase & ~AnalysisPhase.Runtime : phase;
@@ -460,7 +460,7 @@ internal sealed class DocumentDiagnosticsService(
             return orchestration.RuntimeEnvironment?.PlatformInfo?.Provides<ProjectAnalysis>() == true ? document.ProjectRoot : null;
         }
 
-        if (!document.IsFile || documents.WorkspaceRoot.Length == 0)
+        if (documents.WorkspaceRoot.Length == 0)
         {
             return null;
         }
@@ -470,7 +470,7 @@ internal sealed class DocumentDiagnosticsService(
             return SymbolUri.Root(documents.WorkspaceRoot);
         }
 
-        return document.WorkspaceRoot.Length > 0 && orchestration.RuntimeEnvironment?.PlatformInfo?.Provides<ProjectAnalysis>() == true
+        return orchestration.RuntimeEnvironment?.PlatformInfo?.Provides<ProjectAnalysis>() == true
             ? SymbolUri.Root(document.WorkspaceRoot)
             : null;
     }
@@ -570,7 +570,7 @@ internal sealed class DocumentDiagnosticsService(
     private async Task<IReadOnlyList<Diagnostic>> ProjectModulesFindingsAsync(WorkspaceDocument document, AnalysisPhase phase, CancellationToken token)
     {
         var providers = ProjectModulesProviders();
-        if (providers.Length == 0 || !document.IsFile || document.WorkspaceRoot.Length == 0)
+        if (providers.Length == 0 || document.WorkspaceRoot.Length == 0)
         {
             return [];
         }

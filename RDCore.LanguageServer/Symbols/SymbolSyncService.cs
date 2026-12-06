@@ -160,8 +160,9 @@ internal sealed class SymbolSyncService(
     private IRDCoreClientApp? _analysisHost;
 
     // the implicit projects the host analyzes, by their root: one for each document the client holds open that no project lists (WorkspaceDocument.IsLone), of
-    // the host they were sent to as _analyzed is. Under the hold, as every use of _analyzedFrom is.
-    private readonly HashSet<Uri> _analyzedLone = new(SymbolUri.RootComparer);
+    // the host they were sent to as _analyzed is, each with the primary project it was composed against: it references the libraries that project does, so
+    // one composed against another is composed again. Under the hold, as every use of _analyzedFrom is.
+    private readonly Dictionary<Uri, ProjectFile?> _analyzedLone = new(SymbolUri.RootComparer);
 
     // of each of them, by its root, what _definedFrom is of the primary project: the modules this service defined in its analysis session, and the document
     // each is written in. A session composed again holds none of them.
@@ -447,14 +448,14 @@ internal sealed class SymbolSyncService(
     private async Task SyncLoneProjectsAsync(IRDCoreClientApp host, CancellationToken token)
     {
         var lone = documents.GetOpenLoneDocuments().ToList();
-        foreach (var gone in _analyzedLone.Where(root => !lone.Any(document => SymbolUri.SameRoot(document.ProjectRoot, root))).ToList())
+        foreach (var gone in _analyzedLone.Keys.Where(root => !lone.Any(document => SymbolUri.SameRoot(document.ProjectRoot, root))).ToList())
         {
             _analyzedLone.Remove(gone);
             _analyzedFrom.Remove(gone);
             await host.SendRequestAsync<HostProjectReleaseParams, HostProjectReleaseResult>(new HostProjectReleaseParams { WorkspaceRoot = gone }, token);
         }
 
-        foreach (var document in lone.Where(document => !_analyzedLone.Contains(document.ProjectRoot)))
+        foreach (var document in lone.Where(document => !IsLoneComposed(document.ProjectRoot)))
         {
             token.ThrowIfCancellationRequested();
             if (!parsing.TryGetCached(document.Id.Uri.ToUri(), document.Version, out var parse) || parse.SyntaxTree is null)
@@ -486,7 +487,7 @@ internal sealed class SymbolSyncService(
 
         AnalysisHostIs(host);
         var root = current.ProjectRoot;
-        var composed = _analyzedLone.Contains(root);
+        var composed = IsLoneComposed(root);
         if (!composed)
         {
             var result = await host.SendRequestAsync<HostProjectAnalyzeParams, HostProjectAnalyzeResult>(
@@ -497,7 +498,7 @@ internal sealed class SymbolSyncService(
             }
 
             _analyzedFrom.Remove(root);
-            _analyzedLone.Add(root);
+            _analyzedLone[root] = PrimaryProject();
         }
 
         var modules = ProjectModules.Of(current, parse);
@@ -513,6 +514,12 @@ internal sealed class SymbolSyncService(
             await (definition.Phase is SessionDefinitionPhase.Code ? SendModuleCodeAsync(definition, token) : DefineModuleSymbolsAsync(definition, token));
         }
     }
+
+    // the implicit project of the root is composed in the host, against the primary project as it is now.
+    private bool IsLoneComposed(Uri root) => _analyzedLone.TryGetValue(root, out var against) && ReferenceEquals(against, PrimaryProject());
+
+    private ProjectFile? PrimaryProject()
+        => projects.Projects.FirstOrDefault(project => WorkspacePaths.Same(project.Root, documents.WorkspaceRoot))?.Project;
 
     // the projects of the workspace other than the primary one.
     private List<WorkspaceProject> OtherProjects()

@@ -1,7 +1,11 @@
+using NSubstitute;
+using RDCore.External;
+using RDCore.External.Interaction;
 using RDCore.SDK.Model.Types;
 using RDCore.SDK.Semantics.Facts;
 using RDCore.SDK.Semantics.Flags;
 using RDCore.Tests.Cli;
+using RDCore.Tests.Runtime.Libraries;
 
 namespace RDCore.Tests.Semantics.Runtime;
 
@@ -222,7 +226,8 @@ public sealed class ModuleSweepTests
     }
 
     // the sweep is of the code of any module the language server holds - the implicit project of a document that is a module of no project included - and the
-    // user sees nothing of it: no dialog waits for an answer, and no file is written and no process started.
+    // user sees nothing of it: no dialog waits for an answer, nothing reaches the desktop, and no file is written. The world the session is given reaches the
+    // person and the desktop, and the sweep never takes it (ExternalWorld.None): what it is given is recorded, and has no call.
     [TestMethod]
     [Timeout(60000)]
     public async Task TheSweep_ShowsNoDialog_WritesNoFile_AndStartsNoProcess()
@@ -230,21 +235,26 @@ public sealed class ModuleSweepTests
         var folder = Path.Combine(Path.GetTempPath(), $"rdcore-sweep-{Guid.NewGuid():N}");
         Directory.CreateDirectory(folder);
         var written = Path.Combine(folder, "written.txt");
-        var started = Path.Combine(folder, "started.txt");
+        var interaction = Substitute.For<IUserInteraction>();
+        var desktop = Substitute.For<IDesktop>();
+        var outside = ExternalWorld.None with { Interaction = interaction, Desktop = desktop };
+        var libraries = new ModuleWorkspace.WorkspaceLibraries([], new InMemoryLibrarySource(), Outside: outside);
         try
         {
             var program = "Attribute VB_Name = \"Program\"\r\nOption Explicit\r\nPublic Sub Main()\r\n"
                 + "    Dim answer As Long\r\n    answer = MsgBox(\"sweep\")\r\n    Dim typed As String\r\n    typed = InputBox(\"sweep\")\r\n"
                 + $"    Open \"{written}\" For Output As #1\r\n    Print #1, \"sweep\"\r\n    Close #1\r\n"
-                + $"    Dim id As Double\r\n    id = Shell(\"cmd /c echo sweep > {started}\")\r\n"
+                + "    Dim id As Double\r\n    id = Shell(\"sweep\")\r\n"
                 + "    Dim d As Double\r\n    Dim n As Long\r\n    n = d\r\nEnd Sub\r\n";
 
-            var model = await ModuleWorkspace.ModelAsync([], program);
+            var model = await ModuleWorkspace.ModelAsync([], program, libraries: libraries);
 
             Assert.IsTrue(model.IsValid, string.Join("; ", model.CompileErrors.Select(error => error.Verbose)));
             Assert.IsTrue(model.Procedures.Single().Runtime!.Conversions.Any(conversion => conversion.Flags.HasFlag(ConversionSemanticFlags.Narrowing)),
                 "the code was evaluated, down to its last statement");
-            Assert.AreEqual(0, Directory.GetFiles(folder).Length, "nothing was written, and nothing was started that writes");
+            Assert.AreEqual(0, Directory.GetFiles(folder).Length, "nothing was written");
+            Assert.AreEqual(0, interaction.ReceivedCalls().Count(), "no dialog was shown");
+            Assert.AreEqual(0, desktop.ReceivedCalls().Count(), "no process was started, and nothing reached the desktop");
         }
         finally
         {

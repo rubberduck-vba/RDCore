@@ -30,17 +30,17 @@ internal record class WorkspaceDocument
 
     /// <summary>
     /// A document the client holds that is no file (<c>untitled:Untitled-1</c>): addressed by the URI the client gives it, which is its
-    /// <see cref="RelativePath"/> too.
+    /// <see cref="RelativePath"/> too. It is a module of no project (<see cref="IsLone"/>).
     /// </summary>
-    public WorkspaceDocument(Uri documentUri, string workspaceRoot, string content, int version = 1)
+    public WorkspaceDocument(Uri documentUri, string content, int version = 1)
     {
         Id = new TextDocumentIdentifier(documentUri);
         Version = version;
         Text = content;
 
-        WorkspaceRoot = workspaceRoot;
+        WorkspaceRoot = string.Empty;
         RelativePath = documentUri.ToString();
-        Projects = [workspaceRoot];
+        Projects = [];
     }
 
     /// <summary>

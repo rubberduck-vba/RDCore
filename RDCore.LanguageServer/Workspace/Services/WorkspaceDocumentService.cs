@@ -435,8 +435,11 @@ internal class WorkspaceDocumentService(IDocumentStateProvider documentStateProv
                 return;
             }
 
-            // another project still lists it, or the client has it open: it is the document of the projects that are left, and of none at all when the client keeps it open.
-            _documents[id] = document with { Projects = remaining };
+            // another project still lists it, or the client has it open: it is the document of the projects that are left, and of none at all when the client
+            // keeps it open: a lone document, addressed from no folder.
+            _documents[id] = remaining.Count == 0 && id.Uri.ToUri().IsFile
+                ? AddressedFrom(document, string.Empty, id.Uri.GetFileSystemPath(), [])
+                : document with { Projects = remaining };
         }
     }
 
@@ -574,7 +577,7 @@ internal class WorkspaceDocumentService(IDocumentStateProvider documentStateProv
             else
             {
                 // a document that is no file is the client's alone: a module of no project, and a project of its own.
-                document = new WorkspaceDocument(documentUri, string.Empty, text, version) { Projects = [] };
+                document = new WorkspaceDocument(documentUri, text, version);
             }
 
             _documents[id] = document;
