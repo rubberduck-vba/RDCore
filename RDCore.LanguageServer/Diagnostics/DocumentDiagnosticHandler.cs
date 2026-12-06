@@ -29,9 +29,11 @@ internal sealed class DocumentDiagnosticHandler(
     {
         var documentUri = request.TextDocument.Uri.ToUri();
         using var work = progress.BeginFor(request, string.Format(ProgressMessages.Analyzing, Path.GetFileNameWithoutExtension(documentUri.AbsolutePath)));
-        // a change to the document that arrives meanwhile ends the pull, answered ContentModified: the change, and the client's next request, don't wait for it.
-        // A dialog of the program that is open, or opens, ends it too, answered ServerCancelled: the program waits for the client.
-        var result = await incoming.WhileCurrentAsync(documentUri, cancellationToken, token => dialogs.UnlessADialogIsOpenAsync(token, async token =>
+        // a change to the document that arrives meanwhile ends the pull, answered ServerCancelled to retrigger: the change, and the client's next request,
+        // don't wait for it, and the client pulls again. A dialog of the program that is open, or opens, ends it too, answered ServerCancelled not to
+        // retrigger: the program waits for the client.
+        var result = await incoming.WhileDiagnosticsCurrentAsync(documentUri, cancellationToken,
+            token => dialogs.UnlessADialogIsOpenAsync(token, async token =>
         {
             await lifecycle.WhenSyncedAsync(documentUri, token);
             return await diagnostics.GetAsync(documentUri, request.PreviousResultId, token, work);

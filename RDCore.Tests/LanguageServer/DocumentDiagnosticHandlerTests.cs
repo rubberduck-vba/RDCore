@@ -148,7 +148,7 @@ public sealed class DocumentDiagnosticHandlerTests
 
     // an edit that arrives while the pull waits for the host ends it, as one that arrives while it analyzes does.
     [TestMethod]
-    public async Task AnEditWhileThePullWaitsForTheHost_EndsIt_ContentModified()
+    public async Task AnEditWhileThePullWaitsForTheHost_EndsIt_ServerCancelled_ToBeRetriggered()
     {
         var waiting = new TaskCompletionSource();
         _lifecycle.WhenSyncedAsync(DocUri, Arg.Any<CancellationToken>()).Returns(call =>
@@ -162,7 +162,8 @@ public sealed class DocumentDiagnosticHandlerTests
         _incoming.Arrived(DocUri);
 
         var refused = await Assert.ThrowsExactlyAsync<RpcErrorException>(() => pull.WaitAsync(SafetyCap));
-        Assert.AreEqual(ErrorCodes.ContentModified, refused.Code);
+        Assert.AreEqual(ErrorCodes.ServerCancelled, refused.Code);
+        Assert.IsTrue(refused.Error is DiagnosticServerCancellationData { RetriggerRequest: true }, "the client pulls again");
         await _service.DidNotReceiveWithAnyArgs().GetAsync(default!, default, default);
     }
 

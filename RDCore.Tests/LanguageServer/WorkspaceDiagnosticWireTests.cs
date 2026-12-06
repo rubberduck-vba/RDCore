@@ -204,7 +204,7 @@ public sealed class WorkspaceDiagnosticWireTests
     // a change to any document gives the pull up at once: the change, and the client's next request, do not wait for the whole workspace.
     [TestMethod]
     [Timeout(600_000, CooperativeCancellation = true)]
-    public async Task AChangeToAnyDocument_GivesThePullUp_AnsweredContentModified()
+    public async Task AChangeToAnyDocument_GivesThePullUp_AnsweredServerCancelled_ToBeRetriggered()
     {
         using var timeout = new CancellationTokenSource(SafetyCap);
         var started = new TaskCompletionSource();
@@ -214,7 +214,7 @@ public sealed class WorkspaceDiagnosticWireTests
             await Task.Delay(Timeout.Infinite, call.Arg<CancellationToken>());
             return DocumentDiagnosticsResult.Fresh(0, []);
         });
-        var (server, client, _) = await ConnectAsync(timeout.Token);
+        var (server, client, wire) = await ConnectAsync(timeout.Token);
         using var _server = server;
         using var _client = client;
 
@@ -222,8 +222,16 @@ public sealed class WorkspaceDiagnosticWireTests
         await started.Task.WaitAsync(timeout.Token);
         _incoming.Arrived(new Uri(Path.Combine(Root, "Elsewhere.bas")));
 
-        var modified = await Assert.ThrowsAsync<OmniSharp.Extensions.JsonRpc.Server.ContentModifiedException>(() => pulling);
-        Assert.IsNotNull(modified);
+        // a client answers ContentModified with an empty report and does not pull again; ServerCancelled with retriggerRequest it does.
+        await Assert.ThrowsAsync<Exception>(() => pulling);
+        JObject error;
+        lock (wire)
+        {
+            error = (JObject)wire.Single(message => message["error"] is JObject).Value<JObject>("error")!;
+        }
+
+        Assert.AreEqual(-32802, error.Value<int>("code"), "ServerCancelled: " + error);
+        Assert.IsTrue(error["data"]!.Value<bool>("retriggerRequest"), "to be retriggered: " + error);
     }
 
     // a program that waits for its client to answer a dialog: the host takes no other text until it is answered. The pull would wait for it, and is
