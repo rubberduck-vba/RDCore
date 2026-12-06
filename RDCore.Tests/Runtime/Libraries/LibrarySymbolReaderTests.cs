@@ -23,7 +23,7 @@ public sealed class LibrarySymbolReaderTests
 {
     private static readonly Uri Root = new("file:///c:/ws/");
 
-    private static ImmutableArray<Symbol> Read(params LibraryDescription[] libraries) => new LibrarySymbolReader(Root).Read(libraries);
+    private static ImmutableArray<Symbol> Read(params LibraryDescription[] libraries) => new LibrarySymbolReader(Root, true).Read(libraries);
 
     private static VBClassModuleSymbol Class(ImmutableArray<Symbol> symbols, string name) => symbols.OfType<VBClassModuleSymbol>().Single(symbol => symbol.Name == name);
 
@@ -180,7 +180,7 @@ public sealed class LibrarySymbolReaderTests
     {
         var libraries = ReferencedLibraries.Load(new InMemoryLibrarySource(), ["VBA"], [StandardLibrary.LibraryName]);
 
-        Assert.IsEmpty(new LibrarySymbolProvider(Root, libraries).ProvideSymbols().ToArray());
+        Assert.IsEmpty(new LibrarySymbolProvider(Root, libraries, true).ProvideSymbols().ToArray());
     }
 
     // an application object, Global, of a library known by the GUID it is given.

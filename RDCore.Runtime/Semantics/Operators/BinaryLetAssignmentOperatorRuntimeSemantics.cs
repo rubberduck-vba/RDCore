@@ -50,7 +50,7 @@ public sealed record class BinaryLetAssignmentOperatorRuntimeSemantics(
         ConversionOperationSemanticContext coercionContext,
         ISemanticContextContributor<ConversionOperationSemanticContext, ConversionSemanticFlags> builder,
         ExpressionNode expression,
-        OperatorAnalysisContext<ConversionSemanticFlags> analysisContext,
+        OperatorAnalysisContext analysisContext,
         params VBTypedValue[] operands)
         // the facts of an assignment are those of the coercion of its source to the declared type of its target: the operand
         // and conversion flags, and none at all when the source already is of that type and nothing is converted.
@@ -96,13 +96,6 @@ public sealed record class BinaryLetAssignmentOperatorRuntimeSemantics(
                 SourceValue: frame[InputIndex.BinaryRightOperand],
                 DestinationTypeDesc: new VBTypeDescValue(frame.EffectiveType),
                 Site: frame.Site));
-
-    protected override OperatorAnalysisContext<ConversionSemanticFlags> CreateAnalysisContext(
-        SyntaxNode node,
-        DetermineOperatorEffectiveTypeResult determineOperatorEffectiveTypeResult,
-        LetCoercionAnalysisContext coercionResult,
-        RuntimeSemanticsEvaluationResult evaluationResult,
-        ConversionSemanticFlags semanticFlags) => new(node.Identity, determineOperatorEffectiveTypeResult, coercionResult, evaluationResult, semanticFlags);
 
     protected override DetermineOperatorEffectiveTypeResult DetermineBinaryOperatorEffectiveType(
         IRuntimeSymbolResolver resolver,

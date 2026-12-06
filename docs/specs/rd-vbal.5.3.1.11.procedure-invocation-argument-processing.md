@@ -94,7 +94,12 @@ they are given to, named arguments included, and the last argument is the last o
    bound late, and the owner of a function call.
 3. The other arguments are evaluated right to left, the last one first. The last argument is evaluated in its place, even when it
    is a call.
-4. The rest of the target of a member call is evaluated last, after what the arguments read.
+4. The rest of the target of a member call is evaluated last, after what the arguments read. Its error, 91 (Object variable not set)
+   for `Nothing`, 424 (Object required) for a `Variant` that holds a value that is not an object, or 438 (Object doesn't support
+   this property or method) for an object with no such member, is raised after the arguments are evaluated, so an argument's error
+   comes first: on `Nothing`, `O.Take1 1 / 0` raises 11 (Division by zero), and `O.Take1 F()` calls `F` before it raises 91. A call
+   of an object's default member is the same: `O(1 / 0)` raises 11 when `O` is `Nothing` or has no default member, and `O(F())`
+   calls `F` before it raises 91 or 438.
 5. When the statement is over, what its calls returned is freed: first the objects (an object a call returned as an object, or
    one `New` made), then the `Variant`s that hold objects. Each group is freed in the order it is held in: the order it was made
    in, except that a call puts what it is given whole after what was given to the calls and members inside its arguments and its
@@ -104,6 +109,19 @@ they are given to, named arguments included, and the last argument is the last o
 
    With `Tagged` returning a new object and `Pick` returning its first argument,
    `Pick(Tagged("a"), Tagged("b")).Pair(Tagged("c"), Tagged("d"))` frees `b`, then `c` and `d`, then `a`, which `Pick` returned.
+
+A member call bound late, on an object declared `Object` or on a `Variant`, evaluates its arguments left to right as they are written,
+in place of steps 1 and 3, whether any of them is a call or none is, and the first argument that raises an error stops the rest. An
+assignment to such a member is the call statement of its accessor, so its arguments are evaluated before its value. A variable, an
+element or a field given as an argument is passed as itself, so a call among the arguments after it changes what the member reads.
+With `O` declared `Object`, `B` declared as the class, and `X` at `0`:
+
+|Code|Late bound (`O`)|Early bound (`B`)|
+|---|---|---|
+|`R = O.Sum2F(1 / X, Vl("b", 2))`|raises 11 (Division by zero); `Vl` is not called|calls `Vl`, then raises 11|
+|`R = O.Sum2F(1 / 0, CLng("x"))`|raises 11|raises 13 (Type mismatch)|
+|`O.Item(1 / 0) = CLng("x")`|raises 11|raises 13|
+|`O.Item(CLng("x")) = 1 / 0`|raises 13|raises 11|
 
 A call is a `Function`, `Sub` or `Property Get` called, a member of an object (a public variable of an object included), or a
 function of the standard library. `New` is not a call. The standard library evaluates `Len`, `LenB`, `InStr`, `StrComp`, `Abs`,
@@ -156,16 +174,14 @@ own default-value clause ([**RD-VBAL §5.3.1.5** Parameter Lists](rd-vbal.5.3.1.
 |Is a `Compare` of the standard library that takes the calling module's `Option Compare` (`SymbolProperties.DefaultsToOptionCompare`)|`vbTextCompare` where the calling module compares as `Text`, `vbBinaryCompare` otherwise ([**RD-VBAL §6.1.2.11** Strings](rd-vbal.6.1.2.11.strings.md#compare-and-option-compare)).|
 
 A default that cannot be reduced or Let-coerced is the error of the call that omits it, and the procedure is not
-called. A call's argument binding, the call a Let-coercion makes to an object's default member (`s = o`), and the
-defaults `VarType` and the `Is` functions call a default member with all take it from the same method. An unmapped `Optional` parameter has no caller expression to alias, so it is never a
+called. A call's argument binding, the call a Let-coercion makes to an object's default member (`s = o`), the
+defaults `VarType` and the `Is` functions call a default member with, and those of a member `CallByName` calls all
+take it from the same method. An unmapped `Optional` parameter has no caller expression to alias, so it is never a
 reference binding.
 
-> [!NOTE]
-> **Not implemented.** Where `VarType`, the `Is` functions and `CallByName` call a member, a default that cannot be its
-> parameter's value (`Optional b As Byte = 300`) stands in as the type's default value, rather than raising its error.
-
 `CallByName` gives an argument it is not given what a call written in source gives it: the declared default, or Missing
-for a `Variant` that declares none, as **MS-VBA** does (recorded in Excel).
+for a `Variant` that declares none, as **MS-VBA** does (recorded in Excel). A declared default that cannot be its
+parameter's value (`Optional b As Byte = 300`) is the error of the `CallByName` call.
 
 ### Omitted Arguments and IsMissing
 

@@ -4,6 +4,7 @@ using RDCore.SDK.Model.Errors;
 using RDCore.SDK.Model.Errors.Abstract;
 using RDCore.SDK.Model.Values.Abstract;
 using RDCore.SDK.Model.Values.Intrinsic;
+using RDCore.SDK.Runtime;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Runtime.Shared;
 using System.Globalization;
@@ -22,7 +23,7 @@ public sealed class ExplicitConversionFunctionTests
 {
     private static StdConversion Conversion(int? lastError = null)
     {
-        var session = Substitute.For<IRuntimeSession>();
+        var session = SubstituteSession.Create();
         if (lastError is { } code)
         {
             var error = Substitute.For<IVBRaisableError>();
@@ -36,9 +37,8 @@ public sealed class ExplicitConversionFunctionTests
     // a session whose environment's regional settings are German: a ',' for the decimal symbol, and dd.MM.yyyy for a date.
     private static StdConversion InGerman()
     {
-        var session = Substitute.For<IRuntimeSession>();
-        session.Environment.Culture.Returns(CultureInfo.GetCultureInfo(1031));
-        session.Environment.Regional.Returns(StdStringsTestHarness.German);
+        var session = SubstituteSession.Create();
+        session.Environment.Returns(RuntimeEnvironmentProfile.Default with { Lcid = 1031, RegionalSettings = StdStringsTestHarness.German });
         return new StdConversion(session);
     }
 
@@ -46,9 +46,8 @@ public sealed class ExplicitConversionFunctionTests
     // is written.
     private static StdConversion InAGermanCultureOnly()
     {
-        var session = Substitute.For<IRuntimeSession>();
-        session.Environment.Culture.Returns(CultureInfo.GetCultureInfo(1031));
-        session.Environment.Regional.Returns(RDCore.SDK.Runtime.RegionalSettings.Default);
+        var session = SubstituteSession.Create();
+        session.Environment.Returns(RuntimeEnvironmentProfile.Default with { Lcid = 1031, RegionalSettings = RDCore.SDK.Runtime.RegionalSettings.Default });
         return new StdConversion(session);
     }
 

@@ -217,7 +217,7 @@ public sealed class OperatorRuntimeSemanticsProvider : IOperatorRuntimeSemantics
             if (!read.IsSuccess)
             {
                 return read.ErrorInfo is VBRuntimeErrorInfo { Location: var location } error && location == default
-                    ? RuntimeSemanticsEvaluationResult.Error(VBRuntimeErrorInfo.For((VBRuntimeErrorId)error.ErrorId, expression.Location, error.Verbose))
+                    ? RuntimeSemanticsEvaluationResult.Error(VBRuntimeErrorInfo.For((VBRuntimeErrorId)error.ErrorId, expression.SourceLocation, error.Verbose))
                     : read;
             }
 
@@ -247,7 +247,7 @@ public sealed class OperatorRuntimeSemanticsProvider : IOperatorRuntimeSemantics
             {
                 if (written[index] is VBObjectValue assumed)
                 {
-                    observation.OnConversion(new ConversionFact(expression.Identity, expression.Location, site, operandIndex, assumed.TypeInfo,
+                    observation.OnConversion(new ConversionFact(expression.Identity, expression.SourceLocation, site, operandIndex, assumed.TypeInfo,
                         ValueTypeOf(session, assumed), flags, IsValueKnown: false, null));
                 }
 
@@ -266,7 +266,7 @@ public sealed class OperatorRuntimeSemanticsProvider : IOperatorRuntimeSemantics
                 continue;
             }
 
-            observation.OnConversion(new ConversionFact(expression.Identity, expression.Location, site, operandIndex, operand.TypeInfo,
+            observation.OnConversion(new ConversionFact(expression.Identity, expression.SourceLocation, site, operandIndex, operand.TypeInfo,
                 isRead ? read[index].TypeInfo : VBVariantType.TypeInfo, flags, IsValueKnown: true, isRead ? null : StatedErrors.Of(unreadable?.ErrorInfo)));
             if (!isRead)
             {

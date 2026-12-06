@@ -7,6 +7,7 @@ using RDCore.SDK.Model.Symbols.VBProject;
 using RDCore.SDK.Model.Types;
 using RDCore.SDK.Model.Types.Complex;
 using RDCore.SDK.Runtime.Abstract.Execution;
+using RDCore.SDK.Runtime.Libraries;
 using System.Collections.Concurrent;
 
 namespace RDCore.Runtime.Execution.External.Automation;
@@ -109,8 +110,9 @@ internal static class LateBinding
     public static VBTypeMemberSymbol WithArgumentNames(VBTypeMemberSymbol member, IReadOnlyList<string> names)
     {
         // `LateBound.Class.Member/kind` (Make).
-        var path = member.GetProperty(SymbolProperties.ExternalTarget)!.Split('/')[0];
-        var classModule = ClassNamed(path[(LibraryName.Length + 1)..path.IndexOf('.', LibraryName.Length + 1)]);
+        var classModule = LibrarySymbolReader.TryParseExternalTarget(member.GetProperty(SymbolProperties.ExternalTarget), out var target)
+            ? ClassNamed(target.Owner)
+            : throw new InvalidOperationException("A late-bound member's external target is not a library member's key.");
         var invocation = member switch
         {
             VBPropertyLetMemberSymbol => AutomationInvocation.Let,
@@ -154,7 +156,7 @@ internal static class LateBinding
         // and DISPATCH_PROPERTYPUT takes in that order.
         System.Collections.Immutable.ImmutableArray<VBParameterSymbol> parameters =
         [
-            new VBParameterSymbol(Root, member.Uri, Tokens.Me, SourceRange.Empty, SourceRange.Empty, ParameterKind.ImplicitByRef, VBObjectType.TypeInfo),
+            VBParameterSymbol.ImplicitMe(Root, member.Uri, SourceRange.Empty),
             // a param array has no parameter mechanism, and its elements are ByRef: what MS-VBA gives a server for a variable is the variable (MS-VBAL §5.3.1.5).
             new ParamArrayParameterSymbol(Root, member.Uri, "Arguments", SourceRange.Empty, SourceRange.Empty, ParameterKind.ImplicitByRef),
             // a named argument is the variable it is given, as an element of the param array is.

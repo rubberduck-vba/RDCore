@@ -52,15 +52,35 @@ internal sealed partial class ProcedureAnalysis
 
     // a call of a function of the library that has a typed form of the types of its arguments that returns a number: the call of that form. None when the
     // function has none of those types; nothing is refused then, and the call is made as any other. Sgn of an extended intermediate is its sign, of its 80
-    // bits (ExtendedSignOf).
+    // bits (ExtendedSignOf). Len and LenB of a scalar variable are the size of its type (DeclaredSizeOf).
     private PayloadNode? IntrinsicOf(BoundNode node)
-        => ExtendedSignOf(node) ?? (FormOf(node, method => ResultKindOf(method) is not null) is (var method, var values)
+        => ExtendedSignOf(node) ?? DeclaredSizeOf(node) ?? (FormOf(node, method => ResultKindOf(method) is not null) is (var method, var values)
             ? new IntrinsicNode(method, values, ResultKindOf(method)!.Value)
             : null);
 
+    // the library's Len and LenB (IStdStringsModule), by the members the library declares them as.
+    private static readonly ImmutableHashSet<string> LenFunctions = ImmutableHashSet.Create(StringComparer.Ordinal,
+        StdLibSymbolReader.ExternalTargetOf(typeof(IStdStringsModule), typeof(IStdStringsModule).GetMethod(nameof(IStdStringsModule.Len))!),
+        StdLibSymbolReader.ExternalTargetOf(typeof(IStdStringsModule), typeof(IStdStringsModule).GetMethod(nameof(IStdStringsModule.LenB))!));
+
+    // Len or LenB of a scalar variable of the activation, given as the variable (MS-VBAL §6.1.2.11.1.22): the library reads it by reference
+    // (StdLibSymbolProperties.ReadsByReference), which the binder gives a variable as (BoundArgument.IsGivenVariable), and measures the bytes its declared
+    // type occupies, the same for both, off the value the variable holds, a value of that type whatever it is (StdStrings.Measure). A Long constant; the
+    // variable is not read. Given by value, the argument is a Variant, measured as its text, and the call is made as any other.
+    private PayloadNode? DeclaredSizeOf(BoundNode node)
+        => node is BoundCall
+            {
+                Procedure: { } function,
+                BoundArguments: [{ Passing: ArgumentPassing.Reference, Value: BoundVariable variable, Elements.IsDefaultOrEmpty: true }],
+            }
+            && StandardLibrary.IsLibraryMember(function) && function.GetProperty(SymbolProperties.ExternalTarget) is { } target && LenFunctions.Contains(target)
+            && SlotOf(variable) is { } slot
+                ? new ConstantNode(ScalarKind.Long, ScalarKinds.TypeOf(_slots[slot]).DefaultValue.Size, 0)
+                : null;
+
     // the library's Sgn (IStdMathModule.Sgn), by the member the library declares it as.
     private static readonly string SgnFunction
-        = StdLibSymbolReader.ExternalTargetOf(typeof(IStdMathModule), typeof(IStdMathModule).GetMethod(nameof(IStdMathModule.Sgn))!);
+        = Target<IStdMathModule>(nameof(IStdMathModule.Sgn));
 
     // Sgn of an extended intermediate, computed on its 80 bits as the interpreter computes it (EvaluateWideConversion): never a typed form, which is given
     // the argument stored, so that Sgn(1E-200 * 1E-200) is 1, where the Double it is stored as is 0 (MS-VBAL §6.1.2.10.1.8, §5.6.9.3; observed in VBA7).
@@ -228,10 +248,7 @@ internal sealed partial class ProcedureAnalysis
     // Database compares as the environment says, which the interpreter reads when the call is made.
     private VBCompareMethod? CallersCompareMethod()
     {
-        var directives = _session.Symbols.TryGetModule(SymbolUri.ModuleNameOf(_procedure.ParentUri), out var module)
-            ? module.Directives
-            : ModuleDirectives.None;
-        return directives.Compare switch
+        return RuntimeProcedureInvoker.DeclaringModuleDirectives(_session.Symbols, _procedure).Compare switch
         {
             OptionCompare.Binary => VBCompareMethod.VBBinaryCompare,
             OptionCompare.Text => VBCompareMethod.VBTextCompare,
@@ -251,7 +268,7 @@ internal sealed partial class ProcedureAnalysis
 
     // the library's CStr (IStdConversionModule.CStr), by the member the library declares it as.
     private static readonly string CStrFunction
-        = StdLibSymbolReader.ExternalTargetOf(typeof(IStdConversionModule), typeof(IStdConversionModule).GetMethod(nameof(IStdConversionModule.CStr))!);
+        = Target<IStdConversionModule>(nameof(IStdConversionModule.CStr));
 
     // CStr of a whole number, outside an instruction that calls inside an expression: the number let-coerced to String (MS-VBAL §6.1.2.3.1.12), which is
     // its digits whatever the regional settings (WholeTextNode). None for any other call, and nothing is refused then.
@@ -268,10 +285,15 @@ internal sealed partial class ProcedureAnalysis
         return whole is ConstantNode { Integral: var digits } ? new TextConstantNode(StringOperations.OfWhole(digits)) : new WholeTextNode(whole);
     }
 
-    // the conversions to a numeric type (MS-VBAL §6.1.2.3.1), by name.
+    // the conversions to a numeric type (MS-VBAL §6.1.2.3.1), by the members the library declares them as.
     private static readonly ImmutableHashSet<string> NumericConversions = ImmutableHashSet.Create(StringComparer.Ordinal,
-        nameof(IStdConversionModule.CByte), nameof(IStdConversionModule.CInt), nameof(IStdConversionModule.CLng), nameof(IStdConversionModule.CLngLng),
-        nameof(IStdConversionModule.CSng), nameof(IStdConversionModule.CDbl), nameof(IStdConversionModule.CCur));
+    [
+        .. new[]
+        {
+            nameof(IStdConversionModule.CByte), nameof(IStdConversionModule.CInt), nameof(IStdConversionModule.CLng), nameof(IStdConversionModule.CLngLng),
+            nameof(IStdConversionModule.CSng), nameof(IStdConversionModule.CDbl), nameof(IStdConversionModule.CCur),
+        }.Select(name => Target<IStdConversionModule>(name)),
+    ]);
 
     // a conversion to a numeric type of a whole number, of a Single or a Double to an integral type, or of a value of that type: the value let-coerced to
     // it, as compiled code let-coerces a payload (Converted): a whole number out of the type's range declines, and a Single or a Double is rounded half to
@@ -279,7 +301,8 @@ internal sealed partial class ProcedureAnalysis
     private PayloadNode? ConversionOf(BoundCall call)
     {
         if (_nesting is not null || call.Procedure is not VBTypeMemberSymbol function || SoleArgumentOf(call) is not { } argument
-            || !IsCompiledLibrary(function) || !NumericConversions.Contains(function.Name) || ScalarKinds.Of(ReturnedType(function)) is not { } to
+            || !IsCompiledLibrary(function) || !NumericConversions.Contains(function.GetProperty(SymbolProperties.ExternalTarget)!)
+            || ScalarKinds.Of(ReturnedType(function)) is not { } to
             || IsVariant(argument) || IsExtended(argument) || DeclaredTypeOf(argument) is not { } declared
             || ScalarKinds.Of(declared) is not { } from
             || from != to && !PayloadOperations.IsWholeKind(from) && !(from is ScalarKind.Single or ScalarKind.Double && PayloadOperations.IsWholeKind(to))

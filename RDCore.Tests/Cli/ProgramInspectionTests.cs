@@ -215,6 +215,75 @@ public sealed class ProgramInspectionTests
         });
 
     [TestMethod]
+    public async Task AFunction_ListsItsParameter_ItsLocal_AndTheValueItReturns()
+        => await DebugAsync(Program(
+            "Public Sub Main()",
+            "    Dim r As Long",
+            "    r = Doubled(4)",
+            "End Sub",
+            "Private Function Doubled(ByVal k As Long) As Long",
+            "    Dim twice As Long",
+            "    twice = k * 2",
+            "    Doubled = twice",
+            "    Stop",
+            "End Function"), provider =>
+        {
+            var locals = Named(provider.Execution.Variables(0, DebugVariableScope.Locals, 0));
+
+            Assert.AreEqual("4", locals["k"].Value);
+            Assert.AreEqual("8", locals["twice"].Value);
+            Assert.AreEqual("8", locals["Doubled"].Value);
+            return Task.CompletedTask;
+        });
+
+    [TestMethod]
+    public async Task APropertyGet_ListsItsParameter_ItsLocal_AndTheValueItReturns()
+        => await DebugAsync(Program(
+            "Public Sub Main()",
+            "    Dim r As Long",
+            "    r = Doubled(4)",
+            "End Sub",
+            "Private Property Get Doubled(ByVal k As Long) As Long",
+            "    Dim twice As Long",
+            "    twice = k * 2",
+            "    Doubled = twice",
+            "    Stop",
+            "End Property"), provider =>
+        {
+            var locals = Named(provider.Execution.Variables(0, DebugVariableScope.Locals, 0));
+
+            Assert.AreEqual("4", locals["k"].Value);
+            Assert.AreEqual("8", locals["twice"].Value);
+            Assert.AreEqual("8", locals["Doubled"].Value);
+            return Task.CompletedTask;
+        });
+
+    [TestMethod]
+    public async Task APropertyLet_ListsItsParameters_AndItsLocal()
+        => await ModuleWorkspace.InspectAsync(
+            [("Box", ModuleWorkspace.ClassModule("Box",
+                "Private Stored As Long",
+                "Public Property Let Scaled(ByVal factor As Long, ByVal v As Long)",
+                "    Dim product As Long",
+                "    product = factor * v",
+                "    Stored = product",
+                "    Stop",
+                "End Property"))],
+            Program(
+            "Public Sub Main()",
+            "    Dim b As New Box",
+            "    b.Scaled(2) = 5",
+            "End Sub"), (provider, _, _) =>
+        {
+            var locals = Named(provider.Execution.Variables(0, DebugVariableScope.Locals, 0));
+
+            Assert.AreEqual("2", locals["factor"].Value);
+            Assert.AreEqual("5", locals["v"].Value);
+            Assert.AreEqual("10", locals["product"].Value);
+            return Task.CompletedTask;
+        }, debug: true);
+
+    [TestMethod]
     public async Task TheStack_OfNoProgram_IsEmpty()
         => await DebugAsync(Program("Public Sub Main()", "End Sub"), provider =>
         {

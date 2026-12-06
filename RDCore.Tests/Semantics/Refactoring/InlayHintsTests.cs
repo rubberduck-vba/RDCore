@@ -34,6 +34,7 @@ public sealed class InlayHintsTests
         + "    Sum 1, 2, 3\r\n"
         + "    MsgBox \"Hello\", vbOKOnly\r\n"
         + "    Call Add(amount + 1)\r\n"
+        + "    Add -1, -2\r\n"
         + "End Sub\r\n"
         + "Public Sub Add(ByVal amount As Long, Optional ByVal by As Long = 1)\r\n"
         + "End Sub\r\n"
@@ -49,8 +50,9 @@ public sealed class InlayHintsTests
         var parse = new ModuleParser().Parse(new Uri("file:///c:/ws/Module1.bas"), Module1);
         Assert.IsTrue(parse.IsSuccess, string.Join("; ", parse.SyntaxErrors.Select(error => error.Verbose)));
 
-        var libraries = new LibrarySymbolProvider(Root, ReferencedLibraries.Load(new InMemoryLibrarySource(), [], [StandardLibrary.LibraryName])).ProvideSymbols();
-        var composition = WorkspaceSymbolResolver.ComposeWithScopes(Root, [(Module, ModuleType.StdModule, parse)], new IntrinsicSymbolResolver(), libraries: [.. libraries]);
+        var libraries = new LibrarySymbolProvider(Root, ReferencedLibraries.Load(new InMemoryLibrarySource(), [], [StandardLibrary.LibraryName]), true)
+            .ProvideSymbols();
+        var composition = WorkspaceSymbolResolver.ComposeWithScopes(Root, [(Module, ModuleType.StdModule, parse)], new IntrinsicSymbolResolver(), true, libraries: [.. libraries]);
         return new RenameContext(composition.Resolver, composition.ScopeTree, [new RenameModule(Module, parse.SyntaxTree!, Module1)]);
     }
 
@@ -83,6 +85,11 @@ public sealed class InlayHintsTests
     [TestMethod]
     public void AnArgumentOfACallStatement_InParentheses_IsHintedInsideThem()
         => CollectionAssert.AreEqual(new[] { "[amount:]@13" }, HintsOn(10), "Call Add([amount:]amount + 1)");
+
+    // the parser folds -1 into one literal, which its whole text covers: the sign is where the argument starts.
+    [TestMethod]
+    public void ANegatedLiteral_IsHintedBeforeItsSign()
+        => CollectionAssert.AreEqual(new[] { "[amount:]@8", "[by:]@12" }, HintsOn(11), "Add [amount:]-1, [by:]-2");
 
     [TestMethod]
     public void AnArgumentHint_IsOfNoPadding_AndIsAParameterHint()

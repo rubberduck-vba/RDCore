@@ -111,7 +111,9 @@ public sealed class PlatformDebugWorkspaceTests : IDisposable
     // which header of a #If block is live is the host's to say, with the project's constants: the workspace asks it about the program's modules, of every kind,
     // and about no other project's.
     [TestMethod]
-    public async Task TheModulesDeclaringTheEntryPoint_AreWhatTheHostSays_OfTheModulesOfTheProgram_InOrderOfName()
+    [DataRow(null, DisplayName = "where a run starts")]
+    [DataRow("Start", DisplayName = "an entry point the launch names")]
+    public async Task TheEntryPoint_IsWhatTheHostSays_OfTheModulesOfTheProgram(string? named)
     {
         const string ClassHeader = "VERSION 1.0 CLASS\r\nBEGIN\r\n  MultiUse = -1  'True\r\nEND\r\n";
         const string SubStart = "Public Sub Start()\r\nEnd Sub\r\n";
@@ -120,26 +122,27 @@ public sealed class PlatformDebugWorkspaceTests : IDisposable
         List("Klass", _root, SubStart, ClassHeader);
         List("Library", other, SubStart);
         HostEntryPointsParams? asked = null;
+        var answer = new HostEntryPointsResult { Module = "Zeta", EntryPoint = "Start" };
         _host.SendRequestAsync<HostEntryPointsParams, HostEntryPointsResult>(Arg.Do<HostEntryPointsParams>(request => asked = request), Arg.Any<CancellationToken>())
-            .Returns(new HostEntryPointsResult { Modules = ["Zeta", "Prog"] });
+            .Returns(answer);
 
-        var declaring = await (await OpenedAsync()).ModulesDeclaringAsync("Start", CancellationToken.None);
+        var found = await (await OpenedAsync()).EntryPointAsync(named, CancellationToken.None);
 
-        CollectionAssert.AreEqual(new[] { "Prog", "Zeta" }, declaring.ToArray(), string.Join(", ", declaring));
+        Assert.AreEqual(answer, found);
         Assert.IsNotNull(asked, "the host was not asked");
-        Assert.AreEqual("Start", asked.EntryPoint);
+        Assert.AreEqual(named, asked.EntryPoint);
         CollectionAssert.AreEquivalent(new[] { "Klass", "Prog", "Zeta" }, asked.Modules);
     }
 
     [TestMethod]
-    public async Task TheModulesDeclaringTheEntryPoint_AreNone_BeforeTheWorkspaceIsOpen()
+    public async Task TheEntryPoint_IsNotFound_BeforeTheWorkspaceIsOpen()
     {
         var options = Options.Create(new SdkAppOptions { Workspace = new SdkWorkspaceOptions { WorkspaceUri = _root } });
         var workspace = new PlatformDebugWorkspace(Substitute.For<IServiceProvider>(), Substitute.For<IServerStateProvider>(), _orchestration,
             Substitute.For<IWorkspaceService>(), _documents, _parsing, _symbols, _reload, new System.IO.Abstractions.FileSystem(), options,
             NullLogger<PlatformDebugWorkspace>.Instance);
 
-        Assert.IsEmpty(await workspace.ModulesDeclaringAsync(ProgramEntryPoint.Name, CancellationToken.None));
+        Assert.AreEqual(ProgramEntryPointRefusal.NotFound, (await workspace.EntryPointAsync(null, CancellationToken.None)).Refusal);
         _ = _host.DidNotReceive().SendRequestAsync<HostEntryPointsParams, HostEntryPointsResult>(Arg.Any<HostEntryPointsParams>(), Arg.Any<CancellationToken>());
     }
 
@@ -409,15 +412,15 @@ public sealed class PlatformDebugWorkspaceTests : IDisposable
     }
 
     [TestMethod]
-    public async Task TheModulesDeclaringTheEntryPoint_AreAskedOf_TheBlocksOfTheProgramsFiles()
+    public async Task TheEntryPoint_IsAskedOf_TheBlocksOfTheProgramsFiles()
     {
         WriteBlocks();
         HostEntryPointsParams? asked = null;
         _host.SendRequestAsync<HostEntryPointsParams, HostEntryPointsResult>(
                 Arg.Do<HostEntryPointsParams>(request => asked = request), Arg.Any<CancellationToken>())
-            .Returns(new HostEntryPointsResult { Modules = ["Helpers"] });
+            .Returns(new HostEntryPointsResult { Module = "Helpers", EntryPoint = "Start" });
 
-        _ = await (await OpenedAsync()).ModulesDeclaringAsync("Start", CancellationToken.None);
+        _ = await (await OpenedAsync()).EntryPointAsync("Start", CancellationToken.None);
 
         Assert.IsNotNull(asked, "the host was not asked");
         CollectionAssert.AreEquivalent(new[] { "Prog", "Helpers" }, asked.Modules);

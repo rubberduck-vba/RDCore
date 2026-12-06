@@ -8,40 +8,6 @@ using RDCore.SDK.Workspace;
 namespace RDCore.LanguageServer.Workspace.Services;
 
 /// <summary>
-/// <strong>LSP 3.17</strong> <c>workspace/didCreateFiles</c>, <c>workspace/didRenameFiles</c> and <c>workspace/didDeleteFiles</c>: the client created, renamed or
-/// deleted files or folders of the workspace, and the project is made what the folder holds now - written to its <c>.rdproj</c>, and loaded
-/// (<see cref="IWorkspaceReloadService.ChangeAsync"/>).
-/// </summary>
-/// <remarks>
-/// <para>
-/// The server is the project file's only writer: a client tells it what it did to the file system, and does not write the project file itself. A source file of
-/// the workspace's language is a module of the project, and a folder that holds one is a folder of the project; what a folder whose name starts with a dot holds
-/// (<c>.git</c>, <c>.github</c>) is not, and neither is anything outside the workspace root.
-/// </para>
-/// <para>
-/// A module name is unique in a project (<strong>RD-VBAL §2.2.3.3</strong>): a file created with the <c>VB_Name</c> of a module the project has is not added
-/// to it, and the client is told so.
-/// </para>
-/// </remarks>
-internal interface IWorkspaceFileOperationService
-{
-    /// <summary>The client created these files or folders; a folder is added with every source file it holds.</summary>
-    /// <param name="uris">What was created.</param>
-    /// <param name="token">A token that cancels the change.</param>
-    Task<WorkspaceFileOperationResult?> CreatedAsync(IEnumerable<Uri> uris, CancellationToken token);
-
-    /// <summary>The client renamed or moved these files or folders; a folder is renamed with what it holds.</summary>
-    /// <param name="renames">What was renamed, and what it is called now.</param>
-    /// <param name="token">A token that cancels the change.</param>
-    Task<WorkspaceFileOperationResult?> RenamedAsync(IEnumerable<(Uri OldUri, Uri NewUri)> renames, CancellationToken token);
-
-    /// <summary>The client deleted these files or folders; a folder is removed with what it held.</summary>
-    /// <param name="uris">What was deleted.</param>
-    /// <param name="token">A token that cancels the change.</param>
-    Task<WorkspaceFileOperationResult?> DeletedAsync(IEnumerable<Uri> uris, CancellationToken token);
-}
-
-/// <summary>
 /// What the client's file operations made of the workspace.
 /// </summary>
 /// <param name="Reload">What the change of the project made of the documents of the workspace; the environment host and the symbols follow (<see cref="Completed"/>).</param>
@@ -61,6 +27,22 @@ internal sealed record class WorkspaceFileOperationResult(WorkspaceReloadResult 
     }
 }
 
+/// <summary>
+/// <strong>LSP 3.17</strong> <c>workspace/didCreateFiles</c>, <c>workspace/didRenameFiles</c> and <c>workspace/didDeleteFiles</c>: the client created,
+/// renamed or deleted files or folders of the workspace, and the project is made what the folder holds: written to its <c>.rdproj</c>, and loaded
+/// (<see cref="IWorkspaceReloadService.ChangeAsync"/>).
+/// </summary>
+/// <remarks>
+/// <para>
+/// The server is the project file's only writer: a client tells it what it did to the file system, and does not write the project file itself. A source file
+/// of the workspace's language is a module of the project, and a folder that holds one is a folder of the project; what a folder whose name starts with a dot
+/// holds (<c>.git</c>, <c>.github</c>) is not, and neither is anything outside the workspace root.
+/// </para>
+/// <para>
+/// A module name is unique in a project (<strong>RD-VBAL §2.2.3.3</strong>): a file created with the <c>VB_Name</c> of a module the project has is not added
+/// to it, and the client is told so.
+/// </para>
+/// </remarks>
 internal sealed class WorkspaceFileOperationService(
     IWorkspaceReloadService reload,
     System.IO.Abstractions.IPath ioPath,
@@ -72,10 +54,11 @@ internal sealed class WorkspaceFileOperationService(
     IWorkspaceDocumentService documents,
     States.IDocumentStateProvider documentStates,
     ILogger<WorkspaceFileOperationService> logger,
-    IOptions<SdkAppOptions>? options = null) : IWorkspaceFileOperationService
+    IOptions<SdkAppOptions>? options = null)
 {
     private static StringComparison PathComparison => WorkspacePaths.Comparison;
 
+    // a folder is added with every source file it holds.
     public Task<WorkspaceFileOperationResult?> CreatedAsync(IEnumerable<Uri> uris, CancellationToken token)
     {
         var created = uris.ToList();
@@ -93,6 +76,7 @@ internal sealed class WorkspaceFileOperationService(
         }, token);
     }
 
+    // a file or a folder renamed or moved; a folder is renamed with what it holds.
     public async Task<WorkspaceFileOperationResult?> RenamedAsync(IEnumerable<(Uri OldUri, Uri NewUri)> renames, CancellationToken token)
     {
         var renamed = renames.ToList();
@@ -225,6 +209,7 @@ internal sealed class WorkspaceFileOperationService(
         return project with { ProjectInfo = info with { Modules = [.. modules], OtherFiles = otherFiles, Folders = folders } };
     }
 
+    // a folder is removed with what it held.
     public Task<WorkspaceFileOperationResult?> DeletedAsync(IEnumerable<Uri> uris, CancellationToken token)
     {
         var deleted = uris.ToList();

@@ -1,5 +1,6 @@
 using RDCore.Runtime.Execution;
 using RDCore.Runtime.LanguageCore.Binding;
+using RDCore.Runtime.LanguageCore.StdLib.Abstract;
 using RDCore.Runtime.Semantics;
 using RDCore.SDK.Model;
 using RDCore.SDK.Model.AST.Expressions;
@@ -8,6 +9,7 @@ using RDCore.SDK.Model.Symbols.Abstract;
 using RDCore.SDK.Model.Symbols.VBProject;
 using RDCore.SDK.Model.Types.Complex;
 using RDCore.SDK.Runtime.StdLib;
+using RDCore.SDK.Semantics;
 using System.Collections.Immutable;
 
 namespace RDCore.Runtime.Compiled;
@@ -21,8 +23,8 @@ internal sealed partial class ProcedureAnalysis
     // arguments, and the call changes nothing, so the interpreter makes it again when it is handed the instruction. Count and Item of a Collection
     // (MS-VBAL §6.1.3.1.1.1, §6.1.3.1.1.2).
     private static readonly ImmutableHashSet<string> CompiledLibraryMembers = ImmutableHashSet.Create(StringComparer.Ordinal,
-        "IStdCollectionClass.Count/0",
-        "IStdCollectionClass.Item/1");
+        Target<IStdCollectionClass>(nameof(IStdCollectionClass.Count), 0),
+        Target<IStdCollectionClass>(nameof(IStdCollectionClass.Item)));
 
     // whether symbol is a member of a class of the standard library compiled code calls on an object.
     private static bool IsCompiledLibraryMember(Symbol? symbol)
@@ -37,9 +39,9 @@ internal sealed partial class ProcedureAnalysis
         switch (node)
         {
             case BoundMember { IsLateBound: false, DeclaredClass: not null, Member: var member } named when IsCompiledLibraryMember(member)
-                && TryReceiverOf(named, out var receiver, out var with, out var held):
-                return named.Arguments is null ? (member!, [], receiver, with, held)
-                    : named.BoundArguments is { } bound ? (member!, bound, receiver, with, held)
+                && ReceiverOf(named) is { IsMe: false } receiver:
+                return named.Arguments is null ? (member!, [], receiver.Slot, receiver.WithAt, receiver.Field)
+                    : named.BoundArguments is { } bound ? (member!, bound, receiver.Slot, receiver.WithAt, receiver.Field)
                     : null;
 
             case BoundIndex { Callee: BoundVariable variable, Index: var index }
@@ -71,7 +73,7 @@ internal sealed partial class ProcedureAnalysis
     // a named or an omitted one is the interpreter's, and so are more than the member has.
     private ImmutableArray<BoundArgument>? ArgumentsOf(VBTypeMemberSymbol member, IndexExpressionNode index)
     {
-        var parameters = RuntimeProcedureInvoker.GetParameters(member).RemoveAt(0);
+        var parameters = MemberParameters.Of(member).RemoveAt(0);
         if (index.Arguments.Length > parameters.Length || index.Arguments.Any(argument => argument is NamedArgumentNode or MissingArgumentNode))
         {
             return null;
@@ -93,7 +95,7 @@ internal sealed partial class ProcedureAnalysis
             return null;
         }
 
-        var parameters = RuntimeProcedureInvoker.GetParameters(member).RemoveAt(0);
+        var parameters = MemberParameters.Of(member).RemoveAt(0);
         if (LibraryArgumentsOf(parameters, arguments) is not { } values)
         {
             Unsupported(node);

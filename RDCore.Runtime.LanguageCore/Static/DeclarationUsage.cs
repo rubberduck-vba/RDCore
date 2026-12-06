@@ -16,7 +16,6 @@ using RDCore.SDK.Workspace.Forms;
 using System.Collections.Immutable;
 using System.Text.RegularExpressions;
 using RDCore.SDK.Semantics;
-using ExpressionClassification = RDCore.SDK.Semantics.ExpressionClassification;
 
 namespace RDCore.Runtime.LanguageCore.Static;
 
@@ -81,7 +80,7 @@ public static class DeclarationUsage
                 AutoInstantiates = ClassFacts.AutoInstantiatedClassOf(symbol)?.SemanticId,
                 CompiledOn = statements?.Aggregate(CompiledPlatforms.None, (all, statement) => all | statement),
                 StatementsCompiledOn = statements ?? default,
-                TypeKind = TypeKindOf(symbol),
+                TypeKind = DeclaredTypeKinds.Of((symbol as ITypedSymbol)?.ResolvedType).Kind,
                 IsArray = symbol is ITypedSymbol { ResolvedType: VBArrayType },
                 DeclaredClasses = classModuleOf is not null && ReadOrGivenAs(symbol, candidates) is { } declaredType
                     ? DeclaredClassFact.Of(declaredType, classModuleOf)
@@ -98,26 +97,12 @@ public static class DeclarationUsage
     {
         VBParameterSymbol parameter => parameter.ResolvedType,
         VBFunctionMemberSymbol function => function.ResolvedType,
-        IVBPropertyMemberSymbol => candidates.Select(candidate => candidate.Symbol).OfType<VBPropertyGetMemberSymbol>()
-            .FirstOrDefault(get => get.ParentUri.AbsoluteUri == symbol.ParentUri.AbsoluteUri
-                && string.Equals(get.Name, symbol.Name, StringComparison.OrdinalIgnoreCase))
-            ?.ResolvedType,
+        IVBPropertyMemberSymbol => PropertyBinding.Bind(
+            candidates.Select(candidate => candidate.Symbol).Where(member => member is IVBPropertyMemberSymbol
+                && member.ParentUri.AbsoluteUri == symbol.ParentUri.AbsoluteUri && string.Equals(member.Name, symbol.Name, StringComparison.OrdinalIgnoreCase)),
+            PropertyUse.Read) is VBPropertyGetMemberSymbol get ? get.ResolvedType : null,
         _ => null,
     };
-
-    // MS-VBAL §5.2.3.1.4, §5.2.3.1.5: the type a declaration is declared as, of its elements for an array; what a function or a property returns. A Sub and an
-    // Event have none (Void), and a type that did not resolve is not known.
-    private static DeclaredTypeKind? TypeKindOf(Symbol symbol)
-        => (symbol is ITypedSymbol { ResolvedType: var type } ? type is VBArrayType array ? array.ItemType : type : null) switch
-        {
-            VBVariantType => DeclaredTypeKind.Variant,
-            VBObjectType => DeclaredTypeKind.Object,
-            VBClassType => DeclaredTypeKind.Class,
-            VBUserDefinedType => DeclaredTypeKind.UserDefinedType,
-            VBEnumType => DeclaredTypeKind.Enum,
-            VBIntrinsicType => DeclaredTypeKind.Intrinsic,
-            _ => null,
-        };
 
     /// <summary>
     /// What the calls of a module's code do with the arguments they take by reference, where the procedure called is one of the module's own: those each
@@ -134,7 +119,7 @@ public static class DeclarationUsage
         // assigned.
         var bodiless = declared.OfType<VBTypeMemberSymbol>()
             .Where(member => member is VBExternalFunctionMemberSymbol or VBExternalSubMemberSymbol)
-            .SelectMany(member => DeclarationStaticSemanticsEvaluator.ParametersOf(member))
+            .SelectMany(member => MemberParameters.Of(member))
             .Select(parameter => parameter.SemanticId)
             .ToHashSet();
         var parameters = declared.OfType<VBParameterSymbol>().Select(parameter => parameter.SemanticId).Where(id => !bodiless.Contains(id)).ToHashSet();
@@ -369,7 +354,8 @@ public static class DeclarationUsage
     // enumerator of its object (VB_UserMemId 0 and -4, MS-VBAL §5.6.2.2, §5.4.2.4), through an access bound late that names it, or by CallByName
     // (LateBoundNames). Those are not counted: no member of a class is, when the program calls CallByName, or when the late accesses of a module are not
     // known. A library that hands out no object counts those of its classes that are not exposed the same way (counts, the modules whose members are
-    // counted): only its own code can reach them.
+    // counted): only its own code can reach them. A member a form's designer declares (FormObject.IsDeclaredBy: a control, a member of the form object or of
+    // the library's form class) is not the program's code: the form's host reaches it too, and it is not counted.
     private static HashSet<SemanticId> PublicMembersOfAProgram(
         List<VBModuleSymbol> project, List<ModuleSemanticModel> models, IReadOnlyDictionary<string, LateBoundNames>? lateBound,
         Func<VBModuleSymbol, IEnumerable<VBTypeMemberSymbol>> membersOf, Func<VBModuleSymbol, bool> counts)
@@ -389,7 +375,7 @@ public static class DeclarationUsage
                 AccessModifier.Implicit => kind is DeclarationKind.Procedure or DeclarationKind.Property,
                 _ => false,
             })
-            .Where(member => !roles.Contains(member.SemanticId))
+            .Where(member => !roles.Contains(member.SemanticId) && !FormObject.IsDeclaredBy(member))
             .Where(member => module is not VBClassModuleSymbol
                 || classMembersAreCounted && !namedLate.Contains(Normalized(member.Name))
                     && !(member.TryGetProperty(SymbolProperties.UserMemId, out var id) && id is WellKnownDispIds.Value or WellKnownDispIds.NewEnum)))
@@ -403,8 +389,7 @@ public static class DeclarationUsage
     private static bool HandsOutObjects(List<VBModuleSymbol> project, Func<VBModuleSymbol, IEnumerable<VBTypeMemberSymbol>> membersOf)
         => project.Where(ReferencedProjectSymbols.IsAccessible)
             .SelectMany(module => membersOf(module).Where(member => ReferencedProjectSymbols.IsAccessible(member, module)))
-            .SelectMany(member => DeclarationStaticSemanticsEvaluator.ParametersOf(member)
-                .Where(parameter => !(parameter.Name == "Me" && parameter.ParameterKind == ParameterKind.ImplicitByRef))
+            .SelectMany(member => MemberParameters.WithoutMe(MemberParameters.Of(member))
                 .Cast<Symbol>()
                 .Prepend(member))
             .Any(symbol => symbol is ITypedSymbol typed && (typed.ResolvedType is not { } type || CanHoldAnObject(type, [])));
@@ -554,8 +539,8 @@ public static class DeclarationUsage
         => members.SelectMany(member => FormObject.IsDeclaredBy(member)
             ? new Symbol[] { member }
             : new Symbol[] { member }
-                .Concat(DeclarationStaticSemanticsEvaluator.ParametersOf(member))
-                .Concat(DeclarationStaticSemanticsEvaluator.LocalsOf(member)));
+                .Concat(MemberParameters.Of(member))
+                .Concat(MemberLocals.Of(member)));
 
     // a local, a parameter, and a variable or a constant of the module that is not Public or Friend: nothing outside the module's code can refer to them, and
     // what refers to one by name is an expression. A procedure, a property or an event can be called with no expression that names it.
@@ -614,9 +599,6 @@ public static class DeclarationUsage
                 case SimpleNameExpressionNode name:
                     names.Add(Normalized(name.IdentifierName));
                     break;
-                case VBTypedDeclarationExpressionNode typed:
-                    names.Add(Normalized(typed.IdentifierName));
-                    break;
                 case RedimDeclarationNode redim:
                     names.Add(Normalized(redim.Name));
                     break;
@@ -672,7 +654,7 @@ public static class DeclarationUsage
     {
         // Me is the current instance (MS-VBAL §5.6.11), held as an implicit parameter of each member of a class: no code declares it, and nothing is
         // said of it as a declaration.
-        VBParameterSymbol { Name: "Me", ParameterKind: ParameterKind.ImplicitByRef } => null,
+        VBParameterSymbol { IsImplicitMe: true } => null,
         VBParameterSymbol => DeclarationKind.Parameter,
         VBLocalVariableSymbol or VBModuleFieldVariableMemberSymbol => DeclarationKind.Variable,
         VBLocalConstantSymbol or VBConstantMemberSymbol => DeclarationKind.Constant,

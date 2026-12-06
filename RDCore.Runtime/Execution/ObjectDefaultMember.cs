@@ -8,6 +8,7 @@ using RDCore.SDK.Model.Values.Intrinsic;
 using RDCore.SDK.Model.Values.Runtime;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Runtime.Shared;
+using RDCore.SDK.Semantics;
 using System.Diagnostics.CodeAnalysis;
 using RDCore.Runtime.LanguageCore.Errors;
 
@@ -25,6 +26,24 @@ namespace RDCore.Runtime.Execution;
 internal static class ObjectDefaultMember
 {
     /// <summary>
+    /// The default member of <paramref name="classModule"/>, reached the way <paramref name="invocation"/> says: the member its class marks
+    /// <c>VB_UserMemId = 0</c>, or, for a late-bound object, whatever answers to <c>DISPID_VALUE</c>.
+    /// </summary>
+    /// <remarks>
+    /// A late-bound class declares no members: what the object answers to, and with what arguments, is the object's to say. Its default member is read
+    /// or called (<see cref="RDCore.External.Automation.AutomationInvocation.Get"/>), or assigned
+    /// (<see cref="RDCore.External.Automation.AutomationInvocation.Let"/>, <see cref="RDCore.External.Automation.AutomationInvocation.Set"/>); a class
+    /// of the workspace or of a library has the one it declares, however it is reached.
+    /// </remarks>
+    /// <param name="classModule">The class of the object.</param>
+    /// <param name="invocation">How the member is reached.</param>
+    /// <returns>The default member, or <see langword="null"/> when the class has none.</returns>
+    public static VBTypeMemberSymbol? Of(VBClassModuleSymbol classModule, RDCore.External.Automation.AutomationInvocation invocation)
+        => External.Automation.LateBinding.IsLateBound(classModule)
+            ? External.Automation.LateBinding.MemberOf(classModule, External.Automation.LateBinding.DefaultMemberName, invocation)
+            : VBClassType.FromClassModule(classModule).DefaultMember;
+
+    /// <summary>
     /// Finds the default member of <paramref name="classModule"/> that can be called with no arguments.
     /// </summary>
     /// <param name="classModule">The class of the object.</param>
@@ -35,14 +54,10 @@ internal static class ObjectDefaultMember
     /// </returns>
     public static bool TryFind(VBClassModuleSymbol classModule, [NotNullWhen(true)] out VBReturningMemberSymbol? member)
     {
-        // a late-bound object's default member is whatever answers to DISPID_VALUE: whether anything does, and with what arguments, is the object's to say.
-        member = External.Automation.LateBinding.IsLateBound(classModule)
-            ? (VBReturningMemberSymbol)External.Automation.LateBinding.MemberOf(
-                classModule, External.Automation.LateBinding.DefaultMemberName, RDCore.External.Automation.AutomationInvocation.Get)
-            : VBClassType.FromClassModule(classModule).DefaultMember as VBReturningMemberSymbol;
+        member = Of(classModule, RDCore.External.Automation.AutomationInvocation.Get) as VBReturningMemberSymbol;
 
         // SymbolBuilder.BuildParameters gives every member of a class an implicit Me at slot 0; anything after it is the member's own.
-        var parameters = member is null ? [] : RuntimeProcedureInvoker.GetParameters(member);
+        var parameters = member is null ? [] : MemberParameters.Of(member);
         if (parameters.Length == 0 || parameters.Skip(1).Any(parameter => parameter is not ParamArrayParameterSymbol && !parameter.IsOptional))
         {
             member = null;
@@ -67,7 +82,7 @@ internal static class ObjectDefaultMember
     public static RuntimeSemanticsEvaluationResult? ArgumentsOf(
         VBReturningMemberSymbol member, VBObjectValue receiver, Func<VBParameterSymbol, RuntimeSemanticsEvaluationResult> omitted, out IRuntimeValue[] arguments)
     {
-        var parameters = RuntimeProcedureInvoker.GetParameters(member);
+        var parameters = MemberParameters.Of(member);
         var filled = new IRuntimeValue[parameters.Length];
         filled[0] = receiver.RuntimeValue;
         arguments = [];
@@ -75,7 +90,7 @@ internal static class ObjectDefaultMember
         {
             if (parameters[index] is ParamArrayParameterSymbol)
             {
-                filled[index] = new VBRuntimeValue<VBRuntimeArrayValue>(new VBRuntimeArrayValue(new VBFixedSizeArrayValue([(0, -1)])));
+                filled[index] = RuntimeProcedureInvoker.EmptyParamArray();
                 continue;
             }
 
@@ -210,8 +225,8 @@ internal static class ObjectDefaultMember
     /// <param name="session">The session the object lives in.</param>
     /// <param name="value">The object. <c>Nothing</c> has no default member.</param>
     /// <returns>
-    /// What the default member returned, or the error it raised; <see langword="null"/> when the object has no default member that can
-    /// be called with no arguments, or the session cannot run one.
+    /// What the default member returned, or the error it or an omitted argument's declared default raised; <see langword="null"/> when the object
+    /// has no default member that can be called with no arguments, or the session cannot run one.
     /// </returns>
     public static RuntimeSemanticsEvaluationResult? Call(IRuntimeSession session, VBObjectValue value)
     {
@@ -223,9 +238,11 @@ internal static class ObjectDefaultMember
             return null;
         }
 
-        // what a variable starts as has no error channel: a default whose coercion fails stands in as its type's default here.
-        _ = ArgumentsOf(member, value, parameter => RuntimeSemanticsEvaluationResult.Success(
-            session.Symbols.Defaults?.DefaultValueOf(parameter) ?? RuntimeProcedureInvoker.OmittedArgumentValue(parameter)), out var arguments);
+        // an omitted argument's declared default that fails to coerce is the call's error, as it is the error of a call written in source.
+        if (ArgumentsOf(member, value, parameter => RuntimeProcedureInvoker.OmittedArgument(session, parameter), out var arguments) is { } omitted)
+        {
+            return omitted;
+        }
 
         // the arguments already carry Me at index 0, so the binding is asked for with no receiver of its own.
         return callables.ForMember(member).Call(session.Symbols.Resolver, arguments);

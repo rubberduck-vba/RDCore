@@ -20,6 +20,7 @@ using RDCore.SDK.Runtime.Shared;
 using System.Collections.Immutable;
 using RDCore.Runtime.LanguageCore.Instructions;
 using RDCore.Runtime.LanguageCore.Errors;
+using RDCore.Runtime.Semantics.Abstract;
 
 namespace RDCore.Tests.Semantics.Instructions;
 
@@ -1037,7 +1038,7 @@ public sealed class InstructionListLoweringTests
         var result = LowerProcedure(block.Split('|'));
 
         AssertNoErrors(result);
-        Assert.IsTrue(BreakpointTable.Verify([result.InstructionList], line));
+        Assert.IsTrue(BreakpointTable.Verify([result.InstructionList], new Uri("file:///c:/ws/Mod1.bas"), line));
         Assert.IsTrue(BreakpointTable.TryGetOffsetAtLine(result.InstructionList, line, out var offset));
         var closer = result.InstructionList.Items[offset];
         Assert.IsNull(closer.Node, "the closer has no statement of its own");

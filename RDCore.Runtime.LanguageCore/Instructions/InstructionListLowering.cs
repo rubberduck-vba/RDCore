@@ -20,7 +20,7 @@ public static class InstructionListLowering
     public static InstructionListLoweringResult Lower(StatementBlock body, InstructionLoweringOptions options = default, MemberKind? procedure = null,
         SourceLocation? declaration = null)
     {
-        var state = new LoweringState(options.Dead, options.IncludeDebugStatements, options.IsReleaseBuild, options.Language, procedure, options.DrawsOnMe);
+        var state = new LoweringState(options, procedure);
         LowerBlock(body, state, default);
 
         // MS-VBA stops on End Sub before the procedure returns, whether it runs to the end or exits: a jump to the end of the body, on that line, that every
@@ -273,19 +273,18 @@ public static class InstructionListLowering
     // (OnErrorReset). Neither sentinel gets a PendingJumps entry: neither has a Target.
     private static void LowerOnErrorGoTo(OnErrorGoToStatementNode onErrorGoTo, LoweringState state, LoweringScope scope)
     {
-        if (LabelOperands.IsIntegerConstant(onErrorGoTo.LabelExpression, 0))
+        switch (onErrorGoTo.Behavior)
         {
-            Emit(state, scope, onErrorGoTo, InstructionKind.OnErrorDisable);
-            return;
+            case OnErrorGoToBehavior.Disable:
+                Emit(state, scope, onErrorGoTo, InstructionKind.OnErrorDisable);
+                break;
+            case OnErrorGoToBehavior.ClearError:
+                Emit(state, scope, onErrorGoTo, InstructionKind.OnErrorReset);
+                break;
+            default:
+                state.PendingJumps.Add((Emit(state, scope, onErrorGoTo, InstructionKind.OnErrorGoTo), onErrorGoTo.LabelExpression));
+                break;
         }
-
-        if (LabelOperands.IsIntegerConstant(onErrorGoTo.LabelExpression, -1))
-        {
-            Emit(state, scope, onErrorGoTo, InstructionKind.OnErrorReset);
-            return;
-        }
-
-        state.PendingJumps.Add((Emit(state, scope, onErrorGoTo, InstructionKind.OnErrorGoTo), onErrorGoTo.LabelExpression));
     }
 
     // MS-VBAL §5.4.4.2: a bare Resume and a Resume whose label is the line-number-label 0 both
@@ -294,7 +293,7 @@ public static class InstructionListLowering
     // (ResumeLabel, resolved the same way GoTo's own label is).
     private static void LowerResume(ResumeStatementNode resume, LoweringState state, LoweringScope scope)
     {
-        if (resume.LabelExpression is null || LabelOperands.IsIntegerConstant(resume.LabelExpression, 0))
+        if (resume.LabelExpression is null || LabelExpressions.LineNumberOf(resume.LabelExpression) == 0)
         {
             Emit(state, scope, resume, InstructionKind.ResumeCurrentStatement);
             return;
@@ -508,23 +507,22 @@ public static class InstructionListLowering
 
     // a jump whose operand is no label, or names one that is not defined, lands nowhere: the static pass reports it.
     private static int? ResolveLabel(ExpressionNode operand, IReadOnlyDictionary<string, int> labels)
-        => LabelOperands.TryGetLabelName(operand, out var name) && labels.TryGetValue(name, out var target) ? target : null;
+        => StatementStaticSemanticsEvaluator.LabelNameOf(operand) is { } name && labels.TryGetValue(name, out var target) ? target : null;
 
     // Shared, mutable across the whole recursive lowering of one procedure body.
-    private sealed class LoweringState(ImmutableArray<SourceLocation> deadRanges, bool includeDebugStatements, bool isReleaseBuild,
-        SupportedLanguage? language, MemberKind? procedure, bool drawsOnMe)
+    private sealed class LoweringState(InstructionLoweringOptions options, MemberKind? procedure)
     {
-        public bool IsReleaseBuild { get; } = isReleaseBuild;
-        public bool DrawsOnMe { get; } = drawsOnMe;
-        public SupportedLanguage? Language { get; } = language;
+        public bool IsReleaseBuild => options.IsReleaseBuild;
+        public bool DrawsOnMe => options.DrawsOnMe;
+        public SupportedLanguage? Language => options.Language;
         public MemberKind? Procedure { get; } = procedure;
         public List<Instruction> Items { get; } = [];
         public Dictionary<string, int> Labels { get; } = new(StringComparer.OrdinalIgnoreCase);
         public Dictionary<SyntaxNodeId, int> ByNode { get; } = [];
         public List<(int Index, ExpressionNode Operand)> PendingJumps { get; } = [];
         public List<(int Index, ImmutableArray<ExpressionNode> Operands)> PendingJumpTables { get; } = [];
-        public ImmutableArray<SourceLocation> DeadRanges { get; } = deadRanges;
-        public bool IncludeDebugStatements { get; } = includeDebugStatements;
+        public ImmutableArray<SourceLocation> DeadRanges => options.Dead;
+        public bool IncludeDebugStatements => options.IncludeDebugStatements;
     }
 
     // The offsets of every Exit For/Exit Do instruction found inside one loop, patched once that loop's

@@ -282,6 +282,9 @@ internal sealed class SymbolTable
         public SymbolResolutionResult ResolveValue(string name, ScopeKind scope, Uri handle)
             => Resolver.ResolveValue(name, scope, handle);
 
+        public SymbolResolutionResult ResolveValueWithout(Symbol declared, Uri handle)
+            => Resolver.ResolveValueWithout(declared, handle);
+
         public SymbolResolutionResult ResolveType(string name, ScopeKind scope, Uri handle)
             => Resolver.ResolveType(name, scope, handle);
 

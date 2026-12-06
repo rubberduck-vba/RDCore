@@ -15,8 +15,10 @@ using RDCore.SDK.Model.Values.Bindings;
 using RDCore.SDK.Model.Values.Intrinsic;
 using RDCore.SDK.Model.Values.Runtime;
 using RDCore.SDK.Runtime.Abstract.Execution;
+using RDCore.SDK.Runtime.Libraries;
 using RDCore.SDK.Runtime.Shared;
 using RDCore.SDK.Runtime.Stdole;
+using RDCore.SDK.Semantics;
 using RDCore.SDK.Workspace.Pictures;
 
 namespace RDCore.Runtime.Execution.External.Pictures;
@@ -242,18 +244,20 @@ public sealed class PictureCallProvider(IRuntimeSession session) : IExternalCall
     private RuntimeSemanticsEvaluationResult Member(ExternalCallRequest request, IRuntimeSymbolResolver resolver, string key)
     {
         var picture = PictureOf(request)!;
-        var slash = key.LastIndexOf('/');
-        var name = key[(key.LastIndexOf('.', slash) + 1)..slash];
-        var kind = key[(slash + 1)..];
-
-        return (name.ToUpperInvariant(), kind) switch
+        if (!LibrarySymbolReader.TryParseExternalTarget(key, out var target))
         {
-            ("HANDLE", "get") => Success(new VBLongValue(picture.Handle)),
-            ("TYPE", "get") => Success(new VBIntegerValue(picture.Type)),
-            ("WIDTH", "get") => Success(new VBLongValue(picture.Width)),
-            ("HEIGHT", "get") => Success(new VBLongValue(picture.Height)),
-            ("HPAL", "get") when picture.HasPalette => Success(new VBLongValue(picture.Palette)),
-            ("HPAL", "let") when picture.HasPalette => SetPalette(picture, request, resolver),
+            return RuntimeSemanticsEvaluationResult.InternalError();
+        }
+
+        var name = target.Member;
+        return (name.ToUpperInvariant(), target.Kind) switch
+        {
+            ("HANDLE", MemberKind.PropertyGet) => Success(new VBLongValue(picture.Handle)),
+            ("TYPE", MemberKind.PropertyGet) => Success(new VBIntegerValue(picture.Type)),
+            ("WIDTH", MemberKind.PropertyGet) => Success(new VBLongValue(picture.Width)),
+            ("HEIGHT", MemberKind.PropertyGet) => Success(new VBLongValue(picture.Height)),
+            ("HPAL", MemberKind.PropertyGet) when picture.HasPalette => Success(new VBLongValue(picture.Palette)),
+            ("HPAL", MemberKind.PropertyLet) when picture.HasPalette => SetPalette(picture, request, resolver),
             // a picture that is not a bitmap has no palette, to read or to assign: the method fails.
             ("HPAL", _) => throw new AutomationException(Failed, "Method 'hPal' of object 'Picture' failed"),
             _ => Error(VBRuntimeErrorId.ObjectDoesntSupportThisAction, request, $"{name} is not implemented for a picture"),
@@ -285,7 +289,7 @@ public sealed class PictureCallProvider(IRuntimeSession session) : IExternalCall
     // the arguments as the types their parameters declare, which the caller Let-coerced them to. A procedure of a module has no receiver to skip.
     private static VBTypedValue?[] Arguments(ExternalCallRequest request, IRuntimeSymbolResolver resolver)
     {
-        var parameters = RuntimeProcedureInvoker.GetParameters(request.Member);
+        var parameters = MemberParameters.Of(request.Member);
         return [.. request.Arguments.Select((argument, index) => index < parameters.Length ? Read(argument, parameters[index].ResolvedType, resolver) : null)];
     }
 

@@ -1,5 +1,6 @@
 using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using RDCore.Diagnostics.Model;
+using RDCore.Runtime.LanguageCore.StdLib;
 using RDCore.SDK.Model;
 using RDCore.SDK.Model.AST.Abstract;
 using RDCore.SDK.Model.AST.Expressions;
@@ -47,9 +48,9 @@ internal sealed class ArgumentTypedArithmeticAnalyzer : IModuleAnalyzer
             => operand is IndexExpressionNode { Arguments: [var only] } call
                 && facts.TryGetValue(call.Identity, out var called) && called is { Binding: { } binding }
                 && called.Flags.HasFlag(ValueExpressionSemanticFlags.ProcedureCall | ValueExpressionSemanticFlags.BoundToLibrary)
-                && ArgumentTyped.Contains(SymbolUri.QualifiedNameOf(binding))
+                && StdLibSymbolReader.QualifiedNameOf(binding) is { } name && ArgumentTyped.Contains(name)
                 && facts.TryGetValue((only is NamedArgumentNode named ? named.Value : only).Identity, out var argument)
-                && argument.DeclaredType is { } type && Numeric.Contains(type);
+                && argument is { IsArray: false, DeclaredType: { } type } && Numeric.Contains(type);
 
         // the finding is about the operator, located at its token: the operations of a chain (`Fix(a) * 7000 + Fix(b)`) begin at the same position.
         return module.Descendants().OfType<VBBinaryOperatorExpressionNode>()

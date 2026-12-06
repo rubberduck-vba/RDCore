@@ -106,7 +106,7 @@ internal sealed class OptionExplicitAnalyzer : IModuleAnalyzer
 
         foreach (var use in hinted)
         {
-            var range = use.Location.Range;
+            var range = use.SourceLocation.Range;
             if (SyntaxEdits.Width(range.Start, range.End) != use.IdentifierName.Length + use.TypeHint!.Length)
             {
                 return null;

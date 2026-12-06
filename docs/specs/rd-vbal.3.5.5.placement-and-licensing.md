@@ -49,7 +49,7 @@ mutates it, through the concrete RDCore.Runtime class `CallStackFrame`:
 |Block state|`TryGetBlockState`|`SetBlockState`|
 |`For` loop state|`TryGetForLoopState`|`SetForLoopState`|
 |`For Each` state|`TryGetForEachState`|`SetForEachState`|
-|GoSub Resumption List|`GoSubDepth`|`PushGoSubReturn`, `TryPopGoSubReturn`|
+|GoSub Resumption List|`GoSubDepth`|`TryPushGoSubReturn`, `TryPopGoSubReturn`|
 |Error handler|`ErrorHandler { get; }`|`ErrorHandler { get; set; }`|
 
 `ICallStackFrame.ReturnValue` is read-only on the SDK interface, like `ICallStackFrame.Pc`; the RDCore.Runtime

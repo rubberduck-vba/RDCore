@@ -95,17 +95,10 @@ public abstract record class BinaryLogicalOperatorRuntimeSemantics(
     protected static VBTypedValue CreateNullOperandTableResult(VBType effectiveType, long value) =>
         effectiveType is VBBooleanType ? new VBBooleanValue(value != 0) : ValueConversions.FromWhole(value, (VBNumericType)effectiveType).Value!;
 
-    protected override OperatorAnalysisContext<LogicalOperatorSemanticFlags> CreateAnalysisContext(
-        SyntaxNode node, 
-        DetermineOperatorEffectiveTypeResult determineOperatorEffectiveTypeResult, 
-        LetCoercionAnalysisContext coercionResult, 
-        RuntimeSemanticsEvaluationResult evaluationResult, 
-        LogicalOperatorSemanticFlags semanticFlags) => new(node.Identity, determineOperatorEffectiveTypeResult, coercionResult, evaluationResult, semanticFlags);
-
     protected override OperatorFact? CreateFact(
         string token, ExpressionNode expression, VBType? effectiveType, LogicalOperatorSemanticFlags flags,
         StringComparisonRules comparison, bool isValueKnown, VBErrorInfo? error)
-        => new LogicalOperatorFact(expression.Identity, expression.Location, token, effectiveType, isValueKnown, error, flags);
+        => new LogicalOperatorFact(expression.Identity, expression.SourceLocation, token, effectiveType, isValueKnown, error, flags);
 
     /// <summary>
     /// The operator: one of the <c>Tokens</c> logical operators, which is what its <see cref="OperationPlan"/> is made for.
@@ -165,7 +158,7 @@ public abstract record class BinaryLogicalOperatorRuntimeSemantics(
         ConversionOperationSemanticContext coercionContext,
         ISemanticContextContributor<BinaryLogicalOperatorSemanticContext, LogicalOperatorSemanticFlags> builder,
         ExpressionNode expression,
-        OperatorAnalysisContext<LogicalOperatorSemanticFlags> analysisContext,
+        OperatorAnalysisContext analysisContext,
         params VBTypedValue[] operands)
     {
         return LogicalOperatorAnalysis.Analyze(builder, analysisContext.EffectiveTypeResult, operands);

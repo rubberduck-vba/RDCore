@@ -1199,15 +1199,6 @@ namespace RDCore.Runtime.LanguageCore {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to &apos;{0}&apos; is a keyword of the language, which no module can be named: give the module another name..
-        /// </summary>
-        internal static string VBCompileError_NotALegalObjectName_Verbose {
-            get {
-                return ResourceManager.GetString("VBCompileError_NotALegalObjectName_Verbose", resourceCulture);
-            }
-        }
-
-        /// <summary>
         ///   Looks up a localized string similar to Name conflicts with existing module, project, or object library.
         /// </summary>
         internal static string VBCompileError_NameConflictsWithModuleProjectOrLibrary {
@@ -1530,6 +1521,15 @@ namespace RDCore.Runtime.LanguageCore {
         internal static string VBCompileError_InvalidParamArrayUse_ByRef_Verbose {
             get {
                 return ResourceManager.GetString("VBCompileError_InvalidParamArrayUse_ByRef_Verbose", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to {0} of ParamArray {1}: a ParamArray has the dimensions of the arguments the call collected, which nothing changes. Copy it into a Variant to resize the copy..
+        /// </summary>
+        internal static string VBCompileError_InvalidParamArrayUse_Dimensions_Verbose {
+            get {
+                return ResourceManager.GetString("VBCompileError_InvalidParamArrayUse_Dimensions_Verbose", resourceCulture);
             }
         }
 

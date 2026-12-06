@@ -145,7 +145,8 @@ public sealed class BuildCommandTests
 
     private static (BuildCommand Command, List<(MessageKind Kind, string Text)> Messages) Command(MockFileSystem fileSystem, bool hasHost = true,
         RDCore.SDK.Runtime.Libraries.ILibrarySource? libraries = null, AppOptions? settings = null, IOptions<SdkAppOptions>? workspace = null,
-        RDCore.SDK.Extensibility.Libraries.ExtensionLibraries? extensions = null, RDCore.SDK.Platform.IPlatformEnvironment? platform = null)
+        RDCore.SDK.Extensibility.Libraries.ExtensionLibraries? extensions = null, RDCore.SDK.Platform.IPlatformEnvironment? platform = null,
+        RuntimeEnvironmentProfile? environment = null)
     {
         var messages = new List<(MessageKind, string)>();
         var writer = Substitute.For<IConsoleMessageWriter>();
@@ -154,7 +155,7 @@ public sealed class BuildCommandTests
             var message = call.Arg<ConsoleMessageBuilder>();
             messages.Add((message.Kind, string.Concat(message.Parts.OfType<ConsoleMessageBodyPart>().Select(part => part.Body))));
         });
-        var runner = new BenchRunner(RuntimeEnvironmentProfile.Default, fileSystem, Substitute.For<IErrorDetailsRecorder>(), NullLoggerFactory.Instance,
+        var runner = new BenchRunner(environment ?? RuntimeEnvironmentProfile.Default, fileSystem, Substitute.For<IErrorDetailsRecorder>(), NullLoggerFactory.Instance,
             libraries ?? new RDCore.SDK.Runtime.Libraries.DirectoryLibrarySource(fileSystem, string.Empty), workspace);
         return (Build(writer, fileSystem, runner, new ProgramOutput(fileSystem, Runtime),
             runtime => !hasHost ? null : MacOSSignature.IsNeeded(runtime) ? MacHost : Host, settings, extensions, platform), messages);
@@ -165,8 +166,9 @@ public sealed class BuildCommandTests
     private static BuildCommand Build(IConsoleMessageWriter writer, System.IO.Abstractions.IFileSystem fileSystem, BenchRunner runner,
         ProgramOutput? output = null, Func<string, string?>? hosts = null, AppOptions? settings = null,
         RDCore.SDK.Extensibility.Libraries.ExtensionLibraries? extensions = null, RDCore.SDK.Platform.IPlatformEnvironment? platform = null)
-        => new(writer, fileSystem, TestProjectFileLoader.Of(fileSystem), runner, Options.Create(settings ??new AppOptions()), extensions ?? ProbeLibrary.None(),
-            platform ?? RDCore.SDK.Platform.PlatformEnvironment.Default, Options.Create(new SdkAppOptions()), output, hosts);
+        => new(writer, fileSystem, TestProjectFileLoader.Of(fileSystem), runner, Options.Create(settings ?? new AppOptions()),
+            extensions ?? ProbeLibrary.None(), platform ?? RDCore.SDK.Platform.PlatformEnvironment.Default, Options.Create(new SdkAppOptions()),
+            output, hosts);
 
     [TestMethod]
     public void TheApplicationHost_IsPatchedWithThePathOfTheAssembly_TheRestOfThePlaceholderZeros()
@@ -465,6 +467,37 @@ public sealed class BuildCommandTests
 
             Assert.AreEqual(0, exit, error.ToString());
             CollectionAssert.AreEqual(new[] { "42", "5050" }, output.ToString().Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries).Select(line => line.Trim()).ToArray());
+        }
+        finally
+        {
+            context.Unload();
+        }
+    }
+
+    // a number is written by the regional settings the workspace is configured with, in the program built of it as in rdc run.
+    [TestMethod]
+    public async Task TheBuiltProgram_WritesNumbersByTheRegionalSettingsItWasBuiltWith()
+    {
+        CompiledExecutionTests.RequirePayloads();
+        var fileSystem = Files(("Program.bas", Module("Program", "Public Sub Main()", "    Debug.Print CStr(1.5)", "End Sub")));
+        var configured = RDCore.SDK.Runtime.RegionalSettings.Default with { DecimalSymbol = ",", DigitGroupingSymbol = " " };
+        Assert.AreNotEqual(RDCore.SDK.Runtime.RegionalSettings.Default.DecimalSymbol, configured.DecimalSymbol);
+        var regional = RuntimeEnvironmentProfile.Default with { RegionalSettings = configured };
+        var (command, messages) = Command(fileSystem, environment: regional);
+        Assert.AreEqual(0, await command.ExecuteAsync([Root, "--name", "Regional", "--output", Output], CancellationToken.None),
+            string.Join("; ", messages.Select(message => message.Text)));
+
+        var context = new AssemblyLoadContext("built program", isCollectible: true);
+        try
+        {
+            var assembly = context.LoadFromStream(new MemoryStream(fileSystem.File.ReadAllBytes(Path.Combine(Output, "Regional.dll"))));
+            var output = new StringWriter();
+            var error = new StringWriter();
+
+            var exit = await BuiltProgram.RunAsync(assembly, [], output, error, CancellationToken.None);
+
+            Assert.AreEqual(0, exit, error.ToString());
+            Assert.AreEqual($"1{configured.DecimalSymbol}5", output.ToString().Trim());
         }
         finally
         {
@@ -869,7 +902,8 @@ public sealed class BuildCommandTests
             new RDCore.SDK.Runtime.Libraries.DirectoryLibrarySource(fileSystem, string.Empty));
         var workspace = await ProgramWorkspace.LoadAsync(fileSystem, TestProjectFileLoader.Of(fileSystem), Root, CancellationToken.None);
         var built = await runner.BuildAsync(workspace, new ProgramAssemblyBuilder(new System.Reflection.AssemblyName("Hello")),
-            RuntimeEnvironmentProfile.Of(runner.Environment) with { Configuration = Enum.Parse<RDCore.SDK.Runtime.Abstract.Execution.VBBuildConfiguration>(configuration) }, CancellationToken.None);
+            runner.Environment with { Configuration = Enum.Parse<RDCore.SDK.Runtime.Abstract.Execution.VBBuildConfiguration>(configuration) },
+            CancellationToken.None);
         using (built.Provider)
         {
             var address = built.Procedures.Where(procedure => procedure.Module == "Reference" && procedure.Compilation.Procedure.Name == "Address").ToList();
@@ -1391,20 +1425,12 @@ public sealed class BuildCommandTests
 
     // the machine's own dialogs are Windows', shown only when the settings ask for them.
     [TestMethod]
-    [OSCondition(OperatingSystems.Windows)]
-    public void TheMachinesOwnDialogs_AreShownOnWindowsWhenAskedFor()
-    {
-        Assert.IsTrue(ProgramDialogs.ShowsNative(native: true));
-        Assert.IsFalse(ProgramDialogs.ShowsNative(native: false));
-    }
-
-    [TestMethod]
-    [OSCondition(ConditionMode.Exclude, OperatingSystems.Windows)]
-    public void TheMachinesOwnDialogs_AreNeverShownElsewhereThanOnWindows()
-    {
-        Assert.IsFalse(ProgramDialogs.ShowsNative(native: true));
-        Assert.IsFalse(ProgramDialogs.ShowsNative(native: false));
-    }
+    [DataRow(true, true, true, DisplayName = "asked for, on Windows")]
+    [DataRow(false, true, false, DisplayName = "not asked for, on Windows")]
+    [DataRow(true, false, false, DisplayName = "asked for, elsewhere")]
+    [DataRow(false, false, false, DisplayName = "not asked for, elsewhere")]
+    public void TheMachinesOwnDialogs_AreShownOnlyOnWindowsWhenAskedFor(bool native, bool windows, bool shown)
+        => Assert.AreEqual(shown, ProgramDialogs.ShowsNative(native, windows));
 
     // the project says what its user interface is: a console application's is its console, and any other program is an RDForms application.
     [TestMethod]

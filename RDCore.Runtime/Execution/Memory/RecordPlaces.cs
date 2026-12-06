@@ -99,6 +99,13 @@ internal static class RecordPlaces
         }
 
         place = within == 0 ? array.CellAt(index) : null;
+
+        // an element that is a variable of the type asked for (a param array's, VariantReferenceBindingHandle) is read as the variable it is.
+        if (place is VariantReferenceBindingHandle { DeclaredType: not VBVariantType and var declared, Variable: var variable } && declared.Equals(type))
+        {
+            place = variable;
+        }
+
         return place is not null;
     }
 

@@ -1,18 +1,14 @@
 using NSubstitute;
 using RDCore.CLI.App.Repl;
-using RDCore.CLI.App.Repl.Commands;
-using RDCore.CLI.Themes;
 using RDCore.External.Interaction;
 using RDCore.SDK.Platform.Protocol;
 using RDCore.SDK.Runtime.Abstract.StdLib;
-using System.IO.Abstractions.TestingHelpers;
 using static RDCore.Tests.Cli.Repl.ScriptedKeys;
 
 namespace RDCore.Tests.Cli.Repl;
 
 /// <summary>
-/// The dialogs of a program run from the shell, asked at its console: a <c>MsgBox</c> is a menu of its buttons, an <c>InputBox</c> a line to type on, and
-/// <c>THEME LIST</c> is a menu of the same make.
+/// The dialogs of a program run from the shell, asked at its console: a <c>MsgBox</c> is a menu of its buttons, an <c>InputBox</c> a line to type on.
 /// </summary>
 [TestClass]
 public sealed class ReplInteractionTests
@@ -281,65 +277,6 @@ public sealed class ReplInteractionTests
         Message = "The project file can't be read. Regenerate it?",
         Actions = new([new() { Title = "Regenerate" }, new() { Title = "Not now" }]),
     };
-
-    // ---- THEME LIST ----
-
-    private static (ThemeReplCommand Command, IAppThemeService Themes, ReplCommandContext Context, StringWriter Output, string Current) Themes(ScriptedKeys keys)
-    {
-        var current = new AppTheme(new AppThemeLoaderService(new MockFileSystem()).LoadBuiltInDefault());
-        var themes = Substitute.For<IAppThemeService>();
-        themes.Theme.Returns(current);
-        themes.ThemeNames.Returns(["zzz-last", current.Name, "aaa-first"]);
-        var console = Substitute.For<IReplConsole>();
-        var output = new StringWriter();
-        var context = new ReplCommandContext(new ReplProgram(), console, Substitute.For<IReplPlatformClient>(), new ReplDocument(new ReplProgram(), Substitute.For<IReplPlatformClient>()), []);
-        return (new ThemeReplCommand(themes, keys, output), themes, context, output, current.Name);
-    }
-
-    [TestMethod]
-    public async Task ThemeList_IsAMenu_InOrderOfTheirNames_WithTheCurrentThemeSelected()
-    {
-        var (command, themes, context, output, current) = Themes(new ScriptedKeys().Press(Key(ConsoleKey.Escape)));
-        await command.ExecuteAsync(context, "LIST", CancellationToken.None);
-
-        StringAssert.Contains(output.ToString(), $"  aaa-first   [ {current} ]   zzz-last  ");
-        themes.DidNotReceive().SetTheme(Arg.Any<string>());
-    }
-
-    [TestMethod]
-    public async Task ThemeList_AppliesTheThemeChosen()
-    {
-        var (command, themes, context, _, _) = Themes(new ScriptedKeys().Press(Key(ConsoleKey.RightArrow), Key(ConsoleKey.Enter)));
-        await command.ExecuteAsync(context, "list", CancellationToken.None);
-        themes.Received().SetTheme("zzz-last");
-    }
-
-    [TestMethod]
-    public async Task ThemeList_ChoosingTheCurrentTheme_ChangesNothing()
-    {
-        var (command, themes, context, _, _) = Themes(new ScriptedKeys().Press(Key(ConsoleKey.Enter)));
-        await command.ExecuteAsync(context, "LIST", CancellationToken.None);
-        themes.DidNotReceive().SetTheme(Arg.Any<string>());
-    }
-
-    [TestMethod]
-    public async Task ThemeList_FromAScript_IsTheList_WithTheCurrentThemeMarked()
-    {
-        var (command, themes, context, _, current) = Themes(new ScriptedKeys(interactive: false));
-        await command.ExecuteAsync(context, "LIST", CancellationToken.None);
-
-        context.Console.Received().WriteLine($"   🎨\t {current}");
-        context.Console.Received().WriteLine("\t aaa-first");
-        themes.DidNotReceive().SetTheme(Arg.Any<string>());
-    }
-
-    [TestMethod]
-    public async Task ThemeByName_StillSetsIt()
-    {
-        var (command, themes, context, _, _) = Themes(new ScriptedKeys());
-        await command.ExecuteAsync(context, "AAA-FIRST", CancellationToken.None);
-        themes.Received().SetTheme("aaa-first");
-    }
 
     // what the language server tells the shell's user (window/showMessage) is one of the shell's messages, of the kind its type says.
     [TestMethod]

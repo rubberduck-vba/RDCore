@@ -76,10 +76,10 @@ public interface IStdConstantsModule
     public static readonly VBStringValue VBNullString = VBStringValue.VBNullString;
 
     /// <summary>
-    /// <c>vbObjectError</c>: <c>-2147221504</c>.
+    /// <c>vbObjectError</c>: <c>-2147221504</c>, <see cref="VBApplicationErrorInfo.VbObjectError"/>.
     /// </summary>
     /// <remarks>
     /// A <c>Long</c>, which is the type of that literal: it is beyond the range of an <c>Integer</c>.
     /// </remarks>
-    public static readonly VBLongValue VBObjectError = new(-2147221504);
+    public static readonly VBLongValue VBObjectError = new(VBApplicationErrorInfo.VbObjectError);
 }

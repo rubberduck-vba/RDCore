@@ -44,18 +44,10 @@ public abstract record class UnaryLogicalOperatorRuntimeSemantics(
         params VBTypedValue[] operands)
         => Logical.LogicalOperatorAnalysis.Analyze(builder, effectiveType, operands);
 
-    protected override OperatorAnalysisContext<LogicalOperatorSemanticFlags> CreateAnalysisContext(
-        SyntaxNode node,
-        DetermineOperatorEffectiveTypeResult determineOperatorEffectiveTypeResult,
-        LetCoercionAnalysisContext coercionResult,
-        RuntimeSemanticsEvaluationResult evaluationResult,
-        LogicalOperatorSemanticFlags semanticFlags)
-        => new(node.Identity, determineOperatorEffectiveTypeResult, coercionResult, evaluationResult, semanticFlags);
-
     protected override OperatorFact? CreateFact(
         string token, ExpressionNode expression, VBType? effectiveType, LogicalOperatorSemanticFlags flags,
         StringComparisonRules comparison, bool isValueKnown, VBErrorInfo? error)
-        => new LogicalOperatorFact(expression.Identity, expression.Location, token, effectiveType, isValueKnown, error, flags);
+        => new LogicalOperatorFact(expression.Identity, expression.SourceLocation, token, effectiveType, isValueKnown, error, flags);
 
     /// <summary>
     /// The operator: one of the <c>Tokens</c> logical operators, which is what its <see cref="OperationPlan"/> is made for.

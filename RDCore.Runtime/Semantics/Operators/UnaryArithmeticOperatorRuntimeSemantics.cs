@@ -46,18 +46,10 @@ public abstract record class UnaryArithmeticOperatorRuntimeSemantics(
         };
     }
 
-    protected override OperatorAnalysisContext<ArithmeticOperatorSemanticFlags> CreateAnalysisContext(
-        SyntaxNode node,
-        DetermineOperatorEffectiveTypeResult determineOperatorEffectiveTypeResult,
-        LetCoercionAnalysisContext coercionResult,
-        RuntimeSemanticsEvaluationResult evaluationResult,
-        ArithmeticOperatorSemanticFlags semanticFlags)
-        => new(node.Identity, determineOperatorEffectiveTypeResult, coercionResult, evaluationResult, semanticFlags);
-
     protected override OperatorFact? CreateFact(
         string token, ExpressionNode expression, VBType? effectiveType, ArithmeticOperatorSemanticFlags flags,
         StringComparisonRules comparison, bool isValueKnown, VBErrorInfo? error)
-        => new ArithmeticOperatorFact(expression.Identity, expression.Location, token, effectiveType, isValueKnown, error, flags);
+        => new ArithmeticOperatorFact(expression.Identity, expression.SourceLocation, token, effectiveType, isValueKnown, error, flags);
 
     /// <summary>
     /// The operator: one of the <c>Tokens</c> arithmetic operators, which is what its <see cref="OperationPlan"/> is made for.

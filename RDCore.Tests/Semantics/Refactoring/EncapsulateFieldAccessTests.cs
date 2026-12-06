@@ -35,7 +35,7 @@ public sealed class EncapsulateFieldAccessTests
         var first = new ModuleParser().Parse(Widget, widget);
         var second = new ModuleParser().Parse(User, user);
         var composition = WorkspaceSymbolResolver.ComposeWithScopes(
-            Root, [(Widget, type, first), (User, ModuleType.StdModule, second)], new IntrinsicSymbolResolver());
+            Root, [(Widget, type, first), (User, ModuleType.StdModule, second)], new IntrinsicSymbolResolver(), true);
         var context = new RenameContext(composition.Resolver, composition.ScopeTree,
             [new RenameModule(Widget, first.SyntaxTree!, widget), new RenameModule(User, second.SyntaxTree!, user)]);
         return new(context, first, widget);

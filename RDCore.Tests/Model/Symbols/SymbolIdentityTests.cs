@@ -48,7 +48,7 @@ public sealed class SymbolIdentityTests
         var workspaceRoot = Wire.FileUri(Root);
         var moduleUri = SymbolUri.Module(workspaceRoot, name);
         var parse = new ModuleParser().Parse(Wire.FileUri(Path.Combine(Root, $"{name}.cls")), source);
-        var resolver = WorkspaceSymbolResolver.Compose(workspaceRoot, [(moduleUri, moduleType, parse)], new IntrinsicSymbolResolver());
+        var resolver = WorkspaceSymbolResolver.Compose(workspaceRoot, [(moduleUri, moduleType, parse)], new IntrinsicSymbolResolver(), true);
         // a procedure's and an event's parameters are carried on it, and addressed under it.
         return [.. new SyntaxTreeSymbolProvider(workspaceRoot, moduleUri, moduleType, parse, resolver).ProvideSymbols()
             .SelectMany(symbol => symbol switch
@@ -174,7 +174,7 @@ public sealed class SymbolIdentityTests
 
         var libraries = ReferencedLibraries.Load(
             new DirectoryLibrarySource(new System.IO.Abstractions.FileSystem(), Path.Combine(directory!.FullName, "Symbols")), ["Excel"], [StandardLibrary.LibraryName]);
-        var symbols = new LibrarySymbolProvider(Wire.FileUri(Root), libraries).ProvideSymbols().ToList();
+        var symbols = new LibrarySymbolProvider(Wire.FileUri(Root), libraries, true).ProvideSymbols().ToList();
         var worksheet = symbols.OfType<VBClassModuleSymbol>().Single(symbol => symbol.Name == "Worksheet");
         var type = worksheet.DefaultInterfaceMembers.Single(member => member.Name == "Type");
 
@@ -216,7 +216,7 @@ public sealed class SymbolIdentityTests
 
         var moduleUri = SymbolUri.Module(workspaceRoot, name);
         var parse = new ModuleParser().Parse(Wire.FileUri(Path.Combine(Root, $"{name}.cls")), source);
-        var resolver = WorkspaceSymbolResolver.Compose(workspaceRoot, [(moduleUri, ModuleType.ClassModule, parse)], new IntrinsicSymbolResolver());
+        var resolver = WorkspaceSymbolResolver.Compose(workspaceRoot, [(moduleUri, ModuleType.ClassModule, parse)], new IntrinsicSymbolResolver(), true);
         var symbols = new SyntaxTreeSymbolProvider(workspaceRoot, moduleUri, ModuleType.ClassModule, parse, resolver).ProvideSymbols();
 
         var result = await new DefineSymbolsHandler(provider, NSubstitute.Substitute.For<RDCore.Runtime.Support.Host.IProjectAnalysisSessions>(), Substitute.For<IErrorDetailsRecorder>(), NullLogger<DefineSymbolsHandler>.Instance)

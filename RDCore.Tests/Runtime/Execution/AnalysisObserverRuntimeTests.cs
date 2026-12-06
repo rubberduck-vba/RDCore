@@ -165,7 +165,7 @@ public sealed class AnalysisObserverRuntimeTests
         RuntimeSourceHarness.Run(null, [], new RuntimeOutputBuffer(), standardLibrary: true, arrange: null, ModuleDirectives.None, observer,
             "Dim a As Long",
             "a = 5",
-            "a = Len(a)");
+            "a = Sgn(a)");
 
         Assert.IsTrue(observer.Conversions.Any(conversion => conversion.Site == ConversionSite.Argument), observer.Describe());
         Assert.IsFalse(observer.Conversions.Any(conversion => conversion.Site == ConversionSite.Unspecified), observer.Describe());

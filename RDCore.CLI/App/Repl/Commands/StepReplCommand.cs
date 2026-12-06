@@ -1,4 +1,3 @@
-using RDCore.SDK.Client;
 using RDCore.CLI.ConsoleIO.Model;
 using RDCore.SDK.Runtime.Abstract.Execution;
 
@@ -13,17 +12,11 @@ namespace RDCore.CLI.App.Repl.Commands;
 internal sealed class StepReplCommand : IReplCommand
 {
     public string Name => ReplCommandNames.Step;
-    public IReadOnlyList<string> Aliases => [];
     public string Summary => Resources.Repl_Step_Summary;
+    public (MessageKind Kind, string Message)? NeedsAWaitingProgram => (MessageKind.Error, Resources.Repl_CantContinue);
 
     public async Task<ReplCommandResult> ExecuteAsync(ReplCommandContext context, string arguments, CancellationToken token)
     {
-        if (context.Debugger.State is not ReplDebugState.Suspended || !context.Platform.Provides<ProgramDebugging>())
-        {
-            context.Console.WriteMessage(MessageKind.Error, Resources.Repl_CantContinue);
-            return ReplCommandResult.Continue;
-        }
-
         if (!TryParse(arguments, out var step))
         {
             context.Console.WriteMessage(MessageKind.Error, Resources.Repl_SyntaxError, arguments);

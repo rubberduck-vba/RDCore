@@ -8,6 +8,7 @@ using RDCore.SDK.Model.Values.Intrinsic;
 using RDCore.SDK.Model.Values.Runtime;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Runtime.Shared;
+using RDCore.SDK.Semantics;
 
 namespace RDCore.Runtime.Execution.External.Automation;
 
@@ -168,7 +169,7 @@ internal sealed class ServerEventRouter(
             foreach (var connection in SessionConnections.Of(session).Of(connectedTo))
             {
                 if (session.Symbols.TryGetInstance(connection.Sink, out var sink) && SinkMemberOf(sink.ClassModule, raisedWith) is { } member
-                    && !Run(callables, DeclaredParametersOf(member), arguments, [(connection.Sink, member)], handed))
+                    && !Run(callables, MemberParameters.WithoutMe(MemberParameters.Of(member)), arguments, [(connection.Sink, member)], handed))
                 {
                     return;
                 }
@@ -189,10 +190,6 @@ internal sealed class ServerEventRouter(
         => sink.Members.FirstOrDefault(member => member is VBProcedureMemberSymbol or VBReturningMemberSymbol
             && member.AccessModifier is AccessModifier.Public or AccessModifier.Implicit
             && member.TryGetProperty(SymbolProperties.UserMemId, out var identifier) && identifier == dispatchId);
-
-    // the parameters a member of a class declares: its first is its Me, which the call is made on, and no argument of the event's.
-    private static VBParameterSymbol[] DeclaredParametersOf(VBTypeMemberSymbol member)
-        => RuntimeProcedureInvoker.GetParameters(member) is [{ Name: Tokens.Me }, .. var declared] ? [.. declared] : [.. RuntimeProcedureInvoker.GetParameters(member)];
 
     // runs the handlers of an event with its arguments, read as `parameters` declares them: whether they all ran.
     private bool Run(

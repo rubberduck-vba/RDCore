@@ -12,7 +12,6 @@ using RDCore.Runtime.LanguageCore.Static.Abstract;
 using System.Collections.Immutable;
 using RDCore.SDK.Semantics;
 using RDCore.SDK;
-using ExpressionClassification = RDCore.SDK.Semantics.ExpressionClassification;
 using RDCore.Runtime.LanguageCore.Errors;
 
 namespace RDCore.Runtime.LanguageCore.Static;
@@ -48,7 +47,7 @@ public static class ByValArgumentStaticSemantics
         {
             foreach (var argument in byVals)
             {
-                yield return new Verdict(argument.Node!, VBCompileErrorInfo.For(VBCompileErrorId.SyntaxError, argument.Node!.Location,
+                yield return new Verdict(argument.Node!, VBCompileErrorInfo.For(VBCompileErrorId.SyntaxError, argument.Node!.SourceLocation,
                     string.Format(Exceptions.VBArgument_ByValInlineFunction_Verbose, name)));
             }
 
@@ -73,15 +72,13 @@ public static class ByValArgumentStaticSemantics
 
             foreach (var argument in byVals)
             {
-                yield return new Verdict(argument.Node!, VBCompileErrorInfo.For(id, argument.Node!.Location, verbose));
+                yield return new Verdict(argument.Node!, VBCompileErrorInfo.For(id, argument.Node!.SourceLocation, verbose));
             }
 
             yield break;
         }
 
-        var parameters = ObjectValueStaticSemantics.ParametersOfCallee(context, callee)!.Value
-            .Where(parameter => !(parameter.Name == "Me" && parameter.ParameterKind == ParameterKind.ImplicitByRef))
-            .ToImmutableArray();
+        var parameters = MemberParameters.WithoutMe(ObjectValueStaticSemantics.ParametersOfCallee(context, callee)!.Value);
         var isExternal = member is VBExternalFunctionMemberSymbol or VBExternalSubMemberSymbol;
         var isLibrary = !isExternal && member.GetProperty(SymbolProperties.ExternalTarget) is not null;
         foreach (var argument in byVals)
@@ -119,7 +116,7 @@ public static class ByValArgumentStaticSemantics
         return new Verdict(argument, null);
 
         Verdict Refused(VBCompileErrorId id, string verbose)
-            => new(argument, VBCompileErrorInfo.For(id, argument.Location, string.Format(verbose, parameter.Name)));
+            => new(argument, VBCompileErrorInfo.For(id, argument.SourceLocation, string.Format(verbose, parameter.Name)));
     }
 
     // the parameter an argument is for: the one named, or the one at its position - a ParamArray's for every position from its own on.

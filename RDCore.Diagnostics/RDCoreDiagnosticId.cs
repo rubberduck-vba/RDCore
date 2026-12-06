@@ -1,4 +1,4 @@
-﻿using RDCore.SDK.Extensibility.Diagnostics;
+using RDCore.SDK.Extensibility.Diagnostics;
 
 namespace RDCore.Diagnostics;
 
@@ -87,9 +87,11 @@ public enum RDCoreDiagnosticId
     RedundantStepOne = 313, // Step 1, which a For loop with no Step has
     RedundantByRefModifier = 314, // ByRef written, under the convention that leaves it unwritten
     RedundantModuleOption = 315, // Option Base 0, Option Compare Binary: what a module that states no option has
+    ObsoleteObjectErrorConstant = 318, // the VBA library's vbObjectError: an application error never clashes with a run-time error in RD-VBA
+    PropertyAccessorOrder = 319, // the accessors of a property not written as Get, Let, Set: readability only, the order never decides which one a call reaches
 
     ObsoleteMemberUsage = 401, // members with an @Obsolete annotation
-    InvalidAnnotation = 404, // @NotAnAnnotationButParsedLikeOne
+    InvalidAnnotation = 404, // [RD2:InvalidAnnotationInspection] an annotation written where it annotates nothing its declaration allows
 
     ImplementationsShouldBePrivate = 405,
     PublicDeclarationInWorksheetModule, // [RD2:PublicEnumerationDeclaredInWorksheetInspection]
@@ -103,6 +105,11 @@ public enum RDCoreDiagnosticId
     ModuleAnnotationHasAShortForm = 416, // '@ModuleDescription or '@IgnoreModule of a block's module: '@Description or '@Ignore above its header
     FolderAnnotationNotTheFilesFolder = 417, // '@Folder naming a folder other than the file's under the project's root, which the legacy Code Explorer shows
     IgnoreNamesNoDiagnostic = 418, // '@Ignore Nonsense: an argument that names nothing the annotation can suppress; the language server reports it
+    UnrecognizedAnnotation = 419, // [RD2:UnrecognizedAnnotationInspection] an annotation no loaded extension declares: misspelled, or of one not installed
+    DuplicatedAnnotation = 420, // [RD2:DuplicatedAnnotationInspection] an annotation that does not repeat, written twice for one target
+    AnnotationInIncompatibleComponentType = 421, // [RD2:AnnotationInIncompatibleComponentTypeInspection] in a kind of module its declaration excludes
+    MissingAnnotationArgument = 422, // [RD2:MissingAnnotationArgumentInspection] fewer arguments than the annotation's required parameters
+    SuperfluousAnnotationArgument = 423, // [RD2:SuperfluousAnnotationArgumentInspection] more arguments than the annotation's parameters take
 
     // symbol traversals [0000]
     UseMeaningfulIdentifierNames = 1001,
@@ -186,6 +193,7 @@ public enum RDCoreDiagnosticId
     SetToAnIncompatibleClass = 11051, // Set s = a, a's class never s's nor implementing it (§5.5.2.2.1): compiles, raises 13 whenever it runs with an object
     ArgumentOfAnIncompatibleClass = 11052, // Draw a, Sub Draw(ByVal s As IShape), a's class never IShape nor implementing it: compiles, 13 with an object
     MemberNotOnDeclaredInterface = 11053, // [RD2:MemberNotOnInterfaceInspection] ws.Rnage, ws a Worksheet: not declared by a library's class, bound at run time
+    ModuleNamedWithAReservedIdentifier = 11054, // Attribute VB_Name = "Shared": MS-VBAL §4.2 says a module's name SHOULD NOT be a reserved-identifier; the module loads and runs
 
     /*
      * [20000-20999]: the debugger and edit-and-continue, issued by the language server while a program waits

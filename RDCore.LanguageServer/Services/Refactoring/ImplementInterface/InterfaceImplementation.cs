@@ -16,6 +16,7 @@ using RDCore.SDK.Model.Types.Abstract;
 using RDCore.SDK.Model.Types.Complex;
 using RDCore.SDK.Platform;
 using RDCore.SDK.Platform.Protocol;
+using RDCore.SDK.Semantics;
 using RDCore.SDK.Semantics.Refactoring;
 using System.Text.RegularExpressions;
 
@@ -101,9 +102,6 @@ internal sealed record class ImplementationPlan(ImplementationTarget Target, IRe
 /// </remarks>
 internal static partial class InterfaceImplementation
 {
-    private static readonly MemberKind[] Procedures =
-        [MemberKind.Procedure, MemberKind.Function, MemberKind.PropertyGet, MemberKind.PropertyLet, MemberKind.PropertySet];
-
     /// <summary>
     /// The procedures the directive or the <c>WithEvents</c> variable at a range of a class module calls for, and the edit that writes them after the module's
     /// last procedure; or <see langword="null"/> when the range is on neither, or names no interface or class the workspace knows.
@@ -133,7 +131,7 @@ internal static partial class InterfaceImplementation
                 return null;
             }
 
-            target = new ImplementationTarget(implemented.Interface.Name, directive.Location.Range, IsVariable: false);
+            target = new ImplementationTarget(implemented.Interface.Name, directive.SourceLocation.Range, IsVariable: false);
             if (implemented.Invalid)
             {
                 return new ImplementationPlan(target, [], null, new(ImplementationRefusalKind.InvalidDirective));
@@ -164,7 +162,7 @@ internal static partial class InterfaceImplementation
 
         var written = string.Join(text.NewLine + text.NewLine, stubs.Select(stub => stub.Text));
         var last = tree.Children.OfType<MemberDeclarationNode>()
-            .Where(member => member is not ExternalMemberDeclarationNode && Procedures.Contains(member.MemberKind))
+            .Where(member => member.MemberKind.IsProcedure())
             .Select(member => MemberEdits.Extent(parse, module.Source, member))
             .LastOrDefault(extent => !extent.IsConditional);
         var edit = last is not null ? MemberEdits.InsertAfter(module.Source, last, written) : DeclarationEdits.Insert(parse, module.Source, written);
@@ -175,7 +173,8 @@ internal static partial class InterfaceImplementation
 
     // the directive written on the line a range starts on.
     private static ImplementsDirectiveNode? DirectiveAt(ModuleNode tree, SourceRange range)
-        => tree.Children.OfType<ImplementsDirectiveNode>().FirstOrDefault(directive => directive.NameExpression is not null && OnItsLines(directive.Location.Range, range));
+        => tree.Children.OfType<ImplementsDirectiveNode>().FirstOrDefault(directive => directive.NameExpression is not null
+            && OnItsLines(directive.SourceLocation.Range, range));
 
     // the WithEvents variable declared on the line a range starts on.
     private static VariableDeclarationNode? WithEventsAt(ModuleNode tree, SourceRange range)
@@ -357,7 +356,7 @@ internal static partial class InterfaceImplementation
 
                 if (parameter.Children.OfType<ExpressionNode>().FirstOrDefault(child => child is not AsTypeExpressionNode) is { } value)
                 {
-                    declared += $" = {OneLine(text.Of(value.Location.Range))}";
+                    declared += $" = {OneLine(text.Of(value.SourceLocation.Range))}";
                 }
 
                 written.Add(declared);
@@ -373,14 +372,8 @@ internal static partial class InterfaceImplementation
         // the parameters and the type as the symbols of a library's member say them; null when an Optional parameter has a default, which they do not write.
         private static Signature? FromSymbol(VBTypeMemberSymbol member)
         {
-            var symbols = member switch
-            {
-                VBEventMemberSymbol handled => handled.Parameters,
-                _ => ParametersOf(member),
-            };
-
             var parameters = new List<Parameter>();
-            foreach (var parameter in symbols.Where(parameter => parameter.Name != "Me"))
+            foreach (var parameter in ParameterRemoval.ParametersOf(member))
             {
                 if (parameter.IsOptional && parameter.DefaultValue is not null)
                 {
@@ -388,21 +381,16 @@ internal static partial class InterfaceImplementation
                 }
 
                 var isParamArray = parameter is ParamArrayParameterSymbol;
-                var array = parameter.ResolvedType is VBArrayType ? "()" : string.Empty;
-                var written = $"{(parameter.IsOptional ? "Optional " : string.Empty)}{(isParamArray ? "ParamArray" : Passing(parameter.ParameterKind))} {parameter.Name}{array} As {NameOfType(parameter.ResolvedType)}";
+                var passing = $"{(parameter.IsOptional ? "Optional " : string.Empty)}{(isParamArray ? "ParamArray" : Passing(parameter.ParameterKind))}";
+                var written = $"{passing} {parameter.Name}{AsClauses.OfDeclarator(parameter.ResolvedType)}";
                 parameters.Add(new Parameter(parameter.Name, written, isParamArray));
             }
 
-            var asClause = member is VBFunctionMemberSymbol && member.ResolvedType is not VBVoidType ? $" As {NameOfType(member.ResolvedType)}" : string.Empty;
+            var asClause = member is VBFunctionMemberSymbol or VBPropertyGetMemberSymbol && member.ResolvedType is not VBVoidType
+                ? AsClauses.OfResult(member.ResolvedType)
+                : string.Empty;
             return new Signature(parameters, string.Empty, asClause, IsObject(member.ResolvedType), member.ResolvedType is VBVariantType);
         }
-
-        private static IEnumerable<VBParameterSymbol> ParametersOf(VBTypeMemberSymbol member) => member switch
-        {
-            VBProcedureMemberSymbol procedure => procedure.Parameters,
-            VBFunctionMemberSymbol function => function.Parameters,
-            _ => [],
-        };
 
         private static string Passing(ParameterKind kind) => kind is ParameterKind.ExplicitByVal or ParameterKind.ImplicitByVal ? "ByVal" : "ByRef";
 
@@ -415,15 +403,10 @@ internal static partial class InterfaceImplementation
         {
             var declared = context.PartOf(variable)?.Syntax.Children.OfType<VariableDeclarationNode>()
                 .FirstOrDefault(node => node.NameRange?.Start == variable.SelectionRange.Start || string.Equals(node.Name, variable.Name, StringComparison.OrdinalIgnoreCase));
-            return declared?.ChildNodes().OfType<AsTypeExpressionNode>().FirstOrDefault() is { } asType ? TypeNameOf(asType) : NameOfType(variable.ResolvedType);
+            return declared?.ChildNodes().OfType<AsTypeExpressionNode>().FirstOrDefault() is { } asType
+                ? TypeNameOf(asType)
+                : DeclaredTypeKinds.NameOf(variable.ResolvedType)!;
         }
-
-        private static string NameOfType(VBType type) => type switch
-        {
-            VBArrayType { ItemType: { } item } => NameOfType(item),
-            VBFixedStringType => "String",
-            _ => type.Name,
-        };
 
         private static bool IsObject(VBType type) => type is VBClassType or VBObjectType;
 
@@ -453,7 +436,7 @@ internal static partial class InterfaceImplementation
                 // a variable of the class of the same type, or its own property of the same type with no index.
                 var field = own.FirstOrDefault(candidate => candidate.Kind == SymbolKindExt.Field && SameType(candidate.ResolvedType, member.ResolvedType));
                 var property = own.FirstOrDefault(candidate => ImplementsSemantics.KindOf(candidate) == kind
-                    && ParametersOf(candidate).Count(parameter => parameter.Name != "Me") == (kind is MemberKind.PropertyGet ? 0 : 1)
+                    && ParameterRemoval.ParametersOf(candidate).Length == (kind is MemberKind.PropertyGet ? 0 : 1)
                     && SameType(TypeCarried(candidate, kind), member.ResolvedType));
                 if (field is null && (property is null || (kind is MemberKind.PropertyGet && signature.IsVariant)))
                 {
@@ -470,7 +453,7 @@ internal static partial class InterfaceImplementation
             }
 
             if (own.FirstOrDefault(candidate => ImplementsSemantics.KindOf(candidate) == kind) is not { } target
-                || ParameterLists.Incompatibility(ParameterLists.Of(target), ParameterLists.Of(member), optionalsAndDefaults: true) is not null
+                || ParameterLists.Incompatibility(MemberParameters.Of(target), MemberParameters.Of(member), optionalsAndDefaults: true) is not null
                 || (kind is MemberKind.Function or MemberKind.PropertyGet && (!SameType(target.ResolvedType, member.ResolvedType) || signature.IsVariant)))
             {
                 return null;
@@ -491,7 +474,7 @@ internal static partial class InterfaceImplementation
 
         // the type a property carries: what a Get returns, and what the value parameter of a Let or a Set takes.
         private static VBType? TypeCarried(VBTypeMemberSymbol property, MemberKind kind)
-            => kind is MemberKind.PropertyGet ? property.ResolvedType : ParametersOf(property).LastOrDefault()?.ResolvedType;
+            => kind is MemberKind.PropertyGet ? property.ResolvedType : ParameterRemoval.ParametersOf(property).LastOrDefault()?.ResolvedType;
 
         private static bool SameType(VBType? left, VBType right) => left is not null && left is not VBUnknownType && right is not VBUnknownType && ParameterLists.SameType(left, right);
     }

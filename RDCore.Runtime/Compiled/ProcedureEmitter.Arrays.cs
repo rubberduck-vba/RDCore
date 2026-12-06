@@ -38,9 +38,19 @@ internal sealed partial class ProcedureEmitter
     // whether the step being emitted keeps the arrays it finds (KeepsArrays).
     private bool _keepsArrays = true;
 
+    // each operation of ArrayOperations that finds an array in its holder, and its twin that finds the array compiled code keeps.
+    private static readonly Dictionary<string, string> KeptOperations = new(StringComparer.Ordinal)
+    {
+        [nameof(ArrayOperations.ScalarElement)] = nameof(ArrayOperations.KeptScalarElement),
+        [nameof(ArrayOperations.VariantElement)] = nameof(ArrayOperations.KeptVariantElement),
+        [nameof(ArrayOperations.VariantElementToRead)] = nameof(ArrayOperations.KeptVariantElementToRead),
+        [nameof(ArrayOperations.ObjectElement)] = nameof(ArrayOperations.KeptObjectElement),
+        [nameof(ArrayOperations.Bound)] = nameof(ArrayOperations.KeptBound),
+    };
+
     // what an element is found in, onto the stack, for the operation of ArrayOperations named: the array compiled code keeps (by reference) and its holder,
-    // for the operation that finds it there, whose name is the operation's prefixed with Kept; or the holder alone. A step that may give a holder another
-    // array finds each in its holder. The name of the operation to call is returned.
+    // for the operation's twin that finds it there (KeptOperations); or the holder alone. A step that may give a holder another array finds each in its
+    // holder. The name of the operation to call is returned.
     private string LoadArrayFor(int array, string operation)
     {
         if (!_keepsArrays || !_knownArrays.TryGetValue(array, out var known))
@@ -51,7 +61,7 @@ internal sealed partial class ProcedureEmitter
 
         _il.Emit(OpCodes.Ldloca, known);
         LoadArrayHolder(array);
-        return "Kept" + operation;
+        return KeptOperations[operation];
     }
 
     // every array compiled code keeps, let go of: each is found in its holder again.
@@ -69,13 +79,8 @@ internal sealed partial class ProcedureEmitter
     // interpreter runs, after which every variable is read back (EmitReload), and no array is kept.
     private bool KeepsArrays(CompiledStep step) => step switch
     {
-        LetStep let => !MakesACall(let.Value),
-        ElementLetStep let => !MakesACall(let.Value),
-        VariantElementLetStep let => !MakesACall(let.Value),
-        BranchStep branch => !MakesACall(branch.Condition),
-        LoopBackStep loop => !MakesACall(loop.Condition),
+        LetStep or ElementLetStep or VariantElementLetStep or BranchStep or LoopBackStep or ForOpenStep => !ProcedureAnalysis.MakesACall(step),
         JumpStep jump => !_analysis.LeavesForEach(jump.Offset, jump.Target),
-        ForOpenStep open => !MakesACall(open.Start) && !MakesACall(open.End) && !MakesACall(open.Step),
         ForNextStep => true,
         _ => false,
     };
@@ -83,25 +88,8 @@ internal sealed partial class ProcedureEmitter
     // each array's cell, as the frame holds it: none, for one the frame holds no array in yet, whose elements compiled code then finds none of.
     private void EmitArrayEntry()
     {
-        foreach (var slot in _arrays.Keys)
-        {
-            EmitArrayCellOf(slot);
-        }
-
+        EmitSlotCells(_arrays, nameof(CompiledActivation.ArrayCellOf));
         EmitForgetArrays();
-    }
-
-    // each array's cell, found again: what the interpreter ran may have bound the slot to another.
-    private void EmitArrayReload(Label unread)
-    {
-        foreach (var (slot, holder) in _arrays)
-        {
-            _il.Emit(OpCodes.Ldarg_0);
-            _il.Emit(OpCodes.Ldc_I4, slot);
-            _il.Emit(OpCodes.Ldloca, holder);
-            _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.TryReloadArrayCell))!);
-            _il.Emit(OpCodes.Brfalse, unread);
-        }
     }
 
     // the cell an array is held in, onto the stack: an array slot's local; the array an array field is, found through its record now, none when there is no
@@ -172,7 +160,7 @@ internal sealed partial class ProcedureEmitter
             {
                 Operand value;
                 LocalBuilder array, index;
-                if (MakesACall(let.Value))
+                if (ProcedureAnalysis.MakesACall(let.Value))
                 {
                     value = EmitPayload(let.Value, FailureOf(let.Value, let.Offset));
                     (array, index) = EmitElement(let.Element, FailureAt(let.Offset));
@@ -203,7 +191,7 @@ internal sealed partial class ProcedureEmitter
                 var failure = RecoverAt(let.Offset);
                 var value = _il.DeclareLocal(typeof(VariantPayload));
                 LocalBuilder cell;
-                if (MakesACall(let.Value))
+                if (ProcedureAnalysis.MakesACall(let.Value))
                 {
                     EmitVariantInto(let.Value, value, failure);
                     cell = EmitElementCellOf(let.Element.Array, let.Element.Subscripts, nameof(ArrayOperations.VariantElement), null, failure);
@@ -227,16 +215,16 @@ internal sealed partial class ProcedureEmitter
 
             // the statement run by the interpreter, every variable written into the frame its bounds are read from; the error it raises is given to the
             // activation's handler as a call's is (CallFailedAt), the statement not run again. The cell of each array is found again after it; after one
-            // that may have let go of an object, every variable is read back, as after a call (EmitReadBackAfterStatement), which finds each array's too.
+            // that may have let go of an object, every variable is read back, as after a call (EmitReadBack), which finds each array's too.
             case ArrayStatementStep statement:
                 EmitSpill();
                 _il.Emit(OpCodes.Ldarg_0);
                 _il.Emit(OpCodes.Ldc_I4, statement.Offset);
-                _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.RunArrayStatement))!);
+                _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.RunStatement))!);
                 _il.Emit(OpCodes.Brfalse, CallFailedAfterSpillAt(statement.Offset));
                 if (statement.Releases)
                 {
-                    EmitReadBackAfterStatement(statement.Offset);
+                    EmitReadBack(statement.Offset + 1);
                     break;
                 }
 
@@ -279,7 +267,7 @@ internal sealed partial class ProcedureEmitter
                 Load(dimension, ScalarKind.Long);
                 _il.Emit(OpCodes.Ldloca, result);
                 _il.Emit(OpCodes.Call, ArraySupport.GetMethod(operation)!);
-                _il.Emit(OpCodes.Brfalse, failure);
+                _il.Emit(OpCodes.Brfalse, Fail(failure));
                 return new Operand(result, 0, 0);
             }
 
@@ -308,6 +296,7 @@ internal sealed partial class ProcedureEmitter
                 return AsBoolean();
             }
 
+            // TypeOf, as the interpreter tests it; of Nothing, which raises error 91, the interpreter's.
             case ElementTypeOfNode typeOf:
             {
                 var cell = EmitObjectOperand(typeOf.Element, failure);
@@ -371,10 +360,12 @@ internal sealed partial class ProcedureEmitter
             throw new InvalidOperationException($"No IL for {node.GetType().Name}.");
         }
 
-        var cell = EmitElementCellOf(element.Array, element.Subscripts, nameof(ArrayOperations.VariantElement), null, failure);
+        // an element read as a value is found where its value is, the variable of a scalar type a param array element refers to included; the element an
+        // instruction found to write (EmitFoundIn) is a Variant's cell, read as it is.
+        var cell = EmitElementCellOf(element.Array, element.Subscripts, nameof(ArrayOperations.VariantElementToRead), null, failure);
         _il.Emit(OpCodes.Ldloc, cell);
         _il.Emit(OpCodes.Ldloca, result);
-        _il.Emit(OpCodes.Call, Variants.GetMethod(nameof(VariantOperations.Read))!);
+        _il.Emit(OpCodes.Call, Variants.GetMethod(nameof(VariantOperations.ReadElement))!);
         _il.Emit(OpCodes.Brfalse, failure);
     }
 

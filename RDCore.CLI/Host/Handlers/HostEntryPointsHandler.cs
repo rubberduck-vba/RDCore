@@ -1,3 +1,4 @@
+using RDCore.Runtime.Support.Build;
 using RDCore.Runtime.Support.Host;
 using RDCore.SDK.Platform.Protocol;
 using RDCore.SDK.Workspace;
@@ -6,8 +7,8 @@ using RDCore.SDK.Platform.Components;
 namespace RDCore.CLI.Host.Handlers;
 
 /// <summary>
-/// Handles <c>rdcore/host/entryPoints</c>: answers with the modules asked about whose members, as the runtime session defined them, include a procedure a
-/// program can start with.
+/// Handles <c>rdcore/host/entryPoints</c>: answers with where the program of the modules asked about starts, as <c>rdc run</c> starts it, under the session's
+/// <c>build</c> section, or at the procedure the request names.
 /// </summary>
 /// <remarks>
 /// The members are the ones <c>DefineSymbolsHandler</c> defined: of the headers a declaration has in the branches of a <c>#If</c> block, the live one's. A
@@ -24,10 +25,17 @@ internal sealed class HostEntryPointsHandler(IEnvironmentSessionProvider session
             return Task.FromResult(new HostEntryPointsResult());
         }
 
-        var symbols = sessionProvider.Session.Symbols;
-        string[] declaring = [.. request.Modules.Where(name => symbols.TryGetModule(name, out var module)
-            && ProgramEntryPoint.IsDeclaredBy(module, symbols.MembersOf(module.Uri), request.EntryPoint))];
+        // a launch that names its procedure runs it, a library's too.
+        var session = sessionProvider.Session;
+        var build = request.EntryPoint is { Length: > 0 } named ? new ProjectBuild { EntryPoint = named } : session.Build;
+        var resolved = ProgramRunner.Resolve(session, request.Modules, build);
 
-        return Task.FromResult(new HostEntryPointsResult { Modules = declaring });
+        return Task.FromResult(new HostEntryPointsResult
+        {
+            Module = resolved.Module?.Name,
+            EntryPoint = resolved.Procedure?.Name,
+            Refusal = resolved.Refusal,
+            Candidates = [.. resolved.Candidates.Select(module => module.Name)],
+        });
     }
 }

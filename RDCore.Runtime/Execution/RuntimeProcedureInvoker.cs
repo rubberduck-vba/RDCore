@@ -18,6 +18,7 @@ using RDCore.SDK.Model.Values.Intrinsic;
 using RDCore.SDK.Model.Values.Runtime;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Runtime.Shared;
+using RDCore.SDK.Semantics;
 using RDCore.Runtime.LanguageCore.Static;
 using System.Collections.Immutable;
 using System.Runtime.CompilerServices;
@@ -47,6 +48,9 @@ namespace RDCore.Runtime.Execution;
 /// <param name="Executor">The interpreter that steps through a called procedure's own instructions.</param>
 public sealed class RuntimeProcedureInvoker(IRuntimeSession Session, IReadOnlyDictionary<SemanticId, InstructionList> Bodies, ProcedureExecutor Executor) : IProcedureInvoker
 {
+    // the interpreter this invoker runs the procedures with.
+    private ProcedureExecutor Executor { get; } = Executor;
+
     /// <inheritdoc/>
     public RuntimeSemanticsEvaluationResult Invoke(VBTypeMemberSymbol procedure, IRuntimeSymbolResolver resolver, IRuntimeValue[] arguments)
         => Activate(procedure, arguments, [], sweep: false);
@@ -56,10 +60,19 @@ public sealed class RuntimeProcedureInvoker(IRuntimeSession Session, IReadOnlyDi
     /// collects as an array with no elements, as it does in a call that passes it none (<strong>MS-VBAL §5.3.1.11</strong>).
     /// </summary>
     /// <param name="entryPoint">The procedure the program starts with.</param>
-    public static IRuntimeValue[] ProgramArguments(VBTypeMemberSymbol entryPoint)
-        => GetParameters(entryPoint) is [ParamArrayParameterSymbol]
-            ? [new VBRuntimeValue<VBRuntimeArrayValue>(new VBRuntimeArrayValue(new VBFixedSizeArrayValue([(0, -1)])))]
-            : [];
+    public static IRuntimeValue[] ProgramArguments(VBTypeMemberSymbol entryPoint) => ProgramArguments(entryPoint, []);
+
+    /// <summary>
+    /// The array a <c>ParamArray</c> collects <paramref name="count"/> arguments into, 0-based whatever <c>Option Base</c> says: a resizable array of
+    /// <c>Variant</c> (<strong>MS-VBAL §5.3.1.5</strong>), with no elements when it is given none.
+    /// </summary>
+    /// <param name="count">How many arguments it collects.</param>
+    public static VBResizableArrayValue NewParamArray(int count) => new([(0, count - 1)]);
+
+    /// <summary>
+    /// What a <c>ParamArray</c> given no argument is given: the array it collects, with no elements (<see cref="NewParamArray"/>).
+    /// </summary>
+    public static IRuntimeValue EmptyParamArray() => new VBRuntimeValue<VBRuntimeArrayValue>(new VBRuntimeArrayValue(NewParamArray(0)));
 
     /// <summary>
     /// The arguments a program's entry point is invoked with (<see cref="RDCore.SDK.Workspace.ProgramEntryPoint"/>) when the program is started with
@@ -70,12 +83,12 @@ public sealed class RuntimeProcedureInvoker(IRuntimeSession Session, IReadOnlyDi
     /// <param name="arguments">What the program was started with, one argument each.</param>
     public static IRuntimeValue[] ProgramArguments(VBTypeMemberSymbol entryPoint, IReadOnlyList<string> arguments)
     {
-        if (GetParameters(entryPoint) is not [ParamArrayParameterSymbol])
+        if (MemberParameters.Of(entryPoint) is not [ParamArrayParameterSymbol])
         {
             return [];
         }
 
-        var array = new VBFixedSizeArrayValue([(0, arguments.Count - 1)]);
+        var array = NewParamArray(arguments.Count);
         for (var i = 0; i < arguments.Count; i++)
         {
             array.TrySetElement(BindingKnowledge.NewCell(new VBVariantValue(new VBStringValue(arguments[i]))), i);
@@ -102,12 +115,12 @@ public sealed class RuntimeProcedureInvoker(IRuntimeSession Session, IReadOnlyDi
     /// entered with a <c>Me</c> that is an instance of its class, made for the occasion and not initialized.
     /// </remarks>
     public bool Sweep(VBTypeMemberSymbol procedure)
-        => Activate(procedure, [.. GetParameters(procedure).Select(AssumedArgument(procedure))], [], sweep: true).IsSuccess;
+        => Activate(procedure, [.. MemberParameters.Of(procedure).Select(AssumedArgument(procedure))], [], sweep: true).IsSuccess;
 
     private Func<VBParameterSymbol, IRuntimeValue> AssumedArgument(VBTypeMemberSymbol procedure) => parameter =>
     {
-        if (parameter.Name == "Me"
-            && Session.Symbols.Resolver.ResolveType(SymbolUri.ModuleNameOf(procedure.ParentUri), ScopeKind.Global, StaticSymbol.GlobalUri).Symbol is VBClassModuleSymbol classModule)
+        // the class is the module the member is declared in, found by its address: a referenced project's class of a name the project also has is its own.
+        if (parameter.IsImplicitMe && Session.Symbols.TryGetModule(procedure.ParentUri, out var module) && module is VBClassModuleSymbol classModule)
         {
             var objectId = Session.Objects.CreateObject();
             Session.Symbols.CreateInstance(objectId, classModule);
@@ -135,7 +148,7 @@ public sealed class RuntimeProcedureInvoker(IRuntimeSession Session, IReadOnlyDi
             return RuntimeSemanticsEvaluationResult.InternalError();
         }
 
-        var parameters = GetParameters(procedure);
+        var parameters = MemberParameters.Of(procedure);
         if (parameters.Length != (arguments?.Length ?? payloads.Length))
         {
             // arity mismatch: a real static-semantics gap (no call-site argument-count check exists yet
@@ -164,7 +177,7 @@ public sealed class RuntimeProcedureInvoker(IRuntimeSession Session, IReadOnlyDi
 
         // the first parameter of a member of a class is its Me, and the object the member is a call on is what its
         // fields are the storage of.
-        if (parameters is [{ Name: "Me" }, ..] && arguments is [VBRuntimeValue<VBRuntimeObjectId> { StoredValue: var target }, ..])
+        if (parameters is [{ IsImplicitMe: true }, ..] && arguments is [VBRuntimeValue<VBRuntimeObjectId> { StoredValue: var target }, ..])
         {
             frame.Target = target;
         }
@@ -232,7 +245,7 @@ public sealed class RuntimeProcedureInvoker(IRuntimeSession Session, IReadOnlyDi
             }
         }
 
-        HoistLocals(Session, frame, GetLocals(procedure));
+        HoistLocals(Session, frame, MemberLocals.Of(procedure));
 
         var context = new RuntimeEvaluationContext(procedure.Uri);
         var outcome = !sweep
@@ -244,7 +257,7 @@ public sealed class RuntimeProcedureInvoker(IRuntimeSession Session, IReadOnlyDi
         // ends the program is an end too.
         if (outcome.Kind is not (RuntimeExecutionOutcomeKind.Halt or RuntimeExecutionOutcomeKind.Break) && !EndsTheProgram(outcome))
         {
-            ReleaseLocals(frame, GetLocals(procedure), parameters, arguments);
+            ReleaseLocals(frame, MemberLocals.Of(procedure), parameters, arguments);
 
             // a Class_Terminate that letting go of them ran, and that left an error unhandled, fails the call with it - which no handler of the caller
             // handles (ISessionErrorState.Untrappable).
@@ -419,7 +432,7 @@ public sealed class RuntimeProcedureInvoker(IRuntimeSession Session, IReadOnlyDi
         {
             if (outcome.Kind is not (RuntimeExecutionOutcomeKind.Halt or RuntimeExecutionOutcomeKind.Break) && !EndsTheProgram(outcome))
             {
-                ReleaseLocals(frame, GetLocals(procedure), parameters, arguments);
+                ReleaseLocals(frame, MemberLocals.Of(procedure), parameters, arguments);
             }
 
             if (procedure is VBReturningMemberSymbol returning)
@@ -550,10 +563,10 @@ public sealed class RuntimeProcedureInvoker(IRuntimeSession Session, IReadOnlyDi
     public static int DeclareAddedLocals(IRuntimeSession session, CallStackFrame frame, VBTypeMemberSymbol procedure, bool goesOn)
     {
         // what the activation holds: the procedure's locals it began with and those declared at a stop, or, once an edit relaid it, those it was relaid with.
-        var held = (frame.EditedLocals ?? [.. GetLocals(frame.Procedure ?? procedure).OfType<VBLocalVariableSymbol>().Where(local => !local.IsStatic)])
+        var held = (frame.EditedLocals ?? [.. MemberLocals.Of(frame.Procedure ?? procedure).OfType<VBLocalVariableSymbol>().Where(local => !local.IsStatic)])
             .Concat(frame.DeclaredAtAStop).GroupBy(local => local.SemanticId).ToDictionary(group => group.Key, group => group.Last());
         var retired = frame.RetiredLocals.ToDictionary(local => local.SemanticId);
-        var declared = GetLocals(procedure).OfType<VBLocalVariableSymbol>().ToList();
+        var declared = MemberLocals.Of(procedure).OfType<VBLocalVariableSymbol>().ToList();
 
         var fresh = new List<BoundTypedSymbol>();
         var locals = new List<Symbol>();
@@ -785,13 +798,13 @@ public sealed class RuntimeProcedureInvoker(IRuntimeSession Session, IReadOnlyDi
 
         // Me is held as Activate holds a parameter given a copy of its argument: the member runs on a live object, whatever its code does with the
         // variables that refer to it.
-        var me = GetParameters(member)[0];
+        var me = MemberParameters.Of(member)[0];
         if ((frame.HoldArgument(me, me.ResolvedType, receiver, frame.Layout!.ParameterSlots[0]) ?? (frame.TryResolve(me, out var resolved) ? resolved : null)) is { } cell)
         {
             ObjectReferences.Rebind(Session, cell, ObjectReferences.Held.None);
         }
 
-        HoistLocals(Session, frame, GetLocals(member));
+        HoistLocals(Session, frame, MemberLocals.Of(member));
         return frame;
     }
 
@@ -815,7 +828,7 @@ public sealed class RuntimeProcedureInvoker(IRuntimeSession Session, IReadOnlyDi
             frame.ReturnValue = returning.ResolvedType.DefaultValue;
         }
 
-        var parameter = GetParameters(member)[0];
+        var parameter = MemberParameters.Of(member)[0];
         frame.PushObject(parameter, parameter.ResolvedType, me, frame.Layout!.ParameterSlots[0]);
         return frame;
     }
@@ -838,7 +851,7 @@ public sealed class RuntimeProcedureInvoker(IRuntimeSession Session, IReadOnlyDi
     {
         if (outcome.Kind is not (RuntimeExecutionOutcomeKind.Halt or RuntimeExecutionOutcomeKind.Break) && !EndsTheProgram(outcome))
         {
-            ReleaseLocals(frame, GetLocals(member), GetParameters(member), arguments);
+            ReleaseLocals(frame, MemberLocals.Of(member), MemberParameters.Of(member), arguments);
         }
 
         return PopCompiledActivation(outcome);
@@ -869,13 +882,20 @@ public sealed class RuntimeProcedureInvoker(IRuntimeSession Session, IReadOnlyDi
     private Activation ActivationOf(VBTypeMemberSymbol procedure) => new(
         new StaticSymbol(procedure.Name, procedure.Kind, procedure.ResolvedType),
         new SyntaxNodeId(procedure.Uri.AbsolutePath, []),
-        DeclaringModuleDirectives(procedure),
+        DeclaringModuleDirectives(Session.Symbols, procedure),
         LanguageCore.Binding.FrameLayout.For(procedure));
 
-    // the module a procedure is declared in is its symbol's parent, a standard module or a class module. A procedure whose parent is not a module symbol
-    // — one the session has no module for — runs under the defaults, which is what every activation used to do.
-    private ModuleDirectives DeclaringModuleDirectives(VBTypeMemberSymbol procedure)
-        => Session.Symbols.TryGetModule(SymbolUri.ModuleNameOf(procedure.ParentUri), out var module)
+    /// <summary>
+    /// The <c>Option</c> directives of the module that declares <paramref name="declared"/>, a procedure or a variable of a module (MS-VBAL §5.2.1).
+    /// </summary>
+    /// <remarks>
+    /// The module is found by its address, which the symbol is addressed under: a referenced project's module of a name the project also has is its own.
+    /// A symbol of no module the session has takes the defaults.
+    /// </remarks>
+    /// <param name="symbols">The session's symbols.</param>
+    /// <param name="declared">The procedure or the variable.</param>
+    internal static ModuleDirectives DeclaringModuleDirectives(ISessionSymbols symbols, Symbol declared)
+        => symbols.TryGetModule(SymbolUri.Module(SymbolUri.ProjectRootOf(declared.Uri), SymbolUri.ModuleNameOf(declared.Uri)), out var module)
             ? module.Directives
             : ModuleDirectives.None;
 
@@ -916,17 +936,19 @@ public sealed class RuntimeProcedureInvoker(IRuntimeSession Session, IReadOnlyDi
             ? new VBVariantValue(VBMissingValue.Missing)
             : parameter.ResolvedType.DefaultValue;
 
-    internal static ImmutableArray<VBParameterSymbol> GetParameters(VBTypeMemberSymbol procedure) => procedure switch
-    {
-        VBProcedureMemberSymbol sub => sub.Parameters,
-        VBReturningMemberSymbol returning => returning.Parameters,
-        _ => [],
-    };
-
-    internal static ImmutableArray<BoundTypedSymbol> GetLocals(VBTypeMemberSymbol procedure) => procedure switch
-    {
-        VBProcedureMemberSymbol sub => sub.Locals,
-        VBReturningMemberSymbol returning => returning.Locals,
-        _ => [],
-    };
+    /// <summary>
+    /// What an omitted argument gives <paramref name="parameter"/> in <paramref name="session"/>, as a call written in source gives it
+    /// (<see cref="RuntimeExpressionEvaluator.OmittedArgument"/>): its declared default, whose reduction or coercion can raise an error, or
+    /// <see cref="OmittedArgumentValue"/> when it declares none.
+    /// </summary>
+    /// <remarks>
+    /// A call made by its member's name (<c>CallByName</c>) and a call of an object's default member are given no argument expression to bind, and ask here.
+    /// A session whose calls this invoker does not run has no default to reduce: a declared default is then its type's default.
+    /// </remarks>
+    /// <param name="session">The session the call is made in.</param>
+    /// <param name="parameter">The optional parameter the call gives no argument.</param>
+    internal static RuntimeSemanticsEvaluationResult OmittedArgument(IRuntimeSession session, VBParameterSymbol parameter)
+        => session.Callables is RuntimeCallableBindingFactory { Invoker: RuntimeProcedureInvoker invoker }
+            ? invoker.Executor.Expressions.OmittedArgument(session, parameter)
+            : RuntimeSemanticsEvaluationResult.Success(parameter.DefaultValue is null ? OmittedArgumentValue(parameter) : parameter.ResolvedType.DefaultValue);
 }

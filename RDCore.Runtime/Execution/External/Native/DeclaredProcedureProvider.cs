@@ -16,8 +16,10 @@ using RDCore.SDK.Model.Values.Intrinsic;
 using RDCore.SDK.Model.Values.Runtime;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Runtime.Shared;
+using RDCore.SDK.Semantics;
 using System.Globalization;
 using RDCore.Runtime.LanguageCore.Errors;
+using RDCore.SDK.Runtime;
 
 namespace RDCore.Runtime.Execution.External.Native;
 
@@ -51,7 +53,7 @@ namespace RDCore.Runtime.Execution.External.Native;
 /// </para>
 /// <para>
 /// Whether a program may call one at all is the policy over library imports (the rule of <c>LibraryImports</c> in
-/// <c>IRuntimeEnvironmentProfile.ExecutionPolicy</c>), which every such call passes before it reaches this.
+/// <c>RuntimeEnvironmentProfile.ExecutionPolicy</c>), which every such call passes before it reaches this.
 /// </para>
 /// </remarks>
 /// <param name="session">The session whose programs make the calls.</param>
@@ -72,7 +74,7 @@ public sealed class DeclaredProcedureProvider(IRuntimeSession session, INativeLi
             _ => member.Name,
         };
 
-        var parameters = RuntimeProcedureInvoker.GetParameters(member);
+        var parameters = MemberParameters.Of(member);
         var arguments = new NativeArgument[parameters.Length];
         var takeBacks = new Action<ExternalValue>?[parameters.Length];
         var pointerWidth = session.Environment.Is64Bit ? 8 : 4;

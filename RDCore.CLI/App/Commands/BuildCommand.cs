@@ -76,7 +76,7 @@ internal sealed class BuildCommand(IConsoleMessageWriter writer, IFileSystem fil
         }
 
         var runtime = options.Runtime ?? AppHost.CurrentRuntime;
-        var profile = RuntimeEnvironmentProfile.Of(runner.Environment) with { Configuration = options.Configuration };
+        var profile = runner.Environment with { Configuration = options.Configuration };
         var builder = new ProgramAssemblyBuilder(new AssemblyName(name));
         foreach (var module in workspace.Modules)
         {
@@ -111,13 +111,7 @@ internal sealed class BuildCommand(IConsoleMessageWriter writer, IFileSystem fil
             .Select(extension => extension.Extension).Distinct(StringComparer.OrdinalIgnoreCase)];
         builder.DefineEntryPoint(typeof(BuiltProgram).GetMethod(nameof(BuiltProgram.Run))!);
         var image = new BuiltProgramImage(workspace.Project, workspace.RootUri, BuiltEnvironment.Of(built.Environment), entryPoint.Module,
-            entryPoint.Procedure.Name, built.Definitions,
-            [.. workspace.Modules.SelectMany(module => module.Declared.Select(declared => new BuiltModule(module.RelativePath, declared.Name, declared.Kind)
-            {
-                IsBlock = declared.IsBlock,
-                IsPartial = declared.IsPartial,
-            }))],
-            NativeDialogs: settings.Value.NativeDialogs)
+            entryPoint.Procedure.Name, built.Definitions, workspace.BuiltModules, NativeDialogs: settings.Value.NativeDialogs)
         {
             ReferencedProjects = built.Provider.Composed?.ReferencedProjects ?? [],
             Extensions = copied,

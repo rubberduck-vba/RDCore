@@ -95,8 +95,7 @@ internal static class MachineExternal
             return PlatformEnvironment.Default;
         }
 
-        _ = PlatformEnvironment.ApplyRoot(AppContext.BaseDirectory);
-        return new PlatformEnvironment(new FileSystem());
+        return new PlatformEnvironment(new FileSystem(), AppContext.BaseDirectory);
     }
 
     /// <summary>

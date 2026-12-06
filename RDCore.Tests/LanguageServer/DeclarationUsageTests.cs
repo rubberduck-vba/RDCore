@@ -56,7 +56,7 @@ public sealed class DeclarationUsageTests
         }).ToList();
 
         var composition = WorkspaceSymbolResolver.ComposeWithScopes(
-            Root, [.. parses.Select(module => (module.Uri, ModuleType.StdModule, module.parse))], new IntrinsicSymbolResolver());
+            Root, [.. parses.Select(module => (module.Uri, ModuleType.StdModule, module.parse))], new IntrinsicSymbolResolver(), true);
         var models = new List<ModuleSemanticModel>();
         foreach (var (uri, parse) in parses)
         {
@@ -350,7 +350,7 @@ public sealed class DeclarationUsageTests
     {
         var parse = new ModuleParser().Parse(new Uri("file:///c:/ws/Main.bas"),
             "Attribute VB_Name = \"Main\"\r\nOption Explicit\r\nPrivate Unused As Long\r\nPublic Sub Broken()\r\nDim x\r\nx = Undeclared\r\nEnd Sub\r\n");
-        var composition = WorkspaceSymbolResolver.ComposeWithScopes(Root, [(Main, ModuleType.StdModule, parse)], new IntrinsicSymbolResolver());
+        var composition = WorkspaceSymbolResolver.ComposeWithScopes(Root, [(Main, ModuleType.StdModule, parse)], new IntrinsicSymbolResolver(), true);
         var symbols = new SyntaxTreeSymbolProvider(Root, Main, ModuleType.StdModule, parse, composition.Resolver, withImplicitDeclarations: true).ProvideSymbols().ToList();
         var broken = symbols.OfType<VBProcedureMemberSymbol>().Single(member => member.Name == "Broken");
         var declaration = parse.SyntaxTree!.Children.OfType<MemberDeclarationNode>().Single();

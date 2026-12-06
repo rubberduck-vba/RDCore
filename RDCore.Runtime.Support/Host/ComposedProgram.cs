@@ -14,6 +14,7 @@ using RDCore.SDK.Runtime.Libraries;
 using RDCore.SDK.Server.Configuration;
 using RDCore.SDK.Workspace;
 using System.IO.Abstractions;
+using RDCore.SDK.Runtime;
 
 namespace RDCore.Runtime.Support.Host;
 
@@ -25,7 +26,8 @@ internal sealed record class ProgramCompositionImage(
     IReadOnlyList<DefineSymbolsParams> Definitions, IReadOnlyList<RDCoreDocument> Documents)
 {
     // the version of the format this platform writes, and the only one it reads. Version 2 names the extension libraries the project references.
-    public const int CurrentFormatVersion = 2;
+    // Version 3 marks the implicit Me of a class member in the symbols it defines.
+    public const int CurrentFormatVersion = 3;
 
     // the extension of a composition file, as rdc compose names it.
     public const string Extension = ".rdcomposition";
@@ -41,14 +43,11 @@ internal sealed record class ProgramCompositionImage(
     public IReadOnlyList<ReferencedProject> ReferencedProjects { get; init; } = [];
 
     [System.Text.Json.Serialization.JsonIgnore]
-    public IRuntimeEnvironmentProfile Profile => Environment.Profile with { ExecutionEngine = ExecutionEngine };
+    public RuntimeEnvironmentProfile Profile => Environment.Profile with { ExecutionEngine = ExecutionEngine };
 
     // the modules of each file, by its path relative to the root, as a session is composed with them (EnvironmentSessionProvider.Compose).
     [System.Text.Json.Serialization.JsonIgnore]
-    public IReadOnlyDictionary<string, IReadOnlyList<DeclaredModule>> Known => Modules
-        .GroupBy(module => module.RelativeUri, StringComparer.Ordinal).ToDictionary(file => file.Key, IReadOnlyList<DeclaredModule> (file) =>
-            [.. file.Select(module => new DeclaredModule(module.Name, module.Kind, module.IsBlock) { IsPartial = module.IsPartial })],
-        StringComparer.Ordinal);
+    public IReadOnlyDictionary<string, IReadOnlyList<DeclaredModule>> Known => BuiltModule.Known(Modules);
 
     public string ToJson() => PlatformJson.Serialize(this);
 
@@ -97,9 +96,9 @@ internal sealed record class ProgramServices(
             : [.. referenced.Select(library => library.Name)
                 .Where(name => extensions.Any(extension => string.Equals(extension.Library.Name, name, StringComparison.OrdinalIgnoreCase)))];
 
-    // the extension libraries a composition names that the host does not give: its machines could not call them.
-    public static IReadOnlyList<string> NotGiven(ProgramCompositionImage image, IReadOnlyList<LoadedExtensionLibrary>? extensions)
-        => [.. image.ExtensionLibraries.Where(
+    // the extension libraries a composed or built program names that the host does not give: its machines could not call them.
+    public static IReadOnlyList<string> NotGiven(IEnumerable<string> named, IReadOnlyList<LoadedExtensionLibrary>? extensions)
+        => [.. named.Where(
             name => extensions?.Any(extension => string.Equals(extension.Library.Name, name, StringComparison.OrdinalIgnoreCase)) != true)];
 }
 
@@ -175,24 +174,8 @@ internal sealed class ComposedProgram(ProgramCompositionImage image, ProgramServ
         try
         {
             provider.Compose(image.Project, image.Root, image.Known, image.ReferencedProjects);
-            var define = new DefineSymbolsHandler(
-                provider,
-                new ProjectAnalysisSessions(
-                    profile, services.FileSystem, services.Loggers.CreateLogger<ProjectAnalysisSessions>(), services.Libraries, services.Options),
-                errorDetails,
-                services.Loggers.CreateLogger<DefineSymbolsHandler>())
-            {
-                Replay = _replay,
-            };
-            foreach (var definition in image.Definitions)
-            {
-                var defined = await define.Handle(definition, token);
-                if (defined.CodeErrors.Count > 0)
-                {
-                    throw new InvalidDataException($"{definition.ModuleName}: {string.Join("; ", defined.CodeErrors)}");
-                }
-            }
-
+            await DefineSymbolsHandler.DefineAgainAsync(provider, profile, services.FileSystem, image.Definitions, errorDetails,
+                services.Loggers.CreateLogger<DefineSymbolsHandler>(), _replay, token);
             await provider.Image.Semantics.WhenAllEvaluatedAsync(token);
             _replay.Checked();
             return provider;

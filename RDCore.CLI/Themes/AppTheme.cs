@@ -57,7 +57,6 @@ public sealed class AppTheme(ThemeDocument document)
         {
             MessagePart.Title => style.Title,
             MessagePart.Verbose => style.Verbose,
-            MessagePart.Timestamp => style.Timestamp,
             MessagePart.Metric => style.Metric,
             MessagePart.StackTrace => style.StackTrace,
             _ => style.Body,

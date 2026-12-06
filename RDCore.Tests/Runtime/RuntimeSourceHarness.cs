@@ -19,6 +19,7 @@ using RDCore.SDK.Platform.Protocol;
 using RDCore.SDK.Runtime;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Runtime.Shared;
+using RDCore.SDK.Semantics;
 using RDCore.SDK.Semantics.Facts;
 using RDCore.Tests.Semantics.Runtime;
 using System.IO.Abstractions;
@@ -70,7 +71,7 @@ internal static class RuntimeSourceHarness
         /// The environment the session runs under: 64-bit, the current culture, Windows-1252, and no
         /// <c>Option Compare Database</c>, unless a test says otherwise.
         /// </summary>
-        public IRuntimeEnvironmentProfile Environment { get; init; } = new RuntimeEnvironmentProfile(Is64Bit: true, 0, 1252, false);
+        public RuntimeEnvironmentProfile Environment { get; init; } = new RuntimeEnvironmentProfile(Is64Bit: true, 0, 1252, false);
 
         /// <summary>
         /// The module dials the body runs under - <c>Option Base</c> and the rest, which ride on the executing
@@ -303,7 +304,7 @@ internal static class RuntimeSourceHarness
         // the library's provider goes first, the way the platform composes it: a project always has these
         // symbols whether or not anything asked for them.
         ISymbolProvider[] providers = standardLibrary
-            ? [new StdLibSymbolProvider(workspace), new Provider([module, .. reconstructed, .. surroundings.Procedures.Select(p => p.Symbol), .. symbols])]
+            ? [new StdLibSymbolProvider(workspace, true), new Provider([module, .. reconstructed, .. surroundings.Procedures.Select(p => p.Symbol), .. symbols])]
             : [new Provider([module, .. reconstructed, .. surroundings.Procedures.Select(p => p.Symbol), .. symbols])];
 
         var session = RuntimeSessionComposer.Compose(
@@ -337,7 +338,7 @@ internal static class RuntimeSourceHarness
         var frame = session.Symbols.CreateFrame(
             nodeId, new StaticSymbol(ProcedureName, SymbolKindExt.Procedure, VBVoidType.TypeInfo), surroundings.Directives);
         session.CallStack.TryPush(frame);
-        RuntimeProcedureInvoker.HoistLocals(session, (CallStackFrame)frame, RuntimeProcedureInvoker.GetLocals(procedure));
+        RuntimeProcedureInvoker.HoistLocals(session, (CallStackFrame)frame, MemberLocals.Of(procedure));
         arrange?.Invoke(session);
 
         var outcome = pipeline.Executor.Run(session, frame, Lower(parse), new RuntimeEvaluationContext(procedureUri));

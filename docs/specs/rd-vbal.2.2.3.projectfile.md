@@ -149,7 +149,9 @@ A reference to a project (`IsProject`) names the one project of the workspace wh
 
 A `Friend` member is a name of its own project only. The names of what the referenced project references are not names of the project that references it. Projects that reference one another in a circle, directly or through other projects, are a circular reference of projects (`RDC31001`); the reference that closes the circle gives no names.
 
-The language server binds the names a referenced project gives, for completion and for the types that declarations name. The environment host defines them in the referencing project's session, beside the session's own modules: a `Module1` of the referenced project is another module than the session's own `Module1`, which keeps the name.
+The language server binds the names a referenced project gives in every project of the workspace: for completion, hover, go to definition, references,
+rename, and the types that declarations name. The environment host defines them in the referencing project's session, beside the session's own modules:
+a `Module1` of the referenced project is another module than the session's own `Module1`, which keeps the name.
 
 A referenced project is a source project (**MS-VBAL §4.1**): the environment host loads its code once every module of the session is defined, and runs it when the referencing project's code calls into it. Its code binds to the names its own project's modules declare, the classes it does not expose included, and to none of the referencing project's modules. `Me` in its code is the class the code is in, even where the referencing project has a class of the same name. Its code also binds to the libraries its own project references, ranked by the precedence of its own references. A library that only the referenced project references is not a name of the referencing project's code, which needs a reference of its own to name it. What is wrong with its code refuses a run as an error in the session's own code does, and is reported under the referenced project's name.
 
@@ -164,8 +166,6 @@ The default instance of an exposed class whose `VB_PredeclaredId` is `True` (**M
 > - The members of a referenced project's global class module (`VB_GlobalNamespace = True`) are not names of the referencing project.
 
 A reference with a `Guid` is resolved against the library descriptions that ship with the platform, without the Windows registry: each description states the identifier and version of the type library it was made from. A reference whose identifier and version match no description cannot be resolved, and the library of its name is not used in its place ([**RD-VBAL §2.3.1.2** Session Services](rd-vbal.2.3.1.2.session-services.md#the-library-a-reference-is)).
-
-An `RDCoreReference` for a reference to a [`VBHostProjectType`](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.Types.Complex.VBHostProjectType.html) project must have the "unremovable" flag (`IsUnremovable`) set (see [**RD-VBAL §2.4.2** Non-intrinsic Types](rd-vbal.2.4.2.non-intrinsic-types.md)).
 
 The order in which project references appear in the `.rdproj` file of a _workspace folder_ determines their _reference precedence_: a reference that appears earlier has the higher precedence (**MS-VBAL §4.1**), and the `VBA` standard library comes before every reference the file lists (see [**RD-VBAL §2.3.1.3** Name Resolution](rd-vbal.2.3.1.3.name-resolution.md#reference-precedence)).
 
@@ -245,7 +245,7 @@ An object with a `RelativeUri` member is read the same.
 
 ## 2.2.3.5 Importing a VB6 Project
 
-A VB6 project (`.vbp`) is imported as the `RDCoreProject` of its folder ([`VbpProjectImporter`](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Workspace.VbpProjectImporter.html)): the `.rdproj` is written next to the `.vbp`, which is read and left as it is. A `.vbp` is read in the ANSI code page of the environment, as VB6 writes it, unless it starts with a byte-order mark (a copy re-encoded in UTF-8); its keys are read up to its first `[section]`, the settings of add-ins.
+A VB6 project (`.vbp`) is imported as the `RDCoreProject` of its folder ([`VbpProjectImporter`](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Workspace.VbpProjectImporter.html)): the `.rdproj` is written next to the `.vbp`, which is read and left as it is. A `.vbp` is read as a module file is: in the encoding its byte-order mark names when it has one, as UTF-8 when its bytes are valid UTF-8 (a copy re-encoded without a byte-order mark), and otherwise in the environment's configured ANSI code page, as VB6 writes it ([**RD-VBAL §2.3.1.2** Session Services](rd-vbal.2.3.1.2.session-services.md)). An environment whose code page .NET has no encoding for cannot import it. Its keys are read up to its first `[section]`, the settings of add-ins.
 
 |`.vbp` key|Becomes|
 |---|---|
@@ -260,7 +260,7 @@ A VB6 project (`.vbp`) is imported as the `RDCoreProject` of its folder ([`VbpPr
 
 A path is resolved against the `.vbp`'s folder first: `..\MyProj\Util.bas`, from `MyProj\MyProj.vbp`, is the project's own `Util.bas`, and `Sub\..\Util.bas` is too. The project's folders are those of the files it lists in its own folder.
 
-A file outside the project's folder (`..\Shared\Util.bas`) is a module of this project, as in VB6, wherever it is: qualified by the project's name, and a copy of its own in each project that lists it. The project file lists it by its path relative to the project's folder (`../Shared/Util.bas`). Its folder, when it holds no `.rdproj`, is a _source folder_ of the workspace, not a project; a folder that holds one is a project of its own, and the file is a module of each project that lists it. A file at an absolute path is listed the same way, relative to the project's folder: a project file lists no absolute path, so a path that cannot be written relative to the project's folder (another drive) is not carried over. A `.vbp` lists any path; a `.rdworkspace` does not, and lists only folders directly under its own.
+A file outside the project's folder (`..\Shared\Util.bas`) is a module of this project, as in VB6, wherever it is: qualified by the project's name, and a copy of its own in each project that lists it. The project file lists it by its path relative to the project's folder (`../Shared/Util.bas`). Its folder, when it holds no `.rdproj`, is a _source folder_ of the workspace, not a project; a folder that holds one is a project of its own, and the file is a module of each project that lists it. A file at an absolute path is listed the same way, relative to the project's folder: a project file lists no absolute path, so a path that cannot be written relative to the project's folder (another drive) is not carried over. A `.vbp` lists any path, as in VB6. A `.rdworkspace` lists only folders directly under its own.
 
 What cannot be carried over is skipped, and the import says what and why, in the language of the user interface:
 

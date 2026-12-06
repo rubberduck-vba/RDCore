@@ -171,7 +171,6 @@ what every node repeats is written once. The model each end has is the same: a r
 |A range|Four numbers: `[startLine, startCharacter, endLine, endCharacter]`.|
 |A location|`{"Uri": …, "Range": […]}`, where the `Uri` is written only when it is not the one written last in the payload; a location with none has the last one read.|
 |A node's identity|`{"DocumentUri": …, "Lineage": […]}`, where the `DocumentUri` is written only when it is not the one written last in the payload, the same way.|
-|A node's `SourceLocation`|Not written where it is the node's own `Location`, which it is read back from.|
 |A `null`|Not written: a property that is not there reads back as `null`, or as its declared default.|
 |A syntax tree|`{"$nodes": [...], "$root": n}`: an array of every node of the tree, and the index of its root in the array.|
 |A node a node holds|Its index in the array of its tree, a bare number. A sequence of nodes is an array of indexes.|
@@ -426,6 +425,8 @@ A standard module, a class module, a form or another module with a designer (a u
 - in the first `Begin` line of a designer's text, which names the module (`Begin VB.Form Picker`, `Begin {C62A69F0-16DC-11CE-9E98-00AA00574A4F} Dialog`). A caption is text, and stays as it is;
 - in the `Implements` directives of the classes that implement it (**MS-VBAL §5.2.4.2**);
 - in the procedures bound to its members as their implementations (`IShape_Draw`, **MS-VBAL §5.3.1.9**). Only the part of their name before the underscore is renamed, where each is declared and called.
+
+The module of a block of a file is renamed in the block's header, where a rename can start too, in place of a `VB_Name` ([**RD-VBAL §5.1**](rd-vbal.5.1.module-body-structure.md)). The file's `Attribute VB_Name` and the file's name are the file's own module's, and stay.
 
 The new name is at most 31 characters, and is not the name of another module of the project, of a `Public` `Type` or `Enum` of the project, of the project, or of a library the project references (**MS-VBAL §4.2**). A procedure that implements a member must not take the name of another member of its class.
 

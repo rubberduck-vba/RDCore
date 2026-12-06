@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <!-- Générer à partir de l'usage : {0} est le nom ; {1} est le type d'une variable, ou le mot-clé d'une procédure (Sub, Function ou Property) ; {2} est la
+       classe d'un membre, les classes qu'un refus nomme, et ce qu'une vérification a trouvé. TodoComment est écrit dans le code, après une apostrophe. -->
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="GenerateFromUse_Variable" xml:space="preserve">
+    <value>Déclarer « {0} » As {1}</value>
+  </data>
+  <data name="GenerateFromUse_Procedure" xml:space="preserve">
+    <value>Créer {1} « {0} »</value>
+  </data>
+  <data name="GenerateFromUse_Member" xml:space="preserve">
+    <value>Créer {1} « {0} » dans « {2} »</value>
+  </data>
+  <data name="GenerateFromUse_Nothing" xml:space="preserve">
+    <value>Il n'y a rien à générer ici : aucun nom ni membre que le code utilise et que rien ne déclare.</value>
+  </data>
+  <data name="GenerateFromUse_DocumentChanged" xml:space="preserve">
+    <value>Le document a changé depuis que la génération a été proposée : redemandez-la.</value>
+  </data>
+  <data name="GenerateFromUse_TodoComment" xml:space="preserve">
+    <value>TODO écrire la procédure</value>
+  </data>
+  <data name="GenerateFromUseRefusal_SeveralClasses" xml:space="preserve">
+    <value>« {0} » n'est pas créé : l'objet sur lequel il est utilisé peut être de plus d'une classe, {2}.</value>
+  </data>
+  <data name="GenerateFromUseRefusal_Integer" xml:space="preserve">
+    <value>« {0} » n'est pas créé : un caractère de type ou un argument ByRef dit Integer, que RDC00201 signale.</value>
+  </data>
+  <data name="GenerateFromUseRefusal_Conditional" xml:space="preserve">
+    <value>« {0} » n'est pas créé : la dernière procédure de son module est dans une branche d'un bloc #If.</value>
+  </data>
+  <data name="GenerateFromUseVerification_DoesNotParse" xml:space="preserve">
+    <value>« {0} » n'est pas créé : un module qui en résulterait ne s'analyse pas.</value>
+  </data>
+  <data name="GenerateFromUseVerification_Rebinds" xml:space="preserve">
+    <value>« {0} » n'est pas créé : le nom à {2} désignerait autre chose.</value>
+  </data>
+  <data name="GenerateFromUseVerification_NameDoesNotBind" xml:space="preserve">
+    <value>« {0} » n'est pas créé : le nom « {2} » ne désignerait rien de déclaré.</value>
+  </data>
+  <data name="GenerateFromUseVerification_NewCompileError" xml:space="preserve">
+    <value>« {0} » n'est pas créé : un module aurait une erreur de compilation qu'il n'a pas : {2}</value>
+  </data>
+  <data name="GenerateFromUse_StandardModule" xml:space="preserve">
+    <value>Créer le module standard « {0} »</value>
+  </data>
+  <data name="GenerateFromUse_PredeclaredClass" xml:space="preserve">
+    <value>Créer le module de classe « {0} » avec une instance par défaut</value>
+  </data>
+  <data name="GenerateFromUse_ClassModule" xml:space="preserve">
+    <value>Créer le module de classe « {0} »</value>
+  </data>
+  <data name="GenerateFromUseRefusal_Implemented" xml:space="preserve">
+    <value>« {0} » n'est pas créé : l'instruction Implements à {1} demande des membres que cette action ne lit pas.</value>
+  </data>
+  <data name="GenerateFromUseRefusal_MemberNotWritten" xml:space="preserve">
+    <value>« {0} » n'est pas créé : son membre « {1} » à {2} ne peut pas être écrit à partir de ses usages.</value>
+  </data>
+  <data name="GenerateFromUseRefusal_DefaultMember" xml:space="preserve">
+    <value>« {0} » n'est pas créé : « Item » à {1} ne prend pas une seule String, ce que lui passent ses accès par « ! ».</value>
+  </data>
+  <data name="GenerateFromUseRefusal_NotCreatable" xml:space="preserve">
+    <value>« {0} » n'est pas créé : {1} en crée un avec New à partir d'un autre projet, et la classe ne peut pas être créée à partir d'un autre projet.</value>
+  </data>
+  <data name="GenerateFromUseRefusal_FileExists" xml:space="preserve">
+    <value>« {0} » n'est pas créé : le fichier « {1} » existe.</value>
+  </data>
+  <data name="GenerateFromUseRefusal_NameTooLong" xml:space="preserve">
+    <value>« {0} » n'est pas créé : un nom de module compte au plus 31 caractères.</value>
+  </data>
+  <data name="GenerateFromUseRefusal_NoFileCreation" xml:space="preserve">
+    <value>« {0} » n'est pas créé : l'éditeur n'indique pas qu'il crée des fichiers et en avise le serveur.</value>
+  </data>
+</root>

@@ -186,7 +186,7 @@ public sealed class WorkspaceCurrentDirectoryTests
         var moved = await RunAsync(provider, _root, "ChDir \"Sub\"");
         Assert.AreEqual(Path.Combine(_root, "Sub"), CurrentDirectoryOf(provider), $"a run leaves the directory where it put it: {string.Join("|", moved)}");
 
-        var reset = await provider.Execution.ResetAsync();
+        var reset = await ResetAsync(provider);
         Assert.AreEqual(ExecutionOutcome.Completed, reset.Outcome, reset.ErrorMessage);
         var printed = await RunAsync(provider, _root, "Debug.Print CurDir", "Debug.Print Dir(\"data.txt\")");
 
@@ -212,11 +212,18 @@ public sealed class WorkspaceCurrentDirectoryTests
         var ran = await RunAsync(provider, missing, $"ChDir \"{moved}\"");
         Assert.AreEqual(moved, CurrentDirectoryOf(provider), $"a run leaves the directory where it put it: {string.Join("|", ran)}");
 
-        var reset = await provider.Execution.ResetAsync();
+        var reset = await ResetAsync(provider);
 
         Assert.AreEqual(ExecutionOutcome.Completed, reset.Outcome, reset.ErrorMessage);
         Assert.AreEqual(moved, CurrentDirectoryOf(provider));
     }
+
+    // a reset as a host makes it, in a pipeline of its own, with nothing of the host's to let go of first.
+    private static Task<ExecuteResult> ResetAsync(EnvironmentSessionProvider provider)
+        => provider.Execution.ResetAsync(
+            RDCore.Runtime.Execution.RuntimeExecutionPipeline.Create(
+                provider.Session, provider.Image, Substitute.For<IErrorDetailsRecorder>(), outside: provider.Outside),
+            CancellationToken.None, _ => { });
 
     // the shell's scratch workspace is no folder of the user's: a session with no workspace of the user's starts where the host was started.
     [TestMethod]
@@ -386,7 +393,7 @@ public sealed class WorkspaceCurrentDirectoryTests
         var parse = new ModuleParser().Parse(Wire.FileUri(Path.Combine(root, $"{ModuleName}.bas")), source);
         Assert.IsTrue(parse.IsSuccess, string.Join("; ", parse.SyntaxErrors.Select(error => error.Verbose)));
 
-        var resolver = WorkspaceSymbolResolver.Compose(workspaceRoot, [(moduleUri, ModuleType.StdModule, parse)], new IntrinsicSymbolResolver());
+        var resolver = WorkspaceSymbolResolver.Compose(workspaceRoot, [(moduleUri, ModuleType.StdModule, parse)], new IntrinsicSymbolResolver(), true);
         var symbols = new SyntaxTreeSymbolProvider(workspaceRoot, moduleUri, ModuleType.StdModule, parse, resolver, withImplicitDeclarations: true).ProvideSymbols();
         await new DefineSymbolsHandler(provider, NSubstitute.Substitute.For<RDCore.Runtime.Support.Host.IProjectAnalysisSessions>(), Substitute.For<IErrorDetailsRecorder>(), NullLogger<DefineSymbolsHandler>.Instance)
             .Handle(Wire.RoundTrip(new DefineSymbolsParams

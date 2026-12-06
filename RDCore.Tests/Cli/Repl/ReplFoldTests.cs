@@ -4,6 +4,7 @@ using RDCore.CLI;
 using RDCore.CLI.App.Repl;
 using RDCore.CLI.App.Repl.Commands;
 using RDCore.CLI.ConsoleIO.Model;
+using RDCore.SDK.Client;
 using RDCore.SDK.Workspace;
 using System.IO.Abstractions.TestingHelpers;
 
@@ -34,7 +35,7 @@ public sealed class ReplFoldTests
         // the block of lines 20 to 40: the second line of the program to the fourth.
         _platform.GetBlockFoldsAsync(Arg.Any<Uri>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromResult<IReadOnlyList<ReplFold>>([new ReplFold(1, 3)]));
-        _platform.GetSemanticTokensAsync(Arg.Any<Uri>(), Arg.Any<CancellationToken>()).Returns(Task.FromResult<IReadOnlyList<ReplSemanticToken>>([]));
+        _platform.GetSemanticTokensAsync(Arg.Any<Uri>(), Arg.Any<CancellationToken>()).Returns(Task.FromResult<IReadOnlyList<DecodedSemanticToken>>([]));
 
         var workspace = await ReplWorkspace.CreateAsync(new MockFileSystem(), Substitute.For<IProjectFileWriter>());
         _context = new ReplCommandContext(_program, _console, _platform, new ReplDocument(_program, _platform, workspace), []);

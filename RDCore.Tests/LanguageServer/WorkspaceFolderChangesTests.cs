@@ -76,8 +76,8 @@ public sealed class WorkspaceFolderChangesTests
             Documents = new WorkspaceDocumentService(States, NullLogger<WorkspaceDocumentService>.Instance, files.Path, files.File);
             Projects = new WorkspaceProjects(ProjectFiles);
             Loader = new WorkspaceService(
-                _state, NullLogger<WorkspaceService>.Instance, files.Path, files.File, files.Directory, ProjectFiles, Documents, States,
-                () => ProtocolSupportedLanguage.VBA, Projects, TestProjectFileLoader.Of(files));
+                _state, NullLogger<WorkspaceService>.Instance, files.Path, files.File, ProjectFiles, Documents, States,
+                () => SupportedLanguages.RDVBA, Projects, TestProjectFileLoader.Of(files));
 
             Parsing.ParseDocumentAsync(Arg.Any<Uri>(), Arg.Any<CancellationToken>())
                 .Returns(call => Task.FromResult(new ModuleParser().Parse((Uri)call[0], "Public Sub Foo()\r\nEnd Sub")));
@@ -92,7 +92,9 @@ public sealed class WorkspaceFolderChangesTests
             // the change is done once the client is asked to refresh what it shows: the documents are parsed, and the symbols defined, by then.
             Refresh.When(refresh => refresh.Changed()).Do(_ => _refreshed.TrySetResult());
             Reload = new WorkspaceReloadService(
-                _state, ProjectFiles, Documents, Loader, States, Parsing, Symbols, orchestration, files.Path, Refresh, NullLogger<WorkspaceReloadService>.Instance);
+                _state, ProjectFiles, Documents, Loader, States, Parsing, Symbols, orchestration, files.Path, Refresh,
+                NullLogger<WorkspaceReloadService>.Instance,
+                Microsoft.Extensions.Options.Options.Create(new RDCore.SDK.Server.Configuration.SdkAppOptions()));
             Changes = new WorkspaceFolderChanges(Reload, Loader, Projects, NullLogger<WorkspaceFolderChanges>.Instance);
         }
 

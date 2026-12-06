@@ -301,10 +301,49 @@
     <value>Remplacer 'IsMissing({0})' par False</value>
   </data>
   <data name="ShadowedDeclaration_Message" xml:space="preserve">
-    <value>'{0}' masque '{1}' : dans cette procédure, le nom désigne '{0}', et '{1}' partout ailleurs. Donnez à '{0}' un nom bien à lui.</value>
+    <value>'{0}', {1}, masque '{2}', {3} : dans cette procédure, le nom désigne ce qui est déclaré ici, et '{2}' partout ailleurs. Donnez à '{0}' un nom bien à lui.</value>
   </data>
   <data name="ShadowedDeclaration_ModuleMessage" xml:space="preserve">
-    <value>'{0}' masque '{1}' : partout où '{0}' est visible, le nom désigne '{0}'. Donnez à '{0}' un nom bien à lui.</value>
+    <value>'{0}', {1}, masque '{2}', {3} : partout où '{0}' est visible, le nom désigne ce qui est déclaré ici. Donnez à '{0}' un nom bien à lui.</value>
+  </data>
+  <data name="ShadowedDeclaration_Kind_Module" xml:space="preserve">
+    <value>un module</value>
+  </data>
+  <data name="ShadowedDeclaration_Kind_Class" xml:space="preserve">
+    <value>une classe</value>
+  </data>
+  <data name="ShadowedDeclaration_Kind_Procedure" xml:space="preserve">
+    <value>une procédure</value>
+  </data>
+  <data name="ShadowedDeclaration_Kind_Property" xml:space="preserve">
+    <value>une propriété</value>
+  </data>
+  <data name="ShadowedDeclaration_Kind_Event" xml:space="preserve">
+    <value>un événement</value>
+  </data>
+  <data name="ShadowedDeclaration_Kind_Variable" xml:space="preserve">
+    <value>une variable</value>
+  </data>
+  <data name="ShadowedDeclaration_Kind_Parameter" xml:space="preserve">
+    <value>un paramètre</value>
+  </data>
+  <data name="ShadowedDeclaration_Kind_Constant" xml:space="preserve">
+    <value>une constante</value>
+  </data>
+  <data name="ShadowedDeclaration_Kind_Type" xml:space="preserve">
+    <value>un type défini par l'utilisateur</value>
+  </data>
+  <data name="ShadowedDeclaration_Kind_TypeMember" xml:space="preserve">
+    <value>un membre d'un type défini par l'utilisateur</value>
+  </data>
+  <data name="ShadowedDeclaration_Kind_Enum" xml:space="preserve">
+    <value>une énumération</value>
+  </data>
+  <data name="ShadowedDeclaration_Kind_EnumMember" xml:space="preserve">
+    <value>un membre d'une énumération</value>
+  </data>
+  <data name="ShadowedDeclaration_Kind_Control" xml:space="preserve">
+    <value>un contrôle</value>
   </data>
   <data name="ImplementedInterfaceMember_Fix" xml:space="preserve">
     <value>Retirer le code des membres de &apos;{0}&apos; : un objet créé à partir de &apos;{0}&apos; lui-même ne l&apos;exécute plus</value>
@@ -762,6 +801,9 @@
   <data name="NameRefusedByMSVBA_ModuleMessage" xml:space="preserve">
     <value>MS-VBA refuse &apos;{0}&apos; comme nom de module, ce que MS-VBAL §3.3.5.2 permet : RD-VBA le compile, et MS-VBA n&apos;importe pas le module. Donnez un autre nom au module pour le garder compatible avec MS-VBA.</value>
   </data>
+  <data name="ModuleNamedWithAReservedIdentifier_Message" xml:space="preserve">
+    <value>&apos;{0}&apos; est un identificateur réservé, que le nom d&apos;un module ne devrait pas être selon MS-VBAL §4.2 : RD-VBA charge et exécute le module, et l&apos;éditeur d&apos;Office VBA refuse de renommer un module ainsi ou de l&apos;importer (Nom d&apos;objet non valide). Donnez un autre nom au module pour le garder compatible avec Office VBA.</value>
+  </data>
   <data name="LSetOfARecordWithAString_Message" xml:space="preserve">
     <value>LSet copie un enregistrement qui contient un champ String de longueur variable : MS-VBAL §5.4.3.6 le permet, et MS-VBA le refuse (erreur de compilation : incompatibilité de type).</value>
   </data>
@@ -812,6 +854,12 @@
   </data>
   <data name="QualifiedArrayIgnoresOptionBase_Message" xml:space="preserve">
     <value>Cet appel de la fonction Array de la bibliothèque renvoie un tableau qui commence à 0 : seul Array non qualifié suit Option Base 1.</value>
+  </data>
+  <data name="ObsoleteObjectErrorConstant_Message" xml:space="preserve">
+    <value>RD-VBA n&apos;a pas besoin de vbObjectError : une erreur que le programme lève ne se confond jamais avec une erreur d&apos;exécution. Gardez-le seulement dans du code qui s&apos;exécute aussi sous MS-VBA ou VB6.</value>
+  </data>
+  <data name="PropertyAccessorOrder_Message" xml:space="preserve">
+    <value>Les accesseurs de la propriété &apos;{0}&apos; se lisent mieux dans l&apos;ordre Get, Let, Set.</value>
   </data>
   <data name="BooleanAssignedInIfElse_Fix" xml:space="preserve">
     <value>Affecter la condition à &apos;{0}&apos;</value>
@@ -869,5 +917,53 @@
   </data>
   <data name="ArgumentOfAnIncompatibleClass_Message" xml:space="preserve">
     <value>Aucun objet de la classe &apos;{0}&apos; n&apos;est un objet de la classe &apos;{1}&apos; du paramètre ni d&apos;une classe qui l&apos;implémente : erreur d&apos;exécution 13 (Type incompatible) chaque fois que cet appel est fait avec un objet.</value>
+  </data>
+  <data name="UnrecognizedAnnotation_Message" xml:space="preserve">
+    <value>Rien de ce que cette plateforme charge ne déclare &apos;@{0}&apos; : le nom est mal écrit, ou l&apos;annotation appartient à une extension qui n&apos;est pas installée ou qui n&apos;est pas autorisée à se charger.</value>
+  </data>
+  <data name="InvalidAnnotation_Message" xml:space="preserve">
+    <value>&apos;@{0}&apos; annote {1} : elle n&apos;annote rien là où elle est écrite.</value>
+  </data>
+  <data name="AnnotationTarget_Module" xml:space="preserve">
+    <value>un module</value>
+  </data>
+  <data name="AnnotationTarget_Member" xml:space="preserve">
+    <value>une procédure</value>
+  </data>
+  <data name="AnnotationTarget_Variable" xml:space="preserve">
+    <value>une variable</value>
+  </data>
+  <data name="AnnotationTarget_Line" xml:space="preserve">
+    <value>une ligne</value>
+  </data>
+  <data name="AnnotationTarget_Or" xml:space="preserve">
+    <value> ou </value>
+  </data>
+  <data name="DuplicatedAnnotation_Message" xml:space="preserve">
+    <value>&apos;@{0}&apos; est écrite de nouveau pour ce qu&apos;elle annote, et elle n&apos;est lue qu&apos;une fois.</value>
+  </data>
+  <data name="AnnotationInIncompatibleComponentType_Message" xml:space="preserve">
+    <value>&apos;@{0}&apos; ne s&apos;applique pas dans {1}.</value>
+  </data>
+  <data name="AnnotationModuleKind_Standard" xml:space="preserve">
+    <value>un module standard</value>
+  </data>
+  <data name="AnnotationModuleKind_Class" xml:space="preserve">
+    <value>un module de classe</value>
+  </data>
+  <data name="AnnotationModuleKind_Form" xml:space="preserve">
+    <value>un formulaire</value>
+  </data>
+  <data name="AnnotationModuleKind_Document" xml:space="preserve">
+    <value>un module de document</value>
+  </data>
+  <data name="MissingAnnotationArgument_Message" xml:space="preserve">
+    <value>&apos;@{0}&apos; n&apos;a aucun argument pour son paramètre {1}.</value>
+  </data>
+  <data name="SuperfluousAnnotationArgument_Message" xml:space="preserve">
+    <value>&apos;@{0}&apos; ne prend aucun argument après son paramètre {1}.</value>
+  </data>
+  <data name="SuperfluousAnnotationArgument_NoParameter" xml:space="preserve">
+    <value>&apos;@{0}&apos; ne prend aucun argument.</value>
   </data>
 </root>

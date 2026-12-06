@@ -6,7 +6,7 @@ A _statement_ is an executable unit inside a member's body.
 
 Every statement node derives from [StatementNode](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.AST.Abstract.StatementNode.html). `StatementNode` derives directly from [SyntaxNode](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.AST.Abstract.SyntaxNode.html); see [**RD-VBAL §3.0.2** Node Types](rd-vbal.3.0.2.node-types.md).
 
-`StatementNode` implements [IExecutableNode](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.AST.Abstract.IExecutableNode.html). A statement node's `Inputs`, from `IExecutableNode`, are the expressions evaluated immediately before the statement executes.
+A statement node's `Inputs` are the expressions evaluated immediately before the statement executes.
 
 A block statement's nested statements are held in a [StatementBlock](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.AST.Statements.StatementBlock.html). The `StatementBlock` is independent of the statement node's `Inputs`.
 

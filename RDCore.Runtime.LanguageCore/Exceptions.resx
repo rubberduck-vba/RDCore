@@ -348,6 +348,9 @@
   <data name="VBCompileError_InvalidParamArrayUse_ByRef_Verbose" xml:space="preserve">
     <value>ParamArray {0} is passed to ByRef parameter {1}: a ParamArray is an array of the values the call collected, not a variable a reference parameter can be a second name for (MS-VBAL §5.3.1.11). Pass it ByVal, or pass an element of it.</value>
   </data>
+  <data name="VBCompileError_InvalidParamArrayUse_Dimensions_Verbose" xml:space="preserve">
+    <value>{0} of ParamArray {1}: a ParamArray has the dimensions of the arguments the call collected, which nothing changes. Copy it into a Variant to resize the copy.</value>
+  </data>
   <data name="VBCompileError_NothingIsNotAValue_Verbose" xml:space="preserve">
     <value>Nothing is no object, and so has no value: a value is expected here.</value>
   </data>
@@ -614,9 +617,6 @@
   </data>
   <data name="VBCompileError_NotALegalObjectName" xml:space="preserve">
     <value>Not a legal object name</value>
-  </data>
-  <data name="VBCompileError_NotALegalObjectName_Verbose" xml:space="preserve">
-    <value>'{0}' is a keyword of the language, which no module can be named: give the module another name.</value>
   </data>
   <data name="VBCompileError_NameConflictsWithModuleProjectOrLibrary" xml:space="preserve">
     <value>Name conflicts with existing module, project, or object library</value>

@@ -31,7 +31,7 @@ namespace RDCore.Runtime.Semantics.SetCoercion;
 /// </remarks>
 public sealed record class SetCoercionRuntimeSemantics(IErrorDetailsRecorder ErrorDetails) : ISetCoercionRuntimeSemantics
 {
-    public SetCoercionResult EvaluateSetCoercion(IRuntimeSession session, ExpressionNode expression, VBTypedValue source, VBType destinationType)
+    public RuntimeSemanticsEvaluationResult EvaluateSetCoercion(IRuntimeSession session, ExpressionNode expression, VBTypedValue source, VBType destinationType)
     {
         // a value that is not known (an analysis assumed it) coerces to a value that is not known either: the Nothing it holds is its type's
         // default, not a value the code gave it.
@@ -48,15 +48,15 @@ public sealed record class SetCoercionRuntimeSemantics(IErrorDetailsRecorder Err
         }
 
         var coerced = Coerce(session, expression, source, destinationType);
-        return isKnown || !coerced.IsSuccess ? coerced : SetCoercionResult.Success(coerced.Result!.AsIndeterminate());
+        return isKnown || !coerced.IsSuccess ? coerced : RuntimeSemanticsEvaluationResult.Success(coerced.Result!.AsIndeterminate());
     }
 
-    private SetCoercionResult Coerce(IRuntimeSession session, ExpressionNode expression, VBTypedValue source, VBType destinationType)
+    private RuntimeSemanticsEvaluationResult Coerce(IRuntimeSession session, ExpressionNode expression, VBTypedValue source, VBType destinationType)
     {
         if (source is not VBObjectValue sourceObject)
         {
             // MS-VBAL 5.5.2.2.2: source isn't an object reference at all.
-            return SetCoercionResult.Error(destinationType is VBVariantType
+            return RuntimeSemanticsEvaluationResult.Error(destinationType is VBVariantType
                 ? OnSetCoercionTypeMismatch(expression)
                 : OnSetCoercionObjectRequired(expression));
         }
@@ -64,14 +64,14 @@ public sealed record class SetCoercionRuntimeSemantics(IErrorDetailsRecorder Err
         if (sourceObject.IsNothing())
         {
             // MS-VBAL 5.5.2.2.1: Nothing -> any class/Object/Variant destination always succeeds.
-            return SetCoercionResult.Success(destinationType is VBVariantType ? new VBVariantValue(VBObjectValue.Nothing) : VBObjectValue.Nothing);
+            return RuntimeSemanticsEvaluationResult.Success(destinationType is VBVariantType ? new VBVariantValue(VBObjectValue.Nothing) : VBObjectValue.Nothing);
         }
 
         if (destinationType is VBObjectType or VBVariantType)
         {
             // late-bound / catch-all destination: any real object reference is compatible. A Variant holds the reference itself, as it is now: the
             // source is a view of the variable it was read from, and would be whatever that variable holds next (`Set v = o: Set o = Nothing`).
-            return SetCoercionResult.Success(destinationType is VBVariantType ? new VBVariantValue(DataValues.Copy(sourceObject)) : sourceObject);
+            return RuntimeSemanticsEvaluationResult.Success(destinationType is VBVariantType ? new VBVariantValue(DataValues.Copy(sourceObject)) : sourceObject);
         }
 
         if (destinationType is VBClassType destinationClass)
@@ -79,17 +79,17 @@ public sealed record class SetCoercionRuntimeSemantics(IErrorDetailsRecorder Err
             // an object of a server is what it answers to (QueryInterface): a form's control is a MSForms.Control, the extender it is wrapped in.
             if (Execution.External.Automation.ServerObjects.IsInstanceOf(session, sourceObject.Value, destinationClass.Symbol) is { } answered)
             {
-                return answered ? SetCoercionResult.Success(sourceObject) : SetCoercionResult.Error(OnSetCoercionTypeMismatch(expression));
+                return answered ? RuntimeSemanticsEvaluationResult.Success(sourceObject) : RuntimeSemanticsEvaluationResult.Error(OnSetCoercionTypeMismatch(expression));
             }
 
             return session.Symbols.TryGetInstance(sourceObject.Value, out var instance)
                 && IsCompatibleClass(VBClassType.FromClassModule(
                     Execution.External.Automation.ServerObjects.ClassOf(session, sourceObject.Value, instance.ClassModule)), destinationClass)
-                    ? SetCoercionResult.Success(sourceObject)
-                    : SetCoercionResult.Error(OnSetCoercionTypeMismatch(expression));
+                    ? RuntimeSemanticsEvaluationResult.Success(sourceObject)
+                    : RuntimeSemanticsEvaluationResult.Error(OnSetCoercionTypeMismatch(expression));
         }
 
-        return SetCoercionResult.Error(OnSetCoercionTypeMismatch(expression));
+        return RuntimeSemanticsEvaluationResult.Error(OnSetCoercionTypeMismatch(expression));
     }
 
     // a library project's IUnknown is the root interface: an object of any class is one, as it is an Object. A class named IUnknown in a referenced source
@@ -115,10 +115,10 @@ public sealed record class SetCoercionRuntimeSemantics(IErrorDetailsRecorder Err
     }
 
     private VBRuntimeErrorInfo OnSetCoercionTypeMismatch(ExpressionNode expression) =>
-        VBRuntimeErrorInfo.For(VBRuntimeErrorId.TypeMismatch, expression.Location,
+        VBRuntimeErrorInfo.For(VBRuntimeErrorId.TypeMismatch, expression.SourceLocation,
             ErrorDetails.Record(Exceptions.SetCoercionRuntimeErrorExceptionTypeMismatch_Verbose, expression, []));
 
     private VBRuntimeErrorInfo OnSetCoercionObjectRequired(ExpressionNode expression) =>
-        VBRuntimeErrorInfo.For(VBRuntimeErrorId.ObjectRequired, expression.Location,
+        VBRuntimeErrorInfo.For(VBRuntimeErrorId.ObjectRequired, expression.SourceLocation,
             ErrorDetails.Record(Exceptions.SetCoercionRuntimeErrorExceptionObjectRequired_Verbose, expression, []));
 }

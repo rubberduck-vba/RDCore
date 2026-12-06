@@ -69,7 +69,7 @@ namespace RDCore.Runtime.Execution;
 /// (<c>JumpTable</c>/<c>GoSubTable</c>) share one selector algorithm (<see cref="JumpTableEvaluator"/>):
 /// evaluate once, Let-coerce to <c>Integer</c>, branch to the n'th label — zero or out-of-range falls
 /// through, negative or over 255 is error 5. <c>GoSub</c> pushes the offset right after itself onto the
-/// activation's own GoSub Resumption List before branching (<see cref="CallStackFrame.PushGoSubReturn"/>);
+/// activation's own GoSub Resumption List before branching (<see cref="CallStackFrame.TryPushGoSubReturn"/>);
 /// <c>On…GoSub</c>'s successful branch does the same. <c>Return</c> pops that list
 /// (<see cref="CallStackFrame.TryPopGoSubReturn"/>) and branches there — an empty list is error 3.
 /// </para>
@@ -676,8 +676,11 @@ public sealed class ProcedureExecutor(IStatementRuntimeSemanticsProvider stateme
                         // an unresolved label already reported its own VBC09309 at lowering time.
                         return RuntimeExecutionOutcome.InternalError;
                     }
-                    activation.PushGoSubReturn(instruction.Offset + 1);
-                    activation.Pc = goSubTarget;
+                    if (ExecuteGoSub(instruction, activation, goSubTarget) is { } stopGoSub
+                        && InterceptError(session, activation, list, instruction.Offset, stopGoSub) is { } unhandledGoSub)
+                    {
+                        return unhandledGoSub;
+                    }
                     break;
 
                 case InstructionKind.Return:
@@ -1068,11 +1071,15 @@ public sealed class ProcedureExecutor(IStatementRuntimeSemanticsProvider stateme
     // member read with no object before the dot is error 91 (MS-VBA, observed in Excel) - and lets go of what it held.
     private static void ExecuteEndWith(IRuntimeSession session, Instruction instruction, CallStackFrame activation)
     {
-        if (instruction.Matching is not { } opener)
+        if (instruction.Matching is { } opener)
         {
-            return;
+            EndBlock(session, activation, opener);
         }
+    }
 
+    // the End With of the block opened at opener, which compiled code runs too (CompiledActivation.TryEndWith).
+    internal static void EndBlock(IRuntimeSession session, CallStackFrame activation, int opener)
+    {
         activation.ClearBlockState(opener);
         if (activation.TakeBlockHolder(opener) is { } held)
         {
@@ -1112,7 +1119,8 @@ public sealed class ProcedureExecutor(IStatementRuntimeSemanticsProvider stateme
         Hold(session, activation.SourceHolder(opener.Offset), value);
     }
 
-    private static void Hold(IRuntimeSession session, ValueBindingHandle cell, VBTypedValue value)
+    // value stored in the hidden cell that holds it, as a With block's object is held by compiled code too (CompiledActivation.TryWith).
+    internal static void Hold(IRuntimeSession session, ValueBindingHandle cell, VBTypedValue value)
     {
         var before = ObjectReferences.HeldIn(session, cell);
         cell.Store(value is VBArrayValue ? SymbolAddressTable.BoxedValue(value) : value.RuntimeValue, !value.IsIndeterminate);
@@ -1381,7 +1389,7 @@ public sealed class ProcedureExecutor(IStatementRuntimeSemanticsProvider stateme
     // the For's, as it has none of its own; an error one of them raises there is the Next's, and is located at it (Instruction.Location), where MS-VBA locates
     // it. An error raised elsewhere - in a member the counter's value calls - keeps its own location.
     private static RuntimeExecutionOutcome AtTheNext(Instruction instruction, ForLoopState state, RuntimeExecutionOutcome failure)
-        => failure is { Kind: RuntimeExecutionOutcomeKind.Error, ErrorInfo: { } error } && error.Location == state.ControlExpression.Location
+        => failure is { Kind: RuntimeExecutionOutcomeKind.Error, ErrorInfo: { } error } && error.Location == state.ControlExpression.SourceLocation
             && instruction.Location is { } next
             ? RuntimeExecutionOutcome.Error((IVBRaisableError)(error.AsErrorInfo with { Location = next }))
             : failure;
@@ -1443,7 +1451,7 @@ public sealed class ProcedureExecutor(IStatementRuntimeSemanticsProvider stateme
                 // the same "For loop not initialized" ForNext/ForEachNext already report on a GoTo landing
                 // directly on the closer - the collection itself was never properly set up either way.
                 return RuntimeExecutionOutcome.Error(VBRuntimeErrorInfo.For(VBRuntimeErrorId.ForLoopNotInitialized,
-                    forEachStatement.CollectionExpression.Location, Exceptions.VBForEach_ArrayNotInitialized_Verbose));
+                    forEachStatement.CollectionExpression.SourceLocation, Exceptions.VBForEach_ArrayNotInitialized_Verbose));
 
             case VBArrayValue array:
                 if (array.Length == 0)
@@ -1481,7 +1489,7 @@ public sealed class ProcedureExecutor(IStatementRuntimeSemanticsProvider stateme
             case VBObjectValue objectValue when objectValue.IsNothing():
                 // a collection that is Nothing, an object variable or a Variant that holds it, is error 424 (MS-VBA, observed in Excel).
                 return RuntimeExecutionOutcome.Error(VBRuntimeErrorInfo.For(VBRuntimeErrorId.ObjectRequired,
-                    forEachStatement.CollectionExpression.Location, Exceptions.VBForEach_ObjectRequired_Verbose));
+                    forEachStatement.CollectionExpression.SourceLocation, Exceptions.VBForEach_ObjectRequired_Verbose));
 
             case VBObjectValue objectValue when RuntimeExpressionEvaluator.HasEnumerationMember(session, objectValue):
                 // an object that has an enumeration member (VB_UserMemId = -4, commonly "_NewEnum") is enumerated by what it returns.
@@ -1490,12 +1498,12 @@ public sealed class ProcedureExecutor(IStatementRuntimeSemanticsProvider stateme
             case VBObjectValue:
                 // a live object with no enumeration member - MS-VBAL §5.4.2.4 requires one.
                 return RuntimeExecutionOutcome.Error(VBRuntimeErrorInfo.For(VBRuntimeErrorId.ObjectDoesntSupportThisPropertyOrMethod,
-                    forEachStatement.CollectionExpression.Location, Exceptions.VBForEach_RequiresEnumerableCollection_Verbose));
+                    forEachStatement.CollectionExpression.SourceLocation, Exceptions.VBForEach_RequiresEnumerableCollection_Verbose));
 
             default:
                 // a scalar value - MS-VBAL §5.4.2.4 requires an array or an enumeration-capable object.
                 return RuntimeExecutionOutcome.Error(VBRuntimeErrorInfo.For(VBRuntimeErrorId.TypeMismatch,
-                    forEachStatement.CollectionExpression.Location, Exceptions.VBForEach_RequiresEnumerableCollection_Verbose));
+                    forEachStatement.CollectionExpression.SourceLocation, Exceptions.VBForEach_RequiresEnumerableCollection_Verbose));
         }
     }
 
@@ -1523,7 +1531,7 @@ public sealed class ProcedureExecutor(IStatementRuntimeSemanticsProvider stateme
         {
             // an enumeration member that returns no enumerator has nothing to enumerate with: error 451 (MS-VBA, observed in Excel).
             return RuntimeExecutionOutcome.Error(VBRuntimeErrorInfo.For(VBRuntimeErrorId.PropertyLetNotDefinedPropertyGetDidNotReturnObject,
-                forEachStatement.CollectionExpression.Location, Exceptions.VBForEach_PropertyGetDidNotReturnObject_Verbose));
+                forEachStatement.CollectionExpression.SourceLocation, Exceptions.VBForEach_PropertyGetDidNotReturnObject_Verbose));
         }
 
         HoldForBlock(session, activation, instruction, enumerator);
@@ -1739,18 +1747,20 @@ public sealed class ProcedureExecutor(IStatementRuntimeSemanticsProvider stateme
         }
 
         var n = ((VBIntegerValue)selectorResult.Result!).Value;
+        // MS-VBAL §5.4.2.13/.16: a selector outside the Byte range is error 5, checked before the fall-through
+        // (vb6.exe: 256 raises error 5 even with two labels).
+        if (n < 0 || n > 255)
+        {
+            return RuntimeExecutionOutcome.Error(VBRuntimeErrorInfo.For(VBRuntimeErrorId.InvalidProcedureCallOrArgument,
+                selector.SourceLocation, Exceptions.VBOnGoToGoSub_SelectorOutOfRange_Verbose));
+        }
+
         if (n == 0 || n > instruction.Targets.Length)
         {
             // MS-VBAL §5.4.2.13/.16: "if n is zero, or greater than the number of statement-label
             // defined..., execution completes immediately" - falls through without branching.
             activation.Pc = instruction.Offset + 1;
             return null;
-        }
-
-        if (n < 0 || n > 255)
-        {
-            return RuntimeExecutionOutcome.Error(VBRuntimeErrorInfo.For(VBRuntimeErrorId.InvalidProcedureCallOrArgument,
-                selector.Location, Exceptions.VBOnGoToGoSub_SelectorOutOfRange_Verbose));
         }
 
         if (instruction.Targets[n - 1] is not { } target)
@@ -1761,11 +1771,22 @@ public sealed class ProcedureExecutor(IStatementRuntimeSemanticsProvider stateme
 
         if (pushReturn)
         {
-            activation.PushGoSubReturn(instruction.Offset + 1);
+            return ExecuteGoSub(instruction, activation, target);
         }
-        else
+
+        LeaveLoops(session, activation, instruction.Offset, target);
+        activation.Pc = target;
+        return null;
+    }
+
+    // a GoSub, or an On...GoSub branch taken, to target: null when it branched (MS-VBAL §5.4.2.14); one past the pending GoSubs an activation can have is
+    // error 28, "Out of stack space" (CallStackFrame.MaxGoSubDepth), the GoSub not taken.
+    private static RuntimeExecutionOutcome? ExecuteGoSub(Instruction instruction, CallStackFrame activation, int target)
+    {
+        if (!activation.TryPushGoSubReturn(instruction.Offset + 1))
         {
-            LeaveLoops(session, activation, instruction.Offset, target);
+            return RuntimeExecutionOutcome.Error(VBRuntimeErrorInfo.For(VBRuntimeErrorId.OutOfStackSpace,
+                instruction.Node?.SourceLocation ?? default, Exceptions.VBGoSub_OutOfStackSpace_Verbose));
         }
 
         activation.Pc = target;
@@ -2023,7 +2044,7 @@ public sealed class ProcedureExecutor(IStatementRuntimeSemanticsProvider stateme
         // its help context is the error's, as for an error the runtime raises, whatever one Err has: Error 9 is 1000009, and Error 5 after
         // Err.Raise 13, , , , 77 is 1000005 (observed in Excel). Like an Err.Raise, it says nothing beyond its description: that the
         // program raised it is what its code says.
-        return RuntimeExecutionOutcome.Error(VBApplicationErrorInfo.Raised(number, errorStatement.NumberExpression.Location, string.Empty));
+        return RuntimeExecutionOutcome.Error(VBApplicationErrorInfo.Raised(number, errorStatement.NumberExpression.SourceLocation, string.Empty));
     }
 
     // Structural recognition only - the member's own body is never called (no procedure invocation

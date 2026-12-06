@@ -263,7 +263,7 @@ public sealed class RubberduckIndenterImportTests
     {
         var (command, _, _) = Shell(null);
 
-        var forms = command.Describe([]).Forms;
+        var forms = command.Forms([]);
 
         Assert.IsTrue(forms.Any(form => form.Count == 2 && form[0].Values.Any(value => value.Value == "IMPORT") && form[1].Values.Any(value => value.Value == "RUBBERDUCK")));
     }

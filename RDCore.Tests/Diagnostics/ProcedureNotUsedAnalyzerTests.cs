@@ -2,6 +2,7 @@ using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using RDCore.Diagnostics;
 using RDCore.Diagnostics.Analyzers;
 using RDCore.Parsing;
+using RDCore.SDK.Extensibility.Annotations;
 using RDCore.SDK.Extensibility.Diagnostics;
 using RDCore.SDK.Server.ProtocolExtensions;
 using RDCore.SDK.Workspace;
@@ -38,12 +39,12 @@ public sealed class ProcedureNotUsedAnalyzerTests
     }
 
     private static Task<(AnalyzerFinding[] Findings, string Source)> FindingsAsync(
-        Project project, string module, ProjectBuild? build = null, RDCore.CLI.Host.IHostExtensionAnnotations? extensionAnnotations = null)
+        Project project, string module, ProjectBuild? build = null, AnnotationCatalogue? extensionAnnotations = null)
         => FindingsAsync(new ProcedureNotUsedAnalyzer(), RDCoreDiagnosticId.ProcedureNotUsed, project, module, build, extensionAnnotations);
 
     private static async Task<(AnalyzerFinding[] Findings, string Source)> FindingsAsync(
         IModuleAnalyzer analyzer, RDCoreDiagnosticId id, Project project, string module, ProjectBuild? build = null,
-        RDCore.CLI.Host.IHostExtensionAnnotations? extensionAnnotations = null)
+        AnnotationCatalogue? extensionAnnotations = null)
     {
         var payload = await ModuleWorkspace.SemanticsAsync(project.Classes, project.Program, modules: project.Modules, build: build,
             extensionAnnotations: extensionAnnotations);
@@ -200,6 +201,71 @@ public sealed class ProcedureNotUsedAnalyzerTests
 
         var fix = Assert.ContainsSingle(Assert.ContainsSingle(findings).Fixes!.Edits);
         Assert.AreEqual(ModuleWorkspace.StandardModule("Helpers", project.Helpers[4..]), fix.Edits.ApplyTo(source));
+    }
+
+    // the first `kept` lines of each row stay, and the `removed` lines after them go.
+    [TestMethod]
+    [DataRow("'@Description \"Never called\"|Private Sub Unused()|End Sub", 0, 3, DisplayName = "a procedure")]
+    [DataRow("'@Description \"The size\"|Private Property Get Size() As Long|End Property"
+        + "|'@Description \"Sets it\"|Private Property Let Size(ByVal v As Long)|End Property", 0, 6, DisplayName = "each accessor of a property")]
+    [DataRow("' a note on the module|'@Obsolete \"Use Used\"|' why it is obsolete|'@Description \"Never called\"|Private Sub Unused()|End Sub", 1, 5,
+        DisplayName = "an annotation of another kind, and a comment between its annotations")]
+    [DataRow("Private Sub Unused()|Attribute Unused.VB_Description = \"Never called\"|Attribute Unused.VB_UserMemId = 0|End Sub", 0, 4,
+        DisplayName = "its attributes")]
+    public async Task TheFix_RemovesWhatComesWithTheMember(string lines, int kept, int removed)
+    {
+        var project = ProjectOf("Helpers", lines);
+        var (findings, source) = await FindingsAsync(project, "Helpers");
+
+        var fix = Assert.ContainsSingle(Assert.ContainsSingle(findings).Fixes!.Edits);
+        string[] remaining = [.. project.Helpers[..kept], .. project.Helpers[(kept + removed)..]];
+        Assert.AreEqual(ModuleWorkspace.StandardModule("Helpers", remaining), fix.Edits.ApplyTo(source));
+    }
+
+    // each row's lines are the first of Helpers, so the procedure it removes is the module's first, and the annotations right above it are written where
+    // they could annotate the module too: each annotates one of them, and the lines at `removed` are the ones that go.
+    [TestMethod]
+    [DataRow("'@ModuleDescription \"Helpers\"|'@Folder \"Game\"|Private Sub Unused()|End Sub", new[] { 2, 3 }, DisplayName = "the module's annotations")]
+    [DataRow("'@Folder \"Game\"|'@Description \"Never called\"|Private Sub Unused()|End Sub", new[] { 1, 2, 3 },
+        DisplayName = "the module's annotation, above the procedure's")]
+    [DataRow("'@Description \"Never called\"|'@Folder \"Game\"|Private Sub Unused()|End Sub", new[] { 0, 2, 3 },
+        DisplayName = "the module's annotation, below the procedure's")]
+    [DataRow("'@Folder \"Game\"|'@NotDeclared|Private Sub Unused()|End Sub", new[] { 1, 2, 3 },
+        DisplayName = "an annotation the catalogue does not declare goes with the procedure")]
+    public async Task TheFix_KeepsTheModulesAnnotationsAboveTheFirstProcedure(string lines, int[] removed)
+    {
+        var project = ProjectOf("Helpers", lines);
+        var (findings, source) = await FindingsAsync(project, "Helpers");
+
+        var fix = Assert.ContainsSingle(Assert.ContainsSingle(findings).Fixes!.Edits);
+        string[] remaining = [.. project.Helpers.Where((_, line) => !removed.Contains(line))];
+        Assert.AreEqual(ModuleWorkspace.StandardModule("Helpers", remaining), fix.Edits.ApplyTo(source));
+    }
+
+    // a row's lines are the whole of Helpers, joined by '|', where an empty one is a blank line: Unused is the procedure the fix removes, and `expected` the
+    // lines that stay.
+    [TestMethod]
+    [DataRow("Public Sub Used()|End Sub||Private Sub Unused()|End Sub||Private Sub Other()|End Sub",
+        "Public Sub Used()|End Sub||Private Sub Other()|End Sub", DisplayName = "between two members: one blank line stays")]
+    [DataRow("Option Explicit|Private count As Long||Private Sub Unused()|End Sub||Public Sub Used()|End Sub",
+        "Option Explicit|Private count As Long||Public Sub Used()|End Sub", DisplayName = "the first member after the declarations: one blank line stays")]
+    [DataRow("Public Sub Used()|End Sub||Private Sub Unused()|End Sub",
+        "Public Sub Used()|End Sub", DisplayName = "the last member of the module: no blank line stays")]
+    [DataRow("Public Sub Used()|End Sub|Private Sub Unused()|End Sub|Private Sub Other()|End Sub",
+        "Public Sub Used()|End Sub|Private Sub Other()|End Sub", DisplayName = "no blank line around it: none goes")]
+    [DataRow("Public Sub Used()|End Sub||'@Description \"Never called\"|Private Sub Unused()|Attribute Unused.VB_Description = \"Never called\"|End Sub"
+        + "||Private Sub Other()|End Sub",
+        "Public Sub Used()|End Sub||Private Sub Other()|End Sub", DisplayName = "with its annotation and its attribute")]
+    [DataRow("Public Sub Used()|End Sub||' a note|Private Sub Unused()|End Sub||Private Sub Other()|End Sub",
+        "Public Sub Used()|End Sub||' a note||Private Sub Other()|End Sub", DisplayName = "a comment above it stays, and the blank lines around it")]
+    public async Task TheFix_LeavesTheModuleAsIfTheProcedureHadNeverBeenWritten(string lines, string expected)
+    {
+        var project = ProjectOf() with { Modules = [("Helpers", ModuleWorkspace.StandardModule("Helpers", lines.Split('|')))] };
+        var (findings, source) = await FindingsAsync(project, "Helpers");
+
+        var finding = findings.Single(finding => NamesAt([finding], source).Single() == "Unused");
+        var fix = Assert.ContainsSingle(finding.Fixes!.Edits);
+        Assert.AreEqual(ModuleWorkspace.StandardModule("Helpers", expected.Split('|')), fix.Edits.ApplyTo(source));
     }
 
     [TestMethod]

@@ -47,7 +47,7 @@ public sealed record class DictionaryAccessExpressionStaticSemantics : IStaticSe
             // shown to violate this, so it's deferred rather than flagged.
             return owner is VBUnknownType
                 ? StaticSemanticsEvaluationResult.Success(VBUnknownType.TypeInfo)
-                : StaticSemanticsEvaluationResult.Error(VBCompileErrorInfo.For(VBCompileErrorId.TypeMismatch, expression.Location,
+                : StaticSemanticsEvaluationResult.Error(VBCompileErrorInfo.For(VBCompileErrorId.TypeMismatch, expression.SourceLocation,
                     $"'{owner.Name}' is not a specific class, Object, or Variant."));
         }
 
@@ -55,7 +55,8 @@ public sealed record class DictionaryAccessExpressionStaticSemantics : IStaticSe
         var classType = CurrentTypes.Of(context.Resolver, declaredClass);
         if (classType.DefaultMember is not { } defaultMember)
         {
-            return StaticSemanticsEvaluationResult.Error(VBCompileErrorInfo.For(VBCompileErrorId.MethodOrDataMemberNotFound, expression.Location, classType.Name));
+            return StaticSemanticsEvaluationResult.Error(VBCompileErrorInfo.For(VBCompileErrorId.MethodOrDataMemberNotFound, expression.SourceLocation,
+                classType.Name));
         }
 
         // the access is the index expression of the owner given the name (MS-VBAL §5.6.13): a default member that takes no parameters is called with none,

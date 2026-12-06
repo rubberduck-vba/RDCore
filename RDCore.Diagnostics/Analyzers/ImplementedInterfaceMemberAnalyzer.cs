@@ -35,7 +35,8 @@ internal sealed class ImplementedInterfaceMemberAnalyzer : IModuleAnalyzer
             return [];
         }
 
-        var withCode = module.Children.OfType<MemberDeclarationNode>().Where(member => IsProcedure(member) && BodyOf(member).Any(IsCode)).ToArray();
+        var withCode = module.Children.OfType<MemberDeclarationNode>()
+            .Where(member => member.MemberKind.IsProcedure() && BodyOf(member).Any(IsCode)).ToArray();
         if (withCode.Length == 0)
         {
             return [];
@@ -60,10 +61,6 @@ internal sealed class ImplementedInterfaceMemberAnalyzer : IModuleAnalyzer
             },
         ];
     }
-
-    private static bool IsProcedure(MemberDeclarationNode member)
-        => member is not ExternalMemberDeclarationNode
-            && member.MemberKind is MemberKind.Procedure or MemberKind.Function or MemberKind.PropertyGet or MemberKind.PropertyLet or MemberKind.PropertySet;
 
     // a declaration is code here: an interface's member declares nothing. A block of a #If is judged by what it holds, whichever branch is live.
     private static bool IsCode(SyntaxNode node) => node switch

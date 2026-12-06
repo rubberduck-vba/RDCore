@@ -67,9 +67,11 @@ public sealed class RefactoringWireTests
 
         var libraries = Substitute.For<IReferencedLibraryService>();
         libraries.SymbolsUnder(Arg.Any<Uri>()).Returns(call
-            => [.. new LibrarySymbolProvider(call.Arg<Uri>(), ReferencedLibraries.Load(new InMemoryLibrarySource(), [], [StandardLibrary.LibraryName])).ProvideSymbols()]);
+            => [.. new LibrarySymbolProvider(call.Arg<Uri>(), ReferencedLibraries.Load(new InMemoryLibrarySource(), [], [StandardLibrary.LibraryName]), true)
+                .ProvideSymbols()]);
         var options = Options.Create(new SdkAppOptions { Workspace = new SdkWorkspaceOptions { WorkspaceUri = Root, Language = "vba" } });
-        var rename = new RenameService(documents, parsing, new IntrinsicSymbolResolver(), libraries, options, NullLogger<RenameService>.Instance, OneProject.Registry());
+        var rename = new RenameService(documents, parsing, OneProject.Composer(documents, parsing, libraries, options), libraries, options,
+            NullLogger<RenameService>.Instance, OneProject.Registry());
 
         var finding = new Diagnostic
         {
@@ -97,7 +99,7 @@ public sealed class RefactoringWireTests
             .AddHandler(new CodeActionHandler(rename, documents, new System.IO.Abstractions.TestingHelpers.MockFileSystem(), new ExtractMethodService(rename, parsing, options), new MoveMemberService(rename, parsing),
                 Substitute.For<RDCore.SDK.Server.Services.IPlatformClientCapabilitiesService>(), new PullDiagnosticsLspSerializer()))
             // the rename handler asks the client through the server it is a handler of.
-            .WithServices(services => services.AddSingleton<IRenameService>(rename))
+            .WithServices(services => services.AddSingleton<RenameService>(rename))
             .WithHandler<RenameHandler>()
             .AddHandler(new PrepareRenameHandler(rename)), timeout.Token);
         var connecting = LanguageClient.From(client => client.WithInput(toClient.Reader).WithOutput(toServer.Writer)
@@ -163,9 +165,11 @@ public sealed class RefactoringWireTests
         parsing.ParseDocumentAsync(uri, Arg.Any<CancellationToken>()).Returns(Task.FromResult(new ModuleParser().Parse(uri, ParsingClientService.ModuleSourceOf(module))));
         var libraries = Substitute.For<IReferencedLibraryService>();
         libraries.SymbolsUnder(Arg.Any<Uri>()).Returns(call
-            => [.. new LibrarySymbolProvider(call.Arg<Uri>(), ReferencedLibraries.Load(new InMemoryLibrarySource(), [], [StandardLibrary.LibraryName])).ProvideSymbols()]);
+            => [.. new LibrarySymbolProvider(call.Arg<Uri>(), ReferencedLibraries.Load(new InMemoryLibrarySource(), [], [StandardLibrary.LibraryName]), true)
+                .ProvideSymbols()]);
         var options = Options.Create(new SdkAppOptions { Workspace = new SdkWorkspaceOptions { WorkspaceUri = Root, Language = "vba" } });
-        var rename = new RenameService(documents, parsing, new IntrinsicSymbolResolver(), libraries, options, NullLogger<RenameService>.Instance, OneProject.Registry());
+        var rename = new RenameService(documents, parsing, OneProject.Composer(documents, parsing, libraries, options), libraries, options,
+            NullLogger<RenameService>.Instance, OneProject.Registry());
         var expectations = Substitute.For<IPlatformClientCapabilitiesService>();
         expectations.Expects(Arg.Any<Func<LanguageServerCapabilities, CorePlatformClientCapability>>()).Returns(answer == "unattended");
         var takesAnnotations = answer is "annotations" or "unattended";
@@ -179,7 +183,7 @@ public sealed class RefactoringWireTests
             .WithOutput(toClient.Writer)
             // as the platform's servers write a change annotation (RDCoreServerApp).
             .WithSerializer(new PullDiagnosticsLspSerializer())
-            .WithServices(services => services.AddSingleton<IRenameService>(rename).AddSingleton(expectations))
+            .WithServices(services => services.AddSingleton<RenameService>(rename).AddSingleton(expectations))
             .WithHandler<RenameHandler>(), timeout.Token);
         var connecting = LanguageClient.From(client => client.WithInput(toClient.Reader).WithOutput(toServer.Writer)
             .WithClientCapabilities(new OmniSharp.Extensions.LanguageServer.Protocol.Client.Capabilities.ClientCapabilities
@@ -268,9 +272,11 @@ public sealed class RefactoringWireTests
 
         var libraries = Substitute.For<IReferencedLibraryService>();
         libraries.SymbolsUnder(Arg.Any<Uri>()).Returns(call
-            => [.. new LibrarySymbolProvider(call.Arg<Uri>(), ReferencedLibraries.Load(new InMemoryLibrarySource(), [], [StandardLibrary.LibraryName])).ProvideSymbols()]);
+            => [.. new LibrarySymbolProvider(call.Arg<Uri>(), ReferencedLibraries.Load(new InMemoryLibrarySource(), [], [StandardLibrary.LibraryName]), true)
+                .ProvideSymbols()]);
         var options = Options.Create(new SdkAppOptions { Workspace = new SdkWorkspaceOptions { WorkspaceUri = Root, Language = "vba" } });
-        var rename = new RenameService(documents, parsing, new IntrinsicSymbolResolver(), libraries, options, NullLogger<RenameService>.Instance, OneProject.Registry());
+        var rename = new RenameService(documents, parsing, OneProject.Composer(documents, parsing, libraries, options), libraries, options,
+            NullLogger<RenameService>.Instance, OneProject.Registry());
         var expectations = Substitute.For<IPlatformClientCapabilitiesService>();
         expectations.Expects(Arg.Any<Func<LanguageServerCapabilities, CorePlatformClientCapability>>()).Returns(answer == "unattended");
 
@@ -282,7 +288,7 @@ public sealed class RefactoringWireTests
             .WithInput(toServer.Reader)
             .WithOutput(toClient.Writer)
             .WithSerializer(new PullDiagnosticsLspSerializer())
-            .WithServices(services => services.AddSingleton<IRenameService>(rename).AddSingleton(expectations))
+            .WithServices(services => services.AddSingleton<RenameService>(rename).AddSingleton(expectations))
             .WithHandler<RenameHandler>(), timeout.Token);
         var takesAnnotations = answer is "annotations" or "unattended";
         var connecting = LanguageClient.From(client => client.WithInput(toClient.Reader).WithOutput(toServer.Writer)

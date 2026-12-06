@@ -7,6 +7,7 @@ using RDCore.SDK.Extensibility.Diagnostics;
 using RDCore.SDK.Model.Diagnostics;
 using RDCore.SDK.Platform.Protocol;
 using RDCore.SDK.Runtime.Libraries;
+using RDCore.SDK.Semantics;
 using RDCore.SDK.Workspace.Forms;
 using RDCore.Tests.Cli;
 using RDCore.Tests.Runtime.Libraries;
@@ -89,14 +90,16 @@ public sealed class FormShadowedDeclarationTests
     }
 
     [TestMethod]
-    [DataRow("Public Sub Probe() ;; Dim Width As Single ;; End Sub", "Width", 12, DisplayName = "a local, a member of the form object")]
-    [DataRow("Public Sub Probe(ByVal Caption As String) ;; End Sub", "Caption", 11, DisplayName = "a parameter, a member of Microsoft Forms' UserForm")]
-    public async Task ALocalOrAParameterOfAFormMembersName_HidesIt(string body, string name, int line)
+    [DataRow("Public Sub Probe() ;; Dim Width As Single ;; End Sub", "Width", DeclarationKind.Variable, 12,
+        DisplayName = "a local, a member of the form object")]
+    [DataRow("Public Sub Probe(ByVal Caption As String) ;; End Sub", "Caption", DeclarationKind.Parameter, 11,
+        DisplayName = "a parameter, a member of Microsoft Forms' UserForm")]
+    public async Task ALocalOrAParameterOfAFormMembersName_HidesIt(string body, string name, DeclarationKind kind, int line)
     {
         var diagnostics = await ShadowedAsync(body);
 
         var hidden = Assert.ContainsSingle(diagnostics, Described(diagnostics));
-        StringAssert.StartsWith(hidden.Message, $"'{name}' hides 'Form1.{name}'");
+        Assert.AreEqual(ShadowedDeclarationAnalyzerTests.Expected(isLocal: true, name, kind, $"Form1.{name}", DescribedSymbolKind.Property), hidden.Message);
         Assert.AreEqual(line, hidden.Range.Start.Line);
         Assert.AreEqual(DiagnosticSeverity.Information, hidden.Severity);
     }

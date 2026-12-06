@@ -12,7 +12,10 @@ using RDCore.SDK.Model.Values.Bindings;
 using RDCore.SDK.Model.Values.Intrinsic;
 using RDCore.SDK.Model.Values.Runtime;
 using RDCore.SDK.Runtime.Abstract.Execution;
+using RDCore.SDK.Runtime.Libraries;
 using RDCore.SDK.Runtime.Shared;
+using RDCore.SDK.Semantics;
+using static RDCore.SDK.Runtime.Libraries.MemberKind;
 
 namespace RDCore.Runtime.Execution.External.ScriptHost;
 
@@ -66,9 +69,13 @@ public sealed class ScriptHostCallProvider(IRuntimeSession session, Cancellation
             return Given(ScriptObjectKind.Host, resolver);
         }
 
-        var slash = key.LastIndexOf('/');
-        var name = key[(key.LastIndexOf('.', slash) + 1)..slash].ToUpperInvariant();
-        var kind = key[(slash + 1)..];
+        if (!LibrarySymbolReader.TryParseExternalTarget(key, out var external))
+        {
+            return RuntimeSemanticsEvaluationResult.InternalError();
+        }
+
+        var name = external.Member.ToUpperInvariant();
+        var kind = external.Kind;
         var target = ObjectOf(request)!;
         return target.Kind switch
         {
@@ -90,23 +97,24 @@ public sealed class ScriptHostCallProvider(IRuntimeSession session, Cancellation
         }
     }
 
-    private RuntimeSemanticsEvaluationResult Host(ExternalCallRequest request, IRuntimeSymbolResolver resolver, SessionScript script, string name, string kind)
+    private RuntimeSemanticsEvaluationResult Host(ExternalCallRequest request, IRuntimeSymbolResolver resolver,
+        SessionScript script, string name, MemberKind kind)
         => (name, kind) switch
         {
-            ("ECHO", "method") => Echo(request, resolver),
-            ("QUIT", "method") => Quit(request, resolver),
-            ("SLEEP", "method") => Sleep(request, resolver),
-            ("ARGUMENTS", "get") => Given(ScriptObjectKind.Arguments, resolver),
-            ("STDOUT", "get") => Given(ScriptObjectKind.StdOut, resolver),
-            ("STDERR", "get") => Given(ScriptObjectKind.StdErr, resolver),
-            ("SCRIPTNAME", "get") => Success(new VBStringValue(System.IO.Path.GetFileName(script.FullName))),
-            ("SCRIPTFULLNAME", "get") => Success(new VBStringValue(script.FullName)),
-            ("NAME", "get") => Success(new VBStringValue(HostName)),
-            ("VERSION", "get") => Success(new VBStringValue(HostVersion)),
-            ("FULLNAME", "get") => Success(new VBStringValue(Environment.ProcessPath ?? string.Empty)),
-            ("PATH", "get") => Success(new VBStringValue(System.IO.Path.GetDirectoryName(Environment.ProcessPath) ?? string.Empty)),
-            ("INTERACTIVE", "get") => Success(script.Interactive ?? !session.RunsUnattended ? VBBooleanValue.True : VBBooleanValue.False),
-            ("INTERACTIVE", "let") => Assigned(request, resolver, value => script.Interactive = value is VBBooleanValue { Value.StoredValue: not 0 }),
+            ("ECHO", Method) => Echo(request, resolver),
+            ("QUIT", Method) => Quit(request, resolver),
+            ("SLEEP", Method) => Sleep(request, resolver),
+            ("ARGUMENTS", PropertyGet) => Given(ScriptObjectKind.Arguments, resolver),
+            ("STDOUT", PropertyGet) => Given(ScriptObjectKind.StdOut, resolver),
+            ("STDERR", PropertyGet) => Given(ScriptObjectKind.StdErr, resolver),
+            ("SCRIPTNAME", PropertyGet) => Success(new VBStringValue(System.IO.Path.GetFileName(script.FullName))),
+            ("SCRIPTFULLNAME", PropertyGet) => Success(new VBStringValue(script.FullName)),
+            ("NAME", PropertyGet) => Success(new VBStringValue(HostName)),
+            ("VERSION", PropertyGet) => Success(new VBStringValue(HostVersion)),
+            ("FULLNAME", PropertyGet) => Success(new VBStringValue(Environment.ProcessPath ?? string.Empty)),
+            ("PATH", PropertyGet) => Success(new VBStringValue(System.IO.Path.GetDirectoryName(Environment.ProcessPath) ?? string.Empty)),
+            ("INTERACTIVE", PropertyGet) => Success(script.Interactive ?? !session.RunsUnattended ? VBBooleanValue.True : VBBooleanValue.False),
+            ("INTERACTIVE", PropertyLet) => Assigned(request, resolver, value => script.Interactive = value is VBBooleanValue { Value.StoredValue: not 0 }),
             _ => NotImplemented(request, name),
         };
 
@@ -162,25 +170,25 @@ public sealed class ScriptHostCallProvider(IRuntimeSession session, Cancellation
 
     // Arguments: Item, its default member, and Count, of every argument; Named and Unnamed views of them.
     private RuntimeSemanticsEvaluationResult Arguments(ExternalCallRequest request, IRuntimeSymbolResolver resolver,
-        SessionScript script, string name, string kind)
+        SessionScript script, string name, MemberKind kind)
         => (name, kind) switch
         {
-            ("ITEM", "method") => Indexed(request, resolver, script.Arguments, value => new VBStringValue(value)),
-            ("COUNT", "method") or ("LENGTH", "get") => Success(new VBLongValue(script.Arguments.Count)),
-            ("NAMED", "get") => Given(ScriptObjectKind.Named, resolver),
-            ("UNNAMED", "get") => Given(ScriptObjectKind.Unnamed, resolver),
+            ("ITEM", Method) => Indexed(request, resolver, script.Arguments, value => new VBStringValue(value)),
+            ("COUNT", Method) or ("LENGTH", PropertyGet) => Success(new VBLongValue(script.Arguments.Count)),
+            ("NAMED", PropertyGet) => Given(ScriptObjectKind.Named, resolver),
+            ("UNNAMED", PropertyGet) => Given(ScriptObjectKind.Unnamed, resolver),
             _ => NotImplemented(request, name),
         };
 
     private RuntimeSemanticsEvaluationResult Named(ExternalCallRequest request, IRuntimeSymbolResolver resolver,
-        SessionScript script, string name, string kind)
+        SessionScript script, string name, MemberKind kind)
     {
         var named = script.Arguments.Where(argument => argument.StartsWith('/')).Select(argument => argument[1..]).ToList();
         switch (name, kind)
         {
-            case ("COUNT", "get") or ("LENGTH", "get"):
+            case ("COUNT", PropertyGet) or ("LENGTH", PropertyGet):
                 return Success(new VBLongValue(named.Count));
-            case ("ITEM", "get") or ("EXISTS", "method"):
+            case ("ITEM", PropertyGet) or ("EXISTS", Method):
                 var wanted = Parameters(request, resolver) is [_, VBStringValue { Value: var text }, ..] ? text ?? string.Empty : string.Empty;
                 var found = named.FirstOrDefault(argument => NameOf(argument).Equals(wanted, StringComparison.OrdinalIgnoreCase));
                 if (name is "EXISTS")
@@ -198,13 +206,13 @@ public sealed class ScriptHostCallProvider(IRuntimeSession session, Cancellation
     private static string NameOf(string named) => named.IndexOf(':') is var colon and >= 0 ? named[..colon] : named;
 
     private RuntimeSemanticsEvaluationResult Unnamed(ExternalCallRequest request, IRuntimeSymbolResolver resolver,
-        SessionScript script, string name, string kind)
+        SessionScript script, string name, MemberKind kind)
     {
         var unnamed = script.Arguments.Where(argument => !argument.StartsWith('/')).ToList();
         return (name, kind) switch
         {
-            ("ITEM", "get") => Indexed(request, resolver, unnamed, value => new VBStringValue(value)),
-            ("COUNT", "get") or ("LENGTH", "get") => Success(new VBLongValue(unnamed.Count)),
+            ("ITEM", PropertyGet) => Indexed(request, resolver, unnamed, value => new VBStringValue(value)),
+            ("COUNT", PropertyGet) or ("LENGTH", PropertyGet) => Success(new VBLongValue(unnamed.Count)),
             _ => NotImplemented(request, name),
         };
     }
@@ -305,7 +313,7 @@ public sealed class ScriptHostCallProvider(IRuntimeSession session, Cancellation
     // the items of Echo's ParamArray, which the caller collected into one array.
     private static IEnumerable<VBTypedValue> Items(ExternalCallRequest request, IRuntimeSymbolResolver resolver)
     {
-        var parameters = RuntimeProcedureInvoker.GetParameters(request.Member);
+        var parameters = MemberParameters.Of(request.Member);
         if (parameters.Length < 2 || request.Arguments.Length < 2
             || parameters[1].ResolvedType.CreateValue(new ValueBindingHandle(request.Arguments[1])) is not VBArrayValue items)
         {
@@ -324,7 +332,7 @@ public sealed class ScriptHostCallProvider(IRuntimeSession session, Cancellation
     // the arguments as the types their parameters declare, which the caller Let-coerced them to: the receiver first.
     private static VBTypedValue?[] Parameters(ExternalCallRequest request, IRuntimeSymbolResolver resolver)
     {
-        var parameters = RuntimeProcedureInvoker.GetParameters(request.Member);
+        var parameters = MemberParameters.Of(request.Member);
         return [.. request.Arguments.Select((argument, index)
             => index < parameters.Length ? Unwrapped(Read(argument, parameters[index].ResolvedType, resolver)) : null)];
     }

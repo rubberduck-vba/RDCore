@@ -158,9 +158,9 @@ internal static class ExtractionName
         var isPublic = accessibility is ExtractionAccessibility.Public;
         var type = NameOccurrences.SymbolOf(context, new SemanticId(module)) as VBClassModuleSymbol;
         var problems = new List<ExtractionNameProblem>();
-        if (isPublic && type is not null && NameOccurrences.ImplementerOf(context, type) is { } implementer)
+        if (isPublic && type is not null && SymbolNavigation.ImplementersOf(context, type).FirstOrDefault() is { } implementer)
         {
-            problems.Add(new(ExtractionNameProblemKind.Implemented, name, implementer));
+            problems.Add(new(ExtractionNameProblemKind.Implemented, name, implementer.Name));
         }
 
         foreach (var declared in ExtractMethodEdit.ModuleNamesOf(plan, source, name))

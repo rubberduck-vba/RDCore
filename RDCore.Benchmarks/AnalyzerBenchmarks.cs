@@ -51,7 +51,7 @@ internal static class AnalysisFixture
                 var analyses = new RDCore.Runtime.Support.Host.ProjectAnalysisSessions(RuntimeEnvironmentProfile.Default, fileSystem,
                     NullLogger<RDCore.Runtime.Support.Host.ProjectAnalysisSessions>.Instance);
                 var result = await new HostSemanticsHandler(provider, analyses,
-                        new RDCore.CLI.Host.HostExtensionAnnotations(new NoExtensions(), NullLogger<RDCore.CLI.Host.HostExtensionAnnotations>.Instance))
+                        RDCore.SDK.Extensibility.Annotations.AnnotationCatalogue.From(new NoExtensions(), NullLogger.Instance))
                     .Handle(new HostSemanticsParams { ModuleName = Modules.BigName }, CancellationToken.None);
                 var semantics = PlatformJson.Deserialize<SemanticsPayload>(result.Json).Modules
                     .Single(module => module.Module.Fragment.TrimStart('#') == Modules.BigName);

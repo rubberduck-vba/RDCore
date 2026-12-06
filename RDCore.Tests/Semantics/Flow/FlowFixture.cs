@@ -77,6 +77,11 @@ internal static class FlowFixture
         public ModuleNode Module { get; init; } = null!;
 
         /// <summary>
+        /// The module, parsed.
+        /// </summary>
+        public ModuleParseResult Parse { get; init; } = null!;
+
+        /// <summary>
         /// The module's text.
         /// </summary>
         public string Text { get; init; } = string.Empty;
@@ -135,7 +140,7 @@ internal static class FlowFixture
         var parse = new ModuleParser().Parse(FileOf(classModule), text);
         var composition = WorkspaceSymbolResolver.ComposeWithScopes(
             Root, [(ModuleUri("Main"), TypeOf(classModule), parse), .. OthersOf(classes, null).Select(other => (other.Module, other.Type, other.Parse))],
-            new IntrinsicSymbolResolver());
+            new IntrinsicSymbolResolver(), true);
         return ExtractionModuleAnalysis.Of(ModuleUri("Main"), text, parse, composition.Resolver, composition.ScopeTree);
     }
 
@@ -178,7 +183,7 @@ internal static class FlowFixture
 
         var others = OthersOf(classes, modules);
         var composition = WorkspaceSymbolResolver.ComposeWithScopes(
-            Root, [(ModuleUri("Main"), TypeOf(classModule), parse), .. others.Select(other => (other.Module, other.Type, other.Parse))], new IntrinsicSymbolResolver());
+            Root, [(ModuleUri("Main"), TypeOf(classModule), parse), .. others.Select(other => (other.Module, other.Type, other.Parse))], new IntrinsicSymbolResolver(), true);
         // the first Run, the one whose body is given: a Property Let and its Property Get share the name, and the other comes after it, in end. Its scope is
         // the one its declaration is in, since a property's procedures are not told apart by their name alone.
         var run = parse.SyntaxTree!.Children.OfType<MemberDeclarationNode>().First(member => member.Name == "Run");
@@ -195,6 +200,7 @@ internal static class FlowFixture
         return new Analyzed(run, instructions, model, DefinitionsAndUses.Of(instructions, model, composition.ScopeTree), graph, composition.ScopeTree, prefix.Split("\r\n").Length - 1)
         {
             Module = parse.SyntaxTree!,
+            Parse = parse,
             Text = text,
             Context = new RenameContext(composition.Resolver, composition.ScopeTree,
                 [new RenameModule(ModuleUri("Main"), parse.SyntaxTree!, text), .. others.Select(other => new RenameModule(other.Module, other.Parse.SyntaxTree!, other.Source))]),

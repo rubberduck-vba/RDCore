@@ -54,7 +54,7 @@ public sealed class SimpleNameExpressionStaticSemanticsTests
         => new(new(TestUri.TestModuleUri().AbsolutePath, [42]), TestLocations.TestLocation, identifier, typeHint);
 
     // the standard library's declarations as a session is given them: promoted to the project scope the way a workspace module's members are, and ranked below them.
-    private static IReadOnlyList<Symbol> Library() => [.. new StdLibSymbolProvider(Root).ProvideSymbols()];
+    private static IReadOnlyList<Symbol> Library() => [.. new StdLibSymbolProvider(Root, true).ProvideSymbols()];
 
     private static StaticEvaluationContext ContextAt(Uri scopeUri, params Symbol[] symbols)
     {

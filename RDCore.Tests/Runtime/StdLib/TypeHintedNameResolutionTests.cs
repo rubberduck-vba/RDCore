@@ -27,7 +27,7 @@ public sealed class TypeHintedNameResolutionTests
     }
 
     private static IRuntimeSession Compose(params Symbol[] symbols)
-        => RuntimeSessionComposer.Compose(new RuntimeEnvironmentProfile(Is64Bit: true, 0, 1252, false), [], [new StdLibSymbolProvider(Workspace), new Provider(symbols)]);
+        => RuntimeSessionComposer.Compose(new RuntimeEnvironmentProfile(Is64Bit: true, 0, 1252, false), [], [new StdLibSymbolProvider(Workspace, true), new Provider(symbols)]);
 
     private static SimpleNameExpressionNode Name(string name, string? hint)
         => new(new RDCore.SDK.Model.AST.Abstract.SyntaxNodeId("test", [1]), TestLocations.TestLocation, name, hint);

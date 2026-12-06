@@ -252,18 +252,15 @@ public sealed class ExpressionBindings
     // Code of another project calls no Friend member of the class (ProjectVisibility.MembersSeenFrom).
     private static VBTypeMemberSymbol? InvocableMember(StaticEvaluationContext context, VBClassModuleSymbol declared, string name)
     {
-        var members = ProjectVisibility.MembersSeenFrom(declared.DefaultInterfaceMembers, declared, context.Scope).ToArray();
-        return members.FirstOrDefault(candidate =>
-            candidate is VBPropertyGetMemberSymbol or VBFunctionMemberSymbol or VBProcedureMemberSymbol and not (VBPropertyLetMemberSymbol or VBPropertySetMemberSymbol)
-            && string.Equals(candidate.Name, name, StringComparison.OrdinalIgnoreCase))
-        ?? members.FirstOrDefault(candidate =>
-            candidate.Kind is SymbolKindExt.Field or SymbolKindExt.Variable && string.Equals(candidate.Name, name, StringComparison.OrdinalIgnoreCase));
+        var named = ProjectVisibility.MembersSeenFrom(declared.DefaultInterfaceMembers, declared, context.Scope)
+            .Where(candidate => string.Equals(candidate.Name, name, StringComparison.OrdinalIgnoreCase)).ToArray();
+        return PropertyBinding.Invoked(named) ?? named.FirstOrDefault(candidate => candidate.Kind is SymbolKindExt.Field or SymbolKindExt.Variable);
     }
 
     // a Function or Property Get of an object that declares no parameter but its implicit Me, given arguments: they index what it returns.
     private static bool ReturnsToBeIndexed(VBTypeMemberSymbol member, ImmutableArray<ExpressionNode> arguments)
         => member is VBFunctionMemberSymbol or VBPropertyGetMemberSymbol && !arguments.IsDefaultOrEmpty && arguments is not [MissingArgumentNode]
-            && ParametersOf(member).All(parameter => parameter.Name == "Me");
+            && MemberParameters.Of(member).All(parameter => parameter.IsImplicitMe);
 
     // how each argument of a call is passed, bound once: to the parameters of the procedure after its Me, if it has one - a member called
     // on an object is given that object, and one of the class named bare in its own code the current instance (MS-VBAL §5.6.10).
@@ -274,16 +271,8 @@ public sealed class ExpressionBindings
             return null;
         }
 
-        var parameters = ParametersOf(procedure);
-        return ArgumentMapping.Bind(parameters is [{ Name: Tokens.Me }, ..] ? parameters.RemoveAt(0) : parameters, call.Arguments, NodeOf, DeclaredTypeOf);
+        return ArgumentMapping.Bind(MemberParameters.WithoutMe(MemberParameters.Of(procedure)), call.Arguments, NodeOf, DeclaredTypeOf);
     }
-
-    private static ImmutableArray<VBParameterSymbol> ParametersOf(VBTypeMemberSymbol member) => member switch
-    {
-        VBReturningMemberSymbol returning => returning.Parameters,
-        VBProcedureMemberSymbol procedure => procedure.Parameters,
-        _ => [],
-    };
 
     // a parameter, a variable or a field, which a name reads the value of: no procedure, which it calls, nor a constant or an enumeration member, which have
     // a value and no storage.

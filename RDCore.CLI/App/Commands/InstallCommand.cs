@@ -92,7 +92,8 @@ internal sealed class InstallCommand(IConsoleMessageWriter writer, IOptions<SdkA
             return 1;
         }
 
-        using var held = await root.LockAsync(() => writer.Message(MessageKind.Information, Title, string.Format(Resources.Install_Waiting, root.Root)), token);
+        using var held = await root.LockAsync(
+            () => writer.Message(MessageKind.Information, Title, string.Format(Resources.Install_Waiting, root.Root)), token);
         if (version is not null)
         {
             Deploy(root, version);
@@ -200,7 +201,8 @@ internal sealed class InstallCommand(IConsoleMessageWriter writer, IOptions<SdkA
         var text = RDCoreLanguageServerLaunch.ReadManifest(Locations.Tree).PlatformVersion;
         if (!PlatformVersion.TryParse(text, out version))
         {
-            writer.Message(MessageKind.Error, Title, string.Format(Resources.Install_NoVersion, Path.Combine(Locations.Tree, PlatformManifest.FileName), text));
+            writer.Message(MessageKind.Error, Title,
+                string.Format(Resources.Install_NoVersion, Path.Combine(Locations.Tree, PlatformManifest.FileName), text));
             return false;
         }
 

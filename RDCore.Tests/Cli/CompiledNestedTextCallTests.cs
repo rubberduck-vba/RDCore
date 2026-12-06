@@ -157,22 +157,22 @@ public sealed class CompiledNestedTextCallTests
             "    s = \"a\" & G.Size & Chr$(G.Bad)",
             "    Outer = s & Err.Number"), "Outer", 2, classes: Gadget()), "| 5 ; 2 |");
 
-    // a String function of a standard module holds its result in its frame, which compiled code does not: it is called through the invoker (indirect).
+    // a String function, of a standard module or a member of an object, holds its result without a frame: every call is made directly.
     [TestMethod]
-    [DataRow("s = \"a\" & G.Named", 3, 0, "| an3 ; 3 |", DisplayName = "a member of an object variable")]
-    [DataRow("s = \"a\" & this.G.Named", 3, 0, "| an3 ; 3 |", DisplayName = "a member of an object field of a record")]
-    [DataRow("s = \"a\" & Label(i)", 3, 3, "| aL3 ; 0 |", DisplayName = "a function of a standard module")]
-    [DataRow("s = \"a\" & Label(G.Size)", 6, 3, "| aL3 ; 3 |", DisplayName = "given what a call returns")]
-    [DataRow("s = G.Named & \"-\" & G.Named", 6, 0, "| n5-n6 ; 6 |", DisplayName = "two calls")]
-    [DataRow("s = G.Named & G.Size", 6, 0, "| n56 ; 6 |", DisplayName = "and a call of a whole number")]
-    [DataRow("s = \"a\" & G.Named & s", 3, 0, "| an3an2an1 ; 3 |", DisplayName = "the String variable read after the call")]
-    [DataRow("s = \"a\" & Unassigned() & \"b\"", 3, 3, "| ab ; 0 |", DisplayName = "a function that assigns no result")]
-    public async Task ACallThatReturnsAStringInsideTheValueAStringIsGiven_IsCompiled(string statement, long calls, long indirect, string printed)
+    [DataRow("s = \"a\" & G.Named", 3, "| an3 ; 3 |", DisplayName = "a member of an object variable")]
+    [DataRow("s = \"a\" & this.G.Named", 3, "| an3 ; 3 |", DisplayName = "a member of an object field of a record")]
+    [DataRow("s = \"a\" & Label(i)", 3, "| aL3 ; 0 |", DisplayName = "a function of a standard module")]
+    [DataRow("s = \"a\" & Label(G.Size)", 6, "| aL3 ; 3 |", DisplayName = "given what a call returns")]
+    [DataRow("s = G.Named & \"-\" & G.Named", 6, "| n5-n6 ; 6 |", DisplayName = "two calls")]
+    [DataRow("s = G.Named & G.Size", 6, "| n56 ; 6 |", DisplayName = "and a call of a whole number")]
+    [DataRow("s = \"a\" & G.Named & s", 3, "| an3an2an1 ; 3 |", DisplayName = "the String variable read after the call")]
+    [DataRow("s = \"a\" & Unassigned() & \"b\"", 3, "| ab ; 0 |", DisplayName = "a function that assigns no result")]
+    public async Task ACallThatReturnsAStringInsideTheValueAStringIsGiven_IsCompiled(string statement, long calls, string printed)
         => StringAssert.Contains(await CompiledNestedCallTests.AssertAlikeAsync(Looping("String",
             "    For i = 1 To n",
             $"        {statement}",
             "    Next",
-            "    Outer = s"), "Outer", calls, classes: Gadget(), indirect: indirect), printed);
+            "    Outer = s"), "Outer", calls, classes: Gadget()), printed);
 
     [TestMethod]
     public async Task ACallThatReturnsAStringInsideTheValueTheStringResultIsGiven_IsCompiled()
@@ -182,16 +182,16 @@ public sealed class CompiledNestedTextCallTests
             "    Next"), "Outer", 3, classes: Gadget()), "| rn3 ; 3 |");
 
     [TestMethod]
-    [DataRow("Debug.Print G.Named", 3, 0, "| n1 ; n2 ; n3 ; end ; 3 |", DisplayName = "an item that is the call")]
-    [DataRow("Debug.Print \"(\" & G.Named & \")\"", 3, 0, "| (n1) ; (n2) ; (n3) ; end ; 3 |", DisplayName = "an item that calls")]
-    [DataRow("Debug.Print G.Named & Label(i)", 6, 3, "| n1L1 ; n2L2 ; n3L3 ; end ; 3 |", DisplayName = "an item with two calls")]
-    [DataRow("Debug.Print G.Named; \"-\"", 3, 0, "| n1- ; n2- ; n3- ; end ; 3 |", DisplayName = "a call in the first item")]
-    public async Task ACallThatReturnsAStringInsideAnItemOfDebugPrint_IsCompiled(string statement, long calls, long indirect, string printed)
+    [DataRow("Debug.Print G.Named", 3, "| n1 ; n2 ; n3 ; end ; 3 |", DisplayName = "an item that is the call")]
+    [DataRow("Debug.Print \"(\" & G.Named & \")\"", 3, "| (n1) ; (n2) ; (n3) ; end ; 3 |", DisplayName = "an item that calls")]
+    [DataRow("Debug.Print G.Named & Label(i)", 6, "| n1L1 ; n2L2 ; n3L3 ; end ; 3 |", DisplayName = "an item with two calls")]
+    [DataRow("Debug.Print G.Named; \"-\"", 3, "| n1- ; n2- ; n3- ; end ; 3 |", DisplayName = "a call in the first item")]
+    public async Task ACallThatReturnsAStringInsideAnItemOfDebugPrint_IsCompiled(string statement, long calls, string printed)
         => StringAssert.Contains(await CompiledNestedCallTests.AssertAlikeAsync(Looping("String",
             "    For i = 1 To n",
             $"        {statement}",
             "    Next",
-            "    Outer = \"end\""), "Outer", calls, classes: Gadget(), indirect: indirect), printed);
+            "    Outer = \"end\""), "Outer", calls, classes: Gadget()), printed);
 
     // the String public variable is read when the operation is computed (RD-VBAL §5.6.9.2), after the call left of it that changed it.
     [TestMethod]

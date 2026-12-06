@@ -1,4 +1,5 @@
 using RDCore.SDK.Model;
+using RDCore.SDK.Semantics;
 using RDCore.SDK.Model.AST.Abstract;
 using RDCore.SDK.Model.AST.Expressions;
 using RDCore.SDK.Model.AST.Statements;
@@ -205,7 +206,7 @@ public static class ReferenceQuery
         }
 
         // a member of a class has an implicit Me at parameter 0, which is the object the call is on and no argument of it.
-        var parameters = declared.Where(parameter => !(parameter.Name == "Me" && parameter.ParameterKind == ParameterKind.ImplicitByRef)).ToImmutableArray();
+        var parameters = MemberParameters.WithoutMe(declared).ToImmutableArray();
         return ObjectVariableArgumentStaticSemantics.ParameterOf(parameters, argument.Position, argument.Name) is not { } parameter
             || parameter.ParameterKind is not ParameterKind.ExplicitByVal;
     }
@@ -232,7 +233,7 @@ public static class ReferenceQuery
     private sealed class ModuleIndex(RenameModule? module)
     {
         private IReadOnlyDictionary<SourcePosition, NameAccess>? _access;
-        private Dictionary<SyntaxNode, SyntaxNode>? _parents;
+        private IReadOnlyDictionary<SyntaxNode, SyntaxNode>? _parents;
 
         public ReferenceUse AccessOf(SourcePosition start)
         {
@@ -250,21 +251,7 @@ public static class ReferenceQuery
 
         public SyntaxNode? ParentOf(SyntaxNode node)
         {
-            if (_parents is null)
-            {
-                _parents = new Dictionary<SyntaxNode, SyntaxNode>(ReferenceEqualityComparer.Instance);
-                if (module is not null)
-                {
-                    foreach (var (child, parent) in NameOccurrences.Walk(module.Syntax))
-                    {
-                        if (parent is not null)
-                        {
-                            _parents[child] = parent;
-                        }
-                    }
-                }
-            }
-
+            _parents ??= module?.Syntax.WrittenParents() ?? new Dictionary<SyntaxNode, SyntaxNode>();
             return _parents.GetValueOrDefault(node);
         }
     }

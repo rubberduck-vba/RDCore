@@ -8,6 +8,7 @@ using RDCore.SDK.Model.Symbols.VBProject;
 using RDCore.SDK.Model.Types;
 using RDCore.SDK.Model.Types.Complex;
 using RDCore.SDK.Runtime.Abstract.Execution;
+using RDCore.SDK.Semantics;
 using System.Collections.Immutable;
 using RDCore.Runtime.LanguageCore.Errors;
 
@@ -36,7 +37,7 @@ public static class ImplementsSemantics
         {
             foreach (var member in InterfaceMembersOf(implemented))
             {
-                CheckMember(module, implemented, member, errors);
+                CheckMember(module, implemented, member, resolver, errors);
             }
         }
 
@@ -56,12 +57,11 @@ public static class ImplementsSemantics
             ? module.ImplementedInterfaceLocations[index]
             : LocationOf(module);
 
-    private static SourceLocation LocationOfDirective(VBClassModuleSymbol module, VBClassModuleSymbol implemented)
-        => LocationOfDirective(module, module.ImplementedInterfaceNames.ToList().FindIndex(
-            name => string.Equals(name, implemented.Name, StringComparison.OrdinalIgnoreCase)));
+    private static SourceLocation LocationOfDirective(VBClassModuleSymbol module, VBClassModuleSymbol implemented, ISymbolResolver resolver)
+        => LocationOfDirective(module, implemented.IndexOfImplementedName(module.ImplementedInterfaceNames, resolver));
 
-    // Property Let, Property Set and Property Get derive from the subroutine's and the function's symbols, and are the
-    // kinds of declaration they derive from only by inheritance.
+    // Property Let and Property Set derive from the subroutine's symbol and Property Get from the returning member's, as the function's does: each is
+    // the kind of declaration it derives from only by inheritance.
     private static Shape? ShapeOf(VBTypeMemberSymbol member) => member switch
     {
         VBPropertyGetMemberSymbol => Shape.PropertyGet,
@@ -93,7 +93,7 @@ public static class ImplementsSemantics
         {
             // MS-VBAL §5.6.4: the name is bound in the type binding context of the module, as its own project sees the classes.
             var name = module.ImplementedInterfaceNames[index];
-            if (resolver.ResolveType(name, ScopeKind.Global, module.Uri).Symbol is not VBClassModuleSymbol named)
+            if (VBProjectSymbol.ResolveWrittenType(resolver, name, module.Uri).Symbol is not VBClassModuleSymbol named)
             {
                 errors.Add(VBCompileErrorInfo.For(VBCompileErrorId.UserDefinedTypeNotDefined, LocationOfDirective(module, index),
                     $"'Implements {name}' names no class (MS-VBAL §5.2.4.2)."));
@@ -132,7 +132,7 @@ public static class ImplementsSemantics
             {
                 if (i != j && $"{valid[j].Name}_".StartsWith($"{valid[i].Name}_", StringComparison.OrdinalIgnoreCase))
                 {
-                    errors.Add(VBCompileErrorInfo.For(VBCompileErrorId.InvalidImplementsDirective, LocationOfDirective(module, valid[j]),
+                    errors.Add(VBCompileErrorInfo.For(VBCompileErrorId.InvalidImplementsDirective, LocationOfDirective(module, valid[j], resolver),
                         $"the implemented interface name prefix '{valid[i].Name}_' begins the prefix '{valid[j].Name}_' of another interface (MS-VBAL §5.2.4.2)."));
                 }
             }
@@ -142,7 +142,8 @@ public static class ImplementsSemantics
     }
 
     private static void CheckMember(
-        VBClassModuleSymbol module, VBClassModuleSymbol implemented, VBTypeMemberSymbol member, ImmutableArray<VBCompileErrorInfo>.Builder errors)
+        VBClassModuleSymbol module, VBClassModuleSymbol implemented, VBTypeMemberSymbol member, ISymbolResolver resolver,
+        ImmutableArray<VBCompileErrorInfo>.Builder errors)
     {
         var name = $"{implemented.Name}_{member.Name}";
 
@@ -190,7 +191,7 @@ public static class ImplementsSemantics
                 continue;
             }
 
-            errors.Add(VBCompileErrorInfo.For(VBCompileErrorId.InterfaceMemberNotImplemented, LocationOfDirective(module, implemented),
+            errors.Add(VBCompileErrorInfo.For(VBCompileErrorId.InterfaceMemberNotImplemented, LocationOfDirective(module, implemented, resolver),
                 $"'{module.Name}' implements '{implemented.Name}' and needs to implement '{implemented.Name}.{member.Name}' with a {Describe(shape)} named '{name}' (MS-VBAL §5.2.4.2)."));
         }
     }
@@ -243,7 +244,7 @@ public static class ImplementsSemantics
             // the type a property carries: what a Get returns, and what the value parameter of a Let or a Set takes.
             var type = shape == Shape.PropertyGet
                 ? candidate.ResolvedType
-                : ParameterLists.Of(candidate) is { Length: > 0 } parameters ? parameters[^1].ResolvedType : null;
+                : MemberParameters.Of(candidate) is { Length: > 0 } parameters ? parameters[^1].ResolvedType : null;
             return type is not null && !ParameterLists.SameType(type, member.ResolvedType)
                 ? $"its type, {type.Name}, is not the interface member's, {member.ResolvedType.Name}"
                 : null;
@@ -254,7 +255,7 @@ public static class ImplementsSemantics
             return $"'{member.Name}' is a {Describe(ShapeOf(member)!.Value)}, and this is a {Describe(shape)}";
         }
 
-        if (ParameterLists.Incompatibility(ParameterLists.Of(candidate), ParameterLists.Of(member), optionalsAndDefaults: true) is { } reason)
+        if (ParameterLists.Incompatibility(MemberParameters.Of(candidate), MemberParameters.Of(member), optionalsAndDefaults: true) is { } reason)
         {
             return $"its parameter list is not equivalent to the interface member's: {reason}";
         }

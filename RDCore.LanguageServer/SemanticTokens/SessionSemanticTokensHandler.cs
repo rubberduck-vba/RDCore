@@ -14,16 +14,9 @@ namespace RDCore.LanguageServer.SemanticTokens;
 internal sealed class SessionSemanticTokensHandler(ISemanticTokensService tokens, IPlatformClientCapabilitiesService clientCapabilities)
     : RDCoreRequestHandler<SessionSemanticTokensParams, SessionSemanticTokensResult>
 {
-    /// <summary>JSON-RPC 2.0 "Invalid Request".</summary>
-    private const int InvalidRequestCode = -32600;
-
     protected override async Task<SessionSemanticTokensResult> HandleAsync(SessionSemanticTokensParams request, CancellationToken token)
     {
-        if (!clientCapabilities.Expects(capabilities => capabilities.SessionSemanticTokens))
-        {
-            throw new RpcErrorException(InvalidRequestCode, error: null!,
-                $"The client did not advertise the '{nameof(SessionSemanticTokens)}' platform capability.");
-        }
+        clientCapabilities.Require(capabilities => capabilities.SessionSemanticTokens);
 
         var fragments = await tokens.GetFragmentsAsync(request.ModuleName, request.Source, request.Fragments, token);
         return new SessionSemanticTokensResult { Fragments = [.. fragments.Select(Encoded)] };

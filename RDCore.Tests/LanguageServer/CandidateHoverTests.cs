@@ -25,7 +25,8 @@ namespace RDCore.Tests.LanguageServer;
 
 /// <summary>
 /// What a hover says a name may hold where its declaration does not say: the subtypes of a <c>Variant</c> local, from the writes that reach the read; the
-/// classes of an object, from what the project <c>Set</c>s it to, marked as inferred; and what an undeclared name's uses make it.
+/// classes of an object, from what the project <c>Set</c>s it to, marked as inferred, and the members of those classes it is accessed by; and what an
+/// undeclared name's uses make it.
 /// </summary>
 [TestClass]
 public sealed class CandidateHoverTests
@@ -94,6 +95,45 @@ public sealed class CandidateHoverTests
             n = 1
             Debug.Print n / 2
         End Sub
+
+        Public Sub Ledger()
+            Dim book As Object
+            Set book = New Account
+            book.Deposit 50
+            Debug.Print book.Balance
+            book.Withdraw 10
+        End Sub
+        """;
+
+    // a class of the workspace, which Main Sets an Object to.
+    private const string Account = """
+        VERSION 1.0 CLASS
+        BEGIN
+          MultiUse = -1  'True
+        END
+        Attribute VB_Name = "Account"
+        Option Explicit
+
+        Public Balance As Currency
+
+        Public Sub Deposit(ByVal Amount As Currency)
+            Balance = Balance + Amount
+        End Sub
+        """;
+
+    // a script that Sets a variable to an object of its class block: a script declares no types.
+    private const string Ledger = """
+        Class Wallet
+            Public Cash
+            Public Sub Add(ByVal Amount)
+                Cash = Cash + Amount
+            End Sub
+        End Class
+
+        Dim purse
+        Set purse = New Wallet
+        purse.Add 50
+        WScript.Echo purse.Cash
         """;
 
     private static Uri Document(string fileName) => DocumentUri.From(Path.Combine(Root, fileName)).ToUri();
@@ -103,7 +143,8 @@ public sealed class CandidateHoverTests
         var documents = Substitute.For<IWorkspaceDocumentService>();
         var parsing = Substitute.For<IParsingClientService>();
         documents.WorkspaceRoot.Returns(Root);
-        WorkspaceDocument[] modules = [new("Main.bas", Root, Main, version: 1)];
+        WorkspaceDocument[] modules =
+            [new("Main.bas", Root, Main, version: 1), new("Account.cls", Root, Account, version: 1), new("Ledger.vbs", Root, Ledger, version: 1)];
         documents.GetAllDocuments().Returns(modules);
         foreach (var module in modules)
         {
@@ -115,19 +156,23 @@ public sealed class CandidateHoverTests
         var source = new InMemoryLibrarySource(Lab);
         var libraries = Substitute.For<IReferencedLibraryService>();
         libraries.SymbolsUnder(Arg.Any<Uri>()).Returns(call
-            => [.. new LibrarySymbolProvider(call.Arg<Uri>(), ReferencedLibraries.Load(source, [], [StandardLibrary.LibraryName])).ProvideSymbols()]);
+            => [.. new LibrarySymbolProvider(call.Arg<Uri>(), ReferencedLibraries.Load(source, [], [StandardLibrary.LibraryName]), true).ProvideSymbols()]);
         libraries.DescribedSymbolsOf(Arg.Any<Uri>(), Arg.Any<string>())
-            .Returns(call => LibrarySymbolProvider.ReadDescribed(source, call.Arg<Uri>(), call.Arg<string>()));
+            .Returns(call => LibrarySymbolProvider.ReadDescribed(source, call.Arg<Uri>(), call.Arg<string>(), true));
         var options = Options.Create(new SdkAppOptions { Workspace = new SdkWorkspaceOptions { WorkspaceUri = Root, Language = "vba" } });
         return new RenameService(
-            documents, parsing, new IntrinsicSymbolResolver(), libraries, options, NullLogger<RenameService>.Instance, OneProject.Registry(),
+            documents, parsing, OneProject.Composer(documents, parsing, libraries, options), libraries, options, NullLogger<RenameService>.Instance,
+            OneProject.Registry(),
             librarySource: source);
     }
 
     // the position of a name of Main, inside the one line that writes the text that holds it.
-    private static Position At(string written, string name)
+    private static Position At(string written, string name) => At(Main, written, name);
+
+    // the position of a name of a source, inside the one line that writes the text that holds it.
+    private static Position At(string source, string written, string name)
     {
-        var lines = Main.ReplaceLineEndings("\n").Split('\n');
+        var lines = source.ReplaceLineEndings("\n").Split('\n');
         var line = Array.FindIndex(lines, text => text.Contains(written));
         Assert.AreEqual(line, Array.FindLastIndex(lines, text => text.Contains(written)), $"'{written}' is written once");
         var word = System.Text.RegularExpressions.Regex.Match(written, $@"\b{name}\b");
@@ -195,6 +240,44 @@ public sealed class CandidateHoverTests
         StringAssert.StartsWith(hover, "```vba\nDim o As Object\n```\n\n"
             + SymbolTexts.Candidates("o", ["Lab.Shelf"], isComplete: true, isInferred: true, CultureInfo.CurrentUICulture));
     }
+
+    // a member of an object the code Sets to a class is the member completion lists after the '.', and a hover over it is the hover over its declaration.
+    [TestMethod]
+    [DataRow("Main.bas", "book.Deposit 50", "Deposit", "Account.cls", "Public Sub Deposit(", DisplayName = "a method of a class module")]
+    [DataRow("Main.bas", "Debug.Print book.Balance", "Balance", "Account.cls", "Public Balance As Currency", DisplayName = "a field of a class module")]
+    [DataRow("Ledger.vbs", "purse.Add 50", "Add", "Ledger.vbs", "Public Sub Add(", DisplayName = "a method of a script's class block")]
+    [DataRow("Ledger.vbs", "WScript.Echo purse.Cash", "Cash", "Ledger.vbs", "Public Cash", DisplayName = "a field of a script's class block")]
+    public async Task AMemberOfAnObjectOfAnInferredClass_IsHoveredAsItsDeclaration(
+        string document, string written, string name, string declaredIn, string declaration)
+    {
+        var workspace = (await Workspace().ComposeAsync(CancellationToken.None))!;
+        var declared = workspace.Hover(Document(declaredIn), At(SourceOf(declaredIn), declaration, name));
+        Assert.IsNotNull(declared, $"the hover over {name} where it is declared");
+
+        var used = workspace.Hover(Document(document), At(SourceOf(document), written, name));
+
+        Assert.IsNotNull(used, $"a hover over {name} in '{written}'");
+        Assert.AreEqual(declared.Value.Hover.Declaration, used.Value.Hover.Declaration);
+        Assert.AreEqual(declared.Value.Hover.Container, used.Value.Hover.Container);
+    }
+
+    // the class the object is inferred to be of declares no Withdraw: the hover says nothing rather than guess.
+    [TestMethod]
+    public async Task AMemberNoInferredClassDeclares_HasNoHover()
+    {
+        var workspace = (await Workspace().ComposeAsync(CancellationToken.None))!;
+        var receiver = workspace.Hover(Document("Main.bas"), At("book.Withdraw 10", "book"))?.Hover.Candidates;
+        CollectionAssert.AreEqual(new[] { "Account" }, receiver?.Candidates.ToArray(), "the premise: book is inferred to be an Account");
+
+        Assert.IsNull(workspace.Hover(Document("Main.bas"), At("book.Withdraw 10", "Withdraw")));
+    }
+
+    private static string SourceOf(string fileName) => fileName switch
+    {
+        "Main.bas" => Main,
+        "Account.cls" => Account,
+        _ => Ledger,
+    };
 
     private static async Task<string> MarkdownAsync(string written, string name)
     {

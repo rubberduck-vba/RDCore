@@ -41,7 +41,7 @@ public sealed class DeclaredTypeBindingTests
         (Uri Uri, ModuleType ModuleType, ModuleParseResult Parse) main, string? projectName,
         params (Uri Uri, ModuleType ModuleType, ModuleParseResult Parse)[] modules)
     {
-        var composition = WorkspaceSymbolResolver.ComposeWithScopes(Root, [.. modules, main], new IntrinsicSymbolResolver(), projectName);
+        var composition = WorkspaceSymbolResolver.ComposeWithScopes(Root, [.. modules, main], new IntrinsicSymbolResolver(), true, projectName);
 
         Assert.IsTrue(composition.ScopeTree.TryGetScope(ModuleUri("Main.Run"), out var scope));
         var run = main.Parse.SyntaxTree!.Children.OfType<MemberDeclarationNode>().Single(member => member.Name == "Run");
@@ -115,7 +115,7 @@ public sealed class DeclaredTypeBindingTests
         var library = Class("Library",
             "Public Field As Widget\r\n" +
             "Public Function Make(ByVal source As Widget) As Widget\r\nEnd Function\r\n");
-        var composition = WorkspaceSymbolResolver.ComposeWithScopes(Root, [widget, library], new IntrinsicSymbolResolver());
+        var composition = WorkspaceSymbolResolver.ComposeWithScopes(Root, [widget, library], new IntrinsicSymbolResolver(), true);
 
         var module = Assert.IsInstanceOfType<VBClassModuleSymbol>(
             composition.Resolver.ResolveType("Library", ScopeKind.Global, StaticSymbol.GlobalUri).Symbol);
@@ -168,7 +168,7 @@ public sealed class DeclaredTypeBindingTests
     private static VBType DeclaredTypeOfLocal(string declaration, string moduleLevel, params (Uri Uri, ModuleType ModuleType, ModuleParseResult Parse)[] modules)
     {
         var main = Std("Main", $"{moduleLevel}Sub Run()\r\n{declaration}\r\nEnd Sub\r\n");
-        var composition = WorkspaceSymbolResolver.ComposeWithScopes(Root, [.. modules, main], new IntrinsicSymbolResolver(), projectName: "MyProject");
+        var composition = WorkspaceSymbolResolver.ComposeWithScopes(Root, [.. modules, main], new IntrinsicSymbolResolver(), true, projectName: "MyProject");
 
         var local = composition.Resolver.ResolveValue("w", ScopeKind.Unallocated, ModuleUri("Main.Run")).Symbol;
         return Assert.IsInstanceOfType<ITypedSymbol>(local).ResolvedType;

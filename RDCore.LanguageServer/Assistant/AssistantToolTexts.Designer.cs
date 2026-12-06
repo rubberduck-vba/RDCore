@@ -170,9 +170,9 @@ namespace RDCore.LanguageServer.Assistant {
             }
         }
 
-        internal static string NotAdvertised {
+        internal static string DiagnosticsUnavailable {
             get {
-                return ResourceManager.GetString("NotAdvertised", resourceCulture);
+                return ResourceManager.GetString("DiagnosticsUnavailable", resourceCulture);
             }
         }
 

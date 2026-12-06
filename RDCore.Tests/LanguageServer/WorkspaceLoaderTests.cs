@@ -56,8 +56,8 @@ public sealed class WorkspaceLoaderTests
         var projectFiles = ProjectService(fs);
         return new WorkspaceService(
             state, logger ?? NullLogger<WorkspaceService>.Instance,
-            fs.Path, fs.File, fs.Directory, projectFiles, documents, documentStates,
-            () => ProtocolSupportedLanguage.VBA, new WorkspaceProjects(projectFiles), TestProjectFileLoader.Of(fs));
+            fs.Path, fs.File, projectFiles, documents, documentStates,
+            () => SupportedLanguages.RDVBA, new WorkspaceProjects(projectFiles), TestProjectFileLoader.Of(fs));
     }
 
     private static IServerStateProvider InitializingState()
@@ -588,8 +588,8 @@ public sealed class WorkspaceLoaderTests
         var documentStates = new DocumentStateProvider(NullLogger<DocumentStateProvider>.Instance);
         var documents = new WorkspaceDocumentService(documentStates, NullLogger<WorkspaceDocumentService>.Instance, fs.Path, fs.File);
         var sut = new WorkspaceService(
-            InitializingState(), NullLogger<WorkspaceService>.Instance, fs.Path, fs.File, fs.Directory, projectFiles, documents, documentStates,
-            () => ProtocolSupportedLanguage.VBA, new WorkspaceProjects(projectFiles), TestProjectFileLoader.Of(fs));
+            InitializingState(), NullLogger<WorkspaceService>.Instance, fs.Path, fs.File, projectFiles, documents, documentStates,
+            () => SupportedLanguages.RDVBA, new WorkspaceProjects(projectFiles), TestProjectFileLoader.Of(fs));
 
         var error = await Assert.ThrowsExactlyAsync<IOException>(() => sut.LoadAsync(Root, [Root], (_, choices, _) => Task.FromResult<string?>(choices[0])));
 
@@ -609,15 +609,16 @@ public sealed class WorkspaceLoaderTests
         var documentStates = new DocumentStateProvider(NullLogger<DocumentStateProvider>.Instance);
         var documents = new WorkspaceDocumentService(documentStates, NullLogger<WorkspaceDocumentService>.Instance, fs.Path, fs.File);
         var sut = new WorkspaceService(
-            InitializingState(), NullLogger<WorkspaceService>.Instance, fs.Path, fs.File, fs.Directory, projectFiles, documents, documentStates,
-            () => ProtocolSupportedLanguage.VBA, new WorkspaceProjects(projectFiles), TestProjectFileLoader.Of(fs));
+            InitializingState(), NullLogger<WorkspaceService>.Instance, fs.Path, fs.File, projectFiles, documents, documentStates,
+            () => SupportedLanguages.RDVBA, new WorkspaceProjects(projectFiles), TestProjectFileLoader.Of(fs));
         await Assert.ThrowsExactlyAsync<IOException>(() => sut.LoadAsync(Root, [Root], (_, choices, _) => Task.FromResult<string?>(choices[0])));
         // the server goes on to run, as the language server does after a load that failed.
         var running = Substitute.For<IServerStateProvider>();
         running.State.Returns(ServerState.Running);
         var reload = new WorkspaceReloadService(running, projectFiles, documents, sut, documentStates, Substitute.For<RDCore.LanguageServer.Parsing.IParsingClientService>(),
             Substitute.For<RDCore.LanguageServer.Symbols.ISymbolSyncService>(), Substitute.For<RDCore.LanguageServer.IPlatformOrchestrationService>(), fs.Path,
-            Substitute.For<IWorkspaceRefresh>(), NullLogger<WorkspaceReloadService>.Instance);
+            Substitute.For<IWorkspaceRefresh>(), NullLogger<WorkspaceReloadService>.Instance,
+            Microsoft.Extensions.Options.Options.Create(new RDCore.SDK.Server.Configuration.SdkAppOptions()));
 
         var step = await reload.BeginChangeAsync(project => project.WithModule(new RDCoreModule { RelativeUri = "src/Renamed.bas" }), CancellationToken.None);
 
@@ -675,8 +676,8 @@ public sealed class WorkspaceLoaderTests
         var documents = new WorkspaceDocumentService(documentStates, NullLogger<WorkspaceDocumentService>.Instance, fs.Path, fs.File);
         var logger = new CapturingLogger();
         var sut = new WorkspaceService(
-            InitializingState(), logger, fs.Path, file, fs.Directory, projectFiles, documents, documentStates,
-            () => ProtocolSupportedLanguage.VBA, new WorkspaceProjects(projectFiles), TestProjectFileLoader.Of(fs));
+            InitializingState(), logger, fs.Path, file, projectFiles, documents, documentStates,
+            () => SupportedLanguages.RDVBA, new WorkspaceProjects(projectFiles), TestProjectFileLoader.Of(fs));
 
         var error = await Assert.ThrowsExactlyAsync<ProjectFileNotPutBackException>(() => sut.LoadAsync(Root, [Root], (_, choices, _) => Task.FromResult<string?>(choices[0])));
         return (error, fs, logger);

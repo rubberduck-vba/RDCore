@@ -84,7 +84,7 @@ internal sealed class TypeLibraryExporter(bool includeDescriptions = true)
                 case TYPEKIND.TKIND_COCLASS:
                     if (!flags.HasFlag(TYPEFLAGS.TYPEFLAG_FRESTRICTED))
                     {
-                        classes.Add(DescribeCoclass(loaded, info, attr, name, flags));
+                        classes.Add(DescribeCoclass(info, attr, name, flags));
                     }
 
                     break;
@@ -100,14 +100,14 @@ internal sealed class TypeLibraryExporter(bool includeDescriptions = true)
                             Name = name,
                             Description = Doc(info, -1),
                             IsHidden = flags.HasFlag(TYPEFLAGS.TYPEFLAG_FHIDDEN),
-                            Members = Ordered(MembersOf(loaded, info, [])),
+                            Members = Ordered(MembersOf(info, [])),
                         });
                     }
 
                     break;
 
                 case TYPEKIND.TKIND_MODULE:
-                    modules.Add(DescribeModule(loaded, info, attr, name, flags));
+                    modules.Add(DescribeModule(info, attr, name, flags));
                     break;
 
                 case TYPEKIND.TKIND_RECORD or TYPEKIND.TKIND_UNION:
@@ -138,7 +138,8 @@ internal sealed class TypeLibraryExporter(bool includeDescriptions = true)
         return new TypeLibraryExport(description, _dependencies, [.. _skipped.Distinct()]);
     }
 
-    private ClassDescription DescribeCoclass(LoadedTypeLibrary loaded, ITypeInfo info, TYPEATTR attr, string name, TYPEFLAGS flags)
+    // the interface a coclass's members are declared by and the one it raises its events through: of each kind, the one flagged default, or the first.
+    private static (ITypeInfo? Interface, ITypeInfo? Source) DefaultsOf(ITypeInfo info, TYPEATTR attr)
     {
         ITypeInfo? defaultInterface = null;
         ITypeInfo? defaultSource = null;
@@ -161,6 +162,13 @@ internal sealed class TypeLibraryExporter(bool includeDescriptions = true)
             }
         }
 
+        return (defaultInterface, defaultSource);
+    }
+
+    private ClassDescription DescribeCoclass(ITypeInfo info, TYPEATTR attr, string name, TYPEFLAGS flags)
+    {
+        var (defaultInterface, defaultSource) = DefaultsOf(info, attr);
+
         // the default interface is a type name of its own, which the class's members are declared by: IReturnBoolean of ReturnBoolean. One the class names itself
         // after, or that is IDispatch - a class that declares no interface of its own - is no other name.
         var interfaceName = defaultInterface is null ? null : Name(defaultInterface);
@@ -178,14 +186,14 @@ internal sealed class TypeLibraryExporter(bool includeDescriptions = true)
             IsApplication = flags.HasFlag(TYPEFLAGS.TYPEFLAG_FAPPOBJECT),
             DefaultInterface = namesItsInterface ? interfaceName : null,
             IsDefaultInterfaceHidden = namesItsInterface && ((TYPEFLAGS)Attr(defaultInterface!).wTypeFlags).HasFlag(TYPEFLAGS.TYPEFLAG_FHIDDEN),
-            Members = defaultInterface is null ? [] : Ordered(MembersOf(loaded, defaultInterface, [])),
-            Events = defaultSource is null ? [] : [.. EventsOf(loaded, defaultSource)],
+            Members = defaultInterface is null ? [] : Ordered(MembersOf(defaultInterface, [])),
+            Events = defaultSource is null ? [] : [.. EventsOf(defaultSource)],
         };
     }
 
     // a module's functions are procedures of a standard module, called on no object (stdole's StdFunctions declares LoadPicture and SavePicture), and its
     // constants are its Public Consts (DAO's LanguageConstants). Its variables are not described, and are said.
-    private ModuleDescription DescribeModule(LoadedTypeLibrary loaded, ITypeInfo info, TYPEATTR attr, string name, TYPEFLAGS flags)
+    private ModuleDescription DescribeModule(ITypeInfo info, TYPEATTR attr, string name, TYPEFLAGS flags)
     {
         var members = new List<MemberDescription>();
         var constants = new List<ConstantDescription>();
@@ -195,7 +203,7 @@ internal sealed class TypeLibraryExporter(bool includeDescriptions = true)
             var function = Marshal.PtrToStructure<FUNCDESC>(pointer);
             try
             {
-                if (Member(loaded, info, function) is { } member)
+                if (Member(info, function) is { } member)
                 {
                     members.Add(member);
                 }
@@ -279,7 +287,7 @@ internal sealed class TypeLibraryExporter(bool includeDescriptions = true)
     }
 
     // the members of an interface and of every interface it inherits, but for what every automation object has.
-    private IEnumerable<MemberDescription> MembersOf(LoadedTypeLibrary loaded, ITypeInfo info, HashSet<Guid> visited)
+    private IEnumerable<MemberDescription> MembersOf(ITypeInfo info, HashSet<Guid> visited)
     {
         var attr = Attr(info);
         if (attr.guid == IUnknown || attr.guid == IDispatch || !visited.Add(attr.guid))
@@ -294,7 +302,7 @@ internal sealed class TypeLibraryExporter(bool includeDescriptions = true)
             var function = Marshal.PtrToStructure<FUNCDESC>(pointer);
             try
             {
-                member = Member(loaded, info, function);
+                member = Member(info, function);
             }
             catch (COMException exception) when (exception.HResult == CannotLoadLibrary)
             {
@@ -329,7 +337,7 @@ internal sealed class TypeLibraryExporter(bool includeDescriptions = true)
             List<MemberDescription> properties;
             try
             {
-                properties = [.. DispatchProperty(loaded, info, variable)];
+                properties = [.. DispatchProperty(info, variable)];
             }
             catch (COMException exception) when (exception.HResult == CannotLoadLibrary)
             {
@@ -347,7 +355,7 @@ internal sealed class TypeLibraryExporter(bool includeDescriptions = true)
         {
             info.GetRefTypeOfImplType(i, out var href);
             info.GetRefTypeInfo(href, out var baseInfo);
-            foreach (var inherited in MembersOf(loaded, baseInfo, visited))
+            foreach (var inherited in MembersOf(baseInfo, visited))
             {
                 yield return inherited;
             }
@@ -363,7 +371,7 @@ internal sealed class TypeLibraryExporter(bool includeDescriptions = true)
 
     private void Skip(string what, ITypeInfo info, int memberId) => _skipped.Add($"{what} {Name(info)}.{NameOf(info, memberId)}");
 
-    private IEnumerable<MemberDescription> DispatchProperty(LoadedTypeLibrary loaded, ITypeInfo info, VARDESC variable)
+    private IEnumerable<MemberDescription> DispatchProperty(ITypeInfo info, VARDESC variable)
     {
         var varFlags = (VARFLAGS)variable.wVarFlags;
         if (variable.varkind != VARKIND.VAR_DISPATCH || varFlags.HasFlag(VARFLAGS.VARFLAG_FRESTRICTED))
@@ -394,7 +402,7 @@ internal sealed class TypeLibraryExporter(bool includeDescriptions = true)
         }
     }
 
-    private MemberDescription? Member(LoadedTypeLibrary loaded, ITypeInfo info, FUNCDESC function)
+    private MemberDescription? Member(ITypeInfo info, FUNCDESC function)
     {
         var flags = (FUNCFLAGS)function.wFuncFlags;
 
@@ -482,7 +490,7 @@ internal sealed class TypeLibraryExporter(bool includeDescriptions = true)
     private static ImmutableArray<MemberDescription> Ordered(IEnumerable<MemberDescription> members)
         => [.. members.GroupBy(member => member.Name, StringComparer.OrdinalIgnoreCase).SelectMany(group => group.OrderBy(member => member.Kind))];
 
-    private List<EventDescription> EventsOf(LoadedTypeLibrary loaded, ITypeInfo source)
+    private List<EventDescription> EventsOf(ITypeInfo source)
     {
         var attr = Attr(source);
         var events = new List<EventDescription>();
@@ -672,24 +680,7 @@ internal sealed class TypeLibraryExporter(bool includeDescriptions = true)
                 continue;
             }
 
-            ITypeInfo? chosen = null;
-            for (var j = 0; j < attr.cImplTypes; j++)
-            {
-                info.GetImplTypeFlags(j, out var flags);
-                if (flags.HasFlag(IMPLTYPEFLAGS.IMPLTYPEFLAG_FSOURCE))
-                {
-                    continue;
-                }
-
-                info.GetRefTypeOfImplType(j, out var href);
-                info.GetRefTypeInfo(href, out var implemented);
-                if (chosen is null || flags.HasFlag(IMPLTYPEFLAGS.IMPLTYPEFLAG_FDEFAULT))
-                {
-                    chosen = implemented;
-                }
-            }
-
-            if (chosen is not null)
+            if (DefaultsOf(info, attr).Interface is { } chosen)
             {
                 map.TryAdd(Attr(chosen).guid, Name(info));
             }

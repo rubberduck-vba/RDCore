@@ -121,7 +121,6 @@ internal sealed partial class ProcedureAnalysis
                 return new TextSlotNode(slot);
 
             case BoundName { Symbol: var function } when ResultIsText && IsOwnFunction(function):
-                NeedsFrame = true;
                 return new TextResultNode();
 
             // a Variant variable, outside an instruction that calls inside an expression: one that holds what compiled code writes no text of is given to
@@ -185,8 +184,8 @@ internal sealed partial class ProcedureAnalysis
                 return LibraryVariantTextOf(converting);
 
             // a function or a Property Get of the workspace that returns a String, called inside an instruction that calls (TextCallOf).
-            case var textCall when TextCalledBy(textCall) is { } function:
-                return TextCallOf(textCall, function);
+            case var textCall when TextCalledBy(textCall) is not null:
+                return TextCallOf(textCall);
 
             // a number of a whole type, a Single or a Double let-coerced to String (MS-VBAL §5.5.1.2.4), as the interpreter's let-coercion writes it, a
             // Single or a Double in the regional settings of the session as it runs: a Currency, a Boolean and a Date are the interpreter's. A node whose
@@ -237,7 +236,7 @@ internal sealed partial class ProcedureAnalysis
 
     // the library's Chr$ (IStdStringsModule.ChrString), by the member the library declares it as, which no procedure of the workspace is.
     private static readonly string ChrString
-        = StdLibSymbolReader.ExternalTargetOf(typeof(IStdStringsModule), typeof(IStdStringsModule).GetMethod(nameof(IStdStringsModule.ChrString))!);
+        = Target<IStdStringsModule>(nameof(IStdStringsModule.ChrString));
 
     private static bool IsChrString(Symbol symbol)
         => StandardLibrary.IsLibraryMember(symbol) && symbol.GetProperty(SymbolProperties.ExternalTarget) == ChrString;
@@ -246,7 +245,7 @@ internal sealed partial class ProcedureAnalysis
     // its frame's, or the one its frame would have.
     private PayloadNode? CompareText(BoundBinary compared)
     {
-        if (OperatorTokens.ComparisonOf(compared.Plan!.Operator) is not { } comparison)
+        if (VariantOperators.ComparisonOf(compared.Plan!.Operator) is not { } comparison)
         {
             return Unsupported(compared);
         }

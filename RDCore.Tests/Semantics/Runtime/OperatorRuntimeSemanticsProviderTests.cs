@@ -20,7 +20,7 @@ namespace RDCore.Tests.Semantics.Runtime;
 public sealed class OperatorRuntimeSemanticsProviderTests
 {
     private static readonly SyntaxNodeId NodeId = new("file://rdcore-test", [1]);
-    private static readonly IRuntimeSession Session = Substitute.For<IRuntimeSession>();
+    private static readonly IRuntimeSession Session = SubstituteSession.Create();
 
     private static IOperatorRuntimeSemanticsProvider Provider()
         => new OperatorRuntimeSemanticsProvider(Substitute.For<ILetCoercionRuntimeSemanticsProvider>(), Substitute.For<IErrorDetailsRecorder>());

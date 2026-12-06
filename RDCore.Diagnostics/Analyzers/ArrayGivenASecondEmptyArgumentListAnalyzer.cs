@@ -32,7 +32,7 @@ internal sealed class ArrayGivenASecondEmptyArgumentListAnalyzer : IModuleAnalyz
         return module.Descendants().OfType<IndexExpressionNode>()
             .Where(index => IndexExpressionNode.IsEmptyArgumentList(index.Arguments)
                 && index.Callee is IndexExpressionNode given && IndexExpressionNode.IsEmptyArgumentList(given.Arguments)
-                && facts.TryGetValue(given.Identity, out var callee) && callee.DeclaredType == VBTypeNames.VBArray
+                && facts.TryGetValue(given.Identity, out var callee) && callee.IsArray
                 && facts.TryGetValue(index.Identity, out var fact) && !fact.Flags.HasFlag(ValueExpressionSemanticFlags.ProcedureCall))
             .Select(index => new AnalyzerFinding(
                 RDCoreDiagnosticId.ArrayGivenASecondEmptyArgumentList.ToCode(),

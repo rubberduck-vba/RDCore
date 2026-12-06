@@ -33,8 +33,9 @@ internal static class DeferredUses
                 ? type
                 : null;
 
-        ImmutableArray<string> TypesOf(IEnumerable<ExpressionNode> arguments)
-            => [.. arguments.Select(argument => (TypeOf(argument) ?? VBUnknownType.TypeInfo).Name)];
+        // an empty argument list, `F()`, is parsed as one missing argument.
+        ImmutableArray<string> TypesOf(ImmutableArray<ExpressionNode> arguments)
+            => arguments is [MissingArgumentNode] ? [] : [.. arguments.Select(argument => (TypeOf(argument) ?? VBUnknownType.TypeInfo).Name)];
 
         var roles = new Dictionary<SyntaxNodeId, Role>();
         void ReadInto(ExpressionNode value, ExpressionNode target)

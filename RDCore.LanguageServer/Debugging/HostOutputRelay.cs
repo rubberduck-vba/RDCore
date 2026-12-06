@@ -12,25 +12,7 @@ namespace RDCore.LanguageServer.Debugging;
 /// that whoever got the response (<see cref="ExecuteResult.StreamedLines"/>) can wait for the lines that came before it instead of saying what the program did
 /// before what it printed.
 /// </remarks>
-internal interface IHostOutputRelay
-{
-    /// <summary>Raised for each notification, in the order they arrived, before the lines are counted as arrived.</summary>
-    event Action<IReadOnlyList<string>>? Printed;
-
-    /// <summary>Takes a notification from the environment host.</summary>
-    /// <param name="notification">The lines, and how many the host has said in all.</param>
-    void Publish(HostOutputNotification notification);
-
-    /// <summary>
-    /// Completes when the lines the host has said, up to <paramref name="total"/> of them, have all arrived.
-    /// </summary>
-    /// <param name="total">How many lines the host had said when it answered.</param>
-    /// <param name="timeout">How long to wait for lines that do not come: a host that was lost does not say them.</param>
-    /// <param name="token">A token that cancels the wait.</param>
-    Task WaitForAsync(long total, TimeSpan timeout, CancellationToken token);
-}
-
-internal sealed class HostOutputRelay : IHostOutputRelay
+internal sealed class HostOutputRelay
 {
     private readonly object _sync = new();
     private readonly TimeProvider _clock;
@@ -66,6 +48,7 @@ internal sealed class HostOutputRelay : IHostOutputRelay
         advanced.TrySetResult();
     }
 
+    // the wait has a timeout: a host that was lost never says the lines it counted.
     public async Task WaitForAsync(long total, TimeSpan timeout, CancellationToken token)
     {
         using var expiry = new CancellationTokenSource(timeout, _clock);
@@ -98,7 +81,7 @@ internal sealed class HostOutputRelay : IHostOutputRelay
 /// <summary>
 /// Handles <c>rdcore/host/output</c>: the lines a program printed, from the environment host.
 /// </summary>
-internal sealed class HostOutputHandler(IHostOutputRelay relay) : IJsonRpcNotificationHandler<HostOutputNotification>
+internal sealed class HostOutputHandler(HostOutputRelay relay) : IJsonRpcNotificationHandler<HostOutputNotification>
 {
     public Task<MediatR.Unit> Handle(HostOutputNotification request, CancellationToken cancellationToken)
     {

@@ -70,10 +70,11 @@ public sealed class DocumentModuleTests
         var source = GameSheet + "Public Function Visible() As Boolean\r\nEnd Function\r\n";
         var parse = new RDCore.Parsing.ModuleParser().Parse(new Uri(Path.Combine(Root, "doc", name + ".doccls")), source);
         var excel = Excel;
-        var libraries = new LibrarySymbolProvider(root, LibrarySymbolProvider.Load(excel.Source, [new RDCoreReference { Name = "Excel" }])).ProvideSymbols().ToList();
+        var libraries = new LibrarySymbolProvider(root, LibrarySymbolProvider.Load(excel.Source, [new RDCoreReference { Name = "Excel" }]), true)
+            .ProvideSymbols().ToList();
 
         var resolver = RDCore.Symbols.WorkspaceSymbolResolver.Compose(root, [(moduleUri, SDK.Model.AST.Declarations.ModuleType.DocumentModule, parse)],
-            new RDCore.Symbols.IntrinsicSymbolResolver(), "NavalBattle", libraries: libraries,
+            new RDCore.Symbols.IntrinsicSymbolResolver(), true, "NavalBattle", libraries: libraries,
             documentHosts: new Dictionary<string, DocClassType> { [name] = DocClassType.ExcelWorksheet });
         var reset = resolver.ResolveValue("Reset", SDK.Model.Symbols.Abstract.ScopeKind.Global, moduleUri).Symbol!;
 

@@ -63,7 +63,7 @@ token, which literal, which type) are carried in the diagnostic's verbose detail
 |[VBC09302](vbc09302.md)|Variable not defined|A name is used that no declaration defines, under Option Explicit|
 |[VBC09303](vbc09303.md)|Duplicate declaration in current scope|A name is declared more than once at one level of scope|
 |[VBC09304](vbc09304.md)|Invalid use of object|An object is used where a value of another kind is required|
-|[VBC09305](vbc09305.md)|Invalid ParamArray use|A ParamArray passed to a ByRef parameter of your own code|
+|[VBC09305](vbc09305.md)|Invalid ParamArray use|A ParamArray passed to a ByRef parameter of your own code, or given to ReDim or Erase|
 |[VBC09306](vbc09306.md)|Invalid ReDim|A ReDim re-dimensions a member of an object declared As Object|
 |[VBC09307](vbc09307.md)|Expected array|LBound or UBound is asked the bounds of a variable that can never hold an array|
 |[VBC09309](vbc09309.md)|Label not defined|A jump names a line label or line number the procedure does not define|
@@ -166,7 +166,7 @@ token, which literal, which type) are carried in the diagnostic's verbose detail
 |[VBR00017](vbr00017.md)|Can't perform requested operation|An operation is not possible in the state the session is in|
 |[VBR00018](vbr00018.md)|User interrupt occurred|The program is interrupted|
 |[VBR00020](vbr00020.md)|Resume without error|A `Resume` runs with no error to resume from|
-|[VBR00028](vbr00028.md)|Out of stack space|The call stack is full|
+|[VBR00028](vbr00028.md)|Out of stack space|The call stack is full, or a procedure has too many `GoSub`s pending|
 |[VBR00035](vbr00035.md)|Sub or Function not defined|A call names a procedure that is not defined|
 |[VBR00047](vbr00047.md)|Too many DLL application clients|A `Declare`d library has more clients than it supports|
 |[VBR00048](vbr00048.md)|Error in loading DLL|A library named by a `Declare` cannot be loaded|
@@ -311,6 +311,9 @@ token, which literal, which type) are carried in the diagnostic's verbose detail
 |[RDC00313](rdc00313.md)|Redundant Step 1|A For loop that states Step 1|
 |[RDC00314](rdc00314.md)|Redundant ByRef modifier|A parameter that states ByRef, under the convention that leaves it unwritten|
 |[RDC00315](rdc00315.md)|Redundant module option|A module that states Option Base 0 or Option Compare Binary|
+|[RDC00318](rdc00318.md)|Obsolete vbObjectError|The `VBA` library's `vbObjectError`, which code that runs only on RD-VBA does not need|
+|[RDC00319](rdc00319.md)|Property accessor order|The accessors of a property that are not written as Get, Let, Set|
+|[RDC00404](rdc00404.md)|Invalid annotation|An annotation written where it annotates nothing it applies to|
 |[RDC00405](rdc00405.md)|Implementations should be private|A Public implementation of an interface member or handler of an event|
 |[RDC00407](rdc00407.md)|Unmatched event handler|A handler of a form control's event that does not match the event, and that nothing calls|
 |[RDC00408](rdc00408.md)|Underscore in a public class member|A public member of a class module with an underscore in its name|
@@ -322,6 +325,11 @@ token, which literal, which type) are carried in the diagnostic's verbose detail
 |[RDC00416](rdc00416.md)|Module annotation has a short form|A `'@ModuleDescription` or `'@IgnoreModule` of a block's module, written `'@Description` or `'@Ignore` above the block's header|
 |[RDC00417](rdc00417.md)|Folder annotation not the file's folder|A `'@Folder` that does not name the file's folder under the project's root|
 |[RDC00418](rdc00418.md)|Ignore annotation names no diagnostic|An argument of `'@Ignore` or `'@IgnoreModule` that suppresses nothing|
+|[RDC00419](rdc00419.md)|Unrecognized annotation|An annotation that nothing the platform loads declares|
+|[RDC00420](rdc00420.md)|Duplicated annotation|An annotation written twice for one module, procedure or variable|
+|[RDC00421](rdc00421.md)|Annotation in an incompatible kind of module|An annotation in a kind of module it does not apply to|
+|[RDC00422](rdc00422.md)|Missing annotation argument|An annotation with no argument for a required parameter|
+|[RDC00423](rdc00423.md)|Superfluous annotation argument|An annotation with more arguments than its parameters take|
 |[RDC01001](rdc01001.md)|Use meaningful identifier names|A name too short, ending with a digit, or without a vowel|
 |[RDC01002](rdc01002.md)|Hungarian notation|A name that begins with a prefix that states its type|
 |[RDC01003](rdc01003.md)|Empty If block|An `If` or `ElseIf` branch with no statement|
@@ -392,6 +400,7 @@ token, which literal, which type) are carried in the diagnostic's verbose detail
 |[RDC11051](rdc11051.md)|Set to an incompatible class|`Set shape = item`, no object of `item`'s class an object of `shape`'s or of a class that implements it: VBA compiles it, and raises error 13 every time it runs with an object|
 |[RDC11052](rdc11052.md)|Argument of an incompatible class|`Draw item`, no object of `item`'s class an object of the parameter's class or of a class that implements it: VBA compiles it, and raises error 13 every time it is made with an object|
 |[RDC11053](rdc11053.md)|Member not on the declared interface|A member that a library's class does not declare (`ws.Rnage` of a `Worksheet`): looked up when the code runs|
+|[RDC11054](rdc11054.md)|Module named with a reserved identifier|A module named `Shared` or `Circle`: MS-VBAL says a module's name should not be a reserved identifier, and Office VBA's editor does not import it|
 |[RDC20001](rdc20001.md)|Edit not applied to the waiting program|Made while it waits in the debugger, which can't go on with it|
 |[RDC30001](rdc30001.md)|No entry point|`rdc run` or `rdc build` of a workspace with no `Sub Main`, an entry point the `.rdproj` names that nothing declares, or a library|
 |[RDC30002](rdc30002.md)|More than one entry point|`rdc run` or `rdc build` of a workspace where more than one standard module declares a `Sub Main`, and the `.rdproj` names none|

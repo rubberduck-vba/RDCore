@@ -15,7 +15,6 @@ using RDCore.SDK.Runtime.Libraries;
 using RDCore.Runtime.LanguageCore.Static.Abstract;
 using System.Collections.Immutable;
 using RDCore.SDK.Semantics;
-using ExpressionClassification = RDCore.SDK.Semantics.ExpressionClassification;
 
 namespace RDCore.Runtime.LanguageCore.Static;
 
@@ -31,6 +30,16 @@ public static class ObjectClassInference
         StaticEvaluationContext context, ExpressionNode receiver, ScopeTree tree, IReadOnlyList<(Uri Uri, ModuleNode Module)> project,
         Func<string, IReadOnlyList<Symbol>>? described)
         => [.. new CandidateClasses(context, tree, project, described).OfValue(receiver, context.Scope) ?? []];
+
+    // the members of the object an expression declared Object or Variant is, from its candidate classes (CandidateClassesOf), each name once (the first
+    // class's where several declare it), and marked as inferred: what completion lists after the '.', and what a hover over one of them says.
+    public static IReadOnlyList<CompletionCandidate> InferredMembersOf(
+        StaticEvaluationContext context, ExpressionNode receiver, ScopeTree tree, IReadOnlyList<(Uri Uri, ModuleNode Module)> project,
+        Func<string, IReadOnlyList<Symbol>>? described)
+        => [.. CandidateClassesOf(context, receiver, tree, project, described)
+            .SelectMany(CompletionCandidates.MembersOf)
+            .DistinctBy(candidate => candidate.Label, StringComparer.OrdinalIgnoreCase)
+            .Select(candidate => candidate with { IsInferred = true })];
 
     // a class of an unreferenced library is read from its description: it is never a name the code can use, and the workspace is not composed with it.
     public static VBClassType? ClassOf(ObjectCreationFact candidate, ISymbolResolver resolver, Uri origin, Func<string, IReadOnlyList<Symbol>>? described)
@@ -76,7 +85,7 @@ public static class ObjectClassInference
         => context.Resolver.ResolveValue(name, ScopeKind.Local, ScopeOf(tree, moduleUri, name).Uri).Symbol?.SemanticId == variable;
 
     private static LexicalScope ScopeOf(ScopeTree tree, Uri moduleUri, ExpressionNode name)
-        => tree.ScopeFor(CompletionCandidates.OriginAt(tree, moduleUri, name.Location.Range.Start, name.Location.Uri));
+        => tree.ScopeFor(CompletionCandidates.OriginAt(tree, moduleUri, name.SourceLocation.Range.Start, name.SourceLocation.Uri));
 
     private sealed class CandidateClasses(
         StaticEvaluationContext context, ScopeTree tree, IReadOnlyList<(Uri Uri, ModuleNode Module)> project, Func<string, IReadOnlyList<Symbol>>? described)
@@ -221,7 +230,7 @@ public static class ObjectClassInference
             {
                 if (assignment is not { Kind: AssignmentKind.Set, Target: SimpleNameExpressionNode target }
                     || !string.Equals(target.IdentifierName, function.Name, StringComparison.OrdinalIgnoreCase)
-                    || !Contains(function.Range, target.Location.Range.Start))
+                    || !Contains(function.Range, target.SourceLocation.Range.Start))
                 {
                     continue;
                 }
@@ -245,13 +254,12 @@ public static class ObjectClassInference
         private VBClassType? PassedTo(VBParameterSymbol parameter)
         {
             var procedureId = new SemanticId(parameter.ParentUri);
-            if (!tree.TryGetScope(parameter.ParentUri, out var procedureScope) || DeclaredMember(procedureId) is not { } procedure)
+            if (!tree.TryGetScope(parameter.ParentUri, out _) || DeclaredMember(procedureId) is not VBTypeMemberSymbol procedure)
             {
                 return null;
             }
 
-            var position = procedureScope.Declarations.OfType<VBParameterSymbol>()
-                .OrderBy(each => each.Range.Start.Line).ThenBy(each => each.Range.Start.Character)
+            var position = MemberParameters.WithoutMe(MemberParameters.Of(procedure))
                 .Select(each => each.SemanticId).ToList().IndexOf(parameter.SemanticId);
             VBClassType? passed = null;
             foreach (var (uri, module) in project)

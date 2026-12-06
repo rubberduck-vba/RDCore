@@ -1,4 +1,5 @@
 using RDCore.SDK.Model;
+using RDCore.SDK.Semantics;
 using RDCore.SDK.Model.AST.Abstract;
 using RDCore.SDK.Model.AST.Declarations;
 using RDCore.SDK.Model.AST.Expressions;
@@ -43,12 +44,7 @@ internal static class BareFunctionReferenceStaticSemantics
         ForEachStatementNode loop => new[] { loop.ControlExpression, loop.NextExpression }.OfType<ExpressionNode>(),
         MidStatementNode mid => [mid.Target],
         RedimDeclarationNode redim => [redim.Target],
-        GoToStatementNode goTo => [goTo.LabelExpression],
-        GoSubStatementNode goSub => [goSub.LabelExpression],
-        OnGoToStatementNode onGoTo => onGoTo.Labels,
-        OnGoSubStatementNode onGoSub => onGoSub.Labels,
-        OnErrorGoToStatementNode onError => [onError.LabelExpression],
-        ResumeStatementNode { LabelExpression: { } label } => [label],
+        _ when statement.JumpTargets() is { IsEmpty: false } targets => targets,
         KeywordStatementNode { Token: Tokens.Erase } erase => erase.Inputs.OfType<ExpressionNode>(),
         KeywordStatementNode { Token: Tokens.RaiseEvent, Inputs: [ExpressionNode raised, ..] } => [raised],
         _ => StatementStaticSemanticsEvaluator.ReadIntoBy(statement),
@@ -111,9 +107,9 @@ internal static class BareFunctionReferenceStaticSemantics
             return null;
         }
 
-        return procedure.Parameters.FirstOrDefault(parameter => !(parameter.Name == Tokens.Me && parameter.ParameterKind == ParameterKind.ImplicitByRef)
+        return procedure.Parameters.FirstOrDefault(parameter => !parameter.IsImplicitMe
             && !parameter.IsOptional && parameter is not ParamArrayParameterSymbol) is { } required
-            ? VBCompileErrorInfo.For(VBCompileErrorId.ArgumentNotOptional, expression.Location,
+            ? VBCompileErrorInfo.For(VBCompileErrorId.ArgumentNotOptional, expression.SourceLocation,
                 string.Format(Exceptions.VBCompileError_NamedWithoutItsArguments_Verbose, procedure.Name, required.Name))
             : null;
     }

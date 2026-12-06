@@ -50,7 +50,7 @@ public record class ProgramLaunchRequestArguments : LaunchRequestArguments
 internal sealed class ProgramDebugAdapter(
     IDebugWorkspace workspace,
     IProgramDebugService debugging,
-    IHostOutputRelay output,
+    HostOutputRelay output,
     IEditStatusMonitor editStatus,
     ISessionStopRelay stops,
     ILogger<ProgramDebugAdapter> logger) :
@@ -115,7 +115,6 @@ internal sealed class ProgramDebugAdapter(
     private bool _stepped;
     private bool _paused;
     private bool _launching;
-    private bool _launched;
     private bool _started;
     private int _terminated;
     private ExecuteResult? _stoppedError;
@@ -162,7 +161,7 @@ internal sealed class ProgramDebugAdapter(
         {
             foreach (var line in lines)
             {
-                Say(line + "\n", OutputEventCategory.StandardOutput);
+                Say(line, OutputEventCategory.StandardOutput);
             }
         };
 
@@ -172,7 +171,7 @@ internal sealed class ProgramDebugAdapter(
         {
             if (previous.Edits.Length == 0 && current.Edits.Length > 0)
             {
-                Say(Told(DebuggerMessages.EditsNotApplied, current.Edits) + "\n", OutputEventCategory.Console);
+                Say(Told(DebuggerMessages.EditsNotApplied, current.Edits), OutputEventCategory.Console);
             }
         };
         editStatus.LoadedWhileSuspended += () =>
@@ -246,52 +245,38 @@ internal sealed class ProgramDebugAdapter(
             _launching = true;
         }
 
-        _entryPoint = string.IsNullOrWhiteSpace(request.EntryPoint) ? ProgramEntryPoint.Name : request.EntryPoint;
+        var named = string.IsNullOrWhiteSpace(request.EntryPoint) ? null : request.EntryPoint;
+        _entryPoint = named ?? ProgramEntryPoint.Name;
         _module = string.IsNullOrWhiteSpace(request.Module) ? null : request.Module;
+        await BringUpAsync(async token =>
+        {
+            await workspace.OpenAsync(token);
 
-        // a workspace that cannot be loaded, or a platform whose components cannot be brought up (no manifest), refuses the launch with what went wrong: the
-        // requests a client sends beside the launch, which wait for it, are answered with that too.
-        try
-        {
-            await workspace.OpenAsync(cancellationToken);
-        }
-        catch (OperationCanceledException)
-        {
-            _ = _opened.TrySetCanceled(CancellationToken.None);
-            throw;
-        }
-        catch (Exception exception)
-        {
-            _ = _opened.TrySetException(Refusal(exception.Message));
-            throw Refusal(exception.Message);
-        }
-
-        // a launch that names no module runs the program from where it starts: the one module that declares its entry point, which only the workspace's symbols
-        // tell, once it is open.
-        if (_module is null)
-        {
-            var declaring = await workspace.ModulesDeclaringAsync(_entryPoint, cancellationToken);
-            if (declaring is not [var only])
+            // a launch that names no module runs the program from where a run of it starts (rdc run): the procedure its build section names, a script's code, or
+            // its Sub Main, which only the workspace's symbols tell, once it is open.
+            if (_module is null)
             {
-                var refusal = Refusal(declaring.Count == 0
-                    ? string.Format(DebuggerMessages.NoModuleDeclaresTheEntryPoint, _entryPoint)
-                    : string.Format(DebuggerMessages.ModulesDeclaringTheEntryPoint, _entryPoint, string.Join(", ", declaring)));
-                _ = _opened.TrySetException(refusal);
-                throw refusal;
+                var found = await workspace.EntryPointAsync(named, token);
+                if (found is not { Module: { } module, EntryPoint: { } entryPoint })
+                {
+                    throw Refusal(found.Refusal switch
+                    {
+                        ProgramEntryPointRefusal.Ambiguous => string.Format(DebuggerMessages.ModulesDeclaringTheEntryPoint, string.Join(", ", found.Candidates)),
+                        ProgramEntryPointRefusal.Library => DebuggerMessages.LibraryIsNotRun,
+                        _ when named is not null => string.Format(DebuggerMessages.NoModuleDeclaresTheEntryPoint, named),
+                        _ => DebuggerMessages.NoEntryPoint,
+                    });
+                }
+
+                (_module, _entryPoint) = (module, entryPoint);
             }
 
-            _module = only;
-        }
+            if (!workspace.TryGetPath(_module, out _))
+            {
+                throw Refusal(string.Format(DebuggerMessages.NotAModuleOfTheWorkspace, _module));
+            }
+        }, cancellationToken);
 
-        if (!workspace.TryGetPath(_module, out _))
-        {
-            var refusal = Refusal(string.Format(DebuggerMessages.NotAModuleOfTheWorkspace, _module));
-            _ = _opened.TrySetException(refusal);
-            throw refusal;
-        }
-
-        _launched = true;
-        _ = _opened.TrySetResult();
         return new LaunchResponse();
     }
 
@@ -309,18 +294,32 @@ internal sealed class ProgramDebugAdapter(
             _attached = true;
         }
 
+        await BringUpAsync(workspace.OpenAsync, cancellationToken);
+        return new AttachResponse();
+    }
+
+    // the session of the workspace, brought up for a launch or an attach with what else the request needs of it. A workspace that cannot be loaded, a platform
+    // whose components cannot be brought up (no manifest), or a program that cannot be found refuses the request with what went wrong: the requests a client
+    // sends beside it, which wait for it, are answered with that too, and are cancelled with it.
+    private async Task BringUpAsync(Func<CancellationToken, Task> bringUp, CancellationToken token)
+    {
         try
         {
-            await workspace.OpenAsync(cancellationToken);
+            await bringUp(token);
         }
-        catch (InvalidOperationException exception)
+        catch (OperationCanceledException)
         {
-            _ = _opened.TrySetException(Refusal(exception.Message));
-            throw Refusal(exception.Message);
+            _ = _opened.TrySetCanceled(CancellationToken.None);
+            throw;
+        }
+        catch (Exception exception)
+        {
+            var refusal = exception as RpcErrorException ?? Refusal(exception.Message);
+            _ = _opened.TrySetException(refusal);
+            throw refusal;
         }
 
         _ = _opened.TrySetResult();
-        return new AttachResponse();
     }
 
     // the stop of a handler of an event that runs while no program runs: the client of a session it attached to is told of it as of a program that waits, once the
@@ -354,9 +353,9 @@ internal sealed class ProgramDebugAdapter(
         await _opened.Task.WaitAsync(cancellationToken);
         lock (_sync)
         {
-            if (!_launched || _started)
+            if (_started)
             {
-                throw Refusal(_started ? DebuggerMessages.ProgramStartedAlready : DebuggerMessages.NoProgramToStart);
+                throw Refusal(DebuggerMessages.ProgramStartedAlready);
             }
 
             _started = true;
@@ -386,14 +385,15 @@ internal sealed class ProgramDebugAdapter(
             };
         }
 
-        // a client sets the breakpoints of a file, and the host those of a module: each module of the file is given the ones on its lines, and one given none
-        // has its breakpoints cleared. Each answers for its own, which are put back in the order they were asked for.
+        // a client sets the breakpoints of a file, and the host those of a module in a file: each module of the file is given the ones on its lines, and one
+        // given none has its breakpoints in the file cleared; those a module of parts has in its other files stay. Each answers for its own, which are put
+        // back in the order they were asked for.
         var set = new DebugBreakpoint[requested.Length];
         var modules = requested.Select(breakpoint => ModuleAt(file, breakpoint.Line)).ToArray();
         foreach (var module in file.ModuleUris.Select(address => file.NameOf(address)!))
         {
             var at = Enumerable.Range(0, requested.Length).Where(index => string.Equals(modules[index], module, StringComparison.Ordinal)).ToArray();
-            var result = await debugging.SetBreakpointsAsync(module, [.. at.Select(index => requested[index])], cancellationToken);
+            var result = await debugging.SetBreakpointsAsync(module, file.File, [.. at.Select(index => requested[index])], cancellationToken);
             foreach (var (index, breakpoint) in at.Zip(result.Breakpoints))
             {
                 set[index] = breakpoint;
@@ -416,7 +416,7 @@ internal sealed class ProgramDebugAdapter(
                 Verified = IsWaitedAt(breakpoint),
                 Line = ToClientLine(breakpoint.Line),
                 Source = request.Source,
-                Message = breakpoint.ConditionError ?? (breakpoint.Verified ? null : DebuggerMessages.NoStatementOnLine),
+                Message = breakpoint.ConditionError ?? breakpoint.Message ?? (breakpoint.Verified ? null : DebuggerMessages.NoStatementOnLine),
             })),
         };
     }
@@ -544,7 +544,7 @@ internal sealed class ProgramDebugAdapter(
     // the client is answered the refusal, and told it.
     private void Refuse(string refused)
     {
-        Say(refused + "\n", OutputEventCategory.StandardError);
+        Say(refused, OutputEventCategory.StandardError);
         throw Refusal(refused);
     }
 
@@ -633,7 +633,7 @@ internal sealed class ProgramDebugAdapter(
         // what is left in the answer is the line the program left open.
         foreach (var line in result.Output)
         {
-            Say(line + "\n", OutputEventCategory.StandardOutput);
+            Say(line, OutputEventCategory.StandardOutput);
         }
 
         switch (result.Outcome)
@@ -649,14 +649,14 @@ internal sealed class ProgramDebugAdapter(
                 break;
             case ExecutionOutcome.Refused:
                 // the program is as it was: a request was made that it cannot be asked.
-                Say(result.ErrorMessage + "\n", OutputEventCategory.StandardError);
+                Say(result.ErrorMessage, OutputEventCategory.StandardError);
                 break;
             case var _ when beside:
                 // an error a handler or a statement of the debug console left unhandled is said, and ends that, and not the session.
-                Say(Describe(result) + "\n", OutputEventCategory.StandardError, result);
+                Say(Describe(result), OutputEventCategory.StandardError, result);
                 break;
             default:
-                Say(Describe(result) + "\n", OutputEventCategory.StandardError, result);
+                Say(Describe(result), OutputEventCategory.StandardError, result);
                 await TerminateAsync(exitCode: 1);
                 break;
         }
@@ -952,7 +952,7 @@ internal sealed class ProgramDebugAdapter(
         // what the expression printed is the debug console's, whichever way the value is asked for.
         foreach (var line in result.Output)
         {
-            Say(line + "\n", OutputEventCategory.Console);
+            Say(line, OutputEventCategory.Console);
         }
 
         if (!result.Success)
@@ -979,7 +979,7 @@ internal sealed class ProgramDebugAdapter(
         await output.WaitForAsync(result.StreamedLines, TimeSpan.FromSeconds(2), token);
         foreach (var line in result.Output)
         {
-            Say(line + "\n", OutputEventCategory.Console);
+            Say(line, OutputEventCategory.Console);
         }
 
         switch (result.Outcome)
@@ -1112,7 +1112,7 @@ internal sealed class ProgramDebugAdapter(
         // a program in a call outside it ends when the call returns: the request that runs it answers then, and the end is told as the end of any run is.
         if ((await debugging.TerminateAsync(wipe: true, cancellationToken)).Stopping)
         {
-            Say(DebuggerMessages.StillStopping + "\n", OutputEventCategory.Console);
+            Say(DebuggerMessages.StillStopping, OutputEventCategory.Console);
             return new TerminateResponse();
         }
 
@@ -1138,6 +1138,7 @@ internal sealed class ProgramDebugAdapter(
 
     // ---- output ----
 
+    // a line of the client's output, which is said with its line ending: two things said one after the other are two lines.
     private void Say(string text, OutputEventCategory category, ExecuteResult? located = null)
     {
         if (_server is not { } server)
@@ -1145,7 +1146,7 @@ internal sealed class ProgramDebugAdapter(
             return;
         }
 
-        var output = new OutputEvent { Category = category, Output = text };
+        var output = new OutputEvent { Category = category, Output = text + "\n" };
         if (located is { ErrorLine: >= 0 } && _module is not null && SourceOf(_module) is { } source)
         {
             output = output with { Source = source, Line = ToClientLine(located.ErrorLine) };

@@ -89,8 +89,10 @@ public sealed class ConvertGoSubServiceTests
 
         var libraries = Substitute.For<IReferencedLibraryService>();
         libraries.SymbolsUnder(Arg.Any<Uri>()).Returns(call
-            => [.. new LibrarySymbolProvider(call.Arg<Uri>(), ReferencedLibraries.Load(new InMemoryLibrarySource(), [], [StandardLibrary.LibraryName])).ProvideSymbols()]);
-        _rename = new RenameService(_documents, _parsing, new IntrinsicSymbolResolver(), libraries, _options, NullLogger<RenameService>.Instance, OneProject.Registry());
+            => [.. new LibrarySymbolProvider(call.Arg<Uri>(), ReferencedLibraries.Load(new InMemoryLibrarySource(), [], [StandardLibrary.LibraryName]), true)
+                .ProvideSymbols()]);
+        _rename = new RenameService(_documents, _parsing, OneProject.Composer(_documents, _parsing, libraries, _options), libraries, _options,
+            NullLogger<RenameService>.Instance, OneProject.Registry());
     }
 
     private static Uri Document => DocumentUri.From(Path.Combine(Root, "Main.bas")).ToUri();

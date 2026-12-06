@@ -39,7 +39,7 @@ public sealed class ClassModuleEventSemanticsTests
     private static ImmutableArray<VBCompileErrorInfo> Check(string sinkBody, string name = "Sink")
     {
         var resolver = WorkspaceSymbolResolver.Compose(
-            Root, [Class("Source", Source), Class("Silent", "Public Sub Quiet()\r\nEnd Sub\r\n"), Class(name, sinkBody)], new IntrinsicSymbolResolver());
+            Root, [Class("Source", Source), Class("Silent", "Public Sub Quiet()\r\nEnd Sub\r\n"), Class(name, sinkBody)], new IntrinsicSymbolResolver(), true);
         var module = Assert.IsInstanceOfType<VBClassModuleSymbol>(resolver.ResolveType(name, ScopeKind.Global, ModuleUri(name)).Symbol);
         return ClassModuleEventSemantics.Evaluate(module, resolver);
     }

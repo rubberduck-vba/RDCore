@@ -22,7 +22,7 @@ namespace RDCore.CLI.App.Repl.Commands;
 /// <param name="Config">The verb.</param>
 /// <param name="Themes">The themes of the console, which its theme can be.</param>
 /// <param name="LiveSettings">The shell's own live settings.</param>
-internal sealed record class ConfigReplCommand(ConfigCommand Config, IAppThemeService Themes, ILiveSettings LiveSettings) : IReplCommand, IReplCommandDescriptor
+internal sealed record class ConfigReplCommand(ConfigCommand Config, IAppThemeService Themes, ILiveSettings LiveSettings) : IReplCommandDescriptor
 {
     public string Name => ConfigCommand.Name;
 
@@ -30,7 +30,7 @@ internal sealed record class ConfigReplCommand(ConfigCommand Config, IAppThemeSe
 
     public string Summary => Resources.Config_Summary;
 
-    public VerbDescriptor Descriptor => Config.Describe(Themes.ThemeNames);
+    public IReadOnlyList<IReadOnlyList<VerbArgument>> Forms => Config.Forms(Themes.ThemeNames);
 
     public async Task<ReplCommandResult> ExecuteAsync(ReplCommandContext context, string arguments, CancellationToken token)
     {

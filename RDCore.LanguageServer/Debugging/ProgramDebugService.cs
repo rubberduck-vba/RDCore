@@ -52,11 +52,18 @@ internal interface IProgramDebugService
     /// <param name="token">A token that cancels the request.</param>
     Task<DebugAck> TerminateAsync(bool wipe, CancellationToken token);
 
-    /// <summary>Sets the lines of a module the program waits at.</summary>
+    /// <summary>
+    /// Sets the lines of a document of a module the program waits at.
+    /// </summary>
     /// <param name="moduleName">The programmatic name of the module.</param>
-    /// <param name="breakpoints">The breakpoints replacing the ones set before.</param>
+    /// <param name="document">
+    /// The document the lines are of: a file, which a module of parts is written in several of; <see langword="null"/> for a client that names modules only,
+    /// whose lines are those of the module's one document (<see cref="HostDebugBreakpointsParams.DocumentUri"/>).
+    /// </param>
+    /// <param name="breakpoints">The breakpoints replacing the ones set before in the document.</param>
     /// <param name="token">A token that cancels the request.</param>
-    Task<DebugBreakpointsResult> SetBreakpointsAsync(string moduleName, IReadOnlyList<SessionBreakpointLine> breakpoints, CancellationToken token);
+    Task<DebugBreakpointsResult> SetBreakpointsAsync(
+        string moduleName, Uri? document, IReadOnlyList<SessionBreakpointLine> breakpoints, CancellationToken token);
 
     /// <summary>The activations of the program that waits, innermost first.</summary>
     /// <param name="token">A token that cancels the request.</param>
@@ -103,7 +110,7 @@ internal sealed class ProgramDebugService(
     IPlatformOrchestrationService orchestration,
     IParsingClientService parsing,
     IOptions<SdkAppOptions> options,
-    Runtime.IHostProgramLane? lane = null) : IProgramDebugService
+    Runtime.HostProgramLane? lane = null) : IProgramDebugService
 {
     public async Task<ExecuteResult> ResumeAsync(StepKind? step, CancellationToken token)
     {
@@ -168,7 +175,8 @@ internal sealed class ProgramDebugService(
         return await environment.SendRequestAsync<HostDebugTerminateParams, DebugAck>(new HostDebugTerminateParams { Wipe = wipe }, token);
     }
 
-    public async Task<DebugBreakpointsResult> SetBreakpointsAsync(string moduleName, IReadOnlyList<SessionBreakpointLine> breakpoints, CancellationToken token)
+    public async Task<DebugBreakpointsResult> SetBreakpointsAsync(
+        string moduleName, Uri? document, IReadOnlyList<SessionBreakpointLine> breakpoints, CancellationToken token)
     {
         if (orchestration.RuntimeEnvironment is not { } environment)
         {
@@ -197,7 +205,7 @@ internal sealed class ProgramDebugService(
 
         await environment.WaitForReadyAsync(token);
         var result = await environment.SendRequestAsync<HostDebugBreakpointsParams, DebugBreakpointsResult>(
-            new HostDebugBreakpointsParams { ModuleName = moduleName, Breakpoints = lines }, token);
+            new HostDebugBreakpointsParams { ModuleName = moduleName, DocumentUri = document, Breakpoints = lines }, token);
 
         return result.Breakpoints.Count != lines.Length ? result : result with
         {

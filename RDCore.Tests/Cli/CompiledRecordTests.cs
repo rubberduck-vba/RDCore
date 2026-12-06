@@ -44,6 +44,30 @@ public sealed class CompiledRecordTests
             "    Walk = P.X * 1000 + P.Y",
             "End Function"), "Walk", recoveries: 0);
 
+    // a String field of a record, the item of a Debug.Print, is written as its text with no space around it, as a String variable is, by compiled code:
+    // nothing of the procedure is stepped.
+    [TestMethod]
+    public async Task AStringFieldOfARecord_AnItemOfADebugPrint_IsWrittenByCompiledCode()
+    {
+        var run = await AssertAlikeAsync(Module(
+            "Private Type TNamed",
+            "    Name As String",
+            "End Type",
+            "Public Sub Main()",
+            "    Listed",
+            "End Sub",
+            "Private Sub Listed()",
+            "    Dim R As TNamed, I As Long",
+            "    For I = 1 To 3",
+            "        R.Name = R.Name & \"x\"",
+            "        Debug.Print R.Name",
+            "    Next",
+            "End Sub"), expected: "x ; xx ; xxx");
+        var listed = run["Listed"];
+        Assert.IsNotNull(listed.Body, string.Join("; ", listed.Reasons.Select(reason => $"{reason.Kind} {reason.Detail}")));
+        Assert.IsEmpty(listed.Stepped, string.Join("; ", listed.Stepped.Select(reason => $"{reason.Kind} {reason.Detail}")));
+    }
+
     // a record parameter is its caller's variable (MS-VBAL §5.3.1.11): what compiled code writes to its fields, the caller reads, and what the caller wrote,
     // compiled code reads.
     [TestMethod]

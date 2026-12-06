@@ -24,40 +24,9 @@ internal sealed partial class ProcedureEmitter
         }
     }
 
-    // each record's holder, as the frame holds it: none, for one held otherwise, whose fields compiled code then reads and writes nothing of.
-    private void EmitRecordCells()
-    {
-        foreach (var (slot, holder) in _records)
-        {
-            if (_analysis.FieldSlots.Contains(slot))
-            {
-                continue;
-            }
-
-            _il.Emit(OpCodes.Ldarg_0);
-            _il.Emit(OpCodes.Ldc_I4, slot);
-            _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.RecordCellOf))!);
-            _il.Emit(OpCodes.Stloc, holder);
-        }
-    }
-
-    // each record's holder, found again: what the interpreter ran may have bound the slot to another.
-    private void EmitReloadRecordCells(Label unread)
-    {
-        foreach (var (slot, holder) in _records)
-        {
-            if (_analysis.FieldSlots.Contains(slot))
-            {
-                continue;
-            }
-
-            _il.Emit(OpCodes.Ldarg_0);
-            _il.Emit(OpCodes.Ldc_I4, slot);
-            _il.Emit(OpCodes.Ldloca, holder);
-            _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.TryReloadRecordCell))!);
-            _il.Emit(OpCodes.Brfalse, unread);
-        }
-    }
+    // the cell of the record or array variable a call gives by reference, onto the stack: its holder, null when the frame holds it in no cell compiled code
+    // reads.
+    private void LoadAliasCell(AliasReferenceNode alias) => _il.Emit(OpCodes.Ldloc, alias.IsArray ? _arrays[alias.Slot] : _records[alias.Slot]);
 
     // the record whose field a path names, onto the stack: the one its holder holds, then each field of it that is a record, in turn. Null when there is none,
     // which each operation of a field declines.
@@ -91,7 +60,7 @@ internal sealed partial class ProcedureEmitter
         _il.Emit(OpCodes.Ldc_I4, (int)field.Kind);
         _il.Emit(OpCodes.Ldloca, read);
         _il.Emit(OpCodes.Call, Records.GetMethod(ScalarKinds.IsIntegral(field.Kind) ? nameof(RecordOperations.ReadIntegral) : nameof(RecordOperations.ReadFloating))!);
-        _il.Emit(OpCodes.Brfalse, failure);
+        _il.Emit(OpCodes.Brfalse, Fail(failure));
         return new Operand(read, 0, 0);
     }
 

@@ -68,7 +68,7 @@ public sealed class HostProjectReloadHandlerTests
         var parsed = sources.Select(module => (
             Uri: new UriBuilder(workspaceRoot) { Fragment = module.Name }.Uri, module.Name, module.Type,
             Parse: new ModuleParser().Parse(new Uri(Path.Combine(Root, module.File)), _files.File.ReadAllText(Path.Combine(Root, module.File))))).ToList();
-        var resolver = WorkspaceSymbolResolver.Compose(workspaceRoot, parsed.Select(module => (module.Uri, module.Type, module.Parse)), new IntrinsicSymbolResolver());
+        var resolver = WorkspaceSymbolResolver.Compose(workspaceRoot, parsed.Select(module => (module.Uri, module.Type, module.Parse)), new IntrinsicSymbolResolver(), true);
 
         var define = new DefineSymbolsHandler(_session, NSubstitute.Substitute.For<RDCore.Runtime.Support.Host.IProjectAnalysisSessions>(), Substitute.For<IErrorDetailsRecorder>(), NullLogger<DefineSymbolsHandler>.Instance);
         foreach (var module in parsed)

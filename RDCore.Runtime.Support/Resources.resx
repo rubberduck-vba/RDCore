@@ -132,9 +132,6 @@
   <data name="Host_ChangedWhileWaiting_Goto" xml:space="preserve">
     <value>{0} changed while the program waited, in a way that is not applied to it: run it again to pick the changes up, or undo them</value>
   </data>
-  <data name="Host_Edit_Applies" xml:space="preserve">
-    <value>applied</value>
-  </data>
   <data name="Host_Edit_FaultOfAnActiveProcedure" xml:space="preserve">
     <value>the statement a procedure the program is in stopped at an error of</value>
   </data>
@@ -279,15 +276,6 @@
   <data name="Host_NoSuchInterface" xml:space="preserve">
     <value>the program and its libraries have no class named {0} to be a hook's interface</value>
   </data>
-  <data name="Host_CallOutOfPlace" xml:space="preserve">
-    <value>The call {0} is a guard or a result call, so it must have a procedure and cannot be machine-held.</value>
-  </data>
-  <data name="Host_NewWithArguments" xml:space="preserve">
-    <value>The call {0} makes a new object, and cannot take arguments.</value>
-  </data>
-  <data name="Host_ArgumentOutOfPlace" xml:space="preserve">
-    <value>The argument {0} passes an error or the run's value, which only the error hook or a result call takes.</value>
-  </data>
   <data name="Host_AnswerNotAnObject_Verbose" xml:space="preserve">
     <value>{0} returned a value that is neither an object nor Nothing.</value>
   </data>
@@ -299,12 +287,6 @@
   </data>
   <data name="Host_NoDefaultInstance" xml:space="preserve">
     <value>the program has no class named {0} with a default instance to run a factory on</value>
-  </data>
-  <data name="Host_CallNamedTwice" xml:space="preserve">
-    <value>Two calls of the invocation are named {0}.</value>
-  </data>
-  <data name="Host_NoEarlierCall" xml:space="preserve">
-    <value>The argument {0} names the call {1}, and no call made before it has that name.</value>
   </data>
   <data name="Host_CallReturnedNoObject_Verbose" xml:space="preserve">
     <value>The function {1} of {0} returned a value that is not an object.</value>
@@ -329,6 +311,9 @@
   </data>
   <data name="Host_RequestCarriedNoExpression" xml:space="preserve">
     <value>the request carried no expression</value>
+  </data>
+  <data name="Host_ModuleInSeveralFiles" xml:space="preserve">
+    <value>the module {0} is written in several files; set its breakpoints from the file they are in</value>
   </data>
   <data name="Host_ValueUnavailable" xml:space="preserve">
     <value>&lt;unavailable&gt;</value>

@@ -258,12 +258,16 @@ public sealed class ReferencedClassMemberTests
     }
 
     // MS-VBAL §5.2.3.1.4, §5.2.4.1.1: an exposed class of the referenced project that is not creatable is created As New by the referenced project's code,
-    // and by none of the project's.
+    // and by none of the project's. A class with no VB_Creatable line is not creatable: vb6.exe builds it without TYPEFLAG_FCANCREATE, as it does
+    // VB_Creatable = False, and MS-VBA refuses New of it from another project.
     [TestMethod]
-    public async Task AClassAReferencedProjectDoesNotMakeCreatable_IsCreatedAsNewInItsOwnProjectOnly()
+    [DataRow("Attribute VB_Creatable = False", DisplayName = "VB_Creatable = False")]
+    [DataRow(null, DisplayName = "no VB_Creatable line")]
+    public async Task AClassAReferencedProjectDoesNotMakeCreatable_IsCreatedAsNewInItsOwnProjectOnly(string? creatableLine)
     {
         var ledger = new Source("Ledger", ModuleType.ClassModule, ModuleWorkspace.ClassModule("Ledger",
-            "Attribute VB_Creatable = False", "Attribute VB_Exposed = True", "Option Explicit", "Public Sub Post()", "End Sub"));
+            [.. creatableLine is null ? Array.Empty<string>() : [creatableLine],
+                "Attribute VB_Exposed = True", "Option Explicit", "Public Sub Post()", "End Sub"]));
         var books = new Source("Books", ModuleType.StdModule, ModuleWorkspace.StandardModule("Books", "Option Explicit",
             "Public Function Opened() As String", "    Dim l As New Ledger", "    l.Post", "    Opened = TypeName(l)", "End Function"));
         var accounts = new Source("Accounts", ModuleType.StdModule, ModuleWorkspace.StandardModule("Accounts", "Option Explicit",
@@ -327,6 +331,28 @@ public sealed class ReferencedClassMemberTests
         var (errors, _) = await LoadAsync([own], [NavalLib with { Modules = [.. Library, caller] }], run: false);
 
         Assert.IsTrue(errors.Any(error => IsOf(error, $"{LibraryName}.Caller", "AppOnly")), string.Join("; ", errors));
+    }
+
+    // MS-VBAL §5.2.1: a procedure runs under the Option directives of the module that declares it. The referenced project's module Util declares
+    // Option Base 1 and Option Compare Text, and the project's module of the same name declares neither: the referenced project's code bounds its arrays
+    // from 1, its module's array included, and compares text as text.
+    [TestMethod]
+    [DataRow(VBExecutionEngine.Interpreter)]
+    [DataRow(VBExecutionEngine.Compiled)]
+    public async Task AReferencedProjectsModule_NamedAsAModuleOfTheProject_RunsUnderItsOwnDirectives(VBExecutionEngine engine)
+    {
+        var own = new Source("Util", ModuleType.StdModule, ModuleWorkspace.StandardModule("Util", "Option Explicit", "Public Sub Own()", "End Sub"));
+        var util = new Source("Util", ModuleType.StdModule, ModuleWorkspace.StandardModule("Util",
+            "Option Explicit", "Option Base 1", "Option Compare Text", "Private M(2) As Long",
+            "Public Function Probe() As String", "    Dim A(2) As Long",
+            "    Probe = LBound(A) & \"/\" & LBound(M) & \"/\" & (\"a\" = \"A\") & \"/\" & InStr(\"xA\", \"a\")", "End Function"));
+
+        var (errors, run) = await LoadAsync([own], [NavalLib with { Modules = [.. Library, util] }], run: true, inspect: null, engine: engine,
+            main: "Debug.Print NavalLib.Util.Probe()");
+
+        Assert.IsEmpty(errors, string.Join("; ", errors));
+        Assert.AreEqual(ExecutionOutcome.Completed, run!.Outcome, $"{run.ErrorMessage} {string.Join("; ", run.Diagnostics ?? [])}");
+        CollectionAssert.AreEqual(new[] { "1/1/True/2" }, run.Output.Select(line => line.Trim()).ToArray());
     }
 
     // RD-VBAL §2.6.1: a syntax error in the code of a referenced project refuses the run, as one in a module of the project does, and names the module.
@@ -397,6 +423,34 @@ public sealed class ReferencedClassMemberTests
         Assert.IsTrue(errors.Any(error => IsOf(error, "Program", "Plot")), string.Join("; ", errors));
     }
 
+    // MS-VBAL §5.3.1, §5.6.11: the Me of a member of the referenced project's class Gauge is an object of that class, which the project's class of the
+    // same name does not change. The evaluation of Level reads a field of Me, and the evaluation of Self sets its result, of the class, to Me: neither
+    // raises an error.
+    [TestMethod]
+    public async Task TheMeOfAReferencedProjectsClass_NamedAsAClassOfTheProject_IsAnObjectOfItsOwnClass_InTheFactsOfItsCode()
+    {
+        var own = new Source("Gauge", ModuleType.ClassModule, ModuleWorkspace.ClassModule("Gauge", "Option Explicit", "Public Sub Polish()", "End Sub"));
+        var gauge = new Source("Gauge", ModuleType.ClassModule, ModuleWorkspace.ClassModule("Gauge", "Attribute VB_Exposed = True", "Option Explicit",
+            "Private mLevel As Long",
+            "Public Property Get Level() As Long", "    Level = mLevel + 1", "End Property",
+            "Public Function Self() As Gauge", "    Set Self = Me", "End Function"));
+        IReadOnlyList<RuntimeFacts> facts = [];
+
+        var (errors, _) = await LoadAsync([own], [NavalLib with { Modules = [.. Library, gauge] }], run: false, inspect: async provider =>
+        {
+            // the facts of the code are evaluated in the background, after the model is stored.
+            await provider.Image.Semantics.WhenAllEvaluatedAsync();
+            var model = provider.Image.Semantics.All
+                .Single(each => SymbolUri.SameRoot(each.Module, NavalLib.Root) && SymbolUri.ModuleNameOf(each.Module) == "Gauge");
+            facts = [.. model.Procedures.Select(procedure => procedure.Runtime!)];
+        });
+
+        Assert.IsEmpty(errors, string.Join("; ", errors));
+        Assert.HasCount(2, facts);
+        Assert.IsTrue(facts.All(each => each.IsFullyAnalyzed && each.Errors.IsEmpty),
+            string.Join("; ", facts.SelectMany(each => each.Errors).Select(error => error.ErrorId)));
+    }
+
     // MS-VBAL §5.6.12, §5.3.1.1: a late-bound access of an object of the referenced project's class may reach the members of its name the code of the
     // access sees: a Friend member from the code of the referenced project only.
     [TestMethod]
@@ -405,7 +459,8 @@ public sealed class ReferencedClassMemberTests
     [DataRow(true, "Seal", "Crate.Seal Friend", DisplayName = "a Friend member, from the code of its own project")]
     public async Task ALateBoundAccessOfAnObjectOfAReferencedProjectsClass_MayReachTheMembersItsCodeSees(bool fromItsProject, string member, string expected)
     {
-        var crate = new Source("Crate", ModuleType.ClassModule, ModuleWorkspace.ClassModule("Crate", "Attribute VB_Exposed = True", "Option Explicit",
+        var crate = new Source("Crate", ModuleType.ClassModule, ModuleWorkspace.ClassModule("Crate",
+            "Attribute VB_Creatable = True", "Attribute VB_Exposed = True", "Option Explicit",
             "Public Function Label() As String", "End Function", "Friend Function Seal() As Long", "End Function"));
         string[] body = ["    Dim o As Object", "    Dim x As Variant", "    Set o = New Crate", $"    x = o.{member}"];
         var crates = new Source("Crates", ModuleType.StdModule,
@@ -694,9 +749,11 @@ public sealed class ReferencedClassMemberTests
     }
 
     // with whenStopped, the program runs under a debugger, and the run is what whenStopped answers, given the run so far and a function that runs it again.
+    // The code runs in the engine given, or the default one.
     private static async Task<(IReadOnlyList<string> Errors, ExecuteResult? Run)> LoadAsync(
         IReadOnlyList<Source> ownModules, IReadOnlyList<Project> references, bool run, Func<EnvironmentSessionProvider, Task>? inspect,
-        Func<EnvironmentSessionProvider, ExecuteResult, Func<Task<ExecuteResult>>, Task<ExecuteResult>>? whenStopped = null, params string[] main)
+        Func<EnvironmentSessionProvider, ExecuteResult, Func<Task<ExecuteResult>>, Task<ExecuteResult>>? whenStopped = null,
+        VBExecutionEngine engine = SdkEnvironmentOptions.DefaultExecutionEngine, params string[] main)
     {
         var program = ModuleWorkspace.StandardModule("Program", ["Option Explicit", "Public Sub Main()", .. main, "End Sub"]);
         Source[] own = [.. ownModules, new("Program", ModuleType.StdModule, program)];
@@ -710,13 +767,13 @@ public sealed class ReferencedClassMemberTests
 
         var app = Parsed(AppRoot, own);
         var appResolver = WorkspaceSymbolResolver.Compose(
-            AppRoot, app.Select(module => (module.Uri, module.Kind, module.Parse)), new IntrinsicSymbolResolver(), "App",
+            AppRoot, app.Select(module => (module.Uri, module.Kind, module.Parse)), new IntrinsicSymbolResolver(), true, "App",
             libraries: [.. referenced.SelectMany(each => each.NamesFor(AppRoot, ImplicitDeclarationScope.Procedure))],
             directives: ParsedModule.DirectivesOf(app));
 
         // the session reads the project's modules from its folder, as the host does.
         var files = own.ToDictionary(module => Path.Combine(AppFolder, module.FileName), module => new MockFileData(module.Text));
-        var profile = new RuntimeEnvironmentProfile(Is64Bit: true, 0, 1252, false, ExecutionEngine: SdkEnvironmentOptions.DefaultExecutionEngine);
+        var profile = new RuntimeEnvironmentProfile(Is64Bit: true, 0, 1252, false, ExecutionEngine: engine);
         using var provider = new EnvironmentSessionProvider(profile, new MockFileSystem(files), NullLogger<EnvironmentSessionProvider>.Instance);
         provider.Compose(project.ProjectInfo, AppRoot);
 
@@ -763,7 +820,7 @@ public sealed class ReferencedClassMemberTests
     {
         var modules = Parsed(reference.Root, reference.Modules);
         var resolver = WorkspaceSymbolResolver.Compose(
-            reference.Root, modules.Select(module => (module.Uri, module.Kind, module.Parse)), new IntrinsicSymbolResolver(), reference.Name,
+            reference.Root, modules.Select(module => (module.Uri, module.Kind, module.Parse)), new IntrinsicSymbolResolver(), true, reference.Name,
             directives: ParsedModule.DirectivesOf(modules));
         return new ReferencedProjectModules(reference.Name, reference.Priority, reference.Root, modules, resolver);
     }

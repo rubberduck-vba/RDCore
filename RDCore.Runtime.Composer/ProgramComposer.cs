@@ -26,7 +26,7 @@ public sealed record class ProgramCompositionOptions
     /// <see cref="RuntimeEnvironmentProfile.Default"/> when it is not given. The language a <c>.rdproj</c> or <c>.vbp</c> says is the program's over this
     /// one's.
     /// </summary>
-    public IRuntimeEnvironmentProfile? Environment { get; init; }
+    public RuntimeEnvironmentProfile? Environment { get; init; }
 
     /// <summary>
     /// The folder of the descriptions of the libraries a project references, read as the platform's <c>Symbols</c> folder is
@@ -89,8 +89,8 @@ public static class ProgramComposer
     /// time, each on a thread of its own.
     /// </remarks>
     /// <param name="path">
-    /// A <c>.rdproj</c> file or its folder, a <c>.vbp</c> file or its folder (the only <c>.vbp</c> in it), a folder of module files, or a module file (the
-    /// project of its folder when the folder has a <c>.rdproj</c> that lists it).
+    /// A <c>.rdproj</c> or <c>.vbp</c> file, which names its folder; a folder, with its <c>.rdproj</c>, its only <c>.vbp</c>, or neither (its module
+    /// files); or a module file (the project of its folder when the folder has a <c>.rdproj</c> that lists it).
     /// </param>
     /// <param name="options">What the program is composed with; the defaults of <see cref="ProgramCompositionOptions"/> when it is not given.</param>
     /// <param name="cancellationToken">Cancels the composition.</param>
@@ -123,14 +123,6 @@ public static class ProgramComposer
             fileSystem, libraries, loggers, Microsoft.Extensions.Options.Options.Create(new SdkAppOptions { Workspace = workspaceOptions }),
             ProgramServices.WorldOf(options.ExternalHost, options.ExtensionLibraries));
 
-        // a project file is read as the folder it is in, which is its project's: a file is otherwise a module.
-        var full = fileSystem.Path.GetFullPath(path);
-        if (fileSystem.File.Exists(full) && (string.Equals(fileSystem.Path.GetFileName(full), ProjectFile.FileName, StringComparison.OrdinalIgnoreCase)
-            || string.Equals(fileSystem.Path.GetExtension(full), ".vbp", StringComparison.OrdinalIgnoreCase)))
-        {
-            path = fileSystem.Path.GetDirectoryName(full)!;
-        }
-
         var requested = options.Environment ?? RuntimeEnvironmentProfile.Default;
         var workspace = await ProgramWorkspace.LoadAsync(fileSystem, new ProjectFileLoader(fileSystem, libraries, requested.AnsiCodePage), path, cancellationToken,
             ansiCodePage: requested.AnsiCodePage, inItsProject: true, workspace: workspaceOptions);
@@ -148,11 +140,8 @@ public static class ProgramComposer
             throw new ProgramCompositionException(loaded.Problems);
         }
 
-        var modules = workspace.Modules.SelectMany(module => module.Declared.Select(
-            declared => new BuiltModule(module.RelativePath, declared.Name, declared.Kind) { IsBlock = declared.IsBlock, IsPartial = declared.IsPartial }))
-            .ToArray();
         var image = new ProgramCompositionImage(
-            workspace.Project, workspace.RootUri, environment, language.ExecutionEngine, modules, definitions, loaded.Documents)
+            workspace.Project, workspace.RootUri, environment, language.ExecutionEngine, workspace.BuiltModules, definitions, loaded.Documents)
         {
             ReferencedProjects = loaded.Provider.Composed?.ReferencedProjects ?? [],
             ExtensionLibraries = ProgramServices.ExtensionLibrariesOf(loaded.Libraries, options.ExtensionLibraries),

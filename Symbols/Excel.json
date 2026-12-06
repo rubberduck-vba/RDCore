@@ -1,5 +1,5 @@
 {
-  "formatVersion": 7,
+  "formatVersion": 8,
   "name": "Excel",
   "description": "Microsoft Excel 16.0 Object Library",
   "origin": {
@@ -127984,7 +127984,8 @@
             {
               "name": "Value",
               "type": "String",
-              "isByVal": true
+              "isByVal": true,
+              "isProcedureName": true
             }
           ]
         },
@@ -128749,7 +128750,8 @@
             {
               "name": "Value",
               "type": "String",
-              "isByVal": true
+              "isByVal": true,
+              "isProcedureName": true
             }
           ]
         },
@@ -129261,7 +129263,8 @@
             {
               "name": "Value",
               "type": "String",
-              "isByVal": true
+              "isByVal": true,
+              "isProcedureName": true
             }
           ]
         },
@@ -135460,7 +135463,8 @@
             {
               "name": "Value",
               "type": "String",
-              "isByVal": true
+              "isByVal": true,
+              "isProcedureName": true
             }
           ]
         },
@@ -136040,7 +136044,8 @@
             {
               "name": "Value",
               "type": "String",
-              "isByVal": true
+              "isByVal": true,
+              "isProcedureName": true
             }
           ]
         },
@@ -136693,7 +136698,8 @@
             {
               "name": "Value",
               "type": "String",
-              "isByVal": true
+              "isByVal": true,
+              "isProcedureName": true
             }
           ]
         },
@@ -137154,7 +137160,8 @@
             {
               "name": "Value",
               "type": "String",
-              "isByVal": true
+              "isByVal": true,
+              "isProcedureName": true
             }
           ]
         },
@@ -137688,7 +137695,8 @@
             {
               "name": "Value",
               "type": "String",
-              "isByVal": true
+              "isByVal": true,
+              "isProcedureName": true
             }
           ]
         },
@@ -138154,7 +138162,8 @@
             {
               "name": "Value",
               "type": "String",
-              "isByVal": true
+              "isByVal": true,
+              "isProcedureName": true
             }
           ]
         },
@@ -138693,7 +138702,8 @@
             {
               "name": "Value",
               "type": "String",
-              "isByVal": true
+              "isByVal": true,
+              "isProcedureName": true
             }
           ]
         },
@@ -139113,7 +139123,8 @@
             {
               "name": "Value",
               "type": "String",
-              "isByVal": true
+              "isByVal": true,
+              "isProcedureName": true
             }
           ]
         },
@@ -139601,7 +139612,8 @@
             {
               "name": "Value",
               "type": "String",
-              "isByVal": true
+              "isByVal": true,
+              "isProcedureName": true
             }
           ]
         },
@@ -139987,7 +139999,8 @@
             {
               "name": "Value",
               "type": "String",
-              "isByVal": true
+              "isByVal": true,
+              "isProcedureName": true
             }
           ]
         },
@@ -140446,7 +140459,8 @@
             {
               "name": "Value",
               "type": "String",
-              "isByVal": true
+              "isByVal": true,
+              "isProcedureName": true
             }
           ]
         },
@@ -140924,7 +140938,8 @@
             {
               "name": "Value",
               "type": "String",
-              "isByVal": true
+              "isByVal": true,
+              "isProcedureName": true
             }
           ]
         },
@@ -141465,7 +141480,8 @@
             {
               "name": "Value",
               "type": "String",
-              "isByVal": true
+              "isByVal": true,
+              "isProcedureName": true
             }
           ]
         },
@@ -141864,7 +141880,8 @@
             {
               "name": "Value",
               "type": "String",
-              "isByVal": true
+              "isByVal": true,
+              "isProcedureName": true
             }
           ]
         },
@@ -142336,7 +142353,8 @@
             {
               "name": "Value",
               "type": "String",
-              "isByVal": true
+              "isByVal": true,
+              "isProcedureName": true
             }
           ]
         },
@@ -142865,7 +142883,8 @@
             {
               "name": "Value",
               "type": "String",
-              "isByVal": true
+              "isByVal": true,
+              "isProcedureName": true
             }
           ]
         },
@@ -143463,7 +143482,8 @@
             {
               "name": "Value",
               "type": "String",
-              "isByVal": true
+              "isByVal": true,
+              "isProcedureName": true
             }
           ]
         },
@@ -143833,7 +143853,8 @@
             {
               "name": "Value",
               "type": "String",
-              "isByVal": true
+              "isByVal": true,
+              "isProcedureName": true
             }
           ]
         },
@@ -144230,7 +144251,8 @@
             {
               "name": "Value",
               "type": "String",
-              "isByVal": true
+              "isByVal": true,
+              "isProcedureName": true
             }
           ]
         },
@@ -144545,7 +144567,8 @@
             {
               "name": "Value",
               "type": "String",
-              "isByVal": true
+              "isByVal": true,
+              "isProcedureName": true
             }
           ]
         },
@@ -144928,7 +144951,8 @@
             {
               "name": "Value",
               "type": "String",
-              "isByVal": true
+              "isByVal": true,
+              "isProcedureName": true
             }
           ]
         },
@@ -145858,7 +145882,8 @@
             {
               "name": "Value",
               "type": "String",
-              "isByVal": true
+              "isByVal": true,
+              "isProcedureName": true
             }
           ]
         },
@@ -146357,7 +146382,8 @@
             {
               "name": "Value",
               "type": "String",
-              "isByVal": true
+              "isByVal": true,
+              "isProcedureName": true
             }
           ]
         },
@@ -146903,7 +146929,8 @@
             {
               "name": "Value",
               "type": "String",
-              "isByVal": true
+              "isByVal": true,
+              "isProcedureName": true
             }
           ]
         },
@@ -147210,7 +147237,8 @@
             {
               "name": "Value",
               "type": "String",
-              "isByVal": true
+              "isByVal": true,
+              "isProcedureName": true
             }
           ]
         },
@@ -147590,7 +147618,8 @@
             {
               "name": "Value",
               "type": "String",
-              "isByVal": true
+              "isByVal": true,
+              "isProcedureName": true
             }
           ]
         },
@@ -148116,7 +148145,8 @@
             {
               "name": "Value",
               "type": "String",
-              "isByVal": true
+              "isByVal": true,
+              "isProcedureName": true
             }
           ]
         },
@@ -148715,7 +148745,8 @@
             {
               "name": "Value",
               "type": "String",
-              "isByVal": true
+              "isByVal": true,
+              "isProcedureName": true
             }
           ]
         },
@@ -149225,7 +149256,8 @@
             {
               "name": "Value",
               "type": "String",
-              "isByVal": true
+              "isByVal": true,
+              "isProcedureName": true
             }
           ]
         },
@@ -149808,7 +149840,8 @@
             {
               "name": "Value",
               "type": "String",
-              "isByVal": true
+              "isByVal": true,
+              "isProcedureName": true
             }
           ]
         },
@@ -150302,7 +150335,8 @@
             {
               "name": "Value",
               "type": "String",
-              "isByVal": true
+              "isByVal": true,
+              "isProcedureName": true
             }
           ]
         },
@@ -150842,7 +150876,8 @@
             {
               "name": "Value",
               "type": "String",
-              "isByVal": true
+              "isByVal": true,
+              "isProcedureName": true
             }
           ]
         },
@@ -151274,7 +151309,8 @@
             {
               "name": "Value",
               "type": "String",
-              "isByVal": true
+              "isByVal": true,
+              "isProcedureName": true
             }
           ]
         },
@@ -151800,7 +151836,8 @@
             {
               "name": "Value",
               "type": "String",
-              "isByVal": true
+              "isByVal": true,
+              "isProcedureName": true
             }
           ]
         },
@@ -152399,7 +152436,8 @@
             {
               "name": "Value",
               "type": "String",
-              "isByVal": true
+              "isByVal": true,
+              "isProcedureName": true
             }
           ]
         },
@@ -152695,7 +152733,8 @@
             {
               "name": "Value",
               "type": "String",
-              "isByVal": true
+              "isByVal": true,
+              "isProcedureName": true
             }
           ]
         },
@@ -153093,7 +153132,8 @@
             {
               "name": "Value",
               "type": "String",
-              "isByVal": true
+              "isByVal": true,
+              "isProcedureName": true
             }
           ]
         },
@@ -153666,7 +153706,8 @@
             {
               "name": "Value",
               "type": "String",
-              "isByVal": true
+              "isByVal": true,
+              "isProcedureName": true
             }
           ]
         },
@@ -158985,7 +159026,8 @@
             {
               "name": "Value",
               "type": "String",
-              "isByVal": true
+              "isByVal": true,
+              "isProcedureName": true
             }
           ]
         },
@@ -159315,7 +159357,8 @@
             {
               "name": "Value",
               "type": "String",
-              "isByVal": true
+              "isByVal": true,
+              "isProcedureName": true
             }
           ]
         },
@@ -170155,7 +170198,8 @@
             {
               "name": "Value",
               "type": "String",
-              "isByVal": true
+              "isByVal": true,
+              "isProcedureName": true
             }
           ]
         },
@@ -191448,7 +191492,8 @@
               "name": "Macro",
               "type": "Variant",
               "isByVal": true,
-              "isOptional": true
+              "isOptional": true,
+              "isProcedureName": true
             },
             {
               "name": "Arg1",
@@ -191641,7 +191686,8 @@
               "name": "Macro",
               "type": "Variant",
               "isByVal": true,
-              "isOptional": true
+              "isOptional": true,
+              "isProcedureName": true
             },
             {
               "name": "Arg1",
@@ -193493,7 +193539,8 @@
               "name": "Macro",
               "type": "Variant",
               "isByVal": true,
-              "isOptional": true
+              "isOptional": true,
+              "isProcedureName": true
             },
             {
               "name": "Description",
@@ -193803,7 +193850,8 @@
               "name": "Procedure",
               "type": "Variant",
               "isByVal": true,
-              "isOptional": true
+              "isOptional": true,
+              "isProcedureName": true
             }
           ]
         },
@@ -193818,7 +193866,8 @@
             {
               "name": "Procedure",
               "type": "String",
-              "isByVal": true
+              "isByVal": true,
+              "isProcedureName": true
             }
           ]
         },
@@ -193869,7 +193918,8 @@
             {
               "name": "Procedure",
               "type": "String",
-              "isByVal": true
+              "isByVal": true,
+              "isProcedureName": true
             },
             {
               "name": "LatestTime",
@@ -193896,7 +193946,8 @@
             {
               "name": "Procedure",
               "type": "String",
-              "isByVal": true
+              "isByVal": true,
+              "isProcedureName": true
             }
           ]
         },
@@ -195811,7 +195862,8 @@
               "name": "Macro",
               "type": "Variant",
               "isByVal": true,
-              "isOptional": true
+              "isOptional": true,
+              "isProcedureName": true
             },
             {
               "name": "Description",
@@ -202526,7 +202578,8 @@
               "name": "Macro",
               "type": "Variant",
               "isByVal": true,
-              "isOptional": true
+              "isOptional": true,
+              "isProcedureName": true
             },
             {
               "name": "Arg1",
@@ -202719,7 +202772,8 @@
               "name": "Macro",
               "type": "Variant",
               "isByVal": true,
-              "isOptional": true
+              "isOptional": true,
+              "isProcedureName": true
             },
             {
               "name": "Arg1",
@@ -204201,7 +204255,8 @@
               "name": "Procedure",
               "type": "Variant",
               "isByVal": true,
-              "isOptional": true
+              "isOptional": true,
+              "isProcedureName": true
             }
           ]
         },
@@ -207033,7 +207088,8 @@
             {
               "name": "Value",
               "type": "String",
-              "isByVal": true
+              "isByVal": true,
+              "isProcedureName": true
             }
           ]
         },

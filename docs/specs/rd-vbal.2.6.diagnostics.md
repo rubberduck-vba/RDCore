@@ -44,9 +44,9 @@ For example, a diagnostic titled "Run-time error" has the description "Division 
 
 The title is localized. The description of compilation and run-time errors shall exactly match the corresponding MS-VBA descriptions; see [**RD-VBAL §1.1.4** Core Diagnostics](rd-vbal.1.1.4.core-diagnostics.md).
 
-A diagnostic's title is derived rather than stored, because the two `VBC` categories (syntax errors and semantic compilation errors) share one family and nothing but the numeric portion separates them. `VBCompileErrorId` reserves the range `[9300..]` for semantic compilation errors. Every `VBCompileErrorId` value below 9300 belongs to the parser (syntax errors).
+A diagnostic's title is derived rather than stored, because the two `VBC` categories (syntax errors and semantic compilation errors) share one family. The error's source metadata type separates them, whatever its number: `VBSyntaxErrorInfo` for the parser, `VBCompileErrorInfo` for the static semantics. `VBCompileErrorId` reserves the range `[9300..]` for semantic compilation errors. Every `VBCompileErrorId` value below 9300 belongs to the parser (syntax errors).
 
-The title derivation ([VBErrorExtensions](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.Errors.Abstract.VBErrorExtensions.html)) switches on the error's runtime type. An error held through a more general declared type therefore still takes the title of its own family.
+Each error type gives its own title ([VBErrorInfo](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.Errors.Abstract.VBErrorInfo.html)`.ToDiagnosticTitle`), so an error held through a more general declared type takes the title of its own family.
 
 ## Codes and Help URLs
 

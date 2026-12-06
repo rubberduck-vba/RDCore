@@ -1,5 +1,6 @@
 ﻿using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using RDCore.Diagnostics.Model;
+using RDCore.Runtime.LanguageCore.StdLib;
 using RDCore.SDK.Extensibility.Diagnostics;
 using RDCore.SDK.Model;
 using RDCore.SDK.Model.AST.Abstract;
@@ -47,7 +48,8 @@ internal sealed class NumberTextAnalyzer : IModuleAnalyzer
         var findings = new List<AnalyzerFinding>();
         foreach (var call in module.Descendants().OfType<IndexExpressionNode>())
         {
-            if (!facts.TryGetValue(call.Callee.Identity, out var callee) || callee.Binding is not { } binding || !Str.Contains(SymbolUri.QualifiedNameOf(binding))
+            if (!facts.TryGetValue(call.Callee.Identity, out var callee) || callee.Binding is not { } binding
+                || StdLibSymbolReader.QualifiedNameOf(binding) is not { } qualified || !Str.Contains(qualified)
                 || Argument(call) is not { } argument)
             {
                 continue;
@@ -57,11 +59,12 @@ internal sealed class NumberTextAnalyzer : IModuleAnalyzer
             var value = Unparenthesized(argument);
             if (value is IndexExpressionNode inner && facts.TryGetValue(inner.Callee.Identity, out var innerCallee) && IsBoundTo(innerCallee, CVErr))
             {
-                findings.Add(Finding(RDCoreDiagnosticId.StrOfAnErrorValue, call.Location.Range, RDCoreDiagnosticsResources.StrOfAnErrorValue_Message, name));
+                findings.Add(Finding(RDCoreDiagnosticId.StrOfAnErrorValue, call.SourceLocation.Range, RDCoreDiagnosticsResources.StrOfAnErrorValue_Message,
+                    name));
             }
             else if (CanBeAFraction(value, facts))
             {
-                findings.Add(Finding(RDCoreDiagnosticId.StrOfAFraction, call.Location.Range, RDCoreDiagnosticsResources.StrOfAFraction_Message, name));
+                findings.Add(Finding(RDCoreDiagnosticId.StrOfAFraction, call.SourceLocation.Range, RDCoreDiagnosticsResources.StrOfAFraction_Message, name));
             }
         }
 
@@ -69,7 +72,8 @@ internal sealed class NumberTextAnalyzer : IModuleAnalyzer
         {
             findings.AddRange(write.Items.OfType<PrintOutputItemNode>()
                 .Where(item => item.Value is { } value && CanBeAFraction(Unparenthesized(value), facts))
-                .Select(item => Finding(RDCoreDiagnosticId.WriteOfAFraction, item.Value!.Location.Range, RDCoreDiagnosticsResources.WriteOfAFraction_Message, Tokens.Write)));
+                .Select(item => Finding(RDCoreDiagnosticId.WriteOfAFraction, item.Value!.SourceLocation.Range,
+                    RDCoreDiagnosticsResources.WriteOfAFraction_Message, Tokens.Write)));
         }
 
         return findings.OrderBy(finding => finding.Range.Start);
@@ -79,7 +83,7 @@ internal sealed class NumberTextAnalyzer : IModuleAnalyzer
         => new(id.ToCode(), range, DiagnosticSeverity.Warning, AnalyzerMessages.Format(message, name));
 
     private static bool IsBoundTo(ExpressionFactDto fact, string qualifiedName)
-        => fact.Binding is { } binding && string.Equals(SymbolUri.QualifiedNameOf(binding), qualifiedName, StringComparison.OrdinalIgnoreCase);
+        => fact.Binding is { } binding && string.Equals(StdLibSymbolReader.QualifiedNameOf(binding), qualifiedName, StringComparison.OrdinalIgnoreCase);
 
     // the argument given to Str's one parameter: by its name, or the first one.
     private static ExpressionNode? Argument(IndexExpressionNode call)
@@ -107,7 +111,8 @@ internal sealed class NumberTextAnalyzer : IModuleAnalyzer
             return literal.StaticValue is VBNumericTypedValue number && Math.Abs(number.AsDouble) is > 0 and < 1;
         }
 
-        return facts.TryGetValue(value.Identity, out var fact) && fact.DeclaredType is "Single" or "Double" or "Currency" or "Decimal" or "Variant";
+        return facts.TryGetValue(value.Identity, out var fact)
+            && fact is { IsArray: false, DeclaredType: "Single" or "Double" or "Currency" or "Decimal" or "Variant" };
     }
 
     private static ExpressionNode Unparenthesized(ExpressionNode expression)

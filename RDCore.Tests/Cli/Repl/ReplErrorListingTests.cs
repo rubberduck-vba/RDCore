@@ -44,7 +44,7 @@ public sealed class ReplErrorListingTests
 
     // the platform raises a division by zero at the line of the program that starts with this number, in the source it was sent.
     private void RaisesAt(int number)
-        => _platform.ExecuteAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<bool>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
+        => _platform.ExecuteAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
             .Returns(call => Task.FromResult(new ExecuteResult
             {
                 Outcome = ExecutionOutcome.RuntimeError,
@@ -60,10 +60,10 @@ public sealed class ReplErrorListingTests
     {
         var program = new ReplProgram();
         var keys = new ScriptedKeys(interactive: false).Lines([.. Program, .. lines]);
-        var shell = new ReplShell(
-            program, _console, _platform, new ReplDocument(program, _platform),
+        var shell = ReplShells.Of(
+            program, _console, _platform,
             new ReplCommandDispatcher([Quiet(ReplCommandNames.Splash), Quiet(ReplCommandNames.Memory), new RunReplCommand(), new BreakReplCommand()]),
-            NullLogger<ReplShell>.Instance, new ConsolePromptEditor(keys, new StringWriter(), () => 80));
+            keys, new ConsolePromptEditor(keys, new StringWriter(), () => 80));
         await shell.RunAsync(CancellationToken.None);
     }
 
@@ -141,7 +141,7 @@ public sealed class ReplErrorListingTests
     [TestMethod]
     public async Task ARunTimeErrorTheTypedLineRaisesItself_ListsNothing_AsABreakInItListsNothing()
     {
-        _platform.ExecuteAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<bool>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
+        _platform.ExecuteAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
             .Returns(call => Task.FromResult(new ExecuteResult
             {
                 Outcome = ExecutionOutcome.RuntimeError,

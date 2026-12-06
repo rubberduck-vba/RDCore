@@ -13,7 +13,7 @@ namespace RDCore.CLI.App.Repl;
 /// answer to answer <c>initialize</c>. From then on a question waits (<see cref="Hold"/>), while the shell comes up as well: it is asked once the shell says
 /// it is ready, before its first prompt is drawn. After that, it is asked before the next prompt is drawn, once the line typed at this one is entered and
 /// what it runs is done (<see cref="AskWaiting"/>), or at once at a prompt where nothing is typed, which draws its line again after it
-/// (<see cref="ConsolePromptEditor.Interjections"/>).
+/// (<see cref="ConsolePromptEditor.InterjectionWaiting"/>).
 /// </para>
 /// <para>
 /// The shell's messages that come while a question is asked are written once it is answered (<see cref="PromptAwareMessageWriter.WhileAsking"/>), and what
@@ -26,7 +26,7 @@ namespace RDCore.CLI.App.Repl;
 /// </remarks>
 /// <param name="keys">The shell's keys.</param>
 /// <param name="messages">The shell's messages, which wait while a question is asked; <see langword="null"/> where they are not written above a prompt's line.</param>
-internal sealed class ReplServerQuestions(IConsoleKeys keys, PromptAwareMessageWriter? messages = null) : IConsoleInterjections
+internal sealed class ReplServerQuestions(IConsoleKeys keys, PromptAwareMessageWriter? messages = null)
 {
     private readonly object _sync = new();
     private readonly SemaphoreSlim _asking = new(1, 1);
@@ -42,7 +42,9 @@ internal sealed class ReplServerQuestions(IConsoleKeys keys, PromptAwareMessageW
     /// </summary>
     public bool AreAnswered => keys.IsInteractive;
 
-    /// <inheritdoc/>
+    /// <summary>
+    /// Done once something waits to be asked; a task that is done at once while something does.
+    /// </summary>
     public Task Waiting
     {
         get

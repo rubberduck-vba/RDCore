@@ -8,13 +8,13 @@ using RDCore.SDK.Model.Types;
 using RDCore.SDK.Semantics;
 using System.Collections.Immutable;
 using static RDCore.Runtime.LanguageCore.Static.DeferredUses;
-using ExpressionClassification = RDCore.SDK.Semantics.ExpressionClassification;
 
 namespace RDCore.Runtime.LanguageCore.Static;
 
 // MS-VBAL §5.6.12: a member of an object whose declared type is Object or Variant is bound when the access runs, and a member a class of the project does not
 // declare is a compile error. Either way, what the code does with the member is a fact for tooling (RD-VBA addition), never a declaration. A receiver is a
-// name: what a With block's target or another member gives is not one.
+// name: what a With block's target or another member gives is not one. The fact of a receiver declared As a type nothing declares names that type, as its As
+// clause writes it.
 public static class DeferredMemberAnalysis
 {
     public static ImmutableArray<DeferredMemberFact> Of(
@@ -42,10 +42,10 @@ public static class DeferredMemberAnalysis
             var key = (receiver.IdentifierName, access.Member.IdentifierName);
             if (!members.TryGetValue(key, out var builder))
             {
-                members[key] = builder = new Builder(receiver.WrittenName, access.Member.WrittenName, access.Member.Location, receiverFact);
+                members[key] = builder = new Builder(receiver.WrittenName, access.Member.WrittenName, access.Member.SourceLocation, receiverFact);
             }
 
-            builder.Uses.Add(Use(role, access.Member.Location, builder.Candidates, parameterTypes, access.Identity));
+            builder.Uses.Add(Use(role, access.Member.SourceLocation, builder.Candidates, parameterTypes, access.Identity));
         }
 
         return [.. members.Values.OrderBy(builder => builder.Location.Range.Start).Select(builder => builder.ToFact())];
@@ -74,7 +74,12 @@ public static class DeferredMemberAnalysis
 
         public DeferredMemberFact ToFact() => new(receiver, member, Location, [.. Uses], Candidates.Names)
         {
-            ReceiverType = receiverFact.DeclaredType is { } type and not VBUnknownType ? type.Name : null,
+            ReceiverType = receiverFact.DeclaredType switch
+            {
+                VBUnresolvedType unresolved => unresolved.DeclaredName,
+                VBUnknownType or null => null,
+                var type => type.Name,
+            },
             ReceiverVariable = receiverFact.Binding?.Uri,
             Resolved = Candidates.Resolved,
         };

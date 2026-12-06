@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using OmniSharp.Extensions.JsonRpc;
 using RDCore.Runtime.Support.Host;
 using RDCore.SDK.Model.Symbols;
@@ -8,6 +9,7 @@ using RDCore.SDK.Model.Types.Complex;
 using RDCore.SDK.Model.Types;
 using RDCore.SDK.Model.Types.Abstract;
 using RDCore.SDK.Platform.Protocol;
+using RDCore.SDK.Runtime;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Runtime.Shared;
 using RDCore.SDK.Model.AST;
@@ -18,6 +20,7 @@ using RDCore.Runtime.LanguageCore.Symbols;
 using RDCore.SDK.Model.Source;
 using RDCore.SDK.Workspace;
 using System.Collections.Immutable;
+using System.IO.Abstractions;
 using RDCore.SDK.Platform.Components;
 
 namespace RDCore.Runtime.Support.Host.Handlers;
@@ -42,6 +45,25 @@ internal sealed class DefineSymbolsHandler(
 {
     // what the machines of a composed program have in common, when the definitions are a composed program's: none otherwise.
     internal CompositionReplay? Replay { get; init; }
+
+    // the definitions a built or composed program recorded, defined again in a session composed as the first was, in the order they were defined in it. They
+    // loaded once: one that does not load again is a defect of the image. The program's own project is the one the session runs, and no
+    // other is analyzed.
+    internal static async Task DefineAgainAsync(IEnvironmentSessionProvider provider, RuntimeEnvironmentProfile profile, IFileSystem fileSystem,
+        IEnumerable<DefineSymbolsParams> definitions, IErrorDetailsRecorder errorDetails, ILogger<DefineSymbolsHandler> logger, CompositionReplay? replay,
+        CancellationToken token)
+    {
+        var define = new DefineSymbolsHandler(
+            provider, new ProjectAnalysisSessions(profile, fileSystem, NullLogger<ProjectAnalysisSessions>.Instance), errorDetails, logger) { Replay = replay };
+        foreach (var definition in definitions)
+        {
+            var defined = await define.Handle(definition, token);
+            if (defined.CodeErrors.Count > 0)
+            {
+                throw new InvalidDataException($"{definition.ModuleName}: {string.Join("; ", defined.CodeErrors)}");
+            }
+        }
+    }
 
     protected override Task<DefineSymbolsResult> HandleAsync(DefineSymbolsParams request, CancellationToken token)
     {
@@ -131,9 +153,10 @@ internal sealed class DefineSymbolsHandler(
 
                 // a class module's symbol is composed from a project without being read; what makes it the class its members declare, and the one that
                 // implements the interfaces its directives name, is this, once its members are bound. A module that is not a class has nothing to compose.
-                _ = request.ModuleUri is { } moduleUri
-                    ? session.Symbols.TryComposeClassModule(moduleUri, request.ImplementedInterfaceNames, request.ImplementedInterfaceLocations)
-                    : session.Symbols.TryComposeClassModule(request.ModuleName, request.ImplementedInterfaceNames, request.ImplementedInterfaceLocations);
+                if (request.ModuleUri is { } moduleUri)
+                {
+                    _ = session.Symbols.TryComposeClassModule(moduleUri, request.ImplementedInterfaceNames, request.ImplementedInterfaceLocations);
+                }
 
                 // MS-VBAL §5.2.4.1.2: a class module with VB_PredeclaredId = True has a default instance variable named after it, which the code of every
                 // module names - so it is there before any code is loaded, which is after every module's symbols are.
@@ -210,7 +233,7 @@ internal sealed class DefineSymbolsHandler(
     private ImmutableArray<SourceLocation> DeadBranchesOf(Target target, ImmutableArray<RDCore.SDK.Model.AST.Abstract.SyntaxNode> trivia)
         => trivia.IsDefaultOrEmpty
             ? []
-            : PrecompilerLiveBranchEvaluator.Evaluate(target.Session, RuntimeExecutionPipeline.Create(target.Session, target.Image, errorDetails).Expressions,
+            : PrecompilerLiveBranchEvaluator.Evaluate(target.Session, RuntimeExecutionPipeline.CreateForLoad(target.Session, target.Image, errorDetails).Expressions,
                 new RDCore.Runtime.Semantics.RuntimeEvaluationContext(StaticSymbol.GlobalUri), trivia).DeadBranches;
 
     // whether a declaration is in a dead branch; null when no branch is dead. A module of several files may have a dead branch of each at the same range: a
@@ -530,15 +553,18 @@ internal sealed class DefineSymbolsHandler(
     private static void DefineClientModule(IRuntimeSession session, DefineSymbolsParams request)
     {
         if (!request.SessionModule || request.CodeOnly || request.WorkspaceRoot is not { } workspaceRoot || request.ModuleName.Length == 0
-            || session.Symbols.TryGetModule(request.ModuleName, out _)
             || string.Equals(request.ModuleName, session.Errors.ProjectName, StringComparison.OrdinalIgnoreCase)
             || session.References.Any(reference => string.Equals(reference.Name, request.ModuleName, StringComparison.OrdinalIgnoreCase)))
         {
             return;
         }
 
+        // the session's own module is found by its address: a referenced project's module of the same name is another module, which the project's own shadows.
         var module = new VBStandardModuleSymbol(workspaceRoot, workspaceRoot, request.ModuleName);
-        _ = session.Symbols.TryDefine(module, module.ScopeKind);
+        if (!session.Symbols.TryGetModule(module.Uri, out _))
+        {
+            _ = session.Symbols.TryDefine(module, module.ScopeKind);
+        }
     }
 
     // MS-VBAL 5.2.1: the module symbol is composed from the .rdproj without parsing anything, so its

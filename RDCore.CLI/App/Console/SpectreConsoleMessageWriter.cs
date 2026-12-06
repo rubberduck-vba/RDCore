@@ -43,17 +43,11 @@ public sealed class SpectreConsoleMessageWriter(IAnsiConsole console, IAppThemeS
         var theme = themes.Theme;
         var icon = theme.GetIcon(kind) is { Length: > 0 } themed ? themed : GlyphFallback(kind);
 
-        var timestamp = builder.Parts.OfType<ConsoleMessageTimestampPart>().FirstOrDefault();
         var title = builder.Parts.OfType<ConsoleMessageTitlePart>().FirstOrDefault();
         var body = builder.Parts.OfType<ConsoleMessageBodyPart>().FirstOrDefault();
         var placeholders = builder.Parts.OfType<ConsoleMessageStringLiteralPlaceholderPart>().ToArray();
 
-        var head = new List<string>();
-        if (timestamp is { Value.Length: > 0 })
-        {
-            head.Add($"[{theme.GetStyle(kind, MessagePart.Timestamp)}]{Markup.Escape(timestamp.Value)}[/]");
-        }
-        head.Add($"[{theme.GetStyle(kind, MessagePart.Title)}]{Markup.Escape(icon)}[/]");
+        var head = new List<string> { $"[{theme.GetStyle(kind, MessagePart.Title)}]{Markup.Escape(icon)}[/]" };
 
         var hasTitle = title is { Value.Length: > 0 };
         if (hasTitle)

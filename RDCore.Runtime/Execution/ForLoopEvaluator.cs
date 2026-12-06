@@ -131,7 +131,7 @@ public sealed class ForLoopEvaluator(
             // "1" is a type mismatch (MS-VBA, recorded in Excel).
             if (loopType is VBDateType && values[index] is VBStringValue text && !ValueConversions.TryInterpretDate(text.Value, out _, session.Environment.Regional))
             {
-                return VBRuntimeErrorInfo.For(VBRuntimeErrorId.TypeMismatch, expressions[index].Location,
+                return VBRuntimeErrorInfo.For(VBRuntimeErrorId.TypeMismatch, expressions[index].SourceLocation,
                     string.Format(Exceptions.VBForLoopOperandNotOfLoopType_Verbose, loopType.Name));
             }
 
@@ -141,7 +141,8 @@ public sealed class ForLoopEvaluator(
             if (!coerced.IsSuccess)
             {
                 return coerced.ErrorInfo
-                    ?? VBRuntimeErrorInfo.For(VBRuntimeErrorId.InternalError, expressions[index].Location, Exceptions.VBForLoopOperandIsNotANumber_Verbose);
+                    ?? VBRuntimeErrorInfo.For(VBRuntimeErrorId.InternalError, expressions[index].SourceLocation,
+                        Exceptions.VBForLoopOperandIsNotANumber_Verbose);
             }
 
             inLoopType[index] = coerced.Result!;
@@ -193,7 +194,11 @@ public sealed class ForLoopEvaluator(
         return widest?.Type ?? VBByteType.TypeInfo;
     }
 
-    private static (int Rank, VBType Type)? RankOf(VBTypedValue value) => IntrinsicVBTypes.AliasedTypeOf(value.TypeInfo) switch
+    private static (int Rank, VBType Type)? RankOf(VBTypedValue value) => RankOf(value.TypeInfo);
+
+    // the rank of a type among the types of a For's start, end and step, and the type a loop of it counts in, which compiled code ranks a Variant counter's
+    // subtypes by too (VariantSpeculation.CountingKindOf).
+    internal static (int Rank, VBType Type)? RankOf(VBType type) => IntrinsicVBTypes.AliasedTypeOf(type) switch
     {
         VBEmptyType => null,
         VBByteType => (1, VBByteType.TypeInfo),
@@ -229,7 +234,8 @@ public sealed class ForLoopEvaluator(
         // every Next assigns the counter at its own expression, with the assignment the loop made once; the start value is assigned at its own.
         var assignment = ReferenceEquals(locationNode, state.ControlExpression)
             ? state.CounterAssignment
-            : new VBBinaryOperatorExpressionNode(OperatorSymbolNames.BinaryAssignmentValueOp, locationNode.Identity, locationNode.Location, locationNode, locationNode);
+            : new VBBinaryOperatorExpressionNode(OperatorSymbolNames.BinaryAssignmentValueOp, locationNode.Identity, locationNode.SourceLocation, locationNode,
+                locationNode);
         return operators.EvaluateBinaryOperator(session, assignment, state.CounterTarget, value);
     }
 

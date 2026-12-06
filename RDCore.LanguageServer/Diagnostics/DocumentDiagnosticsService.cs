@@ -31,6 +31,12 @@ namespace RDCore.LanguageServer.Diagnostics;
 internal interface IDocumentDiagnosticsService
 {
     /// <summary>
+    /// Whether an extension of the platform analyzes the code: one that diagnoses a document, or the modules of a project. Without one, the findings are the
+    /// server's own (the edits a waiting program does not have, the modules the host refused, the branches left out), and no analyzer's.
+    /// </summary>
+    bool IsServed { get; }
+
+    /// <summary>
     /// Every finding there is for a document: all the phases, awaited.
     /// </summary>
     /// <param name="documentUri">The document.</param>
@@ -121,6 +127,8 @@ internal sealed class DocumentDiagnosticsService(
 {
     // the codes disabled for the workspace's documents, which the providers are sent: none when nothing says.
     private IReadOnlySet<RDCoreDiagnosticCode> Disabled => disabled?.Codes ?? new HashSet<RDCoreDiagnosticCode>();
+
+    public bool IsServed => DiagnosticsProviders().Length > 0 || ProjectModulesProviders().Length > 0;
 
     public async Task<(IReadOnlyList<Diagnostic> Diagnostics, int Providers)> AnalyzeFragmentAsync(Uri documentUri, string source, CancellationToken token, IProgress<WorkProgressStep>? progress = null)
     {
@@ -235,7 +243,7 @@ internal sealed class DocumentDiagnosticsService(
         var tellsEdits = isHostModule && phase.HasFlag(AnalysisPhase.Static);
 
         var providers = DiagnosticsProviders();
-        if (providers.Length == 0 && ProjectModulesProviders().Length == 0)
+        if (!IsServed)
         {
             var cached = parsing.TryGetCached(documentUri, out var parsed) ? parsed : null;
             IReadOnlyList<Diagnostic> own =
@@ -492,8 +500,7 @@ internal sealed class DocumentDiagnosticsService(
 
     // registered capabilities decide who provides diagnostics; today that is only RDCore.Diagnostics.
     private IRDCoreClientApp[] DiagnosticsProviders() => [.. orchestration.Extensions
-        .Where(extension => extension.ExtensionInfo?.Capabilities
-            .Any(capability => capability.Name == nameof(DiagnoseDocument) && capability.IsSupported) == true)];
+        .Where(extension => extension.ExtensionInfo?.Provides<DiagnoseDocument>() == true)];
 
     // the same finding from two providers is one finding.
     private static IReadOnlyList<Diagnostic> Aggregate(IEnumerable<IReadOnlyList<Diagnostic>> reports) => [.. reports
@@ -547,8 +554,7 @@ internal sealed class DocumentDiagnosticsService(
 
     // the extensions that have analyzers of every module of a project.
     private IRDCoreClientApp[] ProjectModulesProviders() => [.. orchestration.Extensions
-        .Where(extension => extension.ExtensionInfo?.Capabilities
-            .Any(capability => capability.Name == nameof(DiagnoseProjectModules) && capability.IsSupported) == true)];
+        .Where(extension => extension.ExtensionInfo?.Provides<DiagnoseProjectModules>() == true)];
 
     // what the analyzers of every module of the document's project find in the document, at each phase asked for: none for a document of no project.
     private async Task<IReadOnlyList<Diagnostic>> ProjectModulesFindingsAsync(WorkspaceDocument document, AnalysisPhase phase, CancellationToken token)

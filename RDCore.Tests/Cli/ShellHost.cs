@@ -9,6 +9,7 @@ using RDCore.CLI.Host.Handlers;
 using RDCore.LanguageServer.Symbols;
 using RDCore.Parsing;
 using RDCore.SDK.Model;
+using RDCore.SDK.Model.AST.Abstract;
 using RDCore.SDK.Model.AST.Declarations;
 using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Platform.Protocol;
@@ -79,13 +80,29 @@ internal sealed class ShellHost
     /// Runs the program, the way <c>RUN</c> does: defined in the session, then <c>Main</c> invoked.
     /// </summary>
     public Task<ExecuteResult> RunAsync(IEnumerable<(int Number, string Statement)> lines, bool debug = false, bool streamOutput = false)
-        => ExecuteAsync(Program(lines).ToModuleSource(), ReplProgram.EntryPointName, debug, streamOutput: streamOutput);
+        => ExecuteAsync(Program(lines).ToModuleSource(), BasicProgramText.EntryPointName, debug, streamOutput: streamOutput);
 
     /// <summary>
     /// Runs a line typed at the prompt, the way the shell does: the program and the line, as a second procedure of the module.
     /// </summary>
-    public Task<ExecuteResult> ImmediateAsync(IEnumerable<(int Number, string Statement)> lines, string statement, bool alongside = false, bool debug = false)
-        => ExecuteAsync(Program(lines).ToImmediateModuleSource(statement), ReplProgram.ImmediateEntryPointName, debug: debug, immediate: alongside);
+    public Task<ExecuteResult> ImmediateAsync(IEnumerable<(int Number, string Statement)> lines, string statement, bool debug = false)
+        => ExecuteAsync(Program(lines).ToImmediateModuleSource(statement), ReplProgram.ImmediateEntryPointName, debug: debug);
+
+    /// <summary>
+    /// Runs a line typed at the prompt while the program waits, the way the shell does: the statement alone, in the activation the program waits in
+    /// (<c>rdcore/host/debug/execute</c>).
+    /// </summary>
+    public Task<DebugEvaluateResult> AtAStopAsync(string statement)
+        => new HostDebugExecuteHandler(_provider, Substitute.For<IErrorDetailsRecorder>())
+            .Handle(new HostDebugExecuteParams { FrameId = 0, Json = PlatformJson.Serialize(Statement(statement)) }, CancellationToken.None);
+
+    // how the language server turns a line into the statement the host runs: the one statement of a procedure written for the purpose.
+    private static SyntaxNode Statement(string text)
+    {
+        var parse = new ModuleParser().Parse(new Uri("file:///c:/ws/Execute.bas"), $"Public Sub E()\r\n{text}\r\nEnd Sub\r\n");
+        Assert.IsTrue(parse.IsSuccess, string.Join("; ", parse.SyntaxErrors.Select(error => error.Verbose)));
+        return parse.SyntaxTree!.Children.OfType<MemberDeclarationNode>().Single().Children.OfType<StatementNode>().Single();
+    }
 
     /// <summary>
     /// Takes the program's module out of the session (<c>rdcore/host/discard</c>).
@@ -110,14 +127,14 @@ internal sealed class ShellHost
         return program;
     }
 
-    private async Task<ExecuteResult> ExecuteAsync(string source, string entryPoint, bool debug = false, bool immediate = false, bool streamOutput = false)
+    private async Task<ExecuteResult> ExecuteAsync(string source, string entryPoint, bool debug = false, bool streamOutput = false)
     {
         var parse = new ModuleParser().Parse(Wire.FileUri(Path.Combine(Root, $"{ModuleName}.bas")), source);
         Assert.IsTrue(parse.IsSuccess, string.Join("; ", parse.SyntaxErrors.Select(error => error.Verbose)));
 
         var language = SupportedLanguages.BASIC.ImplicitDeclarationScope;
         var resolver = WorkspaceSymbolResolver.Compose(
-            _workspaceRoot, [(_moduleUri, ModuleType.StdModule, parse)], new IntrinsicSymbolResolver(), implicitScope: language);
+            _workspaceRoot, [(_moduleUri, ModuleType.StdModule, parse)], new IntrinsicSymbolResolver(), true, implicitScope: language);
         var symbols = new SyntaxTreeSymbolProvider(
             _workspaceRoot, _moduleUri, ModuleType.StdModule, parse, resolver, withImplicitDeclarations: true, language).ProvideSymbols();
 
@@ -140,7 +157,6 @@ internal sealed class ShellHost
                 ModuleName = ModuleName,
                 EntryPoint = entryPoint,
                 Debug = debug,
-                Immediate = immediate,
                 StreamOutput = streamOutput,
             }, CancellationToken.None);
     }

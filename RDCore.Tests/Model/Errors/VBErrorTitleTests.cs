@@ -35,9 +35,7 @@ public sealed class VBErrorTitleTests
     [TestMethod]
     public void AParserError_IsASyntaxError()
     {
-        // VBC is one family of codes for two categories, so nothing but the id tells them apart:
-        // VBCompileErrorId reserves [9300..] for the semantic ones, and everything below it is the parser's.
-        var error = VBCompileErrorInfo.For(VBCompileErrorId.SyntaxError, Location, "verbose");
+        var error = VBSyntaxErrorInfo.For(VBCompileErrorId.SyntaxError, Location, "verbose");
 
         Assert.AreEqual("Syntax error", error.ToDiagnosticTitle());
     }
@@ -48,15 +46,22 @@ public sealed class VBErrorTitleTests
         var error = VBCompileErrorInfo.For(VBCompileErrorId.LabelNotDefined, Location, "verbose");
 
         Assert.AreEqual("Compile error", error.ToDiagnosticTitle());
-        Assert.IsGreaterThanOrEqualTo(9300, error.ErrorId, "the boundary this is decided by");
+    }
+
+    [TestMethod]
+    public void ACompileError_IsACompileError_WhateverItsNumber()
+    {
+        // VBA's "Compile error: Syntax error": the static semantics raise compile errors numbered below the parser's own range too.
+        var error = VBCompileErrorInfo.For(VBCompileErrorId.SyntaxError, Location, "verbose");
+
+        Assert.AreEqual("Compile error", error.ToDiagnosticTitle());
+        Assert.AreEqual("Syntax error", error.Description);
     }
 
     [TestMethod]
     public void ATitle_IsFoundThroughACarrierDeclaredMoreGenerally()
     {
-        // the reason it switches on the runtime type rather than being one member per error type: an error
-        // travels the interpreter in carriers declared as IVBRaisableError, and would otherwise answer for
-        // whichever family the carrier's own static type named.
+        // an error travels the interpreter in carriers declared as IVBRaisableError: its title is its own family's, not the carrier's.
         IVBRaisableError raised = VBApplicationErrorInfo.Raised(513, Location, "verbose");
 
         Assert.AreEqual("Application error", raised.AsErrorInfo.ToDiagnosticTitle());

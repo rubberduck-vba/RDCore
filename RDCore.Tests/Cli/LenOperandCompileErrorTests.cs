@@ -54,6 +54,7 @@ public sealed class LenOperandCompileErrorTests
     [DataRow("v = Len(k)")]
     [DataRow("v = Len(vbOK)")]
     [DataRow("Dim o As DfltNum: v = Len(o)")]
+    [DataRow("Dim o As DfltNum: v = LenB(o)")]
     [DataRow("Dim o As DfltNum: v = Len(o.Value)")]
     [DataRow("Dim t As New Taker: v = Len(t.Num)")]
     public Task AValueThatIsNoStringAndNoVariable_IsVariableRequired(string statement) => AssertCompiles(statement, VariableRequired);

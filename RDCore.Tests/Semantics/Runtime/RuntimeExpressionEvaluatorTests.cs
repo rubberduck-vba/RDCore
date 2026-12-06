@@ -20,6 +20,7 @@ using RDCore.SDK.Runtime.Abstract;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Runtime.Shared;
 using RDCore.Runtime.LanguageCore.Errors;
+using RDCore.Runtime.Semantics.Abstract;
 
 namespace RDCore.Tests.Semantics.Runtime;
 
@@ -129,7 +130,7 @@ public sealed class RuntimeExpressionEvaluatorTests
     [TestMethod]
     public void Me_ResolvesTheImplicitParameterZero_LikeInstanceExpressionRuntimeSemanticsDoes()
     {
-        var meParameter = new VBParameterSymbol(Root, ProcedureUri, Tokens.Me, R, R, ParameterKind.ImplicitByRef, VBObjectType.TypeInfo);
+        var meParameter = VBParameterSymbol.ImplicitMe(Root, ProcedureUri, R);
         var session = ComposeSession(meParameter);
         var objectId = session.Objects.CreateObject();
         PushFrame(session).Push(meParameter, new VBObjectValue(objectId));

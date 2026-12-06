@@ -22,7 +22,6 @@ namespace RDCore.CLI.App.Repl.Commands;
 internal sealed class AnalyzeReplCommand : IReplCommand
 {
     public string Name => ReplCommandNames.Analyze;
-    public IReadOnlyList<string> Aliases => [];
     public bool WorksOnTheProgram => true;
     public string Summary => Resources.Repl_Analyze_Summary;
 
@@ -65,13 +64,8 @@ internal sealed class AnalyzeReplCommand : IReplCommand
     /// </summary>
     internal static string Locate(ReplProgram program, SessionDiagnostic diagnostic)
     {
-        // the rendered module is a procedure header, then one line per buffer line, then End Sub — so
-        // physical line 2 is the first numbered line.
-        var index = diagnostic.Line - 2;
-        var lines = program.Lines().ToArray();
-        return index >= 0 && index < lines.Length
-            ? $"{lines[index].Number}:{diagnostic.Column}"
-            : string.Empty;
+        // the finding's line is one-based, the module's lines zero-based.
+        return program.LineNumberAt(diagnostic.Line - 1) is { } number ? $"{number}:{diagnostic.Column}" : string.Empty;
     }
 
     /// <summary>

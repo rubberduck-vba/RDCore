@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 using RDCore.Runtime.Execution;
 using RDCore.Runtime.LanguageCore.StdLib.Abstract;
+using RDCore.Runtime.Semantics;
 using RDCore.SDK.Model.Errors;
 using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Model.Symbols.Abstract;
@@ -9,6 +10,7 @@ using RDCore.SDK.Model.Values;
 using RDCore.SDK.Model.Values.Abstract;
 using RDCore.SDK.Model.Values.Intrinsic;
 using RDCore.SDK.Model.Values.Runtime;
+using RDCore.SDK.Runtime;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Runtime.Shared;
 using RDCore.SDK.Runtime.StdLib;
@@ -185,7 +187,7 @@ internal sealed class StdCollection : IStdCollectionClass, IStdLibReceiverBound
     // of range, as it is for an array; a key that is not there is not a subscript at all, and is an invalid argument. A collection with no member has no
     // position at all, and any is an invalid argument, as MS-VBA has it: c(1), c.Item(1), c(0) and c.Remove 1 of an empty one raise 5, where a position
     // past the end of one that has members raises 9 (observed in Excel).
-    private static VBRuntimeErrorInfo? Locate(Members members, VBVariantValue index, out int position)
+    private VBRuntimeErrorInfo? Locate(Members members, VBVariantValue index, out int position)
     {
         position = -1;
         switch (Unwrapped(index))
@@ -204,16 +206,29 @@ internal sealed class StdCollection : IStdCollectionClass, IStdLibReceiverBound
                         ? Error(VBRuntimeErrorId.InvalidProcedureCallOrArgument, $"There is no member at position {ordinal}: the collection has none.")
                         : Error(VBRuntimeErrorId.SubscriptOutOfRange, $"There is no member at position {ordinal}, in a collection of {members.Items.Count}.");
 
+            // observed in Excel: Null is a type mismatch where members exist, and Empty is position 0, so a subscript out of range; a collection with none
+            // has no position at all and raises 5 for both (vb6.exe agrees for e(Null) and e(Empty) of an empty collection).
+            case VBNullValue when members.Items.Count > 0:
+                return Error(VBRuntimeErrorId.TypeMismatch, "Null is neither a position nor a key.");
+
+            case VBNullValue or VBEmptyValue:
+                return members.Items.Count == 0
+                    ? Error(VBRuntimeErrorId.InvalidProcedureCallOrArgument, "There is no member: the collection has none.")
+                    : Error(VBRuntimeErrorId.SubscriptOutOfRange, "There is no member at position 0.");
+
             default:
                 return Error(VBRuntimeErrorId.TypeMismatch, "A member is reached by its position, or by its key.");
         }
     }
 
-    private static bool IsKey(Member member, string key) => member.Key is { } own && own.Equals(key, StringComparison.OrdinalIgnoreCase);
+    // keys are the same key when StrComp(a, b, vbTextCompare) is 0, whatever the module's Option Compare.
+    private bool IsKey(Member member, string key)
+        => member.Key is { } own && session.StringComparisonIn(OptionCompare.Text).Compare(own, key) == 0;
 
-    // an optional argument that is not there arrives as nothing, or as the Empty an omitted Variant is.
+    // an optional argument that is not there arrives as nothing (the dispatcher turns Missing into nothing); an Empty that was passed is given, as it is
+    // in Excel, where Before:=Empty is position 0 and a key of Empty is not a String.
     private static VBTypedValue? Given(VBVariantValue? argument)
-        => argument is null ? null : Unwrapped(argument) is VBEmptyValue ? null : Unwrapped(argument);
+        => argument is null ? null : Unwrapped(argument);
 
     private static VBTypedValue Unwrapped(VBTypedValue value)
     {

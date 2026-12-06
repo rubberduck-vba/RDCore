@@ -50,10 +50,10 @@ internal sealed class IntegerDataTypeAnalyzer : IModuleAnalyzer
             .SelectMany(member => ChosenBy(member, context.Semantics))
             .Select(node => node switch
             {
-                AsTypeExpressionNode asType when IsInteger(asType) => (Range: (SourceRange?)asType.Location.Range, Fix: fixes?.Of(asType)),
+                AsTypeExpressionNode asType when IsInteger(asType) => (Range: (SourceRange?)asType.SourceLocation.Range, Fix: fixes?.Of(asType)),
                 VariableDeclarationNode variable => (Range: IntegerHintOf(variable.TypeHint, variable.NameRange, variable.SourceLocation), Fix: null),
-                ConstantDeclarationNode constant => (Range: IntegerHintOf(constant.TypeHint, constant.NameRange, constant.Location), Fix: null),
-                ParameterDeclarationNode parameter => (Range: IntegerHintOf(parameter.TypeHint, parameter.NameRange, parameter.Location), Fix: null),
+                ConstantDeclarationNode constant => (Range: IntegerHintOf(constant.TypeHint, constant.NameRange, constant.SourceLocation), Fix: null),
+                ParameterDeclarationNode parameter => (Range: IntegerHintOf(parameter.TypeHint, parameter.NameRange, parameter.SourceLocation), Fix: null),
                 MemberDeclarationNode member => (Range: IntegerHintOf(member.TypeHint, member.NameRange, member.SourceLocation), Fix: null),
                 _ => (Range: null, Fix: (EditFix?)null),
             })
@@ -102,7 +102,7 @@ internal sealed class IntegerDataTypeAnalyzer : IModuleAnalyzer
     /// </summary>
     private sealed class Fixes
     {
-        private readonly Dictionary<SyntaxNode, SyntaxNode> _parents = new(ReferenceEqualityComparer.Instance);
+        private readonly IReadOnlyDictionary<SyntaxNode, SyntaxNode> _parents;
         private readonly DeclarationFactDto[] _declarations;
         private readonly MemberDeclarationNode[] _properties;
         private readonly bool _isStandardModule;
@@ -111,14 +111,8 @@ internal sealed class IntegerDataTypeAnalyzer : IModuleAnalyzer
         {
             _declarations = [.. declarations];
             _isStandardModule = isStandardModule;
-            _properties = [.. module.Children.OfType<MemberDeclarationNode>().Where(IsProperty)];
-            foreach (var node in module.Descendants().Prepend(module))
-            {
-                foreach (var child in node.Children)
-                {
-                    _parents.TryAdd(child, node);
-                }
-            }
+            _properties = [.. module.Children.OfType<MemberDeclarationNode>().Where(member => member.MemberKind.IsProperty())];
+            _parents = module.WrittenParents();
         }
 
         public EditFix? Of(AsTypeExpressionNode asType)
@@ -133,7 +127,7 @@ internal sealed class IntegerDataTypeAnalyzer : IModuleAnalyzer
                     && parameter.ParameterKind is ParameterKind.ExplicitByVal or ParameterKind.ImplicitByVal
                     && NeverPassed(DeclarationKind.Parameter, parameter.SourceLocation.Range),
                 ConstantDeclarationNode => member?.MemberKind is not MemberKind.UserDefinedType,
-                VariableDeclarationNode or VBTypedDeclarationExpressionNode => member?.MemberKind is not MemberKind.UserDefinedType
+                VariableDeclarationNode => member?.MemberKind is not MemberKind.UserDefinedType
                     && (member is not null || _isStandardModule || holder is VariableDeclarationNode { AccessModifier: AccessModifier.Private })
                     && NeverPassed(DeclarationKind.Variable, holder.SourceLocation.Range),
                 _ => false,
@@ -151,7 +145,7 @@ internal sealed class IntegerDataTypeAnalyzer : IModuleAnalyzer
                 [
                     new TextEdit
                     {
-                        Range = asType.Location.Range.ToLsp(),
+                        Range = asType.SourceLocation.Range.ToLsp(),
                         NewText = $"As {(asType.QualifierName is { } qualifier ? qualifier + "." : string.Empty)}{VBTypeNames.VBLong}{(asType.IsArrayDef ? "()" : string.Empty)}",
                     },
                 ],
@@ -174,12 +168,11 @@ internal sealed class IntegerDataTypeAnalyzer : IModuleAnalyzer
         // the signature is the member's own: not an event's, not one that the other procedures of a property state too, and not one of a class's public
         // members, which a class that implements it states as well.
         private bool IsChosenHere(MemberDeclarationNode member)
-            => member.MemberKind is MemberKind.Procedure or MemberKind.Function or MemberKind.PropertyGet or MemberKind.PropertyLet or MemberKind.PropertySet
+            => member.MemberKind.IsProcedure()
                && (_isStandardModule || member.AccessModifier is AccessModifier.Private)
-               && !(IsProperty(member) && _properties.Any(other => !ReferenceEquals(other, member) && string.Equals(other.Name, member.Name, StringComparison.OrdinalIgnoreCase)));
-
-        private static bool IsProperty(MemberDeclarationNode member)
-            => member.MemberKind is MemberKind.PropertyGet or MemberKind.PropertyLet or MemberKind.PropertySet;
+               && !(member.MemberKind.IsProperty()
+                    && _properties.Any(other => !ReferenceEquals(other, member)
+                        && string.Equals(other.Name, member.Name, StringComparison.OrdinalIgnoreCase)));
 
         // every reference is known, and none passes it as an argument, which a ByRef parameter of type Integer takes only as an Integer.
         private bool NeverPassed(DeclarationKind kind, SourceRange declared)

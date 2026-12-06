@@ -35,7 +35,7 @@ public sealed record class InstanceExpressionStaticSemantics : IStaticSemantics
 
         return module is VBClassModuleSymbol classModule
             ? StaticSemanticsEvaluationResult.Success(VBClassType.Of(classModule))
-            : StaticSemanticsEvaluationResult.Error(VBCompileErrorInfo.For(VBCompileErrorId.InvalidUseOfMe, expression.Location,
+            : StaticSemanticsEvaluationResult.Error(VBCompileErrorInfo.For(VBCompileErrorId.InvalidUseOfMe, expression.SourceLocation,
                 "'Me' is only valid within a class module."));
     }
 

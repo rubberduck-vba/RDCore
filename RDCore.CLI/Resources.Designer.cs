@@ -169,7 +169,7 @@ namespace RDCore.CLI {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Usage: rdc mcp --workspace &lt;path&gt;. The workspace is a folder, with or without a .rdproj..
+        ///   Looks up a localized string similar to Usage: rdc mcp --workspace &lt;path&gt; [options]. The workspace is a folder, with or without a .rdproj; the options are a client's (--language vb6)..
         /// </summary>
         public static string Mcp_Usage {
             get {
@@ -430,7 +430,7 @@ namespace RDCore.CLI {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to The file this replaces states facts of members the library no longer declares; those facts are lost: {0}..
+        ///   Looks up a localized string similar to The file this replaces states facts of classes or members the library no longer declares; those facts are lost: {0}..
         /// </summary>
         public static string ExportLibrary_Lost {
             get {
@@ -552,6 +552,15 @@ namespace RDCore.CLI {
         public static string Host_RequestCarriedNoStatement {
             get {
                 return ResourceManager.GetString("Host_RequestCarriedNoStatement", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to a statement typed at a stop runs in an activation of the program that waits (rdcore/host/debug/execute).
+        /// </summary>
+        public static string Host_StatementAtAStopRunsInAFrame {
+            get {
+                return ResourceManager.GetString("Host_StatementAtAStopRunsInAFrame", resourceCulture);
             }
         }
         
@@ -844,6 +853,15 @@ namespace RDCore.CLI {
         public static string Repl_Breakpoint_ConditionRefused {
             get {
                 return ResourceManager.GetString("Repl_Breakpoint_ConditionRefused", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to BREAKPOINT REFUSED AT {0}: {1}.
+        /// </summary>
+        public static string Repl_Breakpoint_Refused {
+            get {
+                return ResourceManager.GetString("Repl_Breakpoint_Refused", resourceCulture);
             }
         }
 
@@ -2062,7 +2080,7 @@ namespace RDCore.CLI {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to A workspace folder (with or without a .rdproj), or a module file. The current folder when omitted..
+        ///   Looks up a localized string similar to A workspace folder (with or without a .rdproj), its .rdproj or .vbp, or a module file. The current folder when omitted..
         /// </summary>
         public static string Build_PathHelp {
             get {
@@ -2107,7 +2125,7 @@ namespace RDCore.CLI {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to A workspace folder (with or without a .rdproj), or a module file: a file the .rdproj of its folder lists runs that project from its module. The current folder when omitted..
+        ///   Looks up a localized string similar to A workspace folder (with or without a .rdproj), its .rdproj or .vbp, or a module file: a file the .rdproj of its folder lists runs that project from its module. The current folder when omitted..
         /// </summary>
         public static string Run_PathHelp {
             get {
@@ -2134,7 +2152,7 @@ namespace RDCore.CLI {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to A workspace folder (with or without a .rdproj), or a module file. The current folder when omitted..
+        ///   Looks up a localized string similar to A workspace folder (with or without a .rdproj), its .rdproj or .vbp, or a module file. The current folder when omitted..
         /// </summary>
         public static string Compose_PathHelp {
             get {

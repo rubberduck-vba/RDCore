@@ -3,16 +3,7 @@ namespace RDCore.LanguageServer.Runtime;
 // the one lane of the programs the environment host runs, as the language server sends them: the host runs one at a time. The shell's program (a run, a
 // debug run, a resume) goes in at once, as it always has; an extension's run waits, in the order it came, for the shell's program and for the extension run
 // before it to end. Its wait ends when they do, when it is cancelled, or never begins when Capacity runs are waiting already.
-internal interface IHostProgramLane
-{
-    // the shell's program, from now until the returned handle is disposed.
-    IDisposable ShellRun();
-
-    // the lane, for one extension run, once it is free; null when Capacity runs wait already, which is a refusal and not a wait.
-    Task<IDisposable?> EnterAsync(CancellationToken token);
-}
-
-internal sealed class HostProgramLane(int capacity = HostProgramLane.DefaultCapacity) : IHostProgramLane
+internal sealed class HostProgramLane(int capacity = HostProgramLane.DefaultCapacity)
 {
     // how many extension runs may wait for the lane: a runner sends one test at a time, so more than this is a client that does not wait for its answers.
     public const int DefaultCapacity = 16;
@@ -24,6 +15,7 @@ internal sealed class HostProgramLane(int capacity = HostProgramLane.DefaultCapa
 
     public int Capacity => capacity;
 
+    // the shell's program, from now until the returned handle is disposed.
     public IDisposable ShellRun()
     {
         lock (_gate)
@@ -41,6 +33,7 @@ internal sealed class HostProgramLane(int capacity = HostProgramLane.DefaultCapa
         });
     }
 
+    // the lane, for one extension run, once it is free; null when Capacity runs wait already, which is a refusal and not a wait.
     public async Task<IDisposable?> EnterAsync(CancellationToken token)
     {
         token.ThrowIfCancellationRequested();

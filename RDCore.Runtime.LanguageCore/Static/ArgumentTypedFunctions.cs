@@ -1,3 +1,6 @@
+using System.Collections.Frozen;
+using RDCore.Runtime.LanguageCore.StdLib;
+using RDCore.Runtime.LanguageCore.StdLib.Abstract;
 using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Model.Symbols.Abstract;
 using RDCore.SDK.Model.Types;
@@ -15,6 +18,14 @@ public static class ArgumentTypedFunctions
         => argumentType is VBNumericType && IsTypedByItsArgument(procedure) ? argumentType : null;
 
     public static bool IsTypedByItsArgument(Symbol procedure)
-        => procedure.GetProperty(SymbolProperties.ExternalTarget) is "IStdMathModule.Abs/1" or "IStdConversionModule.Int/1" or "IStdConversionModule.Fix/1"
+        => procedure.GetProperty(SymbolProperties.ExternalTarget) is { } target && TypedByTheirArgument.Contains(target)
             && StandardLibrary.IsLibraryMember(procedure);
+
+    // Abs, Int and Fix, by their keys, built from their declarations.
+    private static readonly FrozenSet<string> TypedByTheirArgument = new[]
+    {
+        StdLibSymbolReader.ExternalTargetOf(typeof(IStdMathModule), nameof(IStdMathModule.Abs), 1),
+        StdLibSymbolReader.ExternalTargetOf(typeof(IStdConversionModule), nameof(IStdConversionModule.Int), 1),
+        StdLibSymbolReader.ExternalTargetOf(typeof(IStdConversionModule), nameof(IStdConversionModule.Fix), 1),
+    }.ToFrozenSet(StringComparer.Ordinal);
 }

@@ -34,14 +34,15 @@ public static class ObjectValueStaticSemantics
 
         if (IsNothingLiteral(expression))
         {
-            return StaticSemanticsEvaluationResult.Error(VBCompileErrorInfo.For(VBCompileErrorId.InvalidUseOfObject, expression.Location,
+            return StaticSemanticsEvaluationResult.Error(VBCompileErrorInfo.For(VBCompileErrorId.InvalidUseOfObject, expression.SourceLocation,
                 Exceptions.VBCompileError_NothingIsNotAValue_Verbose));
         }
 
         // MS-VBAL §5.6.2.1: a subroutine has no value to evaluate to (MS-VBA: "Expected Function or variable", Excel-verified).
         if (declaredType is VBVoidType)
         {
-            return StaticSemanticsEvaluationResult.Error(VBCompileErrorInfo.For(VBCompileErrorId.ExpectedFunctionOrVariable, expression.Location, NameOf(expression) ?? string.Empty));
+            return StaticSemanticsEvaluationResult.Error(VBCompileErrorInfo.For(VBCompileErrorId.ExpectedFunctionOrVariable, expression.SourceLocation,
+                NameOf(expression) ?? string.Empty));
         }
 
         if (declaredType is not VBClassType declaredClass)
@@ -57,9 +58,10 @@ public static class ObjectValueStaticSemantics
             return StaticSemanticsEvaluationResult.Success(VBObjectType.TypeInfo);
         }
 
-        if (OwnParameters(ParametersOf(defaultMember)).Any(parameter => !parameter.IsOptional && parameter is not ParamArrayParameterSymbol))
+        if (MemberParameters.WithoutMe(MemberParameters.Of(defaultMember))
+            .Any(parameter => !parameter.IsOptional && parameter is not ParamArrayParameterSymbol))
         {
-            return StaticSemanticsEvaluationResult.Error(VBCompileErrorInfo.For(VBCompileErrorId.ArgumentNotOptional, expression.Location,
+            return StaticSemanticsEvaluationResult.Error(VBCompileErrorInfo.For(VBCompileErrorId.ArgumentNotOptional, expression.SourceLocation,
                 string.Format(Exceptions.VBCompileError_DefaultMemberTakesArguments_Verbose, classType.Name, defaultMember.Name)));
         }
 
@@ -67,7 +69,8 @@ public static class ObjectValueStaticSemantics
         {
             return destination switch
             {
-                ValueDestination.TypedValue => StaticSemanticsEvaluationResult.Error(VBCompileErrorInfo.For(VBCompileErrorId.TypeMismatch, expression.Location,
+                ValueDestination.TypedValue => StaticSemanticsEvaluationResult.Error(VBCompileErrorInfo.For(VBCompileErrorId.TypeMismatch,
+                    expression.SourceLocation,
                     string.Format(Exceptions.VBCompileError_DefaultMemberReturnsAnObject_Verbose, classType.Name, defaultMember.Name))),
                 // parentheses read the default member once: what it returns is the object it is declared as.
                 ValueDestination.SimpleDataValue => StaticSemanticsEvaluationResult.Success(defaultMember.ResolvedType),
@@ -108,7 +111,7 @@ public static class ObjectValueStaticSemantics
     // MS-VBAL §5.3.1.11
     public static VBCompileErrorInfo? ArgumentsError(StaticEvaluationContext context, ImmutableArray<VBParameterSymbol> parameters, IEnumerable<ExpressionNode> arguments)
     {
-        var own = OwnParameters(parameters).ToImmutableArray();
+        var own = MemberParameters.WithoutMe(parameters);
         var position = 0;
         foreach (var argument in arguments)
         {
@@ -181,14 +184,14 @@ public static class ObjectValueStaticSemantics
             return null;
         }
 
-        var own = OwnParameters(parameters).ToImmutableArray();
+        var own = MemberParameters.WithoutMe(parameters);
         var position = arguments.IndexOf(argument);
         var parameter = argument is NamedArgumentNode { Name: var name }
             ? own.FirstOrDefault(candidate => string.Equals(candidate.Name, name, StringComparison.OrdinalIgnoreCase))
             : position >= 0 && position < own.Length ? own[position] : null;
 
         return parameter is not null && DestinationOf(parameter) is ValueDestination.StringOrVariable
-            ? VBCompileErrorInfo.For(VBCompileErrorId.VariableRequired, value.Location,
+            ? VBCompileErrorInfo.For(VBCompileErrorId.VariableRequired, value.SourceLocation,
                 string.Format(Exceptions.VBCompileError_NameIsNoVariable_Verbose, NameClassificationStaticSemantics.NameOf(value), error!.Verbose))
             : null;
     }
@@ -207,13 +210,13 @@ public static class ObjectValueStaticSemantics
         {
             return IsReadAsAString(defaultMember.ResolvedType) && defaultMember.ResolvedType is not (VBClassType or VBObjectType)
                 ? null
-                : VBCompileErrorInfo.For(VBCompileErrorId.VariableRequired, expression.Location,
+                : VBCompileErrorInfo.For(VBCompileErrorId.VariableRequired, expression.SourceLocation,
                     string.Format(Exceptions.VBCompileError_LenOfADefaultMemberValue_Verbose, classType.Name, defaultMember.Name, defaultMember.ResolvedType.Name));
         }
 
         return type is VBClassType || IsReadAsAString(type) || DenotesAVariable(context, expression)
             ? null
-            : VBCompileErrorInfo.For(VBCompileErrorId.VariableRequired, expression.Location,
+            : VBCompileErrorInfo.For(VBCompileErrorId.VariableRequired, expression.SourceLocation,
                 string.Format(Exceptions.VBCompileError_LenOfAValue_Verbose, type.Name));
     }
 
@@ -244,7 +247,7 @@ public static class ObjectValueStaticSemantics
     private static bool IsAVariable(Symbol? symbol) => symbol is { Kind: SymbolKindExt.Variable or SymbolKindExt.Field } or VBParameterSymbol;
 
     public static ImmutableArray<VBParameterSymbol>? ParametersOfCallee(StaticEvaluationContext context, ExpressionNode callee)
-        => MemberOfCallee(context, callee) is { } member ? ParametersOf(member) : null;
+        => MemberOfCallee(context, callee) is { } member ? MemberParameters.Of(member) : null;
 
     public static VBTypeMemberSymbol? MemberOfCallee(StaticEvaluationContext context, ExpressionNode callee)
     {
@@ -260,7 +263,12 @@ public static class ObjectValueStaticSemantics
             _ => null,
         };
 
-        return symbol is VBReturningMemberSymbol or VBProcedureMemberSymbol ? (VBTypeMemberSymbol)symbol : null;
+        // a name bound in a module or a procedure is called only when it is a procedure; a variable, field or constant of it is indexed. A member of an
+        // object is asked for its arguments whatever it is (MS-VBA: "Wrong number of arguments or invalid property assignment", Excel-verified). A Property
+        // Let or Set is not called: an assignment invokes it, with the value as its last argument (MS-VBAL §5.4.3.8), as CalledMemberOf has it of a class's.
+        return symbol is (VBReturningMemberSymbol or VBProcedureMemberSymbol) and not (VBPropertyLetMemberSymbol or VBPropertySetMemberSymbol)
+            && (callee is MemberAccessExpressionNode || ExpressionStaticSemanticsEvaluator.IsProcedure(symbol))
+            ? (VBTypeMemberSymbol)symbol : null;
     }
 
     public static VBTypeMemberSymbol? DesignerControlOf(StaticEvaluationContext context, ExpressionNode target)
@@ -282,27 +290,22 @@ public static class ObjectValueStaticSemantics
     private static VBTypeMemberSymbol? CalledMemberOf(StaticEvaluationContext context, VBClassType classType, MemberAccessExpressionNode access)
     {
         var declared = VBProjectSymbol.ResolveClass(context.Resolver, classType.Symbol) ?? classType.Symbol;
-        return ProjectVisibility.MembersSeenFrom(declared.DefaultInterfaceMembers, declared, context.Scope).FirstOrDefault(member
-            => string.Equals(member.Name, access.Member.IdentifierName, StringComparison.OrdinalIgnoreCase)
-                && member is VBReturningMemberSymbol or VBProcedureMemberSymbol && member is not (VBPropertyLetMemberSymbol or VBPropertySetMemberSymbol));
+        return PropertyBinding.Bind(ProjectVisibility.MembersSeenFrom(declared.DefaultInterfaceMembers, declared, context.Scope)
+            .Where(member => string.Equals(member.Name, access.Member.IdentifierName, StringComparison.OrdinalIgnoreCase)), PropertyUse.Read)
+            is (VBReturningMemberSymbol or VBProcedureMemberSymbol) and not (VBPropertyLetMemberSymbol or VBPropertySetMemberSymbol) and var called
+            ? called
+            : null;
     }
 
-    // the parameters of a procedure, whichever kind of member declares it.
-    private static ImmutableArray<VBParameterSymbol> ParametersOf(VBTypeMemberSymbol member) => member switch
-    {
-        VBReturningMemberSymbol returning => returning.Parameters,
-        VBProcedureMemberSymbol procedure => procedure.Parameters,
-        _ => [],
-    };
 
     // MS-VBAL §5.6.13: a Function or Property Get that declares no parameters, which an argument list does not call: it is called with none, and the
     // arguments apply to what it returns.
     public static bool ReturnsWhatArgumentsApplyTo(VBTypeMemberSymbol member)
-        => member is VBFunctionMemberSymbol or VBPropertyGetMemberSymbol && !OwnParameters(ParametersOf(member)).Any();
+        => member is VBFunctionMemberSymbol or VBPropertyGetMemberSymbol && MemberParameters.WithoutMe(MemberParameters.Of(member)).IsEmpty;
 
-    // a member of a class has an implicit Me at parameter 0, which is the object the call is on and no argument of it.
-    private static IEnumerable<VBParameterSymbol> OwnParameters(ImmutableArray<VBParameterSymbol> parameters)
-        => parameters.Where(parameter => !(parameter.Name == "Me" && parameter.ParameterKind == ParameterKind.ImplicitByRef));
+    // the parameters the arguments of a call of a member are given to, in order: its own, without the implicit Me of a member of a class.
+    internal static IReadOnlyList<VBParameterSymbol> ArgumentParametersOf(VBTypeMemberSymbol member)
+        => MemberParameters.WithoutMe(MemberParameters.Of(member));
 
     // the name a subroutine is written by, for the message of the error.
     private static string? NameOf(ExpressionNode expression) => expression switch

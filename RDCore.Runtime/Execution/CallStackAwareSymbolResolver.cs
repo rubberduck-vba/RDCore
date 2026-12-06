@@ -46,6 +46,9 @@ public sealed class CallStackAwareSymbolResolver(ICallStack callStack, IRuntimeS
     public SymbolResolutionResult ResolveValue(string name, ScopeKind scope, Uri handle) => inner.ResolveValue(name, scope, handle);
 
     /// <inheritdoc/>
+    public SymbolResolutionResult ResolveValueWithout(Symbol declared, Uri handle) => inner.ResolveValueWithout(declared, handle);
+
+    /// <inheritdoc/>
     public SymbolResolutionResult ResolveType(string name, ScopeKind scope, Uri handle) => inner.ResolveType(name, scope, handle);
 
     /// <inheritdoc/>

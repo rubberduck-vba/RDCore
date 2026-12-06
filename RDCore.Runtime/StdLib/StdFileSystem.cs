@@ -3,6 +3,7 @@ using RDCore.Runtime.Semantics.Conversion;
 using RDCore.SDK.Extensibility.Diagnostics;
 using RDCore.SDK.Model.AST.Statements;
 using RDCore.SDK.Model.Errors;
+using RDCore.SDK.Model.Types;
 using RDCore.SDK.Model.Values.Abstract;
 using RDCore.SDK.Model.Values.Intrinsic;
 using RDCore.SDK.Runtime.Abstract.Execution;
@@ -155,7 +156,20 @@ public sealed class StdFileSystem(IRuntimeSession session) : IStdFileSystemModul
     /// <inheritdoc/>
     public RuntimeSemanticsEvaluationResult<VBIntegerValue> FreeFile(VBVariantValue? rangeNumber = default)
     {
-        var range = rangeNumber?.Handle.Value.BoxedValue is { } boxed ? Convert.ToInt32(boxed) : 0;
+        // MS-VBAL §6.1.2.5.1.7: the range number is an Integer, which the argument is let-coerced to by the session's regional settings: True is -1, which
+        // is no range. One that is no Integer (a Null, a String that is no number) raises the error its let-coercion raises.
+        var range = 0;
+        if (rangeNumber is { TypedValue: not VBMissingValue and var given })
+        {
+            var converted = ValueConversions.ToNumeric(given, VBIntegerType.TypeInfo, session.Environment.Regional);
+            if (converted is not { IsSuccess: true, Value: VBIntegerValue integer })
+            {
+                return Failed<VBIntegerValue>(converted.Error ?? VBRuntimeErrorId.TypeMismatch, "FreeFile: a range number is an Integer.");
+            }
+
+            range = integer.Value;
+        }
+
         var (first, last) = range switch
         {
             0 => (LowRangeFirst, LowRangeLast),

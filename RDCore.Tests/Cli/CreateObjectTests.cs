@@ -1,4 +1,13 @@
+using Microsoft.Extensions.Logging.Abstractions;
+using NSubstitute;
+using RDCore.CLI.Host.Handlers;
 using RDCore.External.Automation;
+using RDCore.Runtime.Execution;
+using RDCore.Runtime.Semantics;
+using RDCore.Runtime.Support.Host;
+using RDCore.SDK.Model.Symbols;
+using RDCore.SDK.Platform.Components;
+using RDCore.SDK.Platform.Protocol;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Runtime.Libraries;
 using RDCore.Tests.Runtime.Libraries;
@@ -479,6 +488,29 @@ public sealed class CreateObjectTests
             "Dim s As Object",
             "Set s = GetObject()",
             "Debug.Print Err.Number"));
+
+    // code loaded while the program waits at a break, as an edit loads it, leaves the program the outside world it was run with.
+    [TestMethod]
+    public async Task AModuleLoadedAtABreak_LeavesTheProgramItsServers()
+    {
+        var program = "Attribute VB_Name = \"Program\"\r\nPublic Sub Main()\r\n    Stop\r\n    Dim s As Object\r\n"
+            + "    Set s = CreateObject(\"Lab.Shelf\")\r\n    Debug.Print s.Label\r\nEnd Sub\r\n";
+        ExecuteResult? resumed = null;
+        await InspectAsync([], program, async (provider, stopped, _) =>
+        {
+            Assert.AreEqual(ExecutionOutcome.Suspended, stopped.Outcome, stopped.ErrorMessage);
+            var parse = new RDCore.Parsing.ModuleParser().Parse(new Uri(Path.Combine(Root, "Program.bas")), program);
+            Assert.IsTrue(provider.Session.Symbols.TryResolveValue("Program", GlobalSymbols.UnresolvedSymbol, out var module));
+            Assert.IsEmpty(new ModuleLoader(provider.Session, provider.Image, Substitute.For<IErrorDetailsRecorder>()).Load(module!, parse));
+
+            resumed = await new HostDebugResumeHandler(provider, NullLogger<HostDebugResumeHandler>.Instance)
+                .Handle(new HostDebugResumeParams(), CancellationToken.None).WaitAsync(TimeSpan.FromMinutes(5));
+        }, debug: true, libraries: new WorkspaceLibraries([], new InMemoryLibrarySource(Lab), new FakeServer()));
+
+        Assert.IsNotNull(resumed);
+        Assert.AreEqual(ExecutionOutcome.Completed, resumed.Outcome, resumed.ErrorMessage);
+        CollectionAssert.AreEqual(new[] { "empty" }, resumed.Output.Select(line => line.Trim()).ToArray());
+    }
 
     [TestMethod]
     public async Task GetObject_WithAnEmptyPathAndNoClass_IsAnInvalidProcedureCall()
