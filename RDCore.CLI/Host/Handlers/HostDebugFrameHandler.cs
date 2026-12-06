@@ -39,7 +39,8 @@ internal abstract class HostDebugFrameHandler<TRequest, TNode>(IEnvironmentSessi
         {
             return Task.FromResult(new DebugEvaluateResult
             {
-                Error = sessionProvider.Execution.State is ProgramState.Running ? SupportResources.Host_TheProgramIsRunning : SupportResources.Host_NoProgramIsSuspended,
+                Error = sessionProvider.Execution.State is ProgramState.Running
+                    ? SupportResources.Host_TheProgramIsRunning : SupportResources.Host_NoProgramIsSuspended,
             });
         }
 

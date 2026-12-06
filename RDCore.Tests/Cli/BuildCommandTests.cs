@@ -166,8 +166,8 @@ public sealed class BuildCommandTests
     private static BuildCommand Build(IConsoleMessageWriter writer, System.IO.Abstractions.IFileSystem fileSystem, BenchRunner runner,
         ProgramOutput? output = null, Func<string, string?>? hosts = null, AppOptions? settings = null,
         RDCore.SDK.Extensibility.Libraries.ExtensionLibraries? extensions = null, RDCore.SDK.Platform.IPlatformEnvironment? platform = null)
-        => new(writer, fileSystem, TestProjectFileLoader.Of(fileSystem), runner, Options.Create(settings ?? new AppOptions()), extensions ?? ProbeLibrary.None(),
-            platform ?? RDCore.SDK.Platform.PlatformEnvironment.Default, Options.Create(new SdkAppOptions()), output, hosts);
+        => new(writer, fileSystem, TestProjectFileLoader.Of(fileSystem), runner, Options.Create(settings ?? new AppOptions()),
+            extensions ?? ProbeLibrary.None(), platform ?? RDCore.SDK.Platform.PlatformEnvironment.Default, Options.Create(new SdkAppOptions()), output, hosts);
 
     [TestMethod]
     public void TheApplicationHost_IsPatchedWithThePathOfTheAssembly_TheRestOfThePlaceholderZeros()
