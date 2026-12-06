@@ -155,6 +155,50 @@ public sealed class OutsideFileClaimsNoProjectTests
         CollectionAssert.Contains(DefinedModules().ToArray(), "Program1", "the host runs it with the workspace's modules");
     }
 
+    // the project that lists the file the client has open is the one it is addressed from from then on: it is a module of that project in every way.
+    [TestMethod]
+    public async Task ALoneFileThatTheWorkspacesProjectThenLists_IsDefinedInTheHostAsAModuleOfIt()
+    {
+        _documents.Open(Helper, "Public Sub Hidden()\r\nEnd Sub", 1);
+        var id = new TextDocumentIdentifier(Helper);
+
+        Assert.IsTrue(await _documents.TryLoadAsync(id, Root));
+        await _sync.SyncWorkspaceAsync(CancellationToken.None);
+
+        Assert.IsTrue(_documents.TryGetDocument(Helper, out var helper));
+        Assert.AreEqual(Root, helper.WorkspaceRoot);
+        CollectionAssert.AreEqual(new[] { Root }, helper.Projects.ToArray());
+        CollectionAssert.Contains(DefinedModules().ToArray(), "Helper");
+    }
+
+    [TestMethod]
+    public async Task ALoneFileThatTheWorkspacesProjectThenLists_GetsTheRefusalsOfItsProject()
+    {
+        await TheWorkspaceListsItsModule();
+        _documents.Open(BackupCopy, "Public Sub Other()\r\nEnd Sub", 1);
+
+        Assert.IsTrue(await _documents.TryLoadAsync(new TextDocumentIdentifier(BackupCopy), Root));
+        var refused = ProjectModules.Refused(_documents, _parsing, Root, CancellationToken.None);
+
+        CollectionAssert.Contains(refused.Keys.ToArray(), BackupCopy.AbsoluteUri, "two modules of one name are the project's to refuse, the copy's among them");
+    }
+
+    [TestMethod]
+    public async Task ALoneFileThatAnotherProjectLists_MovesWithItsRenamedFile()
+    {
+        var other = Path.Combine(Path.GetTempPath(), "rdcore-outside-other");
+        var renamed = new Uri(Path.Combine(Elsewhere, "Renamed.bas"));
+        _documents.Open(Helper, "Public Sub Hidden()\r\nEnd Sub", 1);
+        var id = new TextDocumentIdentifier(Helper);
+        Assert.IsTrue(await _documents.TryLoadAsync(id, other));
+
+        Assert.IsTrue(_documents.Move(id, new TextDocumentIdentifier(renamed)));
+
+        Assert.IsTrue(_documents.TryGetDocument(renamed, out var moved));
+        Assert.AreEqual(other, moved.WorkspaceRoot);
+        Assert.IsFalse(_documents.TryGetDocument(Helper, out _));
+    }
+
     [TestMethod]
     public async Task AFileOfTheWorkspacesFolderTheClientOpens_StaysAModuleOfTheProject()
     {
