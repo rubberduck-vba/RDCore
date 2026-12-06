@@ -29,7 +29,7 @@ namespace RDCore.CLI.Host.Handlers;
 /// </para>
 /// </remarks>
 internal sealed class HostSemanticsHandler(
-    IEnvironmentSessionProvider sessionProvider, IProjectAnalysisSessions analyses, AnnotationCatalogue extensionAnnotations)
+    IEnvironmentSessionProvider sessionProvider, IProjectAnalysisSessions analyses, AnnotationCatalogue? extensionAnnotations = null)
     : RDCoreRequestHandler<HostSemanticsParams, HostSemanticsResult>
 {
     protected override async Task<HostSemanticsResult> HandleAsync(HostSemanticsParams request, CancellationToken token)
