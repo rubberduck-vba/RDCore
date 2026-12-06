@@ -758,8 +758,9 @@ internal sealed class CompletionService(
             return [];
         }
 
-        var model = StatementStaticSemanticsEvaluator.Analyze(new SDK.Model.Symbols.Abstract.SemanticId(site.Scope.Uri), new StatementBlock([.. procedure.Children]), default,
-            procedure.MemberKind, new StaticEvaluationContext(site.Composition.Resolver, site.Scope, Environment: site.Environment));
+        var model = StatementStaticSemanticsEvaluator.Analyze(
+            new SDK.Model.Symbols.Abstract.SemanticId(site.Scope.Uri), new StatementBlock([.. procedure.Children]), default, procedure.MemberKind,
+            new StaticEvaluationContext(site.Composition.Resolver, site.Scope, Environment: site.Environment));
         return model.DeferredMembers
             .Where(fact => string.Equals(fact.Receiver, name.IdentifierName, StringComparison.OrdinalIgnoreCase))
             .DistinctBy(fact => fact.Member, StringComparer.OrdinalIgnoreCase)
