@@ -89,11 +89,12 @@ public sealed class ModuleLoader(IRuntimeSession session, ProgramImage image, IE
 
         // a form is created from what its designer declares when the program first uses it, whether or not its code loads: Form1.Show shows a form with no code. A
         // UserForm, a Visual Basic 6.0 form and an RDForms form each have a form host; another ActiveX designer's form has none.
-        image.DefineForm(module.Name, parseResult.Designer is { Kind: FormDesignerKind.MSForms } or { HasVisualBasic6FormModel: true } ? parseResult.Designer : null);
+        image.DefineForm(
+            module.Uri, parseResult.Designer is { Kind: FormDesignerKind.MSForms } or { HasVisualBasic6FormModel: true } ? parseResult.Designer : null);
 
         // composed before anything is lowered, because lowering needs its expression evaluator to decide
         // which #If branches are live. The invoker looks a body up at call time, so the image it holds is this same one.
-        var pipeline = RuntimeExecutionPipeline.Create(session, image, errorDetails);
+        var pipeline = RuntimeExecutionPipeline.CreateForLoad(session, image, errorDetails);
 
         // the scope is the global one because that is where the project's #Const is bound and resolved from
         // (RuntimeExpressionEvaluator.EvaluatePrecompilerConstant); the module's own are found in the trivia, and shadow them.
@@ -224,7 +225,6 @@ public sealed class ModuleLoader(IRuntimeSession session, ProgramImage image, IE
         // a module is valid when what it declares is, as well as every procedure of it. The types it declares are asked to be names that resolve: its code is
         // only sent once everything the workspace and its references declare is defined, which is what a name that is declared after the one that uses it needs.
         var declarationErrors = precompiled.Errors
-            .AddRange(ModuleNameStaticSemantics.Check(syntaxTree, module.Name))
             .AddRange(ModuleNameStaticSemantics.CheckReferences(syntaxTree, module, session.Symbols.Scopes.Global))
             .AddRange(headerErrors)
             .AddRange(constantErrors)
@@ -269,9 +269,10 @@ public sealed class ModuleLoader(IRuntimeSession session, ProgramImage image, IE
         var sweep = sweepable.Count == 0
             ? null
             : ModuleSweep.Prepare(session, syntaxTree.SourceLocation.Uri, sweepable, errorDetails, syntaxTree, module.Uri, readSubtypes.ToImmutable());
-        // and the annotations above each member, which an extension may call it from outside the project by (SemanticModelStore.AcrossProject).
+        // and each member with the declarations its annotations are above, which an extension may call it from outside the project by
+        // (SemanticModelStore.AcrossProject).
         image.Semantics.Store(moduleModel, sweep is null ? null : sweep.Evaluate, declarationFacts, excludedBranchNames, platforms,
-            LateBoundNames.Of(syntaxTree, moduleModel.Procedures), unanalyzedNames, byRefArguments, MemberAnnotationsOf(parseResult, written, members));
+            LateBoundNames.Of(syntaxTree, moduleModel.Procedures), unanalyzedNames, byRefArguments, AnnotatedMembersOf(parseResult, written, members));
 
         return Loaded(module, procedures, moduleModel.CompileErrors, parseResult, deadRanges);
     }
@@ -352,7 +353,7 @@ public sealed class ModuleLoader(IRuntimeSession session, ProgramImage image, IE
     private static ClassModuleSemanticFlags ClassFlagsOf(VBClassModuleSymbol classModule, IReadOnlyList<VBTypeMemberSymbol> members)
         => (classModule.GetProperty(SymbolProperties.PredeclaredId) ? ClassModuleSemanticFlags.DefaultInstance : ClassModuleSemanticFlags.None)
             | (members.Any(member => member is VBModuleFieldVariableMemberSymbol
-                || RuntimeProcedureInvoker.GetLocals(member).Any(local => local is VBLocalVariableSymbol { IsStatic: true }))
+                || MemberLocals.Of(member).Any(local => local is VBLocalVariableSymbol { IsStatic: true }))
                 ? ClassModuleSemanticFlags.Stateful
                 : ClassModuleSemanticFlags.None)
             // MS-VBAL §5.2.4.1.1: VB_Exposed = True makes the class accessible to the projects that reference this one.
@@ -451,17 +452,20 @@ public sealed class ModuleLoader(IRuntimeSession session, ProgramImage image, IE
         => deadRanges.Any(dead => dead.Uri == location.Uri
             && location.Range.Start.CompareTo(dead.Range.Start) >= 0 && location.Range.Start.CompareTo(dead.Range.End) <= 0);
 
-    // the names of the annotations of each member, as written: a member declared in two branches of a #If has the annotations of both. The annotations are
-    // bound to the declarations of the tree the parser made, whose lines they are above.
-    private static IReadOnlyDictionary<SemanticId, ImmutableArray<string>>? MemberAnnotationsOf(
-        ModuleParseResult parse, SyntaxNode written, IReadOnlyList<VBTypeMemberSymbol> members)
+    // each member with its declarations in the tree the parser made, whose lines its annotations are above: a member declared in two branches of a #If has
+    // both. What each annotation binds to is known when the platform's catalogue asks (AnnotatedMembers.EntryPoints).
+    private static AnnotatedMembers? AnnotatedMembersOf(ModuleParseResult parse, SyntaxNode written, IReadOnlyList<VBTypeMemberSymbol> members)
     {
-        var annotated = written.Children.OfType<MemberDeclarationNode>()
-            .Select(declaration => (Member: FindMember(members, declaration), Annotations: parse.GetAnnotations(declaration)))
-            .Where(found => found is { Member: not null, Annotations.Length: > 0 })
-            .GroupBy(found => found.Member!.SemanticId)
-            .ToDictionary(group => group.Key, group => group.SelectMany(found => found.Annotations.Select(annotation => annotation.Name)).ToImmutableArray());
-        return annotated.Count == 0 ? null : annotated;
+        if (!parse.Trivia.OfType<AnnotationTriviaNode>().Any())
+        {
+            return null;
+        }
+
+        ImmutableArray<(SemanticId, SyntaxNode)> declared = [.. written.Children.OfType<MemberDeclarationNode>()
+            .Select(declaration => (Member: FindMember(members, declaration), Declaration: declaration))
+            .Where(found => found.Member is not null)
+            .Select(found => (found.Member!.SemanticId, (SyntaxNode)found.Declaration))];
+        return declared.IsEmpty ? null : new AnnotatedMembers(parse, declared);
     }
 
     // a name is not enough: the accessors of a property share one, and the declaration says which it is.
@@ -490,7 +494,7 @@ public sealed class ModuleLoader(IRuntimeSession session, ProgramImage image, IE
     {
         foreach (var declaration in syntaxTree.Children.OfType<ConstantDeclarationNode>())
         {
-            if (session.Symbols.TryResolveValue(declaration.Name, module, out var constant) && constant is not null)
+            if (session.Symbols.TryResolveValue(declaration.Name, module, out var constant))
             {
                 yield return constant;
             }
@@ -498,13 +502,7 @@ public sealed class ModuleLoader(IRuntimeSession session, ProgramImage image, IE
 
         foreach (var member in members)
         {
-            var locals = member switch
-            {
-                VBReturningMemberSymbol returning => returning.Locals,
-                VBProcedureMemberSymbol procedure => procedure.Locals,
-                _ => [],
-            };
-            foreach (var local in locals.OfType<VBLocalConstantSymbol>())
+            foreach (var local in MemberLocals.Of(member).OfType<VBLocalConstantSymbol>())
             {
                 yield return local;
             }

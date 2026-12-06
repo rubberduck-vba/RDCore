@@ -14,7 +14,7 @@ namespace RDCore.LanguageServer.Refactoring;
 /// <remarks>
 /// The settings are read for each request: a change is the next request's. Every hint is complete as it is answered: there is nothing to resolve.
 /// </remarks>
-internal sealed class InlayHintHandler(IRenameService workspace, IOptions<SdkAppOptions> options) : InlayHintsHandlerBase
+internal sealed class InlayHintHandler(RenameService workspace, IOptions<SdkAppOptions> options) : InlayHintsHandlerBase
 {
     public override async Task<InlayHintContainer?> Handle(InlayHintParams request, CancellationToken cancellationToken)
     {

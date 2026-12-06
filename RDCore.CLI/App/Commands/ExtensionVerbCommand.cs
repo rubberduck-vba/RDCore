@@ -88,18 +88,17 @@ internal sealed class RDCoreVerbClientHost(CliExecuteParams run, TextWriter outp
         services.AddSingleton(new VerbOutput(output, error));
     }
 
-    // the base waits for Ctrl+C; this run lasts as long as the verb does, then shuts the platform down.
-    protected override async Task AfterAppRunAsync(IServiceProvider provider)
+    // the base waits for Ctrl+C; this run lasts as long as the verb does.
+    protected override async Task RunSessionAsync(IServiceProvider provider, CancellationToken stopping)
     {
-        var lifetime = provider.GetRequiredService<IHostApplicationLifetime>();
         var app = provider.GetRequiredService<RDCoreVerbClientApp>();
         try
         {
-            await app.WaitForReadyAsync(lifetime.ApplicationStopping);
-            var ran = await app.SendRequestAsync<CliExecuteParams, CliExecuteResult>(run, lifetime.ApplicationStopping);
+            await app.WaitForReadyAsync(stopping);
+            var ran = await app.SendRequestAsync<CliExecuteParams, CliExecuteResult>(run, stopping);
 
             // the answer can be handled before what the verb wrote ahead of it: the run ends once all of that is written.
-            await provider.GetRequiredService<VerbOutput>().WrittenAsync(ran.Outputs, lifetime.ApplicationStopping);
+            await provider.GetRequiredService<VerbOutput>().WrittenAsync(ran.Outputs, stopping);
             _exitCode = ran.ExitCode;
         }
         catch (RequestException refused)
@@ -107,7 +106,7 @@ internal sealed class RDCoreVerbClientHost(CliExecuteParams run, TextWriter outp
             await error.WriteLineAsync(refused.Message);
             _exitCode = 1;
         }
-        catch (OperationCanceledException) when (lifetime.ApplicationStopping.IsCancellationRequested)
+        catch (OperationCanceledException) when (stopping.IsCancellationRequested)
         {
             // Ctrl+C: the verb was cancelled with its request.
             _exitCode = 1;
@@ -116,8 +115,6 @@ internal sealed class RDCoreVerbClientHost(CliExecuteParams run, TextWriter outp
         {
             await output.FlushAsync();
             await error.FlushAsync();
-            lifetime.StopApplication();
-            await app.ShutdownAsync();
         }
     }
 }
@@ -150,8 +147,6 @@ internal sealed class RDCoreVerbClientApp(IOptions<SdkAppOptions> options, IChil
     ILogger<RDCoreVerbClientApp> logger)
     : RDCoreClientApp(options, connectionFactory, logger)
 {
-    public override CoreServerComponent PlatformComponent => CoreServerComponent.ClientApp;
-
     // a verb runs unattended: nobody answers a dialog of the program it runs, which fails the run.
     protected override CorePlatformClientCapabilities GetExpectedCapabilities() => new()
     {
@@ -164,15 +159,8 @@ internal sealed class RDCoreVerbClientApp(IOptions<SdkAppOptions> options, IChil
     protected override void ConfigureServices(IServiceCollection services)
         => services.AddSingleton(verbOutput);
 
-    // the verb's client edits nothing and opens no document: the capabilities are the defaults.
-    protected override ClientCapabilities ConfigureClientCapabilities(ClientCapabilities capabilities) => capabilities;
-
     protected override void ConfigureHandlers(IRDCoreLSPHandlerConfigurationBuilder builder)
         => builder.WithHandler<VerbOutputHandler>();
-
-    protected override void Dispose(bool disposing)
-    {
-    }
 }
 
 // rdcore/cli/output: what the verb writes, written as it comes, in the order it came, to standard output or error as the verb wrote it.

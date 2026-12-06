@@ -1,14 +1,18 @@
+using Microsoft.Extensions.DependencyModel;
 using RDCore.SDK.Platform;
+using RDCore.SDK.Server.Configuration;
+using System.Diagnostics;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 
 namespace RDCore.Tests.Client;
 
 /// <summary>
 /// A platform root as a deployment has it, for the tests that start the language server as an IDE does
 /// (<see cref="RDCore.SDK.Client.RDCoreLanguageServerLaunch"/>) and those that start <c>rdc</c>: the components this test run built, at the root, and a
-/// manifest that names them relative to it. <c>rdc</c> is beside the manifest, as it is in a deployment, so its root is its own folder. A launch runs only
-/// the executables under its root, so the test run's own folder is copied in, once for the run; nothing the platform runs writes to its root, and every
-/// test that starts it shares this one.
+/// manifest that names them relative to it; the core extension in its folder of the root's extensions, described and allowed as a deployment has it.
+/// <c>rdc</c> is beside the manifest, as it is in a deployment, so its root is its own folder. A launch runs only the executables under its root, so the
+/// test run's own folder is copied in, once for the run; nothing the platform runs writes to its root, and every test that starts it shares this one.
 /// </summary>
 [TestClass]
 public static class TestPlatformRoot
@@ -19,6 +23,9 @@ public static class TestPlatformRoot
     // a root left by a run that was stopped before its cleanup (a killed test host) is taken away by a later run, once it is this old: a run that is still
     // going is never as old as that.
     internal static readonly TimeSpan Abandoned = TimeSpan.FromDays(1);
+
+    // the extension the platform bundles, whose analysis is the platform's diagnostics.
+    private const string CoreExtension = "RDCore.Diagnostics";
 
     private static readonly Lock Gate = new();
     private static string? _directory;
@@ -31,7 +38,7 @@ public static class TestPlatformRoot
             lock (Gate)
             {
                 return _directory ??= Create(Path.Combine(Path.GetTempPath(), "RDCore"), new DirectoryInfo(AppContext.BaseDirectory), DateTime.UtcNow,
-                    new DirectoryInfo(RDCore.Tests.Runtime.Libraries.ShippedLibrariesTests.Symbols));
+                    new DirectoryInfo(RDCore.Tests.Runtime.Libraries.ShippedLibrariesTests.Symbols), CoreExtension);
             }
         }
     }
@@ -54,7 +61,11 @@ public static class TestPlatformRoot
     /// The descriptions of the libraries a project can reference, copied to the root's <see cref="PlatformEnvironment.SymbolsDirectory"/> folder as a
     /// deployment has them (the RDForms package's <c>VB</c> depends on <c>DAO</c>); none when <see langword="null"/>.
     /// </param>
-    internal static string Create(string folder, DirectoryInfo components, DateTime now, DirectoryInfo? symbols = null)
+    /// <param name="extension">
+    /// The extension copied from <paramref name="components"/> to its folder of the root's extensions, with the files its own dependency file names, the
+    /// manifest <c>rdc describe-ext</c> writes there, and the platform's settings that allow it; none when <see langword="null"/>.
+    /// </param>
+    internal static string Create(string folder, DirectoryInfo components, DateTime now, DirectoryInfo? symbols = null, string? extension = null)
     {
         Sweep(folder, now);
 
@@ -79,12 +90,78 @@ public static class TestPlatformRoot
                 ParseServer = AppHost("RDCore.ParseServer"),
                 HostService = AppHost("rdc"),
             }));
+            if (extension is not null)
+            {
+                AddExtension(root, components, extension);
+            }
+
             return root;
         }
         catch
         {
             Delete(root);
             throw;
+        }
+    }
+
+    // an extension as the platform's publish leaves it: its executable and what its dependency file names, where the build put them (an asset of no runtime
+    // at the folder's root, one of a runtime under runtimes/, a culture's resources in its folder); its own settings, which the test run's folder holds in the
+    // extension's folder; the platform's settings that allow it; and the manifest rdc describe-ext writes, run from the extension's folder with the root
+    // named two folders up. A file the dependency file names and the build did not copy fails the root: an extension that cannot start is never left in it.
+    private static void AddExtension(string root, DirectoryInfo components, string extension)
+    {
+        var folder = System.IO.Directory.CreateDirectory(Path.Combine(root, "Extensions", extension)).FullName;
+        DependencyContext dependencies;
+        using (var deps = File.OpenRead(Path.Combine(components.FullName, $"{extension}.deps.json")))
+        {
+            dependencies = new DependencyContextJsonReader().Read(deps);
+        }
+
+        var files = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { AppHost(extension), $"{extension}.deps.json", $"{extension}.runtimeconfig.json" };
+        foreach (var library in dependencies.RuntimeLibraries)
+        {
+            foreach (var group in library.RuntimeAssemblyGroups.Concat(library.NativeLibraryGroups))
+            {
+                files.UnionWith(group.AssetPaths.Select(path => string.IsNullOrEmpty(group.Runtime) ? Path.GetFileName(path) : path));
+            }
+
+            files.UnionWith(library.ResourceAssemblies.Select(resource => Path.Combine(resource.Locale, Path.GetFileName(resource.Path))));
+        }
+
+        foreach (var file in files)
+        {
+            var to = Path.Combine(folder, file);
+            System.IO.Directory.CreateDirectory(Path.GetDirectoryName(to)!);
+            File.Copy(Path.Combine(components.FullName, file), to);
+        }
+
+        var allowed = new JsonObject { ["Extensions"] = new JsonObject { ["Allowed"] = new JsonArray(extension) } };
+        File.WriteAllText(Path.Combine(root, PlatformEnvironment.SettingsFileName),
+            new JsonObject { [SettingsSchema.Root] = new JsonObject { ["Platform"] = allowed } }.ToJsonString());
+
+        var describe = new ProcessStartInfo(Path.Combine(root, AppHost("rdc")))
+        {
+            ArgumentList =
+            {
+                "describe-ext", AppHost(extension), "--description", "RDCore core inspection extension.", "--overwrite", "--unsafe-dev-mode",
+                "--platform-root", Path.Combine("..", ".."),
+            },
+            WorkingDirectory = folder,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+        };
+        // the standard error is read as it comes, so that neither stream fills while the other is read to its end.
+        var errors = new System.Text.StringBuilder();
+        using var describing = Process.Start(describe)!;
+        describing.ErrorDataReceived += (_, line) => errors.AppendLine(line.Data);
+        describing.BeginErrorReadLine();
+        var output = describing.StandardOutput.ReadToEnd();
+        describing.WaitForExit();
+        if (describing.ExitCode != 0)
+        {
+            throw new InvalidOperationException($"rdc describe-ext {extension} exited with {describing.ExitCode}: {output}{errors}");
         }
     }
 

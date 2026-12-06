@@ -9,7 +9,7 @@ An _execution session_'s services are rooted at an
 
 |Exposes|Description|
 |---|---|
-|`Environment.Is64Bit`|The environment bitness, on the session's [IRuntimeEnvironmentProfile](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Runtime.Abstract.Execution.IRuntimeEnvironmentProfile.html). With `Environment.OperatingSystem`, it sets the [predefined conditional-compilation constants](#predefined-conditional-compilation-constants).|
+|`Environment.Is64Bit`|The environment bitness, on the session's [RuntimeEnvironmentProfile](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Runtime.RuntimeEnvironmentProfile.html). With `Environment.OperatingSystem`, it sets the [predefined conditional-compilation constants](#predefined-conditional-compilation-constants).|
 |`Environment.OperatingSystem`|The operating system the environment host runs on: Windows, macOS, Linux, or another. It decides which of `Win32`, `Mac` and `Linux` is `1`, and with the bitness, `Win64` ([below](#predefined-conditional-compilation-constants)).|
 |`Environment.Win64OnlySetOnWindows`|Whether `Win64` is `1` on 64-bit Windows only. One value per installation, in the environment host's `appsettings.json`: a user's settings and a workspace's cannot set it. `false` unless the installation says otherwise: `Win64` is `1` on a 64-bit Mac too, as in MS-VBA.|
 |`Environment.Culture`|The culture of the environment, which its `Lcid` selects; `0` is the invariant culture. Text compares in it (`Option Compare Text`, `Like`), and `Format` writes in it given a format.|
@@ -206,7 +206,7 @@ The order in which names are looked up in these heaps is specified in
 
 `ISessionMemoryAllocator` reserves address space, never values: blocks carved from segments of 4 KiB (2 KiB in a 32-bit
 environment) that begin at `0x10000`, each block on its boundary ([alignment](#alignment)), a block that is freed being
-reused for a later one that fits. The width of a pointer is the environment's (`IRuntimeEnvironmentProfile.Is64Bit`): 8 bytes, or 4.
+reused for a later one that fits. The width of a pointer is the environment's (`RuntimeEnvironmentProfile.Is64Bit`): 8 bytes, or 4.
 
 The _memory map_ (`MemoryAddress` → `IBindingHandle`) is held by the session storage (`SessionStorage`, below):
 it binds the `IBindingHandle` of a value to the

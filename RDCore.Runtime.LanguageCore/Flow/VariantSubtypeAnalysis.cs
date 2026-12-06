@@ -97,7 +97,7 @@ public static class VariantSubtypeAnalysis
                 .ToList();
             var subtypes = reachingDefinitions.Select(SubtypeOf).ToList();
             var read = Subtypes(subtypes);
-            reads.Add(new VariantReadFact(use.Variable.Uri, name.IdentifierName, name.Location, read));
+            reads.Add(new VariantReadFact(use.Variable.Uri, name.IdentifierName, name.SourceLocation, read));
 
             // an evaluation in written order holds, at the read, what the last definition written before it left: right when that one alone reaches it.
             var lastWritten = accesses.Definitions

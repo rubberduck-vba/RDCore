@@ -284,7 +284,7 @@ public sealed class ModuleAssemblyTests
         var root = new Uri("file:///c:/ws/");
         var moduleUri = new UriBuilder(root) { Fragment = "Helpers" }.Uri;
         var resolver = RDCore.Symbols.WorkspaceSymbolResolver.Compose(
-            root, [(moduleUri, ModuleType.StdModule, module.Parse)], new RDCore.Symbols.IntrinsicSymbolResolver());
+            root, [(moduleUri, ModuleType.StdModule, module.Parse)], new RDCore.Symbols.IntrinsicSymbolResolver(), true);
 
         var symbols = new RDCore.Symbols.SyntaxTreeSymbolProvider(root, moduleUri, ModuleType.StdModule, module.Parse, resolver).ProvideSymbols()
             .OfType<WorkspaceSymbol>().ToArray();
@@ -317,7 +317,7 @@ public sealed class ModuleAssemblyTests
         var root = new Uri("file:///c:/ws/");
         var moduleUri = new UriBuilder(root) { Fragment = "Helpers" }.Uri;
         var symbols = RDCore.Symbols.WorkspaceSymbolResolver.ComposeWithScopes(
-            root, [(moduleUri, ModuleType.StdModule, module.Parse)], new RDCore.Symbols.IntrinsicSymbolResolver()).Symbols!;
+            root, [(moduleUri, ModuleType.StdModule, module.Parse)], new RDCore.Symbols.IntrinsicSymbolResolver(), true).Symbols!;
         Assert.AreEqual("Sums.", symbols.OfType<VBModuleSymbol>().Single(symbol => symbol.Name == "Helpers").GetProperty(SymbolProperties.DocString));
         Assert.AreEqual("Adds.", symbols.OfType<VBTypeMemberSymbol>().Single(symbol => symbol.Name == "Add").GetProperty(SymbolProperties.DocString));
     }

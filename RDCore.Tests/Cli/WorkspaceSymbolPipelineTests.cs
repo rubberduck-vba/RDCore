@@ -75,7 +75,7 @@ public sealed class WorkspaceSymbolPipelineTests
     public async Task LoadsComposesExtractsAndDefinesEveryModuleSymbol()
     {
         var fs = FileSystem();
-        var project = await new ProjectFileLoader(fs).LoadAsync(Root);
+        var project = await TestProjectFileLoader.Of(fs).LoadAsync(Root);
 
         var sessionProvider = new EnvironmentSessionProvider(
             new RuntimeEnvironmentProfile(Is64Bit: true, 0, 1252, false),

@@ -37,7 +37,7 @@ internal sealed class EmptyProcedureAnalyzer : IModuleAnalyzer
         }
 
         var mayBeAnInterface = UnusedDeclarations.MayBeAnInterface(semantics);
-        foreach (var procedure in module.Children.OfType<MemberDeclarationNode>().Where(IsProcedure))
+        foreach (var procedure in module.Children.OfType<MemberDeclarationNode>().Where(member => member.MemberKind.IsProcedure()))
         {
             if (procedure.Children.SkipWhile(child => child is ParameterDeclarationNode or SDK.Model.AST.Expressions.AsTypeExpressionNode).HasNoStatement()
                 && (!mayBeAnInterface || IsInNoInterface(procedure, semantics)))
@@ -50,10 +50,6 @@ internal sealed class EmptyProcedureAnalyzer : IModuleAnalyzer
             }
         }
     }
-
-    private static bool IsProcedure(MemberDeclarationNode member)
-        => member is not ExternalMemberDeclarationNode
-            && member.MemberKind is MemberKind.Procedure or MemberKind.Function or MemberKind.PropertyGet or MemberKind.PropertyLet or MemberKind.PropertySet;
 
     private static bool IsInNoInterface(MemberDeclarationNode procedure, ModuleSemanticsDto semantics)
         => procedure.AccessModifier is AccessModifier.Private or AccessModifier.Friend

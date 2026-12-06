@@ -11,6 +11,7 @@ using RDCore.SDK.Model.Symbols.Operators;
 using RDCore.SDK.Model.Types;
 using RDCore.SDK.Model.Values.Intrinsic;
 using RDCore.SDK.Runtime.StdLib;
+using RDCore.SDK.Semantics;
 
 namespace RDCore.Runtime.Compiled;
 
@@ -27,7 +28,7 @@ internal sealed partial class ProcedureAnalysis
         {
             if (item.Separator is not (null or ";") || item.Value is PrintSpcClauseNode or PrintTabClauseNode)
             {
-                Refuse(IneligibilityKind.Statement, StatementNameOf(print), item.Location);
+                Refuse(IneligibilityKind.Statement, StatementNameOf(print), item.SourceLocation);
                 return null;
             }
 
@@ -39,7 +40,7 @@ internal sealed partial class ProcedureAnalysis
             var bound = Bind(item.Value);
             if (!IsStringItem(bound))
             {
-                Refuse(IneligibilityKind.Statement, StatementNameOf(print), item.Location);
+                Refuse(IneligibilityKind.Statement, StatementNameOf(print), item.SourceLocation);
                 return null;
             }
 
@@ -55,8 +56,8 @@ internal sealed partial class ProcedureAnalysis
     }
 
     // whether an output item is an expression of Strings Text translates: a String literal, a String variable, the result of the String function whose body
-    // this is, read by its name, a member or a call that gives one, or Strings joined; one in parentheses is the one inside them. A number Text writes as its
-    // digits, which an output item is not: it is written with a space on each side (PrintOutputEvaluator.Padded).
+    // this is, read by its name, a String field of a record, a member or a call that gives one, or Strings joined; one in parentheses is the one inside them.
+    // A number Text writes as its digits, which an output item is not: it is written with a space on each side (PrintOutputEvaluator.Padded).
     private bool IsStringItem(BoundNode node)
     {
         while (node is BoundUnary { Operation.Token: OperatorSymbolNames.UnaryArithmeticPrecedenceOp or OperatorSymbolNames.UnaryLetCoerceOp, Operand: var enclosed })
@@ -64,7 +65,7 @@ internal sealed partial class ProcedureAnalysis
             node = enclosed;
         }
 
-        return TextCalledBy(node) is not null || node switch
+        return TextCalledBy(node) is not null || RecordFieldOf(node) is (_, var type) && IsText(type) || node switch
         {
             BoundLiteral { Literal.StaticValue: VBStringValue } => true,
             BoundVariable variable => TextSlotOf(variable) is not null,
@@ -82,7 +83,7 @@ internal sealed partial class ProcedureAnalysis
 
     // the library's TypeName (IStdInformationModule.TypeName), by the member the library declares it as.
     private static readonly string TypeNameFunction
-        = StdLibSymbolReader.ExternalTargetOf(typeof(IStdInformationModule), typeof(IStdInformationModule).GetMethod(nameof(IStdInformationModule.TypeName))!);
+        = Target<IStdInformationModule>(nameof(IStdInformationModule.TypeName));
 
     private static bool IsTypeName(Symbol symbol)
         => StandardLibrary.IsLibraryMember(symbol) && symbol.GetProperty(SymbolProperties.ExternalTarget) == TypeNameFunction;
@@ -91,7 +92,7 @@ internal sealed partial class ProcedureAnalysis
     // none of them, so that a copy of a variable's text is what it would read of the variable passed by reference.
     private static readonly string[] TextLibraryFunctions =
     [
-        StdLibSymbolReader.ExternalTargetOf(typeof(IStdStringsModule), typeof(IStdStringsModule).GetMethod(nameof(IStdStringsModule.Replace))!),
+        StdLibSymbolReader.ExternalTargetOf(typeof(IStdStringsModule), nameof(IStdStringsModule.Replace)),
     ];
 
     // the functions of the library that return a String, or a Variant that holds one, and take Variants or scalars, which compiled code calls with its
@@ -101,7 +102,7 @@ internal sealed partial class ProcedureAnalysis
     // no String holds, is the interpreter's call (CompiledActivation.TryCallLibraryVariantText).
     private static readonly string[] VariantTextLibraryFunctions =
     [
-        StdLibSymbolReader.ExternalTargetOf(typeof(IStdConversionModule), typeof(IStdConversionModule).GetMethod(nameof(IStdConversionModule.CStr))!),
+        Target<IStdConversionModule>(nameof(IStdConversionModule.CStr)),
         TypeNameFunction,
         .. new[]
         {
@@ -114,7 +115,7 @@ internal sealed partial class ProcedureAnalysis
             nameof(IStdStringsModule.Mid), nameof(IStdStringsModule.MidString),
             nameof(IStdStringsModule.Right), nameof(IStdStringsModule.RightString),
             nameof(IStdStringsModule.UCase), nameof(IStdStringsModule.UCaseString),
-        }.Select(name => StdLibSymbolReader.ExternalTargetOf(typeof(IStdStringsModule), typeof(IStdStringsModule).GetMethod(name)!)),
+        }.Select(name => StdLibSymbolReader.ExternalTargetOf(typeof(IStdStringsModule), name)),
     ];
 
     private static bool IsVariantTextLibrary(Symbol symbol)
@@ -127,7 +128,7 @@ internal sealed partial class ProcedureAnalysis
     private TextNode? LibraryVariantTextOf(BoundCall call)
     {
         var function = (VBTypeMemberSymbol)call.Procedure;
-        var parameters = RuntimeProcedureInvoker.GetParameters(function);
+        var parameters = MemberParameters.Of(function);
         if (_nesting is not null && !IsTypeName(function) || call.BoundArguments is not { } arguments || LibraryArgumentsOf(parameters, arguments) is not { } values)
         {
             _ = Unsupported(call);
@@ -150,23 +151,23 @@ internal sealed partial class ProcedureAnalysis
         if (call.BoundArguments is [{ Passing: ArgumentPassing.Value or ArgumentPassing.Reference, Value: { } argument }] && ObjectFieldOf(argument) is { } field
             && call.Procedure is VBTypeMemberSymbol typeName)
         {
-            Libraries.Add(new CompiledLibraryCall(typeName, RuntimeProcedureInvoker.GetParameters(typeName), call.Expression.SourceLocation));
+            Libraries.Add(new CompiledLibraryCall(typeName, MemberParameters.Of(typeName), call.Expression.SourceLocation));
             return new FieldTypeNameTextNode(Libraries.Count - 1, field);
         }
 
-        if (call.BoundArguments is [{ Passing: ArgumentPassing.Value or ArgumentPassing.Reference, Value: { } value }] && !TryObjectArgument(value, out _))
+        if (call.BoundArguments is [{ Passing: ArgumentPassing.Value or ArgumentPassing.Reference, Value: { } value }] && !TryHeldObject(value, out _))
         {
             return LibraryVariantTextOf(call);
         }
 
         if (call.BoundArguments is not [{ Passing: ArgumentPassing.Value or ArgumentPassing.Reference, Value: { } named }]
-            || !TryObjectArgument(named, out var slot) || call.Procedure is not VBTypeMemberSymbol function)
+            || !TryHeldObject(named, out var slot) || call.Procedure is not VBTypeMemberSymbol function)
         {
             _ = Unsupported(call);
             return null;
         }
 
-        Libraries.Add(new CompiledLibraryCall(function, RuntimeProcedureInvoker.GetParameters(function), call.Expression.SourceLocation));
+        Libraries.Add(new CompiledLibraryCall(function, MemberParameters.Of(function), call.Expression.SourceLocation));
         return new TypeNameTextNode(Libraries.Count - 1, slot);
     }
 
@@ -175,7 +176,7 @@ internal sealed partial class ProcedureAnalysis
     private TextNode? LibraryTextOf(BoundCall call)
     {
         var function = (VBTypeMemberSymbol)call.Procedure;
-        var parameters = RuntimeProcedureInvoker.GetParameters(function);
+        var parameters = MemberParameters.Of(function);
         if (_nesting is not null || call.BoundArguments is not { } arguments)
         {
             _ = Unsupported(call);

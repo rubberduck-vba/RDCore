@@ -174,6 +174,49 @@ public sealed class ImplementInterfaceServiceTests
     private static readonly string LiveSub = Hiding("LiveSub", "1", "Private Sub IGreeting_Hello()\r\nEnd Sub\r\n");
     private static readonly string DeadVariable = Hiding("DeadVariable", "0", "Private IGreeting_Hello As Long\r\n");
 
+    // a library whose interface has an indexed Property Get, and a class that implements it (line 6).
+    private static readonly LibraryDescription Grids = new()
+    {
+        Name = "Grids",
+        Classes =
+        [
+            new ClassDescription
+            {
+                Name = "IGrid",
+                Members =
+                [
+                    new MemberDescription
+                    {
+                        Name = "Cell", Kind = MemberKind.PropertyGet, Type = "String",
+                        Parameters = [new ParameterDescription { Name = "Row", Type = "Long", IsByVal = true }],
+                    },
+                ],
+            },
+            new ClassDescription
+            {
+                Name = "IFeed",
+                Members =
+                [
+                    new MemberDescription
+                    {
+                        Name = "Refresh", Kind = MemberKind.Method, Type = "Variant()",
+                        Parameters = [new ParameterDescription { Name = "Values", Type = "Long()" }],
+                    },
+                ],
+            },
+        ],
+    };
+
+    private const string Sheet = ClassHeader +
+        "Attribute VB_Name = \"Sheet\"\r\n" +
+        "Option Explicit\r\n" +
+        "Implements Grids.IGrid\r\n";
+
+    private const string Feed = ClassHeader +
+        "Attribute VB_Name = \"Feed\"\r\n" +
+        "Option Explicit\r\n" +
+        "Implements Grids.IFeed\r\n";
+
     private const int Version = 4;
 
     private readonly IWorkspaceDocumentService _documents = Substitute.For<IWorkspaceDocumentService>();
@@ -193,7 +236,8 @@ public sealed class ImplementInterfaceServiceTests
             new("Panel.cls", Root, Panel, version: Version), new("IGreet.cls", Root, IGreet, version: 1), new("Greeter.cls", Root, Greeter, version: 1),
             new("Branchy.cls", Root, Branchy, version: 1), new("IGreeting.cls", Root, IGreeting, version: 1), new("DeadSub.cls", Root, DeadSub, version: 1),
             new("LiveSub.cls", Root, LiveSub, version: 1),
-            new("DeadVariable.cls", Root, DeadVariable, version: 1),
+            new("DeadVariable.cls", Root, DeadVariable, version: 1), new("Sheet.cls", Root, Sheet, version: Version),
+            new("Feed.cls", Root, Feed, version: Version),
         ];
         _documents.GetAllDocuments().Returns(documents);
         // the client has them open, so their edits name the version it has.
@@ -212,10 +256,12 @@ public sealed class ImplementInterfaceServiceTests
 
         var libraries = Substitute.For<IReferencedLibraryService>();
         libraries.SymbolsUnder(Arg.Any<Uri>()).Returns(call
-            => [.. new LibrarySymbolProvider(call.Arg<Uri>(), ReferencedLibraries.Load(new InMemoryLibrarySource(), [], [StandardLibrary.LibraryName])).ProvideSymbols()]);
+            => [.. new LibrarySymbolProvider(call.Arg<Uri>(),
+                ReferencedLibraries.Load(new InMemoryLibrarySource(Grids), ["Grids"], [StandardLibrary.LibraryName]), true).ProvideSymbols()]);
         _liveBranches = new ModuleLiveBranches(_documents, _parsing);
         _rename = new RenameService(
-            _documents, _parsing, new IntrinsicSymbolResolver(), libraries, _options, NullLogger<RenameService>.Instance, OneProject.Registry(),
+            _documents, _parsing, OneProject.Composer(_documents, _parsing, libraries, _options), libraries, _options, NullLogger<RenameService>.Instance,
+            OneProject.Registry(),
             liveBranches: _liveBranches);
         _service = new ImplementInterfaceService(_rename, _parsing, _options);
     }
@@ -234,6 +280,25 @@ public sealed class ImplementInterfaceServiceTests
         Assert.IsNull(answer.Refusal, answer.Refusal);
         Assert.AreEqual(Version, answer.Version);
         Assert.AreEqual(Square + "\r\n" + SquareStubs, DeclarationEdits.ApplyTo(Square, answer.Edits!));
+    }
+
+    [TestMethod]
+    public async Task ALibrarysPropertyGet_IsImplementedWithItsParameters_AndItsType()
+    {
+        var answer = await _service.ImplementAsync(Document("Sheet.cls"), At(6, 0), CancellationToken.None);
+
+        Assert.IsNull(answer.Refusal, answer.Refusal);
+        StringAssert.Contains(DeclarationEdits.ApplyTo(Sheet, answer.Edits!), "Private Property Get IGrid_Cell(ByVal Row As Long) As String\r\n");
+    }
+
+    // MS-VBAL §5.3.1.4, §5.3.1.5: an array result is written with its parentheses after the type, an array parameter with its own after the name.
+    [TestMethod]
+    public async Task ALibrarysArrayResult_AndArrayParameter_AreWrittenAsTheInterfaceDeclaresThem()
+    {
+        var answer = await _service.ImplementAsync(Document("Feed.cls"), At(6, 0), CancellationToken.None);
+
+        Assert.IsNull(answer.Refusal, answer.Refusal);
+        StringAssert.Contains(DeclarationEdits.ApplyTo(Feed, answer.Edits!), "Private Function IFeed_Refresh(ByRef Values() As Long) As Variant()\r\n");
     }
 
     [TestMethod]
@@ -491,6 +556,7 @@ public sealed class ImplementInterfaceServiceTests
         return typeof(RDCore.Diagnostics.CoreDiagnosticsApp).Assembly.GetTypes()
             .Where(type => type is { IsClass: true, IsAbstract: false } && typeof(IModuleAnalyzer).IsAssignableFrom(type))
             .Select(type => (IModuleAnalyzer)(type.GetConstructors(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic)
-                .Single().GetParameters().Length == 0 ? Activator.CreateInstance(type, nonPublic: true)! : Activator.CreateInstance(type, options)!));
+                .Single().GetParameters() is not [var parameter] ? Activator.CreateInstance(type, nonPublic: true)!
+                : Activator.CreateInstance(type, parameter.ParameterType.IsInstanceOfType(options) ? options : RDCore.Diagnostics.CoreAnnotations.Catalogue)!));
     }
 }

@@ -85,7 +85,7 @@ public sealed class UnboxedEvaluationTests
     [DataRow("Dim c As Currency, l As Long ;; c = 2.5 ;; l = c ;; Debug.Print l", "2", DisplayName = "a Currency rounded to a Long (boxed)")]
     [DataRow("Dim c As Currency, l As Long ;; c = 7 ;; l = c * 2 ;; Debug.Print l", "14", DisplayName = "a whole Currency assigned to a Long")]
     [DataRow("Dim c As Currency, b As Boolean ;; c = 0.0001 ;; b = c > 0 ;; Debug.Print b", "True", DisplayName = "a Currency compared")]
-    [DataRow("Dim c As Currency, d As Double ;; c = 1.1 ;; d = c ;; Debug.Print d", "1.1", DisplayName = "a Currency assigned to a Double (boxed)")]
+    [DataRow("Dim c As Currency, d As Double ;; c = 1.1 ;; d = c ;; Debug.Print d", "1.1", DisplayName = "a Currency assigned to a Double")]
     [DataRow("Dim c As Currency, n As Long ;; For c = 0 To 1 Step 0.25 ;; n = n + 1 ;; Next ;; Debug.Print n & \" \" & c", "5 1.25", DisplayName = "a Currency counter")]
     [DataRow("Dim c As Currency ;; c = 3.5 ;; c = -c ;; Debug.Print c", "-3.5", DisplayName = "a Currency negated")]
     [DataRow("Dim c As Currency ;; c = 0.1 ;; c = c * 0.1 ;; Debug.Print c", "0.01", DisplayName = "a Currency multiplied by a Double")]

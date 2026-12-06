@@ -30,10 +30,10 @@ internal sealed partial class MultilineParameterAnalyzer : SyntaxTreeAnalyzer
     protected override IEnumerable<AnalyzerFinding> Analyze(ModuleNode module)
         => module.Descendants()
             .OfType<ParameterDeclarationNode>()
-            .Where(parameter => parameter.Location.Range.Start.Line != parameter.Location.Range.End.Line)
+            .Where(parameter => parameter.SourceLocation.Range.Start.Line != parameter.SourceLocation.Range.End.Line)
             .Select(parameter => new AnalyzerFinding(
                 RDCoreDiagnosticId.MultilineParameterDeclaration.ToCode(),
-                parameter.Location.Range,
+                parameter.SourceLocation.Range,
                 DiagnosticSeverity.Information,
                 Say(RDCoreDiagnosticsResources.MultilineParameterDeclaration_Message, parameter.Name)) { Fixes = FixOf(parameter) });
 
@@ -49,19 +49,19 @@ internal sealed partial class MultilineParameterAnalyzer : SyntaxTreeAnalyzer
             return null;
         }
 
-        var edits = new List<TextEdit> { SyntaxEdits.Replace(new SourceRange(parameter.Location.Range.Start, name.Start), PrefixOf(parameter)) };
+        var edits = new List<TextEdit> { SyntaxEdits.Replace(new SourceRange(parameter.SourceLocation.Range.Start, name.Start), PrefixOf(parameter)) };
         var array = parameter.IsArray ? "()" : string.Empty;
         var end = name.End;
         if (asType is not null)
         {
             var typeName = asType.QualifierName is { Length: > 0 } library ? $"{library}.{asType.TypeName}" : asType.TypeName;
-            edits.Add(SyntaxEdits.Replace(new SourceRange(name.End, asType.Location.Range.Start), $"{array} "));
-            edits.Add(SyntaxEdits.Replace(asType.Location.Range, $"As {typeName}"));
-            end = asType.Location.Range.End;
+            edits.Add(SyntaxEdits.Replace(new SourceRange(name.End, asType.SourceLocation.Range.Start), $"{array} "));
+            edits.Add(SyntaxEdits.Replace(asType.SourceLocation.Range, $"As {typeName}"));
+            end = asType.SourceLocation.Range.End;
         }
         else if (value is null)
         {
-            edits.Add(SyntaxEdits.Replace(new SourceRange(name.End, parameter.Location.Range.End), array));
+            edits.Add(SyntaxEdits.Replace(new SourceRange(name.End, parameter.SourceLocation.Range.End), array));
         }
 
         if (value is not null)

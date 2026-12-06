@@ -27,8 +27,8 @@ public sealed class WorkspaceCompositionCacheTests
         var main = Module("Main");
         var other = Module("Other");
 
-        var first = cache.GetOrCompose(Root, [main, other], Fallback);
-        var again = cache.GetOrCompose(Root, [main, other], Fallback);
+        var first = cache.GetOrCompose(Root, [main, other], Fallback, true);
+        var again = cache.GetOrCompose(Root, [main, other], Fallback, true);
 
         Assert.AreSame(first.ScopeTree, again.ScopeTree);
         Assert.AreEqual(1, cache.Composed);
@@ -40,8 +40,8 @@ public sealed class WorkspaceCompositionCacheTests
         var cache = new WorkspaceCompositionCache();
         var other = Module("Other");
 
-        var first = cache.GetOrCompose(Root, [Module("Main"), other], Fallback);
-        var again = cache.GetOrCompose(Root, [Module("Main", "    x = 1\r\n"), other], Fallback);
+        var first = cache.GetOrCompose(Root, [Module("Main"), other], Fallback, true);
+        var again = cache.GetOrCompose(Root, [Module("Main", "    x = 1\r\n"), other], Fallback, true);
 
         Assert.AreNotSame(first.ScopeTree, again.ScopeTree, "a parse is the same parse, and not one equal to it");
         Assert.AreEqual(2, cache.Composed);
@@ -54,10 +54,10 @@ public sealed class WorkspaceCompositionCacheTests
         var cache = new WorkspaceCompositionCache();
         var main = Module("Main");
 
-        cache.GetOrCompose(Root, [main], Fallback);
-        cache.GetOrCompose(Root, [main], Fallback, libraries: []);
-        cache.GetOrCompose(Root, [main], new IntrinsicSymbolResolver());
-        cache.GetOrCompose(Root, [main], Fallback, implicitScope: RDCore.SDK.Model.ImplicitDeclarationScope.Module);
+        cache.GetOrCompose(Root, [main], Fallback, true);
+        cache.GetOrCompose(Root, [main], Fallback, true, libraries: []);
+        cache.GetOrCompose(Root, [main], new IntrinsicSymbolResolver(), true);
+        cache.GetOrCompose(Root, [main], Fallback, true, implicitScope: RDCore.SDK.Model.ImplicitDeclarationScope.Module);
 
         Assert.AreEqual(4, cache.Composed);
     }
@@ -68,12 +68,12 @@ public sealed class WorkspaceCompositionCacheTests
         var cache = new WorkspaceCompositionCache(capacity: 2);
         var (a, b, c) = (Module("A"), Module("B"), Module("C"));
 
-        cache.GetOrCompose(Root, [a], Fallback);
-        cache.GetOrCompose(Root, [b], Fallback);
-        cache.GetOrCompose(Root, [a], Fallback);
-        cache.GetOrCompose(Root, [c], Fallback);
-        cache.GetOrCompose(Root, [a], Fallback);
-        cache.GetOrCompose(Root, [b], Fallback);
+        cache.GetOrCompose(Root, [a], Fallback, true);
+        cache.GetOrCompose(Root, [b], Fallback, true);
+        cache.GetOrCompose(Root, [a], Fallback, true);
+        cache.GetOrCompose(Root, [c], Fallback, true);
+        cache.GetOrCompose(Root, [a], Fallback, true);
+        cache.GetOrCompose(Root, [b], Fallback, true);
 
         Assert.AreEqual(4, cache.Composed, "a, b, c, and b again: b was the one used least when c came");
     }

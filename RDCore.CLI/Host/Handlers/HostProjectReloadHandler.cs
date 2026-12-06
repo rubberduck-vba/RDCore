@@ -52,7 +52,7 @@ internal sealed class HostProjectReloadHandler(
         }
 
         var language = workspace.SupportedLanguage;
-        var root = request.WorkspaceRoot.IsFile ? request.WorkspaceRoot.LocalPath : request.WorkspaceRoot.OriginalString;
+        var root = SymbolUri.FolderOf(request.WorkspaceRoot);
         var project = await projectFileLoader.LoadOrSynthesizeAsync(root, language);
         if (sessionProvider.Execution.State is not ProgramState.Idle)
         {
@@ -67,7 +67,7 @@ internal sealed class HostProjectReloadHandler(
 
         // the projects it references are read again too: their own references are the libraries their code binds against.
         var referenced = await WorkspaceProjects.OfHostAsync(fileSystem ?? new FileSystem(), projectFileLoader, root, project.ProjectInfo, logger, token);
-        sessionProvider.Compose(workspace.WithDefines(project.ProjectInfo), SymbolUri.Root(project.Uri), language, referenced);
+        sessionProvider.Compose(workspace.WithDefines(project.ProjectInfo), SymbolUri.Root(project.Uri), language, referenced, request.KnownModules);
 
         if (logger.IsEnabled(LogLevel.Information))
         {
@@ -85,7 +85,7 @@ internal sealed class HostProjectReloadHandler(
     {
         var session = sessionProvider.Session;
         var listed = sessionProvider.ModulesOf(project.ProjectInfo, SymbolUri.Root(project.Uri));
-        foreach (var module in listed.Where(module => !session.Symbols.TryGetModule(module.Name, out _)))
+        foreach (var module in listed.Where(module => !session.Symbols.TryGetModule(module.Uri, out _)))
         {
             HeldDefinitions.Added(session, module);
         }

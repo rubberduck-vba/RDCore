@@ -19,7 +19,7 @@ namespace RDCore.LanguageServer.Navigation;
 /// not known, has no reference. Where a name whose meaning is not known could refer to the symbol - in an expression nested too deeply to be analyzed, a
 /// member accessed late-bound - the user is told that the references may be incomplete (<c>window/showMessage</c>), as a rename of it is refused.
 /// </remarks>
-internal sealed class ReferencesHandler(IRenameService workspace, ILanguageServerFacade server) : ReferencesHandlerBase
+internal sealed class ReferencesHandler(RenameService workspace, ILanguageServerFacade server) : ReferencesHandlerBase
 {
     public override async Task<LocationContainer?> Handle(ReferenceParams request, CancellationToken cancellationToken)
     {
@@ -44,7 +44,7 @@ internal sealed class ReferencesHandler(IRenameService workspace, ILanguageServe
 /// Serves <c>textDocument/documentHighlight</c> (<strong>LSP 3.17</strong> §Document Highlights Request): the names in the document that refer to the symbol
 /// named at a position, its declaration included - the references of <see cref="ReferencesHandler"/> that are in the document.
 /// </summary>
-internal sealed class DocumentHighlightHandler(IRenameService workspace) : DocumentHighlightHandlerBase
+internal sealed class DocumentHighlightHandler(RenameService workspace) : DocumentHighlightHandlerBase
 {
     public override async Task<DocumentHighlightContainer?> Handle(DocumentHighlightParams request, CancellationToken cancellationToken)
         => await workspace.ComposeAsync(cancellationToken) is { } composed

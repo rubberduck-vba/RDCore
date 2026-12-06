@@ -33,7 +33,11 @@ public sealed class SessionResetTests
 
     private static string[] Lines(ExecuteResult result) => [.. result.Output.Select(line => line.Trim())];
 
-    private static Task<ExecuteResult> Reset(EnvironmentSessionProvider provider) => provider.Execution.ResetAsync().WaitAsync(Patience);
+    // a reset as a host makes it, in a pipeline of its own, with nothing of the host's to let go of first.
+    private static Task<ExecuteResult> Reset(EnvironmentSessionProvider provider)
+        => provider.Execution.ResetAsync(
+            RuntimeExecutionPipeline.Create(provider.Session, provider.Image, NSubstitute.Substitute.For<IErrorDetailsRecorder>(), outside: provider.Outside),
+            CancellationToken.None, _ => { }).WaitAsync(Patience);
 
     // everything a run leaves in the session that the next run reads: a module variable, a Static, an object, an open file, Err, and the random numbers.
     // The file is the test's own, in the temporary folder.
@@ -219,7 +223,7 @@ public sealed class SessionResetTests
             var resetting = RuntimeExecutionPipeline.Create(provider.Session, provider.Image, errors, cut, outside: provider.Outside);
             RuntimeExecutionPipeline.Create(provider.Session, provider.Image, errors, CancellationToken.None, outside: provider.Outside);
 
-            var reset = await provider.Execution.ResetAsync(resetting, cut).WaitAsync(Patience);
+            var reset = await provider.Execution.ResetAsync(resetting, cut, _ => { }).WaitAsync(Patience);
 
             Assert.AreEqual(ExecutionOutcome.Interrupted, reset.Outcome, reset.ErrorMessage);
         });

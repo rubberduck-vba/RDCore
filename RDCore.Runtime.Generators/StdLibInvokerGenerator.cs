@@ -8,12 +8,13 @@ namespace RDCore.Runtime.Generators;
 
 /// <summary>
 /// Generates the invoker of each member of the standard library's declarations: a call of the interface method itself, its arguments
-/// cast to the types it declares, in place of a reflected invocation.
+/// cast to the types it declares, with no reflection when the program runs.
 /// </summary>
 /// <remarks>
 /// A member is found by the key the symbol reader stamps on it - its interface's name, its own and its arity, which no two members of one interface share -
-/// so the generated table is keyed the same way. A member whose call cannot be written here (one that returns no result, or takes an argument by
-/// reference) has no invoker, and is invoked by reflection as before. The code is generated only into a compilation that declares the table's type.
+/// so the generated table is keyed the same way. A member whose call cannot be written here (one that returns no result, or takes a C# argument by
+/// reference) has no invoker, and no call invokes it: the test suite requires one for every member. The code is generated only into a compilation that
+/// declares the table's type.
 /// </remarks>
 [Generator(LanguageNames.CSharp)]
 public sealed class StdLibInvokerGenerator : IIncrementalGenerator
@@ -77,7 +78,7 @@ public sealed class StdLibInvokerGenerator : IIncrementalGenerator
     }
 
     // the call of a member through its interface, its arguments cast from what the dispatcher marshalled each to: a value of the parameter's type, or null for
-    // one left out - which is a value type's default, as a reflected invocation passes it.
+    // one left out, which is a value type's default.
     private static string? InvokerOf(INamedTypeSymbol declaration, IMethodSymbol method)
     {
         if (method.MethodKind != MethodKind.Ordinary || method.IsStatic || method.IsGenericMethod

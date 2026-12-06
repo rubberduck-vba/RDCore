@@ -76,7 +76,7 @@ public sealed class ClassLifecycleTests
                 name.Contains('_') ? AccessModifier.Private : AccessModifier.Public);
             handler = handler with
             {
-                Parameters = [new VBParameterSymbol(Root, handler.Uri, "Me", R, R, ParameterKind.ImplicitByRef, VBObjectType.TypeInfo)],
+                Parameters = [VBParameterSymbol.ImplicitMe(Root, handler.Uri, R)],
             };
             bodies[handler.SemanticId] = Lower(body);
             members.Add(handler);
@@ -90,7 +90,7 @@ public sealed class ClassLifecycleTests
         var output = new RuntimeOutputBuffer();
         var session = RuntimeSessionComposer.Compose(
             new RuntimeEnvironmentProfile(Is64Bit: true, 0, 1252, false), [],
-            [new StdLibSymbolProvider(Root), new Provider([module, widget, .. members])], output: output);
+            [new StdLibSymbolProvider(Root, true), new Provider([module, widget, .. members])], output: output);
         var pipeline = RuntimeExecutionPipeline.Create(session, bodies, Substitute.For<IErrorDetailsRecorder>());
         return new World(session, pipeline, output, module.Uri, widget, bodies);
     }

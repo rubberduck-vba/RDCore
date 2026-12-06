@@ -35,7 +35,7 @@ public sealed class SymbolDescriptorProjectorTests
                 Parse: new ModuleParser().Parse(new Uri($"file:///c:/ws/src/{other.Name}.{(other.Type == ModuleType.ClassModule ? "cls" : "bas")}"), other.Source)))
             .Append((Uri: ModuleUri, Type: ModuleType.StdModule, Parse: new ModuleParser().Parse(new Uri("file:///c:/ws/src/Mod1.bas"), "Attribute VB_Name = \"Mod1\"\r\n" + source)))
             .ToArray();
-        var resolver = WorkspaceSymbolResolver.Compose(WorkspaceRoot, modules.Select(module => (module.Uri, module.Type, module.Parse)), new IntrinsicSymbolResolver());
+        var resolver = WorkspaceSymbolResolver.Compose(WorkspaceRoot, modules.Select(module => (module.Uri, module.Type, module.Parse)), new IntrinsicSymbolResolver(), true);
         var symbols = new SyntaxTreeSymbolProvider(WorkspaceRoot, ModuleUri, ModuleType.StdModule, modules[^1].Parse, resolver).ProvideSymbols();
         return [.. SymbolDescriptorProjector.Project(symbols, ModuleUri)];
     }
@@ -108,17 +108,18 @@ public sealed class SymbolDescriptorProjectorTests
     }
 
     [TestMethod]
-    public void AnotherModulesTypeAndEnum_ProjectWithThatModulesName()
+    public void AnotherModulesType_ProjectsWithThatModulesName_AndItsEnum_WithItsOwn()
         // the host resolves the name again, from this module: by its bare name it binds whatever ranks first there, which can be a procedural module, a
-        // library's class or another module's type of that name, and not the type the language server bound.
+        // library's class or another module's type of that name, and not the type the language server bound. An Enum is named by no module, as in
+        // Excel, so it travels as the module being defined binds it.
     {
         var descriptors = ProjectBeside("""
             Private Rec As TRec
             Private Items(1 To 2) As Mod2.TRec
             Private Const Initial As Colours = 1
-            Public Function Paint(ByVal c As Mod2.Colours) As Colours
+            Public Function Paint(ByVal c As Colours) As Colours
                 Dim r As TRec
-                Const k As Mod2.Colours = 1
+                Const k As Colours = 1
             End Function
             """, ("Mod2", ModuleType.StdModule, "Attribute VB_Name = \"Mod2\"\r\nPublic Type TRec\r\nX As Long\r\nEnd Type\r\nPublic Enum Colours\r\ncRed = 1\r\nEnd Enum\r\n"));
 
@@ -127,13 +128,13 @@ public sealed class SymbolDescriptorProjectorTests
         Assert.AreEqual("Mod2.TRec", items.DeclaredTypeName);
         Assert.IsNotNull(items.Array);
         var initial = descriptors.Single(descriptor => descriptor.Name == "Initial");
-        Assert.AreEqual("Mod2.Colours", initial.DeclaredTypeName);
-        Assert.AreEqual("Mod2.Colours", initial.Constants.Single().DeclaredTypeName);
+        Assert.AreEqual("Colours", initial.DeclaredTypeName);
+        Assert.AreEqual("Colours", initial.Constants.Single().DeclaredTypeName);
         var paint = descriptors.Single(descriptor => descriptor.Name == "Paint");
-        Assert.AreEqual("Mod2.Colours", paint.DeclaredTypeName);
-        Assert.AreEqual("Mod2.Colours", paint.Parameters.Single().DeclaredTypeName);
+        Assert.AreEqual("Colours", paint.DeclaredTypeName);
+        Assert.AreEqual("Colours", paint.Parameters.Single().DeclaredTypeName);
         Assert.AreEqual("Mod2.TRec", paint.Locals.Single().DeclaredTypeName);
-        Assert.AreEqual("Mod2.Colours", paint.Constants.Single().DeclaredTypeName);
+        Assert.AreEqual("Colours", paint.Constants.Single().DeclaredTypeName);
     }
 
     [TestMethod]
@@ -288,8 +289,8 @@ public sealed class SymbolDescriptorProjectorTests
             End Sub
             """);
         var resolver = WorkspaceSymbolResolver.Compose(
-            WorkspaceRoot, [(ModuleUri, ModuleType.StdModule, parseResult)], new IntrinsicSymbolResolver(),
-            libraries: new LibrarySymbolReader(WorkspaceRoot).Read([LibraryFixtures.Widgets]));
+            WorkspaceRoot, [(ModuleUri, ModuleType.StdModule, parseResult)], new IntrinsicSymbolResolver(), true,
+            libraries: new LibrarySymbolReader(WorkspaceRoot, true).Read([LibraryFixtures.Widgets]));
         var symbols = new SyntaxTreeSymbolProvider(WorkspaceRoot, ModuleUri, ModuleType.StdModule, parseResult, resolver).ProvideSymbols();
 
         var descriptor = SymbolDescriptorProjector.Project(symbols, ModuleUri).Single();

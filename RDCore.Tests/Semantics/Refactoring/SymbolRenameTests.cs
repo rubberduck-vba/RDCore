@@ -8,6 +8,8 @@ using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Runtime.Libraries;
 using RDCore.SDK.Runtime.StdLib;
 using RDCore.SDK.Semantics.Refactoring;
+using RDCore.SDK.Semantics.References;
+using RDCore.Runtime.LanguageCore.References;
 using RDCore.SDK.Workspace.Forms;
 using RDCore.Runtime.LanguageCore.Static;
 using RDCore.Symbols;
@@ -53,11 +55,14 @@ public sealed class SymbolRenameTests
     private static RenameContext ComposeWithHost(params (string Name, string Source)[] modules)
         => ComposeReferencing(
             [
-                .. new LibrarySymbolProvider(Root, ReferencedLibraries.Load(new InMemoryLibrarySource(), [], [StandardLibrary.LibraryName])).ProvideSymbols(),
-                .. new LibrarySymbolReader(Root).Read([Host]),
+                .. new LibrarySymbolProvider(Root, ReferencedLibraries.Load(new InMemoryLibrarySource(), [], [StandardLibrary.LibraryName]), true)
+                    .ProvideSymbols(),
+                .. new LibrarySymbolReader(Root, true).Read([Host]),
             ], modules);
 
-    // a host's library: the members a host calls a procedure by its name with - a macro it runs, a procedure it runs at a time or on a key, a control's action.
+    // a host's library: the members a host calls a procedure by its name with (a macro it runs, a procedure it runs at a time or on a key, a control's
+    // action), each parameter given the name stated so (ParameterDescription.IsProcedureName); RunWord's as Word names it, and Describe's, which is given no
+    // procedure, by a name that others are.
     private static readonly LibraryDescription Host = new()
     {
         Name = "Host",
@@ -72,7 +77,7 @@ public sealed class SymbolRenameTests
                     new MemberDescription
                     {
                         Name = "Run", Kind = MemberKind.Method, Type = "Variant",
-                        Parameters = [new ParameterDescription { Name = "Macro", Type = "Variant", IsOptional = true }],
+                        Parameters = [new ParameterDescription { Name = "Macro", Type = "Variant", IsOptional = true, IsProcedureName = true }],
                     },
                     new MemberDescription
                     {
@@ -80,8 +85,18 @@ public sealed class SymbolRenameTests
                         Parameters =
                         [
                             new ParameterDescription { Name = "EarliestTime", Type = "Variant" },
-                            new ParameterDescription { Name = "Procedure", Type = "String" },
+                            new ParameterDescription { Name = "Procedure", Type = "String", IsProcedureName = true },
                         ],
+                    },
+                    new MemberDescription
+                    {
+                        Name = "RunWord", Kind = MemberKind.Method, Type = "Variant",
+                        Parameters = [new ParameterDescription { Name = "MacroName", Type = "String", IsByVal = true, IsProcedureName = true }],
+                    },
+                    new MemberDescription
+                    {
+                        Name = "Describe", Kind = MemberKind.Method,
+                        Parameters = [new ParameterDescription { Name = "Procedure", Type = "String", IsByVal = true }],
                     },
                 ],
             },
@@ -94,7 +109,7 @@ public sealed class SymbolRenameTests
                     new MemberDescription
                     {
                         Name = "OnAction", Kind = MemberKind.PropertyLet,
-                        Parameters = [new ParameterDescription { Name = "RHS", Type = "String", IsByVal = true }],
+                        Parameters = [new ParameterDescription { Name = "RHS", Type = "String", IsByVal = true, IsProcedureName = true }],
                     },
                 ],
             },
@@ -111,7 +126,7 @@ public sealed class SymbolRenameTests
             return (Uri: new UriBuilder(Root) { Fragment = module.Name }.Uri, Type: isClass ? ModuleType.ClassModule : ModuleType.StdModule, Parse: parse, module.Source);
         }).ToList();
 
-        var composition = WorkspaceSymbolResolver.ComposeWithScopes(Root, [.. parsed.Select(module => (module.Uri, module.Type, module.Parse))], new IntrinsicSymbolResolver(),
+        var composition = WorkspaceSymbolResolver.ComposeWithScopes(Root, [.. parsed.Select(module => (module.Uri, module.Type, module.Parse))], new IntrinsicSymbolResolver(), true,
             projectName: projectName, libraries: libraries.Count == 0 ? null : libraries);
         return new RenameContext(composition.Resolver, composition.ScopeTree,
             [.. parsed.Select(module => new RenameModule(module.Uri, module.Parse.SyntaxTree!, module.Source, module.Parse.Designer))]);
@@ -124,10 +139,10 @@ public sealed class SymbolRenameTests
         Assert.IsTrue(parse.IsSuccess, string.Join("; ", parse.SyntaxErrors.Select(error => error.Verbose)));
         var libraries = referencesExcel
             ? new LibrarySymbolProvider(Root, LibrarySymbolProvider.Load(RDCore.Tests.Cli.DocumentModuleTests.Excel.Source,
-                [new RDCore.SDK.Workspace.RDCoreReference { Name = "Excel" }])).ProvideSymbols().ToList()
+                [new RDCore.SDK.Workspace.RDCoreReference { Name = "Excel" }]), true).ProvideSymbols().ToList()
             : null;
         var uri = ModuleUri("ThisWorkbook");
-        var composition = WorkspaceSymbolResolver.ComposeWithScopes(Root, [(uri, ModuleType.DocumentModule, parse)], new IntrinsicSymbolResolver(),
+        var composition = WorkspaceSymbolResolver.ComposeWithScopes(Root, [(uri, ModuleType.DocumentModule, parse)], new IntrinsicSymbolResolver(), true,
             libraries: libraries, documentHosts: new Dictionary<string, RDCore.SDK.Workspace.DocClassType> { ["ThisWorkbook"] = RDCore.SDK.Workspace.DocClassType.ExcelWorkbook });
         return new RenameContext(composition.Resolver, composition.ScopeTree, [new RenameModule(uri, parse.SyntaxTree!, source)]);
     }
@@ -190,6 +205,130 @@ public sealed class SymbolRenameTests
             "    Dim x As Long",
             "    x = 2",
             "End Sub"), Renamed(context, plan, "Main"));
+    }
+
+    // MS-VBAL §3.4: a procedure whose header is written once in each branch of a #If block is one procedure, its name and its parameters written in each
+    // header; a rename renames each header, the branch that is not compiled too, so that whichever is compiled still declares what the body uses.
+    [TestMethod]
+    [DataRow("As LongPtr) As LongPtr", "F(", "Twice", DisplayName = "the procedure, from its first header")]
+    [DataRow("As Long) As Long", "F(", "Twice", DisplayName = "the procedure, from its other header")]
+    [DataRow("F = p", "F =", "Twice", DisplayName = "the procedure, from its body")]
+    [DataRow("As LongPtr) As LongPtr", "p As", "value", DisplayName = "a parameter, from its first header")]
+    [DataRow("F = p", "p *", "value", DisplayName = "a parameter, from the body")]
+    [DataRow("As Long) As Long", "p As", "value", DisplayName = "a parameter, from its other header")]
+    public void AProcedureWithAHeaderInEachBranchOfAnIfBlock_IsRenamedInEachHeader(string line, string text, string newName)
+    {
+        string[] source =
+        [
+            "#If VBA7 Then",
+            "Private Function F(ByVal p As LongPtr) As LongPtr",
+            "#Else",
+            "Private Function F(ByVal p As Long) As Long",
+            "#End If",
+            "    F = p * 2",
+            "End Function",
+            "Public Sub Main()",
+            "    Debug.Print F(21)",
+            "End Sub",
+        ];
+        var context = Compose(("Main", Module("Main", source)));
+
+        var plan = Rename(context, "Main", line, text, newName);
+
+        var renamed = newName == "Twice"
+            ? source.Select(each => each.Replace("Function F(", $"Function {newName}(").Replace("    F = ", $"    {newName} = ").Replace("Print F(", $"Print {newName}("))
+            : source.Select(each => each.Replace("ByVal p ", $"ByVal {newName} ").Replace("= p * 2", $"= {newName} * 2"));
+        Assert.AreEqual(Module("Main", [.. renamed]), Renamed(context, plan, "Main"));
+    }
+
+    // the header the procedure is read from is the one whose kind its closing statement is of, here the second: the Sub header of the first branch is its
+    // alternative, written before it.
+    [TestMethod]
+    [DataRow("Private Sub F(", "F(", "Twice", DisplayName = "the procedure, from the header written first")]
+    [DataRow("Private Function F(", "F(", "Twice", DisplayName = "the procedure, from its own header")]
+    [DataRow("Private Sub F(", "p As", "value", DisplayName = "a parameter, from the header written first")]
+    [DataRow("F = p", "p *", "value", DisplayName = "a parameter, from the body")]
+    public void AProcedureWhoseOwnHeaderIsWrittenLast_IsRenamedInEachHeader(string line, string text, string newName)
+    {
+        string[] source =
+        [
+            "#If Mac Then",
+            "Private Sub F(ByVal p As Integer)",
+            "#Else",
+            "Private Function F(ByVal p As Long) As Long",
+            "#End If",
+            "    F = p * 2",
+            "End Function",
+        ];
+        var context = Compose(("Main", Module("Main", source)));
+
+        var plan = Rename(context, "Main", line, text, newName);
+
+        var renamed = newName == "Twice"
+            ? source.Select(each => each.Replace(" F(", $" {newName}(").Replace("    F = ", $"    {newName} = "))
+            : source.Select(each => each.Replace("ByVal p ", $"ByVal {newName} ").Replace("= p * 2", $"= {newName} * 2"));
+        Assert.AreEqual(Module("Main", [.. renamed]), Renamed(context, plan, "Main"));
+    }
+
+    // a type is named in the As clauses of one header only: the rename and the search for its references reach it there.
+    private static readonly string[] TypeInTheOtherHeader =
+    [
+        "#If VBA7 Then",
+        "Private Function F(ByVal c As Object) As Object",
+        "#Else",
+        "Private Function F(ByVal c As Class1) As Class1",
+        "#End If",
+        "    Set F = c",
+        "End Function",
+    ];
+
+    [TestMethod]
+    public void AClassNamedOnlyInTheOtherHeaderOfAProcedure_IsRenamedInItsAsClauses()
+    {
+        var context = Compose(("Class1", Class1), ("Main", Module("Main", TypeInTheOtherHeader)));
+
+        var plan = Rename(context, "Main", "As Class1) As Class1", "Class1", "Account");
+
+        Assert.AreEqual(Class1.Replace("\"Class1\"", "\"Account\""), Renamed(context, plan, "Class1"));
+        Assert.AreEqual(Module("Main", [.. TypeInTheOtherHeader.Select(each => each.Replace("Class1", "Account"))]), Renamed(context, plan, "Main"));
+    }
+
+    [TestMethod]
+    public void ASearchForTheReferencesOfAClass_FindsItsAsClausesInTheOtherHeaderOfAProcedure()
+    {
+        var context = Compose(("Class1", Class1), ("Main", Module("Main", TypeInTheOtherHeader)));
+
+        var references = ReferenceQuery.At(context, ModuleUri("Main"), At(context, "Main", "As Class1) As Class1", "Class1"));
+
+        Assert.IsNotNull(references);
+        var text = TypeInTheOtherHeader[3];
+        var line = 4; // the module's first line is the attribute
+        var found = references.References.Where(reference => SymbolUri.ModuleNameOf(reference.Module) == "Main")
+            .Select(reference => (reference.Range.Start.Line, reference.Range.Start.Character));
+        CollectionAssert.AreEqual(
+            new[] { (line, text.IndexOf("Class1", StringComparison.Ordinal)), (line, text.LastIndexOf("Class1", StringComparison.Ordinal)) }, found.ToArray());
+    }
+
+    [TestMethod]
+    public void ASearchForTheReferencesOfAParameter_FindsItInEachHeaderOfItsProcedure()
+    {
+        string[] source =
+        [
+            "#If VBA7 Then",
+            "Private Function F(ByVal p As LongPtr) As LongPtr",
+            "#Else",
+            "Private Function F(ByVal p As Long) As Long",
+            "#End If",
+            "    F = p * 2",
+            "End Function",
+        ];
+        var context = Compose(("Main", Module("Main", source)));
+
+        var references = ReferenceQuery.At(context, ModuleUri("Main"), At(context, "Main", "F = p", "p *"));
+
+        Assert.IsNotNull(references);
+        var lines = references.References.Select(reference => reference.Range.Start.Line).Order().ToArray();
+        CollectionAssert.AreEqual(new[] { 2, 4, 6 }, lines, "the module's first line is the attribute");
     }
 
     // MS-VBAL §5.4.2.1, §5.3.1: a function's name in its own body is its call, in a call statement however it is written, and its result elsewhere: a rename
@@ -519,7 +658,7 @@ public sealed class SymbolRenameTests
     private static RenameContext ComposeWithWidgets(params (string Name, string Source)[] modules)
         => ComposeReferencing(
             [.. new LibrarySymbolProvider(Root, LibrarySymbolProvider.Load(new InMemoryLibrarySource(LibraryFixtures.Widgets),
-                [new RDCore.SDK.Workspace.RDCoreReference { Name = "Widgets" }])).ProvideSymbols()], modules);
+                [new RDCore.SDK.Workspace.RDCoreReference { Name = "Widgets" }]), true).ProvideSymbols()], modules);
 
     // a handler's name is its source's and its event's: when the workspace declares one of them only, renaming the handler renames that one.
     [TestMethod]
@@ -575,8 +714,8 @@ public sealed class SymbolRenameTests
             [new FormControlDescriptor("Ok", new FormControlClass("MSForms", "CommandButton"), TabIndex: null, Index: null, [])]);
         var parse = new ModuleParser().Parse(new Uri("file:///c:/ws/Picker.frm"), Picker) with { Designer = designer };
         var libraries = new LibrarySymbolProvider(Root, LibrarySymbolProvider.Load(new InMemoryLibrarySource(MSForms),
-            [new RDCore.SDK.Workspace.RDCoreReference { Name = "MSForms" }])).ProvideSymbols().ToList();
-        var composition = WorkspaceSymbolResolver.ComposeWithScopes(Root, [(uri, ModuleType.ClassModule, parse)], new IntrinsicSymbolResolver(),
+            [new RDCore.SDK.Workspace.RDCoreReference { Name = "MSForms" }]), true).ProvideSymbols().ToList();
+        var composition = WorkspaceSymbolResolver.ComposeWithScopes(Root, [(uri, ModuleType.ClassModule, parse)], new IntrinsicSymbolResolver(), true,
             libraries: libraries);
         return new RenameContext(composition.Resolver, composition.ScopeTree, [new RenameModule(uri, parse.SyntaxTree!, Picker, designer)]);
     }
@@ -1278,6 +1417,30 @@ public sealed class SymbolRenameTests
         Assert.AreEqual(5, plan.Edits.Count(edit => edit.IsInString));
     }
 
+    // which parameter is given a procedure's name is the library's to say, whatever the parameter is named: Word's Run names it MacroName.
+    [TestMethod]
+    public void AProcedureNamedToAParameterTheLibrarySaysIsGivenOne_IsRenamedThere_WhateverTheParametersName()
+    {
+        var context = ComposeWithHost(
+            ("Main", Module("Main", "Public Sub Foo()", "End Sub", "Public Sub Bar(ByVal app As Application)", "    app.RunWord \"Foo\"", "End Sub")));
+
+        var plan = Rename(context, "Main", "Public Sub Foo", "Foo", "Baz");
+
+        StringAssert.Contains(Renamed(context, plan, "Main"), "    app.RunWord \"Baz\"");
+    }
+
+    [TestMethod]
+    public void AStringGivenToAParameterTheLibraryDoesNotSayIsGivenAProceduresName_IsNotRenamed_WhateverTheParametersName()
+    {
+        var context = ComposeWithHost(
+            ("Main", Module("Main", "Public Sub Foo()", "End Sub", "Public Sub Bar(ByVal app As Application)", "    app.Describe \"Foo\"", "End Sub")));
+
+        var plan = Rename(context, "Main", "Public Sub Foo", "Foo", "Baz");
+
+        StringAssert.Contains(Renamed(context, plan, "Main"), "    app.Describe \"Foo\"");
+        Assert.IsFalse(plan.Edits.Any(edit => edit.IsInString));
+    }
+
     // another class with a member of the same name as Class1's.
     private static readonly string Class2 = Lines(
         "VERSION 1.0 CLASS",
@@ -1666,7 +1829,8 @@ public sealed class SymbolRenameTests
     public void AProject_IsNotRenamedTo_TheNameOfAPublicTypeOfALibraryItReferences()
     {
         // MS-VBAL §5.2.3.4: VbMsgBoxStyle is a Public Enum of the standard library.
-        var standardLibrary = new LibrarySymbolProvider(Root, ReferencedLibraries.Load(new InMemoryLibrarySource(), [], [StandardLibrary.LibraryName])).ProvideSymbols();
+        var standardLibrary = new LibrarySymbolProvider(Root, ReferencedLibraries.Load(new InMemoryLibrarySource(), [], [StandardLibrary.LibraryName]), true)
+            .ProvideSymbols();
         var context = ComposeReferencing([.. standardLibrary], Qualified, projectName: "Billing");
 
         var plan = Rename(context, "Main", "Billing.Tools.Go", "Billing", "VbMsgBoxStyle");

@@ -268,7 +268,8 @@ public sealed class NewExpressionStaticSemanticsTests
         // of the project that defines it.
     {
         var module = Module("Caller");
-        var classModule = (VBClassModuleSymbol)new VBClassModuleSymbol(Root, new Uri("file://rdcore-other-project"), "Collection1")
+        var otherProject = new Uri("file://rdcore-other-project");
+        var classModule = (VBClassModuleSymbol)new VBClassModuleSymbol(otherProject, otherProject, "Collection1")
             .With(SymbolProperties.Creatable, false);
         var context = ContextAt(module.Uri, module, classModule);
 

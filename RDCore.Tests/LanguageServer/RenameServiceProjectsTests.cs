@@ -68,9 +68,11 @@ public sealed class RenameServiceProjectsTests
     {
         var libraries = Substitute.For<IReferencedLibraryService>();
         libraries.SymbolsUnder(Arg.Any<Uri>()).Returns(call
-            => [.. new LibrarySymbolProvider(call.Arg<Uri>(), ReferencedLibraries.Load(new InMemoryLibrarySource(), [], [StandardLibrary.LibraryName])).ProvideSymbols()]);
+            => [.. new LibrarySymbolProvider(call.Arg<Uri>(), ReferencedLibraries.Load(new InMemoryLibrarySource(), [], [StandardLibrary.LibraryName]), true)
+                .ProvideSymbols()]);
         var options = Options.Create(new SdkAppOptions { Workspace = new SdkWorkspaceOptions { WorkspaceUri = RootA, Language = "vba" } });
-        return new RenameService(_documents, _parsing, new IntrinsicSymbolResolver(), libraries, options, NullLogger<RenameService>.Instance, workspaceProjects: _projects);
+        return new RenameService(_documents, _parsing, OneProject.Composer(_documents, _parsing, libraries, options, _projects), libraries, options,
+            NullLogger<RenameService>.Instance, workspaceProjects: _projects);
     }
 
     [TestMethod]
@@ -110,7 +112,8 @@ public sealed class RenameServiceProjectsTests
         var single = new WorkspaceProjects(Substitute.For<IProjectFileService>());
         var libraries = Substitute.For<IReferencedLibraryService>();
         var options = Options.Create(new SdkAppOptions { Workspace = new SdkWorkspaceOptions { WorkspaceUri = RootA, Language = "vba" } });
-        var sut = new RenameService(_documents, _parsing, new IntrinsicSymbolResolver(), libraries, options, NullLogger<RenameService>.Instance, workspaceProjects: single);
+        var sut = new RenameService(_documents, _parsing, OneProject.Composer(_documents, _parsing, libraries, options, single), libraries, options,
+            NullLogger<RenameService>.Instance, workspaceProjects: single);
 
         var workspace = await sut.ComposeAsync(CancellationToken.None);
 

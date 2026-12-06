@@ -1,5 +1,5 @@
 {
-  "formatVersion": 1,
+  "formatVersion": 8,
   "name": "Word",
   "description": "Microsoft Word 16.0 Object Library",
   "origin": {
@@ -58634,7 +58634,8 @@
             {
               "name": "Name",
               "type": "String",
-              "isByVal": true
+              "isByVal": true,
+              "isProcedureName": true
             },
             {
               "name": "Tolerance",
@@ -58715,7 +58716,8 @@
             {
               "name": "MacroName",
               "type": "String",
-              "isByVal": true
+              "isByVal": true,
+              "isProcedureName": true
             }
           ]
         },
@@ -59143,7 +59145,8 @@
             {
               "name": "MacroName",
               "type": "String",
-              "isByVal": true
+              "isByVal": true,
+              "isProcedureName": true
             },
             {
               "name": "varg1",

@@ -62,7 +62,7 @@ public sealed class MemberAssignmentRuntimeTests
         public Dictionary<SemanticId, InstructionList> Bodies { get; } = [];
         public List<Symbol> Symbols { get; } = [];
 
-        public VBParameterSymbol Me(Symbol owner) => new(Root, owner.Uri, "Me", R, R, ParameterKind.ImplicitByRef, VBObjectType.TypeInfo);
+        public VBParameterSymbol Me(Symbol owner) => VBParameterSymbol.ImplicitMe(Root, owner.Uri, R);
 
         public VBParameterSymbol Parameter(Symbol owner, string name, VBType type)
             => new(Root, owner.Uri, name, R, R, ParameterKind.ExplicitByVal, type);
@@ -159,7 +159,7 @@ public sealed class MemberAssignmentRuntimeTests
         var output = new RuntimeOutputBuffer();
         var session = RuntimeSessionComposer.Compose(
             new RuntimeEnvironmentProfile(Is64Bit: true, 0, 1252, false), [],
-            [new StdLibSymbolProvider(Root), new Provider([module, box, iBox, impl, size, boxLink, show, terminate, showLink, levelLet, levelGet, itemLet, partnerSet, cells, links, allocate,
+            [new StdLibSymbolProvider(Root, true), new Provider([module, box, iBox, impl, size, boxLink, show, terminate, showLink, levelLet, levelGet, itemLet, partnerSet, cells, links, allocate,
                 iSize, stored, implLet, implGet, implShow, main])],
             output: output);
         var pipeline = RuntimeExecutionPipeline.Create(session, world.Bodies, Substitute.For<IErrorDetailsRecorder>());

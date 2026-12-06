@@ -8,6 +8,7 @@ using RDCore.SDK.Server.Configuration;
 using RDCore.SDK.Workspace;
 using System.Diagnostics.CodeAnalysis;
 using System.IO.Abstractions;
+using RDCore.SDK.Runtime;
 
 namespace RDCore.Runtime.Support.Host;
 
@@ -67,7 +68,7 @@ public interface IProjectAnalysisSessions
 
 /// <inheritdoc cref="IProjectAnalysisSessions"/>
 public sealed class ProjectAnalysisSessions(
-    IRuntimeEnvironmentProfile environment,
+    RuntimeEnvironmentProfile environment,
     IFileSystem fileSystem,
     ILogger<ProjectAnalysisSessions> logger,
     ILibrarySource? librarySource = null,

@@ -56,7 +56,6 @@ internal sealed class PublishExtensionCommand(IConsoleMessageWriter writer, IOpt
     private string StagingRoot { get; } = stagingRoot ?? Path.Combine(Path.GetTempPath(), "rdc-publish-ext");
 
     public string Name => CommandNames.PublishExtensionCommand;
-    public IReadOnlyList<string> Aliases => [];
     public string Summary => Resources.PublishExtension_Summary;
 
     public async Task<int> ExecuteAsync(IReadOnlyList<string> args, CancellationToken token)

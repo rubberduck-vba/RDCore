@@ -7,7 +7,8 @@ using System.Reflection;
 namespace RDCore.Tests.Runtime.StdLib;
 
 /// <summary>
-/// Every member of the standard library's declarations that returns a result, and takes no argument by reference, is invoked by the call generated for it: none is left to reflection by an oversight of the generator.
+/// Every member of the standard library's declarations is invoked by the call generated for it, which is the only way the dispatcher invokes one: a member
+/// the generator writes no call for (one that returns no result, or takes a C# argument by reference) fails here rather than when a program calls it.
 /// </summary>
 [TestClass]
 public sealed class StdLibInvokersTests
@@ -17,14 +18,10 @@ public sealed class StdLibInvokersTests
             .Where(type => type.IsInterface && type.Namespace == typeof(IStdConversionModule).Namespace && type.Name.StartsWith("IStd"))
             .SelectMany(type => type.GetMethods().Select(method => (type, method)));
 
-    private static bool ReturnsAResult(MethodInfo method)
-        => method.ReturnType == typeof(RuntimeSemanticsEvaluationResult)
-            || method.ReturnType.IsGenericType && method.ReturnType.GetGenericTypeDefinition() == typeof(RuntimeSemanticsEvaluationResult<>);
-
     [TestMethod]
-    public void EveryMemberThatReturnsAResult_HasAnInvoker()
+    public void EveryMember_HasAnInvoker()
     {
-        var members = Members().Where(member => ReturnsAResult(member.Method) && !member.Method.GetParameters().Any(parameter => parameter.ParameterType.IsByRef)).ToArray();
+        var members = Members().ToArray();
 
         var missing = members.Where(member => StdLibInvokers.For(StdLibSymbolReader.ExternalTargetOf(member.Declaration, member.Method)) is null)
             .Select(member => StdLibSymbolReader.ExternalTargetOf(member.Declaration, member.Method))

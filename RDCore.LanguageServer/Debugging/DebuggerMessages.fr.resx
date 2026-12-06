@@ -46,13 +46,19 @@
     <value>'{0}' n'est pas un module de l'espace de travail</value>
   </data>
   <data name="ComponentLost" xml:space="preserve">
-    <value>le composant « {0} » a été perdu : le programme ne peut pas continuer.</value>
+    <value>Le composant « {0} » a été perdu : le programme ne peut pas continuer.</value>
   </data>
   <data name="NoModuleDeclaresTheEntryPoint" xml:space="preserve">
     <value>Aucun module standard du programme ne déclare de Public Sub {0}() ni de Public Sub {0}(ParamArray Args()) par lequel commencer. Déclarez-en un, ou nommez dans la configuration de lancement le module qui contient le point d'entrée : "module".</value>
   </data>
   <data name="ModulesDeclaringTheEntryPoint" xml:space="preserve">
-    <value>Plus d'un module standard déclare un Sub {0} par lequel le programme pourrait commencer : {1}. Nommez dans la configuration de lancement celui à exécuter : "module".</value>
+    <value>Le programme pourrait commencer dans plus d'un module standard : {0}. Nommez dans la configuration de lancement celui à exécuter : "module".</value>
+  </data>
+  <data name="NoEntryPoint" xml:space="preserve">
+    <value>Le programme n'a pas de point de départ : aucun module standard n'est un script, ne déclare de Public Sub Main() ni de Public Sub Main(ParamArray Args()), ni ne déclare la procédure que nomme la section build du projet. Déclarez-en un, ou nommez dans la configuration de lancement le module qui contient le point d'entrée : "module".</value>
+  </data>
+  <data name="LibraryIsNotRun" xml:space="preserve">
+    <value>Le projet est une bibliothèque (l'outputType de sa section build), qui ne s'exécute pas. Nommez dans la configuration de lancement le module à exécuter : "module".</value>
   </data>
   <data name="NoProgramToStart" xml:space="preserve">
     <value>Il n'y a aucun programme à démarrer : lancez d'abord.</value>

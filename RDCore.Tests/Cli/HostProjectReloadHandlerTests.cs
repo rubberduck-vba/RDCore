@@ -41,7 +41,7 @@ public sealed class HostProjectReloadHandlerTests
         _files.AddFile(Path.Combine(Root, "Program.bas"), new MockFileData(Program));
         _files.AddFile(Path.Combine(Root, "Disc.cls"), new MockFileData(Disc));
         _session = new EnvironmentSessionProvider(new RuntimeEnvironmentProfile(Is64Bit: true, 0, 1252, false), _files, NullLogger<EnvironmentSessionProvider>.Instance);
-        _sut = new HostProjectReloadHandler(_session, new ProjectFileLoader(_files), Microsoft.Extensions.Options.Options.Create(new RDCore.SDK.Server.Configuration.SdkAppOptions()),
+        _sut = new HostProjectReloadHandler(_session, TestProjectFileLoader.Of(_files), Microsoft.Extensions.Options.Options.Create(new RDCore.SDK.Server.Configuration.SdkAppOptions()),
             NullLogger<HostProjectReloadHandler>.Instance);
     }
 
@@ -56,19 +56,19 @@ public sealed class HostProjectReloadHandlerTests
     private async Task ComposeAsync(params string[] modules)
     {
         WriteProject(modules);
-        var project = await new ProjectFileLoader(_files).LoadAsync(Root);
+        var project = await TestProjectFileLoader.Of(_files).LoadAsync(Root);
         _session.Compose(project.ProjectInfo, new Uri(project.Uri));
     }
 
     // what the language server does after a reload: every module defined, in the phases, then Main run.
     private async Task<ExecuteResult> DefineAndRunAsync()
     {
-        var workspaceRoot = new Uri((await new ProjectFileLoader(_files).LoadAsync(Root)).Uri);
+        var workspaceRoot = new Uri((await TestProjectFileLoader.Of(_files).LoadAsync(Root)).Uri);
         (string Name, string File, ModuleType Type)[] sources = [("Disc", "Disc.cls", ModuleType.ClassModule), ("Program", "Program.bas", ModuleType.StdModule)];
         var parsed = sources.Select(module => (
             Uri: new UriBuilder(workspaceRoot) { Fragment = module.Name }.Uri, module.Name, module.Type,
             Parse: new ModuleParser().Parse(new Uri(Path.Combine(Root, module.File)), _files.File.ReadAllText(Path.Combine(Root, module.File))))).ToList();
-        var resolver = WorkspaceSymbolResolver.Compose(workspaceRoot, parsed.Select(module => (module.Uri, module.Type, module.Parse)), new IntrinsicSymbolResolver());
+        var resolver = WorkspaceSymbolResolver.Compose(workspaceRoot, parsed.Select(module => (module.Uri, module.Type, module.Parse)), new IntrinsicSymbolResolver(), true);
 
         var define = new DefineSymbolsHandler(_session, NSubstitute.Substitute.For<RDCore.Runtime.Support.Host.IProjectAnalysisSessions>(), Substitute.For<IErrorDetailsRecorder>(), NullLogger<DefineSymbolsHandler>.Instance);
         foreach (var module in parsed)
@@ -147,9 +147,9 @@ public sealed class HostProjectReloadHandlerTests
             new RDCore.SDK.Server.Configuration.SdkAppOptions { Workspace = new() { FileLevelStatements = setting } });
         var session = new EnvironmentSessionProvider(
             new RuntimeEnvironmentProfile(Is64Bit: true, 0, 1252, false), _files, NullLogger<EnvironmentSessionProvider>.Instance, options: options);
-        var sut = new HostProjectReloadHandler(session, new ProjectFileLoader(_files), options, NullLogger<HostProjectReloadHandler>.Instance);
+        var sut = new HostProjectReloadHandler(session, TestProjectFileLoader.Of(_files), options, NullLogger<HostProjectReloadHandler>.Instance);
         WriteProject("Program.bas");
-        var project = await new ProjectFileLoader(_files).LoadAsync(Root);
+        var project = await TestProjectFileLoader.Of(_files).LoadAsync(Root);
         session.Compose(project.ProjectInfo, new Uri(project.Uri));
         WriteProject("Program.bas", "Backup.bas");
 
@@ -175,7 +175,7 @@ public sealed class HostProjectReloadHandlerTests
     public async Task AReloadThatNamesALanguage_ComposesTheSessionInIt_AndTheNextReloadKeepsIt()
     {
         var options = new RDCore.SDK.Server.Configuration.SdkAppOptions();
-        var sut = new HostProjectReloadHandler(_session, new ProjectFileLoader(_files), Microsoft.Extensions.Options.Options.Create(options),
+        var sut = new HostProjectReloadHandler(_session, TestProjectFileLoader.Of(_files), Microsoft.Extensions.Options.Options.Create(options),
             NullLogger<HostProjectReloadHandler>.Instance);
         await ComposeAsync("Program.bas");
 

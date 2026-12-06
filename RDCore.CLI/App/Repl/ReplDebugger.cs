@@ -44,8 +44,6 @@ public record struct Breakpoint(int LineNumber, bool Enabled = true, string? Con
 /// </remarks>
 public sealed class ReplDebugger
 {
-    private readonly SortedSet<Breakpoint> _breakpoints = [];
-
     /// <summary>Whether a program runs or waits.</summary>
     public ReplDebugState State { get; private set; }
 
@@ -53,57 +51,44 @@ public sealed class ReplDebugger
     public int? StoppedAt { get; private set; }
 
     /// <summary>The line numbers that have a breakpoint, in order.</summary>
-    public IReadOnlyCollection<Breakpoint> Breakpoints => _breakpoints;
+    public IReadOnlyCollection<Breakpoint> Breakpoints => Store.Of(null);
 
     /// <summary>
     /// Sets the breakpoint of a line, or clears it if it has one.
     /// </summary>
     /// <param name="number">The line number.</param>
     /// <returns>Whether the line has a breakpoint now.</returns>
-    public bool ToggleBreakpoint(int number) => !_breakpoints.Remove(new(number)) && _breakpoints.Add(new(number));
+    public bool ToggleBreakpoint(int number) => Store.Toggle(null, number);
 
     /// <summary>
     /// Sets a breakpoint, replacing the one its line had.
     /// </summary>
     /// <param name="breakpoint">The breakpoint.</param>
-    public void SetBreakpoint(Breakpoint breakpoint)
-    {
-        _ = _breakpoints.Remove(breakpoint);
-        _ = _breakpoints.Add(breakpoint);
-    }
+    public void SetBreakpoint(Breakpoint breakpoint) => Store.Set(null, breakpoint);
 
     /// <summary>
     /// The breakpoint of a line, when it has one.
     /// </summary>
     /// <param name="number">The line number.</param>
     /// <param name="breakpoint">The breakpoint.</param>
-    public bool TryGetBreakpoint(int number, out Breakpoint breakpoint) => _breakpoints.TryGetValue(new(number), out breakpoint);
+    public bool TryGetBreakpoint(int number, out Breakpoint breakpoint) => Store.TryGet(null, number, out breakpoint);
 
     /// <summary>
     /// Disables the breakpoint of a line, or enables it if it is disabled; a line that has none is given one, enabled.
     /// </summary>
     /// <param name="number">The line number.</param>
     /// <returns>Whether the line has an enabled breakpoint now.</returns>
-    public bool ToggleEnabled(int number)
-    {
-        var toggled = TryGetBreakpoint(number, out var breakpoint) ? breakpoint with { Enabled = !breakpoint.Enabled } : new Breakpoint(number);
-        SetBreakpoint(toggled);
-        return toggled.Enabled;
-    }
+    public bool ToggleEnabled(int number) => Store.ToggleEnabled(null, number);
 
     /// <summary>
     /// Clears every breakpoint, the program's and those of the modules of the workspace.
     /// </summary>
-    public void ClearBreakpoints()
-    {
-        _breakpoints.Clear();
-        ModuleBreakpoints.Clear();
-    }
+    public void ClearBreakpoints() => Store.Clear();
 
     /// <summary>
-    /// The breakpoints of the modules of the workspace the shell is attached to, by the lines of each module.
+    /// Every breakpoint: the program's, and those of the modules of the workspace the shell is attached to, by the lines of each module.
     /// </summary>
-    public ReplModuleBreakpoints ModuleBreakpoints { get; } = new();
+    public ReplBreakpoints Store { get; } = new();
 
     /// <summary>
     /// The activation <c>VARS</c> is about, by its place on the stack: the innermost, <c>0</c>, until <c>FRAME</c> selects another. It is the innermost
@@ -132,68 +117,66 @@ public sealed class ReplDebugger
     /// <param name="token">A token that cancels the request.</param>
     /// <param name="judge">
     /// Whether the platform's verdict is final: the code it holds is the program as it is typed now, because the program has just been run. A breakpoint on a line no
-    /// statement begins on is then dropped. It is not before: until the program is run the platform holds the program it ran last, and a line typed since has no
-    /// statement in it yet.
+    /// statement begins on is then dropped, and refused. It is not before: until the program is run the platform holds the program it ran last, and a line
+    /// typed since has no statement in it yet.
     /// </param>
     /// <returns>
-    /// The breakpoints the platform refused, and why: the program's whose condition is not an expression, which are dropped whether or not the verdict is final,
-    /// since what is not an expression is not one whatever the code is; and those of a module of the workspace whose condition is not one, or whose line no statement
-    /// begins on. The code of a module is the code of its file, so the platform's verdict on its lines is final whenever it has one.
+    /// The breakpoints the platform refused, and why: those whose condition is not an expression, which are dropped whether or not the verdict is final,
+    /// since what is not an expression is not one whatever the code is; and those whose line no statement begins on, the program's once the verdict is final.
+    /// The code of a module is the code of its file, so the platform's verdict on its lines is final whenever it has one.
     /// </returns>
     public async Task<IReadOnlyList<ReplBreakpointRefusal>> PushBreakpointsAsync(ReplCommandContext context, CancellationToken token, bool judge = false)
     {
-        _ = _breakpoints.RemoveWhere(breakpoint => context.Program.IndexOf(breakpoint.LineNumber) < 0);
+        foreach (var gone in Breakpoints.Where(breakpoint => context.Program.IndexOf(breakpoint.LineNumber) < 0).ToArray())
+        {
+            Store.Remove(null, gone.LineNumber);
+        }
+
         if (!context.Platform.Provides<ProgramDebugging>())
         {
             return [];
         }
 
         var refused = new List<ReplBreakpointRefusal>();
-        var breakpoints = _breakpoints.ToArray();
+        var breakpoints = Breakpoints.ToArray();
         var result = await context.Platform.SetBreakpointsAsync(
             context.Program.Module, [.. breakpoints.Select(breakpoint => WireOf(breakpoint, context.Program.SourceLineOf(breakpoint.LineNumber)))], token);
-        if (result.Breakpoints.Count == breakpoints.Length)
-        {
-            for (var i = 0; i < breakpoints.Length; i++)
-            {
-                if (result.Breakpoints[i].ConditionError is { } reason)
-                {
-                    _ = _breakpoints.Remove(breakpoints[i]);
-                    refused.Add(new ReplBreakpointRefusal(breakpoints[i], Module: null, reason));
-                }
-                else if (judge && result.Judged && !result.Breakpoints[i].Verified)
-                {
-                    _ = _breakpoints.Remove(breakpoints[i]);
-                }
-            }
-        }
+        Refuse(module: null, breakpoints, result, judge && result.Judged, breakpoint => Store.Remove(null, breakpoint.LineNumber), refused);
 
         // every module that had a breakpoint is told, one that has none now included: it is how the platform is told they are gone.
-        foreach (var (module, moduleBreakpoints) in ModuleBreakpoints.ByModule())
+        foreach (var (module, moduleBreakpoints) in Store.ByModule())
         {
             var told = await context.Platform.SetBreakpointsAsync(
                 module, [.. moduleBreakpoints.Select(breakpoint => WireOf(breakpoint, breakpoint.LineNumber - 1))], token);
-            if (told.Breakpoints.Count != moduleBreakpoints.Length)
-            {
-                continue;
-            }
-
-            for (var i = 0; i < moduleBreakpoints.Length; i++)
-            {
-                if (told.Breakpoints[i].ConditionError is { } reason)
-                {
-                    ModuleBreakpoints.Remove(module, moduleBreakpoints[i].LineNumber);
-                    refused.Add(new ReplBreakpointRefusal(moduleBreakpoints[i], module, reason));
-                }
-                else if (told.Judged && !told.Breakpoints[i].Verified)
-                {
-                    ModuleBreakpoints.Remove(module, moduleBreakpoints[i].LineNumber);
-                    refused.Add(new ReplBreakpointRefusal(moduleBreakpoints[i], module, ConditionError: null));
-                }
-            }
+            Refuse(module, moduleBreakpoints, told, told.Judged, breakpoint => Store.Remove(module, breakpoint.LineNumber), refused);
         }
 
         return refused;
+    }
+
+    // one judgement for the program and for a module: a breakpoint whose condition is refused is dropped and said, and so is one the platform judged and
+    // found no statement to stop at when the verdict is final. A reply that is not one answer per breakpoint says nothing of any.
+    private static void Refuse(
+        string? module, Breakpoint[] sent, DebugBreakpointsResult result, bool final, Action<Breakpoint> drop, List<ReplBreakpointRefusal> refused)
+    {
+        if (result.Breakpoints.Count != sent.Length)
+        {
+            return;
+        }
+
+        for (var i = 0; i < sent.Length; i++)
+        {
+            if (result.Breakpoints[i].ConditionError is { } reason)
+            {
+                drop(sent[i]);
+                refused.Add(new ReplBreakpointRefusal(sent[i], module, reason));
+            }
+            else if (final && !result.Breakpoints[i].Verified)
+            {
+                drop(sent[i]);
+                refused.Add(new ReplBreakpointRefusal(sent[i], module, ConditionError: null, result.Breakpoints[i].Message));
+            }
+        }
     }
 
     private static SessionBreakpointLine WireOf(Breakpoint breakpoint, int sourceLine)
@@ -205,31 +188,40 @@ public sealed class ReplDebugger
 /// </summary>
 /// <param name="Breakpoint">The breakpoint, by the line number of the program or the line of its module.</param>
 /// <param name="Module">The module of the workspace it is in; <see langword="null"/> for one of the program.</param>
-/// <param name="ConditionError">Why its condition is not an expression; <see langword="null"/> when it was refused because no statement begins on its line.</param>
-public readonly record struct ReplBreakpointRefusal(Breakpoint Breakpoint, string? Module, string? ConditionError)
+/// <param name="ConditionError">Why its condition is not an expression; <see langword="null"/> when it was refused for its line.</param>
+/// <param name="Why">
+/// Why its line was refused, as the platform says it (<see cref="DebugBreakpoint.Message"/>): a module written in several files has its breakpoints
+/// set from its file.
+/// <see langword="null"/> when it says nothing, for a line no statement begins on.
+/// </param>
+public readonly record struct ReplBreakpointRefusal(Breakpoint Breakpoint, string? Module, string? ConditionError, string? Why = null)
 {
     /// <summary>
     /// Where the breakpoint is, as <c>BREAK</c> is told it: the line number of the program, or the module and its line.
     /// </summary>
-    public string Where => ReplModuleBreakpoints.Where(Module, Breakpoint.LineNumber);
+    public string Where => ReplBreakpoints.Where(Module, Breakpoint.LineNumber);
 
     /// <summary>
     /// What the shell says of the refusal.
     /// </summary>
     public string Message => ConditionError is { } reason
         ? string.Format(Resources.Repl_Breakpoint_ConditionRefused, Where, reason)
-        : string.Format(Resources.Repl_Breakpoint_NoStatement, Where);
+        : Why is { } why
+            ? string.Format(Resources.Repl_Breakpoint_Refused, Where, why)
+            : string.Format(Resources.Repl_Breakpoint_NoStatement, Where);
 }
 
 /// <summary>
-/// The breakpoints of the modules of a workspace, each on a line of its module, one-based as a listing numbers the lines.
+/// The breakpoints of the shell, each on a line of the program (the module <see langword="null"/>), or of a module of the workspace, one-based as a listing
+/// numbers the lines.
 /// </summary>
 /// <remarks>
 /// A module's name is matched in any case, as VBA matches names, and is kept as it was first given. A module whose breakpoints were all removed is kept, with
-/// none, until the platform is told (<see cref="ByModule"/>).
+/// none, until the platform is told (<see cref="ByModule"/>). The program's are never told that way: they are the shell's own.
 /// </remarks>
-public sealed class ReplModuleBreakpoints
+public sealed class ReplBreakpoints
 {
+    private readonly SortedSet<Breakpoint> _program = [];
     private readonly Dictionary<string, SortedSet<Breakpoint>> _byModule = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
@@ -240,60 +232,60 @@ public sealed class ReplModuleBreakpoints
     public static string Where(string? module, int line) => module is null ? line.ToString() : $"{module} {line}";
 
     /// <summary>
-    /// The number of breakpoints, in every module.
+    /// The number of breakpoints, in the program and in every module.
     /// </summary>
-    public int Count => _byModule.Values.Sum(breakpoints => breakpoints.Count);
+    public int Count => _program.Count + _byModule.Values.Sum(breakpoints => breakpoints.Count);
 
     /// <summary>
-    /// Every breakpoint, by module and line.
+    /// Every breakpoint of a module, by module and line.
     /// </summary>
     public IEnumerable<(string Module, Breakpoint Breakpoint)> All
         => _byModule.OrderBy(entry => entry.Key, StringComparer.OrdinalIgnoreCase).SelectMany(entry => entry.Value.Select(breakpoint => (entry.Key, breakpoint)));
 
     /// <summary>
-    /// The breakpoints of a module.
+    /// The breakpoints of the program, or of a module.
     /// </summary>
-    /// <param name="module">The module's name, in any case.</param>
-    public IReadOnlyCollection<Breakpoint> Of(string module) => _byModule.TryGetValue(module, out var breakpoints) ? breakpoints : [];
+    /// <param name="module">The module's name, in any case; <see langword="null"/> for the program.</param>
+    public IReadOnlyCollection<Breakpoint> Of(string? module) => module is null ? _program : _byModule.TryGetValue(module, out var breakpoints) ? breakpoints : [];
 
     /// <summary>
-    /// The breakpoint of a line of a module, when it has one.
+    /// The breakpoint of a line of the program or of a module, when it has one.
     /// </summary>
-    /// <param name="module">The module's name, in any case.</param>
-    /// <param name="line">The line of the module.</param>
+    /// <param name="module">The module's name, in any case; <see langword="null"/> for the program.</param>
+    /// <param name="line">The line number of the program, or the line of the module.</param>
     /// <param name="breakpoint">The breakpoint.</param>
-    public bool TryGet(string module, int line, out Breakpoint breakpoint)
+    public bool TryGet(string? module, int line, out Breakpoint breakpoint)
     {
         breakpoint = default;
-        return _byModule.TryGetValue(module, out var breakpoints) && breakpoints.TryGetValue(new(line), out breakpoint);
+        return (module is null ? _program : _byModule.GetValueOrDefault(module))?.TryGetValue(new(line), out breakpoint) == true;
     }
 
     /// <summary>
-    /// Sets the breakpoint of a line of a module, or clears it if it has one.
+    /// Sets the breakpoint of a line of the program or of a module, or clears it if it has one.
     /// </summary>
-    /// <param name="module">The module's name.</param>
-    /// <param name="line">The line of the module.</param>
+    /// <param name="module">The module's name; <see langword="null"/> for the program.</param>
+    /// <param name="line">The line number of the program, or the line of the module.</param>
     /// <returns>Whether the line has a breakpoint now.</returns>
-    public bool Toggle(string module, int line) => !Breakpoints(module).Remove(new(line)) && Breakpoints(module).Add(new(line));
+    public bool Toggle(string? module, int line) => !SetOf(module).Remove(new(line)) && SetOf(module).Add(new(line));
 
     /// <summary>
-    /// Sets a breakpoint of a module, replacing the one its line had.
+    /// Sets a breakpoint of the program or of a module, replacing the one its line had.
     /// </summary>
-    /// <param name="module">The module's name.</param>
+    /// <param name="module">The module's name; <see langword="null"/> for the program.</param>
     /// <param name="breakpoint">The breakpoint.</param>
-    public void Set(string module, Breakpoint breakpoint)
+    public void Set(string? module, Breakpoint breakpoint)
     {
-        _ = Breakpoints(module).Remove(breakpoint);
-        _ = Breakpoints(module).Add(breakpoint);
+        _ = SetOf(module).Remove(breakpoint);
+        _ = SetOf(module).Add(breakpoint);
     }
 
     /// <summary>
-    /// Disables the breakpoint of a line of a module, or enables it if it is disabled; a line that has none is given one, enabled.
+    /// Disables the breakpoint of a line, or enables it if it is disabled; a line that has none is given one, enabled.
     /// </summary>
-    /// <param name="module">The module's name.</param>
-    /// <param name="line">The line of the module.</param>
+    /// <param name="module">The module's name; <see langword="null"/> for the program.</param>
+    /// <param name="line">The line number of the program, or the line of the module.</param>
     /// <returns>Whether the line has an enabled breakpoint now.</returns>
-    public bool ToggleEnabled(string module, int line)
+    public bool ToggleEnabled(string? module, int line)
     {
         var toggled = TryGet(module, line, out var breakpoint) ? breakpoint with { Enabled = !breakpoint.Enabled } : new Breakpoint(line);
         Set(module, toggled);
@@ -301,23 +293,28 @@ public sealed class ReplModuleBreakpoints
     }
 
     /// <summary>
-    /// Removes the breakpoint of a line of a module.
+    /// Removes the breakpoint of a line of the program or of a module.
     /// </summary>
-    /// <param name="module">The module's name.</param>
-    /// <param name="line">The line of the module.</param>
-    public void Remove(string module, int line)
+    /// <param name="module">The module's name; <see langword="null"/> for the program.</param>
+    /// <param name="line">The line number of the program, or the line of the module.</param>
+    public void Remove(string? module, int line)
     {
-        if (_byModule.TryGetValue(module, out var breakpoints))
+        if (module is null)
+        {
+            _ = _program.Remove(new(line));
+        }
+        else if (_byModule.TryGetValue(module, out var breakpoints))
         {
             _ = breakpoints.Remove(new(line));
         }
     }
 
     /// <summary>
-    /// Removes every breakpoint of every module.
+    /// Removes every breakpoint, the program's and every module's.
     /// </summary>
     public void Clear()
     {
+        _program.Clear();
         foreach (var breakpoints in _byModule.Values)
         {
             breakpoints.Clear();
@@ -338,8 +335,13 @@ public sealed class ReplModuleBreakpoints
         return modules;
     }
 
-    private SortedSet<Breakpoint> Breakpoints(string module)
+    private SortedSet<Breakpoint> SetOf(string? module)
     {
+        if (module is null)
+        {
+            return _program;
+        }
+
         if (!_byModule.TryGetValue(module, out var breakpoints))
         {
             _byModule[module] = breakpoints = [];

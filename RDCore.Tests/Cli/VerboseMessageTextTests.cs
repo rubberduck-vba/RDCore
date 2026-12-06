@@ -45,20 +45,14 @@ public sealed class VerboseMessageTextTests
     private static OperandsFrame Operands(SyntaxNodeId id) => new(id, [new VBLongValue(40000), new VBLongValue(1)]);
 
     private static string Formatted(VerboseMessageOptions options, string message, ExpressionNode expression, params IStackFrame[] frames)
-        => new VerboseMessageBuilder(Options.Create(options), new ExpressionInfoBuilder(options), new DefaultStackTraceFormatter(options))
-            .Format(new ErrorDetailsRecorder().Record(message, expression, frames));
+        => new VerboseMessageFormatter(Options.Create(options)).Format(new ErrorDetailsRecorder().Record(message, expression, frames));
 
     private static string Id(SyntaxNodeId id) => id.ToString();
 
     [TestMethod]
     public void ByDefault_TheMessage_TheExpression_AndTheFrame_AreEachMarkedWithTheirIcon()
-    {
-        var frame = Coercion();
-        var destination = frame.DestinationTypeDesc.TypeInfo.Name;
-
-        Assert.AreEqual($"💠 {Message}[VBBinaryOperatorExpressionNode] 🔑 {Id(ExpressionId)}📌 L1C2👉 Frame details:    >💥 {Id(FrameId)}(🚩 Long, {destination})",
-            Formatted(new VerboseMessageOptions(), Message, AtOnePosition, frame));
-    }
+        => Assert.AreEqual($"💠 {Message}[VBBinaryOperatorExpressionNode] 🔑 {Id(ExpressionId)}📌 L1C2👉 Frame details:    >💥 {Id(FrameId)}(🚩 Long, Long)",
+            Formatted(new VerboseMessageOptions(), Message, AtOnePosition, Operands(FrameId)));
 
     [TestMethod]
     public void AnExpressionThatSpansCharacters_IsLocatedFromItsStartToItsEnd()
@@ -108,22 +102,15 @@ public sealed class VerboseMessageTextTests
         => Assert.AreEqual(string.Empty, Formatted(new VerboseMessageOptions(IsEnabled: false), Message, AtOnePosition, Operands(FrameId)));
 
     [TestMethod]
-    public void ShowValues_LeavesTheTypeACoercionIsGivenWithoutAValue()
-    {
-        var frame = Coercion();
-        var destination = frame.DestinationTypeDesc.TypeInfo.Name;
-
-        Assert.AreEqual($"💠 {Message}[VBBinaryOperatorExpressionNode] 🔑 {Id(ExpressionId)}📌 L1C2👉 Frame details:    >💥 {Id(FrameId)}(🚩 [40000]:Long, {destination})",
-            Formatted(new VerboseMessageOptions(ShowValues: true), Message, AtOnePosition, frame));
-    }
+    public void ShowValues_PutsTheCoercionsSourceValueBeforeItsType()
+        => Assert.AreEqual($"💠 {Message}[VBBinaryOperatorExpressionNode] 🔑 {Id(ExpressionId)}📌 L1C2👉 Frame details:    >💥 {Id(FrameId)}[40000]:Long -> Integer",
+            Formatted(new VerboseMessageOptions(ShowValues: true), Message, AtOnePosition, Coercion()));
 
     // a coercion frame is not enclosed in parentheses, as it never was.
     [TestMethod]
     public void TheLetCoercionTrace_SaysTheCoercionsSourceAndDestination_AndTheOtherFramesAsAnyOther()
     {
-        var options = new VerboseMessageOptions();
-        var text = new VerboseMessageBuilder(Options.Create(options), new ExpressionInfoBuilder(options), new LetCoercionTraceFormatter(options))
-            .Format(new ErrorDetailsRecorder().Record(Message, AtOnePosition, [Coercion(), Operands(CallerFrameId)]));
+        var text = Formatted(new VerboseMessageOptions(), Message, AtOnePosition, Coercion(), Operands(CallerFrameId));
 
         Assert.AreEqual($"💠 {Message}[VBBinaryOperatorExpressionNode] 🔑 {Id(ExpressionId)}📌 L1C2👉 Frame details:    >💥 {Id(FrameId)}Long -> Integer"
             + $"    >Frame details: {Id(CallerFrameId)}(🚩 Long, Long)", text);

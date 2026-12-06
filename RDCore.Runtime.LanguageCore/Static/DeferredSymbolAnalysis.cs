@@ -37,10 +37,10 @@ public static class DeferredSymbolAnalysis
 
             if (!names.TryGetValue(name.IdentifierName, out var builder))
             {
-                names[name.IdentifierName] = builder = new Builder(name.WrittenName, name.Location, local);
+                names[name.IdentifierName] = builder = new Builder(name.WrittenName, name.SourceLocation, local);
             }
 
-            builder.Uses.Add(Use(role, name.Location, builder.Candidates, parameterTypes, name.Identity));
+            builder.Uses.Add(Use(role, name.SourceLocation, builder.Candidates, parameterTypes, name.Identity));
         }
 
         return [.. names.Values.OrderBy(builder => builder.Location.Range.Start).Select(builder => builder.ToFact())];

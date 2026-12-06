@@ -482,19 +482,13 @@ public sealed class ProgramCallPlanTests
             AssertReturned("\"\"", await TrailOf(machine));
         });
 
-    // the shape of the calls is the host's to get right: two calls of one name, or an argument that names a call made after the one it is of (or none),
-    // throw before anything runs.
+    // the shape of the invocation is the host's to get right, and the machine checks it (ProgramInvocation.Validate, whose rules the SDK tests) before
+    // anything runs: it throws, and nothing has run.
     [TestMethod]
-    [DataRow(null, DisplayName = "two calls of one name")]
-    [DataRow("clock", DisplayName = "an argument that names a later call")]
-    [DataRow("other", DisplayName = "an argument that names no call")]
-    public Task CallsThatAreNotInOrder_Throw_AndNothingRuns(string? storeOf)
+    public Task AnInvocationOfAShapeNoMachineRuns_Throws_AndNothingRuns()
         => WithMachineAsync(async machine =>
         {
-            var invocation = new ProgramInvocation("Program", "TrailOf", Arguments("{}"))
-            {
-                Calls = storeOf is null ? [Clock(), Clock()] : [StoreOf(storeOf), Clock()],
-            };
+            var invocation = new ProgramInvocation("Program", "TrailOf", Arguments("{}")) { Calls = [Clock(), Clock()] };
 
             await Assert.ThrowsExactlyAsync<ArgumentException>(() => machine.InvokeAsync(invocation, default));
 
@@ -519,35 +513,6 @@ public sealed class ProgramCallPlanTests
             var result = await Invoke(machine, invocation);
 
             Assert.AreEqual(ExecutionOutcome.NotFound, result.Outcome, result.ErrorMessage);
-            AssertReturned("\"\"", await TrailOf(machine));
-        });
-
-    // the rest of the shape the host gets right: what a guard, a result call, a new object and each kind of argument may be. Each throws before anything
-    // runs.
-    [TestMethod]
-    [DataRow(0, DisplayName = "a machine-held guard")]
-    [DataRow(1, DisplayName = "a result call with no procedure")]
-    [DataRow(2, DisplayName = "a new object given arguments")]
-    [DataRow(3, DisplayName = "the error passed to a call")]
-    [DataRow(4, DisplayName = "the run's value passed to the procedure")]
-    [DataRow(5, DisplayName = "a guard named as a call is")]
-    public Task AnInvocationOfAShapeNoMachineRuns_Throws_AndNothingRuns(int shape)
-        => WithMachineAsync(async machine =>
-        {
-            var guard = new ProgramCall("guard", "Services", "Guard", [Value("Name", "go")]);
-            var invocation = new ProgramInvocation("Guarded", "Number", Arguments("{}"));
-            invocation = shape switch
-            {
-                0 => invocation with { Guards = [guard with { MachineHeld = true }] },
-                1 => invocation with { ResultCalls = [new ProgramCall("made", "Answer", null, [])] },
-                2 => invocation with { Calls = [new ProgramCall("clock", "Ticker", null, [Value("Ticks", 1)])] },
-                3 => invocation with { Calls = [new ProgramCall("clock", "Services", "MakeClock", [new ProgramErrorArgument("N", ProgramErrorPart.Number)])] },
-                4 => invocation with { ProcedureArguments = [new ProgramResultArgument("N")] },
-                _ => invocation with { Calls = [Clock()], Guards = [guard with { Name = "clock" }] },
-            };
-
-            await Assert.ThrowsExactlyAsync<ArgumentException>(() => machine.InvokeAsync(invocation, default));
-
             AssertReturned("\"\"", await TrailOf(machine));
         });
 }

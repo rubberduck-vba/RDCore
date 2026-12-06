@@ -4,6 +4,7 @@ using RDCore.CLI.Host.Handlers;
 using RDCore.Runtime.Support.Host;
 using RDCore.SDK.Platform.Components;
 using RDCore.SDK.Platform.Protocol;
+using RDCore.SDK.Workspace;
 
 namespace RDCore.Tests.Cli;
 
@@ -53,13 +54,13 @@ public sealed class ShellLineDebuggingTests
     {
         var shell = ShellHost.Compose();
 
-        var stopped = await shell.ImmediateAsync(Numbered, ReplProgram.EntryPointName, debug: true);
+        var stopped = await shell.ImmediateAsync(Numbered, BasicProgramText.EntryPointName, debug: true);
         Assert.AreEqual(ExecutionOutcome.Suspended, stopped.Outcome, stopped.ErrorMessage);
         // a variable a line of the program assigns, with no Dim, is the module's.
         var (stack, locals, resumed) = await LookAndGoOnAsync(shell.Provider, DebugVariableScope.Module);
 
         CollectionAssert.AreEqual(
-            new[] { (ReplProgram.EntryPointName, ReplProgram.ModuleName), (ReplProgram.ImmediateEntryPointName, ReplProgram.ModuleName) },
+            new[] { (BasicProgramText.EntryPointName, ReplProgram.ModuleName), (ReplProgram.ImmediateEntryPointName, ReplProgram.ModuleName) },
             stack.Frames.Select(frame => (frame.Procedure, frame.Module)).ToArray());
         Assert.AreEqual("42", locals.Variables.Single(variable => string.Equals(variable.Name, "N", StringComparison.OrdinalIgnoreCase)).Value);
         Assert.AreEqual(ExecutionOutcome.Completed, resumed.Outcome, resumed.ErrorMessage);

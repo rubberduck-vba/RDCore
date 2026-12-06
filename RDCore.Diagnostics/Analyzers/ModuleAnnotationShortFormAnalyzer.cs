@@ -21,7 +21,7 @@ internal sealed class ModuleAnnotationShortFormAnalyzer : IModuleAnalyzer
     private static readonly Dictionary<string, string> ShortForms = new(StringComparer.OrdinalIgnoreCase)
     {
         [DocStrings.ModuleDescriptionAnnotation] = DocStrings.MemberDescriptionAnnotation,
-        ["IgnoreModule"] = "Ignore",
+        [Annotations.IgnoreModuleAnnotation] = Annotations.IgnoreAnnotation,
     };
 
     public IReadOnlyList<RDCoreDiagnosticCode> Codes => [RDCoreDiagnosticId.ModuleAnnotationHasAShortForm.ToCode()];
@@ -43,7 +43,7 @@ internal sealed class ModuleAnnotationShortFormAnalyzer : IModuleAnalyzer
             }
 
             var header = module.GetHeaderAnnotations();
-            foreach (var annotation in module.GetModuleAnnotations())
+            foreach (var annotation in module.GetModuleAnnotations(CoreAnnotations.Catalogue))
             {
                 if (!ShortForms.TryGetValue(annotation.Name, out var written))
                 {

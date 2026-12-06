@@ -16,7 +16,7 @@ public sealed class RedimTargetTests
     private static readonly IReadOnlyList<(string Name, string Source)> Modules =
         [("Globals", StandardModule("Globals",
             "Public Count As Long", "Public Items(2) As String", "Public Dyn() As Long", "Public V As Variant", "Public Const GC = 1",
-            "Public Enum Color", "    Red = 1", "End Enum",
+            "Public Enum Color", "    Red = 1", "End Enum", "Public Enum Shade", "    Pale = 1", "End Enum",
             "Public Function NoArgs() As Variant", "    NoArgs = Array(10, 20, 30)", "End Function", "Public Sub SomeSub()", "End Sub"))];
 
     private static string Program(params string[] body) => string.Join("\r\n",
@@ -87,6 +87,22 @@ public sealed class RedimTargetTests
     [TestMethod]
     public Task AnotherModulesArray_KeepsItsElementType()
         => AssertError("Can't change data types of array elements", "ReDim Dyn(2) As String");
+
+    // MS-VBA, Excel: an enumeration is its own declared type in a ReDim's As clause, and differs from the Long it holds.
+    [TestMethod]
+    [DataRow("Dim a() As Long", "ReDim a(2) As VbDayOfWeek", DisplayName = "Long to a library enumeration")]
+    [DataRow("Dim a() As Color", "ReDim a(3) As Long", DisplayName = "an enumeration to Long")]
+    [DataRow("Dim a() As Color", "ReDim a(3) As Shade", DisplayName = "an enumeration to another")]
+    public Task AReDimBetweenAnEnumerationAndAnotherElementType_CantChangeTheDataTypesOfTheElements(string declaration, string redim)
+        => AssertError("Can't change data types of array elements", declaration, redim);
+
+    // the same enumeration, named plainly, through the library's qualifier or as the library's own, is the array's element type.
+    [TestMethod]
+    [DataRow("Dim a() As Color", "ReDim a(3) As Color", DisplayName = "the same enumeration")]
+    [DataRow("Dim a() As VBA.VbDayOfWeek", "ReDim a(2) As VbDayOfWeek", DisplayName = "qualified then plain")]
+    [DataRow("Dim a() As VbDayOfWeek", "ReDim a(2) As VbDayOfWeek", DisplayName = "a library enumeration")]
+    public async Task AReDimAsTheSameEnumeration_IsValid(string declaration, string redim)
+        => CollectionAssert.AreEqual(new[] { "ok" }, await RunAsync([], Modules, ProgramWithoutProbe(declaration, redim, "Debug.Print \"ok\"")));
 
     [TestMethod]
     [DataRow("ReDim Undeclared(1): Debug.Print UBound(Undeclared)", DisplayName = "a name nothing declares")]

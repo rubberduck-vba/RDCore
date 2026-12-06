@@ -5,6 +5,7 @@ using RDCore.Runtime.Semantics;
 using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Model.Symbols.Abstract;
 using RDCore.SDK.Runtime.Abstract.Execution;
+using System.Collections;
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Reflection;
@@ -281,7 +282,9 @@ internal sealed class ProcedureCompiler(PersistTarget? persist = null)
         Append(string.Join(',', analysis.Selects.Select(select => $"{select.Opener}:{select.End}:{select.Kind}:{select.IsText}")));
         foreach (var step in analysis.Steps)
         {
-            Append(step);
+            var described = new StringBuilder();
+            Describe(described, step);
+            Append(described);
         }
 
         foreach (var callee in analysis.Callees)
@@ -296,6 +299,44 @@ internal sealed class ProcedureCompiler(PersistTarget? persist = null)
         }
 
         return Convert.ToHexString(hash.GetHashAndReset());
+    }
+
+    // a step as what it is made of, each list in it by its items, which a record's own text names by the list's type alone: a constant folded into an
+    // argument is part of it. What is not of the compiled model is as its own text gives it.
+    private static void Describe(StringBuilder text, object? value)
+    {
+        switch (value)
+        {
+            case null or string:
+                text.Append(value).Append(';');
+                return;
+
+            case IEnumerable items:
+                text.Append('[');
+                foreach (var item in items)
+                {
+                    Describe(text, item);
+                }
+
+                text.Append(']');
+                return;
+        }
+
+        var type = value.GetType();
+        if (type.IsEnum || type.Namespace != typeof(CompiledStep).Namespace)
+        {
+            text.Append(value).Append(';');
+            return;
+        }
+
+        text.Append(type.Name).Append('{');
+        foreach (var property in type.GetProperties(BindingFlags.Public | BindingFlags.Instance).Where(property => property.GetIndexParameters().Length == 0))
+        {
+            text.Append(property.Name).Append('=');
+            Describe(text, property.GetValue(value));
+        }
+
+        text.Append('}');
     }
 
     // the typed entry's parameters: the compiled activation, then each parameter as compiled code holds it.
@@ -322,7 +363,8 @@ internal sealed class ProcedureCompiler(PersistTarget? persist = null)
             Entry = body, CellSlots = analysis.CellSlots, Fields = analysis.Fields, NeedsFrame = analysis.NeedsFrame, Selects = analysis.Selects,
             Classes = analysis.Classes, News = analysis.News, EntersWithoutFrame = analysis.EntersWithoutFrame, MeSlot = analysis.MeSlot ?? -1, MemberFields = analysis.MemberFields,
             Libraries = analysis.Libraries, ArithmeticSites = analysis.ArithmeticSites, TextSlots = [.. analysis.TextSlots],
-            ObjectSlots = [.. analysis.HeldObjectSlots], ResultIsObject = analysis.ResultIsObject,
+            ObjectSlots = [.. analysis.HeldObjectSlots], AliasSlots = [.. analysis.AliasSlots], ResultIsObject = analysis.ResultIsObject,
+            ResultIsText = analysis.ResultIsText, ResultIsVariant = analysis.ResultIsVariant,
         };
 
         // a call the body makes of itself is of the body just made.
@@ -341,14 +383,14 @@ internal sealed class ProcedureCompiler(PersistTarget? persist = null)
     // itself; through the invoker when it is not compiled, is not run by the invoker the body's own calls are, or is being compiled already (a procedure that
     // calls the one that calls it).
     // A callee whose frame holds what compiled code does not (ProcedureAnalysis.NeedsFrame) is called through the invoker, which makes it its frame; so is
-    // one given anything but scalars, Strings of variable length and objects, whose cells its activation is given (CompiledCallee.GivesWhatTheEntryTakes).
+    // one given anything but scalars, Strings of variable length, objects, and the cells of record and array variables, which its activation is given
+    // (CompiledCallee.GivesWhatTheEntryTakes).
     private DirectCall? Link(IRuntimeSession session, RuntimeExpressionEvaluator evaluator, VBTypeMemberSymbol caller, MethodInfo entry, InstructionList list,
         CompiledCallee callee, bool callerNeedsFrame)
     {
         // a member of an object, Me's own and a default member included, is called through its binding, the object given as Me
         // (CompiledActivation.CallMember).
-        if (callee.Site is not null || callee.CallsOwnMember || callee.DefaultOf is not null
-            || !callee.GivesWhatTheEntryTakes || evaluator.ScalarInvokerOf(callee.Procedure) is not { } invoker)
+        if (!callee.IsOfAModule || !callee.GivesWhatTheEntryTakes || evaluator.ScalarInvokerOf(callee.Procedure) is not { } invoker)
         {
             return null;
         }

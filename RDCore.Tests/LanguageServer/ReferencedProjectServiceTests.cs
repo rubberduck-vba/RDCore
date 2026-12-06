@@ -3,11 +3,14 @@ using NSubstitute;
 using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using RDCore.LanguageServer.Completion;
 using RDCore.LanguageServer.Parsing;
+using RDCore.LanguageServer.Refactoring;
 using RDCore.LanguageServer.Symbols;
 using RDCore.LanguageServer.Workspace;
 using RDCore.LanguageServer.Workspace.Services;
 using RDCore.Parsing;
 using RDCore.SDK.Model.AST;
+using RDCore.SDK.Model.AST.Declarations;
+using RDCore.SDK.Model.Types;
 using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Model.Symbols.Abstract;
 using RDCore.SDK.Model.Symbols.VBProject;
@@ -93,6 +96,8 @@ public sealed class ReferencedProjectServiceTests
         });
         parsing.ParseFragmentAsync(Arg.Any<Uri>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
             .Returns(call => Task.FromResult(new ModuleParser().Parse(call.Arg<Uri>(), call.Arg<string>())));
+        parsing.ParseDocumentAsync(Arg.Any<Uri>(), Arg.Any<CancellationToken>()).Returns(call => Task.FromResult(
+            _modules.Single(module => module.Document.Id.Uri.ToUri().AbsoluteUri == call.Arg<Uri>().AbsoluteUri).Parse));
 
         return (documents, parsing);
     }
@@ -170,6 +175,25 @@ public sealed class ReferencedProjectServiceTests
         Assert.IsEmpty(NamesOf(Sut().LibrariesOf(SymbolUri.Root(ConsoleRoot), ConsoleRoot), "NavalLib"));
     }
 
+    // MS-VBAL §2.2: LongPtr is Long in a 32-bit environment and LongLong in a 64-bit one, so the library's declarations
+    // are read for the pointer width of the environment the project is composed for.
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public void ALibraryDeclarationOfTypeLongPtr_IsOfThePointerWidthOfTheEnvironmentTheProjectIsComposedFor(bool is64Bit)
+    {
+        var (documents, parsing) = Services();
+        var sut = new ReferencedProjectService(_libraries, _projects, documents, parsing, new IntrinsicSymbolResolver(is64Bit),
+            Microsoft.Extensions.Options.Options.Create(new SdkAppOptions { Environment = new SdkEnvironmentOptions { Is64Bit = is64Bit } }));
+        var main = _modules.Single(module => module.Document.Name == "Program");
+        var modules = new[] { new ParsedModule(main.Document.Id.Uri.ToUri(), "Program", ModuleType.StdModule, main.Parse) };
+
+        var composition = sut.Compose(SymbolUri.Root(ConsoleRoot), ConsoleRoot, modules);
+
+        var clngptr = composition.Symbols!.OfType<VBFunctionMemberSymbol>().Single(symbol => symbol.Name == "CLngPtr");
+        Assert.AreEqual(is64Bit ? VBLongPtrType_x64.TypeInfo : VBLongPtrType_x86.TypeInfo, clngptr.ResolvedType);
+    }
+
     [TestMethod]
     public void ACircularReference_GivesTheNamesOfTheProjectsBeforeTheReferenceThatClosesIt()
     {
@@ -195,13 +219,33 @@ public sealed class ReferencedProjectServiceTests
         {
             Workspace = new SdkWorkspaceOptions { WorkspaceUri = ConsoleRoot, Language = "vba" },
         });
-        var completion = new CompletionService(documents, parsing, new IntrinsicSymbolResolver(), _libraries, Substitute.For<ILibrarySource>(),
-            new ClientVerbRegistry(), options, NullLogger<CompletionService>.Instance, _projects, referencedProjects: Sut(documents, parsing));
+        var completion = new CompletionService(documents, parsing, Sut(documents, parsing), _libraries, Substitute.For<ILibrarySource>(),
+            new ClientVerbRegistry(), options, NullLogger<CompletionService>.Instance, _projects);
         const string Source = "Attribute VB_Name = \"Main\"\r\nPublic Sub Run()\r\n    Dim c As Crew\r\n    Debug.Print c.\r\nEnd Sub\r\n";
 
         var list = await completion.CompleteFragmentAsync("Main", Source, new Position(3, 18), CancellationToken.None);
 
         var labels = list.Items.Select(item => item.Label).ToArray();
         CollectionAssert.AreEquivalent(new[] { "Muster" }, labels, string.Join(", ", labels));
+    }
+
+    // hover, go to definition, references and rename ask the workspace the rename service composes: a project's names are bound in it among what the project
+    // references, as completion and the host's analysis bind them, the projects of the workspace among them.
+    [TestMethod]
+    public async Task AProcedureOfAReferencedProject_IsHovered_InTheWorkspaceNavigationComposes()
+    {
+        Add(ConsoleRoot, "Fleet.bas", "Attribute VB_Name = \"Fleet\"\r\nPublic Sub Deploy()\r\n    Grid.PlaceShip\r\nEnd Sub\r\n");
+        var (documents, parsing) = Services();
+        var options = Microsoft.Extensions.Options.Options.Create(new SdkAppOptions
+        {
+            Workspace = new SdkWorkspaceOptions { WorkspaceUri = ConsoleRoot, Language = "vba" },
+        });
+        var rename = new RenameService(documents, parsing, Sut(documents, parsing), _libraries, options, NullLogger<RenameService>.Instance, _projects);
+        var fleet = _modules.Single(module => module.Document.Name == "Fleet").Document.Id.Uri.ToUri();
+
+        var hover = (await rename.ComposeAsync(CancellationToken.None))!.Hover(fleet, new Position(2, 11));
+
+        Assert.IsNotNull(hover, "PlaceShip is a Public Sub of NavalLib's Grid, which NavalConsole references");
+        StringAssert.Contains(hover.Value.Hover.Declaration, "PlaceShip");
     }
 }

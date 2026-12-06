@@ -1,4 +1,5 @@
 using OmniSharp.Extensions.JsonRpc;
+using OmniSharp.Extensions.JsonRpc.Server;
 using RDCore.SDK.Client;
 using RDCore.SDK.Platform.Protocol;
 using RDCore.SDK.Semantics.Refactoring;
@@ -20,8 +21,8 @@ namespace RDCore.LanguageServer.Refactoring;
 /// answered an error.
 /// </remarks>
 internal sealed class RefactorPrepareHandler(
-    IExtractMethodService extractMethod, IPlatformClientCapabilitiesService clientCapabilities, IEncapsulateFieldService? encapsulateField = null,
-    IMoveCloserToUsageService? closerToUsage = null, IParameterReorderService? parameterReorder = null, IInlineMemberService? inlineMember = null)
+    ExtractMethodService extractMethod, IPlatformClientCapabilitiesService clientCapabilities, EncapsulateFieldService? encapsulateField = null,
+    MoveCloserToUsageService? closerToUsage = null, ParameterReorderService? parameterReorder = null, InlineMemberService? inlineMember = null)
     : RDCoreRequestHandler<RefactorPrepareRequest, RefactorPrepareResult>
 {
     protected override async Task<RefactorPrepareResult> HandleAsync(RefactorPrepareRequest request, CancellationToken token)
@@ -43,8 +44,8 @@ internal sealed class RefactorPrepareHandler(
 /// the client's to apply.
 /// </summary>
 internal sealed class RefactorApplyHandler(
-    IExtractMethodService extractMethod, IPlatformClientCapabilitiesService clientCapabilities, IEncapsulateFieldService? encapsulateField = null,
-    IMoveCloserToUsageService? closerToUsage = null, IParameterReorderService? parameterReorder = null, IInlineMemberService? inlineMember = null)
+    ExtractMethodService extractMethod, IPlatformClientCapabilitiesService clientCapabilities, EncapsulateFieldService? encapsulateField = null,
+    MoveCloserToUsageService? closerToUsage = null, ParameterReorderService? parameterReorder = null, InlineMemberService? inlineMember = null)
     : RDCoreRequestHandler<RefactorApplyRequest, RefactorWorkspaceEdit>
 {
     protected override async Task<RefactorWorkspaceEdit> HandleAsync(RefactorApplyRequest request, CancellationToken token)
@@ -53,29 +54,29 @@ internal sealed class RefactorApplyHandler(
         if (request.Kind == RefactoringKinds.InlineMember)
         {
             var inlined = await inlineMember!.ApplyAsync(request.Uri!, request.Range.Start, request.Answers, request.Accepted, token);
-            return inlined.Edit ?? throw new RpcErrorException(RefactorRequests.RequestFailedCode, error: null!, inlined.Refusal ?? string.Empty);
+            return inlined.Edit ?? throw new RpcErrorException(ErrorCodes.RequestFailed, error: null!, inlined.Refusal ?? string.Empty);
         }
 
         if (request.Kind == RefactoringKinds.EncapsulateField)
         {
             var encapsulated = await encapsulateField!.ApplyAsync(request.Uri!, request.Range.Start, request.Answers, request.Accepted, token);
-            return encapsulated.Edit ?? throw new RpcErrorException(RefactorRequests.RequestFailedCode, error: null!, encapsulated.Refusal ?? string.Empty);
+            return encapsulated.Edit ?? throw new RpcErrorException(ErrorCodes.RequestFailed, error: null!, encapsulated.Refusal ?? string.Empty);
         }
 
         if (request.Kind == RefactoringKinds.MoveCloserToUsage)
         {
             var moved = await closerToUsage!.ApplyAsync(request.Uri!, request.Range.Start, request.Answers, request.Accepted, token);
-            return moved.Edit ?? throw new RpcErrorException(RefactorRequests.RequestFailedCode, error: null!, moved.Refusal ?? string.Empty);
+            return moved.Edit ?? throw new RpcErrorException(ErrorCodes.RequestFailed, error: null!, moved.Refusal ?? string.Empty);
         }
 
         if (request.Kind == RefactoringKinds.ReorderParameters)
         {
             var reordered = await parameterReorder!.ApplyAsync(request.Uri!, request.Range.Start, request.Answers, request.Accepted, token);
-            return reordered.Edit ?? throw new RpcErrorException(RefactorRequests.RequestFailedCode, error: null!, reordered.Refusal ?? string.Empty);
+            return reordered.Edit ?? throw new RpcErrorException(ErrorCodes.RequestFailed, error: null!, reordered.Refusal ?? string.Empty);
         }
 
         var answer = await extractMethod.ApplyAsync(request.Kind, request.Uri!, request.Range, request.Answers, request.Accepted, token);
-        return answer.Edit ?? throw new RpcErrorException(RefactorRequests.RequestFailedCode, error: null!, answer.Refusal ?? string.Empty);
+        return answer.Edit ?? throw new RpcErrorException(ErrorCodes.RequestFailed, error: null!, answer.Refusal ?? string.Empty);
     }
 }
 
@@ -84,7 +85,7 @@ internal sealed class RefactorApplyHandler(
 /// declares it, and what it would hide, before the refactoring is applied. A client's dialog asks it as its user types.
 /// </summary>
 internal sealed class RefactorIdentifierCheckHandler(
-    IExtractMethodService extractMethod, IPlatformClientCapabilitiesService clientCapabilities, IEncapsulateFieldService? encapsulateField = null)
+    ExtractMethodService extractMethod, IPlatformClientCapabilitiesService clientCapabilities, EncapsulateFieldService? encapsulateField = null)
     : RDCoreRequestHandler<RefactorCheckIdentifierRequest, RefactorIdentifierCheckResult>
 {
     protected override async Task<RefactorIdentifierCheckResult> HandleAsync(RefactorCheckIdentifierRequest request, CancellationToken token)
@@ -99,25 +100,16 @@ internal sealed class RefactorIdentifierCheckHandler(
 // what the refactor requests check before they are served.
 file static class RefactorRequests
 {
-    // LSP "RequestFailed": the request is valid, and is refused.
-    public const int RequestFailedCode = -32803;
-
     // JSON-RPC 2.0 "Invalid Params".
     private const int InvalidParamsCode = -32602;
-
-    // JSON-RPC 2.0 "Invalid Request".
-    private const int InvalidRequestCode = -32600;
 
     // Encapsulate Field is served when its service is, by prepare, checkIdentifier and apply; Move Closer To Usage, Reorder Parameters and Inline Member, by
     // prepare and apply: they ask no name to check.
     public static void Check(
-        IPlatformClientCapabilitiesService clientCapabilities, string kind, Uri? document, IEncapsulateFieldService? encapsulateField = null,
-        IMoveCloserToUsageService? closerToUsage = null, IParameterReorderService? parameterReorder = null, IInlineMemberService? inlineMember = null)
+        IPlatformClientCapabilitiesService clientCapabilities, string kind, Uri? document, EncapsulateFieldService? encapsulateField = null,
+        MoveCloserToUsageService? closerToUsage = null, ParameterReorderService? parameterReorder = null, InlineMemberService? inlineMember = null)
     {
-        if (!clientCapabilities.Expects(capabilities => capabilities.Refactoring))
-        {
-            throw new RpcErrorException(InvalidRequestCode, error: null!, $"The client did not advertise the '{nameof(SDK.Client.Refactoring)}' platform capability.");
-        }
+        clientCapabilities.Require(capabilities => capabilities.Refactoring);
 
         var served = kind is RefactoringKinds.ExtractMethod or RefactoringKinds.ConvertGoSub
             || (kind == RefactoringKinds.EncapsulateField && encapsulateField is not null)

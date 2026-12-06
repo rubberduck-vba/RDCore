@@ -7,6 +7,7 @@ using RDCore.SDK.Model.Symbols.VBProject;
 using RDCore.SDK.Model.Types;
 using RDCore.SDK.Model.Types.Abstract;
 using RDCore.Runtime.LanguageCore.Plans;
+using RDCore.Runtime.LanguageCore.StdLib;
 using System.Collections.Immutable;
 
 namespace RDCore.Runtime.LanguageCore.Binding;
@@ -29,6 +30,12 @@ public sealed record class BoundArgument(
 {
     // MS-VBAL §5.3.1.5
     public static bool IsByRef(VBParameterSymbol parameter) => parameter.ParameterKind is ParameterKind.ImplicitByRef or ParameterKind.ExplicitByRef;
+
+    /// <summary>
+    /// Whether the call is given the variable a parameter's argument names: a <c>ByRef</c> parameter is, and so is a <c>ByVal</c> library parameter that is
+    /// told what the variable is declared as and only reads it (<see cref="StdLibSymbolProperties.ReadsByReference"/>).
+    /// </summary>
+    public static bool IsGivenVariable(VBParameterSymbol parameter) => IsByRef(parameter) || parameter.GetProperty(StdLibSymbolProperties.ReadsByReference);
 }
 
 // MS-VBAL §5.3.1.11
@@ -151,7 +158,7 @@ public static class ArgumentMapping
             }
 
             var value = NodeOf(argument);
-            if (BoundArgument.IsByRef(parameter) && !IsValue(argument, value))
+            if (BoundArgument.IsGivenVariable(parameter) && !IsValue(argument, value))
             {
                 bound.Add(new BoundArgument(parameter, ArgumentPassing.Reference, argument, value, null, []));
                 continue;

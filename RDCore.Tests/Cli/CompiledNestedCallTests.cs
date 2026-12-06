@@ -92,6 +92,31 @@ public sealed class CompiledNestedCallTests
         StringAssert.Contains(observed, printed);
     }
 
+    // MS-VBAL §3.3.5.2: a bound the array has not is error 9, which the interpreter raises from the instruction, handed what compiled code evaluated before
+    // it: the call before the bound is made once, and compiled code goes on after the error its On Error Resume Next was given.
+    [TestMethod]
+    [DataRow("n = Counted() + UBound(a)", DisplayName = "an array never allocated")]
+    [DataRow("n = Counted() + LBound(b, 2)", DisplayName = "a dimension the array has not")]
+    public async Task ACallBeforeABoundThatFails_IsMadeOnce(string statement)
+        => StringAssert.Contains(await AssertAlikeAsync(Program(
+            "Private Calls As Long",
+            "Public Sub Main()",
+            "    Debug.Print Outer()",
+            "End Sub",
+            "Private Function Outer() As String",
+            "    Dim a() As Long, b() As Long, n As Long, i As Long",
+            "    ReDim b(3)",
+            "    On Error Resume Next",
+            "    For i = 1 To 1",
+            $"        {statement}",
+            "    Next",
+            "    Outer = Calls & \" \" & Err.Number",
+            "End Function",
+            "Private Function Counted() As Long",
+            "    Calls = Calls + 1",
+            "    Counted = 1",
+            "End Function"), "Outer", 1), "| 1 9 |");
+
     // the function result variable given a call, and read with one: the result read is the one before the call.
     [TestMethod]
     public async Task ACallInsideTheValueTheFunctionResultIsGiven_IsCompiled()
@@ -398,6 +423,13 @@ public sealed class CompiledNestedCallTests
     [DataRow("x = Sum2(Bump(a), a)", DisplayName = "right of the call")]
     public async Task AVariableGivenByValue_BesideACallGivenItByReference_IsReadWhenTheCallIsMade(string statement)
         => StringAssert.Contains(await AssertSteppedAlikeAsync(Changing("Long", statement), "a"), "| 22 ; 2 |");
+
+    // the same, the variable given to a String parameter by value: its text is taken when the call is made.
+    [TestMethod]
+    public async Task AVariableGivenByValueToAStringParameter_BesideACallGivenItByReference_IsReadWhenTheCallIsMade()
+        => StringAssert.Contains(await AssertSteppedAlikeAsync(Ordering("Long",
+            "Private Function Joined(ByVal u As String, ByVal w As Long) As Long ;;     Joined = Val(u) * 10 + w ;; End Function",
+            "Dim a As Long, x As Long", "a = 1", "x = Joined(a, Bump(a))", "x ;; a"), "a"), "| 22 ; 2 |");
 
     // two parameters passed by reference, which may be the same variable of the caller: one read, the other passed by reference inside the same expression.
     // The one read is a Long, read where it is written.

@@ -15,6 +15,7 @@ using RDCore.SDK.Runtime.Shared;
 using RDCore.SDK.Runtime.StdLib;
 using static RDCore.Runtime.LanguageCore.StdLib.Abstract.IStdInformationModule;
 using RDCore.Runtime.LanguageCore.Errors;
+using RDCore.SDK.Runtime;
 
 namespace RDCore.Runtime.StdLib;
 
@@ -80,7 +81,7 @@ public sealed class StdInformation(IRuntimeSession session) : IStdInformationMod
 
     /// <summary>
     /// The line the session's most recent run-time error was raised at, counted the way the environment says
-    /// to count it (<c>IRuntimeEnvironmentProfile.ErlLineNumbering</c>).
+    /// to count it (<c>RuntimeEnvironmentProfile.ErlLineNumbering</c>).
     /// </summary>
     /// <remarks>
     /// Reads the session's error state, which captured it when the error was raised — by the time source

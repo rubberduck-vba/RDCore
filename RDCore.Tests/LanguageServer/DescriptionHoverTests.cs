@@ -104,11 +104,12 @@ public sealed class DescriptionHoverTests
         var source = new InMemoryLibrarySource(Lab);
         var libraries = Substitute.For<IReferencedLibraryService>();
         libraries.SymbolsUnder(Arg.Any<Uri>()).Returns(call
-            => [.. new LibrarySymbolProvider(call.Arg<Uri>(), ReferencedLibraries.Load(source, [new LibraryIdentity("Lab")], [StandardLibrary.LibraryName]))
-                .ProvideSymbols()]);
+            => [.. new LibrarySymbolProvider(call.Arg<Uri>(), ReferencedLibraries.Load(source, [new LibraryIdentity("Lab")], [StandardLibrary.LibraryName]),
+                true).ProvideSymbols()]);
         var options = Options.Create(new SdkAppOptions { Workspace = new SdkWorkspaceOptions { WorkspaceUri = Root, Language = "vba" } });
         return new RenameService(
-            documents, parsing, new IntrinsicSymbolResolver(), libraries, options, NullLogger<RenameService>.Instance, OneProject.Registry());
+            documents, parsing, OneProject.Composer(documents, parsing, libraries, options), libraries, options, NullLogger<RenameService>.Instance,
+            OneProject.Registry());
     }
 
     // the Markdown hover over a name of Main, inside the first place the text that holds it is written.

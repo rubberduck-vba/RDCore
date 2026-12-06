@@ -1,4 +1,5 @@
 using MediatR;
+using Microsoft.Extensions.Logging;
 using OmniSharp.Extensions.JsonRpc;
 using OmniSharp.Extensions.JsonRpc.Server;
 using OmniSharp.Extensions.LanguageServer.Protocol.Server;
@@ -13,14 +14,7 @@ using RDCore.SDK.Platform.Protocol;
 namespace RDCore.LanguageServer.Runtime;
 
 // what the verbs of the extensions write, on its way to the client that runs them.
-internal interface ICliOutputRelay
-{
-    void Attach(ILanguageServer server);
-
-    void Relay(CliOutputParams output);
-}
-
-internal sealed class CliOutputRelay : ICliOutputRelay
+internal sealed class CliOutputRelay
 {
     private volatile ILanguageServer? _server;
 
@@ -31,7 +25,7 @@ internal sealed class CliOutputRelay : ICliOutputRelay
 
 // rdcore/cli/output, on an extension's connection: what its verb writes goes to the client as it comes, in the order it came.
 [Serial]
-internal sealed class ExtensionCliOutputHandler(ICliOutputRelay relay) : IJsonRpcNotificationHandler<CliOutputParams>
+internal sealed class ExtensionCliOutputHandler(CliOutputRelay relay) : IJsonRpcNotificationHandler<CliOutputParams>
 {
     public Task<Unit> Handle(CliOutputParams request, CancellationToken cancellationToken)
     {
@@ -42,31 +36,20 @@ internal sealed class ExtensionCliOutputHandler(ICliOutputRelay relay) : IJsonRp
 
 // rdcore/cli/execute, from the client: the verb is run by the extension that declares it, once the workspace the platform was brought up with is defined in
 // the host, which is what a verb that runs its procedures needs.
-internal sealed class CliVerbExecuteHandler(IPlatformOrchestrationService orchestration, IWorkspaceDocumentService documents, ISymbolSyncService symbols)
-    : IJsonRpcRequestHandler<CliExecuteParams, CliExecuteResult>
+internal sealed class CliVerbExecuteHandler(IPlatformOrchestrationService orchestration, IWorkspaceDocumentService documents, ISymbolSyncService symbols,
+    ILogger<CliVerbExecuteHandler> logger) : IJsonRpcRequestHandler<CliExecuteParams, CliExecuteResult>
 {
-    // LSP "RequestFailed": a refusal whose message reaches the client as it is, where JSON-RPC's own codes are answered with their own.
-    private const int RequestFailedCode = -32803;
-
     public async Task<CliExecuteResult> Handle(CliExecuteParams request, CancellationToken cancellationToken)
     {
         var extension = orchestration.Extensions.FirstOrDefault(extension => extension.ExtensionInfo?.Verbs.Any(verb => verb.IsCalled(request.Verb)) == true)
-            ?? throw new RpcErrorException(RequestFailedCode, error: null!, $"No extension of the platform has the verb '{request.Verb}'.");
+            ?? throw new RpcErrorException(ErrorCodes.RequestFailed, error: null!, $"No extension of the platform has the verb '{request.Verb}'.");
         if (documents.WorkspaceRoot.Length > 0)
         {
             await symbols.WorkspaceDefinedAsync(cancellationToken);
         }
 
-        await extension.WaitForReadyAsync(cancellationToken);
-        try
-        {
-            return await extension.SendRequestAsync<CliExecuteParams, CliExecuteResult>(request, cancellationToken);
-        }
-        catch (RequestException refused)
-        {
-            // the extension's refusal is the client's: the same code, and the same reason.
-            throw new RpcErrorException(refused.ErrorCode, error: null!, refused.Message);
-        }
+        return await ExtensionRequests.ForwardAsync(extension, CliVerbRequests.Execute, logger,
+            cancel => extension.SendRequestAsync<CliExecuteParams, CliExecuteResult>(request, cancel), cancellationToken);
     }
 }
 

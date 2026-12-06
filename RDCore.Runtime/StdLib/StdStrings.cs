@@ -377,6 +377,25 @@ public sealed class StdStrings(IRuntimeSession session) : IStdStringsModule
             return Fail<VBVariantValue>(VBRuntimeErrorId.TypeMismatch, inMemory ? nameof(LenB) : nameof(Len), "Expression is an Error value, which has no length");
         }
 
+        // an array has no size to report: vb6.exe raises a type mismatch for a Variant holding one.
+        if (value is VBArrayValue)
+        {
+            return Fail<VBVariantValue>(VBRuntimeErrorId.TypeMismatch, inMemory ? nameof(LenB) : nameof(Len), "Expression is an array, which has no length");
+        }
+
+        // "if the variable name is a Variant, Len/LenB treats it the same as a String": a number, a Boolean or a Date a Variant holds is
+        // measured as its text, what Let-coercion to String writes, and so is the value an Object variable's default member returns.
+        // A variable declared as another type has no such text, only its size.
+        if (expression.ReferencedType is null or VBObjectType && value is VBNumericTypedValue or VBBooleanValue or VBDateValue)
+        {
+            var text = ValueConversions.ToText(value, session.Environment.Culture, session.Environment.Regional);
+            if (text.Value is VBStringValue converted)
+            {
+                return RuntimeSemanticsEvaluationResult<VBVariantValue>.Success(
+                    new VBVariantValue(new VBLongValue(inMemory ? converted.ByteLength : converted.Length)));
+            }
+        }
+
         return RuntimeSemanticsEvaluationResult<VBVariantValue>.Success(new VBVariantValue(new VBLongValue(Length(value, inMemory))));
     }
 
@@ -456,14 +475,15 @@ public sealed class StdStrings(IRuntimeSession session) : IStdStringsModule
     /// <inheritdoc/>
     /// <remarks>
     /// "The first eight bits (the first byte) of the implementation dependent character encoding of the string", which is
-    /// UTF-16LE: the low byte of the first character, or the byte of a String that is a single byte.
+    /// UTF-16LE: the low byte of the first character, or the byte of a String that is a single byte. 👉 It is a <c>Byte</c>, as MS-VBA and
+    /// vb6.exe both have it (<c>TypeName(AscB("A"))</c>, observed in Excel), where the specification's table says Integer.
     /// </remarks>
-    public RuntimeSemanticsEvaluationResult<VBIntegerValue> AscB(VBStringValue @string)
+    public RuntimeSemanticsEvaluationResult<VBByteValue> AscB(VBStringValue @string)
     {
         var bytes = @string.GetBytes();
         return bytes.Length == 0
-            ? Fail<VBIntegerValue>(VBRuntimeErrorId.InvalidProcedureCallOrArgument, nameof(AscB), "String is a zero-length string")
-            : Succeed(new VBIntegerValue(bytes[0]));
+            ? Fail<VBByteValue>(VBRuntimeErrorId.InvalidProcedureCallOrArgument, nameof(AscB), "String is a zero-length string")
+            : Succeed(new VBByteValue(bytes[0]));
     }
 
     /// <inheritdoc/>
@@ -1260,7 +1280,9 @@ public sealed class StdStrings(IRuntimeSession session) : IStdStringsModule
     {
         var bytes = text.GetBytes();
         var sought = pattern.GetBytes();
-        if (bytes.Length == 0 || from > bytes.Length + 1)
+        // a start past the last byte finds nothing, an empty pattern included: InStrB(7, "abc", "") is 0 where InStr(4, "abc", "") is 4
+        // (MS-VBA, observed in Excel, and vb6.exe).
+        if (from > bytes.Length)
         {
             return 0;
         }
@@ -2034,7 +2056,8 @@ public sealed class StdStrings(IRuntimeSession session) : IStdStringsModule
     /// relational operators compare them (<strong>MS-VBAL §5.6.9.5</strong>), a trailing byte included, so <c>StrComp(a, b)</c> is 0
     /// exactly when <c>a = b</c> under the <c>Option Compare</c> that Compare names. An explicit Compare is <c>vbBinaryCompare</c>,
     /// <c>vbTextCompare</c> or the identifier of a locale, which orders the strings by that locale's collation
-    /// (<see cref="StringComparisonRules.TryForLocale"/>); anything else, <c>vbDatabaseCompare</c> included, is error 5, as MS-VBA's.
+    /// (<see cref="StringComparisonRules.TryForLocale"/>); anything else, <c>vbDatabaseCompare</c> and -1 included, is error 5, as MS-VBA's, unless both
+    /// strings are zero-length, which are equal whatever Compare is.
     /// </remarks>
     public RuntimeSemanticsEvaluationResult<VBVariantValue> StrComp(VBVariantValue string1, VBVariantValue string2, VBCompareMethod compare = VBCompareMethod.VBBinaryCompare)
     {
@@ -2051,6 +2074,13 @@ public sealed class StdStrings(IRuntimeSession session) : IStdStringsModule
         if (left is null || right is null)
         {
             return InVariant(VBNullValue.Null);
+        }
+
+        // two zero-length strings are equal whatever Compare is, as InStr's zero-length search takes no Compare
+        // (observed in Excel and vb6.exe).
+        if (left.Value.Length == 0 && right.Value.Length == 0 && left.TrailingByte is null && right.TrailingByte is null)
+        {
+            return InVariant(new VBIntegerValue(0));
         }
 
         if (left.TrailingByte is null && right.TrailingByte is null && OrderOf(session, left.Value, right.Value, (int)compare, out var order))

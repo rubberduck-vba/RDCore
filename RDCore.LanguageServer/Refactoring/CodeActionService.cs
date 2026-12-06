@@ -1,11 +1,13 @@
 using Newtonsoft.Json.Linq;
 using OmniSharp.Extensions.JsonRpc;
+using OmniSharp.Extensions.JsonRpc.Server;
 using OmniSharp.Extensions.LanguageServer.Protocol;
 using OmniSharp.Extensions.LanguageServer.Protocol.Client.Capabilities;
 using OmniSharp.Extensions.LanguageServer.Protocol.Document;
 using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using RDCore.LanguageServer.Services.Refactoring;
 using RDCore.LanguageServer.Services.Refactoring.ExtractMethod;
+using RDCore.LanguageServer.Services.Refactoring.GenerateFromUse;
 using RDCore.LanguageServer.Services.Refactoring.MoveMember;
 using RDCore.LanguageServer.Workspace.Services;
 using RDCore.SDK.Semantics.Refactoring;
@@ -22,47 +24,25 @@ using RDCore.SDK.Server.Configuration;
 namespace RDCore.LanguageServer.Refactoring;
 
 /// <summary>
-/// What can be done at a range of a document, as <c>textDocument/codeAction</c> answers it (<see cref="CodeActionService"/>).
-/// </summary>
-internal interface ICodeActionService
-{
-    /// <summary>
-    /// The actions of a range, as they are offered to a client.
-    /// </summary>
-    /// <param name="request">The range, its diagnostics, and the kinds of actions asked for.</param>
-    /// <param name="client">What the client said it can do as it initialized: the form of the edits it is sent, and whether it resolves them.</param>
-    /// <param name="cancellationToken">A token that cancels the request.</param>
-    Task<IReadOnlyList<CodeAction>> ActionsAsync(CodeActionParams request, ClientCapabilities? client, CancellationToken cancellationToken);
-
-    /// <summary>
-    /// The action, with the edit of a refactoring that was offered without it (<strong>LSP 3.17</strong> §Code Action Resolve Request); any other as it is.
-    /// </summary>
-    /// <param name="request">The action, as the client holds it.</param>
-    /// <param name="client">What the client said it can do as it initialized.</param>
-    /// <param name="cancellationToken">A token that cancels the request.</param>
-    /// <exception cref="RpcErrorException">The refactoring is refused, or the document has changed since it was offered: <c>RequestFailed</c>, with why.</exception>
-    Task<CodeAction> ResolveAsync(CodeAction request, ClientCapabilities? client, CancellationToken cancellationToken);
-}
-
-/// <summary>
-/// The <see cref="ICodeActionService"/> of the language server: each call is answered by the <see cref="CodeActions"/> of the client it is given.
+/// What can be done at a range of a document, as <c>textDocument/codeAction</c> answers it: each call is answered by the <see cref="CodeActions"/> of the
+/// client it is given.
 /// </summary>
 internal sealed class CodeActionService(
-    IRenameService rename, IWorkspaceDocumentService documents, IFileSystem fileSystem, IExtractMethodService extractMethod, IMoveMemberService moveMember,
+    RenameService rename, IWorkspaceDocumentService documents, IFileSystem fileSystem, ExtractMethodService extractMethod, MoveMemberService moveMember,
     IPlatformClientCapabilitiesService clientCapabilities, OmniSharp.Extensions.JsonRpc.ISerializer serializer, IProjectFileService? projectFiles = null,
-    ILibrarySource? libraries = null, IEncapsulateFieldService? encapsulateField = null, IImplementInterfaceService? implementInterface = null,
-    IMoveCloserToUsageService? closerToUsage = null, IParameterReorderService? parameterReorder = null, IInlineMemberService? inlineMember = null,
-    IFactoryMethodService? factoryMethod = null, IDeclareAsClassService? declareAsClass = null)
-    : ICodeActionService
+    ILibrarySource? libraries = null, EncapsulateFieldService? encapsulateField = null, ImplementInterfaceService? implementInterface = null,
+    MoveCloserToUsageService? closerToUsage = null, ParameterReorderService? parameterReorder = null, InlineMemberService? inlineMember = null,
+    FactoryMethodService? factoryMethod = null, DeclareAsClassService? declareAsClass = null, GenerateFromUseService? generateFromUse = null)
 {
     public Task<IReadOnlyList<CodeAction>> ActionsAsync(CodeActionParams request, ClientCapabilities? client, CancellationToken cancellationToken)
         => For(client).ActionsAsync(request, cancellationToken);
 
+    // a refactoring that is refused, or whose document changed since it was offered, is answered RequestFailed, with why.
     public Task<CodeAction> ResolveAsync(CodeAction request, ClientCapabilities? client, CancellationToken cancellationToken)
         => For(client).ResolveAsync(request, cancellationToken);
 
     private CodeActions For(ClientCapabilities? client) => new(client, rename, documents, fileSystem, extractMethod, moveMember, clientCapabilities, serializer, projectFiles, libraries, encapsulateField, implementInterface,
-        closerToUsage, parameterReorder, inlineMember, factoryMethod, declareAsClass);
+        closerToUsage, parameterReorder, inlineMember, factoryMethod, declareAsClass, generateFromUse);
 }
 
 /// <summary>
@@ -86,8 +66,9 @@ internal sealed class CodeActionService(
 /// not what the fix says already. It is preferred unless it changes what the code does.
 /// </para>
 /// <para>
-/// The statements of a selection that nothing refuses to extract are offered as a refactoring that extracts them as a procedure (<see cref="IExtractMethodService"/>).
-/// A client that expects <see cref="SDK.Client.Refactoring"/> runs it as a command (<see cref="RefactoringCommands.Refactor"/>), and asks its user before it
+/// The statements of a selection that nothing refuses to extract are offered as a refactoring that extracts them as a procedure
+/// (<see cref="ExtractMethodService"/>). A client that expects <see cref="SDK.Client.Refactoring"/> runs it as a command
+/// (<see cref="RefactoringCommands.Refactor"/>), and asks its user before it
 /// applies it; any other is sent its edit, made with the defaults. An edit that changes what the code does is sent only to a client that takes change
 /// annotations, annotated as an edit the client asks its user to confirm before it applies it.
 /// </para>
@@ -98,7 +79,7 @@ internal sealed class CodeActionService(
 /// <para>
 /// A parameter declared at the start of the range is offered its removal (<see cref="ParameterRemoval"/>), as an edit, and so is the parameter of a diagnostic
 /// fixed by removing it, as a preferred quick fix. The procedure named at the start of the range, or whose parameter is declared there, is offered the
-/// reordering of its parameters (<see cref="IParameterReorderService"/>) when it has two or more: a command (<see cref="RefactoringCommands.Refactor"/>) that
+/// reordering of its parameters (<see cref="ParameterReorderService"/>) when it has two or more: a command (<see cref="RefactoringCommands.Refactor"/>) that
 /// a client expecting <see cref="SDK.Client.Refactoring"/> runs with its user's order. A refused one is offered disabled, with why, to a client that shows it
 /// so.
 /// </para>
@@ -114,34 +95,40 @@ internal sealed class CodeActionService(
 /// (<c>rdcore.importProject</c>, <see cref="Workspace.ImportProjectCommand"/>).
 /// </para>
 /// <para>
-/// The procedure a range is in is offered as refactorings that move it above the procedure before it and below the one after it (<see cref="IMoveMemberService"/>),
-/// with its comments and its <c>Attribute</c> lines; a move that would take it into a branch of an <c>#If</c> block or out of one is offered disabled, with why,
-/// to a client that shows an action it cannot take.
+/// The procedure a range is in is offered as refactorings that move it above the procedure before it and below the one after it
+/// (<see cref="MoveMemberService"/>), with its comments and its <c>Attribute</c> lines; a move that would take it into a branch of an <c>#If</c> block or out
+/// of one is offered disabled, with why, to a client that shows an action it cannot take.
 /// </para>
 /// <para>
 /// A document whose procedures are not sorted is offered a source action that sorts them, by kind, then by name (<see cref="RefactoringKinds.SortMembers"/>).
 /// </para>
 /// <para>
-/// The field named at the start of a range is offered as a refactoring that encapsulates it behind properties (<see cref="IEncapsulateFieldService"/>), as an
+/// The field named at the start of a range is offered as a refactoring that encapsulates it behind properties (<see cref="EncapsulateFieldService"/>), as an
 /// extraction is: a command for a client that expects <see cref="SDK.Client.Refactoring"/>, and its edit, made with the defaults, for any other, which the
 /// client asks its user to confirm when it changes what the code does. A refused one is offered disabled, with why, to a client that shows it so, unless no
 /// field is named there.
 /// </para>
 /// <para>
 /// An <c>Implements</c> directive of a class module, or a <c>WithEvents</c> variable of one, on a line a range starts on, is offered as a refactoring that writes
-/// the procedures the class does not have for it (<see cref="IImplementInterfaceService"/>): the members of the interface, or the handlers of the variable's
+/// the procedures the class does not have for it (<see cref="ImplementInterfaceService"/>): the members of the interface, or the handlers of the variable's
 /// events. The action is preferred, and fixes the diagnostics of the range that say the directive's interface is not implemented. A refused one is offered
 /// disabled, with why, to a client that shows it so.
 /// </para>
 /// <para>
 /// The <c>VB_PredeclaredId</c> or <c>VB_Name</c> attribute of a class module that has a default instance, on a line a range starts on, is offered as a
-/// refactoring that writes the class's factory method (<see cref="IFactoryMethodService"/>). A refused one is offered disabled, with why, to a client that
+/// refactoring that writes the class's factory method (<see cref="FactoryMethodService"/>). A refused one is offered disabled, with why, to a client that
 /// shows it so.
 /// </para>
 /// <para>
 /// A variable named at a position, or by a selection on one line, is offered a refactoring that moves its declaration closer to its usage
-/// (<see cref="IMoveCloserToUsageService"/>): as a command to a client that expects <see cref="SDK.Client.Refactoring"/>, and to any other as its edit, with
+/// (<see cref="MoveCloserToUsageService"/>): as a command to a client that expects <see cref="SDK.Client.Refactoring"/>, and to any other as its edit, with
 /// <c>Static</c> for a variable of a module, when that changes nothing the user would have to accept.
+/// </para>
+/// <para>
+/// A compile error that says a variable, a <c>Sub</c> or <c>Function</c>, or a member of a class of the project is not defined (<c>VBC09302</c>,
+/// <c>VBC09331</c>, <c>VBC09316</c>) is offered a refactoring that writes it from the way the code uses it (<see cref="GenerateFromUseService"/>), with its
+/// edit, which may be of the module of another document; so is the name at a position, and a member of an object of one class of the project that is
+/// bound when the code runs. A refused one is offered disabled, with why, to a client that shows it so.
 /// </para>
 /// <para>
 /// An extraction, a conversion, a move, a sort, an encapsulation and an implementation are the actions that are resolved (<c>resolveProvider = true</c>): a
@@ -151,15 +138,12 @@ internal sealed class CodeActionService(
 /// </remarks>
 internal sealed class CodeActions(
     ClientCapabilities? client,
-    IRenameService rename, IWorkspaceDocumentService documents, IFileSystem fileSystem, IExtractMethodService extractMethod, IMoveMemberService moveMember,
+    RenameService rename, IWorkspaceDocumentService documents, IFileSystem fileSystem, ExtractMethodService extractMethod, MoveMemberService moveMember,
     IPlatformClientCapabilitiesService clientCapabilities, OmniSharp.Extensions.JsonRpc.ISerializer serializer, IProjectFileService? projectFiles = null,
-    ILibrarySource? libraries = null, IEncapsulateFieldService? encapsulateField = null, IImplementInterfaceService? implementInterface = null,
-    IMoveCloserToUsageService? closerToUsage = null, IParameterReorderService? parameterReorder = null, IInlineMemberService? inlineMember = null,
-    IFactoryMethodService? factoryMethod = null, IDeclareAsClassService? declareAsClass = null)
+    ILibrarySource? libraries = null, EncapsulateFieldService? encapsulateField = null, ImplementInterfaceService? implementInterface = null,
+    MoveCloserToUsageService? closerToUsage = null, ParameterReorderService? parameterReorder = null, InlineMemberService? inlineMember = null,
+    FactoryMethodService? factoryMethod = null, DeclareAsClassService? declareAsClass = null, GenerateFromUseService? generateFromUse = null)
 {
-    // LSP "RequestFailed": the request is valid, and is refused.
-    private const int RequestFailedCode = -32803;
-
     // the member of an action's data that names the refactoring it resolves to.
     private const string ExtractionDataKey = "refactoring";
 
@@ -225,6 +209,15 @@ internal sealed class CodeActions(
                 }
             }
 
+            // a member that the finding is fixed by moving up is offered the move, for the range of the diagnostic.
+            if (fixes?.Refactoring?.Kind is RefactoringKinds.MoveMemberUp && IsAsked(CodeActionHandler.RefactorMoveMemberUp))
+            {
+                var (start, end) = (diagnostic.Range.Start, diagnostic.Range.End);
+                var moves = await MoveMemberActionsAsync(request.TextDocument.Uri, new SourceRange(start.Line, start.Character, end.Line, end.Character), cancellationToken);
+                actions.AddRange(moves.Where(action => action.Kind == CodeActionHandler.RefactorMoveMemberUp)
+                    .Select(action => action with { Diagnostics = new Container<Diagnostic>(diagnostic) }));
+            }
+
             // a CreateObject call of a class the project references is declared as its class, and written as New, preferred.
             if (fixes?.Refactoring?.Kind is RefactoringKinds.DeclareAsClass && IsAsked(CodeActionHandler.RefactorDeclareAsClass))
             {
@@ -234,6 +227,18 @@ internal sealed class CodeActions(
                     && await DeclareAsClassActionAsync(request.TextDocument.Uri, diagnosed, cancellationToken) is { } declaration)
                 {
                     actions.Add(declaration with { Diagnostics = new Container<Diagnostic>(diagnostic), IsPreferred = declaration.Disabled is null });
+                }
+            }
+
+            // a compile error that says what the code uses is not defined is offered what writes it from its use.
+            if (diagnostic.Code?.String is { } code && GeneratedFrom.Contains(code) && IsAsked(CodeActionHandler.RefactorGenerateFromUse))
+            {
+                var diagnosed = new SourceRange(
+                    diagnostic.Range.Start.Line, diagnostic.Range.Start.Character, diagnostic.Range.End.Line, diagnostic.Range.End.Character);
+                if (refactored.Add((RefactoringKinds.GenerateFromUse, diagnosed)))
+                {
+                    actions.AddRange((await GenerateFromUseActionsAsync(request.TextDocument.Uri, diagnosed, cancellationToken))
+                        .Select(generation => generation with { Diagnostics = new Container<Diagnostic>(diagnostic) }));
                 }
             }
 
@@ -414,7 +419,8 @@ internal sealed class CodeActions(
 
         if (IsAsked(CodeActionHandler.RefactorMoveMemberUp) || IsAsked(CodeActionHandler.RefactorMoveMemberDown))
         {
-            actions.AddRange(await MoveMemberActionsAsync(request.TextDocument.Uri, range, cancellationToken));
+            actions.AddRange((await MoveMemberActionsAsync(request.TextDocument.Uri, range, cancellationToken))
+                .Where(move => !actions.Any(action => action.Kind == move.Kind && action.Title == move.Title)).ToArray());
         }
 
         if (IsAsked(CodeActionHandler.SourceSortMembers) && await SortMembersActionAsync(request.TextDocument.Uri, range, cancellationToken) is { } sort)
@@ -452,6 +458,19 @@ internal sealed class CodeActions(
             && !actions.Any(action => action.Kind == CodeActionHandler.RefactorDeclareAsClass && action.Title == declared.Title))
         {
             actions.Add(declared);
+        }
+
+        // what the code uses at a position and nothing declares, whether a compile error says so or the member is bound when the code runs: each action once,
+        // whichever range asks it.
+        if (range.Start.Line == range.End.Line && IsAsked(CodeActionHandler.RefactorGenerateFromUse))
+        {
+            foreach (var generated in await GenerateFromUseActionsAsync(request.TextDocument.Uri, range, cancellationToken))
+            {
+                if (!actions.Any(action => action.Kind == CodeActionHandler.RefactorGenerateFromUse && action.Title == generated.Title))
+                {
+                    actions.Add(generated);
+                }
+            }
         }
 
         return [.. actions.Where(action => IsAsked(action.Kind))];
@@ -572,7 +591,7 @@ internal sealed class CodeActions(
         var refusal = answer.Edit is { } edit && edit.Documents.Any(document => document.Version != version) ? ExtractMethodService.DocumentChanged(kind) : answer.Refusal;
         if (refusal is not null || answer.Edit is null)
         {
-            throw new RpcErrorException(RequestFailedCode, error: null!, refusal ?? string.Empty);
+            throw new RpcErrorException(ErrorCodes.RequestFailed, error: null!, refusal ?? string.Empty);
         }
 
         try
@@ -585,7 +604,7 @@ internal sealed class CodeActions(
         }
         catch (WorkspaceEditNotSupportedException unsupported)
         {
-            throw new RpcErrorException(RequestFailedCode, error: null!, unsupported.Message);
+            throw new RpcErrorException(ErrorCodes.RequestFailed, error: null!, unsupported.Message);
         }
     }
 
@@ -660,7 +679,7 @@ internal sealed class CodeActions(
         var refusal = answer.Edits is not null && answer.Version != version ? MoveMemberService.DocumentChanged(kind) : answer.Refusal;
         if (refusal is not null || answer.Edits is null)
         {
-            throw new RpcErrorException(RequestFailedCode, error: null!, refusal ?? string.Empty);
+            throw new RpcErrorException(ErrorCodes.RequestFailed, error: null!, refusal ?? string.Empty);
         }
 
         try
@@ -669,7 +688,7 @@ internal sealed class CodeActions(
         }
         catch (WorkspaceEditNotSupportedException unsupported)
         {
-            throw new RpcErrorException(RequestFailedCode, error: null!, unsupported.Message);
+            throw new RpcErrorException(ErrorCodes.RequestFailed, error: null!, unsupported.Message);
         }
     }
 
@@ -755,7 +774,7 @@ internal sealed class CodeActions(
             return answer.Refusal is { } refusal ? Disabled(refusal) : null;
         }
 
-        return ForTheClient(Confirmed(LspEditOf(answer.Edit), title, changes)) is { } applicable
+        return ForTheClient(Confirmed(answer.Edit.ToWorkspaceEdit(), title, changes)) is { } applicable
             ? new CodeAction { Title = title, Kind = CodeActionHandler.RefactorEncapsulateField, Edit = applicable }
             : null;
     }
@@ -776,7 +795,7 @@ internal sealed class CodeActions(
         var refusal = answer.Edit is { } edit && edit.Documents.Any(document => document.Version != version) ? EncapsulateFieldService.DocumentChanged() : answer.Refusal;
         if (refusal is not null || answer.Edit is null)
         {
-            throw new RpcErrorException(RequestFailedCode, error: null!, refusal ?? string.Empty);
+            throw new RpcErrorException(ErrorCodes.RequestFailed, error: null!, refusal ?? string.Empty);
         }
 
         try
@@ -785,28 +804,14 @@ internal sealed class CodeActions(
             return new CodeAction
             {
                 Title = action.Title, Kind = CodeActionHandler.RefactorEncapsulateField, Data = action.Data,
-                Edit = Sendable(Confirmed(LspEditOf(answer.Edit), label, changes)),
+                Edit = Sendable(Confirmed(answer.Edit.ToWorkspaceEdit(), label, changes)),
             };
         }
         catch (WorkspaceEditNotSupportedException unsupported)
         {
-            throw new RpcErrorException(RequestFailedCode, error: null!, unsupported.Message);
+            throw new RpcErrorException(ErrorCodes.RequestFailed, error: null!, unsupported.Message);
         }
     }
-
-    // a refactoring's edits as LSP writes them: the edits of each document, of the version they were made from.
-    private static WorkspaceEdit LspEditOf(RefactorWorkspaceEdit edit) => new()
-    {
-        DocumentChanges = new Container<WorkspaceEditDocumentChange>(edit.Documents.Select(document => new WorkspaceEditDocumentChange(new TextDocumentEdit
-        {
-            TextDocument = new OptionalVersionedTextDocumentIdentifier { Uri = DocumentUri.From(document.Uri!), Version = document.Version },
-            Edits = new TextEditContainer(document.Edits.Select(each => new TextEdit
-            {
-                Range = new OmniSharp.Extensions.LanguageServer.Protocol.Models.Range(each.Range.Start.Line, each.Range.Start.Character, each.Range.End.Line, each.Range.End.Character),
-                NewText = each.NewText,
-            })),
-        }))),
-    };
 
     // the action that writes the procedures the directive or the WithEvents variable on the line a range starts on calls for, preferred, with the diagnostics
     // of the range that say the directive's interface is not implemented; with its edit, made and verified, or without it for a client that resolves it. A
@@ -895,7 +900,7 @@ internal sealed class CodeActions(
         var refusal = answer.Edits is not null && answer.Version != version ? DeclareAsClassService.DocumentChanged() : answer.Refusal;
         if (refusal is not null || answer.Edits is null)
         {
-            throw new RpcErrorException(RequestFailedCode, error: null!, refusal ?? string.Empty);
+            throw new RpcErrorException(ErrorCodes.RequestFailed, error: null!, refusal ?? string.Empty);
         }
 
         try
@@ -904,7 +909,100 @@ internal sealed class CodeActions(
         }
         catch (WorkspaceEditNotSupportedException unsupported)
         {
-            throw new RpcErrorException(RequestFailedCode, error: null!, unsupported.Message);
+            throw new RpcErrorException(ErrorCodes.RequestFailed, error: null!, unsupported.Message);
+        }
+    }
+
+    // the diagnostics that say what the code uses is not defined: a variable, a Sub or Function, a member of a class, a type; and a variable no statement
+    // declares, without Option Explicit (RDC00128), which a module may be created for.
+    private static readonly HashSet<string> GeneratedFrom = [.. new[]
+    {
+        global::RDCore.Runtime.LanguageCore.Errors.VBCompileErrorId.VariableNotDefined,
+        global::RDCore.Runtime.LanguageCore.Errors.VBCompileErrorId.SubOrFunctionNotDefined,
+        global::RDCore.Runtime.LanguageCore.Errors.VBCompileErrorId.MethodOrDataMemberNotFound,
+        global::RDCore.Runtime.LanguageCore.Errors.VBCompileErrorId.UserDefinedTypeNotDefined,
+    }.Select(id => RDCoreDiagnosticCode.CompilePrefix + ((int)id).ToString("00000", System.Globalization.CultureInfo.InvariantCulture)),
+        new RDCoreDiagnosticCode(RDCoreDiagnosticCode.CorePrefix, 128).ToString()];
+
+    // the key of a resolved action's data that names the kind of module it creates (GeneratedModuleKind).
+    private const string ModuleKindDataKey = "moduleKind";
+
+    // the actions that write what the code uses at the range of a compile error: what is written in a module the code has, then each module that may be
+    // created; each with its edit, made and verified, or without it for a client that resolves it. A refused one is offered disabled, with why, to a client
+    // that shows it so.
+    private async Task<IReadOnlyList<CodeAction>> GenerateFromUseActionsAsync(DocumentUri lspUri, SourceRange range, CancellationToken token)
+    {
+        var documentUri = lspUri.ToUri();
+        if (generateFromUse is null)
+        {
+            return [];
+        }
+
+        var actions = new List<CodeAction>();
+        var createsFiles = client.TakesFileCreation();
+        foreach (var offer in await generateFromUse.OfferAsync(documentUri, range, createsFiles, token))
+        {
+            if (offer.Refusal is { } refusal)
+            {
+                if (ShowsDisabled)
+                {
+                    actions.Add(new CodeAction
+                    {
+                        Title = offer.Title, Kind = CodeActionHandler.RefactorGenerateFromUse, Disabled = new CodeActionDisabled { Reason = refusal },
+                    });
+                }
+
+                continue;
+            }
+
+            var action = new CodeAction { Title = offer.Title, Kind = CodeActionHandler.RefactorGenerateFromUse };
+            if (ResolvesEdits)
+            {
+                int? version = documents.TryGetDocument(documentUri, out var document) ? document.Version : null;
+                var data = ResolvedData(RefactoringKinds.GenerateFromUse, lspUri, range, version);
+                if (offer.Module is { } module)
+                {
+                    data[ModuleKindDataKey] = module.ToString();
+                }
+
+                actions.Add(action with { Data = data });
+            }
+            else if (await generateFromUse.GenerateAsync(documentUri, range, offer.Module, createsFiles, token) is { Edit: { } edit }
+                && ForTheClient(edit.ToWorkspaceEdit()) is { } applicable)
+            {
+                actions.Add(action with { Edit = applicable });
+            }
+        }
+
+        return actions;
+    }
+
+    // what a client resolves of what the code uses: its edit, verified, of the version of the document it was offered for; one that is refused, or whose
+    // document has changed since, is answered an error that says why.
+    private async Task<CodeAction> ResolveGenerationAsync(CodeAction action, JObject offered, CancellationToken token)
+    {
+        if (generateFromUse is null || !TryOfferedAt(offered, out var uri, out var range, out var version))
+        {
+            return action;
+        }
+
+        GeneratedModuleKind? module = offered[ModuleKindDataKey]?.ToString() is { } kind && Enum.TryParse<GeneratedModuleKind>(kind, out var parsed)
+            ? parsed
+            : null;
+        var answer = await generateFromUse.GenerateAsync(uri, range, module, client.TakesFileCreation(), token);
+        var refusal = answer.Edit is not null && answer.Version != version ? GenerateFromUseService.DocumentChanged() : answer.Refusal;
+        if (refusal is not null || answer.Edit is null)
+        {
+            throw new RpcErrorException(ErrorCodes.RequestFailed, error: null!, refusal ?? string.Empty);
+        }
+
+        try
+        {
+            return action with { Kind = CodeActionHandler.RefactorGenerateFromUse, Edit = Sendable(answer.Edit.ToWorkspaceEdit()) };
+        }
+        catch (WorkspaceEditNotSupportedException unsupported)
+        {
+            throw new RpcErrorException(ErrorCodes.RequestFailed, error: null!, unsupported.Message);
         }
     }
 
@@ -921,7 +1019,7 @@ internal sealed class CodeActions(
         var refusal = answer.Edits is not null && answer.Version != version ? ImplementInterfaceService.DocumentChanged() : answer.Refusal;
         if (refusal is not null || answer.Edits is null)
         {
-            throw new RpcErrorException(RequestFailedCode, error: null!, refusal ?? string.Empty);
+            throw new RpcErrorException(ErrorCodes.RequestFailed, error: null!, refusal ?? string.Empty);
         }
 
         try
@@ -933,7 +1031,7 @@ internal sealed class CodeActions(
         }
         catch (WorkspaceEditNotSupportedException unsupported)
         {
-            throw new RpcErrorException(RequestFailedCode, error: null!, unsupported.Message);
+            throw new RpcErrorException(ErrorCodes.RequestFailed, error: null!, unsupported.Message);
         }
     }
 
@@ -983,7 +1081,7 @@ internal sealed class CodeActions(
         var refusal = answer.Edits is not null && answer.Version != version ? FactoryMethodService.DocumentChanged() : answer.Refusal;
         if (refusal is not null || answer.Edits is null)
         {
-            throw new RpcErrorException(RequestFailedCode, error: null!, refusal ?? string.Empty);
+            throw new RpcErrorException(ErrorCodes.RequestFailed, error: null!, refusal ?? string.Empty);
         }
 
         try
@@ -995,7 +1093,7 @@ internal sealed class CodeActions(
         }
         catch (WorkspaceEditNotSupportedException unsupported)
         {
-            throw new RpcErrorException(RequestFailedCode, error: null!, unsupported.Message);
+            throw new RpcErrorException(ErrorCodes.RequestFailed, error: null!, unsupported.Message);
         }
     }
 
@@ -1033,7 +1131,7 @@ internal sealed class CodeActions(
         }
 
         var answer = await closerToUsage.ApplyAsync(documentUri, position, [], [], token);
-        return answer.Edit is not null && ForTheClient(LspEditOf(answer.Edit)) is { } applicable
+        return answer.Edit is not null && ForTheClient(answer.Edit.ToWorkspaceEdit()) is { } applicable
             ? new CodeAction { Title = title, Kind = CodeActionHandler.RefactorMoveCloserToUsage, Edit = applicable }
             : null;
     }
@@ -1069,18 +1167,8 @@ internal sealed class CodeActions(
     private static WorkspaceEdit LspEditOf(MemberMoveAnswer answer) => LspEditOf(answer.Document, answer.Version, answer.Edits!);
 
     // the edits of one document as LSP writes them, of the version they were made from.
-    private static WorkspaceEdit LspEditOf(Uri document, int? version, IReadOnlyList<RefactorTextEdit> edits) => new()
-    {
-        DocumentChanges = new Container<WorkspaceEditDocumentChange>(new WorkspaceEditDocumentChange(new TextDocumentEdit
-        {
-            TextDocument = new OptionalVersionedTextDocumentIdentifier { Uri = DocumentUri.From(document), Version = version },
-            Edits = new TextEditContainer(edits.Select(edit => new TextEdit
-            {
-                Range = new OmniSharp.Extensions.LanguageServer.Protocol.Models.Range(edit.Range.Start.Line, edit.Range.Start.Character, edit.Range.End.Line, edit.Range.End.Character),
-                NewText = edit.NewText,
-            })),
-        })),
-    };
+    private static WorkspaceEdit LspEditOf(Uri document, int? version, IReadOnlyList<RefactorTextEdit> edits)
+        => new RefactorWorkspaceEdit { Documents = [new RefactorDocumentEdit { Uri = document, Version = version, Edits = edits }] }.ToWorkspaceEdit();
 
     // what a client with no dialog extracts with: the defaults, but for the duplicates, which the user confirms each of where the client asks for change
     // annotations, and which are not replaced where it cannot.
@@ -1103,7 +1191,7 @@ internal sealed class CodeActions(
                 TextDocument = new OptionalVersionedTextDocumentIdentifier { Uri = DocumentUri.From(document.Uri!), Version = document.Version },
                 Edits = new TextEditContainer(document.Edits.Select(each =>
                 {
-                    var range = new OmniSharp.Extensions.LanguageServer.Protocol.Models.Range(each.Range.Start.Line, each.Range.Start.Character, each.Range.End.Line, each.Range.End.Character);
+                    var range = each.Range.ToLsp();
                     return AnnotationOf(document.Uri!, each.Range) is { } annotation
                         ? new AnnotatedTextEdit { Range = range, NewText = each.NewText, AnnotationId = annotation }
                         : new TextEdit { Range = range, NewText = each.NewText };
@@ -1270,6 +1358,7 @@ internal sealed class CodeActions(
                 RefactoringKinds.ImplementInterface => await ResolveImplementationAsync(request, offered, cancellationToken),
                 RefactoringKinds.AddFactoryMethod => await ResolveFactoryMethodAsync(request, offered, cancellationToken),
                 RefactoringKinds.DeclareAsClass => await ResolveDeclarationAsync(request, offered, cancellationToken),
+                RefactoringKinds.GenerateFromUse => await ResolveGenerationAsync(request, offered, cancellationToken),
                 _ => request,
             }
             : request;

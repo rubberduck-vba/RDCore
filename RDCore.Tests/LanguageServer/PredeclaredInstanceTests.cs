@@ -38,7 +38,7 @@ public sealed class PredeclaredInstanceTests
     {
         var main = (ModuleUri("Main"), ModuleType.StdModule, new ModuleParser().Parse(
             new Uri("file:///c:/ws/Main.bas"), $"Attribute VB_Name = \"Main\"\r\nOption Explicit\r\nSub Run()\r\n{string.Join("\r\n", body)}\r\nEnd Sub\r\n"));
-        var composition = WorkspaceSymbolResolver.ComposeWithScopes(Root, [.. modules, main], new IntrinsicSymbolResolver());
+        var composition = WorkspaceSymbolResolver.ComposeWithScopes(Root, [.. modules, main], new IntrinsicSymbolResolver(), true);
 
         Assert.IsTrue(composition.ScopeTree.TryGetScope(ModuleUri("Main.Run"), out var scope));
         var run = main.Item3.SyntaxTree!.Children.OfType<MemberDeclarationNode>().Single(member => member.Name == "Run");

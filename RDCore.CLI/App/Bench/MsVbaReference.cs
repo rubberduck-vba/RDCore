@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using RDCore.SDK.Workspace;
 
 namespace RDCore.CLI.App.Bench;
 
@@ -63,7 +64,7 @@ internal static partial class MsVbaHarness
         var text = new StringBuilder();
         void Line(string line = "") => text.Append(line).Append("\r\n");
 
-        Line($"Attribute VB_Name = \"{ModuleName}\"");
+        text.Append(ModuleHeader.NameAttribute(ModuleName, "\r\n"));
         Line("Option Explicit");
         Line("'  The harness of rdc bench-msvba: each case of the corpus called between two QueryPerformanceCounter reads, every run in microseconds, and the");
         Line("'  Excel automation cases run against a second Excel instance, so that MS-VBA crosses a process boundary as RD-VBA does.");

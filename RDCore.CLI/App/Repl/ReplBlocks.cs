@@ -175,22 +175,9 @@ internal sealed class ReplBlocks(ReplProgram program)
     // a line's number, and the statement after it and its blanks; whether there are blanks after the number.
     private static bool TrySplit(string line, out int number, out string statement, out bool spaced)
     {
-        var digits = 0;
-        while (digits < line.Length && char.IsAsciiDigit(line[digits]))
-        {
-            digits++;
-        }
-
         statement = string.Empty;
         spaced = false;
-        if (digits == 0 || !int.TryParse(line.AsSpan(0, digits), NumberStyles.None, CultureInfo.InvariantCulture, out number))
-        {
-            number = 0;
-            return false;
-        }
-
-        var rest = line[digits..];
-        if (rest.Length > 0 && !char.IsWhiteSpace(rest[0]))
+        if (!ReplInputParser.TrySplitNumber(line, out number, out var rest) || rest.Length > 0 && !char.IsWhiteSpace(rest[0]))
         {
             return false;
         }

@@ -54,12 +54,9 @@ public sealed partial class RuntimeExpressionEvaluator
         BoundUnary { Plan: null, Operation.Token: OperatorSymbolNames.UnaryArithmeticPrecedenceOp or OperatorSymbolNames.UnaryLetCoerceOp, Operand: var enclosed }
             => WideTypeOf(enclosed),
         BoundCall call when WideFunctionOf(call) is { } function && ExtendedIntermediates.Applies(function.Key) && WideTypeOf(function.Argument) is { } type
-            => function.Key switch
-            {
-                "IStdConversionModule.CSng/1" => VBSingleType.TypeInfo,
-                "IStdConversionModule.CDbl/1" => VBDoubleType.TypeInfo,
-                _ => type,
-            },
+            => function.Key == ExtendedIntermediates.CSngFunction ? VBSingleType.TypeInfo
+                : function.Key == ExtendedIntermediates.CDblFunction ? VBDoubleType.TypeInfo
+                : type,
         _ => null,
     };
 
@@ -294,7 +291,7 @@ public sealed partial class RuntimeExpressionEvaluator
             return Unvalued(EvaluateConverted(session, function.Argument, type, context));
         }
 
-        if (function.Key == "IStdMathModule.Sgn/1")
+        if (function.Key == ExtendedIntermediates.SgnFunction)
         {
             var argument = EvaluateWide(session, function.Argument, context);
             return argument.Failed ?? ResultOf(ExtendedIntermediates.SignOf(argument.Value, out var error), error, call);

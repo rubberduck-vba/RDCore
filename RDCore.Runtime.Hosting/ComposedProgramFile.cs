@@ -82,7 +82,7 @@ public static class ComposedProgramFile
         var image = ProgramCompositionImage.Of(await fileSystem.File.ReadAllTextAsync(full, cancellationToken), full);
 
         // a machine that calls a library of an extension with no code for it fails at the call: the program is refused before it runs instead.
-        if (ProgramServices.NotGiven(image, options.ExtensionLibraries) is [var missing, ..])
+        if (ProgramServices.NotGiven(image.ExtensionLibraries, options.ExtensionLibraries) is [var missing, ..])
         {
             throw new InvalidOperationException($"{full} calls the library '{missing}' of an extension, which the host does not give.");
         }

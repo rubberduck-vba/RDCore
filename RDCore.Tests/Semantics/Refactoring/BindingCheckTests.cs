@@ -29,7 +29,7 @@ public sealed class BindingCheckTests
         var first = new ModuleParser().Parse(Module1, module1);
         var second = new ModuleParser().Parse(Module2, module2);
         var composition = WorkspaceSymbolResolver.ComposeWithScopes(
-            Root, [(Module1, ModuleType.StdModule, first), (Module2, ModuleType.StdModule, second)], new IntrinsicSymbolResolver());
+            Root, [(Module1, ModuleType.StdModule, first), (Module2, ModuleType.StdModule, second)], new IntrinsicSymbolResolver(), true);
         return new RenameContext(composition.Resolver, composition.ScopeTree,
             [new RenameModule(Module1, first.SyntaxTree!, module1), new RenameModule(Module2, second.SyntaxTree!, module2)]);
     }

@@ -58,10 +58,9 @@ public sealed class StdLibSymbolProvider : ISymbolProvider
     /// </param>
     /// <param name="is64Bit">
     /// The pointer width of the environment these symbols are for: <c>LongPtr</c> is a different type
-    /// in each, so <c>Conversion.CLngPtr</c>'s return type depends on it. Defaults to <c>true</c>,
-    /// matching <c>SdkEnvironmentOptions.Is64Bit</c>'s own default.
+    /// in each, so <c>Conversion.CLngPtr</c>'s return type depends on it.
     /// </param>
-    public StdLibSymbolProvider(Uri workspaceRoot, bool is64Bit = true)
+    public StdLibSymbolProvider(Uri workspaceRoot, bool is64Bit)
     {
         _workspaceRoot = workspaceRoot;
         _is64Bit = is64Bit;
@@ -79,7 +78,7 @@ public sealed class StdLibSymbolProvider : ISymbolProvider
     /// </remarks>
     /// <param name="workspaceRoot">The workspace the symbols are addressed under.</param>
     /// <param name="is64Bit">The pointer width of the environment the symbols are for.</param>
-    public static IReadOnlyList<Symbol> SymbolsUnder(Uri workspaceRoot, bool is64Bit = true)
+    public static IReadOnlyList<Symbol> SymbolsUnder(Uri workspaceRoot, bool is64Bit)
         => _provided.GetOrAdd((workspaceRoot.AbsoluteUri, is64Bit), _ => [.. new StdLibSymbolProvider(workspaceRoot, is64Bit).ProvideSymbols()]);
 
     /// <inheritdoc/>

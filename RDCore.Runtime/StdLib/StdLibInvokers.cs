@@ -19,7 +19,7 @@ internal static partial class StdLibInvokers
     /// <summary>
     /// The invoker of the member the symbol reader keyed <paramref name="target"/> (<c>SymbolProperties.ExternalTarget</c>).
     /// </summary>
-    /// <returns><see langword="null"/> for a member none is generated for, which is invoked by reflection.</returns>
+    /// <returns><see langword="null"/> for a key no member has, or a member none is generated for, which no call invokes.</returns>
     public static partial StdLibInvoker? For(string target);
 
     // what a member returned, of the type it declares, as the dispatcher returns it: generic on the result, which is a struct, so that it is not boxed.

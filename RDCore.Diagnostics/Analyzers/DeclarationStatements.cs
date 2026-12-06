@@ -71,7 +71,7 @@ internal static class DeclarationStatements
 
             case ConstantDeclarationNode { ConstKind: not ConstKind.EnumMember, NameRange: { } constantName } constant:
                 name = constantName;
-                range = constant.Location.Range;
+                range = constant.SourceLocation.Range;
                 return true;
 
             default:

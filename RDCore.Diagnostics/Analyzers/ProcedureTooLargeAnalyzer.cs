@@ -27,7 +27,7 @@ internal sealed class ProcedureTooLargeAnalyzer : SyntaxTreeAnalyzer
     protected override IEnumerable<AnalyzerFinding> Analyze(ModuleNode module)
         => module.Descendants()
             .OfType<MemberDeclarationNode>()
-            .Where(member => member.MemberKind is MemberKind.Procedure or MemberKind.Function or MemberKind.PropertyGet or MemberKind.PropertyLet or MemberKind.PropertySet)
+            .Where(member => member.MemberKind.IsProcedure())
             .Select(procedure => (Procedure: procedure, Statements: procedure.Descendants().OfType<StatementNode>().Count()))
             .Where(counted => counted.Statements > MaxStatements)
             .Select(counted => new AnalyzerFinding(

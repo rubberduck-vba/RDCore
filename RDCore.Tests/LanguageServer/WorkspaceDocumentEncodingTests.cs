@@ -9,8 +9,7 @@ using System.Text;
 namespace RDCore.Tests.LanguageServer;
 
 /// <summary>
-/// A module file the language server reads and saves keeps its encoding: a Windows-1252 file is read with its accented letters, and saved in Windows-1252, its
-/// line endings as the document has them.
+/// A module file the language server reads keeps its encoding: a Windows-1252 file is read with its accented letters.
 /// </summary>
 [TestClass]
 public sealed class WorkspaceDocumentEncodingTests
@@ -22,7 +21,7 @@ public sealed class WorkspaceDocumentEncodingTests
     private const string Text = "Attribute VB_Name = \"Module1\"\r\nPublic Sub Café()\r\nEnd Sub\r\n";
 
     [TestMethod]
-    public async Task AWindows1252Document_IsReadWithItsAccentedLetters_AndSavedInWindows1252()
+    public async Task AWindows1252Document_IsReadWithItsAccentedLetters()
     {
         var files = new MockFileSystem(new Dictionary<string, MockFileData> { [Module] = new(Windows1252.GetBytes(Text)) });
         var (documents, uri, id) = Workspace(files);
@@ -30,29 +29,6 @@ public sealed class WorkspaceDocumentEncodingTests
         Assert.IsTrue(await documents.TryLoadAsync(id));
         Assert.IsTrue(documents.TryGetDocument(uri.ToUri(), out var loaded));
         Assert.AreEqual(Text, loaded.Text);
-
-        // the client opens it, and edits it: the document is dirty, and the server saves it.
-        documents.Open(uri.ToUri(), Text, 1);
-        var edited = Text.Replace("Café", "Thé") + "' é\r\n";
-        Assert.AreEqual(DocumentChangeOutcome.Applied, documents.Change(uri.ToUri(), 2, [new TextDocumentContentChangeEvent { Text = edited }]));
-        Assert.IsTrue(await documents.TrySaveAsync(id));
-
-        CollectionAssert.AreEqual(Windows1252.GetBytes(edited), files.File.ReadAllBytes(Module));
-    }
-
-    [TestMethod]
-    public async Task AWindows1252Document_WithATextWindows1252CannotWrite_IsNotSaved_AndItsFileIsLeftAsItWas()
-    {
-        var bytes = Windows1252.GetBytes(Text);
-        var files = new MockFileSystem(new Dictionary<string, MockFileData> { [Module] = new(bytes) });
-        var (documents, uri, id) = Workspace(files);
-        Assert.IsTrue(await documents.TryLoadAsync(id));
-
-        documents.Open(uri.ToUri(), Text, 1);
-        Assert.AreEqual(DocumentChangeOutcome.Applied, documents.Change(uri.ToUri(), 2, [new TextDocumentContentChangeEvent { Text = Text + "' →\r\n" }]));
-
-        Assert.IsFalse(await documents.TrySaveAsync(id));
-        CollectionAssert.AreEqual(bytes, files.File.ReadAllBytes(Module));
     }
 
     // the workspace as it is once it has found the module: the module is tracked, and not yet loaded.

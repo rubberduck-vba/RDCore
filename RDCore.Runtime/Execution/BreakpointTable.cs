@@ -15,7 +15,11 @@ namespace RDCore.Runtime.Execution;
 public sealed class BreakpointTable : IInstructionBreakpointTable
 {
     private readonly Lock _sync = new();
-    private volatile ImmutableDictionary<string, ImmutableDictionary<int, ExpressionNode?>> _lines = ImmutableDictionary<string, ImmutableDictionary<int, ExpressionNode?>>.Empty;
+    // the conditions by line, of each document of each module: a module made of parts (RD-VBAL §5.1) is written in several documents, each with lines of
+    // its own.
+    private volatile ImmutableDictionary<string, ImmutableDictionary<Uri, ImmutableDictionary<int, ExpressionNode?>>> _lines = Empty;
+    private static readonly ImmutableDictionary<string, ImmutableDictionary<Uri, ImmutableDictionary<int, ExpressionNode?>>> Empty
+        = ImmutableDictionary<string, ImmutableDictionary<Uri, ImmutableDictionary<int, ExpressionNode?>>>.Empty;
     private int _version;
     private readonly ConditionalWeakTable<InstructionList, Resolved> _resolved = [];
 
@@ -31,7 +35,7 @@ public sealed class BreakpointTable : IInstructionBreakpointTable
     internal int Version => Volatile.Read(ref _version);
 
     /// <inheritdoc/>
-    public void Set(string module, IReadOnlyCollection<RuntimeBreakpoint> breakpoints)
+    public void Set(string module, Uri document, IReadOnlyCollection<RuntimeBreakpoint> breakpoints)
     {
         // one breakpoint per line: a line asked for twice is the last one asked.
         var lines = ImmutableDictionary.CreateBuilder<int, ExpressionNode?>();
@@ -42,7 +46,9 @@ public sealed class BreakpointTable : IInstructionBreakpointTable
 
         lock (_sync)
         {
-            _lines = lines.Count == 0 ? _lines.Remove(module) : _lines.SetItem(module, lines.ToImmutable());
+            var documents = _lines.GetValueOrDefault(module, ImmutableDictionary<Uri, ImmutableDictionary<int, ExpressionNode?>>.Empty);
+            documents = lines.Count == 0 ? documents.Remove(document) : documents.SetItem(document, lines.ToImmutable());
+            _lines = documents.IsEmpty ? _lines.Remove(module) : _lines.SetItem(module, documents);
             _version++;
         }
     }
@@ -52,7 +58,7 @@ public sealed class BreakpointTable : IInstructionBreakpointTable
     {
         lock (_sync)
         {
-            _lines = ImmutableDictionary<string, ImmutableDictionary<int, ExpressionNode?>>.Empty;
+            _lines = Empty;
             _version++;
         }
     }
@@ -69,19 +75,20 @@ public sealed class BreakpointTable : IInstructionBreakpointTable
         return resolved.Offsets.TryGetValue(offset, out condition);
     }
 
-    // the first instruction of the body that is on each of the module's lines.
+    // the first instruction of the body that is on each of the module's lines: a line of the document the instruction is written in.
     private ImmutableDictionary<int, ExpressionNode?> Resolve(string module, InstructionList body)
     {
-        if (!_lines.TryGetValue(module, out var lines))
+        if (!_lines.TryGetValue(module, out var documents))
         {
             return ImmutableDictionary<int, ExpressionNode?>.Empty;
         }
 
         var offsets = ImmutableDictionary.CreateBuilder<int, ExpressionNode?>();
-        var seen = new HashSet<int>();
+        var seen = new HashSet<(Uri, int)>();
         foreach (var instruction in body.Items)
         {
-            if (LineOf(instruction) is { } line && lines.TryGetValue(line, out var condition) && seen.Add(line))
+            if (LocationOf(instruction) is { Uri: var document, Range.Start.Line: var line } && documents.TryGetValue(document, out var lines)
+                && lines.TryGetValue(line, out var condition) && seen.Add((document, line)))
             {
                 offsets[instruction.Offset] = condition;
             }
@@ -99,12 +106,14 @@ public sealed class BreakpointTable : IInstructionBreakpointTable
     public static int? LineOf(Instruction instruction) => LocationOf(instruction)?.Range.Start.Line;
 
     /// <summary>
-    /// Whether a line is one a program can wait at: an instruction of one of the bodies is on it (<see cref="LineOf"/>).
+    /// Whether a line of a document is one a program can wait at: an instruction of one of the bodies is on it (<see cref="LocationOf"/>).
     /// </summary>
     /// <param name="bodies">The bodies of the module's procedures.</param>
-    /// <param name="line">A zero-based line of the source.</param>
-    public static bool Verify(IEnumerable<InstructionList> bodies, int line)
-        => bodies.Any(body => body.Items.Any(instruction => LineOf(instruction) == line));
+    /// <param name="document">The document the line is of: the module's, or one of its parts'.</param>
+    /// <param name="line">A zero-based line of the document.</param>
+    public static bool Verify(IEnumerable<InstructionList> bodies, Uri document, int line)
+        => bodies.Any(body => body.Items.Any(instruction => LocationOf(instruction) is { Uri: var written, Range.Start.Line: var at }
+            && written == document && at == line));
 
     // where a move of the program counter to the line lands: the first instruction on it, or else on the first line after it that has one.
     public static bool TryGetOffsetAtLine(InstructionList body, int line, out int offset)

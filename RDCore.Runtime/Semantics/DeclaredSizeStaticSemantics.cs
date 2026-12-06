@@ -12,6 +12,7 @@ using RDCore.SDK.Model.Types;
 using RDCore.SDK.Model.Values.Abstract;
 using RDCore.SDK.Model.Values.Intrinsic;
 using RDCore.SDK.Runtime.Abstract.Execution;
+using RDCore.SDK.Semantics;
 using RDCore.Runtime.LanguageCore.Static;
 using System.Collections.Immutable;
 using RDCore.Runtime.LanguageCore.Errors;
@@ -85,14 +86,7 @@ public static class DeclaredSizeStaticSemantics
         {
             yield return member;
 
-            var locals = member switch
-            {
-                VBReturningMemberSymbol returning => returning.Locals,
-                VBProcedureMemberSymbol procedure => procedure.Locals,
-                _ => [],
-            };
-
-            foreach (var local in locals)
+            foreach (var local in MemberLocals.Of(member))
             {
                 yield return local;
             }
@@ -107,7 +101,7 @@ public static class DeclaredSizeStaticSemantics
     private static VBCompileErrorInfo? LengthError(
         IRuntimeSession session, ArrayBoundEvaluator bounds, AsTypeExpressionNode asType, string length, Uri scope, bool isExplicit)
     {
-        var location = asType.Location;
+        var location = asType.SourceLocation;
         if (char.IsAsciiDigit(length[0]) || length[0] == '&')
         {
             return !VBFixedStringType.TryParseLengthLiteral(length, out var written) || written > VBFixedStringType.MaxWrittenLength
@@ -172,7 +166,8 @@ public static class DeclaredSizeStaticSemantics
                 if (!bounds.TryEvaluate(session, context, expression, out var value, out var failure))
                 {
                     overflow ??= failure.ErrorInfo?.ErrorId == (int)VBRuntimeErrorId.Overflow
-                        ? VBCompileErrorInfo.For(VBCompileErrorId.Overflow, expression.Location, string.Format(Exceptions.VBCompileError_ArrayBoundOverflow_Verbose, array.Name))
+                        ? VBCompileErrorInfo.For(VBCompileErrorId.Overflow, expression.SourceLocation,
+                            string.Format(Exceptions.VBCompileError_ArrayBoundOverflow_Verbose, array.Name))
                         : null;
                     continue;
                 }
@@ -195,7 +190,7 @@ public static class DeclaredSizeStaticSemantics
 
             if (bound.UpperExpression is { } upperExpression && upper is { } upperValue && (bound.LowerExpression is null ? upperValue < 0 : lower is { } lowerValue && upperValue < lowerValue))
             {
-                yield return VBCompileErrorInfo.For(VBCompileErrorId.RangeHasNoValues, upperExpression.Location, array.Name);
+                yield return VBCompileErrorInfo.For(VBCompileErrorId.RangeHasNoValues, upperExpression.SourceLocation, array.Name);
             }
         }
     }
@@ -228,7 +223,7 @@ public static class DeclaredSizeStaticSemantics
         }
 
         return VBArrayValue.LengthOf(dimensions) > VBArrayValue.MaximumLength
-            ? VBCompileErrorInfo.For(VBCompileErrorId.OutOfMemory, last.Location,
+            ? VBCompileErrorInfo.For(VBCompileErrorId.OutOfMemory, last.SourceLocation,
                 string.Format(Exceptions.VBCompileError_OutOfMemory_ArrayElements_Verbose, array.Name, VBArrayValue.MaximumLength))
             : null;
     }

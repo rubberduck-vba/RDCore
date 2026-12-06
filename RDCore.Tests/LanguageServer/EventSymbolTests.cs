@@ -30,7 +30,7 @@ public sealed class EventSymbolTests
 
     private static VBClassModuleSymbol Compose(string name, params (Uri, ModuleType, ModuleParseResult)[] modules)
         => Assert.IsInstanceOfType<VBClassModuleSymbol>(
-            WorkspaceSymbolResolver.Compose(Root, modules, new IntrinsicSymbolResolver())
+            WorkspaceSymbolResolver.Compose(Root, modules, new IntrinsicSymbolResolver(), true)
                 .ResolveType(name, ScopeKind.Global, ModuleUri(name)).Symbol);
 
     private const string SourceBody =

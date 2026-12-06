@@ -13,6 +13,8 @@ using RDCore.SDK.Model.Symbols.VBProject;
 using RDCore.SDK.Model.Types;
 using RDCore.SDK.Model.Types.Abstract;
 using RDCore.Runtime.LanguageCore.Binding;
+using RDCore.Runtime.LanguageCore.StdLib.Abstract;
+using System.Collections.Immutable;
 
 namespace RDCore.Runtime.Compiled;
 
@@ -64,6 +66,19 @@ internal sealed partial class ProcedureAnalysis
         }
 
         return array;
+    }
+
+    // an array parameter held in its caller's cell (AliasSlots): an array slot from the start, which the call gives the cell of, named in the body or not.
+    private bool TryHoldArray(VBType? type, int slot, Symbol symbol)
+    {
+        if (type is not VBArrayType { ItemType: var item })
+        {
+            return false;
+        }
+
+        _arrays[slot] = ArrayOfItems(slot, item);
+        _slotSymbols[slot] = symbol;
+        return true;
     }
 
     // an array whose elements are of item, numbered number: an element of an enumeration is a Long, held as the bytes of one (VBArrayValue.ElementEncoding).
@@ -123,7 +138,8 @@ internal sealed partial class ProcedureAnalysis
     {
         if (index.Arguments.Length is < 1 or > MaxElementRank)
         {
-            Refuse(IneligibilityKind.Element, index.Arguments.Length.ToString(System.Globalization.CultureInfo.InvariantCulture), index.Expression.Location);
+            Refuse(IneligibilityKind.Element, index.Arguments.Length.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                index.Expression.SourceLocation);
             return null;
         }
 
@@ -161,7 +177,7 @@ internal sealed partial class ProcedureAnalysis
 
         if (ArrayOf(bound.Array) is not { } array)
         {
-            Refuse(IneligibilityKind.Element, bound.ArrayBound.Kind == ArrayBoundKind.Upper ? "UBound" : "LBound", bound.Expression.Location);
+            Refuse(IneligibilityKind.Element, bound.ArrayBound.Kind == ArrayBoundKind.Upper ? "UBound" : "LBound", bound.Expression.SourceLocation);
             return null;
         }
 
@@ -188,9 +204,8 @@ internal sealed partial class ProcedureAnalysis
             return null;
         }
 
-        var optionBase = variable.ScopeKind is not ScopeKind.Local ? DeclaredVariableDefaults.ModuleOptionBaseOf(_session, variable)
-            : _session.Symbols.TryGetModule(SymbolUri.ModuleNameOf(_procedure.ParentUri), out var module) ? module.Directives.Base
-            : 0;
+        Symbol declared = variable.ScopeKind is ScopeKind.Local ? _procedure : variable;
+        var optionBase = Execution.RuntimeProcedureInvoker.DeclaringModuleDirectives(_session.Symbols, declared).Base;
         var which = (dimension as ConstantNode)?.Integral ?? 1;
         if (DeclaredVariableDefaults.DimensionsOf(_session, new ArrayBoundEvaluator(_evaluator, letCoercion), variable, optionBase) is not { } dimensions
             || which < 1 || which > dimensions.Length)
@@ -205,13 +220,17 @@ internal sealed partial class ProcedureAnalysis
     private bool IsVariantElement(BoundNode node) => ElementOf(node) is { } index && ArrayOf(index.Callee) is { Class: ElementClass.Variant };
 
     // the function of the standard library a VariantInformationNode answers for library, if it is one: IsEmpty, IsNull or VarType.
-    private static VariantInformation? VariantInformationOf(Symbol library) => library.GetProperty(SymbolProperties.ExternalTarget) switch
+    private static VariantInformation? VariantInformationOf(Symbol library)
+        => library.GetProperty(SymbolProperties.ExternalTarget) is { } target && VariantInformationFunctions.TryGetValue(target, out var information)
+            ? information
+            : null;
+
+    private static readonly ImmutableDictionary<string, VariantInformation> VariantInformationFunctions = new Dictionary<string, VariantInformation>
     {
-        "IStdInformationModule.IsEmpty/1" => VariantInformation.IsEmpty,
-        "IStdInformationModule.IsNull/1" => VariantInformation.IsNull,
-        "IStdInformationModule.VarType/1" => VariantInformation.VarType,
-        _ => null,
-    };
+        [Target<IStdInformationModule>(nameof(IStdInformationModule.IsEmpty))] = VariantInformation.IsEmpty,
+        [Target<IStdInformationModule>(nameof(IStdInformationModule.IsNull))] = VariantInformation.IsNull,
+        [Target<IStdInformationModule>(nameof(IStdInformationModule.VarType))] = VariantInformation.VarType,
+    }.ToImmutableDictionary(StringComparer.Ordinal);
 
     // whether node is a Variant compiled code reads in its cell: a Variant of the activation, or an element of an array of Variants.
     private bool IsVariantInItsCell(BoundNode node)
@@ -269,7 +288,7 @@ internal sealed partial class ProcedureAnalysis
     // instruction that calls inside an expression (ObjectCallOf): `IntersectsAny(Position) Is Nothing`.
     private bool IsReturnedObject(BoundNode node)
         => _nesting is not null && !_withoutObjectCalls
-            && (node is BoundCall { Procedure: var called } && !IsCompiledLibrary(called) && !IsVariantLibrary(called)
+            && (node is BoundCall { Procedure: var called } && !IsCalledOnPayloads(called)
                 || node is BoundMember { Member: VBFunctionMemberSymbol or VBPropertyGetMemberSymbol });
 
     // left Is right where either is an element of an array of objects, an object field of a record, or what a call returns (MS-VBAL §5.6.9.7): each operand
@@ -367,7 +386,7 @@ internal sealed partial class ProcedureAnalysis
         var mark = _reasons.Count;
         var payloads = bounds?.Dimensions.All(dimension => (dimension.LowerBound is not { } lower || Payload(Bind(lower)) is not null)
             && Payload(Bind(dimension.UpperBound)) is not null) ?? true;
-        _reasons.RemoveRange(mark, _reasons.Count - mark);
+        ForgetReasonsSince(mark);
         return payloads;
     }
 }

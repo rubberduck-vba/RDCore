@@ -3,6 +3,7 @@ using RDCore.CLI.App.Repl;
 using RDCore.CLI.App.Repl.Commands;
 using RDCore.SDK.Client;
 using RDCore.SDK.Platform.Protocol;
+using RDCore.SDK.Workspace;
 using System.IO.Abstractions.TestingHelpers;
 
 namespace RDCore.Tests.Cli.Repl;
@@ -47,7 +48,7 @@ public sealed class ReplClearProgramTests
         Received.InOrder(() =>
         {
             _ = _platform.DiscardAsync(ReplProgram.ModuleName, Arg.Any<CancellationToken>());
-            _ = _platform.ExecuteAsync(Arg.Any<string>(), ReplProgram.ModuleName, ReplProgram.EntryPointName, Arg.Any<CancellationToken>());
+            _ = _platform.ExecuteAsync(Arg.Any<string>(), ReplProgram.ModuleName, BasicProgramText.EntryPointName, Arg.Any<CancellationToken>());
         });
     }
 
@@ -109,7 +110,7 @@ public sealed class ReplClearProgramTests
         await RunAsync();
 
         await _platform.DidNotReceiveWithAnyArgs().DiscardAsync(default!, default);
-        await _platform.Received(1).ExecuteAsync(Arg.Any<string>(), ReplProgram.ModuleName, ReplProgram.EntryPointName, Arg.Any<CancellationToken>());
+        await _platform.Received(1).ExecuteAsync(Arg.Any<string>(), ReplProgram.ModuleName, BasicProgramText.EntryPointName, Arg.Any<CancellationToken>());
     }
 
     [TestMethod]

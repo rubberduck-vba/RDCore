@@ -8,52 +8,17 @@ using RDCore.SDK.Semantics.Refactoring;
 namespace RDCore.LanguageServer.Refactoring;
 
 /// <summary>
-/// Reorder Parameters (<see cref="RefactoringKinds.ReorderParameters"/>), of the procedure at a position of a document: what it asks and what it refuses or
-/// may change, and the edit it makes with the order the user puts the parameters in.
-/// </summary>
-internal interface IParameterReorderService
-{
-    /// <summary>
-    /// The parameters of the procedure at a position, as a list the user puts in another order, and why their order cannot be changed, or what an order can
-    /// change of what the code does.
-    /// </summary>
-    /// <param name="documentUri">The document.</param>
-    /// <param name="position">The position, in the text of the document: on the procedure's name, or on the declaration of one of its parameters.</param>
-    /// <param name="token">A token that cancels the composition of the workspace.</param>
-    /// <returns>The choice and the notices: a refusal, or the calls whose arguments an order can evaluate in another order.</returns>
-    Task<RefactorPrepareResult> PrepareAsync(Uri documentUri, SourcePosition position, CancellationToken token);
-
-    /// <summary>
-    /// The edit that puts the parameters of the procedure at a position in the order the user answers, with the arguments of every call to it; or why it is
-    /// not made.
-    /// </summary>
-    /// <param name="documentUri">The document.</param>
-    /// <param name="position">The position, in the text of the document.</param>
-    /// <param name="answers">The answer to the list of the parameters; an item that is not answered stays where it is.</param>
-    /// <param name="accepted">The codes of the changes the user accepted.</param>
-    /// <param name="token">A token that cancels the composition of the workspace.</param>
-    /// <returns>The edit, or why it is not made.</returns>
-    Task<ParameterReorderAnswer> ApplyAsync(
-        Uri documentUri, SourcePosition position, IReadOnlyList<RefactorAnswer> answers, IReadOnlyList<string> accepted, CancellationToken token);
-
-    /// <summary>
-    /// The title of the code action that reorders the parameters of the procedure at a position, and why it is refused; <see langword="null"/> where no
-    /// procedure has parameters to reorder.
-    /// </summary>
-    /// <param name="documentUri">The document.</param>
-    /// <param name="position">The position, in the text of the document.</param>
-    /// <param name="token">A token that cancels the composition of the workspace.</param>
-    Task<(string Title, string? Refusal)?> OfferAsync(Uri documentUri, SourcePosition position, CancellationToken token);
-}
-
-/// <summary>
 /// The edit that reorders the parameters of a procedure, or why it is not made.
 /// </summary>
 /// <param name="Edit">The edit; <see langword="null"/> when it is not made.</param>
 /// <param name="Refusal">Why it is not made, in the language of the user interface; <see langword="null"/> when it is.</param>
 internal sealed record class ParameterReorderAnswer(RefactorWorkspaceEdit? Edit, string? Refusal);
 
-internal sealed class ParameterReorderService(IRenameService rename) : IParameterReorderService
+/// <summary>
+/// Reorder Parameters (<see cref="RefactoringKinds.ReorderParameters"/>), of the procedure at a position of a document: what it asks and what it refuses or
+/// may change, and the edit it makes with the order the user puts the parameters in.
+/// </summary>
+internal sealed class ParameterReorderService(RenameService rename)
 {
     /// <summary>
     /// The choice of the order of the parameters: a list, whose items are the parameters by name.
@@ -93,6 +58,7 @@ internal sealed class ParameterReorderService(IRenameService rename) : IParamete
         };
     }
 
+    // the arguments of every call follow the parameters; a parameter the answer does not list stays where it is.
     public async Task<ParameterReorderAnswer> ApplyAsync(
         Uri documentUri, SourcePosition position, IReadOnlyList<RefactorAnswer> answers, IReadOnlyList<string> accepted, CancellationToken token)
     {

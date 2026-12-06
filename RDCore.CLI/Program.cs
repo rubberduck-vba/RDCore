@@ -99,16 +99,14 @@ public class Program
             // the process that makes the calls a program makes to the outside world.
             if (string.Equals(mode, RDCoreServerProcess.ExternalMode, StringComparison.OrdinalIgnoreCase))
             {
-                using var externalHost = new MachineExternalHost("RDCore.ExternalHost.log");
-                return await externalHost.RunAsync(args);
+                return await new MachineExternalHost("RDCore.ExternalHost.log").RunMainAsync(args);
             }
 
             // RDCORE_MODE=host (set by the language server when it launches rdc.exe): run as the RD-VBA
             // environment host, an LSP server. Otherwise rdc.exe is an LSP client (a workspace URI is required).
             if (string.Equals(mode, RDCoreServerProcess.HostMode, StringComparison.OrdinalIgnoreCase))
             {
-                using var environmentHost = new RDCoreConsoleEnvironmentHost();
-                return await environmentHost.RunAsync(args);
+                return await new RDCoreConsoleEnvironmentHost().RunMainAsync(args);
             }
 
             // a leading non-option token is a command verb (e.g. rdc.exe describe-ext …): command mode,
@@ -172,7 +170,7 @@ internal class RDCoreConsoleClientHost(ReplWorkspace? scratchWorkspace = null) :
 {
     protected override IEnumerable<(string, string?)> ConfigureOverrides(string[] initialArgs, SdkAppCommandLineArgs baseArgs)
         => [
-            ("CLI:UnsafeDevMode", baseArgs.UnsafeDevMode?.ToString() ?? false.ToString()),
+            ("CLI:UnsafeDevMode", baseArgs.UnsafeDevMode.ToString()),
             // an interactive shell is written in the platform's BASIC, and the language is what decides the rest: a variable that a line
             // assigns is the one the next line reads, the standard library is RDC rather than VBA, and a bare Print is a statement. The
             // servers are told, when they are started and in the initializationOptions of the initialize request.
@@ -193,15 +191,13 @@ internal class RDCoreConsoleClientHost(ReplWorkspace? scratchWorkspace = null) :
             .Configure<AppOptions>(configuration.GetSection($"{SettingsSchema.Root}:{AppOptions.Section}"))
             // the details of a run-time error, as the console words them.
             .Configure<VerboseMessageOptions>(configuration.GetSection($"{SettingsSchema.Root}:{AppOptions.Section}:{nameof(AppOptions.VerboseMessages)}"))
-            .AddVerboseMessages()
+            .AddSingleton<VerboseMessageFormatter>()
             .AddSingleton<IAppThemeService, AppThemeService>()
-            .AddSingleton<IAppThemeLoaderService, AppThemeLoaderService>()
+            .AddSingleton<AppThemeLoaderService>()
             .AddSingleton(Spectre.Console.AnsiConsole.Console)
             .AddSingleton<IConsoleMessageWriter, SpectreConsoleMessageWriter>()
             .AddSingleton<IConsoleShellFrame, ConsoleShellFrame>()
             .AddSingleton<ReplSplash>()
-            .AddSingleton<ShowSplashReplCommand>()
-            .AddSingleton<ShowMemoryReplCommand>()
             // the interactive shell and everything it acts on:
             // the program's statements are stored indented by the settings as they are, and indented again when they change. A shell that was given a workspace
             // (no scratch one of its own) runs its lines in that workspace's project, and has no numbered program.
@@ -272,6 +268,7 @@ internal class RDCoreConsoleClientHost(ReplWorkspace? scratchWorkspace = null) :
                 {
                     var blocks = provider.GetRequiredService<ReplBlocks>();
                     var ghostText = new ReplGhostText(provider.GetRequiredService<ReplProgram>());
+                    var questions = provider.GetRequiredService<ReplServerQuestions>();
                     var editor = new ConsolePromptEditor(
                         provider.GetRequiredService<IConsoleKeys>(),
                         System.Console.Out,
@@ -290,7 +287,8 @@ internal class RDCoreConsoleClientHost(ReplWorkspace? scratchWorkspace = null) :
                         // the options of a command's argument are listed as the space after the command is typed, before the first letter of one is.
                         ListAfterSpace = provider.GetRequiredService<ReplCompletion>().ListsAfterSpace,
                         // a question the language server asks is asked at once while nothing is typed, and waits for the line to be entered otherwise.
-                        Interjections = provider.GetRequiredService<ReplServerQuestions>(),
+                        InterjectionWaiting = () => questions.Waiting,
+                        AskInterjections = questions.AskWaiting,
                     };
 
                     // from now on, the shell's messages are written above the line being edited, not over it.
@@ -345,28 +343,17 @@ internal class RDCoreConsoleClientHost(ReplWorkspace? scratchWorkspace = null) :
     protected override void ShowSplash(IServiceProvider provider, IReadOnlyList<string> args)
         => provider.GetRequiredService<ReplSplash>().Write(provider.GetRequiredService<IReplConsole>());
 
-    /// <summary>
-    /// Runs the interactive shell for the lifetime of the connection.
-    /// </summary>
-    /// <remarks>
-    /// The base implementation parks until a Ctrl+C or a SIGTERM, which is what a client with no user
-    /// interface wants; the shell is that wait, with a prompt. It is not called: its own log line tells
-    /// the user to press Ctrl+C to exit, which is exactly what Ctrl+C no longer does here, and the
-    /// graceful LSP shutdown it performs afterwards is two lines this does itself.
-    /// </remarks>
-    protected override async Task AfterAppRunAsync(IServiceProvider provider)
+    // the interactive shell is the session: the base parks until a Ctrl+C, and its log line tells the user to press it, which is what Ctrl+C no longer
+    // does here.
+    protected override async Task RunSessionAsync(IServiceProvider provider, CancellationToken stopping)
     {
-        var lifetime = provider.GetRequiredService<IHostApplicationLifetime>();
         try
         {
-            await provider.GetRequiredService<ReplShell>().RunAsync(lifetime.ApplicationStopping);
+            await provider.GetRequiredService<ReplShell>().RunAsync(stopping);
         }
         finally
         {
-            lifetime.StopApplication();
             provider.GetRequiredService<IConsoleShellFrame>().Restore();
-            // graceful LSP shutdown/exit of the language server before the host tears down.
-            await provider.GetRequiredService<RDCoreConsoleClientApp>().ShutdownAsync();
         }
     }
 
@@ -394,8 +381,6 @@ internal class RDCoreConsoleClientApp(
     ILogger<RDCoreConsoleClientApp> logger)
     : RDCoreClientApp(options, connectionFactory, logger)
 {
-    public override CoreServerComponent PlatformComponent => CoreServerComponent.ClientApp;
-
     // the shell shows the progress of the work the language server does, where its console can draw it.
     protected override bool SupportsWorkDoneProgress => !System.Console.IsOutputRedirected;
 
@@ -447,12 +432,6 @@ internal class RDCoreConsoleClientApp(
             .AddSingleton(sessionStops)
             .AddSingleton(new LiveSettingsNotifier(NotifyLiveSettingsChangedAsync));
 
-    protected override ClientCapabilities ConfigureClientCapabilities(ClientCapabilities capabilities)
-    {
-        // TODO
-        return capabilities;
-    }
-
     protected override void ConfigureHandlers(IRDCoreLSPHandlerConfigurationBuilder builder)
         => builder
             .WithHandler<ReplMessageBoxHandler>()
@@ -476,8 +455,6 @@ internal class RDCoreConsoleClientApp(
         // TODO
         LogIfEnabled(LogLevel.Information, "Requesting syntax trees...");
     }
-
-    protected override void Dispose(bool disposing) { }
 }
 
 /// <summary>
@@ -529,7 +506,7 @@ internal class RDCoreConsoleCommandHost : AppHost<RDCoreConsoleCommandApp>
             .Configure<AppOptions>(configuration.GetSection($"{SettingsSchema.Root}:{AppOptions.Section}"))
             .AddSingleton<IAppThemeService, AppThemeService>()
             .AddSingleton<IConsoleShellFrame, ConsoleShellFrame>()
-            .AddSingleton<IAppThemeLoaderService, AppThemeLoaderService>()
+            .AddSingleton<AppThemeLoaderService>()
             .AddSingleton(Spectre.Console.AnsiConsole.Console)
             .AddSingleton<IConsoleMessageWriter, SpectreConsoleMessageWriter>()
             // native verbs first: NativeCliCommandProvider is enumerated before the extension one, so
@@ -560,7 +537,7 @@ internal class RDCoreConsoleCommandHost : AppHost<RDCoreConsoleCommandApp>
             .AddSingleton<RDCore.CLI.App.Bench.BenchRunner>()
             .AddSingleton<ICliCommandProvider, NativeCliCommandProvider>()
             .AddSingleton<ICliCommandProvider, ExtensionCliCommandProvider>()
-            .AddSingleton<ICliCommandDispatcher, CliCommandDispatcher>();
+            .AddSingleton<CliCommandDispatcher>();
     }
 
     // route ILogger<T> in command mode through the same Spectre-backed console writer, so CLI code
@@ -582,7 +559,7 @@ internal class RDCoreConsoleCommandHost : AppHost<RDCoreConsoleCommandApp>
 }
 
 internal sealed class RDCoreConsoleCommandApp(
-    ICliCommandDispatcher dispatcher,
+    CliCommandDispatcher dispatcher,
     ILogger<RDCoreConsoleCommandApp> logger) : IRDCoreApp
 {
     public CoreServerComponent PlatformComponent => CoreServerComponent.ClientApp;
@@ -649,7 +626,9 @@ internal class RDCoreConsoleEnvironmentHost : RDCorePlatformServerHost<RDCoreCon
             // the sessions a test runner and the assistant run the project's procedures in, apart from the shell's.
             .AddSingleton<RunSessions>()
             // the annotations the platform's extensions declare, which say the members an extension calls from outside the project.
-            .AddSingleton<IHostExtensionAnnotations, HostExtensionAnnotations>();
+            .AddSingleton(provider => RDCore.SDK.Extensibility.Annotations.AnnotationCatalogue.From(
+                provider.GetRequiredService<RDCore.SDK.Extensibility.IExtensionsProvider>(),
+                provider.GetRequiredService<ILoggerFactory>().CreateLogger("RDCore.CLI.Host")));
     }
 
     protected override string? LogFileName => "RDCore.EnvironmentHost.log";
@@ -695,18 +674,13 @@ internal class RDCoreConsoleEnvironmentHostApp(
             .WithHandler<HostPeekHandler>()
             .WithHandler<HostPokeHandler>();
 
-    // bridge the outer-container singleton into the language-server handler container so a handler
-    // resolves the same session provider the app composes on initialize.
+    // the handlers are built by the language-server container, which resolves what it does not register from the outer (host) container: the same singletons,
+    // which the outer container owns and disposes. These are the instances the app composes on initialize, and the configured options.
     protected override void ConfigureServices(IServiceCollection services)
         => services
             .AddSingleton(sessionProvider)
-            .AddSingleton(_ => ExternalServices.GetRequiredService<IProjectAnalysisSessions>())
-            .AddSingleton(_ => ExternalServices.GetRequiredService<RunSessions>())
-            .AddSingleton(_ => ExternalServices.GetRequiredService<IHostExtensionAnnotations>())
             .AddSingleton(projectFileLoader)
-            .AddSingleton(_ => ExternalServices.GetRequiredService<IFileSystem>())
-            .AddSingleton(_ => ExternalServices.GetRequiredService<IOptions<SdkAppOptions>>())
-            .AddSingleton(_ => ExternalServices.GetRequiredService<IErrorDetailsRecorder>());
+            .AddSingleton(_ => ExternalServices.GetRequiredService<IOptions<SdkAppOptions>>());
 
     protected override void RegisterServerCapabilities(ILanguageServer server, ClientCapabilities clientCapabilities) { }
 
@@ -769,6 +743,4 @@ internal class RDCoreConsoleEnvironmentHostApp(
             LogIfEnabled(LogLevel.Error, $"❌ Runtime session could not be composed:\n{exception}");
         }
     }
-
-    protected override void Dispose(bool disposing) { }
 }

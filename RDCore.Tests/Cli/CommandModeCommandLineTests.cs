@@ -44,6 +44,13 @@ public sealed class CommandModeCommandLineTests
     }
 
     [TestMethod]
+    [DataRow(new[] { "--unattended" })]
+    [DataRow(new[] { "--unattended", "--workspace", "C:\\Work" })]
+    [DataRow(new[] { "--workspace", "C:\\Work", "--unattended" })]
+    public void AnExplicitUnattendedSwitch_IsNotAMistake(string[] args)
+        => Assert.IsFalse(ClientMode().TryAnswerCommandLine(args, out _));
+
+    [TestMethod]
     public void AClientsHelpRequest_IsStillAnsweredSuccessfully()
     {
         Assert.IsTrue(ClientMode().TryAnswerCommandLine(["--help"], out var exitCode));

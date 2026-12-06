@@ -20,7 +20,7 @@ namespace RDCore.LanguageServer.Server.Handlers.Workspace;
 /// </summary>
 /// <remarks>
 /// A folder is what a client renames or deletes with the source files it holds, so every folder is of interest; the server keeps of it what is the project's
-/// (<see cref="IWorkspaceFileOperationService"/>).
+/// (<see cref="WorkspaceFileOperationService"/>).
 /// </remarks>
 internal static class WorkspaceFileOperationFilters
 {
@@ -101,7 +101,7 @@ internal static class WorkspaceFileOperationFilters
 /// <c>workspace/didCreateFiles</c>: the client created files or folders, and the source files are modules of the project.
 /// </summary>
 internal sealed class DidCreateWorkspaceFilesHandler(
-    IWorkspaceFileOperationService files,
+    WorkspaceFileOperationService files,
     ILanguageServerFacade server,
     ILogger<DidCreateWorkspaceFilesHandler> logger) : DidCreateFileHandlerBase
 {
@@ -124,7 +124,7 @@ internal sealed class DidCreateWorkspaceFilesHandler(
 /// <c>initialize</c> result (<see cref="WorkspaceFileOperationFilters.DidRename"/>).
 /// </remarks>
 internal sealed class DidRenameWorkspaceFilesHandler(
-    IWorkspaceFileOperationService files,
+    WorkspaceFileOperationService files,
     ILanguageServerFacade server,
     ILogger<DidRenameWorkspaceFilesHandler> logger) : IJsonRpcNotificationHandler<DidRenameWorkspaceFilesParams>
 {
@@ -144,7 +144,7 @@ internal sealed class DidRenameWorkspaceFilesHandler(
 /// <c>workspace/didDeleteFiles</c>: the client deleted files or folders, and the project no longer lists them.
 /// </summary>
 internal sealed class DidDeleteWorkspaceFilesHandler(
-    IWorkspaceFileOperationService files,
+    WorkspaceFileOperationService files,
     ILanguageServerFacade server,
     ILogger<DidDeleteWorkspaceFilesHandler> logger) : DidDeleteFileHandlerBase
 {

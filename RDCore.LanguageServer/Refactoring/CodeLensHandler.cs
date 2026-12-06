@@ -30,7 +30,7 @@ namespace RDCore.LanguageServer.Refactoring;
 /// titled with their count (<see cref="RefactoringTitles.Implementations"/>).
 /// </para>
 /// </remarks>
-internal sealed class CodeLensHandler(IRenameService workspace) : CodeLensHandlerBase
+internal sealed class CodeLensHandler(RenameService workspace) : CodeLensHandlerBase
 {
     private const string ImplementationsKind = "implementations";
 

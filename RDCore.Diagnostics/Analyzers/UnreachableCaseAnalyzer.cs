@@ -57,7 +57,7 @@ internal sealed class UnreachableCaseAnalyzer : IModuleAnalyzer
                     : null;
                 if (message is not null && block.RangeClauses is [.., var last])
                 {
-                    yield return Finding(new SourceRange(block.Location.Range.Start, last.SourceLocation.Range.End), message);
+                    yield return Finding(new SourceRange(block.SourceLocation.Range.Start, last.SourceLocation.Range.End), message);
                 }
 
                 covered = clauses.OfType<Clause>().Aggregate(covered, (set, clause) => set.With(clause.Values));

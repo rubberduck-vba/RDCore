@@ -50,6 +50,26 @@ public sealed class StrCompTests
     public void StrComp_WithACompareThatIsNoModeNorLocale_IsError5(int compare)
         => Assert.AreEqual((int)VBRuntimeErrorId.InvalidProcedureCallOrArgument, ErrorOf(Module().StrComp(V("a"), V("A"), (VBCompareMethod)compare)));
 
+    // vb6.exe and Excel: StrComp("", "", -1) is 0 and StrComp("a", "A", -1) is error 5, under either Option Compare.
+    // Two zero-length strings are equal whatever Compare is, as a zero-length search takes no Compare in InStr.
+    [TestMethod]
+    [DataRow(-1)]
+    [DataRow(2)]
+    [DataRow(240)]
+    [DataRow(0)]
+    [DataRow(1)]
+    public void StrComp_OfTwoZeroLengthStrings_IsZero_WhateverTheCompare(int compare)
+        => Assert.AreEqual(0, IntegerOf(Module().StrComp(V(""), V(""), (VBCompareMethod)compare)));
+
+    [TestMethod]
+    [DataRow(null)]
+    [DataRow(OptionCompare.Text)]
+    public void StrComp_FromSource_OfTwoZeroLengthStringsWithMinusOne_IsZero_AndOfTwoLettersError5(OptionCompare? mode)
+    {
+        Assert.AreEqual("0", RunUnder(mode, "Debug.Print StrComp(\"\", \"\", -1)").Single());
+        Assert.AreEqual((int)VBRuntimeErrorId.InvalidProcedureCallOrArgument, RunToErrorUnder(mode, "Debug.Print StrComp(\"a\", \"A\", -1)"));
+    }
+
     [TestMethod]
     [DataRow(7)]
     [DataRow(1033)]

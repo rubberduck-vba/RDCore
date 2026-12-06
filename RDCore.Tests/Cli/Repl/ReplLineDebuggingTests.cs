@@ -40,7 +40,7 @@ public sealed class ReplLineDebuggingTests
         _platform.Provides<ProgramDebugging>().Returns(true);
         _platform.SetBreakpointsAsync(Arg.Any<string>(), Arg.Any<IReadOnlyList<SessionBreakpointLine>>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromResult(new DebugBreakpointsResult()));
-        _platform.ExecuteAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<bool>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
+        _platform.ExecuteAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromResult(new ExecuteResult { Outcome = ExecutionOutcome.Completed }));
     }
 
@@ -62,22 +62,21 @@ public sealed class ReplLineDebuggingTests
         var program = new ReplProgram { AttachedToWorkspace = attachedToWorkspace };
         var keys = new ScriptedKeys(interactive: false).Lines("Main");
         var output = new StringWriter();
-        var shell = new ReplShell(
-            program, _console, _platform, new ReplDocument(program, _platform),
-            new ReplCommandDispatcher([Quiet(ReplCommandNames.Splash), Quiet(ReplCommandNames.Memory)]), NullLogger<ReplShell>.Instance,
-            new ConsolePromptEditor(keys, output, () => 80));
+        var shell = ReplShells.Of(
+            program, _console, _platform, new ReplCommandDispatcher([Quiet(ReplCommandNames.Splash), Quiet(ReplCommandNames.Memory)]),
+            keys, new ConsolePromptEditor(keys, output, () => 80));
 
         await shell.RunAsync(CancellationToken.None);
 
         await _platform.Received(1).ExecuteAsync(
-            program.ToImmediateModuleSource("Main"), program.Module, program.ImmediateEntryPoint, debug: true, immediate: false, Arg.Any<CancellationToken>());
+            program.ToImmediateModuleSource("Main"), program.Module, program.ImmediateEntryPoint, debug: true, Arg.Any<CancellationToken>());
     }
 
     // a line of a shell attached to a workspace calls Other.Halt, which stops at its Stop: the fifth line of the module.
     private async Task<ReplCommandContext> BreakInOtherAsync(IReplPlatformClient platform)
     {
         var program = new ReplProgram { AttachedToWorkspace = true };
-        platform.ExecuteAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<bool>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
+        platform.ExecuteAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromResult(new ExecuteResult { Outcome = ExecutionOutcome.Suspended, ErrorLine = 4 }));
         platform.GetStackAsync(Arg.Any<CancellationToken>()).Returns(Task.FromResult(new DebugStackResult
         {
@@ -107,6 +106,29 @@ public sealed class ReplLineDebuggingTests
                 .Where(call => call.GetMethodInfo().Name == nameof(IReplConsole.WriteListingLine))
                 .Select(call => (ReplLineStyle)call.GetArguments()[2]!))
             .Select(line => (string.Concat(line.First.Select(run => run.Text)).Trim(), line.Second, line.First))];
+
+    // STACK says the line typed at the prompt as the error's stack trace does: by the procedure it runs in, at no line of a module, the module it is
+    // compiled into being the shell's own.
+    [TestMethod]
+    public async Task Stack_SaysTheLineTypedAtThePrompt_AtNoLineOfAModule()
+    {
+        var context = await BreakInOtherAsync(_platform);
+        _console.ClearReceivedCalls();
+
+        await new StackReplCommand().ExecuteAsync(context, string.Empty, CancellationToken.None);
+
+        var written = _console.ReceivedCalls()
+            .Where(call => call.GetMethodInfo().Name == nameof(IReplConsole.WriteLine) && call.GetArguments() is [string])
+            .Select(call => (string)call.GetArguments()[0]!)
+            .ToArray();
+        CollectionAssert.AreEqual(
+            new[]
+            {
+                $"#0 Halt {string.Format(RDCore.CLI.Resources.Repl_Frame_InModuleLine, "Other", 5)}",
+                $"#1 {ReplProgram.WorkspaceImmediateEntryPointName}",
+            },
+            written);
+    }
 
     [TestMethod]
     public async Task ABreakInAModuleOfTheWorkspace_IsSaidByTheModulesLine()
@@ -146,11 +168,11 @@ public sealed class ReplLineDebuggingTests
     [TestMethod]
     public async Task ABreakInAModuleOfTheWorkspace_ListsItsLines_HighlightedByTheTokensOfTheModule()
     {
-        _platform.GetSemanticTokensAsync(new Uri(OtherPath), Arg.Any<CancellationToken>()).Returns(Task.FromResult<IReadOnlyList<ReplSemanticToken>>(
+        _platform.GetSemanticTokensAsync(new Uri(OtherPath), Arg.Any<CancellationToken>()).Returns(Task.FromResult<IReadOnlyList<DecodedSemanticToken>>(
         [
-            new ReplSemanticToken(2, 0, 6, TypeIndex("keyword"), 0),
-            new ReplSemanticToken(4, 4, 4, TypeIndex("keyword"), 0),
-            new ReplSemanticToken(5, 16, 9, TypeIndex("string"), 0),
+            new DecodedSemanticToken(2, 0, 6, TypeIndex("keyword"), 0),
+            new DecodedSemanticToken(4, 4, 4, TypeIndex("keyword"), 0),
+            new DecodedSemanticToken(5, 16, 9, TypeIndex("string"), 0),
         ]));
 
         await BreakInOtherAsync(_platform);
@@ -167,7 +189,7 @@ public sealed class ReplLineDebuggingTests
     {
         _platform.FindModuleAsync(Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(Task.FromResult<Uri?>(null));
         var program = new ReplProgram { AttachedToWorkspace = true };
-        _platform.ExecuteAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<bool>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
+        _platform.ExecuteAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromResult(new ExecuteResult { Outcome = ExecutionOutcome.Suspended, ErrorLine = 4 }));
         _platform.GetStackAsync(Arg.Any<CancellationToken>()).Returns(Task.FromResult(new DebugStackResult { Frames = [new DebugStackFrame(0, "Halt", "Other", 4, 4)] }));
         var context = new ReplCommandContext(program, _console, _platform, new ReplDocument(program, _platform), []);

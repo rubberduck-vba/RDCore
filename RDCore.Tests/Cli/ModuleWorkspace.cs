@@ -16,6 +16,7 @@ using RDCore.SDK.Workspace;
 using RDCore.SDK.Workspace.Forms;
 using System.IO.Abstractions.TestingHelpers;
 using System.Text.Json;
+using RDCore.Runtime.LanguageCore.Static;
 using RDCore.Symbols;
 using RDCore.Tests.Platform;
 using RDCore.SDK.Platform.Components;
@@ -254,7 +255,7 @@ internal static class ModuleWorkspace
         WorkspaceLibraries? libraries = null, IReadOnlyList<(string Name, string Source, FormDescriptor Designer)>? forms = null,
         IReadOnlyList<(string Name, string Source)>? modules = null, IReadOnlyList<(string Name, string Source, DocClassType? Super)>? documents = null,
         Func<RuntimeEnvironmentProfile, RuntimeEnvironmentProfile>? environment = null, IReadOnlyDictionary<string, string>? constants = null,
-        ProjectBuild? build = null, RDCore.CLI.Host.IHostExtensionAnnotations? extensionAnnotations = null)
+        ProjectBuild? build = null, RDCore.SDK.Extensibility.Annotations.AnnotationCatalogue? extensionAnnotations = null)
     {
         SemanticsPayload? payload = null;
         await RunCoreAsync(classes, program, errorsOnly: true, afterLoading: async sessionProvider =>
@@ -269,45 +270,49 @@ internal static class ModuleWorkspace
     }
 
     /// <summary>
-    /// Loads the workspace like <see cref="LoadErrorsAsync"/>, and asks the host which of its modules declare a procedure the program can start with, as a
-    /// debug adapter asks of a launch that names no module.
+    /// Loads the workspace like <see cref="LoadErrorsAsync"/>, and asks the host where the program starts, as a debug adapter asks of a launch that names no
+    /// module.
     /// </summary>
     /// <param name="program">The source of the <c>Program</c> standard module.</param>
     /// <param name="classes">The class modules of the workspace.</param>
     /// <param name="modules">The standard modules of the workspace other than <c>Program</c> (<see cref="StandardModule"/>).</param>
-    /// <param name="entryPoint">The name of the procedure; <c>Main</c> when omitted.</param>
+    /// <param name="entryPoint">The procedure the launch names; where a run of the project starts when omitted.</param>
     /// <param name="libraries">The libraries the project references; only the standard library when omitted.</param>
     /// <param name="forms">The forms of the workspace, whose parse has what their designer declares.</param>
     /// <param name="documents">The document modules of the workspace (<see cref="LoadDocumentsAsync"/>).</param>
-    /// <returns>The modules the host answers with, every module of the workspace having been asked about.</returns>
-    public static async Task<string[]> EntryPointsAsync(
+    /// <param name="scripts">The scripts of the workspace, each a <c>.vbs</c> file of that name.</param>
+    /// <param name="build">The project's <c>build</c> section; none when omitted.</param>
+    /// <returns>What the host answers with, every module of the workspace having been asked about.</returns>
+    public static async Task<HostEntryPointsResult> EntryPointsAsync(
         string program, IReadOnlyList<(string Name, string Source)>? classes = null, IReadOnlyList<(string Name, string Source)>? modules = null,
-        string entryPoint = "Main", WorkspaceLibraries? libraries = null, IReadOnlyList<(string Name, string Source, FormDescriptor Designer)>? forms = null,
-        IReadOnlyList<(string Name, string Source, DocClassType? Super)>? documents = null)
+        string? entryPoint = null, WorkspaceLibraries? libraries = null, IReadOnlyList<(string Name, string Source, FormDescriptor Designer)>? forms = null,
+        IReadOnlyList<(string Name, string Source, DocClassType? Super)>? documents = null, IReadOnlyList<(string Name, string Source)>? scripts = null,
+        ProjectBuild? build = null)
     {
         string[] asked =
         [
             .. (classes ?? []).Select(module => module.Name), .. (modules ?? []).Select(module => module.Name), .. (forms ?? []).Select(module => module.Name),
-            .. (documents ?? []).Select(module => module.Name), "Program",
+            .. (documents ?? []).Select(module => module.Name), .. (scripts ?? []).Select(module => module.Name), "Program",
         ];
 
-        string[] declaring = [];
+        var answer = new HostEntryPointsResult();
         await RunCoreAsync(classes ?? [], program, errorsOnly: true, afterLoading: async sessionProvider =>
         {
-            var result = await new HostEntryPointsHandler(sessionProvider).Handle(
+            answer = await new HostEntryPointsHandler(sessionProvider).Handle(
                 new HostEntryPointsParams { EntryPoint = entryPoint, Modules = asked }, CancellationToken.None);
-            declaring = result.Modules;
-        }, libraries: libraries, modules: modules, forms: forms, documents: documents);
+        }, libraries: libraries, modules: modules, forms: forms, documents: documents, scripts: scripts, build: build);
 
-        return declaring;
+        return answer;
     }
 
     /// <summary>
-    /// Loads the workspace like <see cref="LoadErrorsAsync"/>, and hands the host's session provider to <paramref name="inspect"/>.
+    /// Loads the workspace like <see cref="LoadErrorsAsync"/>, with <paramref name="modules"/> as standard modules beside the program, and hands the host's
+    /// session provider to <paramref name="inspect"/>.
     /// </summary>
     public static Task WithHostAsync(
-        IReadOnlyList<(string Name, string Source)> classes, string program, Func<EnvironmentSessionProvider, Task> inspect)
-        => RunCoreAsync(classes, program, errorsOnly: true, afterLoading: inspect);
+        IReadOnlyList<(string Name, string Source)> classes, string program, Func<EnvironmentSessionProvider, Task> inspect,
+        IReadOnlyList<(string Name, string Source)>? modules = null)
+        => RunCoreAsync(classes, program, errorsOnly: true, afterLoading: inspect, modules: modules);
 
     /// <summary>
     /// Loads the workspace like <see cref="LoadErrorsAsync"/>, with the host's run sessions given what the session is given, as the environment host gives
@@ -340,15 +345,23 @@ internal static class ModuleWorkspace
     /// <param name="debug">Whether it runs under the debugger, as the shell runs a line: a <c>Stop</c> then leaves the program waiting.</param>
     /// <param name="afterRun">Given what came of the run and the host's session provider, while the session is up: a program that waits is looked at here.</param>
     /// <param name="errorBreak">Which run-time errors the program waits at, said to the session before it runs, as the shell says it.</param>
+    /// <param name="beforeDefining">
+    /// Given the session provider before the client's module is defined in it, as the shell sets its breakpoints before its first <c>RUN</c>.
+    /// </param>
     /// <returns>What came of the run, whatever it was.</returns>
     public static async Task<ExecuteResult> RunSessionModuleAsync(
         IReadOnlyList<(string Name, string Source)> modules, string program, string moduleName, string source, string entryPoint, bool debug = false,
-        Func<ExecuteResult, EnvironmentSessionProvider, Task>? afterRun = null, ErrorBreakMode errorBreak = ErrorBreakMode.None)
+        Func<ExecuteResult, EnvironmentSessionProvider, Task>? afterRun = null, ErrorBreakMode errorBreak = ErrorBreakMode.None,
+        Func<EnvironmentSessionProvider, Task>? beforeDefining = null)
     {
         ExecuteResult? ran = null;
         await RunCoreAsync([], program, errorsOnly: true, modules: modules, afterLoading: async sessionProvider =>
         {
             _ = await new HostDebugErrorBreakHandler(sessionProvider).Handle(new HostDebugErrorBreakParams { Mode = errorBreak }, CancellationToken.None);
+            if (beforeDefining is not null)
+            {
+                await beforeDefining(sessionProvider);
+            }
 
             var workspaceRoot = Wire.FileUri(Root);
             var moduleUri = new UriBuilder(workspaceRoot) { Fragment = moduleName }.Uri;
@@ -365,7 +378,7 @@ internal static class ModuleWorkspace
                 }),
                 (moduleUri, ModuleType.StdModule, parse),
             ];
-            var resolver = WorkspaceSymbolResolver.Compose(workspaceRoot, workspace, new IntrinsicSymbolResolver(), "Project1");
+            var resolver = WorkspaceSymbolResolver.Compose(workspaceRoot, workspace, new IntrinsicSymbolResolver(), true, "Project1");
             var symbols = new SyntaxTreeSymbolProvider(workspaceRoot, moduleUri, ModuleType.StdModule, parse, resolver, withImplicitDeclarations: true).ProvideSymbols();
             foreach (var declareTypesOnly in new[] { true, false })
             {
@@ -445,6 +458,7 @@ internal static class ModuleWorkspace
     /// <param name="forms">The name, the source and the designer of each form module of the workspace; none when omitted.</param>
     /// <param name="unattended">Whether the program runs unattended, with nobody to answer a dialog; attended when omitted.</param>
     /// <param name="documents">The document modules of the workspace (<see cref="LoadDocumentsAsync"/>); none when omitted.</param>
+    /// <param name="blocks">Whether a module file may hold blocks, whose parts of one name are one module (RD-VBAL §5.1); it may not when omitted.</param>
     public static Task InspectAsync(
         IReadOnlyList<(string Name, string Source)> classes, string program,
         Func<EnvironmentSessionProvider, ExecuteResult, Func<Task<ExecuteResult>>, Task> inspect, Func<EnvironmentSessionProvider, Task>? cancelWhen = null,
@@ -453,10 +467,10 @@ internal static class ModuleWorkspace
         VBExecutionEngine? engine = null, bool releaseDropsDebugStatements = false, IReadOnlyList<(string Name, string Source)>? modules = null,
         Func<RuntimeEnvironmentProfile, RuntimeEnvironmentProfile>? environment = null, IHostInteractionChannel? interaction = null,
         IReadOnlyList<(string Name, string Source, FormDescriptor Designer)>? forms = null, bool unattended = false,
-        IReadOnlyList<(string Name, string Source, DocClassType? Super)>? documents = null)
+        IReadOnlyList<(string Name, string Source, DocClassType? Super)>? documents = null, bool blocks = false)
         => RunCoreAsync(classes, program, errorsOnly: false, language: language, inspect: inspect, cancelWhen: cancelWhen, debug: debug, libraries: libraries,
             configuration: configuration, engine: engine, releaseDropsDebugStatements: releaseDropsDebugStatements, modules: modules, environment: environment,
-            interaction: interaction, forms: forms, unattended: unattended, documents: documents);
+            interaction: interaction, forms: forms, unattended: unattended, documents: documents, blocks: blocks);
 
     /// <summary>
     /// A task that completes once the program runs, as the session's execution says when its state changes: for <c>cancelWhen</c>, a break of a program that runs.
@@ -508,6 +522,18 @@ internal static class ModuleWorkspace
     public static Task<string[]> RunAsync(IReadOnlyList<(string Name, string Source)> classes, string program, VBExecutionEngine engine)
         => RunCoreAsync(classes, program, errorsOnly: false, engine: engine);
 
+    /// <summary>
+    /// Runs <c>Program.Main</c> like <see cref="RunAsync(IReadOnlyList{ValueTuple{string, string}}, string, VBExecutionEngine)"/>, in a workspace that has
+    /// other standard modules besides <c>Program</c>.
+    /// </summary>
+    /// <param name="classes">The class modules of the workspace.</param>
+    /// <param name="modules">The standard modules of the workspace other than <c>Program</c> (<see cref="StandardModule"/>).</param>
+    /// <param name="program">The source of the <c>Program</c> standard module.</param>
+    /// <param name="engine">What runs the program, whatever engine the suite runs with.</param>
+    public static Task<string[]> RunAsync(
+        IReadOnlyList<(string Name, string Source)> classes, IReadOnlyList<(string Name, string Source)> modules, string program, VBExecutionEngine engine)
+        => RunCoreAsync(classes, program, errorsOnly: false, modules: modules, engine: engine);
+
     private static async Task<string[]> RunCoreAsync(
         IReadOnlyList<(string Name, string Source)> classes, string program, bool errorsOnly, Func<EnvironmentSessionProvider, Task>? afterLoading = null,
         SupportedLanguage? language = null,
@@ -519,7 +545,7 @@ internal static class ModuleWorkspace
         bool releaseDropsDebugStatements = false, IReadOnlyList<(string Name, string Source, DocClassType? Super)>? documents = null, bool unattended = false,
         bool syntaxErrors = false, Func<RuntimeEnvironmentProfile, RuntimeEnvironmentProfile>? environment = null,
         IHostInteractionChannel? interaction = null, IReadOnlyDictionary<string, string>? constants = null, ProjectBuild? build = null,
-        Func<EnvironmentSessionProvider, RunSessions, Task>? withRuns = null)
+        Func<EnvironmentSessionProvider, RunSessions, Task>? withRuns = null, bool blocks = false, IReadOnlyList<(string Name, string Source)>? scripts = null)
     {
         // the engine a test asks for is the one that runs its program, whichever the suite runs every other with: the program's runs, and what the test does
         // with the session while it waits, are in this flow.
@@ -532,11 +558,12 @@ internal static class ModuleWorkspace
         (string Name, string Extension, ModuleType Type, string Source)[] others =
         [
             .. classes.Select(module => (module.Name, "cls", ModuleType.ClassModule, module.Source)),
-            .. (documents ?? []).Select(module => (module.Name, "doccls", ModuleKinds.Of(module.Super, module.Source), module.Source)),
+            .. (documents ?? []).Select(module => (module.Name, "doccls", ModuleKinds.Of(module.Super, module.Source, $"{module.Name}.doccls"), module.Source)),
             // a form ported to RDForms is a .rdform, as its project has it.
             .. (forms ?? []).Select(module => (module.Name,
                 module.Designer.Kind == FormDesignerKind.RDForms ? ProjectModuleKinds.RDFormsModuleExtension[1..] : "frm", ModuleType.ClassModule, module.Source)),
             .. (modules ?? []).Select(module => (module.Name, "bas", ModuleType.StdModule, module.Source)),
+            .. (scripts ?? []).Select(module => (module.Name, "vbs", ModuleType.StdModule, module.Source)),
         ];
         (string Name, string Extension, ModuleType Type, string Source) programModule = ("Program", "bas", ModuleType.StdModule, program);
         (string Name, string Extension, ModuleType Type, string Source)[] allModules = programFirst ? [programModule, .. others] : [.. others, programModule];
@@ -585,10 +612,10 @@ internal static class ModuleWorkspace
         var librarySymbols = libraries is null
             ? null
             : (IReadOnlyList<RDCore.SDK.Model.Symbols.Abstract.Symbol>)[.. new LibrarySymbolProvider(
-                workspaceRoot, LibrarySymbolProvider.Load(libraries.Source, project.ProjectInfo, language)).ProvideSymbols()];
+                workspaceRoot, LibrarySymbolProvider.Load(libraries.Source, project.ProjectInfo, language), true).ProvideSymbols()];
         var parsed = await DefineAsync(sessionProvider, project.ProjectInfo.Name,
             [.. allModules.Select(module => (module.Name, module.Extension, module.Type, module.Source))], forms, librarySymbols, documentHosts: supers,
-            syntaxErrors: syntaxErrors, runs: runs);
+            syntaxErrors: syntaxErrors, runs: runs, blocks: blocks);
 
         foreach (var module in parsed)
         {
@@ -718,12 +745,13 @@ internal static class ModuleWorkspace
         EnvironmentSessionProvider sessionProvider, string projectName, (string Name, string Extension, ModuleType Type, string Source)[] modules,
         IReadOnlyList<(string Name, string Source, FormDescriptor Designer)>? forms, IReadOnlyList<RDCore.SDK.Model.Symbols.Abstract.Symbol>? librarySymbols,
         IReadOnlyCollection<string>? only = null, IReadOnlyDictionary<string, DocClassType>? documentHosts = null, bool syntaxErrors = false,
-        RunSessions? runs = null)
+        RunSessions? runs = null, bool blocks = false)
     {
         var workspaceRoot = Wire.FileUri(Root);
+        var parser = blocks ? FileLevelStatementsOn.Parser() : new ModuleParser();
         var parsed = modules.Select(module =>
         {
-            var parse = new ModuleParser().Parse(Wire.FileUri(Path.Combine(Root, $"{module.Name}.{module.Extension}")), module.Source);
+            var parse = parser.Parse(Wire.FileUri(Path.Combine(Root, $"{module.Name}.{module.Extension}")), module.Source);
             Assert.IsTrue(syntaxErrors || parse.IsSuccess, $"{module.Name}: {string.Join("; ", parse.SyntaxErrors.Select(error => error.Verbose))}");
 
             // as the language server does: the parse of a form has what its designer declares, which the parser does not read.
@@ -731,8 +759,18 @@ internal static class ModuleWorkspace
             return (Module: module, Uri: new UriBuilder(workspaceRoot) { Fragment = module.Name }.Uri, Parse: parse);
         }).ToArray();
 
+        // as the language server does in a workspace that allows blocks in a module file (RD-VBAL §5.1): the parts of one name are one module.
+        if (blocks)
+        {
+            var (assembled, refused) = ModuleAssembly.Of(parsed.SelectMany(file
+                => ModulePart.PartsOf(file.Parse.SyntaxTree!.SourceLocation.Uri, file.Module.Name, file.Module.Type, file.Parse)));
+            Assert.IsEmpty(refused, string.Join("; ", refused.SelectMany(module => module.Errors).Select(error => error.Verbose)));
+            parsed = [.. assembled.Select(module => (Module: (module.Name, "bas", module.Kind, string.Empty),
+                Uri: new UriBuilder(workspaceRoot) { Fragment = module.Name }.Uri, module.Parse))];
+        }
+
         var resolver = WorkspaceSymbolResolver.Compose(
-            workspaceRoot, parsed.Select(module => (module.Uri, module.Module.Type, module.Parse)), new IntrinsicSymbolResolver(), projectName,
+            workspaceRoot, parsed.Select(module => (module.Uri, module.Module.Type, module.Parse)), new IntrinsicSymbolResolver(), true, projectName,
             libraries: librarySymbols, documentHosts: documentHosts);
         if (only is not null)
         {

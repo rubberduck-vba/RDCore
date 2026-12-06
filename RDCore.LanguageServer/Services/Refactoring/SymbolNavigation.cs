@@ -232,8 +232,7 @@ public static class SymbolNavigation
             foreach (var implementer in ImplementersOf(context, implemented))
             {
                 // the ranges are of the directives, one for each name written; the interfaces also have the one every class implements implicitly.
-                var index = implementer.ImplementedInterfaceNames.ToList()
-                    .FindIndex(name => string.Equals(name, implemented.Name, StringComparison.OrdinalIgnoreCase));
+                var index = implemented.IndexOfImplementedName(implementer.ImplementedInterfaceNames, context.Resolver);
                 var location = index >= 0 && index < implementer.ImplementedInterfaceLocations.Length
                     ? implementer.ImplementedInterfaceLocations[index]
                     : (SourceLocation?)null;

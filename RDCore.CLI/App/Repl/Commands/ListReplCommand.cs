@@ -1,5 +1,6 @@
 using RDCore.External.Interaction;
 using RDCore.CLI.ConsoleIO.Model;
+using RDCore.SDK.Client;
 using DiagnosticSeverity = OmniSharp.Extensions.LanguageServer.Protocol.Models.DiagnosticSeverity;
 
 namespace RDCore.CLI.App.Repl.Commands;
@@ -29,7 +30,6 @@ namespace RDCore.CLI.App.Repl.Commands;
 internal sealed class ListReplCommand : IReplCommand
 {
     public string Name => ReplCommandNames.List;
-    public IReadOnlyList<string> Aliases => [];
     public bool WorksOnTheProgram => true;
     public string Summary => Resources.Repl_List_Summary;
 
@@ -301,7 +301,7 @@ internal sealed class ListReplCommand : IReplCommand
     }
 
     // the language server says what each token of the program is, by the line of the program it is on. A listing it cannot highlight is a listing all the same.
-    private static async Task<Dictionary<int, List<ReplSemanticToken>>?> TokensByLineAsync(ReplCommandContext context, CancellationToken token)
+    private static async Task<Dictionary<int, List<DecodedSemanticToken>>?> TokensByLineAsync(ReplCommandContext context, CancellationToken token)
     {
         try
         {
@@ -319,11 +319,11 @@ internal sealed class ListReplCommand : IReplCommand
     }
 
     // the tokens of a document, by the line they are on; nothing when the language server cannot be asked.
-    private static async Task<Dictionary<int, List<ReplSemanticToken>>?> TokensByLineAsync(ReplCommandContext context, Uri document, CancellationToken token)
+    private static async Task<Dictionary<int, List<DecodedSemanticToken>>?> TokensByLineAsync(ReplCommandContext context, Uri document, CancellationToken token)
     {
         try
         {
-            var byLine = new Dictionary<int, List<ReplSemanticToken>>();
+            var byLine = new Dictionary<int, List<DecodedSemanticToken>>();
             foreach (var semanticToken in await context.Platform.GetSemanticTokensAsync(document, token) ?? [])
             {
                 if (!byLine.TryGetValue(semanticToken.Line, out var line))

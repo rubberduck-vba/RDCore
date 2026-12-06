@@ -24,16 +24,7 @@ internal sealed partial class ProcedureAnalysis
             return null;
         }
 
-        var made = node switch
-        {
-            BoundCall call => CallOf(call, CallStep.NoResult, -1, resultKind: null, returnsObject: true),
-            BoundMember member => MemberCallOf(member, CallStep.NoResult, -1, resultKind: null, returnsObject: true),
-            // a function, or a member of the class whose code runs, named by itself (BareCallOf); not the function's own result variable.
-            BoundName { Symbol: VBTypeMemberSymbol named } when !IsOwnFunction(named)
-                => BareCallOf(named, -1, kind: null, node.Expression, returnsObject: true),
-            _ => null,
-        };
-
+        var made = CallFor(node, -1, CallUse.Object, defaultMembers: false);
         return made is null ? null : new ObjectCallNode(made.Callee, made.Arguments, made.Receiver, syntax)
         {
             WithAt = made.WithAt, ReceiverField = made.ReceiverField, ReceiverCall = made.ReceiverCall,
@@ -49,18 +40,5 @@ internal sealed partial class ProcedureAnalysis
     /// </summary>
     /// <param name="step">The step.</param>
     internal static bool CallsForAnObject(CompiledStep step)
-        => step is CallStep { ReceiverCall: not null } or SetStep { SourceCall: not null } or SetStep { SourceNew: not null }
-            or WithStep { SourceCall: not null } or WithStep { SourceNew: not null }
-        || PayloadsOf(step).SelectMany(Within).Any(node => ReceiverCallsOf(node).Any())
-        || TextCallsOf(step).Any(call => call.ReceiverCall is not null)
-        || ValueCallsOf(step).Any();
-
-    // the calls that return an object a member is called on, or read of, the outermost first: each one's receiver is the next.
-    private static IEnumerable<ObjectCallNode> ObjectCallsOf(ObjectCallNode? call)
-    {
-        for (; call is not null; call = call.ReceiverCall)
-        {
-            yield return call;
-        }
-    }
+        => Within(step).Any(static node => node is ObjectCallNode or CallValueNode or NewNode);
 }

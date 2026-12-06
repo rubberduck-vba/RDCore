@@ -63,15 +63,10 @@ internal readonly record struct NameOccurrence(
 
 internal sealed record class NameOccurrences(IReadOnlyList<NameOccurrence> Occurrences, IReadOnlyList<NameOccurrence> Unknown)
 {
-    private static readonly IReadOnlySet<MemberKind> Procedures = new HashSet<MemberKind>
-    {
-        MemberKind.Procedure, MemberKind.Function, MemberKind.PropertyGet, MemberKind.PropertyLet, MemberKind.PropertySet,
-    };
-
     public static string? NameAt(RenameModule module, SourcePosition position)
     {
         var lines = LinesOf(module.Source);
-        foreach (var (node, parent) in Walk(module.Syntax))
+        foreach (var (node, parent) in module.Syntax.WrittenNodesWithParent())
         {
             if (WrittenName(node, parent, lines) is { } written && Contains(written.Range, position))
             {
@@ -88,7 +83,7 @@ internal sealed record class NameOccurrences(IReadOnlyList<NameOccurrence> Occur
     public static IEnumerable<(string Name, SourceRange Range)> TypeNamesIn(RenameModule module)
     {
         var lines = LinesOf(module.Source);
-        foreach (var (node, _) in Walk(module.Syntax))
+        foreach (var (node, _) in module.Syntax.WrittenNodesWithParent())
         {
             if (node is not AsTypeExpressionNode { TypeName: { Length: > 0 } name } clause)
             {
@@ -96,7 +91,7 @@ internal sealed record class NameOccurrences(IReadOnlyList<NameOccurrence> Occur
             }
 
             // the clause's range runs from New, or a qualifier, to the name: the name is the last of what it writes.
-            var range = clause.Location.Range;
+            var range = clause.SourceLocation.Range;
             if (range.Start.Line != range.End.Line || range.Start.Line < 0 || range.Start.Line >= lines.Count)
             {
                 continue;
@@ -116,11 +111,11 @@ internal sealed record class NameOccurrences(IReadOnlyList<NameOccurrence> Occur
     public static IReadOnlyDictionary<SourcePosition, NameAccess> AssignedIn(RenameModule module)
     {
         var assigned = new Dictionary<SourcePosition, NameAccess>();
-        foreach (var procedure in module.Syntax.Descendants().OfType<MemberDeclarationNode>().Where(member => Procedures.Contains(member.MemberKind)))
+        foreach (var procedure in module.Syntax.Descendants().OfType<MemberDeclarationNode>().Where(member => member.MemberKind.IsProcedure()))
         {
             if (procedure.MemberKind is MemberKind.Function or MemberKind.PropertyGet)
             {
-                foreach (var (node, parent) in Walk(procedure))
+                foreach (var (node, parent) in procedure.WrittenNodesWithParent())
                 {
                     // the name before a dot is the result variable, an object the member after it is of (Filled.Add): the member is not.
                     if (node is SimpleNameExpressionNode name
@@ -128,7 +123,7 @@ internal sealed record class NameOccurrences(IReadOnlyList<NameOccurrence> Occur
                         && parent is not (IndexExpressionNode or CallStatementNode)
                         && !(parent is MemberAccessExpressionNode access && ReferenceEquals(access.Member, name)))
                     {
-                        assigned[name.Location.Range.Start] = NameAccess.Result;
+                        assigned[name.SourceLocation.Range.Start] = NameAccess.Result;
                     }
                 }
             }
@@ -143,7 +138,9 @@ internal sealed record class NameOccurrences(IReadOnlyList<NameOccurrence> Occur
                 var isResult = procedure.MemberKind is MemberKind.Function or MemberKind.PropertyGet
                     && assignment.Target is SimpleNameExpressionNode
                     && string.Equals(name.IdentifierName, procedure.Name, StringComparison.OrdinalIgnoreCase);
-                assigned[name.Location.Range.Start] = isResult ? NameAccess.Result : assignment.Kind == AssignmentKind.Set ? NameAccess.Set : NameAccess.Let;
+                assigned[name.SourceLocation.Range.Start] = isResult
+                    ? NameAccess.Result
+                    : assignment.Kind == AssignmentKind.Set ? NameAccess.Set : NameAccess.Let;
             }
         }
 
@@ -173,7 +170,7 @@ internal sealed record class NameOccurrences(IReadOnlyList<NameOccurrence> Occur
     {
         var lines = LinesOf(module.Source);
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var (node, parent) in Walk(module.Syntax))
+        foreach (var (node, parent) in module.Syntax.WrittenNodesWithParent())
         {
             if (WrittenName(node, parent, lines) is { Kind: OccurrenceKind.Name or OccurrenceKind.Member } written
                 && Contains(range, written.Range.Start) && seen.Add(written.Name))
@@ -186,7 +183,7 @@ internal sealed record class NameOccurrences(IReadOnlyList<NameOccurrence> Occur
     public static IEnumerable<SourcePosition> DeclarationsIn(RenameModule module, SourceRange range)
     {
         var lines = LinesOf(module.Source);
-        foreach (var (node, parent) in Walk(module.Syntax))
+        foreach (var (node, parent) in module.Syntax.WrittenNodesWithParent())
         {
             if (WrittenName(node, parent, lines) is { Kind: OccurrenceKind.Declaration } written && Contains(range, written.Range.Start))
             {
@@ -207,7 +204,7 @@ internal sealed record class NameOccurrences(IReadOnlyList<NameOccurrence> Occur
         var facts = FactsOf(context, module);
         var lines = LinesOf(module.Source);
         var written = new List<NameOccurrence>();
-        foreach (var (node, parent) in Walk(module.Syntax))
+        foreach (var (node, parent) in module.Syntax.WrittenNodesWithParent())
         {
             if (WrittenName(node, parent, lines) is not { Kind: OccurrenceKind.Name } name || !Contains(range, name.Range.Start))
             {
@@ -238,7 +235,7 @@ internal sealed record class NameOccurrences(IReadOnlyList<NameOccurrence> Occur
         {
             var facts = FactsOf(context, module);
             var lines = LinesOf(module.Source);
-            foreach (var (node, parent) in Walk(module.Syntax))
+            foreach (var (node, parent) in module.Syntax.WrittenNodesWithParent())
             {
                 // a name written in an expression the parser kept as text is not analyzed (RD-VBAL 2.6.1): what it refers to there is not known.
                 if (node is UnbuiltExpressionTriviaNode unbuilt)
@@ -322,29 +319,6 @@ internal sealed record class NameOccurrences(IReadOnlyList<NameOccurrence> Occur
         return context.Modules.Any(candidate => candidate.Module.AbsoluteUri == module);
     }
 
-    public static string? ImplementerOf(RenameContext context, VBClassModuleSymbol type)
-    {
-        foreach (var module in context.Modules)
-        {
-            foreach (var directive in module.Syntax.Children.OfType<ImplementsDirectiveNode>())
-            {
-                var named = directive.NameExpression switch
-                {
-                    SimpleNameExpressionNode name => name.IdentifierName,
-                    MemberAccessExpressionNode access => access.Member.IdentifierName,
-                    _ => null,
-                };
-
-                if (string.Equals(named, type.Name, StringComparison.OrdinalIgnoreCase))
-                {
-                    return SymbolUri.ModuleNameOf(module.Module);
-                }
-            }
-        }
-
-        return null;
-    }
-
     public static Symbol? SiblingNamed(RenameContext context, Symbol symbol, string name)
     {
         if (symbol is VBUserDefinedTypeFieldSymbol && SymbolOf(context, new SemanticId(symbol.ParentUri)) is VBUserDefinedTypeMemberSymbol type)
@@ -368,7 +342,7 @@ internal sealed record class NameOccurrences(IReadOnlyList<NameOccurrence> Occur
         }
 
         var facts = new Dictionary<SyntaxNodeId, ExpressionFact>();
-        foreach (var declaration in module.Syntax.Children.OfType<MemberDeclarationNode>().Where(declaration => Procedures.Contains(declaration.MemberKind)))
+        foreach (var declaration in module.Syntax.Children.OfType<MemberDeclarationNode>().Where(declaration => declaration.MemberKind.IsProcedure()))
         {
             var origin = CompletionCandidates.OriginAt(context.ScopeTree, module.Module, declaration.SourceLocation.Range.Start, module.Document);
             var scope = context.ScopeTree.ScopeFor(origin);
@@ -506,16 +480,17 @@ internal sealed record class NameOccurrences(IReadOnlyList<NameOccurrence> Occur
         switch (node)
         {
             case SimpleNameExpressionNode name when parent is not (MemberAccessExpressionNode or DictionaryAccessExpressionNode) || IsOwner(parent, name):
-                return (name.IdentifierName, NameRange(name.Location.Range.Start, name.IdentifierName), OccurrenceKind.Name);
+                return (name.IdentifierName, NameRange(name.SourceLocation.Range.Start, name.IdentifierName), OccurrenceKind.Name);
 
             case MemberAccessExpressionNode access:
-                return (access.Member.IdentifierName, NameRange(access.Member.Location.Range.Start, access.Member.IdentifierName), OccurrenceKind.Member);
+                return (access.Member.IdentifierName, NameRange(access.Member.SourceLocation.Range.Start, access.Member.IdentifierName), OccurrenceKind.Member);
 
-            case NamedArgumentNode argument when TextAt(lines, argument.Location.Range.Start, argument.Name.Length) is { } written
+            case NamedArgumentNode argument when TextAt(lines, argument.SourceLocation.Range.Start, argument.Name.Length) is { } written
                 && string.Equals(written, argument.Name, StringComparison.OrdinalIgnoreCase):
-                return (argument.Name, NameRange(argument.Location.Range.Start, argument.Name), OccurrenceKind.NamedArgument);
+                return (argument.Name, NameRange(argument.SourceLocation.Range.Start, argument.Name), OccurrenceKind.NamedArgument);
 
-            case AttributeDirectiveNode { Binding: { } member } attribute when BindingRange(lines, attribute.Location.Range.Start.Line, member) is { } range:
+            case AttributeDirectiveNode { Binding: { } member } attribute
+                when BindingRange(lines, attribute.SourceLocation.Range.Start.Line, member) is { } range:
                 return (member, range, OccurrenceKind.Attribute);
 
             case VariableDeclarationNode { NameRange: { } range } variable:
@@ -566,17 +541,12 @@ internal sealed record class NameOccurrences(IReadOnlyList<NameOccurrence> Occur
 
     private static bool Contains(SourceRange range, SourcePosition position) => range.Start <= position && position <= range.End;
 
-    // the parameters of a library's members that are given the name of a procedure to call: CallByName's, Application.Run's and MacroOptions's, OnTime's and OnKey's.
-    private static readonly IReadOnlySet<string> ProcedureNameParameters = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "ProcName", "Macro", "Procedure" };
-
-    // the property of a library's object that is given the name of a procedure to call when its control is clicked.
-    private const string OnActionProperty = "OnAction";
-
-    // the strings written at a node that name `name` to a member of a library that calls a procedure by its name: arguments of a call, or the value of OnAction.
+    // the strings written at a node that name `name` to a parameter of a library's member that is given the name of a procedure
+    // (SymbolProperties.ProcedureName): an argument of a call, or the value assigned to a property whose Property Let's value parameter is one (OnAction's).
     private static IEnumerable<NameOccurrence> NamedByStrings(
         RenameContext context, RenameModule module, SyntaxNode node, IReadOnlyList<string> lines, string name)
     {
-        var (callee, arguments, isOnAction) = node switch
+        var (callee, arguments, isAssignment) = node switch
         {
             IndexExpressionNode index => (index.Callee, index.Arguments, false),
             CallStatementNode call => (call.Callee, call.Arguments, false),
@@ -598,32 +568,35 @@ internal sealed record class NameOccurrences(IReadOnlyList<NameOccurrence> Occur
             return [];
         }
 
-        // what is called, as the static pass finds it for its own checks of the arguments: a procedure of a module, or a member of an object of a class, which
-        // for a library's class is no declaration of the scope tree.
         var scope = ScopeAt(context, module, node.SourceLocation.Range.Start);
         var evaluation = new StaticEvaluationContext(context.Resolver, scope, Environment: context.Environment);
-        var called = LargeStackThread.IsCurrent
-            ? ObjectValueStaticSemantics.MemberOfCallee(evaluation, callee)
-            : LargeStackThread.Run(() => ObjectValueStaticSemantics.MemberOfCallee(evaluation, callee));
-        if (called is null || IsDeclaredBy(context, called))
-        {
-            return [];
-        }
-
-        IReadOnlyList<SignatureParameter> parameters = isOnAction ? [] : SignatureDescription.Of(called)?.Parameters ?? [];
+        var parameters = LargeStackThread.IsCurrent
+            ? ParametersGiven(evaluation, callee, isAssignment)
+            : LargeStackThread.Run(() => ParametersGiven(evaluation, callee, isAssignment));
         return named
-            .Where(each => isOnAction
-                ? string.Equals(called.Name, OnActionProperty, StringComparison.OrdinalIgnoreCase)
-                : ParameterNameOf(each.Argument, each.Position, parameters) is { } parameter && ProcedureNameParameters.Contains(parameter))
+            .Where(each => ParameterOf(each.Argument, each.Position, parameters)?.GetProperty(SymbolProperties.ProcedureName) is true)
             .Select(each => NameInString(module, each.Literal!, lines, name, scope))
             .OfType<NameOccurrence>()
             .ToList();
     }
 
+    // the parameters what is written at a node gives its arguments to, as the static pass finds them for its own checks of the arguments: those of what a call
+    // calls, without the object it is called on; for an assignment, the value parameter of the Property Let it calls.
+    private static IReadOnlyList<VBParameterSymbol> ParametersGiven(StaticEvaluationContext evaluation, ExpressionNode callee, bool isAssignment)
+    {
+        if (isAssignment)
+        {
+            return StatementStaticSemanticsEvaluator.AccessorsOf(evaluation, callee)?.OfType<VBPropertyLetMemberSymbol>().FirstOrDefault()
+                is { Parameters: [.., var value] } ? [value] : [];
+        }
+
+        return ObjectValueStaticSemantics.MemberOfCallee(evaluation, callee) is { } called ? ObjectValueStaticSemantics.ArgumentParametersOf(called) : [];
+    }
+
     // where the name is written in the string, the last part of what it says, and what qualifies it there; none for a string the source writes over lines.
     private static NameOccurrence? NameInString(RenameModule module, LiteralExpressionNode literal, IReadOnlyList<string> lines, string name, LexicalScope scope)
     {
-        var range = literal.Location.Range;
+        var range = literal.SourceLocation.Range;
         if (range.Start.Line != range.End.Line || range.Start.Line >= lines.Count || range.End.Character > lines[range.Start.Line].Length)
         {
             return null;
@@ -651,9 +624,11 @@ internal sealed record class NameOccurrences(IReadOnlyList<NameOccurrence> Occur
         _ => null,
     };
 
-    // the parameter an argument is given to: the one it names, or the one at its position.
-    private static string? ParameterNameOf(ExpressionNode argument, int position, IReadOnlyList<SignatureParameter> parameters)
-        => argument is NamedArgumentNode named ? named.Name : position < parameters.Count ? parameters[position].Name : null;
+    // the parameter an argument is given to: the one it names, or the one at its position (MS-VBAL §5.3.1.11).
+    private static VBParameterSymbol? ParameterOf(ExpressionNode argument, int position, IReadOnlyList<VBParameterSymbol> parameters)
+        => argument is NamedArgumentNode named
+            ? parameters.FirstOrDefault(parameter => string.Equals(parameter.Name, named.Name, StringComparison.OrdinalIgnoreCase))
+            : position < parameters.Count ? parameters[position] : null;
 
     // whether a procedure's name, as a host is given it, is `name`: bare, qualified by its module, or by its workbook too ("'Book1.xlsm'!Module1.Foo").
     private static bool NamesProcedure(string text, string name)
@@ -662,24 +637,9 @@ internal sealed record class NameOccurrences(IReadOnlyList<NameOccurrence> Occur
         return string.Equals(procedure[(procedure.LastIndexOf('.') + 1)..], name, StringComparison.OrdinalIgnoreCase);
     }
 
-    public static IEnumerable<(SyntaxNode Node, SyntaxNode? Parent)> Walk(SyntaxNode root)
-    {
-        var pending = new Stack<(SyntaxNode Node, SyntaxNode? Parent)>();
-        pending.Push((root, null));
-        while (pending.Count > 0)
-        {
-            var (node, parent) = pending.Pop();
-            yield return (node, parent);
-            foreach (var child in node.ChildNodes().Reverse())
-            {
-                pending.Push((child, node));
-            }
-        }
-    }
-
     public static Func<ExpressionNode, SemanticId?> BindingsOf(RenameContext context, RenameModule module)
     {
         var facts = FactsOf(context, module);
-        return expression => FactOf(context, expression, facts, ScopeAt(context, module, expression.Location.Range.Start))?.Binding;
+        return expression => FactOf(context, expression, facts, ScopeAt(context, module, expression.SourceLocation.Range.Start))?.Binding;
     }
 }

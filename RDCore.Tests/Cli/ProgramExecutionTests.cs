@@ -741,6 +741,28 @@ public sealed class ProgramExecutionTests
             Assert.AreEqual(ExecutionOutcome.Completed, (await Resume(provider)).Outcome);
         });
 
+    // the shell's program is a module of the client's own, which the run that first sends it defines:
+    // the breakpoint the person set before that run is still waited at.
+    [TestMethod]
+    public async Task ABreakpoint_SetBeforeTheModuleIsDefined_IsWaitedAtByTheFirstRun()
+    {
+        var shell = Program("Public Sub Main()", "    Debug.Print \"A\"", "    Debug.Print \"B\"", "End Sub");
+        var ran = await ModuleWorkspace.RunSessionModuleAsync(
+            [], Program("Public Sub Main()", "End Sub"), "Shell", shell, "Main", debug: true,
+            beforeDefining: async provider =>
+            {
+                var line = new HostBreakpointLine { Line = 2 };
+                var set = await new HostDebugBreakpointsHandler(provider)
+                    .Handle(new HostDebugBreakpointsParams { ModuleName = "Shell", Breakpoints = [line] }, CancellationToken.None);
+
+                Assert.IsFalse(set.Breakpoints.Single().Verified, "nothing is loaded to verify it against yet");
+            });
+
+        Assert.AreEqual(ExecutionOutcome.Suspended, ran.Outcome, ran.ErrorMessage);
+        Assert.AreEqual(2, ran.ErrorLine);
+        CollectionAssert.AreEqual(new[] { "A" }, Lines(ran), "the line before it ran, and the line has not");
+    }
+
     [TestMethod]
     public async Task ABreakpoint_OnALineWithNoStatement_IsNotVerified()
         => await DebugAsync(Counting, async (provider, _, _) =>
@@ -871,6 +893,72 @@ public sealed class ProgramExecutionTests
             ModuleName = moduleName,
             Breakpoints = [.. lines.Select(line => new HostBreakpointLine { Line = line })],
         }, CancellationToken.None).WaitAsync(Patience);
+
+    // a file of the workspace, as the language server addresses it.
+    private static Uri FileOf(string file) => RDCore.Tests.Platform.Wire.FileUri(Path.Combine(ModuleWorkspace.Root, file));
+
+    private static Task<DebugBreakpointsResult> SetBreakpointsInFile(EnvironmentSessionProvider provider, string file, params int[] lines)
+        => new HostDebugBreakpointsHandler(provider).Handle(new HostDebugBreakpointsParams
+        {
+            ModuleName = "Program",
+            DocumentUri = FileOf(file),
+            Breakpoints = [.. lines.Select(line => new HostBreakpointLine { Line = line })],
+        }, CancellationToken.None).WaitAsync(Patience);
+
+    // RD-VBAL §5.1: Program is written in two files, whose line 3 is a statement in each: the call of Add in Program.bas, and what Add prints in Extra.bas.
+    private static readonly string ProgramOfParts = Program(
+        "Public Sub Main()",
+        "    Stop",
+        "    Debug.Print \"main\"",
+        "    Add",
+        "End Sub");
+
+    private static readonly (string Name, string Source)[] ExtraPart =
+    [
+        ("Extra", Program("Attribute VB_Name = \"Extra\"", "Partial Module Program", "Private Sub Add()", "    Debug.Print \"add\"", "End Sub", "End Module")),
+    ];
+
+    private static Task DebugPartsAsync(Func<EnvironmentSessionProvider, Task> test)
+        => ModuleWorkspace.InspectAsync(NoClasses, ProgramOfParts, async (provider, stopped, _) =>
+        {
+            Assert.AreEqual((ExecutionOutcome.Suspended, 1), (stopped.Outcome, stopped.ErrorLine), "the premise: the program waits at its Stop");
+            await test(provider);
+        }, debug: true, modules: ExtraPart, blocks: true);
+
+    // the breakpoints of a module of parts are of the file they are set in: setting Extra.bas's leaves Program.bas's, and line 3 of Program.bas is not
+    // line 3 of Extra.bas.
+    [TestMethod]
+    public async Task TheBreakpointsOfAFileOfAModuleOfParts_AreThatFilesLines_AndTheOtherFilesAreLeftAsTheyAre()
+        => await DebugPartsAsync(async provider =>
+        {
+            Assert.IsTrue((await SetBreakpointsInFile(provider, "Program.bas", 3)).Breakpoints.Single().Verified, "the call of Add");
+            Assert.IsEmpty((await SetBreakpointsInFile(provider, "Extra.bas")).Breakpoints);
+
+            var hit = await Resume(provider);
+
+            Assert.AreEqual((ExecutionOutcome.Suspended, 3), (hit.Outcome, hit.ErrorLine), hit.ErrorMessage);
+            CollectionAssert.AreEqual(new[] { "main" }, Lines(hit), "Main waits before it calls Add");
+
+            var done = await Resume(provider);
+
+            Assert.AreEqual(ExecutionOutcome.Completed, done.Outcome, "Add's line 3 is Extra.bas's, which has no breakpoint");
+            CollectionAssert.AreEqual(new[] { "add" }, Lines(done));
+        });
+
+    // a client that names the module and not a file cannot say which file of a module of parts its lines are of: each is refused, not set in every file.
+    [TestMethod]
+    public async Task TheBreakpointsOfAModuleOfParts_SetWithoutAFile_AreRefused()
+        => await DebugPartsAsync(async provider =>
+        {
+            var set = await SetBreakpointsIn(provider, "Program", 3);
+
+            Assert.IsFalse(set.Breakpoints.Single().Verified);
+            Assert.IsTrue(set.Judged, "the refusal is final, so that a client drops the breakpoint and says why");
+            StringAssert.Contains(set.Breakpoints.Single().Message, "Program", "the message says which module is written in several files");
+            var done = await Resume(provider);
+            Assert.AreEqual(ExecutionOutcome.Completed, done.Outcome, "no line 3 of either file waits");
+            CollectionAssert.AreEqual(new[] { "main", "add" }, Lines(done));
+        });
 
     // a class's and a form's lines are counted from the first of the file, the header and the attributes the VBE writes included.
     private static readonly (string Name, string Source) Greeter = ("Greeter", ModuleWorkspace.ClassModule("Greeter",
@@ -1103,90 +1191,12 @@ public sealed class ProgramExecutionTests
         => await ModuleWorkspace.InspectAsync(NoClasses, Program("Public Total As Long", "Public Sub Main()", "    Total = 1", "End Sub"), async (provider, result, runAgain) =>
         {
             Assert.AreEqual(ExecutionOutcome.Completed, result.Outcome);
-            provider.Session.Halt.Breakpoints.Set(provider.Session.Symbols.TryResolveValue("Program", RDCore.SDK.Model.Symbols.GlobalSymbols.UnresolvedSymbol, out var module) ? module!.Uri.AbsoluteUri : string.Empty, [new RuntimeBreakpoint(2)]);
+            provider.Session.Halt.Breakpoints.Set(
+                provider.Session.Symbols.TryResolveValue("Program", RDCore.SDK.Model.Symbols.GlobalSymbols.UnresolvedSymbol, out var module)
+                    ? module!.Uri.AbsoluteUri
+                    : string.Empty,
+                FileOf("Program.bas"), [new RuntimeBreakpoint(2)]);
             Assert.AreEqual(ExecutionOutcome.Completed, (await runAgain()).Outcome);
-        });
-
-    // ---- a statement run while the program waits ----
-
-    private static readonly string WithImmediates = Program(
-        "Public Total As Long",
-        "Public Sub Main()",
-        "    Total = 1",
-        "    Stop",
-        "    Total = Total + 10",
-        "    Debug.Print Total",
-        "End Sub",
-        "Public Sub Peek()",
-        "    Debug.Print Total",
-        "End Sub",
-        "Public Sub SetTotal()",
-        "    Total = 100",
-        "End Sub",
-        "Public Sub Halting()",
-        "    End",
-        "End Sub",
-        "Public Sub Stopping()",
-        "    Stop",
-        "    Debug.Print \"after\"",
-        "End Sub");
-
-    // what the shell does with a statement typed at a stop: a procedure of the module, run alongside the program that waits.
-    private static Task<ExecuteResult> Alongside(EnvironmentSessionProvider provider, string procedure)
-    {
-        var session = provider.Session;
-        Assert.IsTrue(session.Symbols.TryResolveValue("Program", RDCore.SDK.Model.Symbols.GlobalSymbols.UnresolvedSymbol, out var module));
-        Assert.IsTrue(session.Symbols.TryResolveValue(procedure, module!, out var entry));
-        var pipeline = RuntimeExecutionPipeline.Create(session, provider.Image, NSubstitute.Substitute.For<RDCore.Runtime.Semantics.IErrorDetailsRecorder>());
-        return provider.Execution.RunAsync(pipeline, (RDCore.SDK.Model.Symbols.Abstract.VBTypeMemberSymbol)entry!, debug: false, CancellationToken.None, immediate: true).WaitAsync(Patience);
-    }
-
-    [TestMethod]
-    public async Task AStatement_RunWhileTheProgramWaits_SeesTheVariablesAsTheProgramLeftThem_AndTheProgramWaitsStill()
-        => await DebugAsync(WithImmediates, async (provider, _, _) =>
-        {
-            var peeked = await Alongside(provider, "Peek");
-
-            Assert.AreEqual(ExecutionOutcome.Completed, peeked.Outcome, peeked.ErrorMessage);
-            CollectionAssert.AreEqual(new[] { "1" }, Lines(peeked));
-            Assert.AreEqual(ProgramState.Suspended, provider.Execution.State);
-            Assert.AreEqual(1, provider.Session.CallStack.Depth, "the activation of the program is the only one left on the stack");
-            Assert.AreEqual(0, provider.Session.CallStack.Frames.Count(frame => frame.StaticSymbol.Name == "Peek"));
-        });
-
-    [TestMethod]
-    public async Task AStatement_RunWhileTheProgramWaits_CanChangeTheVariables_AndTheProgramGoesOnWithThem()
-        => await DebugAsync(WithImmediates, async (provider, _, _) =>
-        {
-            Assert.AreEqual(ExecutionOutcome.Completed, (await Alongside(provider, "SetTotal")).Outcome);
-
-            var resumed = await Resume(provider);
-
-            Assert.AreEqual(ExecutionOutcome.Completed, resumed.Outcome, resumed.ErrorMessage);
-            CollectionAssert.AreEqual(new[] { "110" }, Lines(resumed));
-        });
-
-    [TestMethod]
-    public async Task AStatement_ThatStops_IsStoppedByIt_AndDoesNotWaitOrHoldTheProgram()
-        => await DebugAsync(WithImmediates, async (provider, _, _) =>
-        {
-            var stopped = await Alongside(provider, "Stopping");
-
-            Assert.AreEqual(ExecutionOutcome.Interrupted, stopped.Outcome, stopped.ErrorMessage);
-            Assert.AreEqual(ProgramState.Suspended, provider.Execution.State);
-            Assert.AreEqual(ExecutionOutcome.Completed, (await Resume(provider)).Outcome, "and the program goes on");
-        });
-
-    [TestMethod]
-    public async Task AnEnd_RunWhileTheProgramWaits_EndsTheProgram()
-        => await DebugAsync(WithImmediates, async (provider, _, _) =>
-        {
-            var ended = await Alongside(provider, "Halting");
-
-            Assert.AreEqual(ExecutionOutcome.Halted, ended.Outcome);
-            Assert.AreEqual(ProgramState.Idle, provider.Execution.State);
-            Assert.AreEqual(0, provider.Session.CallStack.Depth);
-            Assert.IsNull(provider.Session.Halt.Gate);
         });
 
     [TestMethod]

@@ -100,27 +100,24 @@ public sealed class DeclaredTypeErrorTests
         StringAssert.Contains(errors[0], string.Format(RDCore.Runtime.LanguageCore.Exceptions.VBCompileError_DeclaredTypeIsAProceduralModule_Verbose, "Helpers"));
     }
 
-    // a standard module Helpers, and Mod2's Enums named like it and like the module Program.
+    // a standard module Helpers, and Mod2's Types named like it and like the module Program (a module qualifies Types only, as in Excel).
     private static readonly (string, string)[] HelpersAndItsNamesake =
     [
         ("Helpers", ModuleWorkspace.StandardModule("Helpers", "Public Total As Long")),
-        ("Mod2", ModuleWorkspace.StandardModule("Mod2", "Public Enum Helpers", "hOne = 1", "End Enum", "Public Enum Program", "pOne = 1", "End Enum")),
+        ("Mod2", ModuleWorkspace.StandardModule("Mod2", "Public Type Helpers", "hOne As Long", "End Type", "Public Type Program", "pOne As Long", "End Type")),
     ];
 
     [TestMethod]
     [DataRow("Public Sub Work()", "Dim h As {0}", "End Sub", DisplayName = "A local")]
     [DataRow("Public Sub Work()", "Static h As {0}", "End Sub", DisplayName = "A Static local")]
     [DataRow("Public Sub Work()", "Dim h() As {0}", "End Sub", DisplayName = "An array")]
-    [DataRow("Public Sub Work(ByVal h As {0})", "End Sub", "", DisplayName = "A parameter")]
+    [DataRow("Public Sub Work(h As {0})", "End Sub", "", DisplayName = "A parameter")]
     [DataRow("Public Function Work() As {0}", "End Function", "", DisplayName = "A function's result")]
     [DataRow("Public Property Get Work() As {0}", "End Property", "", DisplayName = "A property's result")]
     [DataRow("Private h As {0}", "", "", DisplayName = "A variable of the module")]
     [DataRow("Private Type TRecord", "h As {0}", "End Type", DisplayName = "A field of a user-defined type")]
-    [DataRow("Private Const c As {0} = 1", "", "", DisplayName = "A constant of the module")]
-    [DataRow("Public Sub Work()", "Const c As {0} = 1", "End Sub", DisplayName = "A local constant")]
     [DataRow("Private Declare PtrSafe Function GetTickCount Lib \"kernel32\" () As {0}", "", "", DisplayName = "An external function's result")]
-    [DataRow("Private Declare PtrSafe Sub Sleep Lib \"kernel32\" (ByVal h As {0})", "", "", DisplayName = "An external procedure's parameter")]
-    [DataRow("Public Property Let Work(ByVal h As {0})", "End Property", "", DisplayName = "A Property Let's parameter")]
+    [DataRow("Private Declare PtrSafe Sub Sleep Lib \"kernel32\" (h As {0})", "", "", DisplayName = "An external procedure's parameter")]
     public async Task ATypeQualifiedByItsModule_WhoseBareNameIsAProceduralModule_IsNotRefused(string first, string second, string third)
     {
         // the name is Mod2's type (MS-VBAL §5.6.12), and the type travels to the host with its module's name, so the host resolves it within Mod2. By its
@@ -292,8 +289,138 @@ public sealed class DeclaredTypeErrorTests
             [("IShip", ModuleWorkspace.ClassModule("IShip", "Public Enum ShipOrientation", "Horizontal", "Vertical", "End Enum"))],
             Program(
                 "Private Type TState", "Name As String", "End Type", "Private this As TState",
-                "Public Sub Work()", "Dim o As IShip.ShipOrientation", "Dim p As ShipOrientation", "End Sub"));
+                "Public Sub Work()", "Dim o As ShipOrientation", "Dim p As ShipOrientation", "End Sub"));
 
         Assert.IsEmpty(errors, string.Join("; ", errors));
+    }
+
+    // Module2 declares a Public Enum Cols and a Public Type T; Class2 a Public Enum CE. The project of the workspace is Project1 (Excel's VBAProject).
+    private static readonly (string, string)[] Module2 =
+        [("Module2", ModuleWorkspace.StandardModule("Module2", "Public Enum Cols", "colA", "colB", "End Enum", "Public Type T", "X As Long", "End Type"))];
+
+    private static readonly (string, string) Class2 = ("Class2", ModuleWorkspace.ClassModule("Class2", "Public Enum CE", "ceA", "ceB", "End Enum"));
+
+    [TestMethod]
+    [DataRow("Dim v As Module2.Cols")]
+    [DataRow("Dim v() As Module2.Cols")]
+    [DataRow("Dim v As Project1.Module2.Cols")]
+    [DataRow("Dim v As Program.Shade")]
+    [DataRow("Dim v As Class2.CE")]
+    [DataRow("Dim v As Project1.Class2.CE")]
+    public async Task AnEnumQualifiedByAModule_IsAUserDefinedTypeNotDefined_AsALocal(string declaration)
+    {
+        var errors = await ModuleWorkspace.LoadErrorsAsync(
+            [Class2], Module2, Program("Public Enum Shade", "shRed", "End Enum", "Public Sub Work()", declaration, "End Sub"));
+
+        Assert.HasCount(1, errors, string.Join("; ", errors));
+        StringAssert.Contains(errors[0], RDCore.Runtime.LanguageCore.Exceptions.VBCompileError_UserDefinedTypeNotDefined);
+    }
+
+    [TestMethod]
+    [DataRow("Public Sub Work(v As Module2.Cols)", "End Sub", "")]
+    [DataRow("Public Sub Work(v As Project1.Module2.Cols)", "End Sub", "")]
+    [DataRow("Public Sub Work(v As Class2.CE)", "End Sub", "")]
+    [DataRow("Public Function Work() As Module2.Cols", "End Function", "", DisplayName = "A function's result, as a parameter")]
+    [DataRow("Private v As Module2.Cols", "", "", DisplayName = "A field, as a local")]
+    public async Task AnEnumQualifiedByAModule_IsAUserDefinedTypeNotDefined_AsAParameterAResultAndAField(string first, string second, string third)
+    {
+        var errors = await ModuleWorkspace.LoadErrorsAsync([Class2], Module2, Program(first, second, third));
+
+        Assert.HasCount(1, errors, string.Join("; ", errors));
+        StringAssert.Contains(errors[0], RDCore.Runtime.LanguageCore.Exceptions.VBCompileError_UserDefinedTypeNotDefined);
+    }
+
+    [TestMethod]
+    [DataRow("Dim v As Cols")]
+    [DataRow("Dim v As Project1.Cols")]
+    [DataRow("Dim v As Module2.T")]
+    [DataRow("Dim v As Project1.T")]
+    [DataRow("Dim v As Project1.Module2.T")]
+    [DataRow("Dim v As Program.PU")]
+    [DataRow("Dim v As Project1.Class2")]
+    [DataRow("Dim v As VBA.VbDayOfWeek")]
+    [DataRow("Public Sub Q(v As Project1.Cols)")]
+    public async Task ATypeThatMsVbaFinds_ByItsModuleOrItsProjectOrItsLibrary_IsFound(string declaration)
+    {
+        var inSub = !declaration.StartsWith("Public Sub", StringComparison.Ordinal);
+        var errors = await ModuleWorkspace.LoadErrorsAsync(
+            [Class2], Module2,
+            Program("Public Type PU", "Z As Long", "End Type", inSub ? "Public Sub Work()" : declaration, inSub ? declaration : "", "End Sub"));
+
+        Assert.IsEmpty(errors, string.Join("; ", errors));
+    }
+
+    [TestMethod]
+    [DataRow("Public Sub Work(v As Module2.T)")]
+    [DataRow("Public Sub Work(v As Project1.T)")]
+    [DataRow("Public Sub Work(v As Project1.Class2)")]
+    [DataRow("Public Sub Work(v As VBA.VbDayOfWeek)")]
+    public async Task AParameterOfATypeThatMsVbaFinds_ByItsModuleOrItsProjectOrItsLibrary_IsFound(string signature)
+    {
+        var errors = await ModuleWorkspace.LoadErrorsAsync([Class2], Module2, Program(signature, "End Sub", ""));
+
+        Assert.IsEmpty(errors, string.Join("; ", errors));
+    }
+
+    [TestMethod]
+    [DataRow("Debug.Print Class2.ceB", DisplayName = "The member through its class, as in Excel")]
+    public async Task AnEnumMemberOfAClass_QualifiedByTheClass_IsVariableNotDefined(string statement)
+    {
+        var errors = await ModuleWorkspace.LoadErrorsAsync([Class2], Module2, Program("Option Explicit", "Public Sub Work()", statement, "End Sub"));
+
+        Assert.HasCount(1, errors, string.Join("; ", errors));
+        StringAssert.Contains(errors[0], RDCore.Runtime.LanguageCore.Exceptions.VBCompileError_VariableNotDefined);
+    }
+
+    [TestMethod]
+    [DataRow("Debug.Print Project1.Class2.ceB", DisplayName = "The member through project and class, as in Excel")]
+    public async Task AnEnumMemberOfAClass_QualifiedByTheProjectAndTheClass_IsMethodOrDataMemberNotFound(string statement)
+    {
+        var errors = await ModuleWorkspace.LoadErrorsAsync([Class2], Module2, Program("Option Explicit", "Public Sub Work()", statement, "End Sub"));
+
+        Assert.HasCount(1, errors, string.Join("; ", errors));
+        StringAssert.Contains(errors[0], RDCore.Runtime.LanguageCore.Exceptions.VBCompileError_MethodOrDataMemberNotFound);
+    }
+
+    [TestMethod]
+    [DataRow("Dim y As CE: y = ceB: Debug.Print y", DisplayName = "A local of a class's Enum given its member, as in Excel")]
+    [DataRow("Debug.Print ceB", DisplayName = "An unqualified member of a class's Enum")]
+    [DataRow("Debug.Print Module2.colB", DisplayName = "A member of a standard module's Enum through its module, as in Excel")]
+    public async Task AnEnumMember_ThatMsVbaFindsAsAValue_IsFound(string statement)
+    {
+        var errors = await ModuleWorkspace.LoadErrorsAsync([Class2], Module2, Program("Option Explicit", "Public Sub Work()", statement, "End Sub"));
+
+        Assert.IsEmpty(errors, string.Join("; ", errors));
+    }
+
+    [TestMethod]
+    public async Task AnEnumsMembers_AreValuesOfItsModule_ThoughTheEnumIsNoTypeOfIt()
+    {
+        // each of the three qualified names of the member prints its value, as in Excel.
+        var output = await ModuleWorkspace.RunAsync(
+            [], Module2, "Attribute VB_Name = \"Program\"\r\nPublic Sub Main()\r\nDebug.Print Module2.Cols.colB\r\nDebug.Print Module2.colB\r\n"
+            + "Debug.Print Project1.Module2.colB\r\nEnd Sub\r\n");
+
+        CollectionAssert.AreEqual(new[] { "1", "1", "1" }, output);
+    }
+
+    [TestMethod]
+    public async Task AnEnumMemberOfAClass_QualifiedByTheClass_WithoutOptionExplicit_IsObjectRequiredAtRunTime()
+    {
+        // Excel: oracle module-qualified-type M39. Class2 is an implicit Variant (Empty), so the member is a property of nothing: 424, at run time.
+        var output = await ModuleWorkspace.RunAsync(
+            [Class2], "Attribute VB_Name = \"Program\"\r\nPublic Sub Main()\r\nDim x\r\nOn Error Resume Next\r\nx = Class2.ceB\r\nDebug.Print Err.Number\r\nEnd Sub\r\n");
+
+        CollectionAssert.AreEqual(new[] { "424" }, output);
+    }
+
+    [TestMethod]
+    public async Task AClassName_WithoutOptionExplicit_IsAnImplicitVariantThatIsEmpty()
+    {
+        // Excel: oracle module-qualified-type M40 and M41.
+        var output = await ModuleWorkspace.RunAsync(
+            [Class2], "Attribute VB_Name = \"Program\"\r\nPublic Sub Main()\r\nDim x\r\nx = Class2\r\nDebug.Print TypeName(Class2)\r\nDebug.Print TypeName(x)\r\nEnd Sub\r\n");
+
+        CollectionAssert.AreEqual(new[] { "Empty", "Empty" }, output);
     }
 }

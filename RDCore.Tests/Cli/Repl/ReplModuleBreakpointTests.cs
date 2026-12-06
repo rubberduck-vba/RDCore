@@ -36,7 +36,7 @@ public sealed class ReplModuleBreakpointTests
             {
                 Breakpoints = [.. call.ArgAt<IReadOnlyList<SessionBreakpointLine>>(1).Select(line => new DebugBreakpoint(line.Line, true))],
             }));
-        _platform.ExecuteAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<bool>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
+        _platform.ExecuteAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromResult(new ExecuteResult { Outcome = ExecutionOutcome.Completed }));
     }
 
@@ -55,10 +55,10 @@ public sealed class ReplModuleBreakpointTests
     {
         var program = new ReplProgram { AttachedToWorkspace = attachedToWorkspace };
         var keys = new ScriptedKeys(interactive: false).Lines(lines);
-        var shell = new ReplShell(
-            program, _console, _platform, new ReplDocument(program, _platform),
-            new ReplCommandDispatcher([Quiet(ReplCommandNames.Splash), Quiet(ReplCommandNames.Memory), new BreakReplCommand()]), NullLogger<ReplShell>.Instance,
-            new ConsolePromptEditor(keys, new StringWriter(), () => 80));
+        var shell = ReplShells.Of(
+            program, _console, _platform,
+            new ReplCommandDispatcher([Quiet(ReplCommandNames.Splash), Quiet(ReplCommandNames.Memory), new BreakReplCommand()]),
+            keys, new ConsolePromptEditor(keys, new StringWriter(), () => 80));
         await shell.RunAsync(CancellationToken.None);
     }
 
@@ -91,7 +91,7 @@ public sealed class ReplModuleBreakpointTests
     public async Task ALineTypedAtThePrompt_RunsUnderTheDebugger_WithTheBreakpointsOfTheModulesToldFirst()
     {
         (int Line, bool Enabled)[]? toldWhenItRan = null;
-        _platform.ExecuteAsync(Arg.Any<string>(), ReplProgram.ImmediateModuleName, ReplProgram.WorkspaceImmediateEntryPointName, true, false, Arg.Any<CancellationToken>())
+        _platform.ExecuteAsync(Arg.Any<string>(), ReplProgram.ImmediateModuleName, ReplProgram.WorkspaceImmediateEntryPointName, true, Arg.Any<CancellationToken>())
             .Returns(_ =>
             {
                 toldWhenItRan = ToldOf("Other");
@@ -110,7 +110,7 @@ public sealed class ReplModuleBreakpointTests
         var path = OtherDocument.LocalPath;
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         await File.WriteAllLinesAsync(path, ["Option Explicit", "", "Public Sub Halt()", "    Debug.Print \"halting\"", "    Debug.Print \"here\"", "    Debug.Print \"resumed\"", "End Sub"]);
-        _platform.ExecuteAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<bool>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
+        _platform.ExecuteAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromResult(new ExecuteResult { Outcome = ExecutionOutcome.Suspended, ErrorLine = 4 }));
         _platform.GetStackAsync(Arg.Any<CancellationToken>()).Returns(Task.FromResult(new DebugStackResult
         {
@@ -212,10 +212,28 @@ public sealed class ReplModuleBreakpointTests
     }
 
     [TestMethod]
+    public async Task ABreakpointThePlatformRefusesWithAMessage_IsRefused_WithItsMessage()
+    {
+        const string why = "the module Other is written in several files";
+        _platform.SetBreakpointsAsync("Other", Arg.Any<IReadOnlyList<SessionBreakpointLine>>(), Arg.Any<CancellationToken>())
+            .Returns(call => Task.FromResult(new DebugBreakpointsResult
+            {
+                Breakpoints = [.. call.ArgAt<IReadOnlyList<SessionBreakpointLine>>(1).Select(line => new DebugBreakpoint(line.Line, false, Message: why))],
+                Judged = true,
+            }));
+
+        await RunAsync("BREAK Other 2", "BREAK");
+
+        _console.Received().WriteMessage(MessageKind.Error, string.Format(RDCore.CLI.Resources.Repl_Breakpoint_Refused, "Other 2", why));
+        _console.DidNotReceive().WriteMessage(MessageKind.Error, string.Format(RDCore.CLI.Resources.Repl_Breakpoint_NoStatement, "Other 2"));
+        _console.Received().WriteLine(RDCore.CLI.Resources.Repl_Breakpoint_None);
+    }
+
+    [TestMethod]
     public async Task ABreakpointOnALineNoStatementBeginsOn_IsRefused_AfterTheLineThatLoadedTheModulesCodeRan()
     {
         var ran = false;
-        _platform.ExecuteAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<bool>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
+        _platform.ExecuteAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
             .Returns(_ =>
             {
                 ran = true;

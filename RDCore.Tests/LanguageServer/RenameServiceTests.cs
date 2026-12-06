@@ -74,9 +74,11 @@ public sealed class RenameServiceTests
         var source = new InMemoryLibrarySource();
         var libraries = Substitute.For<IReferencedLibraryService>();
         libraries.SymbolsUnder(Arg.Any<Uri>()).Returns(call
-            => [.. new LibrarySymbolProvider(call.Arg<Uri>(), ReferencedLibraries.Load(source, [], [StandardLibrary.LibraryName])).ProvideSymbols()]);
+            => [.. new LibrarySymbolProvider(call.Arg<Uri>(), ReferencedLibraries.Load(source, [], [StandardLibrary.LibraryName]), true).ProvideSymbols()]);
         var options = Options.Create(new SdkAppOptions { Workspace = new SdkWorkspaceOptions { WorkspaceUri = Root, Language = "vba" } });
-        return new RenameService(_documents, _parsing, new IntrinsicSymbolResolver(), libraries, options, NullLogger<RenameService>.Instance, projects ?? OneProject.Registry());
+        projects ??= OneProject.Registry();
+        return new RenameService(_documents, _parsing, OneProject.Composer(_documents, _parsing, libraries, options, projects), libraries, options,
+            NullLogger<RenameService>.Instance, projects);
     }
 
     private static Uri Document(string fileName) => DocumentUri.From(Path.Combine(Root, fileName)).ToUri();
@@ -244,10 +246,10 @@ public sealed class RenameServiceTests
         var files = new MockFileSystem(new Dictionary<string, MockFileData> { [frx] = new(bytes) });
         var libraries = Substitute.For<IReferencedLibraryService>();
         libraries.SymbolsUnder(Arg.Any<Uri>()).Returns(call => [.. new LibrarySymbolProvider(call.Arg<Uri>(),
-            ReferencedLibraries.Load(ShippedLibrariesTests.Platform, ["MSForms"], [StandardLibrary.LibraryName])).ProvideSymbols()]);
+            ReferencedLibraries.Load(ShippedLibrariesTests.Platform, ["MSForms"], [StandardLibrary.LibraryName]), true).ProvideSymbols()]);
         var options = Options.Create(new SdkAppOptions { Workspace = new SdkWorkspaceOptions { WorkspaceUri = Root, Language = "vba" } });
-        var rename = new RenameService(_documents, _parsing, new IntrinsicSymbolResolver(), libraries, options, NullLogger<RenameService>.Instance,
-            OneProject.Registry(), stagedFiles: new StagedFiles(files));
+        var rename = new RenameService(_documents, _parsing, OneProject.Composer(_documents, _parsing, libraries, options), libraries, options,
+            NullLogger<RenameService>.Instance, OneProject.Registry(), stagedFiles: new StagedFiles(files));
         return (rename, files, frx);
     }
 

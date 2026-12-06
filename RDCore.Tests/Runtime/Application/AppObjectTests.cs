@@ -132,7 +132,7 @@ public sealed class AppObjectTests
             VersionOf = name => string.Equals(name, PlatformComponents.Forms, StringComparison.OrdinalIgnoreCase) ? null : PlatformComponents.VersionOf(name),
         };
         Assert.IsTrue(RDCore.Tests.Runtime.Libraries.ShippedLibrariesTests.Platform.TryGet("VB", out var vb));
-        var member = new LibrarySymbolReader(new Uri(ModuleWorkspace.Root)).Read([vb])
+        var member = new LibrarySymbolReader(new Uri(ModuleWorkspace.Root), true).Read([vb])
             .OfType<VBClassModuleSymbol>().First(declared => declared.Name == "App")
             .Members.OfType<VBPropertyGetMemberSymbol>().Single(declared => declared.Name == "ComponentVersion");
 

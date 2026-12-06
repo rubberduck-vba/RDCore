@@ -79,7 +79,7 @@ namespace RDCore.LanguageServer.Debugging {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to the {0} was lost: the program cannot go on..
+        ///   Looks up a localized string similar to The {0} was lost: the program cannot go on..
         /// </summary>
         internal static string ComponentLost {
             get {
@@ -178,11 +178,29 @@ namespace RDCore.LanguageServer.Debugging {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to More than one standard module declares a Sub {0} the program could start with: {1}. Name the one to run in the launch configuration: &quot;module&quot;..
+        ///   Looks up a localized string similar to The program could start in more than one standard module: {0}. Name the one to run in the launch configuration: &quot;module&quot;..
         /// </summary>
         internal static string ModulesDeclaringTheEntryPoint {
             get {
                 return ResourceManager.GetString("ModulesDeclaringTheEntryPoint", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The program has nowhere to start: no standard module is a script, declares a Public Sub Main() or a Public Sub Main(ParamArray Args()), or declares the procedure the project&apos;s build section names. Declare one, or name the module that has the entry point in the launch configuration: &quot;module&quot;..
+        /// </summary>
+        internal static string NoEntryPoint {
+            get {
+                return ResourceManager.GetString("NoEntryPoint", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The project is a library (its build section&apos;s outputType), which is not run. Name the module to run in the launch configuration: &quot;module&quot;..
+        /// </summary>
+        internal static string LibraryIsNotRun {
+            get {
+                return ResourceManager.GetString("LibraryIsNotRun", resourceCulture);
             }
         }
         

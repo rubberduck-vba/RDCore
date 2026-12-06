@@ -1,6 +1,7 @@
 using OmniSharp.Extensions.LanguageServer.Protocol;
 using RDCore.LanguageServer.Symbols;
 using RDCore.SDK.Assistant;
+using RDCore.SDK.Semantics;
 using RDCore.SDK.Server.Assistant;
 using System.Globalization;
 using System.Text;
@@ -10,7 +11,8 @@ namespace RDCore.LanguageServer.Assistant;
 // the tools that say what code is: each a projection of what rdcore/semantics/describe and /outline answer, with 1-based positions and paths from the
 // workspace root.
 
-internal sealed class DescribeAtTool(AssistantDocuments documents, ISemanticsDescriptionService semantics) : AssistantTool<PositionToolArguments, DescribeToolResult>
+internal sealed class DescribeAtTool(AssistantDocuments documents, SemanticsDescriptionService semantics)
+    : AssistantTool<PositionToolArguments, DescribeToolResult>
 {
     public override string Name => CoreAssistantTools.DescribeAt;
 
@@ -55,7 +57,8 @@ internal sealed class DescribeAtTool(AssistantDocuments documents, ISemanticsDes
         if (result.Expression is { } expression)
         {
             text.AppendLine(expression.DeclaredType is { } type
-                ? string.Format(culture, Text(nameof(AssistantToolTexts.ExpressionOfType), culture), expression.Range.Start, expression.Classification, type)
+                ? string.Format(culture, Text(nameof(AssistantToolTexts.ExpressionOfType), culture), expression.Range.Start, expression.Classification,
+                    DeclaredTypeKinds.Written(type, expression.IsArray))
                 : string.Format(culture, Text(nameof(AssistantToolTexts.Expression), culture), expression.Range.Start, expression.Classification));
             if (expression.ConstantValue is { Value: { } value } constant)
             {
@@ -74,7 +77,7 @@ internal sealed class DescribeAtTool(AssistantDocuments documents, ISemanticsDes
     private static string Text(string name, CultureInfo culture) => AssistantToolTexts.ResourceManager.GetString(name, culture)!;
 }
 
-internal sealed class OutlineTool(AssistantDocuments documents, ISemanticsDescriptionService semantics) : AssistantTool<OutlineToolArguments, OutlineToolResult>
+internal sealed class OutlineTool(AssistantDocuments documents, SemanticsDescriptionService semantics) : AssistantTool<OutlineToolArguments, OutlineToolResult>
 {
     public override string Name => CoreAssistantTools.Outline;
 

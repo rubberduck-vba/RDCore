@@ -11,9 +11,9 @@ internal interface ICliCommand
     string Name { get; }
 
     /// <summary>
-    /// Alternate verbs that also invoke the command.
+    /// Alternate verbs that also invoke the command; none by default.
     /// </summary>
-    IReadOnlyList<string> Aliases { get; }
+    IReadOnlyList<string> Aliases => [];
 
     /// <summary>
     /// A one-line description shown in the command listing.

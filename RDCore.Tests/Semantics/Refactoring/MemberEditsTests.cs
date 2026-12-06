@@ -1,8 +1,12 @@
 using RDCore.Parsing;
+using RDCore.SDK.Model.AST;
+using RDCore.SDK.Model.AST.Abstract;
 using RDCore.SDK.Model.AST.Declarations;
 using RDCore.SDK.Model.Source;
 using RDCore.SDK.Platform.Protocol;
 using RDCore.SDK.Semantics.Refactoring;
+using RDCore.SDK.Workspace;
+using RDCore.Tests.Cli;
 
 namespace RDCore.Tests.Semantics.Refactoring;
 
@@ -34,10 +38,16 @@ public sealed class MemberEditsTests
         "    Debug.Print 3\r\n" +
         "End Sub\r\n";
 
-    private static (MemberExtent First, MemberExtent Second, MemberExtent Third) Extents(string text)
+    private static ModuleParseResult Parsed(string text)
     {
         var parse = new ModuleParser().Parse(TestUri.TestModuleUri(), text);
         Assert.IsTrue(parse.IsSuccess, string.Join("; ", parse.SyntaxErrors.Select(error => error.Verbose)));
+        return parse;
+    }
+
+    private static (MemberExtent First, MemberExtent Second, MemberExtent Third) Extents(string text)
+    {
+        var parse = Parsed(text);
         var members = parse.SyntaxTree!.Children.OfType<MemberDeclarationNode>().ToArray();
         MemberExtent Of(string name) => MemberEdits.Extent(parse, text, members.Single(member => member.Name == name));
         return (Of("First"), Of("Second"), Of("Third"));
@@ -78,7 +88,7 @@ public sealed class MemberEditsTests
     {
         var (_, second, _) = Extents(Module);
 
-        var removed = DeclarationEdits.ApplyTo(Module, [MemberEdits.Remove(Module, second)]);
+        var removed = DeclarationEdits.ApplyTo(Module, [MemberEdits.Remove(Parsed(Module), Module, second)]);
 
         Assert.AreEqual(
             "Option Explicit\r\n' the declarations\r\n\r\nPublic Sub First()\r\n    Debug.Print 1\r\nEnd Sub ' after First\r\n\r\n" +
@@ -94,11 +104,36 @@ public sealed class MemberEditsTests
         var text = endsLine ? Module : Module.TrimEnd('\r', '\n');
         var (_, _, third) = Extents(text);
 
-        var removed = DeclarationEdits.ApplyTo(text, [MemberEdits.Remove(text, third)]);
+        var removed = DeclarationEdits.ApplyTo(text, [MemberEdits.Remove(Parsed(text), text, third)]);
 
         var expected = "Option Explicit\r\n' the declarations\r\n\r\nPublic Sub First()\r\n    Debug.Print 1\r\nEnd Sub ' after First\r\n\r\n" +
             "'@Description(\"Second\")\r\n' the second one\r\nPublic Sub Second()\r\nAttribute Second.VB_Description = \"Second\"\r\n    Debug.Print 2\r\nEnd Sub";
         Assert.AreEqual(endsLine ? expected + "\r\n" : expected, removed);
+    }
+
+    // a module of a file of blocks loses the member's lines and the blank line they leave, and never a block's header or end line (RDCoreDocument.ParseOf).
+    [TestMethod]
+    [DataRow("Main|End Sub|Class Entry|Gone|End Sub|End Class|", "Entry", "Main|End Sub|Class Entry|End Class|",
+        DisplayName = "the only member of a block")]
+    [DataRow("Main|End Sub|Class Entry|Gone|End Sub||Post|End Sub|End Class|", "Entry", "Main|End Sub|Class Entry|Post|End Sub|End Class|",
+        DisplayName = "the first member of a block")]
+    [DataRow("Main|End Sub|Class Entry|Post|End Sub||Gone|End Sub|End Class|", "Entry", "Main|End Sub|Class Entry|Post|End Sub|End Class|",
+        DisplayName = "the last member of a block")]
+    [DataRow("Main|End Sub||Gone|End Sub|Class Entry|Post|End Sub|End Class|", null, "Main|End Sub||Class Entry|Post|End Sub|End Class|",
+        DisplayName = "the file's own member before a block")]
+    public void AMemberOfAFileOfBlocks_IsRemovedFromItsModuleOnly(string layout, string? block, string expected)
+    {
+        // a layout is the file's lines, | ending each; Main, Post and Gone are Public Subs, and Gone is removed.
+        static string TextOf(string layout) => layout.Replace("Main", "Public Sub Main()").Replace("Post", "Public Sub Post()")
+            .Replace("Gone", "Public Sub Gone()").Replace("|", "\r\n");
+        var (text, file) = (TextOf(layout), new Uri(Path.Combine(ModuleWorkspace.Root, "Shapes.bas")));
+        var parse = new RDCoreDocument(file, FileLevelStatementsOn.Parser().Parse(file, text))
+            .ParseOf(block is null ? file : RDCoreDocument.BlockUri(file, block))!;
+        var gone = parse.SyntaxTree!.Descendants().OfType<MemberDeclarationNode>().Single(member => member.Name == "Gone");
+
+        var removed = DeclarationEdits.ApplyTo(text, [MemberEdits.Remove(parse, text, MemberEdits.Extent(parse, text, gone))]);
+
+        Assert.AreEqual(TextOf(expected), removed);
     }
 
     [TestMethod]
@@ -106,7 +141,7 @@ public sealed class MemberEditsTests
     {
         var (first, second, _) = Extents(Module);
 
-        var moved = DeclarationEdits.ApplyTo(Module, MemberEdits.Move(Module, first, second, after: true));
+        var moved = DeclarationEdits.ApplyTo(Module, MemberEdits.Move(Parsed(Module), Module, first, second, after: true));
 
         Assert.AreEqual(
             "Option Explicit\r\n' the declarations\r\n\r\n" +
@@ -124,7 +159,7 @@ public sealed class MemberEditsTests
         var text = endsLine ? Module : Module.TrimEnd('\r', '\n');
         var (_, second, third) = Extents(text);
 
-        var moved = DeclarationEdits.ApplyTo(text, MemberEdits.Move(text, third, second, after: false));
+        var moved = DeclarationEdits.ApplyTo(text, MemberEdits.Move(Parsed(text), text, third, second, after: false));
 
         var expected = "Option Explicit\r\n' the declarations\r\n\r\nPublic Sub First()\r\n    Debug.Print 1\r\nEnd Sub ' after First\r\n\r\n" +
             "Public Sub Third()\r\n    Debug.Print 3\r\nEnd Sub\r\n\r\n" +
@@ -138,7 +173,7 @@ public sealed class MemberEditsTests
         var text = Module.TrimEnd('\r', '\n');
         var (first, _, third) = Extents(text);
 
-        var moved = DeclarationEdits.ApplyTo(text, MemberEdits.Move(text, first, third, after: true));
+        var moved = DeclarationEdits.ApplyTo(text, MemberEdits.Move(Parsed(text), text, first, third, after: true));
 
         Assert.EndsWith("End Sub\r\n\r\nPublic Sub First()\r\n    Debug.Print 1\r\nEnd Sub ' after First", moved);
         Assert.StartsWith("Option Explicit\r\n' the declarations\r\n\r\n'@Description", moved);
@@ -149,8 +184,8 @@ public sealed class MemberEditsTests
     {
         var (first, second, _) = Extents(Module);
 
-        Assert.ThrowsExactly<ArgumentException>(() => MemberEdits.Move(Module, second, first, after: true));
-        Assert.ThrowsExactly<ArgumentException>(() => MemberEdits.Move(Module, first, first, after: false));
+        Assert.ThrowsExactly<ArgumentException>(() => MemberEdits.Move(Parsed(Module), Module, second, first, after: true));
+        Assert.ThrowsExactly<ArgumentException>(() => MemberEdits.Move(Parsed(Module), Module, first, first, after: false));
     }
 
     [TestMethod]
@@ -159,7 +194,7 @@ public sealed class MemberEditsTests
         var text = Module.Replace("\r\n", "\n", StringComparison.Ordinal);
         var (first, second, _) = Extents(text);
 
-        var moved = DeclarationEdits.ApplyTo(text, MemberEdits.Move(text, first, second, after: true));
+        var moved = DeclarationEdits.ApplyTo(text, MemberEdits.Move(Parsed(text), text, first, second, after: true));
 
         Assert.DoesNotContain("\r", moved);
         StringAssert.Contains(moved, "End Sub\n\nPublic Sub First()\n");

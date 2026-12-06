@@ -18,6 +18,7 @@ using RDCore.SDK.Semantics.Builders;
 using RDCore.SDK.Semantics.Context;
 using RDCore.Runtime.LanguageCore.Errors;
 using RDCore.Runtime.Semantics;
+using RDCore.Runtime.Semantics.Abstract;
 
 namespace RDCore.Tests.Semantics.Runtime;
 
@@ -41,7 +42,7 @@ public abstract class OperatorArithmeticRuntimeSemanticsTests
     /// </summary>
     protected static IRuntimeSession FakeSession()
     {
-        var session = Substitute.For<IRuntimeSession>();
+        var session = SubstituteSession.Create();
         session.Symbols.Returns(Substitute.For<ISessionSymbols>());
         return session;
     }

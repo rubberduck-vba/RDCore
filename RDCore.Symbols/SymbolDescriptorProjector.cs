@@ -6,6 +6,7 @@ using RDCore.SDK.Model.Types.Abstract;
 using RDCore.SDK.Model.Types.Complex;
 using RDCore.SDK.Platform.Protocol;
 using RDCore.SDK.Runtime.StdLib;
+using RDCore.SDK.Semantics;
 using RDCore.SDK.Workspace.Forms;
 using System.Collections.Immutable;
 
@@ -20,8 +21,8 @@ namespace RDCore.Symbols;
 /// <remarks>
 /// A declared type reaches the descriptor as a name (<see cref="SymbolDescriptor.DeclaredTypeName"/>), which the host resolves again in its
 /// own session (TypeNameOf): an intrinsic type, a class of the workspace and a type of the standard library (VBA) by their own name, a type of
-/// any other referenced library with the library's name, a user-defined type or an Enum of another module of the workspace with that module's
-/// name, and a name that did not resolve as it was written. A type that is not known has no name to carry, and the descriptor's is <c>null</c>.
+/// any other referenced library with the library's name, a user-defined type of another module of the workspace with that module's name, and a name
+/// that did not resolve as it was written. A type that is not known has no name to carry, and the descriptor's is <c>null</c>.
 /// </remarks>
 public static class SymbolDescriptorProjector
 {
@@ -168,14 +169,14 @@ public static class SymbolDescriptorProjector
     private static string Qualified(Symbol symbol, string name)
         => symbol.GetProperty(SymbolProperties.Library) is { Length: > 0 } library && library != StandardLibrary.LibraryName ? $"{library}.{name}" : name;
 
-    // a user-defined type or an Enum that another module of the workspace declares travels with the name of that module, and the host resolves it within
-    // that module (MS-VBAL 5.6.12). By its bare name the host would bind it again, from the module being defined, and get whatever ranks first there under
-    // that name: a procedural module of the project, a library's class, or another module's type of that name. A type of the module being projected keeps
-    // its bare name, which the host binds to the module's own type first, a Private one included.
+    // a user-defined type that another module of the workspace declares travels with the name of that module, and the host resolves it within that module
+    // (MS-VBAL 5.6.12). By its bare name the host would bind it again, from the module being defined, and get whatever ranks first there under that name: a
+    // procedural module of the project, a library's class, or another module's type of that name. A type of the module being projected keeps its bare
+    // name, which the host binds to the module's own type first, a Private one included. An Enum keeps its bare name always: no module names it, and
+    // MS-VBA reports "User-defined type not defined" for `Module2.Cols` (observed in Excel).
     private static string? OfAnotherModule(VBType type, string moduleKey) => type switch
     {
         VBUserDefinedType { Symbol: { } symbol } => OfAnotherModule(symbol, moduleKey),
-        VBEnumType { Symbol: { } symbol } => OfAnotherModule(symbol, moduleKey),
         _ => null,
     };
 
@@ -211,12 +212,7 @@ public static class SymbolDescriptorProjector
     // projected twice and allocated twice on every activation.
     private static ImmutableArray<LocalDescriptor> LocalsOf(Symbol symbol, IEnumerable<Symbol> children, string moduleKey)
     {
-        var declared = symbol switch
-        {
-            VBReturningMemberSymbol returning => returning.Locals,
-            VBProcedureMemberSymbol procedure => procedure.Locals,
-            _ => ImmutableArray<BoundTypedSymbol>.Empty,
-        };
+        var declared = symbol is VBTypeMemberSymbol member ? MemberLocals.Of(member) : ImmutableArray<BoundTypedSymbol>.Empty;
 
         // a local reaches the projector two ways: on its own procedure's Locals, and as a child of it
         // in the flat symbol stream (by ParentUri). Which of the two a given provider populates is its
@@ -267,8 +263,7 @@ public static class SymbolDescriptorProjector
         var declared = symbol switch
         {
             VBConstantMemberSymbol moduleConstant => [moduleConstant],
-            VBReturningMemberSymbol returning => returning.Locals.OfType<Symbol>(),
-            VBProcedureMemberSymbol procedure => procedure.Locals.OfType<Symbol>(),
+            VBTypeMemberSymbol member => MemberLocals.Of(member).OfType<Symbol>(),
             _ => [],
         };
 
@@ -309,13 +304,7 @@ public static class SymbolDescriptorProjector
 
     private static ImmutableArray<ParameterDescriptor> ParametersOf(Symbol symbol, string moduleKey)
     {
-        var parameters = symbol switch
-        {
-            VBReturningMemberSymbol returning => returning.Parameters,
-            VBProcedureMemberSymbol procedure => procedure.Parameters,
-            VBEventMemberSymbol @event => @event.Parameters,
-            _ => [],
-        };
+        var parameters = symbol is VBTypeMemberSymbol member ? MemberParameters.Of(member) : [];
         if (parameters.IsDefaultOrEmpty)
         {
             return [];
@@ -328,6 +317,7 @@ public static class SymbolDescriptorProjector
             {
                 Name = parameter.Name,
                 ParameterKind = parameter.ParameterKind,
+                IsImplicitMe = parameter.IsImplicitMe,
                 IsOptional = parameter.IsOptional,
                 IsParamArray = parameter is ParamArrayParameterSymbol,
                 DefaultValue = parameter.DefaultValue,

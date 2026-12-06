@@ -37,8 +37,8 @@ namespace RDCore.Tests.LanguageServer;
 
 /// <summary>
 /// <c>rdcore/tools/list</c> and <c>rdcore/tools/call</c> over the wire, as a client of an assistant asks them: the read tools answer from the workspace with
-/// paths from its root and 1-based positions, a call the tool cannot make is a refusal the assistant reads, and a client that did not advertise the tools is
-/// not served them.
+/// paths from its root and 1-based positions, and a call the tool cannot make is a refusal the assistant reads. The SDK's handlers refuse a client that did
+/// not advertise the tools (<c>ClientCapabilityGateTests</c>).
 /// </summary>
 [TestClass]
 public sealed class AssistantToolsWireTests
@@ -120,7 +120,7 @@ public sealed class AssistantToolsWireTests
     }
 
     // the tools, and what answers rdcore/semantics/describe and /outline, over the two documents, once the workspace is loaded.
-    private static (AssistantToolCatalog Catalog, ISemanticsDescriptionService Semantics) Serve(HeldLoad load, TimeSpan loadBound)
+    private static (AssistantToolCatalog Catalog, SemanticsDescriptionService Semantics) Serve(HeldLoad load, TimeSpan loadBound, bool served)
     {
         var documents = Substitute.For<IWorkspaceDocumentService>();
         var parsing = Substitute.For<IParsingClientService>();
@@ -154,16 +154,19 @@ public sealed class AssistantToolsWireTests
 
         var libraries = Substitute.For<IReferencedLibraryService>();
         libraries.SymbolsUnder(Arg.Any<Uri>()).Returns(call
-            => [.. new LibrarySymbolProvider(call.Arg<Uri>(), ReferencedLibraries.Load(new InMemoryLibrarySource(), [], [StandardLibrary.LibraryName])).ProvideSymbols()]);
+            => [.. new LibrarySymbolProvider(call.Arg<Uri>(), ReferencedLibraries.Load(new InMemoryLibrarySource(), [], [StandardLibrary.LibraryName]), true)
+                .ProvideSymbols()]);
         // a .bas declares blocks only in a workspace that allows file-level statements (RD-VBAL §5.1).
         var options = Options.Create(new SdkAppOptions
         {
             Workspace = new SdkWorkspaceOptions { WorkspaceUri = Root, Language = "vba", FileLevelStatements = true },
         });
-        var workspace = new RenameService(documents, parsing, new IntrinsicSymbolResolver(), libraries, options, NullLogger<RenameService>.Instance, OneProject.Registry());
+        var workspace = new RenameService(documents, parsing, OneProject.Composer(documents, parsing, libraries, options), libraries, options,
+            NullLogger<RenameService>.Instance, OneProject.Registry());
 
-        // one finding in Module1, none in Helpers.
+        // one finding in Module1, none in Helpers; from an extension that analyzes the code, unless none serves them.
         var diagnostics = Substitute.For<IDocumentDiagnosticsService>();
+        diagnostics.IsServed.Returns(served);
         diagnostics.GetAsync(Arg.Any<Uri>(), Arg.Any<string?>(), Arg.Any<CancellationToken>(), Arg.Any<IProgress<RDCore.SDK.Server.Progress.WorkProgressStep>?>())
             .Returns(new DocumentDiagnosticsResult("1", false, []));
         diagnostics.GetAsync(Document("Module1.bas"), Arg.Any<string?>(), Arg.Any<CancellationToken>(), Arg.Any<IProgress<RDCore.SDK.Server.Progress.WorkProgressStep>?>())
@@ -222,14 +225,16 @@ public sealed class AssistantToolsWireTests
         return capabilities;
     }
 
-    // the answer to each request, from a client that does or does not advertise the tools; to a loaded workspace, unless the load is held.
-    private static async Task<TResponse> AskAsync<TResponse>(bool advertised, MediatR.IRequest<TResponse> request, HeldLoad? load = null, TimeSpan? loadBound = null)
+    // the answer to each request, from a client that does or does not advertise the tools; to a loaded workspace, unless the load is held; with an
+    // extension that analyzes the code, unless none is served.
+    private static async Task<TResponse> AskAsync<TResponse>(
+        bool advertised, MediatR.IRequest<TResponse> request, HeldLoad? load = null, TimeSpan? loadBound = null, bool served = true)
     {
         // a request that is not answered fails the test, rather than keeping it waiting.
         using var timeout = new CancellationTokenSource(SafetyCap);
         var toServer = new Pipe();
         var toClient = new Pipe();
-        var (catalog, semantics) = Serve(load ?? HeldLoad.Released(), loadBound ?? AssistantDocuments.DefaultLoadBound);
+        var (catalog, semantics) = Serve(load ?? HeldLoad.Released(), loadBound ?? AssistantDocuments.DefaultLoadBound, served);
         var capabilities = Advertised(advertised);
         var serving = OmniSharpLanguageServer.From(server => server
             .WithInput(toServer.Reader)
@@ -248,8 +253,8 @@ public sealed class AssistantToolsWireTests
         return await languageClient.SendRequest(request, timeout.Token);
     }
 
-    private static Task<ToolCallReply> CallAsync(string tool, JsonObject? arguments, HeldLoad? load = null, TimeSpan? loadBound = null)
-        => AskAsync<ToolCallReply>(advertised: true, new ToolCallRequest(new ToolCallParams { Name = tool, Arguments = arguments }), load, loadBound);
+    private static Task<ToolCallReply> CallAsync(string tool, JsonObject? arguments, HeldLoad? load = null, TimeSpan? loadBound = null, bool served = true)
+        => AskAsync<ToolCallReply>(advertised: true, new ToolCallRequest(new ToolCallParams { Name = tool, Arguments = arguments }), load, loadBound, served);
 
     private static JsonObject At(string path, int line, int column) => new() { ["path"] = path, ["line"] = line, ["column"] = column };
 
@@ -276,14 +281,6 @@ public sealed class AssistantToolsWireTests
         var references = listed.Tools.Single(tool => tool.Name == CoreAssistantTools.References);
         CollectionAssert.AreEquivalent(new[] { "path", "line", "column" }, references.InputSchema["required"]!.AsArray().Select(name => (string?)name).ToArray());
         Assert.IsNotNull(references.InputSchema["properties"]!["includeDeclaration"]!["description"]);
-    }
-
-    [TestMethod]
-    [Timeout(600_000, CooperativeCancellation = true)]
-    public async Task AClientThatDidNotAdvertiseTheTools_IsNotServedThem()
-    {
-        await Assert.ThrowsAsync<Exception>(() => AskAsync<ToolsListReply>(advertised: false, new ToolsListRequest()));
-        await Assert.ThrowsAsync<Exception>(() => AskAsync<ToolCallReply>(advertised: false, new ToolCallRequest(new ToolCallParams { Name = CoreAssistantTools.GetDiagnostics })));
     }
 
     [TestMethod]
@@ -371,6 +368,19 @@ public sealed class AssistantToolsWireTests
         Assert.IsFalse((bool)finding["hasFix"]!);
         Assert.AreEqual("Module1.bas:3:5 RDC01011 Warning: m", workspace.Content.Single().Text);
         Assert.AreEqual(0, (int)helpers.StructuredContent!["total"]!);
+    }
+
+    [TestMethod]
+    [Timeout(600_000, CooperativeCancellation = true)]
+    [DataRow("""{}""", DisplayName = "the workspace")]
+    [DataRow("""{"path":"Helpers.bas"}""", DisplayName = "one document")]
+    public async Task GetDiagnostics_WhereNoExtensionAnalyzesTheCode_SaysThatNoneAreAvailable(string arguments)
+    {
+        // Helpers has no findings: an answer of none would read as code without any.
+        var reply = await CallAsync(CoreAssistantTools.GetDiagnostics, JsonNode.Parse(arguments)!.AsObject(), served: false);
+
+        Assert.IsTrue(reply.IsError, reply.Content.Single().Text);
+        Assert.AreEqual(AssistantToolTexts.DiagnosticsUnavailable, reply.Content.Single().Text);
     }
 
     [TestMethod]

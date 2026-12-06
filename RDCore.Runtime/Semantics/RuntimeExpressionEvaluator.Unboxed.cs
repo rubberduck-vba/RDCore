@@ -645,20 +645,8 @@ public sealed partial class RuntimeExpressionEvaluator
         => plan.IsDeferred ? OperationPlanner.ForValues(plan.Operator, left.Type, right.Type) : plan;
 
     /// <summary>
-    /// An operation of a <c>Variant</c> operand, on the payloads of its operands (MS-VBAL §5.6.9): planned for their types, as a deferred plan is made again
-    /// here: what compiled code evaluates one with.
-    /// </summary>
-    /// <param name="token">The operator's token.</param>
-    /// <param name="lhs">The payload of the left operand.</param>
-    /// <param name="rhs">The payload of the right operand.</param>
-    /// <param name="result">The operation's result.</param>
-    /// <returns><see langword="false"/> when the operation is not done on payloads: it raises an error, or its result is no payload.</returns>
-    internal static bool TryOperateDeferred(string token, ScalarPayload lhs, ScalarPayload rhs, out ScalarPayload result)
-        => TryOperateBinary(OperationPlanner.ForValues(token, lhs.Type, rhs.Type), lhs, rhs, out result);
-
-    /// <summary>
-    /// An operation of a <c>Variant</c> operand (<see cref="TryOperateDeferred(string, ScalarPayload, ScalarPayload, out ScalarPayload)"/>) named by its
-    /// operator: planned once for each pair of kinds of the payloads, with the plan <see cref="OperationPlanner"/> makes for the types of those kinds
+    /// An operation of a <c>Variant</c> operand, on the payloads of its operands, as a deferred plan is made again here: what compiled code evaluates one
+    /// with. It is planned once for each pair of kinds of the payloads, with the plan <see cref="OperationPlanner"/> makes for the types of those kinds
     /// (MS-VBAL §5.6.9), and done on the kinds that plan converts the operands to. A payload of another type of its kind (an enumeration's, a
     /// <c>LongPtr</c>) is done with the plan made for its own type.
     /// </summary>
@@ -666,7 +654,7 @@ public sealed partial class RuntimeExpressionEvaluator
     /// <param name="lhs">The payload of the left operand.</param>
     /// <param name="rhs">The payload of the right operand.</param>
     /// <param name="result">The operation's result.</param>
-    /// <returns><see langword="false"/> when the operation is not done on payloads, as the operation of its token says.</returns>
+    /// <returns><see langword="false"/> when the operation is not done on payloads: it raises an error, or its result is not a payload.</returns>
     internal static bool TryOperateDeferred(VariantOperator @operator, ScalarPayload lhs, ScalarPayload rhs, out ScalarPayload result)
     {
         if (ScalarKinds.OfShared(lhs.Type) is { } left && ScalarKinds.OfShared(rhs.Type) is { } right)
@@ -1036,7 +1024,7 @@ public sealed partial class RuntimeExpressionEvaluator
         result = default;
         if (kind is { } integral && integral is not ScalarKind.Boolean && ScalarKinds.IsIntegral(integral))
         {
-            if (OperatorTokens.OperateIntegral(@operator, integral, l.Integral, r.Integral, out var value) is not PayloadStatus.Ok)
+            if (PayloadOperations.OperateIntegral(@operator, integral, l.Integral, r.Integral, out var value) is not PayloadStatus.Ok)
             {
                 return false;
             }
@@ -1045,28 +1033,28 @@ public sealed partial class RuntimeExpressionEvaluator
             return true;
         }
 
-        try
+        // a Date operation is evaluated in Double (OperationPlan.OperandDestination), and is a Date when it is a date's serial; a Single one in Single. What
+        // the result is of its kind, compiled code checks too (PayloadOperations.Floating).
+        double? operated = (kind, @operator) switch
         {
-            return (kind, @operator) switch
-            {
-                // a Date operation is evaluated in Double (OperationPlan.OperandDestination), and is a Date when it is a date's serial.
-                (ScalarKind.Date, VariantOperator.Add) => ScalarPayload.TryFloating(effective, l.Floating + r.Floating, out result),
-                (ScalarKind.Date, VariantOperator.Subtract) => ScalarPayload.TryFloating(effective, l.Floating - r.Floating, out result),
-                (ScalarKind.Single, VariantOperator.Add) => ScalarPayload.TryFloating(effective, (float)l.Floating + (float)r.Floating, out result),
-                (ScalarKind.Single, VariantOperator.Subtract) => ScalarPayload.TryFloating(effective, (float)l.Floating - (float)r.Floating, out result),
-                (ScalarKind.Single, VariantOperator.Multiply) => ScalarPayload.TryFloating(effective, (float)l.Floating * (float)r.Floating, out result),
-                (ScalarKind.Single, VariantOperator.Divide) when r.Floating != 0 => ScalarPayload.TryFloating(effective, (float)l.Floating / (float)r.Floating, out result),
-                (ScalarKind.Double, VariantOperator.Add) => ScalarPayload.TryFloating(effective, l.Floating + r.Floating, out result),
-                (ScalarKind.Double, VariantOperator.Subtract) => ScalarPayload.TryFloating(effective, l.Floating - r.Floating, out result),
-                (ScalarKind.Double, VariantOperator.Multiply) => ScalarPayload.TryFloating(effective, l.Floating * r.Floating, out result),
-                (ScalarKind.Double, VariantOperator.Divide) when r.Floating != 0 => ScalarPayload.TryFloating(effective, l.Floating / r.Floating, out result),
-                _ => false,
-            };
-        }
-        catch (OverflowException)
+            (ScalarKind.Date or ScalarKind.Double, VariantOperator.Add) => l.Floating + r.Floating,
+            (ScalarKind.Date or ScalarKind.Double, VariantOperator.Subtract) => l.Floating - r.Floating,
+            (ScalarKind.Single, VariantOperator.Add) => (float)l.Floating + (float)r.Floating,
+            (ScalarKind.Single, VariantOperator.Subtract) => (float)l.Floating - (float)r.Floating,
+            (ScalarKind.Single, VariantOperator.Multiply) => (float)l.Floating * (float)r.Floating,
+            (ScalarKind.Single, VariantOperator.Divide) when r.Floating != 0 => (float)l.Floating / (float)r.Floating,
+            (ScalarKind.Double, VariantOperator.Multiply) => l.Floating * r.Floating,
+            (ScalarKind.Double, VariantOperator.Divide) when r.Floating != 0 => l.Floating / r.Floating,
+            _ => null,
+        };
+
+        if (operated is not { } evaluated || PayloadOperations.Floating(kind!.Value, evaluated, out var floating) is not PayloadStatus.Ok)
         {
             return false;
         }
+
+        result = new ScalarPayload(effective, 0, floating);
+        return true;
     }
 
     // §5.6.9.8: the bits of the operands, in the effective type (a Boolean's -1 or 0 giving -1 or 0), which no operation takes out of its range.
@@ -1086,7 +1074,7 @@ public sealed partial class RuntimeExpressionEvaluator
     private static bool TryCompare(string token, ScalarPayload l, ScalarPayload r, out ScalarPayload result)
     {
         result = default;
-        return OperatorTokens.ComparisonOf(token) is { } comparison && TryCompare(comparison, l, r, out result);
+        return VariantOperators.ComparisonOf(token) is { } comparison && TryCompare(comparison, l, r, out result);
     }
 
     // MS-VBAL §5.6.9.5: a comparison of two operands of its effective type, which they were let-coerced to, is a Boolean: the payloads are finite, so any

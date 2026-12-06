@@ -62,6 +62,24 @@ public sealed class BlockModuleAnalyzerTests
         Assert.AreEqual($"Option Explicit\r\nPublic Sub Main()\r\nEnd Sub\r\nModule Helpers\r\nOption Explicit\r\n{body}End Module\r\n", made);
     }
 
+    // the field of the fix goes on the block's lines, whether the block declares anything before its first procedure or not.
+    [TestMethod]
+    [DataRow("", "Class Account\r\n", DisplayName = "a block that declares nothing before its procedure")]
+    [DataRow("Private Count As Long\r\n", "Private Count As Long\r\n", DisplayName = "a block that declares something before its procedure")]
+    public void TheFixOfAWriteOnlyPropertyOfABlock_WritesItsFieldInsideTheBlock(string declared, string before)
+    {
+        var source = "Option Explicit\r\nPublic Sub Main()\r\nEnd Sub\r\nClass Account\r\n" + declared
+            + "Public Property Let Balance(ByVal value As Currency)\r\nEnd Property\r\nEnd Class\r\n";
+        var context = ContextOf(source, "Account", uri => StandardModule(uri) with { Class = ClassModuleSemanticFlags.None });
+
+        var finding = Assert.ContainsSingle(new WriteOnlyPropertyAnalyzer().Analyze(context));
+        var made = finding.Fixes!.Edits.Single().Edits.ApplyTo(source);
+
+        Assert.StartsWith("Option Explicit\r\nPublic Sub Main()\r\nEnd Sub\r\nClass Account\r\n", made);
+        StringAssert.Contains(made, before + "Private mBalance As Currency\r\n\r\nPublic Property Let Balance(");
+        Assert.EndsWith("End Property\r\nEnd Class\r\n", made);
+    }
+
     // a public variable of a standard module may be made a Long: no object of a class has it as a member. A Module block of a .cls file is a standard module.
     [TestMethod]
     [DataRow(false, true, DisplayName = "a Module block, which the host says is no class")]

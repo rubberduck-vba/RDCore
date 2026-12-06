@@ -41,7 +41,7 @@ public sealed class ReplBreakTests
     private async Task RunUnderTheDebuggerAsync(ExecuteResult result)
     {
         _platform.Provides<ProgramDebugging>().Returns(true);
-        _platform.ExecuteAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<bool>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
+        _platform.ExecuteAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromResult(result));
         await new RunReplCommand().ExecuteAsync(_context, string.Empty, CancellationToken.None);
     }

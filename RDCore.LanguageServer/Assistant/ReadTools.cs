@@ -34,6 +34,12 @@ internal sealed class GetDiagnosticsTool(AssistantDocuments documents, IDocument
         // what the workspace holds is read once it is loaded: a document not parsed yet has no findings to give.
         await documents.LoadedAsync(token);
 
+        // with no extension that analyzes the code, an answer of none would say the code has no findings: the tool says that it has none to give.
+        if (!diagnostics.IsServed)
+        {
+            throw new AssistantToolRefusedException(AssistantToolTexts.DiagnosticsUnavailable);
+        }
+
         // a pull that comes as documents are edited waits for the host to have the edits, as the client's own pulls do.
         var targets = arguments.Path is { } path ? [documents.Resolve(path)] : documents.All.ToList();
         if (arguments.Path is null)
@@ -78,7 +84,7 @@ internal sealed class GetDiagnosticsTool(AssistantDocuments documents, IDocument
     }
 }
 
-internal sealed class FindSymbolTool(AssistantDocuments documents, IWorkspaceSymbolSearch search) : AssistantTool<FindSymbolToolArguments, SymbolsToolResult>
+internal sealed class FindSymbolTool(AssistantDocuments documents, WorkspaceSymbolSearch search) : AssistantTool<FindSymbolToolArguments, SymbolsToolResult>
 {
     public override string Name => CoreAssistantTools.FindSymbol;
 
@@ -122,7 +128,7 @@ internal sealed class FindSymbolTool(AssistantDocuments documents, IWorkspaceSym
     }
 }
 
-internal sealed class ReferencesTool(AssistantDocuments documents, IRenameService workspace) : AssistantTool<ReferencesToolArguments, LocationsToolResult>
+internal sealed class ReferencesTool(AssistantDocuments documents, RenameService workspace) : AssistantTool<ReferencesToolArguments, LocationsToolResult>
 {
     public override string Name => CoreAssistantTools.References;
 
@@ -155,7 +161,7 @@ internal sealed class ReferencesTool(AssistantDocuments documents, IRenameServic
     protected override string Render(LocationsToolResult result, CultureInfo culture) => ReadToolText.Of(result, culture);
 }
 
-internal sealed class DefinitionTool(AssistantDocuments documents, IRenameService workspace) : AssistantTool<PositionToolArguments, LocationsToolResult>
+internal sealed class DefinitionTool(AssistantDocuments documents, RenameService workspace) : AssistantTool<PositionToolArguments, LocationsToolResult>
 {
     public override string Name => CoreAssistantTools.Definition;
 

@@ -31,16 +31,9 @@ internal sealed class SessionAnalyzeHandler(
     ILogger<SessionAnalyzeHandler> logger)
     : RDCoreRequestHandler<SessionAnalyzeParams, SessionAnalyzeResult>
 {
-    /// <summary>JSON-RPC 2.0 "Invalid Request".</summary>
-    private const int InvalidRequestCode = -32600;
-
     protected override async Task<SessionAnalyzeResult> HandleAsync(SessionAnalyzeParams request, CancellationToken token)
     {
-        if (!clientCapabilities.Expects(capabilities => capabilities.SessionAnalyze))
-        {
-            throw new RpcErrorException(InvalidRequestCode, error: null!,
-                $"The client did not advertise the '{nameof(SessionAnalyze)}' platform capability.");
-        }
+        clientCapabilities.Require(capabilities => capabilities.SessionAnalyze);
 
         var moduleUri = SymbolUri.Module(options.Value.Workspace.WorkspaceUri, request.ModuleName);
         using var work = progress.BeginFor(request, string.Format(ProgressMessages.Analyzing, request.ModuleName));

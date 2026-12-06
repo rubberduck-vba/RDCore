@@ -115,6 +115,15 @@ namespace RDCore.Diagnostics.Model {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to &apos;{0}&apos; is a reserved identifier, which MS-VBAL §4.2 says a module&apos;s name should not be: RD-VBA loads and runs the module, and Office VBA&apos;s editor refuses to rename a module to it or to import the module (Not a legal object name). Give the module another name to keep it compatible with Office VBA..
+        /// </summary>
+        public static string ModuleNamedWithAReservedIdentifier_Message {
+            get {
+                return ResourceManager.GetString("ModuleNamedWithAReservedIdentifier_Message", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to LSet copies a record that holds a variable-length String: MS-VBAL §5.4.3.6 allows it, and MS-VBA refuses it (Compile error: Type mismatch)..
         /// </summary>
         public static string LSetOfARecordWithAString_Message {
@@ -648,7 +657,7 @@ namespace RDCore.Diagnostics.Model {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to &apos;{0}&apos; hides &apos;{1}&apos;: in this procedure, the name means &apos;{0}&apos;, and &apos;{1}&apos; everywhere else. Give &apos;{0}&apos; a name of its own..
+        ///   Looks up a localized string similar to &apos;{0}&apos;, {1}, hides &apos;{2}&apos;, {3}: in this procedure, the name means the one declared here, and &apos;{2}&apos; everywhere else. Give &apos;{0}&apos; a name of its own..
         /// </summary>
         public static string ShadowedDeclaration_Message {
             get {
@@ -657,11 +666,128 @@ namespace RDCore.Diagnostics.Model {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to &apos;{0}&apos; hides &apos;{1}&apos;: wherever &apos;{0}&apos; is in scope, the name means &apos;{0}&apos;. Give &apos;{0}&apos; a name of its own..
+        ///   Looks up a localized string similar to &apos;{0}&apos;, {1}, hides &apos;{2}&apos;, {3}: wherever &apos;{0}&apos; is in scope, the name means the one declared here. Give &apos;{0}&apos; a name of its own..
         /// </summary>
         public static string ShadowedDeclaration_ModuleMessage {
             get {
                 return ResourceManager.GetString("ShadowedDeclaration_ModuleMessage", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to a module.
+        /// </summary>
+        public static string ShadowedDeclaration_Kind_Module {
+            get {
+                return ResourceManager.GetString("ShadowedDeclaration_Kind_Module", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to a class.
+        /// </summary>
+        public static string ShadowedDeclaration_Kind_Class {
+            get {
+                return ResourceManager.GetString("ShadowedDeclaration_Kind_Class", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to a procedure.
+        /// </summary>
+        public static string ShadowedDeclaration_Kind_Procedure {
+            get {
+                return ResourceManager.GetString("ShadowedDeclaration_Kind_Procedure", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to a property.
+        /// </summary>
+        public static string ShadowedDeclaration_Kind_Property {
+            get {
+                return ResourceManager.GetString("ShadowedDeclaration_Kind_Property", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to an event.
+        /// </summary>
+        public static string ShadowedDeclaration_Kind_Event {
+            get {
+                return ResourceManager.GetString("ShadowedDeclaration_Kind_Event", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to a variable.
+        /// </summary>
+        public static string ShadowedDeclaration_Kind_Variable {
+            get {
+                return ResourceManager.GetString("ShadowedDeclaration_Kind_Variable", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to a parameter.
+        /// </summary>
+        public static string ShadowedDeclaration_Kind_Parameter {
+            get {
+                return ResourceManager.GetString("ShadowedDeclaration_Kind_Parameter", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to a constant.
+        /// </summary>
+        public static string ShadowedDeclaration_Kind_Constant {
+            get {
+                return ResourceManager.GetString("ShadowedDeclaration_Kind_Constant", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to a user-defined type.
+        /// </summary>
+        public static string ShadowedDeclaration_Kind_Type {
+            get {
+                return ResourceManager.GetString("ShadowedDeclaration_Kind_Type", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to a member of a user-defined type.
+        /// </summary>
+        public static string ShadowedDeclaration_Kind_TypeMember {
+            get {
+                return ResourceManager.GetString("ShadowedDeclaration_Kind_TypeMember", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to an enumeration.
+        /// </summary>
+        public static string ShadowedDeclaration_Kind_Enum {
+            get {
+                return ResourceManager.GetString("ShadowedDeclaration_Kind_Enum", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to a member of an enumeration.
+        /// </summary>
+        public static string ShadowedDeclaration_Kind_EnumMember {
+            get {
+                return ResourceManager.GetString("ShadowedDeclaration_Kind_EnumMember", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to a control.
+        /// </summary>
+        public static string ShadowedDeclaration_Kind_Control {
+            get {
+                return ResourceManager.GetString("ShadowedDeclaration_Kind_Control", resourceCulture);
             }
         }
 
@@ -2100,6 +2226,24 @@ namespace RDCore.Diagnostics.Model {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to RD-VBA does not need vbObjectError: an error the program raises never clashes with a run-time error. Keep it only in code that also runs on MS-VBA or VB6..
+        /// </summary>
+        public static string ObsoleteObjectErrorConstant_Message {
+            get {
+                return ResourceManager.GetString("ObsoleteObjectErrorConstant_Message", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The accessors of property &apos;{0}&apos; read best as Get, Let, Set..
+        /// </summary>
+        public static string PropertyAccessorOrder_Message {
+            get {
+                return ResourceManager.GetString("PropertyAccessorOrder_Message", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to Module &apos;{0}&apos; declares nothing..
         /// </summary>
         public static string EmptyModule_Message {
@@ -2294,6 +2438,150 @@ namespace RDCore.Diagnostics.Model {
         public static string SingleLineIfWithNoStatement_Message {
             get {
                 return ResourceManager.GetString("SingleLineIfWithNoStatement_Message", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Nothing this platform loads declares &apos;@{0}&apos;: the name is misspelled, or the annotation belongs to an extension that is not installed or not allowed to load..
+        /// </summary>
+        public static string UnrecognizedAnnotation_Message {
+            get {
+                return ResourceManager.GetString("UnrecognizedAnnotation_Message", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to &apos;@{0}&apos; annotates {1}: it annotates nothing where it is written..
+        /// </summary>
+        public static string InvalidAnnotation_Message {
+            get {
+                return ResourceManager.GetString("InvalidAnnotation_Message", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to a module.
+        /// </summary>
+        public static string AnnotationTarget_Module {
+            get {
+                return ResourceManager.GetString("AnnotationTarget_Module", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to a procedure.
+        /// </summary>
+        public static string AnnotationTarget_Member {
+            get {
+                return ResourceManager.GetString("AnnotationTarget_Member", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to a variable.
+        /// </summary>
+        public static string AnnotationTarget_Variable {
+            get {
+                return ResourceManager.GetString("AnnotationTarget_Variable", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to a line.
+        /// </summary>
+        public static string AnnotationTarget_Line {
+            get {
+                return ResourceManager.GetString("AnnotationTarget_Line", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to  or .
+        /// </summary>
+        public static string AnnotationTarget_Or {
+            get {
+                return ResourceManager.GetString("AnnotationTarget_Or", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to &apos;@{0}&apos; is written again for what it annotates, and it is read once..
+        /// </summary>
+        public static string DuplicatedAnnotation_Message {
+            get {
+                return ResourceManager.GetString("DuplicatedAnnotation_Message", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to &apos;@{0}&apos; does not apply in {1}..
+        /// </summary>
+        public static string AnnotationInIncompatibleComponentType_Message {
+            get {
+                return ResourceManager.GetString("AnnotationInIncompatibleComponentType_Message", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to a standard module.
+        /// </summary>
+        public static string AnnotationModuleKind_Standard {
+            get {
+                return ResourceManager.GetString("AnnotationModuleKind_Standard", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to a class module.
+        /// </summary>
+        public static string AnnotationModuleKind_Class {
+            get {
+                return ResourceManager.GetString("AnnotationModuleKind_Class", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to a form.
+        /// </summary>
+        public static string AnnotationModuleKind_Form {
+            get {
+                return ResourceManager.GetString("AnnotationModuleKind_Form", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to a document module.
+        /// </summary>
+        public static string AnnotationModuleKind_Document {
+            get {
+                return ResourceManager.GetString("AnnotationModuleKind_Document", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to &apos;@{0}&apos; has no argument for its parameter {1}..
+        /// </summary>
+        public static string MissingAnnotationArgument_Message {
+            get {
+                return ResourceManager.GetString("MissingAnnotationArgument_Message", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to &apos;@{0}&apos; takes no argument after its parameter {1}..
+        /// </summary>
+        public static string SuperfluousAnnotationArgument_Message {
+            get {
+                return ResourceManager.GetString("SuperfluousAnnotationArgument_Message", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to &apos;@{0}&apos; takes no argument..
+        /// </summary>
+        public static string SuperfluousAnnotationArgument_NoParameter {
+            get {
+                return ResourceManager.GetString("SuperfluousAnnotationArgument_NoParameter", resourceCulture);
             }
         }
     }

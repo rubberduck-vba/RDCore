@@ -97,13 +97,14 @@ internal static class FormatSections
         => new(start, end - start, KindOf(format[start..end]));
 
     /// <summary>
-    /// What a section formats. A character placeholder, a case or a fill order makes it a string format; otherwise any date or time
-    /// symbol makes it a date format, so a letter that is one is never a literal unless it is quoted or escaped; otherwise a digit
-    /// placeholder, a separator, a percentage or an exponent makes it a number format.
+    /// What a section formats. A character placeholder, a case or a fill order makes it a string format; otherwise a date or time
+    /// symbol makes it a date format, unless a digit placeholder comes before it: <c>"0 units"</c> is a number format, whose letters are
+    /// literals, and <c>"hh 0"</c> a date format (MS-VBA, observed in Excel); otherwise a digit placeholder, a separator, a percentage or
+    /// an exponent makes it a number format.
     /// </summary>
     public static FormatSectionKind KindOf(ReadOnlySpan<char> section)
     {
-        bool text = false, date = false, number = false;
+        bool text = false, date = false, number = false, placeholder = false;
         var index = 0;
         while (index < section.Length)
         {
@@ -117,7 +118,10 @@ internal static class FormatSections
                 case '@' or '&' or '<' or '>' or '!':
                     text = true;
                     break;
-                case '0' or '#' or '%' or '.' or ',':
+                case '0' or '#':
+                    number = placeholder = true;
+                    break;
+                case '%' or '.' or ',':
                     number = true;
                     break;
                 case 'e' when IsExponent(section, index):
@@ -125,13 +129,13 @@ internal static class FormatSections
                     index++;
                     break;
                 case 'c' or 'd' or 'w' or 'm' or 'q' or 'y' or 'h' or 'n' or 's':
-                    date = true;
+                    date |= !placeholder;
                     break;
                 case 't' when RunOf(section, index) >= 5:
-                    date = true;
+                    date |= !placeholder;
                     break;
                 case 'a' when AmPmLength(section, index) is > 0 and var length:
-                    date = true;
+                    date |= !placeholder;
                     index += length - 1;
                     break;
             }

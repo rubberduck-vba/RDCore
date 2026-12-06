@@ -109,7 +109,7 @@ public sealed class WithStatementRuntimeSemanticsTests
         var instance = CreateInstance(session, widget);
         var setCoercion = Substitute.For<ISetCoercionRuntimeSemantics>();
         setCoercion.EvaluateSetCoercion(default!, default!, default!, default!).ReturnsForAnyArgs(
-            SetCoercionResult.Error(VBRuntimeErrorInfo.For(VBRuntimeErrorId.TypeMismatch, TestLocations.TestLocation, "mismatch")));
+            RuntimeSemanticsEvaluationResult.Error(VBRuntimeErrorInfo.For(VBRuntimeErrorId.TypeMismatch, TestLocations.TestLocation, "mismatch")));
 
         var result = Sut(setCoercion).Evaluate(session, new WithStatementSemanticContext(), WithNode(), instance);
 

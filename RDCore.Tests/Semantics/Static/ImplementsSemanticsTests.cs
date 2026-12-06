@@ -46,11 +46,14 @@ public sealed class ImplementsSemanticsTests
         "Private Property Let IShape_Title(ByVal Value As String)\r\nEnd Property\r\n";
 
     private static ImmutableArray<VBCompileErrorInfo> Check(string body, params (string Name, string Body)[] others)
+        => CheckInProject(projectName: null, body, others);
+
+    private static ImmutableArray<VBCompileErrorInfo> CheckInProject(string? projectName, string body, params (string Name, string Body)[] others)
     {
         var modules = new List<(Uri, ModuleType, ModuleParseResult)> { Class("IShape", Shape), Class("Disc", body) };
         modules.AddRange(others.Select(other => Class(other.Name, other.Body)));
 
-        var resolver = WorkspaceSymbolResolver.Compose(Root, modules, new IntrinsicSymbolResolver());
+        var resolver = WorkspaceSymbolResolver.Compose(Root, modules, new IntrinsicSymbolResolver(), true, projectName);
         var module = Assert.IsInstanceOfType<VBClassModuleSymbol>(resolver.ResolveType("Disc", ScopeKind.Global, ModuleUri("Disc")).Symbol);
         return ImplementsSemantics.Evaluate(module, resolver);
     }
@@ -174,6 +177,27 @@ public sealed class ImplementsSemanticsTests
             ("IOpt", "Public Sub Run(Optional ByVal N As Long)\r\nEnd Sub\r\n")));
 
     [TestMethod]
+    [DataRow("()", DisplayName = "The interface's takes an index, the implementation's none")]
+    [DataRow("(ByVal Index As Long, ByVal Column As Long)", DisplayName = "The implementation's takes one more")]
+    [DataRow("(ByVal Index As String)", DisplayName = "The index is of another type")]
+    public void APropertyGetWithAnotherParameterList_IsInvalid(string parameters)
+        => AssertOnly(VBCompileErrorId.InvalidImplementedMember, Check(
+            $"Implements IList\r\nPrivate Property Get IList_Item{parameters} As String\r\nEnd Property\r\n",
+            ("IList", "Public Property Get Item(ByVal Index As Long) As String\r\nEnd Property\r\n")));
+
+    [TestMethod]
+    public void APropertyGetWithIndexes_ImplementedWithNone_IsInvalid()
+        => AssertOnly(VBCompileErrorId.InvalidImplementedMember, Check(
+            "Implements IList\r\nPrivate Property Get IList_Item(ByVal Index As Long) As String\r\nEnd Property\r\n",
+            ("IList", "Public Property Get Item() As String\r\nEnd Property\r\n")));
+
+    [TestMethod]
+    public void APropertyGetWithTheInterfacesParameterList_IsItsImplementation()
+        => Assert.IsEmpty(Check(
+            "Implements IList\r\nPrivate Property Get IList_Item(ByVal Position As Long) As String\r\nEnd Property\r\n",
+            ("IList", "Public Property Get Item(ByVal Index As Long) As String\r\nEnd Property\r\n")));
+
+    [TestMethod]
     public void AFunctionOfAnotherType_IsInvalid()
         => AssertOnly(VBCompileErrorId.InvalidImplementedMember, Check(FullDisc.Replace("As Double\r\nEnd Function", "As Long\r\nEnd Function")));
 
@@ -238,7 +262,7 @@ public sealed class ImplementsSemanticsTests
     public void TheAttribute_BecomesAPropertyOfTheModuleSymbol()
     {
         var modules = new[] { Class("Disc", "Attribute VB_Extensible = True\r\n"), Class("Plain", "Public Sub S()\r\nEnd Sub\r\n") };
-        var resolver = WorkspaceSymbolResolver.Compose(Root, modules, new IntrinsicSymbolResolver());
+        var resolver = WorkspaceSymbolResolver.Compose(Root, modules, new IntrinsicSymbolResolver(), true);
 
         Assert.IsTrue(resolver.ResolveType("Disc", ScopeKind.Global, ModuleUri("Disc")).Symbol!.GetProperty(SymbolProperties.Extensible));
         Assert.IsFalse(resolver.ResolveType("Plain", ScopeKind.Global, ModuleUri("Disc")).Symbol!.GetProperty(SymbolProperties.Extensible));
@@ -265,6 +289,17 @@ public sealed class ImplementsSemanticsTests
             .Replace("Private Sub IShape_Draw()\r\nEnd Sub\r\n", string.Empty));
 
         Assert.AreEqual(1, LineOf(errors.Single()));
+    }
+
+    [TestMethod]
+    public void AnInterfaceNamedByItsProject_IsReportedAtItsDirective()
+    {
+        var errors = CheckInProject("MyProject", "Implements MyProject.IShape\r\n");
+
+        Assert.IsNotEmpty(errors);
+        Assert.IsTrue(errors.All(error => error.VBCompileErrorId == VBCompileErrorId.InterfaceMemberNotImplemented),
+            string.Join("; ", errors.Select(error => error.Verbose)));
+        Assert.IsTrue(errors.All(error => LineOf(error) == 1));
     }
 
     [TestMethod]

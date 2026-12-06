@@ -18,10 +18,12 @@ using RDCore.SDK.Model.Values.Bindings;
 using RDCore.SDK.Model.Values.Intrinsic;
 using RDCore.SDK.Model.Values.Runtime;
 using RDCore.SDK.Runtime.Abstract.Execution;
+using RDCore.SDK.Runtime.Libraries;
 using RDCore.SDK.Runtime.Shared;
 using RDCore.SDK.Runtime.StdLib;
 using RDCore.SDK.Workspace.Forms;
 using RDCore.Runtime.LanguageCore.Errors;
+using static RDCore.SDK.Runtime.Libraries.MemberKind;
 
 namespace RDCore.Runtime.Execution.External.Forms;
 
@@ -59,7 +61,7 @@ namespace RDCore.Runtime.Execution.External.Forms;
 /// <param name="session">The session whose forms these are.</param>
 /// <param name="outside">The outside world: its form host, and the automation server the forms are objects of.</param>
 /// <param name="automation">What calls a member of an automation server's object: the form's, once the form is bound to its instance.</param>
-/// <param name="forms">What the designers of the session's forms declare, by the name of the form's module (<see cref="ProgramImage.Forms"/>).</param>
+/// <param name="forms">What the designers of the session's forms declare, by the address of the form's module (<see cref="ProgramImage.Forms"/>).</param>
 public sealed class FormCallProvider(IRuntimeSession session, ExternalWorld outside, AutomationCallProvider automation, IReadOnlyDictionary<string, FormDescriptor> forms)
     : IExternalCallProvider
 {
@@ -76,7 +78,7 @@ public sealed class FormCallProvider(IRuntimeSession session, ExternalWorld outs
     private static readonly string LoadElementKey = GlobalKey(nameof(IStdGlobalClass.LoadElement));
     private static readonly string UnloadElementKey = GlobalKey(nameof(IStdGlobalClass.UnloadElement));
 
-    private static string GlobalKey(string member) => StdLibSymbolReader.ExternalTargetOf(typeof(IStdGlobalClass), typeof(IStdGlobalClass).GetMethod(member)!);
+    private static string GlobalKey(string member) => StdLibSymbolReader.ExternalTargetOf(typeof(IStdGlobalClass), member);
 
     // the VB library's global Forms, a Visual Basic 6.0 program's loaded forms: the session's one collection of them, answered here as UserForms is by the
     // standard library.
@@ -146,7 +148,12 @@ public sealed class FormCallProvider(IRuntimeSession session, ExternalWorld outs
             return FormsCollection();
         }
 
-        var (form, member, kind) = Parse(key);
+        if (!LibrarySymbolReader.TryParseExternalTarget(key, out var target))
+        {
+            return RuntimeSemanticsEvaluationResult.InternalError();
+        }
+
+        var (form, member, kind) = (target.Owner, target.Member, target.Kind);
         if (request.Arguments is not [VBRuntimeValue<VBRuntimeObjectId> { StoredValue: var identity }, ..])
         {
             return RuntimeSemanticsEvaluationResult.InternalError();
@@ -162,13 +169,14 @@ public sealed class FormCallProvider(IRuntimeSession session, ExternalWorld outs
 
             // what needs no window is answered without making one: a form's name is its module's, and one that was never shown is not visible. A Visual Basic 6.0
             // form is loaded by any member of its form, those two included.
-            var visualBasic6 = IsVisualBasic6(form);
+            var designer = DesignerOf(identity);
+            var visualBasic6 = designer is { HasVisualBasic6FormModel: true };
             var bound = session.ExternalObjects.TryGet(identity, out var owner, out _) && ReferenceEquals(owner, outside.Automation);
             switch (member.ToUpperInvariant(), kind)
             {
-                case ("NAME", "get") when !visualBasic6:
+                case ("NAME", PropertyGet) when !visualBasic6:
                     return RuntimeSemanticsEvaluationResult.Success(new VBStringValue(form));
-                case ("VISIBLE", "get") when !bound && !visualBasic6:
+                case ("VISIBLE", PropertyGet) when !bound && !visualBasic6:
                     return RuntimeSemanticsEvaluationResult.Success(new VBBooleanValue(false));
 
                 // a program run unattended shows no form, modal or not, in the process or through an external host, and makes none to show: nobody is there to
@@ -177,7 +185,7 @@ public sealed class FormCallProvider(IRuntimeSession session, ExternalWorld outs
                     return RuntimeSemanticsEvaluationResult.Error(Unattended.NobodyToAnswer(session, $"{form}.Show", request.CallSite));
             }
 
-            if (FormOf(identity, form, request) is not { } hosted)
+            if (FormOf(identity, form, designer) is not { } hosted)
             {
                 return NoFormToHost(request, form);
             }
@@ -189,17 +197,17 @@ public sealed class FormCallProvider(IRuntimeSession session, ExternalWorld outs
 
             return (member.ToUpperInvariant(), kind) switch
             {
-                ("NAME", "get") => RuntimeSemanticsEvaluationResult.Success(new VBStringValue(form)),
+                ("NAME", PropertyGet) => RuntimeSemanticsEvaluationResult.Success(new VBStringValue(form)),
                 ("SHOW", _) when visualBasic6 => ShowVisualBasic6(hosted, identity, request, resolver),
                 ("HIDE", _) when visualBasic6 => HideVisualBasic6(hosted, identity, request),
-                ("SHOW", _) => Show(hosted, request, form),
+                ("SHOW", _) => Show(hosted, request, designer),
                 ("HIDE", _) => Hosted(() => outside.Forms.Hide(hosted)),
-                ("CAPTION", "get") => RuntimeSemanticsEvaluationResult.Success(new VBStringValue(Hosted(() => outside.Forms.GetCaption(hosted)))),
-                ("CAPTION", "let") => Hosted(StringOf(request.Arguments[^1]), caption => outside.Forms.SetCaption(hosted, caption)),
-                ("VISIBLE", "get") => RuntimeSemanticsEvaluationResult.Success(new VBBooleanValue(Hosted(() => outside.Forms.IsShown(hosted)))),
-                ("LEFT" or "TOP" or "WIDTH" or "HEIGHT", "get") when !visualBasic6 =>
+                ("CAPTION", PropertyGet) => RuntimeSemanticsEvaluationResult.Success(new VBStringValue(Hosted(() => outside.Forms.GetCaption(hosted)))),
+                ("CAPTION", PropertyLet) => Hosted(StringOf(request.Arguments[^1]), caption => outside.Forms.SetCaption(hosted, caption)),
+                ("VISIBLE", PropertyGet) => RuntimeSemanticsEvaluationResult.Success(new VBBooleanValue(Hosted(() => outside.Forms.IsShown(hosted)))),
+                ("LEFT" or "TOP" or "WIDTH" or "HEIGHT", PropertyGet) when !visualBasic6 =>
                     RuntimeSemanticsEvaluationResult.Success(new VBSingleValue(Side(Hosted(() => outside.Forms.GetBounds(hosted)), member))),
-                ("LEFT" or "TOP" or "WIDTH" or "HEIGHT", "let") when !visualBasic6 =>
+                ("LEFT" or "TOP" or "WIDTH" or "HEIGHT", PropertyLet) when !visualBasic6 =>
                     Hosted(SingleOf(request.Arguments[^1]), side => outside.Forms.SetBounds(hosted, WithSide(outside.Forms.GetBounds(hosted), member, side))),
 
                 // a member of the VBA form object that the form host does not host raises 438 on a UserForm; a Visual Basic 6.0 form's own object model
@@ -266,7 +274,7 @@ public sealed class FormCallProvider(IRuntimeSession session, ExternalWorld outs
         if (!unload)
         {
             return session.Symbols.TryGetInstance(identity, out var live) && _forms.IsVisualBasic6(live.ClassModule)
-                ? Load(identity, live.ClassModule.Name, request)
+                ? Load(identity, live.ClassModule, request)
                 : RuntimeSemanticsEvaluationResult.Success(VBVoidValue.Void);
         }
 
@@ -341,7 +349,7 @@ public sealed class FormCallProvider(IRuntimeSession session, ExternalWorld outs
     /// <param name="classModule">The class of the object to create.</param>
     /// <param name="site">Where the <c>New</c> is written.</param>
     internal RuntimeSemanticsEvaluationResult? CreationFailure(VBClassModuleSymbol classModule, SourceLocation site)
-        => forms.TryGetValue(classModule.Name, out var designer) && !CanBeHosted(designer)
+        => DesignerOf(classModule) is { } designer && !CanBeHosted(designer)
             ? RuntimeSemanticsEvaluationResult.Error(AutomationErrors.ToError(
                 new AutomationException(ClassNotRegistered, Exceptions.FormHost_VisualBasic6FormUnavailable_Verbose), site, $"New {classModule.Name}", creating: true))
             : null;
@@ -350,15 +358,21 @@ public sealed class FormCallProvider(IRuntimeSession session, ExternalWorld outs
     // Microsoft Forms is not: the host of the one is the host of the other.
     private bool CanBeHosted(FormDescriptor designer) => !designer.HasVisualBasic6FormModel || outside.Forms.HostsVisualBasic6Forms;
 
+    // what the designer of a form class's own module declares, by the module's address: a referenced project's module of its name is another module.
+    private FormDescriptor? DesignerOf(VBClassModuleSymbol classModule) => forms.GetValueOrDefault(classModule.Uri.AbsoluteUri);
+
+    private FormDescriptor? DesignerOf(VBRuntimeObjectId identity)
+        => session.Symbols.TryGetInstance(identity, out var live) ? DesignerOf(live.ClassModule) : null;
+
     // the form an instance of the form's class is: the one it is bound to, or one created for it now from what the designer declares.
-    private object? FormOf(VBRuntimeObjectId identity, string form, ExternalCallRequest request)
+    private object? FormOf(VBRuntimeObjectId identity, string form, FormDescriptor? designer)
     {
         if (session.ExternalObjects.TryGet(identity, out var owner, out var bound) && ReferenceEquals(owner, outside.Automation))
         {
             return bound;
         }
 
-        if (!forms.TryGetValue(form, out var designer))
+        if (designer is null)
         {
             return null;
         }
@@ -384,9 +398,6 @@ public sealed class FormCallProvider(IRuntimeSession session, ExternalWorld outs
         return created;
     }
 
-    // a VB6 form, or an RDForms form, which keeps VB6's form model.
-    private bool IsVisualBasic6(string form) => forms.TryGetValue(form, out var designer) && designer.HasVisualBasic6FormModel;
-
     // the session's Forms collection, of the standard library's class that has no name in VB6 (IStdFormsClass).
     private RuntimeSemanticsEvaluationResult FormsCollection()
     {
@@ -410,11 +421,11 @@ public sealed class FormCallProvider(IRuntimeSession session, ExternalWorld outs
             $"{request.Describe()} could not be made: the designer of '{form}' declares no form to host."));
 
     // Load of a Visual Basic 6.0 form: its form is made and loaded, as by a member of it.
-    private RuntimeSemanticsEvaluationResult Load(VBRuntimeObjectId identity, string form, ExternalCallRequest request)
+    private RuntimeSemanticsEvaluationResult Load(VBRuntimeObjectId identity, VBClassModuleSymbol form, ExternalCallRequest request)
     {
         try
         {
-            return FormOf(identity, form, request) is null ? NoFormToHost(request, form) : Loading(identity, request);
+            return FormOf(identity, form.Name, DesignerOf(form)) is null ? NoFormToHost(request, form.Name) : Loading(identity, request);
         }
         catch (AutomationException failure)
         {
@@ -543,11 +554,11 @@ public sealed class FormCallProvider(IRuntimeSession session, ExternalWorld outs
     // Show [Modal]: modal when it says vbModal, and as the designer's ShowModal says when it says nothing: a UserForm's is True unless its designer says
     // otherwise, and a Visual Basic 6.0 form, or an RDForms form, has none, and is shown modeless (vbModeless). A modal form is waited for, and the
     // program gives its turn up while it does: what the form raises meanwhile is the answer to the call.
-    private RuntimeSemanticsEvaluationResult Show(object hosted, ExternalCallRequest request, string form)
+    private RuntimeSemanticsEvaluationResult Show(object hosted, ExternalCallRequest request, FormDescriptor? designer)
     {
         var modal = request.Arguments.Length > 1 && VariantOf(request.Arguments[1]) is { } argument and not VBMissingValue
             ? Convert.ToInt32(argument.RuntimeValue.BoxedValue, System.Globalization.CultureInfo.InvariantCulture) != 0
-            : !forms.TryGetValue(form, out var designer) || (designer.ShowModal ?? !designer.HasVisualBasic6FormModel);
+            : designer is null || (designer.ShowModal ?? !designer.HasVisualBasic6FormModel);
 
         using (session.Turn.Yield())
         {
@@ -605,13 +616,4 @@ public sealed class FormCallProvider(IRuntimeSession session, ExternalWorld outs
 
     private static string StringOf(IRuntimeValue argument)
         => VBStringType.TypeInfo.CreateValue(new ValueBindingHandle(argument)) is VBStringValue { Value: var text } ? text : string.Empty;
-
-    // `UserForms.Form.Member/kind`, as the form's designer stamped it.
-    private static (string Form, string Member, string Kind) Parse(string target)
-    {
-        var slash = target.LastIndexOf('/');
-        var path = target[(FormObject.LibraryName.Length + 1)..slash];
-        var dot = path.IndexOf('.');
-        return (path[..dot], path[(dot + 1)..], target[(slash + 1)..]);
-    }
 }

@@ -8,6 +8,7 @@ using RDCore.SDK.Model.Symbols.Abstract;
 using RDCore.SDK.Model.Symbols.VBProject;
 using RDCore.SDK.Model.Types.Complex;
 using RDCore.SDK.Runtime.StdLib;
+using RDCore.SDK.Semantics;
 using System.Collections.Immutable;
 
 namespace RDCore.Runtime.Compiled;
@@ -50,7 +51,7 @@ internal sealed partial class ProcedureAnalysis
         var resolved = VBProjectSymbol.ResolveClass(_session.Symbols.Resolver, declared) ?? declared;
         return resolved.DefaultInterfaceMembers.FirstOrDefault(candidate => candidate is VBPropertyGetMemberSymbol or VBFunctionMemberSymbol
                 && candidate.TryGetProperty(SymbolProperties.UserMemId, out var userMemId) && userMemId == WellKnownDispIds.Value) is VBTypeMemberSymbol member
-            && !StandardLibrary.IsLibraryMember(member) && RuntimeProcedureInvoker.GetParameters(member) is [{ Name: Tokens.Me }, ..]
+            && !StandardLibrary.IsLibraryMember(member) && MemberParameters.Of(member) is [{ IsImplicitMe: true }, ..]
                 ? (member, resolved)
                 : null;
     }
@@ -58,21 +59,21 @@ internal sealed partial class ProcedureAnalysis
     // the arguments of the index expression, bound for the parameters of the member after Me as the binder binds the arguments of a call of it
     // (MS-VBAL §5.3.1.11).
     private ImmutableArray<BoundArgument>? DefaultArgumentsOf(VBTypeMemberSymbol member, IndexExpressionNode index)
-        => ArgumentMapping.Bind(RuntimeProcedureInvoker.GetParameters(member).RemoveAt(0), index.Arguments, Bind,
+        => ArgumentMapping.Bind(MemberParameters.Of(member).RemoveAt(0), index.Arguments, Bind,
             argument => _evaluator.DeclaredTypeOf(_session, argument, new RuntimeEvaluationContext(_procedure.Uri)));
 
     // the call of the default member, made as MemberCallOf makes the call of a member by its name: on the object of an object variable, or of an object
     // field of a record, found where the record holds it.
-    private CallStep? DefaultMemberCallOf(BoundNode node, int result, int offset, ScalarKind? resultKind, bool returnsValue = false)
+    private CallStep? DefaultMemberCallOf(BoundNode node, int result, int offset, CallUse use, ScalarKind? resultKind)
     {
         if (DefaultCallOf(node) is not ({ } member, { } declared, var arguments, var receiver, var held))
         {
             return null;
         }
 
-        var parameters = RuntimeProcedureInvoker.GetParameters(member);
-        var made = CallWith(member, parameters.AsSpan()[1..], arguments, result, offset, resultKind, site: null, receiver, assigns: false,
-            node.Expression.SourceLocation, returnsValue: returnsValue, defaultOf: declared);
+        var parameters = MemberParameters.Of(member);
+        var made = CallWith(member, parameters.AsSpan()[1..], arguments, result, offset, use, resultKind, site: null, receiver, node.Expression.SourceLocation,
+            defaultOf: declared);
         return made is null || held is null ? made : made with { ReceiverField = held };
     }
 }

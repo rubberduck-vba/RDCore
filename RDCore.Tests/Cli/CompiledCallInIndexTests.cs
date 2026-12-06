@@ -117,6 +117,6 @@ public sealed class CompiledCallInIndexTests
             "Public Sub Main()",
             "    Dim S As String",
             "    S = TypeName(Made(1)) & \"/\" & TypeName(Made(2))",
-            "    Debug.Print TypeName(Made(1)); \"/\"; TypeName(Made(2)); \"/\"; S",
-            "End Sub"), expected: "Collection/Long/Collection/Long", "Main");
+            "    Debug.Print TypeName(Made(1)); \"/\"; S",
+            "End Sub"), expected: "Collection/Collection/Long", "Main");
 }

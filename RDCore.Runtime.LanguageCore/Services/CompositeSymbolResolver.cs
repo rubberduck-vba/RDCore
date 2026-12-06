@@ -10,6 +10,9 @@ public sealed class CompositeSymbolResolver(params ISymbolResolver[] resolvers) 
     public SymbolResolutionResult ResolveValue(string name, ScopeKind scope, Uri handle)
         => FirstBound(resolver => resolver.ResolveValue(name, scope, handle));
 
+    public SymbolResolutionResult ResolveValueWithout(Symbol declared, Uri handle)
+        => FirstBound(resolver => resolver.ResolveValueWithout(declared, handle));
+
     public SymbolResolutionResult ResolveType(string name, ScopeKind scope, Uri handle)
         => FirstBound(resolver => resolver.ResolveType(name, scope, handle));
 

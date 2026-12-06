@@ -1,5 +1,6 @@
 using RDCore.Runtime.Semantics;
 using RDCore.Runtime.Semantics.LetCoercion;
+using RDCore.Runtime.StdLib;
 using RDCore.SDK.Model.AST.Abstract;
 using RDCore.SDK.Model.Types;
 using RDCore.SDK.Model.Values.Intrinsic;
@@ -42,6 +43,12 @@ public sealed class ConditionEvaluator(RuntimeExpressionEvaluator expressionEval
         if (!valueResult.IsSuccess)
         {
             return valueResult;
+        }
+
+        // a condition that has the data value Null is False, and raises nothing (MS-VBAL §5.6.16.3; vb6.exe takes the Else of `If Null Then`).
+        if (StdInformation.Unwrapped(valueResult.Result!) is VBNullValue)
+        {
+            return RuntimeSemanticsEvaluationResult.Success(VBBooleanValue.False);
         }
 
         var frame = new LetCoercionStackFrame(condition.Identity, InputIndex.CoercionSourceValue, valueResult.Result!, new VBTypeDescValue(VBBooleanType.TypeInfo), ConversionSite.Condition);

@@ -348,6 +348,9 @@
   <data name="VBCompileError_InvalidParamArrayUse_ByRef_Verbose" xml:space="preserve">
     <value>Le ParamArray {0} est passé au paramètre ByRef {1} : un ParamArray est un tableau des valeurs que l'appel a recueillies, pas une variable dont un paramètre par référence pourrait être un second nom (MS-VBAL §5.3.1.11). Passez-le ByVal, ou passez-en un élément.</value>
   </data>
+  <data name="VBCompileError_InvalidParamArrayUse_Dimensions_Verbose" xml:space="preserve">
+    <value>{0} du ParamArray {1} : un ParamArray a les dimensions des arguments que l'appel a recueillis, que rien ne change. Copiez-le dans un Variant pour redimensionner la copie.</value>
+  </data>
   <data name="VBCompileError_NothingIsNotAValue_Verbose" xml:space="preserve">
     <value>Nothing n'est aucun objet, et n'a donc aucune valeur : une valeur est attendue ici.</value>
   </data>
@@ -614,9 +617,6 @@
   </data>
   <data name="VBCompileError_NotALegalObjectName" xml:space="preserve">
     <value>Nom d&apos;objet non valide</value>
-  </data>
-  <data name="VBCompileError_NotALegalObjectName_Verbose" xml:space="preserve">
-    <value>'{0}' est un mot clé du langage, qu&apos;aucun module ne peut porter comme nom : donnez un autre nom au module.</value>
   </data>
   <data name="VBCompileError_NameConflictsWithModuleProjectOrLibrary" xml:space="preserve">
     <value>Ce nom est en conflit avec un module, un projet ou une bibliothèque d&apos;objets existant</value>

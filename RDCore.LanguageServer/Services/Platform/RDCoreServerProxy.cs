@@ -10,14 +10,6 @@ using RDCore.SDK.Server.Configuration;
 
 namespace RDCore.LanguageServer.Services.Platform;
 
-public interface IRDCoreServerProxyFactory
-{
-    RDCoreServerProxy Create(CoreServerComponent platformComponent, CorePlatformClientCapabilities capabilities,
-        Action<IRDCoreLSPHandlerConfigurationBuilder>? configureHandlers = default,
-        Action<IServiceCollection>? configureServices = default,
-        ExtensionInfo? extensionInfo = default);
-}
-
 public class RDCoreServerProxy : RDCoreClientApp
 {
     private readonly CoreServerComponent _platformComponent;
@@ -45,9 +37,6 @@ public class RDCoreServerProxy : RDCoreClientApp
 
     public override CoreServerComponent PlatformComponent => _platformComponent;
 
-    // platform capabilities travel over rdcore/platform/initialize, not the LSP Experimental node.
-    protected override ClientCapabilities ConfigureClientCapabilities(ClientCapabilities capabilities) => capabilities;
-
     protected override CorePlatformClientCapabilities GetExpectedCapabilities() => _capabilities;
 
     protected override void ConfigureHandlers(IRDCoreLSPHandlerConfigurationBuilder builder) => _configureHandlers(builder);
@@ -57,6 +46,4 @@ public class RDCoreServerProxy : RDCoreClientApp
     // the owning language server escalates a terminal fault through its own shutdown path
     // (CoreLanguageServerApp.BringUpCoreComponentAsync), so the proxy does nothing here.
     protected override void OnConnectionTerminated() { }
-
-    protected override void Dispose(bool disposing) { }
 }

@@ -136,10 +136,11 @@ public sealed class DeclareAsClassServiceTests
         var source = new InMemoryLibrarySource(Lab);
         var libraries = Substitute.For<IReferencedLibraryService>();
         libraries.SymbolsUnder(Arg.Any<Uri>()).Returns(call => [.. new LibrarySymbolProvider(
-            call.Arg<Uri>(), ReferencedLibraries.Load(source, [new LibraryIdentity("Lab")], [StandardLibrary.LibraryName])).ProvideSymbols()]);
+            call.Arg<Uri>(), ReferencedLibraries.Load(source, [new LibraryIdentity("Lab")], [StandardLibrary.LibraryName]), true).ProvideSymbols()]);
         var options = Options.Create(new SdkAppOptions { Workspace = new SdkWorkspaceOptions { WorkspaceUri = Root, Language = "vba" } });
         var rename = new RenameService(
-            documents, parsing, new IntrinsicSymbolResolver(), libraries, options, NullLogger<RenameService>.Instance, OneProject.Registry(),
+            documents, parsing, OneProject.Composer(documents, parsing, libraries, options), libraries, options, NullLogger<RenameService>.Instance,
+            OneProject.Registry(),
             librarySource: source);
         return (new DeclareAsClassService(rename, parsing), rename, documents, parsing);
     }

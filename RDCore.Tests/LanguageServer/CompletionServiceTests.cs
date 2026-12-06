@@ -113,12 +113,16 @@ public sealed class CompletionServiceTests
         source ??= new InMemoryLibrarySource(Lab);
         var libraries = Substitute.For<IReferencedLibraryService>();
         libraries.SymbolsUnder(Arg.Any<Uri>()).Returns(call
-            => [.. new LibrarySymbolProvider(call.Arg<Uri>(), ReferencedLibraries.Load(source, references.Select(name => new LibraryIdentity(name)), [StandardLibrary.LibraryName])).ProvideSymbols()]);
-        libraries.DescribedSymbolsOf(Arg.Any<Uri>(), Arg.Any<string>()).Returns(call => LibrarySymbolProvider.ReadDescribed(source, call.Arg<Uri>(), call.Arg<string>()));
+            => [.. new LibrarySymbolProvider(
+                call.Arg<Uri>(), ReferencedLibraries.Load(source, references.Select(name => new LibraryIdentity(name)), [StandardLibrary.LibraryName]),
+                true).ProvideSymbols()]);
+        libraries.DescribedSymbolsOf(Arg.Any<Uri>(), Arg.Any<string>()).Returns(call
+            => LibrarySymbolProvider.ReadDescribed(source, call.Arg<Uri>(), call.Arg<string>(), true));
         var options = Options.Create(
             new SdkAppOptions { Workspace = new SdkWorkspaceOptions { WorkspaceUri = Root, Language = language }, Formatting = _formatting });
         return new CompletionService(
-            _documents, _parsing, new IntrinsicSymbolResolver(), libraries, source, _verbs, options, NullLogger<CompletionService>.Instance, _projects);
+            _documents, _parsing, OneProject.Composer(_documents, _parsing, libraries, options, _projects), libraries, source, _verbs, options,
+            NullLogger<CompletionService>.Instance, _projects);
     }
 
     private readonly ClientVerbRegistry _verbs = new();
@@ -1110,12 +1114,14 @@ public sealed class CompletionServiceTests
         });
 
         var source = new InMemoryLibrarySource(Lab);
-        IReadOnlyList<RDCore.SDK.Model.Symbols.Abstract.Symbol> symbols = [.. new LibrarySymbolProvider(new Uri(Root), ReferencedLibraries.Load(source, [], [StandardLibrary.LibraryName])).ProvideSymbols()];
+        IReadOnlyList<RDCore.SDK.Model.Symbols.Abstract.Symbol> symbols =
+            [.. new LibrarySymbolProvider(new Uri(Root), ReferencedLibraries.Load(source, [], [StandardLibrary.LibraryName]), true).ProvideSymbols()];
         var libraries = Substitute.For<IReferencedLibraryService>();
         libraries.SymbolsUnder(Arg.Any<Uri>()).Returns(symbols);
         var compositions = new WorkspaceCompositionCache();
         var options = Options.Create(new SdkAppOptions { Workspace = new SdkWorkspaceOptions { WorkspaceUri = Root, Language = "vba" } });
-        var sut = new CompletionService(_documents, _parsing, new IntrinsicSymbolResolver(), libraries, source, _verbs, options, NullLogger<CompletionService>.Instance, OneProject.Registry(), compositions);
+        var sut = new CompletionService(_documents, _parsing, OneProject.Composer(_documents, _parsing, libraries, options), libraries, source, _verbs, options,
+            NullLogger<CompletionService>.Instance, OneProject.Registry(), compositions);
 
         async Task<string[]> CompleteAsync(string module)
         {
@@ -1540,6 +1546,51 @@ public sealed class CompletionServiceTests
 
         CollectionAssert.AreEquivalent(expected.Split(';', StringSplitOptions.RemoveEmptyEntries), await LabelsAsync("""
             Attribute VB_Name = "Main"
+            Public Sub Stock(ByVal Target As Object)
+                Target.|
+            End Sub
+            """));
+    }
+
+    // in a class module the implicit Me is not a parameter: the one an argument is passed to is the one its position in the declared list names.
+    [TestMethod]
+    [DataRow("Target", "w.Stock Shelf, Burner", "Label;Fill", DisplayName = "the first of two, by position")]
+    [DataRow("Other", "w.Stock Shelf, Burner", "Ignite", DisplayName = "the second of two, by position")]
+    [DataRow("Target", "w.Stock Other:=Burner, Target:=Shelf", "Label;Fill", DisplayName = "the first of two, by name")]
+    public async Task AParameterOfAClassModule_IsKnownFromTheArgumentOfItsPosition(string parameter, string call, string expected)
+    {
+        WorkspaceAlsoHas("Caller.bas", $$"""
+            Attribute VB_Name = "Caller"
+            Public Sub Go()
+                Dim w As New Main
+                Dim Shelf As Object, Burner As Object
+                Set Shelf = CreateObject("Lab.Shelf")
+                Set Burner = CreateObject("Lab.Burner")
+                {{call}}
+            End Sub
+            """);
+
+        CollectionAssert.AreEquivalent(expected.Split(';', StringSplitOptions.RemoveEmptyEntries), await LabelsAsync(ClassHeader + $$"""
+            Public Sub Stock(ByVal Target As Object, ByVal Other As Object)
+                {{parameter}}.|
+            End Sub
+            """));
+    }
+
+    [TestMethod]
+    public async Task TheOnlyParameterOfAClassModuleProcedure_IsKnownFromTheArgumentEveryCallPassesIt()
+    {
+        WorkspaceAlsoHas("Caller.bas", """
+            Attribute VB_Name = "Caller"
+            Public Sub Go()
+                Dim w As New Main
+                Dim s As Object
+                Set s = CreateObject("Lab.Shelf")
+                w.Stock s
+            End Sub
+            """);
+
+        CollectionAssert.AreEquivalent(new[] { "Label", "Fill" }, await LabelsAsync(ClassHeader + """
             Public Sub Stock(ByVal Target As Object)
                 Target.|
             End Sub

@@ -18,7 +18,7 @@ internal sealed class TypeDefDirectiveAnalyzer : SyntaxTreeAnalyzer
             .OfType<TypeDefDirectiveNode>()
             .Select(directive => new AnalyzerFinding(
                 RDCoreDiagnosticId.ImplicitTypeDeclarationsEnabled.ToCode(),
-                directive.Location.Range,
+                directive.SourceLocation.Range,
                 DiagnosticSeverity.Hint,
                 Say(RDCoreDiagnosticsResources.ImplicitTypeDeclarationsEnabled_Message, directive.Token)));
 }

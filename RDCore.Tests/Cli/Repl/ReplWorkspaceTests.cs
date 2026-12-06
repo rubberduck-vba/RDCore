@@ -11,7 +11,7 @@ public sealed class ReplWorkspaceTests
     // MS-VBA refuses a module named as its project ("Name conflicts with existing module, project, or object library"): the shell's project is named as
     // MS-VBA names a new one, which is the name Err.Source and a project-qualified reference give.
     [TestMethod]
-    public async Task TheShellsProject_IsVBAProject_WithItsOneModuleProgram()
+    public async Task TheShellsProject_IsVBAProject_ListingNoModule()
     {
         var writer = Substitute.For<IProjectFileWriter>();
         RDCoreProject? written = null;
@@ -21,6 +21,6 @@ public sealed class ReplWorkspaceTests
 
         Assert.IsNotNull(written);
         Assert.AreEqual("VBAProject", written.Name);
-        CollectionAssert.AreEqual(new[] { $"{ReplProgram.ModuleName}.bas" }, written.Modules.Select(module => module.RelativeUri).ToArray());
+        Assert.AreEqual(0, written.Modules.Length);
     }
 }

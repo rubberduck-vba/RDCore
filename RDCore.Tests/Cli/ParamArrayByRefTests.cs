@@ -60,6 +60,23 @@ public sealed class ParamArrayByRefTests
     public async Task WhatIsAssignedToTheElement_IsLetCoercedToTheVariablesDeclaredType(string value, string body, string expected)
         => Assert.AreEqual(expected, await RunAsync(string.Format(Stash, value), body));
 
+    // an element passed on by reference is the variable: what the procedure it is passed to assigns to its parameter is let-coerced to the
+    // variable's type.
+    private const string PassedOn = "Private Sub Outer(ParamArray b() As Variant) ;;     Assign b(0) ;; End Sub"
+        + " ;; Private Sub Assign(ByRef x As Variant) ;;     x = {0} ;; End Sub"
+        + " ;; Private Sub Outer2(ParamArray b() As Variant) ;;     Middle b(0) ;; End Sub"
+        + " ;; Private Sub Middle(ByRef y As Variant) ;;     Assign y ;; End Sub";
+
+    // Excel-verified.
+    [TestMethod]
+    [DataRow("x + 0.75", "Dim n As Long ;; n = 1 ;; Outer n ;; P n ;; P TypeName(n)", "2|Long|", DisplayName = "a Long, given a Double")]
+    [DataRow("\"abc\"", "Dim n As Long ;; n = 1 ;; Outer n ;; P Err.Number ;; P n", "13|1|", DisplayName = "what a Long cannot hold is a type mismatch")]
+    [DataRow("3", "Dim d As VbDayOfWeek ;; d = 1 ;; Outer d ;; P d", "3|", DisplayName = "an Enum variable")]
+    [DataRow("x + 0.75", "Dim n As Long ;; n = 1 ;; Outer2 n ;; P n ;; P TypeName(n)", "2|Long|", DisplayName = "a Long, passed on twice")]
+    [DataRow("5", "Dim s As String ;; s = \"a\" ;; Outer s ;; P s ;; P TypeName(s)", "5|String|", DisplayName = "a String variable, given a Long")]
+    public async Task WhatIsAssignedToAnElementPassedOn_IsLetCoercedToTheVariablesDeclaredType(string value, string body, string expected)
+        => Assert.AreEqual(expected, await RunAsync(string.Format(PassedOn, value), body));
+
     [TestMethod]
     public async Task AnObjectSetToTheElement_IsSetToTheVariable()
         => Assert.AreEqual("Collection|", await RunAsync(

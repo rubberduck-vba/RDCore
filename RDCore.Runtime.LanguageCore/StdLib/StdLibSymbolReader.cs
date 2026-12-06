@@ -12,7 +12,9 @@ using RDCore.SDK.Model.Types.Complex;
 using RDCore.SDK.Model.Values.Abstract;
 using RDCore.SDK.Model.Values.Intrinsic;
 using RDCore.SDK.Runtime.Abstract.StdLib;
+using RDCore.SDK.Runtime.StdLib;
 using RDCore.SDK.Runtime.Shared;
+using RDCore.SDK.Semantics;
 using System.Collections.Immutable;
 using System.Reflection;
 
@@ -51,6 +53,7 @@ public sealed class StdLibSymbolReader
 
     private readonly Uri _workspaceRoot;
     private readonly Uri _globalsOwnerUri;
+    private readonly Uri _libraryUri;
     private readonly bool _is64Bit;
 
     /// <summary>
@@ -81,7 +84,28 @@ public sealed class StdLibSymbolReader
         _workspaceRoot = workspaceRoot;
         _globalsOwnerUri = globalsOwnerUri ?? workspaceRoot;
         _is64Bit = is64Bit;
+
+        // a module and a class of the library belong to the library's project, and are addressed as its own: under the workspace root, `Strings` would be the
+        // address of the workspace's own module of that name, and the two would share one scope.
+        _libraryUri = new VBProjectSymbol(workspaceRoot, StandardLibrary.LibraryName).Uri;
     }
+
+    /// <summary>
+    /// A member of a module or a class of the standard library as code names it from its module down (<c>Information.IsMissing</c>), read off its
+    /// address, which is under the library's project.
+    /// </summary>
+    /// <remarks>
+    /// A symbol of the workspace of the same name (a module <c>Information</c> with a function <c>IsMissing</c>) is addressed under the workspace root,
+    /// and has none.
+    /// </remarks>
+    /// <param name="symbol">The address of a symbol.</param>
+    /// <returns>The qualified name of the symbol in the library, or <see langword="null"/> for a symbol of no module or class of the library.</returns>
+    public static string? QualifiedNameOf(Uri symbol)
+        => SymbolUri.QualifiedNameOf(symbol) is var name && name.StartsWith(LibraryPrefix, StringComparison.OrdinalIgnoreCase)
+            ? name[LibraryPrefix.Length..]
+            : null;
+
+    private const string LibraryPrefix = StandardLibrary.LibraryName + ".";
 
     /// <summary>
     /// The key that says which declaration a standard-library symbol was read off, carried on the symbol as
@@ -102,6 +126,18 @@ public sealed class StdLibSymbolReader
     /// <param name="method">The method declaring the member.</param>
     public static string ExternalTargetOf(Type declaringType, MethodInfo method)
         => $"{declaringType.Name}.{method.Name}/{method.GetParameters().Length}";
+
+    /// <summary>
+    /// The key of the member of <paramref name="declaringType"/> named <paramref name="name"/>, as <see cref="ExternalTargetOf(Type, MethodInfo)"/> stamps
+    /// it: the one method of that name, or the one that takes <paramref name="arity"/> parameters, which tells the accessor of a property from its other one.
+    /// </summary>
+    /// <param name="declaringType">The <c>IStd*</c> interface declaring the member.</param>
+    /// <param name="name">The name of the method declaring the member.</param>
+    /// <param name="arity">The number of its parameters; <see langword="null"/> when the interface declares one method of that name.</param>
+    /// <exception cref="InvalidOperationException">The interface declares no such method, or more than one.</exception>
+    public static string ExternalTargetOf(Type declaringType, string name, int? arity = null)
+        => ExternalTargetOf(declaringType, declaringType.GetMethods()
+            .Single(method => method.Name == name && (arity is null || method.GetParameters().Length == arity)));
 
     /// <summary>
     /// Every type the standard library is declared among: the types this assembly exports, which declare its modules, its classes and most of its
@@ -246,7 +282,7 @@ public sealed class StdLibSymbolReader
         var attribute = declaration.GetCustomAttribute<StdLibClassAttribute>()!;
         var name = attribute.Name ?? StdLibNames.ClassName(declaration.Name);
 
-        var symbol = (VBClassModuleSymbol)new VBClassModuleSymbol(_workspaceRoot, _workspaceRoot, name)
+        var symbol = (VBClassModuleSymbol)new VBClassModuleSymbol(_workspaceRoot, _libraryUri, name)
             .With(SymbolProperties.Creatable, attribute.IsCreatable)
             .With(SymbolProperties.Unregistered, attribute.Unregistered)
             // a library's class, as any library's is: MS-VBA compiles a member its declaration does not have (`Err.Nope`, `c.Nope` of a Collection) and
@@ -282,7 +318,7 @@ public sealed class StdLibSymbolReader
     {
         var attribute = declaration.GetCustomAttribute<StdLibModuleAttribute>()!;
         var name = attribute.Name ?? StdLibNames.ModuleName(declaration.Name);
-        var module = new VBStandardModuleSymbol(_workspaceRoot, _workspaceRoot, name);
+        var module = new VBStandardModuleSymbol(_workspaceRoot, _libraryUri, name);
 
         // a standard module's members are separate symbols parented to it, which is what promotes the
         // non-Private ones to the project scope so that `IsNumeric(x)` resolves unqualified - and
@@ -337,12 +373,7 @@ public sealed class StdLibSymbolReader
     private static Symbol WithDocStrings(Symbol member, string ownerName)
     {
         var key = $"{ownerName}_{member.Name.TrimEnd('$')}";
-        var parameters = member switch
-        {
-            VBReturningMemberSymbol returning => returning.Parameters,
-            VBProcedureMemberSymbol procedure => procedure.Parameters,
-            _ => [],
-        };
+        var parameters = member is VBTypeMemberSymbol typeMember ? MemberParameters.Of(typeMember) : [];
 
         ImmutableArray<VBParameterSymbol> described = [.. parameters.Select(parameter => DocString($"{key}_{parameter.Name}") is { } docString
             ? (VBParameterSymbol)parameter.With(SymbolProperties.DocString, docString)
@@ -423,9 +454,7 @@ public sealed class StdLibSymbolReader
         // exactly as SymbolBuilder gives a class module's own members one.
         if (scope is ScopeKind.Instance)
         {
-            builder.Add(new VBParameterSymbol(
-                _workspaceRoot, memberUri, "Me", SourceRange.Empty, SourceRange.Empty,
-                ParameterKind.ImplicitByRef, VBObjectType.TypeInfo));
+            builder.Add(VBParameterSymbol.ImplicitMe(_workspaceRoot, memberUri, SourceRange.Empty));
         }
 
         foreach (var parameter in parameters)
@@ -454,7 +483,7 @@ public sealed class StdLibSymbolReader
                     $"'{name}' in '{method.DeclaringType?.Name}.{method.Name}' is As Any, which only a required parameter declared as a {nameof(VBLongLongValue)} is.");
             }
 
-            var byRef = parameter.ParameterType.IsByRef || parameter.GetCustomAttribute<StdLibByRefAttribute>() is not null || asAny;
+            var byRef = parameter.ParameterType.IsByRef || asAny;
             var array = parameter.GetCustomAttribute<StdLibArrayAttribute>();
             var paramArray = parameter.GetCustomAttribute<ParamArrayAttribute>() is not null;
 
@@ -499,7 +528,7 @@ public sealed class StdLibSymbolReader
             // `As Any` has no declared type, as a Declare's parameter has none: it takes whatever it is given.
             var declaredType = asAny ? VBUnknownType.TypeInfo
                 : array is not null
-                ? ArrayTypeOf(DeclaredTypeOf(array.ElementType, method, enumTypes, classTypes))
+                ? VBResizableArrayType.Of(DeclaredTypeOf(array.ElementType, method, enumTypes, classTypes))
                 : DeclaredTypeOf(declared, method, enumTypes, classTypes);
             var symbol = new VBParameterSymbol(
                 _workspaceRoot, memberUri, name, SourceRange.Empty, SourceRange.Empty,
@@ -511,10 +540,21 @@ public sealed class StdLibSymbolReader
                 symbol = (VBParameterSymbol)symbol.With(SymbolProperties.PassedByAddress, true);
             }
 
+            if (parameter.GetCustomAttribute<StdLibByRefAttribute>() is not null)
+            {
+                symbol = (VBParameterSymbol)symbol.With(StdLibSymbolProperties.ReadsByReference, true);
+            }
+
             // the declared default stays: it is what a caller with no calling module gets.
             if (optionCompare)
             {
                 symbol = (VBParameterSymbol)symbol.With(SymbolProperties.DefaultsToOptionCompare, true);
+            }
+
+            // a parameter given the name of a procedure that its member calls by it: a rename of the procedure renames it in a string given to the parameter.
+            if (parameter.GetCustomAttribute<StdLibProcedureNameAttribute>() is not null)
+            {
+                symbol = (VBParameterSymbol)symbol.With(SymbolProperties.ProcedureName, true);
             }
 
             // the type library declares a Variant parameter a VARIANT*, and a few others by reference too: what refuses a call-site ByVal (RD-VBAL §5.6.13.1). One
@@ -594,10 +634,6 @@ public sealed class StdLibSymbolReader
             $"'{declared.Name}' in '{method.DeclaringType?.Name}.{method.Name}' names no VBA type: a standard-library " +
             $"declaration states one with a {nameof(VBTypedValue)} implementation, or with a marked enumeration or class.");
     }
-
-    // the array type a Dim declares for the same element type, Byte's included: a Byte() is a type of its own.
-    private static VBType ArrayTypeOf(VBType elementType)
-        => elementType is VBByteType ? VBResizableByteArrayType.TypeInfo : new VBResizableArrayType(elementType);
 
     // an enumeration constant is the one <default-value> clause expressible as a C# default, and is read
     // off it. Any other optional is `= default`, which is no clause at all - an unmapped argument then

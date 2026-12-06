@@ -7,6 +7,8 @@ using OmniSharp.Extensions.LanguageServer.Protocol.Server;
 using RDCore.Diagnostics.Analyzers;
 using RDCore.Diagnostics.Handlers;
 using RDCore.SDK.Client;
+using RDCore.SDK.Extensibility;
+using RDCore.SDK.Extensibility.Annotations;
 using RDCore.SDK.Model.Diagnostics;
 using RDCore.SDK.Server;
 using RDCore.SDK.Server.Configuration;
@@ -36,28 +38,36 @@ internal class CoreDiagnosticsApp(
     IServerStateProvider serverStateProvider,
     IHealthCheckService<CoreDiagnosticsApp> healthCheckService,
     ILanguageServerProtocolTransportLayer transportLayer,
+    IExtensionsProvider extensions,
     ILogger<CoreDiagnosticsApp> logger)
-: RDCoreServerApp(options, serverStateProvider, healthCheckService, transportLayer, logger)
+: RDCoreExtensionServerApp(options, serverStateProvider, healthCheckService, transportLayer, logger)
 {
-    public override CoreServerComponent PlatformComponent => CoreServerComponent.Extension;
-
+    // the core extension's analyzers are built by the container, with the options the host configured: it registers them itself, and gives the base none
+    // (Analyzers), which then registers nothing of its own.
     protected override void ConfigureHandlers(IRDCoreLSPHandlerConfigurationBuilder builder)
     {
+        base.ConfigureHandlers(builder);
         builder.WithHandler<DiagnoseDocumentHandler>();
         builder.WithHandler<DiagnoseProjectHandler>();
     }
 
     protected override void ConfigureServices(IServiceCollection services)
     {
+        base.ConfigureServices(services);
         services.AddSingleton<ICoreDiagnosticsFactory, DiagnosticFactory>();
 
         // the analyzers are built by the container of the language server library, whose own AddOptions would supply an unconfigured default: it is handed the
         // instance the host configured.
         services.AddSingleton(diagnosticsOptions);
 
+        // what neither the core nor an extension the platform loads declares is unrecognized. When the extensions cannot be discovered, Discover throws,
+        // and a request to diagnose a document fails, where an empty catalogue would call every annotation of an extension unrecognized.
+        services.AddSingleton(_ => new AnnotationCatalogue([.. extensions.Discover().Select(extension => extension.AnnotationSet)]));
+
         // every analyzer the extension has, which the handler calls for each document it diagnoses.
         services.AddSingleton<IModuleAnalyzer, OptionExplicitAnalyzer>();
         services.AddSingleton<IModuleAnalyzer, UndeclaredVariableAnalyzer>();
+        services.AddSingleton<IModuleAnalyzer, AnnotationDeclarationsAnalyzer>();
         services.AddSingleton<IModuleAnalyzer, ObsoleteCallStatementAnalyzer>();
         services.AddSingleton<IModuleAnalyzer, NotAllPathsReturnValueAnalyzer>();
         services.AddSingleton<IModuleAnalyzer, IsMissingAlwaysFalseAnalyzer>();
@@ -114,6 +124,8 @@ internal class CoreDiagnosticsApp(
         services.AddSingleton<IModuleAnalyzer, UnreachableCaseAnalyzer>();
         services.AddSingleton<IModuleAnalyzer, ParamArrayOptionBaseAnalyzer>();
         services.AddSingleton<IModuleAnalyzer, QualifiedArrayOptionBaseAnalyzer>();
+        services.AddSingleton<IModuleAnalyzer, ObsoleteObjectErrorConstantAnalyzer>();
+        services.AddSingleton<IModuleAnalyzer, PropertyAccessorOrderAnalyzer>();
         services.AddSingleton<IModuleAnalyzer, StopStatementAnalyzer>();
         services.AddSingleton<IModuleAnalyzer, VariableNotUsedAnalyzer>();
         services.AddSingleton<IModuleAnalyzer, VariableNotAssignedAnalyzer>();
@@ -201,13 +213,5 @@ internal class CoreDiagnosticsApp(
 
         // every project analyzer, which the project handler calls for each project of the workspace.
         services.AddSingleton<IProjectAnalyzer, DefaultProjectNameAnalyzer>();
-    }
-
-    protected override void Dispose(bool disposing)
-    {
-    }
-
-    protected override void RegisterServerCapabilities(ILanguageServer server, ClientCapabilities clientCapabilities)
-    {
     }
 }

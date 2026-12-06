@@ -126,8 +126,8 @@ public sealed class FormLanguageTests
         var root = Wire.FileUri(ModuleWorkspace.Root);
         var formUri = new UriBuilder(root) { Fragment = "Form1" }.Uri;
         var parse = new ModuleParser().Parse(formUri, form) with { Designer = Designer };
-        var libraries = new LibrarySymbolProvider(root, ReferencedLibraries.Load(References.Source, ["MSForms"], [])).ProvideSymbols().ToList();
-        var resolver = WorkspaceSymbolResolver.Compose(root, [(formUri, ModuleType.ClassModule, parse)], new IntrinsicSymbolResolver(), libraries: libraries);
+        var libraries = new LibrarySymbolProvider(root, ReferencedLibraries.Load(References.Source, ["MSForms"], []), true).ProvideSymbols().ToList();
+        var resolver = WorkspaceSymbolResolver.Compose(root, [(formUri, ModuleType.ClassModule, parse)], new IntrinsicSymbolResolver(), true, libraries: libraries);
         return Assert.IsInstanceOfType<VBClassModuleSymbol>(resolver.ResolveType("Form1", ScopeKind.Global, formUri).Symbol);
     }
 
@@ -266,13 +266,16 @@ public sealed class FormLanguageTests
 
         var libraries = Substitute.For<IReferencedLibraryService>();
         libraries.SymbolsUnder(Arg.Any<Uri>()).Returns(call
-            => [.. new LibrarySymbolProvider(call.Arg<Uri>(), ReferencedLibraries.Load(References.Source, ["MSForms"], [SDK.Runtime.StdLib.StandardLibrary.LibraryName])).ProvideSymbols()]);
+            => [.. new LibrarySymbolProvider(
+                call.Arg<Uri>(), ReferencedLibraries.Load(References.Source, ["MSForms"], [SDK.Runtime.StdLib.StandardLibrary.LibraryName]), true)
+                .ProvideSymbols()]);
         var options = Options.Create(new SDK.Server.Configuration.SdkAppOptions
         {
             Workspace = new SDK.Server.Configuration.SdkWorkspaceOptions { WorkspaceUri = root, Language = "vba" },
         });
         var completion = new CompletionService(
-            documents, parsing, new IntrinsicSymbolResolver(), libraries, References.Source, new ClientVerbRegistry(), options,
+            documents, parsing, RDCore.Tests.LanguageServer.OneProject.Composer(documents, parsing, libraries, options), libraries, References.Source,
+            new ClientVerbRegistry(), options,
             NullLogger<CompletionService>.Instance, RDCore.Tests.LanguageServer.OneProject.Registry());
 
         var list = await completion.CompleteDocumentAsync(uri, position, CancellationToken.None);

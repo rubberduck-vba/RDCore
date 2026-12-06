@@ -1,5 +1,6 @@
 using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using RDCore.Diagnostics.Model;
+using RDCore.Runtime.LanguageCore.StdLib;
 using RDCore.SDK.Extensibility.Diagnostics;
 using RDCore.SDK.Model.AST.Declarations;
 using RDCore.SDK.Model.Symbols;
@@ -33,7 +34,7 @@ internal sealed class QualifiedArrayOptionBaseAnalyzer : IModuleAnalyzer
         return semantics.Procedures.SelectMany(procedure => procedure.Expressions)
             .Where(fact => fact is { Binding: { } binding }
                 && fact.Flags.HasFlag(ValueExpressionSemanticFlags.BoundToLibrary | ValueExpressionSemanticFlags.ProcedureCall)
-                && string.Equals(SymbolUri.QualifiedNameOf(binding), LibraryArray, StringComparison.OrdinalIgnoreCase))
+                && string.Equals(StdLibSymbolReader.QualifiedNameOf(binding), LibraryArray, StringComparison.OrdinalIgnoreCase))
             // the callee VBA.Array and the call VBA.Array(...) are bound alike: the call is reported, at the widest range that starts there.
             .GroupBy(fact => fact.Location.Range.Start)
             .Select(call => call.MaxBy(fact => (fact.Location.Range.End.Line, fact.Location.Range.End.Character))!)

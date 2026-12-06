@@ -38,7 +38,7 @@ internal sealed class RedundantByRefModifierAnalyzer(IOptions<DiagnosticsOptions
             {
                 yield return new AnalyzerFinding(
                     RDCoreDiagnosticId.RedundantByRefModifier.ToCode(),
-                    parameter.Location.Range,
+                    parameter.SourceLocation.Range,
                     DiagnosticSeverity.Information,
                     AnalyzerMessages.Format(RDCoreDiagnosticsResources.RedundantByRefModifier_Message, parameter.Name))
                 {

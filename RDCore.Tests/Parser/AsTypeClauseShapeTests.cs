@@ -30,6 +30,7 @@ public sealed class AsTypeClauseShapeTests
     [DataRow("Private o As Thing", "o", "Thing", null, DisplayName = "a variable of the module As a class")]
     [DataRow("Private o As New Thing", "o", "Thing", null, DisplayName = "a variable of the module As New a class")]
     [DataRow("Private r As Excel.Range", "r", "Range", "Excel", DisplayName = "a variable of the module As a qualified type")]
+    [DataRow("Private t As Project1.Module2.T", "t", "T", "Project1.Module2", DisplayName = "a variable of the module As a project's module's type")]
     public void TheTypeOfAnAsClause_IsTheClauseAlone(string source, string name, string typeName, string? qualifier)
     {
         var expressions = ExpressionsOf(source, node => node is ParameterDeclarationNode { Name: var parameter } && parameter == name

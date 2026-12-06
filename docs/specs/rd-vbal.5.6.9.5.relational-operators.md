@@ -206,6 +206,14 @@ The table gives a `String` and a `Date` the effective type `Date`. The operands 
 their serial, a `Double`. A `String` operand is first Let-coerced to `Date`, which reads the text of a date as one, and is
 then compared by its serial: `"1/2/1900"` compared with a `Date` of `5` compares day 3 with day 5 (`oracle\s48` K04).
 
+### A Byte compared with a Boolean
+
+RD-VBA compares a `Byte` with a `Boolean` **as `Byte` values**, as MS-VBA does: `True` is Let-coerced to `Byte` as `255`
+([**RD-VBAL §5.5.1.2**](rd-vbal.5.5.1.2.runtime-semantics.md)), so `CByte(1) > True` is `False` and `CByte(255) = True` is `True`
+(recorded in Excel).
+
+**RD-VBA differs from MS-VBAL §5.6.9.5,** whose table gives the two the effective type `Integer`, in which `True` is `-1`.
+
 ### String comparison
 
 Each of the six operators compares two `String` operands as
@@ -218,12 +226,31 @@ and sees every byte of a string's data, a trailing byte included
 |Mode|Two `String`s compare by|
 |---|---|
 |Binary|Their data: the code units, in order, then a trailing byte. A string whose code units begin another's, followed by more, is greater. Between the same code units, no trailing byte is less than any, and two trailing bytes compare by value.|
-|Text|Their characters regardless of case, according to the environment's regional settings. A trailing byte is not text: it only breaks a tie between two strings that are equal regardless of case, the same way.|
+|Text|Their letters ([below](#text-mode-letters)), regardless of case, in the order of the environment's regional settings. A trailing byte is not text: it only breaks a tie between two strings whose letters are equal, the same way.|
 
 **RD-VBA differs from MS-VBAL §5.6.9.5,** which compares "each byte of the implementation-specific representation of the string data". Binary
 mode compares the code units of that data rather than its bytes one by one. The two find the same strings equal, and
 order alike any two strings whose characters are all below `U+0100`. Where they differ, RD-VBA's representation is
 little-endian: `"Ł"` (`41 01`) is greater than `"B"` (`42 00`) by code unit, and would be less byte by byte.
+
+#### Text mode letters
+
+MS-VBAL leaves text comparison to "the host-defined regional settings". RD-VBA reads each `String` as its letters, as MS-VBA
+does (recorded in Excel), and the operators, `StrComp` and a `Collection`'s keys compare those letters:
+
+|A character|Is read as|Example (`True` in text mode)|
+|---|---|---|
+|`æ`, `œ`, `ß`, `þ` (and their capitals)|`ae`, `oe`, `ss`, `th`|`"Straße" = "STRASSE"`|
+|`ẞ`|`ß`, so `ss`|`ChrW(&H1E9E) = "SS"`|
+|A full-width form|Its ordinary character|`ChrW(&HFF21) = "A"`|
+|A half-width katakana, a hiragana|The full-width katakana|`ChrW(&H304B) = ChrW(&H30AB)`|
+|A ligature `ﬀ` to `ﬆ`|Its letters; `ﬅ` is a long s and a `t`, which is not `st`|`ChrW(&HFB01) = "fi"`|
+|A soft hyphen, `vbNullChar`|Nothing|`"a" & vbNullChar & "b" = "ab"`|
+|An accented letter, `ı`, `İ`, `ø`, `ð`|Itself|`"é" = "e"` is `False`|
+
+Where the regional settings' alphabet has `æ` and `þ` as letters of their own, they are not expanded
+([**RD-VBAL §6.1.2.11**](rd-vbal.6.1.2.11.strings.md)). A text-mode search (`InStr`, `InStrRev`, `Replace`, `Split`, `Filter`) and `Like` read
+case and the four expanded letters only: a width, a kana type, a ligature, `ẞ`, a soft hyphen and `vbNullChar` are characters of their own there.
 
 `Like` matches characters against a pattern of characters, and a trailing byte is not one
 ([**RD-VBAL §5.6.9.6** Like Operator](rd-vbal.5.6.9.6.like-operator.md)).

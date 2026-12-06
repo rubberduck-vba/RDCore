@@ -25,7 +25,9 @@ public sealed class CompiledVariantOperatorTests
     ];
 
     // + - * / \ Mod of each pair: a result that does not fit its subtype (an Integer's -300 * -300, a Long's 70000 * 70000) is the interpreter's, which
-    // widens it. The 138 recoveries are the operations compiled code leaves to the interpreter.
+    // widens it. The 99 recoveries are the operations compiled code leaves to the interpreter: 70 of the operators, and 29 sums of a Currency R and a
+    // Double with more than four decimal places, which is rounded to a Currency (MS-VBAL §5.5.1.2.1). A Currency an operation makes a Double (a quotient,
+    // a product with a Single, a Double or a Date, a sum with a Date) compiled code makes itself.
     [TestMethod]
     public async Task TheArithmeticOfTwoVariants_IsDoneInTheTypeOfTheirSubtypes()
         => await AssertAlikeAsync(Program([.. Values,
@@ -52,10 +54,11 @@ public sealed class CompiledVariantOperatorTests
             "End Function",
             "Private Function Bits(V() As Variant) As Long",
             "End Function"]),
-            [("Arithmetic", 138)]);
+            [("Arithmetic", 99)]);
 
-    // = <> < <= > >= of each pair, each a Boolean: compared in the type of their subtypes. The 24 recoveries are the comparisons compiled code leaves to
-    // the interpreter. A Single and a Double are compared as Singles (MS-VBAL §5.6.9.5), the Double made the nearest Single, which compiled code does.
+    // = <> < <= > >= of each pair, each a Boolean: compared in the type of their subtypes. The 12 recoveries are the comparisons compiled code leaves to
+    // the interpreter. A Single and a Double are compared as Singles (MS-VBAL §5.6.9.5), the Double made the nearest Single, and a Currency and a Date
+    // as Doubles, which compiled code does.
     [TestMethod]
     public async Task AComparisonOfTwoVariants_IsDoneInTheTypeOfTheirSubtypes()
         => await AssertAlikeAsync(Program([.. Values,
@@ -76,7 +79,7 @@ public sealed class CompiledVariantOperatorTests
             "End Function",
             "Private Function Bits(V() As Variant) As Long",
             "End Function"]),
-            [("Compared", 24)]);
+            [("Compared", 12)]);
 
     // And Or Xor Eqv Imp of each pair: the bits of each, a Single, a Double, a Currency and a Date rounded to a Long first. The 160 recoveries are the
     // logical operations compiled code leaves to the interpreter.

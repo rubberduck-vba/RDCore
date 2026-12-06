@@ -24,6 +24,13 @@ namespace RDCore.Runtime.LanguageCore.Binding;
 /// The arguments are counted by parameter: the index of each is the index of the parameter it is given to, and the last argument is the last one given.
 /// A call is a procedure called (a <c>Function</c>, a <c>Property Get</c>, a function of the standard library) or a member of an object, a public variable of
 /// it too; a function the standard library has evaluated inline (<c>Len</c>, <c>Abs</c>, the conversions) is none, and neither is <c>New</c>.
+/// This order is the one of a call bound at compile time. A member call on an object declared <c>Object</c> or <c>Variant</c> is bound at run time, and
+/// evaluates its arguments left to right as written, whether any of them calls or not, the first error stopping the rest (<see cref="InWrittenOrder"/>).
+/// An assignment to such a member, the call statement of its accessor, evaluates its arguments, then its value. A variable, an element or a field given
+/// as an argument stays the reference it is (<see cref="IsReference"/>), which a call among the arguments after it can change. Observed in Excel, with
+/// <c>O</c> declared <c>Object</c> and <c>B</c> declared as the class: <c>O.Sum2F(1 / 0, CLng("x"))</c> raises 11 and <c>B.Sum2F(1 / 0, CLng("x"))</c>
+/// raises 13; <c>O.Sum2F(1 / X, Vl("b", 2))</c> raises 11 without calling <c>Vl</c>, and <c>B.Sum2F(1 / X, Vl("b", 2))</c> calls <c>Vl</c> first;
+/// <c>O.Item(1 / 0) = CLng("x")</c> raises 11 and <c>B.Item(1 / 0) = CLng("x")</c> raises 13.
 /// </remarks>
 public readonly struct ArgumentOrder
 {
@@ -83,6 +90,15 @@ public readonly struct ArgumentOrder
         => Of(arguments.Count, (arguments, last), last >= 0 && arguments[last] is { } lastValue && ContainsCall(lastValue),
             static (state, i) => state.arguments[i] is { } value ? EvaluationOf(value, i == state.last) : ArgumentEvaluation.Plain);
 
+    // the order of a call bound late (see the remarks), of the arguments given to the parameters, null for one left out: each argument that is not a
+    // reference (IsReference) evaluated, left to right.
+    public static ArgumentOrder InWrittenOrder(IReadOnlyList<BoundNode?> arguments)
+        => Of(arguments.Count, arguments, lastCalls: false,
+            static (state, i) => state[i] is { } value && !IsReference(value) ? ArgumentEvaluation.Call : ArgumentEvaluation.Plain);
+
+    // an argument a parameter passed by reference can be given as the variable, the element or the field it is: not evaluated ahead of the binding.
+    public static bool IsReference(BoundNode node) => node is BoundVariable || node is BoundIndex or BoundMember && !IsCall(node);
+
     // the order of arguments that call nothing: right to left.
     public static ArgumentOrder InPlace(int count) => new(count, 0, 0, count > 64 ? new ArgumentEvaluation[count] : null, lastCalls: false);
 
@@ -139,7 +155,47 @@ public readonly struct ArgumentOrder
     };
 
     // whether evaluating the node makes a call, itself or among its operands.
-    public static bool ContainsCall(BoundNode node) => IsCall(node) || OperandsOf(node).Any(ContainsCall);
+    public static bool ContainsCall(BoundNode node)
+    {
+        if (IsCall(node))
+        {
+            return true;
+        }
+
+        foreach (var operand in OperandsOf(node))
+        {
+            if (ContainsCall(operand))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // whether the node makes an object with New that no call it makes does: whether NewIn gives any.
+    public static bool ContainsNew(BoundNode node)
+    {
+        if (node is BoundNew)
+        {
+            return true;
+        }
+
+        if (IsCall(node))
+        {
+            return false;
+        }
+
+        foreach (var operand in OperandsOf(node))
+        {
+            if (ContainsNew(operand))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     // the calls the node makes that no other of them makes, left to right: the node itself when it is one.
     public static IEnumerable<BoundNode> CallsIn(BoundNode node)
@@ -205,62 +261,68 @@ public readonly struct ArgumentOrder
         }
     }
 
-    // the operands of a node that is no call, which it evaluates, left to right.
-    private static IEnumerable<BoundNode> OperandsOf(BoundNode node)
+    // the operands of a node that is not a call, which it evaluates, left to right; walked with no allocation, as the interpreter walks them for each call.
+    private static Operands OperandsOf(BoundNode node) => new(node);
+
+    private readonly struct Operands(BoundNode node)
     {
-        switch (node)
+        public OperandEnumerator GetEnumerator() => new(node);
+    }
+
+    // the operand at each place of the node: of a call, the value of each argument, then its elements.
+    private struct OperandEnumerator(BoundNode node)
+    {
+        private int _at = -1;
+        private int _element = -1;
+
+        public BoundNode Current { get; private set; } = null!;
+
+        public bool MoveNext() => node switch
         {
-            case BoundBinary binary:
-                yield return binary.Left;
-                yield return binary.Right;
-                break;
-            case BoundUnary unary:
-                yield return unary.Operand;
-                break;
-            case BoundTypeOf typeOf:
-                yield return typeOf.Operand;
-                break;
-            case BoundArrayBound arrayBound:
-                yield return arrayBound.Array;
-                if (arrayBound.Dimension is { } dimension)
+            BoundBinary binary => Next(++_at switch { 0 => binary.Left, 1 => binary.Right, _ => null }),
+            BoundUnary unary => Next(++_at == 0 ? unary.Operand : null),
+            BoundTypeOf typeOf => Next(++_at == 0 ? typeOf.Operand : null),
+            BoundArrayBound arrayBound => Next(++_at switch { 0 => arrayBound.Array, 1 => arrayBound.Dimension, _ => null }),
+            BoundArray array => Next(++_at < array.Elements.Length ? array.Elements[_at] : null),
+            BoundIndex index => Next(++_at == 0 ? index.Callee : _at <= index.Arguments.Length ? index.Arguments[_at - 1] : null),
+            BoundMember member => Next(++_at == 0 ? member.Owner : null),
+            BoundCall { BoundArguments: { } arguments } => NextOf(arguments),
+            _ => false,
+        };
+
+        private bool Next(BoundNode? operand)
+        {
+            Current = operand!;
+            return operand is not null;
+        }
+
+        // _at is the argument, _element the element of it given last: -1 before its elements, its value given or not.
+        private bool NextOf(ImmutableArray<BoundArgument> arguments)
+        {
+            if (_at < 0)
+            {
+                _at = 0;
+                if (arguments is [{ Value: { } first }, ..])
                 {
-                    yield return dimension;
+                    return Next(first);
+                }
+            }
+
+            while (_at < arguments.Length)
+            {
+                if (++_element < arguments[_at].Elements.Length)
+                {
+                    return Next(arguments[_at].Elements[_element]);
                 }
 
-                break;
-            case BoundArray array:
-                foreach (var element in array.Elements)
+                (_at, _element) = (_at + 1, -1);
+                if (_at < arguments.Length && arguments[_at].Value is { } value)
                 {
-                    yield return element;
+                    return Next(value);
                 }
+            }
 
-                break;
-            case BoundIndex index:
-                yield return index.Callee;
-                foreach (var argument in index.Arguments)
-                {
-                    yield return argument;
-                }
-
-                break;
-            case BoundMember { Owner: { } owner }:
-                yield return owner;
-                break;
-            case BoundCall { BoundArguments: { } arguments }:
-                foreach (var argument in arguments)
-                {
-                    if (argument.Value is { } value)
-                    {
-                        yield return value;
-                    }
-
-                    foreach (var element in argument.Elements)
-                    {
-                        yield return element;
-                    }
-                }
-
-                break;
+            return false;
         }
     }
 

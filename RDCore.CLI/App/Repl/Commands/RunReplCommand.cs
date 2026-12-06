@@ -1,3 +1,5 @@
+using RDCore.SDK.Workspace;
+
 namespace RDCore.CLI.App.Repl.Commands;
 
 /// <summary>
@@ -18,7 +20,6 @@ namespace RDCore.CLI.App.Repl.Commands;
 internal sealed class RunReplCommand : IReplCommand
 {
     public string Name => ReplCommandNames.Run;
-    public IReadOnlyList<string> Aliases => [];
     public bool WorksOnTheProgram => true;
     public string Summary => Resources.Repl_Run_Summary;
 
@@ -34,7 +35,7 @@ internal sealed class RunReplCommand : IReplCommand
         // prompt - left in them.
         await ReplExecution.DiscardProgramAsync(context, token);
         // and it runs under the debugger, when there is one: a STOP or a breakpoint leaves it waiting, and CONT goes on.
-        await ReplExecution.ExecuteAsync(context, context.Program.ToModuleSource(), ReplProgram.EntryPointName, token, debug: true);
+        await ReplExecution.ExecuteAsync(context, context.Program.ToModuleSource(), BasicProgramText.EntryPointName, token, debug: true);
         return ReplCommandResult.Continue;
     }
 }

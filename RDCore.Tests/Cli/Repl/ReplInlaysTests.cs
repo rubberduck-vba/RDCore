@@ -2,6 +2,7 @@ using NSubstitute;
 using RDCore.CLI;
 using RDCore.CLI.App.Repl;
 using RDCore.CLI.App.Repl.Commands;
+using RDCore.SDK.Client;
 using RDCore.SDK.Workspace;
 using System.IO.Abstractions.TestingHelpers;
 
@@ -26,7 +27,7 @@ public sealed class ReplInlaysTests
         _program.Store(20, "Dim x");
 
         _platform.GetBlockFoldsAsync(Arg.Any<Uri>(), Arg.Any<CancellationToken>()).Returns(Task.FromResult<IReadOnlyList<ReplFold>>([]));
-        _platform.GetSemanticTokensAsync(Arg.Any<Uri>(), Arg.Any<CancellationToken>()).Returns(Task.FromResult<IReadOnlyList<ReplSemanticToken>>([]));
+        _platform.GetSemanticTokensAsync(Arg.Any<Uri>(), Arg.Any<CancellationToken>()).Returns(Task.FromResult<IReadOnlyList<DecodedSemanticToken>>([]));
         // "10 MsgBox "Hello", vbOKOnly": the arguments begin at characters 10 and 19; "20 Dim x" ends at 8.
         _platform.GetInlayHintsAsync(Arg.Any<Uri>(), Arg.Any<CancellationToken>()).Returns(Task.FromResult<IReadOnlyList<ReplInlayHint>>(
         [

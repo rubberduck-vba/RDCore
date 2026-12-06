@@ -287,7 +287,7 @@ itself.
 `Asc` is the code of the first character: its ASCII code below 128, and above it its code in the environment's ANSI
 code page ([**RD-VBAL §2.3.1.2** Session Services](rd-vbal.2.3.1.2.session-services.md)), where a double-byte code is
 one negative `Integer` and a character the code page lacks is the code its encoder maps it to. `AscW` is the first code
-unit, as an `Integer`, so one above U+7FFF is negative. `AscB` is the first byte of the `String`'s UTF-16LE data.
+unit, as an `Integer`, so one above U+7FFF is negative. `AscB` is the first byte of the `String`'s UTF-16LE data, as a `Byte`.
 
 A zero-length `String` is error `5` for all three. A `String` of a single byte (`ChrB(65)`) has no first character:
 `Asc` and `AscW` of it are error `5`.
@@ -350,10 +350,10 @@ is `hh:nn AMPM`, and `Short Time` `hh:nn`.
 
 Any other format is **user-defined**, of up to four sections separated by semicolons outside its literals (`"ABC"`, and
 the character after a `\`). What a section formats is read from the characters it uses outside its literals: `@`, `&`,
-`<`, `>` or `!` make it a string section; otherwise any date or time symbol (`c`, `d`, `w`, `m`, `q`, `y`, `h`, `n`, `s`,
-`ttttt`, `AM/PM`, `A/P`, `AMPM`) makes it a date section; otherwise a digit placeholder, a separator, `%` or an exponent
-makes it a number section. So a date or time letter is never a literal unless it is quoted or escaped:
-`"0 h"` is a date format, whose `h` is the hour.
+`<`, `>` or `!` make it a string section; otherwise a date or time symbol (`c`, `d`, `w`, `m`, `q`, `y`, `h`, `n`, `s`,
+`ttttt`, `AM/PM`, `A/P`, `AMPM`) that no digit placeholder (`0`, `#`) comes before makes it a date section; otherwise a digit
+placeholder, a separator, `%` or an exponent makes it a number section. So `"hh 0"` is a date format, and `"0 units"` a number
+format whose letters are literals, as in MS-VBA (recorded in Excel).
 
 - A **number section** writes `Expression`'s magnitude rounded half away from zero on its decimal digits: a whole number,
   a `Currency` and a `Decimal` exactly, a `Single` to 7 significant digits and a `Double` to 15, as a Let-coercion to
@@ -528,6 +528,7 @@ one function with two exceptions (strings and UDTs), rather than two functions.
 |A fixed-length `String`|Its declared length.|Twice its declared length.|
 |`Null`|`Null`|`Null`|
 |An `Error` value|Error `13`, as **MS-VBA** has it (recorded in Excel).|Error `13`.|
+|A number, a `Boolean` or a `Date` that a `Variant` holds, or that the default member of an object returns, the object in an `Object` variable or a `Variant`|Its text, as Let-coercion to `String` writes it, is measured as a `String`: `2` for the `Long` 42, as **MS-VBA** has it (recorded in Excel).|Twice that: `4` for the `Long` 42.|
 |Any other scalar|The bytes it occupies.|The same as `Len`: the bytes it occupies.|
 |A UDT|"the size as it will be written to the file": its members' memory widths, with no padding|"the in-memory size, including any implementation-specific padding between elements"|
 
@@ -562,9 +563,11 @@ parentheses or not, a field of a record, an element of an array - whose size is 
 `Len(True)`, `Len(FnLong())`, `Len(k)` of a constant and `Len(o.Value)` of a property are
 [`VBC09333`](../diagnostics/vbc09333.md) Variable required.
 
-An object stands for what its default member returns, which is no variable: `Len` of an object whose default member
-returns a `String` or a `Variant` counts its characters, and of one whose default member returns anything else - a
-`Long`, an object - is `VBC09333`. An object whose class has no default member is read when it runs.
+An object of a variable declared as its class stands for what its default member returns, which is not a variable:
+`Len` of an object whose default member returns a `String` or a `Variant` counts its characters, and of one whose
+default member returns anything else (a `Long`, an object) is `VBC09333`. An object in an `Object` variable or a
+`Variant` is late-bound, and its default value is measured as the table says. An object whose class has no default
+member is read when it runs: error `438`.
 
 #### Declared types at external dispatch
 

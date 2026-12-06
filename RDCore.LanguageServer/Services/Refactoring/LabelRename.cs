@@ -26,13 +26,12 @@ internal sealed record class LabelOccurrences(
 // never renamed (Erl reads it).
 internal static class LabelRename
 {
-    private static readonly MemberKind[] Procedures = [MemberKind.Procedure, MemberKind.Function, MemberKind.PropertyGet, MemberKind.PropertyLet, MemberKind.PropertySet];
-
     // the label named at a position of a module, with the places its procedure names it; null when no label is named there.
     public static LabelOccurrences? At(RenameModule module, SourcePosition position)
     {
         if (module.Syntax.Children.OfType<MemberDeclarationNode>()
-                .FirstOrDefault(member => Procedures.Contains(member.MemberKind) && SymbolRename.Contains(member.SourceLocation.Range, position)) is not { } procedure)
+                .FirstOrDefault(member => member.MemberKind.IsProcedure()
+                    && SymbolRename.Contains(member.SourceLocation.Range, position)) is not { } procedure)
         {
             return null;
         }
@@ -53,7 +52,7 @@ internal static class LabelRename
     // the labels a range of a module defines, each where it is written.
     public static IEnumerable<SourcePosition> DefinitionsIn(RenameModule module, SourceRange range)
         => module.Syntax.Children.OfType<MemberDeclarationNode>()
-            .Where(member => Procedures.Contains(member.MemberKind))
+            .Where(member => member.MemberKind.IsProcedure())
             .SelectMany(procedure => Named(procedure))
             .Where(name => name.IsDefinition && SymbolRename.Contains(range, name.Range.Start))
             .Select(name => name.Range.Start);
@@ -61,7 +60,7 @@ internal static class LabelRename
     // every label a procedure defines and every one its statements name, without brackets, with the range of the name as it is written.
     private static IEnumerable<(string Label, SourceRange Range, bool IsDefinition, bool IsBracketed)> Named(SyntaxNode procedure)
     {
-        foreach (var (node, _) in NameOccurrences.Walk(procedure))
+        foreach (var (node, _) in procedure.WrittenNodesWithParent())
         {
             switch (node)
             {
@@ -69,27 +68,8 @@ internal static class LabelRename
                 case LineLabelNode { NameRange: { } name } label:
                     yield return (label.Name, name, true, label.IsBracketed);
                     break;
-                case GoToStatementNode { LabelExpression: SimpleNameExpressionNode name }:
-                    yield return Reference(name);
-                    break;
-                case GoSubStatementNode { LabelExpression: SimpleNameExpressionNode name }:
-                    yield return Reference(name);
-                    break;
-                case OnErrorGoToStatementNode { LabelExpression: SimpleNameExpressionNode name }:
-                    yield return Reference(name);
-                    break;
-                case ResumeStatementNode { LabelExpression: SimpleNameExpressionNode name }:
-                    yield return Reference(name);
-                    break;
-                case OnGoToStatementNode onGoTo:
-                    foreach (var name in onGoTo.Labels.OfType<SimpleNameExpressionNode>())
-                    {
-                        yield return Reference(name);
-                    }
-
-                    break;
-                case OnGoSubStatementNode onGoSub:
-                    foreach (var name in onGoSub.Labels.OfType<SimpleNameExpressionNode>())
+                case StatementNode statement:
+                    foreach (var name in statement.JumpTargets().OfType<SimpleNameExpressionNode>())
                     {
                         yield return Reference(name);
                     }
@@ -100,5 +80,5 @@ internal static class LabelRename
     }
 
     private static (string, SourceRange, bool, bool) Reference(SimpleNameExpressionNode name)
-        => (name.IdentifierName, name.Location.Range, false, name.IsBracketed);
+        => (name.IdentifierName, name.SourceLocation.Range, false, name.IsBracketed);
 }

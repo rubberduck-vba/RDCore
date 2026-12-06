@@ -25,8 +25,8 @@ public sealed class CompiledVariantArrayTests
             "    Next",
             "End Function"), [], "| 6  0  10 |", ("Total", 0));
 
-    // an element of a ParamArray given a Variant variable is that variable, which a Let of the element writes; one given a variable of another type refers
-    // to it through a Variant compiled code does not read, and is the interpreter's.
+    // an element of a ParamArray given a Variant variable is that variable, which a Let of the element writes; a Let of one given a variable of another
+    // type, which coerces what is assigned to that type, is the interpreter's.
     [TestMethod]
     public async Task AParamArrayElement_IsTheCallersVariable()
         => await AssertCompiledAsync(Program(
@@ -45,6 +45,63 @@ public sealed class CompiledVariantArrayTests
             "        Values(I) = Values(I) + 10",
             "    Next",
             "End Sub"), [], "| 11  12  13 |", ("Bump", 1));
+
+    // an element of a ParamArray given a variable of a scalar type is read in compiled code as a Variant holding the variable's value, of its type: the
+    // subtype decides what the sum makes, and a later call reads what the variable holds then. An enumeration's variable is a Long.
+    [TestMethod]
+    public async Task AParamArrayElement_GivenAVariableOfAScalarType_IsReadInCompiledCode()
+        => await AssertCompiledAsync(Program(
+            "Private Enum Shade",
+            "    Light",
+            "    Dark",
+            "End Enum",
+            "Public Sub Main()",
+            "    Dim Y As Byte, N As Integer, L As Long, F As Single, D As Double, C As Currency, T As Date, B As Boolean, E As Shade, V As Variant",
+            "    Dim S As Double",
+            "    Y = 20: N = 300: L = 70000: F = 1.5: D = 2.25: C = 1.0625: T = #1/2/2000#: B = True: E = Dark: V = 4",
+            "    S = Summed(Y, N, L, F, D, B, E, V, 9)",
+            "    L = 8",
+            "    Debug.Print Kinds(Y, N, L, F); Kinds(D, C, T, B); Kinds(E, V, 9); S; Summed(L, L)",
+            "End Sub",
+            "Private Function Kinds(ParamArray Items() As Variant) As Double",
+            "    Dim K As Long, R As Variant",
+            "    For K = LBound(Items) To UBound(Items)",
+            "        R = Items(K) + Items(K)",
+            "        Kinds = Kinds * 100 + VarType(R)",
+            "    Next",
+            "End Function",
+            "Private Function Summed(ParamArray Items() As Variant) As Double",
+            "    Dim K As Long",
+            "    For K = LBound(Items) To UBound(Items)",
+            "        Summed = Summed + Items(K)",
+            "    Next",
+            "End Function"), [], "| 17020304  5060702  30202  70336.75  16 |", ("Kinds", 0), ("Summed", 0));
+
+    // the elements of a ParamArray stay the caller's variables after compiled code read them (MS-VBAL §5.3.1.5): a Let of an element writes the variable,
+    // of whatever type, the Let of one of a type other than Variant run by the interpreter, which coerces what is assigned to that type; and a literal's
+    // element is a copy. A ParamArray given nothing is 0-based and empty: LBound is 0 and UBound -1.
+    [TestMethod]
+    public async Task AParamArrayElement_WrittenAfterItIsRead_WritesTheCallersVariable()
+        => await AssertCompiledAsync(Program(
+            "Public Sub Main()",
+            "    Dim L As Long, N As Integer, D As Double, V As Variant",
+            "    L = 1: N = 2: D = 0.5: V = 3",
+            "    Doubled L, N, D, V, 7",
+            "    Debug.Print L; N; D; V; Lower(); Upper()",
+            "End Sub",
+            "Private Sub Doubled(ParamArray Args() As Variant)",
+            "    Dim K As Long, R As Variant",
+            "    For K = LBound(Args) To UBound(Args)",
+            "        R = Args(K)",
+            "        Args(K) = R * 2",
+            "    Next",
+            "End Sub",
+            "Private Function Lower(ParamArray Args() As Variant) As Long",
+            "    Lower = LBound(Args)",
+            "End Function",
+            "Private Function Upper(ParamArray Args() As Variant) As Long",
+            "    Upper = UBound(Args)",
+            "End Function"), [], "| 2  4  1  6  0 -1 |", ("Doubled", 3), ("Lower", 0), ("Upper", 0));
 
     // the array a Variant holds, its bounds and its elements found in the Variant's cell: after the Variant is given another array, in that one.
     [TestMethod]

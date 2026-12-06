@@ -18,6 +18,7 @@ using RDCore.SDK.Server.Configuration;
 using RDCore.SDK.Workspace;
 using System.IO.Abstractions;
 using RDCore.Runtime.LanguageCore.Errors;
+using RDCore.SDK.Runtime;
 
 namespace RDCore.Runtime.Support.Host;
 
@@ -27,7 +28,7 @@ namespace RDCore.Runtime.Support.Host;
 /// <param name="Project">The <c>.rdproj</c> project structure.</param>
 /// <param name="WorkspaceRoot">The root the project's modules are relative to, and addressed under.</param>
 /// <param name="Environment">The environment the session runs in, in the language it was composed in.</param>
-public sealed record class ComposedProject(RDCoreProject Project, Uri WorkspaceRoot, IRuntimeEnvironmentProfile Environment)
+public sealed record class ComposedProject(RDCoreProject Project, Uri WorkspaceRoot, RuntimeEnvironmentProfile Environment)
 {
     /// <summary>
     /// The projects of the workspace the project references, whose libraries the session holds for their code.
@@ -171,7 +172,12 @@ public interface IEnvironmentSessionProvider
     /// <param name="workspaceRoot">The workspace root the project's modules are relative to.</param>
     /// <param name="language">The language the project is written in.</param>
     /// <param name="referencedProjects">The projects of the workspace the project references; none when omitted.</param>
-    IRuntimeSession Compose(RDCoreProject project, Uri workspaceRoot, SupportedLanguage language, IReadOnlyList<ReferencedProject>? referencedProjects = null);
+    /// <param name="known">
+    /// The modules of each file whose source is not read, by its <c>RelativeUri</c> in the project
+    /// (<see cref="RDCore.SDK.Platform.Components.HostProjectReloadParams.KnownModules"/>); every file is read when omitted.
+    /// </param>
+    IRuntimeSession Compose(RDCoreProject project, Uri workspaceRoot, SupportedLanguage language, IReadOnlyList<ReferencedProject>? referencedProjects = null,
+        IReadOnlyDictionary<string, IReadOnlyList<DeclaredModule>>? known = null);
 
     /// <summary>
     /// The module symbols a project lists, each a standard module or a class as <see cref="Compose"/> composes it, without composing anything: what a project
@@ -184,7 +190,7 @@ public interface IEnvironmentSessionProvider
 
 /// <inheritdoc cref="IEnvironmentSessionProvider"/>
 public sealed class EnvironmentSessionProvider(
-    IRuntimeEnvironmentProfile environment,
+    RuntimeEnvironmentProfile environment,
     IFileSystem fileSystem,
     ILogger<EnvironmentSessionProvider> logger,
     ILibrarySource? librarySource = null,
@@ -199,7 +205,7 @@ public sealed class EnvironmentSessionProvider(
     private ExternalWorld? _world;
 
     // the environment the sessions are composed in: the host's, in the language the project was last composed in.
-    private IRuntimeEnvironmentProfile _environment = environment;
+    private RuntimeEnvironmentProfile _environment = environment;
 
     /// <inheritdoc/>
     public ExternalWorld Outside => _world ?? outside ?? MachineExternal.World;
@@ -310,15 +316,16 @@ public sealed class EnvironmentSessionProvider(
 
     /// <inheritdoc/>
     public IRuntimeSession Compose(
-        RDCoreProject project, Uri workspaceRoot, SupportedLanguage language, IReadOnlyList<ReferencedProject>? referencedProjects = null)
+        RDCoreProject project, Uri workspaceRoot, SupportedLanguage language, IReadOnlyList<ReferencedProject>? referencedProjects = null,
+        IReadOnlyDictionary<string, IReadOnlyList<DeclaredModule>>? known = null)
     {
         ArgumentNullException.ThrowIfNull(language);
         if (language.Id != _environment.Language.Id)
         {
-            _environment = RDCore.SDK.Runtime.RuntimeEnvironmentProfile.Of(_environment) with { SourceLanguage = language };
+            _environment = _environment with { SourceLanguage = language };
         }
 
-        return Compose(project, workspaceRoot, known: null, referencedProjects);
+        return Compose(project, workspaceRoot, known, referencedProjects);
     }
 
     /// <summary>
@@ -357,7 +364,7 @@ public sealed class EnvironmentSessionProvider(
         };
         ModuleCount = moduleCount;
         // App says the program is the workspace project, run from its folder; a built program says otherwise once it is composed.
-        SessionApplication.Of(_session).Runs(project.Name, FolderOf(workspaceRoot) ?? string.Empty);
+        SessionApplication.Of(_session).Runs(project.Name, SessionFolderOf(workspaceRoot) ?? string.Empty);
         // its forms' windows are an application named as App.Title is, the project's name until the program assigns another.
         Outside.Forms.ApplicationName = SessionApplication.Of(_session).Title;
         // and its forms keep the system's theme as the project says, until the program says otherwise: the host knows it before it makes the first one.
@@ -412,7 +419,7 @@ public sealed class EnvironmentSessionProvider(
     /// declare (a block of a file is one).
     /// </returns>
     internal static (IRuntimeSession Session, ReferencedLibraries Referenced, int Constants, int Modules) ComposeSession(
-        IRuntimeEnvironmentProfile environment, IFileSystem fileSystem, ILibrarySource? librarySource, ILogger logger, RDCoreProject project, Uri workspaceRoot,
+        RuntimeEnvironmentProfile environment, IFileSystem fileSystem, ILibrarySource? librarySource, ILogger logger, RDCoreProject project, Uri workspaceRoot,
         RuntimeOutputRouter output, IReadOnlyDictionary<string, IReadOnlyList<DeclaredModule>>? known = null, IFileSystem? sessionFileSystem = null,
         SdkWorkspaceOptions? workspace = null, IReadOnlyList<ReferencedProject>? referencedProjects = null)
     {
@@ -468,16 +475,17 @@ public sealed class EnvironmentSessionProvider(
 
     // the folder a file: root names, as the platform spells it. A root that is not a full path on this platform (file:///C:/... on Linux) names none here:
     // resolving it would read the current directory, which may be gone.
-    private static string? FolderOf(Uri workspaceRoot)
+    private static string? SessionFolderOf(Uri workspaceRoot)
     {
-        if (!workspaceRoot.IsFile || !Path.IsPathFullyQualified(workspaceRoot.LocalPath))
+        var folder = SymbolUri.FolderOf(workspaceRoot);
+        if (!workspaceRoot.IsFile || !Path.IsPathFullyQualified(folder))
         {
             return null;
         }
 
         // a client's file: URI may spell the drive in lower case (file:///c:/...), which CurDir and App.Path would give back as it was set: a drive is its
         // upper-case letter.
-        var root = WorkspacePaths.Normalized(workspaceRoot.LocalPath);
+        var root = WorkspacePaths.Normalized(folder);
         return OperatingSystem.IsWindows() && root.Length >= 2 && root[1] == ':' && char.IsAsciiLetterLower(root[0])
             ? char.ToUpperInvariant(root[0]) + root[1..]
             : root;
@@ -495,7 +503,7 @@ public sealed class EnvironmentSessionProvider(
 
         var root = workspaceRoot.LocalPath;
         RDCoreDiagnosticCode? error = VBRuntimeErrorId.PathNotFound.ToCode();
-        if (FolderOf(workspaceRoot) is { } folder)
+        if (SessionFolderOf(workspaceRoot) is { } folder)
         {
             root = folder;
             if (ScratchWorkspace.Is(fileSystem, root))
@@ -553,7 +561,7 @@ public sealed class EnvironmentSessionProvider(
     private ExternalWorld ComposeWorld(RDCoreProject project, Uri workspaceRoot)
     {
         var host = outside ?? MachineExternal.World;
-        var settings = new JsonWorkspaceSettings(fileSystem, workspaceRoot.IsFile ? workspaceRoot.LocalPath : workspaceRoot.OriginalString);
+        var settings = new JsonWorkspaceSettings(fileSystem, SymbolUri.FolderOf(workspaceRoot));
         return host with
         {
             Interaction = new RelayedUserInteraction(this, host.Interaction, logger),

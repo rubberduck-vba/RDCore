@@ -58,8 +58,9 @@ public static class MemberRoles
 
         foreach (var name in module.ImplementedInterfaceNames)
         {
+            // the name is bound from the module's own project scope, as ImplementedInterfaceResolution and ImplementsSemantics bind it.
             // a Uri's fragment is where a symbol's identity lives, and Uri equality ignores it.
-            if (resolver.ResolveType(name, ScopeKind.Global, StaticSymbol.GlobalUri).Symbol is not VBClassModuleSymbol implemented
+            if (VBProjectSymbol.ResolveWrittenType(resolver, name, module.Uri).Symbol is not VBClassModuleSymbol implemented
                 || implemented.Uri.AbsoluteUri == module.Uri.AbsoluteUri)
             {
                 continue;

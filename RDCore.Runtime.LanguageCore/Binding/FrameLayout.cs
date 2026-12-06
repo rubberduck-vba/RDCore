@@ -1,6 +1,7 @@
 using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Model.Symbols.Abstract;
 using RDCore.SDK.Model.Symbols.VBProject;
+using RDCore.SDK.Semantics;
 using System.Collections.Immutable;
 using System.Runtime.CompilerServices;
 
@@ -15,12 +16,9 @@ public sealed class FrameLayout
     private FrameLayout(Symbol procedure)
     {
         Procedure = procedure;
-        var (parameters, locals) = procedure switch
-        {
-            VBReturningMemberSymbol returning => (returning.Parameters, returning.Locals),
-            VBProcedureMemberSymbol sub => (sub.Parameters, sub.Locals),
-            _ => ([], []),
-        };
+        var (parameters, locals) = procedure is VBTypeMemberSymbol member
+            ? (MemberParameters.Of(member), MemberLocals.Of(member))
+            : ([], []);
 
         foreach (var variable in parameters.Cast<Symbol>().Concat(locals).OfType<VBLocalVariableSymbol>().Where(variable => !variable.IsStatic))
         {

@@ -16,7 +16,9 @@ using RDCore.SDK.Model.Values.Bindings;
 using RDCore.SDK.Model.Values.Intrinsic;
 using RDCore.SDK.Model.Values.Runtime;
 using RDCore.SDK.Runtime.Abstract.Execution;
+using RDCore.SDK.Runtime.Libraries;
 using RDCore.SDK.Runtime.Shared;
+using RDCore.SDK.Semantics;
 
 namespace RDCore.Runtime.Execution.External.Scripting;
 
@@ -232,11 +234,14 @@ public sealed partial class ScriptingCallProvider(IRuntimeSession session) : IEx
 
     private MemberCall? Bind(ExternalCallRequest request, object handle, IRuntimeSymbolResolver resolver)
     {
-        var key = request.Member.GetProperty(SymbolProperties.ExternalTarget)!;
-        var slash = key.LastIndexOf('/');
-        var name = key[(key.LastIndexOf('.', slash) + 1)..slash];
-        var kind = key[(slash + 1)..] is Let or Set ? key[(slash + 1)..] : Read;
-        var parameters = RuntimeProcedureInvoker.GetParameters(request.Member);
+        if (!LibrarySymbolReader.TryParseExternalTarget(request.Member.GetProperty(SymbolProperties.ExternalTarget), out var target))
+        {
+            return null;
+        }
+
+        var name = target.Member;
+        var kind = target.Kind switch { MemberKind.PropertyLet => Let, MemberKind.PropertySet => Set, _ => Read };
+        var parameters = MemberParameters.Of(request.Member);
         var assigning = kind is not Read;
 
         if (!LateBinding.IsLateBoundMember(request.Member))

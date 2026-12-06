@@ -11,6 +11,7 @@ using RDCore.SDK.Model.Types;
 using RDCore.SDK.Model.Types.Abstract;
 using RDCore.SDK.Model.Types.Complex;
 using RDCore.SDK.Platform.Protocol;
+using RDCore.SDK.Semantics;
 using RDCore.SDK.Semantics.Refactoring;
 
 namespace RDCore.LanguageServer.Services.Refactoring.FactoryMethod;
@@ -80,9 +81,6 @@ internal static class FactoryMethod
     // the local the new object is held in.
     private const string Local = "result";
 
-    private static readonly MemberKind[] Procedures =
-        [MemberKind.Procedure, MemberKind.Function, MemberKind.PropertyGet, MemberKind.PropertyLet, MemberKind.PropertySet];
-
     /// <summary>
     /// The factory method of a class module at a range, and the edit that writes it; or <see langword="null"/> when the range is on neither the
     /// <c>VB_PredeclaredId</c> nor the <c>VB_Name</c> attribute, or the class has no default instance.
@@ -96,7 +94,8 @@ internal static class FactoryMethod
         if (parse.SyntaxTree is not { } tree
             || NameOccurrences.SymbolOf(context, new SemanticId(module.Module)) is not VBClassModuleSymbol { IsDocument: false } type
             || !type.GetProperty(SymbolProperties.PredeclaredId)
-            || tree.Children.OfType<AttributeDirectiveNode>().FirstOrDefault(attribute => IsOfferedAt(attribute) && OnItsLines(attribute.Location.Range, range))
+            || tree.Children.OfType<AttributeDirectiveNode>().FirstOrDefault(attribute => IsOfferedAt(attribute) && OnItsLines(attribute.SourceLocation.Range,
+                range))
                 is not { } target)
         {
             return null;
@@ -106,13 +105,13 @@ internal static class FactoryMethod
         var names = injected.Select(property => property.Name).ToArray();
         if (type.Members.FirstOrDefault(member => string.Equals(member.Name, Name, StringComparison.OrdinalIgnoreCase)) is { } declared)
         {
-            return new FactoryMethodPlan(type.Name, target.Location.Range, names, null, FactoryMethodRefusalKind.NameTaken, declared.Name);
+            return new FactoryMethodPlan(type.Name, target.SourceLocation.Range, names, null, FactoryMethodRefusalKind.NameTaken, declared.Name);
         }
 
-        if (ClashOf([.. injected.Select(property => property.Parameter), Local], NameOccurrences.ScopeOf(context, module, target.Location.Range.Start))
+        if (ClashOf([.. injected.Select(property => property.Parameter), Local], NameOccurrences.ScopeOf(context, module, target.SourceLocation.Range.Start))
             is { } clash)
         {
-            return new FactoryMethodPlan(type.Name, target.Location.Range, names, null, FactoryMethodRefusalKind.NameClash, clash);
+            return new FactoryMethodPlan(type.Name, target.SourceLocation.Range, names, null, FactoryMethodRefusalKind.NameClash, clash);
         }
 
         var text = TextLines.Of(module.Source);
@@ -121,7 +120,7 @@ internal static class FactoryMethod
         var written = Written(type.Name, returned, injected, text.NewLine);
 
         var first = tree.Children.OfType<MemberDeclarationNode>()
-            .Where(member => member is not ExternalMemberDeclarationNode && Procedures.Contains(member.MemberKind))
+            .Where(member => member.MemberKind.IsProcedure())
             .Select(member => MemberEdits.Extent(parse, module.Source, member))
             .FirstOrDefault();
         var edit = first switch
@@ -132,8 +131,8 @@ internal static class FactoryMethod
         };
 
         return edit is null
-            ? new FactoryMethodPlan(type.Name, target.Location.Range, names, null, FactoryMethodRefusalKind.Conditional)
-            : new FactoryMethodPlan(type.Name, target.Location.Range, names, edit, null);
+            ? new FactoryMethodPlan(type.Name, target.SourceLocation.Range, names, null, FactoryMethodRefusalKind.Conditional)
+            : new FactoryMethodPlan(type.Name, target.SourceLocation.Range, names, edit, null);
     }
 
     // a property the factory sets, and the parameter it is set from.
@@ -155,7 +154,7 @@ internal static class FactoryMethod
             VBType? carried = member switch
             {
                 VBPropertyLetMemberSymbol or VBPropertySetMemberSymbol when member.AccessModifier is AccessModifier.Public or AccessModifier.Implicit
-                    && ((VBProcedureMemberSymbol)member).Parameters.Where(parameter => parameter.Name != "Me").ToArray() is [var value]
+                    && MemberParameters.WithoutMe(((VBProcedureMemberSymbol)member).Parameters).ToArray() is [var value]
                     => value.ResolvedType,
                 VBModuleFieldVariableMemberSymbol or VBInstanceFieldVariableMemberSymbol
                     when member.AccessModifier is AccessModifier.Public => member.ResolvedType,
@@ -168,17 +167,11 @@ internal static class FactoryMethod
                 continue;
             }
 
-            properties.Add(new Property(member.Name, NameOfType(carried), carried is VBClassType or VBObjectType));
+            properties.Add(new Property(member.Name, carried.Name, carried is VBClassType or VBObjectType));
         }
 
         return properties;
     }
-
-    private static string NameOfType(VBType type) => type switch
-    {
-        VBFixedStringType => "String",
-        _ => type.Name,
-    };
 
     // the first name the factory would declare that it cannot: one the module sees declared (MS-VBAL §5.6.10), as it is declared; one another of its names
     // takes; or one VBA does not accept.

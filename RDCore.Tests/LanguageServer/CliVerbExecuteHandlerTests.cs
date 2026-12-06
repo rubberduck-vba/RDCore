@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
 using OmniSharp.Extensions.JsonRpc;
 using OmniSharp.Extensions.JsonRpc.Server;
@@ -48,7 +49,44 @@ public sealed class CliVerbExecuteHandlerTests
         return extension;
     }
 
-    private CliVerbExecuteHandler Handler() => new(_orchestration, _documents, _symbols);
+    private CliVerbExecuteHandler Handler() => new(_orchestration, _documents, _symbols, NullLogger<CliVerbExecuteHandler>.Instance);
+
+    private static readonly CliExecuteParams Verb = new() { RunId = "run", Verb = "t", Arguments = [] };
+
+    [TestMethod]
+    public async Task AnExtensionThatExitsWhileItRunsTheVerb_RefusesItAsFailed_NamingTheExtension()
+    {
+        _tests.SendRequestAsync<CliExecuteParams, CliExecuteResult>(Arg.Any<CliExecuteParams>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromException<CliExecuteResult>(new SDK.ServerProtocolSdkException("The child process exited before it answered.")));
+
+        var refused = await Assert.ThrowsExactlyAsync<RpcErrorException>(() => Handler().Handle(Verb, CancellationToken.None));
+
+        Assert.AreEqual(-32803, refused.Code);
+        StringAssert.Contains(refused.Message, "'RDCore.UnitTesting'");
+    }
+
+    [TestMethod]
+    public async Task AnExtensionThatExitsBeforeItIsReady_RefusesTheVerbAsFailed_NamingTheExtension()
+    {
+        _tests.WaitForReadyAsync(Arg.Any<CancellationToken>()).Returns(Task.FromException(new SDK.ServerProtocolSdkException("The connection has exited.")));
+
+        var refused = await Assert.ThrowsExactlyAsync<RpcErrorException>(() => Handler().Handle(Verb, CancellationToken.None));
+
+        Assert.AreEqual(-32803, refused.Code);
+        StringAssert.Contains(refused.Message, "'RDCore.UnitTesting'");
+        await _tests.DidNotReceiveWithAnyArgs().SendRequestAsync<CliExecuteParams, CliExecuteResult>(default!, default);
+    }
+
+    [TestMethod]
+    public async Task AVerbTheClientCancelled_IsCancelled_WhateverTheExtensionMadeOfIt()
+    {
+        using var cancelled = new CancellationTokenSource();
+        await cancelled.CancelAsync();
+        _tests.SendRequestAsync<CliExecuteParams, CliExecuteResult>(Arg.Any<CliExecuteParams>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromException<CliExecuteResult>(new SDK.ServerProtocolSdkException("The child process exited before it answered.")));
+
+        await Assert.ThrowsExactlyAsync<OperationCanceledException>(() => Handler().Handle(Verb, cancelled.Token));
+    }
 
     [TestMethod]
     public async Task AVerb_RunsInTheExtensionThatHasIt_OnceTheWorkspaceIsDefined()

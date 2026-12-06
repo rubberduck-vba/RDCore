@@ -31,7 +31,7 @@ where TFlags : struct, Enum
         ConversionOperationSemanticContext coercionContext,
         ISemanticContextContributor<TContext, TFlags> builder,
         ExpressionNode expression,
-        OperatorAnalysisContext<TFlags> analysisContext,
+        OperatorAnalysisContext analysisContext,
         params VBTypedValue[] operands)
         => AnalyzeOperands(builder, analysisContext.EffectiveTypeResult, operands);
 

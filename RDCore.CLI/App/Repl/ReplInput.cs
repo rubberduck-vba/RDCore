@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace RDCore.CLI.App.Repl;
 
 /// <summary>
@@ -84,7 +86,7 @@ public static class ReplInputParser
             return ParseNumberedLine(trimmed);
         }
 
-        var verb = trimmed[..IndexOfSeparator(trimmed)];
+        var verb = SplitVerb(trimmed);
         if (isCommandName(verb))
         {
             return new ReplInput(ReplInputKind.Command,
@@ -97,20 +99,14 @@ public static class ReplInputParser
 
     private static ReplInput ParseNumberedLine(string trimmed)
     {
-        var digits = 0;
-        while (digits < trimmed.Length && char.IsAsciiDigit(trimmed[digits]))
-        {
-            digits++;
-        }
-
-        if (!int.TryParse(trimmed[..digits], out var number))
+        if (!TrySplitNumber(trimmed, out var number, out var rest))
         {
             // more digits than an Int32 holds: not a line number, so it can only be a statement that
             // starts with a numeric literal, which is a syntax error the parser gets to report.
             return new ReplInput(ReplInputKind.Immediate, Text: ExpandPrintShorthand(trimmed));
         }
 
-        var statement = trimmed[digits..].Trim();
+        var statement = rest.Trim();
         return statement.Length == 0
             ? new ReplInput(ReplInputKind.DeleteLine, LineNumber: number)
             : new ReplInput(ReplInputKind.StoreLine, LineNumber: number, Text: ExpandPrintShorthand(statement));
@@ -126,10 +122,33 @@ public static class ReplInputParser
             ? $"{PrintShorthandExpansion} {statement[1..].TrimStart()}".TrimEnd()
             : statement;
 
-    // a verb ends at the first whitespace; everything up to there is the candidate command name.
-    private static int IndexOfSeparator(string trimmed)
+    /// <summary>
+    /// Splits the line number off the start of a line.
+    /// </summary>
+    /// <param name="text">The line, as it is typed.</param>
+    /// <param name="number">The digits the line starts with, as a number.</param>
+    /// <param name="rest">What follows the digits, blanks included.</param>
+    /// <returns><see langword="false"/> when the line does not start with a digit, or with more digits than a line number can have.</returns>
+    internal static bool TrySplitNumber(string text, out int number, out string rest)
     {
-        var index = trimmed.AsSpan().IndexOfAny(' ', '\t');
-        return index < 0 ? trimmed.Length : index;
+        var digits = 0;
+        while (digits < text.Length && char.IsAsciiDigit(text[digits]))
+        {
+            digits++;
+        }
+
+        rest = text[digits..];
+        number = 0;
+        return digits > 0 && int.TryParse(text.AsSpan(0, digits), NumberStyles.None, CultureInfo.InvariantCulture, out number);
+    }
+
+    /// <summary>
+    /// The verb a line starts with: everything up to the first blank, the candidate command name.
+    /// </summary>
+    /// <param name="text">The line, as it is typed, without the blanks before it.</param>
+    internal static string SplitVerb(string text)
+    {
+        var index = text.AsSpan().IndexOfAny(' ', '\t');
+        return index < 0 ? text : text[..index];
     }
 }

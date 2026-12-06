@@ -33,7 +33,7 @@ public sealed record class TypeOfIsExpressionStaticSemantics : IStaticSemantics
         // requirement, so it's deferred rather than flagged — same convention as every other rule.
         if (operand is not (VBUserDefinedType or VBClassType or VBObjectType or VBVariantType or VBUnknownType))
         {
-            return StaticSemanticsEvaluationResult.Error(VBCompileErrorInfo.For(VBCompileErrorId.TypeMismatch, expression.Location,
+            return StaticSemanticsEvaluationResult.Error(VBCompileErrorInfo.For(VBCompileErrorId.TypeMismatch, expression.SourceLocation,
                 $"'{operand.Name}' is not a UDT, class, Object, or Variant."));
         }
 
@@ -54,13 +54,13 @@ public sealed record class TypeOfIsExpressionStaticSemantics : IStaticSemantics
 
         if (typeExpression is BuiltInTypeExpressionNode builtInType)
         {
-            return VBCompileErrorInfo.For(VBCompileErrorId.SyntaxError, typeExpression.Location,
+            return VBCompileErrorInfo.For(VBCompileErrorId.SyntaxError, typeExpression.SourceLocation,
                 string.Format(Exceptions.VBCompileError_TypeOfIntrinsicType_Verbose, builtInType.TypeName));
         }
 
         if (name is null)
         {
-            return VBCompileErrorInfo.For(VBCompileErrorId.SyntaxError, typeExpression.Location, Exceptions.VBCompileError_TypeOfNotATypeName_Verbose);
+            return VBCompileErrorInfo.For(VBCompileErrorId.SyntaxError, typeExpression.SourceLocation, Exceptions.VBCompileError_TypeOfNotATypeName_Verbose);
         }
 
         // Object is the one intrinsic type an object can be; `Date` is read as a name, and is an intrinsic type all the same.
@@ -68,7 +68,8 @@ public sealed record class TypeOfIsExpressionStaticSemantics : IStaticSemantics
         {
             return string.Equals(name, VBTypeNames.VBObject, StringComparison.OrdinalIgnoreCase)
                 ? null
-                : VBCompileErrorInfo.For(VBCompileErrorId.SyntaxError, typeExpression.Location, string.Format(Exceptions.VBCompileError_TypeOfIntrinsicType_Verbose, name));
+                : VBCompileErrorInfo.For(VBCompileErrorId.SyntaxError, typeExpression.SourceLocation,
+                    string.Format(Exceptions.VBCompileError_TypeOfIntrinsicType_Verbose, name));
         }
 
         var written = qualifier is null ? name : $"{qualifier}.{name}";
@@ -76,9 +77,9 @@ public sealed record class TypeOfIsExpressionStaticSemantics : IStaticSemantics
         return bound switch
         {
             TypeNameClass.Type => null,
-            TypeNameClass.Unresolved => VBCompileErrorInfo.For(VBCompileErrorId.UserDefinedTypeNotDefined, typeExpression.Location,
+            TypeNameClass.Unresolved => VBCompileErrorInfo.For(VBCompileErrorId.UserDefinedTypeNotDefined, typeExpression.SourceLocation,
                 string.Format(Exceptions.VBCompileError_TypeOfTypeNotResolved_Verbose, written)),
-            _ => DeclarationStaticSemanticsEvaluator.NoTypeError(bound, written, typeExpression.Location),
+            _ => DeclarationStaticSemanticsEvaluator.NoTypeError(bound, written, typeExpression.SourceLocation),
         };
     }
 }

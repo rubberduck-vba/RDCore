@@ -28,7 +28,7 @@ Ce qui ne peut pas être repris est omis, et l'importation dit quoi et pourquoi 
 - une référence à une bibliothèque dont la plateforme n'a pas de description (`rdc export-library` peut en décrire une; voir [Le _shell_ et les commandes rdc](rdc.fr.md#les-commandes));
 - une référence à un autre projet;
 - un contrôle ActiveX : la plateforme n'en héberge aucun;
-- un fichier hors du dossier du projet;
+- un fichier à un chemin absolu sur un autre lecteur que le dossier du projet;
 - l'objet de démarrage et le type du projet;
 - une ligne `CondComp` que VB6 lui-même refuse.
 
