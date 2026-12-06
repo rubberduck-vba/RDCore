@@ -119,7 +119,8 @@ internal sealed class GenerateFromUseService(RenameService rename, IParsingClien
             edited.Add((document, text, parse, edit.Edits));
         }
 
-        if (Verified(part, plan.Name, plan.Written, edited, referencing: referencing) is { } failure)
+        if (Verified(part, plan.Name, plan.Written, edited, referencing: referencing, procedure: plan.Shape is not GenerateFromUseShape.Variable) is
+            { } failure)
         {
             return new GenerateFromUseAnswer(version, null, failure);
         }
@@ -231,12 +232,13 @@ internal sealed class GenerateFromUseService(RenameService rename, IParsingClien
 
     // the edits verified on the project composed again with the modules as they leave them, and with the module they create: each parses; every name of the
     // project refers to what it referred to, but for a name that referred to nothing, which is what is generated for; no edited module has a compile error it
-    // did not have; a created module has none, and nor does a module that writes its name. Each project that references it is composed again with the
-    // project as the edits leave it: no name the edits write refers to something else in it, and no module of it that writes the name has a new error.
+    // did not have; a created module has none, and nor does a module that writes its name, or the name of a procedure written. Each project that references
+    // it is composed again with the project as the edits leave it: no name the edits write refers to something else in it, and no module of it that writes
+    // the name has a new error.
     private static string? Verified(
         RenameWorkspace.ProjectPart part, string name, string? written,
         IReadOnlyList<(RenameWorkspace.DocumentModule Module, string Text, ModuleParseResult Parse, IReadOnlyList<RefactorTextEdit> Edits)> edited,
-        CreatedModule? created = null, IReadOnlyList<RenameWorkspace.ProjectPart>? referencing = null)
+        CreatedModule? created = null, IReadOnlyList<RenameWorkspace.ProjectPart>? referencing = null, bool procedure = false)
     {
         string Say(string key, object? detail = null) => Format(key, name, written, detail);
         if (edited.Any(each => !each.Parse.IsSuccess || each.Parse.SyntaxTree is null) || part.Recompose is not { } recompose
@@ -272,10 +274,10 @@ internal sealed class GenerateFromUseService(RenameService rename, IParsingClien
             edits[module.Key] = [new RefactorTextEdit { NewText = created!.Text }];
         }
 
-        // each module as it was, if it was, and as it is after: the edited ones; a created one and, for it, each other module that writes a name the edits
-        // declare at module level (its name, a member a standard module makes global, a module variable). The edits only insert: a module they do not
-        // touch binds otherwise, or has a new error, only through such a name. A member written in a module the
-        // code has declares its one name.
+        // each module as it was, if it was, and as it is after: the edited ones; a created one; and, for a created module or a procedure written in a module
+        // the code has, each other module that writes a name the edits declare at module level (its name, a member a standard module makes global, a module
+        // variable). The edits only insert: a module they do not touch binds otherwise, or has a new error, only through such a name. A procedure written
+        // in a module the code has declares its one name.
         HashSet<string> names = new(StringComparer.OrdinalIgnoreCase) { name };
         names.UnionWith(created?.Parse.SyntaxTree?.Children.Select(node => node switch
         {
@@ -289,7 +291,13 @@ internal sealed class GenerateFromUseService(RenameService rename, IParsingClien
         if (added is not null)
         {
             checkedModules.Add(new CheckedModule(added.Uri, null, created!.Text, added.Parse));
-            checkedModules.AddRange(Writing(part, names).Where(each => !edited.Any(changed => changed.Module.Module == each.Module)));
+        }
+
+        // the address of a module is the project's, told apart by its fragment, which Uri's equality does not compare.
+        if (added is not null || procedure)
+        {
+            checkedModules.AddRange(Writing(part, names)
+                .Where(each => !edited.Any(changed => changed.Module.Module.AbsoluteUri == each.Module.AbsoluteUri)));
         }
 
         if (Checked(part, after, BindingCheck.Changes(part.Context, after, edits), checkedModules, Say) is { } failure)
