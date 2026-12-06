@@ -985,11 +985,14 @@ internal sealed partial class ProcedureAnalysis
 
     // a call of a function of the Variant type, or of a scalar type, whose result the statement assigns to a Variant (a variable of the activation, or the
     // result of its own function) as the interpreter assigns it (CallUse.Assigned). An expression that is not such a call is evaluated as any is: the
-    // reasons this found for it are not the statement's.
+    // reasons this found for it are not the statement's. A late-bound call (MS-VBAL §5.6.12) assigned whole is one too: the Variant it returns is what
+    // the member found returns (LateBoundCallOf); within an expression it is a Variant operand, which the interpreter evaluates (CallFor).
     private CallStep? AssignedCallOf(BoundNode assigned, int offset)
     {
         var before = _reasons.Count;
-        var call = CallFor(assigned, offset, CallUse.Assigned, defaultMembers: false);
+        var call = assigned is BoundMember { IsLateBound: true } late
+            ? MemberCallOf(late, CallStep.NoResult, offset, CallUse.Assigned)
+            : CallFor(assigned, offset, CallUse.Assigned, defaultMembers: false);
 
         if (call is null)
         {
