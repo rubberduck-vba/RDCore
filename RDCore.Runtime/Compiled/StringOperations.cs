@@ -44,7 +44,7 @@ public static class StringOperations
 
     /// <summary>
     /// Let-assigns <paramref name="text"/> to the String variable held in <paramref name="cell"/> (MS-VBAL §5.4.3.8): the variable holds the String it is
-    /// assigned, as it is, as its text (<see cref="ValueBindingHandle.StoreText"/>).
+    /// assigned, as it is, held as its text (<see cref="ValueBindingHandle.StoreText"/>).
     /// </summary>
     /// <param name="cell">The cell of the String variable.</param>
     /// <param name="text">The text assigned; <see langword="null"/> for <c>vbNullString</c>.</param>

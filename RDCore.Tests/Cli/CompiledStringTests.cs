@@ -102,7 +102,7 @@ public sealed class CompiledStringTests
             "End Function"), "Nulls", recoveries: 2);
 
     // a String compiled code assigns is a BSTR of its own (MS-VBA makes one per assignment, observed in Excel): StrPtr gives the same address at each read
-    // until the next assignment, and another after it, even of the same literal, which is one .NET string at each assignment: 1 + 2. The three statements
+    // until the next assignment, and another after it, even of the same literal, whose .NET string is the same object each time: 1 + 2. The three statements
     // that call StrPtr are the interpreter's: 3.
     [TestMethod]
     public async Task AStringAssigned_IsAtOneAddressUntilTheNextAssignment()
