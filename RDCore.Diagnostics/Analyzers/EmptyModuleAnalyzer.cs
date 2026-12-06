@@ -35,7 +35,7 @@ internal sealed partial class EmptyModuleAnalyzer : IModuleAnalyzer
                 RDCoreDiagnosticId.EmptyModule.ToCode(),
                 ModuleStart.RangeOf(context),
                 DiagnosticSeverity.Information,
-                AnalyzerMessages.Format(RDCoreDiagnosticsResources.EmptyModule_Message, module.GetDeclaredName() ?? Path.GetFileNameWithoutExtension(context.Document.LocalPath)));
+                AnalyzerMessages.Format(RDCoreDiagnosticsResources.EmptyModule_Message, context.ModuleName));
         }
     }
 

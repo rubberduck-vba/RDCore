@@ -46,6 +46,42 @@ public sealed class BlockModuleAnalyzerTests
         StringAssert.Contains(finding.Message, "'Helpers'");
     }
 
+    // a block that holds nothing of its own, in a file that is not named for it.
+    [TestMethod]
+    public void AnEmptyBlock_IsNamedByItsHeader_NotByItsFile()
+    {
+        var context = ContextOf("Public Sub Main()\r\nEnd Sub\r\nModule Helpers\r\nEnd Module\r\n", "Helpers");
+
+        var finding = Assert.ContainsSingle(new EmptyModuleAnalyzer().Analyze(context));
+
+        StringAssert.Contains(finding.Message, "'Helpers'");
+        Assert.DoesNotContain("Shapes", finding.Message);
+    }
+
+    // the module the language server names is the one reported, whatever its address is (the shell's fragment is addressed at the root folder).
+    [TestMethod]
+    public void AnEmptyModule_IsNamedByTheNameTheLanguageServerGives_NotByItsAddress()
+    {
+        var parse = new ModuleParser().Parse(File, "Option Explicit\r\n");
+        var fragment = SDK.Model.Symbols.SymbolUri.Module(ModuleWorkspace.Root, "Shared");
+        var context = new ModuleAnalysisContext(fragment, parse, StandardModule(fragment)) { ModuleName = "Shared" };
+
+        var finding = Assert.ContainsSingle(new EmptyModuleAnalyzer().Analyze(context));
+
+        StringAssert.Contains(finding.Message, "'Shared'");
+    }
+
+    [TestMethod]
+    public void AnEmptyFileModule_IsStillNamedByItsFile()
+    {
+        var document = new Uri(Path.Combine(ModuleWorkspace.Root, "Module1.bas"));
+        var context = new ModuleAnalysisContext(document, new ModuleParser().Parse(document, "Option Explicit\r\n"), StandardModule(document));
+
+        var finding = Assert.ContainsSingle(new EmptyModuleAnalyzer().Analyze(context));
+
+        StringAssert.Contains(finding.Message, "'Module1'");
+    }
+
     // the option goes on the block's first line, which is where a reader of the block looks for it; in a block that has no code, too.
     [TestMethod]
     [DataRow("Public Sub Run()\r\nEnd Sub\r\n", DisplayName = "a block with a procedure")]
