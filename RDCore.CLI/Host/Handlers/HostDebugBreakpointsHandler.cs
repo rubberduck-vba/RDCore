@@ -12,6 +12,6 @@ internal sealed class HostDebugBreakpointsHandler(IEnvironmentSessionProvider se
 {
     protected override Task<DebugBreakpointsResult> HandleAsync(HostDebugBreakpointsParams request, CancellationToken token)
         => Task.FromResult(sessionProvider.IsComposed
-            ? sessionProvider.Execution.SetBreakpoints(request.ModuleName, request.Breakpoints)
+            ? sessionProvider.Execution.SetBreakpoints(request.ModuleName, request.DocumentUri, request.Breakpoints)
             : new DebugBreakpointsResult { Breakpoints = [.. request.Breakpoints.Select(breakpoint => new DebugBreakpoint(breakpoint.Line, false))] });
 }

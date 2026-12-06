@@ -146,6 +146,22 @@ public sealed class LateBoundClassTests
         Assert.AreEqual(0, asked);
     }
 
+    // MS-VBAL §5.4.3.8: a value let-assigned to an object is assigned to its default member, which a late-bound object's server calls DISPID_VALUE.
+    [TestMethod]
+    [DataRow(true, DisplayName = "the project references the library")]
+    [DataRow(false, DisplayName = "the project references nothing")]
+    public async Task AValueAssignedToTheObject_IsAssignedToItsDefaultMember(bool referenced)
+    {
+        var (output, _) = await Run(referenced, tells: false,
+            "Dim s As Object",
+            "Set s = CreateObject(\"Lab.Shelf\")",
+            "s = 5",
+            "Debug.Print s",
+            "Debug.Print s.Value");
+
+        CollectionAssert.AreEqual(new[] { "5", "5" }, output);
+    }
+
     [TestMethod]
     [DataRow(true, DisplayName = "the project references the library")]
     [DataRow(false, DisplayName = "the project references nothing")]

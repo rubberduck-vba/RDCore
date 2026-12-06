@@ -189,20 +189,8 @@ public sealed class DeclaredVariableDefaults(IRuntimeSession session, ArrayBound
             return 0;
         }
 
-        return variable.ScopeKind is ScopeKind.Local && session.CallStack.Current is { } frame ? frame.Directives.Base : ModuleOptionBaseOf(session, variable);
-    }
-
-    /// <summary>
-    /// The <c>Option Base</c> of the module <paramref name="variable"/>, a variable of a module, is declared in (MS-VBAL §5.2.1.2): what an omitted lower
-    /// bound of its declaration is.
-    /// </summary>
-    internal static int ModuleOptionBaseOf(IRuntimeSession session, Symbol variable)
-    {
-        var moduleName = SymbolUri.ModuleNameOf(variable.Uri);
-        return (session.Symbols.TryResolveValue(moduleName, GlobalSymbols.UnresolvedSymbol, out var module)
-                || session.Symbols.TryResolveType(moduleName, GlobalSymbols.UnresolvedSymbol, out module))
-            && module is VBModuleSymbol { } declaring
-                ? declaring.Directives.Base
-                : 0;
+        return variable.ScopeKind is ScopeKind.Local && session.CallStack.Current is { } frame
+            ? frame.Directives.Base
+            : Execution.RuntimeProcedureInvoker.DeclaringModuleDirectives(session.Symbols, variable).Base;
     }
 }

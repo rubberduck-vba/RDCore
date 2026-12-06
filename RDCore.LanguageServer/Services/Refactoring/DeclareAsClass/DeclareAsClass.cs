@@ -116,12 +116,12 @@ internal static class DeclareAsClassPlanner
 
         // on a call, the local is the one its Set statement assigns; on a declaration, its name or its As clause, the one it declares.
         var call = sets.FirstOrDefault(set => set is { Kind: AssignmentKind.Set, Target: SimpleNameExpressionNode }
-            && Contains(set.Value.Location.Range, position) && CreatesOf(evaluation, set.Value) is { Source: ObjectClassSource.ReferencedLibrary });
+            && Contains(set.Value.SourceLocation.Range, position) && CreatesOf(evaluation, set.Value) is { Source: ObjectClassSource.ReferencedLibrary });
         var declarations = procedure.Descendants().OfType<VariableDeclarationNode>().ToList();
         var at = call is { Target: SimpleNameExpressionNode target }
-            ? target.Location.Range.Start
+            ? target.SourceLocation.Range.Start
             : declarations.LastOrDefault(declaration => Contains(declaration.SourceLocation.Range, position)
-                || declaration.Children.OfType<AsTypeExpressionNode>().Any(clause => Contains(clause.Location.Range, position))) is { } written
+                || declaration.Children.OfType<AsTypeExpressionNode>().Any(clause => Contains(clause.SourceLocation.Range, position))) is { } written
                 ? (written.NameRange ?? written.SourceLocation.Range).Start
                 : (SourcePosition?)null;
         if (at is not { } named
@@ -177,10 +177,10 @@ internal static class DeclareAsClassPlanner
         }
 
         // the node is the whole As clause.
-        var edits = new List<RefactorTextEdit> { new() { Range = asType.Location.Range, NewText = $"As {className}" } };
+        var edits = new List<RefactorTextEdit> { new() { Range = asType.SourceLocation.Range, NewText = $"As {className}" } };
         if (call is not null)
         {
-            edits.Add(new RefactorTextEdit { Range = call.Value.Location.Range, NewText = $"New {className}" });
+            edits.Add(new RefactorTextEdit { Range = call.Value.SourceLocation.Range, NewText = $"New {className}" });
         }
 
         return new(name, className, edits, null);
@@ -203,7 +203,7 @@ internal static class DeclareAsClassPlanner
             .Select(argument => argument.Argument).ToHashSet();
         if (ArgumentsOf(procedure).FirstOrDefault(argument => isLocal(argument) && !byValue.Contains(argument.Identity)) is { } passed)
         {
-            return new(DeclareAsClassRefusalKind.PassedByReference, passed.Location.Range.Start.Line + 1);
+            return new(DeclareAsClassRefusalKind.PassedByReference, passed.SourceLocation.Range.Start.Line + 1);
         }
 
         if (local.ResolvedType is not VBVariantType)

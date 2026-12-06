@@ -35,7 +35,7 @@ public sealed class ReplCompleteAsYouTypeTests
             });
 
         var themes = Substitute.For<IAppThemeService>();
-        themes.Theme.Returns(new AppTheme(new AppThemeLoaderService(new MockFileSystem()).LoadBuiltInDefault()));
+        themes.Theme.Returns(new AppTheme(new AppThemeLoaderService(new MockFileSystem()).LoadBuiltIn().Single(theme => theme.Name == "dark")));
         themes.ThemeNames.Returns(["zebra", "amber"]);
         var dispatcher = new ReplCommandDispatcher([new BreakReplCommand(), new ThemeReplCommand(themes, new ScriptedKeys())]);
         var completion = new ReplCompletion(new ReplProgram(), platform, dispatcher);

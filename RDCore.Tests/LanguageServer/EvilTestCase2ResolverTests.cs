@@ -13,6 +13,7 @@ using RDCore.SDK.Model.Types;
 using RDCore.SDK.Model.Types.Complex;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Runtime.Shared;
+using RDCore.SDK.Semantics;
 using RDCore.Runtime.LanguageCore.Static;
 using RDCore.Runtime.LanguageCore.Static.Abstract;
 using RDCore.Symbols;
@@ -178,7 +179,7 @@ public sealed class EvilTestCase2ResolverTests
 
     private static WorkspaceComposition Composed(params (Uri Uri, ModuleType ModuleType, ModuleParseResult Parse)[] extra)
         => WorkspaceSymbolResolver.ComposeWithScopes(
-            WorkspaceRoot, [MyModuleParse, InterfaceParse, ClassParse, .. extra], new IntrinsicSymbolResolver(), projectName: "MyProject");
+            WorkspaceRoot, [MyModuleParse, InterfaceParse, ClassParse, .. extra], new IntrinsicSymbolResolver(), true, projectName: "MyProject");
 
     private static (ISymbolResolver Resolver, Uri ModuleUri, Uri ProcUri) Compose()
     {
@@ -382,7 +383,7 @@ public sealed class EvilTestCase2ResolverTests
         Assert.HasCount(3, sets);
         // each Set takes one declared parameter (plus the implicit Me), typed Interface even though its
         // name is that of another member of the interface.
-        Assert.IsTrue(sets.All(set => set.Parameters.Single(parameter => parameter.Name != "Me").ResolvedType is VBClassType { Name: "Interface" }));
+        Assert.IsTrue(sets.All(set => MemberParameters.WithoutMe(set.Parameters).Single().ResolvedType is VBClassType { Name: "Interface" }));
     }
 
     [TestMethod]

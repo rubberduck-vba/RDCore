@@ -8,8 +8,8 @@ using RDCore.SDK.Model.AST.Expressions;
 using RDCore.SDK.Model.AST.Statements;
 using RDCore.SDK.Model.Types;
 using RDCore.SDK.Platform.Protocol;
+using RDCore.SDK.Semantics;
 using RDCore.SDK.Semantics.Flags;
-using ExpressionClassification = RDCore.SDK.Semantics.ExpressionClassification;
 using RDCore.SDK.Extensibility.Diagnostics;
 
 namespace RDCore.Diagnostics.Analyzers;
@@ -70,7 +70,7 @@ internal sealed class ImplicitResultLocalAnalyzer : IModuleAnalyzer
             {
                 yield return new AnalyzerFinding(
                     RDCoreDiagnosticId.ImplicitResultLocal.ToCode(),
-                    name.Location.Range,
+                    name.SourceLocation.Range,
                     DiagnosticSeverity.Information,
                     AnalyzerMessages.Format(RDCoreDiagnosticsResources.ImplicitResultLocal_Message, procedure.Name))
                 {
@@ -140,7 +140,7 @@ internal sealed class ImplicitResultLocalAnalyzer : IModuleAnalyzer
             AnalyzerMessages.Format(RDCoreDiagnosticsResources.ImplicitResultLocal_Fix, procedure.Name),
             [
                 LineEdits.InsertLinesBefore(parse, first, [.. declaration]),
-                .. names.Select(occurrence => SyntaxEdits.Replace(occurrence.Name.Location.Range, local)),
+                .. names.Select(occurrence => SyntaxEdits.Replace(occurrence.Name.SourceLocation.Range, local)),
                 .. exits.Select(exit => SyntaxEdits.Insert(exit.SourceLocation.Range.Start, $"{returns}: ")),
                 endIsAlone ? LineEdits.InsertLinesBefore(parse, end, $"{indent}{returns}") : SyntaxEdits.Insert(end.Start, $"{returns}: "),
             ]);
@@ -154,9 +154,15 @@ internal sealed class ImplicitResultLocalAnalyzer : IModuleAnalyzer
             return (asType.QualifierName is { Length: > 0 } qualifier ? $"{qualifier}.{asType.TypeName}" : asType.TypeName, asType.IsArrayDef);
         }
 
-        var hinted = procedure.TypeHint is { } hint && IntrinsicVBTypes.TryResolveTypeHint(hint, out var hintType) ? hintType.Name : null;
-        var declared = hinted ?? names.Select(occurrence => occurrence.Fact?.DeclaredType).FirstOrDefault(type => type is { Length: > 0 }) ?? VBTypeNames.VBVariant;
-        return declared.EndsWith("()", StringComparison.Ordinal) ? (declared[..^2], true) : (declared, false);
+        if (procedure.TypeHint is { } hint && IntrinsicVBTypes.TryResolveTypeHint(hint, out var hintType))
+        {
+            return (hintType.Name, false);
+        }
+
+        // the host names an array by its elements' type, and says apart that it is one.
+        return names.Select(occurrence => occurrence.Fact).FirstOrDefault(fact => fact?.DeclaredType is { Length: > 0 }) is { DeclaredType: { } declared } fact
+            ? (declared, fact.IsArray)
+            : (VBTypeNames.VBVariant, false);
     }
 
     private static string Declaration(string local, (string Name, bool IsArray) type)

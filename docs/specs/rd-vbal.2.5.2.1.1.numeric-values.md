@@ -2,7 +2,7 @@
 
 All numeric data values inherit [VBNumericTypedValue](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.Values.Abstract.VBNumericTypedValue.html). This common base simplifies implementing semantics that involve "_any numeric type_" specifications.
 
-`VBNumericTypedValue` implements [INumericValue](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.Values.Abstract.INumericValue.html), a non-generic base abstraction. `INumericValue` ensures every numeric type minimally has a `double` managed representation.
+`VBNumericTypedValue.AsDouble` reads any numeric value as a managed `double`.
 
 ## Numeric Data Values
 

@@ -77,7 +77,8 @@ public sealed class ModuleOfPartsBindingTests
         {
             Workspace = new SdkWorkspaceOptions { WorkspaceUri = Root, Language = "vba", FileLevelStatements = true },
         });
-        return new CompletionService(_documents, _parsing, new IntrinsicSymbolResolver(), Substitute.For<IReferencedLibraryService>(),
+        var libraries = Substitute.For<IReferencedLibraryService>();
+        return new CompletionService(_documents, _parsing, OneProject.Composer(_documents, _parsing, libraries, options), libraries,
             new InMemoryLibrarySource(), new ClientVerbRegistry(), options, NullLogger<CompletionService>.Instance, OneProject.Registry());
     }
 

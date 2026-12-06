@@ -55,5 +55,5 @@ public static class NameClassificationStaticSemantics
             && error?.VBCompileErrorId is VBCompileErrorId.ExpectedVariableOrProcedureNotModule
                 or VBCompileErrorId.ExpectedVariableOrProcedureNotProject
                 or VBCompileErrorId.ExpectedVariableOrProcedureNotEnumType
-            && error.Location.Range == expression.Location.Range;
+            && error.Location.Range == expression.SourceLocation.Range;
 }

@@ -71,7 +71,7 @@ public sealed class PropertyAccessorScopeTests
     private static ISymbolResolver Composed()
         => WorkspaceSymbolResolver.Compose(
             Root, [(ModuleUri("Cls"), ModuleType.ClassModule, new ModuleParser().Parse(new Uri("file:///c:/ws/Cls.cls"), Property))],
-            new IntrinsicSymbolResolver());
+            new IntrinsicSymbolResolver(), true);
 
     private static VBType TypeOf(ISymbolResolver resolver, string name, string accessorScope)
         => Assert.IsInstanceOfType<ITypedSymbol>(resolver.ResolveValue(name, ScopeKind.Unallocated, ModuleUri(accessorScope)).Symbol, $"'{name}' from {accessorScope}").ResolvedType;

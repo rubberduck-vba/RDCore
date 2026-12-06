@@ -11,20 +11,15 @@ namespace RDCore.CLI.App.Repl.Commands;
 /// lines after it to its <c>End</c>. <c>FOLD 40</c> again unfolds it. What folds is what the language server says does (<c>textDocument/foldingRange</c>), the
 /// blocks of the program; a line that starts none is an error.
 /// </remarks>
-internal sealed class FoldReplCommand : IReplCommand, IReplCommandDescriptor
+internal sealed class FoldReplCommand : IReplCommandDescriptor
 {
     public string Name => ReplCommandNames.Fold;
-    public IReadOnlyList<string> Aliases => [];
     public bool WorksOnTheProgram => true;
     public string Summary => Resources.Repl_Fold_Summary;
 
-    public VerbDescriptor Descriptor => new()
-    {
-        Name = Name,
-        Summary = Summary,
-        // only a line a block starts at can be folded.
-        Forms = [[new VerbArgument { Name = "line", Kind = VerbArgumentKind.LineNumber, LineFilter = VerbLineFilter.BlockStarts }]],
-    };
+    // only a line a block starts at can be folded.
+    public IReadOnlyList<IReadOnlyList<VerbArgument>> Forms =>
+        [[new VerbArgument { Name = "line", Kind = VerbArgumentKind.LineNumber, LineFilter = VerbLineFilter.BlockStarts }]];
 
     public async Task<ReplCommandResult> ExecuteAsync(ReplCommandContext context, string arguments, CancellationToken token)
     {

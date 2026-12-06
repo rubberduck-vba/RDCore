@@ -104,7 +104,7 @@ public sealed class NestedCallEvaluationTests
             $"Attribute VB_Name = \"Main\"\r\nPublic Sub Run()\r\n    Dim n As Long, x As Long\r\n    x = {expression}\r\nEnd Sub\r\n");
         Assert.IsTrue(parse.IsSuccess, string.Join("; ", parse.SyntaxErrors.Select(error => error.Verbose)));
 
-        var composition = WorkspaceSymbolResolver.ComposeWithScopes(Root, [(Main, ModuleType.StdModule, parse)], new IntrinsicSymbolResolver());
+        var composition = WorkspaceSymbolResolver.ComposeWithScopes(Root, [(Main, ModuleType.StdModule, parse)], new IntrinsicSymbolResolver(), true);
         var symbols = new SyntaxTreeSymbolProvider(Root, Main, ModuleType.StdModule, parse, composition.Resolver, withImplicitDeclarations: true).ProvideSymbols();
         var run = symbols.OfType<VBProcedureMemberSymbol>().Single(member => member.Name == "Run");
         var declaration = parse.SyntaxTree!.Children.OfType<MemberDeclarationNode>().Single();

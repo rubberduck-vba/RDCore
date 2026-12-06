@@ -47,7 +47,7 @@ public sealed class ExpressionFactTests
             new Uri("file:///c:/ws/Main.bas"),
             $"Attribute VB_Name = \"Main\"\r\nOption Explicit\r\n{string.Join("\r\n", moduleLevel)}\r\nSub Run()\r\n{string.Join("\r\n", body)}\r\nEnd Sub\r\n"));
         Assert.IsTrue(main.Item3.IsSuccess, string.Join("; ", main.Item3.SyntaxErrors.Select(error => error.Verbose)));
-        var composition = WorkspaceSymbolResolver.ComposeWithScopes(Root, [.. modules, main], new IntrinsicSymbolResolver());
+        var composition = WorkspaceSymbolResolver.ComposeWithScopes(Root, [.. modules, main], new IntrinsicSymbolResolver(), true);
 
         Assert.IsTrue(composition.ScopeTree.TryGetScope(ModuleUri("Main.Run"), out var scope));
         var run = main.Item3.SyntaxTree!.Children.OfType<MemberDeclarationNode>().Single(member => member.Name == "Run");
@@ -94,6 +94,18 @@ public sealed class ExpressionFactTests
     [TestMethod]
     public void ANameWrittenAsItIsDeclared_IsNoMismatch()
         => Assert.IsFalse(LastValue([], ["Dim x", "Dim Total As Long", "x = Total"]).Flags.HasFlag(ValueExpressionSemanticFlags.CaseMismatch));
+
+    // MS-VBAL §5.6.2.1: a property read is its Property Get, whichever of its Let and Get is declared first.
+    [TestMethod]
+    [DataRow("Public Property Let Value(ByVal v As Long)\r\nEnd Property\r\nPublic Property Get Value() As Long\r\nEnd Property", DisplayName = "Let first")]
+    [DataRow("Public Property Get Value() As Long\r\nEnd Property\r\nPublic Property Let Value(ByVal v As Long)\r\nEnd Property", DisplayName = "Get first")]
+    public void APropertyRead_IsACallOfItsGet_WhateverTheDeclarationOrder(string members)
+    {
+        var fact = LastValue([], ["Dim x", "Dim c As New Pair", "x = c.Value"], Class("Pair", members.Split("\r\n")));
+
+        Assert.AreEqual(ExpressionClassification.Property, fact.Classification);
+        Assert.IsTrue(fact.Flags.HasFlag(ValueExpressionSemanticFlags.ProcedureCall));
+    }
 
     [TestMethod]
     public void AConstant_IsAConstant()

@@ -1,4 +1,5 @@
 using RDCore.Runtime.LanguageCore.Instructions;
+using RDCore.Runtime.LanguageCore.StdLib;
 using RDCore.SDK.Model.AST.Abstract;
 using RDCore.SDK.Model.AST.Expressions;
 using RDCore.SDK.Model.AST.Statements;
@@ -33,5 +34,5 @@ internal static class AlwaysRaisingCalls
     private static bool IsRaise(SyntaxNode node, ProcedureSemanticModel model)
         => model.Expressions.TryGetValue(node.Identity, out var fact)
            && fact is { Error: null, Binding: { } binding }
-           && string.Equals(SymbolUri.QualifiedNameOf(binding.Uri), Raise, StringComparison.OrdinalIgnoreCase);
+           && string.Equals(StdLibSymbolReader.QualifiedNameOf(binding.Uri), Raise, StringComparison.OrdinalIgnoreCase);
 }

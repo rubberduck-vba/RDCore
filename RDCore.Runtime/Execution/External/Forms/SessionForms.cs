@@ -9,6 +9,7 @@ using RDCore.SDK.Model.Values.Intrinsic;
 using RDCore.SDK.Model.Values.Runtime;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Runtime.Shared;
+using RDCore.SDK.Semantics;
 using System.Runtime.CompilerServices;
 
 namespace RDCore.Runtime.Execution.External.Forms;
@@ -38,7 +39,7 @@ internal sealed class SessionForms
     private readonly Dictionary<VBRuntimeObjectId, IBindingHandle> _held = [];
     private readonly Dictionary<VBRuntimeObjectId, (VBRuntimeObjectId[] Controls, Action Leave, Action Stop)> _listening = [];
     private readonly Dictionary<object, (VBRuntimeObjectId Form, HashSet<string> Names)> _designed = new(ReferenceEqualityComparer.Instance);
-    private readonly HashSet<string> _visualBasic6 = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> _visualBasic6 = new(StringComparer.Ordinal);
     private readonly Dictionary<VBRuntimeObjectId, IBindingHandle> _loadedHolds = [];
     private readonly HashSet<VBRuntimeObjectId> _unloading = [];
     private readonly List<VBRuntimeObjectId> _modal = [];
@@ -86,16 +87,16 @@ internal sealed class SessionForms
     /// Records which of a program's forms keep Visual Basic 6.0's form model, a VB6 form's or an RDForms form's: their lifecycle is VB6's, and their handlers
     /// are <c>Form_</c>'s.
     /// </summary>
-    /// <param name="forms">What the designers of the program's forms declare, by the name of the form's module.</param>
+    /// <param name="forms">What the designers of the program's forms declare, by the address of the form's module (<see cref="ProgramImage.Forms"/>).</param>
     public void Declare(IReadOnlyDictionary<string, SDK.Workspace.Forms.FormDescriptor> forms)
     {
         lock (_gate)
         {
-            foreach (var (name, designer) in forms)
+            foreach (var (module, designer) in forms)
             {
                 if (designer.HasVisualBasic6FormModel)
                 {
-                    _ = _visualBasic6.Add(name);
+                    _ = _visualBasic6.Add(module);
                 }
             }
         }
@@ -109,7 +110,7 @@ internal sealed class SessionForms
     {
         lock (_gate)
         {
-            return _visualBasic6.Contains(form.Name);
+            return _visualBasic6.Contains(form.Uri.AbsoluteUri);
         }
     }
 
@@ -836,7 +837,7 @@ internal static class FormHandlers
         }
 
         // MS-VBAL §5.4.2.20: an argument passed by reference is a location the handler can write to, which is where the cancellation is read from.
-        var parameters = RuntimeProcedureInvoker.GetParameters(handler).Where(parameter => parameter.Name != "Me").ToArray();
+        var parameters = MemberParameters.WithoutMe(MemberParameters.Of(handler)).ToArray();
         var values = given.Select(value => new VBIntegerValue(value)).ToArray();
         var temporaries = new List<MemoryAddress>();
         var arguments = new List<IRuntimeValue> { new VBObjectValue(form).RuntimeValue };

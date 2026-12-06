@@ -180,8 +180,8 @@
   <data name="WorkspaceLoading" xml:space="preserve">
     <value>The workspace is still loading. Call the tool again in a moment.</value>
   </data>
-  <data name="NotAdvertised" xml:space="preserve">
-    <value>The client did not advertise the '{0}' platform capability.</value>
+  <data name="DiagnosticsUnavailable" xml:space="preserve">
+    <value>No diagnostics are available: the platform has no extension that analyzes the code, such as the Diagnostics extension.</value>
   </data>
   <data name="DescribeAt_Title" xml:space="preserve">
     <value>Describe what is at a position</value>

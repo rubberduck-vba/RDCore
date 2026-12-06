@@ -47,7 +47,7 @@ internal sealed partial class ProcedureAnalysis
 
         if (step is null)
         {
-            _reasons.RemoveRange(mark, _reasons.Count - mark);
+            ForgetReasonsSince(mark);
             return null;
         }
 

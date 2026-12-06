@@ -39,11 +39,7 @@ internal static class ProgramRunner
             (modules, build) = ([startModule], (build ?? new ProjectBuild()) with { EntryPoint = null });
         }
 
-        var resolved = ProgramEntryPoint.Of(build, modules
-            .Select(name => session.Symbols.TryGetModule(name, out var module) ? module : null)
-            .OfType<VBModuleSymbol>()
-            .Select(module => (module, session.Symbols.MembersOf(module.Uri).OfType<VBTypeMemberSymbol>())));
-
+        var resolved = Resolve(session, modules, build);
         refusal = resolved.Refusal switch
         {
             null => null,
@@ -56,6 +52,13 @@ internal static class ProgramRunner
         };
         return resolved.IsFound ? (resolved.Module.Name, resolved.Procedure) : null;
     }
+
+    // the entry point of the modules of those names, as the session defined them, under that build section: what a run starts at, and a debug launch too.
+    public static ProgramEntryPointResolution Resolve(IRuntimeSession session, IEnumerable<string> modules, ProjectBuild? build)
+        => ProgramEntryPoint.Of(build, modules
+            .Select(name => session.Symbols.TryGetModule(name, out var module) ? module : null)
+            .OfType<VBModuleSymbol>()
+            .Select(module => (module, session.Symbols.MembersOf(module.Uri).OfType<VBTypeMemberSymbol>())));
 
     private static string Refusal(RDCoreDiagnosticCode code, string message) => string.Format(CultureInfo.CurrentCulture, Resources.Build_Refusal, message, code);
 

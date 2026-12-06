@@ -1,5 +1,6 @@
 using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using RDCore.Diagnostics.Model;
+using RDCore.Runtime.LanguageCore.StdLib;
 using RDCore.SDK.Model.AST.Abstract;
 using RDCore.SDK.Model.AST.Declarations;
 using RDCore.SDK.Model.AST.Expressions;
@@ -9,7 +10,6 @@ using RDCore.SDK.Platform.Protocol;
 using RDCore.SDK.Semantics;
 using RDCore.SDK.Semantics.Flags;
 using RDCore.SDK.Server.ProtocolExtensions;
-using ExpressionClassification = RDCore.SDK.Semantics.ExpressionClassification;
 using RDCore.SDK.Extensibility.Diagnostics;
 
 namespace RDCore.Diagnostics.Analyzers;
@@ -39,7 +39,7 @@ internal sealed class IsMissingAlwaysFalseAnalyzer : IModuleAnalyzer
         }
 
         var calls = module.Descendants().OfType<IndexExpressionNode>().ToDictionary(call => call.Identity);
-        var parameters = module.Descendants().OfType<ParameterDeclarationNode>().ToLookup(parameter => parameter.Location.Range);
+        var parameters = module.Descendants().OfType<ParameterDeclarationNode>().ToLookup(parameter => parameter.SourceLocation.Range);
         var declaredParameters = semantics.Declarations.Where(declaration => declaration.Kind is DeclarationKind.Parameter)
             .ToLookup(declaration => declaration.Symbol.AbsoluteUri, declaration => declaration.Location.Range);
         foreach (var procedure in semantics.Procedures)
@@ -53,7 +53,7 @@ internal sealed class IsMissingAlwaysFalseAnalyzer : IModuleAnalyzer
                     continue;
                 }
 
-                var isVariant = string.Equals(argumentType, VBTypeNames.VBVariant, StringComparison.OrdinalIgnoreCase);
+                var isVariant = !given.IsArray && string.Equals(argumentType, VBTypeNames.VBVariant, StringComparison.OrdinalIgnoreCase);
                 string message;
                 if (declaredParameters[binding.AbsoluteUri].SelectMany(range => parameters[range]).FirstOrDefault() is { } parameter)
                 {
@@ -88,7 +88,7 @@ internal sealed class IsMissingAlwaysFalseAnalyzer : IModuleAnalyzer
                             new EditFix
                             {
                                 Title = AnalyzerMessages.Format(RDCoreDiagnosticsResources.IsMissingAlwaysFalse_Fix, argument.IdentifierName),
-                                Edits = [new TextEdit { Range = call.Location.Range.ToLsp(), NewText = "False" }],
+                                Edits = [new TextEdit { Range = call.SourceLocation.Range.ToLsp(), NewText = "False" }],
                             },
                         ],
                     },
@@ -99,7 +99,7 @@ internal sealed class IsMissingAlwaysFalseAnalyzer : IModuleAnalyzer
 
     private static bool IsTheLibrarysIsMissing(ExpressionFactDto fact)
         => fact is { Binding: { } binding } && fact.Flags.HasFlag(ValueExpressionSemanticFlags.BoundToLibrary | ValueExpressionSemanticFlags.ProcedureCall)
-            && string.Equals(SymbolUri.QualifiedNameOf(binding), IsMissing, StringComparison.OrdinalIgnoreCase);
+            && string.Equals(StdLibSymbolReader.QualifiedNameOf(binding), IsMissing, StringComparison.OrdinalIgnoreCase);
 
     // the default value is what the declaration is made of besides its As clause: `Optional p As Variant = 5`.
     private static bool HasADefaultValue(ParameterDeclarationNode parameter)

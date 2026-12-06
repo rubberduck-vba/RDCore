@@ -6,6 +6,7 @@ using RDCore.SDK.Model.Values.Runtime;
 using RDCore.SDK.Model.Values;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Runtime.Shared;
+using RDCore.SDK.Semantics;
 
 namespace RDCore.Runtime.Execution.External;
 
@@ -30,7 +31,7 @@ public sealed class OutsideWorldCallProvider : IExternalCallProvider
     /// <inheritdoc/>
     public RuntimeSemanticsEvaluationResult Dispatch(ExternalCallRequest request, IRuntimeSymbolResolver resolver)
     {
-        var parameters = RuntimeProcedureInvoker.GetParameters(request.Member);
+        var parameters = MemberParameters.Of(request.Member);
         for (var index = 0; index < request.Arguments.Length; index++)
         {
             Forget(request.Arguments[index], index < parameters.Length ? parameters[index].ResolvedType : null, resolver);

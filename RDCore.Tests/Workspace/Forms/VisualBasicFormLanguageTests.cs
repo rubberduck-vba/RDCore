@@ -108,8 +108,9 @@ public sealed class VisualBasicFormLanguageTests
         var root = Wire.FileUri(ModuleWorkspace.Root);
         var formUri = new UriBuilder(root) { Fragment = "Form1" }.Uri;
         var parse = new ModuleParser().Parse(formUri, form) with { Designer = FormDesigner.Read(form) };
-        var libraries = new LibrarySymbolProvider(root, LibrarySymbolProvider.Load(Libraries().Source, [], SupportedLanguages.VB6)).ProvideSymbols().ToList();
-        var resolver = WorkspaceSymbolResolver.Compose(root, [(formUri, ModuleType.ClassModule, parse)], new IntrinsicSymbolResolver(), libraries: libraries);
+        var libraries = new LibrarySymbolProvider(root, LibrarySymbolProvider.Load(Libraries().Source, [], SupportedLanguages.VB6), true)
+            .ProvideSymbols().ToList();
+        var resolver = WorkspaceSymbolResolver.Compose(root, [(formUri, ModuleType.ClassModule, parse)], new IntrinsicSymbolResolver(), true, libraries: libraries);
         return Assert.IsInstanceOfType<VBClassModuleSymbol>(resolver.ResolveType("Form1", ScopeKind.Global, formUri).Symbol);
     }
 
@@ -161,8 +162,9 @@ public sealed class VisualBasicFormLanguageTests
         var formUri = new UriBuilder(root) { Fragment = "Form1" }.Uri;
         var source = Based(designerClass, "    BackColor = vbRed");
         var parse = new ModuleParser().Parse(formUri, source) with { Designer = FormDesigner.Read(source) };
-        var libraries = new LibrarySymbolProvider(root, LibrarySymbolProvider.Load(Libraries().Source, [], SupportedLanguages.VB6)).ProvideSymbols().ToList();
-        var resolver = WorkspaceSymbolResolver.Compose(root, [(formUri, ModuleType.ClassModule, parse)], new IntrinsicSymbolResolver(), libraries: libraries);
+        var libraries = new LibrarySymbolProvider(root, LibrarySymbolProvider.Load(Libraries().Source, [], SupportedLanguages.VB6), true)
+            .ProvideSymbols().ToList();
+        var resolver = WorkspaceSymbolResolver.Compose(root, [(formUri, ModuleType.ClassModule, parse)], new IntrinsicSymbolResolver(), true, libraries: libraries);
         var paint = resolver.ResolveValue("Paint", ScopeKind.Global, formUri).Symbol!;
 
         var backColor = resolver.ResolveValue("BackColor", ScopeKind.Local, paint.Uri).Symbol;
@@ -532,13 +534,16 @@ public sealed class VisualBasicFormLanguageTests
         var source = Libraries().Source;
         var libraries = Substitute.For<IReferencedLibraryService>();
         libraries.SymbolsUnder(Arg.Any<Uri>()).Returns(call
-            => [.. new LibrarySymbolProvider(call.Arg<Uri>(), LibrarySymbolProvider.Load(source, [new RDCoreReference { Name = "MSForms" }], SupportedLanguages.VB6)).ProvideSymbols()]);
+            => [.. new LibrarySymbolProvider(
+                call.Arg<Uri>(), LibrarySymbolProvider.Load(source, [new RDCoreReference { Name = "MSForms" }], SupportedLanguages.VB6), true)
+                .ProvideSymbols()]);
         var options = Options.Create(new SDK.Server.Configuration.SdkAppOptions
         {
             Workspace = new SDK.Server.Configuration.SdkWorkspaceOptions { WorkspaceUri = root, Language = "vb6" },
         });
         var completion = new CompletionService(
-            documents, parsing, new IntrinsicSymbolResolver(), libraries, source, new ClientVerbRegistry(), options,
+            documents, parsing, RDCore.Tests.LanguageServer.OneProject.Composer(documents, parsing, libraries, options), libraries, source,
+            new ClientVerbRegistry(), options,
             NullLogger<CompletionService>.Instance, RDCore.Tests.LanguageServer.OneProject.Registry());
 
         var list = await completion.CompleteDocumentAsync(uri, position, CancellationToken.None);
@@ -637,5 +642,26 @@ public sealed class VisualBasicFormLanguageTests
 
         StringAssert.StartsWith(items.First(item => item.Label == "Opacity").Documentation?.String, SymbolTexts.LibraryAddition("VB"));
         Assert.DoesNotContain(SymbolTexts.LibraryAddition("VB"), items.First(item => item.Label == "Caption").Documentation?.String ?? string.Empty);
+    }
+
+    // ---- what the form's code uses ----
+
+    // RDC01025 counts the Public members of a program's form that its code declares; those of VB.Form and its controls are the designer's, and the form's
+    // host reaches them: none is counted, and none is reported as never used.
+    [TestMethod]
+    public async Task OfAProgramsForm_OnlyWhatItsCodeDeclares_IsReportedAsNeverUsed()
+    {
+        var form = Form("Public Sub Unused()", "End Sub");
+        var payload = await SemanticsAsync(form, "Public Sub Main()\r\n    Form1.Show\r\nEnd Sub");
+        var model = payload.Modules.Single(module => module.Module.Fragment.TrimStart('#') == "Form1");
+        var uri = new Uri(Path.Combine(ModuleWorkspace.Root, "Form1.frm"));
+
+        var findings = new RDCore.Diagnostics.Analyzers.ProcedureNotUsedAnalyzer()
+            .Analyze(new ModuleAnalysisContext(uri, new ModuleParser().Parse(uri, form), model)).ToArray();
+
+        // premise: the designer's members are declarations of the form's.
+        Assert.IsTrue(model.Declarations.Any(fact => fact.Name == "hWnd") && model.Declarations.Any(fact => fact.Name == "Command1"));
+        Assert.AreEqual("Unused", Assert.ContainsSingle(model.Declarations.Where(fact => fact.References is { Total: 0 })).Name);
+        Assert.AreEqual(RDCoreDiagnosticId.ProcedureNotUsed, Assert.ContainsSingle(findings).Id);
     }
 }

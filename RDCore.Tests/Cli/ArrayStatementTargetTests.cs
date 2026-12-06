@@ -83,7 +83,7 @@ public sealed class ArrayStatementTargetTests
         }).ToArray();
 
         var resolver = WorkspaceSymbolResolver.Compose(
-            workspaceRoot, parsed.Select(module => (module.Uri, module.Module.Type, module.Parse)), new IntrinsicSymbolResolver());
+            workspaceRoot, parsed.Select(module => (module.Uri, module.Module.Type, module.Parse)), new IntrinsicSymbolResolver(), true);
 
         foreach (var module in parsed)
         {

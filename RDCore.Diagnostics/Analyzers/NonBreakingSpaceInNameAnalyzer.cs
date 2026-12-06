@@ -29,13 +29,13 @@ internal sealed class NonBreakingSpaceInNameAnalyzer : SyntaxTreeAnalyzer
             var (name, range) = node switch
             {
                 VariableDeclarationNode variable => (variable.Name, variable.NameRange ?? variable.SourceLocation.Range),
-                ConstantDeclarationNode constant => (constant.Name, constant.NameRange ?? constant.Location.Range),
+                ConstantDeclarationNode constant => (constant.Name, constant.NameRange ?? constant.SourceLocation.Range),
                 MemberDeclarationNode member => (member.Name, member.NameRange ?? member.SourceLocation.Range),
-                ParameterDeclarationNode parameter => (parameter.Name, parameter.NameRange ?? parameter.Location.Range),
+                ParameterDeclarationNode parameter => (parameter.Name, parameter.NameRange ?? parameter.SourceLocation.Range),
                 LineLabelNode label => (label.Name, label.SourceLocation.Range),
                 // the name of the module is the string of its VB_Name attribute, written in quotes.
                 AttributeDirectiveNode { Binding: null } attribute when string.Equals(attribute.Name, "VB_Name", StringComparison.OrdinalIgnoreCase)
-                    => (attribute.Value.Trim('"'), attribute.Location.Range),
+                    => (attribute.Value.Trim('"'), attribute.SourceLocation.Range),
                 _ => (null, default(SourceRange)),
             };
 

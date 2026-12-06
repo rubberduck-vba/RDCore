@@ -86,16 +86,13 @@ internal sealed class ExportLibraryCommand(IConsoleMessageWriter writer, IFileSy
             var export = new TypeLibraryExporter(!options.WithoutDescriptions).Export(loaded, exportedBy);
             var path = PathOf(output, loaded, identity);
 
-            // the file it replaces, of this type library, states what a type library cannot: the members that are design-time only, and the members a hidden
-            // default member stands for. They are kept.
+            // the file it replaces, of this type library, states what a type library cannot: the members that are design-time only, the members a hidden
+            // default member stands for, and the parameters that are given the name of a procedure. They are kept.
             var replaced = fileSystem.File.Exists(path) ? LibraryJson.Read(fileSystem.File.ReadAllText(path)) : null;
-            var description = export.Description
-                .KeepingDesignTimeOnly(replaced, out var designTimeOnlyLost)
-                .KeepingWrittenAs(replaced, out var writtenAsLost);
+            var description = export.Description.KeepingWhatTypeLibrariesCannotState(replaced, out var lost);
             fileSystem.File.WriteAllText(path, LibraryJson.Write(description), new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
 
             writer.Message(MessageKind.Success, Title, string.Format(Resources.ExportLibrary_Written, loaded.Name, path), Counts(description));
-            var lost = designTimeOnlyLost.Concat(writtenAsLost).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase).ToList();
             if (lost.Count > 0)
             {
                 writer.Message(MessageKind.Warning, Title, string.Format(Resources.ExportLibrary_Lost, Abbreviated(lost)));

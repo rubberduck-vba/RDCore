@@ -123,7 +123,7 @@ public interface IReplPlatformClient
     /// <param name="document">The document's URI; the language server answers for the text it has of it.</param>
     /// <param name="token">A token that cancels the request.</param>
     /// <returns>The tokens in the order they are in the document; none when the language server has none to give.</returns>
-    Task<IReadOnlyList<ReplSemanticToken>> GetSemanticTokensAsync(Uri document, CancellationToken token);
+    Task<IReadOnlyList<DecodedSemanticToken>> GetSemanticTokensAsync(Uri document, CancellationToken token);
 
     /// <summary>
     /// Asks the language server what folds in a document (<c>textDocument/foldingRange</c>), and keeps the blocks: a listing folds a block, not a procedure.
@@ -257,9 +257,8 @@ public interface IReplPlatformClient
     /// <param name="moduleName">The module's programmatic name.</param>
     /// <param name="entryPoint">The parameterless procedure to invoke.</param>
     /// <param name="debug">Whether the program runs under a debugger.</param>
-    /// <param name="immediate">Whether the entry point is a statement typed at a prompt, which is run alongside a program that waits and leaves it waiting.</param>
     /// <param name="token">A token that cancels the request. For a program under a debugger a break is <see cref="PauseAsync"/>, not this.</param>
-    Task<ExecuteResult> ExecuteAsync(string source, string moduleName, string entryPoint, bool debug, bool immediate, CancellationToken token);
+    Task<ExecuteResult> ExecuteAsync(string source, string moduleName, string entryPoint, bool debug, CancellationToken token);
 
     /// <summary>
     /// Asks the language server to go on with the program that waits, to the next place it waits or to its end, or for one step.
@@ -365,7 +364,8 @@ public interface IReplPlatformClient
     /// <param name="fragments">The fragments of code, each as it is written.</param>
     /// <param name="token">A token that cancels the request.</param>
     /// <returns>The tokens of each fragment, in the order they were asked, positioned in the fragment.</returns>
-    Task<IReadOnlyList<IReadOnlyList<ReplSemanticToken>>> GetFragmentTokensAsync(string source, string moduleName, IReadOnlyList<string> fragments, CancellationToken token);
+    Task<IReadOnlyList<IReadOnlyList<DecodedSemanticToken>>> GetFragmentTokensAsync(
+        string source, string moduleName, IReadOnlyList<string> fragments, CancellationToken token);
 
     /// <summary>
     /// Says to the language server that the live settings changed (<c>workspace/didChangeConfiguration</c>): it asks the shell for them, and passes them on.
@@ -485,8 +485,10 @@ public interface IReplCommand
     /// <summary>The command's primary name, as <c>HELP</c> lists it. Matched case-insensitively.</summary>
     string Name { get; }
 
-    /// <summary>Alternative spellings that resolve to this command.</summary>
-    IReadOnlyList<string> Aliases { get; }
+    /// <summary>
+    /// Alternative spellings that resolve to this command; none by default.
+    /// </summary>
+    IReadOnlyList<string> Aliases => [];
 
     /// <summary>A one-line description, for <c>HELP</c>.</summary>
     string Summary { get; }
@@ -496,6 +498,12 @@ public interface IReplCommand
     /// (<see cref="ReplProgram.AttachedToWorkspace"/>).
     /// </summary>
     bool WorksOnTheProgram => false;
+
+    /// <summary>
+    /// What the dispatcher says, as which kind of message, instead of running a command that acts on the program that waits when none does;
+    /// <see langword="null"/> for a command that does not need one.
+    /// </summary>
+    (MessageKind Kind, string Message)? NeedsAWaitingProgram => null;
 
     /// <summary>
     /// Runs the command.
@@ -513,8 +521,15 @@ public interface IReplCommand
 /// The arguments of a command are no VBA - but for the ones that are an expression of the program, which the descriptor says - and a command that describes none is
 /// given no list after its verb at all.
 /// </remarks>
-public interface IReplCommandDescriptor
+public interface IReplCommandDescriptor : IReplCommand
 {
-    /// <summary>The verb and the forms of its arguments, as they are now: a choice can be of what the shell has at the time (its themes).</summary>
-    VerbDescriptor Descriptor { get; }
+    /// <summary>
+    /// The forms of the verb's arguments, as they are when asked: a choice can be of what the shell has at the time (its themes).
+    /// </summary>
+    IReadOnlyList<IReadOnlyList<VerbArgument>> Forms { get; }
+
+    /// <summary>
+    /// The verb, as the command is named, and the forms of its arguments.
+    /// </summary>
+    VerbDescriptor Descriptor => new() { Name = Name, Aliases = Aliases, Summary = Summary, Forms = Forms };
 }

@@ -140,7 +140,7 @@ public sealed class ShippedLibrariesTests
     {
         var libraries = ReferencedLibraries.Load(Source, ShippedNames, ["VBA"]);
 
-        var symbols = new LibrarySymbolProvider(new Uri("file:///c:/ws/"), libraries).ProvideSymbols().ToArray();
+        var symbols = new LibrarySymbolProvider(new Uri("file:///c:/ws/"), libraries, true).ProvideSymbols().ToArray();
 
         foreach (var library in libraries.Libraries)
         {
@@ -194,7 +194,7 @@ public sealed class ShippedLibrariesTests
     {
         var libraries = ReferencedLibraries.Load(Source, ["MSForms"], ["VBA"]);
 
-        var classes = new LibrarySymbolProvider(new Uri("file:///c:/ws/"), libraries).ProvideSymbols().OfType<VBClassModuleSymbol>()
+        var classes = new LibrarySymbolProvider(new Uri("file:///c:/ws/"), libraries, true).ProvideSymbols().OfType<VBClassModuleSymbol>()
             .Where(symbol => symbol.GetProperty(SymbolProperties.Library) == "MSForms")
             .ToArray();
         var returnBoolean = classes.Single(symbol => symbol.Name == "ReturnBoolean");

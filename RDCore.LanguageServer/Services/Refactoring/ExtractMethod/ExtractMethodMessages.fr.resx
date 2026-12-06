@@ -324,4 +324,7 @@
   <data name="ExtractMethodEdit_RoutineInAWithBlock" xml:space="preserve">
     <value>La routine utilise l'objet d'un bloc With dans lequel elle est écrite.</value>
   </data>
+  <data name="ExtractMethodEdit_EnumerationConditional" xml:space="preserve">
+    <value>La section des déclarations se termine dans une branche d'un bloc #If, où l'Enum des codes de sortie ne serait compilé que lorsque cette branche est active.</value>
+  </data>
 </root>

@@ -43,7 +43,7 @@ internal static class LateBoundCandidateFacts
                 ? access with
                 {
                     LateBoundCandidates = CandidatesOf(new StaticEvaluationContext(analysis.Symbols.Resolver,
-                        tree.ScopeFor(CompletionCandidates.OriginAt(tree, moduleUri, expression.Location.Range.Start, expression.Location.Uri)),
+                        tree.ScopeFor(CompletionCandidates.OriginAt(tree, moduleUri, expression.SourceLocation.Range.Start, expression.SourceLocation.Uri)),
                         Environment: environment),
                         tree, moduleUri, module, analysis.Symbols, access, expression),
                 }
@@ -107,7 +107,8 @@ internal static class LateBoundCandidateFacts
 
     private static ExpressionNode? EnclosingWithTargetOf(ModuleNode module, ExpressionNode access)
         => module.Descendants().OfType<WithStatementNode>()
-            .Where(with => with.SourceLocation.Range.Start <= access.Location.Range.Start && access.Location.Range.End <= with.SourceLocation.Range.End)
+            .Where(with => with.SourceLocation.Range.Start <= access.SourceLocation.Range.Start
+                && access.SourceLocation.Range.End <= with.SourceLocation.Range.End)
             .OrderByDescending(with => with.SourceLocation.Range.Start)
             .FirstOrDefault()?.WithExpression;
 

@@ -14,7 +14,6 @@ namespace RDCore.CLI.App.Repl.Commands;
 internal sealed class SaveReplCommand(IFileSystem fileSystem) : IReplCommand
 {
     public string Name => ReplCommandNames.Save;
-    public IReadOnlyList<string> Aliases => [];
     public bool WorksOnTheProgram => true;
     public string Summary => Resources.Repl_Save_Summary;
 

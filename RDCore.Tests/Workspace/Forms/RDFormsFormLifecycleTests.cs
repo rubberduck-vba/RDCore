@@ -60,11 +60,16 @@ public sealed class RDFormsFormLifecycleTests
         var forms = RDCore.Runtime.Execution.External.Forms.SessionForms.Of(NSubstitute.Substitute.For<RDCore.SDK.Runtime.Abstract.Execution.IRuntimeSession>());
         var userForm = new FormDescriptor("UserForm1", FormDesignerKind.MSForms, new FormControlClass("MSForms", "UserForm"), new Dictionary<string, string>(), []);
 
-        forms.Declare(new Dictionary<string, FormDescriptor> { ["Form2"] = FormXamlDocumentReader.DescriptorOf(Document), ["UserForm1"] = userForm });
-
         var root = new Uri("file:///c:/ws/");
-        Assert.IsTrue(forms.IsVisualBasic6(new SDK.Model.Symbols.VBClassModuleSymbol(root, new Uri(root, "Forms/Form2.rdform"), "Form2")));
-        Assert.IsFalse(forms.IsVisualBasic6(new SDK.Model.Symbols.VBClassModuleSymbol(root, new Uri(root, "UserForm1.frm"), "UserForm1")));
+        var ported = new SDK.Model.Symbols.VBClassModuleSymbol(root, new Uri(root, "Forms/Form2.rdform"), "Form2");
+        var designed = new SDK.Model.Symbols.VBClassModuleSymbol(root, new Uri(root, "UserForm1.frm"), "UserForm1");
+        forms.Declare(new Dictionary<string, FormDescriptor>
+        {
+            [ported.Uri.AbsoluteUri] = FormXamlDocumentReader.DescriptorOf(Document), [designed.Uri.AbsoluteUri] = userForm,
+        });
+
+        Assert.IsTrue(forms.IsVisualBasic6(ported));
+        Assert.IsFalse(forms.IsVisualBasic6(designed));
     }
 
     // the project's .rdproj lists no reference to RDForms: a project with an RDForms form references it implicitly.

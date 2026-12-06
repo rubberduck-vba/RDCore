@@ -38,7 +38,7 @@ In BASIC it differs from `Debug.Print` in one way: it is not a debug statement, 
 writes its output with: the shell's `?` shorthand expands to it.
 
 Instruction-list lowering is told the language the body is written in (`InstructionLoweringOptions.Language`, from the environment's
-`IRuntimeEnvironmentProfile.Language`) and reports the undefined form; a body lowered for no language is lowered as written.
+`RuntimeEnvironmentProfile.Language`) and reports the undefined form; a body lowered for no language is lowered as written.
 
 > [!NOTE]
 > **Not implemented.** `StatementStaticSemanticsEvaluator` does not report it, having no language to ask: the language server has no live caller of it yet.

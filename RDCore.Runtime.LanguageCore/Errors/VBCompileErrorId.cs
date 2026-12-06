@@ -230,6 +230,7 @@ public enum VBCompileErrorId
     // MS-VBAL §5.3.1.1 Procedure Scope: Friend declares a procedure of a class module only.
     OnlyValidInObjectModule = 9384,
     // MS-VBAL §4.2 Modules: a module's name is a quoted-identifier, and an IDENTIFIER is not a reserved-identifier (§3.3.5.2).
+    // Office VBA's editor refuses such a module name (observed in Excel) and VB6 builds it: RD-VBA warns (RDC11054), and nothing raises this code.
     NotALegalObjectName = 9385,
     // MS-VBAL §4.2 Modules: a module's name is not the project name of a project its project references, a library among them (§4.1).
     NameConflictsWithModuleProjectOrLibrary = 9386,

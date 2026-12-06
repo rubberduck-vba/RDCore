@@ -30,7 +30,7 @@ internal sealed class ObsoleteWhileWendAnalyzer : SyntaxTreeAnalyzer
             .OfType<WhileWendStatementNode>()
             .Select(loop => new AnalyzerFinding(
                 RDCoreDiagnosticId.ObsoleteWhileWend.ToCode(),
-                new SourceRange(loop.SourceLocation.Range.Start, loop.ConditionExpression.Location.Range.End),
+                new SourceRange(loop.SourceLocation.Range.Start, loop.ConditionExpression.SourceLocation.Range.End),
                 DiagnosticSeverity.Information,
                 RDCoreDiagnosticsResources.ObsoleteWhileWend_Message) { Fixes = FixOf(loop) });
 

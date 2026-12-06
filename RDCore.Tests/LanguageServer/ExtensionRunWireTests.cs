@@ -101,7 +101,7 @@ public sealed class ExtensionRunWireTests
             var (extensionServing, languageServerConnecting) = Connect(
                 _ => { },
                 client => client
-                    .WithServices(services => services.AddSingleton(new ExtensionConnection(extension)).AddSingleton<IRunSessionBroker>(broker))
+                    .WithServices(services => services.AddSingleton(new ExtensionConnection(extension)).AddSingleton<RunSessionBroker>(broker))
                     .WithHandler<ExtensionRunOpenHandler>()
                     .WithHandler<ExtensionRunExecuteHandler>()
                     .WithHandler<ExtensionRunCloseHandler>(),

@@ -8,7 +8,7 @@ using RDCore.SDK.Workspace;
 namespace RDCore.LanguageServer.Workspace.Services;
 
 /// <summary>
-/// Defines methods for managing the workspace, including loading and saving the project file, adding and removing files and folders, and managing library references.
+/// Defines methods for loading the workspace: its project file, its projects and their files, and the change of its folders.
 /// </summary>
 /// <remarks>
 /// Synchronizes the in-memory representation of the workspace with the file system and the project file on disk.
@@ -89,44 +89,6 @@ internal interface IWorkspaceService
     /// <param name="removed">The folders the client removed.</param>
     /// <param name="token">A token that cancels the change before a project or a document is loaded.</param>
     Task<WorkspaceFoldersChange> ChangeFoldersAsync(IReadOnlyList<string> added, IReadOnlyList<string> removed, CancellationToken token = default);
-
-    /// <summary>
-    /// Asynchronously serializes the project file to disk.
-    /// </summary>
-    Task SaveAsync();
-
-    /// <summary>
-    /// Adds an existing file to the workspace.
-    /// </summary>
-    Task AddExistingFileAsync(string sourcePath, string? destinationFolder = default, string? destinationName = default);
-    /// <summary>
-    /// Creates a new file and adds it to the workspace.
-    /// </summary>
-    Task AddNewFileAsync(string name, string? destinationFolder = default);
-    /// <summary>
-    /// Removes the specified file from the workspace, optionally also deleting it from disk.
-    /// </summary>
-    void RemoveFile(TextDocumentIdentifier id, bool actuallyDelete = false);
-
-    /// <summary>
-    /// Creates a new folder and adds it to the workspace.
-    /// </summary>
-    void AddFolder(string relativePath);
-    /// <summary>
-    /// Removes the specified folder from the workspace, optionally also deleting it from disk (deletes all files and subdirectories under it).
-    /// </summary>
-    void RemoveFolder(string relativePath, bool actuallyDelete = false);
-
-    /* TODO refactor to accept an absolute path or a GUID and implement a service to get a RDCoreReference for it */
-
-    /// <summary>
-    /// Adds a library reference to the project.
-    /// </summary>
-    void AddReference(RDCoreReference reference);
-    /// <summary>
-    /// Removes a library reference from the project.
-    /// </summary>
-    void RemoveReference(RDCoreReference reference);
 }
 
 /// <summary>
@@ -157,7 +119,6 @@ internal class WorkspaceService(IServerStateProvider serverStateProvider,
     ILogger<WorkspaceService> logger,
     System.IO.Abstractions.IPath ioPath,
     System.IO.Abstractions.IFile ioFile,
-    System.IO.Abstractions.IDirectory ioDirectory,
     IProjectFileService projectFileService,
     IWorkspaceDocumentService documentService,
     States.IDocumentStateProvider documentStateProvider,
@@ -168,11 +129,6 @@ internal class WorkspaceService(IServerStateProvider serverStateProvider,
     private readonly IWorkspaceProjects _projects = projects;
     private RDCoreProject ProjectInfo => projectFileService.Project.ProjectInfo!;
 
-    // the files of the language the workspace is written in, which the client says when it initializes: this is not asked before then, and is asked again
-    // once the project's file says another language.
-    private HashSet<string>? _sourceExtensions;
-    private HashSet<string> SourceExtensions
-        => _sourceExtensions ??= [.. language().FileTypes.Select(ext => ext[1..].ToLowerInvariant())];
 
     // what takes the language the project's file says, when the client named none: what the workspace was loaded with.
     private Action<SupportedLanguage>? _takeLanguage;
@@ -185,176 +141,8 @@ internal class WorkspaceService(IServerStateProvider serverStateProvider,
         }
 
         _takeLanguage(said);
-        _sourceExtensions = null;
         logger.LogInformation("The workspace is written in {language} ('{id}') from now on, as its project file says.", said.Name, said.Id);
         return said;
-    }
-
-    public async Task SaveAsync()
-    {
-        if (serverStateProvider.State is not RunningServerState and not ShuttingDownServerState)
-        {
-            logger.LogWarning("This operation is only permitted in Running and ShuttingDown server states.");
-            throw new InvalidServerStateException();
-        }
-
-        await projectFileService.SaveAsync();
-    }
-
-    public async Task AddExistingFileAsync(string sourcePath, string? destinationFolder = default, string? destinationName = default)
-    {
-        var filename = destinationName ?? ioPath.GetFileName(sourcePath);
-        var absoluteDestinationPath = ioPath.Combine(projectFileService.Project.Uri, destinationFolder ?? string.Empty, filename);
-        ioFile.Copy(sourcePath, absoluteDestinationPath, overwrite: true);
-
-        var extension = ioPath.GetExtension(sourcePath).ToLowerInvariant();
-
-        var document = new WorkspaceDocument(ioPath.GetRelativePath(projectFileService.Project.Uri, absoluteDestinationPath), projectFileService.Project.Uri);
-        _ = await documentService.TryLoadAsync(document.RelativePath);
-
-        if (SourceExtensions.Contains(extension))
-        {
-            projectFileService.AddSourceFile(document);
-        }
-        else
-        {
-            projectFileService.AddDocument(document);
-        }
-    }
-
-    public async Task AddNewFileAsync(string name, string? destinationFolder = default)
-    {
-        var fullPath = ioPath.Combine(projectFileService.Project.Uri, destinationFolder ?? string.Empty, name);
-        var extension = ioPath.GetExtension(name).ToLowerInvariant();
-        ioFile.Create(fullPath);
-
-        var document = new WorkspaceDocument(ioPath.GetRelativePath(projectFileService.Project.Uri, fullPath), projectFileService.Project.Uri);
-        _ = await documentService.TryLoadAsync(document.RelativePath);
-
-        if (SourceExtensions.Contains(extension))
-        {
-            projectFileService.AddSourceFile(document);
-        }
-        else
-        {
-            projectFileService.AddDocument(document);
-        }
-    }
-
-    public void AddFolder(string relativePath)
-    {
-        var fullPath = ioPath.Combine(projectFileService.Project.Uri, relativePath);
-        ioDirectory.CreateDirectory(fullPath);
-
-        projectFileService.AddFolder(relativePath);
-    }
-
-    public void RemoveFile(TextDocumentIdentifier id, bool actuallyDelete = false)
-    {
-        var workspaceRoot = projectFileService.Project.Uri;
-        var absolutePath = id.Uri.GetFileSystemPath();
-        var relativeUri = ioPath.GetRelativePath(workspaceRoot, absolutePath);
-
-        var file = projectFileService.Project.ProjectInfo.Modules.SingleOrDefault(e => e.RelativeUri == relativeUri)
-            ?? projectFileService.Project.ProjectInfo.OtherFiles.SingleOrDefault(e => e.RelativeUri == relativeUri);
-
-        if (file is not null)
-        {
-            if (file is RDCoreModule module)
-            {
-                projectFileService.RemoveSourceFile(module);
-
-            }
-            else
-            {
-                projectFileService.RemoveDocument(file);
-            }
-
-            documentService.Unload(id);
-
-            if (actuallyDelete)
-            {
-                if (logger.IsEnabled(LogLevel.Trace))
-                {
-                    logger.LogTrace("Deleting file '{path}'...", absolutePath);
-                }
-
-                ioFile.Delete(absolutePath);
-                logger.LogInformation("File was deleted successfully.");
-            }
-        }
-    }
-
-    public void RemoveFolder(string relativePath, bool actuallyDelete = false)
-    {
-        var affectedFiles = projectFileService.Project.ProjectInfo.GetFolderFiles(relativePath).ToList();
-        if (logger.IsEnabled(LogLevel.Information))
-        {
-            logger.LogInformation("This operation will remove {affectedFiles} file(s) from the project.", affectedFiles.Count);
-        }
-
-        foreach (var document in affectedFiles)
-        {
-            if (document is RDCoreModule module)
-            {
-                projectFileService.RemoveSourceFile(module);
-            }
-            else
-            {
-                projectFileService.RemoveDocument(document);
-            }
-        }
-
-        var affectedFolders = projectFileService.Project.ProjectInfo.Folders.Where(f => f.StartsWith(relativePath)).ToList();
-        if (logger.IsEnabled(LogLevel.Information))
-        {
-            logger.LogInformation("This operation will remove {affectedFolders} folder(s) from the project.", affectedFolders.Count);
-        }
-
-        foreach (var folder in affectedFolders)
-        {
-            projectFileService.RemoveFolder(folder);
-        }
-
-        if (actuallyDelete)
-        {
-            var fullPath = ioPath.Combine(projectFileService.Project.Uri, relativePath);
-            if (ioDirectory.Exists(fullPath))
-            {
-                if (logger.IsEnabled(LogLevel.Trace))
-                {
-                    logger.LogTrace("Recursively deleting directory '{path}'...", fullPath);
-                }
-                ioDirectory.Delete(fullPath, recursive: true);
-                logger.LogInformation("✅ Directory was recursively deleted successfully.");
-            }
-            else
-            {
-                logger.LogWarning("⚠️ Directory '{path}' was not found; no files or folders were deleted.", fullPath);
-            }
-        }
-        else
-        {
-            logger.LogTrace("Directory will not be deleted from disk.");
-        }
-
-        logger.LogInformation("✅ RemoveFolder completed. A folder was successfully removed from the workspace.");
-    }
-
-    public void AddReference(RDCoreReference reference)
-    {
-        projectFileService.AddReference(reference);
-        // TODO load reference metadata and make it available to the rest of the server
-
-        logger.LogInformation("✅ AddReference completed. A reference was successfully added to the workspace.");
-    }
-
-    public void RemoveReference(RDCoreReference reference)
-    {
-        projectFileService.RemoveReference(reference);
-        // TODO unload reference metadata from language services, update diagnostics
-
-        logger.LogInformation("✅ RemoveReference completed. A reference was successfully removed from the workspace.");
     }
 
     public Task LoadAsync(string workspaceRoot) => LoadAsync(workspaceRoot, [workspaceRoot]);
@@ -382,7 +170,6 @@ internal class WorkspaceService(IServerStateProvider serverStateProvider,
         {
             var madeIn = language();
             takeLanguage(said);
-            _sourceExtensions = null;
             logger.LogInformation("The workspace is written in {language} ('{id}'), as its project file says.", said.Name, said.Id);
 
             // a project made up for a folder holds the source files of the language it was made in: one whose .vbp says it is VB6's is made again, of
@@ -549,7 +336,7 @@ internal class WorkspaceService(IServerStateProvider serverStateProvider,
     }
 
     // each project's files: a path that climbs out of its folder (..\Shared\Util.bas) or is absolute is one only if a folder of the workspace holds it, and is refused
-    // otherwise.
+    // otherwise. A project imported from a .vbp lists any path, as VB6 does.
     private (List<Listed> Files, List<(string Project, string RelativeUri)> Refused) Listing()
     {
         var listed = new List<Listed>();
@@ -564,7 +351,7 @@ internal class WorkspaceService(IServerStateProvider serverStateProvider,
                 if (ioPath.IsPathRooted(file.RelativeUri) || WorkspacePaths.Climbs(file.RelativeUri))
                 {
                     path = ioPath.GetFullPath(path);
-                    if (!_projects.Folders.Contains(path))
+                    if (!info.IsImported &&!_projects.Folders.Contains(path))
                     {
                         refused.Add((project.Root, file.RelativeUri));
                         continue;

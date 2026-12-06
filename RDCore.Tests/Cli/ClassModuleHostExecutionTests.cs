@@ -69,7 +69,7 @@ public sealed class ClassModuleHostExecutionTests
             fs.AddFile(Path.Combine(Root, $"{name}{(type == ModuleType.ClassModule ? ".cls" : ".bas")}"), new MockFileData(source));
         }
 
-        var project = await new ProjectFileLoader(fs).LoadAsync(Root);
+        var project = await TestProjectFileLoader.Of(fs).LoadAsync(Root);
         var sessionProvider = new EnvironmentSessionProvider(
             new RuntimeEnvironmentProfile(Is64Bit: true, 0, 1252, false), fs, NullLogger<EnvironmentSessionProvider>.Instance);
         var workspaceRoot = new Uri(project.Uri);
@@ -87,7 +87,7 @@ public sealed class ClassModuleHostExecutionTests
         }
 
         var resolver = WorkspaceSymbolResolver.Compose(
-            workspaceRoot, parsed.Select(module => (module.Uri, module.Type, module.Parse)), new IntrinsicSymbolResolver());
+            workspaceRoot, parsed.Select(module => (module.Uri, module.Type, module.Parse)), new IntrinsicSymbolResolver(), true);
 
         var define = new DefineSymbolsHandler(sessionProvider, NSubstitute.Substitute.For<RDCore.Runtime.Support.Host.IProjectAnalysisSessions>(), Substitute.For<IErrorDetailsRecorder>(), NullLogger<DefineSymbolsHandler>.Instance);
         foreach (var module in parsed)

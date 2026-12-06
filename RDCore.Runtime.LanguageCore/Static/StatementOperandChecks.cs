@@ -43,7 +43,7 @@ internal sealed class StatementOperandChecks(StaticEvaluationContext context)
     {
         if (type is VBArrayType or VBUserDefinedType)
         {
-            _errors.Add(VBCompileErrorInfo.For(VBCompileErrorId.TypeMismatch, expression.Location,
+            _errors.Add(VBCompileErrorInfo.For(VBCompileErrorId.TypeMismatch, expression.SourceLocation,
                 $"{role} must have a scalar declared type, and this is {(type is VBArrayType ? "an array" : $"the user-defined type {type.Name}")}."));
         }
     }
@@ -52,8 +52,21 @@ internal sealed class StatementOperandChecks(StaticEvaluationContext context)
     {
         if (type is not null && type is not (VBStringType or VBVariantType))
         {
-            _errors.Add(VBCompileErrorInfo.For(VBCompileErrorId.TypeMismatch, expression.Location,
+            _errors.Add(VBCompileErrorInfo.For(VBCompileErrorId.TypeMismatch, expression.SourceLocation,
                 $"{role} must be declared as a String or a Variant, and this is a {type.Name}."));
+        }
+    }
+
+    // The counter of a For statement is declared as a numeric type, a Date, an Enum or a Variant; any other is a compile error, "Type mismatch"
+    // (Excel-verified; vb6.exe refuses a Boolean and a String one alike). MS-VBAL §5.4.2.3 has it a numeric
+    // value type or Variant, and counts an Enum a Long (§5.2.3.4, §5.5.1.2.1); a Date loop runs as MS-VBA runs it (RD-VBAL §5.4.2.3).
+    // A type not known yet is deferred.
+    public void RequireNumericOrVariantCounter(ExpressionNode expression, VBType? type)
+    {
+        if (type is not null and not (VBNumericType or VBVariantType or VBUnknownType or VBEnumType or VBDateType))
+        {
+            _errors.Add(VBCompileErrorInfo.For(VBCompileErrorId.TypeMismatch, expression.SourceLocation,
+                $"The control variable of a For statement must be declared as a numeric type or a Variant, and this is a {type.Name} (MS-VBAL §5.4.2.3)."));
         }
     }
 
@@ -61,7 +74,7 @@ internal sealed class StatementOperandChecks(StaticEvaluationContext context)
     {
         if (type is not null && IsObject(type, throughUserDefinedTypes))
         {
-            _errors.Add(VBCompileErrorInfo.For(VBCompileErrorId.TypeMismatch, expression.Location,
+            _errors.Add(VBCompileErrorInfo.For(VBCompileErrorId.TypeMismatch, expression.SourceLocation,
                 $"{role} must not be declared as an Object or as a class{(throughUserDefinedTypes ? ", nor as a user-defined type that has one in it" : string.Empty)}, and this is a {type.Name}."));
         }
     }
@@ -102,7 +115,9 @@ internal sealed class StatementOperandChecks(StaticEvaluationContext context)
     {
         if (expression is MemberAccessExpressionNode access && NotAVariableMember(access) is { } what)
         {
-            var at = access.Owner is { } owner ? expression.Location with { Range = new SourceRange(owner.Location.Range.End, expression.Location.Range.End) } : expression.Location;
+            var at = access.Owner is { } owner
+                ? expression.SourceLocation with { Range = new SourceRange(owner.SourceLocation.Range.End, expression.SourceLocation.Range.End) }
+                : expression.SourceLocation;
             _errors.Add(VBCompileErrorInfo.For(VBCompileErrorId.VariableRequired, at, $"{role} must be a variable, and this is {what} (MS-VBAL §{section})."));
             return;
         }
@@ -134,9 +149,10 @@ internal sealed class StatementOperandChecks(StaticEvaluationContext context)
 
     private VBTypeMemberSymbol? MemberOfAClass(VBType? ownerType, MemberAccessExpressionNode access)
         => ownerType is VBClassType classType
-            ? Expressions.MemberAccessExpressionStaticSemantics.CurrentMembersOf(context, classType)
-                .FirstOrDefault(member => string.Equals(member.Name, access.Member.IdentifierName, StringComparison.OrdinalIgnoreCase)
-                    && member is VBReturningMemberSymbol or VBProcedureMemberSymbol or VBPropertyLetMemberSymbol or VBPropertySetMemberSymbol)
+            ? PropertyBinding.Bind(
+                Expressions.MemberAccessExpressionStaticSemantics.MembersNamed(context, classType, access.Member.IdentifierName)
+                    .Where(member => member is VBReturningMemberSymbol or VBProcedureMemberSymbol or VBPropertyLetMemberSymbol or VBPropertySetMemberSymbol),
+                PropertyUse.Read)
             : null;
 
     // MS-VBAL §5.4.3.8
@@ -192,7 +208,8 @@ internal sealed class StatementOperandChecks(StaticEvaluationContext context)
     {
         var holdsAnything = function.ResolvedType is VBVariantType or VBUnknownType;
         var holdsAnObject = function.ResolvedType is VBObjectType or VBClassType;
-        var takesAnArgument = function.Parameters.Any(parameter => parameter.Name != Tokens.Me && !parameter.IsOptional && parameter is not ParamArrayParameterSymbol);
+        var takesAnArgument = function.Parameters.Any(
+            parameter => !parameter.IsImplicitMe && !parameter.IsOptional && parameter is not ParamArrayParameterSymbol);
         var isProperty = function is VBPropertyGetMemberSymbol;
         var what = $"the {(isProperty ? "property" : "function")} {function.Name}";
 
@@ -234,7 +251,7 @@ internal sealed class StatementOperandChecks(StaticEvaluationContext context)
         {
             VBFunctionMemberSymbol function when function.Uri.AbsoluteUri != context.Scope.Uri.AbsoluteUri => function,
             VBPropertyGetMemberSymbol property when property.Uri.AbsoluteUri != context.Scope.Uri.AbsoluteUri
-                && property.Parameters is not [{ Name: Tokens.Me }, ..] && !HasAccessorFor(property, use) => property,
+                && property.Parameters is not [{ IsImplicitMe: true }, ..] && !HasAccessorFor(property, use) => property,
             _ => null,
         };
     }
@@ -281,7 +298,7 @@ internal sealed class StatementOperandChecks(StaticEvaluationContext context)
     {
         if (what is not null)
         {
-            _errors.Add(VBCompileErrorInfo.For(id, expression.Location,
+            _errors.Add(VBCompileErrorInfo.For(id, expression.SourceLocation,
                 $"{requirement}, and this is {what}{(section is null ? string.Empty : $" (MS-VBAL §{section})")}."));
         }
     }

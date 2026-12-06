@@ -100,7 +100,7 @@ public sealed class FixToolsTests
         _client.ApplyAsync(Arg.Any<string>(), Arg.Any<WorkspaceEdit>(), Arg.Any<CancellationToken>()).Returns(_ => _applied);
     }
 
-    private FixToolEdits Fixes(AssistantDocuments documents, IRenameService rename)
+    private FixToolEdits Fixes(AssistantDocuments documents, RenameService rename)
     {
         var options = Options.Create(new SdkAppOptions { Workspace = new SdkWorkspaceOptions { WorkspaceUri = Root, Language = "vba" } });
         var actions = new CodeActionService(rename, _documents, new System.IO.Abstractions.TestingHelpers.MockFileSystem(), new ExtractMethodService(rename, _parsing, options),
@@ -115,8 +115,10 @@ public sealed class FixToolsTests
         var options = Options.Create(new SdkAppOptions { Workspace = new SdkWorkspaceOptions { WorkspaceUri = Root, Language = "vba" } });
         var libraries = Substitute.For<IReferencedLibraryService>();
         libraries.SymbolsUnder(Arg.Any<Uri>()).Returns(call
-            => [.. new LibrarySymbolProvider(call.Arg<Uri>(), ReferencedLibraries.Load(new InMemoryLibrarySource(), [], [StandardLibrary.LibraryName])).ProvideSymbols()]);
-        return new RenameService(_documents, _parsing, new IntrinsicSymbolResolver(), libraries, options, NullLogger<RenameService>.Instance, OneProject.Registry());
+            => [.. new LibrarySymbolProvider(call.Arg<Uri>(), ReferencedLibraries.Load(new InMemoryLibrarySource(), [], [StandardLibrary.LibraryName]), true)
+                .ProvideSymbols()]);
+        return new RenameService(_documents, _parsing, OneProject.Composer(_documents, _parsing, libraries, options), libraries, options,
+            NullLogger<RenameService>.Instance, OneProject.Registry());
     }
 
     private AssistantToolCatalog Sut()

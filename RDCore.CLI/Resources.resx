@@ -206,7 +206,7 @@
     <value>Not described: {0}.</value>
   </data>
   <data name="ExportLibrary_Lost" xml:space="preserve">
-    <value>The file this replaces states facts of members the library no longer declares; those facts are lost: {0}.</value>
+    <value>The file this replaces states facts of classes or members the library no longer declares; those facts are lost: {0}.</value>
   </data>
   <data name="Command_Unknown" xml:space="preserve">
     <value>Unknown command.</value>
@@ -252,6 +252,12 @@
   </data>
   <data name="ImportProject_SeveralProjects" xml:space="preserve">
     <value>'{0}' has several VB6 projects: name the .vbp to import.</value>
+  </data>
+  <data name="ImportProject_PathHelp" xml:space="preserve">
+    <value>The VB6 project (.vbp) to import, or a folder that has one.</value>
+  </data>
+  <data name="ImportProject_ForceHelp" xml:space="preserve">
+    <value>Overwrite an existing .rdproj.</value>
   </data>
   <data name="Repl_Ready" xml:space="preserve">
     <value>READY.</value>
@@ -497,6 +503,9 @@
   <data name="Host_RequestCarriedNoStatement" xml:space="preserve">
     <value>the request carried no statement</value>
   </data>
+  <data name="Host_StatementAtAStopRunsInAFrame" xml:space="preserve">
+    <value>a statement typed at a stop runs in an activation of the program that waits (rdcore/host/debug/execute)</value>
+  </data>
   <data name="Bench_Summary" xml:space="preserve">
     <value>Times the interpreter on a workspace, or on the built-in corpus: parse, load, sweep, then each Bench* case.</value>
   </data>
@@ -554,17 +563,11 @@
   <data name="Compilation_SupportCalls" xml:space="preserve">
     <value>run by the interpreter as a support call: {0}</value>
   </data>
-  <data name="Compilation_Reason_MemberOfAClass" xml:space="preserve">
-    <value>a member of a class</value>
-  </data>
-  <data name="Compilation_Reason_ParameterByReference" xml:space="preserve">
-    <value>a ParamArray parameter: {0}</value>
+  <data name="Compilation_Reason_NotAProcedure" xml:space="preserve">
+    <value>not a Sub, Function or Property procedure</value>
   </data>
   <data name="Compilation_Reason_NotAScalar" xml:space="preserve">
     <value>not a number, a Boolean or a Date: {0}</value>
-  </data>
-  <data name="Compilation_Reason_StaticVariable" xml:space="preserve">
-    <value>a Static variable: {0}</value>
   </data>
   <data name="Compilation_Reason_Instruction" xml:space="preserve">
     <value>an instruction compiled code does not run: {0}</value>
@@ -626,6 +629,9 @@
   <data name="Repl_Breakpoint_ConditionRefused" xml:space="preserve">
     <value>CONDITION REFUSED AT {0}: {1}</value>
   </data>
+  <data name="Repl_Breakpoint_Refused" xml:space="preserve">
+    <value>BREAKPOINT REFUSED AT {0}: {1}</value>
+  </data>
   <data name="Repl_Breakpoint_ConditionFailed" xml:space="preserve">
     <value>BREAKPOINT CONDITION FAILED: {0}</value>
   </data>
@@ -642,7 +648,7 @@
     <value>Whether the console is drawn with a theme; without one, it uses plain styles.</value>
   </data>
   <data name="CLI_ThemesDiscoveryPath" xml:space="preserve">
-    <value>The folder the *.theme files are found in.</value>
+    <value>The folder a user's *.theme files are found in, besides the built-in themes: relative to the platform root, or absolute.</value>
   </data>
   <data name="CLI_Theme" xml:space="preserve">
     <value>The theme the console starts with. THEME changes the theme of this session only.</value>
@@ -895,7 +901,7 @@
     <value>Serves the tools of RDCore to an assistant, as a Model Context Protocol server over standard input and output.</value>
   </data>
   <data name="Mcp_Usage" xml:space="preserve">
-    <value>Usage: rdc mcp --workspace &lt;path&gt;. The workspace is a folder, with or without a .rdproj.</value>
+    <value>Usage: rdc mcp --workspace &lt;path&gt; [options]. The workspace is a folder, with or without a .rdproj; the options are a client's (--language vb6).</value>
   </data>
   <data name="Mcp_NoSuchWorkspace" xml:space="preserve">
     <value>The workspace folder "{0}" does not exist.</value>
@@ -924,7 +930,7 @@
     <value>How many times each Excel automation case runs in a round.</value>
   </data>
   <data name="Build_PathHelp" xml:space="preserve">
-    <value>A workspace folder (with or without a .rdproj), or a module file. The current folder when omitted.</value>
+    <value>A workspace folder (with or without a .rdproj), its .rdproj or .vbp, or a module file. The current folder when omitted.</value>
   </data>
   <data name="Build_OutputHelp" xml:space="preserve">
     <value>The folder the program is written into. bin/&lt;configuration&gt;/&lt;runtime&gt;/ in the workspace when omitted.</value>
@@ -939,7 +945,7 @@
     <value>The runtime identifier of the platform the program is built for (win-x64, linux-x64). rdc's when omitted.</value>
   </data>
   <data name="Run_PathHelp" xml:space="preserve">
-    <value>A workspace folder (with or without a .rdproj), or a module file: a file the .rdproj of its folder lists runs that project from its module. The current folder when omitted.</value>
+    <value>A workspace folder (with or without a .rdproj), its .rdproj or .vbp, or a module file: a file the .rdproj of its folder lists runs that project from its module. The current folder when omitted.</value>
   </data>
   <data name="Run_ConfigurationHelp" xml:space="preserve">
     <value>Debug or Release.</value>
@@ -948,7 +954,7 @@
     <value>Nobody answers a dialog: a MsgBox or an InputBox fails the run.</value>
   </data>
   <data name="Compose_PathHelp" xml:space="preserve">
-    <value>A workspace folder (with or without a .rdproj), or a module file. The current folder when omitted.</value>
+    <value>A workspace folder (with or without a .rdproj), its .rdproj or .vbp, or a module file. The current folder when omitted.</value>
   </data>
   <data name="Compose_OutputHelp" xml:space="preserve">
     <value>The composition file. bin/&lt;configuration&gt;/&lt;project&gt;.rdcomposition in the workspace when omitted.</value>
@@ -1172,7 +1178,7 @@
     <comment>{0}: the full path of the folder.</comment>
   </data>
   <data name="Bench_PathHelp" xml:space="preserve">
-    <value>A module file, or a workspace folder (with or without a .rdproj). The built-in corpus when omitted.</value>
+    <value>A module file, a workspace folder (with or without a .rdproj), or its .rdproj or .vbp. The built-in corpus when omitted.</value>
   </data>
   <data name="Bench_RunsHelp" xml:space="preserve">
     <value>How many times each case is run; the fastest and the median run are reported.</value>
@@ -1193,7 +1199,7 @@
     <value>Time formatting every module instead: its parse, and its indentation from that parse, with the default settings and with every alignment on.</value>
   </data>
   <data name="Compilation_PathHelp" xml:space="preserve">
-    <value>A module file, or a workspace folder (with or without a .rdproj). The built-in corpus when omitted.</value>
+    <value>A module file, a workspace folder (with or without a .rdproj), or its .rdproj or .vbp. The built-in corpus when omitted.</value>
   </data>
   <data name="DescribeExtension_ExtensionHelp" xml:space="preserve">
     <value>The extension executable file name (e.g. RDCore.Diagnostics.exe).</value>

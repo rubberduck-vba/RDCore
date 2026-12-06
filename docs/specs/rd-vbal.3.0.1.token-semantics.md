@@ -50,6 +50,17 @@ The rules of annotation binding differ depending on the annotation's intended _t
 > the module, instead of the module itself, when there is no vertical empty space (blank line) between them.
 > This edge case is why the module and member binding rules are explicitly disambiguated.
 
+An annotation has one target. Where a place admits two, on the last lines of the _declarations section_ directly above the
+first procedure or above a variable, what the annotation annotates decides:
+
+- an annotation that annotates that kind of declaration binds to it: `'@Description` there is the procedure's;
+- else, one that annotates modules binds to the module: `'@Folder` there is the module's, and `'@Folder` never binds to a procedure;
+- else, it binds to nothing: written where its target is not, it is misplaced;
+- an annotation the platform does not know binds to the declaration, the nearer target.
+
+[Annotations](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.AST.Annotations.html) binds them, with the platform's
+`AnnotationCatalogue`.
+
 Which annotations are supported or semantically meaningful is _implementation-dependent_.
 Surfacing `Attribute` statements does not necessarily make `@Description` annotations obsolete
 ([**RD-VBAL §3.1.1.7** VB_Description](rd-vbal.3.1.1.attributes.md#3117-vb_description)).

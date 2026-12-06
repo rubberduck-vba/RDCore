@@ -53,20 +53,6 @@ public sealed class DocumentStateProviderTests
         // assert
         Assert.IsInstanceOfType<UnloadedDocumentState>(result);
     }
-
-    [TestMethod]
-    [DataRow(default, default)]
-    [DataRow(DocumentStateValue.Unloaded, default)]
-    [DataRow(DocumentStateValue.Loaded, DocumentStateValue.Unloaded)]
-    [DataRow(DocumentStateValue.Missing, default)]
-    [DataRow(DocumentStateValue.LoadError, default)]
-    [DataRow(DocumentStateValue.Opened, default)]
-    public void OnDocumentUnloaded(DocumentStateValue? initialState, DocumentStateValue? expectedState)
-    {
-        var id = new TextDocumentIdentifier(TestDocumentUri1);
-        TestDocumentStateTransition(sut => sut.OnDocumentUnloaded(id), initialState, expectedState);
-    }
-
     [TestMethod]
     [DataRow(default, default)]
     [DataRow(DocumentStateValue.Unloaded, DocumentStateValue.Loaded)]

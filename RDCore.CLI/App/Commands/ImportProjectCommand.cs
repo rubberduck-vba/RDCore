@@ -1,11 +1,11 @@
 using CommandLine;
+using Microsoft.Extensions.Options;
 using RDCore.CLI.ConsoleIO;
 using RDCore.CLI.ConsoleIO.Model;
 using RDCore.SDK.Runtime.Libraries;
+using RDCore.SDK.Server.Configuration;
 using RDCore.SDK.Workspace;
-using System.Globalization;
 using System.IO.Abstractions;
-using System.Text;
 
 namespace RDCore.CLI.App.Commands;
 
@@ -14,10 +14,10 @@ namespace RDCore.CLI.App.Commands;
 /// </summary>
 internal sealed class ImportProjectOptions
 {
-    [Value(0, MetaName = "path", Required = true, HelpText = "The VB6 project (.vbp) to import, or a folder that has one.")]
+    [Value(0, MetaName = "path", Required = true, HelpText = nameof(Resources.ImportProject_PathHelp), ResourceType = typeof(Resources))]
     public string Path { get; set; } = string.Empty;
 
-    [Option("force", HelpText = "Overwrite an existing .rdproj.")]
+    [Option("force", HelpText = nameof(Resources.ImportProject_ForceHelp), ResourceType = typeof(Resources))]
     public bool Force { get; set; }
 }
 
@@ -30,7 +30,8 @@ internal sealed class ImportProjectCommand(
     IFileSystem fileSystem,
     IProjectFileWriter projectWriter,
     IProjectFileLoader projectLoader,
-    ILibrarySource libraries) : ICliCommand
+    ILibrarySource libraries,
+    IOptions<SdkAppOptions> options) : ICliCommand
 {
     public string Name => CommandNames.ImportProjectCommand.Name;
     public IReadOnlyList<string> Aliases => [CommandNames.ImportProjectCommand.Alias];
@@ -80,8 +81,8 @@ internal sealed class ImportProjectCommand(
         }
 
         // VB6 writes its project files in the ANSI code page of the machine.
-        var ansi = CodePagesEncodingProvider.Instance.GetEncoding(CultureInfo.CurrentCulture.TextInfo.ANSICodePage) ?? Encoding.Latin1;
-        var import = VbpProjectImporter.Import(VbpProjectImporter.Decode(await fileSystem.File.ReadAllBytesAsync(path, token), ansi),
+        var import = VbpProjectImporter.Import(
+            ModuleFileText.Decode(await fileSystem.File.ReadAllBytesAsync(path, token), options.Value.Environment.AnsiCodePage).Text,
             fileSystem.Path.GetFileName(path), libraries, folder);
 
         // what the .vbp does not describe is kept; a project file that cannot be read is replaced whole, as --force says.

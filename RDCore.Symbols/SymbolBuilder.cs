@@ -15,6 +15,7 @@ using RDCore.SDK.Model.Types.Complex;
 using RDCore.SDK.Model.Values.Abstract;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Runtime.Shared;
+using RDCore.SDK.Semantics;
 using RDCore.Runtime.LanguageCore.Static;
 using RDCore.Runtime.LanguageCore.Symbols;
 using RDCore.SDK.Workspace.Forms;
@@ -211,7 +212,7 @@ public sealed class SymbolBuilder(Uri workspaceRoot, Uri moduleUri, ScopeKind me
         return (property with
                 {
                     ResolvedType = type,
-                    Parameters = [new VBParameterSymbol(workspaceRoot, property.Uri, "Me", SourceRange.Empty, SourceRange.Empty, ParameterKind.ImplicitByRef, VBObjectType.TypeInfo)],
+                    Parameters = [VBParameterSymbol.ImplicitMe(workspaceRoot, property.Uri, SourceRange.Empty)],
                 })
             .With(SymbolProperties.WithEvents, true)
             .With(SymbolProperties.DesignerControl, true)
@@ -278,16 +279,16 @@ public sealed class SymbolBuilder(Uri workspaceRoot, Uri moduleUri, ScopeKind me
             _ => null,
         };
 
-        var parameters = member switch
+        var parameters = MemberParameters.Of(member);
+        ImmutableArray<VBParameterSymbol> RehomedParameters(Uri owner) => [.. parameters.Select(parameter => parameter switch
         {
-            VBReturningMemberSymbol returning => returning.Parameters,
-            VBProcedureMemberSymbol procedure => procedure.Parameters,
-            _ => [],
-        };
-        ImmutableArray<VBParameterSymbol> RehomedParameters(Uri owner) => [.. parameters.Select(parameter => parameter is ParamArrayParameterSymbol
-            ? new ParamArrayParameterSymbol(workspaceRoot, owner, parameter.Name, SourceRange.Empty, SourceRange.Empty, parameter.ParameterKind)
-            : new VBParameterSymbol(workspaceRoot, owner, parameter.Name, SourceRange.Empty, SourceRange.Empty, parameter.ParameterKind, parameter.ResolvedType,
-                parameter.IsOptional, parameter.DefaultValue))];
+            { IsImplicitMe: true } => VBParameterSymbol.ImplicitMe(workspaceRoot, owner, SourceRange.Empty),
+            ParamArrayParameterSymbol => new ParamArrayParameterSymbol(
+                workspaceRoot, owner, parameter.Name, SourceRange.Empty, SourceRange.Empty, parameter.ParameterKind),
+            _ => new VBParameterSymbol(
+                workspaceRoot, owner, parameter.Name, SourceRange.Empty, SourceRange.Empty, parameter.ParameterKind, parameter.ResolvedType,
+                parameter.IsOptional, parameter.DefaultValue),
+        })];
         rehomed = rehomed switch
         {
             VBReturningMemberSymbol returning => returning with { Parameters = RehomedParameters(returning.Uri) },
@@ -371,8 +372,7 @@ public sealed class SymbolBuilder(Uri workspaceRoot, Uri moduleUri, ScopeKind me
             // enclosing class's own VBClassType independently, since this symbol is built before the
             // module's Members list exists yet (WorkspaceSymbolResolver.Compose's second pass).
             var range = RangeOf(member);
-            builder.Add(new VBParameterSymbol(
-                workspaceRoot, memberUri, "Me", range, range, ParameterKind.ImplicitByRef, VBObjectType.TypeInfo));
+            builder.Add(VBParameterSymbol.ImplicitMe(workspaceRoot, memberUri, range));
         }
         foreach (var parameter in parameters)
         {
@@ -401,7 +401,7 @@ public sealed class SymbolBuilder(Uri workspaceRoot, Uri moduleUri, ScopeKind me
     {
         var asType = member.Children.OfType<AsTypeExpressionNode>().FirstOrDefault();
         return asType is { IsArrayDef: true }
-            ? ResizableArrayType(ArrayElementType(member.Name, asType, member.TypeHint, memberUri))
+            ? VBResizableArrayType.Of(ArrayElementType(member.Name, asType, member.TypeHint, memberUri))
             : ImplicitOrDeclaredType(member.Name, asType, member.TypeHint, memberUri);
     }
 
@@ -410,7 +410,7 @@ public sealed class SymbolBuilder(Uri workspaceRoot, Uri moduleUri, ScopeKind me
     {
         var asType = AsTypeOf(parameter);
         return parameter.IsArray || asType is { IsArrayDef: true }
-            ? ResizableArrayType(ArrayElementType(parameter.Name, asType, parameter.TypeHint, memberUri))
+            ? VBResizableArrayType.Of(ArrayElementType(parameter.Name, asType, parameter.TypeHint, memberUri))
             : ImplicitOrDeclaredType(parameter.Name, asType, parameter.TypeHint, memberUri);
     }
 
@@ -858,14 +858,10 @@ public sealed class SymbolBuilder(Uri workspaceRoot, Uri moduleUri, ScopeKind me
                 }
                 yield break;
 
-            // a with-relative access has no owner to walk, and a type name or a label is not a value.
+            // a with-relative access has no owner to walk, and a type name is not a value.
             case MemberAccessExpressionNode:
             case DictionaryAccessExpressionNode:
             case NewExpressionNode:
-            case GoToStatementNode:
-            case GoSubStatementNode:
-            case ResumeStatementNode:
-            case OnErrorGoToStatementNode:
                 yield break;
 
             case TypeOfIsExpressionNode typeOfIs:
@@ -875,16 +871,10 @@ public sealed class SymbolBuilder(Uri workspaceRoot, Uri moduleUri, ScopeKind me
                 }
                 yield break;
 
-            // the selector is evaluated; the labels are branch targets.
-            case OnGoToStatementNode onGoTo:
-                foreach (var name in ValueContextSimpleNames(onGoTo.Selector))
-                {
-                    yield return name;
-                }
-                yield break;
-
-            case OnGoSubStatementNode onGoSub:
-                foreach (var name in ValueContextSimpleNames(onGoSub.Selector))
+            // a label is not a value: of a jump, only what selects its label is evaluated.
+            case StatementNode statement when statement.JumpTargets() is { IsEmpty: false } targets:
+                var selected = statement.Children.Where(child => !targets.Any(target => ReferenceEquals(target, child)));
+                foreach (var name in selected.SelectMany(ValueContextSimpleNames))
                 {
                     yield return name;
                 }
@@ -1115,7 +1105,7 @@ public sealed class SymbolBuilder(Uri workspaceRoot, Uri moduleUri, ScopeKind me
         var elementType = ArrayElementType(node.Name, AsTypeOf(node), node.TypeHint, procedureUri);
         return new VBLocalVariableSymbol(
             workspaceRoot, procedureUri, node.Name, ScopeKind.Local, range, range,
-            ResolvedType: ResizableArrayType(elementType), DeclaredBy: LocalDeclarationKind.ReDim);
+            ResolvedType: VBResizableArrayType.Of(elementType), DeclaredBy: LocalDeclarationKind.ReDim);
     }
 
     // the array a ReDim of a script's code declares (BuildLocals, ofTheModule): the module's, marked as implicit as an implicit module variable is, so that a
@@ -1124,7 +1114,7 @@ public sealed class SymbolBuilder(Uri workspaceRoot, Uri moduleUri, ScopeKind me
     {
         var range = RangeOf(node);
         var elementType = ArrayElementType(node.Name, AsTypeOf(node), node.TypeHint, moduleUri);
-        return new VBModuleFieldVariableMemberSymbol(workspaceRoot, moduleUri, node.Name, memberScope, ResizableArrayType(elementType), range, range,
+        return new VBModuleFieldVariableMemberSymbol(workspaceRoot, moduleUri, node.Name, memberScope, VBResizableArrayType.Of(elementType), range, range,
                 AccessModifier.Implicit)
             .With(SymbolProperties.ImplicitlyDeclared, true);
     }
@@ -1149,15 +1139,11 @@ public sealed class SymbolBuilder(Uri workspaceRoot, Uri moduleUri, ScopeKind me
 
         if (bounds is not null || asType is { IsArrayDef: true })
         {
-            return ResizableArrayType(elementType);
+            return VBResizableArrayType.Of(elementType);
         }
 
         return elementType;
     }
-
-    // RD-VBAL 2.4.1.3: a dynamic Byte() array binds the specialized VBResizableByteArrayType.
-    private static VBType ResizableArrayType(VBType elementType)
-        => elementType is VBByteType ? VBResizableByteArrayType.TypeInfo : new VBResizableArrayType(elementType);
 
     private static SourceRange RangeOf(SyntaxNode node) => node.SourceLocation.Range;
 }

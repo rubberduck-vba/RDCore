@@ -3,6 +3,8 @@ using RDCore.LanguageServer.Parsing;
 using RDCore.LanguageServer.Workspace.Services;
 using RDCore.Runtime.LanguageCore.Symbols;
 using RDCore.SDK.Model;
+using RDCore.SDK.Model.AST;
+using RDCore.SDK.Model.AST.Declarations;
 using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Model.Symbols.Abstract;
 using RDCore.SDK.Runtime.Abstract.Execution;
@@ -37,6 +39,29 @@ internal interface IReferencedProjectService
     /// </summary>
     /// <param name="projectRoot">The folder of the project.</param>
     IReadOnlyList<ReferencedProject> ProjectsReferencedBy(string projectRoot) => [];
+
+    /// <summary>
+    /// The name a project is composed under (<see cref="Compose"/>), as its project file gives it; the primary project's, which a document of no project's
+    /// has too, is the server's project's. None when the file gives none.
+    /// </summary>
+    /// <param name="projectRoot">The folder of the project; empty for a document of no project's.</param>
+    string? NameOf(string projectRoot);
+
+    /// <summary>
+    /// A project composed of its modules, as every service that binds its names composes it: among what it references (<see cref="LibrariesOf"/>), under its
+    /// name, each document module with the host document it is the code of, and each module of parts with the directives its parts state.
+    /// </summary>
+    /// <param name="workspaceRoot">The root the project's symbols are addressed under.</param>
+    /// <param name="projectRoot">The folder of the project; empty for a document of no project's, which references what the server's project does.</param>
+    /// <param name="modules">The project's modules, each assembled from its parts (<see cref="ParsedModule.Assemble"/>).</param>
+    /// <param name="compositions">Where the composition is taken from when it is made of the very same; none composes it anew.</param>
+    /// <param name="token">Stops the collecting of the modules of a project referenced.</param>
+    /// <param name="referenced">
+    /// The symbols of projects it references, by the name of each, that an edit would compose them of, in place of their modules as they are parsed; none
+    /// composes each as it is.
+    /// </param>
+    WorkspaceComposition Compose(Uri workspaceRoot, string projectRoot, IReadOnlyList<ParsedModule> modules, WorkspaceCompositionCache? compositions = null,
+        CancellationToken token = default, IReadOnlyDictionary<string, IReadOnlyList<Symbol>>? referenced = null);
 }
 
 /// <summary>
@@ -81,8 +106,10 @@ internal sealed class ReferencedProjectService(
     public IReadOnlyList<Symbol> LibrariesOf(Uri workspaceRoot, string projectRoot, CancellationToken token = default)
         => LibrariesOf(workspaceRoot, projectRoot, new HashSet<string>(StringComparer.OrdinalIgnoreCase), token);
 
-    // the projects being composed, each for the one before it, are those a reference to closes a circle.
-    private IReadOnlyList<Symbol> LibrariesOf(Uri workspaceRoot, string projectRoot, HashSet<string> composing, CancellationToken token)
+    // the projects being composed, each for the one before it, are those a reference to closes a circle. A project referenced that an edit gives the symbols
+    // of is composed of them, and the list made of them is not kept: the workspace as it is has other symbols.
+    private IReadOnlyList<Symbol> LibrariesOf(Uri workspaceRoot, string projectRoot, HashSet<string> composing, CancellationToken token,
+        IReadOnlyDictionary<string, IReadOnlyList<Symbol>>? given = null)
     {
         // a document of a server with no workspace is a project of its own, which references what the server's project does.
         if (projectRoot.Length == 0 || documents.WorkspaceRoot.Length == 0)
@@ -106,7 +133,7 @@ internal sealed class ReferencedProjectService(
         foreach (var reference in references.Where(reference => reference.IsProject))
         {
             if (composing.Contains(reference.Name) || !priorities.TryGetValue(reference.Name, out var priority)
-                || SymbolsOf(reference.Name, composing, token) is not { } symbols)
+                || (given?.GetValueOrDefault(reference.Name) ?? SymbolsOf(reference.Name, composing, token)) is not { } symbols)
             {
                 continue;
             }
@@ -115,6 +142,11 @@ internal sealed class ReferencedProjectService(
         }
 
         composing.Remove(name);
+        if (given is not null)
+        {
+            return [.. own, .. referenced.SelectMany(other => ReferencedProjectSymbols.Of(workspaceRoot, other.Name, other.Symbols, other.Priority))];
+        }
+
         var key = (workspaceRoot.AbsoluteUri, projectRoot);
         lock (_sync)
         {
@@ -135,8 +167,10 @@ internal sealed class ReferencedProjectService(
 
     public IReadOnlyList<ReferencedProject> ProjectsReferencedBy(string projectRoot)
     {
+        // a project that references no project of the workspace has none to look up among its libraries.
         if (projectRoot.Length == 0 || documents.WorkspaceRoot.Length == 0
-            || projects.Projects.FirstOrDefault(candidate => WorkspacePaths.Same(candidate.Root, projectRoot))?.Project.ProjectInfo is not { } project)
+            || projects.Projects.FirstOrDefault(candidate => WorkspacePaths.Same(candidate.Root, projectRoot))?.Project.ProjectInfo is not { } project
+            || !(project.References ?? []).Any(reference => reference.IsProject))
         {
             return [];
         }
@@ -172,11 +206,53 @@ internal sealed class ReferencedProjectService(
         }
 
         var root = SymbolUri.Root(WorkspacePaths.Same(project.Root, documents.WorkspaceRoot) ? documents.WorkspaceRoot : project.Root);
-        var (_, modules, hosts) = ProjectModules.Collect(documents, parsing, project.Root, root, token);
-        var composition = _compositions.GetOrCompose(
-            root, [.. modules.Select(module => (module.Uri, module.Kind, module.Parse))], resolver, projectName: project.Project.ProjectInfo.Name,
-            implicitScope: options.Value.Workspace.SupportedLanguage.ImplicitDeclarationScope, libraries: LibrariesOf(root, project.Root, composing, token),
-            documentHosts: hosts, directives: ParsedModule.DirectivesOf(modules));
-        return composition.Symbols ?? [];
+        var (_, modules) = ProjectModules.Collect(documents, parsing, project.Root, root, token);
+        return Compose(root, project.Root, modules, LibrariesOf(root, project.Root, composing, token), _compositions).Symbols ?? [];
+    }
+
+    public WorkspaceComposition Compose(Uri workspaceRoot, string projectRoot, IReadOnlyList<ParsedModule> modules,
+        WorkspaceCompositionCache? compositions = null, CancellationToken token = default,
+        IReadOnlyDictionary<string, IReadOnlyList<Symbol>>? referenced = null)
+        => Compose(workspaceRoot, projectRoot, modules,
+            LibrariesOf(workspaceRoot, projectRoot, new HashSet<string>(StringComparer.OrdinalIgnoreCase), token, referenced), compositions);
+
+    private WorkspaceComposition Compose(
+        Uri workspaceRoot, string projectRoot, IReadOnlyList<ParsedModule> modules, IReadOnlyList<Symbol> symbols, WorkspaceCompositionCache? compositions)
+    {
+        IReadOnlyList<(Uri, ModuleType, ModuleParseResult)> parsed = [.. modules.Select(module => (module.Uri, module.Kind, module.Parse))];
+        var name = NameOf(projectRoot);
+        var scope = options.Value.Workspace.SupportedLanguage.ImplicitDeclarationScope;
+        var is64Bit = options.Value.Environment.Is64Bit;
+        var hosts = HostsOf(modules);
+        var directives = ParsedModule.DirectivesOf(modules);
+        return compositions is null
+            ? WorkspaceSymbolResolver.ComposeWithScopes(workspaceRoot, parsed, resolver, is64Bit, name, scope, symbols, hosts, directives)
+            : compositions.GetOrCompose(workspaceRoot, parsed, resolver, is64Bit, name, scope, symbols, hosts, directives);
+    }
+
+    public string? NameOf(string projectRoot)
+    {
+        var name = projects.Projects.FirstOrDefault(candidate => projectRoot.Length > 0 && WorkspacePaths.Same(candidate.Root, projectRoot))
+                ?.Project.ProjectInfo.Name
+            ?? (projectRoot.Length == 0 || WorkspacePaths.Same(projectRoot, documents.WorkspaceRoot) ? libraries.ProjectName : null);
+        return string.IsNullOrEmpty(name) ? null : name;
+    }
+
+    // what host document each document module is the code of, by the module's name: a host document is the code of the file's own module, which has the
+    // name the file's parse declares, or else the file's name.
+    private Dictionary<string, DocClassType> HostsOf(IEnumerable<ParsedModule> modules)
+    {
+        var hosts = new Dictionary<string, DocClassType>(StringComparer.OrdinalIgnoreCase);
+        foreach (var module in modules)
+        {
+            if (module.Document is { } file && documents.TryGetDocument(file, out var document) && document.Super is { } super
+                && string.Equals(module.Name, (parsing.TryGetCached(file, out var parse) ? parse.SyntaxTree?.GetDeclaredName() : null) ?? document.Name,
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                hosts.TryAdd(module.Name, super);
+            }
+        }
+
+        return hosts;
     }
 }

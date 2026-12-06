@@ -1,4 +1,5 @@
 using RDCore.SDK.Model;
+using RDCore.SDK.Semantics;
 using RDCore.SDK.Model.AST.Abstract;
 using RDCore.SDK.Model.AST.Expressions;
 using RDCore.SDK.Model.Errors;
@@ -29,7 +30,7 @@ public static class ParamArrayStaticSemantics
             return null;
         }
 
-        var own = parameters.Where(parameter => !(parameter.Name == "Me" && parameter.ParameterKind == ParameterKind.ImplicitByRef)).ToImmutableArray();
+        var own = MemberParameters.WithoutMe(parameters);
         var position = 0;
         foreach (var argument in arguments)
         {
@@ -58,12 +59,21 @@ public static class ParamArrayStaticSemantics
                 continue;
             }
 
-            return VBCompileErrorInfo.For(VBCompileErrorId.InvalidParamArrayUse, value.Location,
+            return VBCompileErrorInfo.For(VBCompileErrorId.InvalidParamArrayUse, value.SourceLocation,
                 string.Format(Exceptions.VBCompileError_InvalidParamArrayUse_ByRef_Verbose, paramArray.Name, parameter.Name));
         }
 
         return null;
     }
+
+    // `ReDim p(5)`, `ReDim Preserve p(5)`, `Erase p`: a ParamArray has the dimensions of the arguments the call collected, which MS-VBA refuses to change
+    // ("Invalid ParamArray use", observed in Excel), where another array assigned to it runs (MS-VBAL §5.3.1.5: a resizable array).
+    public static VBCompileErrorInfo? DimensionsError(StaticEvaluationContext context, ExpressionNode target, string statement)
+        => target is SimpleNameExpressionNode name
+            && context.Resolver.ResolveValue(name, ScopeKind.Local, context.Scope.Uri).Symbol is ParamArrayParameterSymbol paramArray
+            ? VBCompileErrorInfo.For(VBCompileErrorId.InvalidParamArrayUse, target.SourceLocation,
+                string.Format(Exceptions.VBCompileError_InvalidParamArrayUse_Dimensions_Verbose, statement, paramArray.Name))
+            : null;
 
     // `(p)` is `p` let-coerced (MS-VBAL §5.6.6), which MS-VBA refuses all the same.
     private static ExpressionNode Unparenthesized(ExpressionNode expression)

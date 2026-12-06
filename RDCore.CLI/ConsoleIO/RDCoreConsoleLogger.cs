@@ -1,26 +1,9 @@
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using RDCore.CLI.ConsoleIO.Model;
-using RDCore.SDK.Model.Errors;
-using RDCore.SDK.Model.Errors.Abstract;
 using RDCore.SDK.Server.Configuration;
 
 namespace RDCore.CLI.ConsoleIO;
-
-public interface IRDCoreLogger : ILogger
-{
-    void Log(LogLevel level, string title, string message, string verbose);
-
-    void Log(VBSyntaxErrorInfo error);
-
-    void Log(VBCompileErrorInfo error);
-
-    void Log(VBRuntimeErrorInfo error);
-
-    void Log(VBApplicationErrorInfo error);
-
-    void Log(Exception exception);
-}
 
 public sealed class RDCoreConsoleLoggerProvider(IOptions<SdkServerOptions> options, IConsoleMessageWriter writer) : ILoggerProvider
 {
@@ -31,7 +14,7 @@ public sealed class RDCoreConsoleLoggerProvider(IOptions<SdkServerOptions> optio
     }
 }
 
-public class RDCoreConsoleLogger(IOptions<SdkServerOptions> options, IConsoleMessageWriter writer) : IRDCoreLogger
+public class RDCoreConsoleLogger(IOptions<SdkServerOptions> options, IConsoleMessageWriter writer) : ILogger
 {
     private sealed class NullScope : IDisposable
     {
@@ -45,8 +28,6 @@ public class RDCoreConsoleLogger(IOptions<SdkServerOptions> options, IConsoleMes
         => logLevel != LogLevel.None
            && options.Value.TraceLevel != LogLevel.None
            && logLevel >= options.Value.TraceLevel;
-
-    public void Log(ConsoleMessageBuilder builder) => writer.WriteMessage(builder);
 
     public void Log(LogLevel level, string title, string message, string verbose)
     {
@@ -65,8 +46,7 @@ public class RDCoreConsoleLogger(IOptions<SdkServerOptions> options, IConsoleMes
         };
 
         // ConsoleMessageBuilder is immutable: each With* returns a new instance, so the chain is
-        // reassigned. No timestamp — a console line is not a log-file line; a caller that wants one
-        // adds it explicitly, and a future file renderer of the same builder can add its own.
+        // reassigned. A console line carries no timestamp.
         var builder = new ConsoleMessageBuilder()
             .WithKind(kind)
             .WithTitle(title)
@@ -79,34 +59,7 @@ public class RDCoreConsoleLogger(IOptions<SdkServerOptions> options, IConsoleMes
         writer.WriteMessage(builder);
     }
 
-    private void Log(VBErrorInfo error, string code)
-    {
-        if (!IsEnabled(LogLevel.Error))
-        {
-            return;
-        }
-
-        var builder = new ConsoleMessageBuilder()
-            .WithKind(MessageKind.Error)
-            .WithTitle(code)
-            .WithMessageBody(error.Description);
-        if (options.Value.Verbose)
-        {
-            builder = builder.WithVerbose(error.Verbose);
-        }
-
-        writer.WriteMessage(builder);
-    }
-
-    public void Log(VBSyntaxErrorInfo error) => Log(error, error.ToDiagnosticCode());
-
-    public void Log(VBCompileErrorInfo error) => Log(error, error.ToDiagnosticCode());
-
-    public void Log(VBRuntimeErrorInfo error) => Log(error, error.ToDiagnosticCode());
-
-    public void Log(VBApplicationErrorInfo error) => Log(error, error.ToDiagnosticCode());
-
-    public void Log(Exception exception)
+    private void Log(Exception exception)
     {
         if (!IsEnabled(LogLevel.Critical))
         {
@@ -140,18 +93,6 @@ public class RDCoreConsoleLogger(IOptions<SdkServerOptions> options, IConsoleMes
 
         switch (state)
         {
-            case VBSyntaxErrorInfo syntaxError:
-                Log(syntaxError);
-                break;
-            case VBCompileErrorInfo compileError:
-                Log(compileError);
-                break;
-            case VBRuntimeErrorInfo runtimeError:
-                Log(runtimeError);
-                break;
-            case VBApplicationErrorInfo appError:
-                Log(appError);
-                break;
             case string message:
                 Log(logLevel, string.Empty, message, string.Empty);
                 break;

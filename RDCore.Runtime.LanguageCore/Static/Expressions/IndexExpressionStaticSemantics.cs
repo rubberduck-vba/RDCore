@@ -46,7 +46,7 @@ public sealed record class IndexExpressionStaticSemantics : IStaticSemantics
         // neither an array nor an object: MS-VBA rejects indexing it at compile time with a type mismatch (Excel-verified).
         if (index.Callee is IndexExpressionNode && callee is VBNumericType or VBStringType or VBBooleanType or VBDateType)
         {
-            return StaticSemanticsEvaluationResult.Error(VBCompileErrorInfo.For(VBCompileErrorId.TypeMismatch, expression.Location,
+            return StaticSemanticsEvaluationResult.Error(VBCompileErrorInfo.For(VBCompileErrorId.TypeMismatch, expression.SourceLocation,
                 string.Format(Exceptions.VBIndex_NothingToIndex_Verbose, callee.Name)));
         }
         if (callee is VBVariantType or VBObjectType)
@@ -76,7 +76,8 @@ public sealed record class IndexExpressionStaticSemantics : IStaticSemantics
             var classType = CurrentTypes.Of(context.Resolver, declaredClass);
             if (classType.DefaultMember is not { } defaultMember)
             {
-                return StaticSemanticsEvaluationResult.Error(VBCompileErrorInfo.For(VBCompileErrorId.MethodOrDataMemberNotFound, expression.Location, classType.Name));
+                return StaticSemanticsEvaluationResult.Error(VBCompileErrorInfo.For(VBCompileErrorId.MethodOrDataMemberNotFound, expression.SourceLocation,
+                    classType.Name));
             }
 
             // a default member that takes no parameters is called with none: the analysis restarts on what it returns, given the same argument list.
@@ -95,7 +96,8 @@ public sealed record class IndexExpressionStaticSemantics : IStaticSemantics
         if (callee is VBUnknownType && index.Callee is SimpleNameExpressionNode name && context.Scope is { } scope && context.Resolver is not null
             && context.Resolver.ResolveValue(name, RDCore.SDK.Model.Symbols.Abstract.ScopeKind.Local, scope.Uri) is { IsResolved: false, IsError: false })
         {
-            return StaticSemanticsEvaluationResult.Error(VBCompileErrorInfo.For(VBCompileErrorId.SubOrFunctionNotDefined, index.Callee.Location, name.WrittenName));
+            return StaticSemanticsEvaluationResult.Error(VBCompileErrorInfo.For(VBCompileErrorId.SubOrFunctionNotDefined, index.Callee.SourceLocation,
+                name.WrittenName));
         }
 
         // callee is already classified as a property/function/subroutine reference (its declared type

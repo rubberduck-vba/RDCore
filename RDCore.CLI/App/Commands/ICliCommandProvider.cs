@@ -5,7 +5,7 @@ using RDCore.SDK.Extensibility;
 namespace RDCore.CLI.App.Commands;
 
 /// <summary>
-/// Contributes <see cref="ICliCommand"/>s to the <see cref="ICliCommandDispatcher"/>. The dispatcher
+/// Contributes <see cref="ICliCommand"/>s to the <see cref="CliCommandDispatcher"/>. The dispatcher
 /// aggregates every registered provider; the native provider is registered first and wins name
 /// collisions.
 /// </summary>
@@ -32,7 +32,7 @@ internal sealed class ExtensionCliCommandProvider(IExtensionsProvider extensions
     {
         foreach (var extension in extensions.Discover())
         {
-            if (!extension.Capabilities.Any(capability => capability.Name == nameof(CliCommand) && capability.IsSupported))
+            if (!extension.Provides<CliCommand>())
             {
                 continue;
             }

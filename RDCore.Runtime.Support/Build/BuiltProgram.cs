@@ -28,15 +28,18 @@ namespace RDCore.Runtime.Support.Build;
 internal sealed record class BuiltEnvironment(
     bool Is64Bit, int Lcid, int AnsiCodePage, bool SupportsOptionCompareDatabase, OptionCompare DatabaseCompare, VBErlLineNumbering ErlLineNumbering,
     bool AllowDllImports, bool AllowAutomation, bool LegacyRegistrySettings, VBBuildConfiguration Configuration, bool ReleaseDropsDebugStatements,
-    VBErlAfterErrClear ErlAfterErrClear, VBOperatingSystem OperatingSystem, string? Language = null)
+    VBErlAfterErrClear ErlAfterErrClear, VBOperatingSystem OperatingSystem, string? Language = null, RegionalSettings? Regional = null,
+    bool Win64OnlySetOnWindows = false)
 {
     // Language: the identifier of the language the program was built in, which decides its libraries where it runs as where it was built. A program built
-    // before it was recorded has none, and runs in RD-VBA, as it was built.
-    public static BuiltEnvironment Of(IRuntimeEnvironmentProfile environment) => new(
+    // before it was recorded has none, and runs in RD-VBA, as it was built. Regional: the regional settings it was built with, which it writes and reads
+    // numbers and dates by wherever it runs; a program that has none recorded uses en-US's, the default.
+    public static BuiltEnvironment Of(RuntimeEnvironmentProfile environment) => new(
         environment.Is64Bit, environment.Lcid, environment.AnsiCodePage, environment.SupportsOptionCompareDatabase, environment.DatabaseCompare,
         environment.ErlLineNumbering, !environment.ExecutionPolicy.LibraryImports.Refuses, !environment.ExecutionPolicy.Automation.Refuses,
         environment.LegacyRegistrySettings, environment.Configuration,
-        environment.ReleaseDropsDebugStatements, environment.ErlAfterErrClear, environment.OperatingSystem, environment.Language.Id);
+        environment.ReleaseDropsDebugStatements, environment.ErlAfterErrClear, environment.OperatingSystem, environment.Language.Id, environment.Regional,
+        environment.Win64OnlySetOnWindows);
 
     // the procedures of a built program run compiled. Not serialized: the profile's encoding is no JSON.
     [System.Text.Json.Serialization.JsonIgnore]
@@ -44,7 +47,8 @@ internal sealed record class BuiltEnvironment(
         Is64Bit, Lcid, AnsiCodePage, SupportsOptionCompareDatabase, DatabaseCompare, ErlLineNumbering, AllowDllImports, AllowAutomation: AllowAutomation,
         LegacyRegistrySettings: LegacyRegistrySettings, ExecutionEngine: VBExecutionEngine.Compiled, Configuration: Configuration,
         ReleaseDropsDebugStatements: ReleaseDropsDebugStatements, ErlAfterErrClear: ErlAfterErrClear, OperatingSystem: OperatingSystem,
-        SourceLanguage: SupportedLanguages.TryGet(Language, out var language) ? language : null);
+        SourceLanguage: SupportedLanguages.TryGet(Language, out var language) ? language : null, RegionalSettings: Regional,
+        Win64OnlySetOnWindows: Win64OnlySetOnWindows);
 }
 
 // a module of the project as the build read it: its name and its kind, which its source says and which the program cannot read where it runs. A file of
@@ -55,6 +59,12 @@ internal sealed record class BuiltModule(string RelativeUri, string Name, Module
     public bool IsBlock { get; init; }
 
     public bool IsPartial { get; init; }
+
+    // the modules of each file, by its path relative to the root, as a session is composed with them (EnvironmentSessionProvider.Compose).
+    public static IReadOnlyDictionary<string, IReadOnlyList<DeclaredModule>> Known(IEnumerable<BuiltModule> modules) => modules
+        .GroupBy(module => module.RelativeUri, StringComparer.Ordinal).ToDictionary(file => file.Key, IReadOnlyList<DeclaredModule> (file) =>
+            [.. file.Select(module => new DeclaredModule(module.Name, module.Kind, module.IsBlock) { IsPartial = module.IsPartial })],
+        StringComparer.Ordinal);
 }
 
 // the load of the workspace as the build made it (Definitions: in order, every module's types, then declarations, then code), replayed when the program
@@ -169,8 +179,7 @@ public static class BuiltProgram
 
         var fileSystem = new FileSystem();
         extensions ??= ExtensionLibrariesOf(image, fileSystem);
-        if (image.ExtensionLibraries.FirstOrDefault(name => !extensions.Any(
-            extension => string.Equals(extension.Library.Name, name, StringComparison.OrdinalIgnoreCase))) is { } missing)
+        if (ProgramServices.NotGiven(image.ExtensionLibraries, extensions) is [var missing, ..])
         {
             throw new InvalidDataException($"{program.GetName().Name} calls the library '{missing}' of an extension, which its folder does not hold.");
         }
@@ -181,23 +190,13 @@ public static class BuiltProgram
         using var provider = new EnvironmentSessionProvider(image.Environment.Profile, fileSystem, NullLogger<EnvironmentSessionProvider>.Instance,
             libraries ?? new DirectoryLibrarySource(fileSystem, Path.Combine(AppContext.BaseDirectory, LibrariesFolder)),
             extensions.Count > 0 ? (world ?? MachineExternal.World) with { ExtensionLibraries = extensions } : world);
-        provider.Compose(image.Project, image.Root, image.Modules.GroupBy(module => module.RelativeUri, StringComparer.Ordinal).ToDictionary(
-            file => file.Key, IReadOnlyList<DeclaredModule> (file) =>
-                [.. file.Select(module => new DeclaredModule(module.Name, module.Kind, module.IsBlock) { IsPartial = module.IsPartial })],
-            StringComparer.Ordinal), image.ReferencedProjects);
+        provider.Compose(image.Project, image.Root, BuiltModule.Known(image.Modules), image.ReferencedProjects);
         // App is the program's executable, or its assembly when it runs with dotnet; it is another instance when one of the same executable holds its name.
         var executable = ExecutableOf(program) ?? Path.Combine(AppContext.BaseDirectory, program.GetName().Name!);
         using var instance = new Mutex(initiallyOwned: false, InstanceName(executable), out var first);
         SessionApplication.Of(provider.Session).Built(image.Project.Name, executable, prevInstance: !first);
-        var define = new DefineSymbolsHandler(provider, new ProjectAnalysisSessions(image.Environment.Profile, fileSystem, NullLogger<ProjectAnalysisSessions>.Instance), errorDetails, NullLogger<DefineSymbolsHandler>.Instance);
-        foreach (var definition in image.Definitions)
-        {
-            var defined = await define.Handle(definition, token);
-            if (defined.CodeErrors.Count > 0)
-            {
-                throw new InvalidDataException($"{definition.ModuleName}: {string.Join("; ", defined.CodeErrors)}");
-            }
-        }
+        await DefineSymbolsHandler.DefineAgainAsync(provider, image.Environment.Profile, fileSystem, image.Definitions, errorDetails,
+            NullLogger<DefineSymbolsHandler>.Instance, replay: null, token);
 
         _ = ProgramAssembly.Bind(provider.Image, program);
         var build = new ProjectBuild { EntryPoint = $"{image.EntryModule}.{image.EntryPoint}" };

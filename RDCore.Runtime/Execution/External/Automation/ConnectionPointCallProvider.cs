@@ -9,6 +9,7 @@ using RDCore.SDK.Model.Values.Intrinsic;
 using RDCore.SDK.Model.Values.Runtime;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Runtime.Shared;
+using RDCore.SDK.Semantics;
 
 namespace RDCore.Runtime.Execution.External.Automation;
 
@@ -65,7 +66,7 @@ public sealed class ConnectionPointCallProvider(IRuntimeSession session, IAutoma
             return Returned(InvalidArgument);
         }
 
-        var parameters = RuntimeProcedureInvoker.GetParameters(request.Member);
+        var parameters = MemberParameters.Of(request.Member);
         var sink = ObjectOf(request.Arguments[0], resolver);
         var connect = Dereference(request.Arguments[2], VBLongType.TypeInfo, resolver, out _) is var flag
             && VBLongType.TypeInfo.CreateValue(new ValueBindingHandle(flag)) is VBLongValue { Value: not 0 };

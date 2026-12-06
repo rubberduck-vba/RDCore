@@ -140,7 +140,7 @@ public sealed class VBObjectLetCoercionDefaultMemberTests
         // SymbolBuilder.BuildParameters synthesizes this same "Me" parameter at slot 0 of every real
         // class-instance member (rdcore-me-implicit-parameter-design) - mirrored here since this test
         // builds the symbol directly, bypassing that builder.
-        var me = new VBParameterSymbol(Root, getStub.Uri, "Me", R, R, ParameterKind.ImplicitByRef, VBObjectType.TypeInfo);
+        var me = VBParameterSymbol.ImplicitMe(Root, getStub.Uri, R);
         var defaultMember = (VBTypeMemberSymbol)(getStub with { ResolvedType = VBLongType.TypeInfo, Parameters = [me] })
             .With(SymbolProperties.UserMemId, WellKnownDispIds.Value);
         var widget = new VBClassModuleSymbol(Root, Root, "Widget") { Members = [defaultMember] };
@@ -166,7 +166,7 @@ public sealed class VBObjectLetCoercionDefaultMemberTests
         // default-argument filling of its own, so GetObjectSimpleDataValue supplies it.
     {
         var getStub = new VBPropertyGetMemberSymbol(Root, Root, ScopeKind.Instance, "Value", R, R, AccessModifier.Public);
-        var me = new VBParameterSymbol(Root, getStub.Uri, "Me", R, R, ParameterKind.ImplicitByRef, VBObjectType.TypeInfo);
+        var me = VBParameterSymbol.ImplicitMe(Root, getStub.Uri, R);
         var n = new VBParameterSymbol(Root, getStub.Uri, "n", R, R, ParameterKind.ExplicitByVal, VBLongType.TypeInfo, IsOptional: true, DefaultValue: TestExpressions.Literal(new VBLongValue(42)));
         var defaultMember = (VBTypeMemberSymbol)(getStub with { ResolvedType = VBLongType.TypeInfo, Parameters = [me, n] })
             .With(SymbolProperties.UserMemId, WellKnownDispIds.Value);
@@ -193,7 +193,7 @@ public sealed class VBObjectLetCoercionDefaultMemberTests
         // VB6's Forms and Excel's UserForms are measured.
     {
         var getStub = new VBPropertyGetMemberSymbol(Root, Root, ScopeKind.Instance, "Value", R, R, AccessModifier.Public);
-        var me = new VBParameterSymbol(Root, getStub.Uri, "Me", R, R, ParameterKind.ImplicitByRef, VBObjectType.TypeInfo);
+        var me = VBParameterSymbol.ImplicitMe(Root, getStub.Uri, R);
         var n = new VBParameterSymbol(Root, getStub.Uri, "n", R, R, ParameterKind.ExplicitByVal, VBLongType.TypeInfo);
         var defaultMember = (VBTypeMemberSymbol)(getStub with { ResolvedType = VBLongType.TypeInfo, Parameters = [me, n] })
             .With(SymbolProperties.UserMemId, WellKnownDispIds.Value);

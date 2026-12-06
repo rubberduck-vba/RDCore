@@ -86,7 +86,7 @@ public record class VBObjectLetCoercionRuntimeSemantics(
     {
         if (Session is not { } session || !session.Symbols.TryGetInstance(value.Value, out var instance))
         {
-            return LetCoercionResult.Error(VBRuntimeErrorInfo.For(VBRuntimeErrorId.InternalError, expression.Location,
+            return LetCoercionResult.Error(VBRuntimeErrorInfo.For(VBRuntimeErrorId.InternalError, expression.SourceLocation,
                 Exceptions.VBRuntimeInternalError_LetCoercionStrategyWasNotApplicable));
         }
 
@@ -97,14 +97,14 @@ public record class VBObjectLetCoercionRuntimeSemantics(
         if (!ObjectDefaultMember.TryFind(instance.ClassModule, out var defaultMember))
         {
             return LetCoercionResult.Error(VBClassType.FromClassModule(instance.ClassModule).DefaultMember is not null
-                ? VBRuntimeErrorInfo.For(VBRuntimeErrorId.WrongNumberOfArgumentsOrInvalidPropertyAssignment, expression.Location,
+                ? VBRuntimeErrorInfo.For(VBRuntimeErrorId.WrongNumberOfArgumentsOrInvalidPropertyAssignment, expression.SourceLocation,
                     "The object's default member takes an argument, which reading its value does not give it.")
                 : OnLetCoercionObjectDoesntSupportThisPropertyOrMethod(expression, frame));
         }
 
         if (ProcedureInvoker is not { } invoker)
         {
-            return LetCoercionResult.Error(VBRuntimeErrorInfo.For(VBRuntimeErrorId.InternalError, expression.Location,
+            return LetCoercionResult.Error(VBRuntimeErrorInfo.For(VBRuntimeErrorId.InternalError, expression.SourceLocation,
                 Exceptions.VBRuntimeInternalError_LetCoercionStrategyWasNotApplicable));
         }
 
@@ -131,7 +131,7 @@ public record class VBObjectLetCoercionRuntimeSemantics(
     // halt says) or the platform failed.
     private static LetCoercionResult Failed(
         IRuntimeSession session, RuntimeSemanticsEvaluationResult call, ExpressionNode expression, VBReturningMemberSymbol member)
-        => LetCoercionResult.Error(call.ErrorInfo ?? VBRuntimeErrorInfo.For(VBRuntimeErrorId.InternalError, expression.Location, string.Format(
+        => LetCoercionResult.Error(call.ErrorInfo ?? VBRuntimeErrorInfo.For(VBRuntimeErrorId.InternalError, expression.SourceLocation, string.Format(
             session.Halt.Pending is null
                 ? Exceptions.VBRuntimeInternalError_LetCoercionDefaultMemberGaveNoError
                 : Exceptions.VBRuntimeInternalError_LetCoercionDefaultMemberStopped,
@@ -155,10 +155,10 @@ public record class VBObjectLetCoercionRuntimeSemantics(
     /// <param name="verbose">A detailed <c>Verbose</c> message about the error.</param>
     protected static LetCoercionResult OnLetCoercionObjectVariableNotSet(ExpressionNode expression, string verbose)
         => LetCoercionResult.Error(VBRuntimeErrorInfo.For(
-            VBRuntimeErrorId.ObjectVariableOrWithBlockVariableNotSet, expression.Location, verbose));
+            VBRuntimeErrorId.ObjectVariableOrWithBlockVariableNotSet, expression.SourceLocation, verbose));
 
     private VBRuntimeErrorInfo OnLetCoercionObjectDoesntSupportThisPropertyOrMethod(ExpressionNode expression, LetCoercionStackFrame frame) =>
-        VBRuntimeErrorInfo.For(VBRuntimeErrorId.ObjectDoesntSupportThisPropertyOrMethod, expression.Location,
+        VBRuntimeErrorInfo.For(VBRuntimeErrorId.ObjectDoesntSupportThisPropertyOrMethod, expression.SourceLocation,
             ErrorDetails.Record(Exceptions.LetCoercionRuntimeErrorExceptionObjectDoesntSupportThisPropertyOrMethod_Verbose, expression, [frame]));
 
     public override LetCoercionResult EvaluateLetCoercion(

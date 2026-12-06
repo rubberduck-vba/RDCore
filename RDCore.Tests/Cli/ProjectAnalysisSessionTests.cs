@@ -65,12 +65,12 @@ public sealed class ProjectAnalysisSessionTests
     // the host as it initializes: the runtime session is composed of the project it runs.
     private async Task ComposeAppAsync()
     {
-        var project = await new ProjectFileLoader(_files).LoadAsync(App);
+        var project = await TestProjectFileLoader.Of(_files).LoadAsync(App);
         _runtime.Compose(project.ProjectInfo, SymbolUri.Root(project.Uri));
     }
 
     private Task<HostProjectAnalyzeResult> AnalyzeAsync(string root)
-        => new HostProjectAnalyzeHandler(_runtime, _analyses, new ProjectFileLoader(_files), Microsoft.Extensions.Options.Options.Create(new RDCore.SDK.Server.Configuration.SdkAppOptions()),
+        => new HostProjectAnalyzeHandler(_runtime, _analyses, TestProjectFileLoader.Of(_files), Microsoft.Extensions.Options.Options.Create(new RDCore.SDK.Server.Configuration.SdkAppOptions()),
             NullLogger<HostProjectAnalyzeHandler>.Instance).Handle(new HostProjectAnalyzeParams { WorkspaceRoot = SymbolUri.Root(root) }, CancellationToken.None);
 
     // what the language server does for a project: its modules are defined under its root, in the phases, their code loaded.
@@ -80,7 +80,7 @@ public sealed class ProjectAnalysisSessionTests
         var parsed = Modules.Where(module => module.Root == root).Select(module => (
             Uri: SymbolUri.Module(workspaceRoot, module.Name), module.Name,
             Parse: new ModuleParser().Parse(new Uri(Path.Combine(root, module.Name + ".bas")), module.Source))).ToList();
-        var resolver = WorkspaceSymbolResolver.Compose(workspaceRoot, parsed.Select(module => (module.Uri, ModuleType.StdModule, module.Parse)), new IntrinsicSymbolResolver());
+        var resolver = WorkspaceSymbolResolver.Compose(workspaceRoot, parsed.Select(module => (module.Uri, ModuleType.StdModule, module.Parse)), new IntrinsicSymbolResolver(), true);
 
         var define = new DefineSymbolsHandler(_runtime, _analyses, Substitute.For<IErrorDetailsRecorder>(), NullLogger<DefineSymbolsHandler>.Instance);
         foreach (var codeOnly in new[] { false, true })

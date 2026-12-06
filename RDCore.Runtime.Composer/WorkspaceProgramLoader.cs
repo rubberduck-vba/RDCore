@@ -18,6 +18,7 @@ using RDCore.Runtime.Semantics;
 using RDCore.Symbols;
 using System.Diagnostics;
 using System.IO.Abstractions;
+using RDCore.SDK.Runtime;
 
 namespace RDCore.Runtime.Composer;
 
@@ -39,15 +40,15 @@ internal sealed class WorkspaceProgramLoader(
 
     // the language is the one the project file says, as the language server takes it, over the setting's: a project imported from a .vbp is Visual Basic 6.0
     // (SupportedLanguages.OfProject). No client names one here.
-    public static IRuntimeEnvironmentProfile InTheLanguageOf(ProgramWorkspace workspace, IRuntimeEnvironmentProfile profile)
+    public static RuntimeEnvironmentProfile InTheLanguageOf(ProgramWorkspace workspace, RuntimeEnvironmentProfile profile)
         => SupportedLanguages.OfProject(workspace.Project) is { } language && language != profile.Language
-            ? SDK.Runtime.RuntimeEnvironmentProfile.Of(profile) with { SourceLanguage = language }
+            ? profile with { SourceLanguage = language }
             : profile;
 
     // the workspace parsed, its symbols defined, its code loaded and swept, in a session composed for profile and reaching the outside world it is given
     // (outside), or the machine's when outside is null; what was defined in it, in order, kept in definitions when it is given. The caller disposes the
     // provider: the session's current directory is the workspace, which the caller may delete.
-    public async Task<LoadedProgram> LoadAsync(ProgramWorkspace workspace, IRuntimeEnvironmentProfile profile, ExternalWorld? outside, CancellationToken token,
+    public async Task<LoadedProgram> LoadAsync(ProgramWorkspace workspace, RuntimeEnvironmentProfile profile, ExternalWorld? outside, CancellationToken token,
         List<DefineSymbolsParams>? definitions = null)
     {
         var root = workspace.RootUri;
@@ -92,9 +93,9 @@ internal sealed class WorkspaceProgramLoader(
             var modules = Parsed(each.Workspace, projectRoot, problems, $"{each.Name}.", documents: null);
             var ownLibraries = LibrarySymbolProvider.Load(libraries, each.Workspace.Project, composed.Language);
             var projectResolver = WorkspaceSymbolResolver.Compose(
-                projectRoot, modules.Select(module => (module.Uri, module.Kind, module.Parse)), new IntrinsicSymbolResolver(composed.Is64Bit), each.Name,
-                scope, [.. new LibrarySymbolProvider(projectRoot, ownLibraries, composed.Is64Bit).ProvideSymbols()], HostsOf(each.Workspace),
-                ParsedModule.DirectivesOf(modules));
+                projectRoot, modules.Select(module => (module.Uri, module.Kind, module.Parse)), new IntrinsicSymbolResolver(composed.Is64Bit),
+                composed.Is64Bit, each.Name, scope, [.. new LibrarySymbolProvider(projectRoot, ownLibraries, composed.Is64Bit).ProvideSymbols()],
+                HostsOf(each.Workspace), ParsedModule.DirectivesOf(modules));
             return new ReferencedProjectModules(each.Name, referenced.Priorities.GetValueOrDefault(each.Name), projectRoot, modules, projectResolver);
         }).ToArray();
 
@@ -106,7 +107,7 @@ internal sealed class WorkspaceProgramLoader(
 
         var resolver = WorkspaceSymbolResolver.Compose(
             root, own.Select(module => (module.Uri, module.Kind, module.Parse)), new IntrinsicSymbolResolver(composed.Is64Bit),
-            workspace.Project.Name, scope, librarySymbols, HostsOf(workspace), ParsedModule.DirectivesOf(own));
+            composed.Is64Bit, workspace.Project.Name, scope, librarySymbols, HostsOf(workspace), ParsedModule.DirectivesOf(own));
 
         var define = new DefineSymbolsHandler(
             provider, new ProjectAnalysisSessions(composed, fileSystem, loggers.CreateLogger<ProjectAnalysisSessions>(), libraries, options),

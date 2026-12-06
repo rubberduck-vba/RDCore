@@ -55,7 +55,7 @@ public sealed class ImplementsRuntimeTests
         return result.InstructionList;
     }
 
-    private static VBParameterSymbol Me(Symbol owner) => new(Root, owner.Uri, "Me", R, R, ParameterKind.ImplicitByRef, VBObjectType.TypeInfo);
+    private static VBParameterSymbol Me(Symbol owner) => VBParameterSymbol.ImplicitMe(Root, owner.Uri, R);
 
     private static string[] Run(params string[] body)
     {
@@ -109,7 +109,7 @@ public sealed class ImplementsRuntimeTests
         var output = new RuntimeOutputBuffer();
         var session = RuntimeSessionComposer.Compose(
             new RuntimeEnvironmentProfile(Is64Bit: true, 0, 1252, false), [],
-            [new StdLibSymbolProvider(Root), new Provider([module, shape, disc, title, shapeDraw, shapeArea, ownDraw, implementedDraw, implementedArea, implementedTitle, main])],
+            [new StdLibSymbolProvider(Root, true), new Provider([module, shape, disc, title, shapeDraw, shapeArea, ownDraw, implementedDraw, implementedArea, implementedTitle, main])],
             output: output);
         var pipeline = RuntimeExecutionPipeline.Create(session, bodies, Substitute.For<IErrorDetailsRecorder>());
 

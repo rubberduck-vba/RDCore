@@ -32,7 +32,8 @@ public static class ReservedNameStaticSemantics
         var given = call.Arguments.Count(argument => argument is not MissingArgumentNode);
         return given == arity && given == call.Arguments.Length
             ? null
-            : VBCompileErrorInfo.For(VBCompileErrorId.SyntaxError, call.Location, string.Format(Exceptions.VBCompileError_ReservedNameArguments_Verbose, name, arity));
+            : VBCompileErrorInfo.For(VBCompileErrorId.SyntaxError, call.SourceLocation, string.Format(Exceptions.VBCompileError_ReservedNameArguments_Verbose,
+                name, arity));
     }
 
     public static ImmutableArray<VBCompileErrorInfo> CheckSyntax(ModuleNode module)
@@ -46,7 +47,7 @@ public static class ReservedNameStaticSemantics
         [
             .. nodes.OfType<SimpleNameExpressionNode>()
                 .Where(name => _arities.TryGetValue(name.IdentifierName, out _) && !callees.Contains(name))
-                .Select(name => VBCompileErrorInfo.For(VBCompileErrorId.SyntaxError, name.Location,
+                .Select(name => VBCompileErrorInfo.For(VBCompileErrorId.SyntaxError, name.SourceLocation,
                     string.Format(Exceptions.VBCompileError_ReservedNameArguments_Verbose, name.IdentifierName, _arities[name.IdentifierName]))),
         ];
     }

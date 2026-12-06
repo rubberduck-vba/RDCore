@@ -99,4 +99,29 @@ public sealed class CompiledNestedVariantLetTests
             "    Replaced = v",
             "End Function",
             .. Twice]), Sized, "aTb 3  1", ("Replaced", 1));
+
+    // a value computed on an extended intermediate (MS-VBAL §5.6.9.3), stored as a Double or given to Sgn, that calls: its subtype is not speculated,
+    // since a Variant that holds an object is given it by the interpreter, which would make the call again.
+    [TestMethod]
+    [DataRow("v = x * Half(1)", "T 1.5  1 ", DisplayName = "an operation of Doubles")]
+    [DataRow("v = Sgn(x * Half(1))", "T 1  1 ", DisplayName = "Sgn of an operation of Doubles")]
+    public async Task AVariantHoldingAnObject_GivenAnExtendedValueThatCalls_IsGivenItEvaluatedOnce(string statement, string printed)
+        => await AssertCompiledAsync(Program([
+            Counted,
+            "Public Sub Main()",
+            "    Debug.Print Replaced(); Calls",
+            "End Sub",
+            "Private Function Replaced() As Double",
+            "    Dim v As Variant, x As Double, i As Long",
+            "    For i = 1 To 1",
+            "        x = 3",
+            "        Set v = New Grid",
+            $"        {statement}",
+            "    Next",
+            "    Replaced = v",
+            "End Function",
+            "Private Function Half(ByVal y As Long) As Double",
+            "    Calls = Calls + 1",
+            "    Half = y / 2",
+            "End Function"]), Sized, printed, ("Replaced", 1));
 }

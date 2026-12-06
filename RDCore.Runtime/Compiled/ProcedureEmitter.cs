@@ -1,5 +1,6 @@
 using RDCore.Runtime.Execution;
 using RDCore.SDK.Model;
+using System.Diagnostics;
 using System.Reflection;
 using System.Reflection.Emit;
 
@@ -69,6 +70,10 @@ internal sealed partial class ProcedureEmitter
     private bool _recovers;
     private bool _dispatches;
     private LocalBuilder? _result;
+
+    // the half of a payload the activation gives out where compiled code holds the other (EmitHalfAddresses), declared once each is needed.
+    private LocalBuilder? _spareIntegral;
+    private LocalBuilder? _spareFloating;
 
     // a variable not read back from the frame (EmitReload): the interpreter runs the activation from pc, as the frame has it.
     private readonly Label _unread;
@@ -144,15 +149,22 @@ internal sealed partial class ProcedureEmitter
     {
         var interpret = il.DefineLabel();
         var read = new List<LocalBuilder>(analysis.Parameters.Count);
+        LocalBuilder? spareIntegral = null, spareFloating = null;
         foreach (var (slot, kind, byReference) in analysis.Parameters)
         {
             var local = il.DeclareLocal(byReference ? typeof(object) : ClrTypeOf(kind));
             il.Emit(OpCodes.Ldarg_0);
             il.Emit(OpCodes.Ldc_I4, slot);
-            il.Emit(OpCodes.Ldloca, local);
-            il.Emit(OpCodes.Call, Activation.GetMethod(byReference
-                ? nameof(CompiledActivation.TryReadReference)
-                : ScalarKinds.IsIntegral(kind) ? nameof(CompiledActivation.TryReadIntegral) : nameof(CompiledActivation.TryReadFloating))!);
+            if (byReference)
+            {
+                il.Emit(OpCodes.Ldloca, local);
+            }
+            else
+            {
+                EmitHalfAddresses(il, kind, local, ref spareIntegral, ref spareFloating);
+            }
+
+            il.Emit(OpCodes.Call, Activation.GetMethod(byReference ? nameof(CompiledActivation.TryReadReference) : nameof(CompiledActivation.TryRead))!);
             il.Emit(OpCodes.Brfalse, interpret);
             read.Add(local);
         }
@@ -292,6 +304,24 @@ internal sealed partial class ProcedureEmitter
     /// <summary>The CLR type a payload of <paramref name="kind"/> is held in: a <see cref="long"/> of an integral kind, a <see cref="double"/> of a floating-point one.</summary>
     internal static Type ClrTypeOf(ScalarKind kind) => ScalarKinds.IsIntegral(kind) ? typeof(long) : typeof(double);
 
+    // where the activation gives a payload in its two halves (CompiledActivation.TryRead): the address of local, of kind, for its half, and of a spare local
+    // for the other, whose value nothing reads.
+    private static void EmitHalfAddresses(ILGenerator il, ScalarKind kind, LocalBuilder local, ref LocalBuilder? spareIntegral, ref LocalBuilder? spareFloating)
+    {
+        if (ScalarKinds.IsIntegral(kind))
+        {
+            il.Emit(OpCodes.Ldloca, local);
+            il.Emit(OpCodes.Ldloca, spareFloating ??= il.DeclareLocal(typeof(double)));
+        }
+        else
+        {
+            il.Emit(OpCodes.Ldloca, spareIntegral ??= il.DeclareLocal(typeof(long)));
+            il.Emit(OpCodes.Ldloca, local);
+        }
+    }
+
+    private void EmitHalfAddresses(ScalarKind kind, LocalBuilder local) => EmitHalfAddresses(_il, kind, local, ref _spareIntegral, ref _spareFloating);
+
     // the parameters, as the entry is given them: its arguments after the activation - the cell of one passed by reference, which the activation holds for
     // its frame. Then the cell of each other slot held in one: a parameter passed by value given one holding its argument, a variable one holding its
     // type's default; the frame's own, when the activation has a frame that holds one, and the interpreter's from the start when it holds another binding.
@@ -335,14 +365,8 @@ internal sealed partial class ProcedureEmitter
         }
 
         // each Variant's cell, as the frame holds it: none, for one held otherwise, which compiled code then reads and writes nothing of - each statement
-        // that does is the interpreter's.
-        foreach (var (slot, cell) in _variants)
-        {
-            _il.Emit(OpCodes.Ldarg_0);
-            _il.Emit(OpCodes.Ldc_I4, slot);
-            _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.VariantCellOf))!);
-            _il.Emit(OpCodes.Stloc, cell);
-        }
+        // that does is the interpreter's. So are each String's cell and each record's holder.
+        EmitSlotCells(_variants, nameof(CompiledActivation.VariantCellOf));
 
         // each object's cell, as each Variant's is: a field's where the interpreter finds it (CompiledActivation.FieldCellOf).
         foreach (var (slot, cell) in _objects)
@@ -350,10 +374,35 @@ internal sealed partial class ProcedureEmitter
             EmitObjectCell(slot, cell, nameof(CompiledActivation.FieldCellOf));
         }
 
-        EmitRecordCells();
-
-        EmitTextCells();
+        EmitSlotCells(_records.Where(record => !_analysis.FieldSlots.Contains(record.Key)), nameof(CompiledActivation.RecordCellOf));
+        EmitSlotCells(_texts, nameof(CompiledActivation.StringCellOf));
         EmitArrayEntry();
+    }
+
+    // the cell of each slot, as the frame holds it (cellOf), into its local: at the entry, or found again after the interpreter ran an instruction or the
+    // program waited, when unread is given (EmitSlotCell).
+    private void EmitSlotCells(IEnumerable<KeyValuePair<int, LocalBuilder>> cells, string cellOf, Label? unread = null)
+    {
+        foreach (var (slot, cell) in cells)
+        {
+            EmitSlotCell(slot, cell, cellOf, unread);
+        }
+    }
+
+    // the cell of slot, as the frame holds it (cellOf), into cell. Found again, a reload that fails (CompiledActivation.FailsReload) goes to unread first.
+    private void EmitSlotCell(int slot, LocalBuilder cell, string cellOf, Label? unread)
+    {
+        if (unread is { } failed)
+        {
+            _il.Emit(OpCodes.Ldarg_0);
+            _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.FailsReload))!);
+            _il.Emit(OpCodes.Brtrue, failed);
+        }
+
+        _il.Emit(OpCodes.Ldarg_0);
+        _il.Emit(OpCodes.Ldc_I4, slot);
+        _il.Emit(OpCodes.Call, Activation.GetMethod(cellOf)!);
+        _il.Emit(OpCodes.Stloc, cell);
     }
 
     // the cell of a field, found where the interpreter finds it; none goes to orElse.
@@ -381,8 +430,8 @@ internal sealed partial class ProcedureEmitter
     {
         _il.Emit(OpCodes.Ldarg_0);
         _il.Emit(OpCodes.Ldc_I4, _cellNumbers[slot]);
-        loadValue();
-        _il.Emit(OpCodes.Call, Activation.GetMethod(ScalarKinds.IsIntegral(kind) ? nameof(CompiledActivation.CellOfIntegral) : nameof(CompiledActivation.CellOfFloating))!);
+        LoadAsBoth(kind, loadValue);
+        _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.CellOf))!);
         _il.Emit(OpCodes.Stloc, cell);
         _il.Emit(OpCodes.Ldloc, cell);
         _il.Emit(OpCodes.Brfalse, WalkBackAt(0));
@@ -420,12 +469,16 @@ internal sealed partial class ProcedureEmitter
                     EmitPoll(jump.Offset);
                 }
 
+                // what the loop held let go of, whose Terminate can do anything a call does: every variable written into the frame before it and read back
+                // after it, and the activation the interpreter's at the target when it is wanted then (an error the Terminate did not handle), as after a call.
                 if (_analysis.LeavesForEach(jump.Offset, jump.Target))
                 {
+                    EmitSpill();
                     _il.Emit(OpCodes.Ldarg_0);
                     _il.Emit(OpCodes.Ldc_I4, jump.Offset);
                     _il.Emit(OpCodes.Ldc_I4, jump.Target);
                     _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.LeaveLoops))!);
+                    EmitReadBack(jump.Target);
                 }
 
                 _il.Emit(OpCodes.Br, _instructions[jump.Target]);
@@ -472,6 +525,7 @@ internal sealed partial class ProcedureEmitter
                 _il.Emit(OpCodes.Ldarg_0);
                 _il.Emit(OpCodes.Ldc_I4, goSub.Offset + 1);
                 _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.GoSub))!);
+                _il.Emit(OpCodes.Brfalse, RecoverAt(goSub.Offset));
                 _il.Emit(OpCodes.Br, _instructions[goSub.Target]);
                 break;
 
@@ -534,59 +588,8 @@ internal sealed partial class ProcedureEmitter
             // what the Variant holds decides what its Let is: one the evaluation on payloads declines - of a String, over an object - the interpreter runs
             // alone, and compiled code goes on after it.
             case VariantLetStep variantLet:
-            {
-                var failure = RecoverAt(variantLet.Offset);
-
-                // a value evaluated in the subtype it is speculated to be of is written as a payload of it; one that is not, as any is.
-                Label? assigned = null;
-                if (variantLet.Value is not VariantSlotNode && SpeculatedKindOf(variantLet.Value) is { } speculated)
-                {
-                    var slow = _il.DefineLabel();
-                    var typed = EmitSpeculated(variantLet.Value, speculated, slow);
-                    _il.Emit(OpCodes.Ldloc, _variants[variantLet.Slot]);
-                    _il.Emit(OpCodes.Ldc_I4, (int)speculated);
-                    _il.Emit(OpCodes.Ldloc, typed);
-                    _il.Emit(OpCodes.Call, Variants.GetMethod(ScalarKinds.IsIntegral(speculated) ? nameof(VariantOperations.WriteIntegralAs) : nameof(VariantOperations.WriteFloatingAs))!);
-                    _il.Emit(OpCodes.Brfalse, slow);
-                    assigned = _il.DefineLabel();
-                    _il.Emit(OpCodes.Br, assigned.Value);
-                    _il.MarkLabel(slow);
-                }
-
-                // after a call inside the value, a Let the interpreter runs is given what was evaluated (Fail): the call is not made again.
-                var value = _il.DeclareLocal(typeof(VariantPayload));
-                if (variantLet.Value is VariantSlotNode source)
-                {
-                    // a Variant that holds a String or Null, which has no payload, is copied as it is (MS-VBAL §5.5.1.2.12).
-                    var read = _il.DefineLabel();
-                    assigned = _il.DefineLabel();
-                    _il.Emit(OpCodes.Ldloc, _variants[source.Slot]);
-                    _il.Emit(OpCodes.Ldloca, value);
-                    _il.Emit(OpCodes.Call, Variants.GetMethod(nameof(VariantOperations.Read))!);
-                    _il.Emit(OpCodes.Brtrue, read);
-                    _il.Emit(OpCodes.Ldloc, _variants[variantLet.Slot]);
-                    _il.Emit(OpCodes.Ldloc, _variants[source.Slot]);
-                    _il.Emit(OpCodes.Call, Variants.GetMethod(nameof(VariantOperations.CopyTextOrNull))!);
-                    _il.Emit(OpCodes.Brfalse, failure);
-                    _il.Emit(OpCodes.Br, assigned.Value);
-                    _il.MarkLabel(read);
-                }
-                else
-                {
-                    EmitVariantInto(variantLet.Value, value, failure);
-                }
-
-                _il.Emit(OpCodes.Ldloc, _variants[variantLet.Slot]);
-                _il.Emit(OpCodes.Ldloc, value);
-                _il.Emit(OpCodes.Call, Variants.GetMethod(nameof(VariantOperations.Write))!);
-                _il.Emit(OpCodes.Brfalse, Fail(failure));
-                if (assigned is { } written)
-                {
-                    _il.MarkLabel(written);
-                }
-
+                EmitVariantLet(variantLet.Slot, variantLet.Value, RecoverAt(variantLet.Offset));
                 break;
-            }
 
             // a String or Null written into the Variant's cell; over an object, an array or a record, or a text compiled code reads nothing of, the
             // interpreter runs the Let alone, and compiled code goes on after it.
@@ -608,38 +611,10 @@ internal sealed partial class ProcedureEmitter
                 break;
 
             // the result of a function of the Variant type, assigned where its frame holds it: one the interpreter's assignment would let go of an object
-            // to, the interpreter runs alone, and compiled code goes on after it. A Variant variable that holds a String or Null is copied as it is.
+            // to, the interpreter runs alone, and compiled code goes on after it.
             case VariantResultLetStep resultLet:
-            {
-                var failure = RecoverAt(resultLet.Offset);
-                var value = _il.DeclareLocal(typeof(VariantPayload));
-                var assigned = _il.DefineLabel();
-                if (resultLet.Value is VariantSlotNode source)
-                {
-                    var read = _il.DefineLabel();
-                    _il.Emit(OpCodes.Ldloc, _variants[source.Slot]);
-                    _il.Emit(OpCodes.Ldloca, value);
-                    _il.Emit(OpCodes.Call, Variants.GetMethod(nameof(VariantOperations.Read))!);
-                    _il.Emit(OpCodes.Brtrue, read);
-                    _il.Emit(OpCodes.Ldarg_0);
-                    _il.Emit(OpCodes.Ldloc, _variants[source.Slot]);
-                    _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.TryAssignResultTextOrNull))!);
-                    _il.Emit(OpCodes.Brfalse, failure);
-                    _il.Emit(OpCodes.Br, assigned);
-                    _il.MarkLabel(read);
-                }
-                else
-                {
-                    EmitVariantInto(resultLet.Value, value, failure);
-                }
-
-                _il.Emit(OpCodes.Ldarg_0);
-                _il.Emit(OpCodes.Ldloc, value);
-                _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.TryAssignResultVariant))!);
-                _il.Emit(OpCodes.Brfalse, Fail(failure));
-                _il.MarkLabel(assigned);
+                EmitVariantLet(null, resultLet.Value, RecoverAt(resultLet.Offset));
                 break;
-            }
 
             // a Variant, or the Variant result of the function, assigned what a member of a class of the standard library returns: a value of a scalar type
             // written as a payload, as a VariantLetStep or a VariantResultLetStep writes one; anything else assigned by the call (EmitLibraryMemberCall).
@@ -649,21 +624,7 @@ internal sealed partial class ProcedureEmitter
                 var value = _il.DeclareLocal(typeof(VariantPayload));
                 var assigned = _il.DefineLabel();
                 EmitLibraryMemberCall(memberLet.Call, value, failure, assigned);
-                if (memberLet.Slot is { } slot)
-                {
-                    _il.Emit(OpCodes.Ldloc, _variants[slot]);
-                    _il.Emit(OpCodes.Ldloc, value);
-                    _il.Emit(OpCodes.Call, Variants.GetMethod(nameof(VariantOperations.Write))!);
-                }
-                else
-                {
-                    _il.Emit(OpCodes.Ldarg_0);
-                    _il.Emit(OpCodes.Ldloc, value);
-                    _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.TryAssignResultVariant))!);
-                }
-
-                _il.Emit(OpCodes.Brfalse, Fail(failure));
-                _il.MarkLabel(assigned);
+                EmitVariantWrite(memberLet.Slot, value, failure, assigned);
                 break;
             }
 
@@ -811,10 +772,13 @@ internal sealed partial class ProcedureEmitter
     // an arithmetic operation of two payloads of the subtype it is done in, as TryOperate does it: the payload operation of an integral kind; a Double's
     // result checked as finite (PayloadOperations.Floating). One that overflows goes to slow.
     private void EmitPlannedOperation(string token, ScalarKind kind, LocalBuilder left, LocalBuilder right, LocalBuilder result, Label slow)
+        => EmitPlannedOperation(token, kind, new Operand(left, 0, 0), new Operand(right, 0, 0), result, slow);
+
+    private void EmitPlannedOperation(string token, ScalarKind kind, Operand left, Operand right, LocalBuilder result, Label slow)
     {
         _il.Emit(OpCodes.Ldc_I4, (int)kind);
-        _il.Emit(OpCodes.Ldloc, left);
-        _il.Emit(OpCodes.Ldloc, right);
+        Load(left, kind);
+        Load(right, kind);
         if (ScalarKinds.IsIntegral(kind))
         {
             _il.Emit(OpCodes.Ldloca, result);
@@ -942,10 +906,7 @@ internal sealed partial class ProcedureEmitter
         // to right, then the others, right to left; an argument that is no call, whose calls no call follows, is evaluated whole with the calls.
         var arguments = new Operand[call.Arguments.Count];
         var order = _analysis.Callees[call.Callee].Order;
-        if (order.Count != arguments.Length)
-        {
-            order = LanguageCore.Binding.ArgumentOrder.InPlace(arguments.Length);
-        }
+        Debug.Assert(order.Count == arguments.Length, "the analysis orders every argument of the call");
 
         // a call more than one of whose arguments and target hold what calls inside them returned marks what each makes, and puts it in MS-VBA's order once
         // they are evaluated (CompiledCallee.SettlesTemporaries); an argument that is a call returning an object, and the target that is one, give the call
@@ -983,45 +944,17 @@ internal sealed partial class ProcedureEmitter
             EmitSettling(nameof(CompiledActivation.SettleCall), call.Callee);
         }
 
-        // a member of an object: the object the variable refers to, and the member its class invokes, found before anything is called.
-        if (call.Receiver is { } receiver)
+        // a member of an object: the object a variable, Me, an object field of a record (in the cell the record holds it in, as a variable's) or the With
+        // block refers to, or what a call returned, in the cell compiled code took it into, and the member its class invokes, found before anything is
+        // called. Nothing is the interpreter's, given the object, which raises error 91.
+        var held = call.ReceiverField is { } field ? EmitObjectFieldCell(new ObjectFieldNode(field)) : returnedTo;
+        if (call.Receiver is not null || call.WithAt is not null || held is not null)
         {
             _il.Emit(OpCodes.Ldarg_0);
             _il.Emit(OpCodes.Ldc_I4, call.Callee);
-            _il.Emit(OpCodes.Ldloc, _objects[receiver]);
-            _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.CanCallMember))!);
-            _il.Emit(OpCodes.Brfalse, Fail(ReceiverFailure(receiver, failure)));
-        }
-
-        // a member of the object an object field of a record holds, in the cell the record holds it in, as a variable's.
-        if (call.ReceiverField is { } field)
-        {
-            var cell = EmitObjectFieldCell(new ObjectFieldNode(field));
-            _il.Emit(OpCodes.Ldarg_0);
-            _il.Emit(OpCodes.Ldc_I4, call.Callee);
-            _il.Emit(OpCodes.Ldloc, cell);
-            _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.CanCallMember))!);
-            _il.Emit(OpCodes.Brfalse, Fail(failure));
-        }
-
-        // a member of the object of a With block: the object the interpreter holds for the block, where it holds it.
-        if (call.WithAt is { } with)
-        {
-            _il.Emit(OpCodes.Ldarg_0);
-            _il.Emit(OpCodes.Ldc_I4, call.Callee);
-            _il.Emit(OpCodes.Ldc_I4, with);
-            _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.CanCallMemberOfWith))!);
-            _il.Emit(OpCodes.Brfalse, Fail(failure));
-        }
-
-        // a member of what a call returned, in the cell compiled code took it into: Nothing is the interpreter's, given the object, which raises error 91.
-        if (returnedTo is not null)
-        {
-            _il.Emit(OpCodes.Ldarg_0);
-            _il.Emit(OpCodes.Ldc_I4, call.Callee);
-            _il.Emit(OpCodes.Ldloc, returnedTo);
-            _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.CanCallMember))!);
-            _il.Emit(OpCodes.Brfalse, Fail(failure));
+            var ofWith = EmitReceiver(call.WithAt, held, call.Receiver);
+            _il.Emit(OpCodes.Call, Activation.GetMethod(ofWith ? nameof(CompiledActivation.CanCallMemberOfWith) : nameof(CompiledActivation.CanCallMember))!);
+            _il.Emit(OpCodes.Brfalse, Fail(call.Receiver is { } receiver ? ReceiverFailure(receiver, failure) : failure));
         }
 
         // a statement whose call returns what the session holds as its temporaries is begun before the call, and ended once the call returned and what it
@@ -1049,9 +982,10 @@ internal sealed partial class ProcedureEmitter
         // way (CompiledActivation.EnterDirectly); through the invoker otherwise. A member of an object is the object's class's to say: its typed entry is the
         // one EnterMemberDirectly entered, called through its pointer, of the signature the member it was bound to has. A member given an object is called
         // through its binding, which gives the object to its parameter as the interpreter gives it, and so is one given a Variant it leaves out. One that
-        // returns a String or a Variant given to the standard library is called through the invoker, which holds what it returns as the statement's
-        // temporary; one that returns an object holds it so as it returns (CompiledActivation.ReturnedDirectly).
-        var returnsWhole = _analysis.Callees[call.Callee] is { ReturnsValue: true };
+        // returns a String given to the standard library is called through the invoker, which holds what it returns as the statement's temporary; one that
+        // returns an object or a Variant holds it so as it returns, and a Variant's payload is kept as it is (CompiledActivation.ReturnedDirectly).
+        var returnsWhole = _analysis.Callees[call.Callee] is { Use: CallUse.Value, Procedure: var valued }
+            && ProcedureAnalysis.ReturnedType(valued) is not SDK.Model.Types.VBVariantType;
         var direct = returnsWhole ? null : _directs[call.Callee];
         if (direct is not null || call.IsOfAMember && !_analysis.Callees[call.Callee].Parameters.Contains(null) && !returnsWhole)
         {
@@ -1060,7 +994,7 @@ internal sealed partial class ProcedureEmitter
             var outcome = _il.DeclareLocal(typeof(RuntimeExecutionOutcome));
 
             // a String variable given by reference is given its cell, which knows the address the variable has, so that the parameter finds it: one held in
-            // another cell (a parameter bound to an element of an array) is given its address, through the invoker (CompiledActivation.SetTextReference).
+            // another cell (a parameter bound to an element of an array) is given its address, through the invoker (CompiledActivation.SetVariableReference).
             for (var i = 0; i < arguments.Length; i++)
             {
                 if (direct is not null && call.Arguments[i] is TextReferenceNode)
@@ -1084,6 +1018,14 @@ internal sealed partial class ProcedureEmitter
                     _il.Emit(OpCodes.Ldarg_0);
                     _il.Emit(OpCodes.Ldc_I4, i);
                     EmitSetObject(call, byValue, arguments[i]);
+                }
+
+                // a record or an array variable is given its cell, which the parameter is a second name for; one the frame holds in no cell compiled code
+                // reads is given its address, through the invoker.
+                if (direct is not null && call.Arguments[i] is AliasReferenceNode alias)
+                {
+                    LoadAliasCell(alias);
+                    _il.Emit(OpCodes.Brfalse, indirect);
                 }
             }
 
@@ -1131,12 +1073,21 @@ internal sealed partial class ProcedureEmitter
                     _il.Emit(OpCodes.Ldloc, _objects[byReference.Slot]);
                     _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.TakeObjectReference))!);
                 }
+
+                // nor a record or an array: its activation is given the cell of the variable, in the slot of the parameter (CompiledCallee.AliasSlots).
+                else if (direct is not null && call.Arguments[i] is AliasReferenceNode alias)
+                {
+                    _il.Emit(OpCodes.Ldloc, callee);
+                    _il.Emit(OpCodes.Ldc_I4, _analysis.Callees[call.Callee].AliasSlots[i]);
+                    LoadAliasCell(alias);
+                    _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.TakeAlias))!);
+                }
             }
 
             _il.Emit(OpCodes.Ldloc, callee);
             for (var i = 0; i < given.Length; i++)
             {
-                if (call.Arguments[i] is not (TextArgumentNode or TextReferenceNode or ObjectArgumentNode or ObjectReferenceNode))
+                if (call.Arguments[i] is not (TextArgumentNode or TextReferenceNode or ObjectArgumentNode or ObjectReferenceNode or AliasReferenceNode))
                 {
                     Load(given[i], call.Arguments[i].Kind);
                 }
@@ -1166,9 +1117,26 @@ internal sealed partial class ProcedureEmitter
             _il.Emit(OpCodes.Ldc_I4, call.Callee);
             _il.Emit(OpCodes.Ldloc, callee);
             _il.Emit(OpCodes.Ldloc, outcome);
-            _il.Emit(OpCodes.Ldloca, integral);
-            _il.Emit(OpCodes.Ldloca, floating);
-            _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.ReturnedDirectly))!);
+
+            // what a Variant of the activation is assigned is written to its cell, as a Variant's Let writes a payload; and what a String is assigned, as a
+            // String's Let writes its text (EmitTextLet).
+            if (call.VariantTarget is { } target)
+            {
+                _il.Emit(OpCodes.Ldloc, _variants[target]);
+                _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.ReturnedDirectlyInto))!);
+            }
+            else if (call.TextTarget is { } text)
+            {
+                _il.Emit(OpCodes.Ldloc, _texts[text]);
+                _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.ReturnedDirectlyIntoText))!);
+            }
+            else
+            {
+                _il.Emit(OpCodes.Ldloca, integral);
+                _il.Emit(OpCodes.Ldloca, floating);
+                _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.ReturnedDirectly))!);
+            }
+
             _il.Emit(OpCodes.Brfalse, Fail(CallFailedAt(call.Offset)));
             _il.Emit(OpCodes.Br, returned);
             _il.MarkLabel(indirect);
@@ -1189,7 +1157,7 @@ internal sealed partial class ProcedureEmitter
             if (call.Arguments[i] is TextReferenceNode reference)
             {
                 _il.Emit(OpCodes.Ldc_I4, reference.Slot);
-                _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.SetTextReference))!);
+                _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.SetVariableReference))!);
                 _il.Emit(OpCodes.Brfalse, RecoverAt(call.Offset));
                 continue;
             }
@@ -1229,10 +1197,19 @@ internal sealed partial class ProcedureEmitter
                 continue;
             }
 
-            if (call.Arguments[i] is ObjectReferenceNode variable)
+            if (call.Arguments[i] is ParamArrayArgumentNode)
             {
-                _il.Emit(OpCodes.Ldc_I4, variable.Slot);
-                _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.SetObjectReference))!);
+                _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.SetParamArray))!);
+                continue;
+            }
+
+            // an object, a record or an array variable given by reference: its address. One compiled code cannot give is the interpreter's, which makes the
+            // call.
+            if (call.Arguments[i] switch { ObjectReferenceNode byObject => byObject.Slot, AliasReferenceNode byAlias => byAlias.Slot, _ => (int?)null }
+                is { } variable)
+            {
+                _il.Emit(OpCodes.Ldc_I4, variable);
+                _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.SetVariableReference))!);
                 _il.Emit(OpCodes.Brfalse, Fail(RecoverAt(call.Offset)));
                 continue;
             }
@@ -1307,14 +1284,8 @@ internal sealed partial class ProcedureEmitter
                 _il.Emit(OpCodes.Ldc_I4, call.Result);
             }
 
-            _il.Emit(OpCodes.Ldloc, ScalarKinds.IsIntegral(kind) ? integral : floating);
-            _il.Emit(OpCodes.Call, Activation.GetMethod((call.Result >= 0, ScalarKinds.IsIntegral(kind)) switch
-            {
-                (true, true) => nameof(CompiledActivation.SpillIntegral),
-                (true, false) => nameof(CompiledActivation.SpillFloating),
-                (false, true) => nameof(CompiledActivation.AssignResultIntegral),
-                (false, false) => nameof(CompiledActivation.AssignResultFloating),
-            })!);
+            LoadAsBoth(ScalarKinds.IsIntegral(kind) ? integral : floating, kind);
+            _il.Emit(OpCodes.Call, Activation.GetMethod(call.Result >= 0 ? nameof(CompiledActivation.Spill) : nameof(CompiledActivation.AssignResult))!);
         }
 
         _il.Emit(OpCodes.Ldc_I4, call.Offset + 1);
@@ -1436,8 +1407,8 @@ internal sealed partial class ProcedureEmitter
 
             _il.Emit(OpCodes.Ldarg_0);
             _il.Emit(OpCodes.Ldc_I4, slot);
-            _il.Emit(OpCodes.Ldloca, _slots[slot]);
-            _il.Emit(OpCodes.Call, Activation.GetMethod(ScalarKinds.IsIntegral(kind) ? nameof(CompiledActivation.TryReloadIntegral) : nameof(CompiledActivation.TryReloadFloating))!);
+            EmitHalfAddresses(kind, _slots[slot]);
+            _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.TryReload))!);
             _il.Emit(OpCodes.Brfalse, unread);
         }
 
@@ -1461,15 +1432,8 @@ internal sealed partial class ProcedureEmitter
 
         // each Variant's cell, found again. Nothing the interpreter runs binds a Variant's slot to another cell: a ReDim keeps the Variant in its cell, and
         // an edit of the procedure while it waits leaves the rest of its activation to the interpreter. So this finds the same cell. It is the reload's own
-        // read: one that fails (FailsAccessAtRandom) goes to unread like any other, and a statement that came to rebind a slot would be read here.
-        foreach (var (slot, cell) in _variants)
-        {
-            _il.Emit(OpCodes.Ldarg_0);
-            _il.Emit(OpCodes.Ldc_I4, slot);
-            _il.Emit(OpCodes.Ldloca, cell);
-            _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.TryReloadVariantCell))!);
-            _il.Emit(OpCodes.Brfalse, unread);
-        }
+        // read: one that fails (CompiledActivation.FailsReload) goes to unread like any other, and a statement that came to rebind a slot would be read here.
+        EmitSlotCells(_variants, nameof(CompiledActivation.VariantCellOf), unread);
 
         // each object's cell, found again as each Variant's is. A Set the interpreter ran stores the reference into the cell the slot holds, so this finds
         // the same cell; it is read from the frame again rather than assumed kept. A field's is found again where the interpreter finds it, as a scalar
@@ -1479,29 +1443,24 @@ internal sealed partial class ProcedureEmitter
             if (_fieldNumbers.ContainsKey(slot))
             {
                 EmitObjectCell(slot, cell, nameof(CompiledActivation.ReloadFieldCell));
-                continue;
             }
-
-            _il.Emit(OpCodes.Ldarg_0);
-            _il.Emit(OpCodes.Ldc_I4, slot);
-            _il.Emit(OpCodes.Ldloca, cell);
-            _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.TryReloadObjectCell))!);
-            _il.Emit(OpCodes.Brfalse, unread);
+            else
+            {
+                EmitSlotCell(slot, cell, nameof(CompiledActivation.ObjectCellOf), unread);
+            }
         }
 
-        EmitReloadRecordCells(unread);
-
-        EmitReloadTextCells(unread);
-        EmitArrayReload(unread);
+        // each record's holder, each String's cell and each array's, found again: what the interpreter ran may have bound the slot to another.
+        EmitSlotCells(_records.Where(record => !_analysis.FieldSlots.Contains(record.Key)), nameof(CompiledActivation.RecordCellOf), unread);
+        EmitSlotCells(_texts, nameof(CompiledActivation.StringCellOf), unread);
+        EmitSlotCells(_arrays, nameof(CompiledActivation.ArrayCellOf), unread);
 
         // the function result variable too, which the spill before the call wrote.
         if (_result is { } result)
         {
             _il.Emit(OpCodes.Ldarg_0);
-            _il.Emit(OpCodes.Ldloca, result);
-            _il.Emit(OpCodes.Call, Activation.GetMethod(ScalarKinds.IsIntegral(_analysis.ResultKind!.Value)
-                ? nameof(CompiledActivation.TryReadResultIntegral)
-                : nameof(CompiledActivation.TryReadResultFloating))!);
+            EmitHalfAddresses(_analysis.ResultKind!.Value, result);
+            _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.TryReloadResult))!);
             _il.Emit(OpCodes.Brfalse, unread);
         }
     }
@@ -1574,12 +1533,7 @@ internal sealed partial class ProcedureEmitter
         if (ScalarKinds.IsIntegral(next.Kind))
         {
             var sum = _il.DeclareLocal(typeof(long));
-            _il.Emit(OpCodes.Ldc_I4, (int)next.Kind);
-            Load(counter, next.Kind);
-            _il.Emit(OpCodes.Ldloc, loop.Step);
-            _il.Emit(OpCodes.Ldloca, sum);
-            _il.Emit(OpCodes.Call, Payloads.GetMethod(nameof(PayloadOperations.Add))!);
-            _il.Emit(OpCodes.Brtrue, failure);
+            EmitPlannedOperation(Tokens.AdditionOp, next.Kind, counter, new Operand(loop.Step, 0, 0), sum, failure);
             stepped = new Operand(sum, 0, 0);
         }
         else if (next.Kind is ScalarKind.Double or ScalarKind.Date)
@@ -1665,10 +1619,8 @@ internal sealed partial class ProcedureEmitter
         if (_result is { } result)
         {
             _il.Emit(OpCodes.Ldarg_0);
-            _il.Emit(OpCodes.Ldloc, result);
-            _il.Emit(OpCodes.Call, Activation.GetMethod(ScalarKinds.IsIntegral(_analysis.ResultKind!.Value)
-                ? nameof(CompiledActivation.AssignResultIntegral)
-                : nameof(CompiledActivation.AssignResultFloating))!);
+            LoadAsBoth(result, _analysis.ResultKind!.Value);
+            _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.AssignResult))!);
         }
 
         _il.Emit(OpCodes.Ldarg_0);
@@ -1791,12 +1743,10 @@ internal sealed partial class ProcedureEmitter
             var loop = _loops[i];
             _il.Emit(OpCodes.Ldarg_0);
             _il.Emit(OpCodes.Ldc_I4, i);
-            _il.Emit(OpCodes.Ldloca, loop.End);
-            _il.Emit(OpCodes.Ldloca, loop.Step);
+            EmitHalfAddresses(loop.Kind, loop.End);
+            EmitHalfAddresses(loop.Kind, loop.Step);
             _il.Emit(OpCodes.Ldloca, loop.CountsDown);
-            _il.Emit(OpCodes.Call, Activation.GetMethod(ScalarKinds.IsIntegral(loop.Kind)
-                ? nameof(CompiledActivation.ReloadForLoopIntegral)
-                : nameof(CompiledActivation.ReloadForLoopFloating))!);
+            _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.ReloadForLoop))!);
 
             // what was read back is what the frame has.
             _il.Emit(OpCodes.Dup);
@@ -1810,10 +1760,17 @@ internal sealed partial class ProcedureEmitter
             var select = _selects[i];
             _il.Emit(OpCodes.Ldarg_0);
             _il.Emit(OpCodes.Ldc_I4, i);
-            _il.Emit(OpCodes.Ldloca, select.Selector);
-            _il.Emit(OpCodes.Call, Activation.GetMethod(select.IsText ? nameof(CompiledActivation.ReloadTextSelector)
-                : ScalarKinds.IsIntegral(select.Kind) ? nameof(CompiledActivation.ReloadSelectorIntegral)
-                : nameof(CompiledActivation.ReloadSelectorFloating))!);
+            if (select.IsText)
+            {
+                _il.Emit(OpCodes.Ldloca, select.Selector);
+            }
+            else
+            {
+                EmitHalfAddresses(select.Kind, select.Selector);
+            }
+
+            _il.Emit(OpCodes.Call,
+                Activation.GetMethod(select.IsText ? nameof(CompiledActivation.ReloadTextSelector) : nameof(CompiledActivation.ReloadSelector))!);
             _il.Emit(OpCodes.Dup);
             _il.Emit(OpCodes.Stloc, select.Opened);
             _il.Emit(OpCodes.Stloc, select.Spilled);
@@ -1864,17 +1821,15 @@ internal sealed partial class ProcedureEmitter
 
             _il.Emit(OpCodes.Ldarg_0);
             _il.Emit(OpCodes.Ldc_I4, slot);
-            _il.Emit(OpCodes.Ldloc, _slots[slot]);
-            _il.Emit(OpCodes.Call, Activation.GetMethod(ScalarKinds.IsIntegral(kind) ? nameof(CompiledActivation.SpillIntegral) : nameof(CompiledActivation.SpillFloating))!);
+            LoadAsBoth(_slots[slot], kind);
+            _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.Spill))!);
         }
 
         if (_result is { } result)
         {
             _il.Emit(OpCodes.Ldarg_0);
-            _il.Emit(OpCodes.Ldloc, result);
-            _il.Emit(OpCodes.Call, Activation.GetMethod(ScalarKinds.IsIntegral(_analysis.ResultKind!.Value)
-                ? nameof(CompiledActivation.AssignResultIntegral)
-                : nameof(CompiledActivation.AssignResultFloating))!);
+            LoadAsBoth(result, _analysis.ResultKind!.Value);
+            _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.AssignResult))!);
         }
 
         for (var i = 0; i < _loops.Count; i++)
@@ -1922,34 +1877,25 @@ internal sealed partial class ProcedureEmitter
         }
     }
 
-    private void LoadAsBoth(Operand operand, ScalarKind kind)
+    // a payload as the two arguments a support call takes: its long and its double, what load loads in the half of kind and zero in the other.
+    private void LoadAsBoth(ScalarKind kind, Action load)
     {
-        if (ScalarKinds.IsIntegral(kind))
-        {
-            Load(operand, kind);
-            _il.Emit(OpCodes.Ldc_R8, 0.0);
-        }
-        else
+        var integral = ScalarKinds.IsIntegral(kind);
+        if (!integral)
         {
             _il.Emit(OpCodes.Ldc_I8, 0L);
-            Load(operand, kind);
+        }
+
+        load();
+        if (integral)
+        {
+            _il.Emit(OpCodes.Ldc_R8, 0.0);
         }
     }
 
-    // a payload as the two arguments a support call takes: its long and its double, the other zero.
-    private void LoadAsBoth(LocalBuilder local, ScalarKind kind)
-    {
-        if (ScalarKinds.IsIntegral(kind))
-        {
-            _il.Emit(OpCodes.Ldloc, local);
-            _il.Emit(OpCodes.Ldc_R8, 0.0);
-        }
-        else
-        {
-            _il.Emit(OpCodes.Ldc_I8, 0L);
-            _il.Emit(OpCodes.Ldloc, local);
-        }
-    }
+    private void LoadAsBoth(Operand operand, ScalarKind kind) => LoadAsBoth(kind, () => Load(operand, kind));
+
+    private void LoadAsBoth(LocalBuilder local, ScalarKind kind) => LoadAsBoth(kind, () => _il.Emit(OpCodes.Ldloc, local));
 
     // where a payload is: a local, or a constant.
     private readonly record struct Operand(LocalBuilder? Local, long Integral, double Floating);
@@ -2024,8 +1970,9 @@ internal sealed partial class ProcedureEmitter
             case ObjectArgumentNode { Call: { } returned }:
                 return new Operand(EmitObjectCall(returned, failure), 0, 0);
 
-            // an object is read from its cell, or given its address, as the call is made (CompiledActivation.SetObject, SetObjectReference).
-            case ObjectArgumentNode or ObjectReferenceNode:
+            // an object is read from its cell, or given its address, as the call is made (CompiledActivation.SetObject, SetVariableReference); a record or an
+            // array is given its cell, or its address, alike.
+            case ObjectArgumentNode or ObjectReferenceNode or AliasReferenceNode:
                 return default;
 
             // a String given by reference to a Variant: what its appender holds, written into its cell, which the callee is given the address of.
@@ -2037,8 +1984,61 @@ internal sealed partial class ProcedureEmitter
             // SetVariantReference).
             case OmittedArgumentNode or VariantReferenceNode:
                 return default;
+
+            // a ParamArray: its array, made as its elements are evaluated, which the call is given as it is made (CompiledActivation.SetParamArray).
+            case ParamArrayArgumentNode collected:
+                EmitParamArray(collected, failure);
+                return default;
             default:
                 return EmitPayload(node, failure);
+        }
+    }
+
+    // the array of a ParamArray, its elements given left to right, as the interpreter collects them: a variable by its cell, a value by a copy
+    // (CompiledActivation.BeginParamArray).
+    private void EmitParamArray(ParamArrayArgumentNode collected, Label failure)
+    {
+        _il.Emit(OpCodes.Ldarg_0);
+        _il.Emit(OpCodes.Ldc_I4, collected.Elements.Count);
+        _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.BeginParamArray))!);
+        _il.Emit(OpCodes.Brfalse, failure);
+        for (var at = 0; at < collected.Elements.Count; at++)
+        {
+            switch (collected.Elements[at])
+            {
+                case ReferenceNode reference:
+                    _il.Emit(OpCodes.Ldarg_0);
+                    _il.Emit(OpCodes.Ldc_I4, at);
+                    _il.Emit(OpCodes.Ldloc, _cells[reference.Slot]);
+                    _il.Emit(OpCodes.Ldc_I4, reference.Slot);
+                    _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.CollectReference))!);
+                    break;
+
+                case VariantReferenceNode variant:
+                    _il.Emit(OpCodes.Ldarg_0);
+                    _il.Emit(OpCodes.Ldc_I4, at);
+                    _il.Emit(OpCodes.Ldloc, _variants[variant.Slot]);
+                    _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.CollectVariantReference))!);
+                    _il.Emit(OpCodes.Brfalse, failure);
+                    break;
+
+                case TextArgumentNode text:
+                    var copied = EmitTextInto(text.Value, failure);
+                    _il.Emit(OpCodes.Ldarg_0);
+                    _il.Emit(OpCodes.Ldc_I4, at);
+                    _il.Emit(OpCodes.Ldloc, copied);
+                    _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.CollectText))!);
+                    break;
+
+                case var value:
+                    var operand = EmitPayload(value, failure);
+                    _il.Emit(OpCodes.Ldarg_0);
+                    _il.Emit(OpCodes.Ldc_I4, at);
+                    _il.Emit(OpCodes.Ldc_I4, (int)value.Kind);
+                    LoadAsBoth(operand, value.Kind);
+                    _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.CollectValue))!);
+                    break;
+            }
         }
     }
 
@@ -2122,26 +2122,7 @@ internal sealed partial class ProcedureEmitter
                     return new Operand(whole, 0, 0);
                 }
 
-                var integral = _il.DeclareLocal(typeof(long));
-                var floating = _il.DeclareLocal(typeof(double));
-                _il.Emit(OpCodes.Ldc_I4, (int)convert.Operand.Kind);
-                if (ScalarKinds.IsIntegral(convert.Operand.Kind))
-                {
-                    Load(operand, convert.Operand.Kind);
-                    _il.Emit(OpCodes.Ldc_R8, 0.0);
-                }
-                else
-                {
-                    _il.Emit(OpCodes.Ldc_I8, 0L);
-                    Load(operand, convert.Operand.Kind);
-                }
-
-                _il.Emit(OpCodes.Ldc_I4, (int)convert.Kind);
-                _il.Emit(OpCodes.Ldloca, integral);
-                _il.Emit(OpCodes.Ldloca, floating);
-                _il.Emit(OpCodes.Call, Payloads.GetMethod(nameof(PayloadOperations.Convert))!);
-                _il.Emit(OpCodes.Brtrue, Fail(failure));
-                return new Operand(ScalarKinds.IsIntegral(convert.Kind) ? integral : floating, 0, 0);
+                return new Operand(EmitConverted(operand, convert.Operand.Kind, convert.Kind, Fail(failure)), 0, 0);
             }
 
             case IntegralNode integral:
@@ -2343,20 +2324,6 @@ internal sealed partial class ProcedureEmitter
                 EmitTextCompare(compared, failure);
                 return AsBoolean();
 
-            // TypeOf, as the interpreter tests it; of Nothing, which raises error 91, the interpreter's.
-            case TypeOfNode typeOf:
-            {
-                var isOf = _il.DeclareLocal(typeof(bool));
-                _il.Emit(OpCodes.Ldarg_0);
-                _il.Emit(OpCodes.Ldloc, _objects[typeOf.Slot]);
-                _il.Emit(OpCodes.Ldc_I4, typeOf.Class);
-                _il.Emit(OpCodes.Ldloca, isOf);
-                _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.TypeOf))!);
-                _il.Emit(OpCodes.Brfalse, failure);
-                _il.Emit(OpCodes.Ldloc, isOf);
-                return AsBoolean();
-            }
-
             // a comparison of Variants of the subtypes they are speculated to hold is the comparison of their payloads (TryCompare), and a Variant of the
             // subtype it is speculated to hold is true when its payload is not zero (ScalarPayload.IsTrue); one of another subtype is evaluated as any is.
             case TruthNode truth:
@@ -2365,12 +2332,13 @@ internal sealed partial class ProcedureEmitter
                 var decided = _il.DefineLabel();
                 var slow = _il.DefineLabel();
                 var speculatedTruth = true;
-                if (truth.Value is VariantBinaryNode binary && OperatorTokens.ComparisonOf(binary.Token) is { } comparison
-                    && VariantSpeculation.ComparisonOf(binary.Token, SpeculatedKindOf(binary.Left), SpeculatedKindOf(binary.Right)) is { } compared)
+                if (truth.Value is VariantBinaryNode binary && VariantOperators.IsComparison(binary.Operator)
+                    && VariantSpeculation.ComparisonOf(VariantOperators.TokenOf(binary.Operator), SpeculatedKindOf(binary.Left), SpeculatedKindOf(binary.Right))
+                        is { } compared)
                 {
                     var left = EmitSpeculatedAs(binary.Left, compared, slow);
                     var right = EmitSpeculatedAs(binary.Right, compared, slow);
-                    EmitPlannedComparison(comparison, compared, left, right);
+                    EmitPlannedComparison(VariantOperators.ComparisonOf(binary.Operator), compared, left, right);
                 }
                 else if (SpeculatedKindOf(truth.Value) is { } speculated)
                 {
@@ -2453,47 +2421,10 @@ internal sealed partial class ProcedureEmitter
         return result;
     }
 
-    // whether evaluating a Variant expression calls a function of the workspace, which is made once: the slow way of a speculated operation would evaluate
-    // its operands again.
-    private static bool MakesACall(VariantNode node) => node switch
-    {
-        VariantOfNode of => MakesACall(of.Value),
-        VariantBinaryNode binary => MakesACall(binary.Left) || MakesACall(binary.Right),
-        VariantUnaryNode unary => MakesACall(unary.Operand),
-        LibraryVariantNode library => library.Arguments.Any(MakesACall),
-        LibraryMemberNode member => member.Arguments.Any(MakesACall),
-        VariantElementNode element => element.Subscripts.Any(MakesACall),
-        VariantElementValueNode value => MakesACall(value.Element),
-        CallValueNode => true,
-        _ => false,
-    };
-
-    // an element read calls what its subscripts call, and a member of what a call returns makes that call.
-    private static bool MakesACall(PayloadNode node) => node switch
-    {
-        CallNode => true,
-        ElementNode element => element.Subscripts.Any(MakesACall),
-        MemberFieldNode { ReceiverCall: not null } => true,
-        ObjectArgumentNode { Call: not null } => true,
-        LibraryCallNode library => library.Syntax >= 0 || library.Arguments.Any(MakesACall),
-        IntrinsicNode intrinsic => intrinsic.Arguments.Any(MakesACall),
-        KnownNode known => MakesACall(known.Value),
-        UnvariantNode unvariant => MakesACall(unvariant.Value),
-        TruthNode truth => MakesACall(truth.Value),
-        ConvertNode convert => MakesACall(convert.Operand),
-        IntegralNode integral => MakesACall(integral.Left) || MakesACall(integral.Right),
-        LogicalNode logical => MakesACall(logical.Left) || MakesACall(logical.Right),
-        PowerNode power => MakesACall(power.Left) || MakesACall(power.Right),
-        CompareNode compare => MakesACall(compare.Left) || MakesACall(compare.Right),
-        NotNode not => MakesACall(not.Operand),
-        NegateNode negate => MakesACall(negate.Operand),
-        TemporaryNode temporary => MakesACall(temporary.Value),
-        ElementIsNode compared => compared.Left is ObjectCallOperand || compared.Right is ObjectCallOperand,
-        _ => false,
-    };
-
-    // the subtype of what a Variant expression evaluates to, as it is speculated (VariantSpeculation): none, of one that makes a call.
-    private ScalarKind? SpeculatedKindOf(VariantNode node) => MakesACall(node) ? null : VariantSpeculation.KindOf(node, _analysis.SpeculatedKinds);
+    // the subtype of what a Variant expression evaluates to, as it is speculated (VariantSpeculation): none, of one that makes a call, which is made once
+    // where the slow way of a speculated operation would evaluate its operands again.
+    private ScalarKind? SpeculatedKindOf(VariantNode node)
+        => ProcedureAnalysis.MakesACall(node) ? null : VariantSpeculation.KindOf(node, _analysis.SpeculatedKinds);
 
     // a Variant expression evaluated in the subtypes it is speculated to be of, into a local of its kind: each Variant read guarded on the subtype it is
     // speculated to hold, each operation the one planned for the subtypes of its operands - both converted to the subtype it is done in
@@ -2520,7 +2451,7 @@ internal sealed partial class ProcedureEmitter
             {
                 var left = EmitSpeculatedAs(binary.Left, kind, slow);
                 var right = EmitSpeculatedAs(binary.Right, kind, slow);
-                EmitPlannedOperation(binary.Token, kind, left, right, result, slow);
+                EmitPlannedOperation(VariantOperators.TokenOf(binary.Operator), kind, left, right, result, slow);
                 break;
             }
 
@@ -2539,8 +2470,12 @@ internal sealed partial class ProcedureEmitter
         return kind == destination ? value : EmitConverted(value, kind, destination, slow);
     }
 
-    // a payload of one kind converted to another, exactly, as TryConvertPayload converts it; one that is not exact goes to slow.
+    // a payload of one kind converted to another, exactly, as TryConvertPayload converts it; one that is not exact goes to slow (a speculation's fallback,
+    // or a ConvertNode's failure).
     private LocalBuilder EmitConverted(LocalBuilder value, ScalarKind from, ScalarKind to, Label slow)
+        => EmitConverted(new Operand(value, 0, 0), from, to, slow);
+
+    private LocalBuilder EmitConverted(Operand value, ScalarKind from, ScalarKind to, Label slow)
     {
         var integral = _il.DeclareLocal(typeof(long));
         var floating = _il.DeclareLocal(typeof(double));
@@ -2552,6 +2487,81 @@ internal sealed partial class ProcedureEmitter
         _il.Emit(OpCodes.Call, Payloads.GetMethod(nameof(PayloadOperations.Convert))!);
         _il.Emit(OpCodes.Brtrue, slow);
         return ScalarKinds.IsIntegral(to) ? integral : floating;
+    }
+
+    // a Let of a Variant of the activation (slot), or of the Variant result of the function (no slot): a value evaluated in the subtype the slot is
+    // speculated to hold written as a payload of it, a Variant variable that holds a String or Null, which has no payload, copied as it is
+    // (MS-VBAL §5.5.1.2.12), and any other value evaluated as any is. The result is not speculated: the frame boxes what it is assigned
+    // (CompiledActivation.TryAssignResultVariant). After a call inside the value, a Let the interpreter runs is given what was evaluated (Fail): the call is
+    // not made again.
+    private void EmitVariantLet(int? slot, VariantNode value, Label failure)
+    {
+        var assigned = _il.DefineLabel();
+        if (slot is { } speculatedSlot && value is not VariantSlotNode && SpeculatedKindOf(value) is { } speculated)
+        {
+            var slow = _il.DefineLabel();
+            var typed = EmitSpeculated(value, speculated, slow);
+            _il.Emit(OpCodes.Ldloc, _variants[speculatedSlot]);
+            _il.Emit(OpCodes.Ldc_I4, (int)speculated);
+            _il.Emit(OpCodes.Ldloc, typed);
+            var write = ScalarKinds.IsIntegral(speculated) ? nameof(VariantOperations.WriteIntegralAs) : nameof(VariantOperations.WriteFloatingAs);
+            _il.Emit(OpCodes.Call, Variants.GetMethod(write)!);
+            _il.Emit(OpCodes.Brfalse, slow);
+            _il.Emit(OpCodes.Br, assigned);
+            _il.MarkLabel(slow);
+        }
+
+        var payload = _il.DeclareLocal(typeof(VariantPayload));
+        if (value is VariantSlotNode source)
+        {
+            var read = _il.DefineLabel();
+            _il.Emit(OpCodes.Ldloc, _variants[source.Slot]);
+            _il.Emit(OpCodes.Ldloca, payload);
+            _il.Emit(OpCodes.Call, Variants.GetMethod(nameof(VariantOperations.Read))!);
+            _il.Emit(OpCodes.Brtrue, read);
+            if (slot is { } copied)
+            {
+                _il.Emit(OpCodes.Ldloc, _variants[copied]);
+                _il.Emit(OpCodes.Ldloc, _variants[source.Slot]);
+                _il.Emit(OpCodes.Call, Variants.GetMethod(nameof(VariantOperations.CopyTextOrNull))!);
+            }
+            else
+            {
+                _il.Emit(OpCodes.Ldarg_0);
+                _il.Emit(OpCodes.Ldloc, _variants[source.Slot]);
+                _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.TryAssignResultTextOrNull))!);
+            }
+
+            _il.Emit(OpCodes.Brfalse, failure);
+            _il.Emit(OpCodes.Br, assigned);
+            _il.MarkLabel(read);
+        }
+        else
+        {
+            EmitVariantInto(value, payload, failure);
+        }
+
+        EmitVariantWrite(slot, payload, failure, assigned);
+    }
+
+    // a payload written where a Variant Let writes it (EmitVariantLet): into the cell of the Variant's slot, or assigned to the result; then assigned marked.
+    private void EmitVariantWrite(int? slot, LocalBuilder payload, Label failure, Label assigned)
+    {
+        if (slot is { } written)
+        {
+            _il.Emit(OpCodes.Ldloc, _variants[written]);
+            _il.Emit(OpCodes.Ldloc, payload);
+            _il.Emit(OpCodes.Call, Variants.GetMethod(nameof(VariantOperations.Write))!);
+        }
+        else
+        {
+            _il.Emit(OpCodes.Ldarg_0);
+            _il.Emit(OpCodes.Ldloc, payload);
+            _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.TryAssignResultVariant))!);
+        }
+
+        _il.Emit(OpCodes.Brfalse, Fail(failure));
+        _il.MarkLabel(assigned);
     }
 
     // a Variant expression evaluated as any is, into result: each operation planned for the subtypes its operands hold, and one the evaluation on payloads
@@ -2593,22 +2603,13 @@ internal sealed partial class ProcedureEmitter
                 var left = EmitVariant(binary.Left, failure);
                 var right = EmitVariant(binary.Right, failure);
 
-                // an arithmetic, comparison or logical operator is given as its code, planned for the kinds of the operands; any other as its token.
-                var @operator = VariantOperators.Of(binary.Token);
-                if (@operator is { } code)
-                {
-                    _il.Emit(OpCodes.Ldc_I4, (int)code);
-                }
-                else
-                {
-                    _il.Emit(OpCodes.Ldstr, binary.Token);
-                }
-
+                // the operator is given as its code, planned for the kinds of the operands.
+                _il.Emit(OpCodes.Ldc_I4, (int)binary.Operator);
                 _il.Emit(OpCodes.Ldloc, left);
                 _il.Emit(OpCodes.Ldloc, right);
                 _il.Emit(OpCodes.Ldloca, result);
                 _il.Emit(OpCodes.Call, Variants.GetMethod(nameof(VariantOperations.Binary),
-                    [@operator is null ? typeof(string) : typeof(VariantOperator), typeof(VariantPayload), typeof(VariantPayload), typeof(VariantPayload).MakeByRefType()])!);
+                    [typeof(VariantOperator), typeof(VariantPayload), typeof(VariantPayload), typeof(VariantPayload).MakeByRefType()])!);
                 _il.Emit(OpCodes.Brfalse, Fail(failure));
                 break;
             }

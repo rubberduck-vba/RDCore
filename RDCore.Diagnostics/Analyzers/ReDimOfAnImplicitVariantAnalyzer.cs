@@ -42,7 +42,7 @@ internal sealed class ReDimOfAnImplicitVariantAnalyzer : IModuleAnalyzer
                     && local.Location.Range.Start.CompareTo(redim.SourceLocation.Range.Start) < 0)))
             .Select(redim => new AnalyzerFinding(
                 RDCoreDiagnosticId.ReDimOfAnImplicitVariant.ToCode(),
-                redim.Target.Location.Range,
+                redim.Target.SourceLocation.Range,
                 DiagnosticSeverity.Warning,
                 AnalyzerMessages.Format(RDCoreDiagnosticsResources.ReDimOfAnImplicitVariant_Message, redim.Name)));
     }

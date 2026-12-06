@@ -38,11 +38,13 @@ public sealed class ObjectCreationFactTests
     };
 
     // what the facts of Main say the CreateObject calls of its body create, in order.
-    private static async Task<ObjectCreationFact?[]> CreatesAsync(string[] references, params string[] lines)
+    private static Task<ObjectCreationFact?[]> CreatesAsync(string[] references, params string[] lines) => CreatesWithModulesAsync(references, [], lines);
+
+    private static async Task<ObjectCreationFact?[]> CreatesWithModulesAsync(string[] references, (string Name, string Source)[] modules, params string[] lines)
     {
         var source = $"Attribute VB_Name = \"Program\"\r\nPrivate Const Id As String = \"Lab.Shelf\"\r\nPublic Sub Main()\r\nDim o As Object\r\n{string.Join("\r\n", lines)}\r\nEnd Sub\r\n";
         var libraries = new ModuleWorkspace.WorkspaceLibraries(references, new InMemoryLibrarySource(Lab, Kitchen));
-        var payload = await ModuleWorkspace.SemanticsAsync([], source, libraries: libraries);
+        var payload = await ModuleWorkspace.SemanticsAsync([], source, "Program", libraries: libraries, modules: modules);
         var procedure = payload.Modules.Single().Procedures.Single();
 
         Assert.IsEmpty(procedure.CompileErrors, "a fact for tooling is never a compile error");
@@ -88,6 +90,27 @@ public sealed class ObjectCreationFactTests
         => Assert.AreEqual(
             new ObjectCreationFact("Lab.Shelf", "Lab", "Shelf", ObjectClassSource.ReferencedLibrary),
             (await CreatesAsync(["Lab"], "Set o = CreateObject(Id)")).Single());
+
+    [TestMethod]
+    public async Task AConstantNamingAConstant_IsTheValueOfTheLast_HoweverLongTheChain()
+        => CollectionAssert.AreEqual(
+            new ObjectCreationFact?[] { Shelf, Shelf },
+            await CreatesAsync(["Lab"],
+                "Const Second = Id", "Const Third = Second", "Const Fourth = Third",
+                "Set o = CreateObject(Second)", "Set o = CreateObject(Fourth)"));
+
+    [TestMethod]
+    public async Task AConstantNamingAConstantOfAnotherModule_IsTheValueOfTheLast()
+        => Assert.AreEqual(
+            Shelf,
+            (await CreatesWithModulesAsync(["Lab"], [("Names", "Attribute VB_Name = \"Names\"\r\nPublic Const Class1 As String = \"Lab.Shelf\"\r\n")],
+                "Const Local = Class1", "Set o = CreateObject(Local)")).Single());
+
+    [TestMethod]
+    public async Task AConstantNamingAConstantThatIsNotAString_IsNotKnown()
+        => Assert.IsNull((await CreatesAsync(["Lab"], "Const Number = 5", "Const Alias = Number", "Set o = CreateObject(Alias)")).Single());
+
+    private static readonly ObjectCreationFact Shelf = new("Lab.Shelf", "Lab", "Shelf", ObjectClassSource.ReferencedLibrary);
 
     [TestMethod]
     public async Task AnObjectOnAnotherMachine_OrOfAnIdentifierTheCodeDoesNotSay_OrThatNothingDescribes_IsNotKnown()

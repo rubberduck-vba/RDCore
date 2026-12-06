@@ -21,7 +21,7 @@ namespace RDCore.LanguageServer.Services.Workspace;
 public sealed record class ModuleSurface(string Declarations, string References)
 {
     // the properties of a node that say where it is, or which node it is, and not what it says.
-    private static readonly HashSet<string> Placement = ["Identity", "SourceLocation", "Location", "NameRange", "Children", "EqualityContract"];
+    private static readonly HashSet<string> Placement = ["Identity", "SourceLocation", "NameRange", "Children", "EqualityContract"];
 
     private static readonly ConcurrentDictionary<Type, PropertyInfo[]> Properties = new();
 
@@ -85,7 +85,7 @@ public sealed record class ModuleSurface(string Declarations, string References)
     }
 
     private static bool IsProcedure(SyntaxNode node)
-        => node is MemberDeclarationNode { MemberKind: MemberKind.Procedure or MemberKind.Function or MemberKind.PropertyGet or MemberKind.PropertyLet or MemberKind.PropertySet };
+        => node is MemberDeclarationNode member && member.MemberKind.IsProcedure();
 
     // a directive, and those nested in it: the directives of the module are held in the code they are written in (PrecompilerTriviaNode), which is the syntax
     // tree's, and is not told. An #If inside a procedure, and what its condition is made of, is that procedure's body's; a #Const is told wherever it is.
@@ -144,7 +144,7 @@ public sealed record class ModuleSurface(string Declarations, string References)
                 // a name is a name however it is cased.
                 references.Append("n:").Append(name.IdentifierName.ToUpperInvariant()).Append('\n');
             }
-            else if (node is VariableDeclarationNode or ConstantDeclarationNode or VBTypedDeclarationExpressionNode or RedimDeclarationNode)
+            else if (node is VariableDeclarationNode or ConstantDeclarationNode or RedimDeclarationNode)
             {
                 // what a body declares is no other module's to see, and decides what the body's names mean.
                 Describe(references, node);

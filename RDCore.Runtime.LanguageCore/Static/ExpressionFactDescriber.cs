@@ -11,7 +11,6 @@ using RDCore.SDK.Model.Types.Complex;
 using RDCore.SDK.Semantics.Flags;
 using RDCore.Runtime.LanguageCore.Static.Abstract;
 using RDCore.SDK.Semantics;
-using ExpressionClassification = RDCore.SDK.Semantics.ExpressionClassification;
 
 namespace RDCore.Runtime.LanguageCore.Static;
 
@@ -31,14 +30,15 @@ internal static class ExpressionFactDescriber
         switch (expression)
         {
             case LiteralExpressionNode:
-                return new(expression.Identity, expression.Location, type, ExpressionClassification.Value, null, ValueExpressionSemanticFlags.Literal, error);
+                return new(expression.Identity, expression.SourceLocation, type, ExpressionClassification.Value, null, ValueExpressionSemanticFlags.Literal,
+                    error);
 
             case SimpleNameExpressionNode name:
             {
                 var symbol = context.Resolver.ResolveValue(name, ScopeKind.Local, context.Scope.Uri).Symbol;
                 return symbol is null
-                    ? new(expression.Identity, expression.Location, type, ExpressionClassification.Unknown, null, 0, error)
-                    : MemberFacts.WithAccessors(context, facts, expression, new(expression.Identity, expression.Location, type, ClassificationOf(symbol),
+                    ? new(expression.Identity, expression.SourceLocation, type, ExpressionClassification.Unknown, null, 0, error)
+                    : MemberFacts.WithAccessors(context, facts, expression, new(expression.Identity, expression.SourceLocation, type, ClassificationOf(symbol),
                         symbol.SemanticId, FlagsOf(symbol, name.IdentifierName) | BindingFlagsOf(symbol), error)
                     {
                         ConstantValue = ConstantBindings.Of(context, symbol),
@@ -49,7 +49,8 @@ internal static class ExpressionFactDescriber
             case NewExpressionNode:
             {
                 var created = BoundClassOf(type);
-                return new(expression.Identity, expression.Location, type, ExpressionClassification.Value, created?.SemanticId, BindingFlagsOf(created), error);
+                return new(expression.Identity, expression.SourceLocation, type, ExpressionClassification.Value, created?.SemanticId, BindingFlagsOf(created),
+                    error);
             }
 
             case MemberAccessExpressionNode access:
@@ -63,7 +64,7 @@ internal static class ExpressionFactDescriber
                 return DescribeIndex(context, facts, index, type, error);
 
             default:
-                return new(expression.Identity, expression.Location, type, ExpressionClassification.Value, null, 0, error);
+                return new(expression.Identity, expression.SourceLocation, type, ExpressionClassification.Value, null, 0, error);
         }
     }
 
@@ -71,7 +72,7 @@ internal static class ExpressionFactDescriber
         StaticEvaluationContext context, IExpressionFactSink facts, IndexExpressionNode index, VBType? type, VBCompileErrorInfo? error)
     {
         ExpressionFact Fact(Symbol? binding, ValueExpressionSemanticFlags flags)
-            => new(index.Identity, index.Location, type, ExpressionClassification.Value, binding?.SemanticId, flags | BindingFlagsOf(binding), error);
+            => new(index.Identity, index.SourceLocation, type, ExpressionClassification.Value, binding?.SemanticId, flags | BindingFlagsOf(binding), error);
 
         if (ExpressionStaticSemanticsEvaluator.ProcedureNamedBy(context, index.Callee) is { } procedure)
         {
@@ -106,7 +107,7 @@ internal static class ExpressionFactDescriber
 
         ExpressionFact Fact(ExpressionClassification classification, Symbol? binding, ValueExpressionSemanticFlags flags)
             => MemberFacts.WithAccessors(context, facts, expression,
-                new(expression.Identity, expression.Location, type, classification, binding?.SemanticId, flags | BindingFlagsOf(binding), error)
+                new(expression.Identity, expression.SourceLocation, type, classification, binding?.SemanticId, flags | BindingFlagsOf(binding), error)
                 {
                     ConstantValue = ConstantBindings.Of(context, binding),
                     StringForm = binding?.GetProperty(SymbolProperties.StringForm),
@@ -131,7 +132,7 @@ internal static class ExpressionFactDescriber
 
         // the members of the owner's type as the composition has it now, as the member access itself reads them.
         if (ownerType is IVBMemberOwnerType memberOwner
-            && Expressions.MemberAccessExpressionStaticSemantics.CurrentMembersOf(context, memberOwner).FirstOrDefault(member => string.Equals(member.Name, memberName, StringComparison.OrdinalIgnoreCase)) is { } found)
+            && Expressions.MemberAccessExpressionStaticSemantics.ValueMemberOf(context, memberOwner, memberName) is { } found)
         {
             return Fact(ClassificationOf(found), found, flags | FlagsOf(found, memberName));
         }

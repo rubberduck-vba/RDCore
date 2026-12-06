@@ -27,7 +27,7 @@ public sealed class ExecutionEngineDefaultTests
     }
 
     // the profile bound from a configuration the way AppHost.ConfigureExternalServices binds the environment host's: the same section, the same From.
-    private static IRuntimeEnvironmentProfile ProfileOf(IConfiguration configuration)
+    private static RuntimeEnvironmentProfile ProfileOf(IConfiguration configuration)
     {
         var options = configuration.GetSection(SettingsSchema.Root).Get<SdkAppOptions>() ?? new SdkAppOptions();
         return RuntimeEnvironmentProfile.From(options.Environment, options.Workspace.SupportedLanguage);

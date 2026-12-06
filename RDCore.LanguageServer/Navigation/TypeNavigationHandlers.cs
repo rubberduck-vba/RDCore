@@ -12,7 +12,7 @@ namespace RDCore.LanguageServer.Navigation;
 /// Serves <c>textDocument/typeDefinition</c> (<strong>LSP 3.17</strong> §Goto Type Definition Request): where the class, <c>Type</c> or <c>Enum</c> the
 /// symbol named at a position is declared as is defined (<see cref="SymbolNavigation.TypeDefinitionAt"/>).
 /// </summary>
-internal sealed class TypeDefinitionHandler(IRenameService workspace) : TypeDefinitionHandlerBase
+internal sealed class TypeDefinitionHandler(RenameService workspace) : TypeDefinitionHandlerBase
 {
     private bool _linkSupport;
 
@@ -33,7 +33,7 @@ internal sealed class TypeDefinitionHandler(IRenameService workspace) : TypeDefi
 /// Serves <c>textDocument/implementation</c> (<strong>LSP 3.17</strong> §Goto Implementation Request): the classes that implement the class named at a
 /// position, or the procedures that implement the member named there (<see cref="SymbolNavigation.ImplementationsAt"/>).
 /// </summary>
-internal sealed class ImplementationHandler(IRenameService workspace) : ImplementationHandlerBase
+internal sealed class ImplementationHandler(RenameService workspace) : ImplementationHandlerBase
 {
     private bool _linkSupport;
 

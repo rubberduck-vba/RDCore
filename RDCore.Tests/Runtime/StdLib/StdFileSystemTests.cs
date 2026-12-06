@@ -20,7 +20,7 @@ public sealed class StdFileSystemTests
 {
     private static IRuntimeSession SessionWithOpen(params int[] fileNumbers)
     {
-        var session = Substitute.For<IRuntimeSession>();
+        var session = SubstituteSession.Create();
         var files = Substitute.For<IFileChannels>();
         files.TryGet(Arg.Any<int>(), out Arg.Any<IFileChannel?>())
             .Returns(call => fileNumbers.Contains(call.ArgAt<int>(0)));
@@ -74,6 +74,28 @@ public sealed class StdFileSystemTests
         var result = new StdFileSystem(SessionWithOpen()).FreeFile(new(new SDK.Model.Values.Intrinsic.VBLongValue(2)));
 
         Assert.AreEqual((int)VBRuntimeErrorId.InvalidProcedureCallOrArgument, result.ErrorInfo!.ErrorId);
+    }
+
+    // the range number is an Integer, which the argument is let-coerced to: a String of a number is the number, True is -1 (no range), and what is no
+    // Integer raises the error its let-coercion raises, as a run-time error of the program.
+    [TestMethod]
+    public void ARangeNumber_IsLetCoercedToAnInteger()
+    {
+        (string Row, SDK.Model.Values.Abstract.VBTypedValue Given, int? Number, VBRuntimeErrorId? Error)[] rows =
+        [
+            ("text of 1", new SDK.Model.Values.Intrinsic.VBStringValue("1"), 256, null),
+            ("True", new SDK.Model.Values.Intrinsic.VBBooleanValue(true), null, VBRuntimeErrorId.InvalidProcedureCallOrArgument),
+            ("text of no number", new SDK.Model.Values.Intrinsic.VBStringValue("x"), null, VBRuntimeErrorId.TypeMismatch),
+            ("Null", SDK.Model.Values.Intrinsic.VBNullValue.Null, null, VBRuntimeErrorId.InvalidUseOfNull),
+        ];
+
+        foreach (var (row, given, number, error) in rows)
+        {
+            var result = new StdFileSystem(SessionWithOpen()).FreeFile(new(given));
+
+            Assert.AreEqual(number, result.IsSuccess ? Convert.ToInt32(result.Result!.Handle.Value.BoxedValue) : null, row);
+            Assert.AreEqual((int?)error, result.ErrorInfo?.ErrorId, row);
+        }
     }
 
     [TestMethod]

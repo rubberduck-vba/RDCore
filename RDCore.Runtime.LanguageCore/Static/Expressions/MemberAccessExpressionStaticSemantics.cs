@@ -46,15 +46,13 @@ public sealed record class MemberAccessExpressionStaticSemantics : IStaticSemant
             // a number, a String, a Boolean or a Date has no members, nor does an array, fixed-size or resizable, read or assigned: MS-VBA refuses a member of one at
             // compile time (observed in Excel). Any other type that is not known to own members is deferred, not an error.
             return owner is VBNumericType or VBStringType or VBBooleanType or VBDateType or VBArrayType
-                ? StaticSemanticsEvaluationResult.Error(VBCompileErrorInfo.For(VBCompileErrorId.InvalidQualifier, expression.Location, memberAccess.Member.IdentifierName))
+                ? StaticSemanticsEvaluationResult.Error(VBCompileErrorInfo.For(VBCompileErrorId.InvalidQualifier, expression.SourceLocation,
+                    memberAccess.Member.IdentifierName))
                 : StaticSemanticsEvaluationResult.Success(VBUnknownType.TypeInfo);
         }
 
         var memberName = memberAccess.Member.IdentifierName;
-        // MS-VBAL §5.6.2.1: a property is evaluated as a data value through its Property Get, which a Property Let or Set of the same name declared before it
-        // is not.
-        var named = CurrentMembersOf(context, ownerType).Where(candidate => string.Equals(candidate.Name, memberName, StringComparison.OrdinalIgnoreCase)).ToArray();
-        var found = named.OfType<VBPropertyGetMemberSymbol>().FirstOrDefault() ?? named.FirstOrDefault();
+        var found = ValueMemberOf(context, ownerType, memberName);
         if (found is not null)
         {
             return StaticSemanticsEvaluationResult.Success(found.ResolvedType is VBUnresolvedType ? CurrentTypes.Of(context.Resolver, found.ResolvedType) : found.ResolvedType);
@@ -66,8 +64,16 @@ public sealed record class MemberAccessExpressionStaticSemantics : IStaticSemant
         // member of it at compile time (Excel-verified).
         return owner is VBClassType classType && IsExtensible(context, classType)
             ? StaticSemanticsEvaluationResult.Success(VBUnknownType.TypeInfo)
-            : StaticSemanticsEvaluationResult.Error(VBCompileErrorInfo.For(VBCompileErrorId.MethodOrDataMemberNotFound, expression.Location, memberName));
+            : StaticSemanticsEvaluationResult.Error(VBCompileErrorInfo.For(VBCompileErrorId.MethodOrDataMemberNotFound, expression.SourceLocation, memberName));
     }
+
+    // MS-VBAL §5.6.2.1: the member a member access is evaluated as a data value through.
+    internal static VBTypeMemberSymbol? ValueMemberOf(StaticEvaluationContext context, IVBMemberOwnerType ownerType, string memberName)
+        => PropertyBinding.Bind(MembersNamed(context, ownerType, memberName), PropertyUse.Read);
+
+    // the members of the owner's type that a name stands for.
+    internal static IEnumerable<VBTypeMemberSymbol> MembersNamed(StaticEvaluationContext context, IVBMemberOwnerType ownerType, string memberName)
+        => CurrentMembersOf(context, ownerType).Where(candidate => string.Equals(candidate.Name, memberName, StringComparison.OrdinalIgnoreCase));
 
     // whether a class says it is extensible (SymbolProperties.Extensible), as its declaration is now.
     private static bool IsExtensible(StaticEvaluationContext context, VBClassType classType)

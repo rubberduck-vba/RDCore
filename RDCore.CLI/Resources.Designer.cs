@@ -169,7 +169,7 @@ namespace RDCore.CLI {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Usage: rdc mcp --workspace &lt;path&gt;. The workspace is a folder, with or without a .rdproj..
+        ///   Looks up a localized string similar to Usage: rdc mcp --workspace &lt;path&gt; [options]. The workspace is a folder, with or without a .rdproj; the options are a client's (--language vb6)..
         /// </summary>
         public static string Mcp_Usage {
             get {
@@ -430,7 +430,7 @@ namespace RDCore.CLI {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to The file this replaces states facts of members the library no longer declares; those facts are lost: {0}..
+        ///   Looks up a localized string similar to The file this replaces states facts of classes or members the library no longer declares; those facts are lost: {0}..
         /// </summary>
         public static string ExportLibrary_Lost {
             get {
@@ -556,6 +556,15 @@ namespace RDCore.CLI {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to a statement typed at a stop runs in an activation of the program that waits (rdcore/host/debug/execute).
+        /// </summary>
+        public static string Host_StatementAtAStopRunsInAFrame {
+            get {
+                return ResourceManager.GetString("Host_StatementAtAStopRunsInAFrame", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to A .rdproj already exists here; pass --force to overwrite..
         /// </summary>
         public static string NewWorkspace_AlreadyExists {
@@ -669,6 +678,24 @@ namespace RDCore.CLI {
         public static string ImportProject_SeveralProjects {
             get {
                 return ResourceManager.GetString("ImportProject_SeveralProjects", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The VB6 project (.vbp) to import, or a folder that has one..
+        /// </summary>
+        public static string ImportProject_PathHelp {
+            get {
+                return ResourceManager.GetString("ImportProject_PathHelp", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Overwrite an existing .rdproj..
+        /// </summary>
+        public static string ImportProject_ForceHelp {
+            get {
+                return ResourceManager.GetString("ImportProject_ForceHelp", resourceCulture);
             }
         }
         
@@ -826,6 +853,15 @@ namespace RDCore.CLI {
         public static string Repl_Breakpoint_ConditionRefused {
             get {
                 return ResourceManager.GetString("Repl_Breakpoint_ConditionRefused", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to BREAKPOINT REFUSED AT {0}: {1}.
+        /// </summary>
+        public static string Repl_Breakpoint_Refused {
+            get {
+                return ResourceManager.GetString("Repl_Breakpoint_Refused", resourceCulture);
             }
         }
 
@@ -2044,7 +2080,7 @@ namespace RDCore.CLI {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to A workspace folder (with or without a .rdproj), or a module file. The current folder when omitted..
+        ///   Looks up a localized string similar to A workspace folder (with or without a .rdproj), its .rdproj or .vbp, or a module file. The current folder when omitted..
         /// </summary>
         public static string Build_PathHelp {
             get {
@@ -2089,7 +2125,7 @@ namespace RDCore.CLI {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to A workspace folder (with or without a .rdproj), or a module file: a file the .rdproj of its folder lists runs that project from its module. The current folder when omitted..
+        ///   Looks up a localized string similar to A workspace folder (with or without a .rdproj), its .rdproj or .vbp, or a module file: a file the .rdproj of its folder lists runs that project from its module. The current folder when omitted..
         /// </summary>
         public static string Run_PathHelp {
             get {
@@ -2116,7 +2152,7 @@ namespace RDCore.CLI {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to A workspace folder (with or without a .rdproj), or a module file. The current folder when omitted..
+        ///   Looks up a localized string similar to A workspace folder (with or without a .rdproj), its .rdproj or .vbp, or a module file. The current folder when omitted..
         /// </summary>
         public static string Compose_PathHelp {
             get {

@@ -14,16 +14,9 @@ namespace RDCore.LanguageServer.Completion;
 internal sealed class SessionSignatureHelpHandler(ICompletionService completion, IPlatformClientCapabilitiesService clientCapabilities)
     : RDCoreRequestHandler<SessionSignatureHelpParams, SignatureHelp?>
 {
-    /// <summary>JSON-RPC 2.0 "Invalid Request".</summary>
-    private const int InvalidRequestCode = -32600;
-
     protected override Task<SignatureHelp?> HandleAsync(SessionSignatureHelpParams request, CancellationToken token)
     {
-        if (!clientCapabilities.Expects(capabilities => capabilities.SessionSignatureHelp))
-        {
-            throw new RpcErrorException(InvalidRequestCode, error: null!,
-                $"The client did not advertise the '{nameof(SessionSignatureHelp)}' platform capability.");
-        }
+        clientCapabilities.Require(capabilities => capabilities.SessionSignatureHelp);
 
         return completion.SignatureHelpFragmentAsync(request.ModuleName, request.Source, new Position(request.Line, request.Character), token);
     }

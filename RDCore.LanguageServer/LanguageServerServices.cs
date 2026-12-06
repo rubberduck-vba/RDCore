@@ -44,12 +44,13 @@ internal static class LanguageServerServices
     {
         services
             .AddTransient<IHealthCheckService<RDCoreServerProxy>, HealthCheckService<RDCoreServerProxy>>()
-            .AddSingleton<IRDCoreServerProxyFactory, RDCoreServerProxyFactory>()
+            .AddSingleton<RDCoreServerProxyFactory>()
             .AddSingleton<IPlatformCompositionService, PlatformCompositionService>()
             .AddSingleton<IPlatformOrchestrationService, PlatformOrchestrationService>()
-            .AddSingleton<Runtime.IHostProgramLane>(_ => new Runtime.HostProgramLane())
-            .AddSingleton<Runtime.IRunSessionBroker, Runtime.RunSessionBroker>()
-            .AddSingleton<Runtime.ICliOutputRelay, Runtime.CliOutputRelay>();
+            .AddSingleton<Runtime.HostProgramLane>(_ => new Runtime.HostProgramLane())
+            .AddSingleton<Runtime.RunSessionBroker>()
+            .AddSingleton<Runtime.CliOutputRelay>()
+            .AddSingleton<Runtime.ExtensionClientRequestRelay>();
 
         // workspace loader: the project file, its documents, and their load-state machine.
         // IFileSystem is already registered by AppHost; the workspace services take the split
@@ -69,20 +70,20 @@ internal static class LanguageServerServices
             .AddSingleton<IWorkspaceService, WorkspaceService>()
             .AddSingleton<IParsingClientService, ParsingClientService>()
             .AddSingleton<ISemanticTokensService, SemanticTokensService>()
-            .AddSingleton<RDCore.LanguageServer.Formatting.ICodeFormattingService, RDCore.LanguageServer.Formatting.CodeFormattingService>()
-            .AddSingleton<IClientVerbRegistry, ClientVerbRegistry>()
+            .AddSingleton<RDCore.LanguageServer.Formatting.CodeFormattingService>()
+            .AddSingleton<ClientVerbRegistry>()
             .AddSingleton<RDCore.SDK.Server.Progress.IWorkProgressReporter>(_ => new RDCore.SDK.Server.Progress.WorkProgressReporter())
             // the workspace as it was composed last, which completion, signature help and rename reuse for as long as no module changed.
             .AddSingleton(_ => new RDCore.Symbols.WorkspaceCompositionCache())
             // the annotations of the platform's extensions, which completion offers after a `'@`.
-            .AddSingleton<IPlatformAnnotations, PlatformAnnotations>()
+            .AddSingleton<PlatformAnnotations>()
             .AddSingleton<ICompletionService, CompletionService>()
             // the files a rename stages beside the files it replaces (a UserForm's .frx), deleted with the server.
             .AddSingleton(sp => new RDCore.SDK.Server.StagedFiles(sp.GetRequiredService<IFileSystem>()))
-            .AddSingleton<IRenameService, RenameService>()
-            .AddSingleton<RDCore.LanguageServer.Symbols.ISemanticsDescriptionService, RDCore.LanguageServer.Symbols.SemanticsDescriptionService>()
+            .AddSingleton<RenameService>()
+            .AddSingleton<RDCore.LanguageServer.Symbols.SemanticsDescriptionService>()
             // the tools an assistant calls (rdcore/tools/*): each reads what the handler of the same LSP request reads.
-            .AddSingleton<IWorkspaceSymbolSearch, WorkspaceSymbolSearch>()
+            .AddSingleton<WorkspaceSymbolSearch>()
             .AddSingleton<RDCore.LanguageServer.Assistant.AssistantDocuments>()
             .AddSingleton<RDCore.SDK.Server.Assistant.IAssistantTool, RDCore.LanguageServer.Assistant.GetDiagnosticsTool>()
             .AddSingleton<RDCore.SDK.Server.Assistant.IAssistantTool, RDCore.LanguageServer.Assistant.FindSymbolTool>()
@@ -92,15 +93,16 @@ internal static class LanguageServerServices
             .AddSingleton<RDCore.SDK.Server.Assistant.IAssistantTool, RDCore.LanguageServer.Assistant.OutlineTool>()
             // the catalog is the server's (CoreLanguageServerApp.ConfigureServices): the tools that fix code ask for the code actions, which are of the
             // server's container.
-            .AddSingleton<RDCore.LanguageServer.Refactoring.IExtractMethodService, RDCore.LanguageServer.Refactoring.ExtractMethodService>()
-            .AddSingleton<RDCore.LanguageServer.Refactoring.IMoveMemberService, RDCore.LanguageServer.Refactoring.MoveMemberService>()
-            .AddSingleton<RDCore.LanguageServer.Refactoring.IEncapsulateFieldService, RDCore.LanguageServer.Refactoring.EncapsulateFieldService>()
-            .AddSingleton<RDCore.LanguageServer.Refactoring.IImplementInterfaceService, RDCore.LanguageServer.Refactoring.ImplementInterfaceService>()
-            .AddSingleton<RDCore.LanguageServer.Refactoring.IFactoryMethodService, RDCore.LanguageServer.Refactoring.FactoryMethodService>()
-            .AddSingleton<RDCore.LanguageServer.Refactoring.IMoveCloserToUsageService, RDCore.LanguageServer.Refactoring.MoveCloserToUsageService>()
-            .AddSingleton<RDCore.LanguageServer.Refactoring.IDeclareAsClassService, RDCore.LanguageServer.Refactoring.DeclareAsClassService>()
-            .AddSingleton<RDCore.LanguageServer.Refactoring.IParameterReorderService, RDCore.LanguageServer.Refactoring.ParameterReorderService>()
-            .AddSingleton<RDCore.LanguageServer.Refactoring.IInlineMemberService, RDCore.LanguageServer.Refactoring.InlineMemberService>()
+            .AddSingleton<RDCore.LanguageServer.Refactoring.ExtractMethodService>()
+            .AddSingleton<RDCore.LanguageServer.Refactoring.MoveMemberService>()
+            .AddSingleton<RDCore.LanguageServer.Refactoring.EncapsulateFieldService>()
+            .AddSingleton<RDCore.LanguageServer.Refactoring.ImplementInterfaceService>()
+            .AddSingleton<RDCore.LanguageServer.Refactoring.FactoryMethodService>()
+            .AddSingleton<RDCore.LanguageServer.Refactoring.MoveCloserToUsageService>()
+            .AddSingleton<RDCore.LanguageServer.Refactoring.DeclareAsClassService>()
+            .AddSingleton<RDCore.LanguageServer.Refactoring.GenerateFromUseService>()
+            .AddSingleton<RDCore.LanguageServer.Refactoring.ParameterReorderService>()
+            .AddSingleton<RDCore.LanguageServer.Refactoring.InlineMemberService>()
             .AddSingleton<IDocumentDiagnosticsService, DocumentDiagnosticsService>()
             // the codes disabled for the workspace's documents: the user's, which change while the server runs, and the workspace's.
             .AddSingleton<IDisabledDiagnostics>(provider => new DisabledDiagnostics(
@@ -108,7 +110,7 @@ internal static class LanguageServerServices
                 () => provider.GetRequiredService<IWorkspaceDocumentService>().WorkspaceRoot, provider.GetService<IWorkspaceSettings>()))
             .AddSingleton<IDiagnosticsPublisher, DiagnosticsPublisher>()
             .AddSingleton<IProjectDiagnosticsProviders, ProjectDiagnosticsProviders>()
-            .AddSingleton<IProjectFileDiagnostics, ProjectFileDiagnostics>()
+            .AddSingleton<ProjectFileDiagnostics>()
             .AddSingleton<IWorkspaceRefresh>(_ => new WorkspaceRefresh(WorkspaceRefresh.Burst))
             .AddSingleton<IDocumentLifecycleService, DocumentLifecycleService>()
             // intrinsic-only type resolution until project/library symbols can be composed.
@@ -120,14 +122,14 @@ internal static class LanguageServerServices
             .AddSingleton<ModuleLiveBranches>()
             .AddSingleton<ISymbolSyncService, SymbolSyncService>()
             .AddSingleton<IWorkspaceReloadService, WorkspaceReloadService>()
-            .AddSingleton<IWorkspaceFileOperationService, WorkspaceFileOperationService>()
+            .AddSingleton<WorkspaceFileOperationService>()
             .AddSingleton<RDCore.LanguageServer.Server.Handlers.Workspace.IWatchedFileChanges, RDCore.LanguageServer.Server.Handlers.Workspace.WatchedFileChanges>()
-            .AddSingleton<RDCore.LanguageServer.Server.Handlers.Workspace.IWorkspaceFolderChanges, RDCore.LanguageServer.Server.Handlers.Workspace.WorkspaceFolderChanges>()
-            .AddSingleton<RDCore.LanguageServer.Server.Handlers.Workspace.IWorkspaceFileSystemWatcher, RDCore.LanguageServer.Server.Handlers.Workspace.WorkspaceFileSystemWatcher>()
+            .AddSingleton<RDCore.LanguageServer.Server.Handlers.Workspace.WorkspaceFolderChanges>()
+            .AddSingleton<RDCore.LanguageServer.Server.Handlers.Workspace.WorkspaceFileSystemWatcher>()
             .AddSingleton<IProgramDebugService, ProgramDebugService>()
             .AddSingleton<RDCore.LanguageServer.Debugging.IEditStatusMonitor, RDCore.LanguageServer.Debugging.EditStatusMonitor>()
             .AddSingleton<RDCore.LanguageServer.Debugging.EditStatusPublication>()
-            .AddSingleton<IHostOutputRelay, HostOutputRelay>()
+            .AddSingleton<HostOutputRelay>()
             .AddSingleton<ISessionStopRelay, SessionStopRelay>()
             // a pull declined while a dialog of the program was open is made again once it closes: the client is asked to pull its diagnostics again.
             .AddSingleton(provider => new OpenDialogs { PullAgain = provider.GetRequiredService<IWorkspaceRefresh>().PullsDeclined })

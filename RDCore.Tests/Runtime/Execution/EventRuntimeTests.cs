@@ -74,7 +74,7 @@ public sealed class EventRuntimeTests
         var procedure = new VBProcedureMemberSymbol(Root, owner.Uri, name, ScopeKind.Instance, SymbolKindExt.Procedure, VBVoidType.TypeInfo, R, R, access);
         procedure = procedure with
         {
-            Parameters = [Parameter(procedure, "Me", ParameterKind.ImplicitByRef, VBObjectType.TypeInfo),
+            Parameters = [VBParameterSymbol.ImplicitMe(Root, procedure.Uri, R),
                 .. parameters.Select(p => Parameter(procedure, p.Name, p.Kind, p.Type))],
         };
         bodies[procedure.SemanticId] = Lower(body);
@@ -120,7 +120,8 @@ public sealed class EventRuntimeTests
         var output = new RuntimeOutputBuffer();
         var session = RuntimeSessionComposer.Compose(
             new RuntimeEnvironmentProfile(Is64Bit: true, 0, 1252, false), [],
-            [new StdLibSymbolProvider(Root), new Provider([module, source, sink, changed, bump, fire, fireBump, total, src, tag, attach, detach, .. handled])],
+            [new StdLibSymbolProvider(Root, true),
+                new Provider([module, source, sink, changed, bump, fire, fireBump, total, src, tag, attach, detach, .. handled])],
             output: output);
         var pipeline = RuntimeExecutionPipeline.Create(session, bodies, Substitute.For<IErrorDetailsRecorder>());
         return new World(session, pipeline, output, module, source, sink, bodies);

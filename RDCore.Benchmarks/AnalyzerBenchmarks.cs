@@ -37,9 +37,9 @@ internal static class AnalysisFixture
                 "Attribute VB_Name = \"Program\"\r\nOption Explicit\r\n\r\nPublic Sub Main()\r\n    Debug.Print F1(1)\r\nEnd Sub\r\n");
 
             var fileSystem = new FileSystem();
-            var workspace = await ProgramWorkspace.LoadAsync(fileSystem, new ProjectFileLoader(fileSystem), folder);
-            var runner = new BenchRunner(RuntimeEnvironmentProfile.Default, fileSystem, new ErrorDetailsRecorder(), NullLoggerFactory.Instance,
-                new DirectoryLibrarySource(fileSystem, string.Empty));
+            var libraries = new DirectoryLibrarySource(fileSystem, string.Empty);
+            var workspace = await ProgramWorkspace.LoadAsync(fileSystem, new ProjectFileLoader(fileSystem, libraries, RuntimeEnvironmentProfile.Default.AnsiCodePage), folder);
+            var runner = new BenchRunner(RuntimeEnvironmentProfile.Default, fileSystem, new ErrorDetailsRecorder(), NullLoggerFactory.Instance, libraries);
             var (provider, _, problems) = await runner.LoadProgramAsync(workspace);
             using (provider)
             {
@@ -51,7 +51,7 @@ internal static class AnalysisFixture
                 var analyses = new RDCore.Runtime.Support.Host.ProjectAnalysisSessions(RuntimeEnvironmentProfile.Default, fileSystem,
                     NullLogger<RDCore.Runtime.Support.Host.ProjectAnalysisSessions>.Instance);
                 var result = await new HostSemanticsHandler(provider, analyses,
-                        new RDCore.CLI.Host.HostExtensionAnnotations(new NoExtensions(), NullLogger<RDCore.CLI.Host.HostExtensionAnnotations>.Instance))
+                        RDCore.SDK.Extensibility.Annotations.AnnotationCatalogue.From(new NoExtensions(), NullLogger.Instance))
                     .Handle(new HostSemanticsParams { ModuleName = Modules.BigName }, CancellationToken.None);
                 var semantics = PlatformJson.Deserialize<SemanticsPayload>(result.Json).Modules
                     .Single(module => module.Module.Fragment.TrimStart('#') == Modules.BigName);

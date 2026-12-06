@@ -19,6 +19,7 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using RDCore.Runtime.LanguageCore.Errors;
+using RDCore.Runtime.Semantics.Abstract;
 
 namespace RDCore.Runtime.Semantics.LetCoercion;
 
@@ -123,20 +124,20 @@ public class LetCoercionRuntimeSemanticsProvider(
     private readonly LetCoercionStackManager _stack = new();
 
     private VBRuntimeErrorInfo OnLetCoercionTypeMismatch(ExpressionNode expression, LetCoercionStackFrame frame) =>
-        VBRuntimeErrorInfo.For(VBRuntimeErrorId.TypeMismatch, expression.Location,
+        VBRuntimeErrorInfo.For(VBRuntimeErrorId.TypeMismatch, expression.SourceLocation,
             _errorDetails.Record(Exceptions.LetCoercionRuntimeErrorExceptionTypeMismatch_Verbose, expression, [frame]));
 
     private VBRuntimeErrorInfo OnLetCoercionNotApplicableInternalError(ExpressionNode expression, LetCoercionStackFrame frame) =>
-        VBRuntimeErrorInfo.For(VBRuntimeErrorId.InternalError, expression.Location,
+        VBRuntimeErrorInfo.For(VBRuntimeErrorId.InternalError, expression.SourceLocation,
             _errorDetails.Record(Exceptions.VBRuntimeInternalError_LetCoercionStrategyWasNotApplicable, expression, [frame]));
 
     private VBRuntimeErrorInfo OnLetCoercionStackCorruptionInternalError(ExpressionNode expression, LetCoercionStackFrame frame) =>
-        VBRuntimeErrorInfo.For(VBRuntimeErrorId.InternalError, expression.Location,
+        VBRuntimeErrorInfo.For(VBRuntimeErrorId.InternalError, expression.SourceLocation,
             _errorDetails.Record(Exceptions.VBRuntimeInternalError_LetCoercionStackCorruption
                 .Replace("{$DEPTH}", _stack.Depth.ToString()), expression, [frame]));
 
     private VBRuntimeErrorInfo OnRecursiveLetCoercionError(ExpressionNode expression, LetCoercionStackFrame frame) =>
-        VBRuntimeErrorInfo.For(VBRuntimeErrorId.OutOfStackSpace, expression.Location,
+        VBRuntimeErrorInfo.For(VBRuntimeErrorId.OutOfStackSpace, expression.SourceLocation,
             _errorDetails.Record(Exceptions.LetCoercionRuntimeErrorExceptionOutOfStackSpace_Verbose, expression, [frame]));
 
     public LetCoercionAnalysisContext Analyze(
@@ -306,7 +307,7 @@ public class LetCoercionRuntimeSemanticsProvider(
         // a Variant whose subtype is not known is a Variant, and nothing more: the Empty it assumes is no fact.
         target.OnConversion(new ConversionFact(
             expression.Identity,
-            expression.Location,
+            expression.SourceLocation,
             frame.Site,
             frame.OperandIndex,
             frame.SourceValue is VBVariantValue { IsSubtypeKnown: false } ? VBVariantType.TypeInfo : frame.SourceValue.TypeInfo,

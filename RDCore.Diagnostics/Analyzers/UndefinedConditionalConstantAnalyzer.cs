@@ -35,7 +35,7 @@ internal sealed class UndefinedConditionalConstantAnalyzer : IModuleAnalyzer
     private static AnalyzerFinding Finding(ConditionalConstantRead read)
     {
         var code = RDCoreDiagnosticId.UndefinedConditionalConstant.ToCode();
-        var range = read.Name.Location.Range;
+        var range = read.Name.SourceLocation.Range;
         if (!PredefinedConditionalConstants.Retired.TryGetValue(read.Name.Name, out var replacement))
         {
             return new AnalyzerFinding(code, range, DiagnosticSeverity.Hint,

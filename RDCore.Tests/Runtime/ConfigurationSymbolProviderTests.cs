@@ -3,6 +3,7 @@ using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Model.Values.Intrinsic;
 using RDCore.SDK.Runtime;
 using RDCore.SDK.Runtime.Abstract.Execution;
+using RDCore.SDK.Server.Configuration;
 using RDCore.SDK.Workspace;
 
 namespace RDCore.Tests.Runtime;
@@ -11,11 +12,10 @@ namespace RDCore.Tests.Runtime;
 [TestCategory("MS-VBAL 3.4.1 Conditional Compilation Const Directive")]
 public sealed class ConfigurationSymbolProviderTests
 {
-    private static IRuntimeEnvironmentProfile Env(bool is64) => new RuntimeEnvironmentProfile(is64, 0, 1252, false);
+    private static RuntimeEnvironmentProfile Env(bool is64) => new RuntimeEnvironmentProfile(is64, 0, 1252, false);
 
-    private static Dictionary<string, PrecompilerConstantSymbol> Provide(
-        IRuntimeEnvironmentProfile env, RDCoreProject project, IReadOnlyDictionary<string, string>? overrides = null)
-        => new ConfigurationSymbolProvider(env, project, overrides)
+    private static Dictionary<string, PrecompilerConstantSymbol> Provide(RuntimeEnvironmentProfile env, RDCoreProject project)
+        => new ConfigurationSymbolProvider(env, project)
             .ProvideSymbols()
             .Cast<PrecompilerConstantSymbol>()
             .ToDictionary(s => s.Name, s => s, StringComparer.OrdinalIgnoreCase);
@@ -88,9 +88,10 @@ public sealed class ConfigurationSymbolProviderTests
     public void CliOverrides_ShadowRdprojAndBuiltIns()
     {
         var project = new RDCoreProject { PrecompilerConstants = { ["RDDEBUG"] = "0" } };
-        var overrides = new Dictionary<string, string> { ["RDDEBUG"] = "1", ["VBA7"] = "0" };
+        var defines = new SdkWorkspaceOptions { Defines = { ["RDDEBUG"] = "1", ["VBA7"] = "0" } };
 
-        var symbols = Provide(Env(true), project, overrides);
+        // --define arrives in the project the host composes (SdkWorkspaceOptions.WithDefines).
+        var symbols = Provide(Env(true), defines.WithDefines(project));
 
         Assert.AreEqual((short)1, ((VBIntegerValue)symbols["RDDEBUG"].Value).Value);
         Assert.AreEqual((short)0, ((VBIntegerValue)symbols["VBA7"].Value).Value);

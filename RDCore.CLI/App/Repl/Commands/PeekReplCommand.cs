@@ -8,7 +8,6 @@ namespace RDCore.CLI.App.Repl.Commands;
 internal sealed class PeekReplCommand : IReplCommand
 {
     public string Name => ReplCommandNames.Peek;
-    public IReadOnlyList<string> Aliases => [];
     public string Summary => Resources.Repl_Peek_Summary;
 
     public async Task<ReplCommandResult> ExecuteAsync(ReplCommandContext context, string arguments, CancellationToken token)

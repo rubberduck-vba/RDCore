@@ -239,7 +239,7 @@ internal static class CloserToUsage
             var names = string.Join(", ", users.Where(user => user.Procedure is not null)
                 .Select(user => user.Module!.Module.AbsoluteUri == declaring.Module.AbsoluteUri
                     ? user.Procedure!.Name
-                    : $"{NameOf(user.Module!)}.{user.Procedure!.Name}"));
+                    : $"{SymbolUri.ModuleNameOf(user.Module!.Module)}.{user.Procedure!.Name}"));
             return (null, new(CloserToUsageRefusalKind.SeveralProcedures, symbol.Name, names));
         }
 
@@ -300,8 +300,6 @@ internal static class CloserToUsage
             .Any(occurrence => occurrence.Kind is OccurrenceKind.Name && occurrence.Binding != symbol.SemanticId
                 && occurrence.Key == into.Key && Holds(procedure, occurrence.Range.Start));
 
-    private static string NameOf(RenameModule module) => module.Module.Fragment.TrimStart('#');
-
     // what moving the declaration with a keyword changes: a variable of the module loses its value between calls when it is declared with Dim in a procedure
     // that is not Static. A Static local of a member of a class module has the extent of the object the member is called on (RD-VBAL §5.4.3.1), as the
     // variable of the class did: each object keeps its own value. A variable of a standard module, one for the program, moved into a member of a class has
@@ -325,7 +323,7 @@ internal static class CloserToUsage
             return (null, new(CloserToUsageRefusalKind.SharesItsLine, target.Variable.Name));
         }
 
-        var into = target.Into.Source;
+        var intoLines = TextLines.Of(target.Into.Source);
         var written = target.IsOfTheModule ? keyword.ToString() : target.Variable is VBLocalVariableSymbol { IsStatic: true } ? "Static" : "Dim";
         var line = target.Before.SourceLocation.Range.Start.Line;
         var declarator = Slice(text, new SourceRange(target.Declaration.NameRange!.Value.Start, target.Declaration.SourceLocation.Range.End));
@@ -335,7 +333,7 @@ internal static class CloserToUsage
             new RefactorTextEdit
             {
                 Range = new SourceRange(at, at),
-                NewText = $"{DeclarationEdits.IndentOf(into, line)}{written} {declarator}{TextLines.Of(into).NewLine}",
+                NewText = $"{intoLines.IndentOf(line)}{written} {declarator}{intoLines.NewLine}",
             },
             .. target.Unqualified.Select(range => new RefactorTextEdit { Range = range, NewText = string.Empty }),
         ];

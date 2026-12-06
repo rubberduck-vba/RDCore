@@ -31,13 +31,6 @@ public record class BinaryAndLogicalOperatorRuntimeSemantics(
 
     protected override T EvaluateBitwiseOp<T>(T lhs, T rhs) => lhs & rhs;
 
-    protected override OperatorAnalysisContext<LogicalOperatorSemanticFlags> CreateAnalysisContext(
-        SyntaxNode node,
-        DetermineOperatorEffectiveTypeResult determineOperatorEffectiveTypeResult,
-        LetCoercionAnalysisContext coercionResult,
-        RuntimeSemanticsEvaluationResult evaluationResult,
-        LogicalOperatorSemanticFlags semanticFlags) => new(node.Identity, determineOperatorEffectiveTypeResult, coercionResult, evaluationResult, semanticFlags);
-
     protected override RuntimeSemanticsEvaluationResult EvaluateSemanticallly(
         IRuntimeSymbolResolver resolver, 
         ExpressionNode expression, 
@@ -68,7 +61,7 @@ public record class BinaryAndLogicalOperatorRuntimeSemantics(
         ConversionOperationSemanticContext coercionContext, 
         ISemanticContextContributor<BinaryLogicalOperatorSemanticContext, LogicalOperatorSemanticFlags> builder, 
         ExpressionNode expression, 
-        OperatorAnalysisContext<LogicalOperatorSemanticFlags> analysisContext, 
+        OperatorAnalysisContext analysisContext, 
         params VBTypedValue[] operands)
     {
         return LogicalOperatorAnalysis.Analyze(builder, analysisContext.EffectiveTypeResult, operands);

@@ -7,6 +7,7 @@ using RDCore.SDK.Model.Symbols.Abstract;
 using RDCore.SDK.Platform.Protocol;
 using RDCore.SDK.Platform.Components;
 using RDCore.SDK.Runtime.Abstract.Execution;
+using RDCore.SDK.Extensibility.Annotations;
 using RDCore.SDK.Extensibility.Diagnostics;
 
 namespace RDCore.CLI.Host.Handlers;
@@ -28,7 +29,7 @@ namespace RDCore.CLI.Host.Handlers;
 /// </para>
 /// </remarks>
 internal sealed class HostSemanticsHandler(
-    IEnvironmentSessionProvider sessionProvider, IProjectAnalysisSessions analyses, IHostExtensionAnnotations extensionAnnotations)
+    IEnvironmentSessionProvider sessionProvider, IProjectAnalysisSessions analyses, AnnotationCatalogue extensionAnnotations)
     : RDCoreRequestHandler<HostSemanticsParams, HostSemanticsResult>
 {
     protected override async Task<HostSemanticsResult> HandleAsync(HostSemanticsParams request, CancellationToken token)
@@ -65,7 +66,7 @@ internal sealed class HostSemanticsHandler(
         // annotation it declares as an entry point is said to be one.
         var entryPoint = MemberRoles.EntryPointOf(session, project);
         var models = store.AcrossProject(project, entryPoint, session.Build?.IsLibrary == true, module => image.MembersOf(session, module.Uri),
-                extensionAnnotations.IsEntryPoint)
+                extensionAnnotations)
             .Where(model => named.Contains(model.Module.AbsoluteUri))
             .Select(store.WithNativeCalls)
             .Select(ModuleSemanticsDto.From);

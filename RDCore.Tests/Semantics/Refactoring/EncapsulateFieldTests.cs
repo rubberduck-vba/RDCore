@@ -40,7 +40,7 @@ public sealed class EncapsulateFieldTests
         var first = new ModuleParser().Parse(Module1, module1);
         var second = new ModuleParser().Parse(Module2, module2);
         var composition = WorkspaceSymbolResolver.ComposeWithScopes(
-            Root, [(Module1, type1, first), (Module2, ModuleType.StdModule, second)], new IntrinsicSymbolResolver());
+            Root, [(Module1, type1, first), (Module2, ModuleType.StdModule, second)], new IntrinsicSymbolResolver(), true);
         var context = new RenameContext(composition.Resolver, composition.ScopeTree,
             [new RenameModule(Module1, first.SyntaxTree!, module1), new RenameModule(Module2, second.SyntaxTree!, module2)]);
         return new(context, first, module1);
@@ -248,12 +248,14 @@ public sealed class EncapsulateFieldTests
     // Module1 and other modules, composed with the VBA library referenced.
     private static Workspace ComposeWithLibraries(string module1, params (Uri Uri, ModuleType Type, string Text)[] others)
     {
-        IReadOnlyList<Symbol> libraries = [.. new LibrarySymbolProvider(Root, ReferencedLibraries.Load(new InMemoryLibrarySource(), [], [StandardLibrary.LibraryName])).ProvideSymbols()];
+        IReadOnlyList<Symbol> libraries =
+            [.. new LibrarySymbolProvider(Root, ReferencedLibraries.Load(new InMemoryLibrarySource(), [], [StandardLibrary.LibraryName]), true)
+                .ProvideSymbols()];
         var modules = new[] { (Uri: Module1, Type: ModuleType.StdModule, Text: module1) }.Concat(others)
             .Select(module => (module.Uri, module.Type, module.Text, Parse: new ModuleParser().Parse(module.Uri, module.Text)))
             .ToList();
         var composition = WorkspaceSymbolResolver.ComposeWithScopes(
-            Root, [.. modules.Select(module => (module.Uri, module.Type, module.Parse))], new IntrinsicSymbolResolver(), libraries: libraries);
+            Root, [.. modules.Select(module => (module.Uri, module.Type, module.Parse))], new IntrinsicSymbolResolver(), true, libraries: libraries);
         var context = new RenameContext(composition.Resolver, composition.ScopeTree, [.. modules.Select(module => new RenameModule(module.Uri, module.Parse.SyntaxTree!, module.Text))]);
         return new(context, modules[0].Parse, module1);
     }
@@ -332,6 +334,20 @@ public sealed class EncapsulateFieldTests
         StringAssert.StartsWith(text, Header + "Private Type TState\r\n    count As Long\r\n    total As Long\r\nEnd Type\r\n\r\nPrivate state As TState\r\n\r\n");
         StringAssert.Contains(text, "    state.total = state.count\r\n");
         StringAssert.Contains(text, "Public Property Get total() As Long\r\n    total = state.total\r\nEnd Property\r\n");
+    }
+
+    [TestMethod]
+    public void APrivateType_IsNoHolder_OfAVariableOfAnotherModulesTypeOfTheSameName()
+    {
+        var module1 = Header + "Private Type TState\r\n    count As Long\r\nEnd Type\r\n\r\nPrivate state As Module2.TState\r\nPublic total As Long\r\n\r\n"
+            + "Public Sub Reset()\r\n    total = 0\r\nEnd Sub\r\n";
+        var module2 = UserHeader + "Public Type TState\r\n    name As String\r\nEnd Type\r\n";
+
+        var text = Encapsulated(Compose(module1, module2), "total");
+
+        StringAssert.Contains(text, "Private Type TState\r\n    count As Long\r\nEnd Type\r\n");
+        StringAssert.Contains(text, "Private Type TModule1\r\n    total As Long\r\nEnd Type\r\n");
+        StringAssert.Contains(text, "    this.total = 0\r\n");
     }
 
     [TestMethod]

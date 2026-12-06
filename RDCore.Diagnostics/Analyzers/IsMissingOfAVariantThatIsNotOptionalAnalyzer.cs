@@ -1,5 +1,6 @@
 ﻿using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using RDCore.Diagnostics.Model;
+using RDCore.Runtime.LanguageCore.StdLib;
 using RDCore.SDK.Model;
 using RDCore.SDK.Model.AST.Abstract;
 using RDCore.SDK.Model.AST.Declarations;
@@ -10,7 +11,6 @@ using RDCore.SDK.Platform.Protocol;
 using RDCore.SDK.Semantics;
 using RDCore.SDK.Semantics.Flags;
 using RDCore.SDK.Extensibility.Diagnostics;
-using ExpressionClassification = RDCore.SDK.Semantics.ExpressionClassification;
 
 namespace RDCore.Diagnostics.Analyzers;
 
@@ -46,7 +46,7 @@ internal sealed class IsMissingOfAVariantThatIsNotOptionalAnalyzer : IModuleAnal
             }
         }
 
-        var parameters = module.Descendants().OfType<ParameterDeclarationNode>().ToLookup(parameter => parameter.Location.Range);
+        var parameters = module.Descendants().OfType<ParameterDeclarationNode>().ToLookup(parameter => parameter.SourceLocation.Range);
         var declaredParameters = semantics.Declarations.Where(declaration => declaration.Kind is DeclarationKind.Parameter)
             .ToLookup(declaration => declaration.Symbol.AbsoluteUri, declaration => declaration.Location.Range);
         foreach (var procedure in semantics.Procedures)
@@ -56,7 +56,7 @@ internal sealed class IsMissingOfAVariantThatIsNotOptionalAnalyzer : IModuleAnal
             {
                 if (!calls.TryGetValue(fact.Node, out var written) || written.Call.Arguments is not [SimpleNameExpressionNode argument]
                     || !facts.TryGetValue(argument.Identity, out var given)
-                    || given is not { Binding: { } binding, DeclaredType: { } argumentType }
+                    || given is not { Binding: { } binding, IsArray: false, DeclaredType: { } argumentType }
                     || !string.Equals(argumentType, VBTypeNames.VBVariant, StringComparison.OrdinalIgnoreCase))
                 {
                     continue;
@@ -86,7 +86,7 @@ internal sealed class IsMissingOfAVariantThatIsNotOptionalAnalyzer : IModuleAnal
 
     private static bool IsTheLibrarysIsMissing(ExpressionFactDto fact)
         => fact is { Binding: { } binding } && fact.Flags.HasFlag(ValueExpressionSemanticFlags.BoundToLibrary | ValueExpressionSemanticFlags.ProcedureCall)
-            && string.Equals(SymbolUri.QualifiedNameOf(binding), IsMissing, StringComparison.OrdinalIgnoreCase);
+            && string.Equals(StdLibSymbolReader.QualifiedNameOf(binding), IsMissing, StringComparison.OrdinalIgnoreCase);
 
     // Optional before the parameter. MS-VBAL §5.3.1.5 lets an Optional parameter be followed only by Optional parameters, never with a ParamArray, and makes the
     // accessors of a property declare the same parameters; a handler or an implementation is declared as the event or the interface says, and a class that
@@ -101,7 +101,7 @@ internal sealed class IsMissingOfAVariantThatIsNotOptionalAnalyzer : IModuleAnal
             return null;
         }
 
-        var parameters = member.Children.OfType<ParameterDeclarationNode>().OrderBy(parameter => parameter.Location.Range.Start).ToArray();
+        var parameters = member.Children.OfType<ParameterDeclarationNode>().OrderBy(parameter => parameter.SourceLocation.Range.Start).ToArray();
         var index = Array.FindIndex(parameters, parameter => string.Equals(parameter.Name, name, StringComparison.OrdinalIgnoreCase));
         if (index < 0 || parameters.Any(parameter => parameter.IsParamArray) || parameters.Skip(index + 1).Any(parameter => !parameter.IsOptional))
         {
@@ -109,6 +109,6 @@ internal sealed class IsMissingOfAVariantThatIsNotOptionalAnalyzer : IModuleAnal
         }
 
         return SyntaxEdits.Fix(AnalyzerMessages.Format(RDCoreDiagnosticsResources.IsMissingOfAVariantThatIsNotOptional_Fix, name),
-            SyntaxEdits.Insert(parameters[index].Location.Range.Start, "Optional "));
+            SyntaxEdits.Insert(parameters[index].SourceLocation.Range.Start, "Optional "));
     }
 }

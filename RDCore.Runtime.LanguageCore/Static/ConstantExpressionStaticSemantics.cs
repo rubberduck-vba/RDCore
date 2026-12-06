@@ -46,7 +46,7 @@ public static class ConstantExpressionStaticSemantics
                 }
             }
 
-            foreach (var local in DeclarationStaticSemanticsEvaluator.LocalsOf(member))
+            foreach (var local in MemberLocals.Of(member))
             {
                 if (local is VBLocalConstantSymbol { Value: { } localValue }
                     && (ValueErrorOf(resolver, local, localValue) ?? CycleError(resolver, local, localValue)) is { } localError)
@@ -76,7 +76,8 @@ public static class ConstantExpressionStaticSemantics
             {
                 if (named.Uri.AbsoluteUri == start)
                 {
-                    return VBCompileErrorInfo.For(VBCompileErrorId.ConstantExpressionRequired, value.Location, $"the value of {constant.Name} names {constant.Name} itself");
+                    return VBCompileErrorInfo.For(VBCompileErrorId.ConstantExpressionRequired, value.SourceLocation,
+                        $"the value of {constant.Name} names {constant.Name} itself");
                 }
 
                 if (visited.Add(named.Uri.AbsoluteUri) && ValueOf(named) is { } namedValue)
@@ -139,7 +140,8 @@ public static class ConstantExpressionStaticSemantics
             {
                 if (FirstNotConstant(resolver, array.ParentUri, expression, IntrinsicCalls.Len | IntrinsicCalls.LenB, reporting: true) is { } offending)
                 {
-                    yield return VBCompileErrorInfo.For(VBCompileErrorId.ConstantExpressionRequired, offending.Location, Describe(offending) ?? string.Empty);
+                    yield return VBCompileErrorInfo.For(VBCompileErrorId.ConstantExpressionRequired, offending.SourceLocation,
+                        Describe(offending) ?? string.Empty);
                 }
             }
 
@@ -149,7 +151,7 @@ public static class ConstantExpressionStaticSemantics
                 .FirstOrDefault(expression => LiteralValue(expression) is { } value && (value < int.MinValue || value > int.MaxValue));
             if (outOfRange is not null)
             {
-                yield return VBCompileErrorInfo.For(VBCompileErrorId.Overflow, outOfRange.Location,
+                yield return VBCompileErrorInfo.For(VBCompileErrorId.Overflow, outOfRange.SourceLocation,
                     string.Format(Exceptions.VBCompileError_ArrayBoundOverflow_Verbose, array.Name));
                 continue;
             }
@@ -159,7 +161,7 @@ public static class ConstantExpressionStaticSemantics
             if (bound.UpperExpression is { } upper && LiteralValue(upper) is { } upperValue
                 && (bound.LowerExpression is { } lower ? LiteralValue(lower) is { } lowerValue && upperValue < lowerValue : upperValue < 0))
             {
-                yield return VBCompileErrorInfo.For(VBCompileErrorId.RangeHasNoValues, upper.Location, array.Name);
+                yield return VBCompileErrorInfo.For(VBCompileErrorId.RangeHasNoValues, upper.SourceLocation, array.Name);
             }
         }
 
@@ -172,7 +174,7 @@ public static class ConstantExpressionStaticSemantics
             && VBArrayValue.LengthOf(literal.Select(bound => ((int)bound.Lower!.Value, (int)bound.Upper!.Value))) > VBArrayValue.MaximumLength
             && bounds[^1].UpperExpression is { } last)
         {
-            yield return VBCompileErrorInfo.For(VBCompileErrorId.OutOfMemory, last.Location,
+            yield return VBCompileErrorInfo.For(VBCompileErrorId.OutOfMemory, last.SourceLocation,
                 string.Format(Exceptions.VBCompileError_OutOfMemory_ArrayElements_Verbose, array.Name, VBArrayValue.MaximumLength));
         }
     }
@@ -194,11 +196,11 @@ public static class ConstantExpressionStaticSemantics
     {
         if (value is LiteralExpressionNode { StaticValue: VBNothingValue })
         {
-            return VBCompileErrorInfo.For(VBCompileErrorId.InvalidDataTypeForConstant, value.Location, "Nothing");
+            return VBCompileErrorInfo.For(VBCompileErrorId.InvalidDataTypeForConstant, value.SourceLocation, "Nothing");
         }
 
         return FirstNotConstant(resolver, scope, value, admits, reporting: true) is { } offending
-            ? VBCompileErrorInfo.For(VBCompileErrorId.ConstantExpressionRequired, offending.Location, Describe(offending) ?? string.Empty)
+            ? VBCompileErrorInfo.For(VBCompileErrorId.ConstantExpressionRequired, offending.SourceLocation, Describe(offending) ?? string.Empty)
             : null;
     }
 

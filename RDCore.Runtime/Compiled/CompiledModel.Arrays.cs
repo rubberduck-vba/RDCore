@@ -52,7 +52,8 @@ internal sealed record class ObjectCallOperand(ObjectCallNode Call) : ObjectOper
 // left Is right, where either is an element of an array of objects; an operand that is none is Nothing (ObjectOperations.Is, IsNothing).
 internal sealed record class ElementIsNode(ObjectOperand? Left, ObjectOperand? Right) : PayloadNode(ScalarKind.Boolean);
 
-// TypeOf of an element of an array of objects, or of an object field of a record, against the class the body knows by its number.
+// TypeOf of an object variable of the activation, an element of an array of objects or an object field of a record, against the class the body knows by
+// its number (CompiledActivation.TypeOf).
 internal sealed record class ElementTypeOfNode(ObjectOperand Element, int Class) : PayloadNode(ScalarKind.Boolean);
 
 // a Let of an element of an array of a scalar kind: its cell found first, as the interpreter finds it before it evaluates the value
@@ -63,7 +64,7 @@ internal sealed record class ElementLetStep(int Offset, ElementNode Element, Pay
 internal sealed record class VariantElementLetStep(int Offset, VariantElementNode Element, VariantNode Value) : CompiledStep(Offset);
 
 // a ReDim or an Erase of arrays of the activation (MS-VBAL §5.4.3.3-4), each named by its slot, or the Let of an array to a Variant of the activation
-// (MS-VBAL §5.4.3.8, §5.5.1.2.12), which copies it: the runtime's statement run as a support call (CompiledActivation.RunArrayStatement), its bounds read
+// (MS-VBAL §5.4.3.8, §5.5.1.2.12), which copies it: the runtime's statement run as a support call (CompiledActivation.RunStatement), its bounds read
 // from the frame, and the cell of each array found again after it. One that may let go of an object (Releases) - the elements of an array of Variants, of
 // objects or of records, or what the Variant held - may have run its Terminate, which can do anything a call does: the frame is read back after it, as
 // after a call.

@@ -1,5 +1,6 @@
 ﻿using RDCore.External.Automation;
 using RDCore.Runtime.LanguageCore.StdLib.Abstract;
+using RDCore.Runtime.LanguageCore.Static;
 using RDCore.Runtime.StdLib;
 using RDCore.SDK.Model.Errors;
 using RDCore.SDK.Model.Symbols;
@@ -214,8 +215,8 @@ internal sealed class SessionObjectHost : ISessionObjectHost
         };
 
         // a server that reads a member asks for a method and a property at once (DISPATCH_METHOD | DISPATCH_PROPERTYGET): a procedure is called as one.
-        if (callType is VBCallType.VBGet && instance.ClassModule.DefaultInterfaceMembers.FirstOrDefault(member => string.Equals(member.Name, name, StringComparison.OrdinalIgnoreCase))
-            is VBProcedureMemberSymbol or VBFunctionMemberSymbol)
+        if (callType is VBCallType.VBGet && PropertyBinding.Invoked(instance.ClassModule.DefaultInterfaceMembers
+            .Where(member => string.Equals(member.Name, name, StringComparison.OrdinalIgnoreCase))) is VBProcedureMemberSymbol or VBFunctionMemberSymbol)
         {
             callType = VBCallType.VBMethod;
         }

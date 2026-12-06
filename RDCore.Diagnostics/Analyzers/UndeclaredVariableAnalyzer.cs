@@ -79,7 +79,8 @@ internal sealed class UndeclaredVariableAnalyzer : IModuleAnalyzer
             return null;
         }
 
-        var hint = procedure.Descendants().OfType<SimpleNameExpressionNode>().FirstOrDefault(use => use.Location.Range.Start.Equals(firstUse.Start))?.TypeHint;
+        var hint = procedure.Descendants().OfType<SimpleNameExpressionNode>()
+            .FirstOrDefault(use => use.SourceLocation.Range.Start.Equals(firstUse.Start))?.TypeHint;
         var type = (!string.IsNullOrEmpty(hint) && IntrinsicVBTypes.TryResolveTypeHint(hint, out var hinted) ? hinted.Name : null)
             ?? TypeDefDirectiveNode.Covering(module.Children.OfType<TypeDefDirectiveNode>(), name)?.TypeName
             ?? inferred

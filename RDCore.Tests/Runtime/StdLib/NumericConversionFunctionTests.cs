@@ -18,7 +18,7 @@ namespace RDCore.Tests.Runtime.StdLib;
 [TestCategory("MS-VBAL 6.1.2.3 Conversion")]
 public sealed class NumericConversionFunctionTests
 {
-    private static StdConversion Conversion => new(Substitute.For<IRuntimeSession>());
+    private static StdConversion Conversion => new(SubstituteSession.Create());
 
     private static VBVariantValue Variant(VBTypedValue value) => new(value);
 

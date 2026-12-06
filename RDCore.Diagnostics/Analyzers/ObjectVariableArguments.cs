@@ -42,7 +42,8 @@ internal sealed class ObjectVariableArguments
     public IEnumerable<SourceRange> CopiesGivenByRef()
         => Arguments
             .Where(argument => !argument.IsLibrary && (argument.IsParamArray || argument.Mechanism is ParameterKind.ImplicitByRef or ParameterKind.ExplicitByRef))
-            .Select(argument => _nodes.TryGetValue(argument.Argument, out var passed) && IsObjectVariableOrElement(passed) ? passed.Location.Range : (SourceRange?)null)
+            .Select(argument => _nodes.TryGetValue(argument.Argument,
+                out var passed) && IsObjectVariableOrElement(passed) ? passed.SourceLocation.Range : (SourceRange?)null)
             .OfType<SourceRange>()
             .Distinct();
 
@@ -54,7 +55,7 @@ internal sealed class ObjectVariableArguments
             .SelectMany(call => call.Arguments)
             .Select(argument => argument is NamedArgumentNode named ? named.Value : argument)
             .Where(IsObjectVariableOrElement)
-            .Select(passed => passed.Location.Range)
+            .Select(passed => passed.SourceLocation.Range)
             .Distinct();
 
     private void Walk(SyntaxNode module)

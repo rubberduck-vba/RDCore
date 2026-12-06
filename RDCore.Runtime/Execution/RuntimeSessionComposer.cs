@@ -7,6 +7,7 @@ using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Runtime.Libraries;
 using RDCore.SDK.Workspace;
+using RDCore.SDK.Runtime;
 
 namespace RDCore.Runtime.Execution;
 
@@ -17,12 +18,12 @@ namespace RDCore.Runtime.Execution;
 /// </summary>
 public static class RuntimeSessionComposer
 {
-    /// <inheritdoc cref="Compose(IRuntimeEnvironmentProfile, IReadOnlyList{ReferencePriorityInfo}, IEnumerable{ISymbolProvider})"/>
-    public static IRuntimeSession Compose(IRuntimeEnvironmentProfile environment, params ISymbolProvider[] providers)
+    /// <inheritdoc cref="Compose(RuntimeEnvironmentProfile, IReadOnlyList{ReferencePriorityInfo}, IEnumerable{ISymbolProvider})"/>
+    public static IRuntimeSession Compose(RuntimeEnvironmentProfile environment, params ISymbolProvider[] providers)
         => Compose(environment, [], providers);
 
-    /// <inheritdoc cref="Compose(IRuntimeEnvironmentProfile, IReadOnlyList{ReferencePriorityInfo}, IEnumerable{ISymbolProvider})"/>
-    public static IRuntimeSession Compose(IRuntimeEnvironmentProfile environment, IEnumerable<ISymbolProvider> providers)
+    /// <inheritdoc cref="Compose(RuntimeEnvironmentProfile, IReadOnlyList{ReferencePriorityInfo}, IEnumerable{ISymbolProvider})"/>
+    public static IRuntimeSession Compose(RuntimeEnvironmentProfile environment, IEnumerable<ISymbolProvider> providers)
         => Compose(environment, [], providers);
 
     /// <summary>
@@ -47,7 +48,7 @@ public static class RuntimeSessionComposer
     /// </param>
     /// <param name="build">The <c>build</c> section of the project the session is composed of (<see cref="IRuntimeSession.Build"/>). Omitted, none.</param>
     public static IRuntimeSession Compose(
-        IRuntimeEnvironmentProfile environment,
+        RuntimeEnvironmentProfile environment,
         IReadOnlyList<ReferencePriorityInfo> references,
         IEnumerable<ISymbolProvider> providers,
         IRuntimeOutput? output = null,
@@ -109,7 +110,7 @@ public static class RuntimeSessionComposer
     }
 
     private static RuntimeSession Compose(
-        IRuntimeEnvironmentProfile environment,
+        RuntimeEnvironmentProfile environment,
         IReadOnlyList<ReferencePriorityInfo> references,
         SymbolTable declared,
         IRuntimeOutput? output,
@@ -132,7 +133,7 @@ public static class RuntimeSessionComposer
         var errors = new SessionErrorState(callStack);
         // the file system is already abstracted platform-wide, so a session composed with a fake one does real
         // VBA file I/O against nothing on disk - which is what a test and a CI run both want.
-        // text written to a file is in the environment's own ANSI code page (IRuntimeEnvironmentProfile.AnsiEncoding).
+        // text written to a file is in the environment's own ANSI code page (RuntimeEnvironmentProfile.AnsiEncoding).
         var files = new SessionFileChannels(fileSystem ?? new FileSystem(), environment.AnsiEncoding);
 
         var session = new RuntimeSession(environment, memory, storage, symbols, objects, errors, files, callStack, new SessionHalt(), references, output ?? NullRuntimeOutput.Instance)

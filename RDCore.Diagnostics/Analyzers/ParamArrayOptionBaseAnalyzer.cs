@@ -27,7 +27,7 @@ internal sealed class ParamArrayOptionBaseAnalyzer : IModuleAnalyzer
             .Select(document.SyntaxTreeOf).OfType<ModuleNode>()
             .SelectMany(module => module.Descendants().OfType<ParameterDeclarationNode>())
             .Where(parameter => parameter.IsParamArray)
-            .Select(parameter => new AnalyzerFinding(RDCoreDiagnosticId.ParamArrayIgnoresOptionBase.ToCode(), parameter.Location.Range,
+            .Select(parameter => new AnalyzerFinding(RDCoreDiagnosticId.ParamArrayIgnoresOptionBase.ToCode(), parameter.SourceLocation.Range,
                 DiagnosticSeverity.Hint, AnalyzerMessages.Format(RDCoreDiagnosticsResources.ParamArrayIgnoresOptionBase_Message, parameter.Name)));
     }
 

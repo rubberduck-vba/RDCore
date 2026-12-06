@@ -4,6 +4,7 @@ using RDCore.Runtime.LanguageCore.Flow;
 using RDCore.Runtime.LanguageCore.Instructions;
 using RDCore.Runtime.LanguageCore.Refactoring;
 using RDCore.Runtime.LanguageCore.Static;
+using RDCore.Runtime.LanguageCore.StdLib;
 using RDCore.Runtime.LanguageCore.Symbols;
 using RDCore.SDK.Model;
 using RDCore.SDK.Model.AST.Abstract;
@@ -301,7 +302,7 @@ internal static class InlineCall
             _ => false,
         };
 
-        var nodes = NameOccurrences.Walk(module).Select(each => each.Node).ToArray();
+        var nodes = module.WrittenNodesWithParent().Select(each => each.Node).ToArray();
         foreach (var node in nodes)
         {
             switch (node)
@@ -445,7 +446,8 @@ internal static class InlineCall
 
     // the body inlined into another module means what it says under that module's options and #Const values: refused where the same text would mean something
     // else. Option Compare decides how its strings compare (MS-VBAL §5.2.1.1); Option Base, the lower bound of an array it declares without one and of what
-    // Array gives (§5.2.1.2); a #Const, which branch of its #If blocks runs (§3.4.1).
+    // an unqualified Array gives (§5.2.1.2; VBA.Array is a call of the library's member, whose lower bound is 0 in any module); a #Const, which branch of
+    // its #If blocks runs (§3.4.1).
     private static InlineRefusal? OptionsRefusalOf(
         RenameContext context, Symbol callee, ExtractionProcedureAnalysis procedure, ExtractionModuleAnalysis analysis, ExtractionModuleAnalysis? caller,
         Site site)
@@ -466,7 +468,7 @@ internal static class InlineCall
         if (own.Base != theirs.Base
             && body.Any(node => node is ArrayBoundsNode bounds && !bounds.Bounds.IsDefaultOrEmpty && bounds.Bounds.Any(bound => bound.LowerBound is null)
                 || node is RedimDimensionNode { LowerBound: null }
-                || node is SimpleNameExpressionNode name && name.IdentifierName.Equals("Array", StringComparison.OrdinalIgnoreCase)))
+                || node is ArrayExpressionNode))
         {
             return new(InlineRefusalKind.OptionBase, callee.Name, site.Statement.SourceLocation);
         }
@@ -489,13 +491,6 @@ internal static class InlineCall
             .Select(constant => string.Concat(text.Of(constant.SourceLocation.Range).Where(character => !char.IsWhiteSpace(character))))
             .Order(StringComparer.OrdinalIgnoreCase);
     }
-
-    private static System.Collections.Immutable.ImmutableArray<VBParameterSymbol> ParametersOf(Symbol member) => ParameterLists.WithoutMe(member switch
-    {
-        VBProcedureMemberSymbol procedure => procedure.Parameters,
-        VBReturningMemberSymbol returning => returning.Parameters,
-        _ => [],
-    });
 
     // writes the inlined body at the call: syntax and text are the caller's module, source and sourceText the callee's, the same module or another one.
     private sealed class Writer(
@@ -626,7 +621,7 @@ internal static class InlineCall
                 return null;
             }
 
-            var parameters = ParametersOf(callee);
+            var parameters = ParameterRemoval.ParametersOf(callee);
             var map = ArgumentMapping.Map(parameters, site.Arguments);
             if (map.Error is not ArgumentMappingError.None || map.Mapped is not { } mapped
                 || parameters.Any(parameter => parameter is ParamArrayParameterSymbol))
@@ -724,7 +719,7 @@ internal static class InlineCall
         }
 
         private SourceRange CallerRange()
-            => NameOccurrences.Walk(syntax.Syntax).Select(each => each.Node).OfType<MemberDeclarationNode>()
+            => syntax.Syntax.WrittenNodesWithParent().Select(each => each.Node).OfType<MemberDeclarationNode>()
                 .First(member => member.SourceLocation.Range.Start <= call.SourceLocation.Range.Start
                     && call.SourceLocation.Range.End <= member.SourceLocation.Range.End)
                 .SourceLocation.Range;
@@ -732,7 +727,7 @@ internal static class InlineCall
         // each parameter bound to its argument, in parameter order (MS-VBAL §5.3.1.11).
         private InlineRefusal? Arguments()
         {
-            var parameters = ParametersOf(callee);
+            var parameters = ParameterRemoval.ParametersOf(callee);
             var map = ArgumentMapping.Map(parameters, site.Arguments);
             if (map.Error is not ArgumentMappingError.None || map.Mapped is not { } mapped)
             {
@@ -810,7 +805,7 @@ internal static class InlineCall
 
                 var local = Fresh(parameter.Name);
                 _replacements[parameter.SemanticId] = local;
-                _before.Add($"Dim {local} As {NameOfType(type)}");
+                _before.Add($"Dim {local} As {type.Name}");
                 _before.Add($"{(isObject ? "Set " : string.Empty)}{local} = {argumentText}");
 
                 // the copy of an object the caller holds in no variable of its own (`New Tracker`, a function's result) is the callee's to let go of.
@@ -852,7 +847,7 @@ internal static class InlineCall
 
             var local = Fresh(parameter.Name);
             _replacements[parameter.SemanticId] = local;
-            _before.Add($"Dim {local} As {NameOfType(type)}");
+            _before.Add($"Dim {local} As {type.Name}");
             if (parameter.DefaultValue is { } value)
             {
                 // the default is a constant expression of the member's module, which a local of the caller with a name it uses would shadow, and whose names
@@ -931,8 +926,8 @@ internal static class InlineCall
         private List<IndexExpressionNode> IsMissingOf(VBParameterSymbol parameter)
             => [.. procedure.Declaration.Descendants().OfType<IndexExpressionNode>()
                 .Where(each => each.Arguments is [SimpleNameExpressionNode argument] && _bodyBindings(argument) == parameter.SemanticId
-                    && _bodyBindings(each.Callee) is { } bound && NameOccurrences.SymbolOf(context, bound) is { } function && NewNames.IsOfALibrary(function)
-                    && string.Equals(SymbolUri.QualifiedNameOf(function.Uri), "Information.IsMissing", StringComparison.OrdinalIgnoreCase))];
+                    && _bodyBindings(each.Callee) is { } bound && NameOccurrences.SymbolOf(context, bound) is { } function
+                    && string.Equals(StdLibSymbolReader.QualifiedNameOf(function.Uri), "Information.IsMissing", StringComparison.OrdinalIgnoreCase))];
 
         // whether the body reads a parameter other than to ask IsMissing of it.
         private bool IsReadOtherwise(VBParameterSymbol parameter, List<IndexExpressionNode> missing)
@@ -970,7 +965,7 @@ internal static class InlineCall
 
             var isObject = type is VBClassType or VBObjectType;
             _replacements[callee.SemanticId] = name;
-            _before.Add($"Dim {name} As {NameOfType(type)}");
+            _before.Add($"Dim {name} As {type.Name}");
             _before.Add(reset);
             if (site.Assignment is { } assignment)
             {
@@ -1373,7 +1368,7 @@ internal static class InlineCall
         // a label no line of the caller has, and no name it writes (MS-VBAL §5.4.1.1: labels are unique within a procedure).
         private string FreshLabel(string stem)
         {
-            var labels = NameOccurrences.Walk(syntax.Syntax).Select(each => each.Node).OfType<LineLabelNode>()
+            var labels = syntax.Syntax.WrittenNodesWithParent().Select(each => each.Node).OfType<LineLabelNode>()
                 .Where(each => Within(each.SourceLocation.Range, CallerRange())).Select(each => each.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
             if (NewNames.ValidityOf(stem) is not NewNameValidity.Valid)
             {
@@ -1392,7 +1387,7 @@ internal static class InlineCall
 
         private static string NameOf(SemanticId id) => id.Uri.Fragment[(id.Uri.Fragment.LastIndexOf('.') + 1)..];
 
-        private static int NameLength(string written) => written.TakeWhile(character => char.IsLetterOrDigit(character) || character == '_').Count();
+        private static int NameLength(string written) => written.TakeWhile(VBIdentifier.IsIdentifierCharacter).Count();
 
         private static bool Within(SourceRange range, SourceRange body) => body.Start <= range.Start && range.End <= body.End;
 
@@ -1416,8 +1411,6 @@ internal static class InlineCall
 
         private static bool SameType(VBType given, VBType? type)
             => type is not null && given.GetType() == type.GetType() && given.Name.Equals(type.Name, StringComparison.OrdinalIgnoreCase);
-
-        private static string NameOfType(VBType type) => type is VBFixedStringType ? "String" : type.Name;
 
         // the statement that gives a local its type's default value (MS-VBAL §5.4.3.1); none for a type that has none to give.
         private static string? DefaultOf(VBType? type, string name) => type switch

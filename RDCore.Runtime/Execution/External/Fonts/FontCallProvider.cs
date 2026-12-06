@@ -12,8 +12,10 @@ using RDCore.SDK.Model.Values.Bindings;
 using RDCore.SDK.Model.Values.Intrinsic;
 using RDCore.SDK.Model.Values.Runtime;
 using RDCore.SDK.Runtime.Abstract.Execution;
+using RDCore.SDK.Runtime.Libraries;
 using RDCore.SDK.Runtime.Shared;
 using RDCore.SDK.Runtime.Stdole;
+using RDCore.SDK.Semantics;
 
 namespace RDCore.Runtime.Execution.External.Fonts;
 
@@ -79,11 +81,13 @@ public sealed class FontCallProvider(IRuntimeSession session) : IExternalCallPro
     private RuntimeSemanticsEvaluationResult Member(ExternalCallRequest request, IRuntimeSymbolResolver resolver, string key)
     {
         var (identity, font) = FontOf(request)!.Value;
-        var slash = key.LastIndexOf('/');
-        var name = key[(key.LastIndexOf('.', slash) + 1)..slash];
-        var kind = key[(slash + 1)..];
+        if (!LibrarySymbolReader.TryParseExternalTarget(key, out var target))
+        {
+            return RuntimeSemanticsEvaluationResult.InternalError();
+        }
 
-        if (kind is "get")
+        var name = target.Member;
+        if (target.Kind is MemberKind.PropertyGet)
         {
             return name.ToUpperInvariant() switch
             {
@@ -99,7 +103,7 @@ public sealed class FontCallProvider(IRuntimeSession session) : IExternalCallPro
             };
         }
 
-        if (kind is not "let" || Arguments(request, resolver) is not [_, { } value, ..])
+        if (target.Kind is not MemberKind.PropertyLet || Arguments(request, resolver) is not [_, { } value, ..])
         {
             return NotImplemented(request, name);
         }
@@ -202,7 +206,7 @@ public sealed class FontCallProvider(IRuntimeSession session) : IExternalCallPro
     // the arguments as the types their parameters declare, which the caller Let-coerced them to: a Size is a Currency, a Weight an Integer.
     private static VBTypedValue?[] Arguments(ExternalCallRequest request, IRuntimeSymbolResolver resolver)
     {
-        var parameters = RuntimeProcedureInvoker.GetParameters(request.Member);
+        var parameters = MemberParameters.Of(request.Member);
         return [.. request.Arguments.Select((argument, index) => index < parameters.Length ? Read(argument, parameters[index].ResolvedType, resolver) : null)];
     }
 

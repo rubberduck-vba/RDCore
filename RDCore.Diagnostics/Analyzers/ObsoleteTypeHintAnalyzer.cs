@@ -61,19 +61,21 @@ internal sealed class ObsoleteTypeHintAnalyzer : IModuleAnalyzer
             {
                 MemberAccessExpressionNode { Member: { TypeHint.Length: > 0 } member } access
                     when boundToTheProject.Contains(access.Identity) || boundToTheProject.Contains(member.Identity)
-                    => (member.IdentifierName, member.Location.Range, ReferenceFix(member)),
+                    => (member.IdentifierName, member.SourceLocation.Range, ReferenceFix(member)),
                 SimpleNameExpressionNode reference when memberNames.Contains(reference.Identity) => (null, default, null),
                 VariableDeclarationNode { TypeHint.Length: > 0 } variable
                     => (variable.Name, NameOf(variable.NameRange, variable.SourceLocation), DeclarationFix(variable.Name, variable.TypeHint, variable.NameRange, variable.SourceLocation.Range.End)),
                 ConstantDeclarationNode { ConstKind: not ConstKind.EnumMember, TypeHint.Length: > 0 } constant
-                    => (constant.Name, NameOf(constant.NameRange, constant.Location), DeclarationFix(constant.Name, constant.TypeHint, constant.NameRange, constant.NameRange?.End)),
+                    => (constant.Name, NameOf(constant.NameRange, constant.SourceLocation), DeclarationFix(constant.Name, constant.TypeHint,
+                        constant.NameRange, constant.NameRange?.End)),
                 ParameterDeclarationNode { TypeHint.Length: > 0 } parameter
-                    => (parameter.Name, NameOf(parameter.NameRange, parameter.Location),
-                        DeclarationFix(parameter.Name, parameter.TypeHint, parameter.NameRange, parameter.IsArray ? parameter.Location.Range.End : parameter.NameRange?.End)),
+                    => (parameter.Name, NameOf(parameter.NameRange, parameter.SourceLocation),
+                        DeclarationFix(parameter.Name, parameter.TypeHint, parameter.NameRange,
+                            parameter.IsArray ? parameter.SourceLocation.Range.End : parameter.NameRange?.End)),
                 MemberDeclarationNode { TypeHint.Length: > 0 } member => (member.Name, NameOf(member.NameRange, member.SourceLocation), null),
                 SimpleNameExpressionNode { TypeHint.Length: > 0 } reference
                     when boundToTheProject.Contains(reference.Identity)
-                    => (reference.IdentifierName, reference.Location.Range, ReferenceFix(reference)),
+                    => (reference.IdentifierName, reference.SourceLocation.Range, ReferenceFix(reference)),
                 _ => (null, default, null),
             };
 
@@ -110,7 +112,7 @@ internal sealed class ObsoleteTypeHintAnalyzer : IModuleAnalyzer
 
     private static EditFix? ReferenceFix(SimpleNameExpressionNode reference)
     {
-        var range = reference.Location.Range;
+        var range = reference.SourceLocation.Range;
         var hint = reference.TypeHint!;
         return SyntaxEdits.Width(range.Start, range.End) == reference.IdentifierName.Length + hint.Length
             ? SyntaxEdits.Fix(AnalyzerMessages.Format(RDCoreDiagnosticsResources.ObsoleteTypeHint_ReferenceFix, reference.IdentifierName),

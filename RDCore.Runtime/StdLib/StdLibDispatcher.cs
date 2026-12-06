@@ -14,6 +14,7 @@ using RDCore.SDK.Model.Values.Runtime;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Runtime.Shared;
 using RDCore.SDK.Runtime.StdLib;
+using RDCore.SDK.Semantics;
 using System.Collections.Concurrent;
 using System.Collections.Immutable;
 using System.Reflection;
@@ -137,7 +138,7 @@ public sealed class StdLibDispatcher : IExternalCallProvider
     {
         if (EntryOf(request.Member) is not { } entry)
         {
-            return NotImplemented(request, "the dispatcher was composed with no code for it");
+            return NotImplemented(request, "the dispatcher was composed with no code for it, or no call of it was generated");
         }
 
         if (!TryMarshalArguments(entry, request, resolver, out var arguments))
@@ -157,22 +158,13 @@ public sealed class StdLibDispatcher : IExternalCallProvider
         // an implementation returns the outcome rather than throwing, the same as the rest of the semantics
         // layer - so an exception escaping one is a bug in it, not a program error, and must not be dressed
         // up as one.
-        if (entry.Invoker is { } invoker)
-        {
-            return invoker(entry.Implementation, arguments);
-        }
-
-        var returned = entry.Method.Invoke(entry.Implementation, arguments);
-        return returned is IRuntimeSemanticsEvaluationResult result
-            ? new RuntimeSemanticsEvaluationResult(result.Result, result.ErrorInfo)
-            : RuntimeSemanticsEvaluationResult.InternalError();
+        return entry.Invoker(entry.Implementation, arguments);
     }
 
-    // a member of the library, bound once to the code behind it: its method and implementation, found by the key the reader stamped on
-    // it, the call of it generated from its declaration (StdLibInvokers) - reflected, for a member none is generated for - and what reflection says of each
-    // parameter, which it would otherwise be asked again on every call. A member nothing implements has no entry.
-    private sealed record class StdLibEntry(
-        MethodInfo Method, StdLibInvoker? Invoker, object Implementation, ImmutableArray<StdLibParameter> Parameters, bool HasReceiver);
+    // a member of the library, bound once to the code behind it: its implementation, found by the key the reader stamped on it, the call of it generated
+    // from its declaration (StdLibInvokers), and what reflection says of each parameter, which it would otherwise be asked again on every call. A member
+    // nothing implements, or none is generated for, has no entry.
+    private sealed record class StdLibEntry(StdLibInvoker Invoker, object Implementation, ImmutableArray<StdLibParameter> Parameters, bool HasReceiver);
 
     // a parameter of an implementation, as marshalling asks of it: its type, whether it is the `params` a ParamArray is declared as, and what is passed
     // for it when the call leaves it out - when that is the same every time.
@@ -198,7 +190,8 @@ public sealed class StdLibDispatcher : IExternalCallProvider
     {
         if (member.GetProperty(SymbolProperties.ExternalTarget) is not { } target
             || !_methods.TryGetValue(target, out var method)
-            || !_implementations.TryGetValue(method.DeclaringType!, out var implementation))
+            || !_implementations.TryGetValue(method.DeclaringType!, out var implementation)
+            || StdLibInvokers.For(target) is not { } invoker)
         {
             return null;
         }
@@ -207,13 +200,13 @@ public sealed class StdLibDispatcher : IExternalCallProvider
         // receiver - the error object is a view of the session's - so the implementation is written without it, and it is the arguments after it
         // that marshal.
         var hasReceiver = HasReceiver(member);
-        var symbols = RuntimeProcedureInvoker.GetParameters(member);
+        var symbols = MemberParameters.Of(member);
         symbols = hasReceiver ? symbols.RemoveAt(0) : symbols;
         var parameters = method.GetParameters().Select((parameter, index) => new StdLibParameter(
             parameter, parameter.ParameterType, parameter.GetCustomAttribute<ParamArrayAttribute>() is not null, parameter.IsOptional,
             index < symbols.Length ? symbols[index] : null));
 
-        return new StdLibEntry(method, StdLibInvokers.For(target), implementation, [.. parameters], hasReceiver);
+        return new StdLibEntry(invoker, implementation, [.. parameters], hasReceiver);
     }
 
     // every member the library declares has its code among the implementations the platform composes the dispatcher with: a member with none is a fault
@@ -398,7 +391,7 @@ public sealed class StdLibDispatcher : IExternalCallProvider
 
     // the reader gives an instance member an implicit Me at parameter 0, exactly as a workspace class's members have.
     internal static bool HasReceiver(VBTypeMemberSymbol member)
-        => RuntimeProcedureInvoker.GetParameters(member) is [{ Name: "Me", ParameterKind: ParameterKind.ImplicitByRef }, ..];
+        => MemberParameters.Of(member) is [{ IsImplicitMe: true }, ..];
 
     // typed: the typed value argument is the storage of (TypedValue).
     private static bool TryMarshal(IRuntimeValue argument, VBTypedValue? typed, Type parameterType, out object? marshalled)

@@ -255,6 +255,17 @@ public sealed class ExtractMethodEditTests
             """), FromRun(module));
     }
 
+    // MS-VBAL §5.3.1.4: the copy of an array result is an array, declared with its parentheses.
+    [TestMethod]
+    public void TheSourcesArrayResult_IsGivenAsAnArrayCopy()
+    {
+        var (module, _) = ExtractionFixture.Extract(
+            "Dim v As Variant\nv = Run", 1, 1, header: "Public Function Run(ByVal n As Long) As Long()", end: "End Function");
+
+        StringAssert.Contains(module, "Dim RunResult() As Long");
+        StringAssert.Contains(module, "ByRef RunResult() As Long");
+    }
+
     [TestMethod]
     public void OneExit_IsABoolean_TheCallSiteTakes()
     {

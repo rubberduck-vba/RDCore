@@ -29,16 +29,9 @@ internal sealed class SessionStatusHandler(
     ILogger<SessionStatusHandler> logger)
     : RDCoreRequestHandler<SessionStatusRequest, SessionStatusResult>
 {
-    /// <summary>JSON-RPC 2.0 "Invalid Request".</summary>
-    private const int InvalidRequestCode = -32600;
-
     protected override async Task<SessionStatusResult> HandleAsync(SessionStatusRequest request, CancellationToken token)
     {
-        if (!clientCapabilities.Expects(capabilities => capabilities.SessionStatus))
-        {
-            throw new RpcErrorException(InvalidRequestCode, error: null!,
-                $"The client did not advertise the '{nameof(SessionStatus)}' platform capability.");
-        }
+        clientCapabilities.Require(capabilities => capabilities.SessionStatus);
 
         if (orchestration.RuntimeEnvironment is not { } environment)
         {

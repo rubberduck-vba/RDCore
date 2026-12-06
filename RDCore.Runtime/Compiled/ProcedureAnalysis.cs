@@ -17,6 +17,7 @@ using RDCore.SDK.Model.Types.Abstract;
 using RDCore.SDK.Model.Types.Complex;
 using RDCore.SDK.Model.Values.Intrinsic;
 using RDCore.SDK.Runtime.Abstract.Execution;
+using RDCore.SDK.Semantics;
 using RDCore.Runtime.LanguageCore.Binding;
 using RDCore.Runtime.LanguageCore.Plans;
 using RDCore.Runtime.LanguageCore.Static;
@@ -157,6 +158,14 @@ internal sealed partial class ProcedureAnalysis
 
     private readonly SortedSet<int> _heldObjectSlots = [];
 
+    /// <summary>
+    /// The slots of the record and array parameters, in order: each is a second name for its caller's variable, held in the caller's cell, which an
+    /// activation without a frame is given by the call (<c>CompiledActivation.TakeAlias</c>) and its frame holds once it has one.
+    /// </summary>
+    public IReadOnlyList<int> AliasSlots => [.. _aliasSlots];
+
+    private readonly SortedSet<int> _aliasSlots = [];
+
     private readonly SortedSet<int> _objectSlots = [];
 
     /// <summary>
@@ -223,14 +232,15 @@ internal sealed partial class ProcedureAnalysis
     public ScalarKind? ResultKind { get; private set; }
 
     /// <summary>
-    /// Whether the function result variable is a <c>Variant</c>, which its frame holds: compiled code assigns it a payload where the interpreter assigns
-    /// it (<see cref="VariantResultLetStep"/>), and reads the payload it holds (<see cref="VariantResultNode"/>).
+    /// Whether the function result variable is a <c>Variant</c>, which its frame holds, or the activation while it has none and the Variant holds a payload:
+    /// compiled code assigns it a payload where the interpreter assigns it (<see cref="VariantResultLetStep"/>), and reads the payload it holds
+    /// (<see cref="VariantResultNode"/>). Anything else assigned is assigned by the interpreter, in the frame the activation is given for it.
     /// </summary>
     public bool ResultIsVariant { get; private set; }
 
     /// <summary>
-    /// Whether the function result variable is a <c>String</c> of variable length, which its frame holds: compiled code assigns it a text where the
-    /// interpreter assigns it (<see cref="TextResultLetStep"/>), and reads the text it holds (<see cref="TextResultNode"/>).
+    /// Whether the function result variable is a <c>String</c> of variable length, which its frame holds, or the activation while it has none: compiled
+    /// code assigns it a text where the interpreter assigns it (<see cref="TextResultLetStep"/>), and reads the text it holds (<see cref="TextResultNode"/>).
     /// </summary>
     public bool ResultIsText { get; private set; }
 
@@ -303,7 +313,7 @@ internal sealed partial class ProcedureAnalysis
                 _stepped.AddRange(_reasons.Count > before
                     ? _reasons.Skip(before).Select(reason => reason.Location is null ? reason with { Location = location } : reason)
                     : [new Ineligibility(IneligibilityKind.Instruction, instruction.Kind.ToString(), location)]);
-                _reasons.RemoveRange(before, _reasons.Count - before);
+                ForgetReasonsSince(before);
                 step = new SteppedStep(instruction.Offset);
             }
 
@@ -352,8 +362,8 @@ internal sealed partial class ProcedureAnalysis
         var compared = Steps.OfType<CaseStep>().Select(step => list.Items[step.Offset].Matching).ToHashSet();
         bool Gains(CompiledStep step) => step is LetStep or VariantLetStep or VariantTextLetStep or VariantNullLetStep or TextLetStep or TextAppendStep
             or TextResultLetStep or MidStep or FieldLetStep or VariantFieldLetStep or FieldTextLetStep or ElementLetStep or VariantElementLetStep
-            or LibraryMemberLetStep or SetStep or FieldSetStep or FieldSourceSetStep or CallStep or BranchStep or CaseStep or LoopBackStep or ForNextStep
-            or VariantForNextStep or WithStep or EndWithStep
+            or VariantResultLetStep or MemberFieldLetStep or LibraryMemberLetStep or SetStep or FieldSetStep or FieldSourceSetStep or CallStep or BranchStep
+            or CaseStep or LoopBackStep or ForNextStep or VariantForNextStep or WithStep or EndWithStep
             or PrintStep
             || (step is SelectStep or TextSelectStep && compared.Contains(step.Offset));
         var steppedInALoop = false;
@@ -408,10 +418,12 @@ internal sealed partial class ProcedureAnalysis
     public IReadOnlyList<Ineligibility> Stepped => _stepped;
 
     /// <summary>
-    /// Whether the activation holds what compiled code does not - <c>Me</c>, a <c>Variant</c>, an array, a record, a <c>Static</c>, an object variable
-    /// declared <c>As New</c>, the result of a function that returns a <c>String</c> or a <c>Variant</c> - in its frame, from its first instruction: the
-    /// body is not called directly, without one, and the instructions that read or write any of it are the interpreter's. An object parameter, variable or
-    /// result is held without a frame (<see cref="HeldObjectSlots"/>, <see cref="ResultIsObject"/>).
+    /// Whether the activation holds what compiled code does not (<c>Me</c>, a <c>Variant</c>, an array, a record, a <c>Static</c>, an object variable
+    /// declared <c>As New</c>, the result of a function that returns an array, a record or a fixed-length <c>String</c>) in its frame, from its first
+    /// instruction: the body is not called directly, without one, and the instructions that read or write any of it are the interpreter's. An object
+    /// parameter, variable or result is held without a frame (<see cref="HeldObjectSlots"/>, <see cref="ResultIsObject"/>), and so is a result of the
+    /// <c>String</c> type of variable length (<see cref="ResultIsText"/>), and of the <c>Variant</c> type while it holds a payload
+    /// (<see cref="ResultIsVariant"/>).
     /// </summary>
     public bool NeedsFrame { get; private set; }
 
@@ -439,18 +451,18 @@ internal sealed partial class ProcedureAnalysis
         if (_procedure is not (VBProcedureMemberSymbol or VBFunctionMemberSymbol or VBPropertyGetMemberSymbol or VBPropertyLetMemberSymbol
             or VBPropertySetMemberSymbol))
         {
-            Refuse(IneligibilityKind.MemberOfAClass, _procedure.Name, LocationOf(_procedure));
+            Refuse(IneligibilityKind.NotAProcedure, _procedure.Name, LocationOf(_procedure));
             return false;
         }
 
         // a member of a class is called on an object, Me (MS-VBAL §5.6.11), which its frame holds: what reads it, the interpreter runs.
-        var parameters = RuntimeProcedureInvoker.GetParameters(_procedure);
+        var parameters = MemberParameters.Of(_procedure);
         for (var i = 0; i < parameters.Length; i++)
         {
             var parameter = parameters[i];
 
             // Me is held as an object parameter is (below), in the cell its frame holds it in - or its activation, for a member entered without a frame.
-            if (i == 0 && parameter.Name == Tokens.Me && IsObjectType(parameter.ResolvedType) && _layout.ParameterSlots[i] >= 0)
+            if (i == 0 && parameter.IsImplicitMe && IsObjectType(parameter.ResolvedType) && _layout.ParameterSlots[i] >= 0)
             {
                 MeSlot = _layout.ParameterSlots[i];
                 _ = _objectSlots.Add(_layout.ParameterSlots[i]);
@@ -477,9 +489,14 @@ internal sealed partial class ProcedureAnalysis
                 continue;
             }
 
-            // a record is held in the cell its frame holds it in, whose fields compiled code reads and writes.
-            if (parameter is not ParamArrayParameterSymbol && TryHoldRecord(parameter.ResolvedType, _layout.ParameterSlots[i], parameter))
+            // a record or an array, passed by reference (MS-VBAL §5.3.1.11), is a second name for its caller's variable: held in the caller's cell, the one
+            // its frame holds, or the one a call made directly gives its activation (CompiledActivation.TakeAlias), whose fields or elements compiled code
+            // reads and writes.
+            if (parameter is not ParamArrayParameterSymbol && RuntimeProcedureInvoker.IsByRef(parameter.ParameterKind) && _layout.ParameterSlots[i] >= 0
+                && (TryHoldRecord(parameter.ResolvedType, _layout.ParameterSlots[i], parameter, aliased: true)
+                    || TryHoldArray(parameter.ResolvedType, _layout.ParameterSlots[i], parameter)))
             {
+                _ = _aliasSlots.Add(_layout.ParameterSlots[i]);
                 continue;
             }
 
@@ -507,7 +524,7 @@ internal sealed partial class ProcedureAnalysis
             }
         }
 
-        var locals = RuntimeProcedureInvoker.GetLocals(_procedure);
+        var locals = MemberLocals.Of(_procedure);
         for (var i = 0; i < locals.Length; i++)
         {
             switch (locals[i])
@@ -545,16 +562,16 @@ internal sealed partial class ProcedureAnalysis
             }
         }
 
-        // a function result that is no scalar is the frame's too, and so is what assigns it; but an object, held in a cell as an object variable is: its
-        // frame's, or its activation's.
+        // a function result of a type that is not a scalar is the frame's too, and so is what assigns it; but an object, held in a cell as an object
+        // variable is, a String of variable length, held as its text, and a Variant, held as its payload: its frame's, or its activation's.
         if (_procedure is VBReturningMemberSymbol returning)
         {
             if (ScalarKinds.Of(returning.ResolvedType) is not { } result)
             {
                 ResultIsObject = IsObjectType(returning.ResolvedType);
-                NeedsFrame |= !ResultIsObject;
                 ResultIsVariant = returning.ResolvedType is VBVariantType;
                 ResultIsText = IsText(returning.ResolvedType);
+                NeedsFrame |= !ResultIsObject && !ResultIsText && !ResultIsVariant;
             }
             else
             {
@@ -590,12 +607,13 @@ internal sealed partial class ProcedureAnalysis
             // a call statement compiled code does not make is the interpreter's, run as a support call (SupportCallOf).
             case InstructionKind.Simple when instruction.Node is CallStatementNode call:
                 var mark = _reasons.Count;
-                return Bind(call.Arguments.IsEmpty ? call.Callee : new IndexExpressionNode(call.Callee.Identity, call.Callee.Location, call.Callee, call.Arguments)) switch
+                return Bind(call.Arguments.IsEmpty ? call.Callee : new IndexExpressionNode(call.Callee.Identity, call.Callee.SourceLocation, call.Callee,
+                    call.Arguments)) switch
                 {
-                    BoundCall bound when CallOf(bound, CallStep.NoResult, instruction.Offset, resultKind: null) is { } made => made,
-                    BoundMember member when MemberCallOf(member, CallStep.NoResult, instruction.Offset, resultKind: null) is { } madeOn => madeOn,
+                    BoundCall bound when CallOf(bound, CallStep.NoResult, instruction.Offset, CallUse.Statement) is { } made => made,
+                    BoundMember member when MemberCallOf(member, CallStep.NoResult, instruction.Offset, CallUse.Statement) is { } madeOn => madeOn,
                     BoundName { Symbol: (VBProcedureMemberSymbol or VBFunctionMemberSymbol) and VBTypeMemberSymbol named }
-                        when BareCallOf(named, instruction.Offset, kind: null, call.Callee) is { } bare => bare,
+                        when BareCallOf(named, instruction.Offset, CallUse.Statement, resultKind: null, call.Callee) is { } bare => bare,
                     _ => SupportCallOf(instruction, mark),
                 };
 
@@ -743,9 +761,10 @@ internal sealed partial class ProcedureAnalysis
                 return WholeCallOf(assigned) is { } resultCalled && ReturnsKind(resultCalled, result)
                     ? assigned switch
                     {
-                        BoundCall resultCall => CallOf(resultCall, -1, offset, result) ?? RefusedCall(resultCall.Call.Callee, assignment.SourceLocation),
+                        BoundCall resultCall
+                            => CallOf(resultCall, -1, offset, CallUse.Read, result) ?? RefusedCall(resultCall.Call.Callee, assignment.SourceLocation),
                         BoundMember resultMember
-                            => MemberCallOf(resultMember, -1, offset, result) ?? RefusedCall(resultMember.Access, assignment.SourceLocation),
+                            => MemberCallOf(resultMember, -1, offset, CallUse.Read, result) ?? RefusedCall(resultMember.Access, assignment.SourceLocation),
                         _ => null,
                     }
                     : PayloadAs(assigned, result) is { } value ? new LetStep(offset, -1, value) : null;
@@ -753,9 +772,10 @@ internal sealed partial class ProcedureAnalysis
                 return WholeCallOf(assigned) is { } slotCalled && ReturnsKind(slotCalled, _slots[slot])
                     ? assigned switch
                     {
-                        BoundCall slotCall => CallOf(slotCall, slot, offset, _slots[slot]) ?? RefusedCall(slotCall.Call.Callee, assignment.SourceLocation),
+                        BoundCall slotCall
+                            => CallOf(slotCall, slot, offset, CallUse.Read, _slots[slot]) ?? RefusedCall(slotCall.Call.Callee, assignment.SourceLocation),
                         BoundMember slotMember
-                            => MemberCallOf(slotMember, slot, offset, _slots[slot]) ?? RefusedCall(slotMember.Access, assignment.SourceLocation),
+                            => MemberCallOf(slotMember, slot, offset, CallUse.Read, _slots[slot]) ?? RefusedCall(slotMember.Access, assignment.SourceLocation),
                         _ => null,
                     }
                     : PayloadAs(assigned, _slots[slot]) is { } slotValue ? new LetStep(offset, slot, slotValue) : null;
@@ -779,7 +799,7 @@ internal sealed partial class ProcedureAnalysis
             case BoundVariable variable when VariantSlotOf(variable) is { } variantSlot:
                 if (AssignedCallOf(assigned, offset) is { } slotAssigned)
                 {
-                    return slotAssigned;
+                    return slotAssigned with { VariantTarget = variantSlot };
                 }
 
                 if (IsLibraryMemberCall(assigned))
@@ -820,7 +840,7 @@ internal sealed partial class ProcedureAnalysis
             case BoundVariable variable when TextSlotOf(variable) is { } textSlot:
                 if (AssignedCallOf(assigned, offset) is { } textSlotAssigned)
                 {
-                    return textSlotAssigned;
+                    return textSlotAssigned with { TextTarget = textSlot };
                 }
 
                 return Text(assigned) is { } text ? AppendOf(offset, textSlot, text) ?? (CompiledStep)new TextLetStep(offset, textSlot, text) : null;
@@ -848,6 +868,14 @@ internal sealed partial class ProcedureAnalysis
     // stepped, so the procedure goes on compiled after it.
     private static bool IsDeclared(VBTypeMemberSymbol procedure) => procedure is VBExternalFunctionMemberSymbol or VBExternalSubMemberSymbol;
 
+    // a procedure of the workspace, whose code the session runs: none of a library project, nor one with an external target (a member of the standard
+    // library or of a referenced library, whose code is not the workspace's). A Declare is one, which compiled code does not call itself (IsDeclared).
+    private static bool IsWorkspaceProcedure(VBTypeMemberSymbol procedure)
+        => !SymbolProperties.IsOfALibraryProject(procedure) && procedure.GetProperty(SymbolProperties.ExternalTarget) is null;
+
+    // the reasons found since mark, of what was only looked at or not made: not the procedure's to refuse it for.
+    private void ForgetReasonsSince(int mark) => _reasons.RemoveRange(mark, _reasons.Count - mark);
+
     // a call of a procedure of the workspace in a standard module - no Me to give it - every parameter a scalar of its own kind, none a Variant, and given an
     // argument of its kind, or a String given Strings (TextArgumentOf); of a function returning resultKind when what it returns is read, and of a scalar
     // kind when it is not - what it returns is let go of as a temporary of the statement, which compiled code holds none of. A parameter passed by
@@ -856,22 +884,20 @@ internal sealed partial class ProcedureAnalysis
     // RuntimeExpressionEvaluator.TryInvokeScalars makes a call of a procedure that has parameters - and with the arguments as the interpreter passes them
     // (CellReference, VBRuntimeReference) when any is passed by reference. A member of the class whose code runs, named bare, is called on Me as
     // MemberCallOf calls one (OwnMemberReceiver), a Property Get of it for what it returns.
-    private CallStep? CallOf(BoundCall call, int result, int offset, ScalarKind? resultKind, bool assigns = false, bool returnsObject = false,
-        bool returnsText = false, bool returnsValue = false)
+    private CallStep? CallOf(BoundCall call, int result, int offset, CallUse use, ScalarKind? resultKind = null)
     {
         if (call is not { Procedure: VBTypeMemberSymbol procedure, BoundArguments: { } arguments, ResultType: null }
-            || SymbolProperties.IsOfALibraryProject(procedure) || procedure.GetProperty(SymbolProperties.ExternalTarget) is not null
-            || IsDeclared(procedure) || procedure is not (VBProcedureMemberSymbol or VBFunctionMemberSymbol or VBPropertyGetMemberSymbol))
+            || !IsWorkspaceProcedure(procedure) || IsDeclared(procedure)
+            || procedure is not (VBProcedureMemberSymbol or VBFunctionMemberSymbol or VBPropertyGetMemberSymbol))
         {
             return null;
         }
 
-        var parameters = RuntimeProcedureInvoker.GetParameters(procedure).AsSpan();
+        var parameters = MemberParameters.Of(procedure).AsSpan();
         int? receiver = null;
-        if (parameters is [{ Name: Tokens.Me }, ..])
+        if (parameters is [{ IsImplicitMe: true }, ..])
         {
-            if (OwnMemberReceiver(procedure, call.Call.Callee) is not { } me
-                || procedure is VBPropertyGetMemberSymbol && resultKind is null && !assigns && !returnsText && !returnsValue)
+            if (OwnMemberReceiver(procedure, call.Call.Callee) is not { } me || !CalledAs(procedure, use))
             {
                 return null;
             }
@@ -889,8 +915,7 @@ internal sealed partial class ProcedureAnalysis
             return null;
         }
 
-        return CallWith(procedure, parameters, arguments, result, offset, resultKind, site: null, receiver, assigns, call.Call.SourceLocation, returnsObject,
-            returnsText, returnsValue);
+        return CallWith(procedure, parameters, arguments, result, offset, use, resultKind, site: null, receiver, call.Call.SourceLocation);
     }
 
     // whether the whole value a Variant (a variable of the activation, or the result of its own function) is assigned is a call of a member of a class of
@@ -904,25 +929,63 @@ internal sealed partial class ProcedureAnalysis
     private int? OwnMemberReceiver(VBTypeMemberSymbol procedure, ExpressionNode callee)
         => MeSlot is { } meSlot && callee is SimpleNameExpressionNode && procedure.ParentUri.AbsoluteUri == _procedure.ParentUri.AbsoluteUri ? meSlot : null;
 
-    // a call of a function of the Variant type, or of a scalar type, whose result the statement assigns to a Variant - a variable of the activation, or the
-    // result of its own function - as the interpreter assigns it (CompiledCallee.AssignsResult). An expression that is no such call is evaluated as any
-    // is: the reasons this found for it are not the statement's.
-    private CallStep? AssignedCallOf(BoundNode assigned, int offset)
-    {
-        var before = _reasons.Count;
-        var call = assigned switch
+    // the call of a Function or a Property Get of the workspace node makes inside a statement, for what the statement does with what it returns: of a
+    // function of a standard module with its arguments (CallOf), of a member of an object (MemberCallOf), of the default member of an object, where
+    // defaultMembers lets it be (DefaultMemberCallOf), or of one named by itself, not the function's own result variable (BareCallOf). A member of a class of
+    // the standard library is not such a call (LibraryMemberCallOf).
+    private CallStep? CallFor(BoundNode node, int offset, CallUse use, bool defaultMembers, ScalarKind? resultKind = null)
+        => node switch
         {
-            BoundCall bound => CallOf(bound, CallStep.NoResult, offset, resultKind: null, assigns: true),
+            BoundIndex or BoundMember when defaultMembers && DefaultCallOf(node) is not null
+                => DefaultMemberCallOf(node, CallStep.NoResult, offset, use, resultKind),
+            BoundCall call => CallOf(call, CallStep.NoResult, offset, use, resultKind),
             BoundMember { Member: VBFunctionMemberSymbol or VBPropertyGetMemberSymbol } member when LibraryMemberCallOf(member) is null
-                => MemberCallOf(member, CallStep.NoResult, offset, resultKind: null, assigns: true),
+                => MemberCallOf(member, CallStep.NoResult, offset, use, resultKind),
             BoundName { Symbol: (VBFunctionMemberSymbol or VBPropertyGetMemberSymbol) and VBTypeMemberSymbol named } when !IsOwnFunction(named)
-                => BareCallOf(named, offset, kind: null, assigned.Expression, assigns: true),
+                => BareCallOf(named, offset, use, resultKind, node.Expression),
             _ => null,
         };
 
+    // a Property Get is called for what it returns, never as a statement (MS-VBAL §5.3.1.7).
+    private static bool CalledAs(VBTypeMemberSymbol procedure, CallUse use) => use is not CallUse.Statement || procedure is not VBPropertyGetMemberSymbol;
+
+    /// <summary>
+    /// Whether a call of <paramref name="procedure"/> is one compiled code makes for <paramref name="use"/>: a <c>Property Get</c> is called for what it
+    /// returns (MS-VBAL §5.3.1.7), and what it returns is of a type the statement takes as it is. A function called as a statement returns a scalar or a
+    /// <c>Variant</c>, which is let go of when the statement is over (<see cref="CompiledActivation.EndStatement"/>); an object or a <c>String</c> would be
+    /// held by the statement until it ends. A call whose result is read returns a value of the kind read; one whose result is assigned, a <c>Variant</c>, a
+    /// scalar or a <c>String</c>; one whose result compiled code calls a member of, an object; one whose result is part of a text, a <c>String</c>; and one
+    /// whose result is given to the standard library, a <c>String</c> or a <c>Variant</c>. The analysis and the activation, which calls the member an
+    /// object's class invokes, decide it alike.
+    /// </summary>
+    /// <param name="procedure">The procedure called.</param>
+    /// <param name="use">What the statement does with what it returns.</param>
+    /// <param name="read">The kind read, for <see cref="CallUse.Read"/>.</param>
+    internal static bool Serves(VBTypeMemberSymbol procedure, CallUse use, ScalarKind? read)
+    {
+        var returned = ReturnedType(procedure);
+        return CalledAs(procedure, use) && use switch
+        {
+            CallUse.Read => returned is not null && ScalarKinds.Of(returned) == read,
+            CallUse.Assigned => ReturnsAssignable(procedure),
+            CallUse.Object => IsObjectType(returned),
+            CallUse.Text => IsText(returned),
+            CallUse.Value => returned is VBVariantType || IsText(returned),
+            _ => returned is null || ScalarKinds.Of(returned) is not null || returned is VBVariantType,
+        };
+    }
+
+    // a call of a function of the Variant type, or of a scalar type, whose result the statement assigns to a Variant (a variable of the activation, or the
+    // result of its own function) as the interpreter assigns it (CallUse.Assigned). An expression that is not such a call is evaluated as any is: the
+    // reasons this found for it are not the statement's.
+    private CallStep? AssignedCallOf(BoundNode assigned, int offset)
+    {
+        var before = _reasons.Count;
+        var call = CallFor(assigned, offset, CallUse.Assigned, defaultMembers: false);
+
         if (call is null)
         {
-            _reasons.RemoveRange(before, _reasons.Count - before);
+            ForgetReasonsSince(before);
         }
 
         return call;
@@ -935,71 +998,35 @@ internal sealed partial class ProcedureAnalysis
     // object is the one the interpreter holds for the block, found when the call is made (CompiledActivation.CanCallMemberOfWith). A Property Get is called
     // as a function is, for what it returns (MS-VBAL §5.3.1.7), never as a statement. A member of the default instance of a class (MS-VBAL §5.2.4.1.2) is
     // called on the object the session holds for it; one that holds none yet is the interpreter's, which makes the object (MS-VBAL §5.2.3.1.4). A member of
-    // an object field of one of the procedure's records (this.Owner.Name) is called on the object the field holds, found where the record holds it.
-    private CallStep? MemberCallOf(BoundMember call, int result, int offset, ScalarKind? resultKind, bool assigns = false, bool returnsObject = false,
-        bool returnsText = false, bool returnsValue = false)
+    // an object field of one of the procedure's records (this.Owner.Name) is called on the object the field holds, found where the record holds it. A member
+    // of a class of the standard library takes no Me parameter: the interpreter calls it.
+    private CallStep? MemberCallOf(BoundMember call, int result, int offset, CallUse use, ScalarKind? resultKind = null)
     {
-        if (call.Member is VBPropertyGetMemberSymbol && resultKind is null && !assigns && !returnsObject && !returnsText && !returnsValue)
+        if (call is not { DeclaredClass: not null, Member: (VBProcedureMemberSymbol or VBFunctionMemberSymbol or VBPropertyGetMemberSymbol) and var member,
+                IsLateBound: false }
+            || !CalledAs(member, use) || MemberParameters.Of(member) is not [{ IsImplicitMe: true }, ..])
         {
             return null;
         }
 
-        // a member of Me: the object is the activation's own, held in its Me slot.
-        if (call is { DeclaredClass: not null, Member: VBProcedureMemberSymbol or VBFunctionMemberSymbol or VBPropertyGetMemberSymbol, Owner: BoundInstance { Slot: { } me }, IsLateBound: false }
-            && MeSlot is { } meSlot && ReferenceEquals(me.Layout, _layout) && me.Index == meSlot)
+        if (ReceiverOf(call) is { } receiver)
         {
-            return MemberCallWith(call, result, offset, resultKind, meSlot, assigns, returnsObject, returnsText, returnsValue);
-        }
-
-        if (call is { DeclaredClass: not null, Member: VBProcedureMemberSymbol or VBFunctionMemberSymbol or VBPropertyGetMemberSymbol, Owner: null, IsLateBound: false }
-            && _enclosingWith is { } with)
-        {
-            return MemberCallWith(call, result, offset, resultKind, receiver: null, assigns, returnsObject, returnsText, returnsValue) is { } made
-                ? made with { WithAt = with }
-                : null;
-        }
-
-        if (call is { DeclaredClass: not null, Member: VBProcedureMemberSymbol or VBFunctionMemberSymbol or VBPropertyGetMemberSymbol, Owner: BoundMember field,
-                IsLateBound: false }
-            && ObjectFieldOf(field) is { } path)
-        {
-            return MemberCallWith(call, result, offset, resultKind, receiver: null, assigns, returnsObject, returnsText, returnsValue) is { } made
-                ? made with { ReceiverField = path }
+            return MemberCallWith(call, result, offset, use, resultKind, receiver.Slot) is { } made
+                ? made with { WithAt = receiver.WithAt, ReceiverField = receiver.Field }
                 : null;
         }
 
         // a member of what a call returns (`S.Pos.Distance(X)`, `Make().Pos`): that call is made first (ProcedureAnalysis.ObjectCalls.cs).
-        if (call is { DeclaredClass: not null, Member: VBProcedureMemberSymbol or VBFunctionMemberSymbol or VBPropertyGetMemberSymbol, Owner: { } called,
-                IsLateBound: false }
-            && ObjectCallOf(called) is { } returned)
-        {
-            return MemberCallWith(call, result, offset, resultKind, receiver: null, assigns, returnsObject, returnsText, returnsValue) is { } made
-                ? made with { ReceiverCall = returned }
+        return call.Owner is { } called && ObjectCallOf(called) is { } returned
+            && MemberCallWith(call, result, offset, use, resultKind, receiver: null) is { } madeOn
+                ? madeOn with { ReceiverCall = returned }
                 : null;
-        }
-
-        if (call is not { DeclaredClass: not null, Member: VBProcedureMemberSymbol or VBFunctionMemberSymbol or VBPropertyGetMemberSymbol, Owner: BoundVariable owner,
-                IsLateBound: false }
-            || (owner.Variable is VBPredeclaredInstanceSymbol
-                ? DefaultInstanceSlotOf(owner, call.Member)
-                : ObjectSlotOf(owner, receiver: true)) is not { } receiver)
-        {
-            return null;
-        }
-
-        return MemberCallWith(call, result, offset, resultKind, receiver, assigns, returnsObject, returnsText, returnsValue);
     }
 
-    // the default instance of a class of the workspace a member is called on, held as an object field is: a member of one of the standard library's is no
-    // procedure given Me, which the interpreter calls.
-    private int? DefaultInstanceSlotOf(BoundVariable owner, VBTypeMemberSymbol member)
-        => RuntimeProcedureInvoker.GetParameters(member) is [{ Name: Tokens.Me }, ..] ? FieldSlotOf(owner, receiver: true) : null;
-
-    private CallStep? MemberCallWith(BoundMember call, int result, int offset, ScalarKind? resultKind, int? receiver, bool assigns, bool returnsObject = false,
-        bool returnsText = false, bool returnsValue = false)
+    private CallStep? MemberCallWith(BoundMember call, int result, int offset, CallUse use, ScalarKind? resultKind, int? receiver)
     {
-        var parameters = RuntimeProcedureInvoker.GetParameters(call.Member!);
-        if (parameters is not [{ Name: Tokens.Me }, ..])
+        var parameters = MemberParameters.Of(call.Member!);
+        if (parameters is not [{ IsImplicitMe: true }, ..])
         {
             return null;
         }
@@ -1013,30 +1040,22 @@ internal sealed partial class ProcedureAnalysis
             return null;
         }
 
-        return CallWith(call.Member!, parameters.AsSpan()[1..], arguments, result, offset, resultKind, call, receiver, assigns,
-            ((SyntaxNode?)call.Arguments ?? call.Access).SourceLocation, returnsObject, returnsText, returnsValue);
+        return CallWith(call.Member!, parameters.AsSpan()[1..], arguments, result, offset, use, resultKind, call, receiver,
+            ((SyntaxNode?)call.Arguments ?? call.Access).SourceLocation);
     }
 
     // at: where the call expression is, which the activation is located at while the callee runs (CompiledCallee.CallLocation); none for a call written
     // nowhere, located by its statement.
     private CallStep? CallWith(VBTypeMemberSymbol procedure, ReadOnlySpan<VBParameterSymbol> parameters, ImmutableArray<BoundArgument> arguments, int result, int offset,
-        ScalarKind? resultKind, BoundMember? site, int? receiver, bool assigns, SourceLocation? at, bool returnsObject = false, bool returnsText = false,
-        bool returnsValue = false, VBClassModuleSymbol? defaultOf = null)
+        CallUse use, ScalarKind? resultKind, BoundMember? site, int? receiver, SourceLocation? at, VBClassModuleSymbol? defaultOf = null)
     {
-        // what is returned is read in its own kind, as it is assigned: a Function of another kind, or a Sub whose result is read, is not this call. A
-        // Function called as a statement returns a scalar or a Variant: what the Variant holds is let go of when the statement is over, as the interpreter
-        // lets go of it (CompiledActivation.EndStatement); an object, or a String, it returned otherwise would be held by the statement until it ends. A
-        // call whose result the statement assigns returns a Variant, a scalar or a String. One whose result compiled code calls a member of returns an object,
-        // one whose result is part of a text returns a String, and one whose result it gives to the standard library, a String or a Variant.
-        if (returnsObject ? !IsObjectType(ReturnedType(procedure))
-            : returnsText ? !IsText(ReturnedType(procedure))
-            : returnsValue ? ReturnedType(procedure) is not VBVariantType && !IsText(ReturnedType(procedure))
-            : assigns ? !ReturnsAssignable(procedure)
-            : resultKind is { } read ? ReturnedType(procedure) is not { } returned || ScalarKinds.Of(returned) != read
-            : ReturnedType(procedure) is { } discarded && ScalarKinds.Of(discarded) is null && discarded is not VBVariantType)
+        if (!Serves(procedure, use, resultKind))
         {
             return null;
         }
+
+        // a procedure of a standard module, given no object, is the one call made directly (CompiledCallee.IsOfAModule).
+        var ofAModule = site is null && defaultOf is null && receiver is null;
 
         var kinds = new List<ScalarKind?>(parameters.Length);
         var byReference = new List<bool>(parameters.Length);
@@ -1047,12 +1066,28 @@ internal sealed partial class ProcedureAnalysis
         bool[]? variants = null;
         int[]? texts = null;
         int[]? objectSlots = null;
+        int[]? aliasSlots = null;
         for (var i = 0; i < parameters.Length; i++)
         {
+            // a ParamArray, of a procedure called as itself: the array of what it collects, made as the call is made (ParamArrayOf). A member's is the
+            // interpreter's to collect.
+            if (parameters[i] is ParamArrayParameterSymbol)
+            {
+                if (!ofAModule || ParamArrayOf(arguments[i], escaping) is not { } collected)
+                {
+                    return null;
+                }
+
+                kinds.Add(null);
+                byReference.Add(false);
+                values.Add(collected);
+                continue;
+            }
+
             // a Variant passed by reference, given a Variant or a String variable or parameter of the activation: its address, which the parameter is a
             // second name for (MS-VBAL §5.3.1.11), as the interpreter gives it, a String read as a Variant that holds it. What the callee assigns it is what
             // the variable holds after the call, in the cell compiled code reads it from.
-            if (parameters[i] is not ParamArrayParameterSymbol && parameters[i].ResolvedType is VBVariantType
+            if (parameters[i].ResolvedType is VBVariantType
                 && RuntimeProcedureInvoker.IsByRef(parameters[i].ParameterKind)
                 && arguments[i] is { Passing: ArgumentPassing.Reference, Value: BoundVariable variant }
                 && (VariantSlotOf(variant) is { } variantSlot ? new VariantReferenceNode(variantSlot)
@@ -1069,7 +1104,7 @@ internal sealed partial class ProcedureAnalysis
             // a Variant passed by reference, given a variable of a scalar type of the activation: the parameter is bound to the variable, and knows the
             // type it is declared as (MS-VBAL §5.3.1.11). It reads as a Variant holding what the variable holds, and what it is assigned is let-coerced to
             // the variable's type. The variable is given its cell, held in a cell from the start of the activation as any variable passed by reference is.
-            if (parameters[i] is not ParamArrayParameterSymbol && parameters[i].ResolvedType is VBVariantType
+            if (parameters[i].ResolvedType is VBVariantType
                 && RuntimeProcedureInvoker.IsByRef(parameters[i].ParameterKind)
                 && arguments[i] is { Passing: ArgumentPassing.Reference, Value: BoundVariable bound }
                 && SlotOf(bound) is { } scalarSlot)
@@ -1090,7 +1125,7 @@ internal sealed partial class ProcedureAnalysis
             // an optional Variant the call leaves out is given what the interpreter gives it, the default it declares or Missing (MS-VBAL §5.3.1.11), of the
             // parameter of the member the call invokes, as the call is made (CompiledActivation.SetOmitted). One whose default raises an error is the
             // interpreter's to give.
-            if (parameters[i] is not ParamArrayParameterSymbol && parameters[i].ResolvedType is VBVariantType && arguments[i] is { Passing: ArgumentPassing.Omitted })
+            if (parameters[i].ResolvedType is VBVariantType && arguments[i] is { Passing: ArgumentPassing.Omitted })
             {
                 if (_evaluator.OmittedArgument(_session, parameters[i]) is not { IsSuccess: true })
                 {
@@ -1107,14 +1142,14 @@ internal sealed partial class ProcedureAnalysis
             // parameter's type as the interpreter gives it (CompiledActivation.SetObject), and counted by the parameter for as long as the callee runs. A
             // procedure of a standard module called directly is given it in the slot of its layout that holds the parameter (CompiledCallee.ObjectSlots);
             // the invoker or a member's binding gives it otherwise.
-            if (parameters[i] is not ParamArrayParameterSymbol && IsObjectType(parameters[i].ResolvedType))
+            if (IsObjectType(parameters[i].ResolvedType))
             {
                 if (ObjectArgumentOf(arguments[i]) is not { } passed)
                 {
                     return null;
                 }
 
-                if (site is null && defaultOf is null && receiver is null)
+                if (ofAModule)
                 {
                     if (objectSlots is null)
                     {
@@ -1134,8 +1169,8 @@ internal sealed partial class ProcedureAnalysis
 
             // a String, given its text or the cell of a String of the activation, in the slot of the callee's layout that holds the parameter
             // (CompiledCallee.TextSlots). A member of an object, which is called through its binding, is given it as the interpreter gives it
-            // (CompiledActivation.SetText, SetTextReference), to the parameter of the member the object's class invokes.
-            if (parameters[i] is not ParamArrayParameterSymbol && IsText(parameters[i].ResolvedType))
+            // (CompiledActivation.SetText, SetVariableReference), to the parameter of the member the object's class invokes.
+            if (IsText(parameters[i].ResolvedType))
             {
                 if (TextArgumentOf(arguments[i]) is not { } text)
                 {
@@ -1148,14 +1183,40 @@ internal sealed partial class ProcedureAnalysis
                     Array.Fill(texts, -1);
                 }
 
-                texts[i] = FrameLayout.For(procedure).ParameterSlots[RuntimeProcedureInvoker.GetParameters(procedure).IndexOf(parameters[i])];
+                texts[i] = FrameLayout.For(procedure).ParameterSlots[MemberParameters.Of(procedure).IndexOf(parameters[i])];
                 kinds.Add(null);
                 byReference.Add(RuntimeProcedureInvoker.IsByRef(parameters[i].ParameterKind));
                 values.Add(text);
                 continue;
             }
 
-            if (parameters[i] is ParamArrayParameterSymbol || ScalarKinds.Of(parameters[i].ResolvedType) is not { } kind || ArgumentOf(arguments[i], kind) is not { } value)
+            // a record or an array, given the cell of a variable of the activation, in the slot of the callee's layout that holds the parameter
+            // (CompiledCallee.AliasSlots); a member of an object, called through its binding, is given its address, as the interpreter gives it.
+            if (parameters[i].ResolvedType is VBUserDefinedType or VBArrayType)
+            {
+                if (AliasArgumentOf(arguments[i]) is not { } alias)
+                {
+                    return null;
+                }
+
+                if (site is null && defaultOf is null && receiver is null)
+                {
+                    if (aliasSlots is null)
+                    {
+                        aliasSlots = new int[parameters.Length];
+                        Array.Fill(aliasSlots, -1);
+                    }
+
+                    aliasSlots[i] = FrameLayout.For(procedure).ParameterSlots[i];
+                }
+
+                kinds.Add(null);
+                byReference.Add(true);
+                values.Add(alias);
+                continue;
+            }
+
+            if (ScalarKinds.Of(parameters[i].ResolvedType) is not { } kind || ArgumentOf(arguments[i], kind) is not { } value)
             {
                 return null;
             }
@@ -1177,9 +1238,9 @@ internal sealed partial class ProcedureAnalysis
         // argument that is not a call ahead of a call after it, or whose target's member calls make calls among their arguments, is the interpreter's.
         var order = ArgumentOrder.Of(arguments);
         var returnedObjects = values.Count(static value => value is ObjectArgumentNode { Call: not null });
-        var holdingObjects = values.Count(static value => Within(value).Any(static node => ReceiverCallsOf(node).Any()));
+        var holdingObjects = values.Count(static value => Within(value).Any(static node => node is ObjectCallNode));
         var targetReturned = site is { Owner: { } target } && ArgumentOrder.IsCall(target) ? 1 : 0;
-        if (CallsAheadOfACall(order) || returnedObjects > 0 && returnsObject || site is { Owner: { } owner } && TargetArgumentsCall(owner))
+        if (CallsAheadOfACall(order) || returnedObjects > 0 && use is CallUse.Object || site is { Owner: { } owner } && TargetArgumentsCall(owner))
         {
             return null;
         }
@@ -1192,24 +1253,23 @@ internal sealed partial class ProcedureAnalysis
             Site = site,
             DefaultOf = defaultOf,
             CallsOwnMember = site is null && defaultOf is null && receiver is not null,
+            IsOfAModule = ofAModule,
             CallLocation = at,
-            AssignsResult = assigns,
-            HoldsWhatItReturns = assigns || resultKind is null && ReturnedType(procedure) is VBVariantType,
-            ReturnsObject = returnsObject,
-            ReturnsText = returnsText,
-            ReturnsValue = returnsValue,
+            Use = use,
+            HoldsWhatItReturns = use is CallUse.Assigned || use is not CallUse.Read && ReturnedType(procedure) is VBVariantType,
             SettlesTemporaries = holdingObjects + targetReturned > 1,
             ObjectParameters = objects ?? [],
             Omitted = omitted ?? [],
             VariantReferences = variants ?? [],
             TextSlots = texts ?? [],
             ObjectSlots = objectSlots ?? [],
+            AliasSlots = aliasSlots ?? [],
         });
         return new CallStep(offset, Callees.Count - 1, values, result, receiver);
     }
 
     /// <summary>
-    /// Whether <paramref name="procedure"/> is a function whose result a statement assigns once the call returned (<see cref="CompiledCallee.AssignsResult"/>):
+    /// Whether <paramref name="procedure"/> is a function whose result a statement assigns once the call returned (<see cref="CallUse.Assigned"/>):
     /// of the <c>Variant</c> type, of a scalar type, or of the <c>String</c> type of variable length.
     /// </summary>
     /// <param name="procedure">The procedure called.</param>
@@ -1252,6 +1312,45 @@ internal sealed partial class ProcedureAnalysis
             BoundMember { Arguments: not null } => true,
             _ => false,
         });
+
+    // what a ParamArray collects (MS-VBAL §5.3.1.5), each element as the interpreter collects it (RuntimeExpressionEvaluator.CollectParamArrayArguments),
+    // left to right: a variable of the activation named bare, a scalar's or a Variant's, by reference, its element the variable; a value of a scalar type,
+    // or a String literal, by a copy, which a Variant holds as the type it is. Anything else - an element that calls, one left out, an object, a String
+    // variable, an element of an array, a field, a Variant's value - is the interpreter's to collect. Each scalar variable given is held in a cell.
+    private ParamArrayArgumentNode? ParamArrayOf(BoundArgument argument, List<int> escaping)
+    {
+        var elements = new PayloadNode[argument.Elements.Length];
+        for (var i = 0; i < elements.Length; i++)
+        {
+            var element = argument.Elements[i];
+            if (ArgumentOrder.ContainsCall(element) || ParamArrayElementOf(element) is not { } collected)
+            {
+                return null;
+            }
+
+            if (collected is ReferenceNode reference)
+            {
+                escaping.Add(reference.Slot);
+            }
+
+            elements[i] = collected;
+        }
+
+        return new ParamArrayArgumentNode(elements);
+    }
+
+    private PayloadNode? ParamArrayElementOf(BoundNode element) => element switch
+    {
+        { Expression: MissingArgumentNode or IndexExpressionNode or MemberAccessExpressionNode } => null,
+        BoundVariable { IsAutoInstantiated: false, Slot: { } slot, Expression: SimpleNameExpressionNode } variable when ReferenceEquals(slot.Layout, _layout)
+            => _slots.TryGetValue(slot.Index, out var kind) ? new ReferenceNode(slot.Index, kind)
+                : VariantSlotOf(variable) is { } variant ? new VariantReferenceNode(variant)
+                : null,
+        BoundVariable => null,
+        BoundLiteral { Literal.StaticValue: VBStringValue } => Text(element) is { } text ? new TextArgumentNode(text) : null,
+        _ when IsVariant(element) => null,
+        _ => Payload(element),
+    };
 
     // the argument of a parameter of kind: a value let-coerced to it, for one passed by value or for one passed by reference that is given no variable; the
     // cell of a variable of the activation of that very kind, for one passed by reference that is given it. A variable of another kind, or of another
@@ -1365,7 +1464,7 @@ internal sealed partial class ProcedureAnalysis
     {
         var mark = _reasons.Count;
         var kind = Dynamic(Bind(expression)) is VariantOfNode { Value.Kind: var payload } ? payload : (ScalarKind?)null;
-        _reasons.RemoveRange(mark, _reasons.Count - mark);
+        ForgetReasonsSince(mark);
         return kind;
     }
 
@@ -1386,7 +1485,7 @@ internal sealed partial class ProcedureAnalysis
         var bound = Bind(selectCase.ControlExpression);
         if (RuntimeExpressionEvaluator.IsDeclaredVariant(bound) || DeclaredTypeOf(bound) is VBVariantType)
         {
-            Refuse(IneligibilityKind.VariantOperand, "Select Case", selectCase.ControlExpression.Location);
+            Refuse(IneligibilityKind.VariantOperand, "Select Case", selectCase.ControlExpression.SourceLocation);
             return null;
         }
 
@@ -1426,7 +1525,7 @@ internal sealed partial class ProcedureAnalysis
         return node switch
         {
             BoundBinary { Plan: { } plan } => plan is { IsDeferred: false, EffectiveType: VBStringType, Operator: Tokens.ConcatOp or Tokens.AdditionOp },
-            _ => IsStringItem(node) || RecordFieldOf(node) is (_, var type) && IsText(type),
+            _ => IsStringItem(node),
         };
     }
 
@@ -1480,9 +1579,9 @@ internal sealed partial class ProcedureAnalysis
         var valueType = RuntimeExpressionEvaluator.CaseValueTypeOf(selectorType, ScalarKinds.TypeOf(evaluated.Kind));
         if (ScalarKinds.Of(valueType) is not { } valueKind
             || OperationPlanner.ForValues(token, selectorType, valueType) is not { OperandDestination: { } destinationType }
-            || ScalarKinds.Of(destinationType) is not { } destination || OperatorTokens.ComparisonOf(token) is not { } comparison)
+            || ScalarKinds.Of(destinationType) is not { } destination || VariantOperators.ComparisonOf(token) is not { } comparison)
         {
-            Refuse(IneligibilityKind.Operator, token, value.Location);
+            Refuse(IneligibilityKind.Operator, token, value.SourceLocation);
             return null;
         }
 
@@ -1493,9 +1592,9 @@ internal sealed partial class ProcedureAnalysis
     // a whole number as its digits (Text). Any other value the interpreter's let-coercion writes in the regional settings of the session, and compares.
     private TextCompareNode? TextCaseComparison(string token, int select, ExpressionNode value)
     {
-        if (OperatorTokens.ComparisonOf(token) is not { } comparison)
+        if (VariantOperators.ComparisonOf(token) is not { } comparison)
         {
-            Refuse(IneligibilityKind.Operator, token, value.Location);
+            Refuse(IneligibilityKind.Operator, token, value.SourceLocation);
             return null;
         }
 
@@ -1503,7 +1602,7 @@ internal sealed partial class ProcedureAnalysis
         var bound = Bind(value);
         if (IsVariant(bound))
         {
-            Refuse(IneligibilityKind.VariantOperand, token, value.Location);
+            Refuse(IneligibilityKind.VariantOperand, token, value.SourceLocation);
             return null;
         }
 
@@ -1534,6 +1633,10 @@ internal sealed partial class ProcedureAnalysis
                 ? slot.Index
                 : FieldSlotOf(variable, receiver) is { } field && _objectSlots.Contains(field) ? field : null;
 
+    // Me, held in the activation's Me slot: that slot, when node is the instance of this procedure.
+    private int? MeSlotOf(BoundNode? node)
+        => node is BoundInstance { Slot: { } me } && MeSlot is { } meSlot && ReferenceEquals(me.Layout, _layout) && me.Index == meSlot ? meSlot : null;
+
     // a type whose values are object references: Object, a class or an interface.
     private static bool IsObjectType(VBType? type) => type is VBObjectType or VBClassType;
 
@@ -1548,7 +1651,7 @@ internal sealed partial class ProcedureAnalysis
             case BoundVariable variable when ObjectSlotOf(variable) is { } held:
                 slot = held;
                 return true;
-            case BoundInstance { Slot: { } me } when MeSlot is { } meSlot && ReferenceEquals(me.Layout, _layout) && me.Index == meSlot:
+            case BoundInstance when MeSlotOf(operand) is { } meSlot:
                 slot = meSlot;
                 return true;
             case BoundVariable { Variable: VBPredeclaredInstanceSymbol } instance when FieldSlotOf(instance, receiver: true) is { } made && _objectSlots.Contains(made):
@@ -1618,11 +1721,11 @@ internal sealed partial class ProcedureAnalysis
     private bool CallsForAVariant(BoundNode node) => _nesting is not null && node switch
     {
         BoundIndex or BoundMember when DefaultCallOf(node) is ({ } defaultMember, _, _, _, _) => ReturnedType(defaultMember) is VBVariantType,
-        BoundCall { Procedure: VBTypeMemberSymbol called } => !IsCompiledLibrary(called) && !IsVariantLibrary(called) && ReturnedType(called) is VBVariantType,
+        BoundCall { Procedure: VBTypeMemberSymbol called } => !IsCalledOnPayloads(called) && ReturnedType(called) is VBVariantType,
         BoundMember { Member: (VBFunctionMemberSymbol or VBPropertyGetMemberSymbol) and VBTypeMemberSymbol called } member
             => LibraryMemberCallOf(member) is null && ReturnedType(called) is VBVariantType,
         BoundName { Symbol: (VBFunctionMemberSymbol or VBPropertyGetMemberSymbol) and VBTypeMemberSymbol called }
-            => !IsOwnFunction(called) && !IsCompiledLibrary(called) && !IsVariantLibrary(called) && ReturnedType(called) is VBVariantType,
+            => !IsOwnFunction(called) && !IsCalledOnPayloads(called) && ReturnedType(called) is VBVariantType,
         _ => false,
     };
 
@@ -1694,7 +1797,7 @@ internal sealed partial class ProcedureAnalysis
 
             // MS-VBAL §5.6.7: what TypeOf tests is the interpreter's own test (RuntimeExpressionEvaluator.IsInstanceOf).
             case BoundTypeOf { Operand: BoundVariable tested } typeOf when ObjectSlotOf(tested) is { } typed:
-                return new TypeOfNode(typed, ClassNumberOf(typeOf.Class));
+                return new ElementTypeOfNode(new ObjectSlotOperand(typed), ClassNumberOf(typeOf.Class));
 
             // of a Variant, the object it holds; one that holds no object is no instance of any class.
             case BoundTypeOf { Operand: BoundVariable tested } variantTypeOf when VariantSlotOf(tested) is { } held:
@@ -1720,7 +1823,7 @@ internal sealed partial class ProcedureAnalysis
                         : Unsupported(literal);
 
             case BoundVariable variable when VariantSlotOf(variable) is not null:
-                Refuse(IneligibilityKind.VariantOperand, variable.Variable.Name, variable.Expression.Location);
+                Refuse(IneligibilityKind.VariantOperand, variable.Variable.Name, variable.Expression.SourceLocation);
                 return null;
 
             case BoundVariable variable:
@@ -1855,13 +1958,14 @@ internal sealed partial class ProcedureAnalysis
                 return Payload(node) is { } compared ? new VariantOfNode(compared) : null;
 
             case BoundBinary { Plan: { IsDeferred: true } plan } binary:
-                if (!IsPayloadOperator(plan.Operator))
+                // the binary operators TryOperateBinary does on payloads: the arithmetic ones but ^, the comparisons and the logical operators.
+                if (VariantOperators.Of(plan.Operator) is not { } @operator)
                 {
-                    Refuse(IneligibilityKind.Operator, plan.Operator, binary.Expression.Location);
+                    Refuse(IneligibilityKind.Operator, plan.Operator, binary.Expression.SourceLocation);
                     return null;
                 }
 
-                return Dynamic(binary.Left) is { } left && Dynamic(binary.Right) is { } right ? new VariantBinaryNode(plan.Operator, left, right) : null;
+                return Dynamic(binary.Left) is { } left && Dynamic(binary.Right) is { } right ? new VariantBinaryNode(@operator, left, right) : null;
 
             case BoundUnary { Plan: { IsDeferred: true } plan, Operand: var operand } unary when plan.Operator is Tokens.NegationOp or Tokens.LogicalNotOp:
                 return Dynamic(operand) is { } value ? new VariantUnaryNode(plan.Operator, value, unary.NegatesAConstantExpression) : null;
@@ -1894,11 +1998,6 @@ internal sealed partial class ProcedureAnalysis
         }
     }
 
-    // the binary operators TryOperateBinary does on payloads: the arithmetic ones but ^, the comparisons and the logical operators.
-    private static bool IsPayloadOperator(string token)
-        => token is Tokens.AdditionOp or Tokens.SubtractionOp or Tokens.MultiplicationOp or Tokens.DivisionOp or Tokens.IntegerDivisionOp or Tokens.ModuloOp
-            || OperatorTokens.ComparisonOf(token) is not null || OperatorTokens.LogicalOf(token) is not null;
-
     private PayloadNode? Constant(BoundNode node, Symbol constant)
     {
         if (!_evaluator.TryFoldConstant(_session, node, constant, out var payload) || ScalarKinds.Of(payload.Type) is not { } kind)
@@ -1917,7 +2016,7 @@ internal sealed partial class ProcedureAnalysis
             return plan;
         }
 
-        Refuse(binary.Plan is null ? IneligibilityKind.LateBound : IneligibilityKind.VariantOperand, binary.Operation.Token, binary.Expression.Location);
+        Refuse(binary.Plan is null ? IneligibilityKind.LateBound : IneligibilityKind.VariantOperand, binary.Operation.Token, binary.Expression.SourceLocation);
         return null;
     }
 
@@ -1937,7 +2036,7 @@ internal sealed partial class ProcedureAnalysis
             _ => (IneligibilityKind.LateBound, node.GetType().Name),
         };
 
-        Refuse(kind, detail, node.Expression.Location);
+        Refuse(kind, detail, node.Expression.SourceLocation);
         return null;
     }
 
@@ -1948,7 +2047,7 @@ internal sealed partial class ProcedureAnalysis
         if (ExtendedIntermediates.IsComparison(plan.Operator) && ExtendedIntermediates.IsFloating(plan.EffectiveType))
         {
             return ExtendedOperand(binary.Left) is { } left && ExtendedOperand(binary.Right) is { } right
-                ? new ExtendedCompareNode(OperatorTokens.ComparisonOf(plan.Operator)!.Value, left, right, ScalarKinds.Of(plan.EffectiveType)!.Value)
+                ? new ExtendedCompareNode(VariantOperators.ComparisonOf(plan.Operator)!.Value, left, right, ScalarKinds.Of(plan.EffectiveType)!.Value)
                 : null;
         }
 
@@ -1976,12 +2075,12 @@ internal sealed partial class ProcedureAnalysis
             return new IntegralNode(plan.Operator, l, r, effective, ArithmeticSiteOf(binary));
         }
 
-        if (OperatorTokens.ComparisonOf(plan.Operator) is { } comparison)
+        if (VariantOperators.ComparisonOf(plan.Operator) is { } comparison)
         {
             return new CompareNode(comparison, l, r);
         }
 
-        if (OperatorTokens.LogicalOf(plan.Operator) is { } logical && ScalarKinds.IsIntegral(destination))
+        if (VariantOperators.LogicalOf(plan.Operator) is { } logical && ScalarKinds.IsIntegral(destination))
         {
             return new LogicalNode(logical, l, r, effective);
         }

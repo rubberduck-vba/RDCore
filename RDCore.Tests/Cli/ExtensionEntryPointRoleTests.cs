@@ -21,7 +21,7 @@ public sealed class ExtensionEntryPointRoleTests
     /// The host's annotations of a platform whose one extension declares <c>'@TestMethod</c> (alias <c>'@Test</c>) as an entry point, and
     /// <c>'@Description</c> as an annotation that is not one.
     /// </summary>
-    internal static IHostExtensionAnnotations UnitTesting()
+    internal static AnnotationCatalogue UnitTesting()
     {
         var extensions = Substitute.For<IExtensionsProvider>();
         extensions.Discover().Returns(_ =>
@@ -43,7 +43,7 @@ public sealed class ExtensionEntryPointRoleTests
                 ],
             },
         ]);
-        return new HostExtensionAnnotations(extensions, NullLogger<HostExtensionAnnotations>.Instance);
+        return AnnotationCatalogue.From(extensions, NullLogger.Instance);
     }
 
     private static string Module(string name, params string[] lines) => ModuleWorkspace.StandardModule(name, lines);

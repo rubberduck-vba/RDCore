@@ -1,8 +1,12 @@
 using RDCore.Runtime.Execution;
+using RDCore.Runtime.Execution.External.Automation;
 using RDCore.Runtime.LanguageCore.StdLib.Abstract;
+using RDCore.Runtime.Semantics.Conversion;
 using RDCore.SDK.Model.Errors;
 using RDCore.SDK.Model.Source;
+using RDCore.SDK.Model.Types;
 using RDCore.SDK.Model.Values;
+using RDCore.SDK.Model.Values.Abstract;
 using RDCore.SDK.Model.Values.Intrinsic;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Runtime.Shared;
@@ -42,12 +46,32 @@ public sealed class ErrObject(IRuntimeSession session, SourceLocation raiseLocat
         // "If Raise is invoked without specifying some arguments, and the property settings of the Err
         // object contain values that have not been cleared, those values serve as the values for the new
         // error" - so an omitted argument reads the property rather than resetting it.
-        var errorNumber = Convert.ToInt32(number.Handle.Value.BoxedValue);
+        // a number in VBA's facility (&H800A0005) is the error it is the low word of, and 0 or a number past 65535 is not an error number at all:
+        // error 5 (vb6.exe). The other negative numbers (vbObjectError + n, other facilities) are kept.
+        var errorNumber = AutomationErrors.ErrorOfHResult(Convert.ToInt32(number.Handle.Value.BoxedValue));
+        if (errorNumber is 0 or > 65535)
+        {
+            errorNumber = (int)VBRuntimeErrorId.InvalidProcedureCallOrArgument;
+        }
+
+        // MS-VBAL §6.1.3.2.1.2, §6.1.3.2.2: Source, Description and HelpFile are Strings and HelpContext is a Long, which each argument is let-coerced to
+        // by the session's regional settings: True is -1. An argument that is not one (a Null, a String that is no number) raises the error its
+        // let-coercion raises, before anything is kept of the others.
+        var givenSource = Text(source);
+        var givenDescription = Text(description);
+        var givenHelpFile = Text(helpFile);
+        var givenContext = Number(helpContext);
+        if (new[] { givenSource, givenDescription, givenHelpFile, givenContext }.FirstOrDefault(given => given is { IsSuccess: false }) is { } refused)
+        {
+            return RuntimeSemanticsEvaluationResult.Error(VBRuntimeErrorInfo.For(refused.Error ?? VBRuntimeErrorId.TypeMismatch, default,
+                "Err.Raise: Source, Description and HelpFile are Strings, and HelpContext is a Long."));
+        }
+
         // the source is the error's, which the session's error state takes from it when it is raised: given none and keeping none, the project's.
-        var raisedSource = Text(source) ?? State.Source;
-        State.HelpFile = Text(helpFile) ?? State.HelpFile;
+        var raisedSource = TextOf(givenSource) ?? State.Source;
+        State.HelpFile = TextOf(givenHelpFile) ?? State.HelpFile;
         // a help context of 0 is none: the error's own, as a run-time error has (Err.Raise 5, , , , 0 is 1000005, observed in Excel).
-        var context = Number(helpContext) is { } given
+        var context = givenContext is { Value: VBLongValue { Value: var given } }
             ? given != 0 ? given : SessionErrorState.HelpContextOf(errorNumber)
             : State.HasError ? State.HelpContext : SessionErrorState.HelpContextOf(errorNumber);
 
@@ -55,7 +79,7 @@ public sealed class ErrObject(IRuntimeSession session, SourceLocation raiseLocat
         // code, the String that would be returned by the Error function is used as Description. If there
         // is no VBA error corresponding to Number, the 'Application-defined or object-defined error'
         // message is used" - which is what GetErrorString falls back to.
-        var raised = Text(description)
+        var raised = TextOf(givenDescription)
             ?? (State.HasError && State.Description.Length > 0
                 ? State.Description
                 : VBRuntimeErrorInfo.GetErrorString((VBRuntimeErrorId)errorNumber));
@@ -117,14 +141,16 @@ public sealed class ErrObject(IRuntimeSession session, SourceLocation raiseLocat
 
     // an omitted Optional Variant argument is Missing, which the dispatcher passes on as null - and that is not the
     // same as an empty string: it means "leave the property alone", and only a specified one overwrites it.
-    private static string? Text(VBVariantValue? value)
-        => Specified(value) is { } boxed ? Convert.ToString(boxed) ?? string.Empty : null;
+    private ValueConversionResult? Text(VBVariantValue? value)
+        => Specified(value) is { } given ? ValueConversions.ToText(given, session.Environment.Culture, session.Environment.Regional) : null;
 
-    // the boxed value of an argument the caller specified, or null for one it left out. An explicit Empty is read
+    private ValueConversionResult? Number(VBVariantValue? value)
+        => Specified(value) is { } given ? ValueConversions.ToNumeric(given, VBLongType.TypeInfo, session.Environment.Regional) : null;
+
+    // the value of an argument the caller specified, or null for one it left out. An explicit Empty is read
     // as left out too, although it is a value the caller passed: Let-coerced, it would be 0 or a zero-length string.
-    private static object? Specified(VBVariantValue? value)
-        => value is null || value.TypedValue is VBEmptyValue ? null : value.Handle.Value.BoxedValue;
+    private static VBTypedValue? Specified(VBVariantValue? value)
+        => value is null || value.TypedValue is VBEmptyValue ? null : value.TypedValue;
 
-    private static int? Number(VBVariantValue? value)
-        => Specified(value) is { } boxed ? Convert.ToInt32(boxed) : null;
+    private static string? TextOf(ValueConversionResult? given) => given is { Value: VBStringValue text } ? text.Value ?? string.Empty : null;
 }

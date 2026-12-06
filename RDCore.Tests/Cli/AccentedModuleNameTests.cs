@@ -82,7 +82,7 @@ public sealed class AccentedModuleNameTests
             StandardModule("Modèle", "Public Function Foo() As Long", "End Function"));
 
         var resolver = RDCore.Symbols.WorkspaceSymbolResolver.Compose(root, [(moduleUri, SDK.Model.AST.Declarations.ModuleType.StdModule, parse)],
-            new RDCore.Symbols.IntrinsicSymbolResolver(), "Projet");
+            new RDCore.Symbols.IntrinsicSymbolResolver(), true, "Projet");
         var module = resolver.ResolveValue("Modèle", SDK.Model.Symbols.Abstract.ScopeKind.Global, moduleUri).Symbol;
         var foo = resolver.ResolveValue("Foo", SDK.Model.Symbols.Abstract.ScopeKind.Global, moduleUri).Symbol;
 

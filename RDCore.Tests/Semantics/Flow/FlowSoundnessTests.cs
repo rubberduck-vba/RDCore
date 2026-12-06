@@ -95,7 +95,7 @@ public sealed class FlowSoundnessTests
         var parse = new ModuleParser().Parse(new Uri($"file:///c:/ws/Main.{extension}"), $"{prefix}{body.ReplaceLineEndings("\r\n")}\r\n{end}\r\n");
         Assert.IsTrue(parse.IsSuccess, string.Join("; ", parse.SyntaxErrors.Select(error => error.Verbose)));
 
-        var composition = WorkspaceSymbolResolver.ComposeWithScopes(Root, [(ModuleUri("Main"), moduleType, parse)], new IntrinsicSymbolResolver());
+        var composition = WorkspaceSymbolResolver.ComposeWithScopes(Root, [(ModuleUri("Main"), moduleType, parse)], new IntrinsicSymbolResolver(), true);
         Assert.IsTrue(composition.ScopeTree.TryGetScope(ModuleUri("Main.Run"), out var scope));
         var run = parse.SyntaxTree!.Children.OfType<MemberDeclarationNode>().Single(member => member.Name == "Run");
         var block = new StatementBlock([.. run.Children]);

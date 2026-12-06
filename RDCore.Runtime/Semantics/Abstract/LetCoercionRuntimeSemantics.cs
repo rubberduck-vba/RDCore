@@ -115,7 +115,7 @@ public abstract record class LetCoercionRuntimeSemantics<TStrategy> : ILetCoerci
     /// A helper method to get a <c>VBRuntimeErrorInfo</c> error metadata from derived types as needed.
     /// </summary>
     protected VBRuntimeErrorInfo OnLetCoercionTypeMismatch(ExpressionNode expression, LetCoercionStackFrame frame) =>
-        VBRuntimeErrorInfo.For(VBRuntimeErrorId.TypeMismatch, expression.Location,
+        VBRuntimeErrorInfo.For(VBRuntimeErrorId.TypeMismatch, expression.SourceLocation,
             _errorDetails.Record(Exceptions.LetCoercionRuntimeErrorExceptionTypeMismatch_Verbose, expression, [frame]));
 
     /// <summary>
@@ -159,27 +159,27 @@ public abstract record class LetCoercionRuntimeSemantics<TStrategy> : ILetCoerci
     /// A helper method to get a <c>VBRuntimeErrorInfo</c> error metadata from derived types as needed.
     /// </summary>
     protected VBRuntimeErrorInfo OnLetCoercionObjectRequired(ExpressionNode expression, LetCoercionStackFrame frame) =>
-        VBRuntimeErrorInfo.For(VBRuntimeErrorId.ObjectRequired, expression.Location,
+        VBRuntimeErrorInfo.For(VBRuntimeErrorId.ObjectRequired, expression.SourceLocation,
             _errorDetails.Record(Exceptions.LetCoercionRuntimeErrorExceptionObjectRequired, expression, [frame]));
 
     /// <summary>
     /// A helper method to get a <c>VBRuntimeErrorInfo</c> error metadata from derived types as needed.
     /// </summary>
     protected VBRuntimeErrorInfo OnLetCoercionOverflow(ExpressionNode expression, LetCoercionStackFrame frame) =>
-        VBRuntimeErrorInfo.For(VBRuntimeErrorId.Overflow, expression.Location,
+        VBRuntimeErrorInfo.For(VBRuntimeErrorId.Overflow, expression.SourceLocation,
             _errorDetails.Record(Exceptions.LetCoercionRuntimeErrorExceptionOverflow_Verbose, expression, [frame]));
 
     /// <summary>
     /// A helper method to get a <c>VBRuntimeErrorInfo</c> error metadata from derived types as needed.
     /// </summary>
     protected VBRuntimeErrorInfo OnLetCoercionInvalidUseOfNull(ExpressionNode expression, LetCoercionStackFrame frame) =>
-        VBRuntimeErrorInfo.For(VBRuntimeErrorId.InvalidUseOfNull, expression.Location,
+        VBRuntimeErrorInfo.For(VBRuntimeErrorId.InvalidUseOfNull, expression.SourceLocation,
             _errorDetails.Record(Exceptions.LetCoercionRuntimeErrorExceptionInvalidUseOfNull_Verbose, expression, [frame]));
 
     /// <summary>
     /// A helper method to get a <c>VBRuntimeErrorInfo</c> error metadata from derived types as needed.
     /// </summary>
     protected VBRuntimeErrorInfo OnLetCoercionInvalidProcedureCallOrArgument(ExpressionNode expression, LetCoercionStackFrame frame) =>
-        VBRuntimeErrorInfo.For(VBRuntimeErrorId.InvalidProcedureCallOrArgument, expression.Location,
+        VBRuntimeErrorInfo.For(VBRuntimeErrorId.InvalidProcedureCallOrArgument, expression.SourceLocation,
             _errorDetails.Record(Exceptions.LetCoercionRuntimeErrorExceptionInvalidProcedureCallOrArgument_Verbose, expression, [frame]));
 }

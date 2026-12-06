@@ -21,5 +21,6 @@ internal sealed class OptionBaseAnalyzer : SyntaxTreeAnalyzer
             .OfType<ModuleOptionDirectiveNode>()
             .Where(directive => directive.ModuleOption == ModuleOptions.OptionBase1)
             .Select(directive => new AnalyzerFinding(
-                RDCoreDiagnosticId.ImplicitNonDefaultArrayBase.ToCode(), directive.Location.Range, DiagnosticSeverity.Hint, RDCoreDiagnosticsResources.ImplicitNonDefaultArrayBase_Message));
+                RDCoreDiagnosticId.ImplicitNonDefaultArrayBase.ToCode(), directive.SourceLocation.Range, DiagnosticSeverity.Hint,
+                    RDCoreDiagnosticsResources.ImplicitNonDefaultArrayBase_Message));
 }

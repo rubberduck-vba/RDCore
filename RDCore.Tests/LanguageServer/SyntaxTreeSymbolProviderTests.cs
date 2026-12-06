@@ -70,7 +70,8 @@ public sealed class SyntaxTreeSymbolProviderTests
         var resolver = Substitute.For<ISymbolResolver>();
         resolver.ResolveType("Long", ScopeKind.Global, Arg.Any<Uri>())
             .Returns(SymbolResolutionResult.Resolved(
-                new UnboundVBModuleFieldVariableMemberSymbol(WorkspaceRoot, WorkspaceRoot, "Long", ScopeKind.Global, VBLongType.TypeInfo)));
+                new VBModuleFieldVariableMemberSymbol(WorkspaceRoot, WorkspaceRoot, "Long", ScopeKind.Global, VBLongType.TypeInfo,
+                    new SourceRange(0, 0, 0, 0), new SourceRange(0, 0, 0, 0), AccessModifier.Public)));
 
         var symbol = Single<VBFunctionMemberSymbol>(Provide("Function Bar() As Long\r\nEnd Function", resolver));
 

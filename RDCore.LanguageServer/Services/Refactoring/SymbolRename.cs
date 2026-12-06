@@ -241,11 +241,11 @@ public static class SymbolRename
     // the event names the RaiseEvent statements of a module write.
     private static IEnumerable<(string Name, SourceRange Range)> RaisedNames(RenameModule source)
     {
-        foreach (var (node, _) in NameOccurrences.Walk(source.Syntax))
+        foreach (var (node, _) in source.Syntax.WrittenNodesWithParent())
         {
             if (node is KeywordStatementNode { Token: Tokens.RaiseEvent, Inputs: [SimpleNameExpressionNode name, ..] })
             {
-                var start = name.Location.Range.Start;
+                var start = name.SourceLocation.Range.Start;
                 yield return (name.IdentifierName, new SourceRange(start, new SourcePosition(start.Line, start.Character + name.IdentifierName.Length)));
             }
         }
@@ -536,8 +536,8 @@ public static class SymbolRename
 
     private static string ProjectOf(Uri module) => new UriBuilder(module) { Fragment = string.Empty }.Uri.AbsoluteUri;
 
-    // MS-VBAL §4.2
-    private const int MaxModuleName = 31;
+    // the longest name a module has (MS-VBAL §4.2).
+    internal const int MaxModuleName = 31;
 
     // a module is named by its VB_Name attribute (MS-VBAL §4.2), where its name means it, in the Implements directives of the classes that implement it, and
     // in the procedures that implement its members, which are named after it (MS-VBAL §5.3.1.9): only the part before the underscore is renamed.
@@ -743,29 +743,34 @@ public static class SymbolRename
         return context.Modules.FirstOrDefault(candidate => candidate.Module.AbsoluteUri == at.AbsoluteUri);
     }
 
-    // where a module's VB_Name attribute writes its name, between the quotes.
+    // where a module's VB_Name attribute writes its name, between the quotes; a block's module, where its header does.
     private static (Uri Module, SourceRange Range, Uri? Document)? VbNameRange(RenameContext context, Symbol module)
-        => SourceOf(context, module) is { } source && ModuleHeader.NameRangeOf(source.Source) is { } range ? (source.Module, range, source.Document) : null;
+        => SourceOf(context, module) switch
+        {
+            { IsBlock: true, HeaderName: { } header } source => (source.Module, header, source.Document),
+            { IsBlock: false } source when ModuleHeader.NameRangeOf(source.Source) is { } range => (source.Module, range, source.Document),
+            _ => null,
+        };
 
     // MS-VBAL §4.2: a module whose source does not name it is named by its file. Its rename writes its VB_Name where its first attribute goes, after
-    // its header.
+    // its header. A block's module is named by its header, never by a VB_Name.
     private static RenameEdit? VbNameInsertion(RenameContext context, Symbol module, string newName)
     {
-        if (SourceOf(context, module) is not { } source)
+        if (SourceOf(context, module) is not { IsBlock: false } source)
         {
             return null;
         }
 
         var line = ModuleHeader.AttributesLineOf(source.Source);
         var newLine = source.Source.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
-        return new RenameEdit(source.Module, new SourceRange(line, 0, line, 0), $"Attribute VB_Name = \"{newName}\"{newLine}", Document: source.Document);
+        return new RenameEdit(source.Module, new SourceRange(line, 0, line, 0), ModuleHeader.NameAttribute(newName, newLine), Document: source.Document);
     }
 
     // a form, a user control, a designer: the designer's text names the module too, on its first Begin line (Begin VB.Form Form1,
     // Begin {C62A69F0-16DC-11CE-9E98-00AA00574A4F} Dialog), before its attributes.
     private static (Uri Module, SourceRange Range, Uri? Document)? DesignerNameRange(RenameContext context, Symbol module)
     {
-        if (SourceOf(context, module) is not { } source || FormNameRangeOf(source.Source) is not { } range)
+        if (SourceOf(context, module) is not { IsBlock: false } source || FormNameRangeOf(source.Source) is not { } range)
         {
             return null;
         }
@@ -802,9 +807,9 @@ public static class SymbolRename
                 };
 
                 if (name is not null && string.Equals(name.IdentifierName, module.Name, StringComparison.OrdinalIgnoreCase)
-                    && RenameBinding.IsTheType(context, module, NameOccurrences.ScopeOf(context, source, directive.Location.Range.Start).Uri))
+                    && RenameBinding.IsTheType(context, module, NameOccurrences.ScopeOf(context, source, directive.SourceLocation.Range.Start).Uri))
                 {
-                    var start = name.Location.Range.Start;
+                    var start = name.SourceLocation.Range.Start;
                     var end = new SourcePosition(start.Line, start.Character + name.IdentifierName.Length);
                     yield return (source.Module, new SourceRange(start, end), source.Document);
                 }

@@ -11,6 +11,7 @@ using RDCore.SDK.Model.Types.Abstract;
 using RDCore.SDK.Model.Types.Complex;
 using RDCore.SDK.Platform.Protocol;
 using RDCore.SDK.Runtime.StdLib;
+using RDCore.SDK.Semantics;
 using RDCore.SDK.Semantics.Refactoring;
 using System.Collections.Immutable;
 
@@ -37,7 +38,7 @@ internal enum ExtractionTextEditKind
     Procedure,
 
     /// <summary>
-    /// The <c>Enum</c> of the exit codes, before the module's first procedure.
+    /// The <c>Enum</c> of the exit codes, at the end of the module's declaration section.
     /// </summary>
     Enumeration,
 
@@ -86,12 +87,18 @@ internal readonly record struct ExtractionTextEdit(SourceRange Range, string New
 /// <summary>
 /// The module a selection is extracted from: its syntax, its text, and what the procedure the selection is in is.
 /// </summary>
-/// <param name="Module">The module's syntax tree.</param>
+/// <param name="Parse">The module, parsed: its syntax tree, its comments and its <c>#If</c> blocks.</param>
 /// <param name="Procedure">The procedure the selection is in.</param>
 /// <param name="ProcedureId">The procedure's own identity: what its result is bound to.</param>
 /// <param name="Text">The module's text, which the syntax tree's positions are of.</param>
 /// <param name="Scopes">The scopes of the workspace, which say what each variable is declared as.</param>
-internal sealed record class ExtractionSource(ModuleNode Module, MemberDeclarationNode Procedure, SemanticId ProcedureId, string Text, ScopeTree Scopes);
+internal sealed record class ExtractionSource(ModuleParseResult Parse, MemberDeclarationNode Procedure, SemanticId ProcedureId, string Text, ScopeTree Scopes)
+{
+    /// <summary>
+    /// The module's syntax tree.
+    /// </summary>
+    public ModuleNode Module => Parse.SyntaxTree!;
+}
 
 /// <summary>
 /// What the user chose of an extraction.
@@ -157,6 +164,12 @@ internal enum ExtractionEditRefusalKind
     /// A <c>GoSub</c> routine converted to a procedure uses the object of a <c>With</c> block it is written in.
     /// </summary>
     RoutineInAWithBlock,
+
+    /// <summary>
+    /// The selection returns several exit codes, whose <c>Enum</c> goes at the end of the declaration section of the module, and that end is in a branch of an
+    /// <c>#If</c> block (<strong>MS-VBAL §3.4</strong>), where the <c>Enum</c> would be compiled only when that branch is live.
+    /// </summary>
+    EnumerationConditional,
 }
 
 /// <summary>
@@ -165,7 +178,9 @@ internal enum ExtractionEditRefusalKind
 /// <param name="Edits">The edits of the module, in the order of the text, none of which overlaps another; empty when <see cref="Refusal"/> says why.</param>
 /// <param name="Procedure">The new procedure, as it is inserted after the source procedure.</param>
 /// <param name="Call">What replaces the selection: the declarations that stay in the source, and the call.</param>
-/// <param name="Enumeration">The <c>Enum</c> of the exit codes, inserted before the module's first procedure; <see langword="null"/> when there is none.</param>
+/// <param name="Enumeration">
+/// The <c>Enum</c> of the exit codes, inserted at the end of the module's declaration section; <see langword="null"/> when there is none.
+/// </param>
 /// <param name="Refusal">Why nothing is written, when nothing is.</param>
 internal sealed record class ExtractionEdit(ImmutableArray<ExtractionTextEdit> Edits, string Procedure, string Call, string? Enumeration, ExtractionEditRefusalKind? Refusal)
 {
@@ -231,7 +246,7 @@ internal sealed record class ExtractionEdit(ImmutableArray<ExtractionTextEdit> E
         return this with
         {
             Edits = edits,
-            Procedure = TextOf(ExtractionTextEditKind.Procedure).TrimStart('\r', '\n'),
+            Procedure = TextOf(ExtractionTextEditKind.Procedure).Trim('\r', '\n'),
             Call = TextOf(ExtractionTextEditKind.Call),
             Enumeration = Enumeration is null ? null : TextOf(ExtractionTextEditKind.Enumeration).TrimEnd('\r', '\n'),
         };
@@ -412,18 +427,21 @@ internal static class ExtractMethodEdit
                 edits.Add(new ExtractionTextEdit(moved, call, ExtractionTextEditKind.Call));
             }
 
-            var after = source.Procedure.SourceLocation.Range.End;
-            edits.Add(new ExtractionTextEdit(new SourceRange(after, after), $"{_newLine}{_newLine}{procedure}", ExtractionTextEditKind.Procedure));
+            // the procedure after the source procedure's last line and what ends it; the Enum at the end of the declaration section, before the
+            // comments that are the first procedure's.
+            var after = MemberEdits.InsertAfter(source.Text, MemberEdits.Extent(source.Parse, source.Text, source.Procedure), procedure);
+            edits.Add(new ExtractionTextEdit(after.Range, after.NewText, ExtractionTextEditKind.Procedure));
 
             string? enumeration = null;
             if (exits.Count > 1)
             {
                 enumeration = EnumerationText(exits);
-                var first = source.Module.Children.OfType<MemberDeclarationNode>()
-                    .Where(member => member.MemberKind is MemberKind.Procedure or MemberKind.Function or MemberKind.PropertyGet or MemberKind.PropertyLet or MemberKind.PropertySet)
-                    .Min(member => member.SourceLocation.Range.Start);
-                var at = new SourcePosition(first.Line, 0);
-                edits.Add(new ExtractionTextEdit(new SourceRange(at, at), $"{enumeration}{_newLine}{_newLine}", ExtractionTextEditKind.Enumeration));
+                if (SDK.Semantics.Refactoring.DeclarationEdits.Insert(source.Parse, source.Text, enumeration) is not { } inserted)
+                {
+                    return ExtractionEdit.Refused(ExtractionEditRefusalKind.EnumerationConditional);
+                }
+
+                edits.Add(new ExtractionTextEdit(inserted.Range, inserted.NewText, ExtractionTextEditKind.Enumeration));
             }
 
             return new ExtractionEdit([.. edits.OrderBy(edit => edit.Range.Start)], procedure, call, enumeration, null);
@@ -436,7 +454,7 @@ internal static class ExtractMethodEdit
             var parameters = Given(optional: false)
                 .Select(ParameterText)
                 .Concat(plan.WithTarget is { } target ? [WithTargetText(target)] : [])
-                .Concat(resultCopy is { } copy ? [$"ByRef {copy} As {ResultType()}"] : [])
+                .Concat(resultCopy is { } copy ? [$"ByRef {copy}{ResultCopyAsClause()}"] : [])
                 .Concat(Given(optional: true).Select(ParameterText))
                 .ToArray();
 
@@ -697,7 +715,7 @@ internal static class ExtractMethodEdit
             var result = source.Procedure.Name;
             if (resultCopy is { } copied)
             {
-                lines.Add($"Dim {copied} As {ResultType()}");
+                lines.Add($"Dim {copied}{ResultCopyAsClause()}");
                 lines.Add($"{(ResultIsObject() ? "Set " : string.Empty)}{copied} = {result}");
             }
 
@@ -932,7 +950,7 @@ internal static class ExtractMethodEdit
                 return written;
             }
 
-            return SymbolOf(variable) is ITypedSymbol { ResolvedType: { } type } && type is not VBUnknownType ? NameOfType(type) : "Variant";
+            return SymbolOf(variable) is ITypedSymbol { ResolvedType: { } type } && type is not VBUnknownType ? DeclaredTypeKinds.NameOf(type)! : "Variant";
         }
 
         private string? AsClauseOf(SyntaxNode declaration)
@@ -955,13 +973,6 @@ internal static class ExtractMethodEdit
             return type.Contains('*') ? "String" : type;
         }
 
-        private static string NameOfType(VBType type) => type switch
-        {
-            VBArrayType array when array.ItemType is { } element and not VBArrayType => NameOfType(element),
-            VBFixedStringType => "String",
-            _ => type.Name,
-        };
-
         private bool IsObject(SemanticId variable) => SymbolOf(variable) is ITypedSymbol { ResolvedType: VBClassType or VBObjectType };
 
         // ---- the source's result ----
@@ -979,7 +990,11 @@ internal static class ExtractMethodEdit
             return name;
         }
 
-        private string ResultType() => SymbolOf(source.ProcedureId) is ITypedSymbol { ResolvedType: { } type } && type is not VBUnknownType ? NameOfType(type) : "Variant";
+        // the declarator of a copy of the source's result: its type as the source declares it, an array's parentheses with it.
+        private string ResultCopyAsClause()
+            => SymbolOf(source.ProcedureId) is ITypedSymbol { ResolvedType: { } type } && type is not VBUnknownType
+                ? AsClauses.OfDeclarator(type)
+                : " As Variant";
 
         private bool ResultIsObject() => SymbolOf(source.ProcedureId) is ITypedSymbol { ResolvedType: VBClassType or VBObjectType };
     }

@@ -2,6 +2,8 @@ using RDCore.Runtime.Execution;
 using RDCore.Runtime.Execution.External;
 using RDCore.Runtime.Execution.Frames;
 using RDCore.Runtime.LanguageCore.Errors;
+using RDCore.Runtime.LanguageCore.StdLib;
+using RDCore.Runtime.LanguageCore.StdLib.Abstract;
 using RDCore.Runtime.Semantics.Statements;
 using RDCore.SDK.Model.AST.Statements;
 using RDCore.SDK.Model.Symbols.Abstract;
@@ -202,6 +204,9 @@ public sealed partial class CompiledActivation
         VariantPayload third, IRuntimeValue? firstValue, IRuntimeValue? secondValue, IRuntimeValue? thirdValue, [NotNullWhen(true)] out VBTypedValue? value)
         => TryCallLibraryValue(pc, library, receiver, count, first, second, third, firstValue, secondValue, thirdValue, out value, out _);
 
+    // the library's Abs (IStdMathModule.Abs), by the member the library declares it as.
+    private static readonly string AbsFunction = StdLibSymbolReader.ExternalTargetOf(typeof(IStdMathModule), nameof(IStdMathModule.Abs), 1);
+
     // the same, and what the call returned as it returned it (returned): a Variant, not what it holds.
     private bool TryCallLibraryValue(int pc, int library, IObjectInstance? receiver, int count, VariantPayload first, VariantPayload second,
         VariantPayload third, IRuntimeValue? firstValue, IRuntimeValue? secondValue, IRuntimeValue? thirdValue, [NotNullWhen(true)] out VBTypedValue? value,
@@ -243,7 +248,7 @@ public sealed partial class CompiledActivation
             var omitted = _executor.Expressions.OmittedArgument(_session, called.Parameters[i]);
             if (!omitted.IsSuccess)
             {
-                _failed = omitted.IsInternalError ? RuntimeExecutionOutcome.InternalError : RuntimeExecutionOutcome.Error(omitted.ErrorInfo!);
+                Fail(omitted);
                 return false;
             }
 
@@ -260,14 +265,14 @@ public sealed partial class CompiledActivation
         // Abs of the least value of a type overflows, but the interpreter decides it of the call (AbsOfTheLeast): the least Long of a constant expression is
         // itself, and of a Variant the next wider type. Compiled code declines, and the interpreter evaluates the instruction.
         if (result is { IsSuccess: false, ErrorInfo.ErrorId: (int)VBRuntimeErrorId.Overflow }
-            && called.Function.GetProperty(SymbolProperties.ExternalTarget) is "IStdMathModule.Abs/1")
+            && called.Function.GetProperty(SymbolProperties.ExternalTarget) == AbsFunction)
         {
             return false;
         }
 
         if (!result.IsSuccess)
         {
-            _failed = result.IsInternalError ? RuntimeExecutionOutcome.InternalError : RuntimeExecutionOutcome.Error(result.ErrorInfo!);
+            Fail(result);
             return false;
         }
 

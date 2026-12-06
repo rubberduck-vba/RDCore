@@ -206,7 +206,7 @@
     <value>Non décrit : {0}.</value>
   </data>
   <data name="ExportLibrary_Lost" xml:space="preserve">
-    <value>Le fichier remplacé indique des faits sur des membres que la bibliothèque ne déclare plus; ces faits sont perdus : {0}.</value>
+    <value>Le fichier remplacé indique des faits sur des classes ou des membres que la bibliothèque ne déclare plus; ces faits sont perdus : {0}.</value>
   </data>
   <data name="Command_Unknown" xml:space="preserve">
     <value>Commande inconnue.</value>
@@ -252,6 +252,12 @@
   </data>
   <data name="ImportProject_SeveralProjects" xml:space="preserve">
     <value>« {0} » a plusieurs projets VB6 : nommez le .vbp à importer.</value>
+  </data>
+  <data name="ImportProject_PathHelp" xml:space="preserve">
+    <value>Le projet VB6 (.vbp) à importer, ou un dossier qui en contient un.</value>
+  </data>
+  <data name="ImportProject_ForceHelp" xml:space="preserve">
+    <value>Remplace un .rdproj existant.</value>
   </data>
   <data name="Repl_Ready" xml:space="preserve">
     <value>PRÊT.</value>
@@ -490,6 +496,9 @@
   <data name="Host_RequestCarriedNoStatement" xml:space="preserve">
     <value>la requête ne portait aucune instruction</value>
   </data>
+  <data name="Host_StatementAtAStopRunsInAFrame" xml:space="preserve">
+    <value>une instruction tapée à un arrêt s'exécute dans une activation du programme en attente (rdcore/host/debug/execute)</value>
+  </data>
   <data name="Bench_Summary" xml:space="preserve">
     <value>Chronomètre l'interpréteur sur un workspace, ou sur le corpus intégré : parsing, chargement, analyse, puis chaque cas Bench*.</value>
   </data>
@@ -547,17 +556,11 @@
   <data name="Compilation_SupportCalls" xml:space="preserve">
     <value>exécuté par l'interpréteur comme appel de soutien : {0}</value>
   </data>
-  <data name="Compilation_Reason_MemberOfAClass" xml:space="preserve">
-    <value>un membre d'une classe</value>
-  </data>
-  <data name="Compilation_Reason_ParameterByReference" xml:space="preserve">
-    <value>un paramètre ParamArray : {0}</value>
+  <data name="Compilation_Reason_NotAProcedure" xml:space="preserve">
+    <value>pas une procédure Sub, Function ou Property</value>
   </data>
   <data name="Compilation_Reason_NotAScalar" xml:space="preserve">
     <value>ni un nombre, ni un Boolean, ni une Date : {0}</value>
-  </data>
-  <data name="Compilation_Reason_StaticVariable" xml:space="preserve">
-    <value>une variable Static : {0}</value>
   </data>
   <data name="Compilation_Reason_Instruction" xml:space="preserve">
     <value>une instruction que le code compilé n'exécute pas : {0}</value>
@@ -619,6 +622,9 @@
   <data name="Repl_Breakpoint_ConditionRefused" xml:space="preserve">
     <value>CONDITION REFUSÉE À {0} : {1}</value>
   </data>
+  <data name="Repl_Breakpoint_Refused" xml:space="preserve">
+    <value>POINT D'ARRÊT REFUSÉ À {0} : {1}</value>
+  </data>
   <data name="Repl_Breakpoint_ConditionFailed" xml:space="preserve">
     <value>ÉCHEC DE LA CONDITION DU POINT D'ARRÊT : {0}</value>
   </data>
@@ -635,7 +641,7 @@
     <value>Si la console est dessinée avec un thème; sans thème, elle utilise des styles simples.</value>
   </data>
   <data name="CLI_ThemesDiscoveryPath" xml:space="preserve">
-    <value>Le dossier où se trouvent les fichiers *.theme.</value>
+    <value>Le dossier où se trouvent les fichiers *.theme de l'utilisateur, en plus des thèmes intégrés : relatif à la racine de la plateforme, ou absolu.</value>
   </data>
   <data name="CLI_Theme" xml:space="preserve">
     <value>Le thème avec lequel la console démarre. THEME ne change que le thème de cette session.</value>
@@ -887,7 +893,7 @@
     <value>Sert les outils de RDCore à un assistant, comme serveur Model Context Protocol sur l'entrée et la sortie standard.</value>
   </data>
   <data name="Mcp_Usage" xml:space="preserve">
-    <value>Utilisation : rdc mcp --workspace &lt;chemin&gt;. L'espace de travail est un dossier, avec ou sans fichier .rdproj.</value>
+    <value>Utilisation : rdc mcp --workspace &lt;chemin&gt; [options]. L'espace de travail est un dossier, avec ou sans fichier .rdproj; les options sont celles d'un client (--language vb6).</value>
   </data>
   <data name="Mcp_NoSuchWorkspace" xml:space="preserve">
     <value>Le dossier d'espace de travail « {0} » n'existe pas.</value>
@@ -914,7 +920,7 @@
     <value>Le nombre d&apos;exécutions de chaque cas d&apos;automatisation d&apos;Excel par tour.</value>
   </data>
   <data name="Build_PathHelp" xml:space="preserve">
-    <value>Un dossier d'espace de travail (avec ou sans .rdproj), ou un fichier de module. Le dossier courant s'il est omis.</value>
+    <value>Un dossier d'espace de travail (avec ou sans .rdproj), son .rdproj ou son .vbp, ou un fichier de module. Le dossier courant s'il est omis.</value>
   </data>
   <data name="Build_OutputHelp" xml:space="preserve">
     <value>Le dossier où le programme est écrit. bin/&lt;configuration&gt;/&lt;runtime&gt;/ dans l'espace de travail s'il est omis.</value>
@@ -926,10 +932,10 @@
     <value>Debug ou Release.</value>
   </data>
   <data name="Build_RuntimeHelp" xml:space="preserve">
-    <value>L'identifiant de runtime de la plateforme pour laquelle le programme est construit (win-x64, linux-x64). Celui de rdc s'il est omis.</value>
+    <value>L'identificateur d'exécution de la plateforme pour laquelle le programme est construit (win-x64, linux-x64). Celui de rdc s'il est omis.</value>
   </data>
   <data name="Run_PathHelp" xml:space="preserve">
-    <value>Un dossier d'espace de travail (avec ou sans .rdproj), ou un fichier de module : un fichier que liste le .rdproj de son dossier exécute ce projet à partir de son module. Le dossier courant s'il est omis.</value>
+    <value>Un dossier d'espace de travail (avec ou sans .rdproj), son .rdproj ou son .vbp, ou un fichier de module : un fichier que liste le .rdproj de son dossier exécute ce projet à partir de son module. Le dossier courant s'il est omis.</value>
   </data>
   <data name="Run_ConfigurationHelp" xml:space="preserve">
     <value>Debug ou Release.</value>
@@ -938,7 +944,7 @@
     <value>Personne ne répond aux boîtes de dialogue : un MsgBox ou un InputBox fait échouer l'exécution.</value>
   </data>
   <data name="Compose_PathHelp" xml:space="preserve">
-    <value>Un dossier d'espace de travail (avec ou sans .rdproj), ou un fichier de module. Le dossier courant s'il est omis.</value>
+    <value>Un dossier d'espace de travail (avec ou sans .rdproj), son .rdproj ou son .vbp, ou un fichier de module. Le dossier courant s'il est omis.</value>
   </data>
   <data name="Compose_OutputHelp" xml:space="preserve">
     <value>Le fichier de la composition. bin/&lt;configuration&gt;/&lt;project&gt;.rdcomposition dans l'espace de travail s'il est omis.</value>
@@ -1160,7 +1166,7 @@
     <value>Le dossier d'espace de travail « {0} » n'existe pas.</value>
   </data>
   <data name="Bench_PathHelp" xml:space="preserve">
-    <value>Un fichier de module, ou un dossier d'espace de travail (avec ou sans .rdproj). Le corpus intégré s'il est omis.</value>
+    <value>Un fichier de module, un dossier d'espace de travail (avec ou sans .rdproj), ou son .rdproj ou .vbp. Le corpus intégré s'il est omis.</value>
   </data>
   <data name="Bench_RunsHelp" xml:space="preserve">
     <value>Combien de fois chaque cas est exécuté; l'exécution la plus rapide et l'exécution médiane sont rapportées.</value>
@@ -1181,7 +1187,7 @@
     <value>Chronomètre plutôt la mise en forme de chaque module : son parsing, et son indentation à partir de ce parsing, avec les paramètres par défaut et avec tous les alignements activés.</value>
   </data>
   <data name="Compilation_PathHelp" xml:space="preserve">
-    <value>Un fichier de module, ou un dossier d'espace de travail (avec ou sans .rdproj). Le corpus intégré s'il est omis.</value>
+    <value>Un fichier de module, un dossier d'espace de travail (avec ou sans .rdproj), ou son .rdproj ou .vbp. Le corpus intégré s'il est omis.</value>
   </data>
   <data name="DescribeExtension_ExtensionHelp" xml:space="preserve">
     <value>Le nom de fichier de l'exécutable d'extension (p. ex. RDCore.Diagnostics.exe).</value>

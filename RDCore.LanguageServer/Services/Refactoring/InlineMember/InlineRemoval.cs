@@ -114,7 +114,7 @@ internal sealed record class InlineRemoval(InlineRemovalKind Kind, Uri Module, R
             return new(InlineRemovalKind.ReferenceLeft, module, Location: new(left.Module, left.Range));
         }
 
-        var edit = MemberEdits.Remove(analysis.Text, MemberEdits.Extent(analysis.Parse, analysis.Text, declaration));
+        var edit = MemberEdits.Remove(analysis.Parse, analysis.Text, MemberEdits.Extent(analysis.Parse, analysis.Text, declaration));
         var isClass = NameOccurrences.SymbolOf(context, new SemanticId(NameOccurrences.ModuleOf(callee.Uri))) is VBClassModuleSymbol;
         var isPrivateModule = (context.ScopeTree.ScopeFor(module).EnclosingModuleDirectives() ?? ModuleDirectives.None).PrivateModule;
         var isSeenOutside = declaration.AccessModifier is not (AccessModifier.Private or AccessModifier.Friend) && (isClass || !isPrivateModule);

@@ -27,6 +27,7 @@ using RDCore.SDK.Semantics.Builders;
 using RDCore.SDK.Semantics.Context;
 using RDCore.Runtime.LanguageCore.Errors;
 using RDCore.Runtime.Semantics;
+using RDCore.Runtime.Semantics.Abstract;
 
 namespace RDCore.Tests.Semantics.Runtime;
 
@@ -154,6 +155,7 @@ public sealed class BinaryLetAssignmentOperatorRuntimeTests
         symbols.Resolver.Returns(resolver);
         var session = Substitute.For<IRuntimeSession>();
         session.Symbols.Returns(symbols);
+        session.Environment.Returns(RuntimeEnvironmentProfile.Default);
         var op = Sut(FakeCoercionProvider());
 
         var result = Evaluate(op, session, target, new VBLongValue(1));
