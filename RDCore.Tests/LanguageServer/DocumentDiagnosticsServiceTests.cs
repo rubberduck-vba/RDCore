@@ -907,7 +907,8 @@ public sealed class DocumentDiagnosticsServiceTests
 
         Received.InOrder(() =>
         {
-            _ = _symbols.SyncModuleAsync(name, Arg.Any<ModuleParseResult>(), Arg.Any<CancellationToken>());
+            // the client's own module, which the project does not list: the host has none of the name until it is told so.
+            _ = _symbols.SyncModuleAsync(name, Arg.Any<ModuleParseResult>(), Arg.Any<CancellationToken>(), true);
             _ = _symbols.LoadModuleCodeAsync(name, Arg.Any<ModuleParseResult>(), Arg.Any<CancellationToken>());
             _ = host.SendRequestAsync<HostSemanticsParams, HostSemanticsResult>(
                 Arg.Is<HostSemanticsParams>(request => request.ModuleName == name), Arg.Any<CancellationToken>());

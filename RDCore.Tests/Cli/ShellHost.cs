@@ -20,6 +20,8 @@ using RDCore.SDK.Workspace;
 using RDCore.Symbols;
 using RDCore.Tests.Platform;
 using RDCore.SDK.Platform.Components;
+using RDCore.SDK.Extensibility.Diagnostics;
+using RDCore.SDK.Semantics;
 
 namespace RDCore.Tests.Cli;
 
@@ -50,9 +52,20 @@ internal sealed class ShellHost
     /// <summary>
     /// A host with a session composed for a project of the one module the shell's program is.
     /// </summary>
-    public static ShellHost Compose()
+    public static ShellHost Compose() => Compose(listsTheProgram: true);
+
+    /// <summary>
+    /// A host with a session composed for the project the shell scaffolds (<c>ReplWorkspace</c>): one that lists no module, the program being the shell's own.
+    /// </summary>
+    public static ShellHost ComposeScaffold() => Compose(listsTheProgram: false);
+
+    private static ShellHost Compose(bool listsTheProgram)
     {
-        var project = new ProjectFile(Root, new RDCoreProject { Name = ModuleName, Modules = [new RDCoreModule { RelativeUri = $"{ModuleName}.bas" }] });
+        var project = new ProjectFile(Root, new RDCoreProject
+        {
+            Name = listsTheProgram ? ModuleName : RDCoreProject.DefaultName,
+            Modules = listsTheProgram ? [new RDCoreModule { RelativeUri = $"{ModuleName}.bas" }] : [],
+        });
         var fs = new MockFileSystem(new Dictionary<string, MockFileData> { [Path.Combine(Root, ProjectFile.FileName)] = new(JsonSerializer.Serialize(project)) });
         var provider = new EnvironmentSessionProvider(
             new RuntimeEnvironmentProfile(Is64Bit: true, 0, 1252, false, SourceLanguage: SupportedLanguages.BASIC), fs, NullLogger<EnvironmentSessionProvider>.Instance);
@@ -124,6 +137,44 @@ internal sealed class ShellHost
         }
 
         return program;
+    }
+
+    /// <summary>
+    /// What the host found out of the program, as the language server asks for it of a program it analyzes (<c>rdcore/session/analyze</c>): the module is
+    /// defined, its code sent as the parse of the document the shell has the program as, and the semantics asked for by the module's address.
+    /// </summary>
+    public async Task<(RDCore.SDK.Model.AST.ModuleParseResult Parse, ModuleSemanticsDto? Semantics)> AnalyzeAsync(
+        IEnumerable<(int Number, string Statement)> lines, string document = "Program.rdc")
+    {
+        var source = Program(lines).ToModuleSource();
+        var parse = new ModuleParser().Parse(Wire.FileUri(Path.Combine(Root, document)), source);
+        Assert.IsTrue(parse.IsSuccess, string.Join("; ", parse.SyntaxErrors.Select(error => error.Verbose)));
+
+        var language = SupportedLanguages.BASIC.ImplicitDeclarationScope;
+        var resolver = WorkspaceSymbolResolver.Compose(
+            _workspaceRoot, [(_moduleUri, ModuleType.StdModule, parse)], new IntrinsicSymbolResolver(), true, implicitScope: language);
+        var symbols = new SyntaxTreeSymbolProvider(
+            _workspaceRoot, _moduleUri, ModuleType.StdModule, parse, resolver, withImplicitDeclarations: true, language).ProvideSymbols();
+        var definition = new DefineSymbolsParams
+        {
+            WorkspaceRoot = _workspaceRoot,
+            ModuleUri = _moduleUri,
+            ModuleName = ModuleName,
+            Symbols = SymbolDescriptorProjector.Project(symbols, _moduleUri),
+            Directives = parse.SyntaxTree.GetModuleDirectives(),
+            PrecompilerTriviaJson = DefineSymbolsParams.PrecompilerTriviaJsonOf(parse),
+            Replace = true,
+            SessionModule = true,
+        };
+        var define = new DefineSymbolsHandler(_provider, Substitute.For<IProjectAnalysisSessions>(), Substitute.For<IErrorDetailsRecorder>(),
+            NullLogger<DefineSymbolsHandler>.Instance);
+        await define.Handle(Wire.RoundTrip(definition), CancellationToken.None);
+        var loaded = await define.Handle(Wire.RoundTrip(definition with { CodeOnly = true, ParseResultJson = PlatformJson.Serialize(parse) }), CancellationToken.None);
+        Assert.AreEqual(0, loaded.CodeErrors.Count, string.Join("; ", loaded.CodeErrors));
+
+        var answer = await new HostSemanticsHandler(_provider, Substitute.For<IProjectAnalysisSessions>())
+            .Handle(new HostSemanticsParams { ModuleName = ModuleName, ModuleUri = _moduleUri, Phase = AnalysisPhase.All }, CancellationToken.None);
+        return (parse, PlatformJson.Deserialize<SemanticsPayload>(answer.Json).Modules.FirstOrDefault());
     }
 
     private async Task<ExecuteResult> ExecuteAsync(string source, string entryPoint, bool debug = false, bool streamOutput = false)
