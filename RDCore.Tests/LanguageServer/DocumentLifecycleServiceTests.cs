@@ -914,6 +914,22 @@ public sealed class DocumentLifecycleServiceTests
         await _symbols.Received(1).DiscardModuleAsync("Program1", Arg.Any<CancellationToken>());
     }
 
+    // a file from outside the workspace's folder that no project lists was never defined in the host: closing it takes nothing out, and a module of the workspace
+    // that has its name is not that file's.
+    [TestMethod]
+    public async Task AFileFromOutsideTheWorkspaceThatNoProjectLists_TakesNothingOutOfTheHost_OnceClosed()
+    {
+        var backup = new Uri(Path.Combine(Path.GetTempPath(), "rdcore-elsewhere", "Mod1.bas"));
+        _sut.Opened(backup, "a", 1);
+        await _sut.WhenRefreshedAsync(backup);
+        TheParseOfTheDocumentIsCached(backup);
+
+        await _sut.ClosedAsync(backup);
+
+        Assert.IsFalse(_documents.TryGetDocument(backup, out _));
+        await _symbols.DidNotReceiveWithAnyArgs().DiscardModuleAsync(default!, default);
+    }
+
     [TestMethod]
     public async Task ADocumentThatIsNotAFile_TakesItsModuleOutOfTheHost_OnceClosed()
     {

@@ -267,7 +267,7 @@ internal sealed class DocumentLifecycleService(
     }
 
     private IReadOnlyList<string>? ModuleNamesOf(Uri documentUri)
-        => documents.TryGetDocument(documentUri, out var document) && parsing.TryGetCached(documentUri, out var parse) && parse.SyntaxTree is not null
+        => documents.TryGetDocument(documentUri, out var document) && document.Projects.Count > 0 && parsing.TryGetCached(documentUri, out var parse) && parse.SyntaxTree is not null
             ? ParsedModules.NamesOf(parse, document.Name)
             : null;
 

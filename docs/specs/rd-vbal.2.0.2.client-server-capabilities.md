@@ -227,7 +227,7 @@ A document is addressed by the URI the client gives it (**LSP 3.17** §URI), of 
 |A document|Is|
 |---|---|
 |A file of the workspace's folder (`file:`)|A module of the workspace's project, as its project file lists it.|
-|A file outside the workspace's folder|A module of the workspace's project too, while the client has it open: a program a shell loads is one.|
+|A file outside the workspace's folder that no project lists|A module of no project, while the client has it open: it is parsed and gets its syntax diagnostics, the workspace's modules do not bind its names, and the environment host has no module of it. A program a shell loads is the exception: it is a module of the workspace's project.|
 |A document that is no file (`untitled:Untitled-1`, or any other scheme)|The client's alone: a project of its own, addressed under its own URI ([`SymbolUri.RootOf`](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.Symbols.SymbolUri.html)). It is parsed and gets its syntax diagnostics, its outline, its folding ranges and its completions, which offer nothing of the workspace's modules; it is no module of the workspace, and the environment host has no module of it. It is gone once the client closes it.|
 |Any document, when the client opens no folder (`rootUri` of `null`) and the server was started on none|A project of its own, as a document that is no file is.|
 
