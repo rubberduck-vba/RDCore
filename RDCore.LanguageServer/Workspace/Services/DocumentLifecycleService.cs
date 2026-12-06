@@ -221,6 +221,9 @@ internal sealed class DocumentLifecycleService(
         // the names the host has the document's modules under are read off the text they were defined from, which is gone once the document is.
         var moduleNames = ModuleNamesOf(documentUri);
 
+        // a document that is a module of no project has a project of its own in the host, which the sync that follows lets go of: no module of the
+        // workspace is discarded by its name, as a module of that name is another's.
+        var wasLone = documents.IsLone(documentUri);
         var document = await documents.CloseAsync(documentUri);
         parsing.Invalidate(documentUri);
 
@@ -231,11 +234,11 @@ internal sealed class DocumentLifecycleService(
         {
             ScheduleRefresh(documentUri, publish: false);
         }
-        else if (moduleNames is not null)
+        else if (moduleNames is not null || wasLone)
         {
             // the workspace has no document of it any more, and so none of its modules: what the host holds of them - the variables their lines declared, and
             // the storage they were given - is not the workspace's either, and what the other modules found of them is gone.
-            foreach (var moduleName in moduleNames)
+            foreach (var moduleName in moduleNames ?? [])
             {
                 await DiscardModuleAsync(moduleName);
             }

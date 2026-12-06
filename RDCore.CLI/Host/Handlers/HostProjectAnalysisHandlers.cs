@@ -38,8 +38,16 @@ internal sealed class HostProjectAnalyzeHandler(
             return new HostProjectAnalyzeResult();
         }
 
-        var project = await projectFileLoader.LoadOrSynthesizeAsync(SymbolUri.FolderOf(root), options.Value.Workspace.SupportedLanguage);
-        var analysis = analyses.Analyze(project.ProjectInfo, root);
+        // the implicit project of a document no project lists has no folder: it is what the language gives a new project, referencing the libraries the
+        // project the host runs references, as the language server composes a document of no project, and no project of the workspace.
+        var info = request.Implicit
+            ? new RDCoreProject
+            {
+                Name = RDCoreProject.DefaultName,
+                References = [.. (sessionProvider.Composed?.Project.References ?? []).Where(reference => !reference.IsProject)],
+            }
+            : (await projectFileLoader.LoadOrSynthesizeAsync(SymbolUri.FolderOf(root), options.Value.Workspace.SupportedLanguage)).ProjectInfo;
+        var analysis = analyses.Analyze(info, root);
         return new HostProjectAnalyzeResult { Composed = true, ModuleCount = analysis.ModuleCount };
     }
 }

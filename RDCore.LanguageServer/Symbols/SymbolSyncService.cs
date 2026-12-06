@@ -159,6 +159,10 @@ internal sealed class SymbolSyncService(
     private readonly Dictionary<Uri, ProjectFile> _analyzed = new(SymbolUri.RootComparer);
     private IRDCoreClientApp? _analysisHost;
 
+    // the implicit projects the host analyzes, by their root: one for each document the client holds open that no project lists (WorkspaceDocument.IsLone), of
+    // the host they were sent to as _analyzed is. Under the hold, as every use of _analyzedFrom is.
+    private readonly HashSet<Uri> _analyzedLone = new(SymbolUri.RootComparer);
+
     // of each of them, by its root, what _definedFrom is of the primary project: the modules this service defined in its analysis session, and the document
     // each is written in. A session composed again holds none of them.
     private readonly Dictionary<Uri, Dictionary<string, Uri>> _analyzedFrom = new(SymbolUri.RootComparer);
@@ -399,12 +403,7 @@ internal sealed class SymbolSyncService(
             return;
         }
 
-        if (!ReferenceEquals(host, _analysisHost))
-        {
-            _analyzed.Clear();
-            _analyzedFrom.Clear();
-            _analysisHost = host;
-        }
+        AnalysisHostIs(host);
 
         var others = OtherProjects();
         foreach (var gone in _analyzed.Keys.Where(root => !others.Any(other => SymbolUri.SameRoot(SymbolUri.Root(other.Root), root))).ToList())
@@ -413,6 +412,8 @@ internal sealed class SymbolSyncService(
             _analyzedFrom.Remove(gone);
             await host.SendRequestAsync<HostProjectReleaseParams, HostProjectReleaseResult>(new HostProjectReleaseParams { WorkspaceRoot = gone }, token);
         }
+
+        await SyncLoneProjectsAsync(host, token);
 
         foreach (var other in others)
         {
@@ -425,6 +426,91 @@ internal sealed class SymbolSyncService(
             {
                 logger.LogError(exception, "❌ The project at {root} could not be analyzed; continuing with the other projects.", other.Root);
             }
+        }
+    }
+
+    // a host that is not the one the projects were sent to has none of them.
+    private void AnalysisHostIs(IRDCoreClientApp host)
+    {
+        if (!ReferenceEquals(host, _analysisHost))
+        {
+            _analyzed.Clear();
+            _analyzedFrom.Clear();
+            _analyzedLone.Clear();
+            _analysisHost = host;
+        }
+    }
+
+    // the implicit project of each document the client holds open that no project lists is analyzed by the host, in a session of its own that is never run:
+    // the document is the only module of it. The documents are the ones the document service says (GetOpenLoneDocuments), whichever sync is running; the
+    // project of one that closed, or that a project lists now, is let go of.
+    private async Task SyncLoneProjectsAsync(IRDCoreClientApp host, CancellationToken token)
+    {
+        var lone = documents.GetOpenLoneDocuments().ToList();
+        foreach (var gone in _analyzedLone.Where(root => !lone.Any(document => SymbolUri.SameRoot(document.ProjectRoot, root))).ToList())
+        {
+            _analyzedLone.Remove(gone);
+            _analyzedFrom.Remove(gone);
+            await host.SendRequestAsync<HostProjectReleaseParams, HostProjectReleaseResult>(new HostProjectReleaseParams { WorkspaceRoot = gone }, token);
+        }
+
+        foreach (var document in lone.Where(document => !_analyzedLone.Contains(document.ProjectRoot)))
+        {
+            token.ThrowIfCancellationRequested();
+            if (!parsing.TryGetCached(document.Id.Uri.ToUri(), document.Version, out var parse) || parse.SyntaxTree is null)
+            {
+                continue;
+            }
+
+            try
+            {
+                await SyncLoneDocumentAsync(host, document, parse, token);
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            {
+                logger.LogError(exception, "❌ The document {uri} could not be analyzed; continuing with the other projects.", document.Id.Uri);
+            }
+        }
+    }
+
+    // the document's implicit project is composed in the host when it is not, and the document is defined in it, the newest definition winning. Under the
+    // hold, and only while the document is open and is a module of no project: a sync that waited for the hold while the client closed it composes nothing.
+    private async Task SyncLoneDocumentAsync(IRDCoreClientApp host, WorkspaceDocument document, ModuleParseResult parse, CancellationToken token)
+    {
+        var file = document.Id.Uri.ToUri();
+        if (host.PlatformInfo?.Provides<ProjectAnalysis>() != true
+            || !documents.TryGetDocument(file, out var current) || !current.IsLone || !documents.IsOpen(current.Id))
+        {
+            return;
+        }
+
+        AnalysisHostIs(host);
+        var root = current.ProjectRoot;
+        var composed = _analyzedLone.Contains(root);
+        if (!composed)
+        {
+            var result = await host.SendRequestAsync<HostProjectAnalyzeParams, HostProjectAnalyzeResult>(
+                new HostProjectAnalyzeParams { WorkspaceRoot = root, Implicit = true }, token);
+            if (!result.Composed)
+            {
+                return;
+            }
+
+            _analyzedFrom.Remove(root);
+            _analyzedLone.Add(root);
+        }
+
+        var modules = ProjectModules.Of(current, parse);
+        if (composed)
+        {
+            await DiscardGoneAsync(host, modules, file, token, root);
+        }
+
+        Defined(modules, root);
+        var resolver = referencedProjects.Compose(root, string.Empty, modules, token: token).Resolver;
+        foreach (var definition in SessionDefinitions.Of(root, modules, resolver, ImplicitScope, replace: composed))
+        {
+            await (definition.Phase is SessionDefinitionPhase.Code ? SendModuleCodeAsync(definition, token) : DefineModuleSymbolsAsync(definition, token));
         }
     }
 
@@ -548,6 +634,13 @@ internal sealed class SymbolSyncService(
             || !parsing.TryGetCached(documentUri, document.Version, out var parseResult) || parseResult.SyntaxTree is null)
         {
             // the host cannot be told, or what the server has of the document is not a parse of the text it has now: nothing is better than what is stale.
+            return;
+        }
+
+        // a document that is a module of no project is the only module of a project of its own: it is no module of the workspace, and none is defined by it.
+        if (document.IsLone)
+        {
+            await SyncLoneDocumentAsync(host, document, parseResult, token);
             return;
         }
 

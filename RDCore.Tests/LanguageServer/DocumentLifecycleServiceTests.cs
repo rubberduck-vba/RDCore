@@ -930,6 +930,23 @@ public sealed class DocumentLifecycleServiceTests
         await _symbols.DidNotReceiveWithAnyArgs().DiscardModuleAsync(default!, default);
     }
 
+    // the project the host holds of a document that is a module of no project is let go of by the sync of the workspace, which the close asks for: nothing is
+    // taken out by a module's name, which is another module's.
+    [TestMethod]
+    public async Task ADocumentOfNoProject_ThatIsClosed_HasTheWorkspaceSyncLetGoOfItsProject_AndDiscardsNoModuleByName()
+    {
+        var backup = new Uri(Path.Combine(Path.GetTempPath(), "rdcore-elsewhere", "Mod1.bas"));
+        _sut.Opened(backup, "a", 1);
+        await _sut.WhenRefreshedAsync(backup);
+        TheParseOfTheDocumentIsCached(backup);
+        _symbols.ClearReceivedCalls();
+
+        await _sut.ClosedAsync(backup);
+
+        await _symbols.Received(1).SyncWorkspaceAsync(Arg.Any<CancellationToken>(), null, true);
+        await _symbols.DidNotReceiveWithAnyArgs().DiscardModuleAsync(default!, default);
+    }
+
     [TestMethod]
     public async Task ADocumentThatIsNotAFile_TakesItsModuleOutOfTheHost_OnceClosed()
     {
