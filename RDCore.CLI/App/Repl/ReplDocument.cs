@@ -98,6 +98,9 @@ public sealed class ReplDocument(ReplProgram program, IReplPlatformClient platfo
         await platform.OpenDocumentAsync(uri, text, version, token);
         _sentVersion = version;
         Uri = uri;
+
+        // the buffer is the module of the document, whatever the file is named: what is run and analyzed from now on is that module.
+        program.DocumentModule = Path.GetFileNameWithoutExtension(path);
     }
 
     /// <summary>
@@ -189,6 +192,7 @@ public sealed class ReplDocument(ReplProgram program, IReplPlatformClient platfo
         try
         {
             await CloseTellingAsync(token);
+            program.DocumentModule = null;
         }
         finally
         {
