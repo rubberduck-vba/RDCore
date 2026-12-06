@@ -57,7 +57,7 @@ public sealed class GenerateFromUseServiceTests
 
     private static Fixture Workspace(
         string program, (string Name, string Source)[]? modules = null, bool integerReported = true, (string Name, string Source)[]? classes = null,
-        System.IO.Abstractions.IFileSystem? fileSystem = null, (string Name, string Source)[]? sheets = null)
+        System.IO.Abstractions.IFileSystem? fileSystem = null, (string Name, string Source)[]? sheets = null, bool excel = false)
     {
         var documents = Substitute.For<IWorkspaceDocumentService>();
         var parsing = Substitute.For<IParsingClientService>();
@@ -88,9 +88,11 @@ public sealed class GenerateFromUseServiceTests
         parsing.ParseFragmentAsync(Arg.Any<Uri>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
             .Returns(call => Task.FromResult(new ModuleParser().Parse(call.Arg<Uri>(), call.Arg<string>())));
 
+        // the standard library, and Excel's for a project that references it: what a worksheet's code names of its worksheet.
         var libraries = Substitute.For<IReferencedLibraryService>();
-        libraries.SymbolsUnder(Arg.Any<Uri>()).Returns(call => [.. new LibrarySymbolProvider(
-            call.Arg<Uri>(), ReferencedLibraries.Load(new InMemoryLibrarySource(), [], [StandardLibrary.LibraryName]), true).ProvideSymbols()]);
+        libraries.SymbolsUnder(Arg.Any<Uri>()).Returns(call => [.. new LibrarySymbolProvider(call.Arg<Uri>(), excel
+            ? LibrarySymbolProvider.Load(DocumentModuleTests.Excel.Source, [new RDCoreReference { Name = "Excel" }])
+            : ReferencedLibraries.Load(new InMemoryLibrarySource(), [], [StandardLibrary.LibraryName]), true).ProvideSymbols()]);
         var options = Options.Create(new SdkAppOptions { Workspace = new SdkWorkspaceOptions { WorkspaceUri = Root, Language = "vba" } });
         var rename = new RenameService(
             documents, parsing, OneProject.Composer(documents, parsing, libraries, options), libraries, options, NullLogger<RenameService>.Instance,
@@ -418,6 +420,29 @@ public sealed class GenerateFromUseServiceTests
         var written = answer.Edit!.Documents.Single();
         Assert.AreEqual("Sheet1.doccls", Path.GetFileName(written.Uri!.LocalPath));
         StringAssert.Contains(written.Edits.Single().NewText, "Private Sub TryStuff(ByVal firstValue As Long)");
+    }
+
+    // Me is early-bound in a worksheet's module as in a class (MS-VBAL §5.6.11): with Excel referenced, a member neither the module nor its worksheet
+    // declares is "Method or data member not found" (Excel-verified), and it is written in the module, Public, as Me reaches its Public members only.
+    [TestMethod]
+    public async Task AMemberTheCodeOfAWorksheetUsesOnMe_IsWrittenInItsModule()
+    {
+        var sheet = string.Join("\r\n", "Option Explicit", "Public Sub Fill()", "    Me.Stack 3", "    Debug.Print Me.Name", "End Sub", "");
+        Assert.IsNotEmpty(await ModuleWorkspace.LoadDocumentsAsync([("Sheet1", sheet, DocClassType.ExcelWorksheet)], Program("    Debug.Print 1"),
+            DocumentModuleTests.Excel), "the premise: the worksheet's module does not compile");
+        var (service, _, _, _) = Workspace(Program("    Debug.Print 1"), sheets: [("Sheet1", sheet)], excel: true);
+
+        var answer = await service.GenerateAsync(
+            Document("Sheet1.doccls"), At(sheet, "Me.Stack 3", "Stack"), module: null, createsFiles: true, CancellationToken.None);
+
+        Assert.IsNull(answer.Refusal, answer.Refusal);
+        var written = answer.Edit!.Documents.Single();
+        Assert.AreEqual("Sheet1.doccls", Path.GetFileName(written.Uri!.LocalPath));
+        var after = DeclarationEdits.ApplyTo(sheet, written.Edits);
+        StringAssert.Contains(after.ReplaceLineEndings("\n"), $"Public Sub Stack(ByVal firstValue As Long)\n    Err.Raise 5 '{Todo}\nEnd Sub\n");
+        var errors = await ModuleWorkspace.LoadDocumentsAsync([("Sheet1", after, DocClassType.ExcelWorksheet)], Program("    Debug.Print 1"),
+            DocumentModuleTests.Excel);
+        Assert.IsEmpty(errors, "the worksheet's module compiles: " + string.Join("\n", errors));
     }
 
     // ---- refusals ----
