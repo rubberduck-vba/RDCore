@@ -51,6 +51,7 @@ internal sealed class DebugAdapterHost(DebugAdapterTransport transport) : AppHos
         => services
             .AddPlatformCoordination(Info.Version ?? new Version(0, 0, 0))
             .AddSingleton(transport)
+            .AddSingleton<WorkspacePrograms>()
             .AddSingleton<IDebugWorkspace, PlatformDebugWorkspace>()
             .AddSingleton<ProgramDebugAdapter>();
 }

@@ -1,4 +1,5 @@
 using RDCore.CLI.ConsoleIO.Model;
+using RDCore.SDK.Client;
 using System.IO.Abstractions;
 
 namespace RDCore.CLI.App.Repl.Commands;
@@ -30,7 +31,14 @@ internal sealed class SaveReplCommand(IFileSystem fileSystem) : IReplCommand
 
         if (context.Document.Uri?.LocalPath != path)
         {
+            // the program is the module of the file it is saved as, and the module it was run as is not its own. The host holds one module by a name: left
+            // there, that module would be a second copy of the code, hiding the new module's members. A program that waits in it is not ended.
+            var before = context.Program.Module;
             await context.Document.OpenAsync(path, token);
+            if (!string.Equals(before, context.Program.Module, StringComparison.OrdinalIgnoreCase) && context.Platform.Provides<SessionDiscard>())
+            {
+                await context.Platform.DiscardAsync(before, token);
+            }
         }
 
         var text = await context.Document.WillSaveAsync(token);

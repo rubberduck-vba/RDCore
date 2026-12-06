@@ -36,7 +36,12 @@ public sealed class ReplWorkspace : IDisposable
     /// The absolute path of the document the program is while it is no file's (<see cref="ReplDocument"/>): a <c>.rdc</c> in the workspace root that is never
     /// written, as the language server is sent its text and does not read it.
     /// </summary>
-    public string ListingPath => _fileSystem.Path.Combine(Root, $"Untitled{BasicProgramText.Extension}");
+    /// <remarks>
+    /// Named as the module the shell runs and has analyzed (<see cref="ReplProgram.ModuleName"/>): the host holds one module by a name, so the buffer is
+    /// one module there. A document of another name would be a second module of the same code, whose every <c>Public</c> member the first would hide, and
+    /// whose every finding would be said twice.
+    /// </remarks>
+    public string ListingPath => _fileSystem.Path.Combine(Root, $"{ReplProgram.ModuleName}{BasicProgramText.Extension}");
 
     /// <summary>
     /// Scaffolds a private workspace: a project that lists no module, since the program is the shell's own (<see cref="ReplDocument"/>).
