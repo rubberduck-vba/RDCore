@@ -62,7 +62,7 @@ public sealed record class MemberAccessExpressionStaticSemantics : IStaticSemant
         // and MS-VBA compiles `Err.Nope` and `c.Nope` of a Collection, raising 438 at run time), or a class module with Attribute VB_Extensible. Any other
         // class module of the workspace is a closed set of members the declaration pass saw in full, as a UDT or an Enum is, and MS-VBA rejects an unknown
         // member of it at compile time (Excel-verified). A document module extends its host's class (VB_Extensible, MS-VBAL §4.2.1) but adds nothing at
-        // run time: once the project references the host's library, its own members and that class's are a closed set too, and MS-VBA rejects `Me.Stack` in
+        // run time: when the project references the host's library, its own members and that class's are a closed set too, and MS-VBA rejects `Me.Stack` in
         // a worksheet's or a workbook's module at compile time (Excel-verified). Without that library, the host's members are not known, and none is refused.
         return owner is VBClassType classType && IsExtensible(context, classType)
             ? StaticSemanticsEvaluationResult.Success(VBUnknownType.TypeInfo)
