@@ -30,17 +30,17 @@ internal record class WorkspaceDocument
 
     /// <summary>
     /// A document the client holds that is no file (<c>untitled:Untitled-1</c>): addressed by the URI the client gives it, which is its
-    /// <see cref="RelativePath"/> too.
+    /// <see cref="RelativePath"/> too. It is a module of no project (<see cref="IsLone"/>).
     /// </summary>
-    public WorkspaceDocument(Uri documentUri, string workspaceRoot, string content, int version = 1)
+    public WorkspaceDocument(Uri documentUri, string content, int version = 1)
     {
         Id = new TextDocumentIdentifier(documentUri);
         Version = version;
         Text = content;
 
-        WorkspaceRoot = workspaceRoot;
+        WorkspaceRoot = string.Empty;
         RelativePath = documentUri.ToString();
-        Projects = [workspaceRoot];
+        Projects = [];
     }
 
     /// <summary>
@@ -55,6 +55,12 @@ internal record class WorkspaceDocument
     /// one version, opened once by a client - and a module of each, with a copy of its own as in Visual Basic 6.
     /// </summary>
     public IReadOnlyList<string> Projects { get; init; }
+
+    /// <summary>
+    /// Whether the document is a module of no project: one the client opened that no project lists, a file or not. It is a project of its own, which the host
+    /// analyzes in a session of its own (<see cref="ProjectRoot"/>).
+    /// </summary>
+    public bool IsLone => Projects.Count == 0;
 
     /// <summary>
     /// A unique identifier for the document, represented as a URI.

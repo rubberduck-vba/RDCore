@@ -267,8 +267,11 @@ internal sealed class DocumentLifecycleService(
     }
 
     private IReadOnlyList<string>? ModuleNamesOf(Uri documentUri)
-        => documents.TryGetDocument(documentUri, out var document) && parsing.TryGetCached(documentUri, out var parse) && parse.SyntaxTree is not null
-            ? ParsedModules.NamesOf(parse, document.Name)
+        // a document that is a module of no project has a project of its own in the host, which the sync that follows lets go of: no module of the workspace
+        // is discarded by its name, as a module of that name is another's.
+        => documents.TryGetDocument(documentUri, out var document)
+            ? document.IsLone ? []
+            : parsing.TryGetCached(documentUri, out var parse) && parse.SyntaxTree is not null ? ParsedModules.NamesOf(parse, document.Name) : null
             : null;
 
     private async Task DiscardModuleAsync(string moduleName)

@@ -2,7 +2,6 @@ using System.IO.Abstractions;
 using System.IO.Abstractions.TestingHelpers;
 using System.IO.Pipelines;
 using System.IO.Pipes;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
@@ -48,7 +47,7 @@ public sealed class LanguageServerContainersTests
     public async Task AFileARenameStaged_OutlivesTheServer_AndIsDeletedWithTheHost()
     {
         var files = new MockFileSystem(new Dictionary<string, MockFileData> { [Frx] = new([1, 2, 3, 4]) });
-        var state = new ServerStateProvider(new ConfigurationBuilder().Build());
+        var state = new ServerStateProvider(Options.Create(new SdkServerOptions()));
         var host = HostServices(files, state);
         var staged = host.GetRequiredService<StagedFiles>().Stage(DocumentUri.FromFileSystemPath(Frx), [1, 2, 3, 4], [5, 6, 7]);
         Assert.IsNotNull(staged, "staged beside the .frx it replaces");

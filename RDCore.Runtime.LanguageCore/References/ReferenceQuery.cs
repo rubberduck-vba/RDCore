@@ -101,11 +101,14 @@ public static class ReferenceQuery
     }
 
 
+    // one reference per place, a place being a range of a part of a module (RD-VBAL §5.1): two parts may write a name at the same line and column.
     private static IReadOnlyList<SymbolReference> Ordered(IEnumerable<SymbolReference> references)
         => [.. references
-            .DistinctBy(reference => (reference.Module.AbsoluteUri, reference.Range))
-            .OrderBy(reference => reference.Module.AbsoluteUri, StringComparer.Ordinal)
+            .DistinctBy(reference => (KeyOf(reference), reference.Range))
+            .OrderBy(KeyOf, StringComparer.Ordinal)
             .ThenBy(reference => reference.Range.Start)];
+
+    private static string KeyOf(SymbolReference reference) => RenameModule.KeyOf(reference.Module, reference.Document ?? reference.Module);
 
     // how the occurrence names its symbol: its form and its use, and the call it is called with or is an argument of.
     private static SymbolReference ReferenceOf(RenameContext context, ModuleIndex index, NameOccurrence occurrence)

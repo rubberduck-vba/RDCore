@@ -39,7 +39,7 @@ internal sealed class AnalyzeReplCommand : IReplCommand
             return ReplCommandResult.Continue;
         }
 
-        var result = await context.Platform.AnalyzeAsync(context.Program.ToModuleSource(), ReplProgram.ModuleName, token);
+        var result = await context.Platform.AnalyzeAsync(context.Program.ToModuleSource(), context.Program.Module, token);
         if (result.Diagnostics.Count == 0)
         {
             context.Console.WriteLine(string.Format(Resources.Repl_Analyze_NoFindings, result.Providers));

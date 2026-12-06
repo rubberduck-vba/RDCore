@@ -869,6 +869,12 @@ public sealed partial class CompiledActivation : ILightActivation
     private VBTypeMemberSymbol? InvokedOf(CompiledCallee called, VBClassModuleSymbol actual)
     {
         _body.CountMemberLookedUp();
+        // a member called late-bound is the one of its name the object's class has, as the procedure's project sees the class (MS-VBAL §5.6.12, §5.3.1.1).
+        if (called.Site is { IsLateBound: true } site)
+        {
+            return RuntimeExpressionEvaluator.InvocableMemberOf(_session, _context, actual, site.Access.Member.IdentifierName);
+        }
+
         var declared = called.DefaultOf ?? (called.Procedure is VBPropertyLetMemberSymbol or VBPropertySetMemberSymbol ? called.Site!.DeclaredClass : null);
         if (declared is null)
         {
