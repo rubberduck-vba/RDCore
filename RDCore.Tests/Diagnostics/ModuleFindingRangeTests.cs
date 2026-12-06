@@ -44,7 +44,7 @@ public sealed class ModuleFindingRangeTests
     public void AModuleWithALineAfterTheFirst_IsReportedOnItsFirstLineWhole(IModuleAnalyzer analyzer)
         => Assert.AreEqual(Range(0, 0, 1, 0), RangeOf(analyzer, "' hi\r\n"));
 
-    // a block's code is the lines between its header and its end: with none, the module's text is empty and ends where it starts, on the line after the header.
+    // a block's code is the lines between its header and its end: with none, the module's text is empty and ends where it starts.
     [TestMethod]
     [DynamicData(nameof(Analyzers))]
     public void ABlockWithAnEmptyBody_EndsWhereItsOwnTextEnds(IModuleAnalyzer analyzer)
