@@ -159,6 +159,17 @@ public sealed class WorkspaceFileOperationServiceTests
     }
 
     [TestMethod]
+    public async Task AModuleDeleted_ByAClientThatEscapesTheDriveColon_IsRemoved_AndTheOthersStay()
+    {
+        // VS Code sends file:///c%3A/... for a file on drive C:.
+        var escaped = new Uri("file://" + (Root.Contains(':') ? "/" : string.Empty) + Root.Replace(":", "%3A").Replace('\\', '/') + "/A.bas");
+
+        await _sut.DeletedAsync([RDCore.LanguageServer.Server.Handlers.Workspace.WorkspaceFileOperationFilters.LocalUri(escaped)], CancellationToken.None);
+
+        CollectionAssert.AreEqual(new[] { "src/B.cls", "src/Sheet1.doccls" }, Modules);
+    }
+
+    [TestMethod]
     public async Task WhatIsOutsideTheWorkspace_InADotFolder_OrTheProjectFile_IsNothingOfTheProject()
     {
         var outside = Path.Combine(Path.GetTempPath(), "rdcore-fileops-elsewhere", "Far.bas");
