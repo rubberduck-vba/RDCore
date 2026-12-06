@@ -312,8 +312,8 @@ internal sealed class DocumentDiagnosticsService(
         var isHostModule = IsHostModule(document);
         var root = SemanticsRootOf(document, isHostModule);
         // a program of the BASIC (a .rdc file) belongs to no project, which lists none (RD-VBAL §2.2.3), whoever opens it: the shell, whose program it
-        // is, an editor, or a workspace that holds the file. What is about a module's place in a project (its name as the project's other modules see it, the folder it is
-        // filed under) is not about it, as it is not about the shell's program that ANALYZE sends (AnalyzeFragmentAsync).
+        // is, an editor, or a workspace that holds the file. What is about a module's place in a project (its name as the project's other modules see it,
+        // the folder it is filed under) is not about it, as it is not about the shell's program that ANALYZE sends (AnalyzeFragmentAsync).
         var belongsToNoProject = BasicProgramText.IsProgram(document.Id.Uri.GetFileSystemPath());
         return await Task.WhenAll(modules.Select(async module =>
         {
