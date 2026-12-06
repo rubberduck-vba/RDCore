@@ -28,7 +28,8 @@ internal sealed class FolderAnnotationAnalyzer : IModuleAnalyzer
 
     public IEnumerable<AnalyzerFinding> Analyze(ModuleAnalysisContext context)
     {
-        if (context.Semantics is not { } semantics || !context.Document.IsFile || FolderOf(context.Document, semantics.Module) is not { } folder)
+        if (context.BelongsToNoProject
+            || context.Semantics is not { } semantics || !context.Document.IsFile || FolderOf(context.Document, semantics.Module) is not { } folder)
         {
             yield break;
         }

@@ -21,9 +21,9 @@ namespace RDCore.Diagnostics.Analyzers;
 /// RD-VBA compiles each of them. A name written in brackets is a foreign name (<strong>MS-VBAL §3.3.5.3</strong>), which both compile, and is not reported;
 /// a procedure named in brackets is a syntax error in both (<strong>MS-VBAL §5.3.1.3</strong>).
 /// </remarks>
-internal sealed class DeclarationNameDivergenceAnalyzer : SyntaxTreeAnalyzer
+internal sealed class DeclarationNameDivergenceAnalyzer : IModuleAnalyzer
 {
-    public override IReadOnlyList<RDCoreDiagnosticCode> Codes =>
+    public IReadOnlyList<RDCoreDiagnosticCode> Codes =>
         [RDCoreDiagnosticId.NameRefusedByMSVBA.ToCode(), RDCoreDiagnosticId.ReservedNameAcceptedByMSVBA.ToCode(),
             RDCoreDiagnosticId.ModuleNamedWithAReservedIdentifier.ToCode()];
 
@@ -34,24 +34,32 @@ internal sealed class DeclarationNameDivergenceAnalyzer : SyntaxTreeAnalyzer
     private static bool IsRefusedByMSVBAButAsATypeMember(string name)
         => VBIdentifier.IsReserved(name) && !VBIdentifier.IsReservedIdentifier(name) || string.Equals(name, "Local", StringComparison.OrdinalIgnoreCase);
 
-    protected override IEnumerable<AnalyzerFinding> Analyze(ModuleNode module)
+    // a module that belongs to no project has no place in one: it is never imported into MS-VBA (RD-VBAL §2.2.3), so its own name is left out.
+    public IEnumerable<AnalyzerFinding> Analyze(ModuleAnalysisContext context)
+        => context.ParseResult.SyntaxTree is { } module
+            ? (context.BelongsToNoProject ? [] : OwnNameOf(module, context.ModuleName, ModuleStart.LineOf(context))).Concat(MembersOf(module))
+            : [];
+
+    private static IEnumerable<AnalyzerFinding> OwnNameOf(ModuleNode module, string moduleName, int startLine)
     {
-        // the module's own name (MS-VBAL §4.2): its VB_Name, or its file's when it says none. MS-VBA refuses to rename or import a module so named.
-        var said = module.GetDeclaredNameDirective();
-        var moduleName = module.GetDeclaredName() ?? ModuleName.FromFileName(module.SourceLocation.Uri.IsAbsoluteUri
-            ? module.SourceLocation.Uri.LocalPath
-            : module.SourceLocation.Uri.OriginalString);
+        // the module's own name (MS-VBAL §4.2): its VB_Name, or its file's when it says none, as the language server names the module. MS-VBA refuses to
+        // rename or import a module so named.
+        // a module that says no name is reported where its code starts: the line after a block's header, so that a block's own '@IgnoreModule reaches it.
+        var where = module.GetDeclaredNameDirective()?.SourceLocation.Range ?? new SourceRange(startLine, 0, startLine, 0);
         if (VBIdentifier.IsReservedIdentifier(moduleName))
         {
-            yield return Finding(RDCoreDiagnosticId.ModuleNamedWithAReservedIdentifier, said?.SourceLocation.Range ?? new SourceRange(0, 0, 0, 0),
+            yield return Finding(RDCoreDiagnosticId.ModuleNamedWithAReservedIdentifier, where,
                 RDCoreDiagnosticsResources.ModuleNamedWithAReservedIdentifier_Message, moduleName);
         }
         else if (IsRefusedByMSVBAButAsATypeMember(moduleName))
         {
-            yield return Finding(RDCoreDiagnosticId.NameRefusedByMSVBA, said?.SourceLocation.Range ?? new SourceRange(0, 0, 0, 0),
+            yield return Finding(RDCoreDiagnosticId.NameRefusedByMSVBA, where,
                 RDCoreDiagnosticsResources.NameRefusedByMSVBA_ModuleMessage, moduleName);
         }
+    }
 
+    private static IEnumerable<AnalyzerFinding> MembersOf(ModuleNode module)
+    {
         foreach (var node in module.Descendants())
         {
             var (name, range, kind) = node switch
