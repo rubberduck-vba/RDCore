@@ -14,6 +14,7 @@ using RDCore.SDK.Model.AST.Declarations;
 using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Platform.Protocol;
 using RDCore.SDK.Runtime;
+using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Runtime.Shared;
 using RDCore.Runtime.Semantics;
 using RDCore.SDK.Workspace;
@@ -47,7 +48,14 @@ internal sealed class ShellHost
         _provider = provider;
         _workspaceRoot = workspaceRoot;
         _moduleUri = new UriBuilder(workspaceRoot) { Fragment = ModuleName }.Uri;
+        // where the session's output goes while no run has claimed it: what the user would see of anything that is not a run.
+        _provider.Output.Target = Printed;
     }
+
+    /// <summary>
+    /// What the session's output channel was told outside the runs, each of which has the output of its own: what the user is shown by an analysis.
+    /// </summary>
+    public RuntimeOutputBuffer Printed { get; } = new();
 
     /// <summary>
     /// A host with a session composed for a project of the one module the shell's program is.
@@ -146,10 +154,36 @@ internal sealed class ShellHost
     public async Task<(RDCore.SDK.Model.AST.ModuleParseResult Parse, ModuleSemanticsDto? Semantics)> AnalyzeAsync(
         IEnumerable<(int Number, string Statement)> lines, string document = "Program.rdc")
     {
-        var source = Program(lines).ToModuleSource();
-        var parse = new ModuleParser().Parse(Wire.FileUri(Path.Combine(Root, document)), source);
-        Assert.IsTrue(parse.IsSuccess, string.Join("; ", parse.SyntaxErrors.Select(error => error.Verbose)));
+        var parse = ParseProgram(lines, document);
+        await DefineAsync(parse);
+        return (parse, await SemanticsOfAsync(new HostSemanticsParams { ModuleName = ModuleName, ModuleUri = _moduleUri, Phase = AnalysisPhase.All }));
+    }
 
+    /// <summary>
+    /// The program as the module the shell has it as, parsed.
+    /// </summary>
+    public static RDCore.SDK.Model.AST.ModuleParseResult ParseProgram(IEnumerable<(int Number, string Statement)> lines, string document = "Program.rdc")
+    {
+        var parse = new ModuleParser().Parse(Wire.FileUri(Path.Combine(Root, document)), Program(lines).ToModuleSource());
+        Assert.IsTrue(parse.IsSuccess, string.Join("; ", parse.SyntaxErrors.Select(error => error.Verbose)));
+        return parse;
+    }
+
+    /// <summary>
+    /// What the host answers a request for the semantics of the module (<c>rdcore/host/semantics</c>), as the language server asks for it.
+    /// </summary>
+    public async Task<ModuleSemanticsDto?> SemanticsOfAsync(HostSemanticsParams request)
+    {
+        var answer = await new HostSemanticsHandler(_provider, Substitute.For<IProjectAnalysisSessions>()).Handle(request, CancellationToken.None);
+        return PlatformJson.Deserialize<SemanticsPayload>(answer.Json).Modules.FirstOrDefault();
+    }
+
+    /// <summary>
+    /// Tells the host of the program's module as the language server does of a session module (<c>DefineSymbolsParams.SessionModule</c>):
+    /// its symbols, then its code.
+    /// </summary>
+    public async Task<Uri> DefineAsync(RDCore.SDK.Model.AST.ModuleParseResult parse)
+    {
         var language = SupportedLanguages.BASIC.ImplicitDeclarationScope;
         var resolver = WorkspaceSymbolResolver.Compose(
             _workspaceRoot, [(_moduleUri, ModuleType.StdModule, parse)], new IntrinsicSymbolResolver(), true, implicitScope: language);
@@ -173,9 +207,7 @@ internal sealed class ShellHost
         var loaded = await define.Handle(Wire.RoundTrip(code), CancellationToken.None);
         Assert.AreEqual(0, loaded.CodeErrors.Count, string.Join("; ", loaded.CodeErrors));
 
-        var answer = await new HostSemanticsHandler(_provider, Substitute.For<IProjectAnalysisSessions>())
-            .Handle(new HostSemanticsParams { ModuleName = ModuleName, ModuleUri = _moduleUri, Phase = AnalysisPhase.All }, CancellationToken.None);
-        return (parse, PlatformJson.Deserialize<SemanticsPayload>(answer.Json).Modules.FirstOrDefault());
+        return _moduleUri;
     }
 
     private async Task<ExecuteResult> ExecuteAsync(string source, string entryPoint, bool debug = false, bool streamOutput = false)

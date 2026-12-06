@@ -630,6 +630,35 @@ public sealed class DocumentDiagnosticsServiceTests
         await host.DidNotReceiveWithAnyArgs().SendRequestAsync<HostSemanticsParams, HostSemanticsResult>(default!, default);
     }
 
+    // the sweep of a module the client supplied (the shell's program) is the host's, which the language server asks over the same two requests it sends
+    // the real one: the module defined and loaded, then its semantics asked for. What the sweep does of a bare Print is not shown to the user: the host's
+    // session output is told nothing.
+    [TestMethod, Timeout(60_000)]
+    public async Task TheSweepOfAModuleWithABarePrint_WritesNothingToTheSessionsOutput_WhereTheUserSeesIt()
+    {
+        var shell = Cli.ShellHost.ComposeScaffold();
+        var parse = Cli.ShellHost.ParseProgram([(10, "PRINT \"x\""), (20, "PRINT 1 / 0")]);
+        _parsing.ParseFragmentAsync(Arg.Any<Uri>(), Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(parse);
+        _symbols.SyncModuleAsync(Arg.Any<string>(), Arg.Any<ModuleParseResult>(), Arg.Any<CancellationToken>(), true)
+            .Returns(call => shell.DefineAsync(call.Arg<ModuleParseResult>()));
+        var host = Substitute.For<IRDCoreClientApp>();
+        host.PlatformInfo.Returns(new PlatformInitializeResult { Provided = [nameof(SemanticAnalysis)] });
+        host.SendRequestAsync<HostSemanticsParams, HostSemanticsResult>(Arg.Any<HostSemanticsParams>(), Arg.Any<CancellationToken>())
+            .Returns(async call =>
+            {
+                var module = await shell.SemanticsOfAsync(call.Arg<HostSemanticsParams>());
+                return new HostSemanticsResult { Json = PlatformJson.Serialize(new SemanticsPayload(module is null ? [] : [module])) };
+            });
+        _orchestration.RuntimeEnvironment.Returns(host);
+        var provider = Provider("RDCore.Diagnostics", 1);
+        ProvidersAre(provider);
+
+        await Sut().AnalyzeFragmentAsync(new Uri("file:///c:/ws/Program.rdc"), "PRINT \"x\"", CancellationToken.None);
+
+        Assert.IsNotNull(PayloadSentTo(provider).Semantics, "the host swept the module, and said what it found");
+        Assert.IsEmpty(shell.Printed.Lines, string.Join("|", shell.Printed.Lines));
+    }
+
     private static readonly string OtherRoot = Path.Combine(Path.GetTempPath(), "rdcore-diag-other");
 
     // the module of a document is asked for by its address: the host holds a module of each project, and two may have one name.

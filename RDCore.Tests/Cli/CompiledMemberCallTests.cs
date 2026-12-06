@@ -213,9 +213,10 @@ public sealed class CompiledMemberCallTests
             "    Touched = I",
             "End Function"), "Touched", recoveries: 2, direct: 6);
 
-    // a member of a variable declared Object is late-bound: the interpreter's, which makes it as a support call of the compiled caller.
+    // a member of a variable declared Object is late-bound (MS-VBAL §5.6.12): compiled code finds the member of its name the object's class has, and calls
+    // it through its typed entry as it calls one bound early (CompiledLateBoundCallTests).
     [TestMethod]
-    public async Task AMemberOfAnObjectDeclaredObject_IsCalledByTheInterpreter()
+    public async Task AMemberOfAnObjectDeclaredObject_IsCalledByCompiledCode()
         => await AssertCalledAsync(Program(
             "Public Sub Main()",
             "    Debug.Print Late()",
@@ -228,7 +229,7 @@ public sealed class CompiledMemberCallTests
             "        O.Add I",
             "    Next",
             "    Late = 1",
-            "End Function"), "Late", recoveries: 0, direct: 0);
+            "End Function"), "Late", recoveries: 0, direct: 3);
 
     // a Property Get and a Function of the class, named by themselves in a member of it, are called on Me (MS-VBAL §5.6.10): alone, as a function's
     // result, and inside an expression in a loop, after the result read before the call. Each call moves the object's field on, which the number folds in.

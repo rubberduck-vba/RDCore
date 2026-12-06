@@ -151,7 +151,7 @@ public sealed class ReplBufferModuleTests
         StringAssert.Contains(findings[0].Message, "Left");
     }
 
-    // a module that was the buffer's and is not any more is not left in the host: it would be a second copy of the code.
+    // a module the buffer was, before a SAVE-as or a NEW, is not left in the host: it would be a second copy of the code.
     [TestMethod]
     [Timeout(120_000)]
     public async Task AModuleThatTheBufferWas_IsDiscarded_WhenTheDocumentIsRenamed()

@@ -11,7 +11,7 @@ namespace RDCore.Tests.Cli;
 [TestClass]
 public sealed class MemberCallArgumentOrderTests
 {
-    private static readonly (string Name, string Source) Box = ("Box", ModuleWorkspace.ClassModule("Box",
+    internal static readonly (string Name, string Source) Box = ("Box", ModuleWorkspace.ClassModule("Box",
         "Private mItems(1 To 3) As Long",
         "Public Sub Take1(ByVal A As Long)", "End Sub",
         "Public Sub Take2(ByVal A As Long, ByVal B As Long)", "End Sub",
@@ -21,7 +21,7 @@ public sealed class MemberCallArgumentOrderTests
         "Public Property Get Item(ByVal K As Long) As Long", "    Item = mItems(K)", "End Property",
         "Public Property Let Item(ByVal K As Long, ByVal V As Long)", "    mItems(K) = V", "End Property"));
 
-    private static readonly string[] Procedures =
+    internal static readonly string[] Procedures =
     [
         "Public Trail As String",
         "Private acc As String",

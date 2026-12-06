@@ -51,7 +51,7 @@ public sealed class BenchCommandTests
         "    Dim I As Long, T As Long, O As Object",
         "    Set O = New Tally",
         "    For I = 1 To 3",
-        "        O.Add",
+        "        O.Bump",
         "        Debug.Print T",
         "        T = T + I",
         "    Next",
@@ -70,6 +70,9 @@ public sealed class BenchCommandTests
         "Private mCount As Long",
         "Public Sub Add()",
         "    mCount = mCount + 1",
+        "End Sub",
+        "Public Sub Bump(Optional ByVal By As Long = 1)",
+        "    mCount = mCount + By",
         "End Sub",
         "Public Sub BenchInAClassIsNoCase()",
         "End Sub");
@@ -627,7 +630,8 @@ public sealed class BenchCommandTests
         StringAssert.StartsWith(lines.Single(line => line.Contains("Tally.Add ", StringComparison.Ordinal)), "compiled");
 
         // a compiled procedure says what of it the interpreter runs, and where: the Debug.Print, which compiled code does not do (rd-vbal.3.5.6), counted
-        // from 1 in the file. The call of a member of an Object, bound late, is a support call: it is not stepped, and the report says so after what is.
+        // from 1 in the file. The call of a member of an Object, bound late, that leaves out an argument is a support call (the member found when it runs
+        // may declare another default): it is not stepped, and the report says so after what is.
         var stepping = lines.Single(line => line.Contains("Cases.CallsLateBoundInALoop ", StringComparison.Ordinal));
         StringAssert.StartsWith(stepping, "compiled");
         var handed = stepping.Split(" | ");
@@ -636,15 +640,16 @@ public sealed class BenchCommandTests
         var printed = Array.IndexOf(Cases.Split("\r\n"), "        Debug.Print T") + 1;
         StringAssert.Contains(handed[0], $"(line {printed})",
             $"the Debug.Print at line {printed} is no longer stepped: the case needs a statement compiled code does not do; give it another.");
-        var called = Array.IndexOf(Cases.Split("\r\n"), "        O.Add") + 1;
+        var called = Array.IndexOf(Cases.Split("\r\n"), "        O.Bump") + 1;
         Assert.IsFalse(handed[0].Contains($"(line {called})", StringComparison.Ordinal), stepping);
         StringAssert.StartsWith(handed[1], "run by the interpreter as a support call: ");
         StringAssert.Contains(handed[1], $"(line {called})");
         StringAssert.Matches(output.ToString(), new System.Text.RegularExpressions.Regex(@"\d+ of \d+ procedures compiled\."));
     }
 
-    // a call of a member of an Object, bound late, is a statement the interpreter runs for compiled code: the report says so of each, and where, and steps
-    // nothing. The Set of an object made with New is compiled code's, and the report says nothing of it.
+    // a call of a member of an Object, bound late, that names an argument or leaves one out is a statement the interpreter runs for compiled code (the
+    // member found when it runs may name its parameters, or declare their defaults, otherwise): the report says so of each, and where, and steps nothing.
+    // The Set of an object made with New is compiled code's, and the report says nothing of it.
     [TestMethod]
     public async Task TheCompilationReport_SaysWhichStatementsAreSupportCalls_AndWhere()
     {
@@ -656,7 +661,7 @@ public sealed class BenchCommandTests
             "    For I = 1 To 3",
             "        Set G = New Gadget",
             "        Set O = G",
-            "        O.Grow I",
+            "        O.Grow By:=I",
             "        O.Grow",
             "    Next",
             "End Sub",
@@ -676,7 +681,7 @@ public sealed class BenchCommandTests
         Assert.IsFalse(calls.Contains("run by the interpreter: ", StringComparison.Ordinal), calls);
         StringAssert.Contains(calls, "run by the interpreter as a support call: ");
         var source = Module("Calling", calling).Split("\r\n");
-        foreach (var statement in new[] { "        O.Grow I", "        O.Grow" })
+        foreach (var statement in new[] { "        O.Grow By:=I", "        O.Grow" })
         {
             StringAssert.Contains(calls, $"(line {Array.IndexOf(source, statement) + 1})", statement);
         }

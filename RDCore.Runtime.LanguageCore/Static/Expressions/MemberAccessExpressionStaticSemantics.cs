@@ -61,7 +61,9 @@ public sealed record class MemberAccessExpressionStaticSemantics : IStaticSemant
         // an extensible class can have members its declaration does not: a library's, whose host adds members to its objects (`Excel.Application.XLookup`,
         // and MS-VBA compiles `Err.Nope` and `c.Nope` of a Collection, raising 438 at run time), or a class module with Attribute VB_Extensible. Any other
         // class module of the workspace is a closed set of members the declaration pass saw in full, as a UDT or an Enum is, and MS-VBA rejects an unknown
-        // member of it at compile time (Excel-verified).
+        // member of it at compile time (Excel-verified). A document module extends its host's class (VB_Extensible, MS-VBAL §4.2.1) but adds nothing at
+        // run time: when the project references the host's library, its own members and that class's are a closed set too, and MS-VBA rejects `Me.Stack` in
+        // a worksheet's or a workbook's module at compile time (Excel-verified). Without that library, the host's members are not known, and none is refused.
         return owner is VBClassType classType && IsExtensible(context, classType)
             ? StaticSemanticsEvaluationResult.Success(VBUnknownType.TypeInfo)
             : StaticSemanticsEvaluationResult.Error(VBCompileErrorInfo.For(VBCompileErrorId.MethodOrDataMemberNotFound, expression.SourceLocation, memberName));
@@ -75,9 +77,15 @@ public sealed record class MemberAccessExpressionStaticSemantics : IStaticSemant
     internal static IEnumerable<VBTypeMemberSymbol> MembersNamed(StaticEvaluationContext context, IVBMemberOwnerType ownerType, string memberName)
         => CurrentMembersOf(context, ownerType).Where(candidate => string.Equals(candidate.Name, memberName, StringComparison.OrdinalIgnoreCase));
 
-    // whether a class says it is extensible (SymbolProperties.Extensible), as its declaration is now.
+    // whether a class can have members its declaration does not, as its declaration is now: one that says it is extensible (SymbolProperties.Extensible),
+    // but a document module only while its host's class is not known.
     private static bool IsExtensible(StaticEvaluationContext context, VBClassType classType)
-        => (VBProjectSymbol.ResolveClass(context.Resolver, classType.Symbol) ?? classType.Symbol).GetProperty(SymbolProperties.Extensible);
+    {
+        var current = VBProjectSymbol.ResolveClass(context.Resolver, classType.Symbol) ?? classType.Symbol;
+        return current.IsDocument
+            ? VBProjectSymbol.ResolveHostClass(context.Resolver, current) is null
+            : current.GetProperty(SymbolProperties.Extensible);
+    }
 
     // A declared type carries the members its declaration had when the type was built, and a class whose
     // member is typed as the class itself - or two classes typed after each other - cannot be built by

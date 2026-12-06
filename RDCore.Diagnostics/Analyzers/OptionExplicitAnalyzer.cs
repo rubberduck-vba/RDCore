@@ -42,7 +42,7 @@ internal sealed class OptionExplicitAnalyzer : IModuleAnalyzer
             var start = ModuleStart.LineOf(context);
             yield return new AnalyzerFinding(
                 RDCoreDiagnosticId.ImplicitDeclarationsEnabled.ToCode(),
-                new SourceRange(new SourcePosition(start, 0), new SourcePosition(start + 1, 0)),
+                ModuleStart.RangeOf(context),
                 DiagnosticSeverity.Warning,
                 RDCoreDiagnosticsResources.ImplicitDeclarationsEnabled_Message)
             {
