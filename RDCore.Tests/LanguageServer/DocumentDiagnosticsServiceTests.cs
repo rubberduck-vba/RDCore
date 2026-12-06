@@ -659,7 +659,7 @@ public sealed class DocumentDiagnosticsServiceTests
         Assert.IsEmpty(shell.Printed.Lines, string.Join("|", shell.Printed.Lines));
     }
 
-    private static readonly string OtherRoot =Path.Combine(Path.GetTempPath(), "rdcore-diag-other");
+    private static readonly string OtherRoot = Path.Combine(Path.GetTempPath(), "rdcore-diag-other");
 
     // the module of a document is asked for by its address: the host holds a module of each project, and two may have one name.
     [TestMethod]
