@@ -15,7 +15,12 @@ public class AppOptions
     public const string Section = "CLI";
 
     /// <summary>The settings of the console, described in the language of the user interface.</summary>
-    public static SettingsSchema Schema => SettingsSchema.For<AppOptions>(Section, Resources.ResourceManager);
+    public static SettingsSchema Schema => SchemaIn(System.Globalization.CultureInfo.CurrentUICulture);
+
+    /// <summary>The settings of the console, described in the given language.</summary>
+    /// <param name="culture">The language the settings are described in.</param>
+    public static SettingsSchema SchemaIn(System.Globalization.CultureInfo culture)
+        => SettingsSchema.For(typeof(AppOptions), Section, Resources.ResourceManager, culture);
 
     /// <summary>Whether the console renderer applies a theme (vs. the neutral built-in style set).</summary>
     [Setting(SettingReach.NextStart)]
