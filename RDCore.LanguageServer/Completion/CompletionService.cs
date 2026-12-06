@@ -586,7 +586,7 @@ internal sealed class CompletionService(
             parse = WithDesigner(parse, designer);
         }
 
-        // a document of no project's - a lone one, or of a server with no workspace - is a project of its own: no module of the workspace is composed
+        // a document of no project's (a lone one, or one of a server with no workspace) is a project of its own: no module of the workspace is composed
         // with it. A fragment the shell completes is of the workspace.
         var isOwnProject = documents.WorkspaceRoot.Length == 0 || documents.IsLone(address);
 

@@ -22,7 +22,7 @@ using System.IO.Abstractions.TestingHelpers;
 namespace RDCore.Tests.LanguageServer;
 
 /// <summary>
-/// A document that is a module of no project - one the client holds open that no project lists, a file or not - is a project of its own, which the host
+/// A document that is a module of no project (one the client holds open that no project lists, a file or not) is a project of its own, which the host
 /// analyzes in a session of its own (<c>HostProjectAnalyzeParams.Implicit</c>): the language server composes it when it synchronizes the document, from the
 /// one enumeration of the open ones that the workspace's sync lets go of the others by, and no module of the workspace is defined by it or binds its names.
 /// </summary>

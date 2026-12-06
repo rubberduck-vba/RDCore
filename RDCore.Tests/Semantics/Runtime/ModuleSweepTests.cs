@@ -225,7 +225,7 @@ public sealed class ModuleSweepTests
         }
     }
 
-    // the sweep is of the code of any module the language server holds - the implicit project of a document that is a module of no project included - and the
+    // the sweep is of the code of any module the language server holds (the implicit project of a document that is a module of no project included), and the
     // user sees nothing of it: no dialog waits for an answer, nothing reaches the desktop, and no file is written. The world the session is given reaches the
     // person and the desktop, and the sweep never takes it (ExternalWorld.None): what it is given is recorded, and has no call.
     [TestMethod]
