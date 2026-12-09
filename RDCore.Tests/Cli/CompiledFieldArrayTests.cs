@@ -54,8 +54,8 @@ public sealed class CompiledFieldArrayTests
             "    Next",
             "End Sub"), "Fill", recoveries: 0, expected: "| 1,55,14 |");
 
-    // MS-VBAL §5.4.3.3: a procedure the array's procedure calls gives the variable another array, keeping the elements it held; what is written after the
-    // call is written in that array. The ReDim in the called procedure is compiled code's too.
+    // MS-VBAL §5.4.3.3: a procedure called between two element writes gives the variable another array, keeping the elements it held; what is written
+    // after the call is written in that array. The ReDim in the called procedure is compiled code's too.
     [TestMethod]
     public async Task AnElementOfAModulesArray_IsFoundInTheArrayACallLeftItHolding()
         => await AssertAlikeAsync(Program(

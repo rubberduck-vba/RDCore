@@ -19,11 +19,11 @@ using System.Collections.Immutable;
 namespace RDCore.Runtime.Compiled;
 
 // arrays. An array parameter or variable of the activation - not a Static, which outlives it - is held in the cell its frame holds it in
-// (Arrays), and an array field - of a module, of Me's class, or a Static - in the cell the interpreter resolves it to (FieldSlotOf). An element of
+// (Arrays), and an array field (of a module, of Me's class, or a Static) in the cell the interpreter resolves it to (FieldSlotOf). An element of
 // either is found in the array that cell holds, each time it is read or written, as the interpreter's evaluation on payloads finds
 // it (RuntimeExpressionEvaluator.ElementOf): a subscript let-coerced to a Long, an element of a scalar kind read and written in the bytes the array holds
 // it in. What isn't found - a subscript outside its dimension - is the interpreter's, which raises error 9. LBound and UBound read the array's bounds; a
-// ReDim and an Erase of an array variable, and the Let of one to a Variant, are the runtime's statements, run as support calls.
+// ReDim and an Erase of an array variable or field, and the Let of one to a Variant, are the runtime's statements, run as support calls.
 internal sealed partial class ProcedureAnalysis
 {
     /// <summary>
@@ -383,7 +383,7 @@ internal sealed partial class ProcedureAnalysis
     private PayloadNode? ElementTypeOf(BoundTypeOf typeOf, BoundIndex index)
         => Subscripts(index) is { } subscripts ? new ElementTypeOfNode(new ObjectElementNode(ArrayOf(index.Callee)!.Slot, subscripts), ClassNumberOf(typeOf.Class)) : null;
 
-    // a ReDim, with Preserve or without, of an array variable of the activation whose bounds are payloads - which call nothing, so that nothing the statement
+    // a ReDim, with Preserve or without, of an array variable of the activation or an array field whose bounds are payloads - which call nothing, so that nothing the statement
     // does but the array is compiled code's to read back - or an Erase of such arrays (MS-VBAL §5.4.3.3-4): the runtime's statement, run as a support call.
     // What an array of Variants, of objects or of records lets go of may terminate an object (ArrayStatementStep.Releases).
     private CompiledStep? ArrayStatementOf(Instruction instruction)
