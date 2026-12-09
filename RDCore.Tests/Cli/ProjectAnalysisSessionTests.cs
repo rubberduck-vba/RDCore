@@ -213,8 +213,8 @@ public sealed class ProjectAnalysisSessionTests
         Assert.IsFalse(_runtime.Session.Symbols.TryGetModule("Lone", out _), "and it is no module of the project the host runs");
     }
 
-    // each document of no project is a project of its own (the ruling of 12-06): two of one module name - two Module1 files of two folders, an untitled buffer
-    // named as a module of the project the host runs - each load, with their own members, and neither sees the other's, nor the running project's of its name.
+    // each document of no project is a project of its own: two of one module name (two Module1 files of two folders, an untitled buffer named as a module
+    // of the project the host runs) each load, with their own members, and neither sees the other's, nor the running project's of its name.
     // One let go of takes its module out of the host, and leaves the other as it was.
     [TestMethod]
     public async Task DocumentsOfNoProject_OfOneModuleName_AreEachAProjectOfItsOwn_AndNoneSeesAnothers()

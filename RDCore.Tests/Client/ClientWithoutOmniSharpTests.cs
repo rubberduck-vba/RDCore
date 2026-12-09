@@ -303,9 +303,9 @@ public sealed class ClientWithoutOmniSharpTests
         await platform.ShutdownAsync(5);
     }
 
-    // a document no project lists - an untitled buffer, a file outside the workspace's folders - is the only module of a project of its own, whose code the
+    // a document no project lists (an untitled buffer, a file outside the workspace's folders) is the only module of a project of its own, whose code the
     // host loads and evaluates as a project's: a client that pulls its diagnostics, as VS Code does, is told what its code raises whenever it runs (VBR00011,
-    // a division by zero, MS-VBAL 5.6.9.3.5), whether it opened a folder or none. Two files of one module name are two projects, which both load; closing one
+    // a division by zero, MS-VBAL §5.6.9.3.5), whether it opened a folder or none. Two files of one module name are two projects, which both load; closing one
     // leaves the other's findings as they were.
     [TestMethod]
     [DataRow(true, DisplayName = "a client that opens a folder")]
