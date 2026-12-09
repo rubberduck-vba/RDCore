@@ -115,7 +115,7 @@ public sealed class ExecutionPolicyInterceptor(ExecutionPolicy policy, IEnumerab
                 : key.Provider.CategoryOf(new ExternalCallRequest(key.Member, [], default)));
 
     // what a refusal raises: error 70, which a handler can trap, where the rule blocks; error 50003 where it halts, recorded as the error no handler catches
-    // (ISessionErrorState.RaiseUntrappable), which the program stops with. The pipeline's calls and the file statements are refused alike (RD-VBAL 2.6.3).
+    // (ISessionErrorState.RaiseUntrappable), which the program stops with. The pipeline's calls and the file statements are refused alike (RD-VBAL §2.6.3).
     internal static VBRuntimeErrorInfo Refusal(IRuntimeSession session, bool halted, SourceLocation at, string what, string reason)
     {
         if (!halted)
