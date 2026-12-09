@@ -1,6 +1,12 @@
 using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using RDCore.Diagnostics.Model;
 using RDCore.SDK.Extensibility.Diagnostics;
+using RDCore.SDK.Model;
+using RDCore.SDK.Model.AST.Abstract;
+using RDCore.SDK.Model.AST.Declarations;
+using RDCore.SDK.Model.AST.Expressions;
+using RDCore.SDK.Model.Source;
+using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Platform.Protocol;
 using RDCore.SDK.Semantics;
 using RDCore.SDK.Semantics.Flags;
@@ -24,47 +30,55 @@ internal sealed class ShadowedDeclarationAnalyzer : IModuleAnalyzer
     public IReadOnlyList<RDCoreDiagnosticCode> Codes => [RDCoreDiagnosticId.ShadowedDeclaration.ToCode()];
 
     public IEnumerable<AnalyzerFinding> Analyze(ModuleAnalysisContext context)
-        => (context.Semantics?.Declarations ?? [])
+    {
+        var names = new Lazy<HashSet<SyntaxNodeId>>(() => SimpleNamesOf(context.ParseResult.SyntaxTree));
+        return (context.Semantics?.Declarations ?? [])
             .Where(declaration => declaration.Hides is not null
-                && (declaration.Hides.Kind is not DescribedSymbolKind.Class || IsNamedAsAValue(context.Semantics!, declaration)))
+                && (declaration.Hides.Kind is not DescribedSymbolKind.Class
+                    || IsVisibleToTheProject(context, declaration) || IsNamedAsAValue(context.Semantics!, declaration, names.Value)))
             .Select(declaration => new AnalyzerFinding(
                 RDCoreDiagnosticId.ShadowedDeclaration.ToCode(), declaration.Location.Range, DiagnosticSeverity.Information,
                 AnalyzerMessages.Format(
                     IsLocal(context, declaration) ? RDCoreDiagnosticsResources.ShadowedDeclaration_Message : RDCoreDiagnosticsResources.ShadowedDeclaration_ModuleMessage,
                     declaration.Name, KindOf(declaration.Kind), declaration.Hides!.QualifiedName, KindOf(declaration.Hides.Kind))));
+    }
 
     // a class's name is its default instance's, which is hidden only where the name is used as a value, so that it could mean either: a simple name the
-    // host binds to the declaration, other than the result of the function or property of that name that the procedure assigns. A member access names a
-    // member and a type position names a type, and neither is bound to a declaration as a value.
-    private static bool IsNamedAsAValue(ModuleSemanticsDto semantics, DeclarationFactDto declaration)
+    // host binds to the declaration, other than the assignment of the result of the function or property of that name.
+    private static bool IsNamedAsAValue(ModuleSemanticsDto semantics, DeclarationFactDto declaration, HashSet<SyntaxNodeId> simpleNames)
         => semantics.Procedures
-            .SelectMany(procedure => procedure.Expressions.Select(fact => (Procedure: (Uri?)procedure.Procedure, Fact: fact, All: procedure.Expressions)))
-            .Concat((semantics.Expressions ?? []).Select(fact => (Procedure: (Uri?)null, Fact: fact, All: semantics.Expressions!.Value)))
+            .SelectMany(procedure => procedure.Expressions.Select(fact => (Procedure: (Uri?)procedure.Procedure, Fact: fact)))
+            .Concat((semantics.Expressions ?? []).Select(fact => (Procedure: (Uri?)null, Fact: fact)))
             .Any(use => use.Fact.Binding is { } binding && IsSameDeclaration(binding, declaration.Symbol)
-                && !IsQualified(use.Fact, use.All) && !IsResultOf(use.Procedure, use.Fact));
+                && simpleNames.Contains(use.Fact.Node) && !IsResultAssignment(use.Procedure, use.Fact));
 
-    // MS-VBAL §5.6.2.1: in a Function or a Property Get, its own simple name is its result variable: read or assigned, it is not the name of anything else.
-    private static bool IsResultOf(Uri? procedure, ExpressionFactDto fact)
-        => procedure is not null && IsSameDeclaration(procedure, fact.Binding!)
-            && fact.Classification is ExpressionClassification.Function or ExpressionClassification.Property
-            && !fact.Flags.HasFlag(ValueExpressionSemanticFlags.ResultDiscarded);
+    // a Public or Global variable, constant or procedure of a standard module is seen from every module of the project, without a qualifier: the uses of
+    // its name are in the code of the other modules, which this module's facts do not hold. The members of a class module (a form's and a document's too)
+    // are reached as obj.Name from the outside, and a Private member, a parameter and a local are seen from this module only.
+    private static bool IsVisibleToTheProject(ModuleAnalysisContext context, DeclarationFactDto declaration)
+        => context.Semantics is { Class: null }
+            && declaration.Kind is DeclarationKind.Variable or DeclarationKind.Constant or DeclarationKind.Procedure or DeclarationKind.Property
+            && !IsLocal(context, declaration)
+            && (declaration.Access is AccessModifier.Public or AccessModifier.Global
+                || declaration.Access is AccessModifier.Implicit && declaration.Kind is DeclarationKind.Procedure or DeclarationKind.Property);
+
+    // MS-VBAL §5.6.2.1: in a Function or a Property Get, its own simple name is its result variable. Assigned (`X = ...`, `Set X = ...`), it is the result of
+    // the procedure; read, or written as a statement, it is a use of the name.
+    private static bool IsResultAssignment(Uri? procedure, ExpressionFactDto fact)
+        => procedure is not null && IsSameDeclaration(procedure, fact.Binding!) && fact.Flags.HasFlag(ValueExpressionSemanticFlags.AssignmentTarget);
 
     // the accessors of a property are one declaration, each with an address of its own.
     private static bool IsSameDeclaration(Uri one, Uri other)
-        => string.Equals(WithoutAccessor(one), WithoutAccessor(other), StringComparison.OrdinalIgnoreCase);
+        => SymbolUri.SameRoot(one, other)
+            && string.Equals(SymbolUri.QualifiedNameOf(one), SymbolUri.QualifiedNameOf(other), StringComparison.OrdinalIgnoreCase);
 
-    private static string WithoutAccessor(Uri address)
+    // what the syntax tree writes as a simple name, other than the name of a member (`Name` of `owner.Name` and of `.Name` in a With block).
+    private static HashSet<SyntaxNodeId> SimpleNamesOf(ModuleNode? module)
     {
-        var text = Uri.UnescapeDataString(address.AbsoluteUri);
-        return text.EndsWith("]Let", StringComparison.OrdinalIgnoreCase) || text.EndsWith("]Set", StringComparison.OrdinalIgnoreCase) ? text[..^4] : text;
+        var descendants = module?.Descendants().ToList() ?? [];
+        var members = descendants.OfType<MemberAccessExpressionNode>().Select(access => access.Member.Identity).ToHashSet();
+        return [.. descendants.OfType<SimpleNameExpressionNode>().Select(name => name.Identity).Where(identity => !members.Contains(identity))];
     }
-
-    // the name of a member access, or what is qualified: the expression holds another that starts where it does and ends before it (the owner, `Me` of
-    // `Me.Name`), which a simple name never holds; or it is relative to a With block (`.Name`).
-    private static bool IsQualified(ExpressionFactDto fact, IEnumerable<ExpressionFactDto> all)
-        => fact.Flags.HasFlag(ValueExpressionSemanticFlags.WithBlockRelative)
-            || all.Any(other => other.Location.Uri == fact.Location.Uri && other.Location.Range.Start == fact.Location.Range.Start
-                && other.Location.Range.End < fact.Location.Range.End);
 
     // what a declaration is, in the reader's language, its article included: the two are often named alike (a property PlayerFactory hides the class
     // PlayerFactory), and their kinds are what tells them apart. A kind of declaration has the name of the kind of symbol it is.

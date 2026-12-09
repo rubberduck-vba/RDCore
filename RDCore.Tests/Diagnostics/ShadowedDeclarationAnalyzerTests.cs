@@ -183,29 +183,62 @@ public sealed class ShadowedDeclarationAnalyzerTests
 
     private const string ADefaultInstance = "Attribute VB_PredeclaredId = True";
 
-    // the name of a class with a default instance can mean the class or the declaration only where it is written as a simple name, other than as the result
-    // of the function or property that has the name.
+    private static readonly (string Name, string Source) ValidationManagerClass =
+        ("ValidationManager", ModuleWorkspace.ClassModule("ValidationManager", ADefaultInstance));
+
+    // the findings in the code of a class module named Owner, next to the class ValidationManager that has a default instance.
+    private static async Task<AnalyzerFinding[]> OwnerFindingsAsync(string body)
+    {
+        var owner = ModuleWorkspace.ClassModule("Owner", body.Replace(" ;; ", "\r\n"));
+        var payload = await ModuleWorkspace.SemanticsAsync(
+            [ValidationManagerClass, ("Owner", owner)], "Attribute VB_Name = \"Program\"\r\nPublic Sub Start()\r\nEnd Sub\r\n");
+        var model = payload.Modules.Single(module => module.Module.Fragment.TrimStart('#') == "Owner");
+        var uri = new Uri(Path.Combine(ModuleWorkspace.Root, "Owner.cls"));
+        return [.. new ShadowedDeclarationAnalyzer().Analyze(new ModuleAnalysisContext(uri, new ModuleParser().Parse(uri, owner), model))];
+    }
+
+    // the name of a class with a default instance can mean the class or the declaration only where it is written as a simple name, other than as the
+    // assignment of the result of the function or property that has the name.
     [TestMethod]
     [DataRow("Private Type TState ;; ValidationManager As Object ;; End Type ;; Private This As TState ;; "
         + "Public Property Get ValidationManager() As Object ;; Set ValidationManager = This.ValidationManager ;; End Property",
-        DisplayName = "a property's own result, and a member access")]
+        DisplayName = "a Public property of a class, unused: its own result, and a member access")]
+    [DataRow("Public Property Get ValidationManager() As Object ;; End Property", DisplayName = "a Public property of a class, not used")]
+    public async Task ADefaultInstanceHiddenByAMemberOfAClass_NamedAsNoValue_IsNotReported(string body)
+        => Assert.IsEmpty(await OwnerFindingsAsync(body));
+
+    [TestMethod]
     [DataRow("Public Sub Main(ByVal ValidationManager As Object) ;; End Sub", DisplayName = "a parameter that is not used")]
     [DataRow("Public Sub Main(ByVal ValidationManager As ValidationManager) ;; Dim v As New ValidationManager ;; End Sub",
         DisplayName = "a parameter, with the class named as a type")]
-    public async Task ADefaultInstanceHiddenByADeclarationNamedAsNoValue_IsNotReported(string program)
-        => Assert.IsEmpty(await FindingsAsync(
-            [("ValidationManager", ModuleWorkspace.ClassModule("ValidationManager", ADefaultInstance))], program));
+    public async Task ADefaultInstanceHiddenByAParameter_NamedAsNoValue_IsNotReported(string program)
+        => Assert.IsEmpty(await FindingsAsync([ValidationManagerClass], program));
 
     [TestMethod]
     [DataRow("Public Sub Main(ByVal ValidationManager As Object) ;; Debug.Print ValidationManager ;; End Sub", DisplayName = "a parameter read")]
     [DataRow("Public Sub Main(ByVal ValidationManager As Object) ;; ValidationManager.Validate ;; End Sub",
         DisplayName = "a parameter, the left side of a call")]
-    [DataRow("Public Property Get ValidationManager() As Object ;; End Property ;; Public Sub Main() ;; ValidationManager.Validate ;; End Sub",
-        DisplayName = "a property, used as a simple name by another procedure")]
-    public async Task ADefaultInstanceHiddenByADeclarationUsedAsAValue_IsReported(string program)
+    [DataRow("Public Function ValidationManager() As Object ;; End Function",
+        DisplayName = "a Public function of a standard module, whose uses are in other modules")]
+    [DataRow("Private Function ValidationManager() As Object ;; End Function ;; Public Sub Main() ;; ValidationManager.Validate ;; End Sub",
+        DisplayName = "a Private function, used as a simple name by another procedure")]
+    public async Task ADefaultInstanceHiddenByADeclarationOfAStandardModule_IsReportedWhereItIsUsed(string program)
     {
-        var finding = Assert.ContainsSingle(await FindingsAsync(
-            [("ValidationManager", ModuleWorkspace.ClassModule("ValidationManager", ADefaultInstance))], program));
+        var finding = Assert.ContainsSingle(await FindingsAsync([ValidationManagerClass], program));
+
+        Assert.AreEqual(RDCoreDiagnosticId.ShadowedDeclaration, finding.Id);
+    }
+
+    [TestMethod]
+    [DataRow("Public Property Get ValidationManager() As Object ;; End Property ;; Public Sub Main() ;; ValidationManager.Validate ;; End Sub",
+        DisplayName = "a simple name of another procedure")]
+    [DataRow("Public Function ValidationManager() As Object ;; If ValidationManager Is Nothing Then Set ValidationManager = Me ;; End Function",
+        DisplayName = "the result read inside its own function")]
+    [DataRow("Public Function ValidationManager() As Object ;; ValidationManager ;; End Function",
+        DisplayName = "a bare statement inside its own function, a discarded recursive call")]
+    public async Task ADefaultInstanceHiddenByAMemberOfAClass_UsedAsAValue_IsReported(string body)
+    {
+        var finding = Assert.ContainsSingle(await OwnerFindingsAsync(body));
 
         Assert.AreEqual(RDCoreDiagnosticId.ShadowedDeclaration, finding.Id);
     }
