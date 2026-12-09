@@ -37,7 +37,8 @@ namespace RDCore.LanguageServer.Workspace.Services;
 internal interface IWorkspaceReloadService
 {
     /// <summary>
-    /// Reads the project file again, and makes the workspace what it lists.
+    /// Reads the project file again, and makes the workspace what it lists. A workspace that was not loaded when the server started, as its project file could
+    /// not be read (<see cref="IWorkspaceService.IsAwaitingProject"/>), is loaded and brought up now, as it is after initialize.
     /// </summary>
     /// <param name="token">A token that cancels the reload.</param>
     /// <returns>
@@ -239,6 +240,11 @@ internal sealed class WorkspaceReloadService(
     {
         if (!IsRunningAWorkspace())
         {
+            if (serverStateProvider.State is RunningServerState && workspace.IsAwaitingProject)
+            {
+                return await BeginLoadAwaitedAsync(token);
+            }
+
             logger.LogInformation("The project file changed before a workspace was loaded; it is read when the workspace is.");
             return null;
         }
@@ -284,6 +290,44 @@ internal sealed class WorkspaceReloadService(
 
     public async Task<WorkspaceReloadResult?> ChangeAsync(Func<ProjectFile, ProjectFile> change, CancellationToken token)
         => await BeginChangeAsync(change, token) is { } step ? await step.Completed.WaitAsync(token) : null;
+
+    // The workspace the client gave when it initialized, which was not loaded because its project file could not be read, once that file is read: loaded as it
+    // was due, and brought up as it is after initialize - every document parsed, the host composed, the symbols defined, the client refreshed.
+    private async Task<WorkspaceReloadStep?> BeginLoadAwaitedAsync(CancellationToken token)
+    {
+        await _reloading.WaitAsync(token);
+        try
+        {
+            if (!workspace.IsAwaitingProject)
+            {
+                // the load was done while this waited for the lock.
+                return null;
+            }
+
+            try
+            {
+                await workspace.LoadAwaitedAsync(token);
+            }
+            catch (InvalidDataException) when (projectFileDiagnostics is not null)
+            {
+                await projectFileDiagnostics.PublishAsync(token);
+                throw;
+            }
+
+            var loaded = documents.GetAllDocuments().Select(document => document.Id).ToList();
+            var started = new WorkspaceReloadResult(loaded.Count, 0, false, false);
+            return Queued(new Applied(started, new FinishWork(loaded, [], [], ComposeHost: true, (composed, programRunning) =>
+            {
+                logger.LogInformation("🔄 The project file was read: the workspace is loaded, {added} file(s); the environment host {host}.",
+                    loaded.Count, composed ? "composed its session" : programRunning ? "kept its session, a program runs" : "was not asked to compose");
+                return new WorkspaceReloadResult(loaded.Count, 0, composed, programRunning);
+            })));
+        }
+        finally
+        {
+            _reloading.Release();
+        }
+    }
 
     public async Task<WorkspaceReloadStep?> BeginChangeAsync(Func<ProjectFile, ProjectFile> change, CancellationToken token)
     {
