@@ -72,7 +72,7 @@ public static class ForEachControlAnalysis
             var emptied = EmptiedOnEntry(graph, model, control, loops);
             foreach (var instruction in items.Where(instruction => emptied[instruction.Offset] && graph.IsReachable(instruction.Offset)))
             {
-                reads.AddRange(ExpressionsOf(instruction.Node)
+                reads.AddRange(FlowSymbols.ExpressionsOf(instruction.Node)
                     .Select(node => (Node: node, Fact: model.Expressions.TryGetValue(node.Identity, out var fact) ? fact : null))
                     .Where(read => read.Fact is { } fact && fact.Binding == control && !Writes(fact))
                     .Select(read => new EmptiedControlReadFact(
@@ -107,7 +107,8 @@ public static class ForEachControlAnalysis
         }
 
         var writes = items
-            .Select(instruction => ExpressionsOf(instruction.Node).Any(node => model.Expressions.TryGetValue(node.Identity, out var fact) && fact.Binding == control && Writes(fact)))
+            .Select(instruction => FlowSymbols.ExpressionsOf(instruction.Node)
+                .Any(node => model.Expressions.TryGetValue(node.Identity, out var fact) && fact.Binding == control && Writes(fact)))
             .ToArray();
         var emptied = Enumerable.Repeat(true, graph.Exit + 1).ToArray();
         foreach (var entry in graph.Entries)
@@ -148,22 +149,4 @@ public static class ForEachControlAnalysis
     // an expression that writes to what it is bound to: the target of an assignment, a loop's control variable, a variable given to a procedure.
     private static bool Writes(ExpressionFact fact)
         => (fact.Flags & (ValueExpressionSemanticFlags.AssignmentTarget | ValueExpressionSemanticFlags.PassedAsArgument)) != 0;
-
-    // what the statement itself evaluates, not what is in the blocks it guards: those are instructions of their own.
-    private static IEnumerable<SyntaxNode> ExpressionsOf(SyntaxNode? node)
-    {
-        foreach (var child in node?.Children ?? [])
-        {
-            if (child is StatementNode)
-            {
-                continue;
-            }
-
-            yield return child;
-            foreach (var descendant in ExpressionsOf(child))
-            {
-                yield return descendant;
-            }
-        }
-    }
 }

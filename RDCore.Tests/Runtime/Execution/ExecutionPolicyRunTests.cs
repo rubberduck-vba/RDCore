@@ -330,6 +330,27 @@ public sealed class ExecutionPolicyRunTests
         Assert.Contains("FileSystemRead, FileSystemWrite", errors[0]);
     }
 
+    // a call in a branch the conditional compilation leaves out is not code of the module: the load reports it only where its branch is the live one.
+    [TestMethod]
+    [DataRow(false, DisplayName = "in a dead branch: the module loads")]
+    [DataRow(true, DisplayName = "in the live branch: reported")]
+    public async Task ACallInAConditionalBranch_IsReportedOnlyWhereTheBranchIsLive(bool live)
+    {
+        var errors = await LoadErrorsOfAsync(Moded(ExecutionPolicyMode.Halt, ExecutionCategory.FileSystemWrite), string.Join("\r\n",
+        [
+            "Attribute VB_Name = \"Program\"",
+            "Option Explicit",
+            "Public Sub Main()",
+            $"#If {(live ? "True" : "False")} Then",
+            "    Kill \"a.txt\"",
+            "#End If",
+            "End Sub",
+            "",
+        ]));
+
+        Assert.HasCount(live ? 1 : 0, errors, string.Join("\n", errors));
+    }
+
     // the typed forms compiled code calls with no request, Err's number, description and source, and the standard library's members that reach nothing
     // outside the session: a policy that refuses everything changes nothing they print.
     [TestMethod]

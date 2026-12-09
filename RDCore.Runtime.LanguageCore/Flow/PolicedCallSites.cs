@@ -62,7 +62,7 @@ public static class PolicedCallSites
 
             // a call is in several of the statement's expressions (the call and its callee): each member once.
             var reached = new HashSet<SemanticId>();
-            foreach (var node in ExpressionsOf(statement))
+            foreach (var node in FlowSymbols.ExpressionsOf(statement))
             {
                 if (model.Expressions.TryGetValue(node.Identity, out var fact) && fact is { Error: null, Binding: { } binding } && reached.Add(binding)
                     && CategoryOf(binding, scopes) is ({ } member, var category))
@@ -107,22 +107,4 @@ public static class PolicedCallSites
                 && member.GetProperty(StdLibSymbolProperties.Category) is not ExecutionCategory.Workspace and var category => (qualified, category),
             _ => null,
         };
-
-    // what the statement itself evaluates, not what is in the blocks it guards: those are instructions of their own.
-    private static IEnumerable<SyntaxNode> ExpressionsOf(SyntaxNode node)
-    {
-        foreach (var child in node.Children)
-        {
-            if (child is StatementNode)
-            {
-                continue;
-            }
-
-            yield return child;
-            foreach (var descendant in ExpressionsOf(child))
-            {
-                yield return descendant;
-            }
-        }
-    }
 }

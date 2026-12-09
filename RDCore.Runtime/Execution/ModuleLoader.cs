@@ -53,9 +53,6 @@ namespace RDCore.Runtime.Execution;
 /// <param name="errorDetails">Records the details of the errors the expression evaluator raises.</param>
 public sealed class ModuleLoader(IRuntimeSession session, ProgramImage image, IErrorDetailsRecorder errorDetails)
 {
-    // the categories the environment's execution policy halts, once the first procedure is loaded.
-    private HashSet<ExecutionCategory>? _halted;
-
     /// <summary>
     /// Whether the module's static semantics are evaluated and kept in the image (<see cref="ProgramImage.Semantics"/>), along with what they find wrong with
     /// its code. <see langword="true"/> unless it is set otherwise.
@@ -134,6 +131,8 @@ public sealed class ModuleLoader(IRuntimeSession session, ProgramImage image, IE
         var swept = new HashSet<SemanticId>();
         var headerErrors = ImmutableArray.CreateBuilder<VBCompileErrorInfo>();
         var haltedErrors = ImmutableArray.CreateBuilder<VBCompileErrorInfo>();
+        // the categories the environment's execution policy halts, which the module's code is checked for (HaltedIn).
+        var halted = Checks ? HaltedCategories() : [];
         var unanalyzedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         // the subtypes of the module's Variant locals: the one that reaches each read that has one, which is all the sweep trusts of a read (ModuleSweep), and
         // those the writes of each give it.
@@ -205,7 +204,7 @@ public sealed class ModuleLoader(IRuntimeSession session, ProgramImage image, IE
                 EmptiedControlReads = ForEachControlAnalysis.Of(model, lowering.InstructionList, automaticLocals),
                 JumpsIntoLoops = JumpIntoLoopAnalysis.Of(lowering.InstructionList),
             });
-            haltedErrors.AddRange(HaltedIn(lowering.InstructionList, model));
+            haltedErrors.AddRange(HaltedIn(lowering.InstructionList, model, halted));
             // a declaration that repeats another resolves to the symbol of the first, whose code is the one the session has: the repeat is an error of
             // the declarations, and its code is not evaluated for it.
             if (model.IsValid && swept.Add(procedure.SemanticId))
@@ -287,9 +286,8 @@ public sealed class ModuleLoader(IRuntimeSession session, ProgramImage image, IE
     // so the program does not start. An Open for Binary or Random with Access Read is one only where the policy halts both what it reads and what it writes.
     // A settings member reaches the registry only where the environment keeps its settings there, and its own settings file otherwise.
     // Where the policy halts no category, which is most environments, no procedure is looked at for it.
-    private IEnumerable<VBCompileErrorInfo> HaltedIn(InstructionList body, ProcedureSemanticModel model)
+    private IEnumerable<VBCompileErrorInfo> HaltedIn(InstructionList body, ProcedureSemanticModel model, HashSet<ExecutionCategory> halted)
     {
-        var halted = _halted ??= HaltedCategories();
         if (halted.Count == 0)
         {
             return [];

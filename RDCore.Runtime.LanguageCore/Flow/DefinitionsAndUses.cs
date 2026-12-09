@@ -140,15 +140,13 @@ public sealed class DefinitionsAndUses
         // enumerated.
         private bool RunsCode(StatementNode statement)
             => statement is CallStatementNode or ForEachStatementNode or KeywordStatementNode { Token: Tokens.RaiseEvent } or AssignmentStatementNode { Kind: AssignmentKind.Set }
-               || ExpressionsOf(statement).SelectMany(expression => (IEnumerable<SyntaxNode>)[expression, .. Nested(expression)]).Any(node => node is NewExpressionNode
+               || ExpressionsOf(statement).SelectMany(expression => (IEnumerable<SyntaxNode>)[expression, .. FlowSymbols.ExpressionsOf(expression)])
+                   .Any(node => node is NewExpressionNode
                    || model.Expressions.TryGetValue(node.Identity, out var fact)
                       && (fact.Classification is ExpressionClassification.Function or ExpressionClassification.Property or ExpressionClassification.Subroutine
                               or ExpressionClassification.UnboundMember
                           || (fact.Flags & (ValueExpressionSemanticFlags.ProcedureCall | ValueExpressionSemanticFlags.LateBound | ValueExpressionSemanticFlags.DefaultMember
                               | ValueExpressionSemanticFlags.DictionaryAccess)) != 0));
-
-        private static IEnumerable<SyntaxNode> Nested(SyntaxNode node)
-            => node.Children.Where(child => child is not StatementNode).SelectMany(child => (IEnumerable<SyntaxNode>)[child, .. Nested(child)]);
 
         private void Visit(Instruction instruction)
         {
