@@ -59,6 +59,7 @@ token, which literal, which type) are carried in the diagnostic's verbose detail
 
 |Code|Title|Condition|
 |---|---|---|
+|[VBC08001](vbc08001.md)|Blocked by the execution policy|A call or a statement of a category the execution policy halts, known before the run|
 |[VBC09301](vbc09301.md)|Ambiguous name detected|An identifier names more than one declaration at one level of scope|
 |[VBC09302](vbc09302.md)|Variable not defined|A name is used that no declaration defines, under Option Explicit|
 |[VBC09303](vbc09303.md)|Duplicate declaration in current scope|A name is declared more than once at one level of scope|

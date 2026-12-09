@@ -15,7 +15,7 @@ A **semantic compilation error** is raised by the static semantics layer while w
 
 `VBCompileErrorId` reserves the range `[9300..]` for semantic compilation errors: errors issued from the static semantics analysis pass report a value greater than or equal to 9300. MS-VBAL does not distinguish a compile-time error raised in CST semantics from one raised in AST semantics; RDCore splits [syntax errors](rd-vbal.2.6.1.syntax-errors.md) and semantic compilation errors by their source metadata type: `VBSyntaxErrorInfo` for the parser, `VBCompileErrorInfo` for the static semantics.
 
-Compilation errors issued from a *language core extension* report a `VBCompileErrorId` value between 8000 and 9299; see [**RD-VBAL §1.1.4** Core Diagnostics](rd-vbal.1.1.4.core-diagnostics.md).
+Compilation errors issued from a *language core extension* report a `VBCompileErrorId` value between 8000 and 9299; see [**RD-VBAL §1.1.4** Core Diagnostics](rd-vbal.1.1.4.core-diagnostics.md). RD-VBA's own compile errors are in that range too: `VBC08001`, the execution policy's.
 
 ## Emission
 
@@ -27,6 +27,7 @@ Semantic compilation errors are emitted by the resolver and the static semantic 
 
 |Code|Title|Condition|
 |---|---|---|
+|[`VBC08001`](../diagnostics/vbc08001.md)|Blocked by the execution policy|a call or an `Open` or `Name` statement of a category the environment's execution policy halts, known from the bound code: a `Declare` called, a standard-library member that states its category, an `Open` by its mode, a `Name` ([**RD-VBAL §2.6.3**](rd-vbal.2.6.3.runtime-errors.md#run-time-errors-raised-by-the-execution-policy)); raised by the module loader at each one; the module does not load|
 |[`VBC09306`](../diagnostics/vbc09306.md)|Invalid ReDim|a `ReDim` re-dimensions a member of an object declared `As Object` (of a declared class, it is `VBC09316`)|
 |[`VBC09307`](../diagnostics/vbc09307.md)|Expected array|`LBound` or `UBound` of what never holds an array: a variable declared as a number, a `String`, a `Boolean`, a `Date`, an object, a class or a user-defined type; a project, a module or an enumeration|
 |[`VBC09309`](../diagnostics/vbc09309.md)|Label not defined|a jump names a line label or line number the procedure does not define|

@@ -46,6 +46,8 @@
   href: vbc00061.md
 - name: "VBC00062: Invalid in a Class or Module block"
   href: vbc00062.md
+- name: "VBC08001: Blocked by the execution policy"
+  href: vbc08001.md
 - name: "VBC09301: Ambiguous name detected"
   href: vbc09301.md
 - name: "VBC09302: Variable not defined"
