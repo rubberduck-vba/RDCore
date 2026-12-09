@@ -383,8 +383,8 @@ internal sealed partial class ProcedureAnalysis
     private PayloadNode? ElementTypeOf(BoundTypeOf typeOf, BoundIndex index)
         => Subscripts(index) is { } subscripts ? new ElementTypeOfNode(new ObjectElementNode(ArrayOf(index.Callee)!.Slot, subscripts), ClassNumberOf(typeOf.Class)) : null;
 
-    // a ReDim, with Preserve or without, of an array variable of the activation or an array field whose bounds are payloads - which call nothing, so
-    // that nothing the statement does but the array is compiled code's to read back - or an Erase of such arrays (MS-VBAL §5.4.3.3-4): the runtime's statement, run as a support call.
+    // a ReDim, with Preserve or without, of an array variable or field whose bounds are payloads - which call nothing, so that nothing the statement
+    // does but the array is compiled code's to read back - or an Erase of such arrays (MS-VBAL §5.4.3.3-4): the runtime's statement, run as a support call.
     // What an array of Variants, of objects or of records lets go of may terminate an object (ArrayStatementStep.Releases).
     private CompiledStep? ArrayStatementOf(Instruction instruction)
     {
