@@ -123,7 +123,8 @@ internal sealed class DocumentDiagnosticsService(
     IDisabledDiagnostics? disabled = null,
     ModuleLiveBranches? liveBranches = null,
     IWorkspaceProjects? projects = null,
-    IDiagnosticsPublisher? publisher = null) : IDocumentDiagnosticsService
+    IDiagnosticsPublisher? publisher = null,
+    Workspace.Services.IProjectFileService? projectFile = null) : IDocumentDiagnosticsService
 {
     // the codes disabled for the workspace's documents, which the providers are sent: none when nothing says.
     private IReadOnlySet<RDCoreDiagnosticCode> Disabled => disabled?.Codes ?? new HashSet<RDCoreDiagnosticCode>();
@@ -251,7 +252,7 @@ internal sealed class DocumentDiagnosticsService(
             IReadOnlyList<Diagnostic> own =
             [
                 .. tellsEdits ? EditsNotApplied(document, cached) : [], .. RefusalsOf(RefusedOf(document, token), document, phase),
-                .. LeftOutOf(document, phase),
+                .. LeftOutOf(document, phase), .. WithoutProjectOf(document, phase),
             ];
             own = cached is not null ? IgnoreAnnotations.Apply(documentUri, cached, own, phase, Disabled) : own;
             return DocumentDiagnosticsResult.Fresh(version, own.Count == 0 ? [] : InTheTextOf(document, own), generation);
@@ -283,7 +284,7 @@ internal sealed class DocumentDiagnosticsService(
         // what the annotations suppress is dropped once every provider has answered: the analyzers ran, and their findings are not published.
         var found = IgnoreAnnotations.Apply(documentUri, parseResult,
             [.. Aggregate([.. reports, ofProject]), .. tellsEdits ? EditsNotApplied(document, parseResult) : [], .. RefusalsOf(refused, document, phase),
-                .. LeftOutOf(document, phase)], phase, Disabled);
+                .. LeftOutOf(document, phase), .. WithoutProjectOf(document, phase)], phase, Disabled);
         return DocumentDiagnosticsResult.Fresh(version, InTheTextOf(document, found), generation);
     }
 
@@ -416,6 +417,20 @@ internal sealed class DocumentDiagnosticsService(
                 Tags = [DiagnosticTag.Unnecessary],
             });
         }
+    }
+
+    // a module of a workspace whose project file cannot be read is analyzed alone, and says so, with the reader's reason, at the start of its text: what it finds
+    // of the types and members of other modules is not missing because there is nothing wrong with them.
+    private IEnumerable<Diagnostic> WithoutProjectOf(WorkspaceDocument document, AnalysisPhase phase)
+    {
+        if (document.IsLone || !phase.HasFlag(AnalysisPhase.Static) || Disabled.Contains(ProjectFileDiagnostics.ProjectFileUnreadable)
+            || projectFile?.Unreadable is not { } unreadable)
+        {
+            yield break;
+        }
+
+        yield return Findings.FromAnalyzerFinding(new AnalyzerFinding(ProjectFileDiagnostics.ProjectFileUnreadable, SourceRange.Empty, DiagnosticSeverity.Warning,
+            string.Format(WorkspaceMessages.ModuleWithoutProject, unreadable.Reason)));
     }
 
     // a core diagnostic the language server reports itself: the core extension's registry of RDC codes names it CodeLeftOutByConditionalCompilation.

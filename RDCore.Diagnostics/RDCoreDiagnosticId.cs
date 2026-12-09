@@ -210,6 +210,8 @@ public enum RDCoreDiagnosticId
      * [31000-31999]: the workspace and its project files, issued by the language server against a project's .rdproj
     */
     CircularProjectReference = 31001, // NavalLib references NavalWindow, which references NavalLib: a project references itself, through other projects or not
+    // 31002 is WorkspaceFolderRefused, reserved by the .rdworkspace's spec and not implemented
+    ProjectFileUnreadable = 31003, // a .rdproj that is not JSON, or has a member that is not what the format says: no project is loaded, and each module is analyzed alone
 }
 
 public static class RDCoreDiagnosticIds

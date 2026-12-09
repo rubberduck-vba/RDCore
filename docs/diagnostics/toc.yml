@@ -718,3 +718,5 @@
   href: rdc30002.md
 - name: "RDC31001: Circular reference of projects"
   href: rdc31001.md
+- name: "RDC31003: Project file cannot be read"
+  href: rdc31003.md

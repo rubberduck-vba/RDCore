@@ -249,10 +249,26 @@ internal sealed class WorkspaceReloadService(
             var project = projectFiles.Project;
 
             // a project file that is not valid leaves the workspace as it was: the loader throws, and nothing was changed yet.
-            await projectFiles.LoadAsync(project.Uri);
+            var wasUnreadable = projectFiles.Unreadable is not null;
+            try
+            {
+                await projectFiles.LoadAsync(project.Uri);
+            }
+            catch (InvalidDataException) when (projectFileDiagnostics is not null)
+            {
+                // said of the file, as the client is told the reload failed.
+                await projectFileDiagnostics.PublishAsync(token);
+                throw;
+            }
+
             if (IsTheSame(project, projectFiles.Project))
             {
                 logger.LogTrace("The project file lists what the workspace is; nothing is done.");
+                if (wasUnreadable && projectFileDiagnostics is not null)
+                {
+                    await projectFileDiagnostics.PublishAsync(token);
+                }
+
                 return new WorkspaceReloadStep(WorkspaceReloadResult.Unchanged, Task.FromResult(WorkspaceReloadResult.Unchanged));
             }
 
