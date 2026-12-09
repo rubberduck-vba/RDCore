@@ -2141,4 +2141,74 @@ public sealed class CompletionServiceTests
         CollectionAssert.Contains(labels, "Print", string.Join(", ", labels));
         CollectionAssert.IsSubsetOf(labels, new[] { "Assert", "Print" }, string.Join(", ", labels));
     }
+
+    // ---- as you type: a trigger character answered nothing must not close the list of the word typed next (VS Code's quick suggestions) ----
+
+    // the document as the client has it after each keystroke (a didChange each), asked for as VS Code does: a space is a trigger character (triggerKind 2), the
+    // letters after it are asked for as the list grows (triggerKind 1 for a client's first, 3 once a list is incomplete): neither carries a trigger character.
+    private async Task<CompletionList> TypedAsync(string line, string? triggerCharacter)
+    {
+        var (source, position) = At($"Attribute VB_Name = \"Main\"\r\nPublic Sub Run()\r\n{line}\r\nEnd Sub\r\n");
+        return await Sut().CompleteFragmentAsync("Main", source, position, CancellationToken.None, triggerCharacter);
+    }
+
+    [TestMethod]
+    public async Task ASpaceAnsweredNothing_IsIncomplete_SoTheNextLetterAsksAgain_ForTheKeywords()
+    {
+        var space = await TypedAsync("    |", " ");
+        var d = await TypedAsync("    D|", null);
+        var di = await TypedAsync("    Di|", null);
+
+        Assert.AreEqual(0, space.Items.Count());
+        Assert.IsTrue(space.IsIncomplete, "an empty answer that is complete closes VS Code's session at the first letter");
+        CollectionAssert.Contains(d.Items.Select(item => item.Label).ToArray(), "Dim");
+        CollectionAssert.IsSubsetOf(new[] { "Dir", "Dim" }, di.Items.Select(item => item.Label).ToArray());
+    }
+
+    // another space is another trigger character, answered as the first was: the client asks again only when a letter is typed, so nothing loops, and the list
+    // that a letter asks for is not empty.
+    [TestMethod]
+    public async Task AnotherSpace_IsAnsweredNothing_Incomplete_AsTheFirstWas()
+    {
+        var second = await TypedAsync("     |", " ");
+
+        Assert.AreEqual(0, second.Items.Count());
+        Assert.IsTrue(second.IsIncomplete);
+        Assert.IsTrue((await TypedAsync("     D|", null)).Items.Any());
+    }
+
+    [TestMethod]
+    public async Task ACommaAnsweredNothing_IsIncomplete()
+    {
+        var list = await TypedAsync("    Stroke 1,|", ",");
+
+        Assert.AreEqual(0, list.Items.Count());
+        Assert.IsTrue(list.IsIncomplete);
+    }
+
+    // where nothing is written (a comment), the list is complete and empty as it was, for a character typed or not: there is no word to ask again for.
+    [TestMethod]
+    public async Task ANoWhere_IsAnsweredNothing_Complete()
+    {
+        Assert.IsFalse((await TypedAsync("    ' note |", null)).IsIncomplete);
+    }
+
+    // the lists a trigger character does ask for are incomplete as they always were: a dot's members, and an Enum argument's constants.
+    [TestMethod]
+    public async Task ADotsMembers_AreIncomplete()
+    {
+        var list = await TypedAsync("    Debug.|", ".");
+
+        Assert.IsTrue(list.Items.Any());
+        Assert.IsTrue(list.IsIncomplete);
+    }
+
+    [TestMethod]
+    public async Task AnEnumArguments_Constants_AreIncomplete_WhenAskedForByAComma()
+    {
+        var list = await ListAsync("MsgBox \"Hello\", |", ",");
+
+        Assert.IsTrue(list.Items.Any());
+        Assert.IsTrue(list.IsIncomplete);
+    }
 }
