@@ -36,6 +36,12 @@ internal interface IWorkspaceDocumentService
     IEnumerable<WorkspaceDocument> GetAllDocuments();
 
     /// <summary>
+    /// The documents the client holds open that are a module of no project (<see cref="WorkspaceDocument.IsLone"/>), files or not: each is a project of its
+    /// own, which the host analyzes in a session of its own.
+    /// </summary>
+    IEnumerable<WorkspaceDocument> GetOpenLoneDocuments();
+
+    /// <summary>
     /// Loads a file a project lists, as <see cref="TryLoadAsync(TextDocumentIdentifier)"/> does for the primary project's: addressed relative to that project's
     /// folder. A file another project listed before is the same document, and this project is one more it is a module of.
     /// </summary>
@@ -237,6 +243,9 @@ internal class WorkspaceDocumentService(IDocumentStateProvider documentStateProv
         return [.. _documents.Where(document => document.Value.IsFile && !others.Contains(document.Key)).Select(document => document.Value)];
     }
 
+    public IEnumerable<WorkspaceDocument> GetOpenLoneDocuments()
+        => [.. _documents.Values.Where(document => document.IsLone && IsOpen(document.Id))];
+
     public void SetOtherFiles(IEnumerable<TextDocumentIdentifier> ids) => _otherFiles = new HashSet<TextDocumentIdentifier>(ids);
 
     // the document modules each project lists, by document, in the order the projects said them: one project's are replaced whole each time it is applied,
@@ -313,7 +322,12 @@ internal class WorkspaceDocumentService(IDocumentStateProvider documentStateProv
         {
             if (_documents.TryGetValue(id, out var listed) && !listed.Projects.Any(root => WorkspacePaths.Same(root, projectRoot)))
             {
-                _documents[id] = listed with { Projects = [.. listed.Projects, projectRoot] };
+                // a document that was a module of no project has no folder to be addressed from: the project that lists it first is the one it is
+                // addressed from.
+                IReadOnlyList<string> projects = [.. listed.Projects, projectRoot];
+                _documents[id] = listed.WorkspaceRoot.Length == 0 && projectRoot.Length > 0
+                    ? AddressedFrom(listed, projectRoot, path, projects)
+                    : listed with { Projects = projects };
                 return true;
             }
         }
@@ -421,10 +435,23 @@ internal class WorkspaceDocumentService(IDocumentStateProvider documentStateProv
                 return;
             }
 
-            // another project still lists it, or the client has it open: it is the document of the projects that are left, and of none at all when the client keeps it open.
-            _documents[id] = document with { Projects = remaining };
+            // another project lists it, or the client has it open: it is the document of the projects that are left, and of none at all when the client
+            // keeps it open: a lone document, addressed from no folder.
+            _documents[id] = remaining.Count == 0 && id.Uri.ToUri().IsFile
+                ? AddressedFrom(document, string.Empty, id.Uri.GetFileSystemPath(), [])
+                : document with { Projects = remaining };
         }
     }
+
+    // the document as it is, addressed from the root of a project: a path that climbs out of it is the file it names.
+    private WorkspaceDocument AddressedFrom(WorkspaceDocument document, string root, string path, IReadOnlyList<string> projects)
+        => new(root.Length == 0 ? path : ioPath.GetRelativePath(root, path), root, document.Text, document.Version)
+        {
+            IsDirty = document.IsDirty,
+            Companion = document.Companion,
+            Projects = projects,
+            Super = document.Super,
+        };
 
     public bool IsOpen(TextDocumentIdentifier id) => documentStateProvider.IsTracked(id) && documentStateProvider.GetCurrentState(id) is OpenedDocumentState;
 
@@ -441,13 +468,8 @@ internal class WorkspaceDocumentService(IDocumentStateProvider documentStateProv
 
             // the document is addressed from the root of the project that loaded it first; a path that climbs out of it is the file it names.
             var root = document.WorkspaceRoot;
-            var moved = new WorkspaceDocument(ioPath.GetRelativePath(root, newId.Uri.GetFileSystemPath()), root, document.Text, document.Version)
-            {
-                IsDirty = document.IsDirty,
-                Companion = document.Companion,
-                Projects = document.Projects,
-                Super = document.Super,
-            };
+            var newPath = newId.Uri.GetFileSystemPath();
+            var moved = AddressedFrom(document, root, newPath, document.Projects);
 
             // a client closes the old path and opens the new one before it says the file was renamed: a document the client has open at the new path is the client's - its text,
             // its version, and that it is open - and is a module of the projects the old one was. One that is not open was only read from disk, and the document that was moved
@@ -538,16 +560,23 @@ internal class WorkspaceDocumentService(IDocumentStateProvider documentStateProv
             if (documentUri.IsFile)
             {
                 var relativePath = owner.Length == 0 ? path : ioPath.GetRelativePath(owner, path);
-                document = new WorkspaceDocument(relativePath.StartsWith("..", StringComparison.Ordinal) || ioPath.IsPathRooted(relativePath) ? path : relativePath, owner, text, version)
+                var outside = relativePath.StartsWith("..", StringComparison.Ordinal) || ioPath.IsPathRooted(relativePath);
+
+                // a file outside the workspace's folder that no project lists is a module of none (SymbolUri.RootOf): the host defines it only in a project of
+                // its own, and no module of the workspace binds its names. A program a shell opens is the exception, by what it is (BASIC, RD-VBAL §2.2.3):
+                // it runs with the workspace's modules. The same holds of a server with no workspace folder: every file is outside it.
+                var lone = existing is null && outside && !BasicProgramText.IsProgram(path);
+                document = new WorkspaceDocument(outside ? path : relativePath, lone ? string.Empty : owner, text, version)
                 {
-                    Projects = existing?.Projects ?? [owner],
+                    Projects = lone ? [] : existing?.Projects ?? [owner],
                     Companion = companion,
                     Super = SuperOf(id),
                 };
             }
             else
             {
-                document = new WorkspaceDocument(documentUri, owner, text, version);
+                // a document the client holds with no file behind it is the client's alone: a module of no project, and a project of its own.
+                document = new WorkspaceDocument(documentUri, text, version);
             }
 
             _documents[id] = document;

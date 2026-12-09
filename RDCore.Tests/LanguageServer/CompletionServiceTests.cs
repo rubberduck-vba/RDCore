@@ -108,14 +108,16 @@ public sealed class CompletionServiceTests
         ],
     };
 
+    // the libraries of a primary project that references a project of the workspace, which ranks it: a test that brings its own.
+    private ReferencedLibraries? _ranked;
+
     private CompletionService Sut(string language = "vba", ILibrarySource? source = null, params string[] references)
     {
         source ??= new InMemoryLibrarySource(Lab);
         var libraries = Substitute.For<IReferencedLibraryService>();
-        libraries.SymbolsUnder(Arg.Any<Uri>()).Returns(call
-            => [.. new LibrarySymbolProvider(
-                call.Arg<Uri>(), ReferencedLibraries.Load(source, references.Select(name => new LibraryIdentity(name)), [StandardLibrary.LibraryName]),
-                true).ProvideSymbols()]);
+        var loaded = ReferencedLibraries.Load(source, references.Select(name => new LibraryIdentity(name)), [StandardLibrary.LibraryName]);
+        libraries.Libraries.Returns(_ranked ?? loaded);
+        libraries.SymbolsUnder(Arg.Any<Uri>()).Returns(call => [.. new LibrarySymbolProvider(call.Arg<Uri>(), loaded, true).ProvideSymbols()]);
         libraries.DescribedSymbolsOf(Arg.Any<Uri>(), Arg.Any<string>()).Returns(call
             => LibrarySymbolProvider.ReadDescribed(source, call.Arg<Uri>(), call.Arg<string>(), true));
         var options = Options.Create(
@@ -163,7 +165,7 @@ public sealed class CompletionServiceTests
     [TestMethod]
     public async Task ADocumentThatIsNoFile_IsCompleted_AsAProjectOfItsOwn()
     {
-        var labels = await DocumentLabelsAsync(new WorkspaceDocument(new Uri("untitled:Untitled-1"), Root, Untitled), new Position(1, 13));
+        var labels = await DocumentLabelsAsync(new WorkspaceDocument(new Uri("untitled:Untitled-1"), Untitled), new Position(1, 13));
 
         CollectionAssert.Contains(labels, "Long");
         CollectionAssert.DoesNotContain(labels, "Widget");
@@ -179,6 +181,41 @@ public sealed class CompletionServiceTests
         var labels = await DocumentLabelsAsync(alone, new Position(1, 13));
 
         CollectionAssert.Contains(labels, "Long");
+    }
+
+    // a document of no project is a project of its own that references libraries only: the projects of the workspace the primary project references are not
+    // among its types, as they are not among those of the host's analysis of it.
+    [TestMethod]
+    public async Task ALoneFile_IsCompletedWithTheLibrariesOnly_NotWithTheProjectsThePrimaryProjectReferences()
+    {
+        var otherRoot = Path.Combine(Path.GetTempPath(), "rdcore-completion-other");
+        var exposed = Widget.Replace("Widget", "Gadget")
+            .Replace("Attribute VB_Name = \"Gadget\"", "Attribute VB_Name = \"Gadget\"\r\nAttribute VB_Exposed = True");
+        var gadget = new WorkspaceDocument("Gadget.cls", otherRoot, exposed);
+        var main = new WorkspaceDocument("Main.bas", Root, Untitled);
+        var lone = new WorkspaceDocument(Path.Combine(Path.GetTempPath(), "rdcore-elsewhere", "Lone.bas"), string.Empty, Untitled) { Projects = [] };
+        var primary = new RDCoreProject { Name = "Main", References = [new RDCoreReference { Name = "Other", IsProject = true }] };
+        _projects.Projects.Returns(
+        [
+            new WorkspaceProject(Root, new ProjectFile(Root, primary)),
+            new WorkspaceProject(otherRoot, new ProjectFile(otherRoot, new RDCoreProject { Name = "Other" })),
+        ]);
+        _documents.GetProjectDocuments(otherRoot).Returns([gadget]);
+        WorkspaceHas(main, lone, gadget);
+        var source = new InMemoryLibrarySource(Lab);
+        _ranked = LibrarySymbolProvider.Load(source, primary);
+
+        async Task<string[]> LabelsOfAsync(WorkspaceDocument document)
+        {
+            var uri = document.Id.Uri.ToUri();
+            var list = await Sut(source: source).CompleteDocumentAsync(uri, new Position(1, 13), CancellationToken.None);
+            return [.. list.Items.Select(item => item.Label)];
+        }
+
+        static bool IsGadget(string label) => label.EndsWith("Gadget", StringComparison.Ordinal);
+
+        Assert.IsTrue((await LabelsOfAsync(main)).Any(IsGadget), "the primary project is offered the project it references");
+        Assert.IsFalse((await LabelsOfAsync(lone)).Any(IsGadget));
     }
 
     // ---- a directive's condition: the conditional-compilation constants (MS-VBAL 5.6.10) ----
@@ -1347,6 +1384,36 @@ public sealed class CompletionServiceTests
 
         Assert.IsNotEmpty(items, "the members of the class are offered");
         Assert.IsTrue(items.All(item => item.LabelDetails?.Description is { Length: > 0 } == inferred), string.Join(", ", items.Select(item => item.Label)));
+    }
+
+    // a member the procedure accesses on a name that its type does not say it has is offered after the dot, marked as inferred from the code's use of it:
+    // Generate From Use writes it from the same facts (RD-VBAL §2.4.4).
+    [TestMethod]
+    [DataRow("Dim c As Thing", DisplayName = "a type nothing declares")]
+    [DataRow("Dim c As Widget", DisplayName = "a class of the project that has no such member")]
+    [DataRow("Dim c As Object", DisplayName = "an Object")]
+    [DataRow("Dim c As Variant", DisplayName = "a Variant")]
+    [DataRow("Debug.Print 1", DisplayName = "a name nothing declares")]
+    public async Task AMemberTheProcedureUsesThatNothingDeclares_IsOffered_AsInferred(string declaration)
+    {
+        var (source, position) = At($"Attribute VB_Name = \"Main\"\r\nPublic Sub Run()\r\n    {declaration}\r\n    c.TrySomething 1\r\n    c.|\r\nEnd Sub\r\n");
+
+        var items = (await Sut().CompleteFragmentAsync("Main", source, position, CancellationToken.None)).Items.ToArray();
+
+        var item = items.SingleOrDefault(each => each.Label == "TrySomething");
+        Assert.IsNotNull(item, string.Join(", ", items.Select(each => each.Label)));
+        Assert.IsTrue(item.LabelDetails?.Description is { Length: > 0 }, "marked as inferred");
+    }
+
+    // a member the procedure accesses on another name is that name's: it is not offered after this one's dot.
+    [TestMethod]
+    public async Task AMemberTheProcedureUsesOnAnotherObject_IsNotOffered()
+    {
+        var labels = await LabelsAsync(
+            "Attribute VB_Name = \"Main\"\r\nPublic Sub Run()\r\n    Dim c As Widget\r\n    Dim d As Object\r\n    d.TrySomething 1\r\n    c.|\r\nEnd Sub\r\n");
+
+        CollectionAssert.Contains(labels, "Grow", "the class's own members are offered");
+        CollectionAssert.DoesNotContain(labels, "TrySomething");
     }
 
     // an Object Set to what CreateObject creates is known, by the list, to be of the class the identifier names: whether or not the project references its library.

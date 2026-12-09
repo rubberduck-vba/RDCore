@@ -306,7 +306,7 @@ internal sealed class BreakReplCommand : IReplCommandDescriptor
 
         try
         {
-            var tokens = await context.Platform.GetFragmentTokensAsync(context.Program.ToModuleSource(), ReplProgram.ModuleName, conditions, token);
+            var tokens = await context.Platform.GetFragmentTokensAsync(context.Program.ToModuleSource(), context.Program.Module, conditions, token);
             if (tokens.Count != conditions.Count)
             {
                 return plain;

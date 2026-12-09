@@ -93,4 +93,24 @@ public sealed class RuntimeSessionReleaseReferenceTests
     [TestMethod]
     public void ReleaseReference_UnknownObject_ReturnsFalse_DoesNotThrow()
         => Assert.IsFalse(ComposeSession().ReleaseReference(new(), Handle()));
+
+    // a release reads the session's external objects, to tell their provider: after the first read, a read is the same object and allocates nothing.
+    [TestMethod]
+    public void ExternalObjects_ReadAfterTheFirstRead_IsTheSameObject_AndAllocatesNothing()
+    {
+        var session = ComposeSession();
+        var first = session.ExternalObjects;
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var again = session.ExternalObjects;
+        for (var i = 0; i < 99; i++)
+        {
+            again = session.ExternalObjects;
+        }
+
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.AreSame(first, again);
+        Assert.AreEqual(0, allocated, "100 reads");
+    }
 }

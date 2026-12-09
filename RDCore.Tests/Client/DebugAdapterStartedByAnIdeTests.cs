@@ -20,6 +20,9 @@ public sealed class DebugAdapterStartedByAnIdeTests
     // a cap on a hang, not a budget: each wait is on the event itself, which a loaded machine brings as late as it does.
     private static readonly TimeSpan Bound = TimeSpan.FromMinutes(5);
 
+    // a cap on reading what an adapter that has exited wrote before it did: it is in the pipe already.
+    private static readonly TimeSpan AfterExit = TimeSpan.FromSeconds(30);
+
     // a Visual Basic 6.0 project of a form and a module, as its project file names them.
     private const string Project = "Type=Exe\r\nForm=Form1.frm\r\nModule=Module1; Module1.bas\r\nStartup=\"Sub Main\"\r\nName=\"Check\"\r\n";
 
@@ -80,19 +83,41 @@ public sealed class DebugAdapterStartedByAnIdeTests
             using var timeout = new CancellationTokenSource(Bound);
             var output = new ConcurrentQueue<string>();
             var exited = new TaskCompletionSource<long>(TaskCreationOptions.RunContinuationsAsynchronously);
-            using var client = await DebugAdapterClient.From(options =>
+
+            // an adapter that dies answers nothing, and the client waits on regardless: each wait ends once the process is gone and what it wrote is read,
+            // and fails with what it said on its standard error.
+            var died = process.WaitForExitAsync(timeout.Token);
+            async Task<T> WhileAliveAsync<T>(Task<T> waited)
+            {
+                if (await Task.WhenAny(waited, died) == waited)
+                {
+                    return await waited;
+                }
+
+                try
+                {
+                    return await waited.WaitAsync(AfterExit, timeout.Token);
+                }
+                catch (TimeoutException)
+                {
+                    throw new AssertFailedException(
+                        $"the debug adapter exited ({process.ExitCode}) without answering.\nstandard error: {string.Join("\n", errors)}");
+                }
+            }
+
+            using var client = await WhileAliveAsync(DebugAdapterClient.From(options =>
             {
                 options
                     .WithInput(process.StandardOutput.BaseStream)
                     .WithOutput(new RDCore.SDK.Server.ConnectionOutput(System.IO.Pipelines.PipeWriter.Create(process.StandardInput.BaseStream)));
                 options.OnOutput(said => output.Enqueue(said.Output));
                 options.OnExited(ended => exited.TrySetResult(ended.ExitCode));
-            }, timeout.Token);
+            }, timeout.Token));
 
             var prepared = launch.LaunchArguments.ToDictionary(argument => argument.Key, argument => (object)argument.Value);
-            _ = await client.SendRequest(new LaunchRequestArguments { ExtensionData = prepared }, timeout.Token);
-            _ = await client.SendRequest(new ConfigurationDoneArguments(), timeout.Token);
-            var exitCode = await exited.Task.WaitAsync(timeout.Token);
+            _ = await WhileAliveAsync(client.SendRequest(new LaunchRequestArguments { ExtensionData = prepared }, timeout.Token));
+            _ = await WhileAliveAsync(client.SendRequest(new ConfigurationDoneArguments(), timeout.Token));
+            var exitCode = await WhileAliveAsync(exited.Task);
 
             var told = $"output: {string.Concat(output)}\nstandard error: {string.Join("\n", errors)}";
             Assert.AreEqual(0L, exitCode, told);

@@ -712,6 +712,12 @@
   <data name="Config_Summary" xml:space="preserve">
     <value>Affiche les paramètres de la plateforme, et les règle pour vous</value>
   </data>
+  <data name="Config_Schema_Usage" xml:space="preserve">
+    <value>rdc config --schema vscode [dossier] écrit les paramètres de la plateforme comme l'extension VS Code les offre, dans le dossier donné ou le dossier courant.</value>
+  </data>
+  <data name="Config_Schema_Written" xml:space="preserve">
+    <value>{0} paramètres écrits pour VS Code dans {1}.</value>
+  </data>
   <data name="Config_Reset_Detail" xml:space="preserve">
     <value>Remet un paramètre, une section ou chaque paramètre tel que la plateforme a été déployée</value>
   </data>

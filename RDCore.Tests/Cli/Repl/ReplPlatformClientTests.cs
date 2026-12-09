@@ -11,7 +11,7 @@ namespace RDCore.Tests.Cli.Repl;
 
 /// <summary>
 /// What the shell asks the platform to run: its program is its own module, of the session, which the project of a workspace the shell is attached to does not
-/// list (<see cref="SessionExecuteParams.SessionModule"/>); a module of any other name is the project's. It asks for the code actions it can take, and no
+/// list (<see cref="SessionExecuteParams.SessionModule"/>), whatever it is named. It asks for the code actions it can take, and no
 /// others: the fixes of diagnostics and the renames.
 /// </summary>
 [TestClass]
@@ -22,9 +22,9 @@ public sealed class ReplPlatformClientTests
     [DataRow(ReplProgram.ModuleName, true, true, DisplayName = "the program, run under a debugger")]
     [DataRow(ReplProgram.ImmediateModuleName, false, true, DisplayName = "a line, run in a workspace")]
     [DataRow(ReplProgram.ImmediateModuleName, true, true, DisplayName = "a line, run in a workspace under a debugger")]
-    [DataRow("Module1", false, false, DisplayName = "a module of the project, run")]
-    [DataRow("Module1", true, false, DisplayName = "a module of the project, run under a debugger")]
-    public async Task WhatTheShellRuns_IsASessionModule_OnlyWhenItIsItsProgram(string moduleName, bool debug, bool expected)
+    [DataRow("FIZZBUZZ", false, true, DisplayName = "the program, a file that was loaded, run")]
+    [DataRow("FIZZBUZZ", true, true, DisplayName = "the program, a file that was loaded, run under a debugger")]
+    public async Task WhatTheShellRuns_IsASessionModule_WhateverItsProgramIsNamed(string moduleName, bool debug, bool expected)
     {
         var channel = Substitute.For<IRDCorePlatformChannel>();
         JsonElement? sent = null;

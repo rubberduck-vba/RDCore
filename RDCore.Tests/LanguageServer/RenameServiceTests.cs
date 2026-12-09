@@ -100,6 +100,28 @@ public sealed class RenameServiceTests
         Assert.IsTrue(changes.SelectMany(change => change.Edits).All(edit => edit.NewText == "Title"));
     }
 
+    // a document that is a module of no project is a project of its own, of its own module: a name of it is renamed there, and the module of the workspace
+    // that declares one of the same name is another's.
+    [TestMethod]
+    public async Task ARename_InADocumentOfNoProject_EditsThatDocumentOnly()
+    {
+        var elsewhere = Path.Combine(Path.GetTempPath(), "rdcore-rename-elsewhere", "Lone.bas");
+        var lone = new WorkspaceDocument(elsewhere, string.Empty, "Public Sub Show()\r\nEnd Sub\r\n", version: 5) { Projects = [] };
+        var uri = lone.Id.Uri.ToUri();
+        _documents.GetOpenLoneDocuments().Returns([lone]);
+        _documents.TryGetDocument(uri, out Arg.Any<WorkspaceDocument>()).Returns(call => { call[1] = lone; return true; });
+        _parsing.ParseDocumentAsync(uri, Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult(new ModuleParser().Parse(uri, ParsingClientService.ModuleSourceOf(lone))));
+
+        var answer = await Sut().RenameAsync(uri, new Position(0, 13), "Display", CancellationToken.None);
+
+        Assert.IsNotNull(answer.Value, answer.Refusal);
+        var changes = answer.Value.DocumentChanges!.Select(change => change.TextDocumentEdit!).ToList();
+        Assert.AreEqual(uri.AbsoluteUri, changes.Single().TextDocument.Uri.ToUri().AbsoluteUri, "Helpers' own Show is not renamed");
+        Assert.AreEqual(5, changes.Single().TextDocument.Version);
+        CollectionAssert.AreEqual(new[] { new Range(0, 11, 0, 15) }, changes.Single().Edits.Select(edit => edit.Range).ToArray());
+    }
+
     // a module the client never opened has no version the client knows: its edits name none, as null on the wire, and are of the file as it is on disk.
     [TestMethod]
     public async Task ARename_ThatEditsAModuleTheClientHasNotOpened_NamesNoVersionForIt()

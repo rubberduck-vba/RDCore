@@ -101,6 +101,27 @@ public sealed class CompiledStringTests
             "    If StrPtr(U) = 0 Then Nulls = Nulls * 2 + 1 Else Nulls = Nulls * 2",
             "End Function"), "Nulls", recoveries: 2);
 
+    // a String compiled code assigns is a BSTR of its own (MS-VBA makes one per assignment, observed in Excel): StrPtr gives the same address at each read
+    // until the next assignment, and another after it, even of the same literal, whose .NET string is the same object each time: 1 + 2. The three statements
+    // that call StrPtr are the interpreter's: 3.
+    [TestMethod]
+    public async Task AStringAssigned_IsAtOneAddressUntilTheNextAssignment()
+        => await AssertAlikeAsync(Program(
+            "Public Sub Main()",
+            "    Debug.Print Pointers()",
+            "End Sub",
+            "Private Function Pointers() As Long",
+            "    Dim S As String",
+            "    Dim P As Variant",
+            "    Dim Q As Variant",
+            "    S = \"ab\"",
+            "    P = StrPtr(S)",
+            "    Q = StrPtr(S)",
+            "    If P = Q Then Pointers = 1",
+            "    S = \"ab\"",
+            "    If StrPtr(S) <> P Then Pointers = Pointers + 2",
+            "End Function"), "Pointers", recoveries: 3, expected: "| 3 |");
+
     // a String that ends with a lone byte is joined byte by byte, by the interpreter: compiled code reads no text of it, and hands it each statement that does.
     // S = ChrB(65) returns a String compiled code holds no text of, T = S & "x" joins the lone byte, and Odd = LenB(T) reads it; T = S & "!" and the LenB
     // of that even String are compiled: 3.

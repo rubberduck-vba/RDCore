@@ -303,6 +303,22 @@ public sealed class DiagnoseDocumentHandlerTests
         Assert.AreEqual(FirstLineOfTheBody, diagnostic.Range.Start.Line);
     }
 
+    // MS-VBAL 5.6.9.3.5: a division by zero is error 11, wherever the zero comes from: a literal, or a constant and an expression of it.
+    [TestMethod]
+    [DataRow("Debug.Print 1 / 0", DisplayName = "printed: literal / literal 0")]
+    [DataRow("n = 1 / 0", DisplayName = "assigned: literal / literal 0")]
+    [DataRow("Const Z = 0 ;; n = 10 / (Z * 2)", DisplayName = "assigned: literal / a constant and an expression")]
+    [DataRow("Const Z = 0 ;; Debug.Print 10 / (Z * 2)", DisplayName = "printed: literal / a constant and an expression")]
+    public async Task ADivisionByZero_TheCodeRaisesWheneverItRuns_IsAnError_WhereItIsRaised(string line)
+    {
+        var lines = line.Split(" ;; ");
+        var diagnostic = (await RuntimeDiagnosticsOfAsync(lines)).Single();
+
+        Assert.AreEqual("VBR00011", diagnostic.Code!.Value.String);
+        Assert.AreEqual(DiagnosticSeverity.Error, diagnostic.Severity);
+        Assert.AreEqual(FirstLineOfTheBody + lines.Length - 1, diagnostic.Range.Start.Line);
+    }
+
     // what is not known to happen is not said: a Byte() is a String, a Variant can hold a Long, and a Long can fit an Integer.
     [TestMethod]
     [DataRow("s = b", DisplayName = "a Byte() assigned to a String")]

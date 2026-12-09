@@ -112,6 +112,63 @@ public sealed class ProjectAnalysisSessionTests
     private static string[] MembersOf(SDK.Runtime.Abstract.Execution.IRuntimeSession session, string root, string module)
         => [.. session.Symbols.MembersOf(SymbolUri.Module(root, module)).Select(member => member.Name).Order(StringComparer.OrdinalIgnoreCase)];
 
+    private Task<HostProjectAnalyzeResult> AnalyzeImplicitAsync(Uri root)
+    {
+        var options = Microsoft.Extensions.Options.Options.Create(new RDCore.SDK.Server.Configuration.SdkAppOptions());
+        return new HostProjectAnalyzeHandler(_runtime, _analyses, TestProjectFileLoader.Of(_files), options, NullLogger<HostProjectAnalyzeHandler>.Instance)
+            .Handle(new HostProjectAnalyzeParams { WorkspaceRoot = root, Implicit = true }, CancellationToken.None);
+    }
+
+    private static string[] ReferencesOf(SDK.Runtime.Abstract.Execution.IRuntimeSession session)
+        => [.. session.References.Select(reference => reference.Name).Order(StringComparer.OrdinalIgnoreCase)];
+
+    // the implicit project of a document no project lists has no folder to read: it has the name and the libraries of the project the host runs, as the
+    // language server binds the document, and none of the workspace's projects.
+    [TestMethod]
+    public async Task AnImplicitProject_IsComposedOfNoFolder_WithTheLibrariesTheRunningProjectReferences()
+    {
+        await ComposeAppAsync();
+        var root = SymbolUri.Root(Path.Combine(Path.GetTempPath(), "LoneFolder", "Lone.bas"));
+
+        var analyzed = await AnalyzeImplicitAsync(root);
+
+        Assert.IsTrue(analyzed.Composed);
+        Assert.AreEqual(0, analyzed.ModuleCount, "it has no module until the language server defines the document in it");
+        Assert.IsTrue(_analyses.TryGet(root, out var analysis));
+        Assert.AreEqual(_runtime.Composed!.Project.Name, analysis.ProjectName, "the name of the running project, and not the folder's");
+        CollectionAssert.AreEqual(ReferencesOf(_runtime.Session), ReferencesOf(analysis.Session));
+    }
+
+    // it is composed once the runtime session is, as any project is: before, the language server asks again at its next sync.
+    [TestMethod]
+    public async Task AnImplicitProject_IsNotComposedBeforeTheRuntimeSessionIs()
+    {
+        var root = SymbolUri.Root(Path.Combine(Path.GetTempPath(), "rdcore-implicit-early", "Lone.bas"));
+
+        var analyzed = await AnalyzeImplicitAsync(root);
+
+        Assert.IsFalse(analyzed.Composed);
+        Assert.IsFalse(_analyses.TryGet(root, out _));
+    }
+
+    // the session is set a moment before what it was composed from is: a request that arrives between the two is answered as one before the session is.
+    [TestMethod]
+    public async Task AnImplicitProject_IsNotComposed_WhileWhatTheSessionWasComposedFromIsNotSetYet()
+    {
+        var provider = Substitute.For<IEnvironmentSessionProvider>();
+        provider.IsComposed.Returns(true);
+        provider.Composed.Returns((ComposedProject?)null);
+        var root = SymbolUri.Root(Path.Combine(Path.GetTempPath(), "rdcore-implicit-between", "Lone.bas"));
+        var options = Microsoft.Extensions.Options.Options.Create(new RDCore.SDK.Server.Configuration.SdkAppOptions());
+        var handler = new HostProjectAnalyzeHandler(
+            provider, _analyses, TestProjectFileLoader.Of(_files), options, NullLogger<HostProjectAnalyzeHandler>.Instance);
+
+        var analyzed = await handler.Handle(new HostProjectAnalyzeParams { WorkspaceRoot = root, Implicit = true }, CancellationToken.None);
+
+        Assert.IsFalse(analyzed.Composed);
+        Assert.IsFalse(_analyses.TryGet(root, out _));
+    }
+
     [TestMethod]
     public async Task AnotherProject_IsAnalyzedInASessionOfItsOwn_AndItsModuleIsAskedForByItsAddress()
     {
