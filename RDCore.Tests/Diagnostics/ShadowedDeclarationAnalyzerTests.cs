@@ -198,7 +198,8 @@ public sealed class ShadowedDeclarationAnalyzerTests
 
     [TestMethod]
     [DataRow("Public Sub Main(ByVal ValidationManager As Object) ;; Debug.Print ValidationManager ;; End Sub", DisplayName = "a parameter read")]
-    [DataRow("Public Sub Main(ByVal ValidationManager As Object) ;; ValidationManager.Validate ;; End Sub", DisplayName = "a parameter, the left side of a call")]
+    [DataRow("Public Sub Main(ByVal ValidationManager As Object) ;; ValidationManager.Validate ;; End Sub",
+        DisplayName = "a parameter, the left side of a call")]
     [DataRow("Public Property Get ValidationManager() As Object ;; End Property ;; Public Sub Main() ;; ValidationManager.Validate ;; End Sub",
         DisplayName = "a property, used as a simple name by another procedure")]
     public async Task ADefaultInstanceHiddenByADeclarationUsedAsAValue_IsReported(string program)

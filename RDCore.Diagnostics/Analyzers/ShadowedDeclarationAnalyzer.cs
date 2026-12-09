@@ -50,7 +50,8 @@ internal sealed class ShadowedDeclarationAnalyzer : IModuleAnalyzer
             && !fact.Flags.HasFlag(ValueExpressionSemanticFlags.ResultDiscarded);
 
     // the accessors of a property are one declaration, each with an address of its own.
-    private static bool IsSameDeclaration(Uri one, Uri other) => string.Equals(WithoutAccessor(one), WithoutAccessor(other), StringComparison.OrdinalIgnoreCase);
+    private static bool IsSameDeclaration(Uri one, Uri other)
+        => string.Equals(WithoutAccessor(one), WithoutAccessor(other), StringComparison.OrdinalIgnoreCase);
 
     private static string WithoutAccessor(Uri address)
     {
