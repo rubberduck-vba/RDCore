@@ -45,6 +45,7 @@ internal sealed partial class ProcedureEmitter
         [nameof(ArrayOperations.VariantElement)] = nameof(ArrayOperations.KeptVariantElement),
         [nameof(ArrayOperations.VariantElementToRead)] = nameof(ArrayOperations.KeptVariantElementToRead),
         [nameof(ArrayOperations.ElementCell)] = nameof(ArrayOperations.KeptElementCell),
+        [nameof(ArrayOperations.HeldElement)] = nameof(ArrayOperations.KeptHeldElement),
         [nameof(ArrayOperations.Bound)] = nameof(ArrayOperations.KeptBound),
     };
 
@@ -80,8 +81,8 @@ internal sealed partial class ProcedureEmitter
     // (EmitReload), and no array is kept.
     private bool KeepsArrays(CompiledStep step) => step switch
     {
-        LetStep or TextLetStep or TextAppendStep or ElementLetStep or VariantElementLetStep or TextElementLetStep or BranchStep or LoopBackStep or ForOpenStep
-            => !ProcedureAnalysis.MakesACall(step),
+        LetStep or TextLetStep or TextAppendStep or ElementLetStep or VariantElementLetStep or TextElementLetStep or VariantElementTextLetStep or BranchStep
+            or LoopBackStep or ForOpenStep => !ProcedureAnalysis.MakesACall(step),
         JumpStep jump => !_analysis.LeavesForEach(jump.Offset, jump.Target),
         ForNextStep => true,
         _ => false,
@@ -93,6 +94,9 @@ internal sealed partial class ProcedureEmitter
         EmitSlotCells(_arrays, nameof(CompiledActivation.ArrayCellOf));
         EmitForgetArrays();
     }
+
+    // whether an array is the one a Variant holds, whose elements are of a type known only when one is found (ArrayOperations.HeldElement).
+    private bool IsHeldByAVariant(int array) => array < 0 && _analysis.HeldArrays[~array].Variant is not null;
 
     // the cell an array is held in, onto the stack: an array slot's local; the array an array field is, found through its record now, none when there is no
     // record; or the cell of the Variant that holds it. ArrayOperations finds nothing in what holds no array.
@@ -124,13 +128,15 @@ internal sealed partial class ProcedureEmitter
     // as the interpreter evaluates them, where MS-VBAL §5.4.3.8 evaluates the value first (as EmitElementAndValue does for a value that calls). The same
     // element read in the value, at subscripts that are the same expressions, is then that cell. Nothing in between finds another array: the value calls
     // nothing (pure), so no variable a subscript reads changes, and the holder holds the same array. Subscripts are compared as the nodes they are; one
-    // made of a list (an element in a subscript) is never the same, and its element is found again.
-    private (int Array, IReadOnlyList<PayloadNode> Subscripts, LocalBuilder Cell, LocalBuilder? Index)? _found;
+    // made of a list (an element in a subscript) is never the same, and its element is found again. What the find of an element of the array a Variant
+    // holds gives (ArrayOperations.HeldElement), which may be the array, is that find's alone.
+    private (int Array, IReadOnlyList<PayloadNode> Subscripts, string Find, LocalBuilder Cell, LocalBuilder? Index)? _found;
 
-    private T EmitFoundIn<T>(int array, IReadOnlyList<PayloadNode> subscripts, LocalBuilder cell, LocalBuilder? index, bool pure, Func<T> emitValue)
+    private T EmitFoundIn<T>(int array, IReadOnlyList<PayloadNode> subscripts, string find, LocalBuilder cell, LocalBuilder? index, bool pure,
+        Func<T> emitValue)
     {
         var outer = _found;
-        _found = pure ? (array, subscripts, cell, index) : null;
+        _found = pure ? (array, subscripts, find, cell, index) : null;
         try
         {
             return emitValue();
@@ -160,7 +166,7 @@ internal sealed partial class ProcedureEmitter
         }
 
         var cell = EmitElementOf(array, subscripts, find, kind, failure, orNone: false, out var index);
-        var evaluated = EmitFoundIn(array, subscripts, cell, index, pure: !runsCode, emitValue);
+        var evaluated = EmitFoundIn(array, subscripts, find, cell, index, pure: !runsCode, emitValue);
         if (runsCode)
         {
             cell = EmitElementOf(array, subscripts, find, kind, failure, orNone: false, out index);
@@ -199,20 +205,42 @@ internal sealed partial class ProcedureEmitter
 
             // what the Variant element holds decides what its Let is, as a Variant variable's does (VariantLetStep): one the evaluation on payloads declines
             // (of a String, over an object) the interpreter runs alone, and compiled code goes on after it. Of the array a Variant holds, a Let whose
-            // subscripts call, as its value does, is the interpreter's (ProcedureAnalysis.CallsAsAVariantAccessor).
+            // subscripts call, as its value does, is the interpreter's (ProcedureAnalysis.CallsAsAVariantAccessor); an element of a scalar kind is assigned
+            // the value let-coerced to it (ArrayOperations.WriteHeld).
             case VariantElementLetStep { Element: var element } let:
             {
                 var failure = RecoverAt(let.Offset);
-                var (cell, _, value) = EmitElementAndValue(element.Array, element.Subscripts, nameof(ArrayOperations.VariantElement), null, failure,
-                    let.Value, () =>
+                var held = IsHeldByAVariant(element.Array);
+                var find = held ? nameof(ArrayOperations.HeldElement) : nameof(ArrayOperations.VariantElement);
+                var (cell, index, value) = EmitElementAndValue(element.Array, element.Subscripts, find, null, failure, let.Value, () =>
                 {
                     var evaluated = _il.DeclareLocal(typeof(VariantPayload));
                     EmitVariantInto(let.Value, evaluated, failure);
                     return evaluated;
                 });
                 _il.Emit(OpCodes.Ldloc, cell);
+                if (held)
+                {
+                    _il.Emit(OpCodes.Ldloc, index!);
+                }
+
                 _il.Emit(OpCodes.Ldloc, value);
-                _il.Emit(OpCodes.Call, Variants.GetMethod(nameof(VariantOperations.Write))!);
+                var write = held ? ArraySupport.GetMethod(nameof(ArrayOperations.WriteHeld)) : Variants.GetMethod(nameof(VariantOperations.Write));
+                _il.Emit(OpCodes.Call, write!);
+                _il.Emit(OpCodes.Brfalse, Fail(failure));
+                break;
+            }
+
+            // a copy of the text, into the Variant's cell (VariantOperations.WriteText): an element of the array a Variant holds that is none is the
+            // interpreter's, which let-coerces the String to the element's type.
+            case VariantElementTextLetStep { Element: var element } let:
+            {
+                var failure = RecoverAt(let.Offset);
+                var (cell, _, text) = EmitElementAndValue(element.Array, element.Subscripts, nameof(ArrayOperations.VariantElement), null, failure,
+                    let.Value, () => EmitTextInto(let.Value, failure));
+                _il.Emit(OpCodes.Ldloc, cell);
+                _il.Emit(OpCodes.Ldloc, text);
+                _il.Emit(OpCodes.Call, Variants.GetMethod(nameof(VariantOperations.WriteText))!);
                 _il.Emit(OpCodes.Brfalse, Fail(failure));
                 break;
             }
@@ -377,7 +405,19 @@ internal sealed partial class ProcedureEmitter
         }
 
         // an element read as a value is found where its value is, the variable of a scalar type a param array element refers to included; the element an
-        // instruction found to write (EmitFoundIn) is a Variant's cell, read as it is.
+        // instruction found to write (EmitFoundIn) is a Variant's cell, read as it is. Of the array a Variant holds, one of a scalar kind is read as the
+        // Variant that holds its value (ArrayOperations.ReadHeld).
+        if (IsHeldByAVariant(element.Array))
+        {
+            var found = EmitElementOf(element.Array, element.Subscripts, nameof(ArrayOperations.HeldElement), null, failure, orNone: false, out var index);
+            _il.Emit(OpCodes.Ldloc, found);
+            _il.Emit(OpCodes.Ldloc, index!);
+            _il.Emit(OpCodes.Ldloca, result);
+            _il.Emit(OpCodes.Call, ArraySupport.GetMethod(nameof(ArrayOperations.ReadHeld))!);
+            _il.Emit(OpCodes.Brfalse, failure);
+            return;
+        }
+
         var cell = EmitElementCellOf(element.Array, element.Subscripts, nameof(ArrayOperations.VariantElementToRead), null, failure);
         _il.Emit(OpCodes.Ldloc, cell);
         _il.Emit(OpCodes.Ldloca, result);
@@ -435,7 +475,9 @@ internal sealed partial class ProcedureEmitter
     private LocalBuilder EmitElementOf(int array, IReadOnlyList<PayloadNode> elementSubscripts, string find, ScalarKind? kind, Label failure, bool orNone,
         out LocalBuilder? index, bool arrayFirst = false)
     {
-        if (_found is { } found && found.Array == array && found.Subscripts.SequenceEqual(elementSubscripts))
+        var heldFind = find == nameof(ArrayOperations.HeldElement);
+        if (_found is { } found && found.Array == array && found.Subscripts.SequenceEqual(elementSubscripts)
+            && found.Find == nameof(ArrayOperations.HeldElement) == heldFind)
         {
             index = found.Index;
             return found.Cell;
@@ -484,7 +526,7 @@ internal sealed partial class ProcedureEmitter
             }
         }
 
-        index = kind is null ? null : _il.DeclareLocal(typeof(int));
+        index = kind is null && !heldFind ? null : _il.DeclareLocal(typeof(int));
         if (index is not null)
         {
             _il.Emit(OpCodes.Ldloca, index);

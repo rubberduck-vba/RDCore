@@ -46,7 +46,7 @@ public struct KeptArray
         (_lower0, _upper0, _length0) = _rank > 0 ? (dimensions[0].LowerBound, dimensions[0].UpperBound, dimensions[0].Length) : default;
         (_lower1, _upper1, _length1) = _rank > 1 ? (dimensions[1].LowerBound, dimensions[1].UpperBound, dimensions[1].Length) : default;
         (_lower2, _upper2, _length2) = _rank > 2 ? (dimensions[2].LowerBound, dimensions[2].UpperBound, dimensions[2].Length) : default;
-        _bytesKind = ScalarKinds.Of(array.ItemType) is { } kind && ArrayOperations.HoldsBytesOf(array, kind) ? kind : null;
+        _bytesKind = ArrayOperations.BytesKindOf(array);
         return true;
     }
 
@@ -66,6 +66,14 @@ public struct KeptArray
         }
 
         return _array;
+    }
+
+    // the array, when its elements are held as bytes, with the element's flat index; otherwise the element's cell, with index -1 (ArrayOperations.HeldElement).
+    internal object? HeldAt(object? holder, int rank, long first, long second, long third, out int index)
+    {
+        var at = IndexAt(holder, rank, first, second, third);
+        index = at >= 0 && _bytesKind is not null ? at : -1;
+        return at < 0 ? null : index >= 0 ? _array : _array!.CellAt(at);
     }
 
     private int IndexAt(object? holder, int rank, long first, long second, long third)

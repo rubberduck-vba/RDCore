@@ -24,6 +24,7 @@ internal sealed partial class ProcedureAnalysis
         ElementLetStep let => [let.Value, .. let.Element.Subscripts],
         VariantElementLetStep let => [let.Value, .. let.Element.Subscripts],
         TextElementLetStep let => [let.Value, .. let.Element.Subscripts],
+        VariantElementTextLetStep let => [let.Value, .. let.Element.Subscripts],
         LibraryMemberLetStep let => [let.Call],
         MemberFieldLetStep let => [let.Value],
         MemberLetStep let => [let.Value],
