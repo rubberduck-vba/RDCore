@@ -70,6 +70,136 @@ public sealed class RecordArgumentCompileErrorTests
         => AssertCompileError(ToVariant, procedure, statement);
 
     [TestMethod]
+    [DataRow("Public Sub Show(ByVal pt As TPair)\r\nEnd Sub", DisplayName = "of a Public Sub of a class")]
+    [DataRow("Friend Sub Show(ByVal pt As TPair)\r\nEnd Sub", DisplayName = "of a Friend Sub of a class")]
+    [DataRow("Public Function Show(ByVal pt As TPair) As Long\r\nEnd Function", DisplayName = "of a Public Function of a class")]
+    [DataRow("Public Property Let Origin(ByVal pt As TPair)\r\nEnd Property", DisplayName = "the value of a Public Property Let of a class")]
+    [DataRow("Public Property Get Origin(ByVal pt As TPair) As Long\r\nEnd Property", DisplayName = "of a Public Property Get of a class")]
+    [DataRow("Public Property Set Origin(ByVal pt As TPair)\r\nEnd Property", DisplayName = "the value of a Public Property Set of a class")]
+    [DataRow("Public Sub Show(ByVal n As Long, ByVal pt As TPair)\r\nEnd Sub", DisplayName = "after another parameter")]
+    [DataRow("Public Sub Show(ByVal n As Long, _\r\n    ByVal pt As TPair)\r\nEnd Sub", DisplayName = "after a line continuation")]
+    [DataRow("Public Sub Show(Optional ByVal n As Long, ByVal pt As TPair)\r\nEnd Sub", DisplayName = "after an optional parameter")]
+    [DataRow("Public Sub Show(ParamArray v() As Variant)\r\nEnd Sub\r\nPublic Sub Other(ByVal pt As TPair)\r\nEnd Sub",
+        DisplayName = "after a procedure that has a ParamArray")]
+    [DataRow("Private Declare PtrSafe Sub Zero Lib \"kernel32\" Alias \"RtlZeroMemory\" (ByVal pt As TPair, ByVal n As LongPtr)",
+        DisplayName = "of a Declare of a class")]
+    public async Task ARecordParameter_DeclaredByVal_OfAClassMember_IsRefused(string procedure)
+    {
+        var errors = await LoadErrorsAsync([("Box", ClassModule("Box", "Option Explicit", procedure))], Modules,
+            "Attribute VB_Name = \"Program\"\r\nOption Explicit\r\nPublic Sub Main()\r\nEnd Sub\r\n");
+
+        Assert.HasCount(1, errors, string.Join(" | ", errors));
+        Assert.StartsWith(ByVal, errors[0]);
+    }
+
+    [TestMethod]
+    public async Task ARecordParameter_DeclaredByVal_OfAnImplementedInterfaceMember_IsRefused()
+    {
+        var errors = await LoadErrorsAsync(
+            [
+                ("IShow", ClassModule("IShow", "Option Explicit", "Public Sub Show(ByVal pt As TPair)", "End Sub")),
+                ("Box", ClassModule("Box", "Option Explicit", "Implements IShow", "Private Sub IShow_Show(ByVal pt As TPair)", "End Sub")),
+            ], Modules,
+            "Attribute VB_Name = \"Program\"\r\nOption Explicit\r\nPublic Sub Main()\r\nEnd Sub\r\n");
+
+        Assert.IsNotEmpty(errors);
+        Assert.IsTrue(errors.All(e => e.StartsWith(ByVal)), string.Join(" | ", errors));
+    }
+
+    [TestMethod]
+    [DataRow("Globals.TPair", DisplayName = "qualified by its module")]
+    [DataRow("tpair", DisplayName = "in another case")]
+    public async Task ARecordParameter_DeclaredByVal_OfANamedPublicType_IsRefused(string typeName)
+    {
+        var errors = await LoadErrorsAsync([("Box", ClassModule("Box", "Option Explicit", $"Public Sub Show(ByVal pt As {typeName})", "End Sub"))], Modules,
+            "Attribute VB_Name = \"Program\"\r\nOption Explicit\r\nPublic Sub Main()\r\nEnd Sub\r\n");
+
+        Assert.HasCount(1, errors, string.Join(" | ", errors));
+        Assert.StartsWith(ByVal, errors[0]);
+    }
+
+    [TestMethod]
+    [DataRow("Private Sub Show(ByVal s As TState)\r\nEnd Sub", DisplayName = "of a Private Sub")]
+    [DataRow("Private Sub Show(ByVal s As Box.TState)\r\nEnd Sub", DisplayName = "of a Private Sub, qualified by the class")]
+    public async Task ARecordParameter_DeclaredByVal_OfAPrivateTypeOfItsClass_IsRefused(string procedure)
+    {
+        var errors = await LoadErrorsAsync(
+            [("Box", ClassModule("Box", "Option Explicit", "Private Type TState", "    X As Long", "End Type", "Private This As TState", procedure))], Modules,
+            "Attribute VB_Name = \"Program\"\r\nOption Explicit\r\nPublic Sub Main()\r\nEnd Sub\r\n");
+
+        Assert.HasCount(1, errors, string.Join(" | ", errors));
+        Assert.StartsWith(ByVal, errors[0]);
+    }
+
+    // a public member declared with a private type is refused by itself (VBC09336, recorded in Excel: lab/oracle/s61 G22, G23); both errors are MS-VBA's.
+    [TestMethod]
+    [DataRow("Public Sub Show(ByVal s As TState)\r\nEnd Sub", DisplayName = "of a Public Sub")]
+    [DataRow("Public Property Let State(ByVal s As TState)\r\nEnd Property", DisplayName = "the value of a Public Property Let")]
+    public async Task ARecordParameter_DeclaredByVal_OfAPrivateTypeOfAPublicMember_IsRefusedAsByValAndAsPrivate(string procedure)
+    {
+        var errors = await LoadErrorsAsync(
+            [("Box", ClassModule("Box", "Option Explicit", "Private Type TState", "    X As Long", "End Type", "Private This As TState", procedure))], Modules,
+            "Attribute VB_Name = \"Program\"\r\nOption Explicit\r\nPublic Sub Main()\r\nEnd Sub\r\n");
+
+        Assert.HasCount(2, errors, string.Join(" | ", errors));
+        Assert.IsTrue(errors.Any(error => error.StartsWith(ByVal)), string.Join(" | ", errors));
+        Assert.IsTrue(errors.Any(error => error.StartsWith("Private Enum and user defined types cannot be used")), string.Join(" | ", errors));
+    }
+
+    [TestMethod]
+    [DataRow("Public Sub Show(ByVal pt As TPair)\r\nEnd Sub", DisplayName = "of a Public Sub")]
+    [DataRow("Public Property Let Origin(ByVal pt As TPair)\r\nEnd Property", DisplayName = "the value of a Public Property Let")]
+    public async Task ARecordParameter_DeclaredByVal_IsInTheDeclarationErrors_OfTheModelOfItsModule(string procedure)
+    {
+        var payload = await SemanticsAsync(
+            [("Box", ClassModule("Box", "Option Explicit", procedure))],
+            "Attribute VB_Name = \"Program\"\r\nOption Explicit\r\nPublic Sub Main()\r\nEnd Sub\r\n", "Box", modules: Modules);
+
+        var errors = payload.Modules.Single().DeclarationErrors;
+        Assert.IsTrue(
+            errors.Any(error => error.Id == VBCompileErrorId.UserDefinedTypeMayNotBePassedByVal), string.Join(" | ", errors.Select(error => error.Id)));
+    }
+
+    [TestMethod]
+    public async Task ARecordParameter_DeclaredByVal_OfAFormMember_IsRefused()
+    {
+        var payload = await SemanticsAsync(
+            [], "Attribute VB_Name = \"Program\"\r\nOption Explicit\r\nPublic Sub Main()\r\nEnd Sub\r\n", "ExampleView", modules: Modules,
+            libraries: new WorkspaceLibraries(["MSForms"], UnattendedRunTests.Shipped),
+            forms: [UnattendedRunTests.ExampleView(
+                "Public Function Create(ByVal Context As Object, ByRef Dims As TPair, ByVal pt As TPair) As Object\r\nEnd Function\r\n")]);
+
+        var errors = payload.Modules.Single().DeclarationErrors.Where(error => error.Id == VBCompileErrorId.UserDefinedTypeMayNotBePassedByVal).ToArray();
+        Assert.HasCount(1, errors, "only pt is ByVal");
+    }
+
+    [TestMethod]
+    public async Task ARecordParameter_DeclaredByVal_OfADocumentMember_IsRefused()
+    {
+        var payload = await SemanticsAsync(
+            [], "Attribute VB_Name = \"Program\"\r\nOption Explicit\r\nPublic Sub Main()\r\nEnd Sub\r\n", "GameSheet", modules: Modules,
+            libraries: DocumentModuleTests.Excel,
+            documents:
+            [
+                ("GameSheet", "Option Explicit\r\nPublic Sub Show(ByVal pt As TPair)\r\nEnd Sub\r\n", RDCore.SDK.Workspace.DocClassType.ExcelWorksheet),
+            ]);
+
+        var errors = payload.Modules.Single().DeclarationErrors.Where(error => error.Id == VBCompileErrorId.UserDefinedTypeMayNotBePassedByVal).ToArray();
+        Assert.HasCount(1, errors);
+    }
+
+    [TestMethod]
+    public async Task ARecordParameter_DeclaredByVal_OfATypeOfItsOwnModule_IsRefused()
+    {
+        var errors = await LoadErrorsAsync([], [],
+            "Attribute VB_Name = \"Program\"\r\nOption Explicit\r\nPublic Type TPt\r\n    X As Long\r\nEnd Type\r\n"
+            + "Public Sub Show(ByVal pt As TPt)\r\nEnd Sub\r\nPublic Sub Main()\r\nEnd Sub\r\n");
+
+        Assert.HasCount(1, errors, string.Join(" | ", errors));
+        Assert.StartsWith(ByVal, errors[0]);
+    }
+
+    [TestMethod]
     public async Task ARecordParameter_DeclaredByVal_OfAnEvent_Compiles()
     {
         var errors = await LoadErrorsAsync([("Box", ClassModule("Box", "Option Explicit", "Public Event Changed(ByVal t As TPair)"))], Modules,
