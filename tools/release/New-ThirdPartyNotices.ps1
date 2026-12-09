@@ -552,6 +552,12 @@ if ($Executables.Count) {
         $relative = [IO.Path]::GetRelativePath($PlatformRoot, $exe.FullName).Replace('\', '/')
         $hash = Get-CodeSectionHash $exe.FullName
         $matched = @(if ($hash -and $apphosts.ContainsKey($hash)) { $apphosts[$hash] })
+        if ($matched.Count -gt 1 -and @($matched | ForEach-Object { $_.Split(' ', 2)[0] } | Select-Object -Unique).Count -eq 1) {
+            # one pack, the same code in several of its versions (an SDK with two servicing packs): one license, so take the
+            # version the copy's own path names (apphost/packs/<id>/<version>/...), or else the highest
+            $named = @($matched | Where-Object { $relative.Contains("/$($_.Replace(' ', '/'))/", [StringComparison]::OrdinalIgnoreCase) })
+            $matched = if ($named.Count -eq 1) { $named } else { @($matched | Sort-Object { [version]($_.Split(' ', 2)[1] -replace '-.*$', '') } -Descending | Select-Object -First 1) }
+        }
         if ($matched.Count -ne 1) {
             $why = if ($matched.Count) { "matches several packs ($($matched -join ', '))" } else { "is not the apphost of any Microsoft.NETCore.App.Host pack under $(($packRoots | Select-Object -Unique) -join ', ')" }
             $Failures.Add("$($relative): $why; run this where the tree was published, with that SDK, or its license is unknown")
