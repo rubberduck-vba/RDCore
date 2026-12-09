@@ -145,6 +145,7 @@ public sealed class StdLibDispatcher : IExternalCallProvider
 
     // where the legacy settings members keep their settings: the Windows Registry where the environment asks for it and this is Windows, the workspace
     // application settings otherwise (RD-VBAL §2.1.1). MachinePlatform composes them by it, and the policy decides them by it.
+    [System.Runtime.Versioning.SupportedOSPlatformGuard("windows")]
     public static bool KeepsSettingsInRegistry(RuntimeEnvironmentProfile environment) => environment.LegacyRegistrySettings && OperatingSystem.IsWindows();
 
     // what the member's declaration states (StdLibCategoryAttribute), read off its symbol.
