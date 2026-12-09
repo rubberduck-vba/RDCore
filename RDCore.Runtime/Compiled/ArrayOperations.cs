@@ -96,10 +96,11 @@ public static class ArrayOperations
         => ReadableCellOf(ElementOf(holder, rank, first, second, third));
 
     /// <summary>
-    /// The cell of an element of an array of objects (<see cref="ScalarElement"/>), whose reference <see cref="ObjectOperations"/> reads: <c>Nothing</c>, of an
-    /// element no object was ever <c>Set</c> to. One that holds no reference it reads declines there.
+    /// The cell of an element of an array of <c>String</c>s of variable length or of objects (<see cref="ScalarElement"/>). <see cref="StringOperations"/>
+    /// reads and writes the text of a <c>String</c>'s. <see cref="ObjectOperations"/> reads the reference of an object's: <c>Nothing</c>, of an element no
+    /// object was ever <c>Set</c> to. One that holds neither declines there.
     /// </summary>
-    public static object? ObjectElement(object? holder, int rank, long first, long second, long third)
+    public static object? ElementCell(object? holder, int rank, long first, long second, long third)
         => ElementOf(holder, rank, first, second, third);
 
     /// <summary>
@@ -133,10 +134,11 @@ public static class ArrayOperations
         => ReadableCellOf(kept.CellAt(holder, rank, first, second, third));
 
     /// <summary>
-    /// The cell of an element of an array of objects compiled code keeps, as <see cref="ObjectElement"/> finds it (<see cref="KeptScalarElement"/>).
+    /// The cell of an element of an array of <c>String</c>s or of objects compiled code keeps, as <see cref="ElementCell"/> finds it
+    /// (<see cref="KeptScalarElement"/>).
     /// </summary>
     /// <inheritdoc cref="KeptScalarElement" path="/param"/>
-    public static object? KeptObjectElement(ref KeptArray kept, object? holder, int rank, long first, long second, long third)
+    public static object? KeptElementCell(ref KeptArray kept, object? holder, int rank, long first, long second, long third)
         => kept.CellAt(holder, rank, first, second, third);
 
     /// <summary>

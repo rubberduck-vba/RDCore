@@ -451,6 +451,10 @@ internal sealed partial class ProcedureAnalysis
             case TextSlotNode or TextResultNode or MemberTextNode or ErrTextNode:
                 return !calledAfter;
 
+            // an element of an array of Strings is read as a String variable is, once its subscripts are evaluated.
+            case TextElementNode { Subscripts: var subscripts }:
+                return !calledAfter && subscripts.All(Admits) && !subscripts.Any(CallsTheWorkspace);
+
             case ConcatNode concat:
                 return Admits(concat.Right, ref calledAfter) && Admits(concat.Left, ref calledAfter);
 

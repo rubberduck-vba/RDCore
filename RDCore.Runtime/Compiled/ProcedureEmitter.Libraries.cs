@@ -160,6 +160,12 @@ internal sealed partial class ProcedureEmitter
             payloads[i] = EmitVariant(arguments[i], failure);
         }
 
+        // the function given an object reads its default member, which may give a holder another array: each is found in its holder again after the call.
+        if (arguments.Any(ProcedureAnalysis.GivesAVariant))
+        {
+            EmitForgetArrays();
+        }
+
         return (payloads, values);
     }
 
