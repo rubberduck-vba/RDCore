@@ -1,9 +1,3 @@
-
-    // LoadPicture reads a file, SavePicture writes one; a picture's own members reach nothing outside the session.
-    public ExecutionCategory CategoryOf(ExternalCallRequest request)
-        => request.Member.GetProperty(SymbolProperties.ExternalTarget) is { } key
-            ? LoadKeys.Contains(key) ? ExecutionCategory.FileSystemRead : SaveKeys.Contains(key) ? ExecutionCategory.FileSystemWrite : ExecutionCategory.Workspace
-            : ExecutionCategory.Workspace;
 using RDCore.External.Automation;
 using RDCore.Runtime.Execution.External.Automation;
 using RDCore.Runtime.LanguageCore.Errors;
@@ -65,6 +59,13 @@ public sealed class PictureCallProvider(IRuntimeSession session) : IExternalCall
     private const int Failed = unchecked((int)0x80004005);
 
     private int _handles;
+
+    // LoadPicture reads a file, SavePicture writes one; a picture's own members reach nothing outside the session.
+    public ExecutionCategory CategoryOf(ExternalCallRequest request)
+        => request.Member.GetProperty(SymbolProperties.ExternalTarget) is not { } key ? ExecutionCategory.Workspace
+            : LoadKeys.Contains(key) ? ExecutionCategory.FileSystemRead
+            : SaveKeys.Contains(key) ? ExecutionCategory.FileSystemWrite
+            : ExecutionCategory.Workspace;
 
     /// <inheritdoc/>
     public bool CanDispatch(ExternalCallRequest request)
