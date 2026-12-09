@@ -2,6 +2,7 @@
 using RDCore.CLI.App.Commands;
 using RDCore.CLI.ConsoleIO;
 using RDCore.SDK.Workspace;
+using RDCore.SDK.Workspace.Forms;
 using System.IO.Abstractions.TestingHelpers;
 
 namespace RDCore.Tests.Cli;
@@ -94,6 +95,51 @@ public sealed class NewWorkspaceCommandTests
         CollectionAssert.AreEquivalent(new[] { "Module1.BAS", "UserForm1.frm" }, written);
         Assert.IsTrue(written.All(SupportedLanguages.RDVBA.IsSourceFile), "the files RD-VBA is written in");
         CollectionAssert.AreEquivalent(new[] { "Gauge.ctl", "UserForm1.frx" }, project.OtherFiles.Select(other => other.RelativeUri).ToArray());
+    }
+
+    [TestMethod]
+    public async Task Scan_AFolderWithUserForms_ReferencesMSFormsOnce()
+    {
+        var (sut, fs) = NewSut(("One.frm", UserForm("One")), ("sub/Two.FRM", UserForm("Two")), ("Module1.bas", ""));
+
+        await sut.ExecuteAsync([Root], CancellationToken.None);
+
+        var references = (await LoadProjectAsync(fs)).References;
+        Assert.AreEqual("MSForms", references.Single().Name);
+    }
+
+    [TestMethod]
+    public async Task Scan_AVisualBasic6Form_ReferencesNothing()
+    {
+        var (sut, fs) = NewSut(("Form1.frm", "VERSION 5.00\r\nBegin VB.Form Form1 \r\n   Caption = \"Form1\"\r\nEnd\r\n"));
+
+        await sut.ExecuteAsync([Root], CancellationToken.None);
+
+        Assert.IsEmpty((await LoadProjectAsync(fs)).References);
+    }
+
+    [TestMethod]
+    public async Task Scan_AFolderWithoutForms_ReferencesNothing()
+    {
+        var (sut, fs) = NewSut(("Module1.bas", ""), ("Class1.cls", ""), ("One.frx", "x"));
+
+        await sut.ExecuteAsync([Root], CancellationToken.None);
+
+        Assert.IsEmpty((await LoadProjectAsync(fs)).References);
+    }
+
+    // a VBA UserForm's header names the designer by its class identifier
+    private static string UserForm(string name)
+        => $"VERSION 5.00\r\nBegin {{{FormDesigner.MSFormsClassId.ToString().ToUpperInvariant()}}} {name} \r\n   OleObjectBlob = \"{name}.frx\":0000\r\nEnd\r\n";
+
+    [TestMethod]
+    public async Task Empty_WithFormsInTheFolder_ReferencesNothing()
+    {
+        var (sut, fs) = NewSut(("One.frm", UserForm("One")));
+
+        await sut.ExecuteAsync([Root, "--empty"], CancellationToken.None);
+
+        Assert.IsEmpty((await LoadProjectAsync(fs)).References);
     }
 
     [TestMethod]
