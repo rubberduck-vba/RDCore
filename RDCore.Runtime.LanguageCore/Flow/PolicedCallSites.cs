@@ -1,0 +1,114 @@
+using RDCore.Runtime.LanguageCore.Instructions;
+using RDCore.Runtime.LanguageCore.StdLib;
+using RDCore.SDK.Model;
+using RDCore.SDK.Model.AST.Abstract;
+using RDCore.SDK.Model.AST.Statements;
+using RDCore.SDK.Model.Source;
+using RDCore.SDK.Model.Symbols;
+using RDCore.SDK.Model.Symbols.Abstract;
+using RDCore.SDK.Model.Symbols.VBProject;
+using RDCore.SDK.Runtime;
+using RDCore.SDK.Semantics;
+
+namespace RDCore.Runtime.LanguageCore.Flow;
+
+/// <summary>
+/// A place in a procedure that reaches outside the program by what its code binds to, with no evaluation: what an execution policy decides before the run.
+/// </summary>
+/// <param name="Location">Where the procedure reaches it.</param>
+/// <param name="Target">What it reaches, as the program names it: the member called, or the statement.</param>
+/// <param name="Categories">
+/// The categories it falls in. More than one where which one depends on the run: an <c>Open</c> for <c>Binary</c> or <c>Random</c> with <c>Access Read</c>
+/// reads a file that is there and writes one that is not.
+/// </param>
+public sealed record PolicedCallSite(SourceLocation Location, string Target, IReadOnlyList<ExecutionCategory> Categories);
+
+/// <summary>
+/// The places of a procedure that reach outside the program by what its code binds to: a call of a <c>Declare</c>d procedure, a call of a standard-library
+/// member whose declaration states a category, an <c>Open</c> statement by its mode and access, and a <c>Name</c> statement.
+/// </summary>
+/// <remarks>
+/// A call decided by its arguments or by what it is called on is not here: <c>CreateObject</c>, <c>GetObject</c>, <c>CallByName</c>, a late-bound member, a
+/// member of a library the platform implements in a provider of its own, and a <c>New</c> of a library's class, which is the policy's only where no provider of
+/// the platform answers it. A <c>Registry</c> member is listed as <c>Registry</c>; whether the settings are kept there is the environment's to say.
+/// </remarks>
+public static class PolicedCallSites
+{
+    /// <summary>
+    /// The places of the procedure that reach outside the program, each once, in the order of its instructions.
+    /// </summary>
+    /// <param name="instructions">The procedure's lowered body.</param>
+    /// <param name="model">What the static pass found out about the procedure: what each expression binds to.</param>
+    /// <param name="scopes">The scopes of the workspace, which declare what a binding names.</param>
+    public static IEnumerable<PolicedCallSite> Of(InstructionList instructions, ProcedureSemanticModel model, ScopeTree scopes)
+    {
+        foreach (var instruction in instructions.Items)
+        {
+            switch (instruction.Node)
+            {
+                case OpenStatementNode open:
+                    yield return new(open.SourceLocation, $"Open For {open.Mode ?? VBFileMode.Random}", CategoriesOf(open));
+                    break;
+
+                case KeywordStatementNode { Token: Tokens.Name } name:
+                    yield return new(name.SourceLocation, "Name", [ExecutionCategory.FileSystemWrite]);
+                    break;
+            }
+
+            if (instruction.Node is not { } statement)
+            {
+                continue;
+            }
+
+            // a call is in several of the statement's expressions (the call and its callee): each member once.
+            var reached = new HashSet<SemanticId>();
+            foreach (var node in ExpressionsOf(statement))
+            {
+                if (model.Expressions.TryGetValue(node.Identity, out var fact) && fact is { Error: null, Binding: { } binding } && reached.Add(binding)
+                    && CategoryOf(binding, scopes) is ({ } member, var category))
+                {
+                    yield return new(node.SourceLocation, member, [category]);
+                }
+            }
+        }
+    }
+
+    // a file opened for Input is read; one opened for Binary or Random with Access Read is read where it is there, and written where it is not, which it
+    // creates; any other is written (MS-VBAL §5.4.5.1). An Open without a mode is Random.
+    private static IReadOnlyList<ExecutionCategory> CategoriesOf(OpenStatementNode open)
+        => open.Mode switch
+        {
+            VBFileMode.Input => [ExecutionCategory.FileSystemRead],
+            VBFileMode.Binary or VBFileMode.Random or null when open.Access is VBFileAccessMode.Read
+                => [ExecutionCategory.FileSystemRead, ExecutionCategory.FileSystemWrite],
+            _ => [ExecutionCategory.FileSystemWrite],
+        };
+
+    // a Declare'd procedure is a library import; a standard-library member is what its declaration states (StdLibSymbolProperties.Category).
+    private static (string Member, ExecutionCategory Category)? CategoryOf(SemanticId binding, ScopeTree scopes)
+        => FlowSymbols.SymbolOf(scopes, binding) switch
+        {
+            { } import when import is VBExternalFunctionMemberSymbol or VBExternalSubMemberSymbol => (import.Name, ExecutionCategory.LibraryImports),
+            { } member when StdLibSymbolReader.QualifiedNameOf(binding.Uri) is { } qualified
+                && member.GetProperty(StdLibSymbolProperties.Category) is not ExecutionCategory.Workspace and var category => (qualified, category),
+            _ => null,
+        };
+
+    // what the statement itself evaluates, not what is in the blocks it guards: those are instructions of their own.
+    private static IEnumerable<SyntaxNode> ExpressionsOf(SyntaxNode node)
+    {
+        foreach (var child in node.Children)
+        {
+            if (child is StatementNode)
+            {
+                continue;
+            }
+
+            yield return child;
+            foreach (var descendant in ExpressionsOf(child))
+            {
+                yield return descendant;
+            }
+        }
+    }
+}

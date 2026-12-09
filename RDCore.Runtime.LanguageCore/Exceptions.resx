@@ -648,6 +648,9 @@
   <data name="VBCompileError_ModuleDirectiveStatedDifferently_Verbose" xml:space="preserve">
     <value>'{1}' says otherwise than another part of module '{0}': state it in one part, or the same way in each.</value>
   </data>
+  <data name="VBCompileError_BlockedByExecutionPolicy" xml:space="preserve">
+    <value>Blocked by the execution policy</value>
+  </data>
   <data name="VBCompileError_NameIsAProject_Verbose" xml:space="preserve">
     <value>'{0}' is a project: it qualifies the names of what it declares, as in '{0}.Len', and is no value of its own.</value>
   </data>

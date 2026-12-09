@@ -150,6 +150,17 @@ internal static class ModuleWorkspace
         => RunCoreAsync(classes, program, errorsOnly: true, libraries: libraries, language: language);
 
     /// <summary>
+    /// Loads the workspace like <see cref="LoadErrorsAsync(IReadOnlyList{ValueTuple{string, string}}, string)"/>, for a project that references libraries,
+    /// in an environment <paramref name="environment"/> says more of.
+    /// </summary>
+    /// <param name="program">The source of the <c>Program</c> standard module.</param>
+    /// <param name="libraries">The libraries the project references.</param>
+    /// <param name="environment">What else the environment says, given the profile the other arguments make.</param>
+    public static Task<string[]> LoadErrorsAsync(
+        string program, WorkspaceLibraries libraries, Func<RuntimeEnvironmentProfile, RuntimeEnvironmentProfile> environment)
+        => RunCoreAsync([], program, errorsOnly: true, libraries: libraries, environment: environment);
+
+    /// <summary>
     /// Loads the workspace like <see cref="LoadErrorsAsync(IReadOnlyList{ValueTuple{string, string}}, string)"/>, with document modules: <c>.doccls</c> files the
     /// project says are the code of a host's document (<c>Super</c>), loaded as the platform loads them; for a project that references libraries, or only the
     /// standard library when <paramref name="libraries"/> is <see langword="null"/>.

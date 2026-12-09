@@ -130,6 +130,7 @@ public sealed class ModuleLoader(IRuntimeSession session, ProgramImage image, IE
         var sweepable = new List<(VBTypeMemberSymbol Procedure, InstructionList Body)>();
         var swept = new HashSet<SemanticId>();
         var headerErrors = ImmutableArray.CreateBuilder<VBCompileErrorInfo>();
+        var haltedErrors = ImmutableArray.CreateBuilder<VBCompileErrorInfo>();
         var unanalyzedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         // the subtypes of the module's Variant locals: the one that reaches each read that has one, which is all the sweep trusts of a read (ModuleSweep), and
         // those the writes of each give it.
@@ -201,6 +202,7 @@ public sealed class ModuleLoader(IRuntimeSession session, ProgramImage image, IE
                 EmptiedControlReads = ForEachControlAnalysis.Of(model, lowering.InstructionList, automaticLocals),
                 JumpsIntoLoops = JumpIntoLoopAnalysis.Of(lowering.InstructionList),
             });
+            haltedErrors.AddRange(HaltedIn(lowering.InstructionList, model));
             // a declaration that repeats another resolves to the symbol of the first, whose code is the one the session has: the repeat is an error of
             // the declarations, and its code is not evaluated for it.
             if (model.IsValid && swept.Add(procedure.SemanticId))
@@ -227,6 +229,7 @@ public sealed class ModuleLoader(IRuntimeSession session, ProgramImage image, IE
         var declarationErrors = precompiled.Errors
             .AddRange(ModuleNameStaticSemantics.CheckReferences(syntaxTree, module, session.Symbols.Scopes.Global))
             .AddRange(headerErrors)
+            .AddRange(haltedErrors)
             .AddRange(constantErrors)
             .AddRange(sizeErrors)
             .AddRange(DeclarationStaticSemanticsEvaluator.CheckSyntax(syntaxTree, blocks, new StaticSemanticsOptions(deadRanges)))
@@ -275,6 +278,25 @@ public sealed class ModuleLoader(IRuntimeSession session, ProgramImage image, IE
             LateBoundNames.Of(syntaxTree, moduleModel.Procedures), unanalyzedNames, byRefArguments, AnnotatedMembersOf(parseResult, written, members));
 
         return Loaded(module, procedures, moduleModel.CompileErrors, parseResult, deadRanges);
+    }
+
+    // the places of a procedure the environment's execution policy halts, known from its bound code before the run (RD-VBAL §2.6.2): a compile error each,
+    // so the program does not start. An Open for Binary or Random with Access Read is one only where the policy halts both what it reads and what it writes.
+    // A settings member reaches the registry only where the environment keeps its settings there, and its own settings file otherwise.
+    private IEnumerable<VBCompileErrorInfo> HaltedIn(InstructionList body, ProcedureSemanticModel model)
+    {
+        var policy = session.Environment.ExecutionPolicy;
+        if (policy.IsPassThrough)
+        {
+            return [];
+        }
+
+        var registry = StdLib.StdLibDispatcher.KeepsSettingsInRegistry(session.Environment);
+        return PolicedCallSites.Of(body, model, session.Symbols.Scopes)
+            .Where(site => site.Categories.All(category
+                => policy[category is ExecutionCategory.Registry && !registry ? ExecutionCategory.Workspace : category].Mode is ExecutionPolicyMode.Halt))
+            .Select(site => VBCompileErrorInfo.For(VBCompileErrorId.BlockedByExecutionPolicy, site.Location,
+                string.Format(Exceptions.VBCompileError_BlockedByExecutionPolicy_Verbose, site.Target, string.Join(", ", site.Categories))));
     }
 
     // the module's procedures loaded, when nothing is wrong with its code, and what is wrong with it.
