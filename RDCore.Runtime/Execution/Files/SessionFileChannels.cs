@@ -586,6 +586,9 @@ internal sealed partial class SessionFileChannels(IFileSystem fileSystem, Encodi
 
     internal bool TryResolve(ref string path) => Resolve(ref path) is null;
 
+    // whether a path names a file that is there, resolved as Open resolves it.
+    internal bool FileExists(string path) => Resolve(ref path) is null && fileSystem.File.Exists(path);
+
     // the session's current directory; null once it no longer exists, as when it is deleted while the session is in it.
     private string? CurrentDirectory() => _current is { } current && fileSystem.Directory.Exists(current) ? current : null;
 

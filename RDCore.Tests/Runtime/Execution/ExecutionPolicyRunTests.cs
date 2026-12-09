@@ -200,6 +200,26 @@ public sealed class ExecutionPolicyRunTests
         CollectionAssert.AreEqual(new[] { "0", "0", "70", "0", "70", "0", "70" }, writing);
     }
 
+    // Open for Binary or Random with Access Read reads a file that is there. Without the clause, with Write or Read Write, or of a file that is not there,
+    // which it creates, it writes.
+    [TestMethod]
+    [DataRow(VBExecutionEngine.Interpreter)]
+    [DataRow(VBExecutionEngine.Compiled)]
+    public async Task AnOpenForBinaryOrRandom_Reads_WithAccessRead_AFileThatIsThere(VBExecutionEngine engine)
+    {
+        string[] program = Raised("Open a For Binary Access Read As #1", "Close #1", "Open a For Random Access Read As #2", "Close #2",
+            "Open b For Binary Access Read As #3", "Close #3", "Open a For Binary As #4", "Close #4", "Open a For Binary Access Write As #5", "Close #5",
+            "Open a For Random Access Read Write As #6", "Close #6");
+
+        var reading = await PrintedAsync(Refusing(ExecutionCategory.FileSystemRead), engine, program);
+        var writing = await PrintedAsync(Refusing(ExecutionCategory.FileSystemWrite), engine, program);
+
+        string[] readRefused = ["70", "0", "70", "0", "0", "0", "0", "0", "0", "0", "0", "0"];
+        string[] writeRefused = ["0", "0", "0", "0", "70", "0", "70", "0", "70", "0", "70", "0"];
+        CollectionAssert.AreEqual(readRefused, reading);
+        CollectionAssert.AreEqual(writeRefused, writing);
+    }
+
     // the typed forms compiled code calls with no request, Err's number, description and source, and the standard library's members that reach nothing
     // outside the session: a policy that refuses everything changes nothing they print.
     [TestMethod]

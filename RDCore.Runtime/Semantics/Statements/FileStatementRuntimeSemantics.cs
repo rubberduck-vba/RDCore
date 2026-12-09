@@ -93,9 +93,9 @@ public sealed record class FileStatementRuntimeSemantics(
             return lengthFailure;
         }
 
-        // a file opened for Input is read; any other mode can write it.
         var detail = $"Open \"{path}\" For {mode} As #{fileNumber}";
-        if (Refused(session, mode is VBFileMode.Input ? ExecutionCategory.FileSystemRead : ExecutionCategory.FileSystemWrite, open, detail) is { } refused)
+        if (!session.Environment.ExecutionPolicy.IsPassThrough
+            && Refused(session, CategoryOfOpen(session, path, mode, open.Access), open, detail) is { } refused)
         {
             return refused;
         }
@@ -104,6 +104,15 @@ public sealed record class FileStatementRuntimeSemantics(
             ? Failed(error, open, detail)
             : RuntimeExecutionOutcome.Next;
     }
+
+    // a file opened for Input is read, and so is one opened for Binary or Random with Access Read, where it is there. Any other open writes it: it can,
+    // and it creates a file that is not there (MS-VBAL 5.4.5.1), whatever its access.
+    private static ExecutionCategory CategoryOfOpen(IRuntimeSession session, string path, VBFileMode mode, VBFileAccessMode? access)
+        => mode is VBFileMode.Input
+            || (mode is VBFileMode.Binary or VBFileMode.Random && access is VBFileAccessMode.Read
+                && session.Files is Execution.Files.SessionFileChannels channels && channels.FileExists(path))
+            ? ExecutionCategory.FileSystemRead
+            : ExecutionCategory.FileSystemWrite;
 
     /// <summary>
     /// Executes a <c>Print #</c> or <c>Write #</c> statement (<strong>MS-VBAL §5.4.5.8-9</strong>), or a bare <c>Print</c>,
