@@ -24,7 +24,13 @@ public sealed class CompiledResizedWhileReadTests
             "End Property")),
     ];
 
-    private static string Resized(string type, params string[] body) => Program([
+    // the default member gives the array another of three elements the first time it is read.
+    private static string Resized(string type, params string[] body) => Changing(type, "If UBound(Items) = 2 Then ReDim Items(1 To 3)", body);
+
+    // the default member gives the array another, one element longer, each time it is read, keeping the elements it had.
+    private static string Grown(string type, params string[] body) => Changing(type, "ReDim Preserve Items(1 To UBound(Items) + 1)", body);
+
+    private static string Changing(string type, string resize, string[] body) => Program([
         "Private Items() As " + type,
         "Public Sub Main()",
         "    ReDim Items(1 To 2)",
@@ -32,7 +38,7 @@ public sealed class CompiledResizedWhileReadTests
         "    Debug.Print \"<\" & Items(1) & \"|\" & Items(2) & \"|\" & UBound(Items) & \">\"",
         "End Sub",
         "Public Sub Resize()",
-        "    If UBound(Items) = 2 Then ReDim Items(1 To 3)",
+        "    " + resize,
         "End Sub",
         "Private Sub Changed(ByRef A() As " + type + ", ByVal V As Variant)",
         "    Dim S As String, N As Long",
@@ -70,6 +76,20 @@ public sealed class CompiledResizedWhileReadTests
             "    " + statement,
             "    Y = A(2)",
             "    Debug.Print X & \",\" & Y"), classes: Resizing, expected: expected);
+
+        Assert.IsNotNull(compiled["Changed"].Body, "Changed is compiled");
+    }
+
+    // a subscript and a value that both read the default member, which grows the array each time it is read: the value is read first, then the array its
+    // holder holds, then the subscript, which grows it again, and the element is assigned in the array read before the subscript, as the interpreter assigns
+    // it. The row pins the two engines to one order; which array MS-VBA assigns the element in is for an Excel row to say, and both engines follow it.
+    [TestMethod]
+    [DataRow("String", "CStr(V)", DisplayName = "a String")]
+    [DataRow("Long", "CLng(V)", DisplayName = "a Long")]
+    [DataRow("Variant", "CLng(V)", DisplayName = "a Variant")]
+    public async Task AnElementWhoseSubscriptAndValueGrowTheArray_IsAssignedAsTheInterpreterAssignsIt(string type, string value)
+    {
+        var compiled = await AssertAlikeAsync(Grown(type, "    A(CLng(V)) = " + value), classes: Resizing);
 
         Assert.IsNotNull(compiled["Changed"].Body, "Changed is compiled");
     }
