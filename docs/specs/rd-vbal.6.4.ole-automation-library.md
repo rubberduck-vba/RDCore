@@ -4,7 +4,7 @@
 > This section is RD-VBAL's own. MS-VBAL has no section for the OLE Automation library (`stdole`).
 
 A project that references `stdole` gets its fonts and pictures from the platform itself, on every operating system: no automation server holds them,
-and an environment that allows no automation (`AllowAutomation` false) still has them.
+and an environment whose execution policy refuses automation (`Environment.ExecutionPolicy.Automation`) has them too.
 
 ## StdFont
 

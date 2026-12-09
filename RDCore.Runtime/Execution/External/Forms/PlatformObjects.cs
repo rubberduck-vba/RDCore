@@ -16,7 +16,7 @@ namespace RDCore.Runtime.Execution.External.Forms;
 /// <summary>
 /// The objects of a session that are the platform's own although a server holds them: a program's forms, Visual Basic 6.0 forms and UserForms alike, and
 /// what they hand out of their own library. A call on one is answered by the platform (<see cref="ExternalCallRequest.IsAnsweredByPlatform"/>), which the
-/// policy over automation lets through (<see cref="AutomationPolicyInterceptor"/>): a form is the program's own user interface, even when it is a COM object
+/// policy over automation lets through (<see cref="ExecutionPolicyInterceptor"/>): a form is the program's own user interface, even when it is a COM object
 /// of the machine's.
 /// </summary>
 /// <remarks>
