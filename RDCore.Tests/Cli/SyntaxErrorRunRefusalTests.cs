@@ -48,6 +48,7 @@ public sealed class SyntaxErrorRunRefusalTests
     [DataRow("Debug.Print Tab(2) -", DisplayName = "a binary operator after a Tab clause")]
     [DataRow("Debug.Print 1; 2 *", DisplayName = "a binary operator after the second item")]
     [DataRow("If a Then a = 1 -", DisplayName = "a binary operator in the statement of an inline If")]
+    [DataRow("Debug.Print CLngLng", DisplayName = "a reserved name written without its argument, in live code")]
     public async Task AModuleWithASyntaxError_IsRefused_BeforeAnyOfItRuns(string statement)
     {
         var result = await ModuleWorkspace.RunWithSyntaxErrorsAsync(Program(
@@ -69,6 +70,8 @@ public sealed class SyntaxErrorRunRefusalTests
         DisplayName = "in the #Else of a #If True")]
     [DataRow(new[] { "#If False Then", "a = (1 +", "#End If", "Debug.Print \"next\"" }, new[] { "before", "next", "after" },
         DisplayName = "in the branch of a #If False, then a statement")]
+    [DataRow(new[] { "#If False Then", "a = CLngLng", "#End If" }, new[] { "before", "after" },
+        DisplayName = "a reserved name written without its argument (MS-VBAL 3.4)")]
     public async Task ASyntaxErrorInAnExcludedBranch_DoesNotRefuseTheRun(string[] lines, string[] printed)
     {
         var result = await ModuleWorkspace.RunWithSyntaxErrorsAsync(Program(["Dim a As Variant", "Debug.Print \"before\"", .. lines, "Debug.Print \"after\""]));
