@@ -50,9 +50,9 @@ internal sealed class SuspiciousPredeclaredInstanceAccessAnalyzer : IModuleAnaly
 
     private const string TypeName = "Information.TypeName";
 
-    // The uses that mean the default instance: it is named beside Me (compared to it, wired to it, passed with it) in the expressions of its statement, or it is
-    // given to the library's TypeName. The statement is the nearest one that holds the name, and its expressions are its own children, not those of the
-    // statements it guards: the condition of an If, not its body.
+    // The uses that mean the default instance: it is named beside Me (compared to it, wired to it, passed with it) in the expressions of its statement,
+    // or it is given to the library's TypeName. The statement is the nearest one that holds the name, and its expressions are its own children, not
+    // those of the statements it guards: the condition of an If, not its body.
     private static HashSet<SyntaxNodeId> IntendedUses(ModuleNode tree, List<ExpressionFactDto> facts, List<ExpressionFactDto> named)
     {
         var parents = tree.WrittenParents();
@@ -88,7 +88,8 @@ internal sealed class SuspiciousPredeclaredInstanceAccessAnalyzer : IModuleAnaly
         return intended;
     }
 
-    private static bool IsOrHoldsMe(ExpressionNode expression) => expression is InstanceExpressionNode || expression.Descendants().Any(node => node is InstanceExpressionNode);
+    private static bool IsOrHoldsMe(ExpressionNode expression)
+        => expression is InstanceExpressionNode || expression.Descendants().Any(node => node is InstanceExpressionNode);
 
     private static bool IsTheLibrarysTypeName(ExpressionFactDto fact)
         => fact is { Binding: { } binding } && fact.Flags.HasFlag(ValueExpressionSemanticFlags.BoundToLibrary | ValueExpressionSemanticFlags.ProcedureCall)
