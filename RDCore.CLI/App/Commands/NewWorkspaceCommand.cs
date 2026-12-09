@@ -127,7 +127,7 @@ internal sealed class NewWorkspaceCommand(
         };
     }
 
-    // what the module's designer is says it, as the platform reads a form's header: the designer block names MSForms' designer class.
+    // whether the module is a UserForm: its header's designer block names MSForms' designer class, read as the platform reads a form's header.
     private bool IsUserForm(string path)
         => ModuleHeader.DesignerOf(fileSystem.File.ReadAllText(path)) is { Class.ClassId: { } classId } && classId == FormDesigner.MSFormsClassId;
 

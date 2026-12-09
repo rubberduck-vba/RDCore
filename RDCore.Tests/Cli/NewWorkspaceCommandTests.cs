@@ -98,7 +98,7 @@ public sealed class NewWorkspaceCommandTests
     }
 
     [TestMethod]
-    public async Task Scan_AFolderWithForms_ReferencesMSFormsOnce()
+    public async Task Scan_AFolderWithUserForms_ReferencesMSFormsOnce()
     {
         var (sut, fs) = NewSut(("One.frm", UserForm("One")), ("sub/Two.FRM", UserForm("Two")), ("Module1.bas", ""));
 
