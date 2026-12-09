@@ -520,6 +520,77 @@ public sealed class BuildCommandTests
         }
     }
 
+    // a Declare call is refused (error 70) where the policy the program was built with refuses library imports, or where the platform settings file of the
+    // folder it runs in does: the stricter of the two, which neither loosens. A folder with no such file leaves the build's policy as it is.
+    [TestMethod]
+    [DataRow(null, null, false, DisplayName = "built allowing, no settings file")]
+    [DataRow(null, "\"Mode\": \"Block\"", true, DisplayName = "built allowing, the folder blocking")]
+    [DataRow("Block", null, true, DisplayName = "built blocking, no settings file")]
+    [DataRow("Block", "\"Mode\": \"Allow\", \"Audit\": \"All\"", true, DisplayName = "built blocking, the folder allowing and recording")]
+    public async Task TheBuiltProgram_RunsUnderTheStricterOfItsBuildsPolicy_AndThePolicyOfItsFolder(string? built, string? deployed, bool refused)
+    {
+        CompiledExecutionTests.RequirePayloads();
+        var fileSystem = Files(("Program.bas", Module("Program",
+            "Private Declare PtrSafe Function GetQuack Lib \"no-such-library-quack\" () As Long",
+            "Public Sub Main()",
+            "    On Error Resume Next",
+            "    Dim n As Long",
+            "    n = GetQuack()",
+            "    Debug.Print Err.Number = 70",
+            "End Sub")));
+        var policy = built is null ? ExecutionPolicy.Default : ExecutionPolicy.Default with { LibraryImports = new(Enum.Parse<ExecutionPolicyMode>(built)) };
+        var (command, messages) = Command(fileSystem, environment: RuntimeEnvironmentProfile.Default with { Policy = policy });
+        Assert.AreEqual(0, await command.ExecuteAsync([Root, "--name", "Policed", "--output", Output], CancellationToken.None),
+            string.Join("; ", messages.Select(message => message.Text)));
+
+        // the platform settings file of the folder the program runs in, on the disk: the configuration reads it there.
+        var folder = Directory.CreateTempSubdirectory("rdcore-built-policy-").FullName;
+        var settings = Path.Combine(folder, "platform-settings.json");
+        if (deployed is not null)
+        {
+            var json = $$"""{ "Configuration": { "Environment": { "ExecutionPolicy": { "LibraryImports": { {{deployed}} } } } } }""";
+            File.WriteAllText(settings, json);
+        }
+
+        var context = new AssemblyLoadContext("built program", isCollectible: true);
+        try
+        {
+            var assembly = context.LoadFromStream(new MemoryStream(fileSystem.File.ReadAllBytes(Path.Combine(Output, "Policed.dll"))));
+            var output = new StringWriter();
+            var error = new StringWriter();
+
+            var exit = await BuiltProgram.RunAsync(assembly, [], output, error, CancellationToken.None, settings: settings);
+
+            Assert.AreEqual(0, exit, error.ToString());
+            Assert.AreEqual(refused ? "True" : "False", output.ToString().Trim());
+        }
+        finally
+        {
+            context.Unload();
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    // a program built before its policy was recorded runs under what its image says of library imports and automation, as it did, and under nothing else; a
+    // program built since records its policy alone.
+    [TestMethod]
+    public void AProgramsImage_RecordsTheBuildsPolicy_AndOneBuiltBeforeItWasRecorded_RunsUnderItsSwitches()
+    {
+        var policy = ExecutionPolicy.Default with { ProcessLaunch = new(ExecutionPolicyMode.Halt, ExecutionAuditLevel.All) };
+        var json = RDCore.SDK.Platform.Protocol.PlatformJson.Serialize(BuiltEnvironment.Of(RuntimeEnvironmentProfile.Default with { Policy = policy }));
+        var recorded = RDCore.SDK.Platform.Protocol.PlatformJson.Deserialize<BuiltEnvironment>(json);
+        Assert.AreEqual(policy, recorded.BuildPolicy);
+        Assert.IsNull(recorded.AllowDllImports);
+        Assert.IsNull(recorded.AllowAutomation);
+
+        var older = System.Text.Json.Nodes.JsonNode.Parse(json)!.AsObject();
+        older.Remove(nameof(BuiltEnvironment.Policy));
+        older[nameof(BuiltEnvironment.AllowDllImports)] = false;
+        older[nameof(BuiltEnvironment.AllowAutomation)] = true;
+        var switched = RDCore.SDK.Platform.Protocol.PlatformJson.Deserialize<BuiltEnvironment>(older.ToJsonString()).BuildPolicy;
+        Assert.AreEqual(ExecutionPolicy.Default with { LibraryImports = new(ExecutionPolicyMode.Block) }, switched);
+    }
+
     // RD-VBAL §2.2.3.2: the built program runs what rdc run runs, the code of the project the project references with it, from the definitions it replays.
     [TestMethod]
     public async Task TheBuiltProgramOfAProjectThatReferencesAProject_RunsTheReferencedProjectsCode()
