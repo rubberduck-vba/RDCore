@@ -86,7 +86,9 @@ public sealed record class ExternalCallPipeline(
         foreach (var interceptor in Interceptors)
         {
             // the platform's policy reads the arguments of a call whose category depends on them; any other interceptor is given the call as it is.
-            var decision = interceptor is ExecutionPolicyInterceptor policy ? policy.Intercept(request, runner, resolver) : interceptor.Intercept(request, Session);
+            var decision = interceptor is ExecutionPolicyInterceptor policy
+                ? policy.Intercept(request, runner, resolver)
+                : interceptor.Intercept(request, Session);
             if (decision.IsBlocked)
             {
                 // MS-VBAL has a code for exactly this, so a handler written for VBA behaves as its author
