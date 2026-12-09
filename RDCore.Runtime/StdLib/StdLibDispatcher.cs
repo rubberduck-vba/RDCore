@@ -89,8 +89,7 @@ public sealed class StdLibDispatcher : IExternalCallProvider
             [typeof(IStdFormsClass)] = new StdForms(session, objects.Enumerators),
         })
         {
-            // the settings members reach the Windows Registry only where the environment keeps its settings there, as MachinePlatform composes them.
-            SettingsInRegistry = session.Environment.LegacyRegistrySettings && OperatingSystem.IsWindows(),
+            SettingsInRegistry = KeepsSettingsInRegistry(session.Environment),
         };
     }
 
@@ -143,6 +142,10 @@ public sealed class StdLibDispatcher : IExternalCallProvider
     /// (<see cref="ExecutionCategory.Registry"/>), rather than the workspace application settings, which are the workspace's own file.
     /// </summary>
     public bool SettingsInRegistry { get; init; }
+
+    // where the legacy settings members keep their settings: the Windows Registry where the environment asks for it and this is Windows, the workspace
+    // application settings otherwise (RD-VBAL §2.1.1). MachinePlatform composes them by it, and the policy decides them by it.
+    public static bool KeepsSettingsInRegistry(RuntimeEnvironmentProfile environment) => environment.LegacyRegistrySettings && OperatingSystem.IsWindows();
 
     // what the member's declaration states (StdLibCategoryAttribute), read off its symbol.
     public ExecutionCategory CategoryOf(ExternalCallRequest request)
