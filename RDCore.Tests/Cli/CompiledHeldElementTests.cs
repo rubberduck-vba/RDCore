@@ -57,7 +57,7 @@ public sealed class CompiledHeldElementTests
 
     // an element read and written in a loop, the array kept from one to the next, and found again once the Variant is given another array.
     [TestMethod]
-    public async Task AnElementOfAScalarArrayAVariantHolds_IsFoundInTheArrayItHoldsNow()
+    public async Task AnElementOfAScalarArrayAVariantHolds_IsFoundInTheArrayItHolds()
         => await AssertAlikeAsync(Program(
             "Public Sub Main()",
             "    Dim Seen(1 To 4) As Variant",

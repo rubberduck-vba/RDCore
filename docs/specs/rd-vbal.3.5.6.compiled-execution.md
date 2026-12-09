@@ -349,7 +349,7 @@ and reads its elements as `Variant`s: an element of a scalar type as a `Variant`
 - A `Let` whose value reads the element it writes, at the same subscripts (`V(R, C) = V(R, C) * 2`), finds that element once. An element read at
   other subscripts (`A(R) = A(R - 1) + A(R)`) is found at its own.
 - An element of an array of a scalar type is read and written as a variable of that type, and an element of an array of `Variant`s as a `Variant`,
-  which a `String` assigned to it gives a copy of.
+  which holds a copy of a `String` assigned to it.
   An element of an array of an enumeration is a `Long` (**MS-VBAL §5.2.3.4**). An element of an array of variable-length `String`s is read and written as
   a `String` variable (see Strings, above). An element of an array of objects can be compared with `Is` and tested with `TypeOf`.
 - The interpreter runs these statements for compiled code, which calls the interpreter's statement and copies nothing itself:
