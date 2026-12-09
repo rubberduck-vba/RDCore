@@ -213,7 +213,7 @@ A module of the client's own cannot be named after the project or a library it r
 matched in one tier (**MS-VBAL §5.6.10**), so the name would match twice, and a name qualified by it, such as `VBA.Len`, would be invalid. Such a run is not found,
 and the result says why.
 
-A workspace whose project file cannot be read loads no project, and the client is told why: an error on the `.rdproj` itself, at the place the reader stopped ([`RDC31003`](../diagnostics/rdc31003.md)), and a warning on each module, whose findings are those of a module alone. What the client runs is still run there,
+A workspace whose project file cannot be read loads no project, and the client is told why: an error on the `.rdproj` itself, at the place the reader stopped ([`RDC31003`](../diagnostics/rdc31003.md)), and a warning on each module, whose findings are those of a module alone. What the client runs is run there,
 as in a project with no modules.
 
 A client that opens no folder works in the folder the language server was started on (`--workspace`), on every system. When the client opens a folder other

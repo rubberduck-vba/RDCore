@@ -31,7 +31,8 @@ public sealed class ProjectFileUnreadableTests
 
     private const string Readable = """{ "ProjectInfo": { "Name": "Mvvm", "References": [ { "Name": "MSForms" } ] } }""";
 
-    // the shape of the author's MVVM project: References and Modules written as strings, where the format says objects (RD-VBAL §2.2.3).
+    // a project file whose references are written as their names alone, which the format 1.3 this reader reads has as objects (RD-VBAL §2.2.3.2); its
+    // modules written as their paths are the format's.
     private const string MvvmShape = """
         {
           "Version": "1.3",
@@ -64,10 +65,10 @@ public sealed class ProjectFileUnreadableTests
         return files.Unreadable ?? throw new AssertFailedException("the load failed, and the project file was not said unreadable");
     }
 
-    // each file gives the diagnostic on the .rdproj, with the reader's reason. The MVVM shape is unreadable until the project file format takes a reference by
-    // its name alone: this row goes with that change.
+    // each file gives the diagnostic on the .rdproj, with the reader's reason. The first is unreadable to a reader of the format 1.3, which has a reference
+    // as an object only.
     [TestMethod]
-    [DataRow(MvvmShape, DisplayName = "the MVVM shape: References and Modules written as strings")]
+    [DataRow(MvvmShape, DisplayName = "references written as their names alone")]
     [DataRow("""{ "ProjectInfo": { "Name": "A", "References": [ 42 ] } }""", DisplayName = "a reference written as a number")]
     [DataRow("""{ "ProjectInfo": { "Name": "A", "Modules": [ 42 ] } }""", DisplayName = "a module written as a number")]
     [DataRow("{ \"ProjectInfo\": { \"Name\": \"A\"\r\n", DisplayName = "invalid JSON: an object never closed")]
@@ -111,7 +112,7 @@ public sealed class ProjectFileUnreadableTests
         Assert.IsEmpty(await DiagnosticsOf(files).CurrentAsync(CancellationToken.None));
     }
 
-    // fixed in place, the file is read by the next load - the workspace's reload on the change - and says nothing more of it.
+    // fixed in place, the file is read by the next load (the workspace's reload on the change), and says nothing more of it.
     [TestMethod]
     public async Task AProjectFileThatIsFixed_ClearsTheDiagnostic_OnTheNextLoad()
     {
