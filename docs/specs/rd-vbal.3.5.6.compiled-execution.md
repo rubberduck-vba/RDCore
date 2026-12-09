@@ -340,8 +340,8 @@ and reads its elements as `Variant`s: an element of a scalar type as a `Variant`
 (**MS-VBAL §5.5.1.2**).
 
 - `LBound` and `UBound` read the array's bounds, whatever its element type (**MS-VBAL §3.3.5.2**).
-- It finds an element in the array the frame, the field, the record or the `Variant` holds (**MS-VBAL §5.6.13**). It keeps that array from one
-  element to the next while nothing it runs can give the variable another array: a `Let` of a scalar, of a `String` or of an element, a branch, a loop. After a statement
+- It finds an element in the array the frame, the field, the record or the `Variant` holds (**MS-VBAL §5.6.13**). It keeps that array from one element to the
+  next while nothing it runs can give the variable another array: a `Let` of a scalar, of a `String` or of an element, a branch, a loop. After a statement
   that can (a `ReDim`, an `Erase`, a `Let` of the whole array, a call, anything the interpreter runs) it finds the array again, so after a `ReDim` it
   finds the element in the new array, and after the interpreter assigns the whole record it finds the element in the record as assigned. It also finds
   the array again after a function of the standard library is given a `Variant`, since the function reads the default member of an object the `Variant`
@@ -545,8 +545,8 @@ anything other than one of the procedure's object variables and fields, a defaul
 and a member of what a call returns in any statement but one that calls inside an expression (see Calls inside an expression, above); a statement that
 calls a `Declare`d function inside an expression (`T = T + GetTickCount()`); an element of an array that compiled code does not handle (see Arrays,
 above); and a `For` whose counter or bounds compiled code does not do. Compiled code first writes its variables into the frame. The interpreter runs
-the statement, and compiled code reads the variables back and goes on wherever the statement left the procedure. A statement the interpreter runs this way behaves exactly as it does in the
-interpreter, errors included.
+the statement, and compiled code reads the variables back and goes on wherever the statement left the procedure. A statement the interpreter runs
+this way behaves exactly as it does in the interpreter, errors included.
 
 The interpreter runs a call statement that compiled code does not make (`Err.Clear`, `C.Add 1` with `C` a `Collection`, a call given a late-bound
 argument, a call of a `Declare`d procedure), a `RaiseEvent`, whose handlers may assign an argument passed to them by reference (MS-VBAL §5.4.2.20), and a `Set` it does not do (see
