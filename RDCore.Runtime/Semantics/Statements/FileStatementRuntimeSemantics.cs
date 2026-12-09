@@ -101,7 +101,7 @@ public sealed record class FileStatementRuntimeSemantics(
         }
 
         return session.Files.TryOpen(fileNumber, path, mode, access, @lock, recordLength) is { } error
-            ? Failed(error, open, $"Open \"{path}\" For {mode} As #{fileNumber}")
+            ? Failed(error, open, detail)
             : RuntimeExecutionOutcome.Next;
     }
 
