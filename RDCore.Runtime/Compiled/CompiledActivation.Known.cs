@@ -91,25 +91,25 @@ public sealed partial class CompiledActivation
         if (_returnedReference is { } reference)
         {
             _returnedReference = null;
-            cell = ReturnedCell(site, reference);
+            cell = CellAt(ref _returnedCells, site, reference);
             return reference;
         }
 
         var returned = _returnedObject;
         _returnedObject = null;
-        cell = returned is null ? null : ReturnedCell(site, returned.RuntimeValue);
+        cell = returned is null ? null : CellAt(ref _returnedCells, site, returned.RuntimeValue);
         return returned;
     }
 
     // the cells of the body's calls for an object, by site (TakeReturnedObject): made as each site is first reached, and kept with the activation.
     private ValueBindingHandle?[]? _returnedCells;
 
-    private ValueBindingHandle ReturnedCell(int site, IRuntimeValue value)
+    // the cell of a site among cells, made as the site is first reached and kept with the activation, given value.
+    private static ValueBindingHandle CellAt(ref ValueBindingHandle?[]? cells, int site, IRuntimeValue value)
     {
-        if (_returnedCells is not { } cells || site >= cells.Length)
+        if (cells is null || site >= cells.Length)
         {
-            Array.Resize(ref _returnedCells, site + 1);
-            cells = _returnedCells;
+            Array.Resize(ref cells, site + 1);
         }
 
         if (cells[site] is { } cell)

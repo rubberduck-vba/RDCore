@@ -75,16 +75,25 @@ public sealed class ObjectInstance : IObjectInstance
                 return known.Class;
             }
 
+            // the objects of a layout are of one class, which each finds at a version as the first found it.
+            if (_layout.Declared is { } shared && ReferenceEquals(shared.Table, _table) && shared.Version == _table.Version
+                && ReferenceEquals(shared.Created, _classModule))
+            {
+                _declaredClass = shared;
+                return shared.Class;
+            }
+
             var found = _table.TryGet(_classModule, _classModule.ScopeKind, out var current) && current is VBClassModuleSymbol declared
                 ? declared
                 : _classModule;
-            _declaredClass = new DeclaredClass(_table.Version, found);
+            _declaredClass = _layout.Declared = new DeclaredClass(_table, _table.Version, _classModule, found);
             return found;
         }
     }
 
-    // the class the table declared when it was at a version, kept together so a thread that reads them while another replaces them reads a pair.
-    private sealed record class DeclaredClass(int Version, VBClassModuleSymbol Class);
+    // the class a table declared, at a version, for an object created as Created, kept together so a thread that reads them while another replaces them
+    // reads them as one.
+    internal sealed record class DeclaredClass(SymbolTable Table, int Version, VBClassModuleSymbol Created, VBClassModuleSymbol Class);
 
     private DeclaredClass? _declaredClass;
 
