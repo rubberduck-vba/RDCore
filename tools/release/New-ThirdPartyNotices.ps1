@@ -556,7 +556,7 @@ if ($Executables.Count) {
             # one pack, the same code in several of its versions (an SDK with two servicing packs): one license, so take the
             # version the copy's own path names (apphost/packs/<id>/<version>/...), or else the highest
             $named = @($matched | Where-Object { $relative.Contains("/$($_.Replace(' ', '/'))/", [StringComparison]::OrdinalIgnoreCase) })
-            $matched = if ($named.Count -eq 1) { $named } else { @($matched | Sort-Object { [version]($_.Split(' ', 2)[1] -replace '-.*$', '') } -Descending | Select-Object -First 1) }
+            $matched = @(if ($named.Count -eq 1) { $named } else { $matched | Sort-Object { [version]($_.Split(' ', 2)[1] -replace '-.*$', '') } -Descending | Select-Object -First 1 })
         }
         if ($matched.Count -ne 1) {
             $why = if ($matched.Count) { "matches several packs ($($matched -join ', '))" } else { "is not the apphost of any Microsoft.NETCore.App.Host pack under $(($packRoots | Select-Object -Unique) -join ', ')" }
