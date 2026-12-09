@@ -43,7 +43,9 @@ dotnet test RDCore.slnx
 
 Une exécution réussie **doit rapporter un nombre de tests non nul**: une exécution qui ne découvre aucun test n'est pas une exécution réussie. L'option `--configuration Release` bâtit et teste de la même manière; l'intégration continue valide les deux configurations.
 
-L'intégration continue exécute tous les tests sous Windows et Linux. Sous macOS, elle n'exécute que les classes de tests marquées `[TestCategory(TestCategories.Wide)]`, au plus 1 000 tests : quelques-uns pour le système de fichiers, pour les processus et les canaux nommés, pour un programme exécuté depuis sa source et pour les diagnostics. Pour exécuter la même sélection localement, utilisez `dotnet test RDCore.slnx --filter TestCategory=Wide`.
+L'intégration continue laisse de côté les tests marqués `[TestCategory(TestCategories.Slow)]` : les tests de bout en bout qui démarrent les processus de la plateforme, et les autres qui prennent plus d'environ 200 ms. La tâche Linux donne un avertissement pour chaque test hors de cette catégorie qui prend plus d'une seconde dans l'exécution Debug et dans l'exécution Release, et son résumé liste ceux qui prennent plus de 200 ms dans les deux. Le flux de travail Slow Tests les exécute sur demande; pour les exécuter localement, utilisez `dotnet test RDCore.slnx --filter TestCategory=Slow`.
+
+L'intégration continue exécute tous les autres tests sous Windows et Linux. Sous macOS, elle n'exécute que les classes de tests marquées `[TestCategory(TestCategories.Wide)]`, au plus 1 000 tests : quelques-uns pour le système de fichiers, pour les processus et les canaux nommés, pour un programme exécuté depuis sa source et pour les diagnostics. Pour exécuter la même sélection localement, utilisez `dotnet test RDCore.slnx --filter TestCategory=Wide`.
 
 ### Bancs d'essai
 
@@ -108,7 +110,9 @@ dotnet test RDCore.slnx
 
 A successful run **must report a non-zero test count**: a run that discovers no tests is not a passing run. The `--configuration Release` switch builds and tests the same way; continuous integration validates both configurations.
 
-Continuous integration runs every test on Windows and Linux. On macOS it runs only the test classes marked `[TestCategory(TestCategories.Wide)]`, at most 1000 tests: a few each for the file system, the processes and pipes, a program run from its source, and diagnostics. To run the same selection locally, use `dotnet test RDCore.slnx --filter TestCategory=Wide`.
+Continuous integration leaves out the tests marked `[TestCategory(TestCategories.Slow)]`: the end-to-end tests that start the platform's processes, and the others that take longer than about 200 ms. The Linux job gives a warning for each test outside that category that takes over a second in both the Debug and the Release run, and its summary lists those over 200 ms in both. The Slow Tests workflow runs them on demand; to run them locally, use `dotnet test RDCore.slnx --filter TestCategory=Slow`.
+
+Continuous integration runs every other test on Windows and Linux. On macOS it runs only the test classes marked `[TestCategory(TestCategories.Wide)]`, at most 1000 tests: a few each for the file system, the processes and pipes, a program run from its source, and diagnostics. To run the same selection locally, use `dotnet test RDCore.slnx --filter TestCategory=Wide`.
 
 ### Benchmarks
 

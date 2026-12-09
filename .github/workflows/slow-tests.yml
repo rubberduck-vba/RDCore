@@ -1,0 +1,50 @@
+name: Slow Tests
+
+# the tests of the Slow category (RDCore.Tests/TestCategories.cs), which Build and Test, Test Modes and Release leave out: the end-to-end classes that
+# start the platform's processes, and the tests whose subject takes long to cover. Run on demand, from the Actions tab, so that they keep running.
+on:
+ workflow_dispatch:
+
+permissions:
+ contents: read
+
+jobs:
+ slow-tests:
+  runs-on: ubuntu-latest
+  timeout-minutes: 90
+
+  steps:
+   - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+     with:
+      persist-credentials: false
+
+   - name: Setup .NET
+     uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+     with:
+      dotnet-version: 11.0
+
+   # as Build and Test runs the others: Debug interpreted, Release compiled
+   - name: Build (Debug)
+     run: dotnet build RDCore.slnx --configuration Debug
+
+   - name: Test (Debug, interpreted, Slow)
+     env:
+      RDCORE_ENGINE: Interpreter
+     run: dotnet test RDCore.slnx --configuration Debug --no-build --verbosity normal --blame-hang-timeout 10m --filter "TestCategory=Slow"
+
+   - name: Build (Release)
+     run: dotnet build RDCore.slnx --configuration Release
+
+   - name: Test (Release, compiled, Slow)
+     run: dotnet test RDCore.slnx --configuration Release --no-build --verbosity normal --blame-hang-timeout 10m --filter "TestCategory=Slow"
+
+   - name: Upload what a hang leaves
+     if: failure()
+     uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+     with:
+      name: blame-slow-tests
+      path: |
+       **/TestResults/**/Sequence_*.xml
+       **/TestResults/**/*.dmp
+      if-no-files-found: ignore
+      retention-days: 3
