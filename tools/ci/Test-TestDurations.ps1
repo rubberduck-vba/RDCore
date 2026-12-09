@@ -2,7 +2,7 @@
 # reports the tests continuous integration runs that are not fast: reads the results of the Debug and the Release run (.trx files) and gives a warning
 # for each test outside the Slow category that took longer than the limit in both runs, and the job summary lists those over the threshold in both. It
 # never fails the job: a slow runner is no fault of the change, so a new slow test shows up in review, where it is marked
-# [TestCategory(TestCategories.Slow)] (RDCore.Tests/TestCategories.cs) or made faster. A test slow in one run only was slowed by the runner, not by its
+# [TestCategory(TestCategories.Slow)] (RDCore.Tests/TestCategories.cs) or made faster. A test slow in one run only is slowed by the runner, not by its
 # own work, so the faster of its two runs is what counts.
 [CmdletBinding()]
 param(
