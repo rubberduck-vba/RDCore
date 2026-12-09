@@ -2186,14 +2186,14 @@ public sealed class CompletionServiceTests
         Assert.IsTrue(list.IsIncomplete);
     }
 
-    // where nothing is written (a comment), the list is complete and empty as it was, for a character typed or not: there is no word to ask again for.
+    // where nothing is written (a comment), a list asked for with no character typed is complete and empty: there is no word to ask again for.
     [TestMethod]
-    public async Task ANoWhere_IsAnsweredNothing_Complete()
+    public async Task AComment_AskedWithNoCharacter_IsAnsweredNothing_Complete()
     {
         Assert.IsFalse((await TypedAsync("    ' note |", null)).IsIncomplete);
     }
 
-    // the lists a trigger character does ask for are incomplete as they always were: a dot's members, and an Enum argument's constants.
+    // the lists a trigger character does does ask for are incomplete: a dot's members, and an Enum argument's constants.
     [TestMethod]
     public async Task ADotsMembers_AreIncomplete()
     {
