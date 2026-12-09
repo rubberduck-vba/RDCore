@@ -2144,8 +2144,8 @@ public sealed class CompletionServiceTests
 
     // ---- as you type: a trigger character answered nothing must not close the list of the word typed next (VS Code's quick suggestions) ----
 
-    // the document as the client has it after each keystroke (a didChange each), asked for as VS Code does: a space is a trigger character (triggerKind 2), the
-    // letters after it are asked for as the list grows (triggerKind 1 for a client's first, 3 once a list is incomplete): neither carries a trigger character.
+    // the document as the client has it after each keystroke (a didChange each), asked for as VS Code does: a space is a trigger character (triggerKind 2),
+    // the letters after it are asked for as the list grows (triggerKind 1 for a client's first, 3 once a list is incomplete): neither carries a character.
     private async Task<CompletionList> TypedAsync(string line, string? triggerCharacter)
     {
         var (source, position) = At($"Attribute VB_Name = \"Main\"\r\nPublic Sub Run()\r\n{line}\r\nEnd Sub\r\n");

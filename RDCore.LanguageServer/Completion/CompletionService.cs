@@ -178,20 +178,23 @@ internal sealed class CompletionService(
         var line = isProgram ? position.Line + BasicProgramText.HeaderLines : position.Line;
 
         var moduleName = (parsing.TryGetCached(documentUri, out var cached) ? cached.SyntaxTree?.GetDeclaredName() : null) ?? document.Name;
-        return AnsweredTo(triggerCharacter, await CompleteAsync(documentUri, moduleName, ParsingClientService.ModuleTypeOf(document), source, line, position, token,
-            IsArgumentTrigger(triggerCharacter), insertReplace, items, triggerCharacter == ICompletionService.AnnotationTriggerCharacter));
+        var answer = await CompleteAsync(documentUri, moduleName, ParsingClientService.ModuleTypeOf(document), source, line, position, token,
+            IsArgumentTrigger(triggerCharacter), insertReplace, items, triggerCharacter == ICompletionService.AnnotationTriggerCharacter);
+        return AnsweredTo(triggerCharacter, answer);
     }
 
-    public async Task<CompletionList> CompleteFragmentAsync(string moduleName, string source, Position position, CancellationToken token, string? triggerCharacter = null)
+    public async Task<CompletionList> CompleteFragmentAsync(
+        string moduleName, string source, Position position, CancellationToken token, string? triggerCharacter = null)
     {
         var moduleUri = SymbolUri.Module(documents.WorkspaceRoot, moduleName);
         var kind = ModuleKinds.Of((RDCoreModule?)null, source);
-        return AnsweredTo(triggerCharacter, await CompleteAsync(moduleUri, moduleName, kind, source, position.Line, position, token, IsArgumentTrigger(triggerCharacter),
-            annotationTrigger: triggerCharacter == ICompletionService.AnnotationTriggerCharacter));
+        var answer = await CompleteAsync(moduleUri, moduleName, kind, source, position.Line, position, token, IsArgumentTrigger(triggerCharacter),
+            annotationTrigger: triggerCharacter == ICompletionService.AnnotationTriggerCharacter);
+        return AnsweredTo(triggerCharacter, answer);
     }
 
-    // a client that asked for a list because a character was typed, and is answered no item, takes that as the whole list: VS Code closes the session at the next
-    // letter and starts no other for it. An incomplete list is asked for again as the word grows.
+    // a client that asked for a list because a character was typed, and is answered no item, takes that as the whole list: VS Code closes the session at
+    // the next letter and starts no other for it. An incomplete list is asked for again as the word grows.
     private static CompletionList AnsweredTo(string? triggerCharacter, CompletionList list)
         => triggerCharacter is not null && !list.Items.Any() ? new CompletionList(isIncomplete: true) : list;
 
