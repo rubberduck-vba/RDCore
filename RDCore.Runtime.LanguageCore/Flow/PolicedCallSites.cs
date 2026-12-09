@@ -47,11 +47,11 @@ public static class PolicedCallSites
             switch (instruction.Node)
             {
                 case OpenStatementNode open:
-                    yield return new(open.SourceLocation, $"Open For {open.Mode ?? VBFileMode.Random}", CategoriesOf(open));
+                    yield return new(open.SourceLocation, $"Open For {open.Mode ?? VBFileMode.Random}", CategoriesOfOpen(open.Mode, open.Access));
                     break;
 
                 case KeywordStatementNode { Token: Tokens.Name } name:
-                    yield return new(name.SourceLocation, "Name", [ExecutionCategory.FileSystemWrite]);
+                    yield return new(name.SourceLocation, "Name", [CategoryOfName]);
                     break;
             }
 
@@ -73,13 +73,27 @@ public static class PolicedCallSites
         }
     }
 
-    // a file opened for Input is read; one opened for Binary or Random with Access Read is read where it is there, and written where it is not, which it
-    // creates; any other is written (MS-VBAL §5.4.5.1). An Open without a mode is Random.
-    private static IReadOnlyList<ExecutionCategory> CategoriesOf(OpenStatementNode open)
-        => open.Mode switch
+    /// <summary>
+    /// The category of a <c>Name</c> statement, which renames a file: <see cref="ExecutionCategory.FileSystemWrite"/>, before the run and when it runs.
+    /// </summary>
+    public const ExecutionCategory CategoryOfName = ExecutionCategory.FileSystemWrite;
+
+    /// <summary>
+    /// The categories an <c>Open</c> statement falls in by its mode and access (<strong>MS-VBAL §5.4.5.1</strong>), before the run and when it runs: a file
+    /// opened for <c>Input</c> is read; one opened for <c>Binary</c> or <c>Random</c> with <c>Access Read</c> is read where it is there and written where it
+    /// is not, which it creates; any other is written.
+    /// </summary>
+    /// <param name="mode">The statement's mode; none is <c>Random</c>.</param>
+    /// <param name="access">The statement's access, if it states one.</param>
+    /// <returns>
+    /// One category, or <see cref="ExecutionCategory.FileSystemRead"/> then <see cref="ExecutionCategory.FileSystemWrite"/> where whether the file is there
+    /// decides: the first where it is, the second where it is not.
+    /// </returns>
+    public static IReadOnlyList<ExecutionCategory> CategoriesOfOpen(VBFileMode? mode, VBFileAccessMode? access)
+        => mode switch
         {
             VBFileMode.Input => [ExecutionCategory.FileSystemRead],
-            VBFileMode.Binary or VBFileMode.Random or null when open.Access is VBFileAccessMode.Read
+            VBFileMode.Binary or VBFileMode.Random or null when access is VBFileAccessMode.Read
                 => [ExecutionCategory.FileSystemRead, ExecutionCategory.FileSystemWrite],
             _ => [ExecutionCategory.FileSystemWrite],
         };

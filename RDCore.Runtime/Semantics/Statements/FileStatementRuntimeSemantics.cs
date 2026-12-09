@@ -15,6 +15,7 @@ using RDCore.SDK.Runtime;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Semantics.Facts;
 using RDCore.Runtime.LanguageCore.Errors;
+using RDCore.Runtime.LanguageCore.Flow;
 
 namespace RDCore.Runtime.Semantics.Statements;
 
@@ -105,14 +106,14 @@ public sealed record class FileStatementRuntimeSemantics(
             : RuntimeExecutionOutcome.Next;
     }
 
-    // a file opened for Input is read, and so is one opened for Binary or Random with Access Read, where it is there. Any other open writes it: it can,
-    // and it creates a file that is not there (MS-VBAL 5.4.5.1), whatever its access.
+    // the category of an Open by its mode and access, as the load decides it (PolicedCallSites.CategoriesOfOpen): where it is one of two, whether the file is
+    // there decides, the first where it is.
     private static ExecutionCategory CategoryOfOpen(IRuntimeSession session, string path, VBFileMode mode, VBFileAccessMode? access)
-        => mode is VBFileMode.Input
-            || (mode is VBFileMode.Binary or VBFileMode.Random && access is VBFileAccessMode.Read
-                && session.Files is Execution.Files.SessionFileChannels channels && channels.FileExists(path))
-            ? ExecutionCategory.FileSystemRead
-            : ExecutionCategory.FileSystemWrite;
+        => PolicedCallSites.CategoriesOfOpen(mode, access) switch
+        {
+            [var only] => only,
+            var categories => session.Files is Execution.Files.SessionFileChannels channels && channels.FileExists(path) ? categories[0] : categories[^1],
+        };
 
     /// <summary>
     /// Executes a <c>Print #</c> or <c>Write #</c> statement (<strong>MS-VBAL §5.4.5.8-9</strong>), or a bare <c>Print</c>,
@@ -281,7 +282,7 @@ public sealed record class FileStatementRuntimeSemantics(
             return newFailure;
         }
 
-        if (Refused(session, ExecutionCategory.FileSystemWrite, statement, $"Name \"{oldPath}\" As \"{newPath}\"") is { } refused)
+        if (Refused(session, PolicedCallSites.CategoryOfName, statement, $"Name \"{oldPath}\" As \"{newPath}\"") is { } refused)
         {
             return refused;
         }

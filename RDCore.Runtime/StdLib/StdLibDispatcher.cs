@@ -150,11 +150,12 @@ public sealed class StdLibDispatcher : IExternalCallProvider
 
     // what the member's declaration states (StdLibCategoryAttribute), read off its symbol.
     public ExecutionCategory CategoryOf(ExternalCallRequest request)
-        => request.Member.GetProperty(StdLibSymbolProperties.Category) switch
-        {
-            ExecutionCategory.Registry when !SettingsInRegistry => ExecutionCategory.Workspace,
-            var category => category,
-        };
+        => CategoryOf(request.Member.GetProperty(StdLibSymbolProperties.Category), SettingsInRegistry);
+
+    // the category a member whose declaration states one reaches: a settings member reaches the workspace application settings where the settings are not
+    // kept in the registry. The run decides a call by it, and the load a call site.
+    internal static ExecutionCategory CategoryOf(ExecutionCategory declared, bool settingsInRegistry)
+        => declared is ExecutionCategory.Registry && !settingsInRegistry ? ExecutionCategory.Workspace : declared;
 
     /// <inheritdoc/>
     public RuntimeSemanticsEvaluationResult Dispatch(ExternalCallRequest request, IRuntimeSymbolResolver resolver)

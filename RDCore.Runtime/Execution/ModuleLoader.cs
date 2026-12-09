@@ -53,6 +53,9 @@ namespace RDCore.Runtime.Execution;
 /// <param name="errorDetails">Records the details of the errors the expression evaluator raises.</param>
 public sealed class ModuleLoader(IRuntimeSession session, ProgramImage image, IErrorDetailsRecorder errorDetails)
 {
+    // the categories the environment's execution policy halts, once the first procedure is loaded.
+    private HashSet<ExecutionCategory>? _halted;
+
     /// <summary>
     /// Whether the module's static semantics are evaluated and kept in the image (<see cref="ProgramImage.Semantics"/>), along with what they find wrong with
     /// its code. <see langword="true"/> unless it is set otherwise.
@@ -283,20 +286,28 @@ public sealed class ModuleLoader(IRuntimeSession session, ProgramImage image, IE
     // the places of a procedure the environment's execution policy halts, known from its bound code before the run (RD-VBAL §2.6.2): a compile error each,
     // so the program does not start. An Open for Binary or Random with Access Read is one only where the policy halts both what it reads and what it writes.
     // A settings member reaches the registry only where the environment keeps its settings there, and its own settings file otherwise.
+    // where the policy halts no category, which is most environments, no procedure is looked at for it.
     private IEnumerable<VBCompileErrorInfo> HaltedIn(InstructionList body, ProcedureSemanticModel model)
     {
-        var policy = session.Environment.ExecutionPolicy;
-        if (policy.IsPassThrough)
+        var halted = _halted ??= HaltedCategories();
+        if (halted.Count == 0)
         {
             return [];
         }
 
         var registry = StdLib.StdLibDispatcher.KeepsSettingsInRegistry(session.Environment);
         return PolicedCallSites.Of(body, model, session.Symbols.Scopes)
-            .Where(site => site.Categories.All(category
-                => policy[category is ExecutionCategory.Registry && !registry ? ExecutionCategory.Workspace : category].Mode is ExecutionPolicyMode.Halt))
+            .Where(site => site.Categories.All(category => halted.Contains(StdLib.StdLibDispatcher.CategoryOf(category, registry))))
             .Select(site => VBCompileErrorInfo.For(VBCompileErrorId.BlockedByExecutionPolicy, site.Location,
                 string.Format(Exceptions.VBCompileError_BlockedByExecutionPolicy_Verbose, site.Target, string.Join(", ", site.Categories))));
+    }
+
+    private HashSet<ExecutionCategory>? _halted;
+
+    private HashSet<ExecutionCategory> HaltedCategories()
+    {
+        var policy = session.Environment.ExecutionPolicy;
+        return policy.IsPassThrough ? [] : [.. Enum.GetValues<ExecutionCategory>().Where(category => policy[category].Mode is ExecutionPolicyMode.Halt)];
     }
 
     // the module's procedures loaded, when nothing is wrong with its code, and what is wrong with it.
