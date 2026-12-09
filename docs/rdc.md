@@ -172,7 +172,9 @@ The program shows its dialogs as `rdc run` does, and its exit code says how it r
 A built program calls the outside world (a `Declare`d procedure, an automation server's object) as `rdc run` does, through a second process: its own
 executable, started again as its external host, which ends with it.
 
-A built program runs under the stricter of two execution policies: the one the platform gave it when it was built, and the one the `platform-settings.json` file in its own folder gives where it runs ([**RD-VBAL §2.3.3**](specs/rd-vbal.2.3.3.configuration.md)). Neither loosens the other: a call that either one refuses raises run-time error 70. Without that file, the program runs under the policy it was built with.
+A built program runs under the stricter of two execution policies: the one the platform gave it when it was built, and the one the
+`platform-settings.json` file in its own folder gives where it runs ([**RD-VBAL §2.3.3** Configuration](specs/rd-vbal.2.3.3.configuration.md)).
+Neither loosens the other: a call that either one refuses raises run-time error 70. Without that file, the program runs under the policy it was built with.
 
 The executable is made of the .NET application host for the program's runtime. `rdc` comes with the hosts for `win-x64`, `win-arm64`, `linux-x64`,
 `osx-x64` and `osx-arm64`, the runtimes the platform is published for, so it builds a program for any of them wherever it runs. For another runtime, it
