@@ -65,6 +65,8 @@ public sealed class ReplWorkspace : IDisposable
         return new ReplWorkspace(fileSystem, scratch);
     }
 
-    /// <summary>Deletes the scratch workspace.</summary>
+    /// <summary>
+    /// Deletes the scratch workspace.
+    /// </summary>
     public void Dispose() => _scratch.Dispose();
 }

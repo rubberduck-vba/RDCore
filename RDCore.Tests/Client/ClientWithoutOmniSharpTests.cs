@@ -365,7 +365,7 @@ public sealed class ClientWithoutOmniSharpTests
 
     // a server started on no folder, as an IDE that opens none starts it, runs in a scratch workspace of its own: a file it is given, in no folder, and an
     // untitled buffer are each a project of their own, whose diagnostics it answers and whose members the host defines under the document's own address; the
-    // scratch workspace is gone once the server has exited. Before, the server exited at once, or failed every request on an empty workspace address.
+    // scratch workspace is gone once the server has exited.
     [TestMethod]
     public async Task AServerStartedOnNoFolder_ServesAFileAndAnUntitledBuffer_AndLeavesNoScratchWorkspace()
     {
@@ -973,7 +973,9 @@ public sealed class ClientWithoutOmniSharpTests
 
         public string Root => _root;
 
-        /// <summary>The language server's process id, which names the scratch workspace of a server started on no folder.</summary>
+        /// <summary>
+        /// The language server's process id, which names the scratch workspace of a server started on no folder.
+        /// </summary>
         public int ProcessId => _process.Id;
 
         public string Workspace { get; }
