@@ -169,6 +169,110 @@ public sealed class ProjectAnalysisSessionTests
         Assert.IsFalse(_analyses.TryGet(root, out _));
     }
 
+    // what the language server does for a document of no project: each of its modules is the session's own (DefineSymbolsParams.SessionModule), defined under
+    // the root it is sent with, of the kind it is sent as, and then its code loaded. The shell's program is sent so too, under the root of the project it runs.
+    private async Task<DefineSymbolsResult> DefineSessionModuleAsync(Uri root, string name, string source, ModuleType kind = ModuleType.StdModule)
+    {
+        var moduleUri = SymbolUri.Module(root, name);
+        var parse = new ModuleParser().Parse(root, source);
+        var resolver = WorkspaceSymbolResolver.Compose(root, [(moduleUri, kind, parse)], new IntrinsicSymbolResolver(), true);
+        var symbols = new SyntaxTreeSymbolProvider(root, moduleUri, kind, parse, resolver, withImplicitDeclarations: true).ProvideSymbols();
+        var define = new DefineSymbolsHandler(_runtime, _analyses, Substitute.For<IErrorDetailsRecorder>(), NullLogger<DefineSymbolsHandler>.Instance);
+        var request = new DefineSymbolsParams { WorkspaceRoot = root, ModuleUri = moduleUri, ModuleName = name, ModuleType = kind, SessionModule = true };
+        _ = await define.Handle(request with { Symbols = SymbolDescriptorProjector.Project(symbols, moduleUri) }, CancellationToken.None);
+        return await define.Handle(request with { ParseResultJson = PlatformJson.Serialize(parse), CodeOnly = true }, CancellationToken.None);
+    }
+
+    private static string[] MembersAt(SDK.Runtime.Abstract.Execution.IRuntimeSession session, Uri root, string module)
+        => [.. session.Symbols.MembersOf(SymbolUri.Module(root, module)).Select(member => member.Name).Order(StringComparer.OrdinalIgnoreCase)];
+
+    private static Uri LoneFile(string folder, string file) => SymbolUri.Root(Path.Combine(Path.GetTempPath(), "rdcore-lone-ws", folder, file));
+
+    // the implicit project lists no module: the document's module, which the language server sends as the session's own, is a module of the kind it is sent
+    // as, whose code is loaded and analyzed as a project's is.
+    [TestMethod]
+    [DataRow(ModuleType.StdModule, DisplayName = "a standard module")]
+    [DataRow(ModuleType.ClassModule, DisplayName = "a class module")]
+    public async Task TheModuleOfADocumentOfNoProject_IsAModuleOfItsImplicitProject_WhoseCodeIsLoaded(ModuleType kind)
+    {
+        await ComposeAppAsync();
+        var root = LoneFile("Folder", kind == ModuleType.StdModule ? "Lone.bas" : "Lone.cls");
+        Assert.IsTrue((await AnalyzeImplicitAsync(root)).Composed);
+
+        var loaded = await DefineSessionModuleAsync(root, "Lone", "Public Sub Main()\r\n    Dim n As Long\r\n    n = 1 / 0\r\nEnd Sub\r\n", kind);
+
+        Assert.IsTrue(_analyses.TryGet(root, out var analysis));
+        Assert.IsTrue(analysis.Session.Symbols.TryGetModule("Lone", out var module), "the document's module is the implicit project's");
+        Assert.AreEqual(kind == ModuleType.ClassModule, module is VBClassModuleSymbol, "of the kind it was sent as");
+        Assert.IsEmpty(loaded.CodeErrors, string.Join("; ", loaded.CodeErrors));
+        var moduleUri = SymbolUri.Module(root, "Lone");
+        var semantics = await new HostSemanticsHandler(_runtime, _analyses).Handle(
+            new HostSemanticsParams { ModuleName = "Lone", ModuleUri = moduleUri }, CancellationToken.None);
+        CollectionAssert.AreEqual(new[] { moduleUri.AbsoluteUri },
+            PlatformJson.Deserialize<SemanticsPayload>(semantics.Json).Modules.Select(model => model.Module.AbsoluteUri).ToArray(), "its code is analyzed");
+        Assert.IsFalse(_runtime.Session.Symbols.TryGetModule("Lone", out _), "and it is no module of the project the host runs");
+    }
+
+    // each document of no project is a project of its own (the ruling of 12-06): two of one module name - two Module1 files of two folders, an untitled buffer
+    // named as a module of the project the host runs - each load, with their own members, and neither sees the other's, nor the running project's of its name.
+    // One let go of takes its module out of the host, and leaves the other as it was.
+    [TestMethod]
+    public async Task DocumentsOfNoProject_OfOneModuleName_AreEachAProjectOfItsOwn_AndNoneSeesAnothers()
+    {
+        await ComposeAppAsync();
+        await DefineAsync(App);
+        var (first, second, untitled) = (LoneFile("First", "Module1.bas"), LoneFile("Second", "Module1.bas"), new Uri("untitled:Untitled-1"));
+        foreach (var root in new[] { first, second, untitled })
+        {
+            Assert.IsTrue((await AnalyzeImplicitAsync(root)).Composed);
+        }
+
+        var loaded = new[]
+        {
+            await DefineSessionModuleAsync(first, "Module1", "Attribute VB_Name = \"Module1\"\r\nPublic Sub FromFirst()\r\nEnd Sub\r\n"),
+            await DefineSessionModuleAsync(second, "Module1", "Attribute VB_Name = \"Module1\"\r\nPublic Sub FromSecond()\r\n    FromFirst\r\nEnd Sub\r\n"),
+            await DefineSessionModuleAsync(untitled, "AppOnly", "Public Sub FromUntitled()\r\nEnd Sub\r\n"),
+        };
+
+        Assert.IsTrue(_analyses.TryGet(first, out var ofFirst));
+        Assert.IsTrue(_analyses.TryGet(second, out var ofSecond));
+        Assert.IsTrue(_analyses.TryGet(untitled, out var ofUntitled));
+        Assert.IsTrue(ofFirst.Session.Symbols.TryGetModule("Module1", out _) && ofSecond.Session.Symbols.TryGetModule("Module1", out _),
+            "each Module1 is a module of its own project");
+        Assert.IsTrue(ofUntitled.Session.Symbols.TryGetModule("AppOnly", out _));
+        Assert.IsEmpty(loaded[0].CodeErrors.Concat(loaded[2].CodeErrors), string.Join("; ", loaded.SelectMany(each => each.CodeErrors)));
+        CollectionAssert.AreEqual(new[] { "FromFirst" }, MembersAt(ofFirst.Session, first, "Module1"));
+        CollectionAssert.AreEqual(new[] { "FromSecond" }, MembersAt(ofSecond.Session, second, "Module1"));
+        CollectionAssert.AreEqual(new[] { "FromUntitled" }, MembersAt(ofUntitled.Session, untitled, "AppOnly"));
+        Assert.IsEmpty(MembersAt(ofSecond.Session, first, "Module1"), "the second has no module of the first: its call of FromFirst is bound to nothing");
+        Assert.IsEmpty(MembersAt(ofFirst.Session, second, "Module1"));
+        CollectionAssert.AreEqual(new[] { "Main" }, MembersOf(_runtime.Session, App, "AppOnly"), "the running project's AppOnly is its own");
+
+        Assert.IsTrue(_analyses.Release(first));
+        Assert.IsFalse(_analyses.TryGet(first, out _), "the first's module is out of the host");
+        CollectionAssert.AreEqual(new[] { "FromSecond" }, MembersAt(ofSecond.Session, second, "Module1"), "the second's is as it was");
+    }
+
+    // the shell's program is the runtime session's own module, and a document of no project of the same name is its implicit project's: each is a module of
+    // its own session, with its own members.
+    [TestMethod]
+    public async Task TheShellsProgram_AndADocumentOfNoProjectOfItsName_AreEachAModuleOfTheirOwnSession()
+    {
+        await ComposeAppAsync();
+        var lone = LoneFile("Folder", "Program.bas");
+        Assert.IsTrue((await AnalyzeImplicitAsync(lone)).Composed);
+
+        var shell = await DefineSessionModuleAsync(SymbolUri.Root(App), "Program", "Public Sub FromShell()\r\nEnd Sub\r\n");
+        var document = await DefineSessionModuleAsync(lone, "Program", "Public Sub FromDocument()\r\nEnd Sub\r\n");
+
+        Assert.IsEmpty(shell.CodeErrors.Concat(document.CodeErrors), string.Join("; ", shell.CodeErrors.Concat(document.CodeErrors)));
+        Assert.IsTrue(_analyses.TryGet(lone, out var analysis));
+        Assert.IsTrue(_runtime.Session.Symbols.TryGetModule(SymbolUri.Module(SymbolUri.Root(App), "Program"), out _));
+        Assert.IsTrue(analysis.Session.Symbols.TryGetModule(SymbolUri.Module(lone, "Program"), out _));
+        CollectionAssert.AreEqual(new[] { "FromShell" }, MembersOf(_runtime.Session, App, "Program"));
+        CollectionAssert.AreEqual(new[] { "FromDocument" }, MembersAt(analysis.Session, lone, "Program"));
+    }
+
     [TestMethod]
     public async Task AnotherProject_IsAnalyzedInASessionOfItsOwn_AndItsModuleIsAskedForByItsAddress()
     {
