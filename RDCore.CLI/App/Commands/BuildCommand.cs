@@ -47,42 +47,32 @@ internal sealed class BuildCommandOptions
 // project references run in the program as they run in the platform: their extensions' folders, under the platform's (platform, platformSettings), are
 // copied into the program's, which the program loads them from.
 internal sealed class BuildCommand(IConsoleMessageWriter writer, IFileSystem fileSystem, IProjectFileLoader projects, BenchRunner runner,
-    ProgramOutput? output = null, Func<string, string?>? hosts = null, IOptions<AppOptions>? settings = null, ExtensionLibraries? extensions = null,
-    IPlatformEnvironment? platform = null, IOptions<SdkAppOptions>? platformSettings = null) : ICliCommand
+    IOptions<AppOptions> settings, ExtensionLibraries extensions, IPlatformEnvironment platform, IOptions<SdkAppOptions> platformSettings,
+    ProgramOutput? output = null, Func<string, string?>? hosts = null) : CliCommand<BuildCommandOptions>
 {
     private ProgramOutput Output
         => output
             ?? new ProgramOutput(fileSystem, ProgramOutput.RuntimeFolderOf(fileSystem, AppContext.BaseDirectory), AppContext.BaseDirectory);
 
-    public string Name => CommandNames.BuildCommand.Name;
-    public IReadOnlyList<string> Aliases => [CommandNames.BuildCommand.Alias];
-    public string Summary => Resources.Build_Summary;
+    public override string Name => CommandNames.BuildCommand.Name;
+    public override IReadOnlyList<string> Aliases => [CommandNames.BuildCommand.Alias];
+    public override string Summary => Resources.Build_Summary;
 
-    public async Task<int> ExecuteAsync(IReadOnlyList<string> args, CancellationToken token)
+    protected override async Task<int> ExecuteAsync(BuildCommandOptions options, CancellationToken token)
     {
-        var parsed = Parser.Default.ParseArguments<BuildCommandOptions>(args);
-        if (parsed.Errors.Any())
+        var (workspace, failure) = await ProgramWorkspace.TryLoadAsync(fileSystem, projects, options.Path ?? fileSystem.Directory.GetCurrentDirectory(), token,
+            runner.Environment.AnsiCodePage, inItsProject: true, runner.Workspace);
+        if (workspace is null)
         {
-            // CommandLine already wrote the usage/errors to stderr.
-            return 2;
-        }
-
-        var options = parsed.Value;
-        ProgramWorkspace workspace;
-        try
-        {
-            workspace = await ProgramWorkspace.LoadAsync(fileSystem, projects, options.Path ?? fileSystem.Directory.GetCurrentDirectory(), token,
-                ansiCodePage: runner.Environment.AnsiCodePage, inItsProject: true, workspace: runner.Workspace);
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidOperationException or InvalidDataException)
-        {
-            return Error(exception.Message);
+            writer.Error(failure!);
+            return 1;
         }
 
         var name = options.Name ?? workspace.Project.Name;
         if (string.IsNullOrWhiteSpace(name) || Output.IsTaken(name))
         {
-            return Error(string.Format(CultureInfo.CurrentCulture, Resources.Build_NameTaken, name));
+            writer.Error(string.Format(CultureInfo.CurrentCulture, Resources.Build_NameTaken, name));
+            return 1;
         }
 
         var runtime = options.Runtime ?? AppHost.CurrentRuntime;
@@ -102,7 +92,7 @@ internal sealed class BuildCommand(IConsoleMessageWriter writer, IFileSystem fil
         {
             foreach (var problem in built.Problems)
             {
-                _ = Error(problem);
+                writer.Error(problem);
             }
 
             return 1;
@@ -111,16 +101,17 @@ internal sealed class BuildCommand(IConsoleMessageWriter writer, IFileSystem fil
         if (ProgramRunner.EntryPointOf(built.Provider.Session, built.Modules, workspace.Project.Build, out var refusal, workspace.Given?.Name)
             is not { } entryPoint)
         {
-            return Error(refusal!);
+            writer.Error(refusal!);
+            return 1;
         }
 
-        var loaded = extensions?.Factories ?? [];
+        var loaded = extensions.Factories;
         var called = ProgramServices.ExtensionLibrariesOf(built.Libraries, loaded);
         string[] copied = [.. loaded.Where(extension => called.Contains(extension.Library.Name, StringComparer.OrdinalIgnoreCase))
             .Select(extension => extension.Extension).Distinct(StringComparer.OrdinalIgnoreCase)];
         builder.DefineEntryPoint(typeof(BuiltProgram).GetMethod(nameof(BuiltProgram.Run))!);
         var image = new BuiltProgramImage(workspace.Project, workspace.RootUri, BuiltEnvironment.Of(built.Environment), entryPoint.Module,
-            entryPoint.Procedure.Name, built.Definitions, workspace.BuiltModules, NativeDialogs: settings?.Value.NativeDialogs ?? false)
+            entryPoint.Procedure.Name, built.Definitions, workspace.BuiltModules, NativeDialogs: settings.Value.NativeDialogs)
         {
             ReferencedProjects = built.Provider.Composed?.ReferencedProjects ?? [],
             Extensions = copied,
@@ -138,32 +129,22 @@ internal sealed class BuildCommand(IConsoleMessageWriter writer, IFileSystem fil
         // the program's folder is its platform root, and its extensions folder is where a platform's is by default.
         var installed = copied.Length == 0
             ? string.Empty
-            : (platform ?? PlatformEnvironment.Default).Resolve((platformSettings?.Value ?? new SdkAppOptions()).Platform.Extensions.Path);
+            : platform.Resolve(platformSettings.Value.Platform.Extensions.Path);
         Output.WriteExtensions(fileSystem.Path.Combine(folder, new SdkAppOptions().Platform.Extensions.Path), installed, copied);
 
         if (executable is null)
         {
-            writer.WriteMessage(new ConsoleMessageBuilder().WithKind(MessageKind.Warning)
-                .WithMessageBody(string.Format(CultureInfo.CurrentCulture, Resources.Build_NoAppHost, runtime, $"{name}.dll")));
+            writer.Message(MessageKind.Warning, null, string.Format(CultureInfo.CurrentCulture, Resources.Build_NoAppHost, runtime, $"{name}.dll"));
         }
 
         if (lacking.Count > 0)
         {
-            writer.WriteMessage(new ConsoleMessageBuilder().WithKind(MessageKind.Warning)
-                .WithMessageBody(string.Format(CultureInfo.CurrentCulture, Resources.Build_NoticesLacking, string.Join(", ", lacking))));
+            writer.Message(MessageKind.Warning, null, string.Format(CultureInfo.CurrentCulture, Resources.Build_NoticesLacking, string.Join(", ", lacking)));
         }
 
-        writer.WriteMessage(new ConsoleMessageBuilder().WithKind(MessageKind.Success)
-            .WithMessageBody(string.Format(CultureInfo.CurrentCulture, Resources.Build_Built, name, folder)));
-        writer.WriteMessage(new ConsoleMessageBuilder().WithKind(MessageKind.Information)
-            .WithMessageBody(string.Format(CultureInfo.CurrentCulture, Resources.Compilation_Count,
-                built.Procedures.Count(procedure => procedure.Compilation.IsCompiled), built.Procedures.Count)));
+        writer.Message(MessageKind.Success, null, string.Format(CultureInfo.CurrentCulture, Resources.Build_Built, name, folder));
+        writer.Message(MessageKind.Information, null, string.Format(CultureInfo.CurrentCulture, Resources.Compilation_Count,
+            built.Procedures.Count(procedure => procedure.Compilation.IsCompiled), built.Procedures.Count));
         return 0;
-    }
-
-    private int Error(string message)
-    {
-        writer.WriteMessage(new ConsoleMessageBuilder().WithKind(MessageKind.Error).WithMessageBody(message));
-        return 1;
     }
 }

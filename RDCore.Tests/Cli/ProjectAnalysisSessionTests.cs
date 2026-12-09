@@ -331,7 +331,7 @@ public sealed class ProjectAnalysisSessionTests
     }
 
     private Task<DiscardResult> DiscardAsync(string? root, string projectOf, string module)
-        => new HostDiscardHandler(_runtime, _analyses, NullLogger<HostDiscardHandler>.Instance).Handle(new HostDiscardParams
+        => new HostDiscardHandler(_runtime, _analyses, NullLogger<HostDiscardHandler>.Instance, ModuleWorkspace.NoRuns(_runtime)).Handle(new HostDiscardParams
         {
             WorkspaceRoot = root is null ? null : SymbolUri.Root(root),
             ModuleUri = SymbolUri.Module(projectOf, module),

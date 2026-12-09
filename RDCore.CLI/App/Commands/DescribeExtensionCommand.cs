@@ -14,19 +14,19 @@ namespace RDCore.CLI.App.Commands;
 /// </summary>
 internal sealed class DescribeExtensionOptions
 {
-    [Value(0, MetaName = "extension", Required = true, HelpText = "The extension executable file name (e.g. RDCore.Diagnostics.exe).")]
+    [Value(0, MetaName = "extension", Required = true, HelpText = nameof(Resources.DescribeExtension_ExtensionHelp), ResourceType = typeof(Resources))]
     public string Name { get; set; } = string.Empty;
 
-    [Option("description", HelpText = "A short description of the extension. Falls back to the assembly description.")]
+    [Option("description", HelpText = nameof(Resources.DescribeExtension_DescriptionHelp), ResourceType = typeof(Resources))]
     public string? Description { get; set; }
 
-    [Option("overwrite", HelpText = "Overwrite an existing manifest.")]
+    [Option("overwrite", HelpText = nameof(Resources.DescribeExtension_OverwriteHelp), ResourceType = typeof(Resources))]
     public bool Overwrite { get; set; }
 
-    [Option("unsafe-dev-mode", Hidden = true, HelpText = "Allow describing an unsigned local build.")]
+    [Option("unsafe-dev-mode", Hidden = true, HelpText = nameof(Resources.DescribeExtension_UnsafeDevModeHelp), ResourceType = typeof(Resources))]
     public bool UnsafeDevMode { get; set; }
 
-    [Option("rid", HelpText = "The runtime identifier the extension was published for, such as win-x64, which the manifest records.")]
+    [Option("rid", HelpText = nameof(Resources.DescribeExtension_RidHelp), ResourceType = typeof(Resources))]
     public string? RuntimeIdentifier { get; set; }
 }
 
@@ -39,65 +39,50 @@ internal sealed class DescribeExtensionCommand(
     IConsoleMessageWriter writer,
     IFileSystem fileSystem,
     IOptions<SdkAppOptions> options,
-    IExtensionsProvider provider) : ICliCommand
+    IExtensionsProvider provider) : CliCommand<DescribeExtensionOptions>
 {
-    public string Name => CommandNames.DescribeExtensionCommand.Name;
-    public IReadOnlyList<string> Aliases => [CommandNames.DescribeExtensionCommand.Alias];
-    public string Summary => Resources.DescribeExtension_Summary;
+    public override string Name => CommandNames.DescribeExtensionCommand.Name;
+    public override IReadOnlyList<string> Aliases => [CommandNames.DescribeExtensionCommand.Alias];
+    public override string Summary => Resources.DescribeExtension_Summary;
 
-    public Task<int> ExecuteAsync(IReadOnlyList<string> args, CancellationToken token)
-    {
-        var parsed = Parser.Default.ParseArguments<DescribeExtensionOptions>(args);
-        if (parsed.Errors.Any())
-        {
-            // CommandLine already wrote the usage/errors to stderr.
-            return Task.FromResult(2);
-        }
+    private static string Title => Resources.DescribeExtension_Title;
 
-        return Task.FromResult(Execute(parsed.Value));
-    }
+    protected override Task<int> ExecuteAsync(DescribeExtensionOptions args, CancellationToken token) => Task.FromResult(Execute(args));
 
     private int Execute(DescribeExtensionOptions args)
     {
         if (!args.UnsafeDevMode && !options.Value.Server.UnsafeDevMode)
         {
-            Write(MessageKind.Error, Resources.DescribeExtension_DevModeRequired, args.Name);
+            writer.Message(MessageKind.Error, Title, Resources.DescribeExtension_DevModeRequired, args.Name);
             return 1;
         }
 
         if (fileSystem.Path.GetFileName(args.Name) != args.Name)
         {
-            Write(MessageKind.Error, Resources.Command_InvalidArgs, args.Name);
+            writer.Message(MessageKind.Error, Title, Resources.Command_InvalidArgs, args.Name);
             return 1;
         }
 
         var manifestFileName = options.Value.Platform.Extensions.Manifest;
         if (!args.Overwrite && fileSystem.File.Exists(manifestFileName))
         {
-            Write(MessageKind.Warning, Resources.DescribeExtension_AlreadyExists, args.Name);
+            writer.Message(MessageKind.Warning, Title, Resources.DescribeExtension_AlreadyExists, args.Name);
             return 0;
         }
 
         var description = args.Description ?? Resources.Extension_DefaultDescription;
         if (provider.Describe(args.Name, description, args.RuntimeIdentifier) is not ExtensionInfo info)
         {
-            Write(MessageKind.Error, Resources.DescribeExtension_Failed, args.Name);
+            writer.Message(MessageKind.Error, Title, Resources.DescribeExtension_Failed, args.Name);
             return 1;
         }
 
         var json = JsonSerializer.Serialize(info, new JsonSerializerOptions { WriteIndented = true });
         fileSystem.File.WriteAllText(manifestFileName, json);
 
-        Write(MessageKind.Success,
+        writer.Message(MessageKind.Success, Title,
             string.Format(Resources.DescribeExtension_Written, manifestFileName),
             string.Join(", ", info.Capabilities.Select(capability => capability.Name)));
         return 0;
     }
-
-    private void Write(MessageKind kind, string body, string verbose)
-        => writer.WriteMessage(new ConsoleMessageBuilder()
-            .WithKind(kind)
-            .WithTitle(Resources.DescribeExtension_Title)
-            .WithMessageBody(body)
-            .WithVerbose(verbose));
 }

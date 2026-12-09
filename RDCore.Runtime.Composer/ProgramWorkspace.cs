@@ -166,6 +166,24 @@ internal sealed record class ProgramWorkspace(string Root, RDCoreProject Project
         };
     }
 
+    /// <summary>
+    /// The workspace at <paramref name="path"/>, as <see cref="LoadAsync"/> loads it, or why it was not loaded: there is no such file or folder, a file of it
+    /// cannot be read, or its project is refused.
+    /// </summary>
+    /// <returns>The workspace, or <see langword="null"/> and the message that says why it was not loaded.</returns>
+    public static async Task<(ProgramWorkspace? Workspace, string? Failure)> TryLoadAsync(IFileSystem fileSystem, IProjectFileLoader projects, string path,
+        CancellationToken token, int ansiCodePage, bool inItsProject, SdkWorkspaceOptions workspace)
+    {
+        try
+        {
+            return (await LoadAsync(fileSystem, projects, path, token, ansiCodePage: ansiCodePage, inItsProject: inItsProject, workspace: workspace), null);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidOperationException or InvalidDataException)
+        {
+            return (null, exception.Message);
+        }
+    }
+
     // the projects of the workspace the project references (WorkspaceProjects.ReferencedAsync): a reference that names no project, or more than one, refuses
     // the load, naming it.
     private static async Task<IReadOnlyList<ReferencedProgramWorkspace>> ReferencedAsync(

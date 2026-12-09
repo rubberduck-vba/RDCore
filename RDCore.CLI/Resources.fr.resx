@@ -1171,4 +1171,70 @@
   <data name="ExtensionVerb_NoSuchWorkspace" xml:space="preserve">
     <value>Le dossier d'espace de travail « {0} » n'existe pas.</value>
   </data>
+  <data name="Bench_PathHelp" xml:space="preserve">
+    <value>Un fichier de module, un dossier d'espace de travail (avec ou sans .rdproj), ou son .rdproj ou .vbp. Le corpus intégré s'il est omis.</value>
+  </data>
+  <data name="Bench_RunsHelp" xml:space="preserve">
+    <value>Combien de fois chaque cas est exécuté; l'exécution la plus rapide et l'exécution médiane sont rapportées.</value>
+  </data>
+  <data name="Bench_FilterHelp" xml:space="preserve">
+    <value>Seulement les cas dont le nom Module.Procedure contient ce texte; la ligne de l'indentation est Indent.Program.</value>
+  </data>
+  <data name="Bench_ListHelp" xml:space="preserve">
+    <value>Charge et balaie l'espace de travail, et en liste les cas sans les exécuter.</value>
+  </data>
+  <data name="Bench_EngineHelp" xml:space="preserve">
+    <value>Ce qui exécute les cas : Interpreter ou Compiled. Le moteur configuré s'il est omis.</value>
+  </data>
+  <data name="Bench_NoWarmUpHelp" xml:space="preserve">
+    <value>Chronomètre chaque cas dès sa première exécution, sans exécutions non chronométrées avant elle pendant que le JIT se stabilise.</value>
+  </data>
+  <data name="Bench_FormatHelp" xml:space="preserve">
+    <value>Chronomètre plutôt la mise en forme de chaque module : son parsing, et son indentation à partir de ce parsing, avec les paramètres par défaut et avec tous les alignements activés.</value>
+  </data>
+  <data name="Compilation_PathHelp" xml:space="preserve">
+    <value>Un fichier de module, un dossier d'espace de travail (avec ou sans .rdproj), ou son .rdproj ou .vbp. Le corpus intégré s'il est omis.</value>
+  </data>
+  <data name="DescribeExtension_ExtensionHelp" xml:space="preserve">
+    <value>Le nom de fichier de l'exécutable d'extension (p. ex. RDCore.Diagnostics.exe).</value>
+  </data>
+  <data name="DescribeExtension_DescriptionHelp" xml:space="preserve">
+    <value>Une courte description de l'extension. À défaut, celle de l'assembly.</value>
+  </data>
+  <data name="DescribeExtension_OverwriteHelp" xml:space="preserve">
+    <value>Remplace un manifeste existant.</value>
+  </data>
+  <data name="DescribeExtension_UnsafeDevModeHelp" xml:space="preserve">
+    <value>Permet de décrire un build local non signé.</value>
+  </data>
+  <data name="DescribeExtension_RidHelp" xml:space="preserve">
+    <value>L'identificateur d'exécution pour lequel l'extension a été publiée, comme win-x64, que le manifeste consigne.</value>
+  </data>
+  <data name="ExportLibrary_LibraryHelp" xml:space="preserve">
+    <value>La bibliothèque : un fichier (scrrun.dll, EXCEL.EXE, un .tlb), l'identificateur que la machine lui a donné, ou son nom (Scripting). Un fichier qui contient plus d'une bibliothèque est donné avec le numéro de la ressource de la bibliothèque, comme un .vbp la référence (MSVBVM60.DLL\3).</value>
+  </data>
+  <data name="ExportLibrary_OutputHelp" xml:space="preserve">
+    <value>Le dossier où la description est écrite. Le dossier Symbols du dossier courant s'il est omis.</value>
+  </data>
+  <data name="ExportLibrary_DependenciesHelp" xml:space="preserve">
+    <value>Décrit aussi les bibliothèques dont elle dépend, et les leurs.</value>
+  </data>
+  <data name="ExportLibrary_WithoutDescriptionsHelp" xml:space="preserve">
+    <value>Omet ce que la bibliothèque dit de chaque type et de chaque membre : le fichier est bien plus petit.</value>
+  </data>
+  <data name="NewWorkspace_PathHelp" xml:space="preserve">
+    <value>Le dossier de l'espace de travail à générer. Créé s'il n'existe pas.</value>
+  </data>
+  <data name="NewWorkspace_NameHelp" xml:space="preserve">
+    <value>Le nom du projet. Par défaut, le nom du dossier.</value>
+  </data>
+  <data name="NewWorkspace_EmptyHelp" xml:space="preserve">
+    <value>Écrit un projet vide au lieu de chercher les fichiers sources dans le dossier.</value>
+  </data>
+  <data name="NewWorkspace_ForceHelp" xml:space="preserve">
+    <value>Remplace un .rdproj existant.</value>
+  </data>
+  <data name="NewWorkspace_Counts" xml:space="preserve">
+    <value>{0} module(s), {1} autre(s) fichier(s)</value>
+  </data>
 </root>

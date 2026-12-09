@@ -45,7 +45,7 @@ public sealed class ComposeCommandTests
             : new CompositeLibrarySource(new DirectoryLibrarySource(fileSystem, string.Empty), extensions);
         var runner = new BenchRunner(
             RuntimeEnvironmentProfile.Default, fileSystem, Substitute.For<IErrorDetailsRecorder>(), NullLoggerFactory.Instance, libraries);
-        return (new ComposeCommand(writer, fileSystem, runner, libraries, NullLoggerFactory.Instance, extensions: extensions), messages);
+        return (new ComposeCommand(writer, fileSystem, runner, libraries, NullLoggerFactory.Instance, extensions ?? ProbeLibrary.None()), messages);
     }
 
     // a project that references the library of an extension: the composition names it, its description is written beside it, and a host that gives the

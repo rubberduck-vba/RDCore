@@ -52,23 +52,16 @@ internal sealed class RunCommand(IFileSystem fileSystem, IProjectFileLoader proj
     public async Task<int> ExecuteAsync(IReadOnlyList<string> args, CancellationToken token)
     {
         var (own, arguments) = RunCommandLine.Split(args);
-        var parsed = Parser.Default.ParseArguments<RunCommandOptions>(own);
-        if (parsed.Errors.Any())
+        if (CliCommand<RunCommandOptions>.Parse(own) is not { } options)
         {
-            // CommandLine already wrote the usage/errors to stderr.
             return ProgramRunner.Refused;
         }
 
-        var options = parsed.Value;
-        ProgramWorkspace workspace;
-        try
+        var (workspace, failure) = await ProgramWorkspace.TryLoadAsync(fileSystem, projects, options.Path ?? fileSystem.Directory.GetCurrentDirectory(), token,
+            runner.Environment.AnsiCodePage, inItsProject: true, runner.Workspace);
+        if (workspace is null)
         {
-            workspace = await ProgramWorkspace.LoadAsync(fileSystem, projects, options.Path ?? fileSystem.Directory.GetCurrentDirectory(), token,
-                ansiCodePage: runner.Environment.AnsiCodePage, inItsProject: true, workspace: runner.Workspace);
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidOperationException or InvalidDataException)
-        {
-            await Error.WriteLineAsync(exception.Message);
+            await Error.WriteLineAsync(failure);
             return ProgramRunner.Refused;
         }
 
