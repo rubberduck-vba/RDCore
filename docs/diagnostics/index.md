@@ -248,6 +248,7 @@ token, which literal, which type) are carried in the diagnostic's verbose detail
 |[VBR00746](vbr00746.md)|Replacements too long|The replacement text is too long|
 |[VBR50001](vbr50001.md)|Nobody to answer|A program run unattended opens a dialog, or the client that shows its dialogs declines one (untrappable; RD-VBA's own run-time errors are VBR50000-50999)|
 |[VBR50002](vbr50002.md)|Unusable dialog answer|The client that shows a program's dialogs answers one with what it can't be answered with, or can't be reached (untrappable)|
+|[VBR50003](vbr50003.md)|Blocked by the execution policy|A call or a statement of a category the execution policy halts (untrappable)|
 
 ### Rubberduck Core diagnostics
 

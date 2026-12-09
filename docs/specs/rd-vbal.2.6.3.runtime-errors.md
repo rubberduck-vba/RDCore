@@ -39,7 +39,7 @@ The verbose message for `ForLoopNotInitialized` is the resx entry `VBForLoopNotI
 
 ## Run-time Errors Raised by the Execution Policy
 
-The environment's execution policy (`Environment.ExecutionPolicy` in `platform-settings.json`, see [**RD-VBAL §2.3.3** Configuration](rd-vbal.2.3.3.configuration.md)) gives each category of what a program reaches outside itself a mode. A call, or an `Open` or `Name` statement, of a category whose mode is `Block` or `Halt` raises error 70 ([`VBR00070`](../diagnostics/vbr00070.md), `PermissionDenied`), which a handler can trap; its message names the call and the category. Every category is `Allow` by default. The same rule holds in the interpreter and in compiled code.
+The environment's execution policy (`Environment.ExecutionPolicy` in `platform-settings.json`, see [**RD-VBAL §2.3.3** Configuration](rd-vbal.2.3.3.configuration.md)) gives each category of what a program reaches outside itself a mode. A call, or an `Open` or `Name` statement, of a category whose mode is `Block` raises error 70 ([`VBR00070`](../diagnostics/vbr00070.md), `PermissionDenied`), which a handler can trap. One whose mode is `Halt` stops the program with [`VBR50003`](../diagnostics/vbr50003.md), which no handler catches. The message names the call and the category. Every category is `Allow` by default. The same rule holds in the interpreter and in compiled code.
 
 |Category|What it covers|
 |---|---|
@@ -165,6 +165,7 @@ read by a program's code, whose handler it doesn't reach.
 |---|---|
 |[`VBR50001`](../diagnostics/vbr50001.md)|Nobody to answer: a program run unattended opens a dialog, or the client that shows its dialogs declines one. Untrappable.|
 |[`VBR50002`](../diagnostics/vbr50002.md)|Unusable dialog answer: the client that shows a program's dialogs answers one with what it can't be answered with (a button the `MsgBox` doesn't have), or can't be reached. Untrappable.|
+|[`VBR50003`](../diagnostics/vbr50003.md)|Blocked by the execution policy: a call or a statement of a category the execution policy halts. The program stops at it. Untrappable.|
 
 ## Application Errors
 
