@@ -2436,6 +2436,31 @@ End Sub
     }
 
     [TestMethod]
+    [DataRow("Debug.Assert (n And (n - 1)) = 0")]
+    [DataRow("Debug.Assert  (n) = 0")]
+    [DataRow("DEBUG.ASSERT (n > 1) = True")]
+    public void DebugAssert_ParenthesizedFirstOperand_IsTheCallWithOneComparisonArgument_AndNoLet(string statement)
+    {
+        // MS-VBAL 5.4.2.1: without Call there is no parenthesized argument list, so `(...) = 0` is the argument, as it is for Debug.Print.
+        var result = ParseInProcedure(statement);
+        var member = result.SyntaxTree!.Children.OfType<MemberDeclarationNode>().Single();
+
+        Assert.IsEmpty(result.SyntaxErrors, string.Join(" | ", result.SyntaxErrors.Select(error => error.Description)));
+        Assert.IsEmpty(member.Children.OfType<AssignmentStatementNode>());
+        Assert.IsInstanceOfType<VBBinaryOperatorExpressionNode>(member.Children.OfType<DebugAssertStatementNode>().Single().Condition);
+    }
+
+    [TestMethod]
+    public void ParenthesizedTargetOfAnotherName_IsStillALet()
+    {
+        var result = ParseInProcedure("values (1) = 0");
+        var member = result.SyntaxTree!.Children.OfType<MemberDeclarationNode>().Single();
+
+        Assert.IsEmpty(member.Children.OfType<DebugAssertStatementNode>());
+        Assert.HasCount(1, member.Children.OfType<AssignmentStatementNode>());
+    }
+
+    [TestMethod]
     // where Debug and its member are written, which a hover on either binds: each name at a range of its own, without the dot or a line continuation.
     [DataRow("Debug.Print x", "Print", DisplayName = "Debug.Print")]
     [DataRow("Debug.Print", "Print", DisplayName = "a bare Debug.Print")]

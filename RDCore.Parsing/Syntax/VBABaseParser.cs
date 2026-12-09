@@ -107,6 +107,43 @@ public abstract class VBABaseParser : Parser
         return false;
     }
 
+    // Whether the statement that begins with the next token is `Debug.Assert (`, the blanks before the parenthesis written: the Assert of the Debug object
+    // takes one Boolean expression, and `Debug.Assert (x) = 0` is the call with the argument `(x) = 0` (MS-VBAL 5.4.2.1, a call without Call has no
+    // parenthesized argument list), and never the Let of 0 to `Debug.Assert (x)`, which names nothing a Let can assign to.
+    protected bool IsDebugAssertWithBlankBeforeParenthesis()
+    {
+        if (TokenTypeAtRelativePosition(1) != VBALexer.DEBUG)
+        {
+            return false;
+        }
+
+        var offset = SkipBlanksAhead(2);
+        if (TokenTypeAtRelativePosition(offset) != VBALexer.DOT)
+        {
+            return false;
+        }
+
+        offset = SkipBlanksAhead(offset + 1);
+        if (!EqualsStringIgnoringCase(TextOf(TokenAtRelativePosition(offset)), "Assert"))
+        {
+            return false;
+        }
+
+        var afterName = offset + 1;
+        offset = SkipBlanksAhead(afterName);
+        return offset > afterName && TokenTypeAtRelativePosition(offset) == VBALexer.LPAREN;
+    }
+
+    private int SkipBlanksAhead(int offset)
+    {
+        while (TokenTypeAtRelativePosition(offset) == VBALexer.WS)
+        {
+            offset++;
+        }
+
+        return offset;
+    }
+
     // `i` is the index of the token after a dot.
     private bool IsPrintWithOutputList(int i)
     {
