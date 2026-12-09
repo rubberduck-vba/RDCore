@@ -15,11 +15,13 @@ public sealed partial class CompiledActivation
     /// </summary>
     /// <param name="pc">The offset of the instruction that makes the object.</param>
     /// <param name="made">The number of the <c>New</c> among the body's (<see cref="CompiledBody.News"/>).</param>
-    /// <param name="cell">A cell that refers to the object, as an object variable's does; the reference is the temporary's, and not counted again.</param>
+    /// <param name="cell">A cell that refers to the object, as an object variable's does; the reference is the temporary's, and not counted again. Each
+    /// <c>New</c> has a cell of its own in the activation, which its next object is given again: what reads it reads its value, and holds it only while the
+    /// statement runs.</param>
     /// <returns>
-    /// The object, which the interpreter is given when the statement is handed to it (<see cref="KnowObject"/>); <see langword="null"/> when making it, or
-    /// its <c>Initialize</c>, raised an error, which the interpreter is given at the instruction (<see cref="AfterFailedCall"/>): the object is not made
-    /// again.
+    /// The reference to the object, which the interpreter is given when the statement is handed to it (<see cref="KnowObject"/>); <see langword="null"/>
+    /// when making it, or its <c>Initialize</c>, raised an error, which the interpreter is given at the instruction (<see cref="AfterFailedCall"/>): the
+    /// object is not made again.
     /// </returns>
     public object? New(int pc, int made, out object? cell)
     {
@@ -27,15 +29,17 @@ public sealed partial class CompiledActivation
         _failed = null;
         _suspensionsBeforeCall = Suspensions;
         var created = _body.News[made];
-        var result = RuntimeExpressionEvaluator.CreateObject(_session, created.New, created.Class);
-        if (!result.IsSuccess || result.Result is not { } value)
+        if (RuntimeExpressionEvaluator.NewObject(_session, created.Class, created.New.SourceLocation, out var reference) is { } failed)
         {
-            _failed = result.IsSuccess || result.IsInternalError ? RuntimeExecutionOutcome.InternalError : RuntimeExecutionOutcome.Error(result.ErrorInfo!);
+            Fail(failed);
             cell = null;
             return null;
         }
 
-        cell = new ValueBindingHandle(value.RuntimeValue);
-        return value;
+        cell = CellAt(ref _madeCells, made, reference);
+        return reference;
     }
+
+    // the cells of the body's New expressions, by their number (New).
+    private ValueBindingHandle?[]? _madeCells;
 }

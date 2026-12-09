@@ -11,6 +11,7 @@ using RDCore.SDK.Model.Symbols.Abstract;
 using RDCore.SDK.Model.Values.Abstract;
 using RDCore.SDK.Model.Values.Intrinsic;
 using RDCore.SDK.Model.Values.Meta;
+using RDCore.SDK.Model.Values.Runtime;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Runtime.Shared;
 using RDCore.SDK.Semantics.Builders;
@@ -68,20 +69,21 @@ public sealed record class NewExpressionRuntimeSemantics : RuntimeSemantics<Valu
     // a new object of classModule, or the error making one is, reported at site: what a New expression evaluates to, and what a value from outside the
     // program makes for a parameter or a member of the class (JsonValues).
     internal static RuntimeSemanticsEvaluationResult Create(IRuntimeSession session, VBClassModuleSymbol classModule, SourceLocation site)
+        => TryCreate(session, classModule, site, out var objectId) ?? RuntimeSemanticsEvaluationResult.Success(new VBObjectValue(objectId));
+
+    // a new object of classModule, made as Create makes it, and its identity; when none is made, the error that refused it, reported at site.
+    internal static RuntimeSemanticsEvaluationResult? TryCreate(
+        IRuntimeSession session, VBClassModuleSymbol classModule, SourceLocation site, out VBRuntimeObjectId objectId)
     {
+        objectId = default;
         if ((CreationFailure(classModule, site) ?? SessionForms.Of(session).CreationFailure(classModule, site)) is { } refused)
         {
             return refused;
         }
 
-        var objectId = session.Objects.CreateObject();
+        objectId = session.Objects.CreateObject();
         session.Symbols.CreateInstance(objectId, classModule);
-        if (ExternalObjectCreation.Create(session, classModule, objectId, site) is { } failed)
-        {
-            return failed;
-        }
-
-        return RuntimeSemanticsEvaluationResult.Success(new VBObjectValue(objectId));
+        return ExternalObjectCreation.Create(session, classModule, objectId, site);
     }
 
     // REGDB_E_CLASSNOTREG, which MS-VBA reports by its HRESULT.

@@ -131,7 +131,34 @@ public sealed partial class CompiledActivation
             && !SymbolProperties.IsOfALibraryProject(live.ClassModule) && live.ClassModule.GetProperty(SymbolProperties.ExternalTarget) is null
             && (_session.Lifecycle is null or ClassLifecycle) && !ClassLifecycle.HandlesTerminate(live)
             && !_session.ExternalObjects.TryGet(instance, out _, out _)
-            && live.Fields.All(HoldsNoObject) && live.StaticLocals.All(HoldsNoObject);
+            && HoldNoObject(live.Fields) && HoldNoObject(live.StaticLocals);
+
+    // whether none of the variables can hold an object; a list is read with no enumerator.
+    private static bool HoldNoObject(IReadOnlyCollection<Symbol> variables)
+    {
+        if (variables is IReadOnlyList<Symbol> list)
+        {
+            for (var i = 0; i < list.Count; i++)
+            {
+                if (!HoldsNoObject(list[i]))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        foreach (var variable in variables)
+        {
+            if (!HoldsNoObject(variable))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
 
     private static bool HoldsNoObject(Symbol variable) => variable is ITypedSymbol { ResolvedType: { } type } && HoldsNoObject(type);
 

@@ -27,5 +27,8 @@ internal sealed class ObjectLayout
 
     public Symbol[] Fields { get; }
 
+    // the class the objects of the layout found they are of, at a version of the table (ObjectInstance.ClassModule).
+    public ObjectInstance.DeclaredClass? Declared { get; set; }
+
     public bool TryGetSlot(Symbol field, out int slot) => _slots.TryGetValue(field.SemanticId, out slot);
 }

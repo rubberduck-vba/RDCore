@@ -22,6 +22,11 @@ internal sealed class ObjectHolders
     private Index? _index;
 
     /// <summary>
+    /// Whether the list is indexed: it held more than <see cref="Listed"/> cells once, and keeps its index.
+    /// </summary>
+    public bool IsIndexed => _index is not null;
+
+    /// <summary>
     /// How many cells the list holds, a cell once for each time it holds the object: the object's reference count.
     /// </summary>
     public int Count { get; private set; }
