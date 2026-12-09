@@ -58,6 +58,23 @@ public sealed class BlockModulesParseTests
         CollectionAssert.AreEqual(new[] { "Deposit" }, Members(parse.BlockModules[0].SyntaxTree));
     }
 
+    // a buffer that is the source file of no language (an untitled: buffer) declares modules in blocks when its client says it is a script; a block's
+    // module is no script of its own, and has only its procedures.
+    [TestMethod]
+    [DataRow("vbscript", true, DisplayName = "a buffer its client says is a script")]
+    [DataRow("vba", false, DisplayName = "a buffer its client says is VBA")]
+    public void ABuffersBlocks_AreModules_WhenItsClientSaysItIsAScript(string languageId, bool hasBlocks)
+    {
+        var parse = new ModuleParser().Parse(new Uri("untitled:Untitled-1"), string.Join("\r\n", OwnAndTwoBlocks) + "\r\n", languageId: languageId);
+
+        CollectionAssert.AreEqual(hasBlocks ? new[] { "Account", "Logger" } : [], parse.BlockModules.Select(block => block.Name).ToArray());
+        if (hasBlocks)
+        {
+            Assert.IsEmpty(parse.SyntaxErrors, Errors(parse));
+            CollectionAssert.AreEqual(new[] { "Deposit" }, Members(parse.BlockModules[0].SyntaxTree));
+        }
+    }
+
     // elsewhere a header and an end line are lines of the file's own module after its procedures, where MS-VBA allows only comments; with no options, the
     // workspace is the default one, whose setting is off.
     [TestMethod]

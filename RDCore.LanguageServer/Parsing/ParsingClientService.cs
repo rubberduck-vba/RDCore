@@ -149,7 +149,13 @@ internal sealed class ParsingClientService(
         await orchestration.ParsingService.WaitForReadyAsync(token);
 
         var envelope = await orchestration.ParsingService.SendRequestAsync<ParseDocumentParams, PlatformJsonEnvelope>(
-            new ParseDocumentParams { DocumentUri = documentUri, Fragment = source }, token);
+            new ParseDocumentParams
+            {
+                DocumentUri = documentUri,
+                Fragment = source,
+                LanguageId = documents.TryGetDocument(documentUri, out var held) ? held.LanguageId : null,
+            },
+            token);
 
         if (envelope is null)
         {
@@ -293,7 +299,7 @@ internal sealed class ParsingClientService(
         await orchestration.ParsingService.WaitForReadyAsync(token);
 
         var envelope = await orchestration.ParsingService.SendRequestAsync<ParseDocumentParams, PlatformJsonEnvelope>(
-            new ParseDocumentParams { DocumentUri = documentUri, Fragment = ModuleSourceOf(document) }, token);
+            new ParseDocumentParams { DocumentUri = documentUri, Fragment = ModuleSourceOf(document), LanguageId = document.LanguageId }, token);
 
         // an error response from the parser comes back as a null envelope; degrade this one document
         // rather than abort the whole workspace parse.

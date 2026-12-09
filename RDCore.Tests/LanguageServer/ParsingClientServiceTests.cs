@@ -65,6 +65,24 @@ public sealed class ParsingClientServiceTests
         Assert.AreSame(result, cached);
     }
 
+    // the parser is told the language the client opened the document in, which is the language of a document that is the source file of none (an
+    // untitled: buffer): in a parse of the document, and of a fragment of it.
+    [TestMethod]
+    public async Task TheParser_IsToldTheLanguageTheClientOpenedTheDocumentIn()
+    {
+        var (sut, parser, documents) = Build();
+        var uri = new Uri("untitled:Untitled-1");
+        StubDocument(documents, uri, new WorkspaceDocument(uri, "x = 1") { LanguageId = "vbscript" });
+
+        await sut.ParseDocumentAsync(uri, CancellationToken.None);
+        await sut.ParseFragmentAsync(uri, "x = 2", CancellationToken.None);
+
+        await parser.Received(1).SendRequestAsync<ParseDocumentParams, PlatformJsonEnvelope>(
+            Arg.Is<ParseDocumentParams>(p => p.DocumentUri == uri && p.Fragment == "x = 1" && p.LanguageId == "vbscript"), Arg.Any<CancellationToken>());
+        await parser.Received(1).SendRequestAsync<ParseDocumentParams, PlatformJsonEnvelope>(
+            Arg.Is<ParseDocumentParams>(p => p.DocumentUri == uri && p.Fragment == "x = 2" && p.LanguageId == "vbscript"), Arg.Any<CancellationToken>());
+    }
+
     [TestMethod]
     public async Task ParseDocumentAsync_OfAModuleThatIsNoForm_KeepsTheJsonTheParserAnswered()
     {

@@ -49,7 +49,11 @@ public interface IModuleParser
     /// Cancels a parse that is no longer wanted (its text has changed since, or its caller gave up): the parse stops at the next rule it enters, and throws
     /// <see cref="OperationCanceledException"/> rather than return a result. A request for it is answered as cancelled, not with a failed parse.
     /// </param>
-    ModuleParseResult Parse(Uri uri, string content, SourcePosition anchorOffset = default, CancellationToken token = default);
+    /// <param name="languageId">
+    /// The language the client says the document is written in, which decides whether it is a script when its address is the source file of no language (an
+    /// <c>untitled:</c> buffer, <see cref="SdkWorkspaceOptions.AllowsFileLevelStatements"/>); <see langword="null"/> when none is known.
+    /// </param>
+    ModuleParseResult Parse(Uri uri, string content, SourcePosition anchorOffset = default, CancellationToken token = default, string? languageId = null);
 }
 
 /// <param name="serverOptions">Supplies <see cref="SdkServerOptions.WireErrorDetail"/>; optional, the default suits tests.</param>
@@ -85,17 +89,19 @@ public partial class ModuleParser(
 
     // on a thread whose stack has room for the deepest expression RD-VBA reads (LargeStackThread): the grammar's descent and the build of the tree recurse once
     // or more for each level of an expression.
-    public ModuleParseResult Parse(Uri uri, string content, SourcePosition anchorOffset = default, CancellationToken token = default)
+    public ModuleParseResult Parse(Uri uri, string content, SourcePosition anchorOffset = default, CancellationToken token = default, string? languageId = null)
     {
         // the looks are counted on the thread that parses, which is not the caller's when the parse moves to a large stack: they are told to the caller's.
         var looks = 0L;
         // a file declares modules in blocks only where it may have statements outside its procedures: elsewhere a header and an end line are the file's
         // own module's, and syntax errors there.
-        var blocks = ModuleKinds.BlocksOf(uri.AbsolutePath, content, _workspace);
+        var blocks = ModuleKinds.BlocksOf(uri.AbsolutePath, content, _workspace, languageId);
         var result = LargeStackThread.Run(() =>
         {
             t_directiveLooks = 0;
-            var parsed = blocks.Count == 0 ? ParseModule(uri, uri, content, anchorOffset, token) : ParseFile(uri, content, blocks, anchorOffset, token);
+            var parsed = blocks.Count == 0
+                ? ParseModule(uri, uri, content, anchorOffset, token, languageId)
+                : ParseFile(uri, content, blocks, anchorOffset, token, languageId);
             looks = t_directiveLooks;
             return parsed;
         });
@@ -105,14 +111,14 @@ public partial class ModuleParser(
     }
 
     // one module of the file: the file's own (module is the file's URI), or a block's (module is RDCoreDocument.BlockUri), which its nodes' identities are
-    // keyed by; their locations are the file's. Whether it may have statements outside its procedures is decided by the module's address: a block's module
-    // is not a script, whatever its file is.
-    private ModuleParseResult ParseModule(Uri uri, Uri module, string content, SourcePosition anchorOffset, CancellationToken token)
+    // keyed by; their locations are the file's. Whether it may have statements outside its procedures is decided by the module's address, or by the language
+    // its client says the file is written in when the address is the file of no language: a block's module is not a script, whatever its file is.
+    private ModuleParseResult ParseModule(Uri uri, Uri module, string content, SourcePosition anchorOffset, CancellationToken token, string? languageId = null)
     {
         // a document of a language that always has statements outside its procedures (a .vbs) is a script; a module that the setting alone allows them
         // (SdkWorkspaceOptions.FileLevelStatements) is one only when it writes one, and a class module never is.
-        var allows = _workspace.AllowsFileLevelStatements(module.AbsolutePath);
-        t_alwaysScript = _workspace.AlwaysHasFileLevelStatements(module.AbsolutePath);
+        var allows = _workspace.AllowsFileLevelStatements(module.AbsolutePath, languageId);
+        t_alwaysScript = _workspace.AlwaysHasFileLevelStatements(module.AbsolutePath, languageId);
         t_fileStatements = allows && (t_alwaysScript || !ModuleKinds.Of(super: null, content, module.AbsolutePath).IsClass());
         return Parse(uri, module, content, anchorOffset, [], Statistics, token);
     }
@@ -121,10 +127,11 @@ public partial class ModuleParser(
     // block's module is the lines between its header and its end, anchored where they are. The header and the end lines are in no module's tree: each is
     // the file's trivia (BlockBoundaryTriviaNode), and a comment on either is the file's own module's. What the parses found outside every
     // module's tree (trivia, directives, errors) is the file's, in the order it is written.
-    private ModuleParseResult ParseFile(Uri uri, string content, IReadOnlyList<FileBlock> blocks, SourcePosition anchorOffset, CancellationToken token)
+    private ModuleParseResult ParseFile(Uri uri, string content, IReadOnlyList<FileBlock> blocks, SourcePosition anchorOffset, CancellationToken token,
+        string? languageId)
     {
         var starts = BlockLineStarts(content);
-        var own = ParseModule(uri, uri, WithoutBlocks(content, starts, blocks), anchorOffset, token);
+        var own = ParseModule(uri, uri, WithoutBlocks(content, starts, blocks), anchorOffset, token, languageId);
         var trivia = own.Trivia.ToBuilder();
         var directives = own.PrecompilerTrivia.ToBuilder();
         var errors = own.SyntaxErrors.ToBuilder();
