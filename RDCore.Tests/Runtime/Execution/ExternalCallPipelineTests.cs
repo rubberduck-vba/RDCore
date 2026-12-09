@@ -216,10 +216,13 @@ public sealed class ExternalCallPipelineTests
         };
 
     // a provider that runs every call, of the category it is made with, unless it decides each call by its first argument: 2 is a write, anything else a
-    // read. It counts how often it was asked a member's category, and keeps the resolver it was given for a call's.
+    // read. It counts how often it was asked a member's category and whether a member is decided by its arguments, and keeps the resolver it was
+    // given for a call's.
     private sealed class CategorizedProvider(ExecutionCategory category, bool byArguments = false) : IExternalCallProvider
     {
         public int Asked { get; private set; }
+
+        public int AskedWhetherByArguments { get; private set; }
 
         public IRuntimeSymbolResolver? Resolver { get; private set; }
 
@@ -239,7 +242,11 @@ public sealed class ExternalCallPipelineTests
             return request.Arguments is [{ BoxedValue: 2 }, ..] ? ExecutionCategory.FileSystemWrite : ExecutionCategory.FileSystemRead;
         }
 
-        public bool CategoryDependsOnArguments(VBTypeMemberSymbol member) => byArguments;
+        public bool CategoryDependsOnArguments(VBTypeMemberSymbol member)
+        {
+            AskedWhetherByArguments++;
+            return byArguments;
+        }
 
         public RuntimeSemanticsEvaluationResult Dispatch(ExternalCallRequest request, IRuntimeSymbolResolver resolver)
         {
@@ -289,6 +296,7 @@ public sealed class ExternalCallPipelineTests
         }
 
         Assert.AreEqual(1, provider.Asked);
+        Assert.AreEqual(1, provider.AskedWhetherByArguments, "whether the member is decided by its arguments is kept with its category");
     }
 
     // OpenTextFile's mode, a variable: the provider reads it through the resolver the call is made with.
@@ -307,6 +315,7 @@ public sealed class ExternalCallPipelineTests
         Assert.AreEqual((int)VBRuntimeErrorId.PermissionDenied, writing.ErrorInfo?.ErrorId);
         Assert.AreSame(resolver, provider.Resolver);
         Assert.AreEqual(0, provider.Asked, "decided by its arguments, never once for the member");
+        Assert.AreEqual(1, provider.AskedWhetherByArguments, "kept for the member, not asked again for each call");
     }
 
     // the standard library's members, as the library declares them.

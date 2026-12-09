@@ -41,8 +41,9 @@ public sealed class ExecutionPolicyInterceptor(ExecutionPolicy policy, IEnumerab
     private readonly IExternalCallProvider[] _implementations = [.. implementations ?? []];
 
     // a member's category, for the provider that runs it: two providers can run a member of one name (a late-bound Folder of the file system, or of
-    // a mail server), so the provider is part of the key. Compared by reference, as the pipeline's own caches are.
-    private readonly ConcurrentDictionary<(IExternalCallProvider Provider, VBTypeMemberSymbol Member), ExecutionCategory> _categories
+    // a mail server), so the provider is part of the key. Compared by reference, as the pipeline's own caches are. None for a member whose calls the
+    // provider decides one by one, by their arguments: the provider is asked that once too.
+    private readonly ConcurrentDictionary<(IExternalCallProvider Provider, VBTypeMemberSymbol Member), ExecutionCategory?> _categories
         = new(ProviderMemberComparer.Instance);
 
     // the pipeline never asks this: it gives the policy the provider that runs the call (Intercept(request, runner, resolver)). Without one, a call a
@@ -78,8 +79,8 @@ public sealed class ExecutionPolicyInterceptor(ExecutionPolicy policy, IEnumerab
     /// <param name="request">A call of the member without its arguments, which <paramref name="provider"/> accepts.</param>
     public bool LetsThrough(IExternalCallProvider provider, ExternalCallRequest request)
         => _passThrough
-            || (!request.IsLibraryImport && !request.IsAutomation && !provider.CategoryDependsOnArguments(request.Member)
-                && policy[KeptCategoryOf(provider, request)].IsPassThrough);
+            || (!request.IsLibraryImport && !request.IsAutomation && KeptCategoryOf(provider, request) is { } category
+                && policy[category].IsPassThrough);
 
     private ExecutionCategory CategoryOf(ExternalCallRequest request, IExternalCallProvider? runner, IRuntimeSymbolResolver? resolver)
     {
@@ -101,14 +102,13 @@ public sealed class ExecutionPolicyInterceptor(ExecutionPolicy policy, IEnumerab
 
         // an object made or obtained is decided as it is asked for; a member of one, once for the member.
         return request.IsCreation || request.Obtains is not null ? runner.CategoryOf(request)
-            : !runner.CategoryDependsOnArguments(request.Member) ? KeptCategoryOf(runner, request)
-            : resolver is null ? runner.CategoryOf(request)
-            : runner.CategoryOf(request, resolver);
+            : KeptCategoryOf(runner, request) ?? (resolver is null ? runner.CategoryOf(request) : runner.CategoryOf(request, resolver));
     }
 
-    private ExecutionCategory KeptCategoryOf(IExternalCallProvider provider, ExternalCallRequest request)
+    private ExecutionCategory? KeptCategoryOf(IExternalCallProvider provider, ExternalCallRequest request)
         => _categories.TryGetValue((provider, request.Member), out var category) ? category
-            : _categories.GetOrAdd((provider, request.Member), key => key.Provider.CategoryOf(new ExternalCallRequest(key.Member, [], default)));
+            : _categories.GetOrAdd((provider, request.Member), static key => key.Provider.CategoryDependsOnArguments(key.Member) ? null
+                : key.Provider.CategoryOf(new ExternalCallRequest(key.Member, [], default)));
 
     // the reason a refused call gives, which its error's verbose names.
     internal static string ReasonFor(ExecutionCategory category) => category switch
