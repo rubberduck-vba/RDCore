@@ -91,8 +91,34 @@ internal sealed partial class ProcedureEmitter
     // each array's cell, as the frame holds it: none, for one the frame holds no array in yet, whose elements compiled code then finds none of.
     private void EmitArrayEntry()
     {
-        EmitSlotCells(_arrays, nameof(CompiledActivation.ArrayCellOf));
+        EmitArrayCells(unread: null);
         EmitForgetArrays();
+    }
+
+    // each array's cell, at the entry or found again (unread, EmitSlotCell).
+    private void EmitArrayCells(Label? unread)
+    {
+        foreach (var slot in _arrays.Keys)
+        {
+            EmitArrayCell(slot, unread);
+        }
+    }
+
+    // the cell of the array in slot, into its local: an array variable's as the frame holds it (ArrayCellOf); an array field's where the interpreter
+    // finds it (FieldCellOf, ReloadFieldCell found again), as a field of another kind is. A field held in no cell is none, whose elements compiled code
+    // finds none of, as an array variable's.
+    private void EmitArrayCell(int slot, Label? unread)
+    {
+        if (!_fieldNumbers.TryGetValue(slot, out var number))
+        {
+            EmitSlotCell(slot, _arrays[slot], nameof(CompiledActivation.ArrayCellOf), unread);
+            return;
+        }
+
+        _il.Emit(OpCodes.Ldarg_0);
+        _il.Emit(OpCodes.Ldc_I4, number);
+        _il.Emit(OpCodes.Call, Activation.GetMethod(unread is null ? nameof(CompiledActivation.FieldCellOf) : nameof(CompiledActivation.ReloadFieldCell))!);
+        _il.Emit(OpCodes.Stloc, _arrays[slot]);
     }
 
     // whether an array is the one a Variant holds, whose elements are of a type known only when one is found (ArrayOperations.HeldElement).
@@ -173,14 +199,6 @@ internal sealed partial class ProcedureEmitter
         }
 
         return (cell, index, evaluated);
-    }
-
-    private void EmitArrayCellOf(int slot)
-    {
-        _il.Emit(OpCodes.Ldarg_0);
-        _il.Emit(OpCodes.Ldc_I4, slot);
-        _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.ArrayCellOf))!);
-        _il.Emit(OpCodes.Stloc, _arrays[slot]);
     }
 
     private void EmitArrayStep(CompiledStep step)
@@ -274,7 +292,7 @@ internal sealed partial class ProcedureEmitter
 
                 foreach (var slot in statement.Arrays)
                 {
-                    EmitArrayCellOf(slot);
+                    EmitArrayCell(slot, unread: null);
                 }
 
                 break;
