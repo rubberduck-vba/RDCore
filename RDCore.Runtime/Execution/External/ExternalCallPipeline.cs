@@ -54,8 +54,21 @@ public sealed record class ExternalCallPipeline(
         IEnumerable<IExternalCallInterceptor>? interceptors = null,
         IEnumerable<IExternalCallProvider>? implementations = null)
     {
-        ImmutableArray<IExternalCallProvider> runners = [.. providers];
-        return new(session, [new ExecutionPolicyInterceptor(session.Environment.ExecutionPolicy, runners, implementations), .. interceptors ?? []], runners);
+        return new(session, [new ExecutionPolicyInterceptor(session.Environment.ExecutionPolicy, implementations), .. interceptors ?? []], [.. providers]);
+    }
+
+    // the provider that runs a call: the first that accepts it, in order.
+    private IExternalCallProvider? RunnerOf(ExternalCallRequest request)
+    {
+        foreach (var provider in Providers)
+        {
+            if (provider.CanDispatch(request))
+            {
+                return provider;
+            }
+        }
+
+        return null;
     }
 
     /// <inheritdoc/>
@@ -68,10 +81,12 @@ public sealed record class ExternalCallPipeline(
             request = request with { IsAnsweredByPlatform = true };
         }
 
+        // the provider is found once: the platform's policy decides the call by what that provider says of it, and the provider then runs it.
+        var runner = RunnerOf(request);
         foreach (var interceptor in Interceptors)
         {
             // the platform's policy reads the arguments of a call whose category depends on them; any other interceptor is given the call as it is.
-            var decision = interceptor is ExecutionPolicyInterceptor policy ? policy.Intercept(request, resolver) : interceptor.Intercept(request, Session);
+            var decision = interceptor is ExecutionPolicyInterceptor policy ? policy.Intercept(request, runner, resolver) : interceptor.Intercept(request, Session);
             if (decision.IsBlocked)
             {
                 // MS-VBAL has a code for exactly this, so a handler written for VBA behaves as its author
@@ -83,35 +98,32 @@ public sealed record class ExternalCallPipeline(
             }
         }
 
-        foreach (var provider in Providers)
+        if (runner is null)
         {
-            if (provider.CanDispatch(request))
-            {
-                // what the call returned is the value of the expression, which the statement holds until it is over (ObjectReferences.HoldTemporarily):
-                // an object a library made for it - CreateObject's, an enumerator - lives until whatever it is assigned to holds it.
-                RuntimeSemanticsEvaluationResult result;
-                using (platform.Answering(request))
-                {
-                    result = provider.Dispatch(request, resolver);
-                }
-
-                // a handler of an event the call raised ended the program - an End, a debugger that ended it there - and the statement that made the call has
-                // no answer to go on with: the call ends with the program, as the session says (MS-VBAL 5.4.2.20's End runs nothing more of it).
-                if (Session.Halt.Pending is RuntimeHaltKind.End)
-                {
-                    return RuntimeSemanticsEvaluationResult.InternalError();
-                }
-
-                if (result.IsSuccess)
-                {
-                    ObjectReferences.HoldTemporarily(Session, result.Result);
-                }
-
-                return result;
-            }
+            return Unreachable(request);
         }
 
-        return Unreachable(request);
+        // what the call returned is the value of the expression, which the statement holds until it is over (ObjectReferences.HoldTemporarily):
+        // an object a library made for it - CreateObject's, an enumerator - lives until whatever it is assigned to holds it.
+        RuntimeSemanticsEvaluationResult result;
+        using (platform.Answering(request))
+        {
+            result = runner.Dispatch(request, resolver);
+        }
+
+        // a handler of an event the call raised ended the program - an End, a debugger that ended it there - and the statement that made the call has
+        // no answer to go on with: the call ends with the program, as the session says (MS-VBAL 5.4.2.20's End runs nothing more of it).
+        if (Session.Halt.Pending is RuntimeHaltKind.End)
+        {
+            return RuntimeSemanticsEvaluationResult.InternalError();
+        }
+
+        if (result.IsSuccess)
+        {
+            ObjectReferences.HoldTemporarily(Session, result.Result);
+        }
+
+        return result;
     }
 
     // a call of a function of the standard library made without the pipeline, as compiled code makes it: when the only interceptor is the platform's
@@ -185,7 +197,7 @@ public sealed record class ExternalCallPipeline(
         }
 
         // the policy decides the member once, here, and never on the direct path: a member it has something to decide of keeps the pipeline.
-        return Providers.FirstOrDefault(provider => provider.CanDispatch(request)) is StdLibDispatcher library && policy.LetsThrough(library, request)
+        return RunnerOf(request) is StdLibDispatcher library && policy.LetsThrough(library, request)
             ? library
             : null;
     }

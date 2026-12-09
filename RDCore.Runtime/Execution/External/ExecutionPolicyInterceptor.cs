@@ -33,14 +33,11 @@ namespace RDCore.Runtime.Execution.External;
 /// </para>
 /// </remarks>
 /// <param name="policy">The session's policy, which never changes in a session.</param>
-/// <param name="providers">The providers that run the session's calls, in the order the pipeline asks them.</param>
 /// <param name="implementations">The platform's own providers of a library's objects and procedures, whose calls are exempt from <c>Automation</c>.</param>
-public sealed class ExecutionPolicyInterceptor(
-    ExecutionPolicy policy, IEnumerable<IExternalCallProvider>? providers = null, IEnumerable<IExternalCallProvider>? implementations = null)
+public sealed class ExecutionPolicyInterceptor(ExecutionPolicy policy, IEnumerable<IExternalCallProvider>? implementations = null)
     : IExternalCallInterceptor
 {
     private readonly bool _passThrough = policy.IsPassThrough;
-    private readonly IExternalCallProvider[] _providers = [.. providers ?? []];
     private readonly IExternalCallProvider[] _implementations = [.. implementations ?? []];
 
     // a member's category, for the provider that runs it: two providers can run a member of one name (a late-bound Folder of the file system, or of
@@ -53,22 +50,25 @@ public sealed class ExecutionPolicyInterceptor(
     /// </summary>
     public bool IsPassThrough => _passThrough;
 
+    // the pipeline never asks this: it gives the policy the provider that runs the call (Intercept(request, runner, resolver)). Without one, a call a
+    // provider runs is decided as Workspace.
     /// <inheritdoc/>
-    public ExternalCallDecision Intercept(ExternalCallRequest request, IRuntimeSession session) => Intercept(request, resolver: null);
+    public ExternalCallDecision Intercept(ExternalCallRequest request, IRuntimeSession session) => Intercept(request, runner: null, resolver: null);
 
     /// <summary>
-    /// Decides a call, reading its arguments through <paramref name="resolver"/> where its category depends on them.
+    /// Decides a call that <paramref name="runner"/> runs, reading its arguments through <paramref name="resolver"/> where its category depends on them.
     /// </summary>
     /// <param name="request">The call about to be made.</param>
+    /// <param name="runner">The provider the pipeline gives the call to; none where nothing runs it, and the call then reaches nothing.</param>
     /// <param name="resolver">The running session's symbols and their storage; none where the caller has none, and then no argument is read.</param>
-    public ExternalCallDecision Intercept(ExternalCallRequest request, IRuntimeSymbolResolver? resolver)
+    public ExternalCallDecision Intercept(ExternalCallRequest request, IExternalCallProvider? runner, IRuntimeSymbolResolver? resolver)
     {
         if (_passThrough)
         {
             return ExternalCallDecision.Allow;
         }
 
-        var category = CategoryOf(request, resolver);
+        var category = CategoryOf(request, runner, resolver);
         var rule = policy[category];
         return !rule.Refuses ? ExternalCallDecision.Allow
             : rule.Mode is ExecutionPolicyMode.Halt ? ExternalCallDecision.Halt(ReasonFor(category))
@@ -86,7 +86,7 @@ public sealed class ExecutionPolicyInterceptor(
             || (!request.IsLibraryImport && !request.IsAutomation && !provider.CategoryDependsOnArguments(request.Member)
                 && policy[KeptCategoryOf(provider, request)].IsPassThrough);
 
-    private ExecutionCategory CategoryOf(ExternalCallRequest request, IRuntimeSymbolResolver? resolver)
+    private ExecutionCategory CategoryOf(ExternalCallRequest request, IExternalCallProvider? runner, IRuntimeSymbolResolver? resolver)
     {
         if (request.IsLibraryImport)
         {
@@ -99,7 +99,7 @@ public sealed class ExecutionPolicyInterceptor(
         }
 
         // nothing runs the call: it is refused for that, after the policy, and it reaches nothing.
-        if (Array.Find(_providers, provider => provider.CanDispatch(request)) is not { } runner)
+        if (runner is null)
         {
             return ExecutionCategory.Workspace;
         }
