@@ -148,7 +148,7 @@ public sealed class ExecutionPolicyRunTests
     [DataRow(ExecutionCategory.FileSystemRead, MadeLate, "Set t = fso.OpenTextFile(a)")]
     [DataRow(ExecutionCategory.FileSystemRead, MadeLate, "m = 1: Set t = fso.OpenTextFile(a, m)")]
     [DataRow(ExecutionCategory.FileSystemWrite, MadeLate, "fso.CreateFolder d")]
-    [DataRow(ExecutionCategory.FileSystemWrite, MadeLate, "fso.DeleteFile b")]
+    [DataRow(ExecutionCategory.FileSystemWrite, MadeLate, "fso.DeleteFile a")]
     [DataRow(ExecutionCategory.FileSystemWrite, MadeEarly, "x.CreateFolder d")]
     [DataRow(ExecutionCategory.FileSystemWrite, MadeLate, "Set f = fso.GetFile(a): f.Attributes = 0")]
     [DataRow(ExecutionCategory.FileSystemWrite, MadeLate, "Set t = fso.OpenTextFile(a, 8)")]
