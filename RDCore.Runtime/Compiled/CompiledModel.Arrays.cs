@@ -4,7 +4,7 @@ namespace RDCore.Runtime.Compiled;
 // number of its slot (Array), and an element is found in the array that cell holds each time it is read or written (ArrayOperations).
 
 // what the elements of an array variable are, as compiled code reads them: a payload of a scalar kind, a Variant, a String of variable length, an object; or
-// none of these - a fixed-length String, a record - whose array compiled code reads only the bounds of.
+// none of these (a fixed-length String, a record), whose array compiled code reads only the bounds of.
 internal enum ElementClass
 {
     Scalar,
