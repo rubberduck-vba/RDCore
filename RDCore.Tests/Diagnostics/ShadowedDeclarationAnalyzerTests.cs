@@ -167,7 +167,8 @@ public sealed class ShadowedDeclarationAnalyzerTests
             try
             {
                 finding = Assert.ContainsSingle(await FindingsAsync(
-                    [("PlayerFactory", factory)], "Public Property Get PlayerFactory() As Object ;; End Property"));
+                    [("PlayerFactory", factory)],
+                    "Public Property Get PlayerFactory() As Object ;; End Property ;; Public Sub Main() ;; Debug.Print PlayerFactory ;; End Sub"));
             }
             finally
             {
@@ -179,6 +180,40 @@ public sealed class ShadowedDeclarationAnalyzerTests
             Assert.AreEqual(expected, finding.Message, culture.Name);
         }
     }
+
+    private const string ADefaultInstance = "Attribute VB_PredeclaredId = True";
+
+    // the name of a class with a default instance can mean the class or the declaration only where it is written as a simple name, other than as the result
+    // of the function or property that has the name.
+    [TestMethod]
+    [DataRow("Private Type TState ;; ValidationManager As Object ;; End Type ;; Private This As TState ;; "
+        + "Public Property Get ValidationManager() As Object ;; Set ValidationManager = This.ValidationManager ;; End Property",
+        DisplayName = "a property's own result, and a member access")]
+    [DataRow("Public Sub Main(ByVal ValidationManager As Object) ;; End Sub", DisplayName = "a parameter that is not used")]
+    [DataRow("Public Sub Main(ByVal ValidationManager As ValidationManager) ;; Dim v As New ValidationManager ;; End Sub",
+        DisplayName = "a parameter, with the class named as a type")]
+    public async Task ADefaultInstanceHiddenByADeclarationNamedAsNoValue_IsNotReported(string program)
+        => Assert.IsEmpty(await FindingsAsync(
+            [("ValidationManager", ModuleWorkspace.ClassModule("ValidationManager", ADefaultInstance))], program));
+
+    [TestMethod]
+    [DataRow("Public Sub Main(ByVal ValidationManager As Object) ;; Debug.Print ValidationManager ;; End Sub", DisplayName = "a parameter read")]
+    [DataRow("Public Sub Main(ByVal ValidationManager As Object) ;; ValidationManager.Validate ;; End Sub", DisplayName = "a parameter, the left side of a call")]
+    [DataRow("Public Property Get ValidationManager() As Object ;; End Property ;; Public Sub Main() ;; ValidationManager.Validate ;; End Sub",
+        DisplayName = "a property, used as a simple name by another procedure")]
+    public async Task ADefaultInstanceHiddenByADeclarationUsedAsAValue_IsReported(string program)
+    {
+        var finding = Assert.ContainsSingle(await FindingsAsync(
+            [("ValidationManager", ModuleWorkspace.ClassModule("ValidationManager", ADefaultInstance))], program));
+
+        Assert.AreEqual(RDCoreDiagnosticId.ShadowedDeclaration, finding.Id);
+    }
+
+    [TestMethod]
+    [DataRow("Public Sub Main(ByVal Helper As Object) ;; Debug.Print Helper ;; End Sub", DisplayName = "a parameter")]
+    [DataRow("Public Property Get Helper() As Object ;; End Property ;; Public Sub Main() ;; Debug.Print Helper ;; End Sub", DisplayName = "a property")]
+    public async Task AClassWithNoDefaultInstance_IsNeverReportedAsHidden(string program)
+        => Assert.IsEmpty(await FindingsAsync([("Helper", ModuleWorkspace.ClassModule("Helper", "Attribute VB_PredeclaredId = False"))], program));
 
     [TestMethod]
     [DataRow("Private Total As Long", DisplayName = "a variable, Private in the other module")]
