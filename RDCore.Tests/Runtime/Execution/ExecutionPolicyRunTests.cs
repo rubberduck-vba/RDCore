@@ -184,7 +184,7 @@ public sealed class ExecutionPolicyRunTests
         CollectionAssert.AreEqual(new[] { "0", "0" }, await PrintedAsync(Refusing(ExecutionCategory.Environment), engine, program));
     }
 
-    // Open for Input reads, Open in any other mode and Name write: the statements are no calls, and are decided where they run, in either engine.
+    // Open for Input reads, Open in any other mode and Name write: the statements are not calls, and are decided where they run, in either engine.
     [TestMethod]
     [DataRow(VBExecutionEngine.Interpreter)]
     [DataRow(VBExecutionEngine.Compiled)]
