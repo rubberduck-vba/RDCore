@@ -45,11 +45,6 @@ public sealed class ExecutionPolicyInterceptor(ExecutionPolicy policy, IEnumerab
     private readonly ConcurrentDictionary<(IExternalCallProvider Provider, VBTypeMemberSymbol Member), ExecutionCategory> _categories
         = new(ProviderMemberComparer.Instance);
 
-    /// <summary>
-    /// Whether the policy refuses nothing and records nothing, so that no call needs deciding.
-    /// </summary>
-    public bool IsPassThrough => _passThrough;
-
     // the pipeline never asks this: it gives the policy the provider that runs the call (Intercept(request, runner, resolver)). Without one, a call a
     // provider runs is decided as Workspace.
     /// <inheritdoc/>
