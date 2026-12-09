@@ -46,7 +46,9 @@ public sealed class ProjectFileUnreadableTests
     private static (ProjectFileService Files, MockFileSystem Fs) Service(string text)
     {
         var fs = new MockFileSystem(new Dictionary<string, MockFileData> { [ProjectFilePath] = new MockFileData(text) });
-        return (new ProjectFileService(NullLogger<ProjectFileService>.Instance, fs.Path, fs.File, TestProjectFileLoader.Of(fs), () => SupportedLanguages.RDVBA), fs);
+        var files = new ProjectFileService(NullLogger<ProjectFileService>.Instance, fs.Path, fs.File, TestProjectFileLoader.Of(fs),
+            () => SupportedLanguages.RDVBA);
+        return (files, fs);
     }
 
     private static ProjectFileDiagnostics DiagnosticsOf(IProjectFileService files)
@@ -158,7 +160,8 @@ public sealed class ProjectFileUnreadableTests
         var sut = new DocumentDiagnosticsService(documents, parsing, orchestration, Substitute.For<ISymbolSyncService>(), new WorkspaceRefresh(TimeSpan.Zero),
             NullLogger<DocumentDiagnosticsService>.Instance, projectFile: files);
 
-        var found = (await sut.GetPhaseAsync(uri, AnalysisPhase.Static, CancellationToken.None)).Diagnostics.Single(diagnostic => diagnostic.Code?.String == "RDC31003");
+        var told = await sut.GetPhaseAsync(uri, AnalysisPhase.Static, CancellationToken.None);
+        var found = told.Diagnostics.Single(diagnostic => diagnostic.Code?.String == "RDC31003");
 
         Assert.AreEqual(DiagnosticSeverity.Warning, found.Severity);
         StringAssert.Contains(found.Message, unreadable.Reason);

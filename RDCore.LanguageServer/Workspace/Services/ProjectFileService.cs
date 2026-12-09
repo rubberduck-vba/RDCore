@@ -48,7 +48,8 @@ internal class ProjectFileService(ILogger<ProjectFileService> logger,
     public ProjectFile Project => _projectFile;
     public UnreadableProjectFile? Unreadable { get; private set; }
 
-    // the reader's place in the text, in the line and column an editor shows; the file's start when the reader places nothing or the text cannot be read again.
+    // the reader's place in the text, in the line and column an editor shows; the file's start when the reader places nothing or the text cannot be read
+    // again.
     private SourceRange StoppedAt(string path, InvalidDataException exception)
     {
         try

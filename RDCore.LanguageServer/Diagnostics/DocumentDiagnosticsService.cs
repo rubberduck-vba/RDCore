@@ -419,8 +419,8 @@ internal sealed class DocumentDiagnosticsService(
         }
     }
 
-    // a module of a workspace whose project file cannot be read is analyzed alone, and says so, with the reader's reason, at the start of its text: what it finds
-    // of the types and members of other modules is not missing because there is nothing wrong with them.
+    // a module of a workspace whose project file cannot be read is analyzed alone, and says so, with the reader's reason, at the start of its text: what it
+    // finds of the types and members of other modules is not missing because there is nothing wrong with them.
     private IEnumerable<Diagnostic> WithoutProjectOf(WorkspaceDocument document, AnalysisPhase phase)
     {
         if (document.IsLone || !phase.HasFlag(AnalysisPhase.Static) || Disabled.Contains(ProjectFileDiagnostics.ProjectFileUnreadable)
@@ -429,7 +429,8 @@ internal sealed class DocumentDiagnosticsService(
             yield break;
         }
 
-        yield return Findings.FromAnalyzerFinding(new AnalyzerFinding(ProjectFileDiagnostics.ProjectFileUnreadable, SourceRange.Empty, DiagnosticSeverity.Warning,
+        yield return Findings.FromAnalyzerFinding(new AnalyzerFinding(
+            ProjectFileDiagnostics.ProjectFileUnreadable, SourceRange.Empty, DiagnosticSeverity.Warning,
             string.Format(WorkspaceMessages.ModuleWithoutProject, unreadable.Reason)));
     }
 
