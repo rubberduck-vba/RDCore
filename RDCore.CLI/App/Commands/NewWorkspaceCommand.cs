@@ -2,6 +2,7 @@
 using RDCore.CLI.ConsoleIO;
 using RDCore.CLI.ConsoleIO.Model;
 using RDCore.SDK.Workspace;
+using RDCore.SDK.Workspace.Forms;
 using System.IO.Abstractions;
 
 namespace RDCore.CLI.App.Commands;
@@ -119,12 +120,16 @@ internal sealed class NewWorkspaceCommand(
             Modules = [.. modules.OrderBy(module => module.RelativeUri, StringComparer.OrdinalIgnoreCase)],
             OtherFiles = [.. otherFiles.OrderBy(other => other.RelativeUri, StringComparer.OrdinalIgnoreCase)],
             Folders = [.. folders.OrderBy(folder => folder, StringComparer.OrdinalIgnoreCase)],
-            // a UserForm is an MSForms control: the VBA editor adds the reference when a form is inserted.
-            References = modules.Any(module => module.RelativeUri.EndsWith(".frm", StringComparison.OrdinalIgnoreCase))
+            // a UserForm is an MSForms form: the VBA editor adds the reference when a UserForm is inserted. A Visual Basic 6.0 form has no use of it.
+            References = modules.Any(module => IsUserForm(fileSystem.Path.Combine(root, module.RelativeUri)))
                 ? [new RDCoreReference { Name = "MSForms" }]
                 : [],
         };
     }
+
+    // what the module's designer is says it, as the platform reads a form's header: the designer block names MSForms' designer class.
+    private bool IsUserForm(string path)
+        => ModuleHeader.DesignerOf(fileSystem.File.ReadAllText(path)) is { Class.ClassId: { } classId } && classId == FormDesigner.MSFormsClassId;
 
     // skip dot-files and build output.
     private static bool IsIgnored(string relativeUri)
