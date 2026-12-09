@@ -37,6 +37,23 @@ what the statement is there to do.
 
 The verbose message for `ForLoopNotInitialized` is the resx entry `VBForLoopNotInitialized_Verbose` when a `Next` closer runs without its opener, and `VBForEach_ArrayNotInitialized_Verbose` when a `For Each` enumerates a never-dimensioned array; both are provided in both languages.
 
+## Run-time Errors Raised by the Execution Policy
+
+The environment's execution policy (`Environment.ExecutionPolicy` in `platform-settings.json`, see [**RD-VBAL §2.3.3** Configuration](rd-vbal.2.3.3.configuration.md)) gives each category of what a program reaches outside itself a mode. A call, or an `Open` or `Name` statement, of a category whose mode is `Block` or `Halt` raises error 70 ([`VBR00070`](../diagnostics/vbr00070.md), `PermissionDenied`), which a handler can trap; its message names the call and the category. Every category is `Allow` by default. The same rule holds in the interpreter and in compiled code.
+
+|Category|What it covers|
+|---|---|
+|`LibraryImports`|A call of a `Declare` procedure.|
+|`Automation`|A call on an object of an automation server; the platform's own libraries and forms are not in it.|
+|`ProcessLaunch`|`Shell`.|
+|`Keystrokes`|`SendKeys`, `AppActivate`.|
+|`FileSystemRead`|`Dir`, `FileLen`, `FileDateTime`, `GetAttr`, `Open ... For Input`, `LoadPicture`; a `FileSystemObject` call that reads the file system: `FileExists`, `GetFile`, `GetFolder`, a file's, folder's or drive's properties, a folder's files or subfolders counted, indexed or enumerated (`For Each`), `OpenTextFile` for reading.|
+|`FileSystemWrite`|`Kill`, `FileCopy`, `MkDir`, `RmDir`, `SetAttr`, `Open` in any other mode, `Name`, `SavePicture`; a `FileSystemObject` call that changes the file system: `CreateFolder`, `CreateTextFile`, `DeleteFile`, `CopyFile`, `MoveFile`, a property set, `OpenTextFile` for writing or appending, or with `Create` set.|
+|`Registry`|`SaveSetting`, `GetSetting`, `GetAllSettings`, `DeleteSetting` where the settings are kept in the Windows Registry (`LegacyRegistrySettings`, on Windows). Elsewhere they read and write the workspace's own settings file, which no category covers.|
+|`Environment`|`Environ`, `Environ$`.|
+
+What reaches nothing outside the session is never refused: the rest of the standard library, `Err`, `ChDir` and `CurDir`, and a `FileSystemObject`'s path functions (`BuildPath`, `GetFileName`, `GetParentFolderName`).
+
 ## Published Run-time Errors
 
 |Code|Error|
