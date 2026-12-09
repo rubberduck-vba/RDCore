@@ -125,8 +125,8 @@ public sealed class CompiledVariantArrayTests
             "    Next",
             "End Function"), [], "| 56712 |", ("Summed", 0));
 
-    // the bounds of an array of Longs a Variant holds are read in compiled code; an element of it, held in a Long's cell, is no Variant's, and is the
-    // interpreter's to read. The assignment of the whole array is the runtime's Let, run from compiled code.
+    // the bounds of an array of Longs a Variant holds are read in compiled code. The assignment of the whole array is the runtime's Let, run from compiled
+    // code.
     [TestMethod]
     public async Task AVariantHoldingAnArrayOfLongs_ItsBoundsAreReadInCompiledCode()
         => await AssertCompiledAsync(Program(

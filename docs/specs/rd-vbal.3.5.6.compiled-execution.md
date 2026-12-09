@@ -336,7 +336,8 @@ keeps (`this.State`, of `Private this As TState`). An array field of `Me` or of 
 
 A `ParamArray` is a 0-based array of `Variant`s whose elements are the caller's arguments (**MS-VBAL §5.3.1.5**). An element given a `Variant` variable
 is that variable, so a `Let` of the element writes the variable. Compiled code also handles the array that a `Variant` variable of the procedure holds,
-and reads its elements as `Variant`s.
+and reads its elements as `Variant`s: an element of a scalar type as a `Variant` of that subtype, which a `Let` assigns the value converted to that type
+(**MS-VBAL §5.5.1.2**).
 
 - `LBound` and `UBound` read the array's bounds, whatever its element type (**MS-VBAL §3.3.5.2**).
 - It finds an element in the array the frame, the record or the `Variant` holds (**MS-VBAL §5.6.13**). It keeps that array from one element to the
@@ -347,7 +348,8 @@ and reads its elements as `Variant`s.
   holds. Each subscript is converted to a `Long`, and checked against its dimension at each access. The array has up to three dimensions.
 - A `Let` whose value reads the element it writes, at the same subscripts (`V(R, C) = V(R, C) * 2`), finds that element once. An element read at
   other subscripts (`A(R) = A(R - 1) + A(R)`) is found at its own.
-- An element of an array of a scalar type is read and written as a variable of that type, and an element of an array of `Variant`s as a `Variant`.
+- An element of an array of a scalar type is read and written as a variable of that type, and an element of an array of `Variant`s as a `Variant`,
+  which holds a copy of a `String` assigned to it.
   An element of an array of an enumeration is a `Long` (**MS-VBAL §5.2.3.4**). An element of an array of variable-length `String`s is read and written as
   a `String` variable (see Strings, above). An element of an array of objects can be compared with `Is` and tested with `TypeOf`.
 - The interpreter runs these statements for compiled code, which calls the interpreter's statement and copies nothing itself:
@@ -367,7 +369,8 @@ The interpreter does the rest on its own:
 
 - A subscript outside its dimension, which raises error 9 at that statement, and `LBound` or `UBound` of a dimension the array does not have.
 - `LBound` or `UBound` of a `Variant` that holds no array, which raises error 13.
-- An element of an array a `Variant` holds whose elements are not `Variant`s: compiled code reads only that array's bounds.
+- An element of an array a `Variant` holds whose elements are neither `Variant`s nor of a scalar type, and a `String` assigned to one of a scalar type.
+- A value its element type cannot hold, which raises error 6 (**MS-VBAL §5.5.1.2.1**).
 - An element of a `ParamArray` given a variable of another type than `Variant`, which converts what is assigned to it to the variable's type.
 - A `Set` of an element of an array of objects.
 - An element passed `ByRef`: the array cannot be resized while the callee holds its element.

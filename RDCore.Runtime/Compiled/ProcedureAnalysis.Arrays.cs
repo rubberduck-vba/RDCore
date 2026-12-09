@@ -252,8 +252,8 @@ internal sealed partial class ProcedureAnalysis
         => Subscripts(index) is { } subscripts ? new TextElementNode(ArrayOf(index.Callee)!.Slot, subscripts) : null;
 
     // a Let of an element (MS-VBAL §5.4.3.8), as TryAssignUnboxed assigns one: its cell found, then the value let-coerced to the element's kind - or, of an
-    // element of an array of Variants, the value as it is, of its own type, as a Variant variable is assigned it (MS-VBAL §5.5.1.2.12); of an array of
-    // Strings, the text of the value, as a String variable is assigned it.
+    // element of an array of Variants, the value as it is, of its own type, as a Variant variable is assigned it (MS-VBAL §5.5.1.2.12), a copy of a String
+    // among them; of an array of Strings, the text of the value, as a String variable is assigned it.
     private CompiledStep? AnalyzeElementLet(int offset, AssignmentStatementNode assignment)
     {
         var bound = Bind(assignment.Target);
@@ -267,7 +267,15 @@ internal sealed partial class ProcedureAnalysis
 
         if (target is BoundIndex variantIndex && IsVariantElement(variantIndex))
         {
-            return VariantElement(variantIndex) is VariantElementNode element && Dynamic(Bind(assignment.Value)) is { } value
+            var assigned = Bind(assignment.Value);
+            if (IsText(_evaluator.DeclaredTypeOf(_session, assignment.Value, new RuntimeEvaluationContext(_procedure.Uri))))
+            {
+                return VariantElement(variantIndex) is VariantElementNode textTarget && Text(assigned) is { } text
+                    ? new VariantElementTextLetStep(offset, textTarget, text)
+                    : null;
+            }
+
+            return VariantElement(variantIndex) is VariantElementNode element && Dynamic(assigned) is { } value
                 ? new VariantElementLetStep(offset, element, value)
                 : null;
         }
