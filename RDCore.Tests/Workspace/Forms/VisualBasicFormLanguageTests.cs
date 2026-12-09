@@ -174,6 +174,7 @@ public sealed class VisualBasicFormLanguageTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("VB.UserControl")]
     [DataRow("VB.PropertyPage")]
     [DataRow("VB.UserDocument")]
@@ -185,6 +186,7 @@ public sealed class VisualBasicFormLanguageTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("VB.UserControl")]
     [DataRow("VB.PropertyPage")]
     [DataRow("VB.UserDocument")]
@@ -198,6 +200,7 @@ public sealed class VisualBasicFormLanguageTests
     // ---- what the host checks ----
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AFormWithItsHandlers_AndItsMembersByMe_ByItsName_AndBare_HasNoErrors()
     {
         var errors = await ErrorsAsync(
@@ -212,6 +215,7 @@ public sealed class VisualBasicFormLanguageTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("    Command2(0).Caption = \"a\"", DisplayName = "a control of the array, by its index")]
     [DataRow("    Debug.Print Me.Command2(1).Caption", DisplayName = "another, through Me")]
     [DataRow("    Debug.Print Command2(0).Index", DisplayName = "the index a control of the array has")]
@@ -226,6 +230,7 @@ public sealed class VisualBasicFormLanguageTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AControlThatIsNoControlArray_HasNoIndex()
     {
         var errors = await ErrorsAsync(Form("Private Sub Form_Load()", "    Command1(0).Caption = \"a\"", "End Sub"));
@@ -234,6 +239,7 @@ public sealed class VisualBasicFormLanguageTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public void AControlArray_IsOfItsControlsClass_WhichItsHoverNames()
     {
         var array = (VBPropertyGetMemberSymbol)ComposedForm(Form()).Members.Single(member => member.Name == "Command2");
@@ -247,6 +253,7 @@ public sealed class VisualBasicFormLanguageTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task WhatTheVBFormDoesNotHave_IsMethodOrDataMemberNotFound()
     {
         var errors = await ErrorsAsync(Form(), "Public Sub Main()\r\n    Debug.Print Form1.ShowModal\r\nEnd Sub");
@@ -255,6 +262,7 @@ public sealed class VisualBasicFormLanguageTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AMemberOfAControlsName_IsMemberAlreadyExists()
         => StringAssert.StartsWith(Assert.ContainsSingle(await ErrorsAsync(Form("Private Text1 As Long"))), nameof(VBCompileErrorId.MemberAlreadyExistsInDesigner));
 
@@ -285,6 +293,7 @@ public sealed class VisualBasicFormLanguageTests
         "Option Explicit\r\n";
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AControlOfAClassWithNoEvents_IsAControlLikeAnyOther()
     {
         var errors = await ErrorsAsync(
@@ -294,6 +303,7 @@ public sealed class VisualBasicFormLanguageTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AWithEventsVariableTheCodeDeclares_OfAControlClassWithNoEvents_IsInvalid()
         => StringAssert.StartsWith(Assert.ContainsSingle(await ErrorsAsync(EventlessControls + "Private WithEvents Other As VB.Line\r\n")),
             nameof(VBCompileErrorId.InvalidWithEventsType));
@@ -301,6 +311,7 @@ public sealed class VisualBasicFormLanguageTests
     // ---- what each member is there for ----
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("Private Sub Form_Load()", "Form_Load", DisplayName = "VB.Form's Load")]
     [DataRow("Private Sub Form_Initialize()", "Form_Initialize", DisplayName = "VB.Form's Initialize")]
     [DataRow("Private Sub Form_QueryUnload(Cancel As Integer, UnloadMode As Integer)", "Form_QueryUnload", DisplayName = "with its parameters")]
@@ -312,6 +323,7 @@ public sealed class VisualBasicFormLanguageTests
         => Assert.AreEqual(DeclarationRole.EventHandler, await RoleOfAsync(name, Form(declaration, "End Sub")));
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("Private Sub Form_Load(ByVal Value As Long)", "Form_Load", DisplayName = "the form's")]
     [DataRow("Private Sub Command1_Click(ByVal Value As Long)", "Command1_Click", DisplayName = "a control's")]
     [DataRow("Private Sub Command2_Click()", "Command2_Click", DisplayName = "a control array's, without the index")]
@@ -319,6 +331,7 @@ public sealed class VisualBasicFormLanguageTests
         => Assert.AreEqual(DeclarationRole.UnmatchedEventHandler, await RoleOfAsync(name, Form(declaration, "End Sub")));
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("Private Sub Command1_Change()", "Command1_Change", DisplayName = "an event the control's class does not have")]
     [DataRow("Private Sub UserForm_Initialize()", "UserForm_Initialize", DisplayName = "a UserForm's handler")]
     [DataRow("Private Sub Form1_Load()", "Form1_Load", DisplayName = "by the form's own name")]
@@ -327,10 +340,12 @@ public sealed class VisualBasicFormLanguageTests
         => Assert.AreEqual(DeclarationRole.None, await RoleOfAsync(name, Form(declaration, "End Sub")));
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AVB6FormsControl_HasNoMicrosoftFormsExtender_EvenWhenTheProjectReferencesMicrosoftForms()
         => Assert.AreEqual(DeclarationRole.None, await RoleOfAsync("Command1_Enter", Form("Private Sub Command1_Enter()", "End Sub"), "MSForms"));
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AnMDIForm_HandlesItsEventsByMDIFormEventName()
     {
         var form = Designed("VB.MDIForm", "Private Sub MDIForm_Load()", "End Sub", "Private Sub Form_Load()", "End Sub");
@@ -340,6 +355,7 @@ public sealed class VisualBasicFormLanguageTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AnUnmatchedHandler_IsDeadCode()
     {
         var form = Form("Private Sub Form_Load(ByVal Value As Long)", "End Sub");
@@ -355,6 +371,7 @@ public sealed class VisualBasicFormLanguageTests
     // ---- running it ----
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task ShowingAVB6Form_WithNothingToHostIt_IsATrappableRunTimeError_NotAnInternalOne()
     {
         // no host runs a VB6 form: what error a host-less Show is in VB6's terms is the runtime's to decide, and any trappable one is not an internal error.
@@ -382,6 +399,7 @@ public sealed class VisualBasicFormLanguageTests
             Libraries() with { Outside = world ?? RDFormsWorld() }, [FormModule(form ?? Form())], SupportedLanguages.VB6);
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AVB6Form_HostedByRDForms_IsShownModelessByAShowThatSaysNothing_AndHidden()
     {
         var printed = await RunWithRDFormsAsync("Form1.Show\r\nDebug.Print Form1.Visible\r\nForm1.Hide\r\nDebug.Print Form1.Visible\r\nUnload Form1");
@@ -390,6 +408,7 @@ public sealed class VisualBasicFormLanguageTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AVB6FormsCaption_HostedByRDForms_IsItsDesignersUntilTheProgramSetsIt()
     {
         var printed = await RunWithRDFormsAsync("Debug.Print Form1.Caption\r\nForm1.Caption = \"Hello\"\r\nDebug.Print Form1.Caption\r\nUnload Form1");
@@ -398,6 +417,7 @@ public sealed class VisualBasicFormLanguageTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AVB6FormsOwnProperty_HostedByRDForms_IsReadAndWrittenOnItsModel()
     {
         var printed = await RunWithRDFormsAsync("Form1.Tag = \"tagged\"\r\nDebug.Print Form1.Tag\r\nUnload Form1");
@@ -406,6 +426,7 @@ public sealed class VisualBasicFormLanguageTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AVB6FormsControls_HostedByRDForms_HaveTheirDesignersProperties()
     {
         var printed = await RunWithRDFormsAsync("Debug.Print Form1.Command1.Caption\r\nDebug.Print Form1.Text1.Text\r\nUnload Form1");
@@ -414,6 +435,7 @@ public sealed class VisualBasicFormLanguageTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AVB6FormsControl_HostedByRDForms_KeepsWhatTheProgramSetsIt()
     {
         var printed = await RunWithRDFormsAsync("Form1.Text1.Text = \"typed\"\r\nDebug.Print Form1.Text1.Text\r\nUnload Form1");
@@ -422,6 +444,7 @@ public sealed class VisualBasicFormLanguageTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AVB6FormsControlsPosition_HostedByRDForms_IsInTwips_OrInTheFormsScale()
     {
         var printed = await RunWithRDFormsAsync(
@@ -432,6 +455,7 @@ public sealed class VisualBasicFormLanguageTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AVB6FormsControlsEvent_HostedByRDForms_IsHandledByTheFormsHandler()
     {
         // setting a TextBox's Text from code raises its Change, in VB6 as in a UserForm.
@@ -442,6 +466,7 @@ public sealed class VisualBasicFormLanguageTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AVB6Form_WithRDFormsTurnedOff_IsATrappableRunTimeError_AsWithNothingToHostIt()
     {
         var printed = await RunWithRDFormsAsync(
@@ -452,6 +477,7 @@ public sealed class VisualBasicFormLanguageTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AnObjectByName_WithRDFormsAndNoAutomationServer_IsError429_AsWithNoFormHost()
     {
         // a class only a server has, since the platform's own classes (Scripting.Dictionary) need none.
@@ -463,6 +489,7 @@ public sealed class VisualBasicFormLanguageTests
 
     // a value assigned to a control's property is let-coerced to the property's declared type, early-bound or late-bound, as DispInvoke coerces it.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("Form1.Text1", "Left = Empty", "Left", "0", DisplayName = "Empty to a Single, early-bound, is 0")]
     [DataRow("o", "Left = Empty", "Left", "0", DisplayName = "Empty to a Single, late-bound, is 0")]
     [DataRow("o", "Width = \"1500\"", "Width", "1500", DisplayName = "a String to a Single, late-bound, is its number")]
@@ -478,6 +505,7 @@ public sealed class VisualBasicFormLanguageTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("Text = Null", "94", DisplayName = "Null to a String is invalid use of Null")]
     [DataRow("Width = \"wide\"", "13", DisplayName = "a String that is no number, to a Single, is a type mismatch")]
     [DataRow("TabIndex = 70000", "6", DisplayName = "a number too large for an Integer overflows")]
@@ -489,6 +517,7 @@ public sealed class VisualBasicFormLanguageTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AControlReachedLateBound_IsOfItsVBClass()
     {
         var printed = await RunWithRDFormsAsync("Dim o As Object\r\nSet o = Form1.Text1\r\nDebug.Print TypeName(o)\r\nUnload Form1");
@@ -497,6 +526,7 @@ public sealed class VisualBasicFormLanguageTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AControlOfAControlArray_IsReachedByItsIndex()
     {
         var printed = await RunWithRDFormsAsync("Debug.Print Form1.Command2(1).Index\r\nUnload Form1");
@@ -551,12 +581,14 @@ public sealed class VisualBasicFormLanguageTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task MeDot_OffersTheControls_AndTheVBFormsMembers()
         => CollectionAssert.IsSubsetOf(
             new[] { "Command1", "Text1", "Command2", "Caption", "Show", "Hide", "Move", "Controls" },
             await CompletionAtAsync(Form("Private Sub Fill()", "    Me.|", "End Sub")));
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("    Me.Command1.|")]
     [DataRow("    Command1.|")]
     public async Task AControlDot_OffersTheMembersOfItsVBClass_AndNoMicrosoftFormsExtender(string line)
@@ -568,6 +600,7 @@ public sealed class VisualBasicFormLanguageTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task MeDot_InAUserControl_OffersItsOwnMembers_AndNoneOfItsBaseClass()
     {
         var labels = await CompletionAtAsync(
@@ -581,6 +614,7 @@ public sealed class VisualBasicFormLanguageTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task ANameInAUserControl_OffersItsBaseClasssMembers_AndNoSetting()
     {
         var labels = await CompletionAtAsync(Designed("VB.UserControl", "Private Sub Fill()", "    |", "End Sub"));
@@ -607,6 +641,7 @@ public sealed class VisualBasicFormLanguageTests
 
     // a library's class is open (a member it does not declare is bound late), so what binds early is what its class declares, of its declared type.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("Label1", "Opacity", "Double")]
     [DataRow("List1", "ItemIcon", "StdPicture")]
     [DataRow("Label1", "Caption", "String")]
@@ -615,6 +650,7 @@ public sealed class VisualBasicFormLanguageTests
         => Assert.AreEqual(type, MemberOfControl(control, member).ResolvedType.Name);
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task WhatRDVBAAddsToVB_IsUsedByAForm_AsVB6sOwnMembersAre()
         => Assert.IsEmpty(await ErrorsAsync(FormWithLabelAndList(
             "Private Sub Form_Load()",
@@ -636,6 +672,7 @@ public sealed class VisualBasicFormLanguageTests
         => Assert.DoesNotContain("RD-VBA", SymbolHover.Of(MemberOfControl("Label1", "Caption")).ToPlainText(CultureInfo.InvariantCulture));
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task TheCompletionItemOfWhatRDVBAAddsToVB_SaysItIsAnAddition_AndThatOfAVB6MemberDoesNot()
     {
         var items = await CompletionItemsAtAsync(FormWithLabelAndList("Private Sub Fill()", "    Label1.|", "End Sub"));
@@ -649,6 +686,7 @@ public sealed class VisualBasicFormLanguageTests
     // RDC01025 counts the Public members of a program's form that its code declares; those of VB.Form and its controls are the designer's, and the form's
     // host reaches them: none is counted, and none is reported as never used.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task OfAProgramsForm_OnlyWhatItsCodeDeclares_IsReportedAsNeverUsed()
     {
         var form = Form("Public Sub Unused()", "End Sub");

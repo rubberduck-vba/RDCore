@@ -16,6 +16,7 @@ namespace RDCore.Tests.Diagnostics;
 /// <c>NotOnDeclaredInterface</c>; a class of the VBA library is <c>RDC11010</c>'s.
 /// </summary>
 [TestClass]
+[TestCategory(TestCategories.Slow)]
 public sealed class MemberNotOnDeclaredInterfaceAnalyzerTests
 {
     private static readonly (string, string) Open = ("Open", ModuleWorkspace.ClassModule("Open", "Attribute VB_Extensible = True", "Option Explicit",

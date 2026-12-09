@@ -8,6 +8,7 @@ namespace RDCore.Tests.Cli;
 /// wins over the receiver's; an argument that calls runs before it. MS-VBAL §5.6.13 does not say. <c>Vl</c> writes its tag to <c>Trail</c>.
 /// </summary>
 [TestClass]
+[TestCategory(TestCategories.Slow)]
 public sealed class DefaultMemberCallArgumentOrderTests
 {
     private static readonly (string Name, string Source) Box = ("Box", ModuleWorkspace.ClassModule("Box",

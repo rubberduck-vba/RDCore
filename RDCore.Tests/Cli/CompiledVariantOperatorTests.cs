@@ -29,6 +29,7 @@ public sealed class CompiledVariantOperatorTests
     // Double with more than four decimal places, which is rounded to a Currency (MS-VBAL §5.5.1.2.1). A Currency an operation makes a Double (a quotient,
     // a product with a Single, a Double or a Date, a sum with a Date) compiled code makes itself.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task TheArithmeticOfTwoVariants_IsDoneInTheTypeOfTheirSubtypes()
         => await AssertAlikeAsync(Program([.. Values,
             "Private Function Arithmetic(V() As Variant) As Double",
@@ -60,6 +61,7 @@ public sealed class CompiledVariantOperatorTests
     // the interpreter. A Single and a Double are compared as Singles (MS-VBAL §5.6.9.5), the Double made the nearest Single, and a Currency and a Date
     // as Doubles, which compiled code does.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AComparisonOfTwoVariants_IsDoneInTheTypeOfTheirSubtypes()
         => await AssertAlikeAsync(Program([.. Values,
             "Private Function Arithmetic(V() As Variant) As Double",

@@ -18,6 +18,7 @@ namespace RDCore.Tests.Semantics.Refactoring;
 /// of an expression, and runs on a large-stack thread of its own.
 /// </summary>
 [TestClass]
+[TestCategory(TestCategories.Slow)]
 [TestCategory("RD-VBAL 2.6.1 Syntax Errors")]
 public sealed class DeepExpressionRefactoringTests
 {

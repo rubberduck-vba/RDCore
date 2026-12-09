@@ -9,6 +9,7 @@ namespace RDCore.Tests.Cli;
 /// once, so each program runs in an <c>rdc</c> of its own, with no display to open.
 /// </summary>
 [TestClass]
+[TestCategory(TestCategories.Slow)]
 [TestCategory("External host")]
 public sealed class RDFormsUnattendedTests
 {

@@ -9,6 +9,7 @@ namespace RDCore.Tests.Workspace.Forms;
 /// it, early bound and late bound.
 /// </summary>
 [TestClass]
+[TestCategory(TestCategories.Slow)]
 public sealed class VisualBasicFormDefaultMemberTests
 {
     private static string Form1() => string.Join("\r\n", [

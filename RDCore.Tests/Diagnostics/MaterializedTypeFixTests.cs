@@ -15,6 +15,7 @@ public sealed class MaterializedTypeFixTests
             ["Public Sub Main()", "    Dim x", .. body, "End Sub"], ["Public Sub Main()", $"    Dim x As {declared}", .. body, "End Sub"], runs: true);
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("    x = \"a\"|    Debug.Print x", "String", DisplayName = "one subtype")]
     [DataRow("    x = 1|    x = 40000|    Debug.Print x", "Long", DisplayName = "the widest number")]
     [DataRow("    Set x = New Collection|    x.Add 1|    Debug.Print x.Count", "Collection", DisplayName = "one class")]
@@ -22,6 +23,7 @@ public sealed class MaterializedTypeFixTests
         => await AssertLocalDeclaredAsync(body.Split('|'), declared);
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("    x = True|    x = 1|    Debug.Print x", DisplayName = "a Boolean and a number")]
     [DataRow("    x = CVar(1)|    Debug.Print x", DisplayName = "a value of no known subtype")]
     [DataRow("    If Rnd > 2 Then x = 1|    Debug.Print TypeName(x)", DisplayName = "a read that may find the initial value")]
@@ -30,12 +32,14 @@ public sealed class MaterializedTypeFixTests
 
     // a Static local keeps its value from one call to the next, which the procedure's writes alone do not tell.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AStaticLocal_IsDeclaredAsVariant()
         => await AssertFixedAsync(RDCoreDiagnosticId.ImplicitVariantDeclaration,
             ["Public Sub Main()", "    Static x", "    x = \"a\"", "    Debug.Print x", "End Sub"],
             ["Public Sub Main()", "    Static x As Variant", "    x = \"a\"", "    Debug.Print x", "End Sub"]);
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("Private Const C = 40000", "Private Const C As Long = 40000", DisplayName = "a Long")]
     [DataRow("Private Const C = -40000", "Private Const C As Long = -40000", DisplayName = "a negated number")]
     [DataRow("Private Const C = 1.5", "Private Const C As Double = 1.5", DisplayName = "a Double")]
@@ -52,6 +56,7 @@ public sealed class MaterializedTypeFixTests
         => await AssertNoFixAsync(RDCoreDiagnosticId.ImplicitConstantType, "Private Const C = 1", "Public Sub Main()", "    Debug.Print C", "End Sub");
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task ALocalWhoseWritesResolveToInteger_IsDeclaredAsVariant()
         => await AssertLocalDeclaredAsync(["    x = 1", "    Debug.Print x"], "Variant");
 

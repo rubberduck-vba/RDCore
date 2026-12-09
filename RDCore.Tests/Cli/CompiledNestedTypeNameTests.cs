@@ -78,6 +78,7 @@ public sealed class CompiledNestedTypeNameTests
         $"    Outer = {result}");
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("s = \"a\" & G.Size & \"(\" & TypeName(G) & \")\"", 3, "| a3(Gadget) ; 3 |", DisplayName = "of an object variable, right of a member call")]
     [DataRow("s = \"a\" & Twice(i) & \"(\" & TypeName(G) & \")\"", 3, "| a6(Gadget) ; 0 |", DisplayName = "of an object variable, right of a function call")]
     [DataRow("s = \"a\" & Twice(i) & TypeName(Nothing)", 3, "| a6Nothing ; 0 |", DisplayName = "of Nothing")]
@@ -93,11 +94,13 @@ public sealed class CompiledNestedTypeNameTests
         DisplayName = "of an object variable")]
     [DataRow("Debug.Print \"a\" & Twice(i) & \"(\" & TypeName(i) & \")\"", 3, "| a2(Long) ; a4(Long) ; a6(Long) ; end ; 0 |", DisplayName = "of a value")]
     [DataRow("Debug.Print \"a\" & Twice(i); TypeName(Nothing)", 3, "| a2Nothing ; a4Nothing ; a6Nothing ; end ; 0 |", DisplayName = "of Nothing")]
+    [TestCategory(TestCategories.Slow)]
     public async Task TypeNameInsideAnItemOfDebugPrint_IsCompiled(string statement, long calls, string printed)
         => StringAssert.Contains(await AssertWholeAsync(InLoop(statement, "\"end\""), "Outer", calls), printed);
 
     // the text of each type of value MS-VBAL §6.1.2.7.1.12 names, of a variable declared of that type.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("Byte", "Byte")]
     [DataRow("Integer", "Integer")]
     [DataRow("Long", "Long")]
@@ -114,6 +117,7 @@ public sealed class CompiledNestedTypeNameTests
             "    Outer = s"), "Outer", 3), $"| a6{text} ; 0 |");
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task TypeNameOfMe_RightOfACall_IsCompiled()
         => StringAssert.Contains(await AssertWholeAsync(Program(
             "Private Held As Gadget",
@@ -158,6 +162,7 @@ public sealed class CompiledNestedTypeNameTests
     // Chr$ of a code that names no character fails after the calls: the interpreter is given what they returned and the operands as they were read, calls
     // TypeName again of them, and raises the error without making the calls again.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("s = \"a\" & G.Size & TypeName(i) & Chr$(G.Bad)", DisplayName = "TypeName of a value, between the calls")]
     [DataRow("s = \"a\" & G.Size & TypeName(Nothing) & Chr$(G.Bad)", DisplayName = "TypeName of Nothing, between the calls")]
     [DataRow("s = \"a\" & G.Size & Chr$(G.Bad) & TypeName(G)", DisplayName = "TypeName of an object variable, after the calls")]
@@ -168,6 +173,7 @@ public sealed class CompiledNestedTypeNameTests
             "    Outer = s & Err.Number"), "Outer", 2), "| 5 ; 2 |");
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AnErrorRaisedInsideACallRightOfTypeName_UnhandledAnywhere_EndsTheProgramWhereTheInterpreterEndsIt()
         => StringAssert.Contains(await AssertWholeAsync(Looping([],
             "    s = \"a\" & G.Size & TypeName(i) & G.Failing",
@@ -175,6 +181,7 @@ public sealed class CompiledNestedTypeNameTests
 
     // an error raised inside a call left of TypeName goes to the handler of the caller, as the interpreter's does; TypeName is not called.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AnErrorRaisedInsideACallLeftOfTypeName_GoesToTheCallersHandler()
         => StringAssert.Contains(await AssertWholeAsync(Looping([],
             "    On Error GoTo Handler",

@@ -106,6 +106,7 @@ public sealed class CompiledObjectCallSetTests
 
     // a function of the standard module that returns an object, and a Set of the function's own result to what a call returns.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task ASetOfWhatAFunctionReturns_AndOfTheFunctionsOwnResult_IsCompiled()
         => await AssertCalledAsync(Program(
             "Public Sub Main()",
@@ -125,6 +126,7 @@ public sealed class CompiledObjectCallSetTests
     // the variable given what a Property Get of its own object returns: the object it held is let go of only once the call returned, and the next one is
     // what it holds after. A Property Get that returns Nothing leaves the variable holding Nothing.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task ASetOfWhatAPropertyOfTheVariablesOwnObjectReturns_LetsGoOfTheOldOneAfter()
         => await AssertCalledAsync(Program(
             "Public Sub Main()",
@@ -146,6 +148,7 @@ public sealed class CompiledObjectCallSetTests
 
     // a member of the class whose code runs, called on Me for the object it returns.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task ASetOfWhatAMemberOfMeReturns_IsCompiled()
         => await AssertCalledAsync(Program(
             "Public Sub Main()",
@@ -160,6 +163,7 @@ public sealed class CompiledObjectCallSetTests
 
     // a Property Get of the class whose code runs, named by itself with an argument, called on Me for the object it returns, as Me.Following is.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task ASetOfWhatAPropertyOfMeGivenAnArgumentReturns_IsCompiled()
         => await AssertCalledAsync(Program(
             "Public Sub Main()",
@@ -191,6 +195,7 @@ public sealed class CompiledObjectCallSetTests
     // what one call returns, each pass of a loop: the variable it is set to, the ByRef parameter it is given, and the With block it opens each hold the object
     // the call returned that pass, while the call is made again and returns another. Held keeps the first one Keep was given, First the first one Last held.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task WhatACallReturnedEachPass_IsHeldAsTheObjectItReturnedThatPass()
         => _ = await AssertAlikeAsync(Program(
             "Public Held As Gadget",
@@ -219,6 +224,7 @@ public sealed class CompiledObjectCallSetTests
     // and a With block on what a call returns, in a recursion: each activation's block holds its own object while the activations it
     // calls open theirs.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task WhatCallsReturnedInOneStatement_AndInEachActivationOfARecursion_AreEachTheirOwn()
         => await AssertCalledAsync(Program(
             "Public Sub Main()",
@@ -249,6 +255,7 @@ public sealed class CompiledObjectCallSetTests
         DisplayName = "an argument whose call puts what its own arguments and target hold in order first")]
     [DataRow("G.Weighed(Gadget.Create(1), Gadget.Create(2).Size)", 8, "gone 2 ; gone 1 ; 12 ;",
         DisplayName = "an object given to the call, made before what another argument holds")]
+    [TestCategory(TestCategories.Slow)]
     public async Task WhatTheArgumentsAndTheTargetHold_IsLetGoOfInParameterOrder_ThenTheTargets(string expression, long calls, string expected)
         => await AssertCalledAsync(Program(
             "Public Sub Main()",
@@ -264,6 +271,7 @@ public sealed class CompiledObjectCallSetTests
     // what calls inside one argument, or the operands of an expression, returned: compiled code makes the calls, and lets go of the objects as the
     // interpreter does.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("G.Grown(Gadget.Create(1).Create(2).Size)", "; 13 ;", DisplayName = "a chain in an argument")]
     [DataRow("Gadget.Create(1).Size + Gadget.Create(2).Size", "; 3 ;", DisplayName = "two operands")]
     public async Task WhatOneArgumentHolds_IsLetGoOfAsTheInterpreterDoes(string expression, string expected)
@@ -281,6 +289,7 @@ public sealed class CompiledObjectCallSetTests
     // a member called with an Optional argument left out, as a statement and in an expression: the parameter is given its default, as the interpreter gives
     // it; one given is given what it is given.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AMemberCall_LeavingOutAnOptionalArgument_IsCompiled()
         => await AssertCalledAsync(Program(
             "Public Sub Main()",

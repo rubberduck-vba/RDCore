@@ -78,6 +78,7 @@ public sealed class AppObjectTests
         => Assert.IsTrue(expected.SequenceEqual(printed), $"printed [{string.Join(" | ", printed)}], expected [{string.Join(" | ", expected)}]");
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task App_UnderRun_IsTheWorkspaceProject()
         => Printed(
             [Path.TrimEndingDirectorySeparator(ModuleWorkspace.Root), "Project1", "Project1", "False"],
@@ -92,12 +93,14 @@ public sealed class AppObjectTests
                 "Debug.Print Len(App.Comments & App.CompanyName & App.FileDescription & App.LegalCopyright & App.LegalTrademarks & App.ProductName)"));
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task App_IsAStandaloneProgram()
         => Printed(
             ["0 True False False"],
             await RunAsync("Debug.Print App.StartMode & \" \" & App.NonModalAllowed & \" \" & App.RetainedProject & \" \" & App.UnattendedApp"));
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task App_PlatformVersion_IsRDCoresVersion()
     {
         var version = PlatformComponents.VersionOf(PlatformComponents.Platform);
@@ -106,6 +109,7 @@ public sealed class AppObjectTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("RDCore", DisplayName = "RDCore")]
     [DataRow("RDCore.SDK", DisplayName = "RDCore.SDK")]
     [DataRow("RDCore.Forms", DisplayName = "RDCore.Forms")]
@@ -118,6 +122,7 @@ public sealed class AppObjectTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("Excel", DisplayName = "the name of another component")]
     [DataRow("", DisplayName = "an empty name")]
     public async Task App_ComponentVersion_OfAnyOtherName_IsEmpty_WithNoError(string component)
@@ -145,14 +150,17 @@ public sealed class AppObjectTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task App_OfAProgramRunUnattended_IsUnattended()
         => Printed(["True"], await RunAsync(unattended: true, "Debug.Print App.UnattendedApp"));
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task App_Title_KeepsWhatTheProgramAssigns()
         => Printed(["Renamed", "Renamed"], await RunAsync("App.Title = \"Renamed\"", "Debug.Print App.Title", "Debug.Print App.OleServerBusyMsgTitle"));
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("TaskVisible", "True", "False", DisplayName = "TaskVisible")]
     [DataRow("KeepSystemTheme", "False", "True", DisplayName = "KeepSystemTheme, with no form")]
     [DataRow("OleServerBusyTimeout", "10000", "1", DisplayName = "OleServerBusyTimeout")]
@@ -169,6 +177,7 @@ public sealed class AppObjectTests
 
     // the session's value is told as it is composed, and each the program assigns as it assigns it.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task App_KeepSystemTheme_TellsTheFormHostEachValueTheProgramAssigns()
     {
         var forms = Substitute.For<IFormHost>();
@@ -204,6 +213,7 @@ public sealed class AppObjectTests
     // App.Title, the project's name until the program assigns another, names the application of the forms' windows: the form host is told it as the session
     // is composed, before any form is made, and told each name the program assigns.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task App_Title_NamesTheApplicationOfTheForms_TheFormHostToldEachName()
     {
         var forms = Substitute.For<IFormHost>();
@@ -216,14 +226,17 @@ public sealed class AppObjectTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task App_IsOneObject()
         => Printed(["True"], await RunAsync("Dim a As Object", "Set a = App", "Debug.Print a Is App"));
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task App_ThreadID_IsTheThreadOfTheOperatingSystem()
         => Printed(["True 0"], await RunAsync("Debug.Print (App.ThreadID <> 0) & \" \" & Err.Number"));
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task App_hInstance_RaisesAnErrorWhereTheHandleIsNoLong()
     {
         // a module handle is Windows' (5 elsewhere), and the handle of a 64-bit process does not fit a Long (6).
@@ -232,6 +245,7 @@ public sealed class AppObjectTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("Debug.Print App.HelpFile", DisplayName = "HelpFile")]
     [DataRow("App.HelpFile = \"x.hlp\"", DisplayName = "HelpFile =")]
     [DataRow("Debug.Print App.LogMode", DisplayName = "LogMode")]

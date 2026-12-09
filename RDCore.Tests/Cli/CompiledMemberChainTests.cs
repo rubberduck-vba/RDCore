@@ -72,6 +72,7 @@ public sealed class CompiledMemberChainTests
 
     // a variable, and a Property Get, of what a call returns: the object is destroyed once the statement is over, before the next runs.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AMemberOfWhatACallReturns_IsLetGoOfWhenTheStatementIsOver()
     {
         var result = await AssertAlikeAsync(Program([
@@ -90,6 +91,7 @@ public sealed class CompiledMemberChainTests
 
     // a member of what a call returns in a condition, a loop's condition and a For's bounds: let go of before the branch, the loop and the body.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AMemberOfWhatACallReturns_InAConditionALoopAndABound_IsLetGoOfBeforeWhatFollows()
     {
         var result = await AssertAlikeAsync(Program([
@@ -131,6 +133,7 @@ public sealed class CompiledMemberChainTests
     // an error after the call, under On Error GoTo: the interpreter is given the object, does not read Pos again, and the object is destroyed before the
     // handler's first statement.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AnErrorAfterTheCall_GoesToTheHandler_TheObjectLetGoOfBeforeIt()
         => await AssertAlikeAsync(Program([
             "Public Sub Main()",
@@ -183,6 +186,7 @@ public sealed class CompiledMemberChainTests
 
     // the same, the caller under On Error GoTo: the object is destroyed as the callee unwinds, before the caller's handler's first statement.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AnErrorAfterTheCall_WithNoHandler_TheObjectLetGoOfBeforeTheCallersHandler()
         => await AssertAlikeAsync(Program([
             "Public Sub Main()",
@@ -204,6 +208,7 @@ public sealed class CompiledMemberChainTests
     // a Property Get of what a call returns raises an error: the interpreter is given the object, which it does not read Pos for again; the object is
     // destroyed before On Error Resume Next goes on.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AMemberThatRaises_OfWhatACallReturns_IsGivenTheObject_NotCalledAgain()
         => await AssertAlikeAsync(Program([
             "Public Sub Main()",
@@ -219,6 +224,7 @@ public sealed class CompiledMemberChainTests
 
     // a call that returns Nothing: error 91, at the member, the call made once.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AMemberOfNothingACallReturns_RaisesError91_TheCallMadeOnce()
         => await AssertAlikeAsync(Program([
             "Public Sub Main()",
@@ -234,6 +240,7 @@ public sealed class CompiledMemberChainTests
     // what a call returns, given to an object parameter by value: the call made once, where the argument is evaluated; the object outlives the parameter,
     // and is destroyed when the statement is over.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task WhatACallReturns_GivenToAnObjectParameter_IsLetGoOfWhenTheStatementIsOver()
     {
         var result = await AssertAlikeAsync(Program([
@@ -281,6 +288,7 @@ public sealed class CompiledMemberChainTests
 
     // a call that returns an object something else holds: the statement lets go of its temporary, and the object lives on.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AMemberOfAnObjectAFieldHolds_IsNotDestroyed()
     {
         var result = await AssertAlikeAsync(Program([
@@ -302,6 +310,7 @@ public sealed class CompiledMemberChainTests
     // a callee that hands its own statement to the interpreter in the middle of it, while its caller holds an object of the caller's statement: the callee's
     // object is destroyed when the callee's statement is over, the caller's when the caller's is, the first made first.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task ACalleesStatementHandedOver_LetsGoOfItsObject_TheCallersKeptToItsStatementsEnd()
     {
         var result = await AssertAlikeAsync(Program([

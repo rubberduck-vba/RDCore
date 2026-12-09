@@ -24,6 +24,7 @@ namespace RDCore.Tests.Semantics.Runtime;
 /// </remarks>
 [TestCategory(TestCategories.Wide)]
 [TestClass]
+[TestCategory(TestCategories.Slow)]
 [TestCategory("MS-VBAL 5.6.9.3 Arithmetic Operators")]
 public sealed class ArithmeticOperatorsGoldenMasterTests : LetCoercionRuntimeSemanticsTests
 {

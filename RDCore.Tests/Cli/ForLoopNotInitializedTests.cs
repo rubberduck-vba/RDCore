@@ -89,6 +89,7 @@ public sealed class ForLoopNotInitializedTests
         ]), "| b0|b0|b0|b0|b0|after i=0| |");
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AGoToIntoTheBody_OfAVariantCounter_IsError92AtTheNext()
         // the body runs, the counter Empty, and its Next raises the error.
         => await AssertRunsAsync(Probe("k", ["    GoTo L", .. IntoTheBody("k = 1 To 3", "k")]), "| b|E92@30| |");
@@ -131,6 +132,7 @@ public sealed class ForLoopNotInitializedTests
         ]), "| E5@0|b0|after i=1| |");
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("L:", "20 n = n + 1: acc = acc & \"b\" & x & \"|\": If n > 4 Then Exit For", "b|E92@30|", DisplayName = "into the body")]
     [DataRow("20 n = n + 1: acc = acc & \"b\" & x & \"|\": If n > 4 Then Exit For", "L:", "E92@30|", DisplayName = "onto the Next")]
     public async Task AGoToIntoAForEach_IsError92AtTheNext(string first, string second, string expected)

@@ -50,6 +50,7 @@ public sealed class ImplicitResultLocalAnalyzerTests
         => (await FindingsAsync(lines)).Select(finding => finding.Fixes?.Edits.SingleOrDefault()).Distinct().Single();
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task InAStaticProcedure_TheLocalStartsEachCallWithItsDefaultValue_AsTheResultDoes()
         => await AssertRunsTheSameAsync(
             ["Public Static Function NextId() As Long", "    NextId = NextId + 1", "End Function",
@@ -63,6 +64,7 @@ public sealed class ImplicitResultLocalAnalyzerTests
         => Assert.IsNull(await FixOfAsync("Public Static Function Items() As Collection", "    Set Items = New Collection", "    Items.Add 1", "End Function"));
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AResultThatIsSetAndAssignedAValue_IsReturnedAsWhatItHolds()
         => await AssertRunsTheSameAsync(
             ["Public Function Find(ByVal k As Long) As Variant", "    Find = Null", "    If k = 1 Then Set Find = New Collection", "    If IsNull(Find) Then Debug.Print \"none\"", "End Function",
@@ -78,6 +80,7 @@ public sealed class ImplicitResultLocalAnalyzerTests
             "Public Function Find(ByVal k As Long) As Variant", "    Find = Null", "    If k = 1 Then Set Find = New Collection: Exit Function", "    Debug.Print IsNull(Find)", "End Function"));
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task TheLastReturn_GoesAfterALabelOnTheLineOfEndFunction_SoThatAGoToReturnsItToo()
         => await AssertRunsTheSameAsync(
             ["Public Function Total(ByVal n As Long) As Long", "    Total = n", "    If n > 1 Then GoTo Done", "    Total = Total * 10", "Done: End Function",
@@ -88,6 +91,7 @@ public sealed class ImplicitResultLocalAnalyzerTests
             "10", "2");
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task TheLastReturn_GoesAfterAStatementOnTheLineOfEndFunction()
         => await AssertRunsTheSameAsync(
             ["Public Function Total(ByVal n As Long) As Long", "    Total = n", "    Total = Total + 1: End Function",

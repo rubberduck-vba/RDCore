@@ -42,6 +42,7 @@ namespace RDCore.Tests.LanguageServer;
 /// is told of them: what is saved is what it loads when the program is asked to go on.
 /// </remarks>
 [TestClass]
+[TestCategory(TestCategories.Slow)]
 public sealed class CompiledEditAndContinueTests
 {
     // a cap on a hang, not a budget: each wait is on the event itself, which a loaded machine brings as late as it does.

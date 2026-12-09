@@ -27,6 +27,7 @@ namespace RDCore.Tests.LanguageServer;
 /// </summary>
 [TestCategory(TestCategories.Wide)]
 [TestClass]
+[TestCategory(TestCategories.Slow)]
 public sealed class WorkspaceDiagnosticWireTests
 {
     // a cap on a hang, not a budget: each wait is on the answer itself, which a loaded machine gives as late as it does.

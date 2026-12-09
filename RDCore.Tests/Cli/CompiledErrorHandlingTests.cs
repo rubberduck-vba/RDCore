@@ -341,6 +341,7 @@ public sealed class CompiledErrorHandlingTests
 
     // MS-VBAL §6.1.3.2.1: the Exit of a handler clears Err; an error On Error Resume Next went past is still Err when the procedure returns.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task ErrAfterTheCall_IsClearedByTheHandlersExit_AndNotAfterResumeNext()
     {
         var program = Program(
@@ -417,6 +418,7 @@ public sealed class CompiledErrorHandlingTests
     // a GoSub past the most an activation can have that it has not returned from is error 28, "Out of stack space", which its handler catches, as VB6
     // p-code raises it; the subroutine ran as often as the activation could have them.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("GoSub Again", DisplayName = "GoSub")]
     [DataRow("On 1 GoSub Again", DisplayName = "On...GoSub")]
     public async Task AGoSubPastTheMostPendingAnActivationCanHave_IsError28_WhichItsHandlerCatches(string goSub)

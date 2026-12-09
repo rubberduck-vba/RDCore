@@ -274,6 +274,7 @@ public sealed class ModuleAssemblyTests
     // a symbol of a module of parts is written in its own part's file. A declaration of one part is at the lines of the other part's #Else branch, and is
     // a second declaration of the name, never an alternative of the first part's #If branch.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public void EachSymbolOfAModuleOfParts_IsInItsPartsFile_AndNoDeclarationIsAnAlternativeAcrossParts()
     {
         var helpers = "Attribute VB_Name = \"Helpers\"|#If VBA7 Then|Private count As Long|#Else|Private total As Long|#End If";

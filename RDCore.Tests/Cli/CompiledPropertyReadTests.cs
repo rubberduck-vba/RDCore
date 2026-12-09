@@ -103,6 +103,7 @@ public sealed class CompiledPropertyReadTests
 
     // a Property Get given an argument, a Boolean one in a condition, and a Double one as an operand.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task APropertyRead_GivenAnArgument_InACondition_OrOfAnotherKind_IsCompiled()
         => await AssertReadAsync(Program(
             "Public Sub Main()",
@@ -124,6 +125,7 @@ public sealed class CompiledPropertyReadTests
 
     // a Property Get of an interface, read on objects of two classes that implement it: each read is of the one the object's class implements it with.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task APropertyOfAnInterface_IsTheOneTheObjectsClassImplementsItWith()
         => await AssertReadAsync(Program(
             "Public Sub Main()",
@@ -150,6 +152,7 @@ public sealed class CompiledPropertyReadTests
 
     // two reads of a Property Get that changes the object, in one expression: made once each, left to right.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task TwoReadsInOneExpression_AreMadeOnceEach_LeftToRight()
         => await AssertReadAsync(Program(
             "Public Sub Main()",
@@ -186,6 +189,7 @@ public sealed class CompiledPropertyReadTests
     // a Property Get of the object of a With block, for the whole value a variable is given. The With and the End With are
     // compiled code's, the variable still holding the object.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task APropertyOfAWithBlocksObject_IsReadForTheWholeValue()
         => await AssertReadAsync(Program(
             "Public Sub Main()",
@@ -208,6 +212,7 @@ public sealed class CompiledPropertyReadTests
     // a read of a Property Get of Nothing raises error 91: to the handler, which resumes after it, and to the caller, with nothing to catch it. The
     // interpreter makes the read (no call is compiled code's), and so each error is the interpreter's: two; each read of Err.Number is compiled code's.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task APropertyReadOfNothing_RaisesError91()
         => await AssertReadAsync(Program(
             "Public Sub Main()",
@@ -232,6 +237,7 @@ public sealed class CompiledPropertyReadTests
     // an error a Property Get raises is the caller's: to its handler, which resumes after the statement, the variable not assigned what the property was
     // given before it raised it. The two errors given to the handler are recoveries; the three reads of Err.Number are compiled code's.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AnErrorAPropertyRaises_IsTheCallersToHandle()
         => await AssertReadAsync(Program(
             "Public Sub Main()",

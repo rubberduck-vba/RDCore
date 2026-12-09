@@ -28,6 +28,7 @@ public sealed class SyntaxErrorRunRefusalTests
         => string.Join("\r\n", ["Attribute VB_Name = \"Program\"", "Public Sub Main()", .. body.Select(line => "    " + line), "End Sub", ""]);
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("Debug.Print 1 +", DisplayName = "a binary operator the parse reads, at the end of its statement")]
     [DataRow("Debug.Print 1 -", DisplayName = "a binary operator the parse leaves unread, at the end of its statement")]
     [DataRow("a = 1-", DisplayName = "a statement no rule reads")]

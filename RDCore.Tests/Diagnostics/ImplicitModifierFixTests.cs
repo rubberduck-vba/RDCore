@@ -7,6 +7,7 @@ namespace RDCore.Tests.Diagnostics;
 /// The fixes of <c>RDC00104</c> and <c>RDC00105</c>: the modifier that is implicit, written. The code means what it meant.
 /// </summary>
 [TestClass]
+[TestCategory(TestCategories.Slow)]
 public sealed class ImplicitModifierFixTests
 {
     [TestMethod]

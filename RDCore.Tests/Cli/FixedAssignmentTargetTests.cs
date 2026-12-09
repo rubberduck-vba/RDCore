@@ -32,6 +32,7 @@ public sealed class FixedAssignmentTargetTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("LSet", "T.S = \"abcde\"", "T.S", "[x    ]", DisplayName = "LSet of a String field")]
     [DataRow("RSet", "T.S = \"abcde\"", "T.S", "[    x]", DisplayName = "RSet of a String field")]
     [DataRow("LSet", "T.F = \"abcde\"", "T.F", "[x    ]", DisplayName = "LSet of a fixed-length String field")]

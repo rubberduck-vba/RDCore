@@ -759,6 +759,7 @@ public sealed class UnusedDeclarationAnalyzerTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task TheFix_CopiesTheParameterIntoALocal_AndUsesIt()
         => await AssertLocalCopyAsync(
             ["Public Sub Main()", "    Debug.Print Twice(3)", "End Sub",
@@ -768,6 +769,7 @@ public sealed class UnusedDeclarationAnalyzerTests
             "Copy 'n' into a local variable 'localN', and use it in place of the parameter");
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task TheFix_CopiesAnObjectWithSet()
         => await AssertLocalCopyAsync(
             ["Public Sub Main()", "    Dim c As New Collection", "    c.Add 1", "    Show c", "End Sub",
@@ -778,6 +780,7 @@ public sealed class UnusedDeclarationAnalyzerTests
             "Copy 'items' into a local variable 'localItems', and use it in place of the parameter");
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task TheFix_CopiesAVariant_AsWhatItHolds()
         => await AssertLocalCopyAsync(
             ["Public Sub Main()", "    Bump 41", "End Sub",
@@ -974,6 +977,7 @@ public sealed class UnusedDeclarationAnalyzerTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task APublicMemberOfALibrary_OrOfAProjectWithNoEntryPoint_IsNotReported()
     {
         (string, string)[] settings = [("Settings", ModuleWorkspace.StandardModule("Settings", Settings))];
@@ -1122,6 +1126,7 @@ public sealed class UnusedDeclarationAnalyzerTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task TheFix_AddsAGetThatReturnsWhatTheLetIsGiven()
     {
         string[] before = ["Option Explicit", "Private mWidth As Long", "Public Property Let Size(ByVal value As Long)", "    mWidth = value * 2", "End Property",

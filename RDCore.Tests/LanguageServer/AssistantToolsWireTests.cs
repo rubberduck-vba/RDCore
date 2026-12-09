@@ -262,6 +262,7 @@ public sealed class AssistantToolsWireTests
         => [.. reply.StructuredContent!["locations"]!.AsArray().Select(location => $"{location!["path"]}:{location["range"]!["start"]!["line"]}:{location["range"]!["start"]!["column"]}")];
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [Timeout(600_000, CooperativeCancellation = true)]
     public async Task AClientThatAdvertisesTheTools_IsListedThem_EachWithItsSchemaAndHints()
     {
@@ -284,6 +285,7 @@ public sealed class AssistantToolsWireTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [Timeout(600_000, CooperativeCancellation = true)]
     public async Task Definition_SaysWhereTheNameAtAPositionIsDeclared_FromTheWorkspaceRoot_OneBased()
     {
@@ -296,6 +298,7 @@ public sealed class AssistantToolsWireTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [Timeout(600_000, CooperativeCancellation = true)]
     public async Task References_ListEveryNameThatRefersToTheSymbol_AndItsDeclarationUnlessLeftOut()
     {
@@ -338,6 +341,7 @@ public sealed class AssistantToolsWireTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [Timeout(600_000, CooperativeCancellation = true)]
     [DataRow(CoreAssistantTools.GetDiagnostics, """{}""")]
     [DataRow(CoreAssistantTools.FindSymbol, """{"query":"shw"}""")]
@@ -355,6 +359,7 @@ public sealed class AssistantToolsWireTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [Timeout(600_000, CooperativeCancellation = true)]
     public async Task GetDiagnostics_ListsTheFindingsOfTheWorkspace_OrOfOneDocument()
     {
@@ -371,6 +376,7 @@ public sealed class AssistantToolsWireTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [Timeout(600_000, CooperativeCancellation = true)]
     [DataRow("""{}""", DisplayName = "the workspace")]
     [DataRow("""{"path":"Helpers.bas"}""", DisplayName = "one document")]
@@ -384,6 +390,7 @@ public sealed class AssistantToolsWireTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [Timeout(600_000, CooperativeCancellation = true)]
     public async Task ACallTheToolCannotMake_IsARefusalThatSaysWhy()
     {
@@ -401,6 +408,7 @@ public sealed class AssistantToolsWireTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [Timeout(600_000, CooperativeCancellation = true)]
     public async Task Describe_SaysWhatTheNameRefersTo_WithTheHostsFacts_AndTheExpressionWrittenThere()
     {
@@ -425,6 +433,7 @@ public sealed class AssistantToolsWireTests
     // a file of blocks is several modules: what is written at a position has the facts of the module whose lines hold it, and the name's declaration those of
     // the module it is declared in - the block's, when the name is written in the file's own module.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [Timeout(600_000, CooperativeCancellation = true)]
     [DataRow(7, DisplayName = "a name written in the block")]
     [DataRow(2, DisplayName = "a name of the block's, written in the file's own module")]
@@ -442,6 +451,7 @@ public sealed class AssistantToolsWireTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [Timeout(600_000, CooperativeCancellation = true)]
     public async Task DescribeAt_AnswersTheSameFacts_OneBased_FromTheWorkspaceRoot()
     {
@@ -469,6 +479,7 @@ public sealed class AssistantToolsWireTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [Timeout(600_000, CooperativeCancellation = true)]
     public async Task Outline_ListsWhatTheModuleDeclares_InOrder_WithTheHostsModuleFacts()
     {
@@ -483,6 +494,7 @@ public sealed class AssistantToolsWireTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [Timeout(600_000, CooperativeCancellation = true)]
     public async Task OutlineTool_ListsTheEntries_OneBased()
     {
@@ -494,6 +506,7 @@ public sealed class AssistantToolsWireTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [Timeout(600_000, CooperativeCancellation = true)]
     public async Task ACallOfAToolTheServerDoesNotHave_IsAnError()
         => await Assert.ThrowsAsync<Exception>(() => CallAsync("run_program", null));

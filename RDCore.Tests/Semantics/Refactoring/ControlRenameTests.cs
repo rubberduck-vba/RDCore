@@ -127,6 +127,7 @@ public sealed class ControlRenameTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("    Ok.Caption", "Ok", DisplayName = "where the code names it")]
     [DataRow("Private Sub Ok_Click", "Ok", DisplayName = "in the part of a handler's name that is its")]
     public void AVisualBasic6Control_IsRenamedOnItsBeginLine_WhereTheCodeNamesIt_AndInItsHandlers(string line, string text)

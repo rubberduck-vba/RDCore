@@ -160,6 +160,7 @@ public sealed class CodeLensWireTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [Timeout(600_000, CooperativeCancellation = true)]
     public async Task EachMemberOfAModule_HasALens_AtItsName_ThatIsResolvedWithItsReferences()
     {
@@ -207,6 +208,7 @@ public sealed class CodeLensWireTests
     // MS-VBAL §5.2.4.2: a member of a class other classes implement has a lens of the procedures that implement it, which lists them as Go to
     // Implementation does; each procedure that implements it has a lens that names it, answered with the command that goes to its declaration.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [Timeout(600_000, CooperativeCancellation = true)]
     public async Task AnInterfaceMember_HasALensOfItsImplementations_AndEachImplementation_ALensOfTheMemberItImplements()
     {
@@ -229,6 +231,7 @@ public sealed class CodeLensWireTests
 
     // a lens that leads to one place goes to it: with one implementation there is nothing to choose from.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [Timeout(600_000, CooperativeCancellation = true)]
     public async Task AnInterfaceMember_ThatOneProcedureImplements_HasALensThatGoesToIt()
     {
@@ -243,6 +246,7 @@ public sealed class CodeLensWireTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [Timeout(600_000, CooperativeCancellation = true)]
     public async Task AProgram_HasNoLens()
         => Assert.IsEmpty((await LensesAsync("Main.rdc")).Answered, "its procedure is the one its lines are the body of");

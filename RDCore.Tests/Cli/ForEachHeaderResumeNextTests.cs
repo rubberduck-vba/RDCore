@@ -36,6 +36,7 @@ public sealed class ForEachHeaderResumeNextTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("For Each v In o ;; Next ;; n2 = 7", "0|Empty||92 n2=7", DisplayName = "a Next on the next line")]
     [DataRow("For Each v In o ;; ' nothing ;; Next ;; n2 = 7", "0|Empty||92 n2=7", DisplayName = "a comment for a body")]
     [DataRow("For Each v In o: n = n + 1: Next", "1|Empty||92 n2=0", DisplayName = "a body on the line")]

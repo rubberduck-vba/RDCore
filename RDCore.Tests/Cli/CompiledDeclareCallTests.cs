@@ -67,6 +67,7 @@ public sealed class CompiledDeclareCallTests
     // of a record; a property's value is a temporary, which it writes and nothing reads. A call statement with Call, and one naming the module, is the same
     // call.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task WhatADeclareWritesThroughAnArgumentPassedByReference_IsTheVariables_AndTheProcedureGoesOnCompiled()
         => await AssertGoesOnCompiledAsync(Program(
             CopyLong,
@@ -133,6 +134,7 @@ public sealed class CompiledDeclareCallTests
     // a String passed by value to a Declare is passed as an ANSI copy, and what the function writes into the copy is the variable's after the call: memset
     // fills its first characters, of a local and of a field of the module.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task WhatADeclareWritesIntoTheAnsiCopyOfAString_IsTheVariables_AndTheProcedureGoesOnCompiled()
         => await AssertGoesOnCompiledAsync(Program(
             $"Private Declare PtrSafe Sub Fill Lib \"{Library}\" Alias \"memset\" (ByVal Text As String, ByVal Value As Long, ByVal Length As LongPtr)",
@@ -178,6 +180,7 @@ public sealed class CompiledDeclareCallTests
     // past it, and the variable passed by reference holds what it held; a handler is given it, with Erl the line of the call, and Resume Next goes on after
     // it.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AnErrorADeclareRaises_IsRaisedWhereTheCallIs_AndTheProcedureGoesOnCompiled()
         => await AssertGoesOnCompiledAsync(Program(
             "Private Declare PtrSafe Sub Missing Lib \"no-such-library-quack\" (ByRef N As Long)",
@@ -216,6 +219,7 @@ public sealed class CompiledDeclareCallTests
     // a function that takes down the process that called it (the external host) is error 49, raised where the call is, and the next call starts another
     // host. Each run has a host of its own.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task ADeclareThatTakesDownTheExternalHost_IsError49_AndTheProcedureGoesOnCompiled()
     {
         var hosts = new List<IDisposable>();

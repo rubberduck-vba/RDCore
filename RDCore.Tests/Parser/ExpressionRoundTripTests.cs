@@ -43,6 +43,7 @@ public sealed class ExpressionRoundTripTests
                 or PrintSpcClauseNode or PrintTabClauseNode or AsTypeExpressionNode or UnbuiltExpressionTriviaNode));
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public void EveryExpressionOfTheCorpus_ParsesBackToItself()
     {
         var files = Directory.GetFiles(CorpusFolder()).Where(file => file.EndsWith(".bas") || file.EndsWith(".cls")).ToArray();

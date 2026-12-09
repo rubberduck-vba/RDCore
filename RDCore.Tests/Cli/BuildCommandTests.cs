@@ -191,6 +191,7 @@ public sealed class BuildCommandTests
         => Assert.ThrowsExactly<ArgumentException>(() => AppHost.Patch(FakeHost, new string('x', AppHost.SlotLength + 1)));
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AWorkspace_IsBuiltIntoItsAssembly_ItsDebuggingInformation_ItsExecutable_AndTheRuntime()
     {
         CompiledExecutionTests.RequirePayloads();
@@ -233,6 +234,7 @@ public sealed class BuildCommandTests
 
     // the host of the runtime built for, whatever the runtime the build runs on: on a Mac, the runtime a build is for by default is a macOS one.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AWorkspaceBuiltForMacOS_HasTheHostOfItsRuntime_PatchedAndSigned()
     {
         CompiledExecutionTests.RequirePayloads();
@@ -247,6 +249,7 @@ public sealed class BuildCommandTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task ABuiltProgram_CarriesTheNotice_TheLicenses_AndTheThirdPartyNoticesOfWhatItRunsOn_AndNoParser()
     {
         CompiledExecutionTests.RequirePayloads();
@@ -593,6 +596,7 @@ public sealed class BuildCommandTests
 
     // RD-VBAL §2.2.3.2: the built program runs what rdc run runs, the code of the project the project references with it, from the definitions it replays.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task TheBuiltProgramOfAProjectThatReferencesAProject_RunsTheReferencedProjectsCode()
     {
         CompiledExecutionTests.RequirePayloads();
@@ -754,6 +758,7 @@ public sealed class BuildCommandTests
     // the workspace is no folder of the disk the program runs on: a script's Class and Module blocks are modules of the program its build makes, each read
     // from the file as the build read it, and the program prints what rdc run prints.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task TheBuiltProgramOfAScript_RunsWhereItsWorkspaceIsNot_ItsBlocksAClassAndAModule()
     {
         CompiledExecutionTests.RequirePayloads();
@@ -780,6 +785,7 @@ public sealed class BuildCommandTests
     // RD-VBAL §5.1: a Partial block of another file is a part of the module of its name, which rdc run runs as one module: a procedure of one part uses
     // what is Private to another. Its built program runs it the same. The tests of parts below are of a workspace that allows blocks in a module file.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AModuleOfParts_RunsAsOneModule_AndItsBuiltProgramTheSame()
     {
         var fileSystem = Files(
@@ -851,6 +857,7 @@ public sealed class BuildCommandTests
     // libraries it depends on, and a library's constant has the same value in the program as in rdc run - no object of the library is created, so no COM
     // library is asked for.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task TheBuiltProgram_RunsWhereItsWorkspaceIsNot_ItsReferencedLibrariesInItsOwnFolder()
     {
         CompiledExecutionTests.RequirePayloads();
@@ -953,6 +960,7 @@ public sealed class BuildCommandTests
     // a LongPtr field of a class's record, behind its Property Get and Let (the shape of a weak reference's Address): compiled by the build,
     // in either configuration, and run.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("Debug")]
     [DataRow("Release")]
     public async Task ALongPtrFieldBehindItsProperties_IsBuiltCompiled_AndRuns(string configuration)
@@ -1168,6 +1176,7 @@ public sealed class BuildCommandTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task Run_OfAProjectImportedFromAVbp_RunsItAsVisualBasic6()
     {
         var (exit, output, error) = await RunImportedAsync("Probe.vbp");
@@ -1177,6 +1186,7 @@ public sealed class BuildCommandTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task TheBuiltProgram_OfAProjectImportedFromAVbp_RunsAsVisualBasic6()
     {
         CompiledExecutionTests.RequirePayloads();
@@ -1215,6 +1225,7 @@ public sealed class BuildCommandTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task Run_App_IsTheWorkspaceProject()
     {
         var shipped = RDCore.Tests.Runtime.Libraries.ShippedLibrariesTests.Platform;
@@ -1228,6 +1239,7 @@ public sealed class BuildCommandTests
     // the program runs from the test's folder, which holds no executable of its name: it runs as its assembly does with dotnet, from that folder. Its name
     // is this test's own: another program of the same executable running is a previous instance (App.PrevInstance).
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task TheBuiltProgram_App_IsItsExecutable()
     {
         CompiledExecutionTests.RequirePayloads();
@@ -1284,6 +1296,7 @@ public sealed class BuildCommandTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task Run_OfAProjectWithAUserForm_WithNoCompanionFile_LoadsWhatItsDesignerDeclares()
     {
         var frm = string.Join("\r\n",
@@ -1315,6 +1328,7 @@ public sealed class BuildCommandTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task Run_OfAProjectWithAUserForm_AndItsCompanionFile_LoadsWhatItsDesignerDeclares()
     {
         var (_, frm, _) = UnattendedRunTests.ExampleView("Public Sub Probe()\r\n    Debug.Print Me.InsideWidth; Me.InsideHeight\r\nEnd Sub\r\n");
@@ -1364,6 +1378,7 @@ public sealed class BuildCommandTests
 
     // the outside world of rdc run is the machine's, as the built program's is: a Declare calls the function its library exports, on every platform.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task Run_CallsTheFunctionADeclareNames_InTheNativeLibraryOfTheMachine()
     {
         var run = await RunAsync(Files(("Program.bas", CallsADeclare)), Root);

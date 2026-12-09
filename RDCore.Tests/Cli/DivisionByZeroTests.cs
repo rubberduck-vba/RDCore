@@ -69,6 +69,7 @@ public sealed class DivisionByZeroTests
         => await AssertPrinted(printed, body);
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("Dim x As Double, z As Variant ;; x = 5 ;; z = 0 ;; x = 1 / z ;; P Err.Number ;; P x", "11|5|", DisplayName = "Double = literal / Variant 0")]
     [DataRow("Dim x As Double, a As Variant, z As Variant ;; x = 5 ;; a = 1 ;; z = 0 ;; x = a / z ;; P Err.Number ;; P x", "11|5|", DisplayName = "Double = Variant / Variant 0")]
     [DataRow("Dim x As Variant ;; x = 5 ;; x = 1 / 0 ;; P Err.Number ;; P x", "11|5|", DisplayName = "Variant = literal / literal 0")]
@@ -119,6 +120,7 @@ public sealed class DivisionByZeroTests
 
     // an infinity and a NaN a Double holds, as text: as MS-VBA writes them, and not MS-VBAL §5.5.1.2.4's 1.#INF and -1.#IND.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AnInfiniteOrNaNDouble_AsText_IsInfMinusInfOrMinusNanInd()
         => await AssertPrinted("x=inf|x=-inf|x=-nan(ind)|",
             "Dim x As Double, z As Double ;; z = 0 ;; x = 1 / z ;; P \"x=\" & x ;; x = -1 / z ;; P \"x=\" & x ;; x = z / z ;; P \"x=\" & x");

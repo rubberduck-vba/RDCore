@@ -611,6 +611,7 @@ public sealed class CodeActionHandlerTests
 
     // a Public variable of a standard module goes into the procedure that uses it, of its module or of another: one edit of each document.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task APublicVariableOfAProgramsModule_IsOfferedItsMove_AtItsFinding_IntoTheProcedureThatUsesIt()
     {
         (string, string) globals = ("Globals", ModuleWorkspace.StandardModule("Globals",

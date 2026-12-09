@@ -187,6 +187,7 @@ public sealed class CompiledVariantReferenceArgumentTests
     // a function of the standard library given an element of the array a Variant holds, whatever the element holds: a String, Empty, an object or a
     // number; IsObject is True of the object alone, and IsNumeric of the number and of the Strings of numbers.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task ALibraryFunction_GivenAnElementOfTheArrayAVariantHolds_IsGivenWhatItHolds()
         => await AssertRunAsync(Program(
             "Public Sub Main()",
@@ -211,6 +212,7 @@ public sealed class CompiledVariantReferenceArgumentTests
 
     // IsObject of each element of an array of Variants: a String, an object and Null.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task IsObjectOfAnElementOfAnArrayOfVariants_IsGivenWhatItHolds()
         => await AssertRunAsync(Program(
             "Public Sub Main()",

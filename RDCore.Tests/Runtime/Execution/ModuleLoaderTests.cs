@@ -39,6 +39,7 @@ public sealed class ModuleLoaderTests
 
     // what an unchecked load of a module leaves out is what checking its code finds out: the code it loads is the code a checked load does.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AModuleLoadedUnchecked_HasTheCodeOfACheckedLoad_AndNoSemanticModel()
     {
         var (provider, module, parse) = await ComposedProgramAsync();

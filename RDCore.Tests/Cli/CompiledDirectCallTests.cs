@@ -532,6 +532,7 @@ public sealed class CompiledDirectCallTests
     // a call stack as deep as it goes is error 28 (Out of stack space), with the call made directly and the interpreter making it: never the host's own stack
     // overflowing first, which a thread's default stack did at about 80 interpreted activations, crashing the host.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task ARecursionThatNeverEnds_IsOutOfStackSpace()
     {
         var (observed, _, _) = await AssertAlikeAsync(Program(
@@ -554,6 +555,7 @@ public sealed class CompiledDirectCallTests
     // error 28 is raised as deep in a recursion compiled code makes directly as in one the interpreter makes: the activations without a frame are counted as the
     // frames are. Not handled, the error's stack trace has every one of them.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task ARecursionThatNeverEnds_IsOutOfStackSpace_AsDeepAsWhenTheInterpreterMakesIt()
     {
         var (observed, direct, _) = await AssertAlikeAsync(Program(
@@ -578,6 +580,7 @@ public sealed class CompiledDirectCallTests
     // the stack trace of an error is the one captured where it was raised: every activation it unwinds - not what is left of the stack where a handler
     // catches it.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task TheStackTraceOfAnError_IsTheOneWhereItWasRaised()
     {
         CompiledExecutionTests.RequirePayloads();
@@ -623,6 +626,7 @@ public sealed class CompiledDirectCallTests
     // an activation of a call made directly is on the stack without a frame while nothing looks at the stack: Twice is called a hundred
     // times, and given no frame, each call in the activation the call before was in.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task ACalleeCalledDirectly_IsGivenNoFrame_WhileNothingLooksAtTheStack()
     {
         var program = Program(
@@ -689,6 +693,7 @@ public sealed class CompiledDirectCallTests
     // a procedure that calls itself from two places in its body: every call is the one it is, and the calls are made in as many activations as the recursion
     // goes deep - each place of the stack's, made again - not in one for each call.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AProcedureThatCallsItselfTwice_ReturnsWhatEachCallReturns_InAsManyActivationsAsItGoesDeep()
     {
         var program = Program(
@@ -722,6 +727,7 @@ public sealed class CompiledDirectCallTests
     // given its frame when the procedure's is pushed above it, and the stack trace of the error has every activation, in order, as the interpreter has it: the
     // innermost located where the error was raised, and each caller at the call it is suspended at, which the frame it was given says.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AnErrorBelowThreeCallsMadeDirectly_IsTracedWithEveryActivationInOrder()
     {
         var program = Program(

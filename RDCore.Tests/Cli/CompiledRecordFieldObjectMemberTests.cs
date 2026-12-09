@@ -11,6 +11,7 @@ namespace RDCore.Tests.Cli;
 /// A program runs the same either way.
 /// </summary>
 [TestClass]
+[TestCategory(TestCategories.Slow)]
 public sealed class CompiledRecordFieldObjectMemberTests
 {
     // a bag of values by key, whose Item is its default member, and a class that holds one in the object field of its record.

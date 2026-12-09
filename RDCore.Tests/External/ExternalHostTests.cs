@@ -21,6 +21,7 @@ public sealed class ExternalHostTests
     private static ExternalHost NewHost() => ExternalHosts.New();
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public void TheExternalHostsAutomationServer_IsAvailableOnEveryPlatform()
     {
         using var host = NewHost();
@@ -32,6 +33,7 @@ public sealed class ExternalHostTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public void AnExternalHostWhoseConnectionCannotBeMade_IsOneThatCouldNotBeStarted_AndTheNextCallTriesAgain()
     {
         var canStart = false;
@@ -47,6 +49,7 @@ public sealed class ExternalHostTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public void AnExternalHostThatIsGotReady_IsTheOneTheFirstCallFinds()
     {
         using var host = NewHost();

@@ -10,6 +10,7 @@ namespace RDCore.Tests.Cli;
 /// shows the order.
 /// </summary>
 [TestClass]
+[TestCategory(TestCategories.Slow)]
 public sealed class AccessorAssignmentOrderTests
 {
     private static readonly (string Name, string Source) Box = ("Box", ModuleWorkspace.ClassModule("Box",

@@ -96,6 +96,7 @@ public sealed class VisualBasicFormFontTests
             "Debug.Print f.Strikethrough & \" \" & Form7.Label1.Font.Strikethrough");
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("FontBold", "True", "Bold", DisplayName = "FontBold")]
     [DataRow("FontItalic", "True", "Italic", DisplayName = "FontItalic")]
     [DataRow("FontUnderline", "True", "Underline", DisplayName = "FontUnderline")]
@@ -133,6 +134,7 @@ public sealed class VisualBasicFormFontTests
             "Debug.Print Form7.Text1.FontName & \" \" & Form7.Text1.FontSize & \" \" & Form7.Text1.FontBold");
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public Task SetOfANewStdFont_SharesIt()
         => AssertPrintsAsync(["True", "True", "True"],
             "Set f = New StdFont",

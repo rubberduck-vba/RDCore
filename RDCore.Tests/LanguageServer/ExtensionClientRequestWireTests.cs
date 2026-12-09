@@ -25,6 +25,7 @@ namespace RDCore.Tests.LanguageServer;
 /// exits is refused; and a client's notification reaches the extension.
 /// </summary>
 [TestClass]
+[TestCategory(TestCategories.Slow)]
 public sealed class ExtensionClientRequestWireTests
 {
     // a cap on a hang, not a budget: each wait is on the event itself, which a loaded machine gives as late as it does.

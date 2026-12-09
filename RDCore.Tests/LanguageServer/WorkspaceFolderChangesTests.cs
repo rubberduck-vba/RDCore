@@ -312,6 +312,7 @@ public sealed class WorkspaceFolderChangesTests
     // the client adds the folder with the notification itself, which OmniSharp's workspace folder manager reads: the server that answered initialize still says it
     // takes it (workspace.workspaceFolders.changeNotifications).
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [Timeout(600_000, CooperativeCancellation = true)]
     public async Task AProjectFolderAdded_OverTheWire_IsLoadedAsAProject()
     {

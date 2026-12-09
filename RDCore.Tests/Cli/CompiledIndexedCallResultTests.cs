@@ -70,16 +70,19 @@ public sealed class CompiledIndexedCallResultTests
 
     // an object, indexed through its default member: the Item of a Collection.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task TheIndexedObjectAFunctionReturns_IsGivenTheIndexByItsDefaultMember()
         => await AssertSupportCallAsync(shape: 4, index: 2, expected: "20 ; 1");
 
     // an element of the String type, let-coerced to the Long variable.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AStringElementOfDigits_IsLetCoercedToTheVariable()
         => await AssertSupportCallAsync(shape: 1, index: 0, expected: "10 ; 1");
 
     // an element of the String type that does not read as a number: error 13, at the Let's line.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AStringElementOfLetters_RaisesError13AtTheLetsLine()
         => await AssertSupportCallAsync(shape: 2, index: 0, expected: "13 9 ; 1");
 

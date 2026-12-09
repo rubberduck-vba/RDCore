@@ -68,6 +68,7 @@ public sealed class ExtractMethodResolveWireTests
     private static TextDocumentIdentifier Document => new(DocumentUri.From(Path.Combine(Root, "Main.bas")));
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [Timeout(600_000, CooperativeCancellation = true)]
     public async Task AClientThatResolvesEdits_IsOfferedTheExtractionWithoutItsEdit_AndResolvingItMakesTheEdit()
     {
@@ -89,6 +90,7 @@ public sealed class ExtractMethodResolveWireTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [Timeout(600_000, CooperativeCancellation = true)]
     public async Task AClientThatDoesNotResolveEdits_IsSentTheEditWithTheExtraction()
     {
@@ -102,6 +104,7 @@ public sealed class ExtractMethodResolveWireTests
 
     // the range of an offered extraction is of the text the document had then: a change after it makes the range another selection.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [Timeout(600_000, CooperativeCancellation = true)]
     public async Task AnExtractionResolvedAfterItsDocumentChanged_IsRefused_WithWhy()
     {

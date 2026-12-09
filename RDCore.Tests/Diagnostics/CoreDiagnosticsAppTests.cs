@@ -20,6 +20,7 @@ using RDCore.SDK.Server.Services.States;
 namespace RDCore.Tests.Diagnostics;
 
 [TestClass]
+[TestCategory(TestCategories.Slow)]
 public sealed class CoreDiagnosticsAppTests
 {
     private static readonly TimeSpan Bound = TimeSpan.FromSeconds(90);

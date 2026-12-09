@@ -16,6 +16,7 @@ namespace RDCore.Tests.Workspace.Forms;
 /// server and form host hand it out, so the tests run on any platform.
 /// </summary>
 [TestClass]
+[TestCategory(TestCategories.Slow)]
 public sealed class FormHostObjectPolicyTests
 {
     private static DirectoryLibrarySource Shipped => new(new System.IO.Abstractions.FileSystem(), ShippedLibrariesTests.Symbols);

@@ -302,6 +302,7 @@ public sealed class CompiledNestedCallTests
     // an operand of an integral type or of Currency, in an expression that passes it by reference to a call: read where it is written, before the call left
     // of it, after the call right of it. Compiled code reads it, and makes the call.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("Long", "x = a + Bump(a)", 1, "| 3 ; 2 |", DisplayName = "read before the call")]
     [DataRow("Long", "x = Bump(a) + a", 1, "| 4 ; 2 |", DisplayName = "read after the call")]
     [DataRow("Long", "x = a * 10 + Bump(a) * Bump(a)", 2, "| 16 ; 3 |", DisplayName = "read before two calls")]
@@ -376,6 +377,7 @@ public sealed class CompiledNestedCallTests
         "| 10 ; 2 ; 11 |", DisplayName = "a Long element, it and its index changed")]
     [DataRow("Double", "", "Dim v(1 To 3) As Double, i As Long, x As Double", "v(1) = 10 : v(2) = 20 : v(3) = 30 : i = 1", "x = v(i) + Poke(v, i)",
         "x ;; i ;; v(1)", "| 20 ; 2 ; 11 |", DisplayName = "a Double element, it and its index changed")]
+    [TestCategory(TestCategories.Slow)]
     public async Task AnOperandCompiledCodeDoesNotRead_PassedByReferenceBesideIt_IsReadAsItsTypeHasIt(string type, string head, string declared, string assigned,
         string statement, string printed, string expected)
         => StringAssert.Contains(await AssertInterpretedAlikeAsync(Ordering(type, head, declared, assigned, statement, printed)), expected);

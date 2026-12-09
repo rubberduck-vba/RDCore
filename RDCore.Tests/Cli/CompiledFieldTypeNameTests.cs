@@ -70,6 +70,7 @@ public sealed class CompiledFieldTypeNameTests
         $"    Outer = {result}");
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("s = \"a\" & TypeName(this.G)", 0, "| aGadget ; 0 |", DisplayName = "of an object field")]
     [DataRow("s = TypeName(this.W) & TypeName(this.G)", 0, "| NothingGadget ; 0 |", DisplayName = "of an object field that holds Nothing")]
     [DataRow("s = \"a\" & this.G.Size & \"(\" & TypeName(this.G) & \")\"", 3, "| a3(Gadget) ; 3 |", DisplayName = "right of a member call")]
@@ -83,6 +84,7 @@ public sealed class CompiledFieldTypeNameTests
     [DataRow("Debug.Print \"P \" & this.G.Size & \"(\" & TypeName(this.G) & \") has played \" & i & \" turns\"", 3,
         "| P 1(Gadget) has played 1 turns ; P 2(Gadget) has played 2 turns ; P 3(Gadget) has played 3 turns ; end ; 3 |",
         DisplayName = "right of a member call, and a whole number after it")]
+    [TestCategory(TestCategories.Slow)]
     public async Task TypeNameOfAnObjectFieldInAnItemOfDebugPrint_IsCompiled(string statement, long calls, string printed)
         => StringAssert.Contains(await AssertWholeAsync(InLoop(statement, "\"end\""), "Outer", calls), printed);
 
@@ -102,6 +104,7 @@ public sealed class CompiledFieldTypeNameTests
     // Chr$ of a code that names no character fails after the calls: the interpreter is given what they returned, and raises the error without making them
     // again.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AnErrorAfterTheCalls_UnderResumeNext_TheCallsMadeOnce()
         => StringAssert.Contains(await AssertWholeAsync(Looping(
             "    On Error Resume Next",

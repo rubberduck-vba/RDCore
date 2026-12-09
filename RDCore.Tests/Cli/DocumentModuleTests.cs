@@ -50,6 +50,7 @@ public sealed class DocumentModuleTests
 
     // a sheet named with an accent - Feuillé, in a French workbook - is the same module: its name is read from its address as its code was written.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("GameSheet", DisplayName = "an ASCII name")]
     [DataRow("Feuillé", DisplayName = "a name with an accented letter")]
     public async Task AWorksheetsCode_NamesTheMembersOfItsWorksheet_ThroughMeAndUnqualified_AndLoads(string name)
@@ -60,6 +61,7 @@ public sealed class DocumentModuleTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("GameSheet", DisplayName = "an ASCII name")]
     [DataRow("Feuillé", DisplayName = "a name with an accented letter")]
     public void InTheLanguageServersComposition_AWorksheetsCode_NamesItsWorksheetsMembers_AfterItsOwn_AndNotAsItsOwn(string name)
@@ -91,6 +93,7 @@ public sealed class DocumentModuleTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AWorkbooksCode_NamesTheMembersOfItsWorkbook()
     {
         var thisWorkbook = "Option Explicit\r\nPrivate Sub Workbook_BeforeClose(Cancel As Boolean)\r\n    Debug.Print Name, Worksheets.Count\r\nEnd Sub\r\n";
@@ -101,10 +104,12 @@ public sealed class DocumentModuleTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AWorkspaceWithDocumentModules_RunsItsProgram()
         => CollectionAssert.AreEqual(new[] { "1" }, (await RunWithDocumentsAsync([("GameSheet", GameSheet, DocClassType.ExcelWorksheet)], Program, Excel)).Select(line => line.Trim()).ToArray());
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task ADocclsTheProjectSaysNothingOf_IsTheStandardModuleItsTextMakesIt_WhereMeIsNoName()
     {
         // no name, no extension and no handler makes a module a document module: only the project does.
@@ -125,6 +130,7 @@ public sealed class DocumentModuleTests
     // MS-VBA (Excel, Debug > Compile VBAProject): Me is early-bound in a document module as in a class (MS-VBAL §5.6.11). A member neither the module nor its
     // host's class declares is "Method or data member not found", at `.Stack`; one the host's class declares (`Me.Name`) compiles.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("Sheet1", DocClassType.ExcelWorksheet, DisplayName = "a worksheet's module")]
     [DataRow("ThisWorkbook", DocClassType.ExcelWorkbook, DisplayName = "a workbook's module")]
     public async Task AMemberOfMeThatNeitherTheModuleNorItsHostDeclares_IsMethodOrDataMemberNotFound(string name, DocClassType super)
@@ -152,6 +158,7 @@ public sealed class DocumentModuleTests
     // too. RD-VBA hosts no document, so there `Sheet1` names nothing (TheNameOfADocumentModule_StandsForNoDocument_InAnotherModule); a variable declared as
     // the module's class is early-bound the same way.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AMemberOfAVariableOfADocumentModulesClass_ThatNeitherTheModuleNorItsHostDeclares_IsMethodOrDataMemberNotFound()
     {
         var errors = await LoadDocumentsAsync([("Sheet1", ProcedureOf("    Debug.Print 1"), DocClassType.ExcelWorksheet)],
@@ -168,6 +175,7 @@ public sealed class DocumentModuleTests
     private static string ProcedureOf(string body) => string.Join("\r\n", "Option Explicit", "Public Sub Fill()", body, "End Sub", "");
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("    Dim sheet As New GameSheet")]
     [DataRow("    Dim sheet As Object\r\n    Set sheet = New GameSheet")]
     public async Task ADocumentModule_IsNoClassThatAProgramCreates_InItsOwnProjectEither(string creates)
@@ -180,6 +188,7 @@ public sealed class DocumentModuleTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task TheNameOfADocumentModule_StandsForNoDocument_InAnotherModule()
     {
         // MS-VBA's host makes the document the module's default instance; RD-VBA hosts none.

@@ -46,6 +46,7 @@ public sealed class ModuleSurfaceTests
     // a module nested past the parser's limit (VBC00060) is still parsed into a tree, and the language server makes its surface on whatever thread opens or
     // edits it: on a small stack, it is made without a crash.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public void OfAModuleNestedPastTheLimit_IsMadeOnASmallStack()
     {
         var chain = Parser.ExpressionNestingTests.ChainPastTheLimit();

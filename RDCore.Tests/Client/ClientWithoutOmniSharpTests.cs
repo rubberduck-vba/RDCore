@@ -18,6 +18,7 @@ namespace RDCore.Tests.Client;
 /// </summary>
 [TestCategory(TestCategories.Wide)]
 [TestClass]
+[TestCategory(TestCategories.Slow)]
 [TestCategory("Platform")]
 public sealed class ClientWithoutOmniSharpTests
 {

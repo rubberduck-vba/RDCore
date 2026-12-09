@@ -149,6 +149,7 @@ public sealed class SyntaxNodeJsonRedundancyTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public void NestedBinaryExpression_RoundTripsWithNoDataLoss()
     {
         var source = "Sub Test()\r\n    x = 1 + 2 - 3 * 4 / 5 Mod 6 \\ 7 ^ 8 And 9 Or 10\r\nEnd Sub\r\n";

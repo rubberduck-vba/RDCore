@@ -250,6 +250,7 @@ public sealed class WorkspaceLoaderTests
     // the note goes over the wire before initialize is answered, as window/logMessage, as the language server sends it once it has loaded the
     // workspace.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [Timeout(600_000, CooperativeCancellation = true)]
     public async Task AProjectFileInAnotherFormat_IsSaidToTheClient_DuringInitialize()
     {
@@ -422,6 +423,7 @@ public sealed class WorkspaceLoaderTests
     // the question goes over the wire while initialize is not answered yet, as the language server asks it, of a client that says in its initialization options
     // that it answers then; not of one that does not say so, nor of one that runs unattended, whatever else it says.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [Timeout(600_000, CooperativeCancellation = true)]
     [DataRow(true, false, DisplayName = "asked, and regenerated, before initialize is answered")]
     [DataRow(false, false, DisplayName = "a client that does not say it answers is not asked")]
@@ -475,6 +477,7 @@ public sealed class WorkspaceLoaderTests
     // it. Neither moved again. It is not asked now; a shell at its console is, and answers, before initialize is answered. Either way the server tells it why the
     // workspace was not loaded (window/showMessage, as the language server does), and the shell writes it as an error: it used to have no handler for it.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [Timeout(600_000, CooperativeCancellation = true)]
     [DataRow(false, DisplayName = "a shell whose input is a script is not asked")]
     [DataRow(true, DisplayName = "a shell at its console is asked, and answers")]

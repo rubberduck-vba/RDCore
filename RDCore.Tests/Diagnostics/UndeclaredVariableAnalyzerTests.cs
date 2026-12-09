@@ -44,27 +44,33 @@ public sealed class UndeclaredVariableAnalyzerTests
 
     // a Variant holds Empty before its first write, which no other type does.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task TheFix_DeclaresAVariant_WhenAReadFindsTheInitialValue()
         => await AssertFixedAsync("", ["Debug.Print totl", "totl = 5"], "Dim totl As Variant", "Declare 'totl' As Variant, the type it has");
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task TheFix_DeclaresAVariant_WhenAWriteGivesAValueOfNoKnownSubtype()
         => await AssertFixedAsync("", ["totl = CVar(5)", "Debug.Print totl"], "Dim totl As Variant", "Declare 'totl' As Variant, the type it has");
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task TheFix_DeclaresTheTypeItsWritesResolveTo()
         => await AssertFixedAsync("", ["totl = 5", "totl = 40000", "Debug.Print totl"], "Dim totl As Long", "Declare 'totl' As Long, the type it has");
 
     // the Long field it is assigned to is a candidate of its own, which widens the Integer its write gives it.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task TheFix_AddsWhatItsUsesGiveIt_ToWhatItsWritesGiveIt()
         => await AssertFixedAsync("", ["totl = 5", "Field = totl"], "Dim totl As Long", "Declare 'totl' As Long, the type it has");
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task TheFix_DeclaresTheTypeOfTheDefTypeDirective_ThatCoversTheName()
         => await AssertFixedAsync("DefLng A-Z\r\n", ["count = 1", "count = count + 1"], "Dim count As Long", "Declare 'count' As Long, the type it has");
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task TheFix_DeclaresTheTypeOfTheCharacter_TheFirstUseIsWrittenWith()
         => await AssertFixedAsync("", ["title$ = \"Report\"", "Debug.Print title$"], "Dim title As String", "Declare 'title' As String, the type it has");
 

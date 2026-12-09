@@ -14,6 +14,7 @@ namespace RDCore.Tests.Platform;
 /// </summary>
 [TestCategory(TestCategories.Wide)]
 [TestClass]
+[TestCategory(TestCategories.Slow)]
 [TestCategory("Platform")]
 public sealed class ServerConsoleTests
 {

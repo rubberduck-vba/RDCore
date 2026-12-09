@@ -15,6 +15,7 @@ namespace RDCore.Tests.Cli;
 /// thousand declarations takes a couple of seconds.
 /// </remarks>
 [TestClass]
+[TestCategory(TestCategories.Slow)]
 [TestCategory("MS-VBAL 5.2.3 Module Declarations")]
 public sealed class ModuleNameLimitTests
 {

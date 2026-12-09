@@ -21,6 +21,7 @@ public sealed class MathFunctionTests
     private static Task AssertRows(params string[] rows) => ValueRows.AssertRows(rows);
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public Task Abs()
         => AssertRows(
             "Abs(Null) => Null Null",
@@ -99,6 +100,7 @@ public sealed class MathFunctionTests
             "Tan(1E+300) => err 5");
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public Task ExpLogAndSqr()
         => AssertRows(
             "Exp(1) => Double 2.71828182845905",
@@ -122,6 +124,7 @@ public sealed class MathFunctionTests
             "Sqr(CInt(4)) => Double 2");
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public Task Round_OfADouble()
         => AssertRows(
             "Round(2.5) => Double 2",
@@ -155,6 +158,7 @@ public sealed class MathFunctionTests
             "Round(2.5, -2147483647 - 1) => err 5");
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public Task Round_OfAnyOtherValue()
         => AssertRows(
             "Round(CCur(2.5)) => Currency 2",

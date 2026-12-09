@@ -102,6 +102,7 @@ public sealed class ExpressionPastTheLimitTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public void AnExpressionPastTheLimit_IsExpressionNestedTooDeeply_Once_AtTheFirstExpressionPastIt()
     {
         var result = Parse();
@@ -143,6 +144,7 @@ public sealed class ExpressionPastTheLimitTests
     // Case clause, a named argument, an item of a print list, a bound of a declared array (held by an ArrayDimensionBound, a struct of its own) - is rebuilt
     // around the error node.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("x = {0}", "parentheses")]
     [DataRow("x = {0}", "members")]
     [DataRow("Set x = {0}", "fluent")]
@@ -156,8 +158,9 @@ public sealed class ExpressionPastTheLimitTests
         => AssertPrunedWhereWritten(statement, shape);
 
     // what is kept as text is not analyzed (RD-VBAL 2.6.1): no check of the static pass reports on it, wherever it is written, and the error the parser
-    // reported is the module's only one.
+    // reported is the module's only one. Each row loads a workspace of 3,000 levels, which takes a second or more.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("x = {0}", "parentheses")]
     [DataRow("x = 1 + {0}", "chain")]
     [DataRow("x = {0}", "members")]
@@ -254,6 +257,7 @@ public sealed class ExpressionPastTheLimitTests
 
     // what the parsing server hands the language server and the environment host crosses the wire as JSON: the error node crosses it with its text.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public void TheTree_RoundTripsThroughThePlatformsJson_WithTheTextPastTheLimit()
     {
         var tree = Parse().SyntaxTree!;
@@ -282,6 +286,7 @@ public sealed class ExpressionPastTheLimitTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task TheModule_LoadsInTheEnvironmentHost_AndItsFactsAreEvaluated()
     {
         var model = await ModuleWorkspace.ModelAsync([], Source, syntaxErrors: true);
@@ -292,6 +297,7 @@ public sealed class ExpressionPastTheLimitTests
     // what is kept as text is not analyzed (RD-VBAL 2.6.1): it is no expression a constant's value or an array's bound is required to be, and the error the
     // parser reported is the module's only one.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("Const K = {0}", "", DisplayName = "a constant of the module")]
     [DataRow("", "Const K = {0}", DisplayName = "a constant of the procedure")]
     [DataRow("Const K = 1 + {0}", "", DisplayName = "an operand of a constant's value")]
@@ -315,6 +321,7 @@ public sealed class ExpressionPastTheLimitTests
 
     // what is kept as text is no code: a run of the module is refused before any of it runs, with the error the parser reported.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task ARunOfTheModule_IsRefused_BeforeAnyOfItRuns()
     {
         var program = string.Join("\r\n",
@@ -335,6 +342,7 @@ public sealed class ExpressionPastTheLimitTests
 
     // the static pass recurses once for each level of an expression: what is left of the tree fits the stack of a large-stack thread, which 40,000 levels did not.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public void AHover_IsAnswered_ButNotOnANamePastTheLimit()
     {
         var context = Workspace(Parse());
@@ -348,6 +356,7 @@ public sealed class ExpressionPastTheLimitTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public void TheReferencesOfANameUsedPastTheLimit_AreItsDeclaration()
     {
         var context = Workspace(Parse());
@@ -362,6 +371,7 @@ public sealed class ExpressionPastTheLimitTests
 
     // what is found of a name may be incomplete where it is written past the limit: the name there is not analyzed, and could be it.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public void TheReferencesOfANameUsedPastTheLimit_MayBeIncomplete_WhereItIsWritten()
     {
         var context = Workspace(Parse());
@@ -377,6 +387,7 @@ public sealed class ExpressionPastTheLimitTests
 
     // a rename of a name used past the limit would miss the name there: it is refused, where it is written.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public void ARenameOfANameUsedPastTheLimit_IsRefused_WhereItIsWritten()
     {
         var context = Workspace(Parse());
@@ -391,6 +402,7 @@ public sealed class ExpressionPastTheLimitTests
     // it (the VBE writes 1.0 as `1#`), nor where it is the key of a dictionary access, which is the text of a string. A comment after the statement is no part
     // of the expression.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("ab & \"a\" & c!a & #1/1/2000# & &HA", "ab", 0)]
     [DataRow("ab & \"a\" & c!a & #1/1/2000# & &HA", "a", -1)]
     [DataRow("a * 1# + b * 2#", "b", 9)]
