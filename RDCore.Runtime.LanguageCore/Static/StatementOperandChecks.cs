@@ -242,7 +242,7 @@ internal sealed class StatementOperandChecks(StaticEvaluationContext context)
         var symbol = expression switch
         {
             SimpleNameExpressionNode name => Named(name),
-            MemberAccessExpressionNode { Owner: { } owner } access when context.Resolver.NamespaceOf(owner, context.Scope.Uri) is { } qualifier
+            MemberAccessExpressionNode { Owner: { } owner } access when context.NamespaceOf(owner) is { } qualifier
                 => context.Resolver.ResolveMember(qualifier, access.Member, context.Scope.Uri).Symbol,
             _ => null,
         };
@@ -267,7 +267,7 @@ internal sealed class StatementOperandChecks(StaticEvaluationContext context)
     private string? ConstantNamedBy(ExpressionNode expression) => expression switch
     {
         SimpleNameExpressionNode name when Named(name) is VBConstantMemberSymbol or VBLocalConstantSymbol or VBEnumConstMemberSymbol => name.IdentifierName,
-        MemberAccessExpressionNode { Owner: { } owner } access when context.Resolver.NamespaceOf(owner, context.Scope.Uri) is { } qualifier
+        MemberAccessExpressionNode { Owner: { } owner } access when context.NamespaceOf(owner) is { } qualifier
             => context.Resolver.ResolveMember(qualifier, access.Member, context.Scope.Uri).Symbol is VBConstantMemberSymbol or VBEnumConstMemberSymbol
                 ? access.Member.IdentifierName
                 : null,
@@ -310,7 +310,7 @@ internal sealed class StatementOperandChecks(StaticEvaluationContext context)
         VBOperatorExpression => "the result of an operator",
         SimpleNameExpressionNode name => NotAVariable(Named(name), functions),
         // MS-VBAL §5.6.12: a member of a project or a procedural module is the member it resolves to in the namespace.
-        MemberAccessExpressionNode { Owner: { } owner } access when context.Resolver.NamespaceOf(owner, context.Scope.Uri) is { } qualifier
+        MemberAccessExpressionNode { Owner: { } owner } access when context.NamespaceOf(owner) is { } qualifier
             => NotAVariable(context.Resolver.ResolveMember(qualifier, access.Member, context.Scope.Uri).Symbol, functions),
         // and a member of an Enum is one of its constants (MS-VBAL §5.2.3.4); a name that is none of them is not found, which is another error.
         MemberAccessExpressionNode { Owner: { } owner } access

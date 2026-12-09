@@ -1,4 +1,6 @@
+using RDCore.SDK.Model.AST.Abstract;
 using RDCore.SDK.Model.Symbols;
+using RDCore.SDK.Model.Symbols.Abstract;
 using RDCore.SDK.Model.Types.Abstract;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Semantics;
@@ -23,6 +25,10 @@ public readonly record struct StaticEvaluationContext(
     // where the static pass of a procedure states the parameter each argument of its calls is mapped to, with what the procedure called declares of it
     // (ProcedureSemanticModel.Arguments). Like the evaluations, it is not part of what the context is.
     public ArgumentFactCollector? ArgumentFacts { get; init; }
+
+    // the namespace an expression names, kept by the evaluation of the tree when there is one (ExpressionEvaluations.NamespaceOf).
+    internal Symbol? NamespaceOf(ExpressionNode expression)
+        => Evaluations is { } evaluations ? evaluations.NamespaceOf(Resolver, Scope.Uri, expression) : Resolver.NamespaceOf(expression, Scope.Uri);
 
     public bool Equals(StaticEvaluationContext other)
         => EqualityComparer<ISymbolResolver>.Default.Equals(Resolver, other.Resolver)

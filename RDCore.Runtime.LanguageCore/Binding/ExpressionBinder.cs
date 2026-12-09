@@ -42,10 +42,6 @@ public sealed class ExpressionBindings
     // asked of after its argument, which it is not asked of again.
     private readonly Dictionary<ExpressionNode, bool> _constant = new(ReferenceEqualityComparer.Instance);
 
-    // the namespace each expression asked of names, if any: a member access is classified from its owner's answer (NamespaceExpressions), so the
-    // answer of every level of a chain is found once, where asking of the whole owner at each level resolves the chain below it again.
-    private readonly Dictionary<ExpressionNode, Symbol?> _namespaces = new(ReferenceEqualityComparer.Instance);
-
     public FrameLayout? Frame { get; init; }
 
     public IReadOnlyDictionary<SyntaxNodeId, BoundExpression> Bound => _bound;
@@ -114,7 +110,7 @@ public sealed class ExpressionBindings
             // a call of a procedure of a project or a procedural module - `VBA.Len(s)` - is a call with the arguments, and no object to evaluate; anything
             // else such a name means is a value the arguments index.
             IndexExpressionNode { Callee: MemberAccessExpressionNode { Owner: { } owner } access } index
-                when NamespaceOfOwner(context, owner) is { } qualifier && NamespaceMemberOf(context, qualifier, access) is { } member
+                when context.NamespaceOf(owner) is { } qualifier &&NamespaceMemberOf(context, qualifier, access) is { } member
                 => member is VBTypeMemberSymbol procedure and (VBProcedureMemberSymbol or VBFunctionMemberSymbol or VBPropertyGetMemberSymbol)
                     ? new BoundCall(index, procedure, BoundArgumentsOf(procedure, index))
                     {
@@ -163,7 +159,7 @@ public sealed class ExpressionBindings
                 => new BoundMember(access, access, ChildNode(owner), null, null, null) { IsLateBound = IsDeclaredObjectOrVariant(context, owner) },
 
             IndexExpressionNode { Callee: MemberAccessExpressionNode { Owner: { } owner } access } index
-                when NamespaceOfOwner(context, owner) is null
+                when context.NamespaceOf(owner) is null
                 => new BoundMember(index, access, ChildNode(owner), null, null, index) { IsLateBound = IsDeclaredObjectOrVariant(context, owner) },
 
             // a member of the target of the enclosing With block (MS-VBAL §5.6.15), declared as a class: the object is the block's, not an expression's.
@@ -206,8 +202,8 @@ public sealed class ExpressionBindings
 
     // what a qualified name means when its owner is a namespace - the member of the namespace, and nothing else when it has none - or an enumeration, which
     // the evaluation asks in that order.
-    private Symbol? QualifiedMemberOf(StaticEvaluationContext context, ExpressionNode owner, MemberAccessExpressionNode access)
-        => NamespaceOfOwner(context, owner) is { } qualifier
+    private static Symbol? QualifiedMemberOf(StaticEvaluationContext context, ExpressionNode owner, MemberAccessExpressionNode access)
+        => context.NamespaceOf(owner) is { } qualifier
             ? NamespaceMemberOf(context, qualifier, access)
             : EnumerationOf(context, owner)?.Members.FirstOrDefault(member
                 => string.Equals(member.Name, access.Member.IdentifierName, StringComparison.OrdinalIgnoreCase));
@@ -244,23 +240,8 @@ public sealed class ExpressionBindings
             : null;
 
     // whether an owner names a namespace or an enumeration, which the evaluation classifies it as before it evaluates any owner as a value.
-    private bool IsQualifier(StaticEvaluationContext context, ExpressionNode owner)
-        => NamespaceOfOwner(context, owner) is not null || EnumerationOf(context, owner) is not null;
-
-    // the namespace an owner names (NamespaceExpressions.NamespaceOf), each level of a chain asked of its owner's answer, which is kept.
-    private Symbol? NamespaceOfOwner(StaticEvaluationContext context, ExpressionNode expression)
-    {
-        if (_namespaces.TryGetValue(expression, out var named))
-        {
-            return named;
-        }
-
-        named = expression is MemberAccessExpressionNode { Owner: { } owner } access
-            ? context.Resolver.NamespaceOf(access, NamespaceOfOwner(context, owner), context.Scope.Uri)
-            : context.Resolver.NamespaceOf(expression, context.Scope.Uri);
-        _namespaces[expression] = named;
-        return named;
-    }
+    private static bool IsQualifier(StaticEvaluationContext context, ExpressionNode owner)
+        => context.NamespaceOf(owner) is not null || EnumerationOf(context, owner) is not null;
 
     // the class the target of the enclosing With block is declared as, when it is declared as one, as its declaration is now.
     private static VBClassModuleSymbol? WithTargetOf(StaticEvaluationContext context)

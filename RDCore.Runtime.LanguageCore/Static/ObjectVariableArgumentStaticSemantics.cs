@@ -52,7 +52,7 @@ public static class ObjectVariableArgumentStaticSemantics
     private static bool IsCalledLate(StaticEvaluationContext context, ExpressionNode callee) => callee switch
     {
         MemberAccessExpressionNode { Owner: null } => context.EnclosingWithTargetType is VBObjectType or VBVariantType,
-        MemberAccessExpressionNode { Owner: { } owner } when context.Resolver.NamespaceOf(owner, context.Scope.Uri) is null
+        MemberAccessExpressionNode { Owner: { } owner } when context.NamespaceOf(owner) is null
             => ExpressionStaticSemanticsEvaluator.Evaluate(context with { Facts = null, Bindings = null }, owner) is { IsSuccess: true, Result: VBObjectType or VBVariantType },
         _ => false,
     };
@@ -64,7 +64,7 @@ public static class ObjectVariableArgumentStaticSemantics
         var classType = access.Owner switch
         {
             null => context.EnclosingWithTargetType as VBClassType,
-            { } owner when context.Resolver.NamespaceOf(owner, context.Scope.Uri) is null
+            { } owner when context.NamespaceOf(owner) is null
                 => ExpressionStaticSemanticsEvaluator.Evaluate(context with { Facts = null, Bindings = null }, owner) is { IsSuccess: true, Result: VBClassType owned }
                     ? owned
                     : null,

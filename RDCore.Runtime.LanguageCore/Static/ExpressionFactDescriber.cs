@@ -117,7 +117,7 @@ internal static class ExpressionFactDescriber
         var flags = kind | (owner is null ? ValueExpressionSemanticFlags.WithBlockRelative : 0);
 
         // MS-VBAL §5.6.12: the member of a project or of a procedural module is looked up in it.
-        if (owner is not null && context.Resolver.NamespaceOf(owner, context.Scope.Uri) is { } qualifier)
+        if (owner is not null && context.NamespaceOf(owner) is { } qualifier)
         {
             // a member written with a type character is looked for as written first: Strings.Left$ is not Strings.Left.
             var member = context.Resolver.ResolveMember(qualifier, written, context.Scope.Uri).Symbol;

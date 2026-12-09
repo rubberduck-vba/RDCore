@@ -59,7 +59,7 @@ public sealed class ExpressionBinderNamespaceChainTests
         resolver.ResolveMember(project, "Enclosing", Arg.Any<Uri>()).Returns(SymbolResolutionResult.Resolved(project));
         resolver.ResolveMember(project, "Module1", Arg.Any<Uri>()).Returns(SymbolResolutionResult.Resolved(module));
         resolver.ResolveMember(module, "Count", Arg.Any<Uri>()).Returns(SymbolResolutionResult.Resolved(count));
-        return (new StaticEvaluationContext(resolver, tree.ScopeFor(module.Uri)), resolver, count);
+        return (new StaticEvaluationContext(resolver, tree.ScopeFor(module.Uri)) { Evaluations = new ExpressionEvaluations() }, resolver, count);
     }
 
     // the levels recorded from the root out, as an evaluation records an operand before the expression that has it.
@@ -91,6 +91,26 @@ public sealed class ExpressionBinderNamespaceChainTests
         var longer = MembersResolvedBinding(12);
 
         // a chain twice as deep costs twice as much: what resolved the chain again at each level cost four times as much.
+        Assert.IsTrue(longer <= 2 * shorter, $"{shorter} members resolved for a chain of 6 projects, {longer} for a chain of 12");
+    }
+
+    private int MembersResolvedEvaluating(int projects)
+    {
+        var (context, resolver, _) = ContextOfChain();
+        var (expression, _) = ChainOf(projects);
+
+        var result = ExpressionStaticSemanticsEvaluator.Evaluate(context with { Evaluations = null }, expression);
+
+        Assert.AreEqual(VBLongType.TypeInfo, result.Result);
+        return resolver.ReceivedCalls().Count(call => call.GetMethodInfo().Name == nameof(ISymbolResolver.ResolveMember));
+    }
+
+    [TestMethod]
+    public void EvaluatingAChainOfNamespaces_ResolvesEachLevelOnce_AndNotTheChainBelowItAgain()
+    {
+        var shorter = MembersResolvedEvaluating(6);
+        var longer = MembersResolvedEvaluating(12);
+
         Assert.IsTrue(longer <= 2 * shorter, $"{shorter} members resolved for a chain of 6 projects, {longer} for a chain of 12");
     }
 

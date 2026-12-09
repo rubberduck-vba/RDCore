@@ -122,7 +122,7 @@ public static class ExpressionStaticSemanticsEvaluator
         // namespace, not a value: it has no declared type to look the member up in, and the member is resolved in
         // the namespace instead.
         if (memberAccess.Owner is { } namespaceExpression
-            && context.Resolver.NamespaceOf(namespaceExpression, context.Scope.Uri) is { } qualifier)
+            && context.NamespaceOf(namespaceExpression) is { } qualifier)
         {
             DescribeNamespace(context, namespaceExpression, qualifier);
             return EvaluateNamespaceMember(context, expression, qualifier, memberAccess);
@@ -193,7 +193,7 @@ public static class ExpressionStaticSemanticsEvaluator
             | ExpressionFactDescriber.BindingFlagsOf(qualifier);
         facts.Record(new ExpressionFact(qualifierExpression.Identity, qualifierExpression.SourceLocation, null, ExpressionClassification.Namespace,
             qualifier.SemanticId, flags));
-        if (qualifierExpression is MemberAccessExpressionNode { Owner: { } outer } && context.Resolver.NamespaceOf(outer, context.Scope.Uri) is { } outerQualifier)
+        if (qualifierExpression is MemberAccessExpressionNode { Owner: { } outer } && context.NamespaceOf(outer) is { } outerQualifier)
         {
             DescribeNamespace(context, outer, outerQualifier);
         }
@@ -426,7 +426,7 @@ public static class ExpressionStaticSemanticsEvaluator
         Symbol? symbol = callee switch
         {
             SimpleNameExpressionNode name => context.Resolver.ResolveValue(name, ScopeKind.Local, context.Scope.Uri).Symbol,
-            MemberAccessExpressionNode { Owner: { } owner } access when context.Resolver.NamespaceOf(owner, context.Scope.Uri) is { } qualifier
+            MemberAccessExpressionNode { Owner: { } owner } access when context.NamespaceOf(owner) is { } qualifier
                 => context.Resolver.ResolveMember(qualifier, access.Member, context.Scope.Uri).Symbol,
             // the class as the composition has it now: a type a class's own member returns (`Function Append() As SB` of SB) was built before the class had
             // its members, and a call on what such a member returns (`SB.Append("a").Append("b")`) is a call all the same.
@@ -469,13 +469,13 @@ public static class ExpressionStaticSemanticsEvaluator
         var referenced = target switch
         {
             SimpleNameExpressionNode name => context.Resolver.ResolveValue(name, ScopeKind.Local, context.Scope.Uri).Symbol,
-            MemberAccessExpressionNode { Owner: { } owner } access when context.Resolver.NamespaceOf(owner, context.Scope.Uri) is { } qualifier
+            MemberAccessExpressionNode { Owner: { } owner } access when context.NamespaceOf(owner) is { } qualifier
                 => context.Resolver.ResolveMember(qualifier, access.Member, context.Scope.Uri).Symbol,
             _ => null,
         };
 
         // a member of what is no namespace - a class module, an object - has no address; an owner that names nothing is that name's error.
-        if (referenced is null && target is MemberAccessExpressionNode { Owner: { } other } member && context.Resolver.NamespaceOf(other, context.Scope.Uri) is null
+        if (referenced is null && target is MemberAccessExpressionNode { Owner: { } other } member && context.NamespaceOf(other) is null
             && (other is not SimpleNameExpressionNode ownerName || context.Resolver.ResolveValue(ownerName, ScopeKind.Local, context.Scope.Uri).Symbol is not null
                 || context.Resolver.ResolveQualifier(ownerName.IdentifierName, ScopeKind.Global, context.Scope.Uri).Symbol is VBClassModuleSymbol))
         {
