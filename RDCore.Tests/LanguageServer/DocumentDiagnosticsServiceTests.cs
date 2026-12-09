@@ -1040,6 +1040,28 @@ public sealed class DocumentDiagnosticsServiceTests
         Assert.AreEqual(noProject, PayloadSentTo(provider).BelongsToNoProject);
     }
 
+    // a document no project lists is a project of its own, of which it is the only module: its name as other modules would see it, and the folder it would be
+    // filed under, are no more about it than about a program of the BASIC.
+    [TestMethod]
+    [DataRow(false, DisplayName = "a file no project lists")]
+    [DataRow(true, DisplayName = "an untitled buffer")]
+    public async Task ADocumentOfNoProject_IsSentAsAModuleOfNoProject(bool untitled)
+    {
+        const string text = "Public Sub Foo()\r\nEnd Sub\r\n";
+        var document = untitled
+            ? new WorkspaceDocument(new Uri("untitled:Untitled-1"), text)
+            : new WorkspaceDocument("Outside.bas", Root, text, version: 1) { Projects = [] };
+        Assert.IsTrue(document.IsLone);
+        WorkspaceHas(document);
+        ParseYields();
+        var provider = Provider("RDCore.Diagnostics", 1);
+        ProvidersAre(provider);
+
+        await Sut().GetAsync(document.Id.Uri.ToUri(), previousResultId: null, CancellationToken.None);
+
+        Assert.IsTrue(PayloadSentTo(provider).BelongsToNoProject);
+    }
+
     // what an analysis reports of its progress, as it reports it.
     private sealed class Steps : IProgress<WorkProgressStep>
     {
