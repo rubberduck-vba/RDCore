@@ -27,6 +27,15 @@ namespace RDCore.Runtime.Compiled;
 public static class ArrayOperations
 {
     /// <summary>
+    /// The array held in <paramref name="holder"/> when it is known: what an element is then found in, given as its own holder (<see cref="ScalarElement"/>
+    /// and the others find an element in an array they are given). An element Let reads it before its subscripts when they may give the holder another
+    /// array, as the interpreter does.
+    /// </summary>
+    /// <param name="holder">What holds the array.</param>
+    /// <returns>The array; <see langword="null"/> when the holder holds none that is known.</returns>
+    public static object? ArrayIn(object? holder) => KnownArray(holder);
+
+    /// <summary>
     /// The array held in <paramref name="holder"/>, when its elements are of <paramref name="kind"/> and held as bytes
     /// (<see cref="VBArrayValue.ElementEncoding"/>), and in <paramref name="index"/> the flat index of the element at <paramref name="first"/>,
     /// <paramref name="second"/> and <paramref name="third"/> (the first <paramref name="rank"/> of them, each a <c>Long</c>): what
