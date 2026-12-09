@@ -59,7 +59,7 @@ public sealed class BlockModulesParseTests
     }
 
     // a buffer that is the source file of no language (an untitled: buffer) declares modules in blocks when its client says it is a script; a block's
-    // module is no script of its own, and has only its procedures.
+    // module has only its procedures.
     [TestMethod]
     [DataRow("vbscript", true, DisplayName = "a buffer its client says is a script")]
     [DataRow("vba", false, DisplayName = "a buffer its client says is VBA")]
