@@ -146,8 +146,8 @@ internal sealed partial class ProcedureEmitter
     // value that calls nothing is evaluated once the element is found (EmitFoundIn): after the calls of the subscripts, which the interpreter makes before it
     // reads what the value reads. A value that gives a function what a Variant holds may run the default member of an object, which may give the array's
     // holder another array: the element is found again after it, and before it too, so that a subscript outside its dimension gives the interpreter the Let
-    // before anything ran. When a subscript may run one too, the element is found only after the value, so that the subscript is evaluated once, in the
-    // array the holder held before the subscripts were evaluated, as the interpreter finds it.
+    // before anything ran. When a subscript may run one too, the element is found only after the value, so that the subscript is evaluated once, and it
+    // is found in the array the holder held before the subscripts were evaluated, as the interpreter finds it.
     private (LocalBuilder Cell, LocalBuilder? Index, T Value) EmitElementAndValue<T>(int array, IReadOnlyList<PayloadNode> subscripts, string find,
         ScalarKind? kind, Label failure, object value, Func<T> emitValue)
     {

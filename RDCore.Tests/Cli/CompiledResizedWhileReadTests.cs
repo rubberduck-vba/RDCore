@@ -82,7 +82,7 @@ public sealed class CompiledResizedWhileReadTests
 
     // a subscript and a value that both read the default member, which grows the array each time it is read: the value is read first, then the array its
     // holder holds, then the subscript, which grows it again, and the element is assigned in the array read before the subscript, as the interpreter assigns
-    // it. The row pins the two engines to one order; which array MS-VBA assigns the element in is for an Excel row to say, and both engines follow it.
+    // it. The row pins the two engines to one order. Which array MS-VBA assigns the element in is not observed.
     [TestMethod]
     [DataRow("String", "CStr(V)", DisplayName = "a String")]
     [DataRow("Long", "CLng(V)", DisplayName = "a Long")]
