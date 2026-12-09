@@ -85,6 +85,7 @@ internal sealed partial class ProcedureAnalysis
     private CompiledArray ArrayOfItems(int number, VBType item)
         => ScalarKinds.Of(item) is { } kind ? new CompiledArray(number, ElementClass.Scalar, kind)
             : item is VBVariantType ? new CompiledArray(number, ElementClass.Variant, null)
+            : IsText(item) ? new CompiledArray(number, ElementClass.Text, null)
             : IsObjectType(item) ? new CompiledArray(number, ElementClass.Object, null)
             : new CompiledArray(number, ElementClass.Other, null);
 
@@ -244,8 +245,15 @@ internal sealed partial class ProcedureAnalysis
     private VariantNode? VariantElement(BoundIndex index)
         => Subscripts(index) is { } subscripts ? new VariantElementNode(ArrayOf(index.Callee)!.Slot, subscripts) : null;
 
+    private bool IsTextElement(BoundNode node) => ElementOf(node) is { } index && ArrayOf(index.Callee) is { Class: ElementClass.Text };
+
+    // an element of an array of Strings of variable length, whose text is read in the cell the array holds it in.
+    private TextElementNode? TextElement(BoundIndex index)
+        => Subscripts(index) is { } subscripts ? new TextElementNode(ArrayOf(index.Callee)!.Slot, subscripts) : null;
+
     // a Let of an element (MS-VBAL §5.4.3.8), as TryAssignUnboxed assigns one: its cell found, then the value let-coerced to the element's kind - or, of an
-    // element of an array of Variants, the value as it is, of its own type, as a Variant variable is assigned it (MS-VBAL §5.5.1.2.12).
+    // element of an array of Variants, the value as it is, of its own type, as a Variant variable is assigned it (MS-VBAL §5.5.1.2.12); of an array of
+    // Strings, the text of the value, as a String variable is assigned it.
     private CompiledStep? AnalyzeElementLet(int offset, AssignmentStatementNode assignment)
     {
         var bound = Bind(assignment.Target);
@@ -262,6 +270,11 @@ internal sealed partial class ProcedureAnalysis
             return VariantElement(variantIndex) is VariantElementNode element && Dynamic(Bind(assignment.Value)) is { } value
                 ? new VariantElementLetStep(offset, element, value)
                 : null;
+        }
+
+        if (target is BoundIndex textIndex && IsTextElement(textIndex))
+        {
+            return TextElement(textIndex) is { } element && Text(Bind(assignment.Value)) is { } value ? new TextElementLetStep(offset, element, value) : null;
         }
 
         Refuse(IneligibilityKind.AssignmentTarget, assignment.Target.GetType().Name, assignment.SourceLocation);
@@ -357,7 +370,7 @@ internal sealed partial class ProcedureAnalysis
         {
             case RedimDeclarationNode { Target: SimpleNameExpressionNode, Bounds: var bounds } redim
                 when ArrayOf(Bind(redim.Target)) is { Slot: >= 0 } array && ArePayloads(bounds):
-                return new ArrayStatementStep(instruction.Offset, [array.Slot], Releases: array.Class is not ElementClass.Scalar);
+                return new ArrayStatementStep(instruction.Offset, [array.Slot], Releases: array.Class is not (ElementClass.Scalar or ElementClass.Text));
 
             case KeywordStatementNode { Token: Tokens.Erase } erase:
                 var erased = new List<int>();
@@ -370,7 +383,7 @@ internal sealed partial class ProcedureAnalysis
                     }
 
                     erased.Add(named.Slot);
-                    releases |= named.Class is not ElementClass.Scalar;
+                    releases |= named.Class is not (ElementClass.Scalar or ElementClass.Text);
                 }
 
                 return erased.Count > 0 ? new ArrayStatementStep(instruction.Offset, erased, releases) : null;

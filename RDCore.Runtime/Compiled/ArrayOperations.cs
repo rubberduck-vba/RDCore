@@ -27,6 +27,15 @@ namespace RDCore.Runtime.Compiled;
 public static class ArrayOperations
 {
     /// <summary>
+    /// The array held in <paramref name="holder"/> when it is known: what an element is then found in, given as its own holder (<see cref="ScalarElement"/>
+    /// and the others find an element in an array they are given). An element Let reads it before its subscripts when they may give the holder another
+    /// array, as the interpreter does.
+    /// </summary>
+    /// <param name="holder">What holds the array.</param>
+    /// <returns>The array; <see langword="null"/> when the holder holds none that is known.</returns>
+    public static object? ArrayIn(object? holder) => KnownArray(holder);
+
+    /// <summary>
     /// The array held in <paramref name="holder"/>, when its elements are of <paramref name="kind"/> and held as bytes
     /// (<see cref="VBArrayValue.ElementEncoding"/>), and in <paramref name="index"/> the flat index of the element at <paramref name="first"/>,
     /// <paramref name="second"/> and <paramref name="third"/> (the first <paramref name="rank"/> of them, each a <c>Long</c>): what
@@ -96,10 +105,11 @@ public static class ArrayOperations
         => ReadableCellOf(ElementOf(holder, rank, first, second, third));
 
     /// <summary>
-    /// The cell of an element of an array of objects (<see cref="ScalarElement"/>), whose reference <see cref="ObjectOperations"/> reads: <c>Nothing</c>, of an
-    /// element no object was ever <c>Set</c> to. One that holds no reference it reads declines there.
+    /// The cell of an element of an array of <c>String</c>s of variable length or of objects (<see cref="ScalarElement"/>). <see cref="StringOperations"/>
+    /// reads and writes the text of a <c>String</c>'s. <see cref="ObjectOperations"/> reads the reference of an object's: <c>Nothing</c>, of an element no
+    /// object was ever <c>Set</c> to. One that holds neither declines there.
     /// </summary>
-    public static object? ObjectElement(object? holder, int rank, long first, long second, long third)
+    public static object? ElementCell(object? holder, int rank, long first, long second, long third)
         => ElementOf(holder, rank, first, second, third);
 
     /// <summary>
@@ -133,10 +143,11 @@ public static class ArrayOperations
         => ReadableCellOf(kept.CellAt(holder, rank, first, second, third));
 
     /// <summary>
-    /// The cell of an element of an array of objects compiled code keeps, as <see cref="ObjectElement"/> finds it (<see cref="KeptScalarElement"/>).
+    /// The cell of an element of an array of <c>String</c>s or of objects compiled code keeps, as <see cref="ElementCell"/> finds it
+    /// (<see cref="KeptScalarElement"/>).
     /// </summary>
     /// <inheritdoc cref="KeptScalarElement" path="/param"/>
-    public static object? KeptObjectElement(ref KeptArray kept, object? holder, int rank, long first, long second, long third)
+    public static object? KeptElementCell(ref KeptArray kept, object? holder, int rank, long first, long second, long third)
         => kept.CellAt(holder, rank, first, second, third);
 
     /// <summary>
