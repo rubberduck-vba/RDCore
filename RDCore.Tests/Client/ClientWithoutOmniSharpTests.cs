@@ -4,6 +4,7 @@ using RDCore.SDK.Platform.Protocol;
 using RDCore.SDK.Workspace;
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO.Pipes;
 using System.Text;
 using System.Text.Json;
@@ -360,6 +361,58 @@ public sealed class ClientWithoutOmniSharpTests
         CollectionAssert.AreEqual(new[] { 2 }, await RaisedAsync(lone[2]), $"once the other Outside is closed\n{LogOf(platform.Root)}");
 
         await platform.ShutdownAsync(id);
+    }
+
+    // a server started on no folder, as an IDE that opens none starts it, runs in a scratch workspace of its own: a file it is given, in no folder, and an
+    // untitled buffer are each a project of their own, whose diagnostics it answers and whose members the host defines under the document's own address; the
+    // scratch workspace is gone once the server has exited. Before, the server exited at once, or failed every request on an empty workspace address.
+    [TestMethod]
+    public async Task AServerStartedOnNoFolder_ServesAFileAndAnUntitledBuffer_AndLeavesNoScratchWorkspace()
+    {
+        await using var platform = await Platform.StartAsync(startedOnAFolder: false);
+        // the server's scratch workspace is named for its process, under RDCore/scratch in the temporary folder.
+        var scratch = Path.Combine(Path.GetTempPath(), "RDCore", "scratch", platform.ProcessId.ToString(CultureInfo.InvariantCulture));
+        Assert.IsTrue(ScratchWorkspace.Is(new System.IO.Abstractions.FileSystem(), scratch), "the scratch workspace the test looks for is one");
+        var rpc = platform.Rpc;
+        var initialize = await rpc.RequestAsync(1, "initialize", platform.InitializeParams(AsHexIdeDeclaresButProgress, opensAFolder: false));
+        Assert.IsNull(initialize["error"], initialize.ToJsonString());
+        await rpc.NotifyAsync("initialized", new JsonObject());
+        var handshake = await rpc.RequestAsync(2, RDCorePlatformProtocol.PlatformInitialize, JsonNode.Parse(ClaimsDialogs)!.AsObject());
+        Assert.IsNull(handshake["error"], handshake.ToJsonString());
+        Assert.IsTrue(Directory.Exists(scratch), "the server runs in a scratch workspace of its own");
+
+        const string text = "Attribute VB_Name = \"Program\"\r\nPublic Sub Main()\r\n    Debug.Print Twice(2)\r\nEnd Sub\r\n"
+            + "Public Function Twice(ByVal n As Long) As Long\r\n    Twice = n * 2\r\nEnd Function\r\n";
+        const string untitled = "untitled:Untitled-1";
+        var id = 3;
+        foreach (var document in new[] { platform.ModuleUri, untitled })
+        {
+            await rpc.NotifyAsync("textDocument/didOpen", new JsonObject
+            {
+                ["textDocument"] = new JsonObject { ["uri"] = document, ["languageId"] = "vba", ["version"] = 1, ["text"] = text },
+            });
+
+            // a pull is answered once the document is synchronized with the host.
+            var pulled = await rpc.RequestAsync(id++, "textDocument/diagnostic",
+                new JsonObject { ["textDocument"] = new JsonObject { ["uri"] = document }, ["identifier"] = "rdcore" });
+            Assert.IsNull(pulled["error"], pulled.ToJsonString());
+            Assert.AreEqual("full", pulled["result"]?["kind"]?.GetValue<string>(), pulled.ToJsonString());
+
+            // Twice in Debug.Print Twice(2): the function the host defined of the document, where the document declares it.
+            var described = await rpc.RequestAsync(id++, "rdcore/semantics/describe",
+                new JsonObject { ["uri"] = document, ["position"] = new JsonObject { ["line"] = 2, ["character"] = 18 } });
+            var told = $"{document}: {described.ToJsonString()}\nlogged by the server:\n{string.Join("\n", rpc.Logged)}\n{LogOf(platform.Root)}";
+            Assert.IsNull(described["error"], told);
+            var symbol = described["result"]?["symbol"];
+            Assert.IsNotNull(symbol, $"the host's symbol of the document is not found: {told}");
+            Assert.AreEqual(("Twice", "Procedure", "Long"),
+                (symbol["name"]?.GetValue<string>(), symbol["kind"]?.GetValue<string>(), symbol["declaredType"]?.GetValue<string>()), told);
+            Assert.IsTrue(string.Equals(document, symbol["location"]?["uri"]?.GetValue<string>(), StringComparison.OrdinalIgnoreCase), told);
+            Assert.AreEqual(4, symbol["location"]?["range"]?["start"]?["line"]?.GetValue<int>(), told);
+        }
+
+        await platform.ShutdownAsync(id);
+        Assert.IsFalse(Directory.Exists(scratch), "the scratch workspace is gone once the server has exited");
     }
 
     private const string UnreadableProjectFile ="{ \"Version\": \"1.0\", \"ProjectInfo\": { \"Name\": \"Broken\" ";
@@ -920,6 +973,9 @@ public sealed class ClientWithoutOmniSharpTests
 
         public string Root => _root;
 
+        /// <summary>The language server's process id, which names the scratch workspace of a server started on no folder.</summary>
+        public int ProcessId => _process.Id;
+
         public string Workspace { get; }
 
         public string ModuleUri { get; }
@@ -927,10 +983,11 @@ public sealed class ClientWithoutOmniSharpTests
         public ConcurrentQueue<string> Asked { get; } = [];
 
         // the workspace has `others` modules besides Program, which the language server parses and composes the session of before it runs anything, and the
-        // project file given, if one is; and the language of the user interface the user set, if one is.
+        // project file given, if one is; and the language of the user interface the user set, if one is. A server started on no folder is told none, and the
+        // workspace's files are then in no folder of its.
         public static async Task<Platform> StartAsync(
             int others = 0, string? projectFile = null, string? language = null, IReadOnlyDictionary<string, string>? files = null,
-            bool fileLevelStatements = false)
+            bool fileLevelStatements = false, bool startedOnAFolder = true)
         {
             var root = Path.Combine(Path.GetTempPath(), "RDCore", "raw-client", Guid.NewGuid().ToString("N"));
             var workspace = Path.Combine(root, "Workspace");
@@ -955,6 +1012,13 @@ public sealed class ClientWithoutOmniSharpTests
                 Workspace = new Uri(workspace).AbsoluteUri,
             });
             var start = launch.ToProcessStartInfo();
+            if (!startedOnAFolder)
+            {
+                var at = start.ArgumentList.IndexOf("--workspace");
+                start.ArgumentList.RemoveAt(at + 1);
+                start.ArgumentList.RemoveAt(at);
+            }
+
             if (fileLevelStatements)
             {
                 // the workspace allows statements outside procedures, and so blocks in a module file: the server tells its children.
