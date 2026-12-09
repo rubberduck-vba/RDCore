@@ -52,12 +52,12 @@ A `.rdproj` says which version of its own format it is written in, and that vers
 |`1.3`|References to other projects of the workspace: a reference's `IsProject` ([§2.2.3.2](#2232-rdcorereference)).|
 |`1.4`|A reference that may be written as its name alone, `"MSForms"`, in a file written by hand ([§2.2.3.2](#2232-rdcorereference)). RDCore reads it, and writes every reference as an object.|
 
-A change that an older RDCore can still read, such as a new member, raises the second number: `1.5`. A change it cannot read raises the first: `2.0`. So a project written by a later RDCore opens in an earlier one, unless the format changed in a way the earlier one cannot read.
+A change that an older RDCore can read, such as a new member, raises the second number: `1.5`. A change it cannot read raises the first: `2.0`. So a project written by a later RDCore opens in an earlier one, unless the format changed in a way the earlier one cannot read.
 
 RDCore opens a project file whatever version it says:
 
 - **The same format, or an older one.** The project opens. An older file is written in the current format the next time RDCore saves it.
-- **A newer second number** (`1.5` when RDCore writes `1.4`). The project opens, and RDCore notes it in its log. The members it does not know are kept as they are, and written back when it saves the file, along with the file's version: the RDCore that wrote them still finds them there.
+- **A newer second number** (`1.5` when RDCore writes `1.4`). The project opens, and RDCore notes it in its log. The members it does not know are kept as they are, and written back when it saves the file, along with the file's version: the RDCore that wrote them finds them there.
 - **A newer first number, or a version that is not one** (`2.0`, or `v1`). RDCore notes it in its log and reads the file as best it can. If it can read it, the project opens. When it saves the file, it keeps the file's version and the members it does not know, but it writes the members it knows the way its own format has them. If the newer format changed what one of those means, saving in the older RDCore loses that change.
 
 Only the first two numbers count: `1.0.0` is the format `1.0`. Before the format had a version of its own, RDCore stamped a project file with its own version, `1.0.0` or a `0.1.x` version: those files are in the format `1.0`, and open. RDCore reads a `build` section in a file of the format `1.0` as the format `1.1` has it.
