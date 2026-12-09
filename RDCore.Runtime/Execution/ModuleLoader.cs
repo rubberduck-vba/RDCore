@@ -302,8 +302,6 @@ public sealed class ModuleLoader(IRuntimeSession session, ProgramImage image, IE
                 string.Format(Exceptions.VBCompileError_BlockedByExecutionPolicy_Verbose, site.Target, string.Join(", ", site.Categories))));
     }
 
-    private HashSet<ExecutionCategory>? _halted;
-
     private HashSet<ExecutionCategory> HaltedCategories()
     {
         var policy = session.Environment.ExecutionPolicy;
