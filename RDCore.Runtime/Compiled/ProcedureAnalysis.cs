@@ -1077,7 +1077,7 @@ internal sealed partial class ProcedureAnalysis
         var byReference = new List<bool>(parameters.Length);
         var values = new List<PayloadNode>(parameters.Length);
         var escaping = new List<int>();
-        ObjectParameter?[]? objects = null;
+        VBType?[]? objects = null;
         bool[]? omitted = null;
         bool[]? variants = null;
         int[]? texts = null;
@@ -1176,7 +1176,7 @@ internal sealed partial class ProcedureAnalysis
                     objectSlots[i] = FrameLayout.For(procedure).ParameterSlots[i];
                 }
 
-                (objects ??= new ObjectParameter?[parameters.Length])[i] = new ObjectParameter(arguments[i].Expression, parameters[i].ResolvedType);
+                (objects ??= new VBType?[parameters.Length])[i] = parameters[i].ResolvedType;
                 kinds.Add(null);
                 byReference.Add(RuntimeProcedureInvoker.IsByRef(parameters[i].ParameterKind));
                 values.Add(passed);

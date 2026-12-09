@@ -1,6 +1,7 @@
 ﻿using RDCore.SDK.Model.AST.Abstract;
 using RDCore.SDK.Model.Types.Abstract;
 using RDCore.SDK.Model.Values.Abstract;
+using RDCore.SDK.Model.Values.Runtime;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Runtime.Shared;
 using RDCore.Runtime.Semantics.Abstract;
@@ -13,4 +14,8 @@ namespace RDCore.Runtime.Semantics.SetCoercion;
 public interface ISetCoercionRuntimeSemantics
 {
     RuntimeSemanticsEvaluationResult EvaluateSetCoercion(IRuntimeSession session, ExpressionNode expression, VBTypedValue source, VBType destinationType);
+
+    // whether a reference Set-coerces to the declared type, which leaves it the reference it is: what EvaluateSetCoercion asks of one before it gives it
+    // back, for a caller that holds the reference itself and needs no value of it.
+    bool SetCoerces(IRuntimeSession session, VBRuntimeObjectId source, VBType destinationType);
 }

@@ -33,11 +33,11 @@ public sealed partial class CompiledActivation
     /// statement's temporaries hold an object until the instruction is over.
     /// </summary>
     /// <param name="syntax">Where the call is in the instruction's statement (<c>KnownOperands.IndexOf</c>).</param>
-    /// <param name="returned">The object, as <see cref="TakeReturnedObject"/> took it, or the <c>String</c>, as <see cref="TakeReturnedText"/>
-    /// took it.</param>
+    /// <param name="returned">The object, or the reference to it, as <see cref="TakeReturnedObject"/> took it, or the <c>String</c>, as
+    /// <see cref="TakeReturnedText"/> took it.</param>
     public void KnowObject(int syntax, object? returned)
     {
-        if (returned is VBTypedValue value)
+        if ((returned is IRuntimeValue reference ? ObjectOperations.ValueOf(reference) : returned as VBTypedValue) is { } value)
         {
             (_knownObjects ??= []).Add((syntax, value));
         }
@@ -71,8 +71,10 @@ public sealed partial class CompiledActivation
         return VariantOf(_returnedPayload, VBVariantType.TypeInfo);
     }
 
-    // what the last call of a function or a Property Get that returns an object returned (CallUse.Object).
+    // what the last call of a function or a Property Get that returns an object returned (CallUse.Object): a value, of a call through the invoker or of one
+    // whose activation had a frame; the reference alone, of a call made directly with no frame.
     private VBTypedValue? _returnedObject;
+    private IRuntimeValue? _returnedReference;
 
     /// <summary>
     /// Takes what the call just made returned, of a function or a <c>Property Get</c> that returns an object (<see cref="CallUse.Object"/>):
@@ -82,9 +84,17 @@ public sealed partial class CompiledActivation
     /// <param name="cell">A cell that refers to the object, as an object variable's does, which compiled code reads a member of the object through; the
     /// reference is the temporary's, and not counted again. Each site has a cell of its own in the activation, which the site's next call is given again:
     /// what reads it reads its value, and holds it only while the statement runs.</param>
-    /// <returns>The object, as the call returned it, which the interpreter is given when the statement is handed to it (<see cref="KnowObject"/>).</returns>
+    /// <returns>The object, as the call returned it, or the reference to it, which the interpreter is given when the statement is handed to it
+    /// (<see cref="KnowObject"/>).</returns>
     public object? TakeReturnedObject(int site, out object? cell)
     {
+        if (_returnedReference is { } reference)
+        {
+            _returnedReference = null;
+            cell = ReturnedCell(site, reference);
+            return reference;
+        }
+
         var returned = _returnedObject;
         _returnedObject = null;
         cell = returned is null ? null : ReturnedCell(site, returned.RuntimeValue);

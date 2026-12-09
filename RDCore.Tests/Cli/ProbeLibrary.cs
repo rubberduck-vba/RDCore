@@ -69,6 +69,9 @@ internal sealed class ProbeLibrary : IExtensionLibraryFactory
         ],
     };
 
+    // the bytes the thread of the run had allocated at each call of Probe.Mark, in order: what the program allocates between two calls is their difference.
+    public List<long> AllocatedAtMarks { get; } = [];
+
     // a call of Probe.Hold is made, and waits for Release.
     public TaskCompletionSource Held { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
@@ -177,6 +180,7 @@ internal sealed class ProbeLibrary : IExtensionLibraryFactory
                     return ObjectOf(resolver, new Point(TextOf(request.Arguments[0]), new Point("next", null)));
 
                 case "Mark":
+                    library.AllocatedAtMarks.Add(GC.GetAllocatedBytesForCurrentThread());
                     runtime.Report("Passed", TextOf(request.Arguments[0]), request.CallSite);
                     return RuntimeSemanticsEvaluationResult.Success(new VBEmptyValue());
 

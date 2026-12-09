@@ -80,29 +80,31 @@ public sealed partial class CompiledActivation
     // whether each object parameter of the activation is a second name for its caller's variable (TakeObjectReference), by its number.
     private readonly bool[] _objectAliases;
 
-    // the function result of an activation without a frame, of a function that returns an object (CompiledBody.ResultIsObject): what it was last Set to,
-    // a copy of the reference, and the cell that holds that reference while the activation runs, as the frame's result cell holds it
+    // the function result of an activation without a frame, of a function that returns an object (CompiledBody.ResultIsObject): the reference it was last
+    // Set to, none before it is first Set, and the cell that holds that reference while the activation runs, as the frame's result cell holds it
     // (CallStackFrame.ResultCell).
     // The cell holds Nothing once the activation returned, or gave its result to its frame, and is the next call's.
-    private VBTypedValue? _objectResult;
+    private IRuntimeValue? _objectResult;
     private ValueBindingHandle? _resultCell;
 
-    // Set of the function result of an activation without a frame (TrySetResult), as ObjectReferences.AssignResult assigns the frame's.
-    private bool TrySetOwnResult(int offset, object? source, bool nothing)
+    // Set of the function result of an activation without a frame (TrySetResult), in its cell, as a variable's is.
+    private bool TrySetOwnResult(object? source, bool nothing)
     {
         var cell = _resultCell ??= new ValueBindingHandle(VBObjectValue.Nothing.RuntimeValue);
-        if (ValueOf(source, nothing) is not { } value || Coerced(offset, value, ((ITypedSymbol)_procedure!).ResolvedType) is not { } coerced
-            || Destroys(ObjectReferences.HeldIn(_session, cell)))
+        if (!TrySetIn(cell, ((ITypedSymbol)_procedure!).ResolvedType, source, nothing))
         {
             return false;
         }
 
-        _objectResult = ObjectReferences.AssignResult(_session, cell, coerced);
+        _objectResult = cell.Value;
         return true;
     }
 
-    // what the function returns: what its result was Set to, or Nothing, of its type, when it was Set to nothing (MS-VBAL §5.3.1).
-    private VBTypedValue OwnResult() => _objectResult ?? ((ITypedSymbol)_procedure!).ResolvedType.DefaultValue;
+    // what the function returns: what its result was Set to, or Nothing when it never was (MS-VBAL §5.3.1).
+    private IRuntimeValue OwnReference() => _objectResult ?? VBObjectValue.Nothing.RuntimeValue;
+
+    // the same, as the interpreter and a frame take it.
+    private VBTypedValue OwnResult() => ObjectOperations.ValueOf(OwnReference());
 
     // the frame given the function result, as it is made (MakeFrame): the frame's result cell holds the reference, then the activation's lets go of it.
     private void GiveResult(CallStackFrame frame)
@@ -136,7 +138,7 @@ public sealed partial class CompiledActivation
     {
         if (_body.ResultIsObject)
         {
-            ObjectReferences.HoldTemporarily(_session, _objectResult);
+            ObjectReferences.HoldTemporarily(_session, OwnReference());
             if (_resultCell is { } cell)
             {
                 LetGoOf(cell);

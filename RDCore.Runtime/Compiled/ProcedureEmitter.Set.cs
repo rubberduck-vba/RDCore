@@ -14,7 +14,6 @@ internal sealed partial class ProcedureEmitter
             : set.SourceNew is { } made ? EmitNew(made)
             : null;
         _il.Emit(OpCodes.Ldarg_0);
-        _il.Emit(OpCodes.Ldc_I4, set.Offset);
         if (set.Target != SetStep.Result)
         {
             _il.Emit(OpCodes.Ldc_I4, set.Target);

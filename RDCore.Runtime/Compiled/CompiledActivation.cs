@@ -917,7 +917,7 @@ public sealed partial class CompiledActivation : ILightActivation
             // the program runs.
             if (parameter is ParamArrayParameterSymbol || ScalarKinds.Of(parameter.ResolvedType) != called.Parameters[i]
                 || RuntimeProcedureInvoker.IsByRef(parameter.ParameterKind) != called.ByReference[i]
-                || called.Parameters[i] is null && (passed is not null ? !passed.Type.Equals(parameter.ResolvedType)
+                || called.Parameters[i] is null && (passed is not null ? !passed.Equals(parameter.ResolvedType)
                     : text ? !ProcedureAnalysis.IsText(parameter.ResolvedType)
                     : !(omitted || variant) || parameter.ResolvedType is not SDK.Model.Types.VBVariantType))
             {
@@ -1255,9 +1255,15 @@ public sealed partial class CompiledActivation : ILightActivation
         var called = _body.Callees[call];
 
         // an object, which the statement's temporaries hold since the callee returned (LetGoOfResult, RuntimeProcedureInvoker.ReleaseLocals): compiled
-        // code takes it (TakeReturnedObject), as it takes what a call through the invoker returns.
+        // code takes it (TakeReturnedObject), as it takes what a call through the invoker returns: the reference alone, of a callee that has no frame.
         if (called.Use is CallUse.Object)
         {
+            if (callee is { _frame: null, _body.ResultIsObject: true })
+            {
+                _returnedReference = callee.OwnReference();
+                return true;
+            }
+
             _returnedObject = ReturnedBy(callee);
             _failed = _returnedObject is null ? RuntimeExecutionOutcome.InternalError : null;
             return _returnedObject is not null;
