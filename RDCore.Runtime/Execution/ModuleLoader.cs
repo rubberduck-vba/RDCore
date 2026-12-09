@@ -286,7 +286,7 @@ public sealed class ModuleLoader(IRuntimeSession session, ProgramImage image, IE
     // the places of a procedure the environment's execution policy halts, known from its bound code before the run (RD-VBAL §2.6.2): a compile error each,
     // so the program does not start. An Open for Binary or Random with Access Read is one only where the policy halts both what it reads and what it writes.
     // A settings member reaches the registry only where the environment keeps its settings there, and its own settings file otherwise.
-    // where the policy halts no category, which is most environments, no procedure is looked at for it.
+    // Where the policy halts no category, which is most environments, no procedure is looked at for it.
     private IEnumerable<VBCompileErrorInfo> HaltedIn(InstructionList body, ProcedureSemanticModel model)
     {
         var halted = _halted ??= HaltedCategories();

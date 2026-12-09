@@ -305,8 +305,8 @@ public sealed class ExecutionPolicyRunTests
     }
 
     // what only the run decides is left to the run (error 50003 there): a late-bound member; an Open with Access Read where one only of what it reads and
-    // what it writes is halted, since whether the file is there decides which it does; the settings members where the environment keeps its settings in its
-    // own file.
+    // what it writes is halted, since whether the file is there decides which it does. A settings member where the environment keeps its settings in its own
+    // file is in no category: the module loads, and the run does not refuse it.
     [TestMethod]
     [DataRow("Set fso = CreateObject(\"Scripting.FileSystemObject\"): fso.DeleteFile a", ExecutionCategory.FileSystemWrite)]
     [DataRow("Open a For Binary Access Read As #1", ExecutionCategory.FileSystemRead)]
