@@ -126,10 +126,26 @@ internal static class ObjectReferences
         }
 
         // a cell of its own, holding the value as it is now: the value may be a view of a variable's cell, which the statement may assign next.
-        var cell = BindingKnowledge.NewCell(Boxed(value), !value.IsIndeterminate);
+        HoldTemporarily(session, Boxed(value), !value.IsIndeterminate);
+    }
+
+    /// <summary>
+    /// Holds a value as a temporary of the statement being executed, given as a cell stores it: a reference to an object, or the box of a value that may hold
+    /// objects.
+    /// </summary>
+    /// <param name="session">The session whose objects they are.</param>
+    /// <param name="stored">What the temporary's cell stores; one that holds no object is not held.</param>
+    /// <param name="isKnown">Whether the value is known.</param>
+    public static void HoldTemporarily(IRuntimeSession session, IRuntimeValue stored, bool isKnown = true)
+    {
+        // the cell of a temporary let go of is the next one's: nothing but the list of temporaries, and the objects it held, ever has it (ReleaseTemporary).
+        var objects = session.Objects as SessionObjects;
+        var cell = objects?.TakeSpareTemporary() ?? new ValueBindingHandle(stored);
+        cell.Store(stored, isKnown);
         var held = HeldIn(session, cell);
         if (held.IsEmpty)
         {
+            objects?.KeepSpareTemporary(cell);
             return;
         }
 
@@ -204,7 +220,12 @@ internal static class ObjectReferences
             return;
         }
 
+        // a Terminate that runs as the cell lets go of its object has temporaries of its own: the cell is the next one's only once it holds nothing.
         Release(session, cell);
+        if (cell is ValueBindingHandle released)
+        {
+            (session.Objects as SessionObjects)?.KeepSpareTemporary(released);
+        }
     }
 
     /// <summary>
@@ -457,8 +478,11 @@ internal static class ObjectReferences
             cell = bound;
         }
 
-        return cell is not RecordFieldBinding && cell.BindingCapabilities.HasFlag(BindingCapabilities.GetValue) ? cell : null;
+        return cell is not RecordFieldBinding && IsReadable(cell) ? cell : null;
     }
+
+    // compared without HasFlag, which boxes both values where the JIT does not optimize: every reference counted asks it.
+    private static bool IsReadable(IBindingHandle cell) => (cell.BindingCapabilities & BindingCapabilities.GetValue) != 0;
 
     // what is stored in a cell: an object's reference, or a box - a Variant, an array, a record - with what it holds in it.
     private static void Collect(IBindingHandle cell, IRuntimeValue value, ref Collector holds)
@@ -511,7 +535,7 @@ internal static class ObjectReferences
         // array's - the activation that ends with the array does not. An element that has no cell yet holds its type's default value, which holds no object.
         foreach (var (_, cell) in array.MadeCells)
         {
-            if (cell is not VariantReferenceBindingHandle && !HoldsNoObject(cell) && cell.BindingCapabilities.HasFlag(BindingCapabilities.GetValue))
+            if (cell is not VariantReferenceBindingHandle && !HoldsNoObject(cell) && IsReadable(cell))
             {
                 Collect(cell, cell.Value, ref holds);
             }
@@ -599,7 +623,7 @@ internal static class ObjectReferences
                 CollectRecord(nested, ref holds);
                 break;
             // anything else is in the field's cell, which a write to the field writes to: what it holds now is read there.
-            case { Handle: var cell } when !HoldsNoObject(cell) && cell.BindingCapabilities.HasFlag(BindingCapabilities.GetValue):
+            case { Handle: var cell } when !HoldsNoObject(cell) && IsReadable(cell):
                 Collect(cell, cell.Value, ref holds);
                 break;
         }

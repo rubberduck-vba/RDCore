@@ -173,6 +173,44 @@ public sealed class SetCoercionRuntimeSemanticsTests
         Assert.IsTrue(result.IsSuccess, result.ErrorInfo?.Description);
     }
 
+    // a reference alone Set-coerces exactly when a value of it does (MS-VBAL §5.5.2.2.1), and asking allocates nothing: to the class of its object, to an
+    // interface the class implements, or that one of its interfaces does, to Object and to Variant; Nothing to any of them.
+    [TestMethod]
+    public void AReference_SetCoerces_WhenItsValueDoes_WithNothingAllocated()
+    {
+        var root = new VBClassModuleSymbol(Root, Root, "IRoot");
+        var shape = new VBClassModuleSymbol(Root, Root, "IShape") { ImplementedInterfaces = [root] };
+        var widget = new VBClassModuleSymbol(Root, Root, "Widget") { ImplementedInterfaces = [shape] };
+        var gadget = new VBClassModuleSymbol(Root, Root, "Gadget");
+        var session = ComposeSession(root, shape, widget, gadget);
+        var instance = CreateInstance(session, widget);
+        (VBType Type, bool Accepted)[] destinations =
+        [
+            (VBClassType.FromClassModule(widget), true), (VBClassType.FromClassModule(shape), true), (VBClassType.FromClassModule(root), true),
+            (VBClassType.FromClassModule(gadget), false), (VBObjectType.TypeInfo, true), (VBVariantType.TypeInfo, true),
+        ];
+        var sut = Sut();
+
+        foreach (var (type, accepted) in destinations)
+        {
+            Assert.AreEqual(accepted, sut.SetCoerces(session, instance.Value, type), type.Name);
+            Assert.AreEqual(accepted, sut.EvaluateSetCoercion(session, ThrowawayExpression, instance, type).IsSuccess, type.Name);
+            Assert.IsTrue(sut.SetCoerces(session, VBObjectValue.Nothing.Value, type), $"Nothing, {type.Name}");
+        }
+
+        var id = instance.Value;
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        for (var i = 0; i < 100; i++)
+        {
+            foreach (var (type, _) in destinations)
+            {
+                _ = sut.SetCoerces(session, id, type);
+            }
+        }
+
+        Assert.AreEqual(0, GC.GetAllocatedBytesForCurrentThread() - before);
+    }
+
     [TestMethod]
     public void VariantWrappingAnObjectSource_ObjectDestination_Succeeds()
         // regression: a Variant source's own TypeInfo mirrors its wrapped value's, but the `is

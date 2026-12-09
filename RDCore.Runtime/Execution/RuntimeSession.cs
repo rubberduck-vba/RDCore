@@ -405,6 +405,30 @@ internal sealed class SessionObjects : ISessionObjects
         return cell;
     }
 
+    // the cell of a temporary let go of, which holds nothing: a loop of statements that each hold one object holds them all in the one cell.
+    private ValueBindingHandle? _spareTemporary;
+
+    /// <summary>
+    /// Takes the cell of a temporary let go of (<see cref="KeepSpareTemporary"/>), to hold another in.
+    /// </summary>
+    /// <returns>The cell, which is the caller's; <see langword="null"/> when there is none.</returns>
+    internal ValueBindingHandle? TakeSpareTemporary()
+    {
+        var spare = _spareTemporary;
+        _spareTemporary = null;
+        return spare;
+    }
+
+    /// <summary>
+    /// Keeps the cell of a temporary let go of, for the next one (<see cref="TakeSpareTemporary"/>).
+    /// </summary>
+    /// <param name="cell">The cell, which is in no object's holders, nor in the temporaries. It is made to hold <c>Nothing</c>.</param>
+    internal void KeepSpareTemporary(ValueBindingHandle cell)
+    {
+        cell.Store(VBObjectValue.Nothing.RuntimeValue, isKnown: true);
+        _spareTemporary = cell;
+    }
+
     public void OnDestroying(Action<VBRuntimeObjectId> release) => _destroying.Add(release);
 
     /// <summary>

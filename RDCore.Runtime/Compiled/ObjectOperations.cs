@@ -21,21 +21,37 @@ public static class ObjectOperations
     /// <returns>Whether the cell holds a reference compiled code reads.</returns>
     internal static bool TryRead(object? cell, out VBRuntimeObjectId instance)
     {
-        if (cell is ValueBindingHandle { IsKnown: true, Value: VBRuntimeValue<VBRuntimeObjectId> held })
+        if (ReferenceIn(cell) is VBRuntimeValue<VBRuntimeObjectId> held)
         {
             instance = held.StoredValue;
-            return true;
-        }
-
-        if (cell is VariantCell { IsKnown: true, Value: VBRuntimeVariantValue { WrappedValue: VBObjectValue reference } })
-        {
-            instance = reference.Value;
             return true;
         }
 
         instance = default;
         return false;
     }
+
+    /// <summary>
+    /// The reference held in <paramref name="cell"/> (<see cref="TryRead"/>), as the cell holds it: what it refers to never changes, so another cell given
+    /// the object holds it as it is, and no copy of it is made.
+    /// </summary>
+    /// <param name="cell">The cell of the object variable, or of a <c>Variant</c> that holds an object.</param>
+    /// <returns>The reference; <see langword="null"/> when the cell holds none compiled code reads.</returns>
+    internal static IRuntimeValue? ReferenceIn(object? cell) => cell switch
+    {
+        ValueBindingHandle { IsKnown: true, Value: IRuntimeValue held and VBRuntimeValue<VBRuntimeObjectId> } => held,
+        VariantCell { IsKnown: true, Value: VBRuntimeVariantValue { WrappedValue: VBObjectValue held } } => held.RuntimeValue,
+        _ => null,
+    };
+
+    /// <summary>
+    /// The value of <paramref name="reference"/> (<see cref="ReferenceIn"/>), for the interpreter, which evaluates values: bound to a cell of its own, and not
+    /// a view of one that may be given another object.
+    /// </summary>
+    /// <param name="reference">The reference.</param>
+    /// <returns>The value, which is <see cref="VBObjectValue.Nothing"/> for the reference that is <c>Nothing</c>.</returns>
+    internal static VBObjectValue ValueOf(IRuntimeValue reference)
+        => ((VBRuntimeValue<VBRuntimeObjectId>)reference).StoredValue.Equals(default) ? VBObjectValue.Nothing : new(new ValueBindingHandle(reference));
 
     /// <summary>
     /// Whether <paramref name="cell"/> holds an object, and not <c>Nothing</c>: the default instance of a class (MS-VBAL §5.2.4.1.2) that holds none yet is made

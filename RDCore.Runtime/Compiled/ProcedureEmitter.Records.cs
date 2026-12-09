@@ -103,7 +103,6 @@ internal sealed partial class ProcedureEmitter
         var failure = RecoverAt(set.Offset);
         var source = set.Source is { } given ? EmitObjectOperand(given, failure) : null;
         _il.Emit(OpCodes.Ldarg_0);
-        _il.Emit(OpCodes.Ldc_I4, set.Offset);
         LoadRecordOf(set.Field);
         if (source is not null)
         {
@@ -126,7 +125,6 @@ internal sealed partial class ProcedureEmitter
     {
         var source = EmitObjectFieldCell(new ObjectFieldNode(set.Source));
         _il.Emit(OpCodes.Ldarg_0);
-        _il.Emit(OpCodes.Ldc_I4, set.Offset);
         if (set.Target != SetStep.Result)
         {
             _il.Emit(OpCodes.Ldc_I4, set.Target);
