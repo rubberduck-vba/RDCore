@@ -11,6 +11,7 @@ using RDCore.SDK.Model.Values.Abstract;
 using RDCore.SDK.Model.Values.Bindings;
 using RDCore.SDK.Model.Values.Intrinsic;
 using RDCore.SDK.Model.Values.Runtime;
+using RDCore.SDK.Runtime;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Runtime.Shared;
 using RDCore.SDK.Runtime.StdLib;
@@ -86,7 +87,11 @@ public sealed class StdLibDispatcher : IExternalCallProvider
             [typeof(IStdGlobalClass)] = new StdGlobal(session),
             [typeof(IStdUserFormsClass)] = new StdUserForms(session, objects.Enumerators),
             [typeof(IStdFormsClass)] = new StdForms(session, objects.Enumerators),
-        });
+        })
+        {
+            // the settings members reach the Windows Registry only where the environment keeps its settings there, as MachinePlatform composes them.
+            SettingsInRegistry = session.Environment.LegacyRegistrySettings && OperatingSystem.IsWindows(),
+        };
     }
 
     /// <summary>
@@ -132,6 +137,20 @@ public sealed class StdLibDispatcher : IExternalCallProvider
     /// them here would report as unimplemented what only has not been asked of the right provider.
     /// </remarks>
     public bool CanDispatch(ExternalCallRequest request) => StandardLibrary.IsLibraryMember(request.Member);
+
+    /// <summary>
+    /// Whether <c>SaveSetting</c>, <c>GetSetting</c>, <c>GetAllSettings</c> and <c>DeleteSetting</c> reach the Windows Registry
+    /// (<see cref="ExecutionCategory.Registry"/>), rather than the workspace application settings, which are the workspace's own file.
+    /// </summary>
+    public bool SettingsInRegistry { get; init; }
+
+    // what the member's declaration states (StdLibCategoryAttribute), read off its symbol.
+    public ExecutionCategory CategoryOf(ExternalCallRequest request)
+        => request.Member.GetProperty(StdLibSymbolProperties.Category) switch
+        {
+            ExecutionCategory.Registry when !SettingsInRegistry => ExecutionCategory.Workspace,
+            var category => category,
+        };
 
     /// <inheritdoc/>
     public RuntimeSemanticsEvaluationResult Dispatch(ExternalCallRequest request, IRuntimeSymbolResolver resolver)

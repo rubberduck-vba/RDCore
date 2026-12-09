@@ -1,3 +1,9 @@
+
+    // LoadPicture reads a file, SavePicture writes one; a picture's own members reach nothing outside the session.
+    public ExecutionCategory CategoryOf(ExternalCallRequest request)
+        => request.Member.GetProperty(SymbolProperties.ExternalTarget) is { } key
+            ? LoadKeys.Contains(key) ? ExecutionCategory.FileSystemRead : SaveKeys.Contains(key) ? ExecutionCategory.FileSystemWrite : ExecutionCategory.Workspace
+            : ExecutionCategory.Workspace;
 using RDCore.External.Automation;
 using RDCore.Runtime.Execution.External.Automation;
 using RDCore.Runtime.LanguageCore.Errors;
@@ -14,6 +20,7 @@ using RDCore.SDK.Model.Values.Abstract;
 using RDCore.SDK.Model.Values.Bindings;
 using RDCore.SDK.Model.Values.Intrinsic;
 using RDCore.SDK.Model.Values.Runtime;
+using RDCore.SDK.Runtime;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Runtime.Libraries;
 using RDCore.SDK.Runtime.Shared;

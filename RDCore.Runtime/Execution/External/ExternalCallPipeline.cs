@@ -53,7 +53,10 @@ public sealed record class ExternalCallPipeline(
         IEnumerable<IExternalCallProvider> providers,
         IEnumerable<IExternalCallInterceptor>? interceptors = null,
         IEnumerable<IExternalCallProvider>? implementations = null)
-        => new(session, [new ExecutionPolicyInterceptor(session.Environment.ExecutionPolicy, implementations), .. interceptors ?? []], [.. providers]);
+    {
+        ImmutableArray<IExternalCallProvider> runners = [.. providers];
+        return new(session, [new ExecutionPolicyInterceptor(session.Environment.ExecutionPolicy, runners, implementations), .. interceptors ?? []], runners);
+    }
 
     /// <inheritdoc/>
     public RuntimeSemanticsEvaluationResult Invoke(ExternalCallRequest request, IRuntimeSymbolResolver resolver)
@@ -67,7 +70,9 @@ public sealed record class ExternalCallPipeline(
 
         foreach (var interceptor in Interceptors)
         {
-            if (interceptor.Intercept(request, Session) is { IsBlocked: true } decision)
+            // the platform's policy reads the arguments of a call whose category depends on them; any other interceptor is given the call as it is.
+            var decision = interceptor is ExecutionPolicyInterceptor policy ? policy.Intercept(request, resolver) : interceptor.Intercept(request, Session);
+            if (decision.IsBlocked)
             {
                 // MS-VBAL has a code for exactly this, so a handler written for VBA behaves as its author
                 // expected: 70, "Permission denied". The verbose says which call, arguments and all, which is
@@ -110,8 +115,8 @@ public sealed record class ExternalCallPipeline(
     }
 
     // a call of a function of the standard library made without the pipeline, as compiled code makes it: when the only interceptor is the platform's
-    // own policy, which refuses automation and library imports but never a function of the library, and when the library is the provider the
-    // pipeline would give it to. Any other interceptor, an extension's or an analysis's, keeps the pipeline and sees every call. What the
+    // own policy, with nothing to decide of the member (ExecutionPolicyInterceptor.LetsThrough), and when the library is the provider the pipeline
+    // would give it to. Any other interceptor, an extension's or an analysis's, keeps the pipeline and sees every call. What the
     // call returns is held as the pipeline holds it.
     internal bool TryCallLibraryDirectly(
         VBTypeMemberSymbol member, IRuntimeValue[] arguments, IRuntimeSymbolResolver resolver, out RuntimeSemanticsEvaluationResult result)
@@ -174,12 +179,15 @@ public sealed record class ExternalCallPipeline(
         // member of a class by its object too (TryCallLibraryMemberDirectly).
         var request = new ExternalCallRequest(member, [], default);
         if (StdLibDispatcher.HasReceiver(member) != onAnObject || request.IsAutomation || request.IsLibraryImport
-            || Interceptors.Any(interceptor => interceptor is not ExecutionPolicyInterceptor))
+            || Interceptors is not [ExecutionPolicyInterceptor policy])
         {
             return null;
         }
 
-        return Providers.FirstOrDefault(provider => provider.CanDispatch(request)) as StdLibDispatcher;
+        // the policy decides the member once, here, and never on the direct path: a member it has something to decide of keeps the pipeline.
+        return Providers.FirstOrDefault(provider => provider.CanDispatch(request)) is StdLibDispatcher library && policy.LetsThrough(library, request)
+            ? library
+            : null;
     }
 
     // nothing here can run it. For a library import that is "the library call could not be made", which is what error 48 says, and for a member of a

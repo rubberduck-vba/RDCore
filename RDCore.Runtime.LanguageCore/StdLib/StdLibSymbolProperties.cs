@@ -13,4 +13,10 @@ public static class StdLibSymbolProperties
     /// value is.
     /// </summary>
     public static readonly SymbolProperty<bool> ReadsByReference = new($"RDCore.{nameof(ReadsByReference)}");
+
+    /// <summary>
+    /// What a library member reaches outside the program, as its declaration states it (<see cref="Abstract.StdLibCategoryAttribute"/>): not set on a
+    /// member that reaches nothing outside the session, which is <see cref="SDK.Runtime.ExecutionCategory.Workspace"/>.
+    /// </summary>
+    public static readonly SymbolProperty<SDK.Runtime.ExecutionCategory> Category = new($"RDCore.{nameof(Category)}");
 }
