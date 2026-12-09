@@ -119,6 +119,10 @@ internal sealed class NewWorkspaceCommand(
             Modules = [.. modules.OrderBy(module => module.RelativeUri, StringComparer.OrdinalIgnoreCase)],
             OtherFiles = [.. otherFiles.OrderBy(other => other.RelativeUri, StringComparer.OrdinalIgnoreCase)],
             Folders = [.. folders.OrderBy(folder => folder, StringComparer.OrdinalIgnoreCase)],
+            // a UserForm is an MSForms control: the VBA editor adds the reference when a form is inserted.
+            References = modules.Any(module => module.RelativeUri.EndsWith(".frm", StringComparison.OrdinalIgnoreCase))
+                ? [new RDCoreReference { Name = "MSForms" }]
+                : [],
         };
     }
 

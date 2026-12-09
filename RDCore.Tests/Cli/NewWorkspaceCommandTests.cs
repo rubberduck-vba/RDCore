@@ -97,6 +97,37 @@ public sealed class NewWorkspaceCommandTests
     }
 
     [TestMethod]
+    public async Task Scan_AFolderWithForms_ReferencesMSFormsOnce()
+    {
+        var (sut, fs) = NewSut(("One.frm", ""), ("sub/Two.FRM", ""), ("Module1.bas", ""));
+
+        await sut.ExecuteAsync([Root], CancellationToken.None);
+
+        var references = (await LoadProjectAsync(fs)).References;
+        Assert.AreEqual("MSForms", references.Single().Name);
+    }
+
+    [TestMethod]
+    public async Task Scan_AFolderWithoutForms_ReferencesNothing()
+    {
+        var (sut, fs) = NewSut(("Module1.bas", ""), ("Class1.cls", ""), ("One.frx", "x"));
+
+        await sut.ExecuteAsync([Root], CancellationToken.None);
+
+        Assert.IsEmpty((await LoadProjectAsync(fs)).References);
+    }
+
+    [TestMethod]
+    public async Task Empty_WithFormsInTheFolder_ReferencesNothing()
+    {
+        var (sut, fs) = NewSut(("One.frm", ""));
+
+        await sut.ExecuteAsync([Root, "--empty"], CancellationToken.None);
+
+        Assert.IsEmpty((await LoadProjectAsync(fs)).References);
+    }
+
+    [TestMethod]
     public async Task Scan_SkipsBuildOutputAndDotDirectories()
     {
         var (sut, fs) = NewSut(
