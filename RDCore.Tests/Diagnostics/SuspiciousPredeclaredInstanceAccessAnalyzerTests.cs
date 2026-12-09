@@ -52,4 +52,71 @@ public sealed class SuspiciousPredeclaredInstanceAccessAnalyzerTests
             "Public Function Create() As Factory",
             "    Set Create = New Factory",
             "End Function"));
+
+    // a class that names its default instance beside the line under test: the one finding is the control's, so that a row with no finding is not an
+    // analysis that found nothing anywhere.
+    private static async Task<(AnalyzerFinding[] Findings, int ControlLine)> WithControlAsync(params string[] lines)
+    {
+        string[] body =
+        [
+            "Attribute VB_PredeclaredId = True",
+            "Option Explicit",
+            "Public Child As Factory",
+            "Public Sub Foo(ByVal First As Object, ByVal Second As Object)",
+            "End Sub",
+            "Public Sub Init()",
+            "End Sub",
+            "Public Sub Control()",
+            "    Factory.Init",
+            "End Sub",
+            "Public Sub UnderTest(ByVal Other As Object)",
+            .. lines,
+            "End Sub",
+        ];
+        return (await FactoryAsync(body), 5 + Array.IndexOf(body, "    Factory.Init"));
+    }
+
+    [TestMethod]
+    [DataRow("    Factory.Init", DisplayName = "the plain case: the class's own default instance")]
+    [DataRow("    Foo Factory, Other", DisplayName = "an argument list that does not include Me")]
+    [DataRow("    Factory.Init\n    Me.Init", DisplayName = "Me in the next statement")]
+    public async Task TheDefaultInstanceNamedWithoutMe_IsFound(string line)
+    {
+        var (findings, controlLine) = await WithControlAsync(line.Split('\n'));
+
+        Assert.HasCount(2, findings);
+        Assert.AreEqual(controlLine, findings[0].Range.Start.Line);
+    }
+
+    [TestMethod]
+    [DataRow("    Set Factory.Child = Me", DisplayName = "assigned beside Me")]
+    [DataRow("    Foo Me, Factory", DisplayName = "an argument list with Me, without parentheses")]
+    [DataRow("    Call Foo(Me, Factory)", DisplayName = "an argument list with Me, in parentheses")]
+    [DataRow("    Foo Factory, Me", DisplayName = "Me after the class name")]
+    [DataRow("    If Me Is Factory Then", DisplayName = "compared to Me")]
+    [DataRow("    Set Other = IIf(Me Is Factory, Me, Nothing)", DisplayName = "compared to Me inside a call")]
+    public async Task TheDefaultInstanceNamedBesideMe_IsNotFound(string line)
+    {
+        var (findings, controlLine) = await WithControlAsync(line, line.TrimStart().StartsWith("If", StringComparison.Ordinal) ? "    End If" : "    ' ");
+
+        CollectionAssert.AreEqual(new[] { controlLine }, findings.Select(finding => finding.Range.Start.Line).ToArray());
+    }
+
+    [TestMethod]
+    [DataRow("    Debug.Print TypeName(Factory)", DisplayName = "the argument of TypeName")]
+    [DataRow("    Debug.Print TypeName(Factory.Child)", DisplayName = "a member of the class, as the argument of TypeName")]
+    public async Task TheDefaultInstanceGivenToTypeName_IsNotFound(string line)
+    {
+        var (findings, controlLine) = await WithControlAsync(line);
+
+        CollectionAssert.AreEqual(new[] { controlLine }, findings.Select(finding => finding.Range.Start.Line).ToArray());
+    }
+
+    [TestMethod]
+    public async Task TheClassNamedAsTheTypeOfATypeOfTest_IsNotFound()
+    {
+        var (findings, controlLine) = await WithControlAsync("    If TypeOf Other Is Factory Then", "    End If");
+
+        CollectionAssert.AreEqual(new[] { controlLine }, findings.Select(finding => finding.Range.Start.Line).ToArray());
+    }
 }
