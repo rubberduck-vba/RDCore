@@ -91,12 +91,10 @@ public sealed record class ExternalCallPipeline(
                 : interceptor.Intercept(request, Session);
             if (decision.IsBlocked)
             {
-                // MS-VBAL has a code for exactly this, so a handler written for VBA behaves as its author
-                // expected: 70, "Permission denied". The verbose says which call, arguments and all, which is
-                // the difference between a diagnostic and a shrug.
-                return RuntimeSemanticsEvaluationResult.Error(VBRuntimeErrorInfo.For(
-                    VBRuntimeErrorId.PermissionDenied, request.CallSite,
-                    $"{request.Describe()} was blocked: {decision.Reason}"));
+                // MS-VBAL has a code for a blocked call, so a handler written for VBA behaves as its author expected: 70, "Permission denied". A halted
+                // call stops the program, whatever handler it has. The verbose says which call, arguments and all.
+                return RuntimeSemanticsEvaluationResult.Error(
+                    ExecutionPolicyInterceptor.Refusal(Session, decision.IsHalted, request.CallSite, request.Describe(), decision.Reason!));
             }
         }
 

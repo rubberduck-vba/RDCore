@@ -271,15 +271,21 @@ public sealed class ExternalCallPipelineTests
         Assert.IsTrue(made.Dispatched);
     }
 
-    // a rule in Halt mode refuses the call as Block does; what else it does is the halt's.
+    // a rule in Halt mode refuses the call with error 50003, recorded as the error no handler catches, which the program stops with; Block's 70 is trappable.
     [TestMethod]
-    public void ACallOfACategoryThePolicyHalts_IsRefused()
+    public void ACallOfACategoryThePolicyHalts_StopsTheProgram_WithError50003()
     {
         var provider = new CategorizedProvider(ExecutionCategory.ProcessLaunch);
+        var halting = Session(Refusing(ExecutionCategory.ProcessLaunch, ExecutionPolicyMode.Halt));
+        var blocking = Session(Refusing(ExecutionCategory.ProcessLaunch));
 
-        var result = Invoke(Session(Refusing(ExecutionCategory.ProcessLaunch, ExecutionPolicyMode.Halt)), WorkspaceLikeMember("Launch"), provider);
+        var halted = Invoke(halting, WorkspaceLikeMember("Launch"), provider);
+        var blocked = Invoke(blocking, WorkspaceLikeMember("Launch"), provider);
 
-        Assert.IsTrue(result.IsError);
+        Assert.AreEqual((int)VBRuntimeErrorId.BlockedByExecutionPolicy, halted.ErrorInfo!.ErrorId);
+        halting.Errors.Received(1).RaiseUntrappable(halted.ErrorInfo);
+        Assert.AreEqual((int)VBRuntimeErrorId.PermissionDenied, blocked.ErrorInfo!.ErrorId);
+        blocking.Errors.DidNotReceiveWithAnyArgs().RaiseUntrappable(default!);
         Assert.IsFalse(provider.Dispatched);
     }
 

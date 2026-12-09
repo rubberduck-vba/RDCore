@@ -1089,4 +1089,8 @@
     <value>Unusable dialog answer: the client&apos;s answer is no answer the dialog has</value>
     <comment>The description of the run-time error UnusableDialogAnswer: Err.Description and the Error function's text.</comment>
   </data>
+  <data name="RuntimeError_BlockedByExecutionPolicy" xml:space="preserve">
+    <value>Blocked by the execution policy: the program stops</value>
+    <comment>The description of the run-time error BlockedByExecutionPolicy: the error a program stops with, which no handler catches.</comment>
+  </data>
 </root>

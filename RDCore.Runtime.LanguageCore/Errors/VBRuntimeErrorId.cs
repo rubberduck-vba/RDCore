@@ -107,4 +107,7 @@ public enum VBRuntimeErrorId
     // a dialog answered with what it cannot be answered with, or not relayed: untrappable, and the fault is the platform's or the client's, never the
     // program's, whose call was valid.
     UnusableDialogAnswer = 50002,
+
+    // a call or a statement the environment's execution policy refuses in its Halt mode: the program stops at it, whatever handler it has (RD-VBAL 2.6.3).
+    BlockedByExecutionPolicy = 50003,
 }

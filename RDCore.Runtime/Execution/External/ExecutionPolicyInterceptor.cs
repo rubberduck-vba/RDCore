@@ -1,4 +1,7 @@
 using System.Collections.Concurrent;
+using RDCore.Runtime.LanguageCore.Errors;
+using RDCore.SDK.Model.Errors;
+using RDCore.SDK.Model.Source;
 using RDCore.SDK.Model.Symbols.Abstract;
 using RDCore.SDK.Model.Values.Bindings;
 using RDCore.SDK.Runtime;
@@ -12,7 +15,8 @@ namespace RDCore.Runtime.Execution.External;
 /// <remarks>
 /// <para>
 /// An administrator sets the policy and a workspace cannot. It runs before any other interceptor, so that nothing an extension does can let through what
-/// the policy refused. A refused call is run-time error 70, which a handler can trap.
+/// the policy refused. A call its rule blocks is run-time error 70, which a handler can trap; one its rule halts stops the program with run-time error
+/// 50003, which no handler catches (<see cref="Refusal"/>).
 /// </para>
 /// <para>
 /// A call's category is <c>LibraryImports</c> for every call of a <c>Declare</c>d procedure, and <c>Automation</c> for creating and calling the objects of a
@@ -109,6 +113,20 @@ public sealed class ExecutionPolicyInterceptor(ExecutionPolicy policy, IEnumerab
         => _categories.TryGetValue((provider, request.Member), out var category) ? category
             : _categories.GetOrAdd((provider, request.Member), static key => key.Provider.CategoryDependsOnArguments(key.Member) ? null
                 : key.Provider.CategoryOf(new ExternalCallRequest(key.Member, [], default)));
+
+    // what a refusal raises: error 70, which a handler can trap, where the rule blocks; error 50003 where it halts, recorded as the error no handler catches
+    // (ISessionErrorState.RaiseUntrappable), which the program stops with. The pipeline's calls and the file statements are refused alike (RD-VBAL 2.6.3).
+    internal static VBRuntimeErrorInfo Refusal(IRuntimeSession session, bool halted, SourceLocation at, string what, string reason)
+    {
+        if (!halted)
+        {
+            return VBRuntimeErrorInfo.For(VBRuntimeErrorId.PermissionDenied, at, $"{what} was blocked: {reason}");
+        }
+
+        var error = VBRuntimeErrorInfo.For(VBRuntimeErrorId.BlockedByExecutionPolicy, at, $"{what} was halted: {reason}");
+        session.Errors.RaiseUntrappable(error);
+        return error;
+    }
 
     // the reason a refused call gives, which its error's verbose names.
     internal static string ReasonFor(ExecutionCategory category) => category switch

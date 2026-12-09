@@ -993,4 +993,7 @@
   <data name="RuntimeError_UnusableDialogAnswer" xml:space="preserve">
     <value>Réponse de dialogue inutilisable : la réponse du client n&apos;est aucune de celles de la boîte de dialogue</value>
   </data>
+  <data name="RuntimeError_BlockedByExecutionPolicy" xml:space="preserve">
+    <value>Bloqué par la politique d&apos;exécution : le programme s&apos;arrête</value>
+  </data>
 </root>

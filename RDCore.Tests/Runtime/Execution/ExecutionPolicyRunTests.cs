@@ -1,5 +1,6 @@
 using System.IO.Abstractions;
 using RDCore.Runtime.Compiled;
+using RDCore.SDK.Platform.Protocol;
 using RDCore.SDK.Runtime;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Runtime.Libraries;
@@ -50,6 +51,10 @@ public sealed class ExecutionPolicyRunTests
 
     // what the program printed, run under policy by engine (the suite's when none), with errors resumed.
     private static async Task<string[]> PrintedAsync(ExecutionPolicy policy, VBExecutionEngine? engine, params string[] lines)
+        => [.. (await RanAsync(policy, engine, lines)).Output.Select(line => line.Trim())];
+
+    // what came of a run of the lines under the policy, whatever it was.
+    private static async Task<ExecuteResult> RanAsync(ExecutionPolicy policy, VBExecutionEngine? engine, params string[] lines)
     {
         if (engine is VBExecutionEngine.Compiled)
         {
@@ -60,14 +65,14 @@ public sealed class ExecutionPolicyRunTests
         File.WriteAllText(Path.Combine(folder, "a.txt"), "one");
         try
         {
-            string[] printed = [];
+            ExecuteResult? ran = null;
             using var running = engine is { } chosen ? CompiledExecution.Running(chosen) : null;
             await ModuleWorkspace.InspectAsync([], Source(folder, lines), (_, run, _) =>
             {
-                printed = [.. run.Output.Select(line => line.Trim())];
+                ran = run;
                 return Task.CompletedTask;
             }, libraries: Referenced, engine: engine, environment: profile => profile with { Policy = policy });
-            return printed;
+            return ran!;
         }
         finally
         {
@@ -218,6 +223,27 @@ public sealed class ExecutionPolicyRunTests
         string[] writeRefused = ["0", "0", "0", "0", "70", "0", "70", "0", "70", "0", "70", "0"];
         CollectionAssert.AreEqual(readRefused, reading);
         CollectionAssert.AreEqual(writeRefused, writing);
+    }
+
+    // a library call, a statement and a late-bound member the policy halts stop the program where they are, whatever handler it has: On Error Resume Next
+    // runs nothing after them, and the run ends with error 50003. Blocked, the same program resumes after error 70 and goes on.
+    [TestMethod]
+    [DataRow(VBExecutionEngine.Interpreter, "Kill a")]
+    [DataRow(VBExecutionEngine.Compiled, "Kill a")]
+    [DataRow(VBExecutionEngine.Interpreter, "Open b For Output As #1")]
+    [DataRow(VBExecutionEngine.Compiled, "Open b For Output As #1")]
+    [DataRow(VBExecutionEngine.Interpreter, "Set fso = CreateObject(\"Scripting.FileSystemObject\"): fso.DeleteFile a")]
+    [DataRow(VBExecutionEngine.Compiled, "Set fso = CreateObject(\"Scripting.FileSystemObject\"): fso.DeleteFile a")]
+    public async Task WhatThePolicyHalts_StopsTheProgram_WhateverHandlerItHas(VBExecutionEngine engine, string statement)
+    {
+        string[] program = ["Debug.Print \"before\"", statement, "Debug.Print \"after\" & Err.Number"];
+
+        var halted = await RanAsync(ExecutionPolicy.Default with { FileSystemWrite = new(ExecutionPolicyMode.Halt) }, engine, program);
+        var blocked = await PrintedAsync(ExecutionPolicy.Default with { FileSystemWrite = new(ExecutionPolicyMode.Block) }, engine, program);
+
+        CollectionAssert.AreEqual(new[] { "before" }, halted.Output.Select(line => line.Trim()).ToArray());
+        Assert.AreEqual((ExecutionOutcome.RuntimeError, (int?)50003), (halted.Outcome, halted.ErrorNumber), halted.ErrorMessage);
+        CollectionAssert.AreEqual(new[] { "before", "after70" }, blocked);
     }
 
     // the typed forms compiled code calls with no request, Err's number, description and source, and the standard library's members that reach nothing

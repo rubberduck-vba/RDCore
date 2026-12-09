@@ -786,11 +786,12 @@ public sealed record class FileStatementRuntimeSemantics(
     private static RuntimeExecutionOutcome ToFailure(SDK.Runtime.Shared.RuntimeSemanticsEvaluationResult result)
         => result.IsInternalError ? RuntimeExecutionOutcome.InternalError : RuntimeExecutionOutcome.Error(result.ErrorInfo!);
 
-    // a statement the execution policy refuses, as it refuses a call of what the statement reaches (ExecutionPolicyInterceptor): error 70, which a handler
-    // can trap. The statements are not calls, so the pipeline never sees them.
+    // a statement the execution policy refuses, as it refuses a call of what the statement reaches (ExecutionPolicyInterceptor.Refusal): error 70, which a
+    // handler can trap, or the program stopped where the rule halts. The statements are not calls, so the pipeline never sees them.
     private static RuntimeExecutionOutcome? Refused(IRuntimeSession session, ExecutionCategory category, StatementNode statement, string detail)
-        => session.Environment.ExecutionPolicy is { IsPassThrough: false } policy && policy[category].Refuses
-            ? Failed(VBRuntimeErrorId.PermissionDenied, statement, $"{detail} was blocked: {Execution.External.ExecutionPolicyInterceptor.ReasonFor(category)}")
+        => session.Environment.ExecutionPolicy is { IsPassThrough: false } policy && policy[category] is { Refuses: true } rule
+            ? RuntimeExecutionOutcome.Error(Execution.External.ExecutionPolicyInterceptor.Refusal(session, rule.Mode is ExecutionPolicyMode.Halt,
+                statement.SourceLocation, detail, Execution.External.ExecutionPolicyInterceptor.ReasonFor(category)))
             : null;
 
     private static RuntimeExecutionOutcome Failed(VBRuntimeErrorId error, StatementNode statement, string detail)
