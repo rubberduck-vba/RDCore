@@ -37,8 +37,8 @@ public static class ReservedNameStaticSemantics
     }
 
     // MS-VBAL §3.4: a branch that is not live is not compiled, so a name written in one is not checked; options names the dead ranges, and a caller that
-    // has not evaluated the blocks passes none.
-    public static ImmutableArray<VBCompileErrorInfo> CheckSyntax(ModuleNode module, StaticSemanticsOptions options = default)
+    // has not evaluated the blocks passes default explicitly.
+    public static ImmutableArray<VBCompileErrorInfo> CheckSyntax(ModuleNode module, StaticSemanticsOptions options)
     {
         var nodes = module.Descendants().ToList();
         // a callee is written with its arguments, and checked with them; a member of what qualifies it (`VBA.LenB`) is one like any other.
