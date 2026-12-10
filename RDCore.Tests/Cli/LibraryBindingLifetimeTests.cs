@@ -9,15 +9,15 @@ namespace RDCore.Tests.Cli;
 
 /// <summary>
 /// A session is composed over the library's symbols the language server binds among, which every session of the workspace shares and which outlive each
-/// of them: what a session binds a library member it calls to is held by the session's own, never by the member's symbol, so a session let go of keeps
-/// nothing of itself alive.
+/// of them: what a session binds a library member it calls to is held by the binding factory that made it, never by the member's symbol, so a session let go
+/// of keeps nothing of itself alive.
 /// </summary>
 [TestClass]
 [TestCategory(TestCategories.Slow)]
 [TestCategory("RDCore.CLI.ProgramExecution")]
 public sealed class LibraryBindingLifetimeTests
 {
-    // StrReverse is bound to the session's callable binding of it, in either engine: some functions of the library (UCase$) are called straight, and bind
+    // StrReverse is called through a callable binding, in either engine: some functions of the library (UCase$) are called straight, and bind
     // nothing.
     private static readonly string Program = string.Join("\r\n",
         "Attribute VB_Name = \"Program\"",
