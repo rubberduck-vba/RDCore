@@ -2,7 +2,8 @@
 # ratio of RD-VBA's time to MS-VBA's, live: the reference run's ratio, scaled by how the merged commit's fastest run compares with the reference commit's on
 # this machine (ratio = rdvba / msvba * merged / reference). Writes a shields.io endpoint file per case (bench-<case>.json), the fastest case, the median
 # and the slowest case of each group (bench-<group>-best.json, bench-<group>-median.json, bench-<group>-worst.json), and bench.json with every figure. The
-# Excel automation cases are the reference run's own figures: no Excel runs here. A case added since the reference run has its time on this machine and no
+# sections measured locally only, Excel automation and Declare calls, are the reference run's own figures, each labeled with the date of its own stamp: no
+# Excel runs here. A case added since the reference run has its time on this machine and no
 # ratio, and is in no group's figures; a case the merged commit no longer has is left out. A case that failed, or a report with no case in it, fails the
 # script. Where the merged commit's report gives them, bench.json also has what the case's fastest run on this machine allocated and the collections made
 # while it ran (runnerMergedAllocatedKB, runnerMergedCollections): they do not depend on the machine's speed. They have badges of their own
@@ -220,24 +221,36 @@ foreach ($module in $groups.Keys) {
     }
 }
 
-# the Excel automation cases: the reference run's figures, labeled with its date.
-$excel = @()
-foreach ($property in @(if ($data.excel -is [pscustomobject]) { $data.excel.PSObject.Properties })) {
-    if (-not ($property.Value.msvba -gt 0 -and $property.Value.rdvba -gt 0)) {
-        throw "$($property.Name) has no reference figure"
+# the sections measured locally only: the reference run's figures, labeled with the date of the section's own stamp.
+$local = @()
+foreach ($section in @(@{ Key = 'excel'; Title = 'Excel automation' }, @{ Key = 'declare'; Title = 'Declare calls' })) {
+    $part = $data.($section.Key)
+    if ($part -isnot [pscustomobject]) {
+        continue
     }
 
-    $ratio = [Math]::Round($property.Value.rdvba / $property.Value.msvba, 2)
-    $excel += [pscustomobject][ordered]@{ name = $property.Name; group = 'Excel automation'; msvba = $property.Value.msvba; rdvbaReference = $property.Value.rdvba; ratio = $ratio }
-    Write-Badge "bench-$($property.Name)" "reference $($data.reference.date)" (Format-Case $ratio $property.Value.rdvba $property.Value.msvba) (Get-Color $ratio)
-}
+    $label = "reference $($part.reference.date)"
+    $rows = @()
+    foreach ($property in @($part.cases.PSObject.Properties)) {
+        if (-not ($property.Value.msvba -gt 0 -and $property.Value.rdvba -gt 0)) {
+            throw "$($property.Name) has no reference figure"
+        }
 
-if ($excel.Count -gt 0) {
-    # a case's Total phase is the sum of its other phases: where a case has one, only it goes into the group's total.
-    $isTotal = { param($name) $name.EndsWith('.Total', [StringComparison]::Ordinal) }
-    $totalled = @($excel | Where-Object { & $isTotal $_.name } | ForEach-Object { $_.name.Substring(0, $_.name.LastIndexOf('.')) })
-    $summed = @($excel | Where-Object { (& $isTotal $_.name) -or $totalled -notcontains $_.name.Substring(0, $_.name.LastIndexOf('.')) })
-    $summary += Add-Group 'Excel automation' 'excel' $excel "reference $($data.reference.date)" $summed
+        $ratio = [Math]::Round($property.Value.rdvba / $property.Value.msvba, 2)
+        $rows += [pscustomobject][ordered]@{
+            name = $property.Name; group = $section.Title; msvba = $property.Value.msvba; rdvbaReference = $property.Value.rdvba; ratio = $ratio
+        }
+        Write-Badge "bench-$($property.Name)" $label (Format-Case $ratio $property.Value.rdvba $property.Value.msvba) (Get-Color $ratio)
+    }
+
+    if ($rows.Count -gt 0) {
+        # a case's Total phase is the sum of its other phases: where a case has one, only it goes into the group's total.
+        $isTotal = { param($name) $name.EndsWith('.Total', [StringComparison]::Ordinal) }
+        $totalled = @($rows | Where-Object { & $isTotal $_.name } | ForEach-Object { $_.name.Substring(0, $_.name.LastIndexOf('.')) })
+        $summed = @($rows | Where-Object { (& $isTotal $_.name) -or $totalled -notcontains $_.name.Substring(0, $_.name.LastIndexOf('.')) })
+        $summary += Add-Group $section.Title $section.Key $rows $label $summed
+        $local += $rows
+    }
 }
 
 # the run that measured the figures: a badge that names it, carried over with the figures when a later bench job fails.
@@ -253,7 +266,7 @@ $figures = [ordered]@{
     method = "$(@(Get-ChildItem -Path $Runs -Filter 'merged-*.txt').Count) alternated rounds, fastest run$(if ($mergedCosts.Count -gt 0) { ', the heap collected before each run' })"
     reference = $data.reference
     groups = $summary
-    cases = $cases + $excel
+    cases = $cases + $local
 }
 $figures | ConvertTo-Json -Depth 6 | Set-Content -Path (Join-Path $Out 'bench.json') -Encoding utf8NoBOM
 $summary | ForEach-Object {
