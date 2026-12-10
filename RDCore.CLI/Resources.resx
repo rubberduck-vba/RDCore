@@ -981,7 +981,7 @@
     <value>Excel does not let programs import modules into a workbook. Turn on &quot;Trust access to the VBA project object model&quot; (Excel Options, Trust Center, Trust Center Settings, Macro Settings), then run this again.</value>
   </data>
   <data name="BenchMsVba_CallRejected" xml:space="preserve">
-    <value>Excel refused a call (it is busy, or it runs under emulation), so nothing was measured. Close what Excel is doing and run this again.</value>
+    <value>Excel refused the call: it is busy, or rdc runs under emulation (an x64 rdc on an Arm host). Nothing was measured. Wait until Excel is idle, or use an rdc built for this machine.</value>
   </data>
   <data name="BenchMsVba_Dialog" xml:space="preserve">
     <value>Excel showed a dialog, so the round was stopped: {0}</value>

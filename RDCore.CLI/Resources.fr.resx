@@ -971,7 +971,7 @@
     <value>Excel ne laisse pas les programmes importer des modules dans un classeur. Activez « Accès approuvé au modèle d&apos;objet du projet VBA » (Options Excel, Centre de gestion de la confidentialité, Paramètres du Centre de gestion de la confidentialité, Paramètres des macros), puis relancez la commande.</value>
   </data>
   <data name="BenchMsVba_CallRejected" xml:space="preserve">
-    <value>Excel a refusé un appel (il est occupé, ou il s&apos;exécute sous émulation), donc rien n&apos;a été mesuré. Fermez ce qu&apos;Excel est en train de faire, puis relancez la commande.</value>
+    <value>Excel a refusé l&apos;appel : il est occupé, ou rdc s&apos;exécute sous émulation (un rdc x64 sur un hôte Arm). Rien n&apos;a été mesuré. Attendez qu&apos;Excel soit inactif, ou utilisez un rdc conçu pour cet ordinateur.</value>
   </data>
   <data name="BenchMsVba_Dialog" xml:space="preserve">
     <value>Excel a affiché une boîte de dialogue, et le tour a donc été arrêté : {0}</value>

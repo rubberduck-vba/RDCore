@@ -197,8 +197,8 @@ internal sealed class ExcelMsVbaHost : IMsVbaHost
             }
             catch (Exception exception)
             {
-                Failure = exception is COMException { HResult: ExcelRefusal.CallRejected } rejected
-                    ? new MsVbaHostException(ExcelRefusal.Message(rejected.HResult, atProject: false)!)
+                Failure = exception is COMException com && ExcelRefusal.Message(com.HResult, atProject: false) is { } text
+                    ? new MsVbaHostException(text)
                     : exception;
             }
             finally

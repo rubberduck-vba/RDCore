@@ -2224,7 +2224,7 @@ namespace RDCore.CLI {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Excel refused a call (it is busy, or it runs under emulation), so nothing was measured. Close what Excel is doing and run this again..
+        ///   Looks up a localized string similar to Excel refused the call: it is busy, or rdc runs under emulation (an x64 rdc on an Arm host). Nothing was measured. Wait until Excel is idle, or use an rdc built for this machine..
         /// </summary>
         public static string BenchMsVba_CallRejected {
             get {
