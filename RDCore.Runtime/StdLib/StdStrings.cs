@@ -398,8 +398,8 @@ public sealed class StdStrings(IRuntimeSession session) : IStdStringsModule
 
         var length = Length(value, inMemory);
 
-        // Len of a record is an Integer in MS-VBA (observed in Excel, 64-bit); a record too large for one is a Long.
-        if (!inMemory && value is VBUserDefinedTypeValue && length <= short.MaxValue)
+        // Len and LenB of a record are an Integer in MS-VBA when the size fits one, a Long past 32767, never an Overflow (Excel, 64-bit).
+        if (value is VBUserDefinedTypeValue && length <= short.MaxValue)
         {
             return RuntimeSemanticsEvaluationResult<VBVariantValue>.Success(new VBVariantValue(new VBIntegerValue((short)length)));
         }
