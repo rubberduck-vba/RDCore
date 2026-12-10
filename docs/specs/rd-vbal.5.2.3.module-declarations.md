@@ -266,6 +266,7 @@ This section corresponds to [**MS-VBAL §5.2.3.5** External Procedure Declaratio
 > [!NOTE]
 > Reserved. This section has no content yet.
 
+Not implemented: an array parameter (for example `Ptr() As Any`) is refused with error 48; an array element passed `ByRef` `As Any` is passed.
 
 ## 5.2.3.6 Circular Module Dependencies
 

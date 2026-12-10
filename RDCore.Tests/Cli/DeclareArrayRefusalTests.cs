@@ -1,3 +1,4 @@
+using RDCore.SDK.Platform.Protocol;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using static RDCore.Tests.Cli.CompiledDirectCallTests;
 
@@ -49,6 +50,28 @@ public sealed class DeclareArrayRefusalTests
 
         StringAssert.StartsWith(observed, "Completed | 48 ; Error in loading DLL |");
         Assert.IsFalse(observed.Contains("Type mismatch", StringComparison.Ordinal), observed);
+    }
+
+    // what the run says when the error is not handled: the verbose text says what is refused, which procedure and parameter, and that the library is fine.
+    [TestMethod]
+    [DataRow(VBExecutionEngine.Interpreter)]
+    [DataRow(VBExecutionEngine.Compiled)]
+    public async Task TheRunsErrorVerbose_SaysWhyAnArrayIsRefused(VBExecutionEngine engine)
+    {
+        CompiledExecutionTests.RequirePayloads();
+        ExecuteResult? ran = null;
+        await ModuleWorkspace.InspectAsync([], Program(ArrPtr, "Public Sub Main()", "    Dim a() As Long", "    Debug.Print ArrPtr(a) <> 0", "End Sub"),
+            (_, result, _) =>
+            {
+                ran = result;
+                return Task.CompletedTask;
+            }, engine: engine);
+
+        Assert.AreEqual(48, ran!.ErrorNumber);
+        var expected = string.Format(
+            System.Globalization.CultureInfo.CurrentCulture, RDCore.Runtime.Exceptions.VBDeclare_ArrayNotPassed_Verbose, "ArrPtr", "Ptr");
+        Assert.AreEqual(expected, ran.ErrorVerbose);
+        StringAssert.Contains(ran.ErrorVerbose, "'Ptr' of 'ArrPtr'");
     }
 
     // the shape of the bench's CopyMemory(ByVal ArrPtr(m), ...): the argument that is the call fails first, so nothing is written where it would point.

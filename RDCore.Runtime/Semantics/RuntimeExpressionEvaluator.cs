@@ -2313,6 +2313,14 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
         try
         {
             var external = procedure is VBExternalFunctionMemberSymbol or VBExternalSubMemberSymbol;
+
+            // a native function is given no array: it is refused, before an argument is evaluated or any call made.
+            if (external && !argumentNodes.IsDefaultOrEmpty
+                && parameters.FirstOrDefault(parameter => parameter.ResolvedType is VBArrayType) is { } arrayParameter)
+            {
+                return Execution.External.Native.NativeRefusals.ArrayNotPassed(procedure.Name, arrayParameter, argumentNodes[0].SourceLocation);
+            }
+
             if (BindArguments(session, context, parameters, argumentNodes, out var arguments, out var argumentsKnown, borrowed,
                     external: external, cellReferences: InvokerOf(procedure) is not null, boundArguments: boundArguments,
                     anyByAddress: !external && procedure.GetProperty(SymbolProperties.ExternalTarget) is not null,
@@ -2637,12 +2645,6 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
 
                 bound[i] = omitted.Result!.RuntimeValue;
                 continue;
-            }
-
-            // a native function is given no array: it is refused, before the argument is evaluated or any call made.
-            if (external && parameter.ResolvedType is VBArrayType)
-            {
-                return Execution.External.Native.NativeRefusals.ArrayNotPassed(parameter, argumentNode.SourceLocation);
             }
 
             // an argument bound as no variable is not tried as one - but by a library that takes what it is given, which passes a value by reference too.

@@ -403,7 +403,7 @@
     <value>An object cannot be passed to or from a function of a native library yet.</value>
   </data>
   <data name="VBDeclare_ArrayNotPassed_Verbose" xml:space="preserve">
-    <value>The parameter {0} is an array: an array cannot be passed to a procedure of a native library.</value>
+    <value>RDCore can't pass an array to a native procedure: parameter '{1}' of '{0}' takes an array (a SAFEARRAY). The library was not the problem; nothing was called.</value>
   </data>
   <data name="FormHost_VisualBasic6FormUnavailable_Verbose" xml:space="preserve">
     <value>No form host of this platform hosts a Visual Basic 6.0 form.</value>

@@ -22,11 +22,12 @@ internal static class NativeRefusals
     /// The error of an array given to a parameter of a <c>Declare</c>: a native function takes no array of a managed runtime, whose arrays are no
     /// <c>SAFEARRAY</c>.
     /// </summary>
+    /// <param name="procedure">The name of the declared procedure.</param>
     /// <param name="parameter">The parameter that is an array.</param>
-    /// <param name="location">Where the argument is written.</param>
-    /// <returns>The error, naming the parameter.</returns>
-    public static RuntimeSemanticsEvaluationResult ArrayNotPassed(VBParameterSymbol parameter, SourceLocation location)
-        => Refused(location, Exceptions.VBDeclare_ArrayNotPassed_Verbose, parameter.Name);
+    /// <param name="location">Where the call is written.</param>
+    /// <returns>The error, naming the procedure and the parameter.</returns>
+    public static RuntimeSemanticsEvaluationResult ArrayNotPassed(string procedure, VBParameterSymbol parameter, SourceLocation location)
+        => Refused(location, Exceptions.VBDeclare_ArrayNotPassed_Verbose, procedure, parameter.Name);
 
     private static RuntimeSemanticsEvaluationResult Refused(SourceLocation location, string verbose, params object[] parts)
         => RuntimeSemanticsEvaluationResult.Error(VBRuntimeErrorInfo.For(VBRuntimeErrorId.ErrorInLoadingDll, location,
