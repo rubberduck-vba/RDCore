@@ -80,7 +80,8 @@ public sealed class ResumeAfterResumeNextTests
             "    Resume Next",
             "End Sub");
 
-    // Excel row D7 (64-bit, build 20625; vba-probe-desk-2026-12-09): the Exit Sub that leaves a GoTo handler which ran On Error Resume Next clears Err, so the caller prints 0.
+    // Excel row D7 (64-bit, build 20625; vba-probe-desk-2026-12-09):
+    // the Exit Sub that leaves a GoTo handler which ran On Error Resume Next clears Err, so the caller prints 0.
     // A pin: main already does this, so no red check can exist.
     [TestMethod]
     public Task ExitSubLeavingAGoToHandlerThatRanResumeNext_ClearsErrForTheCaller()
