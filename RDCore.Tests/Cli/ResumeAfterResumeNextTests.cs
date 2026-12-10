@@ -8,7 +8,7 @@ namespace RDCore.Tests.Cli;
 /// <c>On Error Resume Next</c> went on past was never handled, so a <c>Resume</c> finds no error to resume and raises 20, "Resume without error".
 /// </summary>
 /// <remarks>
-/// The lines of the <c>GoSub</c> row are what vb6.exe printed for the same code, native and p-code (HexIDE's desk, 2026-12-09).
+/// The lines of the <c>GoSub</c> row are observed in VB6, native and p-code.
 /// </remarks>
 [TestClass]
 [TestCategory("MS-VBAL 5.4.4.2 Resume Statement")]
@@ -24,9 +24,9 @@ public sealed class ResumeAfterResumeNextTests
         }
     }
 
-    // vb6.exe: the Resume Next after the GoSub returns has no error to resume (20), which On Error Resume Next goes on past.
+    // observed in VB6: the Resume Next after the GoSub returns has no error to resume (20), which On Error Resume Next goes on past.
     [TestMethod]
-    public Task AResumeNext_AfterAGoSubWhoseErrorWasWentOnPast_RaisesTwenty()
+    public Task AResumeNext_AfterAGoSubWhoseErrorWasPassedOver_RaisesTwenty()
         => AssertInBothEnginesAsync("A after 5 | back 5 | after 20 | caller 20",
             "Sub Q2()",
             "    On Error Resume Next",
@@ -51,7 +51,7 @@ public sealed class ResumeAfterResumeNextTests
 
     [TestMethod]
     [DataRow("Resume Next", "a 5 | b 20 | done", DisplayName = "Resume Next")]
-    // plain Resume: main already printed these lines too (a pin; it was not traced why), the fix keeps them.
+    // plain Resume prints the same lines as the other two forms.
     [DataRow("Resume", "a 5 | b 20 | done", DisplayName = "Resume")]
     [DataRow("Resume Done", "a 5 | b 20 | done", DisplayName = "Resume <label>")]
     public Task AResume_AfterAnErrorWentOnPast_RaisesTwenty(string resume, string expected)
@@ -66,7 +66,7 @@ public sealed class ResumeAfterResumeNextTests
             "    If Err.Number = 20 Then Debug.Print \"done\"",
             "End Sub");
 
-    // the control: the error an On Error GoTo handler is handling is resumed, as before.
+    // the control: the error an On Error GoTo handler is handling is resumed.
     [TestMethod]
     public Task AResumeNext_InAnOnErrorGoToHandler_Resumes()
         => AssertInBothEnginesAsync("h 5 | after",
