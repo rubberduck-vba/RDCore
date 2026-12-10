@@ -31,15 +31,13 @@ public sealed class ProjectFileUnreadableTests
 
     private const string Readable = """{ "ProjectInfo": { "Name": "Mvvm", "References": [ { "Name": "MSForms" } ] } }""";
 
-    // a project file whose references are written as their names alone, which the format 1.3 this reader reads has as objects (RD-VBAL §2.2.3.2); its
-    // modules written as their paths are the format's.
-    private const string MvvmShape = """
+    // a project file whose module is an object with a number for its path: unreadable in every version of the format, whose module paths are text.
+    private const string ModuleWithANumberPath = """
         {
           "Version": "1.3",
           "ProjectInfo": {
             "Name": "MVVM",
-            "References": ["MSForms", "stdole"],
-            "Modules": ["src/AppContext.cls", "src/Example.bas"]
+            "Modules": [ { "RelativeUri": 42 } ]
           }
         }
         """;
@@ -65,10 +63,9 @@ public sealed class ProjectFileUnreadableTests
         return files.Unreadable ?? throw new AssertFailedException("the load failed, and the project file was not said unreadable");
     }
 
-    // each file gives the diagnostic on the .rdproj, with the reader's reason. The first is unreadable to a reader of the format 1.3, which has a reference
-    // as an object only.
+    // each file gives the diagnostic on the .rdproj, with the reader's reason.
     [TestMethod]
-    [DataRow(MvvmShape, DisplayName = "references written as their names alone")]
+    [DataRow(ModuleWithANumberPath, DisplayName = "a module written as an object with a number for its path")]
     [DataRow("""{ "ProjectInfo": { "Name": "A", "References": [ 42 ] } }""", DisplayName = "a reference written as a number")]
     [DataRow("""{ "ProjectInfo": { "Name": "A", "Modules": [ 42 ] } }""", DisplayName = "a module written as a number")]
     [DataRow("{ \"ProjectInfo\": { \"Name\": \"A\"\r\n", DisplayName = "invalid JSON: an object never closed")]
@@ -119,7 +116,7 @@ public sealed class ProjectFileUnreadableTests
         var (files, fs) = Service(Readable);
         await files.LoadAsync(Root);
         var diagnostics = DiagnosticsOf(files);
-        fs.File.WriteAllText(ProjectFilePath, MvvmShape);
+        fs.File.WriteAllText(ProjectFilePath, ModuleWithANumberPath);
         await UnreadableAsync(files);
         Assert.HasCount(1, await diagnostics.CurrentAsync(CancellationToken.None));
 
@@ -147,7 +144,7 @@ public sealed class ProjectFileUnreadableTests
     [TestMethod]
     public async Task EachModule_SaysWhyItIsAnalyzedAlone_WhileTheProjectFileCannotBeRead()
     {
-        var (files, fs) = Service(MvvmShape);
+        var (files, fs) = Service(ModuleWithANumberPath);
         var unreadable = await UnreadableAsync(files);
         var documents = Substitute.For<IWorkspaceDocumentService>();
         var parsing = Substitute.For<IParsingClientService>();
