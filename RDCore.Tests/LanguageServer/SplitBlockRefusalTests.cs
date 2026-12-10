@@ -264,16 +264,22 @@ public sealed class SplitBlockRefusalTests
         Assert.AreEqual(Refusal("Doubled"), answer.Refusal);
     }
 
-    // Encapsulate Field, asked at a use of a field that a split module declares: the field's module is not the one the cursor is in.
+    // Encapsulate Field, asked at a use of a field that a split module declares: the field's module is not the one the cursor is in. Prepared, it is a refusal
+    // notice with its own code, and applied, the message: neither fails the request.
     [TestMethod]
     public async Task EncapsulatingAFieldASplitModuleDeclares_FromAUseInAnotherModule_IsRefusedWithTheMessage()
     {
         var sut = new EncapsulateFieldService(Rename(), _parsing, _options);
 
-        var refused = await Assert.ThrowsExactlyAsync<RpcErrorException>(
-            () => sut.PrepareAsync(WritesDocument, new SourcePosition(4, 6), CancellationToken.None));
+        var prepared = await sut.PrepareAsync(WritesDocument, new SourcePosition(4, 6), CancellationToken.None);
+        var applied = await sut.ApplyAsync(WritesDocument, new SourcePosition(4, 6), [], [], CancellationToken.None);
 
-        Assert.AreEqual(Refusal("Counter"), refused.Message);
+        var notice = prepared.Notices.Single();
+        Assert.AreEqual(EncapsulateFieldService.SplitBlockCode, notice.Code);
+        Assert.AreEqual(RefactorNoticeKind.Refusal, notice.Kind);
+        Assert.AreEqual(Refusal("Counter"), notice.Message);
+        Assert.IsNull(applied.Edit);
+        Assert.AreEqual(Refusal("Counter"), applied.Refusal);
     }
 
     // the word test is lexical and whole: a name that is only inside other words of a split module does not refuse.

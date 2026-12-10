@@ -1,6 +1,4 @@
 using Microsoft.Extensions.Options;
-using OmniSharp.Extensions.JsonRpc;
-using OmniSharp.Extensions.JsonRpc.Server;
 using OmniSharp.Extensions.LanguageServer.Protocol;
 using RDCore.LanguageServer.Parsing;
 using RDCore.LanguageServer.Services.Refactoring;
@@ -47,6 +45,12 @@ internal sealed class EncapsulateFieldService(RenameService rename, IParsingClie
     /// The code of the refusal of a position that names no field: a code action offers nothing there.
     /// </summary>
     public const string NotAFieldCode = "encapsulateField.notAField";
+
+    /// <summary>
+    /// The code of the refusal of a field whose module, or a module that names it, is read by the program from its live lines (<strong>MS-VBAL §3.4</strong>):
+    /// a code action offers the encapsulation disabled, with its reason.
+    /// </summary>
+    public const string SplitBlockCode = "encapsulateField.splitBlock";
 
     /// <summary>
     /// The choice of what holds the value: <see cref="ThisMode"/> or <see cref="BackingFieldMode"/>.
@@ -173,7 +177,12 @@ internal sealed class EncapsulateFieldService(RenameService rename, IParsingClie
 
     public async Task<RefactorPrepareResult> PrepareAsync(Uri documentUri, SourcePosition position, CancellationToken token)
     {
-        var (planned, part, refusal) = await PlannedAsync(documentUri, position, [], token);
+        var (planned, part, refusal, split) = await PlannedAsync(documentUri, position, [], token);
+        if (split is not null)
+        {
+            return new RefactorPrepareResult { Notices = [SplitNotice(split)] };
+        }
+
         if (planned?.Encapsulation is not { } encapsulation)
         {
             return new RefactorPrepareResult { Notices = [Refused(refusal!.Value, part)] };
@@ -204,7 +213,7 @@ internal sealed class EncapsulateFieldService(RenameService rename, IParsingClie
             return new RefactorIdentifierCheckResult();
         }
 
-        var (planned, part, refusal) = await PlannedAsync(documentUri, position, answers, token);
+        var (planned, part, refusal, _) = await PlannedAsync(documentUri, position, answers, token);
         if (refusal is not ({ Kind: EncapsulationRefusalKind.NotAName or EncapsulationRefusalKind.NameTaken, Name: { } name } kind, _) refused)
         {
             return new RefactorIdentifierCheckResult();
@@ -226,12 +235,17 @@ internal sealed class EncapsulateFieldService(RenameService rename, IParsingClie
             return new(null, unknown);
         }
 
-        var (planned, part, refusal) = await PlannedAsync(documentUri, position, answers, token);
+        var (planned, part, refusal, split) = await PlannedAsync(documentUri, position, answers, token);
         if (planned is not null
             && answers.FirstOrDefault(answer => answer.Id == FieldsChoice)?.Items.FirstOrDefault(item => !planned.Others.Any(other => Named(other.Field, item.Id)))
                 is { } unlisted)
         {
             return new(null, Format("EncapsulateFieldChoice_UnknownField", unlisted.Id));
+        }
+
+        if (split is not null)
+        {
+            return new(null, split);
         }
 
         if (planned?.Encapsulation is not { } encapsulation)
@@ -443,7 +457,8 @@ internal sealed class EncapsulateFieldService(RenameService rename, IParsingClie
 
     // the field named at a position of a document, the other Public fields of its module, and how the field and those the answers pick are encapsulated in
     // their module, or why they are not.
-    private async Task<(Planned? Planned, RenameWorkspace.ProjectPart? Part, (EncapsulationRefusal Refusal, string Field)? Refusal)> PlannedAsync(
+    private async Task<(Planned? Planned, RenameWorkspace.ProjectPart? Part, (EncapsulationRefusal Refusal, string Field)? Refusal, string? Split)>
+        PlannedAsync(
         Uri documentUri, SourcePosition position, IReadOnlyList<RefactorAnswer> answers, CancellationToken token)
     {
         var none = (new EncapsulationRefusal(EncapsulationRefusalKind.NotAField), string.Empty);
@@ -453,14 +468,14 @@ internal sealed class EncapsulateFieldService(RenameService rename, IParsingClie
             || EncapsulateField.FieldAt(part.Context, named.Module, position, named.WrittenIn) is not { } field
             || part.Modules.FirstOrDefault(candidate => candidate.Key == part.Context.PartOf(field)?.Key) is not { } module)
         {
-            return (null, null, none);
+            return (null, null, none, null);
         }
 
         // MS-VBAL §3.4: the field's module is the program's from its live lines when a #If branch splits a block of it, and no module of the project that
-        // names the field is edited from the editor's parse (SplitRefusal); the refusal is the request's error, as the cursor's own module's is.
+        // names the field is edited from the editor's parse (SplitRefusal): the refusal is the plan's, with the SDK's message.
         if (RenameWorkspace.SplitMessageOf(part, module, field.Name) is { } split)
         {
-            throw new RpcErrorException(ErrorCodes.RequestFailed, error: null!, split);
+            return (null, part, null, split);
         }
 
         var others = OtherFields(part, module, field);
@@ -470,7 +485,7 @@ internal sealed class EncapsulateFieldService(RenameService rename, IParsingClie
         var (encapsulation, refusal) = EncapsulateField.Plan(
             part.Context, module.Module, module.Parse, [(field, OptionsOf(answers, answers, field.Name)), .. picked]);
         var planned = new Planned(field, module, others, encapsulation);
-        return encapsulation is null ? (planned, part, (refusal!, refusal!.Field?.Name ?? field.Name)) : (planned, part, null);
+        return encapsulation is null ? (planned, part, (refusal!, refusal!.Field?.Name ?? field.Name), null) : (planned, part, null, null);
     }
 
     // the Public fields of a module other than one, in the order they are declared, each with the text that declares it.
@@ -492,6 +507,8 @@ internal sealed class EncapsulateFieldService(RenameService rename, IParsingClie
                 .Select(each => (each.Field!, text.Of(each.Variable.SourceLocation.Range).Trim())),
         ];
     }
+
+    private static RefactorNotice SplitNotice(string message) => new() { Code = SplitBlockCode, Kind = RefactorNoticeKind.Refusal, Message = message };
 
     private static RefactorNotice Refused((EncapsulationRefusal Refusal, string Field) refused, RenameWorkspace.ProjectPart? part) => new()
     {

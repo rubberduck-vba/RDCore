@@ -1,9 +1,9 @@
 using RDCore.Runtime.LanguageCore.Static;
 using RDCore.SDK.Model.AST;
 using RDCore.SDK.Model.AST.Abstract;
-using RDCore.SDK.Semantics;
 using RDCore.SDK.Model.Errors;
 using RDCore.SDK.Model.Source;
+using RDCore.SDK.Semantics;
 using RDCore.SDK.Semantics.Refactoring;
 using System.Collections.Immutable;
 
