@@ -37,12 +37,14 @@ public sealed class FunctionResultDefaultLetTests
         ], ["Let 27", "Dc"]);
 
     [TestMethod]
-    public async Task ALetToAVariantFunctionsName_HoldingAnObject_AssignsTheDefaultMember()
+    public async Task ALetToAVariantFunctionsName_HoldingAnObject_ReplacesTheObject()
+        // Excel, desk 2026-12-09, D9: no default-member Let; the function returns 27, so a Set of it is error 13, and a Let of it gives Integer 27.
         => await AssertInBothEnginesAsync(
         [
             "Private Function GetV() As Variant", "Set GetV = New Dc", "GetV = 27", "End Function",
-            "Public Sub Go()", "Dim v As Variant", "Set v = GetV()", "Debug.Print TypeName(v)", "End Sub",
-        ], ["Let 27", "Dc"]);
+            "Public Sub Go()", "Dim r As Variant", "r = GetV()", "Debug.Print TypeName(r) & \" \" & r",
+            "On Error Resume Next", "Set r = GetV()", "Debug.Print Err.Number", "End Sub",
+        ], ["Integer 27", "13"]);
 
     [TestMethod]
     public async Task ALetToAPropertyGetsOwnName_HoldingAnObject_AssignsTheDefaultMember()
