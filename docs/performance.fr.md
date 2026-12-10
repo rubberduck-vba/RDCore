@@ -169,8 +169,8 @@ appelle Excel quatre fois par cellule, 40 000 fois en tout, alors qu'un bloc se 
   pendant une exécution fait partie du chiffre.
 - **Allocation.** Pour chaque cas, `rdc bench` donne ce que son exécution la plus rapide a alloué (la colonne `allocated`), ce chiffre moins le coût
   fixe d'une exécution (la colonne `net`), et les récupérations de mémoire de chaque génération faites pendant l'exécution (la colonne `gc 0/1/2`). À
-  chaque fusion, ils sont consignés pour la compilation de la fusion : la colonne Alloué des tableaux est le chiffre net, et GC 0/1/2 les
-  récupérations. Ils ne dépendent pas de la vitesse de la machine. Les cas d'automatisation d'Excel n'en ont pas.
+  chaque fusion, ils sont consignés pour la compilation de la fusion : les badges de la colonne Alloué des tableaux donnent le chiffre
+  net, et ceux de GC 0/1/2, les récupérations. Ils ne dépendent pas de la vitesse de la machine. Les cas d'automatisation d'Excel n'en ont pas.
 - **Coût fixe.** Chaque exécution d'un cas alloue un coût fixe, quoi que fasse le code du cas : l'appel du point d'entrée, son cadre, son résultat, et
   la préparation de l'exécution par le moteur d'exécution. Ce coût est réel. Un programme le paie une fois par exécution, lancé avec F5, comme script
   ou depuis le REPL, et non une fois par boucle. `rdc bench` le mesure sur une `Sub` vide, comme la plus petite d'au moins cinq exécutions, le donne une

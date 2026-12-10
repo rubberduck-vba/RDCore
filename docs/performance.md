@@ -164,8 +164,8 @@ while a block is read in four calls and written in four.
   figures. The time of a collection inside a run is part of the figure.
 - **Allocation.** For each case, `rdc bench` gives what its fastest run allocated (the `allocated` column), that figure less the run's fixed cost
   (the `net` column), and the garbage collections of each generation made while the run ran (the `gc 0/1/2` column). On every merge they are recorded
-  for the merged build: the Allocated column of the tables is the net figure, and GC 0/1/2 the collections. They do not depend on the machine's speed.
-  The Excel automation cases have none.
+  for the merged build: the Allocated badges of the tables show the net figure, and the GC 0/1/2 badges the collections.
+  They do not depend on the machine's speed. The Excel automation cases have none.
 - **Fixed cost.** Every run of a case allocates a fixed cost, whatever the case's code does: the call into the entry point, its frame, its result, and
   the runtime's setup for the run. The cost is real. A program pays it once a run, started with F5, as a script or from the REPL, and not once a
   loop. `rdc bench` measures it on an empty `Sub`, as the smallest of at least five runs, gives it once on its `fixed cost` line, and subtracts it
