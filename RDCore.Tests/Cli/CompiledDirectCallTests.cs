@@ -110,6 +110,39 @@ public sealed class CompiledDirectCallTests
         AssertCalls(100, (direct, indirect));
     }
 
+    // a Sub, a Function and a Sub whose Optional parameter is left out, each called by its bare name as a statement (MS-VBAL §5.4.2.1).
+    [TestMethod]
+    public async Task AProcedureCalledByItsNameAsAStatement_IsCalledThroughItsTypedEntry()
+    {
+        var (observed, direct, indirect) = await AssertAlikeAsync(Program(
+            "Private Count As Long",
+            "Public Sub Main()",
+            "    Debug.Print Sum(100)",
+            "End Sub",
+            "Private Function Sum(ByVal n As Long) As Long",
+            "    Dim i As Long",
+            "    For i = 1 To n",
+            "        Bump",
+            "        Tick",
+            "        Note",
+            "    Next",
+            "    Sum = Count",
+            "End Function",
+            "Private Sub Bump()",
+            "    Count = Count + 1",
+            "End Sub",
+            "Private Function Tick() As Long",
+            "    Count = Count + 10",
+            "    Tick = Count",
+            "End Function",
+            "Private Sub Note(Optional ByVal amount As Long = 100)",
+            "    Count = Count + amount",
+            "End Sub"), "Sum");
+
+        StringAssert.Contains(observed, "| 11100 |");
+        AssertCalls(300, (direct, indirect));
+    }
+
     // a procedure that calls itself calls its own typed entry.
     [TestMethod]
     public async Task AProcedureThatCallsItself_CallsItsOwnTypedEntry()

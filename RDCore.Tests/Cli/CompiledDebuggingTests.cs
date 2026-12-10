@@ -52,17 +52,24 @@ public sealed class CompiledDebuggingTests
         => new HostDebugTerminateHandler(provider).Handle(new HostDebugTerminateParams(), CancellationToken.None).WaitAsync(Patience);
 
     // the compiled body of Spin, once its activation has first looked whether the program is to stop, at the back edge of its loop: it is running compiled
-    // code then, and a breakpoint or a pause asked for after it is seen at its next look. Called before the program goes on to call Spin.
+    // code then, and a breakpoint or a pause asked for after it is seen at its next look. Called before the program goes on to call Spin, which is compiled
+    // when it is called or earlier: a compiled caller compiles what it calls directly as it is compiled (ProcedureCompiler.Link).
     private static Task<RDCore.Runtime.Compiled.CompiledBody> SpinLookedAsync(EnvironmentSessionProvider provider)
     {
         var looked = new TaskCompletionSource<RDCore.Runtime.Compiled.CompiledBody>(TaskCreationOptions.RunContinuationsAsynchronously);
-        provider.Image.Compiler.Compiled += (procedure, result) =>
+        void Watch(RDCore.SDK.Model.Symbols.Abstract.VBTypeMemberSymbol procedure, RDCore.Runtime.Compiled.CompilationResult result)
         {
             if (procedure.Name == "Spin" && result.Body is { } body)
             {
                 _ = body.Looked.ContinueWith(_ => looked.TrySetResult(body), TaskScheduler.Default);
             }
-        };
+        }
+
+        provider.Image.Compiler.Compiled += Watch;
+        foreach (var (procedure, result) in provider.Image.Compiler.Results)
+        {
+            Watch(procedure, result);
+        }
 
         return looked.Task.WaitAsync(Patience);
     }
