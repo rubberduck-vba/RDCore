@@ -2,6 +2,8 @@ using RDCore.SDK.Model.AST.Abstract;
 using RDCore.SDK.Model.AST.Declarations;
 using RDCore.SDK.Model.AST.Expressions;
 using RDCore.SDK.Model.Errors;
+using RDCore.SDK.Model.Symbols.Abstract;
+using RDCore.SDK.Runtime.StdLib;
 using System.Collections.Immutable;
 using RDCore.SDK;
 using RDCore.Runtime.LanguageCore.Errors;
@@ -20,6 +22,9 @@ public static class ReservedNameStaticSemantics
     }.ToImmutableDictionary(StringComparer.OrdinalIgnoreCase);
 
     public static bool IsReservedName(string name) => _arities.ContainsKey(name);
+
+    internal static bool IsReservedFunctionOfTheLibrary(SimpleNameExpressionNode name, Symbol symbol)
+        => IsReservedName(name.IdentifierName) && StandardLibrary.IsLibraryMember(symbol);
 
     public static VBCompileErrorInfo? CallError(IndexExpressionNode call)
     {
