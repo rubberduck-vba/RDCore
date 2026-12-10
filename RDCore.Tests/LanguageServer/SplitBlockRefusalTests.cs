@@ -4,7 +4,9 @@ using NSubstitute;
 using OmniSharp.Extensions.JsonRpc;
 using OmniSharp.Extensions.JsonRpc.Server;
 using OmniSharp.Extensions.LanguageServer.Protocol;
+using RDCore.SDK.Client;
 using RDCore.SDK.Model.Source;
+using RDCore.SDK.Platform.Protocol;
 using System.Globalization;
 using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using RDCore.LanguageServer.Parsing;
@@ -35,15 +37,17 @@ public sealed class SplitBlockRefusalTests
 {
     private static readonly string Root = Path.Combine(Path.GetTempPath(), "rdcore-split-block-ws");
 
-    private const string Split = "Attribute VB_Name = \"SplitMod\"\r\nPublic Sub Main()\r\n    Dim a As Long\r\n    a = 1\r\n    Other 1, 2\r\n#If C Then\r\n"
-        + "    If a = 1 Then\r\n#Else\r\n"
-        + "    If a = 2 Then\r\n#End If\r\n        a = 3\r\n    End If\r\nEnd Sub\r\n";
+    private const string Split = "Attribute VB_Name = \"SplitMod\"\r\nPublic Counter As Long\r\nPublic Sub Main()\r\n    Dim a As Long\r\n    a = 1\r\n"
+        + "    Other 1, 2\r\n#If C Then\r\n    If a = 1 Then\r\n#Else\r\n    If a = 2 Then\r\n#End If\r\n        a = 3\r\n    End If\r\nEnd Sub\r\n"
+        + "Public Sub Twin(ByVal m As Long)\r\n    Dim y As Long\r\n    y = m * 2\r\n    Debug.Print y\r\nEnd Sub\r\n";
 
     private const string Plain
-        = "Attribute VB_Name = \"PlainMod\"\r\nPublic Sub Other(ByVal p As Long, ByVal q As Long)\r\n    Dim zzz As Long\r\n    zzz = 1\r\nEnd Sub\r\n";
+        = "Attribute VB_Name = \"PlainMod\"\r\nPublic Sub Other(ByVal p As Long, ByVal q As Long)\r\n    Dim zzz As Long\r\n    zzz = 1\r\nEnd Sub\r\n"
+        + "Public Sub Run(ByVal n As Long)\r\n    Dim x As Long\r\n    x = n * 2\r\n    Debug.Print x\r\nEnd Sub\r\n";
 
     private const string Writes
-        = "Attribute VB_Name = \"WritesMod\"\r\nPublic Sub Third(ByVal x As Long, ByVal y As Long)\r\n    Dim a As Long\r\n    a = 1\r\nEnd Sub\r\n";
+        = "Attribute VB_Name = \"WritesMod\"\r\nPublic Sub Third(ByVal x As Long, ByVal y As Long)\r\n    Dim a As Long\r\n    a = 1\r\n"
+        + "    Counter = 2\r\nEnd Sub\r\n";
 
     private static readonly Uri SplitDocument = DocumentUri.From(Path.Combine(Root, "SplitMod.bas")).ToUri();
 
@@ -102,7 +106,7 @@ public sealed class SplitBlockRefusalTests
     [TestMethod]
     public async Task ARename_OnASplitModule_IsRefused_WithTheOneMessage()
     {
-        var answer = await Rename().RenameAsync(SplitDocument, new Position(2, 8), "b", CancellationToken.None);
+        var answer = await Rename().RenameAsync(SplitDocument, new Position(3, 8), "b", CancellationToken.None);
 
         Assert.IsNull(answer.Value);
         Assert.AreEqual(Refusal("a"), answer.Refusal);
@@ -111,7 +115,7 @@ public sealed class SplitBlockRefusalTests
     [TestMethod]
     public async Task APrepare_OnASplitModule_IsRefused()
     {
-        var answer = await Rename().PrepareAsync(SplitDocument, new Position(2, 8), CancellationToken.None);
+        var answer = await Rename().PrepareAsync(SplitDocument, new Position(3, 8), CancellationToken.None);
 
         Assert.IsNull(answer.Value);
         Assert.AreEqual(Refusal("a"), answer.Refusal);
@@ -139,7 +143,7 @@ public sealed class SplitBlockRefusalTests
     {
         var composed = (await Rename().ComposeAsync(CancellationToken.None))!;
 
-        Assert.IsEmpty(composed.LinkedEditing(SplitDocument, new Position(2, 8)).Ranges!.ToList());
+        Assert.IsEmpty(composed.LinkedEditing(SplitDocument, new Position(3, 8)).Ranges!.ToList());
         Assert.IsNotEmpty(composed.LinkedEditing(WritesDocument, new Position(2, 8)).Ranges!.ToList());
     }
 
@@ -149,7 +153,7 @@ public sealed class SplitBlockRefusalTests
     {
         var composed = (await Rename().ComposeAsync(CancellationToken.None))!;
 
-        Assert.IsNotEmpty(composed.Definitions(SplitDocument, new Position(3, 4)).ToList());
+        Assert.IsNotEmpty(composed.Definitions(SplitDocument, new Position(4, 4)).ToList());
     }
 
     // arm 1, the choke point every refactoring finds its module by: the request is refused with the SDK's message; a module that is not split is found.
@@ -158,7 +162,7 @@ public sealed class SplitBlockRefusalTests
     {
         var composed = (await Rename().ComposeAsync(CancellationToken.None))!;
 
-        var refused = Assert.ThrowsExactly<RpcErrorException>(() => composed.DocumentAt(SplitDocument, new Position(2, 8)));
+        var refused = Assert.ThrowsExactly<RpcErrorException>(() => composed.DocumentAt(SplitDocument, new Position(3, 8)));
 
         Assert.AreEqual(Refusal("SplitMod"), refused.Message);
         Assert.IsNotNull(composed.DocumentAt(PlainDocument, new Position(2, 8)));
@@ -219,6 +223,57 @@ public sealed class SplitBlockRefusalTests
 
         Assert.AreEqual(Refusal("zzz"), RenameWorkspace.SplitMessageOf(part, plain, "zzz", [split]));
         Assert.IsNull(RenameWorkspace.SplitMessageOf(part, plain, "zzz", [plain]));
+    }
+
+    private static RefactorAnswer Answer(string id, string value) => new() { Id = id, Value = value };
+
+    // arm 3 and the others, for the refactorings that find more modules than the one they are asked at (SplitRefusal): Inline Member edits each call's module.
+    [TestMethod]
+    public async Task InliningAProcedure_ASplitModuleCalls_IsRefusedWithTheMessage()
+    {
+        var sut = new InlineMemberService(Rename(), _parsing, _options);
+
+        var answer = await sut.ApplyAsync(PlainDocument, new SourcePosition(1, 12), [], [], CancellationToken.None);
+
+        Assert.IsNull(answer.Edit);
+        Assert.AreEqual(Refusal("Other"), answer.Refusal);
+    }
+
+    // Extract Method replaces the duplicates the user ticks, in whichever module they are.
+    [TestMethod]
+    public async Task ExtractingAMethod_WhoseDuplicateIsInASplitModule_IsRefusedWithTheMessage_WhenItIsReplaced()
+    {
+        var sut = new ExtractMethodService(Rename(), _parsing, _options);
+        var selection = new SourceRange(7, 0, 9, 0);
+        var items = (await sut.PrepareAsync(PlainDocument, selection, CancellationToken.None)).Choices
+            .Single(choice => choice.Id == ExtractMethodService.DuplicatesChoice).Items;
+        RefactorAnswer[] answers =
+        [
+            Answer(ExtractMethodService.NameChoice, "Doubled"),
+            Answer(ExtractMethodService.AccessibilityChoice, "Public"),
+            new RefactorAnswer
+            {
+                Id = ExtractMethodService.DuplicatesChoice,
+                Items = [new RefactorItemAnswer { Id = items.Single().Id, Answers = [Answer(ExtractMethodService.DuplicateReplaceChoice, "true")] }],
+            },
+        ];
+
+        var answer = await sut.ApplyAsync(PlainDocument, selection, answers, [], CancellationToken.None);
+
+        Assert.IsNull(answer.Edit);
+        Assert.AreEqual(Refusal("Doubled"), answer.Refusal);
+    }
+
+    // Encapsulate Field, asked at a use of a field that a split module declares: the field's module is not the one the cursor is in.
+    [TestMethod]
+    public async Task EncapsulatingAFieldASplitModuleDeclares_FromAUseInAnotherModule_IsRefusedWithTheMessage()
+    {
+        var sut = new EncapsulateFieldService(Rename(), _parsing, _options);
+
+        var refused = await Assert.ThrowsExactlyAsync<RpcErrorException>(
+            () => sut.PrepareAsync(WritesDocument, new SourcePosition(4, 6), CancellationToken.None));
+
+        Assert.AreEqual(Refusal("Counter"), refused.Message);
     }
 
     // the word test is lexical and whole: a name that is only inside other words of a split module does not refuse.

@@ -38,7 +38,7 @@ public sealed class SessionExecuteHandlerTests
     {
         _capabilities.Expects(Arg.Any<Func<LanguageServerCapabilities, CorePlatformClientCapability>>()).Returns(true);
         _orchestration.RuntimeEnvironment.Returns(_host);
-        _parsing.ParseFragmentAsync(Arg.Any<Uri>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
+        _parsing.ParseFragmentLiveAsync(Arg.Any<Uri>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
             .Returns(call => new ModuleParser().Parse((Uri)call[0], (string)call[1]));
         _symbols.SyncModuleAsync(Arg.Any<string>(), Arg.Any<ModuleParseResult>(), Arg.Any<CancellationToken>(), Arg.Any<bool>())
             .Returns(new Uri("file:///ws/Prog.bas"));
@@ -92,7 +92,8 @@ public sealed class SessionExecuteHandlerTests
         var capabilities = Substitute.For<IPlatformClientCapabilitiesService>();
         capabilities.Expects(Arg.Any<Func<LanguageServerCapabilities, CorePlatformClientCapability>>()).Returns(true);
         var parsing = Substitute.For<IParsingClientService>();
-        parsing.ParseFragmentAsync(Arg.Any<Uri>(), Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(Task.FromException<ModuleParseResult>(new Parsed()));
+        parsing.ParseFragmentLiveAsync(Arg.Any<Uri>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromException<ModuleParseResult>(new Parsed()));
         var root = Path.Combine(Path.GetTempPath(), "rdcore-session-execute");
         var documents = Substitute.For<IWorkspaceDocumentService>();
         documents.WorkspaceRoot.Returns(root);
@@ -122,7 +123,7 @@ public sealed class SessionExecuteHandlerTests
 
         Assert.AreEqual(ExecutionOutcome.NotFound, result.Outcome);
         StringAssert.Contains(result.ErrorMessage, $"'{moduleName}'");
-        _ = parsing.DidNotReceiveWithAnyArgs().ParseFragmentAsync(default!, default!, default);
+        _ = parsing.DidNotReceiveWithAnyArgs().ParseFragmentLiveAsync(default!, default!, default);
     }
 
     // the module of a name of no library is run, as is a module the client does not say is its own: whether the project has it is the host's to say.
@@ -136,6 +137,6 @@ public sealed class SessionExecuteHandlerTests
         // the parse throws, and the request answers with that error: what matters is that the run got as far as it.
         await Assert.ThrowsAsync<Exception>(() => handler.Handle(Run(moduleName, sessionModule), CancellationToken.None));
 
-        _ = parsing.ReceivedWithAnyArgs(1).ParseFragmentAsync(default!, default!, default);
+        _ = parsing.ReceivedWithAnyArgs(1).ParseFragmentLiveAsync(default!, default!, default);
     }
 }

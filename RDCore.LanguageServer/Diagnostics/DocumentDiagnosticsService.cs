@@ -140,7 +140,7 @@ internal sealed class DocumentDiagnosticsService(
         }
 
         progress?.Report(new WorkProgressStep(ProgressMessages.Parsing, 0));
-        var parseResult = await parsing.ParseFragmentAsync(documentUri, source, token);
+        var parseResult = await parsing.ParseFragmentLiveAsync(documentUri, source, token);
 
         // a module the client supplied has no code in the host until it is put there: defined, and loaded - which is not run - so that the host's pass
         // analyzes it and has the facts to answer for it, as it has for a module of the workspace.

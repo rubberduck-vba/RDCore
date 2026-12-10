@@ -9,7 +9,7 @@ namespace RDCore.Runtime.Support.Host.Handlers;
 /// Handles <c>rdcore/host/symbols/dead-branches</c>: the branches a module's directives make dead (MS-VBAL §3.4), as the define of the module evaluates them.
 /// </summary>
 /// <remarks>
-/// It evaluates with the define's own code, and its evaluations are held per session, as the define's are: the define that follows reads the answer held.
+/// It evaluates with the define's own code and holds nothing: the language server holds the answers, by the directives it asked about.
 /// </remarks>
 internal sealed class DeadBranchesHandler(
     IEnvironmentSessionProvider sessionProvider,

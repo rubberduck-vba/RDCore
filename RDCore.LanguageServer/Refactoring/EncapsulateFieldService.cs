@@ -1,4 +1,6 @@
 using Microsoft.Extensions.Options;
+using OmniSharp.Extensions.JsonRpc;
+using OmniSharp.Extensions.JsonRpc.Server;
 using OmniSharp.Extensions.LanguageServer.Protocol;
 using RDCore.LanguageServer.Parsing;
 using RDCore.LanguageServer.Services.Refactoring;
@@ -452,6 +454,13 @@ internal sealed class EncapsulateFieldService(RenameService rename, IParsingClie
             || part.Modules.FirstOrDefault(candidate => candidate.Key == part.Context.PartOf(field)?.Key) is not { } module)
         {
             return (null, null, none);
+        }
+
+        // MS-VBAL §3.4: the field's module is the program's from its live lines when a #If branch splits a block of it, and no module of the project that
+        // names the field is edited from the editor's parse (SplitRefusal); the refusal is the request's error, as the cursor's own module's is.
+        if (RenameWorkspace.SplitMessageOf(part, module, field.Name) is { } split)
+        {
+            throw new RpcErrorException(ErrorCodes.RequestFailed, error: null!, split);
         }
 
         var others = OtherFields(part, module, field);

@@ -180,16 +180,8 @@ internal sealed class WorkspaceProgramLoader(
 
             // MS-VBAL §3.4: a module whose blocks a #If branch splits is read from its live lines, as the host evaluates the directives with the
             // project's constants.
-            if (parse.PrecompilerTrivia.Length > 0)
-            {
-                // a referenced project's module is loaded in the run session, with its constants, as the loader evaluates it: so is its choice.
-                var answer = define.DeadBranchesOf(new DeadBranchesParams { PrecompilerTriviaJson = DefineSymbolsParams.PrecompilerTriviaJsonOf(parse) });
-                if (answer.Composed)
-                {
-                    parse = LiveParse.Of(
-                        parse, module.Source, [.. answer.DeadBranches], text => new ModuleParser(workspaceOptions: _workspace).Parse(file, text));
-                }
-            }
+            // a referenced project's module is loaded in the run session, with its constants, as the loader evaluates it: so is its choice.
+            parse = define.Chosen(parse, module.Source, text => new ModuleParser(workspaceOptions: _workspace).Parse(file, text));
 
             if ((module.CompanionProblem ?? designerProblem) is { } problem)
             {

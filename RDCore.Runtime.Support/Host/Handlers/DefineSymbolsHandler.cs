@@ -101,6 +101,19 @@ internal sealed class DefineSymbolsHandler(
         return Task.FromResult(result);
     }
 
+    // MS-VBAL §3.4: the parse a module is read from, in the session the define would use: the parse as written, or the parse of the lines that are live
+    // (LiveParse) when the host's evaluation of the directives says a block is split. Where the host has no session to evaluate in, the parse stands.
+    internal ModuleParseResult Chosen(ModuleParseResult parse, string source, Func<string, ModuleParseResult> reparse)
+    {
+        if (parse.PrecompilerTrivia.Length == 0)
+        {
+            return parse;
+        }
+
+        var answer = DeadBranchesOf(new DeadBranchesParams { PrecompilerTriviaJson = DefineSymbolsParams.PrecompilerTriviaJsonOf(parse) });
+        return answer.Composed ? RDCore.Symbols.LiveParse.Of(parse, source, [.. answer.DeadBranches], reparse) : parse;
+    }
+
     // MS-VBAL §3.4: the dead branches of a module's directives, asked before the module is read from its live lines (DeadBranchesParams). Evaluated in the
     // session the define would use, with the one evaluation the define shares: the run session for a module of the project the host runs, the analysis session
     // of the project the request names for another; a host that has not composed that session has no constants to evaluate with, and says so.
@@ -125,7 +138,9 @@ internal sealed class DefineSymbolsHandler(
             Composed = true,
             DeadBranches =
             [
-                .. DeadBranchesOf(target, new DefineSymbolsParams { ModuleName = string.Empty, PrecompilerTriviaJson = request.PrecompilerTriviaJson }),
+                .. DeadBranchesOf(target, request.PrecompilerTriviaJson.Length == 0
+                    ? []
+                    : PlatformJson.Deserialize<ImmutableArray<RDCore.SDK.Model.AST.Abstract.SyntaxNode>>(request.PrecompilerTriviaJson)),
             ],
         };
     }
