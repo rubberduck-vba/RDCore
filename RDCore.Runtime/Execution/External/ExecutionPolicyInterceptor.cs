@@ -50,25 +50,25 @@ public sealed class ExecutionPolicyInterceptor(ExecutionPolicy policy, IEnumerab
     private readonly ConcurrentDictionary<(IExternalCallProvider Provider, VBTypeMemberSymbol Member), ExecutionCategory?> _categories
         = new(ProviderMemberComparer.Instance);
 
-    // the pipeline never asks this: it gives the policy the provider that runs the call (Intercept(request, runner, resolver)). Without one, a call a
+    // the pipeline never asks this: it gives the policy the provider that runs the call (Intercept(request, ref runner, resolver)). Without one, a call a
     // provider runs is decided as Workspace.
     /// <inheritdoc/>
-    public ExternalCallDecision Intercept(ExternalCallRequest request, IRuntimeSession session) => Intercept(request, runner: null, resolver: null);
+    public ExternalCallDecision Intercept(ExternalCallRequest request, IRuntimeSession session)
+    {
+        var none = default(ExternalCallPipeline.Runner);
+        return Intercept(request, ref none, resolver: null);
+    }
 
-    /// <summary>
-    /// Decides a call that <paramref name="runner"/> runs, reading its arguments through <paramref name="resolver"/> where its category depends on them.
-    /// </summary>
-    /// <param name="request">The call about to be made.</param>
-    /// <param name="runner">The provider the pipeline gives the call to; none where nothing runs it, and the call then reaches nothing.</param>
-    /// <param name="resolver">The running session's symbols and their storage; none where the caller has none, and then no argument is read.</param>
-    public ExternalCallDecision Intercept(ExternalCallRequest request, IExternalCallProvider? runner, IRuntimeSymbolResolver? resolver)
+    // a call that the runner's provider runs, which the policy asks for only for a call that is neither a library import nor an automation call;
+    // its arguments read through the resolver, where its category depends on them, and none read where there is no resolver.
+    internal ExternalCallDecision Intercept(ExternalCallRequest request, ref ExternalCallPipeline.Runner runner, IRuntimeSymbolResolver? resolver)
     {
         if (_passThrough)
         {
             return ExternalCallDecision.Allow;
         }
 
-        var category = CategoryOf(request, runner, resolver);
+        var category = CategoryOf(request, ref runner, resolver);
         var rule = policy[category];
         return !rule.Refuses ? ExternalCallDecision.Allow
             : rule.Mode is ExecutionPolicyMode.Halt ? ExternalCallDecision.Halt(ReasonFor(category))
@@ -86,7 +86,7 @@ public sealed class ExecutionPolicyInterceptor(ExecutionPolicy policy, IEnumerab
             || (!request.IsLibraryImport && !request.IsAutomation && KeptCategoryOf(provider, request) is { } category
                 && policy[category].IsPassThrough);
 
-    private ExecutionCategory CategoryOf(ExternalCallRequest request, IExternalCallProvider? runner, IRuntimeSymbolResolver? resolver)
+    private ExecutionCategory CategoryOf(ExternalCallRequest request, ref ExternalCallPipeline.Runner runner, IRuntimeSymbolResolver? resolver)
     {
         if (request.IsLibraryImport)
         {
@@ -99,14 +99,14 @@ public sealed class ExecutionPolicyInterceptor(ExecutionPolicy policy, IEnumerab
         }
 
         // nothing runs the call: it is refused for that, after the policy, and it reaches nothing.
-        if (runner is null)
+        if (runner.Get() is not { } runs)
         {
             return ExecutionCategory.Workspace;
         }
 
         // an object made or obtained is decided as it is asked for; a member of one, once for the member.
-        return request.IsCreation || request.Obtains is not null ? runner.CategoryOf(request)
-            : KeptCategoryOf(runner, request) ?? (resolver is null ? runner.CategoryOf(request) : runner.CategoryOf(request, resolver));
+        return request.IsCreation || request.Obtains is not null ? runs.CategoryOf(request)
+            : KeptCategoryOf(runs, request) ?? (resolver is null ? runs.CategoryOf(request) : runs.CategoryOf(request, resolver));
     }
 
     private ExecutionCategory? KeptCategoryOf(IExternalCallProvider provider, ExternalCallRequest request)

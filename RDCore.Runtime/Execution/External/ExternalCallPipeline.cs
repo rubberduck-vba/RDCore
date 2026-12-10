@@ -71,6 +71,24 @@ public sealed record class ExternalCallPipeline(
         return null;
     }
 
+    // the provider that runs a call, found when it is first asked for: once per call, and never for a call the policy refuses before it needs one (a
+    // refused Automation call asks no automation server whether it is there, which would start the external host). A default one has none.
+    internal struct Runner(ExternalCallPipeline pipeline, ExternalCallRequest request)
+    {
+        private IExternalCallProvider? _provider;
+        private bool _found;
+
+        public IExternalCallProvider? Get()
+        {
+            if (!_found && pipeline is not null)
+            {
+                (_provider, _found) = (pipeline.RunnerOf(request), true);
+            }
+
+            return _provider;
+        }
+    }
+
     /// <inheritdoc/>
     public RuntimeSemanticsEvaluationResult Invoke(ExternalCallRequest request, IRuntimeSymbolResolver resolver)
     {
@@ -81,13 +99,14 @@ public sealed record class ExternalCallPipeline(
             request = request with { IsAnsweredByPlatform = true };
         }
 
-        // the provider is found once: the platform's policy decides the call by what that provider says of it, and the provider then runs it.
-        var runner = RunnerOf(request);
+        // the provider is found once, where the platform's policy first needs it or after the interceptors: the policy decides the call by what that
+        // provider says of it, and the provider then runs it.
+        var runner = new Runner(this, request);
         foreach (var interceptor in Interceptors)
         {
             // the platform's policy reads the arguments of a call whose category depends on them; any other interceptor is given the call as it is.
             var decision = interceptor is ExecutionPolicyInterceptor policy
-                ? policy.Intercept(request, runner, resolver)
+                ? policy.Intercept(request, ref runner, resolver)
                 : interceptor.Intercept(request, Session);
             if (decision.IsBlocked)
             {
@@ -98,7 +117,7 @@ public sealed record class ExternalCallPipeline(
             }
         }
 
-        if (runner is null)
+        if (runner.Get() is not { } provider)
         {
             return Unreachable(request);
         }
@@ -108,7 +127,7 @@ public sealed record class ExternalCallPipeline(
         RuntimeSemanticsEvaluationResult result;
         using (platform.Answering(request))
         {
-            result = runner.Dispatch(request, resolver);
+            result = provider.Dispatch(request, resolver);
         }
 
         // a handler of an event the call raised ended the program (an End, a debugger that ended it there), and the statement that made the call has

@@ -205,6 +205,23 @@ public sealed class ExternalCallPipelineTests
         return session;
     }
 
+    // a CreateObject the policy refuses as Automation is refused before any provider is asked whether it runs it: an automation server asked that would
+    // say whether it is there, which starts the external host. Allowed, the providers are asked once, and the one the pipeline found runs it.
+    [TestMethod]
+    [DataRow(ExecutionPolicyMode.Block, 0)]
+    [DataRow(ExecutionPolicyMode.Allow, 1)]
+    public void ACreateObjectThePolicyRefuses_AsksNoProviderWhetherItRunsIt(ExecutionPolicyMode mode, int asked)
+    {
+        var session = Session(ExecutionPolicy.Default with { Automation = new(mode) });
+        var provider = Substitute.For<IExternalCallProvider>();
+        var request = ExternalCallRequest.ForObject(new ExternalObjectRequest(ExternalObjectSource.Create, "Excel.Application"));
+
+        var result = ExternalCallPipeline.For(session, [provider]).Invoke(request, Substitute.For<IRuntimeSymbolResolver>());
+
+        provider.Received(asked).CanDispatch(Arg.Any<ExternalCallRequest>());
+        Assert.AreEqual(mode is ExecutionPolicyMode.Block, result.ErrorInfo?.ErrorId == (int)VBRuntimeErrorId.PermissionDenied, result.ErrorInfo?.Verbose);
+    }
+
     private static ExecutionPolicy Refusing(ExecutionCategory category, ExecutionPolicyMode mode = ExecutionPolicyMode.Block)
         => category switch
         {

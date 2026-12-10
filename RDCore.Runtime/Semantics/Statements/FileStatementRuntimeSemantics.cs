@@ -112,7 +112,8 @@ public sealed record class FileStatementRuntimeSemantics(
         => PolicedCallSites.CategoriesOfOpen(mode, access) switch
         {
             [var only] => only,
-            var categories => session.Files is Execution.Files.SessionFileChannels channels && channels.FileExists(path) ? categories[0] : categories[^1],
+            var categories => session.Files.TryGetAttributes(path, out var attributes) is null
+                && !attributes.HasFlag(RDCore.SDK.Runtime.Abstract.StdLib.VBFileAttribute.VBDirectory) ? categories[0] : categories[^1],
         };
 
     /// <summary>
