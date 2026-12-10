@@ -416,4 +416,43 @@ public sealed class ReferencedProjectRunTests
             CollectionAssert.AreEqual(printed.Split('|'), output, $"{engine}: {string.Join("|", output)}");
         }
     }
+
+    // MS-VBAL §3.4: a name written in a branch that is not live is in no code, so it is not checked: the branch is live or dead by the constant of the
+    // project of its module, so a referenced project that sets X = 0 hides a bare reserved name from the project that runs and sets X = 1, and one that sets
+    // X = 1 does not.
+    [TestMethod]
+    [DataRow("0", true, DisplayName = "the referenced project's constant makes the branch dead: it loads and runs")]
+    [DataRow("1", false, DisplayName = "the referenced project's constant makes the branch live: the bare reserved name is refused")]
+    public async Task AReservedNameInABranch_IsCheckedByTheConstantOfTheProjectOfItsModule(string libX, bool runs)
+    {
+        var lib = ModuleWorkspace.StandardModule("LibMod", "Option Explicit", "Public Function Which() As String", "#If X Then",
+            "    Dim a As Variant", "    a = CLngLng", "    Which = \"lib live\"", "#Else", "    Which = \"lib dead\"", "#End If", "End Function");
+        var program = ModuleWorkspace.StandardModule("Program", "Option Explicit", "Public Sub Main()", "    Debug.Print LibMod.Which()", "End Sub");
+        var refusal = string.Format(RDCore.Runtime.LanguageCore.Exceptions.VBCompileError_ReservedNameArguments_Verbose, "CLngLng", 1);
+
+        foreach (var engine in new[] { VBExecutionEngine.Interpreter, VBExecutionEngine.Compiled })
+        {
+            var fileSystem = new MockFileSystem();
+            WriteWorkspace(fileSystem, Root, ["App", "Lib"], ("App", "App", ["Lib"], [("Program.bas", program)]), ("Lib", "Lib", [], [("LibMod.bas", lib)]));
+            foreach (var (folder, x) in new[] { ("App", "1"), ("Lib", libX) })
+            {
+                var path = Path.Combine(Root, folder, ProjectFile.FileName);
+                var text = fileSystem.File.ReadAllText(path);
+                fileSystem.File.WriteAllText(path, text.Replace("\"ProjectInfo\": {", $"\"ProjectInfo\": {{ \"PrecompilerConstants\": {{ \"X\": \"{x}\" }},"));
+            }
+
+            var (exit, output, error) = await RunAsync(fileSystem, Path.Combine(Root, "App"), engine);
+
+            if (runs)
+            {
+                Assert.AreEqual(0, exit, $"{engine}: {error}");
+                CollectionAssert.AreEqual(new[] { "lib dead" }, output, $"{engine}: {string.Join("|", output)}");
+            }
+            else
+            {
+                Assert.AreNotEqual(0, exit, $"{engine}: the run is refused");
+                StringAssert.Contains(error, refusal, $"{engine}: the refusal names the bare reserved name");
+            }
+        }
+    }
 }
