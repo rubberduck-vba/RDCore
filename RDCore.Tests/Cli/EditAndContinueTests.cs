@@ -607,7 +607,7 @@ public sealed class EditAndContinueTests
     }
 
     // a local an edit added to the procedure the program is in is one of its locals: the object it holds is let go of when the procedure returns, however
-    // the procedure was called. One compiled code calls with a call statement is entered directly, and ends as compiled code ends a call it made directly.
+    // the procedure was called. A procedure compiled code calls with a call statement is entered directly, and ends as compiled code ends a direct call.
     [TestMethod]
     [DataRow("    Inner", DisplayName = "a bare call statement")]
     [DataRow("    Call Inner", DisplayName = "a Call statement")]
