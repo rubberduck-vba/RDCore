@@ -13,7 +13,7 @@ internal static class SessionModuleNames
     public static string? Refusal(this IReferencedLibraryService libraries, string moduleName)
         => IsTaken(libraries, moduleName) ? string.Format(DebuggerMessages.SessionModuleNameIsTaken, moduleName) : null;
 
-    // the name of the project, and of every library it has - the standard library, the ones it references, and the ones they depend on.
+    // the name of the project, and of every library it has (the standard library, the ones it references, and the ones they depend on).
     private static bool IsTaken(IReferencedLibraryService libraries, string moduleName)
         => string.Equals(moduleName, libraries.ProjectName ?? RDCoreProject.DefaultName, StringComparison.OrdinalIgnoreCase)
             || string.Equals(moduleName, StandardLibrary.LibraryName, StringComparison.OrdinalIgnoreCase)
