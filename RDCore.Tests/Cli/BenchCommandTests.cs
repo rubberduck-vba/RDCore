@@ -630,7 +630,7 @@ public sealed class BenchCommandTests
         StringAssert.StartsWith(lines.Single(line => line.Contains("Tally.Add ", StringComparison.Ordinal)), "compiled");
 
         // a compiled procedure says what of it the interpreter runs, and where: the Stop, which the interpreter runs since it breaks the program
-        // (rd-vbal.3.5.6), counted from 1 in the file. The call of a member of an Object, bound late, that leaves out an argument is a support call (the
+        // (RD-VBAL §3.5.6), counted from 1 in the file. The call of a member of an Object, bound late, that leaves out an argument is a support call (the
         // member found when it runs may declare another default): it is not stepped, and the report says so after what is.
         var stepping = lines.Single(line => line.Contains("Cases.CallsLateBoundInALoop ", StringComparison.Ordinal));
         StringAssert.StartsWith(stepping, "compiled");
