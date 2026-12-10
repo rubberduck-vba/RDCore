@@ -404,7 +404,9 @@ public sealed class ProgramDebugAdapterTests
         session.Workspace.EntryPointAsync(null, Arg.Any<CancellationToken>()).Returns(new HostEntryPointsResult { Module = "Prog", EntryPoint = "Main" });
         await session.StartAsync();
 
-        _ = await session.SendAsync(new ProgramLaunchRequestArguments { Program = file });
+        var prepared = new Dictionary<string, object> { [RDCore.SDK.Client.RDCoreDebugAdapterLaunch.ProgramArgument] = file };
+
+        _ = await session.SendAsync(new LaunchRequestArguments { ExtensionData = prepared });
 
         Received.InOrder(() =>
         {

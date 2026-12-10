@@ -33,6 +33,7 @@ public sealed class PlatformDebugWorkspaceTests : IDisposable
     private readonly IParsingClientService _parsing = Substitute.For<IParsingClientService>();
     private readonly ISymbolSyncService _symbols = Substitute.For<ISymbolSyncService>();
     private readonly IWorkspaceReloadService _reload = Substitute.For<IWorkspaceReloadService>();
+    private readonly IReferencedLibraryService _libraries = Substitute.For<IReferencedLibraryService>();
     private readonly IPlatformOrchestrationService _orchestration = Substitute.For<IPlatformOrchestrationService>();
     private readonly IRDCoreClientApp _host = Substitute.For<IRDCoreClientApp>();
 
@@ -68,6 +69,7 @@ public sealed class PlatformDebugWorkspaceTests : IDisposable
         _symbols.Unsynced.Returns(new Dictionary<string, string>());
         _reload.ReloadFilesAsync(Arg.Any<IReadOnlyList<Uri>>(), Arg.Any<CancellationToken>()).Returns(WorkspaceReloadResult.Unchanged);
         _reload.WhenIdleAsync(Arg.Any<CancellationToken>()).Returns(Task.CompletedTask);
+        _libraries.Libraries.Returns(RDCore.SDK.Runtime.Libraries.ReferencedLibraries.None);
 
         // the components are up, and are not lost.
         foreach (var component in new[] { _host, Substitute.For<IRDCoreClientApp>() })
@@ -177,7 +179,7 @@ public sealed class PlatformDebugWorkspaceTests : IDisposable
     {
         var services = Substitute.For<IServiceProvider>();
         return new PlatformDebugWorkspace(services, Substitute.For<IServerStateProvider>(), _orchestration, workspace, _parsing, _symbols,
-            new WorkspacePrograms(services, _orchestration, _documents, _parsing, _symbols, _reload, fileSystem, options), options,
+            new WorkspacePrograms(services, _orchestration, _documents, _parsing, _symbols, _reload, fileSystem, options, _libraries), options,
             NullLogger<PlatformDebugWorkspace>.Instance);
     }
 
@@ -497,10 +499,10 @@ public sealed class PlatformDebugWorkspaceTests : IDisposable
     private const string LoneSource = "Attribute VB_Name = \"Lone\"\r\nPublic Sub Start()\r\nEnd Sub\r\n";
 
     // a file a launch names that no project of the workspace lists, beside the workspace's own files, parsed as the parser parses the text read from it.
-    private string WriteLone(string name = "Lone.bas")
+    private string WriteLone(string name = "Lone.bas", string source = LoneSource)
     {
         var lone = Path.Combine(_root, name);
-        File.WriteAllText(lone, LoneSource);
+        File.WriteAllText(lone, source);
         _parsing.ParseFragmentAsync(Arg.Any<Uri>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
             .Returns(call => FileLevelStatementsOn.Parser().Parse((Uri)call[0], (string)call[1]));
         return lone;
@@ -562,6 +564,21 @@ public sealed class PlatformDebugWorkspaceTests : IDisposable
 
         Assert.IsNotNull(refused, "a file that is not there was taken");
         StringAssert.Contains(refused, "Gone.bas");
+        _ = _symbols.DidNotReceive().SyncModuleAsync(Arg.Any<string>(), Arg.Any<ModuleParseResult>(), Arg.Any<CancellationToken>(), Arg.Any<bool>());
+    }
+
+    // a module of the session is matched in the tier of the project and its libraries (MS-VBAL §5.6.10), as the REPL's is: one named VBA would make VBA.Len
+    // invalid, and is refused before the host is told of it.
+    [TestMethod]
+    public async Task ALoneFile_NamedAfterTheStandardLibrary_IsRefused_WithWhy()
+    {
+        _listed.Clear();
+        var lone = WriteLone("VBA.bas", "Attribute VB_Name = \"VBA\"\r\nPublic Sub Start()\r\nEnd Sub\r\n");
+        var workspace = await OpenedAsync(ScratchRoot());
+
+        var refused = await workspace.OpenProgramFileAsync(lone, CancellationToken.None);
+
+        Assert.AreEqual(string.Format(DebuggerMessages.SessionModuleNameIsTaken, "VBA"), refused);
         _ = _symbols.DidNotReceive().SyncModuleAsync(Arg.Any<string>(), Arg.Any<ModuleParseResult>(), Arg.Any<CancellationToken>(), Arg.Any<bool>());
     }
 

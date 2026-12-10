@@ -25,7 +25,8 @@ internal sealed class WorkspacePrograms(
     ISymbolSyncService symbols,
     IWorkspaceReloadService reload,
     System.IO.Abstractions.IFileSystem fileSystem,
-    Microsoft.Extensions.Options.IOptions<RDCore.SDK.Server.Configuration.SdkAppOptions> options)
+    Microsoft.Extensions.Options.IOptions<RDCore.SDK.Server.Configuration.SdkAppOptions> options,
+    IReferencedLibraryService libraries)
 {
     // which file is which module, and which module is which file: made anew, and swapped whole, as the program goes on - the requests of a client
     // that read them meanwhile read one or the other, never half of each. A file of blocks is several modules, each addressed in its document
@@ -124,6 +125,11 @@ internal sealed class WorkspacePrograms(
         // excluded, which only the host knows (RD-VBAL §2.6.1).
         var file = new RDCoreDocument(uri, parse);
         var name = file.NameOf(uri)!;
+        if (libraries.Refusal(name) is { } taken)
+        {
+            return taken;
+        }
+
         _ = await symbols.SyncModuleAsync(name, parse, token, sessionModule: true);
         Volatile.Write(ref _program, new ProgramFile(full, file, [name], Lone: true));
         MapDocuments();
