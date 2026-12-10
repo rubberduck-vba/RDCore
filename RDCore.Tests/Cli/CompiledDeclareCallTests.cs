@@ -22,7 +22,7 @@ public sealed class CompiledDeclareCallTests
 
     private static string CopyLong => $"Private Declare PtrSafe Sub CopyLong Lib \"{Library}\" Alias \"memmove\" (ByRef Destination As Long, ByRef Source As Long, ByVal Length As LongPtr)";
 
-    private static async Task<(string Observed, IReadOnlyDictionary<string, CompilationResult> Compiled)> RunAsync(string program, VBExecutionEngine engine,
+    internal static async Task<(string Observed, IReadOnlyDictionary<string, CompilationResult> Compiled)> RunAsync(string program, VBExecutionEngine engine,
         Func<WorkspaceLibraries>? libraries)
     {
         (string Observed, IReadOnlyDictionary<string, CompilationResult> Compiled) made = default;
