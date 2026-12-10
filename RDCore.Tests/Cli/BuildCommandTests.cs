@@ -216,8 +216,8 @@ public sealed class BuildCommandTests
         Assert.Contains(message => message.Kind == MessageKind.Information && message.Text.Contains("3 ", StringComparison.Ordinal), messages);
     }
 
-    // a file that is no folder's project is a project of its own, named as MS-VBA names a new one, and what is built of it is named after the file: a
-    // file named as rdc is refused for that name, which its project's is not.
+    // a file that is no folder's project is a project of its own, named as MS-VBA names a new one, and what is built of it is named after the file: rdc.bas
+    // is refused for the name rdc, an assembly of the runtime the program runs on, where VBAProject, its project's name, is not taken.
     [TestMethod]
     public async Task ALoneFile_IsBuiltUnderItsOwnName_AndNotItsProjects()
     {

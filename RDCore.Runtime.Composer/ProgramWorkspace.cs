@@ -143,7 +143,7 @@ internal sealed record class ProgramWorkspace(string Root, RDCoreProject Project
             }
 
             // the project of a file that is no folder's is the one the language server makes of it (RDCoreProject.DefaultName): its name is the same wherever
-            // the file runs (Err.Source), and is never the file's module's (MS-VBAL §5.6.10). What is built of it is still named after the file.
+            // the file runs (Err.Source), and is never the file's module's (MS-VBAL §5.6.10). What is built of it is named after the file.
             var module = new RDCoreModule { RelativeUri = fileSystem.Path.GetFileName(full) };
             return Compose(fileSystem, root, new RDCoreProject { Name = RDCoreProject.DefaultName }, [module], ansiCodePage, workspace) with
             {
