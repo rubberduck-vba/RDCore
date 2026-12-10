@@ -339,10 +339,10 @@ internal sealed partial class ProcedureAnalysis
         };
     }
 
-    // a function of a standard module named by itself, which is a call of it given no argument (MS-VBAL §5.6.10); and a member of the class whose code runs
-    // named so, called on Me (OwnMemberReceiver): a Function or a Property Get for what it returns, whose result the statement assigns (AssignedCallOf), for
-    // the object it returns (ObjectCallOf), for the String it returns inside a text (TextCallOf), or for what it returns to the standard library
-    // (ValueCallOf), and a Sub or a Function as a statement.
+    // a procedure of a standard module named by itself, which is a call of it given no argument (MS-VBAL §5.6.10), and a member of the class whose code runs
+    // named so, called on Me (OwnMemberReceiver): a Function, or a Property Get of the class, for what it returns, whose result the statement assigns
+    // (AssignedCallOf), for the object it returns (ObjectCallOf), for the String it returns inside a text (TextCallOf), or for what it returns to the standard
+    // library (ValueCallOf); and a Sub or a Function as a statement (MS-VBAL §5.4.2.1), as CallOf makes one written with its arguments.
     private CallStep? BareCallOf(VBTypeMemberSymbol function, int offset, CallUse use, ScalarKind? resultKind, ExpressionNode named)
     {
         if (!IsWorkspaceProcedure(function) || IsDeclared(function))
@@ -362,7 +362,7 @@ internal sealed partial class ProcedureAnalysis
             parameters = parameters[1..];
             receiver = me;
         }
-        else if (function is VBPropertyGetMemberSymbol || use is CallUse.Statement)
+        else if (function is VBPropertyGetMemberSymbol)
         {
             return null;
         }
