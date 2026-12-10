@@ -53,7 +53,7 @@ public sealed class CompiledDebuggingTests
 
     // the compiled body of Spin, once its activation has first looked whether the program is to stop, at the back edge of its loop: it is running compiled
     // code then, and a breakpoint or a pause asked for after it is seen at its next look. Called before the program goes on to call Spin, which is compiled
-    // when it is called, or already: a compiled caller compiles what it calls directly as it is compiled (ProcedureCompiler.Link).
+    // when it is called or earlier: a compiled caller compiles what it calls directly as it is compiled (ProcedureCompiler.Link).
     private static Task<RDCore.Runtime.Compiled.CompiledBody> SpinLookedAsync(EnvironmentSessionProvider provider)
     {
         var looked = new TaskCompletionSource<RDCore.Runtime.Compiled.CompiledBody>(TaskCreationOptions.RunContinuationsAsynchronously);
