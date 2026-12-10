@@ -156,6 +156,7 @@ public sealed class CompiledRecordTests
     // a record field given by reference is the field (MS-VBAL §5.3.1.11): compiled code reads and writes the fields of the record it is given, and of the
     // record that one holds, where the outer record holds them, and leaves the outer record's other fields as they were.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task ARecordFieldGivenByReference_IsReadAndWrittenWhereItsRecordHoldsIt()
         => await AssertPrintsAsync(Module([
             .. Triple,
@@ -178,6 +179,7 @@ public sealed class CompiledRecordTests
     // a field of a record in a record given by reference is the field (MS-VBAL §5.3.1.11) before and after compiled code writes it through the record:
     // the parameter of the second call reads what Nest wrote, and Nest, given no reference to the field, runs compiled to its end.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AFieldOfARecordInARecordGivenByReference_ReadsWhatCompiledCodeWroteThroughTheRecordBetween()
         => await AssertPrintsAsync(Module([
             .. Triple,
@@ -203,6 +205,7 @@ public sealed class CompiledRecordTests
     // a Let of a record in a record, or of the record holding it (MS-VBAL §5.4.3.8), copies another record over it, as the interpreter runs it alone: what
     // compiled code reads of the inner record's fields after it is the copy, and what it writes is in the record let, not in the one copied.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("Q.Inner = O", "1050053057  57  70")]
     [DataRow("Q = R", "1079082086  77  70")]
     public async Task AFieldOfARecordInARecord_IsReadAfterARecordHoldingItIsLet(string let, string printed)
@@ -252,6 +255,7 @@ public sealed class CompiledRecordTests
     // a Variant field that holds an object is the object to a member access (MS-VBAL §5.6.12): its member is let and read through the field, of a record,
     // of a record's record, and of a record an array holds, as through a Variant variable.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("A.V", DisplayName = "a field of a record")]
     [DataRow("P.Inner.V", DisplayName = "a field of a record's record")]
     [DataRow("R(1).V", DisplayName = "a field of an element of an array")]
@@ -533,6 +537,7 @@ public sealed class CompiledRecordTests
     // the same, of a record of the module that another procedure lets the field of: Touch's Let is compiled code's, with nothing handed to the
     // interpreter. Inner, the same run's other compiled procedure, walks back once: the counters count.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AFieldOfAModuleRecordGivenByReference_IsTheField_WhenAnotherProcedureLetsIt()
     {
         var program = Module(
@@ -556,6 +561,7 @@ public sealed class CompiledRecordTests
 
     // the same, of a String field, which the interpreter lets in either engine.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AStringFieldGivenByReference_IsTheField_WhenItIsLetThroughItsRecord()
         => await AssertPrintsAsync(Module(
             "Private Type TText",
@@ -576,6 +582,7 @@ public sealed class CompiledRecordTests
     // the same, of a Let of the whole record: the record is written where it is, so its field given by reference holds what the other record's field held,
     // and the field holds what the parameter is assigned after it. The Let of a record is the interpreter's in either engine.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AFieldGivenByReference_IsTheField_WhenItsWholeRecordIsLet()
         => await AssertPrintsAsync(Module(
             "Public Sub Main()",
@@ -595,6 +602,7 @@ public sealed class CompiledRecordTests
 
     // the same, of a field of a record field let a record, and of a field of an element of an array of records let one.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("Q.Inner = O", "Q.Inner.X", "Private Q As TPair")]
     [DataRow("Q(1) = O", "Q(1).X", "Private Q(1 To 2) As TPoint")]
     public async Task AFieldGivenByReference_IsTheField_WhenARecordHoldingItIsLet(string let, string field, string declared)
@@ -616,6 +624,7 @@ public sealed class CompiledRecordTests
     // a record let where it is lets go of the object its field held as the Let is made, when nothing else holds it, and holds the one the other record's
     // field holds until the record's own variable ends: of a record variable, of an element of an array of records, and of a record field.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("Dim Q As THolder", "Q", "ByRef Q As THolder", "Q")]
     [DataRow("Dim Q(1 To 1) As THolder", "Q(1)", "Q() As THolder", "Q()")]
     [DataRow("Dim Q As TOuter", "Q.Inner", "ByRef Q As TOuter", "Q")]
@@ -667,6 +676,7 @@ public sealed class CompiledRecordTests
     // a record copied by LSet (MS-VBAL §5.4.3.6) holds its String and record fields in cells of its own: what is let to the copy after is not the
     // original's, and the other way around.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task ARecordCopiedByLSet_SharesNoCellWithTheRecordItCopied()
         => await AssertPrintsAsync(Module([.. Texts,
             "Public Sub Main()",
@@ -689,6 +699,7 @@ public sealed class CompiledRecordTests
     // a String field of a record is a String target of LSet and RSet as a String variable is (MS-VBAL §5.4.3.6, §5.4.3.7): the String it is given is fitted
     // to the length the field holds, a fixed-length field's or a variable-length field's current one, and a field of a record's record is one too.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("LSet", "[x  ]", "[y   ]", "[z ]")]
     [DataRow("RSet", "[  x]", "[   y]", "[ z]")]
     public async Task AStringFieldOfARecord_IsFittedByLSetAndRSet(string statement, string variable, string fixedLength, string inner)
@@ -714,6 +725,7 @@ public sealed class CompiledRecordTests
     // a field LSet leaves at its declared type's default, of a class, Object or Variant type, holds the default in a cell of its own: an object Set to it
     // after is the field's, and a variable of the type declared after holds the default. The default value of a type is one value every variable shares.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AFieldLSetLeavesAtItsDefault_HoldsItInACellOfItsOwn()
         => await AssertPrintsAsync(Box(), Program(
             "Private Type TSmall",
@@ -740,6 +752,7 @@ public sealed class CompiledRecordTests
     // a field of a class type is an object reference as a field of type Object is, with no bytes of its own: LSet gives the other record's field the object
     // the field holds, as it gives it one of type Object.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("Box")]
     [DataRow("Object")]
     public async Task AnObjectFieldCopiedByLSet_HoldsTheObject_OfAClassTypeAsOfTypeObject(string type)
@@ -759,6 +772,7 @@ public sealed class CompiledRecordTests
 
     // an object Set to a field LSet left at its default is held by the field, and let go of when the record is: in either engine.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AnObjectSetToAFieldLSetLeftAtItsDefault_TerminatesWithTheRecord()
         => await AssertPrintsAsync(Noisy(), Program(
             "Private Type TSmall",
@@ -788,6 +802,7 @@ public sealed class CompiledRecordTests
     // a field LSet does not reach keeps its bounds when it is a fixed-size array, and its own fields when it is a record: each element and field is what
     // it was, where it is (MS-VBA, observed in Excel).
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AFixedSizeArrayFieldLSetDoesNotReach_KeepsItsBoundsAndElements()
         => await AssertPrintsAsync(Module(
             "Private Type TSmall",
@@ -812,6 +827,7 @@ public sealed class CompiledRecordTests
     // a Variant or an object element of a fixed-size array field given by reference is the element when the record is let (MS-VBAL §5.3.1.11): it is
     // written where it is, as an element of a scalar type is. The object the element held is let go of as the Let is made.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("Q = O")]
     [DataRow("LSet Q = O")]
     public async Task AVariantElementOfAFixedSizeArrayFieldGivenByReference_IsTheElement_WhenItsRecordIsLet(string let)
@@ -834,6 +850,7 @@ public sealed class CompiledRecordTests
 
     // the same, of an object element: the parameter is the element, which holds the other record's object after the Let, and the object it held is let go of.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("Q = O")]
     [DataRow("LSet Q = O")]
     public async Task AnObjectElementOfAFixedSizeArrayFieldGivenByReference_IsTheElement_WhenItsRecordIsLet(string let)
@@ -878,6 +895,7 @@ public sealed class CompiledRecordTests
     // LSet of a record (MS-VBAL §5.4.3.6, implementation-defined) gives an object field the object the other record's field holds at the same offset, as
     // `Set B.O = A.O` would: a reference of its own, counted, in a cell of its own.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AnObjectFieldCopiedByLSet_IsAReferenceOfItsOwn()
         => await AssertPrintsAsync(Noisy(), Holding(
             "    Dim A As THold, B As THold",
@@ -892,6 +910,7 @@ public sealed class CompiledRecordTests
 
     // an object Set to the field LSet copied is the field's: the other record keeps its own.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AnObjectSetToAFieldLSetCopied_LeavesTheOtherRecordAlone()
         => await AssertPrintsAsync(Noisy(), Holding(
             "    Dim A As THold, B As THold",
@@ -908,6 +927,7 @@ public sealed class CompiledRecordTests
 
     // the object the field held before LSet is let go of as the LSet is made.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AnObjectFieldLSetOver_LetsGoOfTheObjectItHeld()
         => await AssertPrintsAsync(Noisy(), Holding(
             "    Dim A As THold, B As THold",
@@ -923,6 +943,7 @@ public sealed class CompiledRecordTests
 
     // a record LSet copied into a local lets go of its own reference when the procedure ends: the record it copied keeps the object.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task ALocalRecordLSetCopiedInto_LetsGoOfItsOwnReferenceWhenItsProcedureEnds()
         => await AssertPrintsAsync(Noisy(), Program([.. Holders,
             "Public Sub Main()",
@@ -946,6 +967,7 @@ public sealed class CompiledRecordTests
 
     // the bytes of an object field LSet gives a field of another type are the object's address, what ObjPtr says it is.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AnObjectFieldLSetOntoALongPtr_IsTheObjectsAddress()
         => await AssertPrintsAsync(Noisy(), Holding(
             "    Dim A As THold, W As TPtr",
@@ -957,6 +979,7 @@ public sealed class CompiledRecordTests
 
     // the address of an object LSet gives an object field is that object, counted: the field holds it after the variable it came from lets go of it.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AnObjectsAddressLSetOntoAnObjectField_IsTheObject()
         => await AssertPrintsAsync(Noisy(), Holding(
             "    Dim A As THold, W As TPtr, R As THold",
@@ -972,6 +995,7 @@ public sealed class CompiledRecordTests
 
     // 0 LSet onto an object field is Nothing: the object the field held is let go of.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task ZeroLSetOntoAnObjectField_IsNothing()
         => await AssertPrintsAsync(Noisy(), Holding(
             "    Dim W As TPtr, R As THold",
@@ -982,6 +1006,7 @@ public sealed class CompiledRecordTests
 
     // a number that is no object's address LSet onto an object field is no object: error 424, and nothing of the record is written.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task ANumberThatIsNoObjectsAddressLSetOntoAnObjectField_IsAnError()
         => await AssertPrintsAsync(Noisy(), Holding(
             "    On Error Resume Next",
@@ -995,6 +1020,7 @@ public sealed class CompiledRecordTests
 
     // the objects of a fixed-size array field LSet copies are each element's own reference, counted; the ones the elements held are let go of.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AnObjectElementOfAFixedSizeArrayFieldCopiedByLSet_IsAReferenceOfItsOwn()
         => await AssertPrintsAsync(Noisy(), Program(
             "Private Type TArr",
@@ -1020,6 +1046,7 @@ public sealed class CompiledRecordTests
 
     // an object set to a Variant field given by reference is the field's: it is let go of when the field is cleared, set to Nothing, or ends with its record.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AnObjectSetToAVariantFieldGivenByReference_IsLetGoOfWithTheField()
         => await AssertPrintsAsync(Noisy(), Program(
             "Private Type TVar",
@@ -1048,6 +1075,7 @@ public sealed class CompiledRecordTests
 
     // an object a Variant field holds is the Variant field's own reference once LSet copied it, counted, as an object field's is.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AnObjectInAVariantFieldCopiedByLSet_IsAReferenceOfItsOwn()
         => await AssertPrintsAsync(Noisy(), Program(
             "Private Type TVar",
@@ -1075,6 +1103,7 @@ public sealed class CompiledRecordTests
 
     // an array a Variant field holds is copied by LSet, as a Let of the Variant would copy it.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AnArrayInAVariantFieldCopiedByLSet_IsACopy()
         => await AssertPrintsAsync(Module(
             "Public Sub Main()",
@@ -1093,6 +1122,7 @@ public sealed class CompiledRecordTests
     // and counts nothing. A child given its parent that way - the weak reference MS-VBA programs make so - holds it, and a parent and a child that hold each
     // other are never let go of: neither Class_Terminate runs.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AWeakReferenceMadeByLSet_IsCounted_SoAParentAndAChildThatHoldEachOtherAreNeverLetGoOf()
         => await AssertPrintsAsync(Nodes(), Program(
             "Private Type TPtr",
@@ -1121,6 +1151,7 @@ public sealed class CompiledRecordTests
     // a field given by reference is the field when its record is written by LSet, by Get, or let a record whose fixed-size array field holds the element
     // given: each writes the record where it is.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("Private Q As TPoint", "Q.X", "LSet Q = O", "O.X = 7")]
     [DataRow("Private Q As TFixed", "Q.A(1)", "Q = O", "O.A(1) = 7")]
     [DataRow("Private Q As TPoint", "Q.X", "Get #1, 1, Q", "O.X = 7")]
@@ -1159,6 +1190,7 @@ public sealed class CompiledRecordTests
     // an element of a resizable array field given by reference does not lock the field against a write of its whole record, as it locks it against ReDim and
     // Erase: the field takes the other record's array, bounds and all, and the parameter is still the element it was given, which the field no longer holds.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("2", "Q = O", "main 7  2")]
     [DataRow("2", "LSet Q = O", "main 7  2")]
     [DataRow("3", "Q = O", "main 7  3")]
@@ -1182,6 +1214,7 @@ public sealed class CompiledRecordTests
 
     // a nested record is laid out for the host's pointers as the record it is in is: its LongPtr is as wide as the outer record's, whatever is beside it.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("    P As LongPtr", "A.Inner.P = 5", "B.Inner.P", "5")]
     [DataRow("    L As Long|    P As LongPtr", "A.Inner.L = 3: A.Inner.P = 5", "B.Inner.L; B.Inner.P", "3  5")]
     public async Task ANestedRecordWithALongPtrField_IsCopiedByLSet(string fields, string set, string print, string printed)
@@ -1202,6 +1235,7 @@ public sealed class CompiledRecordTests
     // an object field given by reference is the field when its record is written by LSet or let another record: the parameter holds the object the field
     // holds after the write, and the object the field held before is let go of.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("Noisy", "LSet Q = O")]
     [DataRow("Noisy", "Q = O")]
     [DataRow("Object", "LSet Q = O")]
@@ -1234,6 +1268,7 @@ public sealed class CompiledRecordTests
     // the address of an object LSet onto an object field in a nested record, or onto an object element of a fixed-size array field, is that object, as it
     // is onto an object field of the record itself.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("    Inner As THold", "R.Inner.O", "R.Inner.N")]
     [DataRow("    O(1 To 1) As Noisy|    N As Long", "R.O(1)", "R.N")]
     public async Task AnObjectsAddressLSetOntoAnObjectFieldInsideTheRecord_IsTheObject(string fields, string held, string number)
@@ -1260,6 +1295,7 @@ public sealed class CompiledRecordTests
     // a number that is no object's address LSet onto an object field inside the record is an error as it is onto one of the record itself: error 424, and
     // nothing of the record is written.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("    Inner As THold", "R.Inner.O", "R.Inner.N")]
     [DataRow("    O(1 To 1) As Noisy|    N As Long", "R.O(1)", "R.N")]
     public async Task ANumberThatIsNoObjectsAddressLSetOntoAnObjectFieldInsideTheRecord_IsAnError(string fields, string held, string number)
@@ -1311,6 +1347,7 @@ public sealed class CompiledRecordTests
     // LSet gives a class-typed field an object as Set would: an object of another class, whether a field of the other record holds it or the bytes are its
     // address, is a type mismatch (error 13), and nothing of the record is written.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("A")]
     [DataRow("W")]
     public async Task AnObjectOfAnotherClassLSetOntoAClassTypedField_IsATypeMismatch(string source)
@@ -1341,6 +1378,7 @@ public sealed class CompiledRecordTests
     // an object of a class that implements the interface a field is declared as is of the field's class: LSet gives it to the field, from the other
     // record's field or from the address of either of its interfaces.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("A", "I")]
     [DataRow("W", "I")]
     [DataRow("W", "M")]
@@ -1369,6 +1407,7 @@ public sealed class CompiledRecordTests
     // a fixed-size Byte array field LSet lays over the bytes of numbers holds those bytes: how a VBA program reads the bytes of a Currency, a Double or a
     // Long (little-endian, as the host lays them out).
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("    C As Currency", "A.C = 1", "B.B(0); B.B(1)", "16  39")]
     [DataRow("    D As Double", "A.D = 1", "B.B(6); B.B(7)", "240  63")]
     [DataRow("    L As Long|    M As Long", "A.L = 258: A.M = 1", "B.B(0); B.B(1); B.B(4)", "2  1  1")]

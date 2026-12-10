@@ -84,6 +84,21 @@ public sealed class ProjectOwnReferenceTests
         CollectionAssert.AreEqual(Printed, output, string.Join("|", output));
     }
 
+    // MS-VBAL §3.4: a block a #If branch splits is read from the live lines by rdc run, whichever branch the project's constants make live.
+    [TestMethod]
+    [DataRow(false, new[] { "ran" }, DisplayName = "the second branch is live")]
+    [DataRow(true, new string[0], DisplayName = "the first branch is live")]
+    public async Task ABlockAnIfBranchSplits_IsRunFromTheLiveLines(bool first, string[] printed)
+    {
+        var program = ModuleWorkspace.StandardModule("Program", "Option Explicit", $"#Const FIRST = {first}", "Public Sub Main()", "    Dim b As Boolean",
+            "#If FIRST Then", "    If b Then", "#Else", "    If Not b Then", "#End If", "        Debug.Print \"ran\"", "    End If", "End Sub");
+
+        var (exit, output, error) = await RunAsync(Workspace(Root, program));
+
+        Assert.AreEqual(0, exit, error);
+        CollectionAssert.AreEqual(printed, output, string.Join("|", output));
+    }
+
     // a project's references are its own: the session's project does not reference Widgets, and does not see it through the project it references.
     [TestMethod]
     public async Task TheCodeOfTheSessionsProject_DoesNotSeeALibraryOnlyAReferencedProjectReferences()

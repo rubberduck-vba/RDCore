@@ -74,6 +74,7 @@ public sealed class SessionMemoryAcrossRunsTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AProgramWithALoop_AllocatesItsVariablesOnce_AndNotAgainOnTheRunsAfter()
     {
         var infos = await RunManyAsync(FizzBuzz, 8);

@@ -33,6 +33,7 @@ namespace RDCore.Tests.LanguageServer;
 /// <c>workspace/didCreateFiles</c>, the environment host has it as the class its buffer says it is, with its default instance.
 /// </summary>
 [TestClass]
+[TestCategory(TestCategories.Slow)]
 public sealed class CreatedFileHostReloadTests
 {
     private static readonly string Root = Path.Combine(Path.GetTempPath(), "rdcore-created-kind-ws");

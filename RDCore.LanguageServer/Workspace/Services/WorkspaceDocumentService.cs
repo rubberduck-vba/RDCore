@@ -128,8 +128,9 @@ internal interface IWorkspaceDocumentService
     /// <param name="documentUri">The address of the document.</param>
     /// <param name="text">The text the client has.</param>
     /// <param name="version">The version the client gives it.</param>
+    /// <param name="languageId">The language the client says the document is written in (<see cref="WorkspaceDocument.LanguageId"/>).</param>
     /// <returns>The document as it is now.</returns>
-    WorkspaceDocument Open(Uri documentUri, string text, int version);
+    WorkspaceDocument Open(Uri documentUri, string text, int version, string? languageId = null);
 
     /// <summary>
     /// <strong>LSP 3.17</strong> <c>textDocument/didChange</c>: a client has edited a document it has open.
@@ -537,7 +538,7 @@ internal class WorkspaceDocumentService(IDocumentStateProvider documentStateProv
         return companion;
     }
 
-    public WorkspaceDocument Open(Uri documentUri, string text, int version)
+    public WorkspaceDocument Open(Uri documentUri, string text, int version, string? languageId = null)
     {
         var id = new TextDocumentIdentifier(documentUri);
         // a document that is no file is addressed by the URI the client gives it, and has no companion file.
@@ -579,11 +580,11 @@ internal class WorkspaceDocumentService(IDocumentStateProvider documentStateProv
                 document = new WorkspaceDocument(documentUri, text, version);
             }
 
-            _documents[id] = document;
+            _documents[id] = document with { LanguageId = languageId };
             documentStateProvider.OnDocumentOpenedByClient(id);
 
             logger.LogInformation("📂 Document '{uri}' was opened by the client at v{version}.", documentUri, version);
-            return document;
+            return _documents[id];
         }
     }
 

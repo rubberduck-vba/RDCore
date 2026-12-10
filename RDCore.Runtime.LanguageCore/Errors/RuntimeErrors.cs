@@ -176,5 +176,6 @@ public static class RuntimeErrors
         VBRuntimeErrorId.ReplacementsTooLong,
         VBRuntimeErrorId.NobodyToAnswer,
         VBRuntimeErrorId.UnusableDialogAnswer,
+        VBRuntimeErrorId.BlockedByExecutionPolicy,
     ];
 }

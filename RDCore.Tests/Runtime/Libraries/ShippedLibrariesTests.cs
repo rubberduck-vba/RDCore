@@ -70,6 +70,7 @@ public sealed class ShippedLibrariesTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public void EveryDescriptionThatShips_IsReadable_AndIsTheLibraryItsFileIsNamedFor()
     {
         foreach (var name in Shipped)
@@ -81,6 +82,7 @@ public sealed class ShippedLibrariesTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public void ALibraryThatShips_IsFoundByItsTypeLibrarysGuid_AsAVbpReferencesIt()
     {
         ILibrarySource source = Source;
@@ -93,6 +95,7 @@ public sealed class ShippedLibrariesTests
 
     // every file, the qualified ones (DAO.dao350.json) too, is the description a reference of its type library's identity and version finds, and loads.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public void EveryDescriptionThatShips_IsFoundByTheIdentityOfItsTypeLibrary_AndLoads()
     {
         ILibrarySource source = Source;
@@ -119,6 +122,7 @@ public sealed class ShippedLibrariesTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public void TheLibrariesThatShip_AreLoadedTogether_EachWithEveryLibraryItDependsOn_AndNoneDependsOnItself()
     {
         var libraries = ReferencedLibraries.Load(Source, ShippedNames, ["VBA"]);
@@ -136,6 +140,7 @@ public sealed class ShippedLibrariesTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public void TheSymbolsOfEveryLibraryThatShips_AreRead()
     {
         var libraries = ReferencedLibraries.Load(Source, ShippedNames, ["VBA"]);
@@ -161,6 +166,7 @@ public sealed class ShippedLibrariesTests
 
     // VBA's Object Browser hides them, but a program can declare a variable as a class's default interface, and as stdole's IUnknown (MVVM does both).
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AClassesDefaultInterface_AndIUnknown_AreTypeNames()
     {
         var code = Program(
@@ -224,6 +230,7 @@ public sealed class ShippedLibrariesTests
         => $"Attribute VB_Name = \"Program\"\r\nOption Explicit\r\n{string.Join("\r\n", lines)}\r\nPublic Sub Main()\r\nEnd Sub\r\n";
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AProjectThatReferencesExcel_CanNameItsTypes_AndOneThatDoesNotCannot()
     {
         var code = Program(
@@ -242,6 +249,7 @@ public sealed class ShippedLibrariesTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task TheApplicationOfAHost_IsNotAGlobalOfAProject_ThatReferencesItsLibrary()
     {
         // code extracted from a project that ran inside Excel names its application implicitly; here, a project says which object it is talking to.

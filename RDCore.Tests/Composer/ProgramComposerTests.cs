@@ -23,6 +23,7 @@ public sealed class ProgramComposerTests
     // the first machine is the session the program was composed in, every later one a session composed again: each runs the program's code, its class
     // and the interface the class implements, and what one invocation leaves in a machine is in that machine alone.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task EveryMachine_RunsTheProgram_InAStateOfItsOwn()
     {
         await using var program = await ProgramComposer.ComposeAsync(Write(_root));
@@ -35,6 +36,7 @@ public sealed class ProgramComposerTests
 
     // machines made at the same time run at the same time, each on a thread of its own, and each counts only what it ran.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task MachinesMadeAndRunAtOnce_EachKeepTheirOwnState()
     {
         const int machines = 4;
@@ -66,6 +68,7 @@ public sealed class ProgramComposerTests
 
     // a machine is composed from what the program was composed of: a file changed after the composition reaches none of the machines.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AMachineMadeAfterAFileChanged_RunsTheCodeTheProgramWasComposedOf()
     {
         await using var program = await ProgramComposer.ComposeAsync(Write(_root));

@@ -10,6 +10,7 @@ namespace RDCore.Tests.Workspace.Forms;
 /// hosted by RDForms, headless, and is loaded, not shown.
 /// </summary>
 [TestClass]
+[TestCategory(TestCategories.Slow)]
 public sealed class VisualBasicFormControlsTests
 {
     // Command1, Text1, Frame1 with Text2 in it, the control array Command2, Text3, and the menu mnuFile with its item mnuOpen.

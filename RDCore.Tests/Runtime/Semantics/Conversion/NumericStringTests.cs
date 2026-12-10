@@ -158,6 +158,7 @@ public sealed class NumericStringTests
     // of numbers under three regional settings, and for numbers of up to 28 characters, and of more, past what a Decimal and then a Double holds, with and
     // without an exponent.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public void IsNumber_IsWhetherTheStringLetCoercesToADouble()
     {
         RegionalSettings[] settings = [RegionalSettings.Default, new(",", ".", "€", 2049), new(",", " ", "€", 2049)];

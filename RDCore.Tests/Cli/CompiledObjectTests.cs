@@ -119,6 +119,7 @@ public sealed class CompiledObjectTests
     // object a variable declared as the interface refers to. Each Set, to a New object, is a support call the interpreter runs, no recovery; every TypeOf is
     // compiled.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task TypeOf_TestsAnInterfaceTheClassImplements()
         => await AssertAlikeAsync(Program(
             "Public Sub Main()",

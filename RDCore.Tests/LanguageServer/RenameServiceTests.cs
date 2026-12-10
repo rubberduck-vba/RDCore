@@ -286,6 +286,7 @@ public sealed class RenameServiceTests
     private static string[] ControlNames(byte[] frx) => [.. MSFormsReader.Read(frx).Form.DescendantsAndSelf().Skip(1).Select(control => control.Name)];
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AUserFormControl_IsRenamedInTheFormsFrx_WhichTheEditReplacesBeforeItEditsTheCode()
     {
         var (rename, files, frx) = UserForm(OkCode);
@@ -313,6 +314,7 @@ public sealed class RenameServiceTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AUserFormControl_AppliedByAClientThatUndoes_IsRenamedInEveryFile()
     {
         var (rename, files, frx) = UserForm(OkCode);

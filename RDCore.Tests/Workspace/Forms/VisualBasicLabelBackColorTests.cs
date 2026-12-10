@@ -10,6 +10,7 @@ namespace RDCore.Tests.Workspace.Forms;
 /// had, and making the label opaque shows that color. Once opaque, the label takes the next one.
 /// </summary>
 [TestClass]
+[TestCategory(TestCategories.Slow)]
 public sealed class VisualBasicLabelBackColorTests
 {
     private static ModuleWorkspace.WorkspaceLibraries Libraries

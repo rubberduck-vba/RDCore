@@ -134,6 +134,7 @@ public sealed class ArrayBlockTests
     // an element passed by reference is lent to the call at its address, which reads its cell while nothing else holds the array: the variable that held it
     // may be assigned something else during the call. The address is given back once for each call it was lent to.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public void AnElementLentToTwoCalls_IsReadAtItsAddress_UntilBothGiveItBack_WhileNothingElseHoldsTheArray()
     {
         var storage = Storage();

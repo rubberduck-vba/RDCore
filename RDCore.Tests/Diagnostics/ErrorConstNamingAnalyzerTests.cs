@@ -248,6 +248,7 @@ public sealed class ErrorConstNamingAnalyzerTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AVisualBasicFormsDesigner_DeclaresNothingReported()
     {
         var reported = await VisualBasicFormAsync(VisualBasicForm());
@@ -258,6 +259,7 @@ public sealed class ErrorConstNamingAnalyzerTests
     // the form's code as its code window holds it, with no designer block and no attributes: its first procedure starts at the start, where the host places
     // the members the designer declares, which no code holds; it declares none of them.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AVisualBasicFormsCode_FromItsFirstLine_IsNoDeclarationOfItsDesigner()
     {
         var reported = await VisualBasicFormAsync(VisualBasicForm("Private Sub Form_Load()", "End Sub"), "Private Sub Form_Load()\r\nEnd Sub\r\n");
@@ -266,6 +268,7 @@ public sealed class ErrorConstNamingAnalyzerTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AVisualBasicFormsCode_IsInItsInterface()
     {
         var reported = await VisualBasicFormAsync(VisualBasicForm("Public Sub Do_Something()", "End Sub"));

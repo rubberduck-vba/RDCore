@@ -32,6 +32,7 @@ public sealed class ObsoleteSyntaxFixTests
             ["Private Sub S()", "    Dim items As New Collection", "    items.Add 1", "End Sub"]);
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AnArgumentPassedByReference_IsStillPassedByReference()
         => await AssertFixedAsync(RDCoreDiagnosticId.ObsoleteCallStatement,
             ["Public Sub Main()", "    Dim x As Long", "    Call Bump(x)", "    Debug.Print x", "End Sub", "Private Sub Bump(ByRef n As Long)", "    n = n + 1", "End Sub"],
@@ -49,6 +50,7 @@ public sealed class ObsoleteSyntaxFixTests
         => await AssertFixedAsync(RDCoreDiagnosticId.ObsoleteCommentSyntax, ["Private Sub S()", comment, "End Sub"], ["Private Sub S()", written, "End Sub"]);
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("    Error 5", "    Err.Clear: Err.Raise 5", DisplayName = "an Integer literal")]
     [DataRow("    Error n", "    Err.Clear: Err.Raise CInt(n)", DisplayName = "a variable")]
     [DataRow("    Error n + 1", "    Err.Clear: Err.Raise CInt(n + 1)", DisplayName = "an expression")]
@@ -57,6 +59,7 @@ public sealed class ObsoleteSyntaxFixTests
             ["Private Sub S(ByVal n As Long)", statement, "End Sub"], ["Private Sub S(ByVal n As Long)", written, "End Sub"]);
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AnErrorRaisedOverAnotherOne_IsTheSameError()
         => await AssertFixedAsync(RDCoreDiagnosticId.ObsoleteErrorSyntax,
             ["Public Sub Main()", "    On Error Resume Next", "    Err.Raise 13, \"Elsewhere\", \"Not this one\"", "    Error 5",
@@ -66,6 +69,7 @@ public sealed class ObsoleteSyntaxFixTests
             runs: true);
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AnErrorNumberThatIsNoInteger_StillOverflows()
         => await AssertFixedAsync(RDCoreDiagnosticId.ObsoleteErrorSyntax,
             ["Public Sub Main()", "    Dim n As Long", "    n = 40000", "    On Error Resume Next", "    Error n", "    Debug.Print Err.Number", "End Sub"],
@@ -97,6 +101,7 @@ public sealed class ObsoleteSyntaxFixTests
         => await AssertFixedAsync(RDCoreDiagnosticId.ObsoleteTypeHint, ["Private Sub S()", declaration, "End Sub"], ["Private Sub S()", written, "End Sub"]);
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("Private Sub S(ByVal s$)", "Private Sub S(ByVal s As String)", DisplayName = "a parameter")]
     [DataRow("Private Sub S(Optional ByVal n& = 5)", "Private Sub S(Optional ByVal n As Long = 5)", DisplayName = "an optional parameter")]
     [DataRow("Private Sub S(ByRef a$())", "Private Sub S(ByRef a() As String)", DisplayName = "an array parameter")]
@@ -108,6 +113,7 @@ public sealed class ObsoleteSyntaxFixTests
         => await AssertFixedAsync(RDCoreDiagnosticId.ObsoleteTypeHint, ["Private c@"], ["Private c As Currency"]);
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task ADeclarationWithATypeCharacter_DeclaredAsItsType_HoldsWhatItHeld()
         => await AssertFixedAsync(RDCoreDiagnosticId.ObsoleteTypeHint,
             ["Public Sub Main()", "    Dim s$", "    s$ = 1.5", "    Debug.Print TypeName(s); s", "End Sub"],
@@ -115,6 +121,7 @@ public sealed class ObsoleteSyntaxFixTests
             runs: true);
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AReferenceWithATypeCharacter_IsWrittenWithoutIt()
         => await AssertFixedAsync(RDCoreDiagnosticId.ObsoleteTypeHint,
             ["Public Sub Main()", "    Dim s As String", "    s$ = \"x\"", "    Debug.Print s", "End Sub"],
@@ -126,6 +133,7 @@ public sealed class ObsoleteSyntaxFixTests
         => await AssertNoFixAsync(RDCoreDiagnosticId.ObsoleteTypeHint, "Private Function F$()", "End Function");
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AWhileLoop_IsWrittenDoWhile()
         => await AssertFixedAsync(RDCoreDiagnosticId.ObsoleteWhileWend,
             ["Public Sub Main()", "    Dim x As Long", "    While x < 3", "        x = x + 1", "    Wend", "    Debug.Print x", "End Sub"],
@@ -133,6 +141,7 @@ public sealed class ObsoleteSyntaxFixTests
             runs: true);
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AWhileLoop_WithAnExitDoOfAnInnerDo_IsWrittenDoWhile()
         => await AssertFixedAsync(RDCoreDiagnosticId.ObsoleteWhileWend,
             ["Public Sub Main()", "    Dim x As Long", "    While x < 3", "        Do", "            Exit Do", "        Loop", "        x = x + 1", "    Wend", "    Debug.Print x", "End Sub"],
@@ -151,6 +160,7 @@ public sealed class ObsoleteSyntaxFixTests
         => await AssertFixedAsync(RDCoreDiagnosticId.ObsoleteOnLocalErrorStatement, ["Private Sub S()", statement, "End Sub"], ["Private Sub S()", written, "End Sub"]);
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AnOnLocalErrorGoTo_IsWrittenOnErrorGoTo_AndStillHandles()
         => await AssertFixedAsync(RDCoreDiagnosticId.ObsoleteOnLocalErrorStatement,
             ["Public Sub Main()", "    On Local Error GoTo Handler", "    Debug.Print 1 / 0", "    Exit Sub", "Handler:", "    Debug.Print Err.Number", "End Sub"],
@@ -158,6 +168,7 @@ public sealed class ObsoleteSyntaxFixTests
             runs: true);
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("    Debug.Print Twice(ByVal 2)", "    Debug.Print Twice(2)", DisplayName = "a function's argument")]
     [DataRow("    Debug.Print Twice(n:=ByVal 2)", "    Debug.Print Twice(n:=2)", DisplayName = "named")]
     public async Task AByValArgumentOfAByValParameter_IsWrittenWithoutByVal(string statement, string written)

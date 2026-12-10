@@ -162,10 +162,16 @@ internal sealed class CodeActions(
             return [];
         }
 
+        // MS-VBAL §3.4: a module the program reads from its live lines is read otherwise by the editor, which edits it by none of its refactorings and by
+        // no fix that deletes code (SplitRefusal).
+        var split = workspace.DocumentOf(documentUri) is { Module.Split: true };
+
         // a client that asks for some kinds of actions only is answered those: a kind is asked for with the kinds under it.
         var only = request.Context.Only?.Select(kind => kind.ToString()).ToList();
-        bool IsAsked(CodeActionKind kind) => only is not { Count: > 0 }
-            || only.Any(asked => kind.ToString() == asked || kind.ToString().StartsWith(asked + ".", StringComparison.Ordinal));
+        bool IsAsked(CodeActionKind kind)
+            => !(split && (kind.ToString().StartsWith("refactor", StringComparison.Ordinal) || kind == CodeActionHandler.SourceSortMembers))
+            && (only is not { Count: > 0 }
+                || only.Any(asked => kind.ToString() == asked || kind.ToString().StartsWith(asked + ".", StringComparison.Ordinal)));
 
         int? version = documents.TryGetDocument(documentUri, out var held) ? held.Version : null;
         var actions = new List<CodeAction>();
@@ -181,7 +187,7 @@ internal sealed class CodeActions(
             for (var index = 0; index < (fixes?.Edits.Count ?? 0); index++)
             {
                 var editFix = fixes!.Edits[index];
-                if (editFix.Edits.Count == 0 || editFix.Version is not { } madeOf || madeOf != version
+                if (split || editFix.Edits.Count == 0 || editFix.Version is not { } madeOf || madeOf != version
                     || ForTheClient(EditOf(request.TextDocument.Uri, madeOf, editFix.Edits)) is not { } applicable)
                 {
                     continue;

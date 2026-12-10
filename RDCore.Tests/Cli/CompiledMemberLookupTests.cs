@@ -10,6 +10,7 @@ namespace RDCore.Tests.Cli;
 /// (MS-VBAL §5.3.1.9), is looked up once for a class, and again only on an object of another class than at the last call. A program runs the same either way.
 /// </summary>
 [TestClass]
+[TestCategory(TestCategories.Slow)]
 public sealed class CompiledMemberLookupTests
 {
     private static readonly (string Name, string Source)[] Classes =

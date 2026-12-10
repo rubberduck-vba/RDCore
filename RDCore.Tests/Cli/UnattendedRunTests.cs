@@ -164,6 +164,7 @@ public sealed class UnattendedRunTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("ExampleView.Show", DisplayName = "Show, modal")]
     [DataRow("ExampleView.Show vbModal", DisplayName = "Show vbModal")]
     [DataRow("ExampleView.Show vbModeless", DisplayName = "Show vbModeless")]
@@ -182,6 +183,7 @@ public sealed class UnattendedRunTests
 
     // the forms of a program that an external host hosts (rdc's automation host): the run fails before the host is asked for one.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AFormOfTheExternalHost_FailsTheRun_BeforeTheHostIsAsked()
     {
         using var host = ExternalHosts.New();

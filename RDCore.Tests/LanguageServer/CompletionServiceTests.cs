@@ -1066,6 +1066,7 @@ public sealed class CompletionServiceTests
     // the object of a With block nested past the limit (VBC00060) is still evaluated for the list, on a thread as small as one the server answers on: the static
     // semantics run on a large-stack thread of their own.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow(3)]
     [DataRow(40_000)]
     public void TheMembersOfAWithBlocksObjectNestedPastTheLimit_AreOfferedOnASmallStack(int terms)

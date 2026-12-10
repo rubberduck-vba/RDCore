@@ -180,6 +180,7 @@ public sealed class EndAndStopTests
     [DataRow("Debug.Print VarType(e)", DisplayName = "VarType's argument")]
     [DataRow("Dim r As Object: Set r = CreateObject(\"VBScript.RegExp\"): r.Pattern = \"a\": Debug.Print r.Replace(\"a\", e)",
         DisplayName = "a RegExp's replacement")]
+    [TestCategory(TestCategories.Slow)]
     public Task End_InADefaultMemberRead_EndsTheProgramThere(string read) => EndsTheProgramAt(read);
 
     [TestMethod]

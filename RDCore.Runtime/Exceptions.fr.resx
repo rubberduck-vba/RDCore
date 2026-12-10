@@ -171,6 +171,9 @@
   <data name="VBCompileError_HeaderInDeadBranchesOnly_Verbose" xml:space="preserve">
     <value>Chaque en-tête de cette procédure est dans une branche #If qui n'est pas compilée : cette instruction est donc hors de toute procédure.</value>
   </data>
+  <data name="VBCompileError_BlockedByExecutionPolicy_Verbose" xml:space="preserve">
+    <value>&apos;{0}&apos; atteint {1}, que la politique d&apos;exécution arrête : le programme ne démarre pas.</value>
+  </data>
   <data name="VBDivisionOp_DivisionByZero" xml:space="preserve">
     <value>Cette opération résulte en une division par zéro. Considérez l'ajout d'une condition pour l'éviter.</value>
   </data>

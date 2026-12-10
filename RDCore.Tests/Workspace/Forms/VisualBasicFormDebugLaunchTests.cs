@@ -20,6 +20,7 @@ namespace RDCore.Tests.Workspace.Forms;
 /// </summary>
 // the user's close is posted to the UI thread, which every RDForms window shares and every running program holds: a row that shows a form runs alone.
 [TestClass]
+[TestCategory(TestCategories.Slow)]
 [DoNotParallelize]
 public sealed class VisualBasicFormDebugLaunchTests
 {

@@ -278,6 +278,7 @@ public class OutputListSeparationTests
     // for each call it is nested in. What a decision of lExpression reads ahead is now the same at any depth, and what every decision reads together is in
     // proportion to the depth.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public void TheArgumentListOfANestedCall_IsToldFromAnOutputItem_WithoutReadingToItsEnd()
     {
         var shallow = LExpressionLookahead("Public Const X = " + NestedCalls(20) + "\r\n");
@@ -295,6 +296,7 @@ public class OutputListSeparationTests
     // a call statement whose argument is parenthesized is told from an assignment to an index (`Foo (1) = 2`) at the end of the statement, which the
     // prediction of the statement reads to once: as far again in a statement twice as long, and no further.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public void ACallStatementWithAParenthesizedArgument_IsReadAheadOnce()
     {
         var shallow = Lookahead(InProcedure("Foo (" + NestedCalls(20) + ")"));
@@ -311,6 +313,7 @@ public class OutputListSeparationTests
     // a name called after blanks in a list to print is read ahead to the end of its own argument list, and no further: as far for the last name of a list
     // as for the first.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public void NamesCalledAfterBlanks_AreEachReadAheadToTheEndOfTheirArguments()
     {
         var few = Lookahead(InProcedure("Debug.Print " + string.Join("; ", Enumerable.Repeat("F (x)", 20))));
@@ -324,6 +327,7 @@ public class OutputListSeparationTests
     // second output item as well as the name's own arguments: the prediction at each call reads to the end of its arguments, which hold every call nested
     // in it. A chain of calls each written with blanks is read ahead as the square of its depth: four times as far at twice the depth, and no further.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("x = {0}")]
     [DataRow("Debug.Print {0}")]
     [DataRow("Foo ({0})")]
@@ -339,6 +343,7 @@ public class OutputListSeparationTests
     // the forms the VBE writes, with no blanks before an argument list, are read ahead in proportion to their length: twice as far at twice the depth, and
     // no further.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("x = {0}", "F(")]
     [DataRow("Debug.Print {0}", "F(")]
     [DataRow("Foo {0}", "F(")]
@@ -359,6 +364,7 @@ public class OutputListSeparationTests
 
     // as above, for a chain of the links the VBE writes.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("x = a", "(1).b", "")]
     [DataRow("x = a", ".b(1)", "")]
     [DataRow("a", "(1).b", " = 2")]

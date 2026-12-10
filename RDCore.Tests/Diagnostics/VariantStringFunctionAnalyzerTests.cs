@@ -75,6 +75,7 @@ public sealed class VariantStringFunctionAnalyzerTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task TheFix_WritesTheDollarSign_AndTheProgramPrintsTheSame()
     {
         string[] before = ["Option Explicit", "Public Sub Main()", "    Debug.Print Left(\"abc\", 2); VBA.LCase(\"XY\")", "End Sub"];

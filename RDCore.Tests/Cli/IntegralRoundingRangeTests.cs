@@ -25,6 +25,7 @@ public sealed class IntegralRoundingRangeTests
         string.Empty);
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("Dim d As Double ;; d = 32767.3", "CInt(d)", "32767|e0", DisplayName = "CInt of 32767.3")]
     [DataRow("Dim d As Double ;; d = 32767.5", "CInt(d)", "e6", DisplayName = "CInt of 32767.5")]
     [DataRow("Dim d As Double ;; d = -32768.5", "CInt(d)", "-32768|e0", DisplayName = "CInt of -32768.5")]

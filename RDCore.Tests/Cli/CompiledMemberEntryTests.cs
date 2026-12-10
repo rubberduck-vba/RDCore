@@ -449,6 +449,7 @@ public sealed class CompiledMemberEntryTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AnObjectAMemberWasCalledOn_IsCollected_OnceNothingHoldsIt()
     {
         CompiledExecutionTests.RequirePayloads();
@@ -528,6 +529,7 @@ public sealed class CompiledMemberEntryTests
     // the bytes of a field written by the interpreter, at the field's address, in the middle of a member: compiled code reads the field after it as it now is.
     // Bump returns 8, then 170, then 3412.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AFieldWrittenAtItsAddressInAMember_IsReadByCompiledCodeAfter()
     {
         var (observed, compiled) = await AssertAlikeAsync(Program(
@@ -562,6 +564,7 @@ public sealed class CompiledMemberEntryTests
     // an error a member does not handle is its caller's, where the call is: the stack it is raised on has the member's activation, made as the interpreter
     // makes it, and the handler is the caller's - whose call of Total, beside Err.Number, compiled code makes.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AnErrorAMemberDoesNotHandle_IsRaisedOnTheStackTheInterpreterHas()
     {
         var (observed, compiled) = await AssertAlikeAsync(Program(
@@ -603,6 +606,7 @@ public sealed class CompiledMemberEntryTests
 
     // a Stop in a member, with no debugger: the program is stopped where the interpreter stops it.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AStopInAMember_StopsTheProgramWhereTheInterpreterStopsIt()
         => _ = await AssertAlikeAsync(Program(
             "Public Sub Main()",
@@ -711,6 +715,7 @@ public sealed class CompiledMemberEntryTests
     // Counted makes its 3 calls of Add and its call of Total directly: 4. When the class is edited, the symbols are defined again while Add waits, and the
     // interpreter goes on with Counted's activation once Add returns: the 2 calls of Add before it are the ones made directly.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow(null, null, 4L, DisplayName = "the program resumed")]
     [DataRow("mTotal = 100", null, 4L, DisplayName = "a field of Me assigned in the member's frame")]
     [DataRow(null, "Private mExtra As Long", 2L, DisplayName = "a field added to the class")]

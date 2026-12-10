@@ -49,6 +49,7 @@ public sealed class SetAssignmentFixTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("p = q", DisplayName = "an implicit Let")]
     [DataRow("Let p = q", DisplayName = "an explicit Let")]
     public Task AnObjectLetToAnObjectWithNoDefaultMember_IsMadeASet(string let)
@@ -56,28 +57,33 @@ public sealed class SetAssignmentFixTests
             Body("Dim p As Plain", "Dim q As New Plain", let), Body("Dim p As Plain", "Dim q As New Plain", "Set p = q"), "p Is q");
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public Task NothingLetToAnObjectWithNoDefaultMember_IsMadeASet()
         => AssertMadeASetAsync(RDCoreDiagnosticId.LetToAnObjectWithNoDefaultMember,
             Body("Dim p As Plain", "Set p = New Plain", "p = Nothing"), Body("Dim p As Plain", "Set p = New Plain", "Set p = Nothing"), "p Is Nothing");
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public Task AnObjectLetToAPropertyWithAPropertySet_IsMadeASet()
         => AssertMadeASetAsync(RDCoreDiagnosticId.LetToAnObjectWithNoDefaultMember,
             Body("Dim h As New Holder", "Dim q As New Plain", "h.Item = q"),
             Body("Dim h As New Holder", "Dim q As New Plain", "Set h.Item = q"), "h.Item Is q");
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public Task AnObjectLetToAnObjectOfItsClass_IsMadeASet_AfterTheFixThatKeepsTheLetOfTheValues()
         => AssertMadeASetAsync(RDCoreDiagnosticId.SuspiciousLetAssignment,
             Body("Dim a As New Cell", "Dim b As New Cell", "a = b"), Body("Dim a As New Cell", "Dim b As New Cell", "Set a = b"), "a Is b", choice: 1);
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public Task AnObjectLetToAnObjectVariable_IsMadeASet_AndNotGivenDefaultMembers()
         => AssertMadeASetAsync(RDCoreDiagnosticId.SuspiciousLetAssignment,
             Body("Dim o As Object", "Set o = New Cell", "Dim b As New Cell", "o = b"),
             Body("Dim o As Object", "Set o = New Cell", "Dim b As New Cell", "Set o = b"), "o Is b");
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public Task AnObjectWithNoDefaultMemberLetToAVariant_IsMadeASet()
         => AssertMadeASetAsync(RDCoreDiagnosticId.ValueOfObjectWithNoDefaultMember,
             Body("Dim v As Variant", "Dim q As New Plain", "v = q"), Body("Dim v As Variant", "Dim q As New Plain", "Set v = q"), "v Is q");

@@ -637,6 +637,7 @@ internal class RDCoreConsoleEnvironmentHostApp(
     protected override void ConfigureHandlers(IRDCoreLSPHandlerConfigurationBuilder builder)
         => builder
             .WithHandler<DefineSymbolsHandler>()
+            .WithHandler<DeadBranchesHandler>()
             .WithHandler<HostSessionStatusHandler>()
             .WithHandler<HostExecuteHandler>()
             .WithHandler<HostEntryPointsHandler>()

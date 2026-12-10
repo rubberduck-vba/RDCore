@@ -316,6 +316,7 @@ public sealed class InstallCommandTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AnInstallation_WaitsForTheOneThatHoldsTheRoot()
     {
         var tree = Tree("0.2.0");
@@ -458,6 +459,7 @@ public sealed class InstallCommandTests
 
     // the apphost finds the application beside it, rdc.dll, through the link: it resolves its own path to the file the link names.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task OffWindows_TheLinkedRdc_Starts()
     {
         if (OperatingSystem.IsWindows())

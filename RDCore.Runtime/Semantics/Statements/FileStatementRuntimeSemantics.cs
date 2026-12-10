@@ -11,9 +11,11 @@ using RDCore.SDK.Model.Types.Abstract;
 using RDCore.SDK.Model.Values.Abstract;
 using RDCore.SDK.Model.Values.Intrinsic;
 using RDCore.SDK.Model.Values.Runtime;
+using RDCore.SDK.Runtime;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Semantics.Facts;
 using RDCore.Runtime.LanguageCore.Errors;
+using RDCore.Runtime.LanguageCore.Flow;
 
 namespace RDCore.Runtime.Semantics.Statements;
 
@@ -92,10 +94,27 @@ public sealed record class FileStatementRuntimeSemantics(
             return lengthFailure;
         }
 
+        var detail = $"Open \"{path}\" For {mode} As #{fileNumber}";
+        if (!session.Environment.ExecutionPolicy.IsPassThrough
+            && Refused(session, CategoryOfOpen(session, path, mode, open.Access), open, detail) is { } refused)
+        {
+            return refused;
+        }
+
         return session.Files.TryOpen(fileNumber, path, mode, access, @lock, recordLength) is { } error
-            ? Failed(error, open, $"Open \"{path}\" For {mode} As #{fileNumber}")
+            ? Failed(error, open, detail)
             : RuntimeExecutionOutcome.Next;
     }
+
+    // the category of an Open by its mode and access, as the load decides it (PolicedCallSites.CategoriesOfOpen): where it is one of two, whether the path
+    // names a file that is there decides, the first where it does (a folder of that name is not one).
+    private static ExecutionCategory CategoryOfOpen(IRuntimeSession session, string path, VBFileMode mode, VBFileAccessMode? access)
+        => PolicedCallSites.CategoriesOfOpen(mode, access) switch
+        {
+            [var only] => only,
+            var categories => session.Files.TryGetAttributes(path, out var attributes) is null
+                && !attributes.HasFlag(RDCore.SDK.Runtime.Abstract.StdLib.VBFileAttribute.VBDirectory) ? categories[0] : categories[^1],
+        };
 
     /// <summary>
     /// Executes a <c>Print #</c> or <c>Write #</c> statement (<strong>MS-VBAL §5.4.5.8-9</strong>), or a bare <c>Print</c>,
@@ -262,6 +281,11 @@ public sealed record class FileStatementRuntimeSemantics(
         if (!TryEvaluateString(session, context, newPathName, out var newPath, out var newFailure))
         {
             return newFailure;
+        }
+
+        if (Refused(session, PolicedCallSites.CategoryOfName, statement, $"Name \"{oldPath}\" As \"{newPath}\"") is { } refused)
+        {
+            return refused;
         }
 
         return session.Files.TryRename(oldPath, newPath) is { } error
@@ -763,6 +787,14 @@ public sealed record class FileStatementRuntimeSemantics(
 
     private static RuntimeExecutionOutcome ToFailure(SDK.Runtime.Shared.RuntimeSemanticsEvaluationResult result)
         => result.IsInternalError ? RuntimeExecutionOutcome.InternalError : RuntimeExecutionOutcome.Error(result.ErrorInfo!);
+
+    // a statement the execution policy refuses, as it refuses a call of what the statement reaches (ExecutionPolicyInterceptor.Refusal): error 70, which a
+    // handler can trap, or the program stopped where the rule halts. The statements are not calls, so the pipeline never sees them.
+    private static RuntimeExecutionOutcome? Refused(IRuntimeSession session, ExecutionCategory category, StatementNode statement, string detail)
+        => session.Environment.ExecutionPolicy is { IsPassThrough: false } policy && policy[category] is { Refuses: true } rule
+            ? RuntimeExecutionOutcome.Error(Execution.External.ExecutionPolicyInterceptor.Refusal(session, rule.Mode is ExecutionPolicyMode.Halt,
+                statement.SourceLocation, detail, Execution.External.ExecutionPolicyInterceptor.ReasonFor(category)))
+            : null;
 
     private static RuntimeExecutionOutcome Failed(VBRuntimeErrorId error, StatementNode statement, string detail)
         => RuntimeExecutionOutcome.Error(VBRuntimeErrorInfo.For(error, statement.SourceLocation, detail));

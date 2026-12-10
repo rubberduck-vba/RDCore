@@ -15,6 +15,7 @@ namespace RDCore.Tests.Workspace.Forms;
 /// form's errors. The forms are hosted by RDForms, headless.
 /// </summary>
 [TestClass]
+[TestCategory(TestCategories.Slow)]
 public sealed class VisualBasicFormLifecycleTests
 {
     internal static ILibrarySource Shipped => ShippedLibrariesTests.Platform;

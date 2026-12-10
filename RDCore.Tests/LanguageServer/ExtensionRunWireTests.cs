@@ -20,6 +20,7 @@ namespace RDCore.Tests.LanguageServer;
 /// declare it is refused, and nothing it asks reaches the host.
 /// </summary>
 [TestClass]
+[TestCategory(TestCategories.Slow)]
 public sealed class ExtensionRunWireTests
 {
     // a cap on a hang, not a budget: each wait is on the answer itself, which a loaded machine gives as late as it does.

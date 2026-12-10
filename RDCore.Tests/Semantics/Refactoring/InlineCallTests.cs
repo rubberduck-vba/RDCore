@@ -60,6 +60,7 @@ public class InlineCallTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AByValParameter_IsALocalOfItsOwn()
     {
         var (before, after, module) = await BeforeAndAfterAsync(
@@ -82,6 +83,7 @@ public class InlineCallTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task ALocal_WhoseNameTheCallerHas_IsRenamed()
     {
         var (before, after, module) = await BeforeAndAfterAsync(
@@ -240,6 +242,7 @@ public class InlineCallTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AParamArray_IsAVariantArrayFromZero_OfTheArgumentsItCollects()
     {
         var (before, after, module) = await BeforeAndAfterAsync(
@@ -275,6 +278,7 @@ public class InlineCallTests
             "Public Sub Main()\r\nDim l As New Listener\r\nl.Go\r\nEnd Sub\r\n");
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task ARaiseEvent_CalledInItsClass_RaisesTheEventOfTheSameObject()
     {
         var (before, after, refusal) = Inlined(

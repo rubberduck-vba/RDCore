@@ -102,8 +102,11 @@ public sealed class HostSemanticsTests
         Assert.AreEqual(new DeclarationReferences(1, 1, 0), n.References);
     }
 
+    // with a block a branch splits, the module is read from its live lines, and what the excluded branch names is still read from the text as written.
     [TestMethod]
-    public async Task ADeclarationThatAnExcludedBranchNames_HasNoCount_ItCanBeUsedInAnotherConfiguration()
+    [DataRow(false, DisplayName = "no block is split")]
+    [DataRow(true, DisplayName = "an If is opened in each branch and closed after them")]
+    public async Task ADeclarationThatAnExcludedBranchNames_HasNoCount_ItCanBeUsedInAnotherConfiguration(bool splitBlock)
     {
         var payload = await ModuleWorkspace.SemanticsAsync([], Program(
             "Option Explicit",
@@ -112,11 +115,15 @@ public sealed class HostSemanticsTests
             "Private mHere As Long",
             "Private mUnused As Long",
             "Public Sub Main()",
+            "    Dim a As Variant: a = 1",
             "#If FEATURE Then",
             "    Debug.Print mOnlyThere",
+            splitBlock ? "    If a = 1 Then" : "    If a = 1 Then a = 2",
             "#Else",
             "    Debug.Print mHere",
+            splitBlock ? "    If a = 2 Then" : "    If a = 2 Then a = 3",
             "#End If",
+            splitBlock ? "    End If" : "    a = 4",
             "End Sub"));
 
         var declarations = payload.Modules.Single().Declarations.ToDictionary(declaration => declaration.Name, declaration => declaration.References);

@@ -432,6 +432,7 @@ public sealed class RDFormsFormHostTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AFormShownModal_WaitsUntilItIsHidden()
     {
         var host = Host();

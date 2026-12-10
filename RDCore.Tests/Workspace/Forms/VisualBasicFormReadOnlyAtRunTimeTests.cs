@@ -12,6 +12,7 @@ namespace RDCore.Tests.Workspace.Forms;
 /// as a <c>Timer</c>'s <c>Left</c> or a <c>Menu</c>'s <c>Shortcut</c>, is error 393.
 /// </summary>
 [TestClass]
+[TestCategory(TestCategories.Slow)]
 public sealed class VisualBasicFormReadOnlyAtRunTimeTests
 {
     private static ModuleWorkspace.WorkspaceLibraries Libraries

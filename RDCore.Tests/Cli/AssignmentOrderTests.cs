@@ -9,6 +9,7 @@ namespace RDCore.Tests.Cli;
 /// <c>Ob</c> write their tag to <c>Trail</c>, which shows the order.
 /// </summary>
 [TestClass]
+[TestCategory(TestCategories.Slow)]
 public sealed class AssignmentOrderTests
 {
     private static readonly (string Name, string Source) Box = ("Box", ModuleWorkspace.ClassModule("Box",

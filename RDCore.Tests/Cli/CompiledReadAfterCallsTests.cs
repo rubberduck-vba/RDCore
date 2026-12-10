@@ -96,6 +96,7 @@ public sealed class CompiledReadAfterCallsTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("s = \"a\" & Twice(i) & \",\" & shots", 5, "| a6,3;3;0 ; a4,5;5;0 |", DisplayName = "a Static")]
     [DataRow("s = \"a\" & Changed() & \",\" & Total", 5, "| a1,303;3;0 ; a1,505;5;0 |", DisplayName = "a variable of the module, which the call changes")]
     [DataRow("s = \"a\" & Changed() & \",\" & this.N", 5, "| a1,303;3;0 ; a1,505;5;0 |", DisplayName = "a field of a record, which the call changes")]
@@ -107,6 +108,7 @@ public sealed class CompiledReadAfterCallsTests
         => StringAssert.Contains(await AssertWholeAsync(Looping(statement), "Outer", calls), printed);
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("Debug.Print \"P \" & Twice(i) & \"(\" & shots & \") has played \" & i & \" turns\"", 5, DisplayName = "a Static")]
     [DataRow("Debug.Print \"a\" & Changed(); \",\" & Total", 5, DisplayName = "a variable of the module, an item after the item that calls")]
     [DataRow("Debug.Print \"a\" & G.Size; \",\" & G.Calls", 5, DisplayName = "a public variable of an object, an item after the item that calls")]
@@ -115,6 +117,7 @@ public sealed class CompiledReadAfterCallsTests
 
     // MS-VBA reads the variable when its operation is computed, after the call right of it (RD-VBAL §5.6.9.2): the interpreter reads it.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("s = shots & \",\" & Twice(i)", DisplayName = "a Static")]
     [DataRow("s = Total & \",\" & Changed() & \",\" & Total", DisplayName = "a variable of the module, left of and right of the call that changes it")]
     [DataRow("s = \"a\" & this.N & \",\" & Changed()", DisplayName = "a field of a record")]
@@ -127,6 +130,7 @@ public sealed class CompiledReadAfterCallsTests
 
     // Fails raises error 13 inside the call at the second pass, left of the read: the read is not made, and the error goes where the interpreter's goes.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("s = \"a\" & Fails(i) & \",\" & shots", DisplayName = "a Static")]
     [DataRow("s = \"a\" & Fails(i) & \",\" & Total", DisplayName = "a variable of the module")]
     [DataRow("s = \"a\" & Fails(i) & \",\" & this.N", DisplayName = "a field of a record")]
@@ -138,6 +142,7 @@ public sealed class CompiledReadAfterCallsTests
         => _ = await AssertWholeAsync(Looping(statement, "On Error Resume Next"), "Outer", statement.Contains("Bumped") ? 8 : 5);
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("s = \"a\" & Fails(i) & \",\" & shots", DisplayName = "a Static")]
     [DataRow("s = \"a\" & Fails(i) & \",\" & Total", DisplayName = "a variable of the module")]
     [DataRow("s = \"a\" & Fails(i) & \",\" & this.N", DisplayName = "a field of a record")]
@@ -150,6 +155,7 @@ public sealed class CompiledReadAfterCallsTests
 
     // the read left of the call that fails is the interpreter's under Resume Next too.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("s = shots & \",\" & Fails(i)", DisplayName = "a Static")]
     [DataRow("s = G.Calls & \",\" & Fails(i)", DisplayName = "a public variable of an object")]
     [DataRow("Debug.Print shots & \",\" & Fails(i)", DisplayName = "a Static, in a Debug.Print")]

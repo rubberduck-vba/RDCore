@@ -10,6 +10,7 @@ namespace RDCore.Tests.Cli;
 /// shows the order (MS-VBAL §5.3.1.11). Each row runs in either engine.
 /// </summary>
 [TestClass]
+[TestCategory(TestCategories.Slow)]
 public sealed class VariantTemporaryOrderTests
 {
     private static readonly (string Name, string Source) Box = ("Box", ClassModule("Box",

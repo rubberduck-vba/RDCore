@@ -23,10 +23,12 @@ public sealed class ProcedureTooLargeAnalyzerTests
     private static IEnumerable<string> Statements(int count) => Enumerable.Repeat("    x = x + 1", count);
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public void FiveThousandStatements_AreNotReported()
         => Assert.IsEmpty(Findings(Statements(ProcedureTooLargeAnalyzer.MaxStatements)));
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public void TheFiveThousandAndFirst_IsAWarning_AtTheProcedure()
     {
         var finding = Assert.ContainsSingle(Findings(Statements(ProcedureTooLargeAnalyzer.MaxStatements + 1)));
@@ -39,6 +41,7 @@ public sealed class ProcedureTooLargeAnalyzerTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public void TheStatementsOfABlock_AreCounted()
         // an If block with 3,000 statements, and 2,000 after it: 5,001 statements.
         => Assert.ContainsSingle(Findings(["    If x = 0 Then"], Statements(3_000), ["    End If"], Statements(2_000)));

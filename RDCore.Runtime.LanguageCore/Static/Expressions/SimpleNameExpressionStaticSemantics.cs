@@ -87,7 +87,7 @@ public sealed record class SimpleNameExpressionStaticSemantics : IStaticSemantic
     {
         if (name.TypeHint is not { Length: > 0 } hint
             || string.Equals(symbol.Name, name.WrittenName, StringComparison.OrdinalIgnoreCase)
-            || IsReservedFunctionOfTheLibrary(name, symbol)
+            || ReservedNameStaticSemantics.IsReservedFunctionOfTheLibrary(name, symbol)
             || symbol is not ITypedSymbol { ResolvedType: var declared }
             || declared is VBUnknownType
             || !IntrinsicVBTypes.TryResolveTypeHint(hint, out var hinted)
@@ -99,9 +99,6 @@ public sealed record class SimpleNameExpressionStaticSemantics : IStaticSemantic
         return VBCompileErrorInfo.For(VBCompileErrorId.TypeDeclarationCharacterDoesNotMatch, name.SourceLocation,
             $"'{name.WrittenName}': '{hint}' is {hinted.Name}, and '{name.IdentifierName}' is declared as {declared.Name}.");
     }
-
-    private static bool IsReservedFunctionOfTheLibrary(SimpleNameExpressionNode name, Symbol symbol)
-        => ReservedNameStaticSemantics.IsReservedName(name.IdentifierName) && RDCore.SDK.Runtime.StdLib.StandardLibrary.IsLibraryMember(symbol);
 
     internal static VBCompileErrorInfo GetResolutionErrorInfo(
         ExpressionNode expression, string name, VBCompileErrorId errorId, ImmutableArray<Symbol> candidates)

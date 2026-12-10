@@ -35,7 +35,7 @@ public static class NameClassificationStaticSemantics
         var named = expression switch
         {
             SimpleNameExpressionNode simple => context.Resolver.ResolveValue(simple, ScopeKind.Local, context.Scope.Uri).Symbol,
-            MemberAccessExpressionNode { Owner: { } namespaceOwner } access when context.Resolver.NamespaceOf(namespaceOwner, context.Scope.Uri) is { } qualifier
+            MemberAccessExpressionNode { Owner: { } namespaceOwner } access when context.NamespaceOf(namespaceOwner) is { } qualifier
                 => context.Resolver.ResolveMember(qualifier, access.Member, context.Scope.Uri).Symbol,
             _ => null,
         };

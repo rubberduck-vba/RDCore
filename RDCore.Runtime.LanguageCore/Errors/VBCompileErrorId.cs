@@ -66,6 +66,9 @@ public enum VBCompileErrorId
     #region [8000..9299]: RD-VBA reserved for future extensibility
     ForbiddenWithOptionStrict = 8000,
 
+    // a call or a statement the environment's execution policy halts, known from the bound code before the run: the program does not start (RD-VBAL §2.6.2).
+    BlockedByExecutionPolicy = 8001,
+
     /****************************************************************************************************
      * 💯 This section is intended to grow as RDCore.Parsing starts assembling the SDK-defined AST nodes.
     /****************************************************************************************************/

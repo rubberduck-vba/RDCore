@@ -108,6 +108,7 @@ public sealed class CompiledVariantArrayStatementTests
     // written, and an object it held is let go of, terminated in the statement that writes over it. That statement is the interpreter's (one recovery): a
     // number compiled code writes goes in a Variant's cell only where it holds no object.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AnElementOfAnArrayOfVariants_StartsAsEmpty_AndHoldsWhatIsWrittenOverIt()
         => await AssertCompiledAsync(Program(
             "Public Sub Main()",

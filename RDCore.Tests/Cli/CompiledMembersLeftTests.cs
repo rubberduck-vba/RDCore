@@ -11,6 +11,7 @@ namespace RDCore.Tests.Cli;
 /// same either way.
 /// </summary>
 [TestClass]
+[TestCategory(TestCategories.Slow)]
 public sealed class CompiledMembersLeftTests
 {
     private static readonly (string Name, string Source)[] Classes =

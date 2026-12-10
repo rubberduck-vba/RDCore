@@ -219,6 +219,7 @@ public sealed class ReferencedClassMemberTests
     // MS-VBAL §5.2.4.2, §5.6.10: the interface a class implements is the one its own project names. NavalLib's Ship implements NavalLib's IShape, and
     // the project's Hull the project's own IShape; the project has a Ship of its own too.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AClassOfEachProject_ImplementsTheInterfaceOfItsOwnProject_WhereBothHaveOneOfTheName()
     {
         var ship = new Source("Ship", ModuleType.ClassModule, ModuleWorkspace.ClassModule("Ship",
@@ -299,6 +300,7 @@ public sealed class ReferencedClassMemberTests
 
     // RD-VBAL §5.1: every class block is created As New and with New by its own project's code, whatever its header says of other projects.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("Class Ledger", DisplayName = "no modifier")]
     [DataRow("Private Class Ledger", DisplayName = "Private")]
     [DataRow("Public Class Ledger", DisplayName = "Public")]
@@ -486,6 +488,7 @@ public sealed class ReferencedClassMemberTests
     // makes. The Type is given a field, and the class a Class_Initialize, while the program waits after an object of Holder was made and let go of: the object
     // of Holder the run again makes has the record as the Type now declares it, and the object made for it runs the Class_Initialize.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task ATypeAndAClassOfTheReferencedProjectEditedWhileTheProgramWaits_TheObjectOfTheRunAgainHasThem()
     {
         static Source Geometry(params string[] fields) => new("Geometry", ModuleType.StdModule, ModuleWorkspace.StandardModule("Geometry",
@@ -557,6 +560,7 @@ public sealed class ReferencedClassMemberTests
     // MS-VBAL §5.3.1.1: a Friend procedure is not accessible from a project that references its project. The referencing project's code that calls one
     // early-bound is refused when it loads, with the error a call of the class's Private member is.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("c.Promote", "Promote", DisplayName = "a Friend Sub")]
     [DataRow("Debug.Print c.Badge()", "Badge", DisplayName = "a Friend Function")]
     [DataRow("Debug.Print c.Rank", "Rank", DisplayName = "a Friend Property Get")]
@@ -638,6 +642,7 @@ public sealed class ReferencedClassMemberTests
     // MS-VBAL §5.3.1.1, §5.4.3.8, §5.4.3.9: from a project that references the class's project, the Friend Let or Set of a property whose Get is Public is
     // inaccessible, as a Private one is: the assignment is refused the same way, when it loads or when it runs.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("Crew", "c.Grade = 1", "c.Mark = 1", DisplayName = "a Friend Property Let, early-bound")]
     [DataRow("Crew", "Set c.Post = Nothing", "Set c.Desk = Nothing", DisplayName = "a Friend Property Set, early-bound")]
     [DataRow("Object", "c.Grade = 1", "c.Mark = 1", DisplayName = "a Friend Property Let, through an Object")]

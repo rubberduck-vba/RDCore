@@ -140,6 +140,7 @@ public sealed class CompiledCallerWaitingTests
 
     // the header of a callee edited while the caller waits: the caller's instructions are as they were, and what they call is bound as it now is.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("ByVal y As Integer", "ByVal y As Double", "As Long", "Helper = y * 10", "Helper(i + 0.5)", DisplayName = "a parameter of another type")]
     [DataRow("ByVal y As Long", "ByRef y As Long", "As Long", "Helper = y: y = y + 100", "Helper(t)", DisplayName = "a parameter by reference")]
     [DataRow("ByVal y As Long", "ByVal y As Long, Optional ByVal z As Long = 7", "As Long", "Helper = y", "Helper(i)", DisplayName = "an optional parameter added")]
@@ -208,6 +209,7 @@ public sealed class CompiledCallerWaitingTests
         "End Function"]);
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("i As Long", "3", "For i = n To 1 Step -1", "6", DisplayName = "a Long counting down")]
     [DataRow("i As Integer", "3", "For i = 3 To 1 Step -1", "6", DisplayName = "an Integer counting down")]
     [DataRow("i As Double", "0.5", "For i = 0.5 To 2 Step 0.5", "5", DisplayName = "a Double")]
@@ -296,6 +298,7 @@ public sealed class CompiledCallerWaitingTests
 
     // the edit is the callee's where the program waits in it too: it goes on in the edited body.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task ACallee_EditedWhileACompiledCallerWaitsInAStatementTheInterpreterRuns_IsCalledAsItNowIs()
         => StringAssert.Contains(await AssertSteppedAsync(SteppedCalling.Replace("    Inner = Len(x)", "    Inner = Len(x) * 10", StringComparison.Ordinal)),
             "| 66 |");
@@ -351,6 +354,7 @@ public sealed class CompiledCallerWaitingTests
 
     // the module defined again while Outer waits, Inner edited: Outer goes on appending to the String it had.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AStringOfACompiledCaller_AppendedTo_GoesOnJoined_WhenItsModuleIsEditedWhileItWaits()
         => StringAssert.Contains(await AssertAlikeAsync(Appending, Appending.Replace("    Inner = x\r\n", "    Inner = x * 10\r\n", StringComparison.Ordinal)),
             "| <1><20><30> |");

@@ -166,6 +166,7 @@ public sealed class CompiledMemberLetTests
     // the shape of a factory with a Let of its own: the function result Set to a member of the object of the With block, which the support call reads of the
     // object the block holds. The With and the End With are compiled code's: nothing is handed to the interpreter.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AFactorysResult_IsSetToAMemberOfTheObjectOfItsWithBlock()
         => await AssertRunAsync(Program(
             "Public Log As String",
@@ -190,6 +191,7 @@ public sealed class CompiledMemberLetTests
     // a member of the object of a With block Set, as a support call, to an object compiled code holds. The With and the End With
     // are compiled code's, and the Set of the object made with New is a support call: nothing is handed to the interpreter.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AMemberOfTheObjectOfAWithBlock_IsSet()
         => await AssertRunAsync(Program(
             "Public Log As String",
@@ -295,6 +297,7 @@ public sealed class CompiledMemberLetTests
     // is what the call returned or a value compiled code evaluates. The recoveries are the 4 errors, each resumed past by the interpreter; the 4 reads of
     // Err.Number are compiled code's, and the 4 calls of Err.Clear are support calls.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AMemberOfNothing_IsError91AfterTheValueIsEvaluated()
         => await AssertRunAsync(Program(
             "Public Log As String",

@@ -477,6 +477,7 @@ public sealed class ImplementInterfaceServiceTests
     // ---- the program, before and after ----
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task ThroughTheInterface_AMemberTheClassHas_IsCalled_AndAnyOtherRaisesError5()
     {
         var answer = await _service.ImplementAsync(Document("Square.cls"), At(6, 0), CancellationToken.None);
@@ -499,6 +500,7 @@ public sealed class ImplementInterfaceServiceTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task TheHandlersWritten_ChangeNothingTheProgramDoes()
     {
         var answer = await _service.ImplementAsync(Document("Panel.cls"), At(6, 0), CancellationToken.None);
@@ -523,6 +525,7 @@ public sealed class ImplementInterfaceServiceTests
     // ---- the diagnostics, before and after ----
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("Square", 6, DisplayName = "an Implements directive")]
     [DataRow("Panel", 6, DisplayName = "a WithEvents variable")]
     public async Task AcceptingTheImplementation_LeavesNoNewDiagnostic(string module, int line)

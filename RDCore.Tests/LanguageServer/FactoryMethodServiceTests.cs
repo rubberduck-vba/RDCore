@@ -325,6 +325,7 @@ public sealed class FactoryMethodServiceTests
 
     // the factory sets the new object's properties, and nothing of the default instance it runs on.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task TheFactory_SetsTheNewObject_AndLeavesTheDefaultInstanceAsItWas()
     {
         var answer = await _service.AddAsync(Document("Order.cls"), At(4, 0), CancellationToken.None);
@@ -350,7 +351,9 @@ public sealed class FactoryMethodServiceTests
 
     [TestMethod]
     [DataRow("Order", DisplayName = "a plain class")]
-    [DataRow("Ticket", DisplayName = "a class with one interface")]    public async Task AcceptingTheFactory_LeavesNoNewDiagnostic(string module)
+    [DataRow("Ticket", DisplayName = "a class with one interface")]
+    [TestCategory(TestCategories.Slow)]
+    public async Task AcceptingTheFactory_LeavesNoNewDiagnostic(string module)
     {
         var sources = new Dictionary<string, string> { ["Order"] = Order, ["IPrintable"] = IPrintable, ["Ticket"] = Ticket };
         var answer = await _service.AddAsync(Document(module + ".cls"), At(4, 0), CancellationToken.None);

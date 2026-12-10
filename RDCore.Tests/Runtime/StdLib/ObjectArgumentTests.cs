@@ -41,6 +41,7 @@ public sealed class ObjectArgumentTests
     private static Task AssertRows(params string[] rows) => ValueRows.AssertRows(Classes, Declarations, rows);
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public Task Conversion()
         => AssertRows(
             "CInt(New DfltNum) => Integer 42",
@@ -85,6 +86,7 @@ public sealed class ObjectArgumentTests
             "TypeName(CVar(Err)) => String ErrObject");
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public Task Math()
         => AssertRows(
             "Abs(New DfltNeg) => Long 7",

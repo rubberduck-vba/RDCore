@@ -13,6 +13,7 @@ namespace RDCore.Tests.Semantics;
 /// and on an access that goes through the default member, for a code fix that writes the access out in full.
 /// </summary>
 [TestClass]
+[TestCategory(TestCategories.Slow)]
 [TestCategory(TestCategories.Wide)]
 public sealed class LibraryDefaultMemberNamesTests
 {

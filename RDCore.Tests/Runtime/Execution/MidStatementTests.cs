@@ -135,6 +135,7 @@ public sealed class MidStatementTests
     // every Start and Length of Mid and MidB, and each left out, over targets and values of an even and an odd number of bytes: the String the
     // statement leaves is the one a Byte() of the target's data, with the value's bytes written over the span, makes. A count of mismatches each.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task EveryStartAndLength_LeavesTheBytesAByteArrayWouldHold()
     {
         var printed = await Cli.ModuleWorkspace.RunAsync([], Cli.ModuleWorkspace.StandardModule("Program",

@@ -163,6 +163,7 @@ public sealed class HostDeclarationRoleTests
         DisplayName = "no event of the host's class")]
     [DataRow("GameSheet", DocClassType.ExcelWorksheet, "Public Sub Workbook_Open()", "Workbook_Open", DeclarationRole.None,
         DisplayName = "an event of another class")]
+    [TestCategory(TestCategories.Slow)]
     public async Task AHandlerOfAnEventOfADocumentsHost_HandlesIt(string module, DocClassType super, string declaration, string name, DeclarationRole expected)
     {
         var payload = await ModuleWorkspace.SemanticsAsync(

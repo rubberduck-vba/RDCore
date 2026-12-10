@@ -405,6 +405,7 @@ public sealed class CompiledIntrinsicTests
     // MS-VBAL §6.1.2.11.1.6 and §6.1.2.11.1.25: ChrW$ and ChrW of a Long, of an Integer and of a negative code, the character of every code from 0 to 300
     // and of 65,535 and -32,768; and Mid$, Mid, Left$ and Right$ of one character of each. A code outside -32,768 to 65,535 raises 5: the interpreter's.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task ChrWAndPartsOfOneCharacter_AreTheirTypedForms()
         => await AssertAlikeAsync(Program(
             "Public Sub Main()",
@@ -644,6 +645,7 @@ public sealed class CompiledIntrinsicTests
     // as each is alone: neither keeps anything, so the instruction calls nothing of the workspace. A code outside -32,768 to 65,535 raises 5: the
     // interpreter's.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AChrGivenToAnotherFunctionOfTheLibrary_IsCompiled()
         => await AssertAlikeAsync(Program(
             "Public Sub Main()",
@@ -718,6 +720,7 @@ public sealed class CompiledIntrinsicTests
     // MS-VBAL §6.1.2.4.1.1: DateAdd of a Date by each interval, a Number that is not whole rounded half to even, its parts read back by their typed forms.
     // An interval that is none, and a date made out of the range of dates, raise 5: the interpreter's, given the statement, which Resume Next goes on after.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow(1033, DisplayName = "en-US")]
     [DataRow(1036, DisplayName = "fr-FR")]
     public async Task DateAddOfADate_IsItsTypedForm(int lcid)

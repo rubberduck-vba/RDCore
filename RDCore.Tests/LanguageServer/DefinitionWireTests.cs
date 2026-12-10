@@ -31,6 +31,7 @@ namespace RDCore.Tests.LanguageServer;
 /// of the document - a program of the platform's BASIC is its lines.
 /// </summary>
 [TestClass]
+[TestCategory(TestCategories.Slow)]
 public sealed class DefinitionWireTests
 {
     // a cap on a hang, not a budget: each wait is on the answer itself, which a loaded machine gives as late as it does.

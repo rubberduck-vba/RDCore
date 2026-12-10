@@ -31,6 +31,7 @@ namespace RDCore.Tests.Cli;
 /// others.
 /// </remarks>
 [TestClass]
+[TestCategory(TestCategories.Slow)]
 [TestCategory(TestCategories.Wide)]
 public sealed class ParallelSessionsTests
 {

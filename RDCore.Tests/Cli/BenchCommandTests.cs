@@ -145,6 +145,7 @@ public sealed class BenchCommandTests
     // a folder's .doccls is what legacy Rubberduck exported of a document's code: the text of its code pane, which no project gives a host (Super), so it is
     // the standard module its text makes it, as the language server reads it (DocumentModuleTests); nothing of it is hosted.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AFoldersDocumentModule_WithNothingInIt_LoadsAsAStandardModule_AndTheCasesRun()
     {
         var fileSystem = Files(("Cases.bas", Cases), ("Tally.cls", Tally), ("ThisWorkbook.doccls", "Option Explicit\r\n"));
@@ -283,6 +284,7 @@ public sealed class BenchCommandTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task EachCase_IsRunAsManyTimesAsAsked_AndTimed()
     {
         var fileSystem = Files(("Cases.bas", Cases), ("Tally.cls", Tally));
@@ -298,6 +300,7 @@ public sealed class BenchCommandTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task EachRun_HasWhatItAllocated_AndTheCollectionsMadeWhileItRan()
     {
         var fileSystem = Files(("Cases.bas", Cases), ("Tally.cls", Tally));
@@ -311,6 +314,7 @@ public sealed class BenchCommandTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task ACaseThatCallsAnObjectOfAClass_Runs()
     {
         var fileSystem = Files(("Cases.bas", Cases), ("Tally.cls", Tally));
@@ -319,6 +323,7 @@ public sealed class BenchCommandTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task ACaseThatRaisesAnError_SaysWhich_AndIsNotRunAgain()
     {
         var fileSystem = Files(("Cases.bas", Cases), ("Tally.cls", Tally));
@@ -339,6 +344,7 @@ public sealed class BenchCommandTests
         "End Sub");
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task TheWarmUp_RunsEachCaseUntimed_BeforeItsTimedRuns_AndTheirCostsAreNotTheCases()
     {
         var fileSystem = Files(("Cases.bas", Cases), ("Tally.cls", Tally));
@@ -353,6 +359,7 @@ public sealed class BenchCommandTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task TheWarmUp_IsRunsOfTheProgram_SoTheTimedRunsComeAfterThem()
     {
         var fileSystem = Files(("Counted.bas", Counted));
@@ -367,6 +374,7 @@ public sealed class BenchCommandTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task ACaseThatRaisesAnErrorInItsWarmUp_SaysWhich_AndIsNotTimed()
     {
         var fileSystem = Files(("Cases.bas", Cases), ("Tally.cls", Tally));
@@ -380,6 +388,7 @@ public sealed class BenchCommandTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task TheWarmUp_EndsAtItsLimit_AfterItsFirstRun_HoweverFewRunsItMade()
     {
         var fileSystem = Files(("Cases.bas", Cases), ("Tally.cls", Tally));
@@ -392,6 +401,7 @@ public sealed class BenchCommandTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task TheWarmUp_EndsAtItsLimit_WhateverTheJitDoes()
     {
         var fileSystem = Files(("Cases.bas", Cases), ("Tally.cls", Tally));
@@ -406,6 +416,7 @@ public sealed class BenchCommandTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task WithoutAWarmUp_TheFirstRunIsTimed()
     {
         var fileSystem = Files(("Counted.bas", Counted));
@@ -419,6 +430,7 @@ public sealed class BenchCommandTests
     // the indentation of the shell's program is a bench of its own, which a filter selects by its name as it selects a case: a run of one case does not
     // wait for it.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("count", false, 1, DisplayName = "a filter naming one case")]
     [DataRow(BenchRunner.IndentName, true, 0, DisplayName = "its name")]
     [DataRow("indent", true, 0, DisplayName = "part of its name")]
@@ -448,6 +460,7 @@ public sealed class BenchCommandTests
 
     // a syntax error in a branch of a #If that is excluded is in no code of the module, which loads: the cases run.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task ASyntaxErrorInAnExcludedBranch_IsNoProblem_AndTheCasesRun()
     {
         var dead = Module("Dead", "Public Sub Helper()", "#If False Then", "Debug.Print 1 +", "#End If", "End Sub");
@@ -478,6 +491,7 @@ public sealed class BenchCommandTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task TheReport_IsThePhasesThenACaseALine()
     {
         var fileSystem = Files(("Cases.bas", Cases), ("Tally.cls", Tally));
@@ -502,6 +516,7 @@ public sealed class BenchCommandTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task NoWarmUp_TimesEachCaseFromItsFirstRun_AndTheReportSaysSo()
     {
         var fileSystem = Files(("Counted.bas", Counted));
@@ -519,6 +534,7 @@ public sealed class BenchCommandTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task ACaseThatFails_IsReportedInItsLine_AndTheCommandSaysSoByItsExitCode()
     {
         var fileSystem = Files(("Cases.bas", Cases), ("Tally.cls", Tally));

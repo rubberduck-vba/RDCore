@@ -42,6 +42,7 @@ public sealed class ComposedProgramFileTests
 
     // every machine of a loaded composition is composed from it: the project's files are gone, and each machine runs the program, in a state of its own.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task EveryMachine_RunsTheProgram_WithNoSource_InAStateOfItsOwn()
     {
         var (_, file) = await WriteCompositionAsync();
@@ -60,6 +61,7 @@ public sealed class ComposedProgramFileTests
 
     // the documents are the program's files as they were parsed when it was composed: what a host reads of them, their annotations included, is the same.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task TheDocuments_AreTheOnesTheProgramWasComposedWith()
     {
         var (image, file) = await WriteCompositionAsync();
@@ -96,6 +98,7 @@ public sealed class ComposedProgramFileTests
 
     // the JSON schemas describe the procedures a machine invokes, named in any case, as the program's symbols bind their parameters and their types.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task TheJsonSchemas_AreThoseOfTheProceduresAMachineInvokes_AsTheyAreBound()
     {
         var (_, file) = await WriteCompositionAsync(ModuleWorkspace.StandardModule("Program",

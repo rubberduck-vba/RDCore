@@ -191,6 +191,7 @@ public sealed class CompiledFactoryTests
     // a With block of an object a variable holds, in a loop: compiled code opens and ends it at each pass, the variable still holding the object.
     // Nothing is handed to the interpreter, and the calls are the 2 Property Lets of each pass; the Set of the object made with New is a support call.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AWithBlockOfAnObjectAVariableHolds_IsEndedInCompiledCode()
         => await AssertFactoryAsync(Program(
             "Public Log As String",

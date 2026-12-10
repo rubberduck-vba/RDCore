@@ -106,11 +106,13 @@ public sealed class CompiledBenchShapeTests
 
     // MS-VBAL §6.1.2.7.1.4: IsEmpty of a Variant that was never assigned, read in its cell.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task IsEmptyOfAVariant_InALoop_IsRunByCompiledCode()
         => await AssertRunByCompiledCodeAsync("Emptied");
 
     // MS-VBAL §5.6.9.3.2: a Variant plus a Long, the loop's counter.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task ASumOfAVariantAndALong_InALoop_IsRunByCompiledCode()
         => await AssertRunByCompiledCodeAsync("SummedOfLongs");
 
@@ -122,6 +124,7 @@ public sealed class CompiledBenchShapeTests
 
     // MS-VBAL §5.6.9.3.2, §5.6.9.3.4: a Variant plus a Double product of a Long and a Double.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AVariantPlusADouble_InALoop_IsRunByCompiledCode()
         => await AssertRunByCompiledCodeAsync("Mixed");
 

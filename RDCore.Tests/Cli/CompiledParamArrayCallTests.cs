@@ -17,6 +17,7 @@ public sealed class CompiledParamArrayCallTests
     // copy. A ParamArray given nothing is 0-based and empty: LBound is 0 and UBound -1. The computed values read variables no element refers to, which
     // compiled code reads before the call as any argument's.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AParamArrayCall_FromCompiledCode_CollectsItsArgumentsAsTheInterpreterDoes()
         => await AssertCompiledAsync(Program(
             "Public Sub Main()",

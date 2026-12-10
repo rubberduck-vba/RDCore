@@ -95,6 +95,7 @@ public sealed class IntegerDataTypeAnalyzerTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("Private Const Size As Integer = 3", "Private Const Size As Long = 3")]
     [DataRow("    Dim count As Integer", "    Dim count As Long")]
     [DataRow("Private Function Twice(ByVal n As Long) As Integer", "Private Function Twice(ByVal n As Long) As Long")]

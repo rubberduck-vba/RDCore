@@ -23,6 +23,7 @@ public sealed class ColorAndImeFunctionTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow(0, "0")]
     [DataRow(1, "8388608")]
     [DataRow(2, "32768")]
@@ -43,6 +44,7 @@ public sealed class ColorAndImeFunctionTests
         => Assert.AreEqual(expected, await Evaluate($"QBColor({color})"));
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("-1", "ERR 5")]
     [DataRow("16", "ERR 5")]
     // the argument is Let-coerced to Integer: it rounds to even, overflows, and refuses Null and text.
@@ -57,6 +59,7 @@ public sealed class ColorAndImeFunctionTests
         => Assert.AreEqual(expected, await Evaluate($"QBColor({argument})"));
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("0, 0, 0", "0")]
     [DataRow("255, 255, 255", "16777215")]
     [DataRow("1, 2, 3", "197121")]

@@ -83,6 +83,7 @@ public sealed class CompiledMemberFieldReadTests
 
     // an enumeration variable and a Double one, each read in its own kind.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AVariableOfAnObject_OfAnEnumerationOrADouble_IsReadInItsKind()
         => await AssertFieldAsync(Program([.. States,
             "Public Sub Main()",
@@ -123,6 +124,7 @@ public sealed class CompiledMemberFieldReadTests
 
     // a variable of the default instance of a class.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AVariableOfTheDefaultInstance_IsReadInItsCell()
         => await AssertFieldAsync(Program([.. States,
             "Public Sub Main()",
@@ -139,6 +141,7 @@ public sealed class CompiledMemberFieldReadTests
 
     // a member called, and a variable read, of the object an object field of a record of the procedure holds: as a statement, as an operand, in a condition.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AMemberOfAnObjectFieldOfARecord_IsCalledAndReadOnTheObjectItHolds()
         => await AssertFieldAsync(Program([.. States,
             "Private Type Pair",

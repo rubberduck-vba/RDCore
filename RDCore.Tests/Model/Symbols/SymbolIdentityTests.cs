@@ -164,6 +164,7 @@ public sealed class SymbolIdentityTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public void ExcelsWorksheetType_IsNamedType_AndAHoverSaysItIsAMemberOfTheWorksheet()
     {
         var directory = new DirectoryInfo(AppContext.BaseDirectory);
@@ -183,6 +184,7 @@ public sealed class SymbolIdentityTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public void NoTwoDeclarationsOfAModuleOfTheBenchCorpus_ShareASemanticId()
     {
         // the bench corpus is rdc's.

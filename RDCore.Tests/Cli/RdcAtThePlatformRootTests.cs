@@ -10,6 +10,7 @@ namespace RDCore.Tests.Cli;
 /// <c>rdc</c> is in, whatever root its environment names.
 /// </summary>
 [TestClass]
+[TestCategory(TestCategories.Slow)]
 [TestCategory("External host")]
 public sealed class RdcAtThePlatformRootTests
 {

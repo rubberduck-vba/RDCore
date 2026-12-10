@@ -127,6 +127,7 @@ public sealed class ExtensionLibraryHostTests
 
     // the composition names the library, which is not in the platform: the host that loads it gives the library's code, and its machines call it.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task ALoadedComposition_NamesTheLibraryOfAnExtension_AndCallsTheOneItsHostGives()
     {
         var (image, file) = await WriteCompositionAsync();
@@ -153,6 +154,7 @@ public sealed class ExtensionLibraryHostTests
 
     // a result call of the invocation names the library's standard module as Library.Module, and its provider answers it: the run's value is its value.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task ACallOfTheInvocation_OfAStandardModuleOfTheLibraryOfAnExtension_IsAnsweredByItsProvider()
     {
         var (_, file) = await WriteCompositionAsync();
@@ -176,6 +178,7 @@ public sealed class ExtensionLibraryHostTests
     // MS-VBAL §5.2.4.2, §5.6.7: the class implements both of the library's interfaces, TypeOf says so, and a call through a variable of the interface
     // runs the class's implementation, which the library's provider is not asked for.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AClassOfTheProgram_ImplementsTheInterfacesOfTheLibraryOfAnExtension()
     {
         var (_, file) = await WriteCompositionAsync();
@@ -192,6 +195,7 @@ public sealed class ExtensionLibraryHostTests
     // a machine made after the first loads the program's code without checking it again: its code binds the library's names and implements its interfaces
     // as the first machine's does.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AMachineAfterTheFirst_CallsTheLibraryOfAnExtension_AndImplementsItsInterfaces_AsTheFirstDoes()
     {
         var (_, file) = await WriteCompositionAsync();
@@ -216,6 +220,7 @@ public sealed class ExtensionLibraryHostTests
     // an object the library made is the JSON object of the Property Gets its library describes, each answered by the library's provider, an object among
     // them converted as its own is, and Nothing as null; its method is not called.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AnObjectOfTheLibraryOfAnExtension_IsTheJsonObjectOfItsPropertyGets()
     {
         var (_, file) = await WriteCompositionAsync();
@@ -234,6 +239,7 @@ public sealed class ExtensionLibraryHostTests
     // a hook of the invocation names the library's interface: the class's implementation runs before its procedure, and an object it returns answers for
     // the procedure, as the run's value; Nothing lets the procedure run.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("go", "\"hello\"", DisplayName = "Nothing: the procedure runs")]
     [DataRow("stop", "{\"Text\":\"answered\"}", DisplayName = "an object: it answers for the procedure")]
     public async Task AHookOfTheInvocation_OnAnInterfaceOfTheLibraryOfAnExtension_RunsTheClasssImplementation(string name, string expected)

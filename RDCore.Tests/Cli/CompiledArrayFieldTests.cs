@@ -75,6 +75,7 @@ public sealed class CompiledArrayFieldTests
 
     // each object's grid is its own, filled through its bounds and read and written element by element: none of it is the interpreter's.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task TheGridOfThis_IsEachObjectsOwn()
         => await AssertCompiledAsync(Program(
             "Public Sub Main()",

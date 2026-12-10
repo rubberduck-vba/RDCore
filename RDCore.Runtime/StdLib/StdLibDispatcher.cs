@@ -11,6 +11,7 @@ using RDCore.SDK.Model.Values.Abstract;
 using RDCore.SDK.Model.Values.Bindings;
 using RDCore.SDK.Model.Values.Intrinsic;
 using RDCore.SDK.Model.Values.Runtime;
+using RDCore.SDK.Runtime;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Runtime.Shared;
 using RDCore.SDK.Runtime.StdLib;
@@ -86,7 +87,10 @@ public sealed class StdLibDispatcher : IExternalCallProvider
             [typeof(IStdGlobalClass)] = new StdGlobal(session),
             [typeof(IStdUserFormsClass)] = new StdUserForms(session, objects.Enumerators),
             [typeof(IStdFormsClass)] = new StdForms(session, objects.Enumerators),
-        });
+        })
+        {
+            SettingsInRegistry = KeepsSettingsInRegistry(session.Environment),
+        };
     }
 
     /// <summary>
@@ -132,6 +136,26 @@ public sealed class StdLibDispatcher : IExternalCallProvider
     /// them here would report as unimplemented what only has not been asked of the right provider.
     /// </remarks>
     public bool CanDispatch(ExternalCallRequest request) => StandardLibrary.IsLibraryMember(request.Member);
+
+    /// <summary>
+    /// Whether <c>SaveSetting</c>, <c>GetSetting</c>, <c>GetAllSettings</c> and <c>DeleteSetting</c> reach the Windows Registry
+    /// (<see cref="ExecutionCategory.Registry"/>), rather than the workspace application settings, which are the workspace's own file.
+    /// </summary>
+    public bool SettingsInRegistry { get; init; }
+
+    // where the legacy settings members keep their settings: the Windows Registry where the environment asks for it and this is Windows, the workspace
+    // application settings otherwise (RD-VBAL §2.1.1). MachinePlatform composes them by it, and the policy decides them by it.
+    [System.Runtime.Versioning.SupportedOSPlatformGuard("windows")]
+    internal static bool KeepsSettingsInRegistry(RuntimeEnvironmentProfile environment) => environment.LegacyRegistrySettings && OperatingSystem.IsWindows();
+
+    // what the member's declaration states (StdLibCategoryAttribute), read off its symbol.
+    public ExecutionCategory CategoryOf(ExternalCallRequest request)
+        => CategoryOf(request.Member.GetProperty(StdLibSymbolProperties.Category), SettingsInRegistry);
+
+    // the category a member whose declaration states one reaches: a settings member reaches the workspace application settings where the settings are not
+    // kept in the registry. The run decides a call by it, and the load a call site.
+    internal static ExecutionCategory CategoryOf(ExecutionCategory declared, bool settingsInRegistry)
+        => declared is ExecutionCategory.Registry && !settingsInRegistry ? ExecutionCategory.Workspace : declared;
 
     /// <inheritdoc/>
     public RuntimeSemanticsEvaluationResult Dispatch(ExternalCallRequest request, IRuntimeSymbolResolver resolver)

@@ -22,6 +22,7 @@ public sealed class CalleeObjectVariableTests
     ];
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AnObjectOnlyACalleesVariableHolds_IsDestroyedWhereItIsLetGoOf_AndOneItReturns_WhereTheCallerLetsGoOfIt()
         => _ = await AssertAlikeAsync(Program(
             "Public Sub Main()",

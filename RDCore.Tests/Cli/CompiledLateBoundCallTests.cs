@@ -9,6 +9,7 @@ namespace RDCore.Tests.Cli;
 /// <c>Nothing</c>, are the interpreter's. A program runs the same either way.
 /// </summary>
 [TestClass]
+[TestCategory(TestCategories.Slow)]
 public sealed class CompiledLateBoundCallTests
 {
     // each row folds what each call gives into the number it prints, in order: a call made on the wrong object, of the wrong member, or with the wrong

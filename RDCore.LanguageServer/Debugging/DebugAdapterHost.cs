@@ -28,19 +28,20 @@ internal sealed class DebugAdapterHost(DebugAdapterTransport transport) : AppHos
 
     protected override void Configure(IConfigurationBuilder configuration, IServiceCollection services, string[] args)
     {
-        configuration.AddInMemoryCollection(Arguments(args).ToConfigurationOverrides());
+        configuration.AddInMemoryCollection(Arguments(args, WorkspaceOrScratch).ToConfigurationOverrides());
         configuration.AddInMemoryCollection([new("Configuration:Server:CaptureChildOutput", bool.TrueString)]);
     }
 
     // the command line as the platform's applications parse it: a relative workspace is read against the current directory, where whoever started the
     // adapter is.
-    internal static SdkAppCommandLineArgs Arguments(string[] args)
+    internal static SdkAppCommandLineArgs Arguments(string[] args, Func<string?, string> workspaceOrScratch)
     {
         var parsed = SdkCommandLine.Parse(args)
             ?? throw new ArgumentException($"Could not parse command-line arguments: {string.Join(" ", args)}");
 
-        // a debug adapter debugs a workspace, and cannot start without one.
-        var workspace = parsed.WorkspaceUri ?? throw new ArgumentNullException(nameof(SdkAppCommandLineArgs.WorkspaceUri));
+        // every component reads its workspace from a folder: an adapter started on none, as a client with no folder open starts it to run a file, is started on
+        // a scratch workspace, as a server is.
+        var workspace = workspaceOrScratch(parsed.WorkspaceUri);
 
         // the components of the platform are told the workspace as a URI, which writes the drive of a path in lower case; and every symbol is addressed by the root it
         // was defined under. The root is said once, the way they will all say it.
@@ -57,7 +58,8 @@ internal sealed class DebugAdapterHost(DebugAdapterTransport transport) : AppHos
 }
 
 /// <summary>
-/// Starts the language server's executable as a debug adapter: <c>RDCore.LanguageServer --dap --workspace &lt;uri&gt;</c>.
+/// Starts the language server's executable as a debug adapter: <c>RDCore.LanguageServer --dap --workspace &lt;uri&gt;</c>, or with no workspace, to run a file
+/// outside any.
 /// </summary>
 internal static class DebugAdapterEntry
 {

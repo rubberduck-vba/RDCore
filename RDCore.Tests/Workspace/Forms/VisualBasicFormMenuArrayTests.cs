@@ -202,6 +202,7 @@ public sealed class VisualBasicFormMenuArrayTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow(2, DisplayName = "an element of the form's file")]
     [DataRow(1, true, DisplayName = "an element the program loaded")]
     public async Task AnElementsClick_RunsTheArraysHandler_WithItsIndex(int index, bool loaded = false)

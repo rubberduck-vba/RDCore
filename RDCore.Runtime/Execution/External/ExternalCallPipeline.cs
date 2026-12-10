@@ -53,7 +53,41 @@ public sealed record class ExternalCallPipeline(
         IEnumerable<IExternalCallProvider> providers,
         IEnumerable<IExternalCallInterceptor>? interceptors = null,
         IEnumerable<IExternalCallProvider>? implementations = null)
-        => new(session, [new ExecutionPolicyInterceptor(session.Environment.ExecutionPolicy, implementations), .. interceptors ?? []], [.. providers]);
+    {
+        return new(session, [new ExecutionPolicyInterceptor(session.Environment.ExecutionPolicy, implementations), .. interceptors ?? []], [.. providers]);
+    }
+
+    // the provider that runs a call: the first that accepts it, in order.
+    private IExternalCallProvider? RunnerOf(ExternalCallRequest request)
+    {
+        foreach (var provider in Providers)
+        {
+            if (provider.CanDispatch(request))
+            {
+                return provider;
+            }
+        }
+
+        return null;
+    }
+
+    // the provider that runs a call, found when it is first asked for: once per call, and never for a call the policy refuses before it needs one (a
+    // refused Automation call asks no automation server whether it is there, which would start the external host). A default one has none.
+    internal struct Runner(ExternalCallPipeline pipeline, ExternalCallRequest request)
+    {
+        private IExternalCallProvider? _provider;
+        private bool _found;
+
+        public IExternalCallProvider? Get()
+        {
+            if (!_found && pipeline is not null)
+            {
+                (_provider, _found) = (pipeline.RunnerOf(request), true);
+            }
+
+            return _provider;
+        }
+    }
 
     /// <inheritdoc/>
     public RuntimeSemanticsEvaluationResult Invoke(ExternalCallRequest request, IRuntimeSymbolResolver resolver)
@@ -65,53 +99,55 @@ public sealed record class ExternalCallPipeline(
             request = request with { IsAnsweredByPlatform = true };
         }
 
+        // the provider is found once, where the platform's policy first needs it or after the interceptors: the policy decides the call by what that
+        // provider says of it, and the provider then runs it.
+        var runner = new Runner(this, request);
         foreach (var interceptor in Interceptors)
         {
-            if (interceptor.Intercept(request, Session) is { IsBlocked: true } decision)
+            // the platform's policy reads the arguments of a call whose category depends on them; any other interceptor is given the call as it is.
+            var decision = interceptor is ExecutionPolicyInterceptor policy
+                ? policy.Intercept(request, ref runner, resolver)
+                : interceptor.Intercept(request, Session);
+            if (decision.IsBlocked)
             {
-                // MS-VBAL has a code for exactly this, so a handler written for VBA behaves as its author
-                // expected: 70, "Permission denied". The verbose says which call, arguments and all, which is
-                // the difference between a diagnostic and a shrug.
-                return RuntimeSemanticsEvaluationResult.Error(VBRuntimeErrorInfo.For(
-                    VBRuntimeErrorId.PermissionDenied, request.CallSite,
-                    $"{request.Describe()} was blocked: {decision.Reason}"));
+                // MS-VBAL has a code for a blocked call, so a handler written for VBA behaves as its author expected: 70, "Permission denied". A halted
+                // call stops the program, whatever handler it has. The verbose says which call, arguments and all.
+                return RuntimeSemanticsEvaluationResult.Error(
+                    ExecutionPolicyInterceptor.Refusal(Session, decision.IsHalted, request.CallSite, request.Describe(), decision.Reason!));
             }
         }
 
-        foreach (var provider in Providers)
+        if (runner.Get() is not { } provider)
         {
-            if (provider.CanDispatch(request))
-            {
-                // what the call returned is the value of the expression, which the statement holds until it is over (ObjectReferences.HoldTemporarily):
-                // an object a library made for it - CreateObject's, an enumerator - lives until whatever it is assigned to holds it.
-                RuntimeSemanticsEvaluationResult result;
-                using (platform.Answering(request))
-                {
-                    result = provider.Dispatch(request, resolver);
-                }
-
-                // a handler of an event the call raised ended the program - an End, a debugger that ended it there - and the statement that made the call has
-                // no answer to go on with: the call ends with the program, as the session says (MS-VBAL 5.4.2.20's End runs nothing more of it).
-                if (Session.Halt.Pending is RuntimeHaltKind.End)
-                {
-                    return RuntimeSemanticsEvaluationResult.InternalError();
-                }
-
-                if (result.IsSuccess)
-                {
-                    ObjectReferences.HoldTemporarily(Session, result.Result);
-                }
-
-                return result;
-            }
+            return Unreachable(request);
         }
 
-        return Unreachable(request);
+        // what the call returned is the value of the expression, which the statement holds until it is over (ObjectReferences.HoldTemporarily):
+        // an object a library made for it (CreateObject's, an enumerator) lives until whatever it is assigned to holds it.
+        RuntimeSemanticsEvaluationResult result;
+        using (platform.Answering(request))
+        {
+            result = provider.Dispatch(request, resolver);
+        }
+
+        // a handler of an event the call raised ended the program (an End, a debugger that ended it there), and the statement that made the call has
+        // no answer to go on with: the call ends with the program, as the session says (the End of MS-VBAL §5.4.2.20 runs nothing more of it).
+        if (Session.Halt.Pending is RuntimeHaltKind.End)
+        {
+            return RuntimeSemanticsEvaluationResult.InternalError();
+        }
+
+        if (result.IsSuccess)
+        {
+            ObjectReferences.HoldTemporarily(Session, result.Result);
+        }
+
+        return result;
     }
 
     // a call of a function of the standard library made without the pipeline, as compiled code makes it: when the only interceptor is the platform's
-    // own policy, which refuses automation and library imports but never a function of the library, and when the library is the provider the
-    // pipeline would give it to. Any other interceptor, an extension's or an analysis's, keeps the pipeline and sees every call. What the
+    // own policy, with nothing to decide of the member (ExecutionPolicyInterceptor.LetsThrough), and when the library is the provider the pipeline
+    // would give it to. Any other interceptor, an extension's or an analysis's, keeps the pipeline and sees every call. What the
     // call returns is held as the pipeline holds it.
     internal bool TryCallLibraryDirectly(
         VBTypeMemberSymbol member, IRuntimeValue[] arguments, IRuntimeSymbolResolver resolver, out RuntimeSemanticsEvaluationResult result)
@@ -174,12 +210,15 @@ public sealed record class ExternalCallPipeline(
         // member of a class by its object too (TryCallLibraryMemberDirectly).
         var request = new ExternalCallRequest(member, [], default);
         if (StdLibDispatcher.HasReceiver(member) != onAnObject || request.IsAutomation || request.IsLibraryImport
-            || Interceptors.Any(interceptor => interceptor is not ExecutionPolicyInterceptor))
+            || Interceptors is not [ExecutionPolicyInterceptor policy])
         {
             return null;
         }
 
-        return Providers.FirstOrDefault(provider => provider.CanDispatch(request)) as StdLibDispatcher;
+        // the policy decides the member once, here, and never on the direct path: a member it has something to decide of keeps the pipeline.
+        return RunnerOf(request) is StdLibDispatcher library && policy.LetsThrough(library, request)
+            ? library
+            : null;
     }
 
     // nothing here can run it. For a library import that is "the library call could not be made", which is what error 48 says, and for a member of a

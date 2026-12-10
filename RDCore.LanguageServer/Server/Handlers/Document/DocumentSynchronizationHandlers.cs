@@ -21,7 +21,7 @@ internal sealed class DidOpenTextDocumentHandler(IDocumentLifecycleService lifec
         var document = request.TextDocument.Uri.ToUri();
         try
         {
-            lifecycle.Opened(document, request.TextDocument.Text, request.TextDocument.Version ?? 0);
+            lifecycle.Opened(document, request.TextDocument.Text, request.TextDocument.Version ?? 0, request.TextDocument.LanguageId);
         }
         finally
         {

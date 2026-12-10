@@ -994,6 +994,7 @@ public sealed class ProgramExecutionTests
 
     // the module of a breakpoint is the module named, whatever else the name means in code: a class's name is no value, and a form's is its default instance.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("Greeter", DisplayName = "a class module")]
     [DataRow("ExampleView", DisplayName = "a form module")]
     [DataRow("Helpers", DisplayName = "a standard module")]

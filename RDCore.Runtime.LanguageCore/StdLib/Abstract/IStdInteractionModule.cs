@@ -1,5 +1,6 @@
 ﻿using RDCore.SDK.Model.Errors;
 using RDCore.SDK.Model.Values.Intrinsic;
+using RDCore.SDK.Runtime;
 using RDCore.SDK.Runtime.Abstract.StdLib;
 using RDCore.SDK.Runtime.Shared;
 
@@ -114,6 +115,7 @@ public interface IStdInteractionModule
     /// </remarks>
     /// <param name="key">A <see cref="VBStringValue"/>, or a data value that is let-coercible to <see cref="VBLongValue"/>.</param>
     /// <returns>A <see cref="RuntimeSemanticsEvaluationResult"/> object encapsulating the result of the successful operation, or the error metadata otherwise.</returns>
+    [StdLibCategory(ExecutionCategory.Environment)]
     RuntimeSemanticsEvaluationResult<VBVariantValue> Environ(VBVariantValue key);
     /// <summary>
     /// <strong>MS-VBAL 6.1.2.8.1.6 Environ$</strong>
@@ -123,6 +125,7 @@ public interface IStdInteractionModule
     /// </remarks>
     /// <param name="key">A <see cref="VBStringValue"/>, or a data value that is let-coercible to <see cref="VBLongValue"/>.</param>
     /// <returns>A <see cref="RuntimeSemanticsEvaluationResult"/> object encapsulating the result of the successful operation, or the error metadata otherwise.</returns>
+    [StdLibCategory(ExecutionCategory.Environment)]
     [StdLibMember("Environ$", IsStringForm = true)]
     RuntimeSemanticsEvaluationResult<VBStringValue> EnvironString(VBVariantValue key);
 
@@ -138,6 +141,7 @@ public interface IStdInteractionModule
     /// <param name="appName">A <see cref="VBStringValue"/> expression containing the name of the application or project whose key settings are requested.</param>
     /// <param name="section">A <see cref="VBStringValue"/> expression containing the name of the configuration section whose key settings are requested.</param>
     /// <returns>A <see cref="RuntimeSemanticsEvaluationResult"/> object encapsulating the result of the successful operation, or the error metadata otherwise.</returns>
+    [StdLibCategory(ExecutionCategory.Registry)]
     RuntimeSemanticsEvaluationResult<VBVariantValue> GetAllSettings(VBStringValue appName, VBStringValue section);
     /// <summary>
     /// 🧩 <strong>RD-VBAL 6.1.2.8.1.7.1 GetAllJsonSettings</strong><br/>
@@ -161,6 +165,7 @@ public interface IStdInteractionModule
     /// </remarks>
     /// <param name="pathName">A <see cref="VBStringValue"/> expression containing a file name. May specify a <em>mapped drive</em> and/or a <em>directory/folder path</em>.</param>
     /// <returns>A <see cref="RuntimeSemanticsEvaluationResult"/> object encapsulating the result of the successful operation, or the error metadata otherwise.</returns>
+    [StdLibCategory(ExecutionCategory.FileSystemRead)]
     [StdLibMember(ReturnType = typeof(VBFileAttribute))]
     RuntimeSemanticsEvaluationResult<VBLongValue> GetAttr(VBStringValue pathName);
 
@@ -197,6 +202,7 @@ public interface IStdInteractionModule
     /// <param name="key">A <see cref="VBStringValue"/> expression containing the <em>key</em> of the requested <em>key setting</em> value.</param>
     /// <param name="defaultValue">A <see cref="VBVariantValue"/> expression containing the value to return if no value is set in the key setting.<br/><strong>Optional</strong>: defaults to <see cref="VBStringValue.ZeroLengthString"/>.</param>
     /// <returns>A <see cref="RuntimeSemanticsEvaluationResult"/> object encapsulating the result of the successful operation, or the error metadata otherwise.</returns>
+    [StdLibCategory(ExecutionCategory.Registry)]
     RuntimeSemanticsEvaluationResult<VBVariantValue> GetSetting(VBStringValue appName, VBStringValue section, VBStringValue key, VBVariantValue? defaultValue = default);
     /// <summary>
     /// 🧩 <strong>RD-VBAL 6.1.2.8.1.10.1 GetJsonSetting</strong><br/>
@@ -295,6 +301,7 @@ public interface IStdInteractionModule
     /// <param name="path">A <see cref="VBStringValue"/> expression containing the name of the program to run, and any arguments or command-line switches it takes.</param>
     /// <param name="windowStyle">A <see cref="VBIntegerValue"/> (<see cref="VBAppWinStyle"/>) expression containing a value that sets the <em>style</em> of the window in which the program is to be executed.<br/><strong>Optional</strong>: <see cref="VBAppWinStyle.VBMinimizedFocus"/> unless specified otherwise.</param>
     /// <returns>A <see cref="RuntimeSemanticsEvaluationResult"/> object encapsulating the result of the successful operation, or the error metadata otherwise.</returns>
+    [StdLibCategory(ExecutionCategory.ProcessLaunch)]
     RuntimeSemanticsEvaluationResult<VBDoubleValue> Shell(VBVariantValue path, VBAppWinStyle windowStyle = VBAppWinStyle.VBMinimizedFocus);
 
     /// <summary>
@@ -341,6 +348,7 @@ public interface IStdInteractionModule
     /// <param name="title">A <see cref="VBStringValue"/> expression containing the title in the title bar of the application window to activate, or the task ID that <see cref="Shell"/> returned.</param>
     /// <param name="wait">A <see cref="VBBooleanValue"/> expression specifying whether the calling application has the focus before activating another.<br/><strong>Optional</strong>: <c>False</c> unless specified otherwise, which activates the application immediately.</param>
     /// <returns>A <see cref="RuntimeSemanticsEvaluationResult"/> object encapsulating the result of the successful operation, or the error metadata otherwise.</returns>
+    [StdLibCategory(ExecutionCategory.Keystrokes)]
     RuntimeSemanticsEvaluationResult AppActivate(VBVariantValue title, VBVariantValue? wait = default);
 
     /// <summary>
@@ -365,6 +373,7 @@ public interface IStdInteractionModule
     /// <param name="section">A <see cref="VBStringValue"/> expression containing the name of the section where the key setting is being deleted.<br/><strong>Optional</strong>: given only the application name, every section of the application is deleted; given the section as well, the section is deleted with all of its key settings.</param>
     /// <param name="key">A <see cref="VBStringValue"/> expression containing the name of the key setting being deleted.<br/><strong>Optional</strong>.</param>
     /// <returns>A <see cref="RuntimeSemanticsEvaluationResult"/> object encapsulating the result of the successful operation, or the error metadata otherwise.</returns>
+    [StdLibCategory(ExecutionCategory.Registry)]
     RuntimeSemanticsEvaluationResult DeleteSetting(VBStringValue appName, VBStringValue? section = default, VBStringValue? key = default);
 
     /// <summary>
@@ -379,6 +388,7 @@ public interface IStdInteractionModule
     /// <param name="key">A <see cref="VBStringValue"/> expression containing the name of the key setting being saved.</param>
     /// <param name="setting">A <see cref="VBStringValue"/> expression containing the value the key is being set to.</param>
     /// <returns>A <see cref="RuntimeSemanticsEvaluationResult"/> object encapsulating the result of the successful operation, or the error metadata otherwise.</returns>
+    [StdLibCategory(ExecutionCategory.Registry)]
     RuntimeSemanticsEvaluationResult SaveSetting(VBStringValue appName, VBStringValue section, VBStringValue key, VBStringValue setting);
     /// <summary>
     /// 🧩 <strong>RD-VBAL 6.1.2.8.2.4.1 SaveJsonSetting</strong><br/>
@@ -405,6 +415,7 @@ public interface IStdInteractionModule
     /// <param name="string">A <see cref="VBStringValue"/> expression specifying the keystrokes to send.</param>
     /// <param name="wait">A <see cref="VBBooleanValue"/> expression specifying the wait mode.<br/><strong>Optional</strong>: <c>False</c> unless specified otherwise, which returns control to the procedure immediately after the keys are sent. With <c>True</c>, the keystrokes <strong>must</strong> be processed before control is returned.</param>
     /// <returns>A <see cref="RuntimeSemanticsEvaluationResult"/> object encapsulating the result of the successful operation, or the error metadata otherwise.</returns>
+    [StdLibCategory(ExecutionCategory.Keystrokes)]
     RuntimeSemanticsEvaluationResult SendKeys(VBStringValue @string, VBVariantValue? wait = default);
 
     #endregion

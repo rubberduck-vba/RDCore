@@ -41,6 +41,7 @@ public sealed class DeclareOnLinuxTests
 
     // a function that ends the process that called it is the external host's end, not the session's: the program is told, as error 49, and goes on.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AFunctionThatEndsTheProcessThatCalledIt_IsBadDllCallingConvention_AndTheProgramGoesOn()
     {
         using var host = RDCore.Tests.External.ExternalHosts.New();

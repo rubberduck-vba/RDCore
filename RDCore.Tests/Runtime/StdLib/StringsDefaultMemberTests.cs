@@ -20,6 +20,7 @@ public sealed class StringsDefaultMemberTests
         => Run(string.Empty, setup, "On Error GoTo Handler", statement, "Exit Sub", "Handler:", "Debug.Print \"ERR \" & Err.Number");
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AnObject_IsItsDefaultMembersValue()
         => CollectionAssert.AreEqual(new[] { "du", "DUCK", "1.50", "42.00", "ddd", "42-duck", "4", "2", "uc" }, await Run(string.Empty,
             "Dim s As New DfltStr, n As New DfltNum, d As New DfltDbl, c As New DfltChain",
@@ -40,6 +41,7 @@ public sealed class StringsDefaultMemberTests
             "Debug.Print IsNull(Left(o, 1))"));
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     // MS-VBAL 5.6.2.2 and 5.6.2.3, and MS-VBA (recorded in Excel): no default member is 438, a default member that takes an argument is 450, and an
     // object a default member returned that has no value - DfltObj's Collection - is 13.
     [DataRow("Dim o As New Class1", "438")]

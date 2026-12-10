@@ -193,6 +193,7 @@ public sealed class CompiledRecordObjectFieldTests
     // LSet of a record over another (MS-VBAL §5.4.3.6) is the interpreter's, and gives each object field a counted copy of the other's reference: the object
     // is then held by both fields, and a Set of either to Nothing lets go of it only when the other no longer holds it.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task ARecordLSetOverAnother_HoldsItsObjectCounted()
         => await AssertAlikeAsync(Module(
             "Public Sub Main()",
@@ -272,6 +273,7 @@ public sealed class CompiledRecordObjectFieldTests
     // `this.Owner` is each object's own, Set and compared where Me holds the record: an owner held only by a child's field lives as long as the child holds it,
     // and goes when the child lets go of it.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task TheOwnerOfThis_IsEachObjectsOwn()
     {
         var program = Program(

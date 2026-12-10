@@ -147,6 +147,7 @@ public sealed class AnnotationCompletionTests
     // the core extension as the platform has it: its manifest is what describe-ext writes of its assembly, the language server finds it in the extensions
     // folder and starts, and the language server does not reference the extension's assembly.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task TheCoreAnnotations_AreOffered_FromTheManifestTheDiagnosticsExtensionIsDescribedBy()
     {
         Assert.IsFalse(typeof(CoreLanguageServerApp).Assembly.GetReferencedAssemblies().Any(reference => reference.Name == "RDCore.Diagnostics"),

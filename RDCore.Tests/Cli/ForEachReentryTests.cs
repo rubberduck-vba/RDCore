@@ -131,6 +131,7 @@ public sealed class ForEachReentryTests
             "Resume Next");
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AnErrorRaisedInTheLoop_HandledPastIt_ThatResumesNext_GoesOnOverTheSameArray()
         => await AssertPrintsAsync("handler 5|at 1|at 2|after|gone 1|gone 2|end",
             "Dim V As Variant, N As Long",
@@ -162,6 +163,7 @@ public sealed class ForEachReentryTests
             "Return");
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task ACollectionAFunctionReturned_ThatALoopRunsOut_IsLetGoOf_WhenTheProcedureEnds()
         => await AssertPrintsAsync("at 1|at 2|after|gone 1|gone 2|end",
             "Dim V As Variant",
@@ -182,6 +184,7 @@ public sealed class ForEachReentryTests
             "P \"after\"");
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task ACollectionInAVariable_IsNotHeldPastTheLoop()
         => await AssertPrintsAsync("at 1|at 2|gone 1|gone 2|after|end",
             "Dim C As New Collection, V As Variant",

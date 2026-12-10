@@ -40,6 +40,7 @@ internal sealed class FoldingRangeHandler(
         }
 
         var parseResult = await parsing.ParseDocumentAsync(uri, cancellationToken);
+        parseResult = parseResult.First ?? parseResult;
 
         // Deliberately not gated on IsSuccess. A module with syntax errors is when an outline is worth
         // most, and the members that did recover carry usable spans; those that did not are dropped by

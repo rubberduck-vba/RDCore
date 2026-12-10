@@ -59,6 +59,7 @@ public sealed class UnrepresentableDateTests
 
     // each place that reads the Date as a day (Print, &, CStr, Year, Format) raises error 5 itself: none lets .NET's "Not a legal OleAut date" reach the host.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("X.D = 1E+300", "1E+300", "True", "5", DisplayName = "Far past the last day")]
     [DataRow("X.D = -1E+300", "-1E+300", "False", "5", DisplayName = "Far before the first day")]
     [DataRow("X.D = 2958466", "2958466", "True", "5", DisplayName = "The day after December 31, 9999")]
@@ -70,6 +71,7 @@ public sealed class UnrepresentableDateTests
             $"plus {(plus == "0" ? "0" : "6")}", $"cmp {later}");
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AnInfiniteDate_IsError5WhereItIsReadAsADay()
         => await AssertInBothEnginesAsync(Program("L.Hi = &H7FF00000: LSet Y = L",
             "Debug.Print Y.T", "Debug.Print \"print \" & Err.Number: Err.Clear", "S = CStr(Y.T)", "Debug.Print \"cstr \" & Err.Number: Err.Clear"),

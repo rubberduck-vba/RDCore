@@ -20,6 +20,7 @@ namespace RDCore.Tests.Client;
 /// </remarks>
 [TestCategory(TestCategories.Wide)]
 [TestClass]
+[TestCategory(TestCategories.Slow)]
 [TestCategory("Platform")]
 public sealed class LanguageServerWorkspaceRootTests
 {

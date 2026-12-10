@@ -432,6 +432,12 @@ public sealed class StdLibSymbolReader
         // IExternalDispatcher finds the implementation by. Nothing downstream could reconstruct it.
         member = member.With(SymbolProperties.ExternalTarget, ExternalTargetOf(method.DeclaringType!, method));
 
+        // what the member reaches outside the program, which the execution policy decides its calls by: nothing, unless its declaration says.
+        if (method.GetCustomAttribute<StdLibCategoryAttribute>() is { } category)
+        {
+            member = member.With(StdLibSymbolProperties.Category, category.Category);
+        }
+
         // the default member of a class, and its enumeration member, are found by the id they carry - as the attributes of a workspace class say.
         if (attribute is { UserMemId: not StdLibMemberAttribute.NoUserMemId })
         {

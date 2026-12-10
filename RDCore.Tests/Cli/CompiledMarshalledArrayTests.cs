@@ -293,6 +293,7 @@ public sealed class CompiledMarshalledArrayTests
     // a row of values (numbered from 0), a column of them numbered from 1, and an array of three dimensions: each element where its subscripts say. The
     // sum weighs each element of the cube by its subscripts, so an element out of its place changes it.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AnArrayOfOneOrOfThreeDimensions_HasEachElementWhereItsSubscriptsSay()
     {
         var (observed, _) = await AssertAlikeAsync(Program(

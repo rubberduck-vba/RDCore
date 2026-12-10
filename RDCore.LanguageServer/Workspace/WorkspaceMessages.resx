@@ -33,6 +33,12 @@
   <data name="CircularProjectReference" xml:space="preserve">
     <value>The project {0} is on a circular reference of projects: {1}. Remove one of the references on the path.</value>
   </data>
+  <data name="ProjectFileUnreadable" xml:space="preserve">
+    <value>The project file cannot be read. {0}</value>
+  </data>
+  <data name="ModuleWithoutProject" xml:space="preserve">
+    <value>The project file cannot be read, so this module is analyzed alone: what the other modules and the libraries declare is not known to it. {0}</value>
+  </data>
   <data name="ProjectFileFormatOlder" xml:space="preserve">
     <value>The project file is in the format {0}, older than this platform's {1}: it is written in the format {1} when it is next saved.</value>
   </data>

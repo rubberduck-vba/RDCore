@@ -44,6 +44,7 @@ public sealed class ObjectLetAssignmentTests
            "End Sub\r\n";
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("h.PObj = d", "0 got PObj Defaulted is True", DisplayName = "Object parameter, an object with a default member")]
     [DataRow("h.PObj = pl", "0 got PObj Plain is False", DisplayName = "Object parameter, an object with no default member")]
     [DataRow("h.PObj = col", "0 got PObj Collection is False", DisplayName = "Object parameter, a Collection")]

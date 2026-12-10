@@ -119,6 +119,11 @@ internal sealed class GenerateFromUseService(RenameService rename, IParsingClien
             edited.Add((document, text, parse, edit.Edits));
         }
 
+        if (RenameWorkspace.SplitMessageOf(part, module, plan.Name, edited.Select(each => each.Module)) is { } split)
+        {
+            return new GenerateFromUseAnswer(version, null, split);
+        }
+
         if (Verified(part, plan.Name, plan.Written, edited, referencing: referencing, procedure: plan.Shape is not GenerateFromUseShape.Variable) is
             { } failure)
         {

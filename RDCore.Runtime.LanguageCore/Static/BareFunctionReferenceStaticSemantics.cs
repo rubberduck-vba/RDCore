@@ -102,6 +102,8 @@ internal static class BareFunctionReferenceStaticSemantics
     {
         if (ObjectValueStaticSemantics.MemberOfCallee(context, expression) is not VBReturningMemberSymbol procedure
             || procedure is not (VBFunctionMemberSymbol or VBPropertyGetMemberSymbol)
+            // a reserved name of the library written alone is a syntax error of its own (ReservedNameStaticSemantics.CheckSyntax), and the only one.
+            || expression is SimpleNameExpressionNode name && ReservedNameStaticSemantics.IsReservedFunctionOfTheLibrary(name, procedure)
             || expression is SimpleNameExpressionNode && procedure.Uri.AbsoluteUri == context.Scope.Uri.AbsoluteUri)
         {
             return null;

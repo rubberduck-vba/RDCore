@@ -79,4 +79,22 @@ public sealed class ResumeAfterResumeNextTests
             "    Debug.Print \"h \" & Err.Number",
             "    Resume Next",
             "End Sub");
+
+    // observed in Excel (64-bit): the Exit Sub that leaves a GoTo handler which ran On Error Resume Next clears Err, so the caller prints 0.
+    [TestMethod]
+    public Task ExitSubLeavingAGoToHandlerThatRanResumeNext_ClearsErrForTheCaller()
+        => AssertInBothEnginesAsync("err 0",
+            "Private Sub Inner()",
+            "    On Error GoTo H",
+            "    Err.Raise 5",
+            "    Exit Sub",
+            "H:",
+            "    On Error Resume Next",
+            "    Exit Sub",
+            "End Sub",
+            "Public Sub Main()",
+            "    On Error Resume Next",
+            "    Inner",
+            "    Debug.Print \"err \" & Err.Number",
+            "End Sub");
 }

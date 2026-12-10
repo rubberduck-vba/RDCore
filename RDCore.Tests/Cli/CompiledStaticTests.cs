@@ -77,6 +77,7 @@ public sealed class CompiledStaticTests
     // what a Static holds, and a field of the module, is kept from one run to the next; End gives both their storage again, from nothing, which compiled
     // code finds again in the run after it.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AStaticAndAField_AreKeptFromRunToRun_AndResetByEnd()
         => await AssertAlikeAsync(Program(
             "Private Total As Long",

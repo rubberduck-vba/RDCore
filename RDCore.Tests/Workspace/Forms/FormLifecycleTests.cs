@@ -11,6 +11,7 @@ namespace RDCore.Tests.Workspace.Forms;
 /// these run on a platform that hosts no forms, and so on any.
 /// </summary>
 [TestClass]
+[TestCategory(TestCategories.Slow)]
 [TestCategory("MSForms")]
 public sealed class FormLifecycleTests
 {

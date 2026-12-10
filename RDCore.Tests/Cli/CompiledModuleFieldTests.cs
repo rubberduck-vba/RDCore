@@ -97,6 +97,7 @@ public sealed class CompiledModuleFieldTests
 
     // a field private to its module, of the module whose procedure names it: another module's field of the same name is that module's own.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task APrivateFieldOfTheModule_IsKeptFromCallToCall()
         => await AssertAlikeAsync(Program(
             "Public Sub Main()",
@@ -119,6 +120,7 @@ public sealed class CompiledModuleFieldTests
 
     // a member of a class entered without a frame, on an object, reads the field the session holds, not one of its object's.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AFieldOfAStandardModule_IsTheSessions_InAMemberOfAClass()
         => await AssertAlikeAsync(Program(
             "Public Sub Main()",
@@ -144,6 +146,7 @@ public sealed class CompiledModuleFieldTests
 
     // a field passed by reference is passed as its cell: what the callee assigns its parameter, it assigns the field.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AFieldPassedByReference_IsAssignedByTheCallee()
         => await AssertAlikeAsync(Program(
             "Public Sub Main()",
@@ -185,6 +188,7 @@ public sealed class CompiledModuleFieldTests
     // the module that has the field edited between two runs - a field declared above it, which gives the module's fields their storage again: a procedure of
     // another module, whose compiled body is kept, finds the field's cell again, and reads and writes what the field now holds.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AFieldWhoseModuleIsEditedBetweenTwoRuns_IsFoundAgain()
     {
         string[] reading =
@@ -262,6 +266,7 @@ public sealed class CompiledModuleFieldTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AFieldWhoseModuleIsEditedWhileTheProgramWaits_IsWhatTheInterpreterHas()
     {
         CompiledExecutionTests.RequirePayloads();

@@ -23,12 +23,12 @@ public sealed class DocumentSynchronizationHandlerTests
     private readonly IncomingDocumentChanges _incoming = new();
 
     [TestMethod]
-    public async Task DidOpen_OpensTheDocumentWithTheTextAndTheVersionTheClientSent()
+    public async Task DidOpen_OpensTheDocumentWithTheTextTheVersionAndTheLanguageTheClientSent()
     {
         await new DidOpenTextDocumentHandler(_lifecycle, _selector, _incoming).Handle(
             new DidOpenTextDocumentParams { TextDocument = new TextDocumentItem { Uri = Document, Text = "Sub Foo()", Version = 3, LanguageId = "vba" } }, CancellationToken.None);
 
-        _lifecycle.Received(1).Opened(Document.ToUri(), "Sub Foo()", 3);
+        _lifecycle.Received(1).Opened(Document.ToUri(), "Sub Foo()", 3, "vba");
     }
 
     [TestMethod]

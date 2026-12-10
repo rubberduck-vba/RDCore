@@ -221,6 +221,15 @@ namespace RDCore.Runtime {
                 return ResourceManager.GetString("VBCompileError_HeaderInDeadBranchesOnly_Verbose", resourceCulture);
             }
         }
+
+        /// <summary>
+        ///   Looks up a localized string similar to &apos;{0}&apos; reaches {1}, which the execution policy halts: the program does not start..
+        /// </summary>
+        internal static string VBCompileError_BlockedByExecutionPolicy_Verbose {
+            get {
+                return ResourceManager.GetString("VBCompileError_BlockedByExecutionPolicy_Verbose", resourceCulture);
+            }
+        }
         
         /// <summary>
         ///   Looks up a localized string similar to This operation is dividing by zero. Consider adding a conditional check to avoid this..

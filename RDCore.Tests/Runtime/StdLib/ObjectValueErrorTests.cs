@@ -35,27 +35,32 @@ public sealed class ObjectValueErrorTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     // MS-VBA: 450, but 438 for Abs, Int and +.
     public async Task AnObjectWhoseDefaultMemberTakesAnArgument_IsError450()
         => CollectionAssert.AreEqual(Enumerable.Repeat("ERR 450", Reads.Length).ToArray(), await Read("Set o = New Collection"));
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     // MS-VBAL 5.6.2.3: "error 9 (Subscript out of range) or 13 (Type mismatch) during evaluation at runtime". MS-VBA: 13, but 438 for Format and 450 for
     // CStr, CLng and Hex.
     public async Task AnObjectWhoseDefaultMemberReturnsAnObjectWithNoValue_IsError13()
         => CollectionAssert.AreEqual(Enumerable.Repeat("ERR 13", Reads.Length).ToArray(), await Read("Set o = New DfltObj"));
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AnObjectWithNoDefaultMember_IsError438()
         => CollectionAssert.AreEqual(Enumerable.Repeat("ERR 438", Reads.Length).ToArray(), await Read("Set o = New Class1"));
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     // Observed in Excel: Len of an Object variable that holds an object with no default member is error 438.
     public async Task LenOfAnObjectVariableHoldingAnObjectWithNoDefaultMember_IsError438()
         => CollectionAssert.AreEqual(new[] { "ERR 438" }, await Run(string.Empty, "Dim o As Object", "Set o = New Class1", "On Error Resume Next",
             "Dim n As Long", "n = Len(o)", "If Err.Number <> 0 Then Debug.Print \"ERR \" & Err.Number Else Debug.Print n"));
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     // MS-VBA: Len, & and + of this object in a Variant raise 458 (Variable uses an Automation type not supported), where the same object in an Object
     // variable is read as its value (o + 1.5 is 43.5): an artifact of how it calls a private class, which a value read the way the specification reads it
     // has no part of. Len of the value, a Long, is the 2 characters of its text, and LenB is 4, as Excel gives them for an Object variable that holds it.

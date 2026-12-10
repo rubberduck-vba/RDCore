@@ -96,6 +96,7 @@ public sealed class CompiledSteppingTests
 
     // a Property Get and its Let are two procedures of one name, each compiled.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task APropertyLet_IsCompiled_AndItsGet()
     {
         var program = Program(
@@ -241,6 +242,7 @@ public sealed class CompiledSteppingTests
 
     // a compiled caller calls a callee whose frame holds a String through the invoker, which makes it its frame.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task ACalleeWithAString_IsCalledWithAFrame()
     {
         var program = Program(

@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 using RDCore.External.Interaction;
 using RDCore.Runtime.Support.Host;
@@ -27,28 +28,42 @@ namespace RDCore.Runtime.Support.Build;
 
 internal sealed record class BuiltEnvironment(
     bool Is64Bit, int Lcid, int AnsiCodePage, bool SupportsOptionCompareDatabase, OptionCompare DatabaseCompare, VBErlLineNumbering ErlLineNumbering,
-    bool AllowDllImports, bool AllowAutomation, bool LegacyRegistrySettings, VBBuildConfiguration Configuration, bool ReleaseDropsDebugStatements,
+    ExecutionPolicy? Policy, bool LegacyRegistrySettings, VBBuildConfiguration Configuration, bool ReleaseDropsDebugStatements,
     VBErlAfterErrClear ErlAfterErrClear, VBOperatingSystem OperatingSystem, string? Language = null, RegionalSettings? Regional = null,
     bool Win64OnlySetOnWindows = false)
 {
     // Language: the identifier of the language the program was built in, which decides its libraries where it runs as where it was built. A program built
     // before it was recorded has none, and runs in RD-VBA, as it was built. Regional: the regional settings it was built with, which it writes and reads
-    // numbers and dates by wherever it runs; a program that has none recorded uses en-US's, the default.
+    // numbers and dates by wherever it runs; a program that has none recorded uses en-US's, the default. Policy: the execution policy it was built with,
+    // with what the switches that refuse library imports or automation said applied.
     public static BuiltEnvironment Of(RuntimeEnvironmentProfile environment) => new(
         environment.Is64Bit, environment.Lcid, environment.AnsiCodePage, environment.SupportsOptionCompareDatabase, environment.DatabaseCompare,
-        environment.ErlLineNumbering, !environment.ExecutionPolicy.LibraryImports.Refuses, !environment.ExecutionPolicy.Automation.Refuses,
-        environment.LegacyRegistrySettings, environment.Configuration,
+        environment.ErlLineNumbering, environment.ExecutionPolicy, environment.LegacyRegistrySettings, environment.Configuration,
         environment.ReleaseDropsDebugStatements, environment.ErlAfterErrClear, environment.OperatingSystem, environment.Language.Id, environment.Regional,
         environment.Win64OnlySetOnWindows);
 
-    // the procedures of a built program run compiled. Not serialized: the profile's encoding is no JSON.
+    // what a program built before its policy was recorded says of library imports and automation, and nothing of the other categories. A program built
+    // since says neither: its policy says it.
+    public bool? AllowDllImports { get; init; }
+
+    public bool? AllowAutomation { get; init; }
+
+    // the policy the program was built with.
     [System.Text.Json.Serialization.JsonIgnore]
-    public RuntimeEnvironmentProfile Profile => new(
-        Is64Bit, Lcid, AnsiCodePage, SupportsOptionCompareDatabase, DatabaseCompare, ErlLineNumbering, AllowDllImports, AllowAutomation: AllowAutomation,
-        LegacyRegistrySettings: LegacyRegistrySettings, ExecutionEngine: VBExecutionEngine.Compiled, Configuration: Configuration,
-        ReleaseDropsDebugStatements: ReleaseDropsDebugStatements, ErlAfterErrClear: ErlAfterErrClear, OperatingSystem: OperatingSystem,
+    public ExecutionPolicy BuildPolicy => (Policy ?? ExecutionPolicy.Default).Allowing(AllowDllImports ?? true, AllowAutomation ?? true);
+
+    // the procedures of a built program run compiled, under the stricter of the policy it was built with and the policy where it runs: neither loosens the
+    // other.
+    public RuntimeEnvironmentProfile ProfileUnder(ExecutionPolicy deployment) => new(
+        Is64Bit, Lcid, AnsiCodePage, SupportsOptionCompareDatabase, DatabaseCompare, ErlLineNumbering, LegacyRegistrySettings: LegacyRegistrySettings,
+        ExecutionEngine: VBExecutionEngine.Compiled, Configuration: Configuration, ReleaseDropsDebugStatements: ReleaseDropsDebugStatements,
+        ErlAfterErrClear: ErlAfterErrClear, OperatingSystem: OperatingSystem,
         SourceLanguage: SupportedLanguages.TryGet(Language, out var language) ? language : null, RegionalSettings: Regional,
-        Win64OnlySetOnWindows: Win64OnlySetOnWindows);
+        Win64OnlySetOnWindows: Win64OnlySetOnWindows, Policy: BuildPolicy.Stricter(deployment));
+
+    // a composed program runs under the policy it was composed with: its host is where it runs. Not serialized: the profile is not encoded as JSON.
+    [System.Text.Json.Serialization.JsonIgnore]
+    public RuntimeEnvironmentProfile Profile => ProfileUnder(ExecutionPolicy.Default);
 }
 
 // a module of the project as the build read it: its name and its kind, which its source says and which the program cannot read where it runs. A file of
@@ -154,14 +169,14 @@ public static class BuiltProgram
         return $@"Local\RDCore.App.{Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(path)))}";
     }
 
-    // keys: the console's, unless a test types them; the dialogs are then drawn on output. libraries and extensions: the program's own folder's, unless a
-    // test runs the program from a folder that is not the process's.
+    // keys: the console's, unless a test types them; the dialogs are then drawn on output. libraries, extensions and settings (the path of the platform
+    // settings file): the program's own folder's, unless a test runs the program from a folder that is not the process's.
     internal static async Task<int> RunAsync(Assembly program, string[] args, TextWriter output, TextWriter error, CancellationToken token, IConsoleKeys? keys = null,
-        ILibrarySource? libraries = null, IReadOnlyList<LoadedExtensionLibrary>? extensions = null)
+        ILibrarySource? libraries = null, IReadOnlyList<LoadedExtensionLibrary>? extensions = null, string? settings = null)
     {
         try
         {
-            return await RunImageAsync(program, args, output, error, token, keys, libraries, extensions);
+            return await RunImageAsync(program, args, output, error, token, keys, libraries, extensions, settings ?? PlatformEnvironment.Default.SettingsPath);
         }
         catch (InvalidDataException exception)
         {
@@ -172,9 +187,10 @@ public static class BuiltProgram
 
     // the image replayed, the assembly bound, and the entry point run on the runner rdc run runs a workspace with.
     private static async Task<int> RunImageAsync(Assembly program, string[] args, TextWriter output, TextWriter error, CancellationToken token, IConsoleKeys? keys,
-        ILibrarySource? libraries, IReadOnlyList<LoadedExtensionLibrary>? extensions)
+        ILibrarySource? libraries, IReadOnlyList<LoadedExtensionLibrary>? extensions, string settings)
     {
         var image = ImageOf(program);
+        var profile = image.Environment.ProfileUnder(DeploymentPolicyIn(settings));
         var errorDetails = new ErrorDetailsRecorder();
 
         var fileSystem = new FileSystem();
@@ -187,7 +203,7 @@ public static class BuiltProgram
         var world = ProgramDialogs.DialogsOf(image.Project.Build, image.NativeDialogs, () => ConsoleDialogsOf(keys, output)) is { } dialogs
             ? MachineExternal.World with { Interaction = dialogs }
             : null;
-        using var provider = new EnvironmentSessionProvider(image.Environment.Profile, fileSystem, NullLogger<EnvironmentSessionProvider>.Instance,
+        using var provider = new EnvironmentSessionProvider(profile, fileSystem, NullLogger<EnvironmentSessionProvider>.Instance,
             libraries ?? new DirectoryLibrarySource(fileSystem, Path.Combine(AppContext.BaseDirectory, LibrariesFolder)),
             extensions.Count > 0 ? (world ?? MachineExternal.World) with { ExtensionLibraries = extensions } : world);
         provider.Compose(image.Project, image.Root, BuiltModule.Known(image.Modules), image.ReferencedProjects);
@@ -195,7 +211,7 @@ public static class BuiltProgram
         var executable = ExecutableOf(program) ?? Path.Combine(AppContext.BaseDirectory, program.GetName().Name!);
         using var instance = new Mutex(initiallyOwned: false, InstanceName(executable), out var first);
         SessionApplication.Of(provider.Session).Built(image.Project.Name, executable, prevInstance: !first);
-        await DefineSymbolsHandler.DefineAgainAsync(provider, image.Environment.Profile, fileSystem, image.Definitions, errorDetails,
+        await DefineSymbolsHandler.DefineAgainAsync(provider, profile, fileSystem, image.Definitions, errorDetails,
             NullLogger<DefineSymbolsHandler>.Instance, replay: null, token);
 
         _ = ProgramAssembly.Bind(provider.Image, program);
@@ -234,6 +250,16 @@ public static class BuiltProgram
         var discovery = new ExtensionsClient(
             options, new ExtensionManifestValidationService(options, fileSystem, environment), fileSystem, environment, NullLogger<ExtensionsClient>.Instance);
         return new ExtensionLibraries(discovery, options, environment, fileSystem, NullLogger<ExtensionLibraries>.Instance).Factories;
+    }
+
+    // the execution policy where the program runs: the platform settings file of its folder, which is its platform root, read as the platform reads its own
+    // (only that file sets the policy); a pass-through policy where the folder has none.
+    private static ExecutionPolicy DeploymentPolicyIn(string settings)
+    {
+        var bound = new SdkAppOptions();
+        new ConfigurationBuilder().AddPlatformSettings(settings, SettingsSchema.Platform).Build()
+            .GetSection(SettingsSchema.Root).Bind(bound);
+        return bound.Environment.ExecutionPolicy.ToPolicy();
     }
 
     internal static BuiltProgramImage ImageOf(Assembly program)

@@ -37,6 +37,23 @@ what the statement is there to do.
 
 The verbose message for `ForLoopNotInitialized` is the resx entry `VBForLoopNotInitialized_Verbose` when a `Next` closer runs without its opener, and `VBForEach_ArrayNotInitialized_Verbose` when a `For Each` enumerates a never-dimensioned array; both are provided in both languages.
 
+## Run-time Errors Raised by the Execution Policy
+
+The environment's execution policy (`Environment.ExecutionPolicy` in `platform-settings.json`, see [**RD-VBAL §2.3.3** Configuration](rd-vbal.2.3.3.configuration.md)) gives each category of what a program reaches outside itself a mode. A call, or an `Open` or `Name` statement, of a category whose mode is `Block` raises error 70 ([`VBR00070`](../diagnostics/vbr00070.md), `PermissionDenied`), which a handler can trap. One whose mode is `Halt` stops the program with [`VBR50003`](../diagnostics/vbr50003.md), which no handler catches; where the bound code states the category before the run (a `Declare` called, a standard-library member, `Open`, `Name`), the module does not load ([`VBC08001`](../diagnostics/vbc08001.md)), and the program does not start. A late-bound call, `CreateObject`, `GetObject` and `New` of a library's class stay with the run: the category of what they create depends on the providers the run has. The message names the call and the category. Every category is `Allow` by default. The same rule holds in the interpreter and in compiled code.
+
+|Category|What it covers|
+|---|---|
+|`LibraryImports`|A call of a `Declare` procedure.|
+|`Automation`|A call on an object of an automation server; the platform's own libraries and forms are not in it.|
+|`ProcessLaunch`|`Shell`.|
+|`Keystrokes`|`SendKeys`, `AppActivate`.|
+|`FileSystemRead`|`Dir`, `FileLen`, `FileDateTime`, `GetAttr`, `Open ... For Input`, `Open ... For Binary` or `For Random` with `Access Read` of a file that is there, `LoadPicture`; a `FileSystemObject` call that reads the file system: `DriveExists`, `FileExists`, `FolderExists`, `GetDrive`, `GetFile`, `GetFolder`, `GetSpecialFolder`, `GetFileVersion`, a file's or folder's `Attributes`, dates, `Size` and `Type`, a drive's properties, a folder's files or subfolders and the drives counted, indexed or enumerated (`For Each`), `OpenTextFile` for reading without `Create`, a file's `OpenAsTextStream` for reading.|
+|`FileSystemWrite`|`Kill`, `FileCopy`, `MkDir`, `RmDir`, `SetAttr`, any other `Open` (it creates a file that is not there), `Name`, `SavePicture`; a `FileSystemObject` call that changes the file system: `CreateFolder`, `CreateTextFile`, `DeleteFile`, `DeleteFolder`, `CopyFile`, `CopyFolder`, `MoveFile`, `MoveFolder`, a file's or folder's `Delete`, `Copy` and `Move`, its `Name` or `Attributes` set, a drive's `VolumeName` set, a folder's `CreateTextFile`, the `Add` of a folder's subfolders, `OpenTextFile` for writing or appending, or with `Create` set, a file's `OpenAsTextStream` for writing or appending.|
+|`Registry`|`SaveSetting`, `GetSetting`, `GetAllSettings`, `DeleteSetting` where the settings are kept in the Windows Registry (`LegacyRegistrySettings`, on Windows). Elsewhere they read and write the workspace's own settings file, which no category covers.|
+|`Environment`|`Environ`, `Environ$`.|
+
+What reaches nothing outside the session is never refused: the rest of the standard library, `Err`, `ChDir` and `CurDir`, and a `FileSystemObject`'s path functions (`BuildPath`, `GetFileName`, `GetParentFolderName`).
+
 ## Published Run-time Errors
 
 |Code|Error|
@@ -148,6 +165,7 @@ read by a program's code, whose handler it doesn't reach.
 |---|---|
 |[`VBR50001`](../diagnostics/vbr50001.md)|Nobody to answer: a program run unattended opens a dialog, or the client that shows its dialogs declines one. Untrappable.|
 |[`VBR50002`](../diagnostics/vbr50002.md)|Unusable dialog answer: the client that shows a program's dialogs answers one with what it can't be answered with (a button the `MsgBox` doesn't have), or can't be reached. Untrappable.|
+|[`VBR50003`](../diagnostics/vbr50003.md)|Blocked by the execution policy: a call or a statement of a category the execution policy halts. The program stops at it. Untrappable.|
 
 ## Application Errors
 

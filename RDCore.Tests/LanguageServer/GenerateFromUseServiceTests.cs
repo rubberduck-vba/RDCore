@@ -196,6 +196,7 @@ public sealed class GenerateFromUseServiceTests
     // ---- variables ----
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AVariableThatIsNotDefined_IsDeclaredBeforeTheFirstStatement_AsTheTypeItsUsesGiveIt()
     {
         var program = Program("    Dim count As Long", "    count = 3", "    total = count * 2", "    Debug.Print total");
@@ -213,6 +214,7 @@ public sealed class GenerateFromUseServiceTests
     [DataRow("    items = Array(1, 2)|    Debug.Print UBound(items)", "items = Array(1, 2)", "items", "Variant", null, DisplayName = "no type its uses give")]
     [DataRow("    Dim small As Integer|    small = 2|    amount = small|    Debug.Print amount", "amount = small", "amount", "Long", null,
         DisplayName = "an Integer, which RDC00201 reports")]
+    [TestCategory(TestCategories.Slow)]
     public async Task AVariableThatIsNotDefined_IsDeclaredAs(string body, string written, string name, string type, string? after)
     {
         var program = Program(body.Split('|'));
@@ -222,6 +224,7 @@ public sealed class GenerateFromUseServiceTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AnInteger_IsDeclaredAsItsType_WhenRDC00201IsDisabled()
     {
         var program = Program("    Dim small As Integer", "    small = 2", "    amount = small", "    Debug.Print amount");
@@ -233,6 +236,7 @@ public sealed class GenerateFromUseServiceTests
     // ---- procedures ----
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task ACallOfASubThatIsNotDefined_WritesAPrivateSubAfterTheCaller_WithAParameterOfEachArgument()
     {
         // no name of the program is a member's name: a procedure with a compile error counts no use of a name it has (Label), and the fix would count them.
@@ -260,6 +264,7 @@ public sealed class GenerateFromUseServiceTests
         "Private Function MakeOne() As Object", DisplayName = "Set: Object")]
     [DataRow("    Dim values(1 To 2) As Long|    values(1) = 4|    Fill values", "Fill values", "Fill", "Private Sub Fill(ByRef values() As Long)",
         DisplayName = "an array argument: by reference")]
+    [TestCategory(TestCategories.Slow)]
     public async Task AProcedureThatIsNotDefined_IsWrittenFromItsUse(string body, string written, string name, string header)
     {
         var program = Program(body.Split('|'));
@@ -269,6 +274,7 @@ public sealed class GenerateFromUseServiceTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AProcedureAnotherModuleCallsToo_IsPublic()
     {
         (string Name, string Source)[] modules =
@@ -282,6 +288,7 @@ public sealed class GenerateFromUseServiceTests
     // ---- members ----
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AMemberAClassOfTheProjectDoesNotHave_IsWrittenInItsModule()
     {
         var program = Program("    Dim box As Box", "    Set box = New Box", "    box.Pack 3");
@@ -293,6 +300,7 @@ public sealed class GenerateFromUseServiceTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AMemberThatIsAssignedTo_IsAPairOfPropertyAccessors()
     {
         var program = Program("    Dim box As Box", "    Set box = New Box", "    box.Weight = 2.5", "    Debug.Print box.Weight");
@@ -306,6 +314,7 @@ public sealed class GenerateFromUseServiceTests
 
     // the type a member's uses give is resolved where they are written: an Enum is a Long, assigned with Let; a Type is not a property's.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AMemberAssignedAnEnum_IsAPairOfPropertyAccessors_WithLet()
     {
         var program = Program("    Dim box As Box", "    Set box = New Box", "    Dim c As Colors", "    c = Green", "    box.Shade = c");
@@ -344,6 +353,7 @@ public sealed class GenerateFromUseServiceTests
     [DataRow("Option Explicit|Public Sub Other()|End Sub", "    Dim total As Long|    total = Helper.Weight(2)|    Debug.Print total", "Helper.Weight(2)",
         "Weight", "End Sub", "Public Function Weight(ByVal firstValue As Long) As Long", "End Function",
         DisplayName = "a Function, after the module's last procedure")]
+    [TestCategory(TestCategories.Slow)]
     public async Task AMemberAStandardModuleOfTheProjectDoesNotHave_IsWrittenPublicInIt(
         string module, string body, string written, string word, string before, string header, string end)
     {
@@ -357,6 +367,7 @@ public sealed class GenerateFromUseServiceTests
 
     // a class reached through its default instance: the object the code names is of that class.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AMemberOfAClassReachedThroughItsDefaultInstance_IsWrittenInTheClass()
     {
         (string Name, string Source)[] shelf =
@@ -391,6 +402,7 @@ public sealed class GenerateFromUseServiceTests
 
     // a member accessed on a variable of a type nothing declares: the class is offered there too, as it is at the As clause, with the member.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AMemberOfAVariableOfATypeNothingDeclares_OffersItsClass()
     {
         var program = Program("    Dim c As Foo", "    Set c = New Foo", "    c.TrySomething 1");
@@ -425,6 +437,7 @@ public sealed class GenerateFromUseServiceTests
     // Me is early-bound in a worksheet's module as in a class (MS-VBAL §5.6.11): with Excel referenced, a member neither the module nor its worksheet
     // declares is "Method or data member not found" (Excel-verified), and it is written in the module, Public, as Me reaches its Public members only.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AMemberTheCodeOfAWorksheetUsesOnMe_IsWrittenInItsModule()
     {
         var sheet = string.Join("\r\n", "Option Explicit", "Public Sub Fill()", "    Me.Stack 3", "    Debug.Print Me.Name", "End Sub", "");
@@ -511,6 +524,7 @@ public sealed class GenerateFromUseServiceTests
         "Public Property Get Weight() As Double|    Err.Raise 5 '{0}|End Property|"
             + "|Public Property Let Weight(ByVal value As Double)|    Err.Raise 5 '{0}|End Property",
         DisplayName = "a property assigned and read")]
+    [TestCategory(TestCategories.Slow)]
     public async Task AMemberTheCodeOfAClassUsesOnMe_IsWrittenInTheClass(string body, string written, string word, string member)
     {
         var shelf = ModuleWorkspace.ClassModule("Shelf", ["Option Explicit", "Public Label As String", "", "Public Sub Fill()", .. body.Split('|'), "End Sub"]);
@@ -617,6 +631,7 @@ public sealed class GenerateFromUseServiceTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AStandardModule_IsCreatedWithAStubOfEachMemberItsUsesCall()
     {
         var program = Program("    Foo.Bar 1, \"a\"");
@@ -630,6 +645,7 @@ public sealed class GenerateFromUseServiceTests
 
     // a member its uses assign is a stored property: the module's state is one private record, each member read and written through its property.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow(nameof(GeneratedModuleKind.StandardModule))]
     [DataRow(nameof(GeneratedModuleKind.PredeclaredClass))]
     public async Task AMemberItsUsesAssign_IsAStoredProperty_OfTheModulesInstanceState(string kind)
@@ -644,6 +660,7 @@ public sealed class GenerateFromUseServiceTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AMemberItsUsesOnlyAssign_IsAStoredPropertyAll_TheSame()
     {
         var program = Program("    Foo.Flag = True");
@@ -655,6 +672,7 @@ public sealed class GenerateFromUseServiceTests
 
     // an Enum is a Long (MS-VBAL §5.2.3.4): a stored property of one is assigned with Let, never Set.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AMemberItsUsesAssignAnEnum_IsAStoredProperty_ThatIsLet()
     {
         var program = Program("    Dim c As Colors", "    c = Green", "    Foo.Shade = c", "    Debug.Print Foo.Shade");
@@ -668,6 +686,7 @@ public sealed class GenerateFromUseServiceTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AClassModule_IsCreatedWithoutADefaultInstance_WhereItsNameIsOnlyAType()
     {
         var program = Program("    Dim p As Foo", "    Set p = New Foo", "    p.Label = \"x\"", "    Debug.Print p.Label");
@@ -678,6 +697,7 @@ public sealed class GenerateFromUseServiceTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AClassWithADefaultInstance_ServesNewInOneModuleAndAQualifierInAnother()
     {
         var program = Program("    Dim p As Object", "    Set p = New Foo", "    p.Reset", "    Foo.Reset");
@@ -690,6 +710,7 @@ public sealed class GenerateFromUseServiceTests
 
     // without Option Explicit the name is an implicit local, which RDC00128 reports: the module's members bind once it is created, which a Variant's do not.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AModule_IsCreatedForAnImplicitLocal_AndEveryUseBindsToIt()
     {
         var program = CodeActionFixture.Module(["Public Sub Main()", "    Foo.Total = 3", "    Debug.Print Foo.Total", "End Sub"]);
@@ -752,6 +773,7 @@ public sealed class GenerateFromUseServiceTests
 
     // `Foo!Total` is `Foo.Item("Total")` (MS-VBAL §5.6.14): the class's default member, a keyed Property Get, of the type its reads give it.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task ABangAccess_IsTheClassesDefaultMember_AKeyedPropertyGet()
     {
         var program = Program("    Dim n As Long", "    n = Foo!Total", "    Debug.Print n");
@@ -765,6 +787,7 @@ public sealed class GenerateFromUseServiceTests
 
     // a bang access assigned is the default member's setter: Let a value, Set an object, a Variant's included, as a member assigned is (ShapeOf).
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("    d!Key = \"x\"", "String", "Let", DisplayName = "Let a String")]
     [DataRow("    Dim v As Variant|    Set v = New Collection|    Set d!Key = v", "Object", "Set", DisplayName = "Set a Variant")]
     public async Task ABangAccessAssigned_IsTheDefaultMembersSetter_OnAClassOfAVariableDeclaredAsIt(string assignment, string type, string setter)
@@ -814,6 +837,7 @@ public sealed class GenerateFromUseServiceTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task ADefaultMemberWrittenOut_WithOneString_IsTheSameMember()
     {
         var program = Program("    Dim n As Long", "    n = Foo!Total", "    Debug.Print n", "    n = Foo.Item(\"Count\")", "    Debug.Print n");
