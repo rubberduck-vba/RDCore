@@ -160,7 +160,8 @@ while a block is read in four calls and written in four.
   runs each corpus case twice untimed in MS-VBA ([Benchmarks](benchmarks/index.md)). On every merge, both builds warm up,
   as in the reference run, and each case runs seven times a round.
 - **Each run starts from a collected heap.** Before each timed run, `rdc bench` collects the heap, so whether a garbage collection falls inside a run
-  depends only on what that run allocates and keeps. The time of a collection inside a run is part of the figure.
+  depends only on what that run allocates and keeps. It also waits for the finalizers the collection queued, so that their work is in no run's
+  figures. The time of a collection inside a run is part of the figure.
 - **Allocation.** For each case, `rdc bench` gives what its fastest run allocated (the `allocated` column), that figure less the run's fixed cost
   (the `net` column), and the garbage collections of each generation made while the run ran (the `gc 0/1/2` column). On every merge they are recorded
   for the merged build: the Allocated column of the tables is the net figure, and GC 0/1/2 the collections. They do not depend on the machine's speed.

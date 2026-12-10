@@ -164,7 +164,8 @@ appelle Excel quatre fois par cellule, 40 000 fois en tout, alors qu'un bloc se 
   qu'il appelle, et `rdc bench-msvba` exécute chaque cas du corpus deux fois sans chronomètre dans MS-VBA ([Bancs d'essai](benchmarks/index.fr.md)). À
   chaque fusion, les deux compilations se réchauffent, comme dans l'exécution de référence, et chaque cas s'exécute sept fois par ronde.
 - **Chaque exécution part d'un tas récupéré.** Avant chaque exécution chronométrée, `rdc bench` lance une récupération de mémoire sur tout le tas :
-  qu'une récupération de mémoire tombe pendant une exécution ne dépend alors que de ce que cette exécution alloue et garde. Le temps d'une récupération
+  qu'une récupération de mémoire tombe pendant une exécution ne dépend alors que de ce que cette exécution alloue et garde. Il attend aussi les
+  finaliseurs que la récupération a mis en file, pour que leur travail n'entre dans les chiffres d'aucune exécution. Le temps d'une récupération
   pendant une exécution fait partie du chiffre.
 - **Allocation.** Pour chaque cas, `rdc bench` donne ce que son exécution la plus rapide a alloué (la colonne `allocated`), ce chiffre moins le coût
   fixe d'une exécution (la colonne `net`), et les récupérations de mémoire de chaque génération faites pendant l'exécution (la colonne `gc 0/1/2`). À

@@ -525,10 +525,12 @@ internal sealed class BenchRunner(
             var pipeline = Compose();
 
             // every run starts from a collected heap, so a collection inside it depends on what the run allocates and keeps, not on the runs and
-            // cases before it.
+            // cases before it. The finalizers a collection queues run before the run starts: .NET's shared array pool trims itself on the finalizer
+            // thread after each full collection, and what it allocates would otherwise be counted in the run's allocation, about 7 KB.
             GC.Collect();
             GC.WaitForPendingFinalizers();
             GC.Collect();
+            GC.WaitForPendingFinalizers();
 
             var bytes = GC.GetTotalAllocatedBytes(precise: true);
             int gen0 = GC.CollectionCount(0), gen1 = GC.CollectionCount(1), gen2 = GC.CollectionCount(2);
