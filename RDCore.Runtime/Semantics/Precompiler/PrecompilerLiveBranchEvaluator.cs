@@ -105,7 +105,7 @@ public static class PrecompilerLiveBranchEvaluator
             return ModulePlatforms.Everywhere;
         }
 
-        var projects = ProjectConditionalConstants.Of(session);
+        var projects = ProjectConditionalConstants.Of(session, context.Scope);
         var environment = session.Environment;
         var each = ImmutableArray.CreateBuilder<(CompiledPlatforms, ImmutableArray<SourceLocation>, ImmutableArray<SourceLocation>)>();
         foreach (var (platform, operatingSystem, is64Bit) in CompiledPlatformProfiles.Each)
@@ -125,13 +125,14 @@ public static class PrecompilerLiveBranchEvaluator
     /// constant the session binds, of the project, of the command line or predefined. Each is <c>0</c> where it is read.
     /// </summary>
     /// <param name="session">The runtime session the project's constants are bound in.</param>
+    /// <param name="module">The address of the module, whose project's constants are the ones that bind.</param>
     /// <param name="precompilerTrivia">A module's <c>ModuleParseResult.PrecompilerTrivia</c>.</param>
     /// <returns>Each name once, as the first directive that reads it writes it, in the order the directives are written.</returns>
     /// <remarks>
     /// <strong>MS-VBAL §3.4.1</strong>: every <c>#Const</c> of the module is processed, those of an excluded block too, so every directive is read, in a
     /// live branch or not.
     /// </remarks>
-    public static ImmutableArray<string> UndefinedConstantsOf(IRuntimeSession session, ImmutableArray<SyntaxNode> precompilerTrivia)
+    public static ImmutableArray<string> UndefinedConstantsOf(IRuntimeSession session, Uri module, ImmutableArray<SyntaxNode> precompilerTrivia)
     {
         if (precompilerTrivia.IsDefaultOrEmpty)
         {
@@ -139,8 +140,7 @@ public static class PrecompilerLiveBranchEvaluator
         }
 
         var declared = ConditionalConstantReads.DeclaredBy(precompilerTrivia);
-        bool IsBound(string name)
-            => session.Symbols.Resolver.ResolveConditionalConstant(name, ScopeKind.Global, StaticSymbol.GlobalUri).Symbol is PrecompilerConstantSymbol;
+        bool IsBound(string name) => ProjectConditionalConstants.ValueOf(session, module, name) is not null;
 
         return
         [

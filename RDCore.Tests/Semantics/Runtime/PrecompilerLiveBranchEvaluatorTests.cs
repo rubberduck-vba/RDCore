@@ -351,7 +351,7 @@ public sealed class PrecompilerLiveBranchEvaluatorTests
             "Sub Foo()\r\n#If DEV And FEATURE Then\r\nx = 1\r\n#ElseIf Not dev Or LOCAL Then\r\nx = 2\r\n#End If\r\n#Const LOCAL = OTHER\r\nEnd Sub\r\n");
 
         var undefined = PrecompilerLiveBranchEvaluator.UndefinedConstantsOf(
-            ComposeSession(new PrecompilerConstantSymbol("FEATURE", new VBIntegerValue(1))), parse.PrecompilerTrivia);
+            ComposeSession(new PrecompilerConstantSymbol("FEATURE", new VBIntegerValue(1))), StaticSymbol.GlobalUri, parse.PrecompilerTrivia);
 
         CollectionAssert.AreEqual(new[] { "DEV", "OTHER" }, undefined.ToArray());
     }
@@ -359,7 +359,8 @@ public sealed class PrecompilerLiveBranchEvaluatorTests
     [TestMethod]
     public void AModuleWithNoDirective_ReadsNoUndefinedConstant()
         => Assert.IsEmpty(
-            PrecompilerLiveBranchEvaluator.UndefinedConstantsOf(ComposeSession(), ParseSub("Sub Foo()\r\nx = 1\r\nEnd Sub\r\n").PrecompilerTrivia));
+            PrecompilerLiveBranchEvaluator.UndefinedConstantsOf(
+                ComposeSession(), StaticSymbol.GlobalUri, ParseSub("Sub Foo()\r\nx = 1\r\nEnd Sub\r\n").PrecompilerTrivia));
 
     [TestMethod]
     public void AModuleWithNoIfBlock_IsCompiledOnEveryPlatform()
