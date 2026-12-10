@@ -51,8 +51,7 @@ internal sealed partial class ProcedureAnalysis
         int target;
         switch (Bind(assignment.Target))
         {
-            case BoundName { Symbol: var function } when IsOwnFunction(function) && _procedure is VBReturningMemberSymbol { ResolvedType: var returned }
-                && IsObjectType(returned):
+            case BoundName { Symbol: var function } when IsOwnObjectResult(function):
                 target = SetStep.Result;
                 break;
             case BoundVariable variable when ObjectSlotOf(variable, receiver: variable.Variable is not VBPredeclaredInstanceSymbol) is { } slot

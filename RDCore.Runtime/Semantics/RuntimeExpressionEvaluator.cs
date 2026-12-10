@@ -10,6 +10,7 @@ using System.Runtime.InteropServices;
 using RDCore.Runtime.Semantics.LetCoercion;
 using RDCore.Runtime.Semantics.Literals;
 using RDCore.Runtime.Semantics.Operators;
+using RDCore.Runtime.Semantics.Precompiler;
 using RDCore.SDK;
 using RDCore.SDK.Model;
 using RDCore.SDK.Model.AST.Abstract;
@@ -917,8 +918,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
             return RuntimeSemanticsEvaluationResult.Success(moduleConstant);
         }
 
-        var result = session.Symbols.Resolver.ResolveConditionalConstant(name.Name, ScopeKind.Global, StaticSymbol.GlobalUri);
-        return RuntimeSemanticsEvaluationResult.Success(result.Symbol is PrecompilerConstantSymbol constant ? constant.Value : new VBIntegerValue(0));
+        return RuntimeSemanticsEvaluationResult.Success(ProjectConditionalConstants.ValueOf(session, context.Scope, name.Name) ?? new VBIntegerValue(0));
     }
 
     private static RuntimeSemanticsEvaluationResult EvaluateInstance(IRuntimeSession session, RuntimeEvaluationContext context, ExpressionNode expression)
@@ -2313,6 +2313,14 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
         try
         {
             var external = procedure is VBExternalFunctionMemberSymbol or VBExternalSubMemberSymbol;
+
+            // a native function is given no array: it is refused, before an argument is evaluated or any call made.
+            if (external && !argumentNodes.IsDefaultOrEmpty
+                && parameters.FirstOrDefault(parameter => parameter.ResolvedType is VBArrayType) is { } arrayParameter)
+            {
+                return Execution.External.Native.NativeRefusals.ArrayNotPassed(procedure.Name, arrayParameter, argumentNodes[0].SourceLocation);
+            }
+
             if (BindArguments(session, context, parameters, argumentNodes, out var arguments, out var argumentsKnown, borrowed,
                     external: external, cellReferences: InvokerOf(procedure) is not null, boundArguments: boundArguments,
                     anyByAddress: !external && procedure.GetProperty(SymbolProperties.ExternalTarget) is not null,
@@ -3217,9 +3225,9 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
             return false;
         }
 
-        // a Declare is given the result variable of the function whose code this is at its address, as it is given any variable: what the library writes
-        // there is what the function returns.
-        if (external && TryResultVariableAddress(session, context, argumentSymbol, typed.ResolvedType, out var resultAddress))
+        // a ByRef parameter is given the result variable of the function whose code this is at its address (MS-VBAL §5.6.10, §5.3.1.11), as it is given
+        // any variable: what the callee or the library writes there is what the function returns.
+        if (TryResultVariableAddress(session, context, argumentSymbol, typed.ResolvedType, out var resultAddress))
         {
             reference = new VBRuntimeReference(resultAddress, ReferencedType(parameter, typed.ResolvedType));
             return true;
@@ -3255,7 +3263,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
         address = default;
         return symbol is VBFunctionMemberSymbol or VBPropertyGetMemberSymbol && symbol.Uri.AbsoluteUri == context.Scope.AbsoluteUri
             && session.CallStack.Current is Execution.Frames.CallStackFrame activation
-            && activation.TryGetResultAddress(Math.Max(1, VBUserDefinedTypeLayout.WidthOf(type, PointerWidthOf(session))), out address);
+            && activation.TryGetResultAddress(Math.Max(1, VBUserDefinedTypeLayout.WidthOf(type, PointerWidthOf(session))), type, out address);
     }
 
     // what MS-VBA passes for a value given ByVal to `As Any`: the first bytes it is stored in, read as a whole number (observed in Excel)

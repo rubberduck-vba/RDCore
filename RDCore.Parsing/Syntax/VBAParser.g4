@@ -465,9 +465,10 @@ implementsStmt : IMPLEMENTS whiteSpace expression;
 // 5.4.3.8 Let Statement
 // The target is an l-expression (MS-VBAL 5.6), which has no output list, but the lExpression rule has one (objectPrintExpr). Without the predicate,
 // `Debug.Print x = 0` would be a Let of 0 to `Debug.Print x`, letStmt being listed before callStmt, instead of the Print of x = 0. With `Let`, it is a Let.
+// Likewise `Debug.Assert (x) = 0` is the call of Assert with the one argument `(x) = 0`, and no Let: Debug has no member that is assigned to.
 letStmt :
     LET whiteSpace lExpression whiteSpace? EQ whiteSpace? expression
-    | {!IsObjectPrintWithOutputList()}? lExpression whiteSpace? EQ whiteSpace? expression
+    | {!IsObjectPrintWithOutputList() && !IsDebugAssertCallAhead()}? lExpression whiteSpace? EQ whiteSpace? expression
 ;
 
 lsetStmt : LSET whiteSpace expression whiteSpace? EQ whiteSpace? expression;
@@ -528,10 +529,17 @@ integerExpression : expression;
 
 // a name and a colon at the start of a line are a label, never a call: see IsLabelAhead. Blanks begin the argument list only before an argument: see
 // IsArgumentListAhead.
+// `Debug.Assert(x) = 0`, with no blank before the parenthesis and more of the statement after its closing one, is the call of Assert with the argument
+// `(x) = 0` (MS-VBA reads it as `Debug.Assert (x) = 0`): lExpression would take `Debug.Assert(x)` as the callee, so the callee is written out.
+// See IsDebugAssertArgumentAhead.
 callStmt :
     CALL whiteSpace lExpression
+    | {IsDebugAssertArgumentAhead()}? debugAssertTarget argumentList
     | {!IsLabelAhead()}? lExpression ({IsArgumentListAhead()}? whiteSpace argumentList)?
 ;
+debugAssertTarget : debugObject whiteSpace? DOT whiteSpace? debugAssertMember;
+debugObject : DEBUG;
+debugAssertMember : identifier;
 
 resumeStmt : RESUME (whiteSpace (NEXT | expression))?;
 

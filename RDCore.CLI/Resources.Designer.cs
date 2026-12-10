@@ -2224,6 +2224,15 @@ namespace RDCore.CLI {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Excel refused the call: it is busy, or rdc runs under emulation (an x64 rdc on an Arm host). Nothing was measured. Wait until Excel is idle, or use an rdc built for this machine..
+        /// </summary>
+        public static string BenchMsVba_CallRejected {
+            get {
+                return ResourceManager.GetString("BenchMsVba_CallRejected", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to Excel does not let programs import modules into a workbook. Turn on &quot;Trust access to the VBA project object model&quot; (Excel Options, Trust Center, Trust Center Settings, Macro Settings), then run this again..
         /// </summary>
         public static string BenchMsVba_ProjectNotTrusted {

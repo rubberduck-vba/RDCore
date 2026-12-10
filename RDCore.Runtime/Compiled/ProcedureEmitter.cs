@@ -1454,7 +1454,7 @@ internal sealed partial class ProcedureEmitter
         // each record's holder, each String's cell and each array's, found again: what the interpreter ran may have bound the slot to another.
         EmitSlotCells(_records.Where(record => !_analysis.FieldSlots.Contains(record.Key)), nameof(CompiledActivation.RecordCellOf), unread);
         EmitSlotCells(_texts, nameof(CompiledActivation.StringCellOf), unread);
-        EmitSlotCells(_arrays, nameof(CompiledActivation.ArrayCellOf), unread);
+        EmitArrayCells(unread);
 
         // the function result variable too, which the spill before the call wrote.
         if (_result is { } result)

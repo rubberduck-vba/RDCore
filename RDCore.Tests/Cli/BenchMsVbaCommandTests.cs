@@ -1,4 +1,5 @@
 using NSubstitute;
+using RDCore.CLI;
 using RDCore.CLI.App.Bench;
 using RDCore.CLI.App.Commands;
 using RDCore.CLI.ConsoleIO;
@@ -17,6 +18,35 @@ namespace RDCore.Tests.Cli;
 public sealed class BenchMsVbaCommandTests
 {
     private static readonly string[] Cases = ["Arrays.BenchFill", "Calls.BenchRecursion"];
+
+    [TestMethod]
+    [TestCategory("CLI")]
+    public void ExcelRefusal_CallRejectedAtProject_SaysExcelRefusedTheCall()
+    {
+        Assert.AreEqual(Resources.BenchMsVba_CallRejected, ExcelRefusal.Message(unchecked((int)0x80010001), atProject: true));
+        Assert.AreNotEqual(Resources.BenchMsVba_ProjectNotTrusted, Resources.BenchMsVba_CallRejected);
+    }
+
+    [TestMethod]
+    [TestCategory("CLI")]
+    public void ExcelRefusal_CallRejectedElsewhere_SaysExcelRefusedTheCall()
+    {
+        Assert.AreEqual(Resources.BenchMsVba_CallRejected, ExcelRefusal.Message(unchecked((int)0x80010001), atProject: false));
+    }
+
+    [TestMethod]
+    [TestCategory("CLI")]
+    public void ExcelRefusal_OtherFailureAtProject_SaysAccessIsNotTrusted()
+    {
+        Assert.AreEqual(Resources.BenchMsVba_ProjectNotTrusted, ExcelRefusal.Message(unchecked((int)0x800A03EC), atProject: true));
+    }
+
+    [TestMethod]
+    [TestCategory("CLI")]
+    public void ExcelRefusal_OtherFailureElsewhere_SaysNothing()
+    {
+        Assert.IsNull(ExcelRefusal.Message(unchecked((int)0x800A03EC), atProject: false));
+    }
 
     [TestMethod]
     [TestCategory("CLI")]

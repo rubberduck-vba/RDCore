@@ -24,11 +24,12 @@ internal static class NumberGrammar
     /// What a string reads as: the bits of a hexadecimal or octal literal, or a decimal number.
     /// </summary>
     /// <param name="Radix">The value of the digits of a <c>&amp;H</c> or <c>&amp;O</c> literal, unsigned: up to 32 bits is the <c>Long</c> they are (and up to
-    /// 16 an <c>Integer</c>), a negative one when the high bit is set; more than that is the number they are.</param>
+    /// 16 an <c>Integer</c>), a negative one when the high bit is set; more than that is the <c>LongLong</c> they are, two's complement.</param>
     /// <param name="Digits">Where the digits of a decimal number are in the buffer given to <see cref="TryRead"/>, with <c>.</c> before its fraction, its sign
     /// in front: what <see cref="decimal"/> and <see cref="double"/> read invariantly.</param>
     /// <param name="Exponent">The power of ten the number is multiplied by, when it is written with one.</param>
-    public readonly record struct Reading(ulong? Radix, Range Digits, int? Exponent);
+    /// <param name="Overflows">Whether the text is a hexadecimal literal of more than 64 bits, which no number holds.</param>
+    public readonly record struct Reading(ulong? Radix, Range Digits, int? Exponent, bool Overflows = false);
 
     /// <summary>
     /// The length of the buffer <see cref="TryRead"/> writes the digits of <paramref name="text"/> into: one more than the text, for the sign.
@@ -44,8 +45,8 @@ internal static class NumberGrammar
     /// <param name="regional">The regional settings the number is written by.</param>
     /// <param name="digits">Where the digits of a decimal number are written, at least <see cref="DigitsLengthOf"/> long.</param>
     /// <param name="reading">What the text reads as.</param>
-    /// <returns><see langword="false"/> when it is not one; <see langword="true"/> with a <paramref name="reading"/> whose radix literal has too many
-    /// digits for 64 bits is never returned: such a string is not a number either.</returns>
+    /// <returns><see langword="false"/> when it is not a number; otherwise <see langword="true"/> with what it reads as, a hexadecimal literal of more
+    /// than 64 bits included (<see cref="Reading.Overflows"/>).</returns>
     public static bool TryRead(ReadOnlySpan<char> text, RegionalSettings regional, Span<char> digits, out Reading reading)
     {
         reading = default;
@@ -63,16 +64,30 @@ internal static class NumberGrammar
 
         var isHex = char.ToUpperInvariant(text[1]) == 'H';
         ulong value = 0;
+        var overflows = false;
         foreach (var c in text[2..])
         {
             var digit = isHex ? HexDigit(c) : c is >= '0' and <= '7' ? c - '0' : -1;
             var radix = isHex ? 16UL : 8UL;
-            if (digit < 0 || value > (ulong.MaxValue - (ulong)digit) / radix)
+            if (digit < 0)
             {
                 return false;
             }
 
-            value = value * radix + (ulong)digit;
+            overflows |= value > (ulong.MaxValue - (ulong)digit) / radix;
+            value = unchecked(value * radix + (ulong)digit);
+        }
+
+        // MS-VBA: more than 16 hexadecimal digits are an Overflow (6); an octal string past 63 bits is a Type mismatch (13), like a non-number.
+        if (overflows)
+        {
+            reading = new Reading(null, default, null, isHex);
+            return isHex;
+        }
+
+        if (!isHex && value > long.MaxValue)
+        {
+            return false;
         }
 
         reading = new Reading(value, default, null);

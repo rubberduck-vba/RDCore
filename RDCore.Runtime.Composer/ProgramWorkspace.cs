@@ -66,6 +66,14 @@ internal sealed record class ProgramWorkspace(string Root, RDCoreProject Project
     public ProgramWorkspaceModule? Given { get; init; }
 
     /// <summary>
+    /// The name of the program a build or a composition of the workspace writes: its project's, or, for a module file that is a project of its own, the
+    /// file's, its project being named as MS-VBA names a new one (<see cref="RDCoreProject.DefaultName"/>).
+    /// </summary>
+    public string ProgramName { get => _programName ?? Project.Name; init => _programName = value; }
+
+    private readonly string? _programName;
+
+    /// <summary>
     /// The root of the workspace as its <c>file</c> URI (<see cref="SymbolUri.Root"/>): what its modules are addressed under.
     /// </summary>
     public Uri RootUri => SymbolUri.Root(Root);
@@ -134,9 +142,13 @@ internal sealed record class ProgramWorkspace(string Root, RDCoreProject Project
                 }
             }
 
-            var name = fileSystem.Path.GetFileNameWithoutExtension(full);
+            // the project of a file that is no folder's is the one the language server makes of it (RDCoreProject.DefaultName): its name is the same wherever
+            // the file runs (Err.Source), and is never the file's module's (MS-VBAL §5.6.10). What is built of it is named after the file.
             var module = new RDCoreModule { RelativeUri = fileSystem.Path.GetFileName(full) };
-            return Compose(fileSystem, root, new RDCoreProject { Name = name }, [module], ansiCodePage, workspace);
+            return Compose(fileSystem, root, new RDCoreProject { Name = RDCoreProject.DefaultName }, [module], ansiCodePage, workspace) with
+            {
+                ProgramName = fileSystem.Path.GetFileNameWithoutExtension(full),
+            };
         }
 
         if (!fileSystem.Directory.Exists(full))

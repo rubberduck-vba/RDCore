@@ -51,12 +51,13 @@ internal sealed class ComposeCommand(
         };
         ProgramCompositionImage image;
         IReadOnlyList<LibraryDescription> referenced;
+        string name;
         try
         {
             var composed = await ProgramComposer.ComposeImageAsync(
                 options.Path ?? fileSystem.Directory.GetCurrentDirectory(), composition, token, fileSystem, libraries);
             composed.Loaded.Dispose();
-            (image, referenced) = (composed.Image, composed.Libraries);
+            (image, referenced, name) = (composed.Image, composed.Libraries, composed.ProgramName);
         }
         catch (ProgramCompositionException exception)
         {
@@ -76,13 +77,13 @@ internal sealed class ComposeCommand(
 
         var root = image.Root.IsFile ? image.Root.LocalPath : fileSystem.Directory.GetCurrentDirectory();
         var file = fileSystem.Path.GetFullPath(options.Output
-            ?? fileSystem.Path.Combine(root, "bin", options.Configuration.ToString(), image.Project.Name + ProgramCompositionImage.Extension));
+            ?? fileSystem.Path.Combine(root, "bin", options.Configuration.ToString(), name + ProgramCompositionImage.Extension));
         var folder = fileSystem.Path.GetDirectoryName(file)!;
         _ = fileSystem.Directory.CreateDirectory(folder);
         await fileSystem.File.WriteAllTextAsync(file, image.ToJson(), token);
         ProgramOutput.WriteLibraries(fileSystem, fileSystem.Path.Combine(folder, PlatformEnvironment.SymbolsDirectory), referenced);
 
-        writer.Message(MessageKind.Success, null, string.Format(CultureInfo.CurrentCulture, Resources.Compose_Written, image.Project.Name, file));
+        writer.Message(MessageKind.Success, null, string.Format(CultureInfo.CurrentCulture, Resources.Compose_Written, name, file));
         return 0;
     }
 }

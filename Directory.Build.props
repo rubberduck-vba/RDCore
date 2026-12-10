@@ -12,7 +12,15 @@
     <AvaloniaVersion>12.0.5</AvaloniaVersion>
     <!-- the runtimes the platform is published for (release.yml builds a tree of each), and that rdc build can make a program for wherever it runs: the
          published rdc ships the .NET application host of each (RDCore.CLI.csproj), which tools/release/Test-PlatformTree.ps1 checks. -->
-    <PlatformRuntimeIdentifiers>win-x64;linux-x64;osx-x64;osx-arm64</PlatformRuntimeIdentifiers>
+    <PlatformRuntimeIdentifiers>win-x64;win-arm64;linux-x64;osx-x64;osx-arm64</PlatformRuntimeIdentifiers>
+  </PropertyGroup>
+
+  <!-- every assembly is IL for any architecture, whatever runtime it is published for: the runtime picks the application host and the natives only. Left
+       unset, a publish for a runtime makes each assembly that runtime's architecture's alone (the .NET SDK infers PlatformTarget from the RID), and no other
+       architecture's dotnet loads it: PlatformPublish.ps1 runs the tree's rdc.dll under this machine's dotnet, and rdc build copies its own assemblies into a
+       program for any runtime. -->
+  <PropertyGroup>
+    <PlatformTarget>AnyCPU</PlatformTarget>
   </PropertyGroup>
 
   <!-- what every assembly of the platform says about itself. A project states its own title and description. -->

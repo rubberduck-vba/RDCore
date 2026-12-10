@@ -69,12 +69,27 @@ public sealed class SyntaxErrorRunRefusalTests
         DisplayName = "in the #Else of a #If True")]
     [DataRow(new[] { "#If False Then", "a = (1 +", "#End If", "Debug.Print \"next\"" }, new[] { "before", "next", "after" },
         DisplayName = "in the branch of a #If False, then a statement")]
+    [DataRow(new[] { "#If False Then", "a = CLngLng", "#End If" }, new[] { "before", "after" },
+        DisplayName = "a reserved name written without its argument (MS-VBAL §3.4)")]
     public async Task ASyntaxErrorInAnExcludedBranch_DoesNotRefuseTheRun(string[] lines, string[] printed)
     {
         var result = await ModuleWorkspace.RunWithSyntaxErrorsAsync(Program(["Dim a As Variant", "Debug.Print \"before\"", .. lines, "Debug.Print \"after\""]));
 
         Assert.AreEqual(ExecutionOutcome.Completed, result.Outcome, string.Join("; ", result.Diagnostics));
         CollectionAssert.AreEqual(printed, result.Output.ToArray());
+    }
+
+    // the argument of Debug.Assert begins with a parenthesis: with a blank before it or none, MS-VBA runs the module and RD-VBA loads and runs it as well.
+    // 8 And 7 is 0, so the assertion holds and the module goes on to print.
+    [TestMethod]
+    [DataRow("Debug.Assert (n And (n - 1)) = 0")]
+    [DataRow("Debug.Assert(n And (n - 1)) = 0")]
+    public async Task DebugAssertWithAParenthesizedFirstOperand_IsNotRefused_AndRuns(string assertion)
+    {
+        var result = await ModuleWorkspace.RunWithSyntaxErrorsAsync(Program("Dim n As Long", "n = 8", assertion, "Debug.Print \"ran\""));
+
+        Assert.AreEqual(ExecutionOutcome.Completed, result.Outcome, string.Join("; ", result.Diagnostics ?? []));
+        CollectionAssert.AreEqual(new[] { "ran" }, result.Output.ToArray());
     }
 
     // a block that a branch of a #If that is excluded opens and does not close is reported where its end was expected, in live code, and the statements after

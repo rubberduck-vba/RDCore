@@ -241,6 +241,7 @@ public sealed partial class CompiledActivation : ILightActivation
         GiveObjects(frame);
         GiveAliases(frame);
         GiveResult(frame);
+        GiveBlocks(frame);
 
         // a parameter the invoker gave a payload that compiled code has not read yet: the interpreter, given the activation before its entry ran, reads it
         // in its cell. One compiled code read is in its locals, which it writes into the frame before the interpreter is given the activation (Spill).
@@ -265,7 +266,7 @@ public sealed partial class CompiledActivation : ILightActivation
     /// <summary>
     /// The activation of a call the invoker makes of <paramref name="procedure"/>, whose compiled code holds every variable of its own
     /// (<see cref="CompiledBody.NeedsFrame"/>), on the stack without a frame, as a call compiled code makes directly is (<see cref="EnterDirectly"/>): in the
-    /// activation that last left its place of the stack, begun again, when that was an activation of the same body. The invoker then gives it its arguments
+    /// activation of the same body that last left its place of the stack, begun again. The invoker then gives it its arguments
     /// (<see cref="GivePayload"/>, <see cref="GiveReference"/>, <see cref="TakeText"/>, <see cref="TakeTextReference"/>), and runs its body.
     /// </summary>
     /// <param name="session">The session the call is made in.</param>
@@ -281,8 +282,7 @@ public sealed partial class CompiledActivation : ILightActivation
         ProcedureExecutor executor, CompiledBody body, RuntimeProcedureInvoker invoker, out bool made)
     {
         CompiledActivation activation;
-        if (stack.TakeSpare() is CompiledActivation spare && ReferenceEquals(spare._procedure, procedure) && ReferenceEquals(spare._list, list)
-            && ReferenceEquals(spare._body, body) && ReferenceEquals(spare._invoker, invoker))
+        if (SpareOf(stack, procedure, list, body, invoker) is { } spare)
         {
             spare._frame = null;
             spare.Begin();
@@ -552,6 +552,15 @@ public sealed partial class CompiledActivation : ILightActivation
         _frame = frame;
         _body.CountFrameMade();
     }
+
+    object ILightActivation.Code => _body;
+
+    // the spare of the place of the stack the next activation goes in that ran the body of procedure for invoker (RuntimeCallStack.TakeSpare); none when the
+    // place has none.
+    private static CompiledActivation? SpareOf(RuntimeCallStack stack, VBTypeMemberSymbol procedure, InstructionList list, CompiledBody body,
+        RuntimeProcedureInvoker invoker)
+        => stack.TakeSpare(body) is CompiledActivation spare && ReferenceEquals(spare._procedure, procedure) && ReferenceEquals(spare._list, list)
+            && ReferenceEquals(spare._invoker, invoker) ? spare : null;
 
     // the activation's frame, made now when it has none: the frames of every activation below it on the stack that has none are made with it, first.
     private CallStackFrame Frame
@@ -1068,8 +1077,8 @@ public sealed partial class CompiledActivation : ILightActivation
         _failed = null;
 
         // under a debugger, which may look at the stack while the program waits in it, the callee's frame is made as it is called; any other is on the stack
-        // without one until something is to see it, in the activation that last left its place of the stack, begun again, when that
-        // was an activation of the same procedure: a loop of calls is made in one, a recursion in as many as it goes deep.
+        // without one until something is to see it, in the activation of the same procedure that last left its place of the stack, begun again: a loop of
+        // calls is made in one, calls of a few procedures in turn in one each, a recursion in as many as it goes deep.
         CompiledActivation activation;
         if (_halt.Gate is not null || _stack is null)
         {
@@ -1083,8 +1092,7 @@ public sealed partial class CompiledActivation : ILightActivation
         else
         {
             // the context the callee is evaluated in is its procedure's (DirectCall.Context).
-            if (_stack.TakeSpare() is CompiledActivation spare && ReferenceEquals(spare._procedure, direct.Procedure) && ReferenceEquals(spare._list, direct.List)
-                && ReferenceEquals(spare._body, body) && ReferenceEquals(spare._invoker, _invoker))
+            if (SpareOf(_stack, direct.Procedure, direct.List, body, _invoker) is { } spare)
             {
                 spare._frame = null;
                 spare.Begin(_scopes);
@@ -1140,11 +1148,10 @@ public sealed partial class CompiledActivation : ILightActivation
         if (entry.Body.EntersWithoutFrame && _halt.Gate is null && _stack is not null && UnboxedEvaluation.IsEnabled)
         {
             // a member whose frame would hold nothing compiled code does not but Me is on the stack without one, as a procedure called directly is: in the
-            // activation that last left its place of the stack, begun again, when that was an activation of the same member. Me is held as the invoker
+            // activation of the same member that last left its place of the stack, begun again. Me is held as the invoker
             // holds it, by a cell of the activation's own, for as long as the activation is: two activations of the member on the stack - a recursion, a
             // call on another object - each hold their own.
-            if (_stack.TakeSpare() is CompiledActivation spare && ReferenceEquals(spare._procedure, member) && ReferenceEquals(spare._list, entry.List)
-                && ReferenceEquals(spare._body, entry.Body) && ReferenceEquals(spare._invoker, _invoker))
+            if (SpareOf(_stack, member, entry.List, entry.Body, _invoker) is { } spare)
             {
                 spare._frame = null;
                 spare.Begin(_scopes);
@@ -1401,8 +1408,9 @@ public sealed partial class CompiledActivation : ILightActivation
     {
         Debug.Assert(outcome.Kind is RuntimeExecutionOutcomeKind.ExitProcedure, "a member that did not return ends with its frame");
 
-        // what its variables hold is let go of before Me, as the frame lets go of them (RuntimeProcedureInvoker.ReleaseLocals).
+        // what its blocks and its variables hold is let go of before Me, as the frame lets go of them (RuntimeProcedureInvoker.ReleaseLocals).
         callee.LetGoOfResult();
+        callee.LetGoOfBlocks();
         callee.LetGoOfObjects(me);
         outcome = _invoker.PopCompiledActivation(outcome, light: callee._frame is null);
 
@@ -1436,6 +1444,7 @@ public sealed partial class CompiledActivation : ILightActivation
 
         callee.LetGoOfMe();
         callee._objectsGiven = true;
+        callee.AbandonBlocks();
     }
 
     private int Suspensions => (_halt as SessionHalt)?.Suspensions ?? 0;
@@ -2381,12 +2390,6 @@ internal sealed record class CompiledBody(Func<CompiledActivation, RuntimeExecut
     /// (<c>SessionStorage.Generation</c>).
     /// </summary>
     internal SessionFieldCells? SessionFields { get; set; }
-
-    /// <summary>
-    /// The public variables of objects the body's member accesses found last, by the number compiled code knows each access by (<see cref="MemberFields"/>):
-    /// each kept for the object it was found of, while no module is defined again (<see cref="MemberFieldCell"/>).
-    /// </summary>
-    internal MemberFieldCell?[]? MemberFieldCells { get; set; }
 
     /// <summary>The <c>Select Case</c> statements of a scalar selector, by the number compiled code knows each by.</summary>
     public IReadOnlyList<CompiledSelect> Selects { get; init; } = [];

@@ -96,14 +96,14 @@ public sealed class ModuleLoader(IRuntimeSession session, ProgramImage image, IE
         // which #If branches are live. The invoker looks a body up at call time, so the image it holds is this same one.
         var pipeline = RuntimeExecutionPipeline.CreateForLoad(session, image, errorDetails);
 
-        // the scope is the global one because that is where the project's #Const is bound and resolved from
-        // (RuntimeExpressionEvaluator.EvaluatePrecompilerConstant); the module's own are found in the trivia, and shadow them.
+        // the scope is the module's, which names its project: the project's own #Const is bound and resolved from it
+        // (ProjectConditionalConstants.ValueOf); the module's own are found in the trivia, and shadow them.
         var precompiled = PrecompilerLiveBranchEvaluator.Evaluate(
-            session, pipeline.Expressions, new RuntimeEvaluationContext(StaticSymbol.GlobalUri), parseResult.PrecompilerTrivia);
+            session, pipeline.Expressions, new RuntimeEvaluationContext(module.Uri), parseResult.PrecompilerTrivia);
         var deadRanges = precompiled.DeadBranches;
         // and what they are on every platform, whichever this session runs on: where a Declare and a call of it are compiled.
         var platforms = PrecompilerLiveBranchEvaluator.CompiledPlatformsOf(
-            session, pipeline.Expressions, new RuntimeEvaluationContext(StaticSymbol.GlobalUri), parseResult.PrecompilerTrivia);
+            session, pipeline.Expressions, new RuntimeEvaluationContext(module.Uri), parseResult.PrecompilerTrivia);
         var written = syntaxTree;
         syntaxTree = WithLiveHeaders(syntaxTree, deadRanges);
 
@@ -231,7 +231,7 @@ public sealed class ModuleLoader(IRuntimeSession session, ProgramImage image, IE
             .AddRange(sizeErrors)
             .AddRange(DeclarationStaticSemanticsEvaluator.CheckSyntax(syntaxTree, blocks, new StaticSemanticsOptions(deadRanges)))
             .AddRange(DeclarationStaticSemanticsEvaluator.CheckDesigner(syntaxTree, parseResult.Designer))
-            .AddRange(ReservedNameStaticSemantics.CheckSyntax(syntaxTree))
+            .AddRange(ReservedNameStaticSemantics.CheckSyntax(syntaxTree, new StaticSemanticsOptions(deadRanges)))
             .AddRange(DeclarationStaticSemanticsEvaluator.Evaluate(module, members, session.Symbols.Resolver, DeclarationRules.DeclaredTypes));
         var declared = DeclarationUsage.DeclaredBy(members).ToList();
         var document = module is VBClassModuleSymbol documentClass ? DocumentModuleFact.Of(documentClass, session.Symbols.Resolver) : null;
@@ -257,8 +257,8 @@ public sealed class ModuleLoader(IRuntimeSession session, ProgramImage image, IE
             Document = document,
             Classes = ClassFacts.Of(syntaxTree, procedureModels, declared),
             DocumentModules = DocumentModuleNames.Of(session.Symbols.Resolver, session.Symbols.Scopes.Global, module.Uri),
-            UndefinedConditionalConstants = PrecompilerLiveBranchEvaluator.UndefinedConstantsOf(session, parseResult.PrecompilerTrivia),
-            ProjectConditionalConstants = ProjectConditionalConstants.FactsOf(session),
+            UndefinedConditionalConstants = PrecompilerLiveBranchEvaluator.UndefinedConstantsOf(session, module.Uri, parseResult.PrecompilerTrivia),
+            ProjectConditionalConstants = ProjectConditionalConstants.FactsOf(session, module.Uri),
             Win64OnlySetOnWindows = session.Environment.Win64OnlySetOnWindows,
             Expressions = (declarationFacts ?? ModuleDeclarationFacts.None).Expressions,
         };

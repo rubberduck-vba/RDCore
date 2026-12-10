@@ -64,8 +64,18 @@ An operation with an operand declared `Variant` is MS-VBA's `Variant` arithmetic
 (below): a typed operand of it is stored as its own type for it.
 
 When an operand is declared `Variant`, an overflowing result is evaluated again in a wider type instead
-([**RD-VBAL §5.0** Semantics](rd-vbal.5.0.semantics.md)); a result no `Double` holds is still 6. For an infinity and a
-NaN, MS-VBA's `Variant` arithmetic differs from typed arithmetic, and RD-VBA follows it:
+([**RD-VBAL §5.0** Semantics](rd-vbal.5.0.semantics.md)); a result no `Double` holds is still 6.
+
+A `LongLong` result that overflows, with an operand declared `Variant`, is what MS-VBA 64-bit gives (observed in Excel,
+64-bit; MS-VBAL has no `LongLong` arithmetic). A `LongLong` operation of typed operands that overflows is 6.
+
+|Operation|Result|
+|---|---|
+|`+`, binary `-`|The `Double` of the operation: `CVar(9223372036854775807^) + 1` is the `Double` `9.22337203685478E+18`.|
+|`*`, where the product as a `Double` (rounded to nearest) is within -2^63 and 2^63|The `LongLong` the product wraps around to: `CVar(4611686018427387904^) * 2` (2^62 times 2) is the `LongLong` `-9223372036854775808`.|
+|`*`, any other product|The `Double` of the product.|
+
+For an infinity and a NaN, MS-VBA's `Variant` arithmetic differs from typed arithmetic, and RD-VBA follows it:
 
 |`Variant` operation|Typed operation|
 |---|---|

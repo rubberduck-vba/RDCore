@@ -197,8 +197,9 @@ internal sealed class WorkspacePrograms(
     // the debug program is the shell's: it goes to the host at once, and an extension's run waits for it to end.
     private IDisposable? ShellRun() => (services.GetService(typeof(Runtime.HostProgramLane)) as Runtime.HostProgramLane)?.ShellRun();
 
-    // the module a statement of the debug console runs in, and the procedure that is the statement.
-    private const string ConsoleModule = "DebugConsole";
+    // the module a statement of the debug console runs in, and the procedure that is the statement. The module's name is not an identifier, so no module of
+    // the project has it, and defining it in the session replaces none: the shell's line, in a workspace, runs in one of its own with such a name (_Immediate).
+    private const string ConsoleModule = "_DebugConsole";
     private const string ConsoleProcedure = "DebugConsole_Statement";
 
     /// <inheritdoc cref="IDebugWorkspace.RunStatementAsync"/>

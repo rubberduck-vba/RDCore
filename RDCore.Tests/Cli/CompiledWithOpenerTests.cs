@@ -207,4 +207,110 @@ public sealed class CompiledWithOpenerTests
             "        Held = .N",
             "    End With",
             "End Function"), "Held", "8 gone 8;", recoveries: 3, opened: false);
+
+    // a return from inside a With block lets go of what the activation holds as a frame does (MS-VBAL §5.3.1.10): what the function returns is kept, then
+    // the block's object is let go of, then the locals'. Nothing is handed to the interpreter.
+    [TestMethod]
+    public async Task AReturnFromInsideTheBlock_LetsGoOfItsObject_AfterTheResult_AndBeforeTheLocals()
+        => await AssertWithAsync(Program(
+            "Public Sub Main()",
+            "    Dim R As Item",
+            "    Set R = Kept()",
+            "    Debug.Print R.N & \" \" & Log",
+            "End Sub",
+            "Private Function Kept() As Item",
+            "    Dim L As Item, K As Item",
+            "    Set L = New Item",
+            "    L.N = 1",
+            "    Set K = New Item",
+            "    K.N = 3",
+            "    Set Kept = K",
+            "    With New Item",
+            "        .N = 2",
+            "        Exit Function",
+            "    End With",
+            "End Function"), "Kept", "3 gone 2;gone 1;", recoveries: 0);
+
+    // a return from inside two nested With blocks lets go of the object of each, the outer block's first, as a frame lets go of them.
+    [TestMethod]
+    public async Task AReturnFromInsideNestedBlocks_LetsGoOfTheOuterBlocksObjectFirst()
+        => await AssertWithAsync(Program(
+            "Public Sub Main()",
+            "    Dim K As Long",
+            "    K = Nested()",
+            "    Debug.Print K & \" \" & Log",
+            "End Sub",
+            "Private Function Nested() As Long",
+            "    With New Item",
+            "        .N = 1",
+            "        With New Item",
+            "            .N = 2",
+            "            Nested = 3",
+            "            Exit Function",
+            "        End With",
+            "    End With",
+            "End Function"), "Nested", "3 gone 1;gone 2;", recoveries: 0);
+
+    // a return from inside a With block after an instruction in it was handed to the interpreter: the block's object is in the frame the activation was
+    // given then, which lets go of it as the function returns. The recoveries are the error and the Resume.
+    [TestMethod]
+    public async Task AReturnFromInsideTheBlock_AfterAHandOverInIt_LetsGoOfItsObject()
+        => await AssertWithAsync(Program(
+            "Public Sub Main()",
+            "    Dim K As Long",
+            "    K = Resumed()",
+            "    Debug.Print K & \" \" & Log",
+            "End Sub",
+            "Private Function Resumed() As Long",
+            "    On Error GoTo Failed",
+            "    Dim Z As Long",
+            "    With New Item",
+            "        .N = 4",
+            "        .N = 1 / Z",
+            "        Resumed = .N",
+            "        Exit Function",
+            "    End With",
+            "Failed:",
+            "    Resume Next",
+            "End Function"), "Resumed", "4 gone 4;", recoveries: 2);
+
+    // a function that calls itself from inside its With block: each call's block holds an object of its own, which each End With lets go of, the
+    // innermost first. The recoveries are the End With of each call, which destroys its object.
+    [TestMethod]
+    public async Task ACallOfItselfFromInsideTheBlock_HasABlockOfItsOwn()
+        => await AssertWithAsync(Program(
+            "Public Sub Main()",
+            "    Dim K As Long",
+            "    K = Depth(1)",
+            "    Debug.Print K & \" \" & Log",
+            "End Sub",
+            "Private Function Depth(ByVal N As Long) As Long",
+            "    With New Item",
+            "        .N = N",
+            "        If N < 3 Then",
+            "            Depth = Depth(N + 1)",
+            "        End If",
+            "        Depth = Depth + .N * 100",
+            "    End With",
+            "End Function"), "Depth", "600 gone 3;gone 2;gone 1;", recoveries: 3);
+
+    // a function left from inside its With block, called again: each call's block holds the object it made, and lets go of it as the call returns.
+    [TestMethod]
+    public async Task AFunctionLeftFromInsideTheBlock_CalledAgain_HoldsTheObjectItMakes()
+        => await AssertWithAsync(Program(
+            "Public Sub Main()",
+            "    Dim I As Long, K As Long",
+            "    For I = 1 To 3",
+            "        K = K + Quit(I)",
+            "    Next",
+            "    Debug.Print K & \" \" & Log",
+            "End Sub",
+            "Private Function Quit(ByVal N As Long) As Long",
+            "    With New Item",
+            "        .N = N",
+            "        Quit = .N",
+            "        If Quit > 0 Then Exit Function",
+            "        Quit = 0",
+            "    End With",
+            "End Function"), "Quit", "6 gone 1;gone 2;gone 3;", recoveries: 0);
 }

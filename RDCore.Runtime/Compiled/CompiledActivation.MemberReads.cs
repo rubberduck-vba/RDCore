@@ -74,10 +74,9 @@ public sealed partial class CompiledActivation
             return null;
         }
 
-        if (_body.MemberFieldCells is { } known && known[number] is { } cached && cached.Object.Equals(id)
-            && ReferenceEquals(cached.Scopes, _session.Symbols.Scopes))
+        if (_memberFieldCells is { } known && known[number].Object.Equals(id) && ReferenceEquals(known[number].Scopes, _session.Symbols.Scopes))
         {
-            return cached;
+            return known[number];
         }
 
         return _session.Symbols.TryGetInstance(id, out var instance) ? MemberFieldOf(number, instance) : null;
@@ -107,21 +106,26 @@ public sealed partial class CompiledActivation
     /// <param name="text">The text; <see langword="null"/> for <c>vbNullString</c>.</param>
     public bool TryReadMemberTextOfWith(int number, int opener, out string? text) => TryReadTextOf(MemberFieldOfBlock(number, opener), out text);
 
-    // the object the interpreter holds for the With block opened at opener, where it holds it: none for a block that holds none, or Nothing.
+    // the object the With block opened at opener holds (ReferenceOfBlock): none for a block that holds none, or Nothing.
     private IObjectInstance? InstanceOfBlock(int opener)
-        => _executor.Observation is null && Frame.TryGetBlockState(opener, out var held)
-            && (held is VBVariantValue { TypedValue: var inner } ? inner : held) is VBObjectValue target && !target.IsNothing()
-            && _session.Symbols.TryGetInstance(target.Value, out var instance) ? instance : null;
+        => _executor.Observation is null && ReferenceOfBlock(opener) is VBRuntimeValue<VBRuntimeObjectId> { StoredValue: var target }
+            && !target.Equals(VBObjectValue.Nothing.Value) && _session.Symbols.TryGetInstance(target, out var instance) ? instance : null;
+
+    // the public variables of objects the body's member accesses found last, by the number compiled code knows each access by (CompiledBody.MemberFields):
+    // each kept for the object it was found of, while no module is defined again (MemberFieldCell), and written over where it is kept when the access finds
+    // another object's, which allocates nothing. The activation's own, kept with it while it is a spare of its place of the stack (RuntimeCallStack.TakeSpare),
+    // and read by no other.
+    private MemberFieldCell[]? _memberFieldCells;
 
     // the public variable the member access numbered number finds of instance, and its cell: found as the interpreter finds it (EvaluateBoundMember), and
-    // kept for the access until it is of another object or a module is defined again (MemberFieldCell). None when the class has a procedure for the member.
+    // kept for the access until it is of another object or a module is defined again (_memberFieldCells). None when the class has a procedure for the member.
     private MemberFieldCell? MemberFieldOf(int number, IObjectInstance instance)
     {
         var scopes = _session.Symbols.Scopes;
-        var known = _body.MemberFieldCells ??= new MemberFieldCell?[_body.MemberFields.Count];
-        if (known[number] is { } cached && cached.Object.Equals(instance.ObjectId) && ReferenceEquals(cached.Scopes, scopes))
+        var known = _memberFieldCells ??= new MemberFieldCell[_body.MemberFields.Count];
+        if (known[number].Object.Equals(instance.ObjectId) && ReferenceEquals(known[number].Scopes, scopes))
         {
-            return cached;
+            return known[number];
         }
 
         if (_executor.Expressions.MemberOf(_body.MemberFields[number].Site, instance.ClassModule) is not VBModuleFieldVariableMemberSymbol field
@@ -130,22 +134,20 @@ public sealed partial class CompiledActivation
             return null;
         }
 
-        var found = new MemberFieldCell(instance.ObjectId, scopes, field, held, held is ScalarCell cell ? ScalarKinds.Of(cell.Type) : null);
-        known[number] = found;
-        return found;
+        return known[number] = new MemberFieldCell(instance.ObjectId, scopes, field, held, held is ScalarCell cell ? ScalarKinds.Of(cell.Type) : null);
     }
 
     // the text of a String public variable of variable length, in its cell.
     private static bool TryReadTextOf(MemberFieldCell? found, out string? text)
     {
         text = null;
-        return found is { Field.ResolvedType: VBStringType and not VBFixedStringType } && StringOperations.TryRead(found.Held, out text);
+        return found is { Field.ResolvedType: VBStringType and not VBFixedStringType, Held: var held } && StringOperations.TryRead(held, out text);
     }
 
     private bool TryReadFieldOf(int number, MemberFieldCell? found, out long integral, out double floating)
     {
         (integral, floating) = (0, 0);
-        if (found is not { Held: ScalarCell cell } || found.Kind != _body.MemberFields[number].Kind || !cell.TryRead(out var payload))
+        if (found is not { Held: ScalarCell cell, Kind: var kind } || kind != _body.MemberFields[number].Kind || !cell.TryRead(out var payload))
         {
             return false;
         }
@@ -182,7 +184,7 @@ public sealed partial class CompiledActivation
     // the value written in the cell of a scalar public variable, of the kind it was let-coerced to; nothing written when the cell is of another kind.
     private bool TryLetFieldOf(int number, MemberFieldCell? found, long integral, double floating)
     {
-        if (FailsAccessAtRandom() || found is not { Held: ScalarCell cell } || found.Kind != _body.MemberFields[number].Kind)
+        if (FailsAccessAtRandom() || found is not { Held: ScalarCell cell, Kind: var kind } || kind != _body.MemberFields[number].Kind)
         {
             return false;
         }

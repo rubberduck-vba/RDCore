@@ -21,6 +21,7 @@ public sealed class CompiledObjectReferenceTests
             "Option Explicit",
             "Implements IShape",
             "Public Name As String",
+            "Public Size As Long",
             "Public Function Itself() As Widget",
             "    Set Itself = Me",
             "End Function",
@@ -53,6 +54,22 @@ public sealed class CompiledObjectReferenceTests
         End Function
         Private Function ObjectOf(ByVal S As IShape) As Object
             Set ObjectOf = S
+        End Function
+        Private Sub WithinSub(ByVal W As Widget)
+            With W
+            End With
+        End Sub
+        Private Function WithinWidget(ByVal W As Widget) As Widget
+            With W
+                Set WithinWidget = .Itself()
+            End With
+        End Function
+        Private Sub Grow(ByVal W As Widget)
+            W.Size = W.Size + 1
+        End Sub
+        Private Function SizedWidget(ByVal W As Widget) As Widget
+            Set SizedWidget = W
+            SizedWidget.Size = SizedWidget.Size + 1
         End Function
         Private Function NoWidget(ByVal W As Widget) As Widget
             Set NoWidget = W
@@ -149,6 +166,10 @@ public sealed class CompiledObjectReferenceTests
     [DataRow("Set R = SameWidget(W): Set R = SameWidget(Other)", DisplayName = "to a function result")]
     [DataRow("Set R = W.Itself(): Set R = Other.Itself()", DisplayName = "to a function result, Me")]
     [DataRow("Set R = NoWidget(W)", DisplayName = "to a function result, then Nothing")]
+    [DataRow("WithinSub W", DisplayName = "to a With block")]
+    [DataRow("Set R = WithinWidget(W): Set R = WithinWidget(Other)", DisplayName = "to a function result, a member of a With block")]
+    [DataRow("Set R = SizedWidget(W): Set R = SizedWidget(Other)", DisplayName = "to a function result, its member assigned through the function's name")]
+    [DataRow("Grow W: Grow Other", DisplayName = "to a parameter, its member read and assigned, two objects in turn")]
     public async Task GivingAReferenceOn_AllocatesNothing(string statement)
     {
         CompiledExecutionTests.RequirePayloads();

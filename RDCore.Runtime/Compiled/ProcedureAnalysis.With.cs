@@ -51,8 +51,7 @@ internal sealed partial class ProcedureAnalysis
             return null;
         }
 
-        // the block holds its object in the frame, which lets go of it as the activation returns when the block is left before its End With.
-        NeedsFrame = true;
+        // an activation without a frame holds the block's object itself, and lets go of it as it returns when the block is left before its End With.
         return step;
     }
 

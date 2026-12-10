@@ -217,8 +217,8 @@ internal static class ExtendedIntermediates
     /// <summary>
     /// What the standard library's <c>Abs</c>, <c>Int</c>, <c>Fix</c>, <c>CSng</c> and <c>CDbl</c> make of an extended value, which MS-VBA computes without
     /// storing it: the first three keep its type and its 64 bits; <c>CDbl</c> rounds it to a <c>Double</c>, and
-    /// <c>CSng</c> to a <c>Double</c> and then to the precision of a <c>Single</c>, in the range of a <c>Double</c> - a <c>Double</c> past its range is an
-    /// infinity and an overflow, pending (A16, A17, C02-C06).
+    /// <c>CSng</c> to the precision of a <c>Single</c> at once (not through a <c>Double</c>), in the range of a <c>Double</c>: a <c>Double</c> past its
+    /// range is an infinity and an overflow, pending.
     /// </summary>
     /// <returns>The value; <see langword="null"/> when <paramref name="function"/> is none of them.</returns>
     public static WideValue? Apply(string function, WideValue argument)
@@ -247,7 +247,11 @@ internal static class ExtendedIntermediates
     private static WideValue Rounded(WideValue argument, VBType type)
     {
         var stored = Float80.FromDouble(argument.Value.ToDouble(out var raised));
-        return new WideValue(type is VBSingleType ? stored.RoundToSinglePrecision() : stored, type, argument.Pending | raised);
+
+        // a Single is the 80 bits rounded once to 24: through a Double, a tie the Double's rounding made hides the bit that breaks it (observed in Excel,
+        // 64-bit). Only a value past the range of a Double is the Double's infinity first.
+        var value = type is not VBSingleType ? stored : stored.IsFinite ? argument.Value.RoundToSinglePrecision() : stored;
+        return new WideValue(value, type, argument.Pending | raised);
     }
 
     /// <summary>

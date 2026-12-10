@@ -92,6 +92,21 @@ public sealed class ComposeCommandTests
         AssertReturned("42", await Invoke(machine, "Total", """{"A":40,"B":2}"""));
     }
 
+    // a file that is no folder's project is a project of its own, named as MS-VBA names a new one, and its composition is named after the file.
+    [TestMethod]
+    public async Task TheComposition_OfALoneFile_IsNamedAfterTheFile_ItsProjectAsMSVBANamesANewOne()
+    {
+        var path = Path.Combine(_root, "Tools.bas");
+        File.WriteAllText(path, ModuleWorkspace.StandardModule("Tools", "Public Sub Main()", "End Sub"));
+        var (command, messages) = Command();
+
+        Assert.AreEqual(0, await command.ExecuteAsync([path], CancellationToken.None), string.Join("; ", messages));
+
+        var file = Path.Combine(_root, "bin", "Debug", "Tools" + ComposedProgramFile.Extension);
+        Assert.IsTrue(File.Exists(file), string.Join("; ", messages));
+        Assert.AreEqual(RDCore.SDK.Workspace.RDCoreProject.DefaultName, ProgramCompositionImage.Of(await File.ReadAllTextAsync(file), file).Project.Name);
+    }
+
     // a module that does not parse keeps the workspace from being composed: its problem is said, and nothing is written.
     [TestMethod]
     public async Task AModuleWithASyntaxError_IsSaid_AndNoCompositionIsWritten()

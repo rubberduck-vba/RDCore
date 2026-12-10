@@ -6,13 +6,13 @@
 #   1. prepare (ubuntu-latest): resolves the version, <VersionPrefix> from Directory.Build.props plus a suffix taken from
 #      the tag (v0.1.0-rc.1 -> rc.1), the pull request (pr.<number>) or the run (ci.<run_number>); on a tag run, checks the
 #      tag is on main and the `release` environment is protected; writes the release notes.
-#   2. build, one job per RID, each on its own system (win-x64 on windows-latest, linux-x64 on ubuntu-latest, osx-x64 on
-#      macos-15-intel, osx-arm64 on macos-latest): tests (on macOS, the tests of the Wide category: tools/ci/Invoke-WideTests.ps1),
-#      publishes the platform tree (PlatformPublish.ps1: Release, that
+#   2. build, one job per RID, each on its own system (win-x64 on windows-latest, win-arm64 on windows-11-arm, linux-x64 on
+#      ubuntu-latest, osx-x64 on macos-15-intel, osx-arm64 on macos-latest): tests (on macOS, the tests of the Wide category:
+#      tools/ci/Invoke-WideTests.ps1), publishes the platform tree (PlatformPublish.ps1: Release, that
 #      RID, framework-dependent), writes THIRD-PARTY-NOTICES.txt, SOURCE.md and release.json into it, gates it
 #      (tools/release/Test-PlatformTree.ps1), smoke-launches the language server, and archives it (a zip on Windows, a
-#      tar.gz elsewhere, which keeps the execute bit) with its release.json and SHA256SUMS alongside. The osx-arm64 job is
-#      optional: when it fails, the release goes ahead without its archive, and the publish job says so. The linux-x64 job
+#      tar.gz elsewhere, which keeps the execute bit) with its release.json and SHA256SUMS alongside. The win-arm64 and
+#      osx-arm64 jobs are optional: when one fails, the release goes ahead without its archive, and the publish job says so. The linux-x64 job
 #      also packs RDCore.Runtime.Hosting, the package a host references to run a composed program, once its tests passed,
 #      and checks that neither the package nor what a host's restore of it resolves holds the parser or ANTLR
 #      (tools/release/Test-HostingPackage.ps1).
@@ -21,7 +21,7 @@
 #      the build provenance of every archive and release.json, creates a draft prerelease when the tag has no release, and
 #      uploads the assets to the tag's release. A draft stays a draft: a maintainer publishes it.
 # A manual run (workflow_dispatch) is a dry run: everything up to the archives, uploaded as short-lived workflow artifacts,
-# and no release. A pull request that touches the release plumbing builds and packages too, without osx-arm64, but uploads
+# and no release. A pull request that touches the release plumbing builds and packages too, without the optional systems, but uploads
 # only the metadata: never an archive or the binaries. On any run, a failed Test step also uploads what a test hang left (the
 # blame collector's sequence file and dumps), for 3 days.
 # Beside publish, a fourth job, publish-package (tag runs only, on the same approval), checks the tag still points at the
@@ -231,10 +231,11 @@ jobs:
       # one that fails uploads nothing, and the release goes without it.
       fail-fast: false
       # win-x64 on windows-latest, linux-x64 on ubuntu-latest, osx-x64 on macos-15-intel (GitHub's Intel image: osx-x64 is built,
-      # tested and smoke-tested natively, not under Rosetta), and osx-arm64 on macos-latest, which is optional. A pull request
-      # builds the first three only: osx-arm64 is too slow to hold one up, and a tag or a manual run builds all four.
+      # tested and smoke-tested natively, not under Rosetta), and two optional ones, each on its own architecture: win-arm64 on
+      # windows-11-arm and osx-arm64 on macos-latest. A pull request builds the first three only: the optional ones are too slow
+      # to hold one up, and a tag or a manual run builds all five.
       matrix:
-        include: ${{ fromJSON(github.event_name == 'pull_request' && '[{"rid":"win-x64","os":"windows-latest","archive":"zip"},{"rid":"linux-x64","os":"ubuntu-latest","archive":"tar.gz"},{"rid":"osx-x64","os":"macos-15-intel","archive":"tar.gz"}]' || '[{"rid":"win-x64","os":"windows-latest","archive":"zip"},{"rid":"linux-x64","os":"ubuntu-latest","archive":"tar.gz"},{"rid":"osx-x64","os":"macos-15-intel","archive":"tar.gz"},{"rid":"osx-arm64","os":"macos-latest","archive":"tar.gz","optional":true}]') }}
+        include: ${{ fromJSON(github.event_name == 'pull_request' && '[{"rid":"win-x64","os":"windows-latest","archive":"zip"},{"rid":"linux-x64","os":"ubuntu-latest","archive":"tar.gz"},{"rid":"osx-x64","os":"macos-15-intel","archive":"tar.gz"}]' || '[{"rid":"win-x64","os":"windows-latest","archive":"zip"},{"rid":"win-arm64","os":"windows-11-arm","archive":"zip","optional":true},{"rid":"linux-x64","os":"ubuntu-latest","archive":"tar.gz"},{"rid":"osx-x64","os":"macos-15-intel","archive":"tar.gz"},{"rid":"osx-arm64","os":"macos-latest","archive":"tar.gz","optional":true}]') }}
     name: build (${{ matrix.rid }})
     runs-on: ${{ matrix.os }}
     continue-on-error: ${{ matrix.optional == true }}
@@ -512,7 +513,7 @@ jobs:
       - name: Join the assets and their checksums
         env:
           REQUIRED: win-x64 linux-x64 osx-x64
-          OPTIONAL: osx-arm64
+          OPTIONAL: win-arm64 osx-arm64
         run: |
           mkdir assets
           rids=""

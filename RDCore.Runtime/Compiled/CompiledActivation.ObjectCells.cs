@@ -32,7 +32,7 @@ public sealed partial class CompiledActivation
             }
         }
 
-        (_objectResult, _resultLetGo) = (null, false);
+        (_objectResult, _resultLetGo, _blocksOpen) = (null, false, 0);
     }
 
     /// <summary>
@@ -105,6 +105,16 @@ public sealed partial class CompiledActivation
 
     // the same, as the interpreter and a frame take it.
     private VBTypedValue OwnResult() => ObjectOperations.ValueOf(OwnReference());
+
+    /// <summary>
+    /// The cell of the function result variable of a function that returns an object, whose object a member is read, assigned or called on through the
+    /// function's own name: the frame's result cell, or the activation's own while it has no frame.
+    /// </summary>
+    /// <returns>
+    /// The cell; <see langword="null"/> while the result was never Set. While the result holds <c>Nothing</c>, compiled code finds no object there, and the
+    /// member is the interpreter's, which raises error 91.
+    /// </returns>
+    public object? ResultReceiver() => _frame is { } frame ? (frame.HasResultCell ? frame.ResultCell : null) : _resultCell;
 
     // the frame given the function result, as it is made (MakeFrame): the frame's result cell holds the reference, then the activation's lets go of it.
     private void GiveResult(CallStackFrame frame)
@@ -257,10 +267,11 @@ public sealed partial class CompiledActivation
     // lets go of what its variables hold as the frame of any call does, unless the program was stopped or ended in it
     // (RuntimeProcedureInvoker.PopMemberActivation); without one, the activation lets go of them itself, and is taken off the stack
     // (RuntimeProcedureInvoker.PopCompiledActivation). A Variant result holds an object only in a frame, the interpreter's assignment or a Set having given
-    // it one.
+    // it one; a With block's object is in the frame once the activation has one, given it inside the block or opened by the interpreter.
     private RuntimeExecutionOutcome EndProcedure(CompiledActivation callee, RuntimeExecutionOutcome outcome)
     {
-        if (callee._body.ObjectSlots.Length == 0 && !callee._body.ResultIsObject && !(callee._body.ResultIsVariant && callee._frame is not null))
+        if (callee._body.ObjectSlots.Length == 0 && !callee._body.ResultIsObject && !(callee._body.ResultIsVariant && callee._frame is not null)
+            && callee._blocksOpen == 0 && callee._frame?.HasBlockHolders is not true)
         {
             return _invoker.PopCompiledActivation(outcome, light: callee._frame is null);
         }
@@ -278,20 +289,22 @@ public sealed partial class CompiledActivation
         }
 
         callee.LetGoOfResult();
+        callee.LetGoOfBlocks();
         callee.LetGoOfObjects(me: null);
         return _invoker.PopCompiledActivation(outcome, light: callee._frame is null);
     }
 
     /// <summary>
     /// Whether the activation holds an object of its own while it has no frame: an object parameter or variable (<see cref="CompiledBody.ObjectSlots"/>),
-    /// or the result of a function that returns an object.
+    /// the result of a function that returns an object, or the object of a <c>With</c> block it left open.
     /// </summary>
-    internal bool HoldsObjects => _body.ObjectSlots.Length > 0 || _body.ResultIsObject;
+    internal bool HoldsObjects => _body.ObjectSlots.Length > 0 || _body.ResultIsObject || _blocksOpen > 0;
 
     /// <summary>
     /// Ends an activation the invoker made without a frame (<see cref="EnterThroughInvoker"/>), which returned without one. The object its function
-    /// returns is held as a temporary of the caller's statement first; then what its result and its object parameters and variables hold is let go of, as
-    /// the frame of any call lets go of it (MS-VBAL §5.3.1.10). A <c>Class_Terminate</c> that runs then may give the activation its frame, as any call does.
+    /// returns is held as a temporary of the caller's statement first; then what its result, the <c>With</c> blocks it left open, and its object
+    /// parameters and variables hold is let go of, in that order, as the frame of any call lets go of it (MS-VBAL §5.3.1.10). A <c>Class_Terminate</c>
+    /// that runs then may give the activation its frame, as any call does.
     /// </summary>
     /// <returns>
     /// What the function returns: the object it was <c>Set</c> to (<c>Nothing</c> when it never was), the <c>String</c> or the <c>Variant</c> its result
@@ -301,6 +314,7 @@ public sealed partial class CompiledActivation
     {
         var returned = HeldResult();
         LetGoOfResult();
+        LetGoOfBlocks();
         LetGoOfObjects(me: null);
         return returned;
     }

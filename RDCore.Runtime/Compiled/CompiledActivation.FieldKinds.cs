@@ -22,6 +22,9 @@ public sealed partial class CompiledActivation
 
         // an object is the ValueBindingHandle that holds its reference, which a Set stores in and counts, as a variable of the activation's is.
         ValueBindingHandle cell when ((ITypedSymbol)field.Symbol).ResolvedType is VBObjectType or VBClassType => cell,
+
+        // an array is the ValueBindingHandle that holds it, as a variable of the activation's is (ArrayCellOf): what compiled code finds an element in.
+        ValueBindingHandle cell when ((ITypedSymbol)field.Symbol).ResolvedType is VBArrayType => cell,
         _ => null,
     };
 }

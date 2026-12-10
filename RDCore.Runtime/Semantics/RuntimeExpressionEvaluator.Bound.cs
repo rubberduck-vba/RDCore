@@ -611,7 +611,12 @@ public sealed partial class RuntimeExpressionEvaluator
     private static VBType? DeclaredTypeOf(BoundNode node) => node switch
     {
         BoundVariable { Variable: ITypedSymbol { ResolvedType: var type } } => type,
-        BoundIndex { Callee: var callee } => DeclaredTypeOf(callee) is VBArrayType { ItemType: var item } ? item : null,
+        BoundIndex { Callee: var callee } => DeclaredTypeOf(callee) switch
+        {
+            VBArrayType { ItemType: var item } => item,
+            VBVariantType variant => variant,
+            _ => null,
+        },
         BoundMember { Member: { ResolvedType: var type } } => type,
         BoundMember { Owner: { } owner, Access: var access }
             => DeclaredTypeOf(owner) is VBUserDefinedType record ? record.Field(access.Member.IdentifierName)?.ResolvedType : null,

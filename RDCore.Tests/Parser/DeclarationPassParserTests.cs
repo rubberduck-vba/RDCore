@@ -2436,6 +2436,58 @@ End Sub
     }
 
     [TestMethod]
+    [DataRow("Debug.Assert (n And (n - 1)) = 0")]
+    [DataRow("Debug.Assert  (n) = 0")]
+    [DataRow("DEBUG.ASSERT (n > 1) = True")]
+    [DataRow("Debug.Assert (n) = G()")]
+    // MS-VBA (observed in Excel) compiles the form with no blank as the same call, the editor inserting the blank.
+    [DataRow("Debug.Assert(n And (n - 1)) = 0")]
+    [DataRow("Debug.Assert(n) = G()")]
+    public void DebugAssert_ParenthesizedFirstOperand_IsTheCallWithOneComparisonArgument_AndNoLet(string statement)
+    {
+        // MS-VBAL §5.4.2.1: without Call there is no parenthesized argument list, so `(...) = 0` is the argument, as it is for Debug.Print.
+        var result = ParseInProcedure(statement);
+        var member = result.SyntaxTree!.Children.OfType<MemberDeclarationNode>().Single();
+
+        Assert.IsEmpty(result.SyntaxErrors, string.Join(" | ", result.SyntaxErrors.Select(error => error.Description)));
+        Assert.IsEmpty(member.Children.OfType<AssignmentStatementNode>());
+        Assert.IsInstanceOfType<VBBinaryOperatorExpressionNode>(member.Children.OfType<DebugAssertStatementNode>().Single().Condition);
+    }
+
+    // where the statement is written: in a single-line If, with an Else after it, after a line number or a label. The condition is the comparison where
+    // the parenthesis begins it, and the grouped `(x)` of `Debug.Assert(x)` alone (the callee `Debug.Assert(x)` is an index expression whose one argument is
+    // grouped by the let-coercion operator).
+    [TestMethod]
+    [DataRow("If c Then Debug.Assert(x) = 0", true)]
+    [DataRow("If c Then Debug.Assert (x) = 0", true)]
+    [DataRow("If c Then Debug.Assert(x) = 0 Else y = 1", true)]
+    [DataRow("If c Then y = 1 Else Debug.Assert(x) = 0", true)]
+    [DataRow("If c Then Debug.Assert(x) Else y = 1", false)]
+    [DataRow("10 Debug.Assert(x) = 0", true)]
+    [DataRow("Lbl: Debug.Assert(x) = 0", true)]
+    [DataRow("y = 1: Debug.Assert(x) = 0", true)]
+    [DataRow("Debug.Assert(x)", false)]
+    public void DebugAssert_ParenthesizedFirstOperand_IsTheSameCall_WhereverTheStatementIsWritten(string statement, bool isAComparison)
+    {
+        var result = ParseInProcedure(statement);
+
+        Assert.IsEmpty(result.SyntaxErrors, string.Join(" | ", result.SyntaxErrors.Select(error => error.Description)));
+        var condition = result.SyntaxTree!.Descendants().OfType<DebugAssertStatementNode>().Single().Condition;
+        Assert.IsInstanceOfType(condition, isAComparison ? typeof(VBBinaryOperatorExpressionNode) : typeof(VBUnaryOperatorExpressionNode));    }
+
+    [TestMethod]
+    [DataRow("values (1) = 0")]
+    [DataRow("values(1) = 0")]
+    public void ParenthesizedTargetOfAnotherName_IsALet(string statement)
+    {
+        var result = ParseInProcedure(statement);
+        var member = result.SyntaxTree!.Children.OfType<MemberDeclarationNode>().Single();
+
+        Assert.IsEmpty(member.Children.OfType<DebugAssertStatementNode>());
+        Assert.HasCount(1, member.Children.OfType<AssignmentStatementNode>());
+    }
+
+    [TestMethod]
     // where Debug and its member are written, which a hover on either binds: each name at a range of its own, without the dot or a line continuation.
     [DataRow("Debug.Print x", "Print", DisplayName = "Debug.Print")]
     [DataRow("Debug.Print", "Print", DisplayName = "a bare Debug.Print")]
@@ -2443,6 +2495,8 @@ End Sub
     [DataRow("Debug. _\r\nPrint x", "Print", DisplayName = "Debug.Print after a line continuation after the dot")]
     [DataRow("Debug.Assert x > 1", "Assert", DisplayName = "Debug.Assert")]
     [DataRow("Debug.Assert (x > 1)", "Assert", DisplayName = "Debug.Assert in parentheses")]
+    [DataRow("Debug.Assert (x) = 0", "Assert", DisplayName = "Debug.Assert (x) = 0")]
+    [DataRow("Debug.Assert(x) = 0", "Assert", DisplayName = "Debug.Assert(x) = 0, no blank")]
     public void ADebugStatement_KeepsWhereDebugAndItsMemberAreWritten(string statement, string name)
     {
         var code = $"Public Sub DoWork()\r\n{statement}\r\nEnd Sub\r\n";

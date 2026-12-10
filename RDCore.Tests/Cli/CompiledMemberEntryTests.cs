@@ -288,6 +288,38 @@ public sealed class CompiledMemberEntryTests
         AssertEntered(compiled, "InTurn", direct: 16, "Add", framesMade: 0);
     }
 
+    // three members called in turn on two objects at one place of the stack: each call is made in the activation the last call of its own member was in, on
+    // the object it is called on, whose fields it finds.
+    [TestMethod]
+    public async Task MembersCalledInTurn_AreEachCalledInTheActivationTheirLastCallWasIn()
+    {
+        var (observed, compiled) = await AssertAlikeAsync(Program(
+            "Public Sub Main()",
+            "    Debug.Print Turns()",
+            "End Sub",
+            "Private Function Turns() As Long",
+            "    Dim A As Tally, B As Tally",
+            "    Dim I As Long, V As Long, W As Long",
+            "    Set A = New Tally",
+            "    Set B = New Tally",
+            "    For I = 1 To 10",
+            "        A.Add 1",
+            "        B.Add 2",
+            "        V = A.Total()",
+            "        W = B.Twice(I)",
+            "    Next",
+            "    Turns = V + W",
+            "End Function"), Tallies);
+
+        StringAssert.Contains(observed, "| 88592 |");
+        AssertEntered(compiled, "Turns", direct: 40, "Add", framesMade: 0);
+        if (!CompiledExecution.HandsOverAtRandom)
+        {
+            Assert.AreEqual(3L, new[] { "Add", "Total", "Twice" }.Sum(member => Compiled(compiled, member).ActivationsMade),
+                "one activation a member, each call made in its own again");
+        }
+    }
+
     // Same says whether Me is the module's Other; Inner calls Same on Other, then on Me, while its own activation runs. Each activation of Same, one after
     // another on the two objects, and one inside a call of Inner on either, compares the object it is on.
     [TestMethod]

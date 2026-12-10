@@ -19,15 +19,16 @@ using System.Collections.Immutable;
 namespace RDCore.Runtime.Compiled;
 
 // arrays. An array parameter or variable of the activation - not a Static, which outlives it - is held in the cell its frame holds it in
-// (Arrays), and an element of it is found in the array that cell holds, each time it is read or written, as the interpreter's evaluation on payloads finds
+// (Arrays), and an array field (of a module, of Me's class, or a Static) in the cell the interpreter resolves it to (FieldSlotOf). An element of
+// either is found in the array that cell holds, each time it is read or written, as the interpreter's evaluation on payloads finds
 // it (RuntimeExpressionEvaluator.ElementOf): a subscript let-coerced to a Long, an element of a scalar kind read and written in the bytes the array holds
 // it in. What isn't found - a subscript outside its dimension - is the interpreter's, which raises error 9. LBound and UBound read the array's bounds; a
-// ReDim and an Erase of an array variable, and the Let of one to a Variant, are the runtime's statements, run as support calls.
+// ReDim and an Erase of an array variable or field, and the Let of one to a Variant, are the runtime's statements, run as support calls.
 internal sealed partial class ProcedureAnalysis
 {
     /// <summary>
-    /// The array parameters and variables of the activation compiled code reads, in the order of their slots: each is held in the cell
-    /// its frame holds it in, and an element of it is found in the array that cell holds.
+    /// The array parameters, variables and fields compiled code reads, in the order of their slots: each is held in the cell its frame holds it in, or a
+    /// field in the cell the interpreter resolves it to (<see cref="Fields"/>), and an element of it is found in the array that cell holds.
     /// </summary>
     public IReadOnlyList<CompiledArray> Arrays => [.. _arrays.Values];
 
@@ -51,6 +52,13 @@ internal sealed partial class ProcedureAnalysis
             return HeldArrayOf(new HeldArray(null, variant), VBVariantType.TypeInfo);
         }
 
+        // an array field: of a module, of Me's class, or a Static of the procedure (FieldSlotOf), numbered by its field's slot.
+        if (node is BoundVariable { Variable: ITypedSymbol { ResolvedType: VBArrayType { ItemType: var fieldItems } } } field
+            && FieldSlotOf(field) is { } fieldSlot)
+        {
+            return ArrayInSlot(fieldSlot, field.Variable, fieldItems);
+        }
+
         if (node is not BoundVariable { IsAutoInstantiated: false, Slot: { } slot } variable || !ReferenceEquals(slot.Layout, _layout)
             || variable.Variable is not (VBLocalVariableSymbol { IsStatic: false } or VBParameterSymbol)
             || variable.Variable is not ITypedSymbol { ResolvedType: VBArrayType { ItemType: var item } })
@@ -58,11 +66,17 @@ internal sealed partial class ProcedureAnalysis
             return null;
         }
 
-        if (!_arrays.TryGetValue(slot.Index, out var array))
+        return ArrayInSlot(slot.Index, variable.Variable, item);
+    }
+
+    // the array in slot, of the symbol named, whose elements are of item: numbered the first time it is named.
+    private CompiledArray ArrayInSlot(int slot, Symbol symbol, VBType item)
+    {
+        if (!_arrays.TryGetValue(slot, out var array))
         {
-            array = ArrayOfItems(slot.Index, item);
-            _arrays[slot.Index] = array;
-            _slotSymbols[slot.Index] = variable.Variable;
+            array = ArrayOfItems(slot, item);
+            _arrays[slot] = array;
+            _slotSymbols[slot] = symbol;
         }
 
         return array;
@@ -369,7 +383,7 @@ internal sealed partial class ProcedureAnalysis
     private PayloadNode? ElementTypeOf(BoundTypeOf typeOf, BoundIndex index)
         => Subscripts(index) is { } subscripts ? new ElementTypeOfNode(new ObjectElementNode(ArrayOf(index.Callee)!.Slot, subscripts), ClassNumberOf(typeOf.Class)) : null;
 
-    // a ReDim, with Preserve or without, of an array variable of the activation whose bounds are payloads - which call nothing, so that nothing the statement
+    // a ReDim, with Preserve or without, of an array variable or field whose bounds are payloads - which call nothing, so that nothing the statement
     // does but the array is compiled code's to read back - or an Erase of such arrays (MS-VBAL §5.4.3.3-4): the runtime's statement, run as a support call.
     // What an array of Variants, of objects or of records lets go of may terminate an object (ArrayStatementStep.Releases).
     private CompiledStep? ArrayStatementOf(Instruction instruction)

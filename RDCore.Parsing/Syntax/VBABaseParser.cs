@@ -107,6 +107,72 @@ public abstract class VBABaseParser : Parser
         return false;
     }
 
+    // Whether the statement that begins with the next token is `Debug.Assert (`, with or without blanks before the parenthesis: the Assert of the Debug
+    // object takes one Boolean expression, and `Debug.Assert (x) = 0` is the call with the argument `(x) = 0` (MS-VBAL §5.4.2.1, a call without Call has no
+    // parenthesized argument list), and never the Let of 0 to `Debug.Assert (x)`, which names nothing a Let can assign to. MS-VBA reads the form with
+    // no blank the same way (the editor inserts the blank).
+    protected bool IsDebugAssertCallAhead()
+        => AfterDebugAssertAhead() is var after && after > 0 && TokenTypeAtRelativePosition(SkipBlanksAhead(after)) == VBALexer.LPAREN;
+
+    // Whether the statement that begins with the next token is `Debug.Assert(`, with no blank before the parenthesis, and has more of the statement after the
+    // parenthesis' closing one (`Debug.Assert(x) = 0`). The parenthesis is then the grouping operator that begins an argument expression, and no argument list
+    // of the callee (MS-VBAL §5.4.2.1). `Debug.Assert(x)` alone is not: lExpression reads it as the callee and its argument.
+    protected bool IsDebugAssertArgumentAhead()
+    {
+        var after = AfterDebugAssertAhead();
+        if (after <= 0 || TokenTypeAtRelativePosition(after) != VBALexer.LPAREN)
+        {
+            return false;
+        }
+
+        (_input as BufferedTokenStream)?.Fill();
+        var depth = 0;
+        for (var i = _input.Index + after - 1; !IsStatementEnd(TokenTypeAt(i)); i++)
+        {
+            depth += TokenTypeAt(i) switch { VBALexer.LPAREN => 1, VBALexer.RPAREN => -1, _ => 0 };
+            if (depth == 0)
+            {
+                var next = i + 1;
+                while (TokenTypeAt(next) == VBALexer.WS)
+                {
+                    next++;
+                }
+
+                return !IsStatementEnd(TokenTypeAt(next)) && TokenTypeAt(next) != VBALexer.ELSE;
+            }
+        }
+
+        return false;
+    }
+
+    // The relative position of the token after `Debug.Assert` at the start of the statement that begins with the next token, and 0 if it is not written there.
+    private int AfterDebugAssertAhead()
+    {
+        if (TokenTypeAtRelativePosition(1) != VBALexer.DEBUG)
+        {
+            return 0;
+        }
+
+        var offset = SkipBlanksAhead(2);
+        if (TokenTypeAtRelativePosition(offset) != VBALexer.DOT)
+        {
+            return 0;
+        }
+
+        offset = SkipBlanksAhead(offset + 1);
+        return EqualsStringIgnoringCase(TextOf(TokenAtRelativePosition(offset)), "Assert") ? offset + 1 : 0;
+    }
+
+    private int SkipBlanksAhead(int offset)
+    {
+        while (TokenTypeAtRelativePosition(offset) == VBALexer.WS)
+        {
+            offset++;
+        }
+
+        return offset;
+    }
+
     // `i` is the index of the token after a dot.
     private bool IsPrintWithOutputList(int i)
     {

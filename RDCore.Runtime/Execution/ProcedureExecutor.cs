@@ -1912,7 +1912,8 @@ public sealed class ProcedureExecutor(IStatementRuntimeSemanticsProvider stateme
             case ErrorHandlingMode.ResumeNext:
                 // "Resume Next" does not reset the activation's own policy - it keeps silently catching
                 // every later error in the same activation, not just the first one.
-                activation.ErrorHandler = handler with { ActiveError = outcome.ErrorInfo, FaultStatementOffset = faultOffset };
+                // An error it goes on past is not an active error: a Resume has nothing to resume (MS-VBAL §5.4.4.2), and VB6 and MS-VBA raise 20,
+                // "Resume without error".
                 activation.Pc = NextStatementAfter(list, faultOffset);
                 return null;
 
@@ -1973,8 +1974,7 @@ public sealed class ProcedureExecutor(IStatementRuntimeSemanticsProvider stateme
             return false;
         }
 
-        outcome = Raise(session, list, faultOffset, outcome);
-        activation.ErrorHandler = activation.ErrorHandler with { ActiveError = outcome.ErrorInfo, FaultStatementOffset = faultOffset };
+        _ = Raise(session, list, faultOffset, outcome);
         activation.Pc = faultOffset + 1;
         return true;
     }

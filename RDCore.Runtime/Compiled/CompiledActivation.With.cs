@@ -1,5 +1,8 @@
 using RDCore.Runtime.Execution;
+using RDCore.Runtime.Execution.Frames;
+using RDCore.SDK.Model.Values.Bindings;
 using RDCore.SDK.Model.Values.Intrinsic;
+using RDCore.SDK.Model.Values.Runtime;
 
 namespace RDCore.Runtime.Compiled;
 
@@ -9,7 +12,8 @@ public sealed partial class CompiledActivation
     /// <summary>
     /// The <c>With</c> statement of the block opened at <paramref name="opener"/> of the object held in <paramref name="cell"/> (MS-VBAL §5.4.2.21), as the
     /// interpreter runs it (<c>ProcedureExecutor.ExecuteWith</c>): the block's object is the reference the cell held, which a <c>Set</c> of the variable
-    /// it was read from inside the block does not change, and the block holds it until its <c>End With</c>, wherever the program jumps meanwhile.
+    /// it was read from inside the block does not change, and the block holds it until its <c>End With</c>, wherever the program jumps meanwhile. An
+    /// activation without a frame holds it in a cell of its own, which its frame is given if it is given one.
     /// </summary>
     /// <param name="opener">The offset of the <c>With</c> statement.</param>
     /// <param name="cell">The cell of the object variable, or of the object field, the call or the <c>New</c> the statement reads.</param>
@@ -28,6 +32,12 @@ public sealed partial class CompiledActivation
             || makesObject && instance.Equals(VBObjectValue.Nothing.Value))
         {
             return false;
+        }
+
+        if (_frame is null && OpenBlockAt(opener) < 0)
+        {
+            OpenBlock(opener, ObjectOperations.ReferenceIn(cell)!);
+            return true;
         }
 
         var frame = Frame;
@@ -58,6 +68,25 @@ public sealed partial class CompiledActivation
             return false;
         }
 
+        // without a frame, a block the activation did not open holds nothing, as the frame's would hold nothing; the block opened last is ended in its cell.
+        if (_frame is null && OpenBlockAt(opener) is var at && (at < 0 || at == _blocksOpen - 1))
+        {
+            if (at < 0)
+            {
+                return true;
+            }
+
+            var cell = _blockCells[at]!;
+            if (Destroys(ObjectReferences.HeldIn(_session, cell)))
+            {
+                return false;
+            }
+
+            _blocksOpen--;
+            LetGoOf(cell);
+            return true;
+        }
+
         var frame = Frame;
         if (frame.BlockHolderOf(opener) is { } holder && Destroys(ObjectReferences.HeldIn(_session, holder)))
         {
@@ -67,5 +96,91 @@ public sealed partial class CompiledActivation
         ProcedureExecutor.EndBlock(_session, frame, opener);
 
         return true;
+    }
+
+    // the With blocks an activation without a frame opened, in the order it opened them: the offset of each block's With statement, and the cell that holds
+    // its object, as a frame's block holder does (CallStackFrame.BlockHolder). The frame is given them when it is made (GiveBlocks), in that order, which is
+    // the order it lets go of them in; a block ended before one opened after it, or opened again while it is open, is the frame's. A cell is the next
+    // block's once it holds Nothing again, and the activation's next call's.
+    private int[] _blockOpeners = [];
+    private ValueBindingHandle?[] _blockCells = [];
+    private int _blocksOpen;
+
+    // where the block opened at opener is among the open blocks of an activation without a frame; -1 when it is not open.
+    private int OpenBlockAt(int opener)
+    {
+        for (var at = _blocksOpen - 1; at >= 0; at--)
+        {
+            if (_blockOpeners[at] == opener)
+            {
+                return at;
+            }
+        }
+
+        return -1;
+    }
+
+    // the block opened at opener, of the object reference refers to (or Nothing), held in a cell of the activation, as a frame's holder holds it.
+    private void OpenBlock(int opener, IRuntimeValue reference)
+    {
+        if (_blocksOpen == _blockOpeners.Length)
+        {
+            Array.Resize(ref _blockOpeners, _blocksOpen + 2);
+            Array.Resize(ref _blockCells, _blocksOpen + 2);
+        }
+
+        var cell = _blockCells[_blocksOpen] ??= new ValueBindingHandle(VBObjectValue.Nothing.RuntimeValue);
+        var before = ObjectReferences.HeldIn(_session, cell);
+        cell.Store(reference, isKnown: true);
+        ObjectReferences.Rebind(_session, cell, before);
+        _blockOpeners[_blocksOpen++] = opener;
+    }
+
+    // the reference the block opened at opener holds, as compiled code reads it: in its cell without a frame, in the frame with one; none when the block
+    // holds no object, which a block jumped into, or one whose object was in error and resumed past, holds.
+    private IRuntimeValue? ReferenceOfBlock(int opener)
+    {
+        if (_frame is null)
+        {
+            return OpenBlockAt(opener) is var at and >= 0 ? _blockCells[at]!.Value : null;
+        }
+
+        return _frame.TryGetBlockState(opener, out var held) && (held is VBVariantValue { TypedValue: var inner } ? inner : held) is VBObjectValue target
+            ? target.RuntimeValue
+            : null;
+    }
+
+    // the frame given the blocks the activation opened without one, as it holds them: their objects, and the cells that hold them.
+    private void GiveBlocks(CallStackFrame frame)
+    {
+        for (var at = 0; at < _blocksOpen; at++)
+        {
+            var cell = _blockCells[at]!;
+            frame.SetBlockState(_blockOpeners[at], ObjectOperations.ValueOf(cell.Value));
+            frame.GiveBlockHolder(_blockOpeners[at], cell);
+            _blockCells[at] = null;
+        }
+
+        _blocksOpen = 0;
+    }
+
+    // the open blocks of an activation taken off the stack as a CLR exception went by it (AbandonDirectCall): its cells are not the next call's.
+    private void AbandonBlocks()
+    {
+        Array.Clear(_blockCells);
+        _blocksOpen = 0;
+    }
+
+    // what the blocks the activation still has open hold, let go of as it returns without a frame, as a frame lets go of them
+    // (RuntimeProcedureInvoker.ReleaseLocals), the block opened first before the others. The blocks are closed before what they hold is let go of: a
+    // Terminate that runs then may give the activation its frame, and the frame is given none of them.
+    private void LetGoOfBlocks()
+    {
+        var open = _blocksOpen;
+        _blocksOpen = 0;
+        for (var at = 0; at < open; at++)
+        {
+            LetGoOf(_blockCells[at]!);
+        }
     }
 }
