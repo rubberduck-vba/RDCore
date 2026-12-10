@@ -75,7 +75,7 @@ public sealed class StdLibSymbolProvider : ISymbolProvider
     /// </summary>
     /// <remarks>
     /// The library is the platform's, and does not change while it runs; its symbols are immutable records, so the same ones serve every composition. Reading
-    /// them is not free - every member of every module of the library, described in the language of the user interface - and a composition reads them twice,
+    /// them is not free (every member of every module of the library, described in the language of the user interface), and a composition reads them twice,
     /// once for each of its passes.
     /// </remarks>
     /// <param name="workspaceRoot">The workspace the symbols are addressed under.</param>
