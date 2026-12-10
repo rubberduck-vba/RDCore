@@ -59,7 +59,7 @@ public sealed class DeadBranchesHandlerTests
         Assert.IsEmpty(answer.DeadBranches);
     }
 
-    // a project the host does not analyze (yet) has no constants of its own to evaluate with: the run session's are not its.
+    // a project the host does not analyze has no constants of its own to evaluate with: the run session's are not its.
     [TestMethod]
     public async Task AProjectThatIsNotAnalyzed_IsNotComposed_WhateverTheRunSessionHolds()
     {

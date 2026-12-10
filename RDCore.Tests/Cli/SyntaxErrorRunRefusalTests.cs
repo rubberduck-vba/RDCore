@@ -153,7 +153,7 @@ public sealed class SyntaxErrorRunRefusalTests
     [DataRow(
         new[] { "#If False Then", "If a Then", "#End If", "Debug.Print \"middle\"", "#If False Then", "End If", "#End If" },
         new[] { "before", "middle", "after" },
-        DisplayName = "a block If and its End If, each excluded, around live code: both lines are removed, and the live code remains (MS-VBAL 3.4)")]
+        DisplayName = "a block If and its End If, each excluded, around live code: both lines are removed, and the live code remains (MS-VBAL §3.4)")]
     public async Task ABlockWhoseEndsAreOnTheSameSideOfAnExcludedBranch_Runs(string[] lines, string[] printed)
     {
         var result = await ModuleWorkspace.RunWithSyntaxErrorsAsync(Program(["Dim a As Variant, i As Long", "Debug.Print \"before\"", .. lines, "Debug.Print \"after\""]));
@@ -188,7 +188,7 @@ public sealed class SyntaxErrorRunRefusalTests
     }
 
     // the end of a block where a statement begins - first on its line, after a separator, after a label or the number of its line - closes no block in the
-    // lines that are live (the excluded If is no line of them): MS-VBA's message for a Loop without a Do (MS-VBAL 3.4). A sign before the number of the
+    // lines that are live (the excluded If is no line of them): MS-VBA's message for a Loop without a Do (MS-VBAL §3.4). A sign before the number of the
     // line is no line number: the parser's own error is said, as the live lines have it.
     [TestMethod]
     [DataRow("Loop", "Loop without Do", DisplayName = "first on its line")]

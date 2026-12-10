@@ -196,7 +196,7 @@ public sealed class ParsingClientServiceLiveLinesTests
         Assert.AreSame(parse, settled);
     }
 
-    // a host that never composes its session is no hang: after the cap the module is read as written, today's outcome, and the host was asked more than once.
+    // a host that never composes its session does not hang the read: after the cap the module is read as written, and the host was asked more than once.
     [TestMethod]
     public async Task AHostThatNeverComposesItsSession_IsWaitedForNoLongerThanTheCap_AndTheModuleIsReadAsWritten()
     {

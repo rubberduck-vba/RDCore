@@ -30,7 +30,7 @@ namespace RDCore.Tests.LanguageServer;
 /// <summary>
 /// A module whose blocks a <c>#If</c> branch splits is read from its live lines by the program and as written by the editor (<strong>MS-VBAL §3.4</strong>):
 /// an edit made from the editor's reading could miss an occurrence, so a rename and the refactorings of such a module are refused, by one predicate, with one
-/// message. What only reads still answers.
+/// message. What only reads is answered.
 /// </summary>
 [TestClass]
 public sealed class SplitBlockRefusalTests
@@ -156,7 +156,7 @@ public sealed class SplitBlockRefusalTests
         Assert.IsNotEmpty(composed.Definitions(SplitDocument, new Position(4, 4)).ToList());
     }
 
-    // arm 1, the choke point every refactoring finds its module by: the request is refused with the SDK's message; a module that is not split is found.
+    // the choke point every refactoring finds its module by: the request is refused with the SDK's message; a module that is not split is found.
     [TestMethod]
     public async Task ARefactoringsModule_IfSplit_IsRefusedWhereItIsFound_WithTheOneMessage()
     {
@@ -188,7 +188,7 @@ public sealed class SplitBlockRefusalTests
         }
     }
 
-    // a non-rename refactoring on the split module (Sort Members): refused at the same choke, with the same message, and still served for a plain one.
+    // a non-rename refactoring on the split module (Sort Members): refused at the same choke, with the same message, and served for a plain one.
     [TestMethod]
     public async Task SortMembers_OfASplitModule_IsRefused_AndOfAPlainOneIsNot()
     {
@@ -200,7 +200,7 @@ public sealed class SplitBlockRefusalTests
         _ = await sut.SortOfferAsync(PlainDocument, CancellationToken.None);
     }
 
-    // arm 2, through a refactoring that is no rename: a procedure a split module calls, on a line the editor may read wrongly, is not reordered.
+    // through a refactoring that is not a rename: a procedure a split module calls, on a line the editor may read wrongly, is not reordered.
     [TestMethod]
     public async Task ReorderingParameters_OfAProcedureASplitModuleWrites_IsRefusedWithTheMessage_AndOfAnotherIsNot()
     {
@@ -213,7 +213,7 @@ public sealed class SplitBlockRefusalTests
         Assert.IsNull(unwritten!.Value.Refusal);
     }
 
-    // arm 3: a module the refactoring edits is split, whichever module it is asked at.
+    // a module the refactoring edits is split, whichever module it is asked at.
     [TestMethod]
     public async Task AModuleTheEditWritesIn_IfSplit_IsRefused_WhateverTheNameIs()
     {
@@ -227,7 +227,7 @@ public sealed class SplitBlockRefusalTests
 
     private static RefactorAnswer Answer(string id, string value) => new() { Id = id, Value = value };
 
-    // arm 3 and the others, for the refactorings that find more modules than the one they are asked at (SplitRefusal): Inline Member edits each call's module.
+    // the refactorings that find more modules than the one they are asked at (SplitRefusal): Inline Member edits each call's module.
     [TestMethod]
     public async Task InliningAProcedure_ASplitModuleCalls_IsRefusedWithTheMessage()
     {
