@@ -3217,9 +3217,9 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
             return false;
         }
 
-        // a Declare is given the result variable of the function whose code this is at its address, as it is given any variable: what the library writes
-        // there is what the function returns.
-        if (external && TryResultVariableAddress(session, context, argumentSymbol, typed.ResolvedType, out var resultAddress))
+        // a ByRef parameter is given the result variable of the function whose code this is at its address (MS-VBAL §5.6.10, §5.3.1.11), as it is given
+        // any variable: what the callee or the library writes there is what the function returns.
+        if (TryResultVariableAddress(session, context, argumentSymbol, typed.ResolvedType, out var resultAddress))
         {
             reference = new VBRuntimeReference(resultAddress, ReferencedType(parameter, typed.ResolvedType));
             return true;
@@ -3255,7 +3255,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
         address = default;
         return symbol is VBFunctionMemberSymbol or VBPropertyGetMemberSymbol && symbol.Uri.AbsoluteUri == context.Scope.AbsoluteUri
             && session.CallStack.Current is Execution.Frames.CallStackFrame activation
-            && activation.TryGetResultAddress(Math.Max(1, VBUserDefinedTypeLayout.WidthOf(type, PointerWidthOf(session))), out address);
+            && activation.TryGetResultAddress(Math.Max(1, VBUserDefinedTypeLayout.WidthOf(type, PointerWidthOf(session))), type, out address);
     }
 
     // what MS-VBA passes for a value given ByVal to `As Any`: the first bytes it is stored in, read as a whole number (observed in Excel)

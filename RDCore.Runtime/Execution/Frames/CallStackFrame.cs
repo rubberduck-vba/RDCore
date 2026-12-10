@@ -683,9 +683,9 @@ public sealed record class CallStackFrame(SyntaxNodeId NodeId, StaticSymbol Stat
             }
 
             // a result variable at an address is what is bound there, which a POKE writes.
-            if (_resultAddress is { } at && _returnValue is { } declared && Storage.TryRead(at, out var bound))
+            if (_resultAddress is { } at && _resultType is { } declared && Storage.TryRead(at, out var bound))
             {
-                return DeclaredValues.Of(declared.TypeInfo, bound);
+                return DeclaredValues.Of(declared, bound);
             }
 
             return _returnValue;
@@ -706,15 +706,19 @@ public sealed record class CallStackFrame(SyntaxNodeId NodeId, StaticSymbol Stat
     // where the function result variable is, once its address was asked for (TryGetResultAddress).
     private MemoryAddress? _resultAddress;
 
+    // the declared type of the result variable: a Variant's value is of the type it holds, which is not the type the variable is read as.
+    private VBType? _resultType;
+
     /// <summary>
     /// The address of the function result variable (<strong>MS-VBAL §5.3.1</strong>), given the first time it is asked for: what <c>VarPtr</c> of the
     /// function's own name is in its code, one address for the whole activation and none of its locals' (<strong>MS-VBA</strong>, observed in Excel).
     /// The variable is at the address from then on: what is assigned to it is written there, and what is there is what it returns.
     /// </summary>
     /// <param name="size">How many bytes a value of the function's type occupies.</param>
+    /// <param name="type">The function's declared type.</param>
     /// <param name="address">The address.</param>
     /// <returns><see langword="false"/> when there is no room for it.</returns>
-    internal bool TryGetResultAddress(int size, out MemoryAddress address)
+    internal bool TryGetResultAddress(int size, VBType type, out MemoryAddress address)
     {
         if (_resultAddress is { } known)
         {
@@ -728,6 +732,7 @@ public sealed record class CallStackFrame(SyntaxNodeId NodeId, StaticSymbol Stat
         }
 
         _resultAddress = address;
+        _resultType = type;
         return true;
     }
 
