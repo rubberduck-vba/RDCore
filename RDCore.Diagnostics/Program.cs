@@ -25,5 +25,9 @@ namespace RDCore.Diagnostics;
 
 public class Program
 {
-    public static Task<int> Main(string[] args) => new CoreDiagnosticsAppHost().RunMainAsync(args);
+    public static Task<int> Main(string[] args)
+    {
+        RDCore.SDK.Logging.StartupTimeline.Mark("main");
+        return new CoreDiagnosticsAppHost().RunMainAsync(args);
+    }
 }

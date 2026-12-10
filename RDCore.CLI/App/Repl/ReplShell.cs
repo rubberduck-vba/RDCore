@@ -108,6 +108,7 @@ internal sealed class ReplShell(
         // the splash is shown once, as the shell's host starts (ReplSplash): not again here.
         await dispatcher.DispatchAsync(context, Commands.ReplCommandNames.Memory, string.Empty, CancellationToken.None);
         WriteReady();
+        RDCore.SDK.Logging.StartupTimeline.Mark("repl: ready");
 
         try
         {
