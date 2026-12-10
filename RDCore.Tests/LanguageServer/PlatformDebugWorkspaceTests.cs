@@ -466,7 +466,7 @@ public sealed class PlatformDebugWorkspaceTests : IDisposable
     }
 
     // a statement of the debug console runs in a module of the session's own, whose name is no identifier: no module of the project has it, so the
-    // statement replaces none, a module named as the console's once was (DebugConsole) included.
+    // statement replaces none, a module named DebugConsole included.
     [TestMethod]
     public async Task AStatementOfTheDebugConsole_RunsInAModuleNoModuleOfTheProjectCanBeNamed()
     {

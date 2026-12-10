@@ -198,7 +198,7 @@ internal sealed class WorkspacePrograms(
     private IDisposable? ShellRun() => (services.GetService(typeof(Runtime.HostProgramLane)) as Runtime.HostProgramLane)?.ShellRun();
 
     // the module a statement of the debug console runs in, and the procedure that is the statement. The module's name is not an identifier, so no module of
-    // the project has it, and defining it in the session replaces none: the shell's line, in a workspace, runs in one of its own named so (_Immediate).
+    // the project has it, and defining it in the session replaces none: the shell's line, in a workspace, runs in one of its own with such a name (_Immediate).
     private const string ConsoleModule = "_DebugConsole";
     private const string ConsoleProcedure = "DebugConsole_Statement";
 
