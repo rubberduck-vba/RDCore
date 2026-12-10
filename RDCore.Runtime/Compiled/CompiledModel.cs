@@ -643,6 +643,12 @@ internal sealed record class CompiledLibraryCall(SDK.Model.Symbols.Abstract.VBTy
     /// after its implicit <c>Me</c>, which is given the object.
     /// </summary>
     public bool OnAnObject { get; init; }
+
+    /// <summary>
+    /// Whether <see cref="Function"/> is a procedure of a module of an extension's library: the call keeps something (a report, the library's own state), so
+    /// it is made once, and its request carries <see cref="Site"/>, as the interpreter's does.
+    /// </summary>
+    public bool IsExtension { get; init; }
 }
 
 /// <summary>

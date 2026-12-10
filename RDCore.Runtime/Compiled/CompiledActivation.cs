@@ -555,6 +555,8 @@ public sealed partial class CompiledActivation : ILightActivation
 
     object ILightActivation.Code => _body;
 
+    VBTypeMemberSymbol? ILightActivation.Procedure => _procedure;
+
     // the spare of the place of the stack the next activation goes in that ran the body of procedure for invoker (RuntimeCallStack.TakeSpare); none when the
     // place has none.
     private static CompiledActivation? SpareOf(RuntimeCallStack stack, VBTypeMemberSymbol procedure, InstructionList list, CompiledBody body,

@@ -247,6 +247,12 @@ public sealed class RuntimeCallStack : StackManager<CallStackFrame>, ICallStack
     }
 
     /// <summary>
+    /// The procedure of the activation <see cref="Current"/> is, without making a frame of any activation that has none: the light on top, which is above
+    /// every frame, or else the current frame's.
+    /// </summary>
+    internal SDK.Model.Symbols.Abstract.VBTypeMemberSymbol? CurrentProcedure => _lightCount > 0 ? _lights[_lightCount - 1].Procedure : Current?.Procedure;
+
+    /// <summary>
     /// Makes an activation the current one, for as long as the scope lives and until something is called: whatever runs meanwhile sees that activation's variables as if
     /// it were running in it. It is how an expression is evaluated in an activation that is not the innermost.
     /// </summary>

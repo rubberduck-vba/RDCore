@@ -64,10 +64,17 @@ internal sealed class ProbeLibrary : IExtensionLibraryFactory
                     new MemberDescription { Name = "Boom", Kind = MemberKind.Method },
                     new MemberDescription { Name = "Hold", Kind = MemberKind.Method },
                     new MemberDescription { Name = "MakePoint", Kind = MemberKind.Method, Type = "Point", Parameters = [Text("Label")] },
+                    new MemberDescription { Name = "Tally", Kind = MemberKind.Method, Type = "Long" },
+                    new MemberDescription { Name = "Quiet", Kind = MemberKind.Method },
+                    new MemberDescription { Name = "Unanswered", Kind = MemberKind.Method },
+                    new MemberDescription { Name = "Matches", Kind = MemberKind.Method, Parameters = [Text("Left"), Text("Right")] },
                 ],
             },
         ],
     };
+
+    // the calls of Probe.Tally, Probe.Quiet and Probe.Unanswered made so far, which Tally returns, its own call counted.
+    public int Counted { get; private set; }
 
     // the bytes the thread of the run had allocated at each call of Probe.Mark, in order: what the program allocates between two calls is their difference.
     public List<long> AllocatedAtMarks { get; } = [];
@@ -199,6 +206,27 @@ internal sealed class ProbeLibrary : IExtensionLibraryFactory
                 case "Hold":
                     library.Held.TrySetResult();
                     library.Release.Wait();
+                    return RuntimeSemanticsEvaluationResult.Success(new VBEmptyValue());
+
+                case "Tally":
+                    library.Counted++;
+                    return RuntimeSemanticsEvaluationResult.Success(new VBLongValue(library.Counted));
+
+                // a Sub that counts its call.
+                case "Quiet":
+                    library.Counted++;
+                    return RuntimeSemanticsEvaluationResult.Success(new VBEmptyValue());
+
+                // a Sub that counts its call and answers it with no value and no error: an internal error of the library's
+                // (RuntimeSemanticsEvaluationResult.IsInternalError).
+                case "Unanswered":
+                    library.Counted++;
+                    return RuntimeSemanticsEvaluationResult.Success(null!);
+
+                // a Sub that reports whether its two texts are equal, compared through the session's operator as SameText compares them.
+                case "Matches":
+                    var equal = runtime.Compare.Equal(new VBStringValue(TextOf(request.Arguments[0])), new VBStringValue(TextOf(request.Arguments[1])));
+                    runtime.Report("Passed", (equal.Result?.RuntimeValue.BoxedValue is { } boxed && Convert.ToInt64(boxed) != 0).ToString(), request.CallSite);
                     return RuntimeSemanticsEvaluationResult.Success(new VBEmptyValue());
 
                 default:

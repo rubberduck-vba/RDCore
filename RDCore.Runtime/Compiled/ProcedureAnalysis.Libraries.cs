@@ -1,4 +1,5 @@
 using RDCore.Runtime.Execution;
+using RDCore.Runtime.Execution.External.Extensions;
 using RDCore.Runtime.Execution.Frames;
 using RDCore.Runtime.LanguageCore.Binding;
 using RDCore.Runtime.LanguageCore.StdLib;
@@ -216,22 +217,46 @@ internal sealed partial class ProcedureAnalysis
         => IsVariantLibrary(symbol) || IsVariantTextLibrary(symbol) || IsChrString(symbol) || HasTypedForm(symbol)
             || IsCompiledLibrary(symbol) && symbol.GetProperty(SymbolProperties.ExternalTarget) != RndFunction;
 
-    // a call of a function of the standard library (IsCompiledLibrary), written with its arguments, or by its name when it is given none, as the
-    // interpreter makes it (LibraryArgumentsOf). What it returns is a scalar of its type, or of the type of its argument for a function typed by it
-    // (ArgumentTypedFunctions, the call's ResultType). Inside an instruction that calls inside an expression, the call is known once it is made, as any is;
-    // in any other, it is of a function that keeps nothing, which the interpreter makes again when the instruction is handed to it.
+    // a call of a function of the standard library (IsCompiledLibrary), written with its arguments, or by its name when it is given none, or of a function of
+    // an extension's library written with its arguments, as the interpreter makes it (LibraryArgumentsOf). What it returns is a scalar of its type, or of the
+    // type of its argument for a function typed by it (ArgumentTypedFunctions, the call's ResultType). Inside an instruction that calls inside an expression,
+    // the call is known once it is made, as any is; in any other, it is of a function that keeps nothing, which the interpreter makes again when the
+    // instruction is handed to it. Rnd and an extension's function keep something, and are called only where the call is known.
     private PayloadNode? LibraryCallOf(BoundNode node, VBTypeMemberSymbol function, ImmutableArray<BoundArgument>? bound, VBType? resultType)
     {
         var parameters = MemberParameters.Of(function);
         var syntax = _nesting is null ? -1 : KnownOperands.IndexOf(_nesting, node.Expression);
-        var keeps = function.GetProperty(SymbolProperties.ExternalTarget) == RndFunction;
+        var extension = SessionExtensionLibraries.ProvidesProcedure(_session, function);
+        var keeps = extension || function.GetProperty(SymbolProperties.ExternalTarget) == RndFunction;
         if (bound is not { } arguments || ScalarKinds.Of(resultType ?? ReturnedType(function)) is not { } kind || _nesting is not null && syntax < 0 || keeps && syntax < 0
             || LibraryArgumentsOf(parameters, arguments) is not { } values)
         {
             return Unsupported(node);
         }
 
-        Libraries.Add(new CompiledLibraryCall(function, parameters, node.Expression.SourceLocation));
+        Libraries.Add(new CompiledLibraryCall(function, parameters, node.Expression.SourceLocation) { IsExtension = extension });
         return new LibraryCallNode(Libraries.Count - 1, values, kind, syntax);
     }
+
+    // MS-VBAL §5.4.2.1: a call statement of a Sub or a Function of an extension's library, given its arguments as LibraryArgumentsOf gives them, outside an
+    // instruction that calls inside an expression: a Function only of a scalar type, whose result is let go of. It is made once, located where the
+    // interpreter locates it (call: the callee, given the statement's arguments, as StatementCall makes it), and its failure goes to the handler.
+    private LibraryCallStep? ExtensionStatementOf(int offset, BoundNode call, VBTypeMemberSymbol procedure, ImmutableArray<BoundArgument>? bound)
+    {
+        var parameters = MemberParameters.Of(procedure);
+        if (_nesting is not null || bound is not { } arguments || ReturnedType(procedure) is { } returned && ScalarKinds.Of(returned) is null
+            || LibraryArgumentsOf(parameters, arguments) is not { } values)
+        {
+            return null;
+        }
+
+        Libraries.Add(new CompiledLibraryCall(procedure, parameters, call.Expression.SourceLocation) { IsExtension = true });
+        return new LibraryCallStep(offset, Libraries.Count - 1, values);
+    }
 }
+
+/// <summary>
+/// A call statement of a procedure of an extension's library (<see cref="CompiledLibraryCall.IsExtension"/>), numbered <see cref="Library"/> of the body,
+/// given <see cref="Arguments"/>: made once, what it returns let go of (<see cref="CompiledActivation.CallLibraryStatement"/>).
+/// </summary>
+internal sealed record class LibraryCallStep(int Offset, int Library, IReadOnlyList<VariantNode> Arguments) : CompiledStep(Offset);

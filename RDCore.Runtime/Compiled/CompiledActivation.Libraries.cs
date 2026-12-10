@@ -213,12 +213,75 @@ public sealed partial class CompiledActivation
         out VBTypedValue? returned)
     {
         (value, returned) = (null, null);
+        if (MadeLibraryCall(pc, library, receiver, count, first, second, third, firstValue, secondValue, thirdValue) is not { } result)
+        {
+            return false;
+        }
+
+        // Abs of the least value of a type overflows, but the interpreter decides it of the call (AbsOfTheLeast): the least Long of a constant expression is
+        // itself, and of a Variant the next wider type. Compiled code declines, and the interpreter evaluates the instruction.
+        if (result is { IsSuccess: false, ErrorInfo.ErrorId: (int)VBRuntimeErrorId.Overflow }
+            && _body.Libraries[library].Function.GetProperty(SymbolProperties.ExternalTarget) == AbsFunction)
+        {
+            return false;
+        }
+
+        if (!result.IsSuccess)
+        {
+            Fail(result);
+            return false;
+        }
+
+        returned = result.Result;
+        value = result.Result is VBVariantValue { TypedValue: { } inner } ? inner : result.Result;
+        return value is not null;
+    }
+
+    /// <summary>
+    /// Makes the call statement of the procedure of an extension's library numbered <paramref name="library"/> of the body (MS-VBAL §5.4.2.1), given its
+    /// arguments as <see cref="CallLibrary"/> gives them: what it returns, whatever it is, is let go of, and the call is not made again.
+    /// </summary>
+    /// <param name="pc">The offset of the statement.</param>
+    /// <param name="library">The number of the call among the body's libraries.</param>
+    /// <param name="count">How many arguments the call is given.</param>
+    /// <param name="first">The first argument, when it is given one.</param>
+    /// <param name="second">The second argument, when it is given two.</param>
+    /// <param name="third">The third argument, when it is given three.</param>
+    /// <param name="firstValue">What the Variant variable given as the first argument holds, given in place of <paramref name="first"/>.</param>
+    /// <param name="secondValue">The same, for the second argument.</param>
+    /// <param name="thirdValue">The same, for the third argument.</param>
+    /// <returns>
+    /// Whether the call was made and succeeded. When not, the error it raised is the activation's handler's (<see cref="AfterFailedCall"/>); a call that was
+    /// not made is the interpreter's.
+    /// </returns>
+    public bool CallLibraryStatement(int pc, int library, int count, VariantPayload first, VariantPayload second, VariantPayload third,
+        IRuntimeValue? firstValue, IRuntimeValue? secondValue, IRuntimeValue? thirdValue)
+    {
+        if (MadeLibraryCall(pc, library, receiver: null, count, first, second, third, firstValue, secondValue, thirdValue) is not { } result)
+        {
+            return false;
+        }
+
+        if (!result.IsSuccess)
+        {
+            Fail(result);
+            return false;
+        }
+
+        return true;
+    }
+
+    // the call made, given its arguments as the interpreter gives them, and what came of it; none when it was not made: a receiver with no such member makes
+    // the call the interpreter's, and an omitted argument that failed is the call's failure (Fail).
+    private RuntimeSemanticsEvaluationResult? MadeLibraryCall(int pc, int library, IObjectInstance? receiver, int count, VariantPayload first,
+        VariantPayload second, VariantPayload third, IRuntimeValue? firstValue, IRuntimeValue? secondValue, IRuntimeValue? thirdValue)
+    {
         SetLibraryCall(pc, library);
         (_failed, _suspensionsBeforeCall) = (null, Suspensions);
         var called = _body.Libraries[library];
         if ((called.OnAnObject ? MemberOn(called, receiver) : called.Function) is not { } function)
         {
-            return false;
+            return null;
         }
 
         var before = called.OnAnObject ? 1 : 0;
@@ -249,44 +312,28 @@ public sealed partial class CompiledActivation
             if (!omitted.IsSuccess)
             {
                 Fail(omitted);
-                return false;
+                return null;
             }
 
             arguments[before + i] = omitted.Result!.RuntimeValue;
         }
 
-        if (_executor.Expressions.Bindings is not { } bindings)
-        {
-            return false;
-        }
-
-        var result = LibraryCall(bindings, called, function, arguments);
-
-        // Abs of the least value of a type overflows, but the interpreter decides it of the call (AbsOfTheLeast): the least Long of a constant expression is
-        // itself, and of a Variant the next wider type. Compiled code declines, and the interpreter evaluates the instruction.
-        if (result is { IsSuccess: false, ErrorInfo.ErrorId: (int)VBRuntimeErrorId.Overflow }
-            && called.Function.GetProperty(SymbolProperties.ExternalTarget) == AbsFunction)
-        {
-            return false;
-        }
-
-        if (!result.IsSuccess)
-        {
-            Fail(result);
-            return false;
-        }
-
-        returned = result.Result;
-        value = result.Result is VBVariantValue { TypedValue: { } inner } ? inner : result.Result;
-        return value is not null;
+        return _executor.Expressions.Bindings is { } bindings ? LibraryCall(bindings, called, function, arguments) : null;
     }
 
     // the call of a function of the standard library compiled code makes: straight to the library when nothing needs to see the call
-    // (ExternalCallPipeline.TryCallLibraryDirectly, TryCallLibraryMemberDirectly), through the pipeline otherwise.
+    // (ExternalCallPipeline.TryCallLibraryDirectly, TryCallLibraryMemberDirectly), through the pipeline otherwise. A procedure of an extension's library is
+    // called through the pipeline with where it is written: the interpreter's caller is located at the call (ExtensionLibraryCallProvider.Dispatch), and
+    // compiled code may be running with no frame made of it.
     private RuntimeSemanticsEvaluationResult LibraryCall(
         ICallableBindingFactory bindings, CompiledLibraryCall called, VBTypeMemberSymbol function, IRuntimeValue[] arguments)
     {
         _body.CountLibraryCall();
+        if (called.IsExtension && bindings is RuntimeCallableBindingFactory { External: { } external })
+        {
+            return external.Invoke(new ExternalCallRequest(function, arguments, called.Site), _session.Symbols.Resolver);
+        }
+
         return bindings is RuntimeCallableBindingFactory { External: ExternalCallPipeline pipeline }
             && (called.OnAnObject
                 ? pipeline.TryCallLibraryMemberDirectly(function, arguments, _session.Symbols.Resolver, out var direct)
