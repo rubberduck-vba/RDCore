@@ -21,4 +21,9 @@ internal interface ILightActivation
     /// (<see cref="RuntimeCallStack.TakeSpare"/>).
     /// </summary>
     object Code { get; }
+
+    /// <summary>
+    /// The procedure the activation runs, which its frame names (<see cref="CallStackFrame.Procedure"/>): known of it without making the frame.
+    /// </summary>
+    SDK.Model.Symbols.Abstract.VBTypeMemberSymbol? Procedure { get; }
 }

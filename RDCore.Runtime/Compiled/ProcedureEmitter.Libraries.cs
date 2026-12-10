@@ -44,6 +44,17 @@ internal sealed partial class ProcedureEmitter
         return new Operand(returned, 0, 0);
     }
 
+    // a call statement of a procedure of an extension's library: its arguments evaluated as EmitLibraryCall evaluates them, one that fails giving the
+    // interpreter the statement before anything is called; then the call (CompiledActivation.CallLibraryStatement), whose error goes to the handler and which
+    // is never made again.
+    private void EmitLibraryStatement(LibraryCallStep step)
+    {
+        var (payloads, values) = EmitLibraryArguments(step.Library, step.Arguments, FailureAt(step.Offset));
+        LoadLibraryArguments(step.Offset, step.Library, payloads, values);
+        _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.CallLibraryStatement))!);
+        _il.Emit(OpCodes.Brfalse, CallFailedAt(step.Offset));
+    }
+
     // the arguments evaluated as EmitLibraryCall evaluates them, then the call, into result: what is no payload of a scalar subtype (Empty, a String) gives
     // the interpreter the call, as an error does. The call is not known: the interpreter makes it again, given what was known of its arguments.
     private void EmitLibraryVariantCall(LibraryVariantNode node, LocalBuilder result, Label failure)

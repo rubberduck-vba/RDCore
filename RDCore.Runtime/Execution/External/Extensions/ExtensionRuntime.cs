@@ -157,8 +157,10 @@ internal sealed class ExtensionRuntime(IRuntimeSession session, string library) 
             return;
         }
 
-        // a location is in a document, and the module written there is the module of the procedure that makes the call: the activation the library runs on.
-        var module = (session.CallStack.Current as CallStackFrame)?.Procedure is WorkspaceSymbol { DocumentUri: { } document } procedure
+        // a location is in a document, and the module written there is the module of the procedure that makes the call: the activation the library runs on,
+        // which compiled code may be running with no frame made of it (RuntimeCallStack.CurrentProcedure).
+        var running = session.CallStack is RuntimeCallStack stack ? stack.CurrentProcedure : (session.CallStack.Current as CallStackFrame)?.Procedure;
+        var module = running is WorkspaceSymbol { DocumentUri: { } document } procedure
             && callSite.Uri is { } uri && document == uri
                 ? SymbolUri.ModuleNameOf(procedure.Uri)
                 : string.Empty;
