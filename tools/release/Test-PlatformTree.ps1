@@ -303,19 +303,37 @@ foreach ($entry in Get-ChildItem -LiteralPath $Root -Force) {
     }
 }
 
-# (h) every first-party assembly is IL for any architecture (PlatformTarget in Directory.Build.props): a tree's rdc.dll runs under any machine's dotnet, and
-# rdc build copies the assemblies into a program for any runtime. One built for the tree's architecture alone loads under no other dotnet.
+# (h) every first-party assembly in runtime/ is IL for any architecture (PlatformTarget in Directory.Build.props): a tree's rdc.dll runs under any machine's
+# dotnet, and rdc build copies those assemblies into a program for any runtime. One built for the tree's architecture alone loads under no other dotnet.
+# The components that start the platform may instead be compiled ahead of time (ReadyToRun, PlatformPublish.ps1) for the tree's own system, and for no
+# other: code compiled for another system does not load. Such an image names its system in its machine, the architecture's machine combined with the
+# operating system's value (the runtime's ReadyToRun format), and is an IL library.
+function Get-ReadyToRunMachine([string]$Rid) {
+    if (-not $Rid -or $Rid -ceq "any") { return $null }
+    $os, $architecture = $Rid -split "-", 2
+    $architectures = @{ "x64" = 0x8664; "arm64" = 0xAA64; "x86" = 0x014C; "arm" = 0x01C4 }
+    $systems = @{ "win" = 0; "linux" = 0x7B79; "osx" = 0x4644; "freebsd" = 0xADC4 }
+    if (-not $architectures.ContainsKey($architecture) -or -not $systems.ContainsKey($os)) { return $null }
+    return $architectures[$architecture] -bxor $systems[$os]
+}
+$ReadyToRunMachine = if ($Manifest) { Get-ReadyToRunMachine ([string]$Manifest.rid) } else { $null }
+$RuntimeFolder = Join-Path $Root "runtime"
 foreach ($assembly in $Assemblies) {
     $stream = [IO.File]::OpenRead($assembly.FullName)
     try {
         $headers = [Reflection.PortableExecutable.PEReader]::new($stream).PEHeaders
         $flags = if ($headers.CorHeader) { $headers.CorHeader.Flags } else { 0 }
-        $anyCpu = $headers.CoffHeader.Machine -eq [Reflection.PortableExecutable.Machine]::I386 `
+        $machine = $headers.CoffHeader.Machine
+        $anyCpu = $machine -eq [Reflection.PortableExecutable.Machine]::I386 `
             -and ($flags -band [Reflection.PortableExecutable.CorFlags]::ILOnly) `
             -and -not ($flags -band [Reflection.PortableExecutable.CorFlags]::Requires32Bit)
-        if (-not $anyCpu) {
-            $machine = $headers.CoffHeader.Machine
-            Add-Failure "$(Get-RelativePath $assembly.FullName) is built for $machine alone (flags $flags): no other architecture's dotnet loads it."
+        $inRuntime = $assembly.FullName.StartsWith($RuntimeFolder + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)
+        $readyToRun = -not $inRuntime -and $null -ne $ReadyToRunMachine -and [int]$machine -eq $ReadyToRunMachine `
+            -and ($flags -band [Reflection.PortableExecutable.CorFlags]::ILLibrary)
+        if (-not $anyCpu -and -not $readyToRun) {
+            $what = if ($inRuntime) { "no other architecture's dotnet loads it, and rdc build copies it into programs for any runtime" }
+                else { "it is neither IL for any architecture nor compiled ahead of time for $($Manifest.rid)" }
+            Add-Failure "$(Get-RelativePath $assembly.FullName) is built for machine $machine alone (flags $flags): $what."
         }
     }
     finally {
