@@ -96,7 +96,8 @@ internal sealed partial class ProcedureAnalysis
         _ => null,
     };
 
-    // where an object a member is reached on is: in the slot of an object variable of the activation or of Me (IsMe), or the function result's cell
-    // (SetStep.Result), the object of the enclosing With block opened at WithAt, or held in an object field of a record (Field). One of the three is set.
+    // where an object a member is reached on is: in the slot of an object variable of the activation or of Me (IsMe), or in the function result's cell
+    // (Slot is SetStep.Result); the object of the enclosing With block opened at WithAt; or held in an object field of a record (Field). One of the three
+    // is set.
     private readonly record struct ObjectReceiver(int? Slot = null, int? WithAt = null, FieldPath? Field = null, bool IsMe = false);
 }

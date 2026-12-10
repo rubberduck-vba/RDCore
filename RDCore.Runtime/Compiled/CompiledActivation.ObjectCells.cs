@@ -111,8 +111,8 @@ public sealed partial class CompiledActivation
     /// function's own name: the frame's result cell, or the activation's own while it has no frame.
     /// </summary>
     /// <returns>
-    /// The cell; <see langword="null"/> while the result was never Set, which is <c>Nothing</c>: the member is then the interpreter's, which raises
-    /// error 91.
+    /// The cell; <see langword="null"/> while the result was never Set. While the result holds <c>Nothing</c>, compiled code finds no object there, and the
+    /// member is the interpreter's, which raises error 91.
     /// </returns>
     public object? ResultReceiver() => _frame is { } frame ? (frame.HasResultCell ? frame.ResultCell : null) : _resultCell;
 
