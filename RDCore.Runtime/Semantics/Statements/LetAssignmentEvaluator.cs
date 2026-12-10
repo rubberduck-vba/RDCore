@@ -15,6 +15,7 @@ using RDCore.SDK.Model.Symbols.Abstract;
 using RDCore.SDK.Model.Symbols.Operators;
 using RDCore.SDK.Model.Symbols.VBProject;
 using RDCore.SDK.Model.Types;
+using RDCore.SDK.Model.Types.Abstract;
 using RDCore.SDK.Model.Types.Complex;
 using RDCore.SDK.Model.Values;
 using RDCore.SDK.Model.Values.Abstract;
@@ -1318,6 +1319,18 @@ public sealed class LetAssignmentEvaluator(
             ? session.CallStack.Current
             : null;
 
+    // the object a let-assigned non-object is assigned through, when the function result variable (of the type given) is of an object type or holds an object.
+    private static VBObjectValue? ObjectHeldByResult(VBTypedValue? result, VBTypedValue assigned, VBType declared)
+    {
+        if (declared is not (VBClassType or VBObjectType or VBVariantType) || Held(assigned) is VBObjectValue)
+        {
+            return null;
+        }
+
+        var held = Held(result);
+        return held as VBObjectValue ?? (declared is VBVariantType ? null : VBObjectValue.Nothing);
+    }
+
     /// <inheritdoc cref="Assign(IRuntimeSession, RuntimeEvaluationContext, StatementNode, ExpressionNode, ExpressionNode, VBTypedValue)"/>
     /// <param name="session">The session whose call stack a function result variable is assigned on.</param>
     /// <param name="context">The evaluation context, whose scope decides whether the target is the enclosing
@@ -1348,6 +1361,14 @@ public sealed class LetAssignmentEvaluator(
             // makes for the identical reason - by its plan, when it can be.
             // the function result variable holds what it is assigned as a variable does (ObjectReferences.AssignResult).
             var resultFrame = (CallStackFrame)enclosing;
+
+            // MS-VBAL §5.4.3.8: a result variable that holds an object is let-assigned through the default member of the object, as any variable is
+            // (`GetO = 27` after `Set GetO = New C`), and the function still returns the object. One of an object type that holds none is error 91.
+            if (ObjectHeldByResult(resultFrame.ReturnValue, value, ((ITypedSymbol)symbol).ResolvedType) is { } resultOwner)
+            {
+                return AssignDefaultMemberOf(session, context, statement, target, resultOwner, source, value);
+            }
+
             if (expressions.TryConvertUnobserved(value, ((ITypedSymbol)symbol).ResolvedType, out var planned))
             {
                 resultFrame.ReturnValue = ObjectReferences.AssignResult(session, resultFrame.ResultCell, planned);
