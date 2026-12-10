@@ -160,13 +160,22 @@ while a block is read in four calls and written in four.
   runs each corpus case twice untimed in MS-VBA ([Benchmarks](benchmarks/index.md)). On every merge, both builds warm up,
   as in the reference run, and each case runs seven times a round.
 - **Each run starts from a collected heap.** Before each timed run, `rdc bench` collects the heap, so whether a garbage collection falls inside a run
-  depends only on what that run allocates and keeps. The time of a collection inside a run is part of the figure.
-- **Allocation.** For each case, `rdc bench` also gives what its fastest run allocated and the garbage collections of each generation made while it ran
-  (the `allocated` and `gc 0/1/2` columns). On every merge they are recorded for the merged build, and they are the Allocated and GC 0/1/2 columns of
-  the tables. They do not depend on the machine's speed. The Excel automation cases have none.
+  depends only on what that run allocates and keeps. It also waits for the finalizers the collection queued, so that their work is in no run's
+  figures. The time of a collection inside a run is part of the figure.
+- **Allocation.** For each case, `rdc bench` gives what its fastest run allocated (the `allocated` column), that figure less the run's fixed cost
+  (the `net` column), and the garbage collections of each generation made while the run ran (the `gc 0/1/2` column). On every merge they are recorded
+  for the merged build: the Allocated badges of the tables show the net figure, and the GC 0/1/2 badges the collections.
+  They do not depend on the machine's speed. The Excel automation cases have none.
+- **Fixed cost.** Every run of a case allocates a fixed cost, whatever the case's code does: the call into the entry point, its frame, its result, and
+  the runtime's setup for the run. The cost is real. A program pays it once a run, started with F5, as a script or from the REPL, and not once a
+  loop. `rdc bench` measures it on an empty `Sub`, as the smallest of at least five runs, gives it once on its `fixed cost` line, and subtracts it
+  from each case's allocation. A result below zero is noise, and is 0. Without the subtraction, a case that allocates nothing would show the fixed
+  cost, and a section's total would grow by it with each case added: the figures would show allocations that the cases' code does not make. A cache
+  the runtime fills the first time a case needs it stays in that case's net figure, which can be off by a few KB. On every merge, the figures file
+  gives the fixed cost once (`runnerMergedFixedCostKB` in `bench.json`).
 - **Totals.** A section's total row is the sum of its cases' RD-VBA times over the sum of their MS-VBA times, so a long case weighs more than a short
-  one. Its Allocated and GC 0/1/2 are the sums of the cases'. In the Excel automation section, a block's total row stands for its read, pass and
-  write rows, so only it is summed.
+  one. Its Allocated is the sum of the cases' net figures, so the fixed cost is counted in no total, and its GC 0/1/2 is the sum of the cases'
+  collections. In the Excel automation section, a block's total row stands for its read, pass and write rows, so only it is summed.
 - **Resolution.** `rdc bench` gives times to a tenth of a millisecond, so a case that takes under a millisecond is good to about ±0.05 ms.
 
 ## Writing code that runs well

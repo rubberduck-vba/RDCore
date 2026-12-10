@@ -173,6 +173,14 @@ internal sealed class BenchCommand(IConsoleMessageWriter writer, IFileSystem fil
             Output.WriteLine(warmUp is null ? $"{"warm-up",-10}{"none",12}" : $"{"warm-up",-10}{warmUpRuns,12} runs: {warmUp.Describe()}");
         }
 
+        // what every run allocates whatever its case does, once; each case's net is what its fastest run allocated less it.
+        if (report.FixedCost is { } fixedCost)
+        {
+            Output.WriteLine($"{"fixed cost",-10}{Kilobytes(fixedCost),12}  a run of an empty entry point, "
+                + $"the smallest of {BenchRunner.FixedCostRuns} runs at least");
+            Output.WriteLine($"{"net",-10}{"",12}  allocated less the fixed cost, 0 at the least; a first growth of the runtime's caches stays in it");
+        }
+
         foreach (var problem in report.Problems)
         {
             writer.Error(problem);
@@ -197,19 +205,23 @@ internal sealed class BenchCommand(IConsoleMessageWriter writer, IFileSystem fil
             return;
         }
 
-        // allocated and gc 0/1/2: what the fastest run allocated, and the collections of each generation made while it ran.
-        Output.WriteLine($"{"case".PadRight(width)}{"runs",6}{"min",14}{"median",14}{"allocated",14}{"gc 0/1/2",12}");
+        // allocated and gc 0/1/2: what the fastest run allocated, and the collections of each generation made while it ran; net, what it allocated less the
+        // fixed cost, never below zero, when there is one (BenchReport.NetOf).
+        var net = report.FixedCost is null ? string.Empty : $"{"net",10}";
+        Output.WriteLine($"{"case".PadRight(width)}{"runs",6}{"min",14}{"median",14}{"allocated",14}{net}{"gc 0/1/2",12}");
         foreach (var benchCase in report.Cases)
         {
             Output.WriteLine(benchCase.Error is { } error
                 ? $"{benchCase.Name.PadRight(width)}{benchCase.Runs.Count,6}  {error}"
-                : $"{benchCase.Name.PadRight(width)}{benchCase.Runs.Count,6}{Milliseconds(benchCase.Min!.Value),14}{Milliseconds(benchCase.Median!.Value),14}{Cost(benchCase.FastestCost)}");
+                : $"{benchCase.Name.PadRight(width)}{benchCase.Runs.Count,6}{Milliseconds(benchCase.Min!.Value),14}{Milliseconds(benchCase.Median!.Value),14}{Cost(benchCase.FastestCost, report)}");
         }
     }
 
-    private static string Cost(BenchRunCost? cost) => cost is { } each
-        ? $"{(each.Bytes / 1024.0).ToString("0", CultureInfo.InvariantCulture) + " KB",14}{$"{each.Gen0}/{each.Gen1}/{each.Gen2}",12}"
+    private static string Cost(BenchRunCost? cost, BenchReport report) => cost is { } each
+        ? $"{Kilobytes(each.Bytes),14}{(report.NetOf(each) is { } net ? $"{Kilobytes(net),10}" : string.Empty)}{$"{each.Gen0}/{each.Gen1}/{each.Gen2}",12}"
         : string.Empty;
+
+    private static string Kilobytes(long bytes) => (bytes / 1024.0).ToString("0", CultureInfo.InvariantCulture) + " KB";
 
     // each module's parse, indentation and edits applied with the default settings, the slowest first; then the totals, and those with every alignment on. The
     // first time every module is formatted, before the code is compiled to its fastest, is the cold total; what is measured after it is a server's that is warm.

@@ -168,8 +168,9 @@ internal static partial class MsVbaHarness
 /// </summary>
 internal static partial class BenchFigures
 {
-    // a case rdc bench ran: its name, its runs, its fastest and its median run, and what the fastest run allocated when the build says so.
-    [GeneratedRegex(@"^(?<case>[A-Za-z]\w*\.Bench\w+)\s+\d+\s+(?<min>[0-9.]+) ms\s+[0-9.]+ ms(\s+\d+ KB\s+\d+/\d+/\d+)?\s*$", RegexOptions.CultureInvariant)]
+    // a case rdc bench ran: its name, its runs, its fastest and its median run, and what the fastest run allocated when the build says so, with that less
+    // the run's fixed cost when the build measures it.
+    [GeneratedRegex(@"^(?<case>[A-Za-z]\w*\.Bench\w+)\s+\d+\s+(?<min>[0-9.]+) ms\s+[0-9.]+ ms(\s+\d+ KB(\s+\d+ KB)?\s+\d+/\d+/\d+)?\s*$", RegexOptions.CultureInvariant)]
     private static partial Regex RdcCase();
 
     // a case rdc bench names: a case that failed says why after its runs, and rdc bench --list names each case alone.

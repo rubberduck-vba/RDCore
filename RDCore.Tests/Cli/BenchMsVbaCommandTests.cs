@@ -145,8 +145,10 @@ public sealed class BenchMsVbaCommandTests
               running Arrays.BenchFill
 
             parse          760.4 ms
-            case                                     runs           min        median     allocated    gc 0/1/2
-            Arrays.BenchFill                            7        4.5 ms        4.7 ms        120 KB       0/0/0
+            fixed cost       13 KB  a run of an empty entry point, the smallest of 5 runs at least
+            case                                     runs           min        median     allocated       net    gc 0/1/2
+            Arrays.BenchFill                            7        4.5 ms        4.7 ms        120 KB    107 KB       0/0/0
+            Numeric.BenchLong                           7        1.5 ms        1.6 ms         12 KB       0/0/0
             Calls.BenchRecursion                        7       17.3 ms       18.0 ms
             Calls.BenchFails                            7  Run-time error 5: Invalid procedure call or argument
             """;
@@ -154,6 +156,7 @@ public sealed class BenchMsVbaCommandTests
         BenchFigures.ReadRdcBench(report, fastest, problems);
 
         Assert.AreEqual(4.5, fastest["Arrays.BenchFill"], 1e-9);
+        Assert.AreEqual(1.5, fastest["Numeric.BenchLong"], 1e-9, "a build that measures no fixed cost writes no net");
         Assert.AreEqual(17.3, fastest["Calls.BenchRecursion"], 1e-9);
         Assert.HasCount(1, problems);
         Assert.StartsWith("Calls.BenchFails", problems[0]);

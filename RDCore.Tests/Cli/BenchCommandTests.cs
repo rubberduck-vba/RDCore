@@ -313,6 +313,68 @@ public sealed class BenchCommandTests
         Assert.IsTrue(benchCase.FastestCost!.Value.Bytes > 0, "a run that makes an object allocates");
     }
 
+    // a run's fixed cost: the smallest of the runs of an empty entry point, in the session the cases run in. Every run allocates something (its result),
+    // so it is never zero; and the empty entry point's module gives the workspace no case.
+    [TestMethod]
+    public async Task TheFixedCost_IsMeasuredOnceTheCasesRun_AndItsModuleIsNoCase()
+    {
+        var fileSystem = Files(("Cases.bas", Cases), ("Tally.cls", Tally));
+        var report = await Runner(fileSystem).RunAsync(await Load(fileSystem), new BenchOptions(Runs: 1));
+
+        Assert.IsGreaterThan(0L, report.FixedCost ?? 0, "a run allocates its result, whatever its case does");
+        Assert.IsFalse(report.Cases.Any(benchCase => benchCase.Name.StartsWith(BenchRunner.FixedCostModule + ".", StringComparison.Ordinal)),
+            string.Join(", ", report.Cases.Select(benchCase => benchCase.Name)));
+    }
+
+    // a case's net is what it allocated less the fixed cost, and 0 when it allocated no more than that: never a negative figure from noise.
+    [TestMethod]
+    public async Task TheNet_IsTheCostLessTheFixedCost_AndZeroAtOrBelowIt()
+    {
+        var fileSystem = Files(("Cases.bas", Cases), ("Tally.cls", Tally));
+        var report = await Runner(fileSystem).RunAsync(await Load(fileSystem), new BenchOptions(Runs: 1, Filter: "count"));
+        var fixedCost = report.FixedCost!.Value;
+
+        Assert.AreEqual(0L, report.NetOf(new BenchRunCost(fixedCost, 0, 0, 0)), "at the fixed cost");
+        Assert.AreEqual(0L, report.NetOf(new BenchRunCost(fixedCost - 1, 0, 0, 0)), "below it");
+        Assert.AreEqual(4096L, report.NetOf(new BenchRunCost(fixedCost + 4096, 0, 0, 0)), "above it");
+        Assert.IsNull((report with { FixedCost = null }).NetOf(new BenchRunCost(fixedCost, 0, 0, 0)), "no fixed cost, no net");
+    }
+
+    // no case run, no fixed cost: the cases only listed, none selected, or each refused for a module that does not load.
+    [TestMethod]
+    [DataRow(null, true, DisplayName = "listed only")]
+    [DataRow("nothing selects this", false, DisplayName = "no case selected")]
+    public async Task TheFixedCost_IsNotMeasured_WhenNoCaseRuns(string? filter, bool listOnly)
+    {
+        var fileSystem = Files(("Cases.bas", Cases), ("Tally.cls", Tally));
+        var report = await Runner(fileSystem).RunAsync(await Load(fileSystem), new BenchOptions(Runs: 1, Filter: filter, ListOnly: listOnly));
+        Assert.IsNull(report.FixedCost);
+    }
+
+    [TestMethod]
+    public async Task TheFixedCost_IsNotMeasured_WhenTheCasesAreRefused()
+    {
+        var fileSystem = Files(("Broken.bas", Module("Broken", "Public Sub BenchBroken(", "End Sub")), ("Cases.bas", Cases), ("Tally.cls", Tally));
+        var report = await Runner(fileSystem).RunAsync(await Load(fileSystem), new BenchOptions(Runs: 1, Filter: "count"));
+
+        Assert.IsNotNull(report.Cases.Single().Error);
+        Assert.IsNull(report.FixedCost);
+    }
+
+    // a workspace whose own module has the name of the empty entry point's keeps it: its cases are its own, and no fixed cost is measured.
+    [TestMethod]
+    public async Task AModuleOfTheWorkspaceNamedAsTheEmptyEntryPointsModule_IsTheWorkspaces()
+    {
+        var own = Module(BenchRunner.FixedCostModule, "Public Sub BenchMine()", "End Sub", $"Public Sub {BenchRunner.FixedCostProcedure}()", "End Sub");
+        var fileSystem = Files(($"{BenchRunner.FixedCostModule}.bas", own));
+        var report = await Runner(fileSystem).RunAsync(await Load(fileSystem), new BenchOptions(Runs: 1));
+
+        var mine = report.Cases.Single();
+        Assert.AreEqual($"{BenchRunner.FixedCostModule}.BenchMine", mine.Name);
+        Assert.IsNull(mine.Error, mine.Error);
+        Assert.IsNull(report.FixedCost);
+    }
+
     [TestMethod]
     [TestCategory(TestCategories.Slow)]
     public async Task ACaseThatCallsAnObjectOfAClass_Runs()
@@ -506,9 +568,20 @@ public sealed class BenchCommandTests
             StringAssert.Contains(text, phase);
         }
 
-        var line = text.Split(Environment.NewLine).Single(candidate => candidate.StartsWith("Cases.BenchCount", StringComparison.Ordinal));
-        // the shape the bench job reads (.github/scripts/bench-figures.ps1): runs, fastest, median, then what the fastest run allocated and its collections
-        StringAssert.Matches(line, new System.Text.RegularExpressions.Regex(@"^Cases\.BenchCount\s+2\s+[\d.]+ ms\s+[\d.]+ ms\s+\d+ KB\s+\d+/\d+/\d+$"));
+        var lines = text.Split(Environment.NewLine);
+        var line = lines.Single(candidate => candidate.StartsWith("Cases.BenchCount", StringComparison.Ordinal));
+        // the shape the bench job reads (.github/scripts/bench-figures.ps1): runs, fastest, median, then what the fastest run allocated, that less the
+        // fixed cost, and its collections
+        var shape = System.Text.RegularExpressions.Regex.Match(line,
+            @"^Cases\.BenchCount\s+2\s+[\d.]+ ms\s+[\d.]+ ms\s+(?<gross>\d+) KB\s+(?<net>\d+) KB\s+\d+/\d+/\d+$");
+        Assert.IsTrue(shape.Success, line);
+
+        // the fixed cost is a line of its own, once: the net is the gross less it, never below zero, each rounded to a KB on its own.
+        var fixedCost = System.Text.RegularExpressions.Regex.Match(lines.Single(candidate => candidate.StartsWith("fixed cost", StringComparison.Ordinal)),
+            @"^fixed cost\s+(?<kb>\d+) KB\s");
+        Assert.IsTrue(fixedCost.Success, text);
+        var expected = Math.Max(0, long.Parse(shape.Groups["gross"].Value) - long.Parse(fixedCost.Groups["kb"].Value));
+        Assert.IsLessThanOrEqualTo(1L, Math.Abs(long.Parse(shape.Groups["net"].Value) - expected), line);
 
         // the cases are warmed up by default, and the report says how
         var warmUp = text.Split(Environment.NewLine).Single(candidate => candidate.StartsWith("warm-up", StringComparison.Ordinal));
