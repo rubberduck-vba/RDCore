@@ -367,4 +367,53 @@ public sealed class ReferencedProjectRunTests
     }
 
     private const string NameConflicts = "Name conflicts with existing module, project, or object library";
+
+    // App, which references Lib, each with the project constant X as given (null: none): what the #If of each reads X as, as the program prints it.
+    private static async Task<string[]> RunWithConstantsAsync(string? appX, string? libX, VBExecutionEngine engine)
+    {
+        static string Which(string module, string project) => ModuleWorkspace.StandardModule(module, "Option Explicit",
+            "Public Function Which() As String", "#If X = 1 Then", $"    Which = \"{project} X=1\"", "#ElseIf X = 2 Then",
+            $"    Which = \"{project} X=2\"", "#Else", $"    Which = \"{project} none\"", "#End If", "End Function");
+        var program = ModuleWorkspace.StandardModule("Program", "Option Explicit", "Public Sub Main()", "    Debug.Print AppMod.Which()",
+            "    Debug.Print LibMod.Which()", "End Sub");
+        var fileSystem = new MockFileSystem();
+        WriteWorkspace(fileSystem, Root, ["App", "Lib"],
+            ("App", "App", ["Lib"], [("Program.bas", program), ("AppMod.bas", Which("AppMod", "app"))]),
+            ("Lib", "Lib", [], [("LibMod.bas", Which("LibMod", "lib"))]));
+        foreach (var (folder, x) in new[] { ("App", appX), ("Lib", libX) })
+        {
+            if (x is null)
+            {
+                continue;
+            }
+
+            var path = Path.Combine(Root, folder, ProjectFile.FileName);
+            var text = fileSystem.File.ReadAllText(path);
+            var withConstant = text.Replace("\"ProjectInfo\": {", $"\"ProjectInfo\": {{ \"PrecompilerConstants\": {{ \"X\": \"{x}\" }},");
+            Assert.AreNotEqual(text, withConstant, "the fixture declares the constant");
+            fileSystem.File.WriteAllText(path, withConstant);
+        }
+
+        var (exit, output, error) = await RunAsync(fileSystem, Path.Combine(Root, "App"), engine);
+        Assert.AreEqual(0, exit, $"{engine}: {error}");
+        return output;
+    }
+
+    // MS-VBAL §3.4.1: each project compiles its modules with its own conditional-compilation arguments: the project constant of the project a module belongs
+    // to is the one its #If reads, and the constants of the project that runs are not those of the project it references, nor the other way round.
+    [TestMethod]
+    [DataRow(null, "1", "app none|lib X=1", DisplayName = "the referenced project defines it, and the running project does not")]
+    [DataRow("1", null, "app X=1|lib none", DisplayName = "the running project defines it, and the referenced project does not")]
+    [DataRow("1", "2", "app X=1|lib X=2", DisplayName = "both define it, with different values")]
+    [DataRow("2", "1", "app X=2|lib X=1", DisplayName = "both define it, the other way round")]
+    [DataRow("0", "1", "app none|lib X=1", DisplayName = "the running project defines it as 0")]
+    public async Task AnIf_IsEvaluatedWithTheConstantsOfTheProjectOfItsModule(string? appX, string? libX, string printed)
+    {
+        foreach (var engine in new[] { VBExecutionEngine.Interpreter, VBExecutionEngine.Compiled })
+        {
+            var output = await RunWithConstantsAsync(appX, libX, engine);
+
+            CollectionAssert.AreEqual(printed.Split('|'), output, $"{engine}: {string.Join("|", output)}");
+        }
+    }
 }

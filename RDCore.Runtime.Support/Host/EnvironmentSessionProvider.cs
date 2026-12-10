@@ -452,6 +452,12 @@ public sealed class EnvironmentSessionProvider(
             [configuration, stdLib, libraries, modules], output, sessionFileSystem, libraries: source, build: project.Build);
         // a predefined constant the project defines has the project's value on every platform a #If is evaluated for, and not that platform's.
         RDCore.Runtime.Semantics.Precompiler.ProjectConditionalConstants.Set(session, project.PrecompilerConstants.Select(constant => constant.Key));
+        // and each project the session's references has its own, which only its own modules read (MS-VBAL §3.4.1).
+        foreach (var each in referencedProjects ?? [])
+        {
+            RDCore.Runtime.Semantics.Precompiler.ProjectConditionalConstants.SetReferenced(session, each.Name, each.Project.PrecompilerConstants);
+        }
+
         // an error raised with no source is the project's (Err.Source).
         if (project.Name is { Length: > 0 } name)
         {
