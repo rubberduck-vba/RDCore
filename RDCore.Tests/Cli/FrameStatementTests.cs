@@ -194,7 +194,7 @@ public sealed class FrameStatementTests
             Assert.AreEqual(ProgramState.Suspended, provider.Execution.State);
         }, debug: true);
 
-    // a variable a statement typed at a stop declared is a local of the activation it was typed in (MS-VBAL §5.6.10, §5.4.3.3): the object it holds is let
+    // a variable declared by a statement typed at a stop is a local of the activation it was typed in (MS-VBAL §5.6.10, §5.4.3.3): the object it holds is let
     // go of when that activation's procedure returns, so its Class_Terminate runs there. The procedure does not list the variable, and no procedure here
     // declares an object variable. The program stops in Deeper; the statement is typed in Deeper's activation (0) or in its caller's (1), which goes on in
     // its own code once Deeper returns.

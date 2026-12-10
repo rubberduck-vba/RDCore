@@ -503,8 +503,8 @@ public sealed class RuntimeProcedureInvoker(IRuntimeSession Session, IReadOnlyDi
             ObjectReferences.Release(Session, handle);
         }
 
-        // a local a statement typed where the program waited declared (MS-VBAL §5.6.10, §5.4.3.3) is the activation's, though its procedure does not list
-        // it: one the locals above are not (an edit relays the activation with those it keeps, and retires the others) lets go of what it holds here.
+        // a local declared by a statement typed where the program waited (MS-VBAL §5.6.10, §5.4.3.3) is the activation's, though its procedure does not list
+        // it. Unless it is one of the locals above (an edit relays the activation with those it keeps and retires the rest), what it holds is let go of here.
         if (frame.DeclaredAtAStop is { Count: > 0 } declaredAtAStop)
         {
             for (var i = 0; i < declaredAtAStop.Count; i++)
