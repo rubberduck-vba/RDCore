@@ -409,6 +409,9 @@ public sealed class CompiledEditAndContinueTests
         public Task<HostEntryPointsResult> EntryPointAsync(string? entryPoint, CancellationToken token)
             => Task.FromResult(new HostEntryPointsResult { Module = "Program", EntryPoint = entryPoint ?? ProgramEntryPoint.Name });
 
+        // these sessions launch a module, and name no file.
+        public Task<string?> OpenProgramFileAsync(string path, CancellationToken token) => throw new NotSupportedException();
+
         // the program was started in the host as the platform starts it, before the adapter was: what it answered is where it waits.
         public Task<ExecuteResult> StartAsync(string moduleName, string entryPoint, CancellationToken token) => Task.FromResult(Wire.RoundTrip(started));
 

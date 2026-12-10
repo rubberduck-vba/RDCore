@@ -28,6 +28,13 @@ public record class ProgramLaunchRequestArguments : LaunchRequestArguments
     /// client does not say.
     /// </summary>
     public string? EntryPoint { get; init; }
+
+    /// <summary>
+    /// The path of the file whose modules the program starts in, as a <strong>DAP</strong> launch names a program. A file of the workspace is the modules it is
+    /// the source of; an adapter started on no folder runs a file outside any as a project of its own, and an adapter started on a folder refuses one.
+    /// The whole workspace when the client does not say.
+    /// </summary>
+    public string? Program { get; init; }
 }
 
 /// <summary>
@@ -248,9 +255,16 @@ internal sealed class ProgramDebugAdapter(
         var named = string.IsNullOrWhiteSpace(request.EntryPoint) ? null : request.EntryPoint;
         _entryPoint = named ?? ProgramEntryPoint.Name;
         _module = string.IsNullOrWhiteSpace(request.Module) ? null : request.Module;
+        var program = string.IsNullOrWhiteSpace(request.Program) ? null : request.Program;
         await BringUpAsync(async token =>
         {
             await workspace.OpenAsync(token);
+
+            // a launch that names a file starts the program in its modules: a file outside the workspace is a project of its own.
+            if (program is not null && await workspace.OpenProgramFileAsync(program, token) is { } refused)
+            {
+                throw Refusal(refused);
+            }
 
             // a launch that names no module runs the program from where a run of it starts (rdc run): the procedure its build section names, a script's code, or
             // its Sub Main, which only the workspace's symbols tell, once it is open.

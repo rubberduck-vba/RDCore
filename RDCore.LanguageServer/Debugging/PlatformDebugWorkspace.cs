@@ -92,6 +92,8 @@ internal sealed class PlatformDebugWorkspace(
 
     public Task<HostEntryPointsResult> EntryPointAsync(string? entryPoint, CancellationToken token) => programs.EntryPointAsync(entryPoint, token);
 
+    public Task<string?> OpenProgramFileAsync(string path, CancellationToken token) => programs.OpenProgramFileAsync(path, token);
+
     public Task<ExecuteResult> StartAsync(string moduleName, string entryPoint, CancellationToken token) => programs.StartAsync(moduleName, entryPoint, token);
 
     public Task<ExecuteResult> RunStatementAsync(string text, CancellationToken token) => programs.RunStatementAsync(text, token);

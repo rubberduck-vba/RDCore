@@ -48,6 +48,16 @@ internal interface IDebugWorkspace
     Task<HostEntryPointsResult> EntryPointAsync(string? entryPoint, CancellationToken token);
 
     /// <summary>
+    /// Takes the file a launch names as the program, once the workspace is open: where the program starts (<see cref="EntryPointAsync"/>) is in its modules.
+    /// A file of the workspace is the modules it is the source of. A file outside it is the one module of the program in the scratch workspace of an adapter
+    /// started on no folder, as a document of no project is a project of its own; a workspace of a folder takes none.
+    /// </summary>
+    /// <param name="path">The path of the file, as the client says it.</param>
+    /// <param name="token">A token that cancels the request.</param>
+    /// <returns>Why the file is not taken, in the user's words; <see langword="null"/> when it is.</returns>
+    Task<string?> OpenProgramFileAsync(string path, CancellationToken token);
+
+    /// <summary>
     /// Runs a procedure of a module of the workspace under a debugger.
     /// </summary>
     /// <param name="moduleName">The programmatic name of the module.</param>

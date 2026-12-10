@@ -393,6 +393,40 @@ public sealed class ProgramDebugAdapterTests
         await session.Workspace.DidNotReceive().StartAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>());
     }
 
+    // a launch that names a file (as F5 on a file with no folder open does) starts the program in its modules: the workspace takes the file once it is open,
+    // and is asked where the program starts after.
+    [TestMethod]
+    public async Task ALaunch_ThatNamesAFile_HasTheWorkspaceTakeIt_BeforeItIsAskedWhereTheProgramStarts()
+    {
+        await using var session = new Session();
+        var file = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "Lone.bas");
+        session.Workspace.OpenProgramFileAsync(file, Arg.Any<CancellationToken>()).Returns((string?)null);
+        session.Workspace.EntryPointAsync(null, Arg.Any<CancellationToken>()).Returns(new HostEntryPointsResult { Module = "Prog", EntryPoint = "Main" });
+        await session.StartAsync();
+
+        _ = await session.SendAsync(new ProgramLaunchRequestArguments { Program = file });
+
+        Received.InOrder(() =>
+        {
+            _ = session.Workspace.OpenAsync(Arg.Any<CancellationToken>());
+            _ = session.Workspace.OpenProgramFileAsync(file, Arg.Any<CancellationToken>());
+            _ = session.Workspace.EntryPointAsync(null, Arg.Any<CancellationToken>());
+        });
+    }
+
+    [TestMethod]
+    public async Task ALaunch_OfAFileTheWorkspaceDoesNotTake_IsRefused_WithWhy()
+    {
+        await using var session = new Session();
+        session.Workspace.OpenProgramFileAsync(Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns("not a file of this folder");
+        await session.StartAsync();
+
+        var refusal = await Assert.ThrowsAsync<JsonRpcException>(() => session.SendAsync(new ProgramLaunchRequestArguments { Program = "Elsewhere.bas" }));
+
+        StringAssert.Contains(refusal.Message, "not a file of this folder");
+        _ = session.Workspace.DidNotReceive().EntryPointAsync(Arg.Any<string?>(), Arg.Any<CancellationToken>());
+    }
+
     [TestMethod]
     public async Task ALaunch_ThatNamesAModule_DoesNotLookForTheEntryPoint()
     {
