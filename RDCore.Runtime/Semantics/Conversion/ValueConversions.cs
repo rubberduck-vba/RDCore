@@ -325,10 +325,10 @@ public static partial class ValueConversions
     // the digits of an &H or &O literal, as MS-VBA converts them (recorded in Excel, 64-bit; rdc-claude/data/vba-probe-hex-string-widths.md): they are read as
     // a Long when 32 bits hold them (&HFFFF is 65535, &HFFFFFFFF is -1) and as a LongLong (two's complement) when they do not, and then converted to the
     // destination. A Long takes only the first, and a LongLong past 63 bits is a Type mismatch to it (13), not an Overflow. An Integer takes up to 16 bits as
-    // the Integer they are (&HFFFF is -1), and more as the low 32 bits read as a Long, which may not fit.
+    // the Integer they are (&HFFFF is -1), and more as that Long or LongLong, which may not fit (an Overflow).
     private static ValueConversionResult FromRadix(ulong bits, VBNumericType destination) => destination switch
     {
-        VBIntegerType or VBByteType => FromWhole(bits <= ushort.MaxValue ? (short)(ushort)bits : (int)(uint)(bits & uint.MaxValue), destination),
+        VBIntegerType or VBByteType when bits <= ushort.MaxValue => FromWhole((short)(ushort)bits, destination),
         VBLongType when bits > long.MaxValue => ValueConversionResult.Failure(VBRuntimeErrorId.TypeMismatch),
         VBLongType => bits <= uint.MaxValue ? FromWhole((int)(uint)bits, destination) : Overflow,
         _ => FromWhole(bits <= uint.MaxValue ? (int)(uint)bits : unchecked((long)bits), destination),

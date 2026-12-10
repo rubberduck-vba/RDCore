@@ -32,7 +32,7 @@ public sealed class NumericStringTests
     [DataRow("&H7FFFFFFF", "2147483647", "err6", "2147483647")]
     [DataRow("&H80000000", "-2147483648", "err6", "-2147483648")]
     [DataRow("&HFFFFFFFF", "-1", "-1", "-1")]
-    [DataRow("&H100000000", "4294967296", "0", "err6")]
+    [DataRow("&H100000000", "4294967296", "err6", "err6")]
     [DataRow("&O7", "7", "7", "7")]
     [DataRow("&O177777", "65535", "-1", "65535")]
     [DataRow("&h1f", "31", "31", "31")]
@@ -71,6 +71,9 @@ public sealed class NumericStringTests
     [DataRow("&H100000000", nameof(VBLongType), "err6", DisplayName = "H5: Long, 9 digits")]
     [DataRow("&H10000", nameof(VBIntegerType), "err6", DisplayName = "H7: Integer, 5 digits")]
     [DataRow("&HFFFFFFFF", nameof(VBDoubleType), "-1", DisplayName = "H8: Double, 8 digits read as a Long")]
+    [DataRow("&H100000000", nameof(VBIntegerType), "err6", DisplayName = "Integer, 9 digits: the LongLong, not its low 32 bits")]
+    [DataRow("&H100", nameof(VBByteType), "err6", DisplayName = "Byte, 3 digits")]
+    [DataRow("&H100000001", nameof(VBByteType), "err6", DisplayName = "Byte, 9 digits: not its low 32 bits")]
     [DataRow("&H100000000", nameof(VBLongLongType), "4294967296", DisplayName = "H9: LongLong, 9 digits")]
     [DataRow("&O1777777777777777777777", nameof(VBLongLongType), "err13", DisplayName = "H11: 22 octal digits")]
     [DataRow("&O2000000000000000000000", nameof(VBLongLongType), "err13", DisplayName = "H12: octal 2^63")]
@@ -82,6 +85,7 @@ public sealed class NumericStringTests
             nameof(VBDoubleType) => VBDoubleType.TypeInfo,
             nameof(VBLongType) => VBLongType.TypeInfo,
             nameof(VBIntegerType) => VBIntegerType.TypeInfo,
+            nameof(VBByteType) => VBByteType.TypeInfo,
             _ => VBLongLongType.TypeInfo,
         };
         Assert.AreEqual(expected, Converted(text, destination));
