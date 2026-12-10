@@ -145,11 +145,27 @@ Every call to Excel's object model crosses from the program's process to Excel's
 work most calls do, so the number of calls decides how long the code takes: the cell-by-cell case calls Excel four times a cell, 40,000 times in all,
 while a block is read in four calls and written in four.
 
+## Declare calls
+
+These cases call native functions of `kernel32` through `Declare` statements, one case for each way an argument crosses to native code, and time a
+loop of calls. Like the Excel automation cases, their MS-VBA side runs only in Excel, so they are measured in the reference run only, on 64-bit
+Excel: their badges give the date of that run instead of a live figure, and the build machine that runs the corpus on every merge does not run them.
+They have no Allocated or GC 0/1/2 figures. Their source is on the [Declare calls](benchmarks/declare-calls.md) page.
+
+| Case | What it measures | RD-VBA ÷ MS-VBA |
+|---|---|---|
+| No argument, 1,000 calls | `GetTickCount64()` | ![Declare.NoArguments](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/rubberduck-vba/RDCore/badges/bench-Declare.NoArguments.json) |
+| A scalar by reference, 1,000 calls | `QueryPerformanceCounter C` | ![Declare.ByRefScalar](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/rubberduck-vba/RDCore/badges/bench-Declare.ByRefScalar.json) |
+| A `String` by value, 1,000 calls | `lstrlenA(S)` of 64 characters, converted to ANSI and written back each call | ![Declare.StringArgument](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/rubberduck-vba/RDCore/badges/bench-Declare.StringArgument.json) |
+| Two arrays of 16 bytes, 1,000 calls | `RtlMoveMemory A(0), B(0), 16` | ![Declare.ByteArray16](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/rubberduck-vba/RDCore/badges/bench-Declare.ByteArray16.json) |
+| Two arrays of 4,096 bytes, 100 calls | `RtlMoveMemory A(0), B(0), 4096` | ![Declare.ByteArray4096](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/rubberduck-vba/RDCore/badges/bench-Declare.ByteArray4096.json) |
+| **Total - Declare calls** | The section's cases together: the sum of RD-VBA's times over the sum of MS-VBA's | ![Total - Declare calls](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/rubberduck-vba/RDCore/badges/bench-declare-total.json) |
+
 ## How the figures are measured
 
-- **The reference run.** On the reference machine, MS-VBA and RD-VBA run the corpus in five alternated rounds, MS-VBA first in odd rounds and RD-VBA
-  first in even ones, and the Excel automation cases in the first three of those rounds. Each case runs seven times a round (five for Excel
-  automation), and the figure is the fastest run. The reference run is repeated when the corpus changes.
+- **The reference run.** On the reference machine, MS-VBA and RD-VBA run each section in alternated rounds of its own, MS-VBA first in odd rounds and
+  RD-VBA first in even ones: the corpus in five rounds, the Excel automation cases in three, and the Declare cases in five. Each case runs seven times
+  a round (five for Excel automation), and the figure is the fastest run. Each section has its own date, and is measured again when it changes.
 - **Pipeline setup.** `rdc bench` sets up each run's execution pipeline before it times the run. The RD-VBA times of the reference run include that
   setup, which the build that recorded them timed; MS-VBA's times have no such step.
 - **On every merge.** A Windows build machine runs the corpus in three alternated rounds with two builds of `rdc`: the merged one, and the one the

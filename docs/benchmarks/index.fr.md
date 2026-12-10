@@ -18,9 +18,10 @@ Son chiffre, et la façon dont les chiffres sont mesurés, sont à la page [Perf
 | [Variables et paramètres](variables-and-parameters.fr.md) | `Slots.bas` | Des paramètres et des variables locales, une variable de module, une variable locale `Static` |
 | [Bibliothèque standard](standard-library.fr.md) | `StdLib.bas` | Une fonction de la bibliothèque standard par cas |
 | [Automatisation d'Excel](excel-automation.fr.md) | `ExcelCases.bas` | Des cellules d'une feuille lues et écrites, en bloc et cellule par cellule |
+| [Appels Declare](declare-calls.fr.md) | `DeclareCases.bas` | Des fonctions natives appelées par `Declare`, un cas pour chaque façon dont un argument passe |
 
-Les cas d'automatisation d'Excel ne font pas partie du corpus. Ils exigent Excel : ils ne sont donc mesurés que lors de l'exécution de référence
-(voir [Mesurer MS-VBA](#mesurer-ms-vba)).
+Les cas d'automatisation d'Excel et les cas Declare ne font pas partie du corpus. Leur côté MS-VBA ne s'exécute que dans Excel : ils ne sont donc
+mesurés que lors de l'exécution de référence (voir [Mesurer MS-VBA](#mesurer-ms-vba)), les cas Declare sur Excel 64 bits.
 
 ## Exécuter les bancs d'essai
 
@@ -64,22 +65,25 @@ la confidentialité > Paramètres des macros).
 rdc bench-msvba
 ```
 
-La commande exécute le corpus et les cas d'automatisation d'Excel dans MS-VBA, dans un Excel masqué, et dans RD-VBA, en rondes alternées : MS-VBA en
-premier dans les rondes impaires, RD-VBA en premier dans les rondes paires. RD-VBA réchauffe chaque cas du corpus comme le fait `rdc bench`; MS-VBA
-l'exécute d'abord deux fois sans chronomètre, puisqu'il compile une procédure une seule fois, au premier appel. La commande garde l'exécution la
-plus rapide de chaque cas de chaque côté, sur l'ensemble des rondes, et écrit les chiffres dans `msvba.json`. Rien n'est écrit à moins que chaque
-cas ait un chiffre des deux côtés.
+La commande exécute trois sections dans MS-VBA, dans un Excel masqué, et dans RD-VBA : le corpus (`corpus`), les cas d'automatisation d'Excel
+(`excel`) et les cas Declare (`declare`). Chaque section s'exécute en rondes alternées qui lui sont propres : MS-VBA en premier dans les rondes
+impaires, RD-VBA en premier dans les rondes paires. RD-VBA réchauffe chaque cas du corpus comme le fait `rdc bench`; MS-VBA l'exécute d'abord deux
+fois sans chronomètre, puisqu'il compile une procédure une seule fois, au premier appel. La commande garde l'exécution la plus rapide de chaque cas de
+chaque côté, sur l'ensemble des rondes, et écrit les chiffres dans `msvba.json`. Rien n'est écrit à moins que chaque cas ait un chiffre des deux
+côtés. Sur Excel 32 bits, la section Declare n'est pas exécutée, et le fichier conserve celle qu'il a.
 
 | Option | Ce qu'elle fait |
 |---|---|
 | `--out <fichier>`, `-o <fichier>` | Écrit les chiffres dans ce fichier au lieu de `msvba.json`. |
-| `--rounds <n>` | Exécute `n` rondes (5 par défaut). |
-| `--excel-rounds <n>` | Exécute les cas d'automatisation d'Excel dans les `n` premières rondes (3 par défaut; 0 n'en exécute aucun). |
-| `--runs <n>`, `-r <n>` | Exécute chaque cas du corpus `n` fois par ronde (7 par défaut). |
+| `--only <sections>` | N'exécute que les sections nommées, séparées par des virgules (`corpus`, `excel`, `declare`), et les réécrit dans le fichier existant, qui conserve ses autres sections telles quelles. Le fichier doit exister. |
+| `--rounds <n>` | Exécute `n` rondes du corpus et des cas Declare (5 par défaut). |
+| `--excel-rounds <n>` | Exécute `n` rondes des cas d'automatisation d'Excel (3 par défaut). |
+| `--runs <n>`, `-r <n>` | Exécute chaque cas du corpus et chaque cas Declare `n` fois par ronde (7 par défaut). |
 | `--excel-runs <n>` | Exécute chaque cas d'automatisation d'Excel `n` fois par ronde (5 par défaut). |
 
-La ligne `method` du fichier dit comment ses rondes ont été exécutées. Les chiffres de MS-VBA du site viennent de
-`RDCore.CLI/Bench/Reference/msvba.json`.
+Chaque section du fichier a son propre en-tête : le commit de `rdc`, la date, l'Excel, la machine, et une ligne `method` qui dit comment ses rondes ont
+été exécutées. L'en-tête du corpus est la `reference` du fichier, et ses chiffres sont `cases`; `excel` et `declare` ont chacune leurs propres
+`reference` et `cases`. Les chiffres de MS-VBA du site viennent de `RDCore.CLI/Bench/Reference/msvba.json`.
 
 ## Voir aussi
 

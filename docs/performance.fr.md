@@ -147,12 +147,29 @@ Chaque appel au modèle objet d'Excel passe du processus du programme à celui d
 bien plus cher que le travail de la plupart des appels : c'est le nombre d'appels qui décide du temps que prend le code. Le cas cellule par cellule
 appelle Excel quatre fois par cellule, 40 000 fois en tout, alors qu'un bloc se lit en quatre appels et s'écrit en quatre.
 
+## Appels Declare
+
+Ces cas appellent des fonctions natives de `kernel32` par des instructions `Declare`, un cas pour chaque façon dont un argument passe au code natif,
+et chronomètrent une boucle d'appels. Comme pour les cas d'automatisation d'Excel, leur côté MS-VBA ne s'exécute que dans Excel : ils ne sont donc
+mesurés que lors de l'exécution de référence, sur Excel 64 bits. Leurs badges donnent la date de cette exécution plutôt qu'un chiffre à jour, et la
+machine de compilation qui exécute le corpus à chaque fusion ne les exécute pas. Ils n'ont pas de chiffres Alloué ni GC 0/1/2. Leur source est sur la
+page [Appels Declare](benchmarks/declare-calls.fr.md).
+
+| Cas | Ce qu'il mesure | RD-VBA ÷ MS-VBA |
+|---|---|---|
+| Aucun argument, 1 000 appels | `GetTickCount64()` | ![Declare.NoArguments](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/rubberduck-vba/RDCore/badges/bench-Declare.NoArguments.json) |
+| Un scalaire par référence, 1 000 appels | `QueryPerformanceCounter C` | ![Declare.ByRefScalar](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/rubberduck-vba/RDCore/badges/bench-Declare.ByRefScalar.json) |
+| Un `String` par valeur, 1 000 appels | `lstrlenA(S)` de 64 caractères, converti en ANSI et réécrit à chaque appel | ![Declare.StringArgument](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/rubberduck-vba/RDCore/badges/bench-Declare.StringArgument.json) |
+| Deux tableaux de 16 octets, 1 000 appels | `RtlMoveMemory A(0), B(0), 16` | ![Declare.ByteArray16](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/rubberduck-vba/RDCore/badges/bench-Declare.ByteArray16.json) |
+| Deux tableaux de 4 096 octets, 100 appels | `RtlMoveMemory A(0), B(0), 4096` | ![Declare.ByteArray4096](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/rubberduck-vba/RDCore/badges/bench-Declare.ByteArray4096.json) |
+| **Total - Appels Declare** | Les cas de la section ensemble : la somme des temps de RD-VBA sur la somme de ceux de MS-VBA | ![Total - Appels Declare](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/rubberduck-vba/RDCore/badges/bench-declare-total.json) |
+
 ## Comment les chiffres sont mesurés
 
-- **L'exécution de référence.** Sur la machine de référence, MS-VBA et RD-VBA exécutent le corpus en cinq rondes alternées, MS-VBA en premier aux
-  rondes impaires et RD-VBA en premier aux rondes paires, et les cas d'automatisation d'Excel dans les trois premières de ces rondes. Chaque cas
-  s'exécute sept fois par ronde (cinq pour l'automatisation d'Excel), et le chiffre retenu est l'exécution la plus rapide. L'exécution de référence est
-  refaite quand le corpus change.
+- **L'exécution de référence.** Sur la machine de référence, MS-VBA et RD-VBA exécutent chaque section en rondes alternées qui lui sont propres, MS-VBA
+  en premier aux rondes impaires et RD-VBA en premier aux rondes paires : le corpus en cinq rondes, les cas d'automatisation d'Excel en trois et les
+  cas Declare en cinq. Chaque cas s'exécute sept fois par ronde (cinq pour l'automatisation d'Excel), et le chiffre retenu est l'exécution la plus
+  rapide. Chaque section a sa propre date, et elle est mesurée de nouveau quand elle change.
 - **Mise en place du pipeline.** `rdc bench` met en place le pipeline d'exécution de chaque exécution avant de la chronométrer. Les temps de RD-VBA de
   l'exécution de référence comprennent cette mise en place, que la compilation qui les a mesurés chronométrait; le temps de MS-VBA ne comprend aucune
   étape semblable.
