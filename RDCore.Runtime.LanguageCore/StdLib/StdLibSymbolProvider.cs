@@ -81,7 +81,7 @@ public sealed class StdLibSymbolProvider : ISymbolProvider
     /// reads them twice, once for each of its passes. The symbols of the 8 most recently composed workspaces are held: a process that composes more reads a
     /// workspace's again when it comes back to one.
     /// <para>
-    /// A runtime session reads its own (<see cref="ProvideSymbols"/>): what it binds to a symbol of the library lives as long as the symbol does.
+    /// A runtime session is composed over them too (<see cref="ProvideSymbols"/>).
     /// </para>
     /// </remarks>
     /// <param name="workspaceRoot">The workspace the symbols are addressed under.</param>
@@ -97,7 +97,7 @@ public sealed class StdLibSymbolProvider : ISymbolProvider
             }
         }
 
-        IReadOnlyList<Symbol> read = [.. new StdLibSymbolProvider(workspaceRoot, is64Bit).ProvideSymbols()];
+        IReadOnlyList<Symbol> read = [.. new StdLibSymbolProvider(workspaceRoot, is64Bit).Read()];
         lock (_provided)
         {
             // a composition of the same workspace that read them meanwhile is the one held: every composition of it binds among the same symbols.
@@ -131,10 +131,12 @@ public sealed class StdLibSymbolProvider : ISymbolProvider
         return entry.Symbols;
     }
 
-    // a session's own: the runtime binds what it calls to the symbols it defines (a callable binding of each procedure, for as long as the symbol lives),
-    // so symbols shared with the language server, or with another session, would keep every session that bound them.
+    // the symbols read once (SymbolsUnder): a session composed over the library defines the ones the language server binds among, and every other session of
+    // the workspace too.
     /// <inheritdoc/>
-    public IEnumerable<Symbol> ProvideSymbols()
+    public IEnumerable<Symbol> ProvideSymbols() => SymbolsUnder(_workspaceRoot, _is64Bit);
+
+    private IEnumerable<Symbol> Read()
     {
         // the library is a project of its own, named, so that `VBA.Strings.LenB` has a `VBA` to start from; and
         // everything it provides says which project it is in, because the scope tree keeps its modules at the same

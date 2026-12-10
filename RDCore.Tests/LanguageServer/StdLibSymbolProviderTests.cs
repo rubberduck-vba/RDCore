@@ -71,11 +71,10 @@ public sealed class StdLibSymbolProviderTests
         "VbVarType.vbVariant",
     ];
 
-    // a session defines symbols of its own: what the runtime binds to a symbol it calls lives as long as the symbol, so a session over the ones the
-    // language server binds among would be kept by them, and every session after it.
+    // a session is composed over the symbols the language server binds among, read once for the workspace.
     [TestMethod]
-    public void TheSymbolsASessionIsComposedOver_AreItsOwn()
-        => Assert.AreNotSame(StdLibSymbolProvider.SymbolsUnder(Root, true)[0], new StdLibSymbolProvider(Root, true).ProvideSymbols().First());
+    public void TheSymbolsASessionIsComposedOver_AreTheWorkspaces()
+        => Assert.AreSame(StdLibSymbolProvider.SymbolsUnder(Root, true)[0], new StdLibSymbolProvider(Root, true).ProvideSymbols().First());
 
     // the symbols of a workspace are held while it is among the latest composed, and are read again past those: a process that composes many workspaces
     // (a test run) does not keep a copy of the library for each. Slow: it reads the library once for each of the latest composed workspaces and one more.
