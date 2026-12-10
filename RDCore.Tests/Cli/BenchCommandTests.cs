@@ -314,7 +314,7 @@ public sealed class BenchCommandTests
     }
 
     // a run's fixed cost: the smallest of the runs of an empty entry point, in the session the cases run in. Every run allocates something (its result),
-    // so it is never zero; and the empty entry point's module is no case of the workspace's.
+    // so it is never zero; and the empty entry point's module gives the workspace no case.
     [TestMethod]
     public async Task TheFixedCost_IsMeasuredOnceTheCasesRun_AndItsModuleIsNoCase()
     {
