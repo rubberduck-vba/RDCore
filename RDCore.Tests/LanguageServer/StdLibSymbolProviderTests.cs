@@ -71,11 +71,29 @@ public sealed class StdLibSymbolProviderTests
         "VbVarType.vbVariant",
     ];
 
-    // a session composed over the library defines the symbols read once for its workspace, the ones the language server binds among: the library is
-    // not read again for each session.
+    // a session defines symbols of its own: what the runtime binds to a symbol it calls lives as long as the symbol, so a session over the ones the
+    // language server binds among would be kept by them, and every session after it.
     [TestMethod]
-    public void TheSymbolsItProvides_AreTheOnesReadOnceForTheWorkspace()
-        => Assert.AreSame(StdLibSymbolProvider.SymbolsUnder(Root, true), new StdLibSymbolProvider(Root, true).ProvideSymbols());
+    public void TheSymbolsASessionIsComposedOver_AreItsOwn()
+        => Assert.AreNotSame(StdLibSymbolProvider.SymbolsUnder(Root, true)[0], new StdLibSymbolProvider(Root, true).ProvideSymbols().First());
+
+    // the symbols of a workspace are held while it is among the latest composed, and are read again past those: a process that composes many workspaces
+    // (a test run) does not keep a copy of the library for each. Slow: it reads the library once for each of the latest composed workspaces and one more.
+    [TestMethod]
+    [TestCategory("Slow")]
+    public void TheSymbolsOfAWorkspace_AreReadOnce_WhileItIsAmongTheLatestComposed()
+    {
+        var root = new Uri($"file:///c:/held/{Guid.NewGuid():N}/");
+        var held = StdLibSymbolProvider.SymbolsUnder(root, true);
+        Assert.AreSame(held, StdLibSymbolProvider.SymbolsUnder(root, true), "composed again at once, the workspace's symbols were read again");
+
+        for (var others = 0; others < StdLibSymbolProvider.LatestComposedWorkspaces; others++)
+        {
+            _ = StdLibSymbolProvider.SymbolsUnder(new Uri($"file:///c:/held/{Guid.NewGuid():N}/"), true);
+        }
+
+        Assert.AreNotSame(held, StdLibSymbolProvider.SymbolsUnder(root, true), "the symbols of a workspace composed before as many others as are held");
+    }
 
     [TestMethod]
     public void ThePredefinedEnums_AndTheirConstants_AreSpelledAsTheSpecificationSpellsThem()
