@@ -236,14 +236,15 @@ internal static class ModuleWorkspace
     /// </summary>
     /// <param name="program">The source of the <c>Program</c> standard module.</param>
     /// <param name="modules">The standard modules of the workspace other than <c>Program</c>, which may have syntax errors too.</param>
-    public static async Task<ExecuteResult> RunWithSyntaxErrorsAsync(string program, IReadOnlyList<(string Name, string Source)>? modules = null)
+    public static async Task<ExecuteResult> RunWithSyntaxErrorsAsync(
+        string program, IReadOnlyList<(string Name, string Source)>? modules = null, IReadOnlyDictionary<string, string>? constants = null)
     {
         ExecuteResult? ran = null;
         await RunCoreAsync([], program, errorsOnly: false, inspect: (_, result, _) =>
         {
             ran = result;
             return Task.CompletedTask;
-        }, modules: modules, syntaxErrors: true);
+        }, modules: modules, syntaxErrors: true, constants: constants);
         return ran!;
     }
 
@@ -757,6 +758,20 @@ internal static class ModuleWorkspace
         return [.. defined.SelectMany(module => module.CodeErrors)];
     }
 
+    // the parse the host's evaluation of the directives chooses (LiveParse): the module as written, or from its live lines.
+    private static ModuleParseResult Chosen(EnvironmentSessionProvider provider, ModuleParser parser, Uri? file, string source, ModuleParseResult parse)
+    {
+        if (file is null || parse.PrecompilerTrivia.Length == 0)
+        {
+            return parse;
+        }
+
+        var answer = new DefineSymbolsHandler(provider, Substitute.For<RDCore.Runtime.Support.Host.IProjectAnalysisSessions>(),
+            Substitute.For<IErrorDetailsRecorder>(), NullLogger<DefineSymbolsHandler>.Instance)
+            .DeadBranchesOf(new DeadBranchesParams { PrecompilerTriviaJson = HostSymbolsDefine.PrecompilerTriviaJsonOf(parse) });
+        return answer.Composed ? LiveParse.Of(parse, source, [.. answer.DeadBranches], text => parser.Parse(file, text)) : parse;
+    }
+
     // as the language server does, in three phases: the types of every module are declared, then the declarations of every module are bound, and then the
     // code of each is sent. The names are bound among every module; only those named, when they are, are defined and loaded.
     private static async Task<(string Name, Uri Uri, ModuleParseResult Parse, IReadOnlyList<string> CodeErrors)[]> DefineAsync(
@@ -774,6 +789,9 @@ internal static class ModuleWorkspace
 
             // as the language server does: the parse of a form has what its designer declares, which the parser does not read.
             parse = parse with { Designer = forms?.FirstOrDefault(form => form.Name == module.Name).Designer };
+
+            // as the language server and the program loader do (MS-VBAL §3.4): a module whose blocks a #If branch splits is read from its live lines.
+            parse = Chosen(sessionProvider, parser, parse.SyntaxTree?.SourceLocation.Uri, module.Source, parse);
             return (Module: module, Uri: new UriBuilder(workspaceRoot) { Fragment = module.Name }.Uri, Parse: parse);
         }).ToArray();
 

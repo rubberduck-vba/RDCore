@@ -105,6 +105,9 @@ public sealed class ModuleLoader(IRuntimeSession session, ProgramImage image, IE
         var platforms = PrecompilerLiveBranchEvaluator.CompiledPlatformsOf(
             session, pipeline.Expressions, new RuntimeEvaluationContext(module.Uri), parseResult.PrecompilerTrivia);
         var written = syntaxTree;
+        // MS-VBAL §3.4: what the excluded branches say - their names, their Declares, their annotations - is read from the module as written, which a module
+        // read from its live lines (ModuleParseResult.First) still has; the code compiled is the chosen parse's.
+        var asWritten = parseResult.First?.SyntaxTree ?? written;
         syntaxTree = WithLiveHeaders(syntaxTree, deadRanges);
 
         var members = image.MembersOf(session, module.Uri);
@@ -240,7 +243,7 @@ public sealed class ModuleLoader(IRuntimeSession session, ProgramImage image, IE
             .AddRange(DeclarationStaticSemanticsEvaluator.Evaluate(module, members, session.Symbols.Resolver, DeclarationRules.DeclaredTypes));
         var declared = DeclarationUsage.DeclaredBy(members).ToList();
         var document = module is VBClassModuleSymbol documentClass ? DocumentModuleFact.Of(documentClass, session.Symbols.Resolver) : null;
-        var excludedBranchNames = ExcludedBranchNames.Of(written, deadRanges);
+        var excludedBranchNames = ExcludedBranchNames.Of(asWritten, deadRanges);
         var byRefArguments = DeclarationUsage.ArgumentsOf(declared, procedureModels, arguments);
         var moduleModel = new ModuleSemanticModel(module.Uri, declarationErrors, procedureModels.ToImmutable())
         {
@@ -253,7 +256,7 @@ public sealed class ModuleLoader(IRuntimeSession session, ProgramImage image, IE
                 module is VBClassModuleSymbol classModule ? MemberRoles.BindingsOf(classModule, session.Symbols.Resolver, parseResult.Designer, document) : null,
                 symbol => DeclarationShadowing.Of(symbol, session.Symbols.Resolver, session.Symbols.Scopes, module.Uri), byRefArguments, declarationFacts,
                 excludedBranchNames,
-                symbol => StatementsCompiledOn(written, symbol.Name, platforms), namesInUnanalyzedCode: unanalyzedNames,
+                symbol => StatementsCompiledOn(asWritten, symbol.Name, platforms), namesInUnanalyzedCode: unanalyzedNames,
                 classModuleOf: type => session.Symbols.TryGetModule(type.Symbol.Uri, out var found) ? found as VBClassModuleSymbol : null)
                 .Select(fact => assignedSubtypes.TryGetValue(fact.Symbol, out var subtypes) ? fact with { AssignedSubtypes = subtypes } : fact)
                 .ToImmutableArray(),
@@ -277,7 +280,8 @@ public sealed class ModuleLoader(IRuntimeSession session, ProgramImage image, IE
         // and each member with the declarations its annotations are above, which an extension may call it from outside the project by
         // (SemanticModelStore.AcrossProject).
         image.Semantics.Store(moduleModel, sweep is null ? null : sweep.Evaluate, declarationFacts, excludedBranchNames, platforms,
-            LateBoundNames.Of(syntaxTree, moduleModel.Procedures), unanalyzedNames, byRefArguments, AnnotatedMembersOf(parseResult, written, members));
+            LateBoundNames.Of(syntaxTree, moduleModel.Procedures), unanalyzedNames, byRefArguments,
+            AnnotatedMembersOf(parseResult.First ?? parseResult, asWritten, members));
 
         return Loaded(module, procedures, moduleModel.CompileErrors, parseResult, deadRanges);
     }

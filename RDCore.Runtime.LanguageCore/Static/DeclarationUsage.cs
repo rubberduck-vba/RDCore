@@ -640,7 +640,7 @@ public static class DeclarationUsage
     }
 
     // an identifier is a letter and the letters, digits and underscores after it; one in square brackets is anything but a bracket.
-    private static IEnumerable<string> WordsOf(string? source)
+    internal static IEnumerable<string> WordsOf(string? source)
         => string.IsNullOrEmpty(source)
             ? []
             : IdentifierPattern.Matches(source).Select(match => Normalized(match.Value));
