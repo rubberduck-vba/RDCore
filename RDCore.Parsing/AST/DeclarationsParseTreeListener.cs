@@ -1014,11 +1014,9 @@ internal class DeclarationsParseTreeListener(Uri sourceUri, ModuleNode moduleNod
         {
             if (CaptureIsolated(context.argumentList()).Cast<ExpressionNode>().ToImmutableArray() is [var condition])
             {
-                CurrentBuilder.AddChild(new DebugAssertStatementNode(GetCurrentNodeId(), context.GetSourceLocation(_rootUri), condition)
-                {
-                    ObjectRange = assertTarget.debugObject().SourceRange,
-                    MemberRange = assertTarget.debugAssertMember().SourceRange,
-                });
+                CurrentBuilder.AddChild(AsDebugAssert(
+                    GetCurrentNodeId(), context.GetSourceLocation(_rootUri), condition,
+                    assertTarget.debugObject().SourceRange, assertTarget.debugAssertMember().SourceRange));
             }
 
             return;
@@ -1090,21 +1088,19 @@ internal class DeclarationsParseTreeListener(Uri sourceUri, ModuleNode moduleNod
 
             IndexExpressionNode { Callee: MemberAccessExpressionNode member, Arguments: [var argument] }
                 when IsDebugMember(member, Tokens.Assert)
-                => new DebugAssertStatementNode(identity, location, argument)
-                {
-                    ObjectRange = member.Owner!.SourceLocation.Range,
-                    MemberRange = member.Member.SourceLocation.Range,
-                },
+                => AsDebugAssert(identity, location, argument, member.Owner!.SourceLocation.Range, member.Member.SourceLocation.Range),
 
             MemberAccessExpressionNode member when IsDebugMember(member, Tokens.Assert) && arguments is [var argument]
-                => new DebugAssertStatementNode(identity, location, argument)
-                {
-                    ObjectRange = member.Owner!.SourceLocation.Range,
-                    MemberRange = member.Member.SourceLocation.Range,
-                },
+                => AsDebugAssert(identity, location, argument, member.Owner!.SourceLocation.Range, member.Member.SourceLocation.Range),
 
             _ => null,
         };
+
+    // The one place a Debug.Assert statement is made: from the callee the parse read as an expression, or from the callee the grammar writes out for
+    // `Debug.Assert(x) = 0` (callStmt, debugAssertTarget), where lExpression would have taken `Debug.Assert(x)` as the callee.
+    private static DebugAssertStatementNode AsDebugAssert(
+        SyntaxNodeId identity, SourceLocation location, ExpressionNode condition, SourceRange objectRange, SourceRange memberRange)
+        => new(identity, location, condition) { ObjectRange = objectRange, MemberRange = memberRange };
 
     // The arguments of a call that are the rest of an output list, as its items. A comma between two arguments is the separator it is in the list. A missing
     // argument is no item: it is the blank before a comma, or after the output list before a comment. An argument that is `Spc(n)`, `Tab(n)` or `Tab` is the

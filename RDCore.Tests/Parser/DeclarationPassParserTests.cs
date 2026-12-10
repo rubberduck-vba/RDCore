@@ -2454,6 +2454,27 @@ End Sub
         Assert.IsInstanceOfType<VBBinaryOperatorExpressionNode>(member.Children.OfType<DebugAssertStatementNode>().Single().Condition);
     }
 
+    // where the statement is written: in a single-line If, with an Else after it, after a line number or a label. The condition is the comparison where
+    // the parenthesis begins it, and the grouped `(x)` that `Debug.Assert(x)` alone has always had (read from the grammar and ExitCallStmt on main: the callee
+    // `Debug.Assert(x)` is an index expression whose one argument is grouped by the let-coercion operator).
+    [TestMethod]
+    [DataRow("If c Then Debug.Assert(x) = 0", true)]
+    [DataRow("If c Then Debug.Assert (x) = 0", true)]
+    [DataRow("If c Then Debug.Assert(x) = 0 Else y = 1", true)]
+    [DataRow("If c Then y = 1 Else Debug.Assert(x) = 0", true)]
+    [DataRow("If c Then Debug.Assert(x) Else y = 1", false)]
+    [DataRow("10 Debug.Assert(x) = 0", true)]
+    [DataRow("Lbl: Debug.Assert(x) = 0", true)]
+    [DataRow("y = 1: Debug.Assert(x) = 0", true)]
+    [DataRow("Debug.Assert(x)", false)]
+    public void DebugAssert_ParenthesizedFirstOperand_IsTheSameCall_WhereverTheStatementIsWritten(string statement, bool isAComparison)
+    {
+        var result = ParseInProcedure(statement);
+
+        Assert.IsEmpty(result.SyntaxErrors, string.Join(" | ", result.SyntaxErrors.Select(error => error.Description)));
+        var condition = result.SyntaxTree!.Descendants().OfType<DebugAssertStatementNode>().Single().Condition;
+        Assert.IsInstanceOfType(condition, isAComparison ? typeof(VBBinaryOperatorExpressionNode) : typeof(VBUnaryOperatorExpressionNode));    }
+
     [TestMethod]
     [DataRow("values (1) = 0")]
     [DataRow("values(1) = 0")]
@@ -2474,6 +2495,8 @@ End Sub
     [DataRow("Debug. _\r\nPrint x", "Print", DisplayName = "Debug.Print after a line continuation after the dot")]
     [DataRow("Debug.Assert x > 1", "Assert", DisplayName = "Debug.Assert")]
     [DataRow("Debug.Assert (x > 1)", "Assert", DisplayName = "Debug.Assert in parentheses")]
+    [DataRow("Debug.Assert (x) = 0", "Assert", DisplayName = "Debug.Assert (x) = 0")]
+    [DataRow("Debug.Assert(x) = 0", "Assert", DisplayName = "Debug.Assert(x) = 0, no blank")]
     public void ADebugStatement_KeepsWhereDebugAndItsMemberAreWritten(string statement, string name)
     {
         var code = $"Public Sub DoWork()\r\n{statement}\r\nEnd Sub\r\n";

@@ -79,6 +79,19 @@ public sealed class SyntaxErrorRunRefusalTests
         CollectionAssert.AreEqual(printed, result.Output.ToArray());
     }
 
+    // the SHA256 bench's assertparen repro: the argument of Debug.Assert begins with a parenthesis, and with a blank or none before it MS-VBA runs it, where
+    // RD-VBA refused the load. 8 And 7 is 0, so the assertion holds and the module goes on to print.
+    [TestMethod]
+    [DataRow("Debug.Assert (n And (n - 1)) = 0")]
+    [DataRow("Debug.Assert(n And (n - 1)) = 0")]
+    public async Task DebugAssertWithAParenthesizedFirstOperand_IsNotRefused_AndRuns(string assertion)
+    {
+        var result = await ModuleWorkspace.RunWithSyntaxErrorsAsync(Program("Dim n As Long", "n = 8", assertion, "Debug.Print \"ran\""));
+
+        Assert.AreEqual(ExecutionOutcome.Completed, result.Outcome, string.Join("; ", result.Diagnostics ?? []));
+        CollectionAssert.AreEqual(new[] { "ran" }, result.Output.ToArray());
+    }
+
     // a block that a branch of a #If that is excluded opens and does not close is reported where its end was expected, in live code, and the statements after
     // the branch are read into it: RD-VBA refuses the run, and says why. MS-VBA runs it (RD-VBAL 2.6.1).
     [TestMethod]
