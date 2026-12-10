@@ -134,7 +134,7 @@ public sealed class DeclaredSizeErrorTests
 
     // MS-VBAL §3.4: a name written in a branch that is not live is in no code, so it is not checked; the same name in live code is.
     [TestMethod]
-    public async Task AReservedNameWithoutItsArguments_InLiveCode_IsASyntaxError()
+    public async Task AReservedNameWithoutItsArguments_InLiveCode_IsWrittenWithThem()
     {
         var errors = await LoadErrorsAsync([], Modules, Program([], "Dim a As Variant", "a = CLngLng"));
 
