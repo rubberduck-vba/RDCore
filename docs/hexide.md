@@ -5,7 +5,7 @@
 [RDCore.HexIDE](https://github.com/rubberduck-vba/RDCore.HexIDE), brings RDCore into it.
 
 > [!NOTE]
-> **The add-in is pre-alpha.** It runs on HexIDE v0.5.0 and later versions, which have the add-in support it builds on.
+> **The add-in is an alpha.** Its [README](https://github.com/rubberduck-vba/RDCore.HexIDE#readme) names the HexIDE version it runs on.
 
 ---
 ## What the add-in does
@@ -16,6 +16,8 @@
   features come from RDCore.
 - **Offers RDCore's debugger to F5.** A program runs and debugs in RDCore's runtime, with breakpoints, stepping and
   [Edit and Continue](edit-and-continue.md) on saved edits.
+  F5 is offered for an RDCore project, and for a VB6 project whose `.vbp` lists `RDCore` in the `Targets` of its `[HexIDE]` section
+  (`Targets=VB6;RDCore`), and the run starts RDCore's debugger on the `.vbp`'s folder.
 - **Installs the platform**, with your consent: it downloads the platform from RDCore's releases, checks it, and keeps it up to date.
 
 A VB6 project is opened in HexIDE once it has a `.rdproj` (see [VB6 projects](vb6-projects.md)).
