@@ -9,7 +9,7 @@ namespace RDCore.Tests.Cli;
 
 /// <summary>
 /// A call compiled code makes of a procedure of an extension's library (<see cref="ProbeLibrary"/>), as a statement or for a scalar inside an expression: the
-/// library is asked it once, given where it is written, as the interpreter asks it; what it reports, compares and raises, and where, is what it is when the
+/// library is called once and told where the call is written, as the interpreter calls it; what it reports, compares and raises, and where, is as when the
 /// interpreter makes the call.
 /// </summary>
 [TestClass]
@@ -84,8 +84,8 @@ public sealed class CompiledExtensionCallTests
     }
 
     // MS-VBAL §5.4.2.1: a recursion whose leaf calls a procedure of an extension's library as a statement, twice. Compiled code makes the call with no
-    // frame made of any activation on the stack: the library is given where the call is written, and its report reads the module of the procedure that
-    // makes it of the activation that runs.
+    // frame made of any activation on the stack: the library is given where the call is written, and its report reads the module of the calling procedure
+    // from the activation that runs.
     [TestMethod]
     public async Task AnExtensionCalledAtTheLeafOfARecursion_IsCalledWithNoFrame()
     {
@@ -110,7 +110,7 @@ public sealed class CompiledExtensionCallTests
         {
             Assert.AreEqual((0L, 0L, 2L), (descend.Frames, descend.SupportCalls, descend.LibraryCalls),
                 "frames made of Descend's activations, statements the interpreter ran for it, and the probe's calls it made");
-            Assert.IsLessThanOrEqualTo(Deep + 1L, descend.Activations, "Descend's activations: one a place of the stack, each made again for none");
+            Assert.IsLessThanOrEqualTo(Deep + 1L, descend.Activations, "Descend's activations: one for each place on the stack, at most one made again");
         }
     }
 
@@ -182,7 +182,7 @@ public sealed class CompiledExtensionCallTests
         }
     }
 
-    // a call compiled code made is never made again, not when the instruction it is in fails after it and the handler takes the error. Tally counts its
+    // a call compiled code made is never made again, even when the instruction it is in fails after it and the handler takes the error. Tally counts its
     // calls and Quiet's.
     [TestMethod]
     public async Task AnExtensionCall_IsMadeOnce()
