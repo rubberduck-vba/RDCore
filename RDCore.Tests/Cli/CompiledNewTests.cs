@@ -297,7 +297,8 @@ public sealed class CompiledNewTests
         {
             var holding = Returning(probe.AllocatedAtMarks, 0);
             var unheld = Returning(probe.AllocatedAtMarks, 8);
-            Assert.IsLessThan(1d, Math.Abs(holding - unheld), $"a level allocated {holding:N1} bytes as it let go of its object, {unheld:N1} when it held none");
+            Assert.IsLessThan(1d, Math.Abs(holding - unheld),
+                $"a level allocated {holding:N1} bytes as it let go of its object, {unheld:N1} when it held none");
         }
 
         // what a level allocates as it returns: the second shallow descent taken from the second deep one, the first of each having made what the second
