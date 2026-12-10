@@ -71,7 +71,8 @@ public sealed class ExtendedIntermediateTests
     public async Task AnIntermediatePastADouble_OverflowsOnlyWhereItIsStored(string declarations, string body, string printed)
         => Assert.AreEqual(printed, await Run(declarations, body));
 
-    // Abs, Int, Fix and Sgn compute on the extended value; CDbl rounds it to a Double, CSng to a Double and then to 24 bits, in the range of a Double; Sqr, Log and Atn are given it stored, and raise at once.
+    // Abs, Int, Fix and Sgn compute on the extended value; CDbl rounds it to a Double, CSng to 24 bits at once, in the range of a Double;
+    // Sqr, Log and Atn are given it stored, and raise at once.
     [TestMethod]
     [DataRow("", "Dim d As Double, e As Double ;; d = 1E+308 ;; e = Abs(d * 10) / 10 ;; P Err.Number ;; P e", "0|1E+308|", DisplayName = "Abs past a Double")]
     [DataRow("", "Dim d As Double, e As Double ;; d = 1E+308 ;; e = Sgn(d * 10) ;; P Err.Number ;; P e", "0|1|", DisplayName = "Sgn past a Double")]
@@ -294,6 +295,17 @@ public sealed class ExtendedIntermediateTests
         DisplayName = "divided by a sum, back in range")]
     public async Task TheOperandsOfAnotherOperator_AreConvertedFromTheirEightyBits(string declarations, string body, string printed)
         => Assert.AreEqual(printed, await Run(declarations, body));
+
+    // CSng and a Single let round the 80 bits once: 1 + 2^-24 is half-way between two Singles, and the 2^-60 bit that breaks the tie is lost if the sum is
+    // rounded to a Double first (CSng observed in Excel, 64-bit, and VB6). The Single is printed as its distance from 1: 2^-23 is the Single above it.
+    [TestMethod]
+    [DataRow("a = 1 + 2 ^ -24 ;; b = 2 ^ -60 ;; s = CSng(a + b)", "1.19209289550781E-07|", DisplayName = "a tie broken upward")]
+    [DataRow("a = 1 + 2 ^ -24 ;; b = -(2 ^ -60) ;; s = CSng(a + b)", "0|", DisplayName = "a tie broken downward")]
+    [DataRow("a = 1 + 2 ^ -24 ;; b = 2 ^ -60 ;; s = CSng(a)", "0|", DisplayName = "no sum: the tie goes to even")]
+    [DataRow("a = 1 + 2 ^ -24 ;; b = 2 ^ -60 ;; s = a + b", "1.19209289550781E-07|", DisplayName = "a Single let of the sum")]
+    [DataRow("a = 1.5 ;; b = 2 ^ -60 ;; s = CSng(a + b)", "0.5|", DisplayName = "no tie involved")]
+    public async Task CSngOfASum_RoundsTheExtendedValueOnce(string body, string printed)
+        => Assert.AreEqual(printed, await Run("", "Dim a As Double, b As Double, s As Single ;; " + body + " ;; P CDbl(s) - 1"));
 
     // A constant expression - of a Const, or of literals - is computed in the extended format too.
     [TestMethod]
