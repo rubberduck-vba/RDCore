@@ -38,7 +38,7 @@ internal interface IWorkspaceReloadService
 {
     /// <summary>
     /// Reads the project file again, and makes the workspace what it lists. A workspace that was not loaded when the server started, as its project file could
-    /// not be read (<see cref="IWorkspaceService.IsAwaitingProject"/>), is loaded and brought up now, as it is after initialize.
+    /// not be read (<see cref="IWorkspaceService.IsAwaitingProject"/>), is loaded and brought up by the reload, as it is after initialize.
     /// </summary>
     /// <param name="token">A token that cancels the reload.</param>
     /// <returns>

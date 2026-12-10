@@ -144,7 +144,7 @@ public sealed class ProjectFileAwaitedAtStartTests
     }
 
     [TestMethod]
-    public async Task ANormalStart_IsUnchanged_AndAReloadIsTheReloadItWas()
+    public async Task ANormalStart_AwaitsNothing_AndAReloadOfTheSameFileChangesNothing()
     {
         WriteReadable();
         await _workspace.LoadAsync(Root, [Root]);

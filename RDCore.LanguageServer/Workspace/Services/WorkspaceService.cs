@@ -66,7 +66,7 @@ internal interface IWorkspaceService
     /// </summary>
     /// <param name="token">A token that cancels the load.</param>
     /// <exception cref="InvalidOperationException">No load is awaited (<see cref="IsAwaitingProject"/>).</exception>
-    /// <exception cref="InvalidDataException">The project file still cannot be read; the workspace is still awaited.</exception>
+    /// <exception cref="InvalidDataException">The project file cannot be read; the workspace stays awaited.</exception>
     Task LoadAwaitedAsync(CancellationToken token = default);
 
     /// <summary>
@@ -172,7 +172,7 @@ internal class WorkspaceService(IServerStateProvider serverStateProvider,
             throw new InvalidServerStateException();
         }
 
-        // what the client gave is kept until the workspace is loaded: a project file that can't be read leaves the server running with no workspace, and it is
+        // what the client gave is kept until the workspace is loaded: a project file that cannot be read leaves the server running with no workspace, and it is
         // loaded the same way once the file is fixed.
         _awaited = new Start(workspaceRoot, folders, takeLanguage);
         await LoadStartAsync(_awaited, ask, token);
