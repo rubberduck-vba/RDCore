@@ -2439,6 +2439,10 @@ End Sub
     [DataRow("Debug.Assert (n And (n - 1)) = 0")]
     [DataRow("Debug.Assert  (n) = 0")]
     [DataRow("DEBUG.ASSERT (n > 1) = True")]
+    [DataRow("Debug.Assert (n) = G()")]
+    // MS-VBA (Excel, data/vba-probe-debug-assert-no-blank.md) compiles the form with no blank as the same call, the editor inserting the blank.
+    [DataRow("Debug.Assert(n And (n - 1)) = 0")]
+    [DataRow("Debug.Assert(n) = G()")]
     public void DebugAssert_ParenthesizedFirstOperand_IsTheCallWithOneComparisonArgument_AndNoLet(string statement)
     {
         // MS-VBAL 5.4.2.1: without Call there is no parenthesized argument list, so `(...) = 0` is the argument, as it is for Debug.Print.
@@ -2451,9 +2455,11 @@ End Sub
     }
 
     [TestMethod]
-    public void ParenthesizedTargetOfAnotherName_IsStillALet()
+    [DataRow("values (1) = 0")]
+    [DataRow("values(1) = 0")]
+    public void ParenthesizedTargetOfAnotherName_IsStillALet(string statement)
     {
-        var result = ParseInProcedure("values (1) = 0");
+        var result = ParseInProcedure(statement);
         var member = result.SyntaxTree!.Children.OfType<MemberDeclarationNode>().Single();
 
         Assert.IsEmpty(member.Children.OfType<DebugAssertStatementNode>());

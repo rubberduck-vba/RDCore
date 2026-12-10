@@ -1009,6 +1009,21 @@ internal class DeclarationsParseTreeListener(Uri sourceUri, ModuleNode moduleNod
     // `Call` grants no such shape (it always requires the parenthesized form).
     public override void ExitCallStmt([NotNull] VBAParser.CallStmtContext context)
     {
+        // `Debug.Assert(x) = 0`: the callee is written out in the grammar, and the one argument is the comparison. See AsDebugStatement.
+        if (context.debugAssertTarget() is { } assertTarget)
+        {
+            if (CaptureIsolated(context.argumentList()).Cast<ExpressionNode>().ToImmutableArray() is [var condition])
+            {
+                CurrentBuilder.AddChild(new DebugAssertStatementNode(GetCurrentNodeId(), context.GetSourceLocation(_rootUri), condition)
+                {
+                    ObjectRange = assertTarget.debugObject().SourceRange,
+                    MemberRange = assertTarget.debugAssertMember().SourceRange,
+                });
+            }
+
+            return;
+        }
+
         if (CaptureIsolatedExpression(context.lExpression()) is not { } callee)
         {
             return;
