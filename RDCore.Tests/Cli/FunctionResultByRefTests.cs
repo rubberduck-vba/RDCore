@@ -11,7 +11,8 @@ public sealed class FunctionResultByRefTests
 {
     private static async Task AssertRunsAsync(string expected, string main, params string[] declarations)
     {
-        var program = $"Attribute VB_Name = \"Program\"\r\nOption Explicit\r\n{string.Join("\r\n", declarations)}\r\nPublic Sub Main()\r\n{main}\r\nEnd Sub\r\n";
+        var members = string.Join("\r\n", declarations);
+        var program = $"Attribute VB_Name = \"Program\"\r\nOption Explicit\r\n{members}\r\nPublic Sub Main()\r\n{main}\r\nEnd Sub\r\n";
         foreach (var engine in new[] { VBExecutionEngine.Interpreter, VBExecutionEngine.Compiled })
         {
             Assert.AreEqual(expected, string.Join(" ", await ModuleWorkspace.RunAsync([], program, engine)), engine.ToString());
