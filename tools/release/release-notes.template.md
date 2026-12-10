@@ -7,6 +7,7 @@ Built from commit [`{SHORT}`]({REPOSITORY}/commit/{COMMIT}) by [this workflow ru
 | System | Archive |
 |---|---|
 | Windows x64 | `rdcore-{VERSION}-win-x64.zip` |
+| Windows on Arm (arm64) | `rdcore-{VERSION}-win-arm64.zip` |
 | Linux x64 | `rdcore-{VERSION}-linux-x64.tar.gz` |
 | macOS on Intel (x64) | `rdcore-{VERSION}-osx-x64.tar.gz` |
 | macOS on Apple silicon (arm64) | `rdcore-{VERSION}-osx-arm64.tar.gz` |
@@ -17,6 +18,7 @@ Each archive has its release metadata beside it, `rdcore-{VERSION}-<system>.rele
 
 - The .NET 11 runtime (`Microsoft.NETCore.App`) for the archive's architecture. Every archive is framework-dependent and does not include it; its `release.json` records the minimum version.
 - **Windows x64.** RDCore runs as a 64-bit process, so UserForms need 64-bit Office (the 64-bit Microsoft Forms 2.0), a `Declare` statement's library must be a 64-bit DLL, and Office automation needs the Office application installed.
+- **Windows on Arm** (`rdcore-{VERSION}-win-arm64.zip`). RDCore runs as an Arm64 process, so a `Declare` statement's library, and Microsoft Forms 2.0 for UserForms, must be built for Arm64: an x64 DLL does not load. Office automation needs the Office application installed.
 - **Linux and macOS.** The platform has no automation servers there: a program that creates an object of one (`CreateObject`, or `New` of a library's class such as `Scripting.Dictionary`) gets error 429. It can still be analyzed.
 
 ### Installing

@@ -29,7 +29,7 @@ Cette page traite de la contribution à RDCore, de la compilation de la platefor
 Pour assembler l'arborescence de la plateforme que livre une préversion, exécutez `PlatformPublish.ps1` à partir d'un clone. Il requiert `git` dans le `PATH`, pour consigner le _commit_ qu'il compile. Il s'exécute avec PowerShell 7 (`pwsh`) sous Windows, Linux et macOS, et avec Windows PowerShell 5.1 sous Windows.
 
 - Sans arguments, il demande une confirmation, puis publie un _build_ Debug dans `artifacts/rdcore-dev`.
-- `-Configuration Release -RuntimeIdentifier win-x64` correspond à la préversion pour Windows; `linux-x64`, `osx-x64` et `osx-arm64`, à celles pour Linux et macOS.
+- `-Configuration Release -RuntimeIdentifier win-x64` correspond à la préversion pour Windows, et `win-arm64` à celle pour Windows sur Arm; `linux-x64`, `osx-x64` et `osx-arm64`, à celles pour Linux et macOS.
 - `-VersionSuffix <suffixe>` ajoute un suffixe de préversion, par exemple `rc.1`.
 - `-SdkVersion <version>` compile avec un autre paquet RDCore.SDK que celui que nomme `Directory.Build.props`, et `-Feed <dossier ou URL>` le restaure aussi à partir d'un dossier de paquets ou d'un flux, pour un paquet qui n'est pas publié. Un dossier donné à `-Feed` est relatif au dossier courant.
 - `-PlatformRoot <chemin>` choisit le dossier de sortie, relatif à la racine du référentiel.

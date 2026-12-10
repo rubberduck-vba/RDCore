@@ -29,7 +29,7 @@ This page covers contributing to RDCore, building the platform, and writing an e
 To assemble the platform tree that a preview build ships, run `PlatformPublish.ps1` from a clone. It needs `git` on the `PATH`, to record the commit it builds. It runs under PowerShell 7 (`pwsh`) on Windows, Linux and macOS, and under Windows PowerShell 5.1 on Windows.
 
 - With no arguments, it asks for confirmation, then publishes a Debug tree to `artifacts/rdcore-dev`.
-- `-Configuration Release -RuntimeIdentifier win-x64` matches the Windows preview build; `linux-x64`, `osx-x64` and `osx-arm64` match the Linux and macOS ones.
+- `-Configuration Release -RuntimeIdentifier win-x64` matches the Windows preview build, and `win-arm64` the Windows on Arm one; `linux-x64`, `osx-x64` and `osx-arm64` match the Linux and macOS ones.
 - `-VersionSuffix <suffix>` adds a prerelease suffix, such as `rc.1`.
 - `-SdkVersion <version>` builds on another RDCore.SDK package than the one `Directory.Build.props` names, and `-Feed <folder or URL>` restores it from a package folder or feed as well, for one that is not published. A folder given to `-Feed` is relative to the current directory.
 - `-PlatformRoot <path>` picks the output folder, relative to the repository root.
