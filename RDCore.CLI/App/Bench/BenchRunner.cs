@@ -143,9 +143,21 @@ internal sealed record class BenchCase(
 /// </param>
 /// <param name="DirectCalls">How many calls compiled code made of compiled procedures through their typed entries, over every run of every case.</param>
 /// <param name="IndirectCalls">How many calls compiled code made through the invoker, over every run of every case.</param>
+/// <param name="FixedCost">
+/// The bytes a run allocates whatever its case does: the smallest cost of at least <see cref="BenchRunner.FixedCostRuns"/> runs of an empty entry point
+/// (<see cref="BenchRunner.FixedCostModule"/>), composed, warmed up and run as a case is. None when no case was run.
+/// </param>
 internal sealed record class BenchReport(
     ProgramWorkspace Workspace, TimeSpan Parse, TimeSpan Symbols, TimeSpan Load, TimeSpan Sweep, TimeSpan Compile, IReadOnlyList<BenchCase> Cases,
-    IReadOnlyList<string> Problems, TimeSpan? Indent = null, long DirectCalls = 0, long IndirectCalls = 0);
+    IReadOnlyList<string> Problems, TimeSpan? Indent = null, long DirectCalls = 0, long IndirectCalls = 0, long? FixedCost = null)
+{
+    /// <summary>
+    /// What a run allocated less <see cref="FixedCost"/>, never below zero: a run that allocates no more than the fixed cost is 0, whatever the noise.
+    /// </summary>
+    /// <param name="cost">What the run allocated.</param>
+    /// <returns>The net bytes; none without a fixed cost.</returns>
+    public long? NetOf(BenchRunCost cost) => FixedCost is { } fixedCost ? Math.Max(0, cost.Bytes - fixedCost) : null;
+}
 
 /// <summary>
 /// What a build made of a workspace (<see cref="BenchRunner.BuildAsync"/>).
@@ -213,6 +225,22 @@ internal sealed class BenchRunner(
     /// </summary>
     public const int IndentRuns = 10;
 
+    /// <summary>
+    /// The module the runner adds to the workspace it runs cases of: one empty <c>Sub</c> (<see cref="FixedCostProcedure"/>), whose runs are the fixed cost
+    /// of a run (<see cref="BenchReport.FixedCost"/>).
+    /// </summary>
+    public const string FixedCostModule = "RdcBenchFixedCost";
+
+    /// <summary>
+    /// The empty <c>Sub</c> of <see cref="FixedCostModule"/>.
+    /// </summary>
+    public const string FixedCostProcedure = "RunNothing";
+
+    /// <summary>
+    /// The fewest runs of the empty entry point, whatever <c>--runs</c> says: the smallest of their costs is the fixed cost.
+    /// </summary>
+    public const int FixedCostRuns = 5;
+
     /// <summary>The environment the session is composed for: what runs the cases, and how they are built.</summary>
     public RuntimeEnvironmentProfile Environment => environment;
 
@@ -233,14 +261,27 @@ internal sealed class BenchRunner(
     {
         // whatever implements the environment: --engine is never ignored.
         var profile = options.Engine is { } engine ? environment with { ExecutionEngine = engine } : environment;
-        var load = await _loader.LoadAsync(workspace, profile, ExternalWorld.None, token);
+
+        // the module of the empty entry point, loaded with the workspace into its session, unless the workspace has a module of that name of its own.
+        var withEmpty = !options.ListOnly
+            && !workspace.Modules.Any(module => string.Equals(module.Name, FixedCostModule, StringComparison.OrdinalIgnoreCase));
+        var load = await _loader.LoadAsync(withEmpty ? WithFixedCostModule(workspace) : workspace, profile, ExternalWorld.None, token);
         using var provider = load.Provider;
 
         // nothing of the project runs while a module of it does not load (RD-VBAL 2.6.1): each case is refused with what keeps the modules from loading.
         var refused = load.Problems.Count > 0 ? $"{ExecutionOutcome.SyntaxError} {string.Join("; ", load.Problems)}" : null;
+        var selected = Cases(provider.Session, load.Loaded).Where(found => Selected(found.Name, options.Filter)).ToList();
+
+        // what a run costs whatever its case does: the smallest of several runs of the empty entry point, warmed up and run as a case is.
+        long? fixedCost = null;
+        if (withEmpty && refused is null && selected.Count > 0 && FixedCostEntryPoint(provider.Session) is { } empty)
+        {
+            var measured = await RunCaseAsync(provider, FixedCostModule, empty, Math.Max(options.Runs, FixedCostRuns), options.WarmUp, token);
+            fixedCost = measured.Error is null && measured.Costs is { Count: > 0 } costs ? costs.Min(cost => cost.Bytes) : null;
+        }
 
         var cases = new List<BenchCase>();
-        foreach (var (name, entryPoint) in Cases(provider.Session, load.Loaded).Where(found => Selected(found.Name, options.Filter)))
+        foreach (var (name, entryPoint) in selected)
         {
             if (options.ListOnly)
             {
@@ -264,8 +305,25 @@ internal sealed class BenchRunner(
         // how compiled code made its calls: what says which way a case that calls ran.
         var (direct, indirect) = provider.Image.CompiledCalls;
         return new BenchReport(workspace, load.Parse, load.Symbols, load.Load, load.Sweep, provider.Image.CompilationTime, cases, load.Problems, indent,
-            direct, indirect);
+            direct, indirect, fixedCost);
     }
+
+    // the workspace with the module of the empty entry point, in its project as in its files: a Sub that is not named for a case, and is never listed as one.
+    private static ProgramWorkspace WithFixedCostModule(ProgramWorkspace workspace) => workspace with
+    {
+        Project = workspace.Project.WithModule(new RDCoreModule { RelativeUri = $"{FixedCostModule}.bas" }),
+        Modules =
+        [
+            .. workspace.Modules,
+            new ProgramWorkspaceModule(FixedCostModule, ModuleType.StdModule, $"{FixedCostModule}.bas",
+                $"Attribute VB_Name = \"{FixedCostModule}\"\r\nPublic Sub {FixedCostProcedure}()\r\nEnd Sub\r\n"),
+        ],
+    };
+
+    private static VBTypeMemberSymbol? FixedCostEntryPoint(IRuntimeSession session)
+        => session.Symbols.TryResolveValue(FixedCostModule, GlobalSymbols.UnresolvedSymbol, out var module)
+            ? session.Symbols.MembersOf(module.Uri).OfType<VBProcedureMemberSymbol>().SingleOrDefault(procedure => procedure.Name == FixedCostProcedure)
+            : null;
 
     /// <summary>
     /// Indents the shell's program of <see cref="ProgramLines"/> lines - a quarter of them the openers of blocks - as the shell does before it lists the program,

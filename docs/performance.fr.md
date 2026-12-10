@@ -166,13 +166,22 @@ appelle Excel quatre fois par cellule, 40 000 fois en tout, alors qu'un bloc se 
 - **Chaque exécution part d'un tas récupéré.** Avant chaque exécution chronométrée, `rdc bench` lance une récupération de mémoire sur tout le tas :
   qu'une récupération de mémoire tombe pendant une exécution ne dépend alors que de ce que cette exécution alloue et garde. Le temps d'une récupération
   pendant une exécution fait partie du chiffre.
-- **Allocation.** Pour chaque cas, `rdc bench` donne aussi ce que son exécution la plus rapide a alloué et les récupérations de mémoire de chaque
-  génération faites pendant celle-ci (les colonnes `allocated` et `gc 0/1/2`). À chaque fusion, elles sont consignées pour la compilation de la
-  fusion, et ce sont les colonnes Alloué et GC 0/1/2 des tableaux. Elles ne dépendent pas de la vitesse de la machine. Les cas d'automatisation d'Excel
-  n'en ont pas.
+- **Allocation.** Pour chaque cas, `rdc bench` donne ce que son exécution la plus rapide a alloué (la colonne `allocated`), ce chiffre moins le coût
+  fixe d'une exécution (la colonne `net`), et les récupérations de mémoire de chaque génération faites pendant l'exécution (la colonne `gc 0/1/2`). À
+  chaque fusion, ils sont consignés pour la compilation de la fusion : la colonne Alloué des tableaux est le chiffre net, et GC 0/1/2 les
+  récupérations. Ils ne dépendent pas de la vitesse de la machine. Les cas d'automatisation d'Excel n'en ont pas.
+- **Coût fixe.** Chaque exécution d'un cas alloue un coût fixe, quoi que fasse le code du cas : l'appel du point d'entrée, son cadre, son résultat, et
+  la préparation de l'exécution par le moteur d'exécution. Ce coût est réel. Un programme le paie une fois par exécution, lancé avec F5, comme script
+  ou depuis le REPL, et non une fois par boucle. `rdc bench` le mesure sur une `Sub` vide, comme la plus petite d'au moins cinq exécutions, le donne une
+  fois sur sa ligne `fixed cost`, et le soustrait de l'allocation de chaque cas. Un résultat sous zéro est du bruit, et vaut 0. Sans la soustraction,
+  un cas qui n'alloue rien afficherait le coût fixe, et le total d'une section grandirait d'autant à chaque cas ajouté : les chiffres montreraient des
+  allocations que le code des cas ne fait pas. Un cache que le moteur d'exécution remplit la première fois qu'un cas en a besoin reste dans le chiffre
+  net de ce cas, qui peut alors s'écarter de quelques Ko. À chaque fusion, le fichier des chiffres donne le coût fixe une fois
+  (`runnerMergedFixedCostKB` dans `bench.json`).
 - **Totaux.** La ligne de total d'une section est la somme des temps de RD-VBA de ses cas sur la somme de leurs temps MS-VBA : un cas long pèse donc
-  plus qu'un cas court. Ses colonnes Alloué et GC 0/1/2 sont les sommes de celles des cas. Dans la section d'automatisation d'Excel, la ligne de
-  total d'un bloc vaut pour ses lignes de lecture, de parcours et d'écriture : seule elle est additionnée.
+  plus qu'un cas court. Sa colonne Alloué est la somme des chiffres nets de ses cas, de sorte que le coût fixe n'entre dans aucun total, et sa colonne
+  GC 0/1/2 est la somme des récupérations des cas. Dans la section d'automatisation d'Excel, la ligne de total d'un bloc vaut pour ses lignes de
+  lecture, de parcours et d'écriture : seule elle est additionnée.
 - **Résolution.** `rdc bench` donne les temps au dixième de milliseconde : un cas qui prend moins d'une milliseconde est juste à environ ±0,05 ms.
 
 ## Écrire du code qui s'exécute bien

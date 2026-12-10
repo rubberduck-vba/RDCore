@@ -45,7 +45,9 @@ d'exécutions non chronométrées de l'ensemble des cas, ou `none` avec `--no-wa
 
 Pour chaque cas, le rapport donne son exécution la plus rapide et sa médiane, ce qu'a alloué son exécution la plus rapide, et les collectes de
 mémoire de chaque génération faites pendant qu'elle s'exécutait. Avant les cas, il donne le temps qu'a pris le corpus pour être analysé
-syntaxiquement, chargé et analysé.
+syntaxiquement, chargé et analysé, et le coût fixe d'une exécution : ce qu'alloue une exécution d'une `Sub` vide, la plus petite d'au moins cinq
+exécutions. La colonne `net` de chaque cas est ce qu'a alloué son exécution la plus rapide, moins ce coût fixe, ou 0
+quand elle n'a pas alloué plus que ce coût.
 
 L'exécution de référence garde la plus rapide de sept exécutions, comme le fait `rdc bench --runs 7`. Les temps sur une autre machine diffèrent de
 ceux de la machine de référence : comparez donc des exécutions faites sur la même machine, soit deux compilations de `rdc`, soit votre code avant et
