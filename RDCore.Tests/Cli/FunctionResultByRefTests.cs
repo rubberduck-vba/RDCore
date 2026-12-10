@@ -42,4 +42,10 @@ public sealed class FunctionResultByRefTests
         => AssertRunsAsync("8", "    Debug.Print V()",
             "Private Sub SetIt(ByRef x As Variant)", "    x = 8", "End Sub",
             "Private Function V() As Variant", "    SetIt V", "End Function");
+
+    [TestMethod]
+    public Task APropertyGetResult_ChangedByTheCallee_IsReturned()
+        => AssertRunsAsync("6", "    Debug.Print P",
+            "Private Sub Bump(ByRef x As Long)", "    x = x + 1", "End Sub",
+            "Private Property Get P() As Long", "    P = 5", "    Bump P", "End Property");
 }
