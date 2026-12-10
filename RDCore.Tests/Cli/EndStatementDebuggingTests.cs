@@ -22,7 +22,11 @@ public sealed class EndStatementDebuggingTests
 
     // the compiled body of Outer, whenever the compiler made it: with its caller's, before the program ran, or at Outer's first call.
     private static RDCore.Runtime.Compiled.CompiledBody? CompiledOuter(EnvironmentSessionProvider provider)
-        => provider.Image.Compiler.Results.Where(entry => entry.Procedure.Name == "Outer").Select(entry => entry.Result.Body).OfType<RDCore.Runtime.Compiled.CompiledBody>().FirstOrDefault();
+        => provider.Image.Compiler.Results
+            .Where(entry => entry.Procedure.Name == "Outer")
+            .Select(entry => entry.Result.Body)
+            .OfType<RDCore.Runtime.Compiled.CompiledBody>()
+            .FirstOrDefault();
 
     private static Task<ExecuteResult> Resume(EnvironmentSessionProvider provider)
         => new HostDebugResumeHandler(provider, NullLogger<HostDebugResumeHandler>.Instance)
