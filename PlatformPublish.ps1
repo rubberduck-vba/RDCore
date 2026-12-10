@@ -130,21 +130,25 @@ $Projects = @(
         Folder = ""
         Project = "RDCore.CLI/RDCore.CLI.csproj"
         SingleFile = $true
+        ReadyToRun = $true
     },
     @{
         Name = "RDCore.LanguageServer"
         Folder = "RDCore.LanguageServer"
         Project = "RDCore.LanguageServer/RDCore.LanguageServer.csproj"
+        ReadyToRun = $true
     },
     @{
         Name = "RDCore.Parsing"
         Folder = "RDCore.Parsing"
         Project = "RDCore.ParseServer/RDCore.ParseServer.csproj"
+        ReadyToRun = $true
     },
     @{
         Name = "Extensions/RDCore.Diagnostics"
         Folder = "Extensions/RDCore.Diagnostics"
         Project = "RDCore.Diagnostics/RDCore.Diagnostics.csproj"
+        ReadyToRun = $true
     }
 )
 
@@ -213,9 +217,9 @@ if ($env:GITHUB_ACTIONS -eq "true")
 # as every component is, and its natives (SkiaSharp's, for RDForms) are in it too, extracted on its first start (IncludeNativeLibrariesForSelfExtract):
 # AppContext.BaseDirectory stays the folder of rdc.exe, the platform root. RDCore.CLI.csproj sets both when given RdcSingleFile.
 # Windows PowerShell 5.1 runs on .NET Framework, which has no RuntimeIdentifier: there, on Windows only, the RID is the system's architecture's (win-x64).
-$SingleFileRid = if ($RuntimeIdentifier) { $RuntimeIdentifier }
-    elseif ([System.Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier) { [System.Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier }
+$SystemRid = if ([System.Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier) { [System.Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier }
     else { "win-" + [System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString().ToLowerInvariant() }
+$SingleFileRid = if ($RuntimeIdentifier) { $RuntimeIdentifier } else { $SystemRid }
 $SingleFileArguments = @(
     "-p:RdcSingleFile=true"
 )
@@ -223,6 +227,13 @@ if (-not $RuntimeIdentifier)
 {
     $SingleFileArguments += @("-r", $SingleFileRid, "--self-contained", "false")
 }
+
+# ReadyToRun: the components that start the platform are compiled ahead of time for the tree's system, so that their start is not spent compiling them
+# just in time. Code compiled for one system loads on no other: runtime/, which rdc build copies into a program for any system and which this script runs
+# under this system's dotnet, stays IL; and a tree for another system is all IL, because this script loads the extensions' assemblies to describe them.
+# The releases are built on the system each one is for, so every release is compiled ahead of time.
+$ReadyToRun = $RuntimeIdentifier -and $RuntimeIdentifier -eq $SystemRid
+if ($ReadyToRun) { Write-Host "⚙️ ReadyToRun: the components that start the platform, for $RuntimeIdentifier." }
 
 foreach ($project in $Projects)
 {
@@ -232,6 +243,10 @@ foreach ($project in $Projects)
     New-Item $publishPath -ItemType Directory -Force | Out-Null
 
     $projectArguments = if ($project.SingleFile) { @($PublishArguments) + $SingleFileArguments } else { @($PublishArguments) }
+    if ($ReadyToRun -and $project.ReadyToRun)
+    {
+        $projectArguments += "-p:PublishReadyToRun=true"
+    }
     dotnet publish $projPath --output $publishPath @projectArguments
 
     if ($LASTEXITCODE -ne 0)
