@@ -102,14 +102,15 @@ public static class ProgramComposer
     public static async Task<IComposedProgram> ComposeAsync(
         string path, ProgramCompositionOptions? options = null, CancellationToken cancellationToken = default)
     {
-        var (image, services, loaded, _) = await ComposeImageAsync(path, options, cancellationToken);
+        var (image, services, loaded, _, _) = await ComposeImageAsync(path, options, cancellationToken);
         return new ComposedProgram(image, services, loaded);
     }
 
-    // the image of the program of a path, what its machines use, the session it was composed in, which the caller disposes or gives a machine, and the
-    // libraries its project references. rdc gives the file system and the libraries of its platform (libraries), over the options' folder.
+    // the image of the program of a path, what its machines use, the session it was composed in, which the caller disposes or gives a machine, the
+    // libraries its project references, and the name of the program (ProgramWorkspace.ProgramName). rdc gives the file system and the libraries of its
+    // platform (libraries), over the options' folder.
     internal static async Task<(ProgramCompositionImage Image, ProgramServices Services, EnvironmentSessionProvider Loaded,
-        IReadOnlyList<LibraryDescription> Libraries)> ComposeImageAsync(
+        IReadOnlyList<LibraryDescription> Libraries, string ProgramName)> ComposeImageAsync(
         string path, ProgramCompositionOptions? options, CancellationToken cancellationToken, IFileSystem? files = null, ILibrarySource? platform = null)
     {
         ArgumentNullException.ThrowIfNull(path);
@@ -146,6 +147,6 @@ public static class ProgramComposer
             ReferencedProjects = loaded.Provider.Composed?.ReferencedProjects ?? [],
             ExtensionLibraries = ProgramServices.ExtensionLibrariesOf(loaded.Libraries, options.ExtensionLibraries),
         };
-        return (image, services, loaded.Provider, loaded.Libraries);
+        return (image, services, loaded.Provider, loaded.Libraries, workspace.ProgramName);
     }
 }

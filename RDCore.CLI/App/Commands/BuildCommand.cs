@@ -68,7 +68,7 @@ internal sealed class BuildCommand(IConsoleMessageWriter writer, IFileSystem fil
             return 1;
         }
 
-        var name = options.Name ?? workspace.Project.Name;
+        var name = options.Name ?? workspace.ProgramName;
         if (string.IsNullOrWhiteSpace(name) || Output.IsTaken(name))
         {
             writer.Error(string.Format(CultureInfo.CurrentCulture, Resources.Build_NameTaken, name));
