@@ -268,8 +268,8 @@ public sealed class RuntimeCallStack : StackManager<CallStackFrame>, ICallStack
     /// </summary>
     internal SDK.Model.Symbols.Abstract.VBTypeMemberSymbol? CurrentProcedure => _lightCount > 0 ? _lights[_lightCount - 1].Procedure : Current?.Procedure;
 
-    // the directives of the activation Current is, read as CurrentProcedure reads its procedure: what every comparison made while compiled code runs reads
-    // (SDK RuntimeSessionExtensions.CurrentCompareMode), without making a frame.
+    // the directives of the activation that runs, read as CurrentProcedure reads its procedure (the top light's, else the current frame's): what every
+    // comparison made while compiled code runs reads (SDK RuntimeSessionExtensions.CurrentCompareMode), without making a frame.
     SDK.Model.Symbols.ModuleDirectives? ICallStack.Directives => _lightCount > 0 ? _lights[_lightCount - 1].Directives : Current?.Directives;
 
     /// <summary>
