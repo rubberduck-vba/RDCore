@@ -1426,6 +1426,11 @@ internal sealed partial class ProcedureAnalysis
 
     private bool IsOwnFunction(Symbol symbol) => ReferenceEquals(symbol, _procedure) || symbol.Uri.AbsoluteUri == _procedure.Uri.AbsoluteUri && symbol.Name == _procedure.Name;
 
+    // whether a name is the function result variable of the procedure, a function that returns an object: what a Set of the name assigns, and what a member
+    // of the name is a member of.
+    private bool IsOwnObjectResult(Symbol symbol)
+        => IsOwnFunction(symbol) && _procedure is VBReturningMemberSymbol { ResolvedType: var returned } && IsObjectType(returned);
+
     // MS-VBAL §5.4.2.3, as ProcedureExecutor.ExecuteForOpener and TryStepForUnboxed do it: a counter of the activation, which counts in its own type.
     private CompiledStep? AnalyzeForOpener(int offset, ForStatementNode forStatement, int past)
     {

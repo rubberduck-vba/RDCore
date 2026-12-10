@@ -38,9 +38,10 @@ internal sealed partial class ProcedureAnalysis
     }
 
     // whether a member access is a member of an object compiled code reaches, declared as a class, not late-bound: of an object variable it holds, of Me, of
-    // the object an object field of a record holds, or of the object of the enclosing With block, whose expression is declared as a class. A record's own
-    // field, and a member of anything else, is not. A member of an object variable declared As New is one: compiled code assigns it while the variable holds
-    // an object, and while the variable holds Nothing the interpreter assigns it, which makes the object (MS-VBAL §5.2.3.1.4).
+    // the object an object field of a record holds, of the function's own result, or of the object of the enclosing With block, whose expression is
+    // declared as a class. A record's own field, and a member of anything else, is not. A member of an object variable declared As New is one: compiled
+    // code assigns it while the variable holds an object, and while the variable holds Nothing the interpreter assigns it, which makes the object
+    // (MS-VBAL §5.2.3.1.4).
     private bool IsMemberOfAnObject(BoundNode node)
         => node is BoundMember { IsLateBound: false, Arguments: null } member && ReceiverOf(member) is not null && member.Owner switch
         {
@@ -48,6 +49,7 @@ internal sealed partial class ProcedureAnalysis
             BoundVariable variable => variable.Variable is SDK.Model.Symbols.Abstract.ITypedSymbol { ResolvedType: VBClassType },
             BoundInstance => true,
             BoundMember field => RecordFieldOf(field) is (_, VBClassType),
+            BoundName => _procedure is VBReturningMemberSymbol { ResolvedType: VBClassType },
             _ => false,
         };
 

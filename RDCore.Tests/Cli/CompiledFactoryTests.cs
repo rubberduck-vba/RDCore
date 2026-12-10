@@ -106,6 +106,49 @@ public sealed class CompiledFactoryTests
             "    End With",
             "End Function"), "1/10,2/20,3/30,x1;x2;gone 1;x3;gone 2;", "Made", recoveries: 0, calls: 9);
 
+    // the same factory through the function's own name: its result Set to the object made with New, then a Property Let of it called with the value and
+    // its Property Get read (`Made.Y = Made.X * 10`), by compiled code, on the object the result holds. Nothing is handed to the interpreter, and the
+    // calls are the 2 Property Lets and the Property Get of each. Each object is destroyed when the next one is Set to the variable that held it.
+    [TestMethod]
+    public async Task AFactory_CallsTheMembersOfItsOwnResult_InCompiledCode()
+        => await AssertFactoryAsync(Program(
+            "Public Log As String",
+            "Public Sub Main()",
+            "    Dim C As Coord",
+            "    Dim K As Long",
+            "    Dim S As String",
+            "    For K = 1 To 3",
+            "        Set C = Made(K)",
+            "        S = S & C.X & \"/\" & C.Y & \",\"",
+            "    Next",
+            "    Debug.Print S & Log",
+            "End Sub",
+            "Private Function Made(ByVal A As Long) As Coord",
+            "    Set Made = New Coord",
+            "    Made.X = A",
+            "    Made.Y = Made.X * 10",
+            "End Function"), "1/10,2/20,3/30,x1;x2;gone 1;x3;gone 2;", "Made", recoveries: 0, calls: 9);
+
+    // a member of the function's own result while it holds Nothing, before it is first Set and once it is Set to Nothing: error 91, and no Property Let
+    // called.
+    [TestMethod]
+    public async Task AMemberOfTheOwnResult_WhileItHoldsNothing_IsError91()
+        => _ = await AssertAlikeAsync(Program(
+            "Public Log As String",
+            "Public Sub Main()",
+            "    Debug.Print CStr(Unmade(5) Is Nothing) & \" \" & Log",
+            "End Sub",
+            "Private Function Unmade(ByVal A As Long) As Coord",
+            "    On Error Resume Next",
+            "    Unmade.X = A",
+            "    Log = Log & Err.Number & \";\"",
+            "    Err.Clear",
+            "    Set Unmade = New Coord",
+            "    Set Unmade = Nothing",
+            "    Unmade.X = A",
+            "    Log = Log & Err.Number & \";\"",
+            "End Function"), classes: Classes, expected: "True 91;gone 0;91;");
+
     // a Property Set of the object of a With block, called by compiled code with an object it holds. Nothing is handed to the interpreter, and the calls are
     // the Property Let, the Property Set and the Property Get the result is Set to.
     [TestMethod]

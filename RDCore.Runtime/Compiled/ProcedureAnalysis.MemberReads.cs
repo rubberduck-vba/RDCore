@@ -81,7 +81,8 @@ internal sealed partial class ProcedureAnalysis
     }
 
     // the object a member is read, assigned or called on, as compiled code reaches it: the object of the enclosing With block, Me, an object variable of the
-    // activation or the default instance of a class, by its slot, or the object an object field of one of its records holds. An object variable declared As
+    // activation or the default instance of a class, by its slot, the object an object field of one of its records holds, or the object the function result
+    // holds, named by the function's own name (`F.Size = Size` inside F), by SetStep.Result in place of a slot. An object variable declared As
     // New is one too: while it holds Nothing, compiled code finds no object (CompiledActivation.CanCallMember, MemberFieldIn, LibraryReceiverIn) and the
     // interpreter reads it, which makes the object (MS-VBAL §5.2.3.1.4). None for any other owner. A variable of the default instance is given its field slot
     // here, so a caller asks once nothing else rules the member out.
@@ -91,10 +92,11 @@ internal sealed partial class ProcedureAnalysis
         BoundInstance instance => MeSlotOf(instance) is { } me ? new ObjectReceiver(Slot: me, IsMe: true) : null,
         BoundVariable variable => ObjectSlotOf(variable, receiver: true) is { } slot ? new ObjectReceiver(Slot: slot) : null,
         BoundMember owner => ObjectFieldOf(owner) is { } path ? new ObjectReceiver(Field: path) : null,
+        BoundName { Symbol: var function } when IsOwnObjectResult(function) => new ObjectReceiver(Slot: SetStep.Result),
         _ => null,
     };
 
-    // where an object a member is reached on is: in the slot of an object variable of the activation or of Me (IsMe), the object of the enclosing With
-    // block opened at WithAt, or held in an object field of a record (Field). One of the three is set.
+    // where an object a member is reached on is: in the slot of an object variable of the activation or of Me (IsMe), or the function result's cell
+    // (SetStep.Result), the object of the enclosing With block opened at WithAt, or held in an object field of a record (Field). One of the three is set.
     private readonly record struct ObjectReceiver(int? Slot = null, int? WithAt = null, FieldPath? Field = null, bool IsMe = false);
 }
