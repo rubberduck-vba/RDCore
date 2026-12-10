@@ -296,6 +296,31 @@ public sealed class CodeActionHandlerTests
             changes.Select(edit => (edit.Range, edit.NewText)).ToArray());
     }
 
+    // MS-VBAL §3.4: a fix deletes or rewrites code of the module as the editor reads it, and a module the program reads from its live lines has code the
+    // editor's reading does not: no edit fix is offered on it.
+    [TestMethod]
+    public async Task ADiagnosticFixedByEdits_OnAModuleTheProgramReadsFromItsLiveLines_IsOfferedNoEdit()
+    {
+        const string split = "Attribute VB_Name = \"Split\"\r\nPublic Sub Main()\r\n    Dim a As Long\r\n#If C Then\r\n    If a = 1 Then\r\n#Else\r\n"
+            + "    If a = 2 Then\r\n#End If\r\n        a = 3\r\n    End If\r\nEnd Sub\r\n";
+        var document = new WorkspaceDocument("Split.bas", Root, split, version: 1);
+        Hold(document);
+        var uri = document.Id.Uri.ToUri();
+        var parser = new ModuleParser();
+        var first = parser.Parse(uri, split);
+        var dead = first.PrecompilerTrivia.SelectMany(root => new[] { root }.Concat(root.Descendants()))
+            .OfType<RDCore.SDK.Model.AST.Abstract.PrecompilerTriviaNode>()
+            .First(body => body.Source.Contains("If a = 1 Then", StringComparison.Ordinal)).SourceLocation;
+        var chosen = RDCore.Symbols.LiveParse.Of(first, split, [dead], text => parser.Parse(uri, text));
+        Assert.IsNotNull(chosen.First);
+        _parsing.ParseDocumentAsync(uri, Arg.Any<CancellationToken>()).Returns(Task.FromResult(chosen));
+
+        var actions = await ActionsAsync(DocumentUri.From(Path.Combine(Root, "Split.bas")), 
+            new Range(2, 3, 2, 10), [CodeActionKind.QuickFix], FixedByEdits(version: 1));
+
+        Assert.IsEmpty(actions.Where(action => action.Edit is not null));
+    }
+
     private Diagnostic FixedByTheProject(string library, params RDCoreReference[] references)
     {
         _projectFiles.Project.Returns(new ProjectFile(Root, new RDCoreProject { References = references, Modules = [new RDCoreModule { RelativeUri = "Main.rdc" }] }));

@@ -102,7 +102,8 @@ internal sealed class DefineSymbolsHandler(
     }
 
     // MS-VBAL §3.4: the dead branches of a module's directives, asked before the module is read from its live lines (DeadBranchesParams). Evaluated in the
-    // session the define would use, with the one evaluation the define shares; a host that has composed no session has no constants to evaluate with.
+    // session the define would use, with the one evaluation the define shares: the run session for a module of the project the host runs, the analysis session
+    // of the project the request names for another; a host that has not composed that session has no constants to evaluate with, and says so.
     internal DeadBranchesResult DeadBranchesOf(DeadBranchesParams request)
     {
         Target target;
@@ -110,7 +111,7 @@ internal sealed class DefineSymbolsHandler(
         {
             target = new Target(analysis.Session, analysis.Image, IsRun: false);
         }
-        else if (sessionProvider.IsComposed)
+        else if (request.WorkspaceRoot is null && sessionProvider.IsComposed)
         {
             target = new Target(sessionProvider.Session, sessionProvider.Image, IsRun: true);
         }

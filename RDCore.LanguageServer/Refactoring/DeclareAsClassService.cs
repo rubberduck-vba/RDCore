@@ -53,7 +53,8 @@ internal sealed class DeclareAsClassService(RenameService rename, IParsingClient
     {
         if (await PlannedAsync(documentUri, range, token) is not { Plan: { } plan, Part: var part, Module: var module })
         {
-            return new DeclareAsClassAnswer(documentUri, null, null, Format("DeclareAsClass_Nothing"));
+            return new DeclareAsClassAnswer(documentUri, null, null, 
+                await rename.SplitMessageAsync(documentUri, range.Start, token) ?? Format("DeclareAsClass_Nothing"));
         }
 
         var version = module.Document.Version;

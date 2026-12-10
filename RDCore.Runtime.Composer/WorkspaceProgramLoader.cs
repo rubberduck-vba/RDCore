@@ -182,11 +182,8 @@ internal sealed class WorkspaceProgramLoader(
             // project's constants.
             if (parse.PrecompilerTrivia.Length > 0)
             {
-                var answer = define.DeadBranchesOf(new DeadBranchesParams
-                {
-                    WorkspaceRoot = prefix.Length == 0 ? null : root,
-                    PrecompilerTriviaJson = HostSymbolsDefine.PrecompilerTriviaJsonOf(parse),
-                });
+                // a referenced project's module is loaded in the run session, with its constants, as the loader evaluates it: so is its choice.
+                var answer = define.DeadBranchesOf(new DeadBranchesParams { PrecompilerTriviaJson = HostSymbolsDefine.PrecompilerTriviaJsonOf(parse) });
                 if (answer.Composed)
                 {
                     parse = LiveParse.Of(

@@ -300,7 +300,7 @@ internal sealed class ExtractMethodService(RenameService rename, IParsingClientS
     {
         if (await ExtractionOfAsync(kind, documentUri, range, token) is not { } extraction)
         {
-            return new(null, Format("ExtractMethodSelection_NoStatement"));
+            return new(null, await rename.SplitMessageAsync(documentUri, range.Start, token) ?? Format("ExtractMethodSelection_NoStatement"));
         }
 
         if (extraction.Plan is not { } plan)

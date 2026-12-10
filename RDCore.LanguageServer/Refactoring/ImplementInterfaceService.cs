@@ -72,7 +72,8 @@ internal sealed class ImplementInterfaceService(RenameService rename, IParsingCl
     {
         if (await PlannedAsync(documentUri, range, token) is not { Plan: { } plan, Part: { } part, Module: { } module } || plan is { Stubs.Count: 0, Refusal: null })
         {
-            return new ImplementInterfaceAnswer(documentUri, null, null, Format("ImplementInterface_Nothing"));
+            return new ImplementInterfaceAnswer(documentUri, null, null, 
+                await rename.SplitMessageAsync(documentUri, range.Start, token) ?? Format("ImplementInterface_Nothing"));
         }
 
         var version = module.Document.Version;

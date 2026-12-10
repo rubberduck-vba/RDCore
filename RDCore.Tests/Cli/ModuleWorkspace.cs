@@ -248,6 +248,15 @@ internal static class ModuleWorkspace
         return ran!;
     }
 
+
+    /// <summary>
+    /// Loads the workspace like <see cref="LoadErrorsAsync"/>, and hands the host's composed session to a test.
+    /// </summary>
+    /// <param name="program">The source of the <c>Program</c> standard module.</param>
+    /// <param name="inspect">What the test does with the session.</param>
+    /// <param name="constants">The conditional-compilation constants the project defines, by name; none when omitted.</param>
+    public static Task WithSessionAsync(string program, Func<EnvironmentSessionProvider, Task> inspect, IReadOnlyDictionary<string, string>? constants = null)
+        => RunCoreAsync([], program, errorsOnly: true, afterLoading: inspect, constants: constants);
     /// <summary>
     /// The run sessions of a host that opens none: a module the shell's session lets go of is none of theirs.
     /// </summary>

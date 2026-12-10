@@ -126,7 +126,9 @@ internal sealed class ParameterReorderService(RenameService rename)
         if (await rename.ComposeAsync(token) is not { } workspace
             || workspace.RefactorableAt(documentUri, new Position(position.Line, position.Character)) is not ({ } part, { } module))
         {
-            return (null, RefusalOf(null, new(ParameterReorderRefusalKind.NoProcedure, string.Empty)));
+            return (null, await rename.SplitMessageAsync(documentUri, position, token) is { } split
+                ? new Refusal("reorderParameters.splitBlock", split, null)
+                : RefusalOf(null, new(ParameterReorderRefusalKind.NoProcedure, string.Empty)));
         }
 
         var (target, refused) = ParameterReorder.Prepare(
@@ -134,6 +136,12 @@ internal sealed class ParameterReorderService(RenameService rename)
         if (target is null)
         {
             return (null, RefusalOf(part, refused!));
+        }
+
+        // MS-VBAL §3.4: a split module of the project that writes the name is read by the editor otherwise than by the program: a caller may be missed.
+        if (workspace.SplitMessageOf(part, module, target.Name) is { } split)
+        {
+            return (null, new Refusal("reorderParameters.splitBlock", split, null));
         }
 
         if (OrderOf(target, answers) is not { } order)

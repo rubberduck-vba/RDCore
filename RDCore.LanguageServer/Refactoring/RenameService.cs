@@ -96,6 +96,16 @@ internal sealed class RenameService(
     // the workspace as it was composed last, for as long as no document changed: a prepared rename, the rename and the code actions of a line are of one.
     private readonly WorkspaceCompositionCache _compositions = compositions ?? new();
 
+
+    /// <summary>
+    /// The message a refactoring asked at a position refuses with when the module there is read from its live lines by the program
+    /// (MS-VBAL §3.4); none otherwise.
+    /// </summary>
+    /// <param name="documentUri">The document.</param>
+    /// <param name="position">The position the refactoring is asked at.</param>
+    /// <param name="token">A token that cancels the composition.</param>
+    internal async Task<string?> SplitMessageAsync(Uri documentUri, SourcePosition position, CancellationToken token)
+        => await ComposeAsync(token) is { } workspace ? workspace.SplitMessageAt(documentUri, new Position(position.Line, position.Character)) : null;
     /// <summary>
     /// What a rename at a position of a document would rename: the name there, and the name it is declared with.
     /// </summary>
@@ -355,6 +365,23 @@ internal sealed class RenameWorkspace
     /// </summary>
     internal (ProjectPart Part, DocumentModule Module)? RefactorableAt(Uri documentUri, Position position)
         => DocumentAt(documentUri, position) is { Module.Split: false } found ? found : null;
+
+    /// <summary>
+    /// Why a refactoring asked at a position is refused when the module there is one the program reads from its live lines (<see cref="SplitRefusal"/>); the
+    /// message is the one a rename of it gives. <see langword="null"/> when it is not.
+    /// </summary>
+    internal string? SplitMessageAt(Uri documentUri, Position position)
+        => DocumentAt(documentUri, position) is { Module.Split: true } found
+            ? new RenameRefusal(RenameRefusalKind.SplitBlock, SymbolUri.ModuleNameOf(found.Module.Module)).ToMessage(Locator(found.Part))
+            : null;
+
+    /// <summary>
+    /// Why an edit of a module other than the one it is asked at is refused (<see cref="SplitRefusal"/>): the module is split, or a split
+    /// module of the project
+    /// writes the name the edit changes. <see langword="null"/> when neither is.
+    /// </summary>
+    internal string? SplitMessageOf(ProjectPart part, DocumentModule at, string name, IEnumerable<DocumentModule>? edited = null)
+        => SplitRefusal(part, at, name, edited)?.ToMessage(Locator(part));
 
     // the projects of the workspace, the primary one first; a document is asked of the first that has it, which is the project that loaded it first. A file that
     // several projects list is a module of each, and each project's copy of it resolves in that project.

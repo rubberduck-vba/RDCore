@@ -65,7 +65,8 @@ internal sealed class FactoryMethodService(RenameService rename, IParsingClientS
     {
         if (await PlannedAsync(documentUri, range, token) is not { Plan: { } plan, Part: { } part, Module: { } module })
         {
-            return new FactoryMethodAnswer(documentUri, null, null, Format("FactoryMethod_Nothing"));
+            return new FactoryMethodAnswer(documentUri, null, null, 
+                await rename.SplitMessageAsync(documentUri, range.Start, token) ?? Format("FactoryMethod_Nothing"));
         }
 
         var version = module.Document.Version;

@@ -53,7 +53,8 @@ internal sealed class MoveMemberService(RenameService rename, IParsingClientServ
         if (await ModuleAtAsync(documentUri, range, token) is not { } module
             || MemberMoves.Plan(module.Parse, module.Source, range, direction) is not { } plan)
         {
-            return new MemberMoveAnswer(documentUri, null, null, Format("MoveMember_Nothing"));
+            return new MemberMoveAnswer(
+                documentUri, null, null, await rename.SplitMessageAsync(documentUri, range.Start, token) ?? Format("MoveMember_Nothing"));
         }
 
         var version = module.Document.Version;
