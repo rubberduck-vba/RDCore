@@ -194,6 +194,93 @@ public sealed class FrameStatementTests
             Assert.AreEqual(ProgramState.Suspended, provider.Execution.State);
         }, debug: true);
 
+    // a variable a statement typed at a stop declared is a local of the activation it was typed in (MS-VBAL §5.6.10, §5.4.3.3): the object it holds is let
+    // go of when that activation's procedure returns, so its Class_Terminate runs there. The procedure does not list the variable, and no procedure here
+    // declares an object variable. The program stops in Deeper; the statement is typed in Deeper's activation (0) or in its caller's (1), which goes on in
+    // its own code once Deeper returns.
+    [TestMethod]
+    [DataRow(0, "Set held = New D", "deeper:end ; d:terminate ; inner:end ; main:end", DisplayName = "a Variant a Set declared, where the program stopped")]
+    [DataRow(0, "ReDim kept(0) ;; Set kept(0) = New D", "deeper:end ; d:terminate ; inner:end ; main:end",
+        DisplayName = "an array a ReDim declared, where the program stopped")]
+    [DataRow(1, "Set held = New D", "deeper:end ; inner:end ; d:terminate ; main:end", DisplayName = "a Variant a Set declared, in the caller")]
+    [DataRow(1, "ReDim kept(0) ;; Set kept(0) = New D", "deeper:end ; inner:end ; d:terminate ; main:end",
+        DisplayName = "an array a ReDim declared, in the caller")]
+    public async Task AnObjectHeldByAVariableAStatementDeclared_IsLetGoOf_WhenItsProcedureReturns(int frame, string statements, string expected)
+    {
+        var owned = ModuleWorkspace.ClassModule("D",
+            "Option Explicit",
+            "Private Sub Class_Terminate()",
+            "    Debug.Print \"d:terminate\"",
+            "End Sub");
+        ExecuteResult? resumed = null;
+        await ModuleWorkspace.InspectAsync([("D", owned)], Program(
+            "Public Sub Main()",
+            "    Inner",
+            "    Debug.Print \"main:end\"",
+            "End Sub",
+            "Private Sub Inner()",
+            "    Deeper",
+            "    Debug.Print \"inner:end\"",
+            "End Sub",
+            "Private Sub Deeper()",
+            "    Stop",
+            "    Debug.Print \"deeper:end\"",
+            "End Sub"), async (provider, stopped, _) =>
+        {
+            Assert.AreEqual(ExecutionOutcome.Suspended, stopped.Outcome, stopped.ErrorMessage);
+            foreach (var statement in statements.Split(" ;; "))
+            {
+                var done = await Execute(provider, frame, statement);
+                Assert.IsTrue(done.Success, done.Error);
+            }
+
+            resumed = await ResumeAsync(provider);
+        }, debug: true);
+
+        Assert.AreEqual(ExecutionOutcome.Completed, resumed!.Outcome, resumed.ErrorMessage);
+        CollectionAssert.AreEqual(expected.Split(" ; "), resumed.Output.Select(line => line.Trim()).ToArray());
+    }
+
+    // the same at a second stop, in an activation made after a statement was typed at the first: the program stops in Inner twice, a statement that declares
+    // nothing is typed at the first stop, and the one that declares a variable at the second. Compiled code that calls a procedure with a call statement
+    // enters it directly, and ends it as compiled code ends a direct call, whose body has no object variable.
+    [TestMethod]
+    [DataRow("    Inner", DisplayName = "a bare call statement")]
+    [DataRow("    Call Inner", DisplayName = "a Call statement")]
+    [DataRow("    Call Inner()", DisplayName = "a Call statement with its parentheses")]
+    public async Task AnObjectHeldByAVariableAStatementDeclared_AtASecondStop_IsLetGoOf_WhenItsProcedureReturns(string call)
+    {
+        var owned = ModuleWorkspace.ClassModule("D",
+            "Option Explicit",
+            "Private Sub Class_Terminate()",
+            "    Debug.Print \"d:terminate\"",
+            "End Sub");
+        ExecuteResult? resumed = null;
+        await ModuleWorkspace.InspectAsync([("D", owned)], Program(
+            "Public Sub Main()",
+            call,
+            call,
+            "    Debug.Print \"main:end\"",
+            "End Sub",
+            "Private Sub Inner()",
+            "    Stop",
+            "    Debug.Print \"inner:end\"",
+            "End Sub"), async (provider, stopped, _) =>
+        {
+            Assert.AreEqual(ExecutionOutcome.Suspended, stopped.Outcome, stopped.ErrorMessage);
+            var first = await Execute(provider, 0, "Debug.Print 1");
+            Assert.IsTrue(first.Success, first.Error);
+            var again = await ResumeAsync(provider);
+            Assert.AreEqual(ExecutionOutcome.Suspended, again.Outcome, again.ErrorMessage);
+            var declared = await Execute(provider, 0, "Set held = New D");
+            Assert.IsTrue(declared.Success, declared.Error);
+            resumed = await ResumeAsync(provider);
+        }, debug: true);
+
+        Assert.AreEqual(ExecutionOutcome.Completed, resumed!.Outcome, resumed.ErrorMessage);
+        CollectionAssert.AreEqual(new[] { "inner:end", "d:terminate", "main:end" }, resumed.Output.Select(line => line.Trim()).ToArray());
+    }
+
     // MS-VBAL §3.3.5.3: a name in brackets that nothing declares is an expression for a host application, which RD-VBA does not have, and declares nothing.
     [TestMethod]
     public async Task AStatement_WithANameInBracketsTheProcedureDoesNotSee_IsRefused()

@@ -503,6 +503,20 @@ public sealed class RuntimeProcedureInvoker(IRuntimeSession Session, IReadOnlyDi
             ObjectReferences.Release(Session, handle);
         }
 
+        // a local a statement typed where the program waited declared (MS-VBAL §5.6.10, §5.4.3.3) is the activation's, though its procedure does not list
+        // it: one the locals above are not (an edit relays the activation with those it keeps, and retires the others) lets go of what it holds here.
+        if (frame.DeclaredAtAStop is { Count: > 0 } declaredAtAStop)
+        {
+            for (var i = 0; i < declaredAtAStop.Count; i++)
+            {
+                if (declaredAtAStop[i] is VBLocalVariableSymbol variable && ObjectReferences.CanHoldAnObject(variable.ResolvedType)
+                    && !locals.Any(local => local.SemanticId == variable.SemanticId) && CellOf(frame, variable, -1) is { } handle)
+                {
+                    ObjectReferences.Release(Session, handle);
+                }
+            }
+        }
+
         // a local whose name an edit gave another variable of the activation: what it held goes with the activation.
         foreach (var retired in frame.RetiredCells)
         {
