@@ -63,21 +63,21 @@ public sealed class NumericStringTests
         Assert.AreEqual(expected, ((VBLongLongValue)result.Value!).Value.ToString(CultureInfo.InvariantCulture));
     }
 
-    // rdc-claude/data/vba-probe-hex-string-widths.md (Excel, 64-bit): the digits are read as a Long (up to 8) or a LongLong (9 to 16), then converted.
+    // observed in Excel (64-bit): the digits are read as a Long (up to 8) or a LongLong (9 to 16), then converted.
     [TestMethod]
-    [DataRow("&H10000000000000000", nameof(VBLongLongType), "err6", DisplayName = "H1: 17 digits")]
-    [DataRow("&H8000000000000000", nameof(VBDoubleType), "-9.223372036854776E+18", DisplayName = "H3: Double, 16 digits, high bit")]
-    [DataRow("&HFFFFFFFFFFFFFFFF", nameof(VBDoubleType), "-1", DisplayName = "H4: Double, 64 bits set")]
-    [DataRow("&H100000000", nameof(VBLongType), "err6", DisplayName = "H5: Long, 9 digits")]
-    [DataRow("&H10000", nameof(VBIntegerType), "err6", DisplayName = "H7: Integer, 5 digits")]
-    [DataRow("&HFFFFFFFF", nameof(VBDoubleType), "-1", DisplayName = "H8: Double, 8 digits read as a Long")]
+    [DataRow("&H10000000000000000", nameof(VBLongLongType), "err6", DisplayName = "17 digits")]
+    [DataRow("&H8000000000000000", nameof(VBDoubleType), "-9.223372036854776E+18", DisplayName = "Double, 16 digits, high bit")]
+    [DataRow("&HFFFFFFFFFFFFFFFF", nameof(VBDoubleType), "-1", DisplayName = "Double, 64 bits set")]
+    [DataRow("&H100000000", nameof(VBLongType), "err6", DisplayName = "Long, 9 digits")]
+    [DataRow("&H10000", nameof(VBIntegerType), "err6", DisplayName = "Integer, 5 digits")]
+    [DataRow("&HFFFFFFFF", nameof(VBDoubleType), "-1", DisplayName = "Double, 8 digits read as a Long")]
     [DataRow("&H100000000", nameof(VBIntegerType), "err6", DisplayName = "Integer, 9 digits: the LongLong, not its low 32 bits")]
     [DataRow("&H100", nameof(VBByteType), "err6", DisplayName = "Byte, 3 digits")]
     [DataRow("&H100000001", nameof(VBByteType), "err6", DisplayName = "Byte, 9 digits: not its low 32 bits")]
-    [DataRow("&H100000000", nameof(VBLongLongType), "4294967296", DisplayName = "H9: LongLong, 9 digits")]
-    [DataRow("&O1777777777777777777777", nameof(VBLongLongType), "err13", DisplayName = "H11: 22 octal digits")]
-    [DataRow("&O2000000000000000000000", nameof(VBLongLongType), "err13", DisplayName = "H12: octal 2^63")]
-    [DataRow("&H8000000000000000", nameof(VBLongType), "err13", DisplayName = "H13: Long, 16 digits, high bit")]
+    [DataRow("&H100000000", nameof(VBLongLongType), "4294967296", DisplayName = "LongLong, 9 digits")]
+    [DataRow("&O1777777777777777777777", nameof(VBLongLongType), "err13", DisplayName = "22 octal digits")]
+    [DataRow("&O2000000000000000000000", nameof(VBLongLongType), "err13", DisplayName = "octal 2^63")]
+    [DataRow("&H8000000000000000", nameof(VBLongType), "err13", DisplayName = "Long, 16 digits, high bit")]
     public void AHexadecimalOrOctalString_IsConvertedAsExcelDoes(string text, string type, string expected)
     {
         VBNumericType destination = type switch
