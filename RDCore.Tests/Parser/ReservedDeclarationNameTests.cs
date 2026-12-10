@@ -80,7 +80,7 @@ public sealed class ReservedDeclarationNameTests
         Assert.IsTrue(next.Children.OfType<AssignmentStatementNode>().Any(node => node.SourceLocation.Range.Start.Line == after + 1), "its body is its own");
     }
 
-    // MS-VBA's own words for a reserved name as a declaration's name (oracle s76, grid.txt): a parameter, a Property Let parameter and a module variable of
+    // MS-VBA's own words for a reserved name as a declaration's name (observed in Excel): a parameter, a Property Let parameter and a module variable of
     // Scale are "Expected: identifier"; a Dim is "Syntax error". One error each; the id is the SyntaxError.
     private const string ParameterOf = "Private Function F(ByVal {0} As Double) As Double\r\n    F = {1}\r\nEnd Function";
     private const string ParameterUnused = "Private Function F(ByVal {0} As Double) As Double\r\n    F = 1\r\nEnd Function";
@@ -90,53 +90,52 @@ public sealed class ReservedDeclarationNameTests
     private const string ModuleLevel = "Private {0} As Double";
 
     [TestMethod]
-    [DataRow("S02", "Scale", ParameterOf, "Expected: identifier")]
-    [DataRow("C02", "Circle", ParameterOf, "Expected: identifier")]
-    [DataRow("K02", "Next", ParameterUnused, "Expected: identifier")]
-    [DataRow("K03", "Mod", ParameterUnused, "Expected: identifier")]
-    [DataRow("S06", "Scale", ModuleLevel, "Expected: identifier")]
-    [DataRow("S03", "Scale", DimUnused, "Syntax error")]
-    [DataRow("C03", "Circle", DimUnused, "Syntax error")]
-    [DataRow("A03", "Array", DimUnused, "Syntax error")]
-    [DataRow("A04", "Array", DimOf, "Syntax error")]
-    [DataRow("I03", "Input", DimUnused, "Syntax error")]
-    [DataRow("I04", "Input", DimOf, "Syntax error")]
-    [DataRow("L03", "LBound", DimUnused, "Syntax error")]
-    [DataRow("L04", "LBound", DimOf, "Syntax error")]
-    [DataRow("U03", "UBound", DimUnused, "Syntax error")]
-    [DataRow("U04", "UBound", DimOf, "Syntax error")]
-    [DataRow("R02", "PSet", DimUnused, "Syntax error")]
-    [DataRow("R04", "Len", DimUnused, "Syntax error")]
-    [DataRow("R06", "Abs", DimUnused, "Syntax error")]
-    [DataRow("U01", "UBound", ParameterUnused, "Expected: identifier")]
-    [DataRow("U02", "UBound", ParameterOf, "Expected: identifier")]
-    [DataRow("U05", "UBound", LetParameter, "Expected: identifier")]
-    [DataRow("R01", "PSet", ParameterUnused, "Expected: identifier")]
-    [DataRow("R05", "Abs", ParameterUnused, "Expected: identifier")]
-    [DataRow("A05", "Array", LetParameter, "Expected: identifier")]
-    [DataRow("s76 S04", "Scale", DimOf, "Syntax error")]
-    [DataRow("s76m D01", "Circle", DimOf, "Syntax error")]
-    [DataRow("s76m D02", "Array", DimOf, "Syntax error")]
-    [DataRow("s76m D03", "Len", DimOf, "Syntax error")]
-    [DataRow("s76m M01", "Circle", ModuleLevel, "Expected: identifier")]
-    [DataRow("s76m M02", "Next", ModuleLevel, "Expected: identifier")]
-    [DataRow("s76m M03", "Mod", ModuleLevel, "Expected: identifier")]
-    [DataRow("s76m M04", "Array", ModuleLevel, "Expected: identifier")]
-    [DataRow("s76m M05", "Input", ModuleLevel, "Expected: identifier")]
-    [DataRow("s76m M06", "UBound", ModuleLevel, "Expected: identifier")]
-    [DataRow("s76m M07", "Len", ModuleLevel, "Expected: identifier")]
-    [DataRow("s76m M08", "Abs", ModuleLevel, "Expected: identifier")]
-    [DataRow("s76m M09", "PSet", ModuleLevel, "Expected: identifier")]
-    public void AReservedNameAsADeclaration_IsOneErrorWithMSVBAsWords(string gridRow, string name, string template, string words)
+    [DataRow("Scale", ParameterOf, "Expected: identifier")]
+    [DataRow("Circle", ParameterOf, "Expected: identifier")]
+    [DataRow("Next", ParameterUnused, "Expected: identifier")]
+    [DataRow("Mod", ParameterUnused, "Expected: identifier")]
+    [DataRow("Scale", ModuleLevel, "Expected: identifier")]
+    [DataRow("Scale", DimUnused, "Syntax error")]
+    [DataRow("Circle", DimUnused, "Syntax error")]
+    [DataRow("Array", DimUnused, "Syntax error")]
+    [DataRow("Array", DimOf, "Syntax error")]
+    [DataRow("Input", DimUnused, "Syntax error")]
+    [DataRow("Input", DimOf, "Syntax error")]
+    [DataRow("LBound", DimUnused, "Syntax error")]
+    [DataRow("LBound", DimOf, "Syntax error")]
+    [DataRow("UBound", DimUnused, "Syntax error")]
+    [DataRow("UBound", DimOf, "Syntax error")]
+    [DataRow("PSet", DimUnused, "Syntax error")]
+    [DataRow("Len", DimUnused, "Syntax error")]
+    [DataRow("Abs", DimUnused, "Syntax error")]
+    [DataRow("UBound", ParameterUnused, "Expected: identifier")]
+    [DataRow("UBound", ParameterOf, "Expected: identifier")]
+    [DataRow("UBound", LetParameter, "Expected: identifier")]
+    [DataRow("PSet", ParameterUnused, "Expected: identifier")]
+    [DataRow("Abs", ParameterUnused, "Expected: identifier")]
+    [DataRow("Array", LetParameter, "Expected: identifier")]
+    [DataRow("Scale", DimOf, "Syntax error")]
+    [DataRow("Circle", DimOf, "Syntax error")]
+    [DataRow("Len", DimOf, "Syntax error")]
+    [DataRow("Circle", ModuleLevel, "Expected: identifier")]
+    [DataRow("Next", ModuleLevel, "Expected: identifier")]
+    [DataRow("Mod", ModuleLevel, "Expected: identifier")]
+    [DataRow("Array", ModuleLevel, "Expected: identifier")]
+    [DataRow("Input", ModuleLevel, "Expected: identifier")]
+    [DataRow("UBound", ModuleLevel, "Expected: identifier")]
+    [DataRow("Len", ModuleLevel, "Expected: identifier")]
+    [DataRow("Abs", ModuleLevel, "Expected: identifier")]
+    [DataRow("PSet", ModuleLevel, "Expected: identifier")]
+    public void AReservedNameAsADeclaration_IsOneErrorWithMSVBAsWords(string name, string template, string words)
     {
         var module = string.Format(template, name, name) + "\r\n";
 
         var parse = new ModuleParser().Parse(new Uri("file:///c:/ws/Mod1.bas"), module);
 
         var said = string.Join(" | ", parse.SyntaxErrors.Select(error => $"{error.Location.Range}: {error.Verbose}"));
-        var error = Assert.ContainsSingle(parse.SyntaxErrors, $"{gridRow}: {said}");
-        Assert.AreEqual((int)VBCompileErrorId.SyntaxError, error.ErrorId, $"{gridRow}: {said}");
-        Assert.StartsWith(words, error.Verbose, $"{gridRow}: {said}");
+        var error = Assert.ContainsSingle(parse.SyntaxErrors, $"{name}: {said}");
+        Assert.AreEqual((int)VBCompileErrorId.SyntaxError, error.ErrorId, $"{name}: {said}");
+        Assert.StartsWith(words, error.Verbose, $"{name}: {said}");
     }
 
     // reserved identifiers the grammar reads as no name at all: a marker keyword, a literal identifier, a statement keyword, a future-reserved word.
