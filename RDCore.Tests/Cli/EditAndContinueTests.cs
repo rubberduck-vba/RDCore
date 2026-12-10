@@ -606,9 +606,13 @@ public sealed class EditAndContinueTests
         CollectionAssert.AreEqual(expected ?? AsItWas, Output(resumed));
     }
 
-    // a local an edit added to the procedure the program is in is one of its locals: the object it holds is let go of when the procedure returns.
+    // a local an edit added to the procedure the program is in is one of its locals: the object it holds is let go of when the procedure returns, however
+    // the procedure was called. One compiled code calls with a call statement is entered directly, and ends as compiled code ends a call it made directly.
     [TestMethod]
-    public async Task AnObjectHeldByALocalAnEditAdded_IsLetGoOf_WhenItsProcedureReturns()
+    [DataRow("    Inner", DisplayName = "a bare call statement")]
+    [DataRow("    Call Inner", DisplayName = "a Call statement")]
+    [DataRow("    Call Inner()", DisplayName = "a Call statement with its parentheses")]
+    public async Task AnObjectHeldByALocalAnEditAdded_IsLetGoOf_WhenItsProcedureReturns(string call)
     {
         var owned = ModuleWorkspace.ClassModule("D",
             "Option Explicit",
@@ -618,7 +622,7 @@ public sealed class EditAndContinueTests
         var program = Lines(
             "Option Explicit",
             "Public Sub Main()",
-            "    Inner",
+            call,
             "    Debug.Print \"main:after inner\"",
             "End Sub",
             "Private Sub Inner()",
