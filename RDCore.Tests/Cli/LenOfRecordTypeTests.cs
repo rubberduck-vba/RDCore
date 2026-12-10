@@ -5,7 +5,7 @@ namespace RDCore.Tests.Cli;
 
 /// <summary>
 /// The type of <c>Len</c> and <c>LenB</c> of a record (<strong>MS-VBAL §6.1.2.11.1.22</strong>): an <c>Integer</c> when the size fits one, a
-/// <c>Long</c> past 32767, never an Overflow (Excel 64-bit, rows L1-L5); <c>Len</c> of a <c>String</c> is a <c>Long</c>.
+/// <c>Long</c> past 32767, never an Overflow (observed in Excel, 64-bit); <c>Len</c> of a <c>String</c> is a <c>Long</c>.
 /// </summary>
 [TestClass]
 [TestCategory("MS-VBAL 6.1.2.11.1.22 Len / LenB")]
