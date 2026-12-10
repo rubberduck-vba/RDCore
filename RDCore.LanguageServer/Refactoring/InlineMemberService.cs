@@ -285,7 +285,7 @@ internal sealed class InlineMemberService(RenameService rename, IParsingClientSe
         Uri documentUri, SourcePosition position, CancellationToken token, bool tried = false)
     {
         if (await rename.ComposeAsync(token) is not { } workspace
-            || workspace.RefactorableAt(documentUri, new Position(position.Line, position.Character)) is not ({ } part, { } document))
+            || workspace.DocumentAt(documentUri, new Position(position.Line, position.Character)) is not ({ } part, { } document))
         {
             return (null, new(InlineRefusalKind.NotAProcedure));
         }

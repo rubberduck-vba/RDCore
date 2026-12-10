@@ -11,6 +11,7 @@ using RDCore.LanguageServer.Symbols;
 using RDCore.LanguageServer.Workspace;
 using RDCore.LanguageServer.Workspace.Services;
 using RDCore.Parsing;
+using RDCore.SDK.Model.AST.Abstract;
 using RDCore.SDK.Runtime.Libraries;
 using RDCore.SDK.Runtime.StdLib;
 using RDCore.SDK.Semantics.Refactoring;
@@ -297,9 +298,32 @@ public sealed class CodeActionHandlerTests
     }
 
     // MS-VBAL §3.4: a fix deletes or rewrites code of the module as the editor reads it, and a module the program reads from its live lines has code the
-    // editor's reading does not: no edit fix is offered on it.
+    // editor's reading does not: no edit fix is offered on it, and the same text read as written is offered them as ever.
     [TestMethod]
-    public async Task ADiagnosticFixedByEdits_OnAModuleTheProgramReadsFromItsLiveLines_IsOfferedNoEdit()
+    [DataRow(true, DisplayName = "read from its live lines: no edit fix")]
+    [DataRow(false, DisplayName = "read as written: the edit fixes are offered")]
+    public async Task ADiagnosticFixedByEdits_IsOfferedEdits_UnlessTheProgramReadsTheModuleFromItsLiveLines(bool fromLiveLines)
+    {
+        var uri = HoldASplitModule(fromLiveLines);
+
+        var actions = await ActionsAsync(uri, new Range(2, 3, 2, 10), [CodeActionKind.QuickFix], FixedByEdits(version: 1));
+
+        Assert.AreEqual(fromLiveLines ? 0 : 2, actions.Count(action => action.Edit is not null));
+    }
+
+    // no refactoring is offered on such a module, and none is computed: the choke point of its refactorings would refuse the request and fail the whole list.
+    [TestMethod]
+    public async Task ARefactoringsAsked_OnAModuleTheProgramReadsFromItsLiveLines_AreNotOffered_AndTheListIsAnswered()
+    {
+        var uri = HoldASplitModule(fromLiveLines: true);
+
+        var actions = await ActionsAsync(uri, new Range(2, 3, 2, 10), [CodeActionKind.Refactor, CodeActionKind.Source]);
+
+        Assert.IsEmpty(actions.Where(action => action.Kind.ToString().StartsWith("refactor", StringComparison.Ordinal)));
+    }
+
+    // the module of a document the editor reads as written, and the program from its live lines when asked to.
+    private DocumentUri HoldASplitModule(bool fromLiveLines)
     {
         const string split = "Attribute VB_Name = \"Split\"\r\nPublic Sub Main()\r\n    Dim a As Long\r\n#If C Then\r\n    If a = 1 Then\r\n#Else\r\n"
             + "    If a = 2 Then\r\n#End If\r\n        a = 3\r\n    End If\r\nEnd Sub\r\n";
@@ -308,17 +332,11 @@ public sealed class CodeActionHandlerTests
         var uri = document.Id.Uri.ToUri();
         var parser = new ModuleParser();
         var first = parser.Parse(uri, split);
-        var dead = first.PrecompilerTrivia.SelectMany(root => new[] { root }.Concat(root.Descendants()))
-            .OfType<RDCore.SDK.Model.AST.Abstract.PrecompilerTriviaNode>()
-            .First(body => body.Source.Contains("If a = 1 Then", StringComparison.Ordinal)).SourceLocation;
-        var chosen = RDCore.Symbols.LiveParse.Of(first, split, [dead], text => parser.Parse(uri, text));
+        var dead = RDCore.Tests.Symbols.TestDeadBranches.HoldingLine(first, split, "If a = 1 Then");
+        var chosen = RDCore.Symbols.LiveParse.Of(first, split, dead, text => parser.Parse(uri, text));
         Assert.IsNotNull(chosen.First);
-        _parsing.ParseDocumentAsync(uri, Arg.Any<CancellationToken>()).Returns(Task.FromResult(chosen));
-
-        var actions = await ActionsAsync(DocumentUri.From(Path.Combine(Root, "Split.bas")), 
-            new Range(2, 3, 2, 10), [CodeActionKind.QuickFix], FixedByEdits(version: 1));
-
-        Assert.IsEmpty(actions.Where(action => action.Edit is not null));
+        _parsing.ParseDocumentAsync(uri, Arg.Any<CancellationToken>()).Returns(Task.FromResult(fromLiveLines ? chosen : first));
+        return DocumentUri.From(Path.Combine(Root, "Split.bas"));
     }
 
     private Diagnostic FixedByTheProject(string library, params RDCoreReference[] references)

@@ -53,8 +53,7 @@ internal sealed class DeclareAsClassService(RenameService rename, IParsingClient
     {
         if (await PlannedAsync(documentUri, range, token) is not { Plan: { } plan, Part: var part, Module: var module })
         {
-            return new DeclareAsClassAnswer(documentUri, null, null, 
-                await rename.SplitMessageAsync(documentUri, range.Start, token) ?? Format("DeclareAsClass_Nothing"));
+            return new DeclareAsClassAnswer(documentUri, null, null, Format("DeclareAsClass_Nothing"));
         }
 
         var version = module.Document.Version;
@@ -76,7 +75,7 @@ internal sealed class DeclareAsClassService(RenameService rename, IParsingClient
     {
         var at = new OmniSharp.Extensions.LanguageServer.Protocol.Models.Position(range.Start.Line, range.Start.Character);
         if (await rename.ComposeAsync(token) is not { } workspace
-            || workspace.RefactorableAt(documentUri, at) is not ({ } part, { } module)
+            || workspace.DocumentAt(documentUri, at) is not ({ } part, { } module)
             || part.Context.Modules.FirstOrDefault(candidate => candidate.Key == module.Key) is not { } source)
         {
             return null;

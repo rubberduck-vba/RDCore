@@ -1,10 +1,15 @@
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using NSubstitute;
+using OmniSharp.Extensions.JsonRpc;
+using OmniSharp.Extensions.JsonRpc.Server;
 using OmniSharp.Extensions.LanguageServer.Protocol;
+using RDCore.SDK.Model.Source;
+using System.Globalization;
 using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using RDCore.LanguageServer.Parsing;
 using RDCore.LanguageServer.Refactoring;
+using RDCore.LanguageServer.Symbols;
 using RDCore.LanguageServer.Workspace;
 using RDCore.LanguageServer.Workspace.Services;
 using RDCore.Parsing;
@@ -30,13 +35,15 @@ public sealed class SplitBlockRefusalTests
 {
     private static readonly string Root = Path.Combine(Path.GetTempPath(), "rdcore-split-block-ws");
 
-    private const string Split = "Attribute VB_Name = \"SplitMod\"\r\nPublic Sub Main()\r\n    Dim a As Long\r\n    a = 1\r\n#If C Then\r\n"
+    private const string Split = "Attribute VB_Name = \"SplitMod\"\r\nPublic Sub Main()\r\n    Dim a As Long\r\n    a = 1\r\n    Other 1, 2\r\n#If C Then\r\n"
         + "    If a = 1 Then\r\n#Else\r\n"
         + "    If a = 2 Then\r\n#End If\r\n        a = 3\r\n    End If\r\nEnd Sub\r\n";
 
-    private const string Plain = "Attribute VB_Name = \"PlainMod\"\r\nPublic Sub Other()\r\n    Dim zzz As Long\r\n    zzz = 1\r\nEnd Sub\r\n";
+    private const string Plain
+        = "Attribute VB_Name = \"PlainMod\"\r\nPublic Sub Other(ByVal p As Long, ByVal q As Long)\r\n    Dim zzz As Long\r\n    zzz = 1\r\nEnd Sub\r\n";
 
-    private const string Writes = "Attribute VB_Name = \"WritesMod\"\r\nPublic Sub Third()\r\n    Dim a As Long\r\n    a = 1\r\nEnd Sub\r\n";
+    private const string Writes
+        = "Attribute VB_Name = \"WritesMod\"\r\nPublic Sub Third(ByVal x As Long, ByVal y As Long)\r\n    Dim a As Long\r\n    a = 1\r\nEnd Sub\r\n";
 
     private static readonly Uri SplitDocument = DocumentUri.From(Path.Combine(Root, "SplitMod.bas")).ToUri();
 
@@ -56,8 +63,7 @@ public sealed class SplitBlockRefusalTests
     {
         var parser = new ModuleParser();
         var first = parser.Parse(SplitDocument, Split);
-        var dead = first.PrecompilerTrivia.SelectMany(root => new[] { root }.Concat(root.Descendants())).OfType<PrecompilerTriviaNode>()
-            .Where(body => body.Source.Contains("If a = 1 Then", StringComparison.Ordinal)).Take(1).Select(body => body.SourceLocation).ToArray();
+        var dead = RDCore.Tests.Symbols.TestDeadBranches.HoldingLine(first, Split, "If a = 1 Then");
         var chosen = LiveParse.Of(first, Split, [.. dead], text => parser.Parse(SplitDocument, text));
         Assert.IsNotNull(chosen.First, "the module is read from its live lines");
 
@@ -146,12 +152,82 @@ public sealed class SplitBlockRefusalTests
         Assert.IsNotEmpty(composed.Definitions(SplitDocument, new Position(3, 4)).ToList());
     }
 
+    // arm 1, the choke point every refactoring finds its module by: the request is refused with the SDK's message; a module that is not split is found.
     [TestMethod]
-    public async Task ARefactoringOfASplitModule_IsOfferedNoPlace()
+    public async Task ARefactoringsModule_IfSplit_IsRefusedWhereItIsFound_WithTheOneMessage()
     {
         var composed = (await Rename().ComposeAsync(CancellationToken.None))!;
 
-        Assert.IsNull(composed.RefactorableAt(SplitDocument, new Position(2, 8)));
-        Assert.IsNotNull(composed.RefactorableAt(PlainDocument, new Position(2, 8)));
+        var refused = Assert.ThrowsExactly<RpcErrorException>(() => composed.DocumentAt(SplitDocument, new Position(2, 8)));
+
+        Assert.AreEqual(Refusal("SplitMod"), refused.Message);
+        Assert.IsNotNull(composed.DocumentAt(PlainDocument, new Position(2, 8)));
+    }
+
+    [TestMethod]
+    public void TheOneMessage_IsTheSDKs_InEnglishAndFrench()
+    {
+        var before = CultureInfo.CurrentUICulture;
+        try
+        {
+            CultureInfo.CurrentUICulture = new CultureInfo("en");
+            var english = RefactoringTitles.RenameRefusal(RenameRefusalKind.SplitBlock, "a");
+            CultureInfo.CurrentUICulture = new CultureInfo("fr");
+            var french = RefactoringTitles.RenameRefusal(RenameRefusalKind.SplitBlock, "a");
+
+            Assert.Contains("#If", english);
+            Assert.Contains("branche #If", french);
+        }
+        finally
+        {
+            CultureInfo.CurrentUICulture = before;
+        }
+    }
+
+    // a non-rename refactoring on the split module (Sort Members): refused at the same choke, with the same message, and still served for a plain one.
+    [TestMethod]
+    public async Task SortMembers_OfASplitModule_IsRefused_AndOfAPlainOneIsNot()
+    {
+        var sut = new MoveMemberService(Rename(), _parsing);
+
+        var refused = await Assert.ThrowsExactlyAsync<RpcErrorException>(() => sut.SortOfferAsync(SplitDocument, CancellationToken.None));
+
+        Assert.AreEqual(Refusal("SplitMod"), refused.Message);
+        _ = await sut.SortOfferAsync(PlainDocument, CancellationToken.None);
+    }
+
+    // arm 2, through a refactoring that is no rename: a procedure a split module calls, on a line the editor may read wrongly, is not reordered.
+    [TestMethod]
+    public async Task ReorderingParameters_OfAProcedureASplitModuleWrites_IsRefusedWithTheMessage_AndOfAnotherIsNot()
+    {
+        var sut = new ParameterReorderService(Rename());
+
+        var written = await sut.OfferAsync(PlainDocument, new SourcePosition(1, 12), CancellationToken.None);
+        var unwritten = await sut.OfferAsync(WritesDocument, new SourcePosition(1, 12), CancellationToken.None);
+
+        Assert.AreEqual(Refusal("Other"), written!.Value.Refusal);
+        Assert.IsNull(unwritten!.Value.Refusal);
+    }
+
+    // arm 3: a module the refactoring edits is split, whichever module it is asked at.
+    [TestMethod]
+    public async Task AModuleTheEditWritesIn_IfSplit_IsRefused_WhateverTheNameIs()
+    {
+        var composed = (await Rename().ComposeAsync(CancellationToken.None))!;
+        var (part, plain) = composed.DocumentOf(PlainDocument)!.Value;
+        var (_, split) = composed.DocumentOf(SplitDocument)!.Value;
+
+        Assert.AreEqual(Refusal("zzz"), RenameWorkspace.SplitMessageOf(part, plain, "zzz", [split]));
+        Assert.IsNull(RenameWorkspace.SplitMessageOf(part, plain, "zzz", [plain]));
+    }
+
+    // the word test is lexical and whole: a name that is only inside other words of a split module does not refuse.
+    [TestMethod]
+    public async Task AShortName_ThatIsOnlyInsideOtherWordsOfASplitModule_RefusesNothing()
+    {
+        var composed = (await Rename().ComposeAsync(CancellationToken.None))!;
+        var (part, plain) = composed.DocumentOf(PlainDocument)!.Value;
+
+        Assert.IsNull(RenameWorkspace.SplitMessageOf(part, plain, "i"));
     }
 }

@@ -96,8 +96,7 @@ internal sealed class GenerateFromUseService(RenameService rename, IParsingClien
         if (await PlannedAsync(documentUri, range, written: true, created: false, token) is not
             { Plan: { } plan, Part: var part, Module: var module, Referencing: var referencing })
         {
-            return new GenerateFromUseAnswer(
-                null, null, await rename.SplitMessageAsync(documentUri, range.Start, token) ?? Format("GenerateFromUse_Nothing"));
+            return new GenerateFromUseAnswer(null, null, Format("GenerateFromUse_Nothing"));
         }
 
         var version = module.Document.Version;
@@ -120,10 +119,9 @@ internal sealed class GenerateFromUseService(RenameService rename, IParsingClien
             edited.Add((document, text, parse, edit.Edits));
         }
 
-        // MS-VBAL §3.4: the modules it writes in, and the split ones that write the name, are read by the editor otherwise than by the program.
-        if (RenameWorkspace.SplitRefusal(part, module, plan.Name, edited.Select(each => each.Module)) is { } split)
+        if (RenameWorkspace.SplitMessageOf(part, module, plan.Name, edited.Select(each => each.Module)) is { } split)
         {
-            return new GenerateFromUseAnswer(version, null, split.ToMessage(RenameWorkspace.Locator(part)));
+            return new GenerateFromUseAnswer(version, null, split);
         }
 
         if (Verified(part, plan.Name, plan.Written, edited, referencing: referencing, procedure: plan.Shape is not GenerateFromUseShape.Variable) is
@@ -212,7 +210,7 @@ internal sealed class GenerateFromUseService(RenameService rename, IParsingClien
     {
         var at = new OmniSharp.Extensions.LanguageServer.Protocol.Models.Position(range.Start.Line, range.Start.Character);
         if (await rename.ComposeAsync(token) is not { } workspace
-            || workspace.RefactorableAt(documentUri, at) is not ({ } part, { } module)
+            || workspace.DocumentAt(documentUri, at) is not ({ } part, { } module)
             || part.Context.Modules.FirstOrDefault(candidate => candidate.Key == module.Key) is not { } source)
         {
             return null;

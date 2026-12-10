@@ -162,14 +162,18 @@ internal sealed class CodeActions(
             return [];
         }
 
+        // MS-VBAL §3.4: a module the program reads from its live lines is read otherwise by the editor, which edits it by none of its refactorings and by
+        // no fix that deletes code (SplitRefusal).
+        var split = workspace.DocumentOf(documentUri) is { Module.Split: true };
+
         // a client that asks for some kinds of actions only is answered those: a kind is asked for with the kinds under it.
         var only = request.Context.Only?.Select(kind => kind.ToString()).ToList();
-        bool IsAsked(CodeActionKind kind) => only is not { Count: > 0 }
-            || only.Any(asked => kind.ToString() == asked || kind.ToString().StartsWith(asked + ".", StringComparison.Ordinal));
+        bool IsAsked(CodeActionKind kind)
+            => !(split && (kind.ToString().StartsWith("refactor", StringComparison.Ordinal) || kind == CodeActionHandler.SourceSortMembers))
+            && (only is not { Count: > 0 }
+                || only.Any(asked => kind.ToString() == asked || kind.ToString().StartsWith(asked + ".", StringComparison.Ordinal)));
 
         int? version = documents.TryGetDocument(documentUri, out var held) ? held.Version : null;
-        // MS-VBAL §3.4: a fix that deletes code is made from the module as written; one the program reads from its live lines would delete code that runs.
-        var split = workspace.DocumentOf(documentUri) is { Module.Split: true };
         var actions = new List<CodeAction>();
         var offered = new HashSet<Position>();
         var parameters = new HashSet<Position>();

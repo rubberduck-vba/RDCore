@@ -23,7 +23,7 @@ public sealed class DeadBranchesHandlerTests
     private static DeadBranchesParams Asked(Uri? root = null)
     {
         var parse = new ModuleParser().Parse(new Uri("file:///c:/ws/Program.bas"), Module);
-        return new DeadBranchesParams { WorkspaceRoot = root, PrecompilerTriviaJson = HostSymbolsDefine.PrecompilerTriviaJsonOf(parse) };
+        return new DeadBranchesParams { WorkspaceRoot = root, PrecompilerTriviaJson = DefineSymbolsParams.PrecompilerTriviaJsonOf(parse) };
     }
 
     private static DefineSymbolsHandler Handler(IEnvironmentSessionProvider provider, IProjectAnalysisSessions? analyses = null)

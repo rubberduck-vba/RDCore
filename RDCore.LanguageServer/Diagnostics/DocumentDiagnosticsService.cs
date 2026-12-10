@@ -199,6 +199,14 @@ internal sealed class DocumentDiagnosticsService(
         return await AnalyzePhaseAsync(document, AnalysisPhase.All, token, progress) ?? throw IncomingDocumentChanges.ContentModified();
     }
 
+    // MS-VBAL §3.4: a module read from its live lines is redefined in the host from that parse, and the host's facts are not joined to its tree before it is.
+    private async Task<ModuleParseResult> ParseRedefinedAsync(Uri documentUri, CancellationToken token)
+    {
+        _ = await parsing.ParseDocumentAsync(documentUri, token);
+        await parsing.WhenRedefinedAsync(documentUri, token);
+        return await parsing.ParseDocumentAsync(documentUri, token);
+    }
+
     public async Task<ModuleSemanticsDto?> SemanticsAsync(Uri module, CancellationToken token)
     {
         var documentUri = RDCoreDocument.FileOf(module);
@@ -208,10 +216,7 @@ internal sealed class DocumentDiagnosticsService(
         }
 
         // the host has a module under the name RD-VBA gives it: a block's is its header's.
-        var parseResult = await parsing.ParseDocumentAsync(documentUri, token);
-        // MS-VBAL §3.4: a module read from its live lines is redefined in the host from that parse; the host's facts are not joined to the tree before it is.
-        await parsing.WhenRedefinedAsync(documentUri, token);
-        parseResult = await parsing.ParseDocumentAsync(documentUri, token);
+        var parseResult = await ParseRedefinedAsync(documentUri, token);
         if (new RDCoreDocument(documentUri, parseResult).NameOf(module) is not { } moduleName)
         {
             return null;
@@ -262,10 +267,7 @@ internal sealed class DocumentDiagnosticsService(
         }
 
         progress?.Report(new WorkProgressStep(ProgressMessages.Parsing, 0));
-        var parseResult = await parsing.ParseDocumentAsync(documentUri, token);
-        // MS-VBAL §3.4: a module read from its live lines is redefined in the host from that parse; the host's facts are not joined to the tree before it is.
-        await parsing.WhenRedefinedAsync(documentUri, token);
-        parseResult = await parsing.ParseDocumentAsync(documentUri, token);
+        var parseResult = await ParseRedefinedAsync(documentUri, token);
         // the module is named the way the workspace sync names it when it defines it in the host. The host answers a request for the static phase at once, and one
         // for the runtime phase when it has evaluated the code: the phases are asked for apart so that what is ready is not kept waiting for what is not. A document
         // that is no file is no module the host has - one of the workspace may have its name - and is analyzed for its syntax alone.

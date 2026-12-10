@@ -144,6 +144,27 @@ public sealed class SplitBlockRunTests
         Assert.IsTrue(result.Diagnostics!.Any(error => error.StartsWith(description, StringComparison.Ordinal)), string.Join("; ", result.Diagnostics!));
     }
 
+    // the directives' own errors stay (MS-VBA refuses a stray #End If): a legal split block plus one elsewhere is refused by the directive, not by the block.
+    [TestMethod]
+    public async Task ALegalSplitBlock_WithAStrayEndIfDirective_IsRefusedWithTheDirectivesError()
+    {
+        var result = await RunAsync(true,
+            "    Dim a As Variant: a = 1",
+            "#If C Then",
+            "    If a = 1 Then",
+            "#Else",
+            "    If a = 2 Then",
+            "#End If",
+            "        Debug.Print \"yes\"",
+            "    End If",
+            "#End If");
+
+        Assert.AreEqual(ExecutionOutcome.SyntaxError, result.Outcome, result.ErrorMessage);
+        Assert.IsFalse(result.Output.Any(), "nothing ran");
+        Assert.IsFalse(
+            result.Diagnostics!.Any(error => error.StartsWith("End If without block If", StringComparison.Ordinal)), string.Join("; ", result.Diagnostics!));
+    }
+
     // a real syntax error of a split block's member is its own, said once; the block's is not said in its place.
     [TestMethod]
     public async Task ASplitBlocksMemberWithARealSyntaxError_IsRefusedWithThatError()
@@ -180,15 +201,16 @@ public sealed class SplitBlockRunTests
             result.Diagnostics!.Any(error => error.StartsWith("End If without block If", StringComparison.Ordinal)), string.Join("; ", result.Diagnostics!));
     }
 
-    // the dead branch's last statement ends in a line continuation: the blanked line has none, and the line after it is not joined to it.
+    // a continued statement of the dead branch is blanked with its lines, which keep their places: the lines after them are not joined to one another.
     [TestMethod]
-    public async Task ADeadBranchWhoseLastStatementIsContinued_DoesNotJoinTheLineAfterIt()
+    public async Task AContinuedStatementOfTheDeadBranch_IsBlankedWithItsLines()
     {
         var result = await RunAsync(false,
             "    Dim a As Variant: a = 1",
             "#If C Then",
             "    If a = 1 Then",
             "    Debug.Print \"dead\" & _",
+            "        \"more\"",
             "#Else",
             "    If a = 1 Then",
             "#End If",

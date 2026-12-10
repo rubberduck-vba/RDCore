@@ -300,7 +300,7 @@ internal sealed class ExtractMethodService(RenameService rename, IParsingClientS
     {
         if (await ExtractionOfAsync(kind, documentUri, range, token) is not { } extraction)
         {
-            return new(null, await rename.SplitMessageAsync(documentUri, range.Start, token) ?? Format("ExtractMethodSelection_NoStatement"));
+            return new(null, Format("ExtractMethodSelection_NoStatement"));
         }
 
         if (extraction.Plan is not { } plan)
@@ -673,7 +673,7 @@ internal sealed class ExtractMethodService(RenameService rename, IParsingClientS
     private async Task<Extraction?> ExtractionOfAsync(string kind, Uri documentUri, SourceRange range, CancellationToken token)
     {
         if (await rename.ComposeAsync(token) is not { } workspace
-            || workspace.RefactorableAt(documentUri, new OmniSharp.Extensions.LanguageServer.Protocol.Models.Position(range.Start.Line, range.Start.Character))
+            || workspace.DocumentAt(documentUri, new OmniSharp.Extensions.LanguageServer.Protocol.Models.Position(range.Start.Line, range.Start.Character))
                 is not ({ } part, { } module)
             || BasicProgramText.IsProgram(module.Document.Id.Uri.GetFileSystemPath())
             || module.Parse.SyntaxTree is not { } tree

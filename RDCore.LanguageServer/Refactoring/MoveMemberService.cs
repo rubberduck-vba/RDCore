@@ -53,8 +53,7 @@ internal sealed class MoveMemberService(RenameService rename, IParsingClientServ
         if (await ModuleAtAsync(documentUri, range, token) is not { } module
             || MemberMoves.Plan(module.Parse, module.Source, range, direction) is not { } plan)
         {
-            return new MemberMoveAnswer(
-                documentUri, null, null, await rename.SplitMessageAsync(documentUri, range.Start, token) ?? Format("MoveMember_Nothing"));
+            return new MemberMoveAnswer(documentUri, null, null, Format("MoveMember_Nothing"));
         }
 
         var version = module.Document.Version;
@@ -96,7 +95,7 @@ internal sealed class MoveMemberService(RenameService rename, IParsingClientServ
     // for a program, which has no procedures to move.
     private async Task<RenameWorkspace.DocumentModule?> ModuleAtAsync(Uri documentUri, SourceRange range, CancellationToken token)
         => await rename.ComposeAsync(token) is { } workspace
-            && workspace.RefactorableAt(documentUri, new OmniSharp.Extensions.LanguageServer.Protocol.Models.Position(range.Start.Line, range.Start.Character))
+            && workspace.DocumentAt(documentUri, new OmniSharp.Extensions.LanguageServer.Protocol.Models.Position(range.Start.Line, range.Start.Character))
                 is (_, { } module)
             && !IsProgram(module)
             ? module
@@ -105,7 +104,7 @@ internal sealed class MoveMemberService(RenameService rename, IParsingClientServ
     // the modules of a document of the workspace, its own first, then each block's; none for a document of no module, and for a program.
     private async Task<IReadOnlyList<RenameWorkspace.DocumentModule>> ModulesOfAsync(Uri documentUri, CancellationToken token)
         => await rename.ComposeAsync(token) is { } workspace && workspace.ModulesOf(documentUri) is { Count: > 0 } modules && !IsProgram(modules[0])
-            ? modules
+            ? [.. modules.Select(workspace.Editable)]
             : [];
 
     private static bool IsProgram(RenameWorkspace.DocumentModule module) => BasicProgramText.IsProgram(module.Document.Id.Uri.GetFileSystemPath());

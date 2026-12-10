@@ -777,7 +777,7 @@ internal static class ModuleWorkspace
 
         var answer = new DefineSymbolsHandler(provider, Substitute.For<RDCore.Runtime.Support.Host.IProjectAnalysisSessions>(),
             Substitute.For<IErrorDetailsRecorder>(), NullLogger<DefineSymbolsHandler>.Instance)
-            .DeadBranchesOf(new DeadBranchesParams { PrecompilerTriviaJson = HostSymbolsDefine.PrecompilerTriviaJsonOf(parse) });
+            .DeadBranchesOf(new DeadBranchesParams { PrecompilerTriviaJson = DefineSymbolsParams.PrecompilerTriviaJsonOf(parse) });
         return answer.Composed ? LiveParse.Of(parse, source, [.. answer.DeadBranches], text => parser.Parse(file, text)) : parse;
     }
 
@@ -794,13 +794,13 @@ internal static class ModuleWorkspace
         var parsed = modules.Select(module =>
         {
             var parse = parser.Parse(Wire.FileUri(Path.Combine(Root, $"{module.Name}.{module.Extension}")), module.Source);
-            Assert.IsTrue(syntaxErrors || parse.IsSuccess, $"{module.Name}: {string.Join("; ", parse.SyntaxErrors.Select(error => error.Verbose))}");
 
             // as the language server does: the parse of a form has what its designer declares, which the parser does not read.
             parse = parse with { Designer = forms?.FirstOrDefault(form => form.Name == module.Name).Designer };
 
             // as the language server and the program loader do (MS-VBAL §3.4): a module whose blocks a #If branch splits is read from its live lines.
             parse = Chosen(sessionProvider, parser, parse.SyntaxTree?.SourceLocation.Uri, module.Source, parse);
+            Assert.IsTrue(syntaxErrors || parse.IsSuccess, $"{module.Name}: {string.Join("; ", parse.SyntaxErrors.Select(error => error.Verbose))}");
             return (Module: module, Uri: new UriBuilder(workspaceRoot) { Fragment = module.Name }.Uri, Parse: parse);
         }).ToArray();
 

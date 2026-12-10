@@ -183,7 +183,7 @@ internal sealed class WorkspaceProgramLoader(
             if (parse.PrecompilerTrivia.Length > 0)
             {
                 // a referenced project's module is loaded in the run session, with its constants, as the loader evaluates it: so is its choice.
-                var answer = define.DeadBranchesOf(new DeadBranchesParams { PrecompilerTriviaJson = HostSymbolsDefine.PrecompilerTriviaJsonOf(parse) });
+                var answer = define.DeadBranchesOf(new DeadBranchesParams { PrecompilerTriviaJson = DefineSymbolsParams.PrecompilerTriviaJsonOf(parse) });
                 if (answer.Composed)
                 {
                     parse = LiveParse.Of(

@@ -96,16 +96,6 @@ internal sealed class RenameService(
     // the workspace as it was composed last, for as long as no document changed: a prepared rename, the rename and the code actions of a line are of one.
     private readonly WorkspaceCompositionCache _compositions = compositions ?? new();
 
-
-    /// <summary>
-    /// The message a refactoring asked at a position refuses with when the module there is read from its live lines by the program
-    /// (MS-VBAL §3.4); none otherwise.
-    /// </summary>
-    /// <param name="documentUri">The document.</param>
-    /// <param name="position">The position the refactoring is asked at.</param>
-    /// <param name="token">A token that cancels the composition.</param>
-    internal async Task<string?> SplitMessageAsync(Uri documentUri, SourcePosition position, CancellationToken token)
-        => await ComposeAsync(token) is { } workspace ? workspace.SplitMessageAt(documentUri, new Position(position.Line, position.Character)) : null;
     /// <summary>
     /// What a rename at a position of a document would rename: the name there, and the name it is declared with.
     /// </summary>
@@ -357,30 +347,18 @@ internal sealed class RenameWorkspace
     /// <param name="documentUri">The document.</param>
     /// <param name="position">The position, in the document's text.</param>
     internal (ProjectPart Part, DocumentModule Module)? DocumentAt(Uri documentUri, Position position)
-        => ModuleAt(documentUri, position) is { } module ? (PartOf(module), module) : null;
+        => ModuleAt(documentUri, position) is { } module ? (PartOf(module), Editable(module)) : null;
 
-    /// <summary>
-    /// The document and module at a position, for a refactoring to edit: none for a module the program reads from its live lines, which the editor reads as
-    /// written (<see cref="SplitRefusal"/>; <strong>MS-VBAL §3.4</strong>).
-    /// </summary>
-    internal (ProjectPart Part, DocumentModule Module)? RefactorableAt(Uri documentUri, Position position)
-        => DocumentAt(documentUri, position) is { Module.Split: false } found ? found : null;
+    // Only a refactoring finds its module by DocumentAt: the choke point every refactoring goes through (offers, prepare and apply requests, resolves) for the
+    // first arm of SplitRefusal (MS-VBAL §3.4). The refusal is the request's error, with the SDK's message.
+    internal DocumentModule Editable(DocumentModule module)
+        => module.Split
+            ? throw new RpcErrorException(
+                ErrorCodes.RequestFailed, error: null!, SplitMessageOf(PartOf(module), module, SymbolUri.ModuleNameOf(module.Module))!)
+            : module;
 
-    /// <summary>
-    /// Why a refactoring asked at a position is refused when the module there is one the program reads from its live lines (<see cref="SplitRefusal"/>); the
-    /// message is the one a rename of it gives. <see langword="null"/> when it is not.
-    /// </summary>
-    internal string? SplitMessageAt(Uri documentUri, Position position)
-        => DocumentAt(documentUri, position) is { Module.Split: true } found
-            ? new RenameRefusal(RenameRefusalKind.SplitBlock, SymbolUri.ModuleNameOf(found.Module.Module)).ToMessage(Locator(found.Part))
-            : null;
-
-    /// <summary>
-    /// Why an edit of a module other than the one it is asked at is refused (<see cref="SplitRefusal"/>): the module is split, or a split
-    /// module of the project
-    /// writes the name the edit changes. <see langword="null"/> when neither is.
-    /// </summary>
-    internal string? SplitMessageOf(ProjectPart part, DocumentModule at, string name, IEnumerable<DocumentModule>? edited = null)
+    // the message of SplitRefusal, which every refactoring that reads or edits a module the program reads from its live lines refuses with.
+    internal static string? SplitMessageOf(ProjectPart part, DocumentModule at, string name, IEnumerable<DocumentModule>? edited = null)
         => SplitRefusal(part, at, name, edited)?.ToMessage(Locator(part));
 
     // the projects of the workspace, the primary one first; a document is asked of the first that has it, which is the project that loaded it first. A file that

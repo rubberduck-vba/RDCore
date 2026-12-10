@@ -3,6 +3,7 @@ using Microsoft.Extensions.Logging;
 using RDCore.LanguageServer.Progress;
 using RDCore.LanguageServer.Workspace;
 using RDCore.LanguageServer.Workspace.Services;
+using RDCore.SDK.Client;
 using RDCore.SDK.Model.AST;
 using RDCore.SDK.Model.AST.Declarations;
 using RDCore.SDK.Model.Source;
@@ -53,12 +54,9 @@ internal interface IParsingClientService
     Task<ModuleParseResult> ParseFragmentAsync(Uri documentUri, string source, CancellationToken token);
 
     /// <summary>
-    /// Parses source that is not a workspace document, as <see cref="ParseFragmentAsync"/> does, and chooses between the parse of the text as written and of
-    /// its live lines (<strong>MS-VBAL §3.4</strong>), as the host evaluates its directives: for a fragment that is defined in the host.
+    /// Parses a fragment that is defined in the host, as <see cref="ParseFragmentAsync"/> does, and chooses its parse as a document's
+    /// (<strong>MS-VBAL §3.4</strong>).
     /// </summary>
-    /// <param name="documentUri">The URI the parse result is addressed under.</param>
-    /// <param name="source">The source to parse.</param>
-    /// <param name="token">A token that cancels the request.</param>
     Task<ModuleParseResult> ParseFragmentLiveAsync(Uri documentUri, string source, CancellationToken token);
 
     /// <summary>
@@ -90,34 +88,19 @@ internal interface IParsingClientService
     /// Asks the host again which branches are dead, for every cached parse that has directives, and keeps the parse each makes of the module (MS-VBAL §3.4): a
     /// project's constants, or a host started again, make other branches dead.
     /// </summary>
-    /// <param name="token">A token that cancels the choice.</param>
     Task RechooseAsync(CancellationToken token);
 
     /// <summary>
     /// Waits until the host has been told of the module as the program reads it, when the parse kept of the document is of its live lines
-    /// (<see cref="ModuleParseResult.First"/>): the host's facts are of that parse's nodes, whose positional identities collide with those of the parse as
-    /// written. Ends at once for any other document, and after a cap that is not a budget for a host that never redefines.
+    /// (<see cref="ModuleParseResult.First"/>): the host's facts are of that parse's nodes, and their positional identities collide with those of the parse as
+    /// written. Ends at once for any other document, and after a cap for a host that never redefines.
     /// </summary>
-    /// <param name="documentUri">The document.</param>
-    /// <param name="token">A token that cancels the wait.</param>
     Task WhenRedefinedAsync(Uri documentUri, CancellationToken token);
 
     /// <summary>
-    /// Says the host has been told of the document's module as of its last parse.
+    /// Says the host has been told of a document's module as of its last parse, or of every document's when none is given.
     /// </summary>
-    /// <param name="documentUri">The document.</param>
-    void Redefined(Uri documentUri);
-
-    /// <summary>
-    /// Says the host has been told of every document's module as of its last parse: a workspace's definition.
-    /// </summary>
-    void RedefinedAll();
-
-    /// <summary>
-    /// Raised when a choice that waited for the host (<strong>MS-VBAL §3.4</strong>) is settled and its parse kept: what ran meanwhile skipped the module,
-    /// which has no parse of this version to define until now.
-    /// </summary>
-    event Action<Uri>? ChoiceSettled;
+    void Redefined(Uri? documentUri = null);
 
     /// <summary>
     /// Asks the parsing server for the lexical tokens of a text, and caches nothing.
@@ -358,13 +341,11 @@ internal sealed class ParsingClientService(
             ? WithDesigner(ParserJson.Unwrap(envelope), DesignerOf(document))
             : ModuleParseResult.Failed(new SourceLocation(documentUri, SourceRange.Empty), "the parser returned no result");
 
-        // MS-VBAL §3.4: a module with a #If is read from the lines that are live when a block of it is split by a branch. The choice is made here, before the
-        // parse is kept or any caller is answered: while it is made the parse is not cached, so that nothing is defined, loaded or sent from the
-        // text as written.
-        var asked = false;
+        // MS-VBAL §3.4: the choice is made here, before the parse is kept or any caller is answered. Until it is, the versioned TryGetCached answers no parse
+        // of this version, so that nothing is defined, loaded or sent from the text as written (Choosing); whoever asked for the parse is answered the
+        // chosen one, and syncs the document after it.
         if (envelope is not null && result.PrecompilerTrivia.Length > 0)
         {
-            asked = !_dead.ContainsKey($"{ProjectOf(documentUri).Root}|{HostSymbolsDefine.PrecompilerTriviaJsonOf(result)}");
             result = await ChooseAsync(documentUri, ModuleSourceOf(document), result, token);
         }
 
@@ -389,12 +370,6 @@ internal sealed class ParsingClientService(
             }
         }
 
-        // a sync that ran while the choice was outstanding found no parse of this version and skipped the module: it is synced again, from the parse chosen.
-        if (asked)
-        {
-            ChoiceSettled?.Invoke(documentUri);
-        }
-
         if (logger.IsEnabled(LogLevel.Information))
         {
             logger.LogInformation("📄 Parsed {uri}: {status}", documentUri,
@@ -414,18 +389,16 @@ internal sealed class ParsingClientService(
     // JSON is the key, since the constants are the host's.
     private readonly ConcurrentDictionary<string, ImmutableArray<SourceLocation>> _dead = new();
 
-    // how long a host that has not composed its session is waited for: a cap on a hang, not a budget.
-    private static readonly TimeSpan HostWaitCap = TimeSpan.FromMinutes(1);
+    // the caps on a hang, not budgets: a host that has composed no session is asked again every HostRetryEvery for HostWaitCap, then the module is read as
+    // written; a pull waits RedefiningCap for the host to be told of a module.
+    internal TimeSpan HostWaitCap { get; init; } = TimeSpan.FromMinutes(1);
 
-    // how often a host that has composed no session is asked again.
     internal TimeSpan HostRetryEvery { get; init; } = TimeSpan.FromMilliseconds(250);
 
-    public event Action<Uri>? ChoiceSettled;
+    internal TimeSpan RedefiningCap { get; init; } = TimeSpan.FromSeconds(30);
 
-    // the documents whose parse is of their live lines and whose module the host has not been told of since: Redefining, the state diagnostics pulls wait on.
+    // Redefining: the documents whose parse is of their live lines and whose module the host has not been told of since.
     private readonly ConcurrentDictionary<Uri, TaskCompletionSource> _redefining = new();
-
-    private static readonly TimeSpan RedefiningCap = TimeSpan.FromSeconds(30);
 
     public async Task WhenRedefinedAsync(Uri documentUri, CancellationToken token)
     {
@@ -445,19 +418,14 @@ internal sealed class ParsingClientService(
         }
     }
 
-    public void Redefined(Uri documentUri)
+    public void Redefined(Uri? documentUri = null)
     {
-        if (_redefining.TryRemove(documentUri, out var redefining))
+        foreach (var uri in documentUri is null ? _redefining.Keys : [documentUri])
         {
-            _ = redefining.TrySetResult();
-        }
-    }
-
-    public void RedefinedAll()
-    {
-        foreach (var uri in _redefining.Keys)
-        {
-            Redefined(uri);
+            if (_redefining.TryRemove(uri, out var redefining))
+            {
+                _ = redefining.TrySetResult();
+            }
         }
     }
 
@@ -493,7 +461,7 @@ internal sealed class ParsingClientService(
         // the other (a lone document's implicit project is one). That session is composed by the sync, which waits for every parse: a document of another
         // project is not waited for, and is read as written until the next choice (RechooseAsync).
         var (root, primary) = ProjectOf(documentUri);
-        var json = HostSymbolsDefine.PrecompilerTriviaJsonOf(first);
+        var json = DefineSymbolsParams.PrecompilerTriviaJsonOf(first);
         var key = $"{root}|{json}";
         if (!_dead.TryGetValue(key, out var dead))
         {

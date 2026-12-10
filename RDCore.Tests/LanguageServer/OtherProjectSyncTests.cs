@@ -36,6 +36,8 @@ public sealed class OtherProjectSyncTests
     private readonly List<DefineSymbolsParams> _defined = [];
     private readonly List<Uri> _analyzed = [];
     private readonly List<Uri> _released = [];
+    // the modules whose live lines are still being chosen: the parse of the version is not cached yet.
+    private readonly HashSet<string> _pending = [];
     private readonly List<(WorkspaceDocument Document, ModuleParseResult Parse)> _modules = [];
 
     public OtherProjectSyncTests()
@@ -110,7 +112,13 @@ public sealed class OtherProjectSyncTests
     private bool Cached(NSubstitute.Core.CallInfo call, int parseAt)
     {
         var uri = ((Uri)call[0]).AbsoluteUri;
-        var parse = _modules.FirstOrDefault(module => module.Document.Id.Uri.ToUri().AbsoluteUri == uri).Parse;
+        var (document, parse) = _modules.FirstOrDefault(module => module.Document.Id.Uri.ToUri().AbsoluteUri == uri);
+        if (document is not null && _pending.Contains(document.Name))
+        {
+            call[parseAt] = null!;
+            return false;
+        }
+
         call[parseAt] = parse;
         return parse is not null;
     }
@@ -170,6 +178,22 @@ public sealed class OtherProjectSyncTests
         await sut.SyncWorkspaceAsync(CancellationToken.None, replace: true);
 
         CollectionAssert.AreEqual(new[] { SymbolUri.Root(Tools).AbsoluteUri }, _released.Select(root => root.AbsoluteUri).ToArray());
+    }
+
+    // MS-VBAL §3.4: a module whose live lines are still being chosen when a sync runs is not cached by its version, so that sync defines nothing of it; the
+    // document sync that follows its awaited parse defines it, with no further edit (the editor's parse is followed by it: DocumentLifecycleService).
+    [TestMethod]
+    public async Task AModuleWhoseChoiceWasPendingWhenASyncRan_IsDefinedBy_TheDocumentSyncThatFollowsItsParse()
+    {
+        var sut = Sut();
+        _pending.Add("Helpers");
+        await sut.SyncWorkspaceAsync(CancellationToken.None);
+        CollectionAssert.DoesNotContain(CodeLoadedUnder(Tools), Addresses(Tools, "Helpers")[0], "the sync that ran while it was pending defined nothing of it");
+
+        _pending.Clear();
+        await sut.SyncDocumentAsync(_modules.Single(module => module.Document.Name == "Helpers").Document.Id.Uri.ToUri(), CancellationToken.None);
+
+        CollectionAssert.Contains(CodeLoadedUnder(Tools), Addresses(Tools, "Helpers")[0]);
     }
 
     [TestMethod]

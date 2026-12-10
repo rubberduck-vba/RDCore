@@ -264,34 +264,8 @@ internal sealed class SymbolSyncService(
         return moduleUri;
     }
 
-    // a document whose choice of parse waited for the host is synced when it settles (IParsingClientService.ChoiceSettled):
-    // the syncs that ran meanwhile skipped it.
-    private int _listening;
-
-    private void SyncWhenChosen()
-    {
-        if (Interlocked.Exchange(ref _listening, 1) == 0)
-        {
-            parsing.ChoiceSettled += uri => _ = SyncChosenAsync(uri);
-        }
-    }
-
-    private async Task SyncChosenAsync(Uri documentUri)
-    {
-        try
-        {
-            await SyncDocumentAsync(documentUri, CancellationToken.None);
-        }
-        catch (Exception exception)
-        {
-            logger.LogError(exception, "❌ {uri} could not be synced once its parse was chosen.", documentUri);
-        }
-    }
-
     public async Task SyncWorkspaceAsync(CancellationToken token, IProgress<WorkProgressStep>? progress = null, bool replace = false)
     {
-        SyncWhenChosen();
-
         // what this sync did not define or load, and the modules whose code it loaded: those it did not reach, when it is cancelled, are not loaded either.
         var failed = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var loaded = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -417,7 +391,7 @@ internal sealed class SymbolSyncService(
         finally
         {
             Volatile.Write(ref _unsynced, failed);
-            parsing.RedefinedAll();
+            parsing.Redefined();
         }
     }
 

@@ -99,7 +99,7 @@ internal sealed class ParameterReorderService(RenameService rename)
     public async Task<(string Title, string? Refusal)?> OfferAsync(Uri documentUri, SourcePosition position, CancellationToken token)
     {
         if (await rename.ComposeAsync(token) is not { } workspace
-            || workspace.RefactorableAt(documentUri, new Position(position.Line, position.Character)) is not ({ } part, { } module))
+            || workspace.DocumentAt(documentUri, new Position(position.Line, position.Character)) is not ({ } part, { } module))
         {
             return null;
         }
@@ -112,7 +112,8 @@ internal sealed class ParameterReorderService(RenameService rename)
         }
 
         var plan = ParameterReorder.Plan(part.Context, target, Identity(target));
-        return (ParameterReorderRefusal.Title(target.Name), plan.Refusal?.ToMessage(RenameWorkspace.Locator(part)));
+        return (ParameterReorderRefusal.Title(target.Name),
+            RenameWorkspace.SplitMessageOf(part, module, target.Name) ?? plan.Refusal?.ToMessage(RenameWorkspace.Locator(part)));
     }
 
     private sealed record class Planned(RenameWorkspace.ProjectPart Part, RenameWorkspace.DocumentModule Module, ParameterReorderTarget Target, ParameterReorderPlan Plan);
@@ -124,11 +125,9 @@ internal sealed class ParameterReorderService(RenameService rename)
         Uri documentUri, SourcePosition position, IReadOnlyList<RefactorAnswer>? answers, CancellationToken token)
     {
         if (await rename.ComposeAsync(token) is not { } workspace
-            || workspace.RefactorableAt(documentUri, new Position(position.Line, position.Character)) is not ({ } part, { } module))
+            || workspace.DocumentAt(documentUri, new Position(position.Line, position.Character)) is not ({ } part, { } module))
         {
-            return (null, await rename.SplitMessageAsync(documentUri, position, token) is { } split
-                ? new Refusal("reorderParameters.splitBlock", split, null)
-                : RefusalOf(null, new(ParameterReorderRefusalKind.NoProcedure, string.Empty)));
+            return (null, RefusalOf(null, new(ParameterReorderRefusalKind.NoProcedure, string.Empty)));
         }
 
         var (target, refused) = ParameterReorder.Prepare(
@@ -138,8 +137,7 @@ internal sealed class ParameterReorderService(RenameService rename)
             return (null, RefusalOf(part, refused!));
         }
 
-        // MS-VBAL §3.4: a split module of the project that writes the name is read by the editor otherwise than by the program: a caller may be missed.
-        if (workspace.SplitMessageOf(part, module, target.Name) is { } split)
+        if (RenameWorkspace.SplitMessageOf(part, module, target.Name) is { } split)
         {
             return (null, new Refusal("reorderParameters.splitBlock", split, null));
         }

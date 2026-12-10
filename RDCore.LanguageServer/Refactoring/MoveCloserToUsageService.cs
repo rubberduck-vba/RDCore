@@ -142,7 +142,7 @@ internal sealed class MoveCloserToUsageService(RenameService rename)
     private async Task<(Planned? Planned, CloserToUsageNotice? Refusal)> PlannedAsync(Uri documentUri, SourcePosition position, CancellationToken token)
     {
         if (await rename.ComposeAsync(token) is not { } workspace
-            || workspace.RefactorableAt(documentUri, new Position(position.Line, position.Character)) is not ({ } part, { } module)
+            || workspace.DocumentAt(documentUri, new Position(position.Line, position.Character)) is not ({ } part, { } module)
             || part.Context.Modules.FirstOrDefault(candidate => candidate.Is(module.Module, module.WrittenIn)) is not { } source)
         {
             return (null, new(CloserToUsageRefusalKind.NotAVariable, string.Empty));

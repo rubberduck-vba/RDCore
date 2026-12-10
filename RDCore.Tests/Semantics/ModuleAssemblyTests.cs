@@ -323,6 +323,27 @@ public sealed class ModuleAssemblyTests
         Assert.AreEqual("Adds.", symbols.OfType<VBTypeMemberSymbol>().Single(symbol => symbol.Name == "Add").GetProperty(SymbolProperties.DocString));
     }
 
+    // MS-VBAL §3.4: a part read from its live lines has the parse of its text as written beside it; the module's is assembled from every part's, a part
+    // that has none contributing its own, so that what the excluded branches say of the module covers every part.
+    [TestMethod]
+    public void TheParsesAsWritten_OfTheParts_AreAssembledAsTheirModuleIs_FromEveryPart()
+    {
+        var plainPart = PartsOf(First, "Helpers", ModuleType.StdModule, "Attribute VB_Name = \"Helpers\"|Public Sub Add()|End Sub").ToArray();
+        var live = "Partial Module Helpers|Public Sub Report()|End Sub|End Module";
+        var written = "Partial Module Helpers|Public Sub Report()|End Sub|Public Sub OnlyAsWritten()|End Sub|End Module";
+        var parts = PartsOf(Second, "Second", ModuleType.StdModule, live).ToArray();
+        var asWritten = PartsOf(Second, "Second", ModuleType.StdModule, written).Single(part => part.Name == "Helpers").Parse;
+        var at = Array.FindIndex(parts, part => part.Name == "Helpers");
+        parts[at] = parts[at] with { Parse = parts[at].Parse with { First = asWritten } };
+
+        var (modules, refused) = ModuleAssembly.Of([.. plainPart, .. parts]);
+
+        Assert.IsEmpty(refused);
+        var module = Single(modules, "Helpers");
+        CollectionAssert.AreEqual(new[] { "Add", "Report" }, NamesOf(module.Parse.SyntaxTree!));
+        CollectionAssert.AreEqual(new[] { "Add", "Report", "OnlyAsWritten" }, NamesOf(module.Parse.First!.SyntaxTree!));
+    }
+
     // two parts that describe one module differently give it two descriptions: the module is refused, at the later part's annotation.
     [TestMethod]
     public void TwoPartsThatDescribeAModuleDifferently_RefuseTheModule_AtTheLaterDescription()

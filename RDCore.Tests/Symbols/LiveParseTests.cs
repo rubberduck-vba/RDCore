@@ -21,16 +21,12 @@ public sealed class LiveParseTests
 
     private const string Split = "Sub M()\r\n#If C Then\r\n    If a Then\r\n#Else\r\n    If b Then\r\n#End If\r\n    x = 1\r\n    End If\r\nEnd Sub\r\n";
 
-    // the dead branch is the first one: the body whose text starts the way a test says.
-    private static ImmutableArray<SourceLocation> DeadBranchWith(ModuleParseResult parse, string text)
-        => [.. parse.PrecompilerTrivia.SelectMany(root => new[] { root }.Concat(root.Descendants())).OfType<PrecompilerTriviaNode>()
-            .Where(body => body.Source.Contains(text, StringComparison.Ordinal)).Take(1).Select(body => body.SourceLocation)];
-
+    // the dead branch is the body of the directive that has the line a test says (TestDeadBranches).
     private static async Task<(ModuleParseResult Chosen, ModuleParseResult First, List<string> Reparsed)> ChooseAsync(string text, string deadText)
     {
         var first = new ModuleParser().Parse(File, text);
         var reparsed = new List<string>();
-        var chosen = await LiveParse.OfAsync(first, text, DeadBranchWith(first, deadText), (blanked, _) =>
+        var chosen = await LiveParse.OfAsync(first, text, TestDeadBranches.HoldingLine(first, text, deadText), (blanked, _) =>
         {
             reparsed.Add(blanked);
             return Task.FromResult(new ModuleParser().Parse(File, blanked));
@@ -103,7 +99,9 @@ public sealed class LiveParseTests
     {
         var first = new ModuleParser().Parse(File, Split);
 
-        var chosen = await LiveParse.OfAsync(first, Split, DeadBranchWith(first, "If a Then"), (_, _) => Task.FromResult(new ModuleParseResult()));
+        var dead = TestDeadBranches.HoldingLine(first, Split, "If a Then");
+
+        var chosen = await LiveParse.OfAsync(first, Split, dead, (_, _) => Task.FromResult(new ModuleParseResult()));
 
         Assert.AreSame(first, chosen);
     }

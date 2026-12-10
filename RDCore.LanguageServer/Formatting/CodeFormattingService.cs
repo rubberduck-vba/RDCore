@@ -33,10 +33,16 @@ internal sealed class CodeFormattingService(IWorkspaceDocumentService documents,
     }
 
     public async Task<IReadOnlyList<TextEdit>> OnLineBreakAsync(Uri documentUri, int line, CancellationToken token)
-        => Module(documentUri) is { } text
-            ? await ModuleBlocks.OnLineBreakAsync(await parsing.EditorParseAsync(documentUri, token), text, line, options.Value.Formatting.ToOptions(),
-                (closed, cancel) => parsing.ParseFragmentAsync(documentUri, closed, cancel), token)
-            : [];
+    {
+        if (Module(documentUri) is not { } text)
+        {
+            return [];
+        }
+
+        var parse = await parsing.ParseDocumentAsync(documentUri, token);
+        return await ModuleBlocks.OnLineBreakAsync(parse.First ?? parse, text, line, options.Value.Formatting.ToOptions(),
+            (closed, cancel) => parsing.ParseFragmentAsync(documentUri, closed, cancel), token);
+    }
 
     // a program of the platform's BASIC is parsed as the body of a procedure its text does not write: the shell lists its lines as it formats them.
     private string? Module(Uri documentUri)
