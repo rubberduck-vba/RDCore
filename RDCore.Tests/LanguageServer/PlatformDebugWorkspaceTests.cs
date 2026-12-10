@@ -476,7 +476,7 @@ public sealed class PlatformDebugWorkspaceTests : IDisposable
     public async Task AStatementOfTheDebugConsole_RunsInAModuleNoModuleOfTheProjectCanBeNamed()
     {
         List("DebugConsole", _root, "Public Sub Main()\r\nEnd Sub\r\n");
-        _parsing.ParseFragmentAsync(Arg.Any<Uri>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
+        _parsing.ParseFragmentLiveAsync(Arg.Any<Uri>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
             .Returns(call => FileLevelStatementsOn.Parser().Parse((Uri)call[0], (string)call[1]));
         string? synced = null;
         _symbols.SyncModuleAsync(Arg.Do<string>(name => synced = name), Arg.Any<ModuleParseResult>(), Arg.Any<CancellationToken>(), true)
