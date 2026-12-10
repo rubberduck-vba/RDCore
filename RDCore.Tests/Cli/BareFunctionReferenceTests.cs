@@ -40,12 +40,12 @@ public sealed class BareFunctionReferenceTests
         StringAssert.StartsWith(errors[0], "Argument not optional");
     }
 
-    // MS-VBA 64-bit (Excel, rdc-claude/data/vba-probe-bare-reserved-name.md rows R1-R3): one compile dialog, "Syntax error", for a reserved name of the
+    // observed in Excel (64-bit): one compile dialog, "Syntax error", for a reserved name of the
     // library written without its arguments in live code. The longer text of the one error says what it was written without.
     [TestMethod]
-    [DataRow("Dim a As LongLong ;; a = CLngLng", "CLngLng", DisplayName = "R1: a = CLngLng")]
-    [DataRow("Dim a As Long ;; a = LenB", "LenB", DisplayName = "R2: a = LenB")]
-    [DataRow("Debug.Print CLng", "CLng", DisplayName = "R3: Debug.Print CLng")]
+    [DataRow("Dim a As LongLong ;; a = CLngLng", "CLngLng", DisplayName = "a = CLngLng")]
+    [DataRow("Dim a As Long ;; a = LenB", "LenB", DisplayName = "a = LenB")]
+    [DataRow("Debug.Print CLng", "CLng", DisplayName = "Debug.Print CLng")]
     public async Task AReservedNameWithoutItsArguments_IsOneSyntaxError(string body, string name)
     {
         var errors = await LoadErrorsAsync([], Program(string.Empty, body));
