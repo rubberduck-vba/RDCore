@@ -131,6 +131,8 @@ public sealed class RuntimeCallStackTests
         public CallStackFrame MakeFrame() => Fails ? throw new InvalidOperationException("no frame") : frame;
 
         public void HeldIn(CallStackFrame made) => Held = made;
+
+        public object Code { get; } = new();
     }
 
     [TestMethod]
@@ -190,7 +192,56 @@ public sealed class RuntimeCallStackTests
         Assert.IsTrue(sut.TryPopLight(bottom));
 
         Assert.AreEqual(0, sut.Depth);
-        Assert.IsNull(sut.TakeSpare(), "an activation an exception went by is made again for no call");
+        Assert.IsNull(sut.TakeSpare(bottom.Code), "an activation an exception went by is made again for no call");
+    }
+
+    // the activations of two codes called in turn at one place of the stack are each a spare of that place when they return, each taken again for the next
+    // activation of its own code; one taken is the spare of no place while it runs.
+    [TestMethod]
+    public void ActivationsOfCodesCalledInTurnAtOnePlace_AreEachTakenAgain_ForTheirOwnCode()
+    {
+        var sut = new RuntimeCallStack();
+        var storage = new SessionStorage(new SessionMemory(new FreeListManager(), PointerSize.x86));
+        var (first, second) = (new Light(Frame(storage)), new Light(Frame(storage)));
+        foreach (var light in new[] { first, second })
+        {
+            Assert.IsTrue(sut.TryPushLight(light));
+            sut.PopLight();
+        }
+
+        Assert.AreSame(first, sut.TakeSpare(first.Code));
+        Assert.IsNull(sut.TakeSpare(first.Code), "taken");
+        Assert.AreSame(second, sut.TakeSpare(second.Code));
+    }
+
+    // a place keeps the spares of the activations that left it last, as many as it keeps: one taken and begun again goes back first among them, and an
+    // activation of another code drops the one that left the place longest ago.
+    [TestMethod]
+    public void APlace_KeepsTheSparesThatLeftItLast_AndDropsTheOneThatLeftItLongestAgo()
+    {
+        var sut = new RuntimeCallStack();
+        var storage = new SessionStorage(new SessionMemory(new FreeListManager(), PointerSize.x86));
+        var lights = Enumerable.Range(0, RuntimeCallStack.SparesAPlace + 1).Select(_ => new Light(Frame(storage))).ToArray();
+        void Returns(Light light)
+        {
+            Assert.IsTrue(sut.TryPushLight(light));
+            sut.PopLight();
+        }
+
+        foreach (var light in lights[..^1])
+        {
+            Returns(light);
+        }
+
+        // the first to leave the place begun again, then one of another code.
+        Returns((Light)sut.TakeSpare(lights[0].Code)!);
+        Returns(lights[^1]);
+
+        Assert.IsNull(sut.TakeSpare(lights[1].Code), "the one that left the place longest ago");
+        foreach (var light in lights.Where(light => light != lights[1]))
+        {
+            Assert.AreSame(light, sut.TakeSpare(light.Code));
+        }
     }
 
     // what a program a CLR exception ended leaves on the stack, without a frame or with one, is let go of when the next starts: no activation of it is there

@@ -15,4 +15,10 @@ internal interface ILightActivation
 
     /// <summary>The activation is held in <paramref name="frame"/>, the one <see cref="MakeFrame"/> made, which the stack now has, from now on.</summary>
     void HeldIn(CallStackFrame frame);
+
+    /// <summary>
+    /// What the activation runs: one the stack keeps as a spare of its place is begun again only for a call that runs the same
+    /// (<see cref="RuntimeCallStack.TakeSpare"/>).
+    /// </summary>
+    object Code { get; }
 }

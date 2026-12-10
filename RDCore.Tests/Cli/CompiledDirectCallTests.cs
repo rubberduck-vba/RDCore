@@ -652,6 +652,40 @@ public sealed class CompiledDirectCallTests
         }
     }
 
+    // two procedures called in turn at one place of the stack: each call is made in the activation the last call of its own procedure was in.
+    [TestMethod]
+    public async Task TwoProceduresCalledInTurn_AreEachCalledInTheActivationTheirLastCallWasIn()
+    {
+        var program = Program(
+            "Public Sub Main()",
+            "    Debug.Print Sum(100)",
+            "End Sub",
+            "Private Function Sum(ByVal n As Long) As Long",
+            "    Dim i As Long, t As Long, u As Long",
+            "    For i = 1 To n",
+            "        u = Twice(i)",
+            "        t = t + u",
+            "        u = Thrice(i)",
+            "        t = t + u",
+            "    Next",
+            "    Sum = t",
+            "End Function",
+            "Private Function Twice(ByVal x As Long) As Long",
+            "    Twice = x * 2",
+            "End Function",
+            "Private Function Thrice(ByVal x As Long) As Long",
+            "    Thrice = x * 3",
+            "End Function");
+        var (observed, direct, indirect) = await AssertAlikeAsync(program, "Sum");
+
+        StringAssert.Contains(observed, "| 25250 |");
+        AssertCalls(200, (direct, indirect));
+        if (!CompiledExecution.HandsOverAtRandom)
+        {
+            Assert.AreEqual((0L, 2L), await MadeAsync(program, "Twice", "Thrice"), "no frame; one activation each, each call made in its own again");
+        }
+    }
+
     // a procedure that calls itself from two places in its body: every call is the one it is, and the calls are made in as many activations as the recursion
     // goes deep - each place of the stack's, made again - not in one for each call.
     [TestMethod]

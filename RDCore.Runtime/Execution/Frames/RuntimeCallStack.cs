@@ -32,10 +32,17 @@ public sealed class RuntimeCallStack : StackManager<CallStackFrame>, ICallStack
     private int _lightCount;
     private bool _materializing;
 
-    // the activation that last left each place of the stack an activation without a frame can be put in, which the next one put there may be made of again
-    // (TakeSpare): as many as the stack was ever deep in them, whatever many calls were made - not one for each call of a recursion. Let go of when the
-    // program ends (OnFramePopped).
+    // the activations that last left each place of the stack an activation without a frame can be put in, a few a place (SparesAPlace), the one that left
+    // last first, each of which the next one put there that runs the same code may be made of again (TakeSpare): procedures called in turn at one place, the
+    // members a factory calls, are each made again in their own. As many places as the stack was ever deep in them, whatever many calls were made, not one
+    // for each call of a recursion. Let go of when the program ends (OnFramePopped).
     private ILightActivation?[] _spares = [];
+
+    /// <summary>
+    /// How many spare activations each place of the stack keeps (<see cref="TakeSpare"/>): the activations of as many procedures called in turn at one place
+    /// are each begun again for the next call of their own.
+    /// </summary>
+    internal const int SparesAPlace = 4;
 
     /// <summary>How many activations are on the stack, with those compiled code made without a frame.</summary>
     public new int Depth => base.Depth + _lightCount;
@@ -112,7 +119,7 @@ public sealed class RuntimeCallStack : StackManager<CallStackFrame>, ICallStack
         if (_lightCount == _lights.Length)
         {
             Array.Resize(ref _lights, Math.Max(16, _lights.Length * 2));
-            Array.Resize(ref _spares, _lights.Length);
+            Array.Resize(ref _spares, _lights.Length * SparesAPlace);
         }
 
         _lights[_lightCount++] = activation;
@@ -120,19 +127,30 @@ public sealed class RuntimeCallStack : StackManager<CallStackFrame>, ICallStack
     }
 
     /// <summary>
-    /// The activation that last left the place of the stack the next activation without a frame goes in, when it left it returning, without a frame: the
-    /// next one may be it, begun again. It is taken: an activation that is on the stack is the spare of no place, so none is made again while it runs.
+    /// The activation running <paramref name="code"/> that last left the place of the stack the next activation without a frame goes in, when it left it
+    /// returning, without a frame: the next one may be it, begun again. It is taken: an activation that is on the stack is the spare of no place, so none is
+    /// made again while it runs.
     /// </summary>
+    /// <param name="code">What the next activation runs (<see cref="ILightActivation.Code"/>).</param>
     /// <returns><see langword="null"/> when none is.</returns>
-    internal ILightActivation? TakeSpare()
+    internal ILightActivation? TakeSpare(object code)
     {
-        if (_lightCount >= _spares.Length || _spares[_lightCount] is not { } spare)
+        var first = _lightCount * SparesAPlace;
+        if (first >= _spares.Length)
         {
             return null;
         }
 
-        _spares[_lightCount] = null;
-        return spare;
+        for (var at = first; at < first + SparesAPlace; at++)
+        {
+            if (_spares[at] is { } spare && ReferenceEquals(spare.Code, code))
+            {
+                _spares[at] = null;
+                return spare;
+            }
+        }
+
+        return null;
     }
 
     /// <summary>
@@ -142,7 +160,13 @@ public sealed class RuntimeCallStack : StackManager<CallStackFrame>, ICallStack
     internal void PopLight()
     {
         var top = --_lightCount;
-        _spares[top] = _lights[top];
+
+        // first among the place's spares, the others moved down into the place of one taken, or the oldest dropped when none was.
+        var first = top * SparesAPlace;
+        var free = Array.IndexOf(_spares, null, first, SparesAPlace);
+        var last = free < 0 ? first + SparesAPlace - 1 : free;
+        Array.Copy(_spares, first, _spares, first + 1, last - first);
+        _spares[first] = _lights[top];
         _lights[top] = null!;
     }
 
