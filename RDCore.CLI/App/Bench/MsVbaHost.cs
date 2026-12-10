@@ -26,15 +26,15 @@ internal sealed class MsVbaHostException(string message) : Exception(message);
 internal static class ExcelRefusal
 {
     /// <summary>
-    /// RPC_E_CALL_REJECTED: the call was rejected by Excel (it is busy, or runs under emulation).
+    /// RPC_E_CALL_REJECTED: Excel rejected the call (Excel is busy, or rdc runs under emulation).
     /// </summary>
     public const int CallRejected = unchecked((int)0x80010001);
 
     /// <summary>
-    /// The message for a failed call, or null when the failure says nothing the round can name.
+    /// The message for a failed call, or <see langword="null"/> when the failure says nothing the round can name.
     /// </summary>
     /// <param name="hresult">The HResult of the COM exception.</param>
-    /// <param name="atProject">True for the call that opens the VBA project: any other failure there is the trust setting.</param>
+    /// <param name="atProject"><see langword="true"/> for the call that opens the VBA project: any other failure there is the trust setting.</param>
     public static string? Message(int hresult, bool atProject) =>
         hresult == CallRejected ? Resources.BenchMsVba_CallRejected : atProject ? Resources.BenchMsVba_ProjectNotTrusted : null;
 }
