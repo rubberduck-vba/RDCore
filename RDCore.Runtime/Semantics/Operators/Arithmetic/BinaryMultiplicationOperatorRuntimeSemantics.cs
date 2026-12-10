@@ -26,6 +26,8 @@ public record class BinaryMultiplicationOperatorRuntimeSemantics(
 {
     protected override T EvaluateManagedNumericOp<T>(T lhs, T rhs) => checked(lhs * rhs);
 
+    protected override long? WrappedLongLong(long lhs, long rhs) => unchecked(lhs * rhs);
+
     protected override string Operator => Tokens.MultiplicationOp;
 
     protected override RuntimeSemanticsEvaluationResult EvaluateBinaryOperatorExpressionResult(

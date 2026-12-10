@@ -32,6 +32,24 @@ internal static class VariantArithmeticOverflow
         => frame.HasVariantOperand && effectiveType is VBByteType or VBIntegerType or VBLongType;
 
     /// <summary>
+    /// Whether a LongLong operation that overflows is evaluated again, as a Double, because an operand is a Variant. This is MS-VBA 64-bit engine behaviour
+    /// (MS-VBAL 5.6.9.3 has no LongLong), recorded in Excel (vba-probe-variant-longlong-overflow.md): a Double, with no error.
+    /// </summary>
+    /// <param name="frame">The frame of the operation.</param>
+    /// <param name="effectiveType">The effective type of the operation.</param>
+    public static bool WidensLongLong(OperatorEvaluationFrame frame, VBType effectiveType)
+        => frame.HasVariantOperand && effectiveType is VBLongLongType;
+
+    /// <summary>
+    /// Whether the product of a Variant LongLong operand keeps its wrapped 64-bit value: MS-VBA checks the overflow of a LongLong product in a Double, where
+    /// the limit rounds to 2^63, so a product whose Double value (rounded to nearest, ties to even) is within -2^63 and 2^63 is the unchecked LongLong, and
+    /// any other is that Double (<c>2^62 * 2</c> = -9223372036854775808; recorded in Excel, vba-probe-variant-longlong-overflow.md). Additions and
+    /// subtractions have no such quirk.
+    /// </summary>
+    /// <param name="value">The value of the product, computed as a Double.</param>
+    public static bool KeepsWrappedLongLong(double value) => value is >= -9223372036854775808.0 and <= 9223372036854775808.0;
+
+    /// <summary>
     /// Whether a Single operation whose value is not finite - outside the range of a Single - is evaluated again, in a wider type: with a Variant operand, a
     /// Double (<c>3E+38 * 10</c> = Double 3.00000000549776E+39), with no error even when that is not finite either (an infinity plus one is a Double
     /// infinity; observed in Excel).

@@ -49,6 +49,12 @@ public abstract record class BinaryArithmeticOperatorRuntimeSemantics(
     protected abstract T EvaluateManagedNumericOp<T>(T lhs, T rhs) where T : INumber<T>;
 
     /// <summary>
+    /// The unchecked 64-bit result an operation keeps when a Variant LongLong operand makes it overflow
+    /// (<see cref="VariantArithmeticOverflow.KeepsWrappedLongLong"/>), or <see langword="null"/> when the operation has none.
+    /// </summary>
+    protected virtual long? WrappedLongLong(long lhs, long rhs) => null;
+
+    /// <summary>
     /// Computes the arithmetic result in the effective type's own CLR representation, dispatching
     /// <see cref="EvaluateManagedNumericOp{T}(T, T)"/> on the effective numeric type. Overflow and
     /// division-by-zero raised by the managed operation are surfaced as run-time errors.
@@ -91,6 +97,19 @@ public abstract record class BinaryArithmeticOperatorRuntimeSemantics(
             && VariantArithmeticOverflow.Widened(EvaluateManagedNumericOp(lhs.AsDouble, rhs.AsDouble)) is { } widened)
         {
             return RuntimeSemanticsEvaluationResult.Success(widened);
+        }
+        catch (OverflowException) when (VariantArithmeticOverflow.WidensLongLong(frame, effectiveType))
+        {
+            var wide = EvaluateManagedNumericOp(lhs.AsDouble, rhs.AsDouble);
+            if (WrappedLongLong(((VBLongLongValue)lhs).Value, ((VBLongLongValue)rhs).Value) is { } wrapped
+                && VariantArithmeticOverflow.KeepsWrappedLongLong(wide))
+            {
+                return RuntimeSemanticsEvaluationResult.Success(new VBLongLongValue(wrapped));
+            }
+
+            return double.IsFinite(wide)
+                ? RuntimeSemanticsEvaluationResult.Success(new VBDoubleValue(wide))
+                : OnOverflow(expression, Exceptions.VBRuntimeError_ArithmeticOverflow);
         }
         catch (OverflowException)
         {
