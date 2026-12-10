@@ -289,25 +289,44 @@ public sealed class ModuleLoader(IRuntimeSession session, ProgramImage image, IE
     // the places of a procedure the environment's execution policy halts, known from its bound code before the run (RD-VBAL §2.6.2): a compile error each,
     // so the program does not start. An Open for Binary or Random with Access Read is one only where the policy halts both what it reads and what it writes.
     // A settings member reaches the registry only where the environment keeps its settings there, and its own settings file otherwise.
-    // Where the policy halts no category, which is most environments, no procedure is looked at for it.
+    // A Declare is halted by the strictest rule that matches its library and entry point, which the error names by its key.
+    // Where the policy halts no category and no rule of a library or member halts, which is most environments, no procedure is looked at for it.
     private IEnumerable<VBCompileErrorInfo> HaltedIn(InstructionList body, ProcedureSemanticModel model, HashSet<ExecutionCategory> halted)
     {
         if (halted.Count == 0)
         {
-            return [];
+            yield break;
         }
 
+        var policy = session.Environment.ExecutionPolicy;
         var registry = StdLib.StdLibDispatcher.KeepsSettingsInRegistry(session.Environment);
-        return PolicedCallSites.Of(body, model, session.Symbols.Scopes)
-            .Where(site => site.Categories.All(category => halted.Contains(StdLib.StdLibDispatcher.CategoryOf(category, registry))))
-            .Select(site => VBCompileErrorInfo.For(VBCompileErrorId.BlockedByExecutionPolicy, site.Location,
-                string.Format(Exceptions.VBCompileError_BlockedByExecutionPolicy_Verbose, site.Target, string.Join(", ", site.Categories))));
+        foreach (var site in PolicedCallSites.Of(body, model, session.Symbols.Scopes))
+        {
+            var halting = new List<string>(site.Categories.Count);
+            foreach (var category in site.Categories.Select(category => StdLib.StdLibDispatcher.CategoryOf(category, registry)))
+            {
+                if (!halted.Contains(category) || policy.RuleFor(category, site.Target, null, out var key).Mode is not ExecutionPolicyMode.Halt)
+                {
+                    break;
+                }
+
+                halting.Add(key is null ? category.ToString() : $"{category} ({key})");
+            }
+
+            if (halting.Count == site.Categories.Count)
+            {
+                yield return VBCompileErrorInfo.For(VBCompileErrorId.BlockedByExecutionPolicy, site.Location,
+                    string.Format(Exceptions.VBCompileError_BlockedByExecutionPolicy_Verbose, site.Name, string.Join(", ", halting)));
+            }
+        }
     }
 
+    // the categories some call of which the policy halts: by the category's rule, or by a rule of one of its libraries or members.
     private HashSet<ExecutionCategory> HaltedCategories()
     {
         var policy = session.Environment.ExecutionPolicy;
-        return policy.IsPassThrough ? [] : [.. Enum.GetValues<ExecutionCategory>().Where(category => policy[category].Mode is ExecutionPolicyMode.Halt)];
+        return policy.IsPassThrough ? []
+            : [.. Enum.GetValues<ExecutionCategory>().Where(category => policy.StrictestMode(category) is ExecutionPolicyMode.Halt)];
     }
 
     // the module's procedures loaded, when nothing is wrong with its code, and what is wrong with it.

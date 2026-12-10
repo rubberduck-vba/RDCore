@@ -67,12 +67,8 @@ public sealed class DeclaredProcedureProvider(IRuntimeSession session, INativeLi
     public RuntimeSemanticsEvaluationResult Dispatch(ExternalCallRequest request, IRuntimeSymbolResolver resolver)
     {
         var member = request.Member;
-        var entryPoint = member switch
-        {
-            VBExternalFunctionMemberSymbol { Alias: { Length: > 0 } alias } => alias,
-            VBExternalSubMemberSymbol { Alias: { Length: > 0 } alias } => alias,
-            _ => member.Name,
-        };
+        // as written: the binder looks the entry point up by its case.
+        var entryPoint = ExecutionTarget.EntryPointOf(member) ?? member.Name;
 
         var parameters = MemberParameters.Of(member);
         var arguments = new NativeArgument[parameters.Length];

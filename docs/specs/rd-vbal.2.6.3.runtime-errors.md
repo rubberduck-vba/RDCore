@@ -39,7 +39,7 @@ The verbose message for `ForLoopNotInitialized` is the resx entry `VBForLoopNotI
 
 ## Run-time Errors Raised by the Execution Policy
 
-The environment's execution policy (`Environment.ExecutionPolicy` in `platform-settings.json`, see [**RD-VBAL §2.3.3** Configuration](rd-vbal.2.3.3.configuration.md)) gives each category of what a program reaches outside itself a mode. A call, or an `Open` or `Name` statement, of a category whose mode is `Block` raises error 70 ([`VBR00070`](../diagnostics/vbr00070.md), `PermissionDenied`), which a handler can trap. One whose mode is `Halt` stops the program with [`VBR50003`](../diagnostics/vbr50003.md), which no handler catches; where the bound code states the category before the run (a `Declare` called, a standard-library member, `Open`, `Name`), the module does not load ([`VBC08001`](../diagnostics/vbc08001.md)), and the program does not start. A late-bound call, `CreateObject`, `GetObject` and `New` of a library's class stay with the run: the category of what they create depends on the providers the run has. The message names the call and the category. Every category is `Allow` by default. The same rule holds in the interpreter and in compiled code.
+The environment's execution policy (`Environment.ExecutionPolicy` in `platform-settings.json`, see [**RD-VBAL §2.3.3** Configuration](rd-vbal.2.3.3.configuration.md)) gives each category of what a program reaches outside itself a mode. A call, or an `Open` or `Name` statement, of a category whose mode is `Block` raises error 70 ([`VBR00070`](../diagnostics/vbr00070.md), `PermissionDenied`), which a handler can trap. One whose mode is `Halt` stops the program with [`VBR50003`](../diagnostics/vbr50003.md), which no handler catches; where the bound code states the category before the run (a `Declare` called, a standard-library member, `Open`, `Name`), the module does not load ([`VBC08001`](../diagnostics/vbc08001.md)), and the program does not start. A late-bound call, `CreateObject`, `GetObject` and `New` of a library's class stay with the run: the category of what they create depends on the providers the run has. The message names the call and the category, or the key of the [rule](#rules-for-libraries-entry-points-and-classes) that refused it. Every category is `Allow` by default. The same rule holds in the interpreter and in compiled code.
 
 |Category|What it covers|
 |---|---|
@@ -53,6 +53,41 @@ The environment's execution policy (`Environment.ExecutionPolicy` in `platform-s
 |`Environment`|`Environ`, `Environ$`.|
 
 What reaches nothing outside the session is never refused: the rest of the standard library, `Err`, `ChDir` and `CurDir`, and a `FileSystemObject`'s path functions (`BuildPath`, `GetFileName`, `GetParentFolderName`).
+
+### Rules for Libraries, Entry Points and Classes
+
+The rule of `LibraryImports` or `Automation` can hold rules for what its calls reach, under `Rules`, each keyed by what it names. Keys are compared without regard to case.
+
+|Category|Key|Matches|
+|---|---|---|
+|`LibraryImports`|A library, by its file: `kernel32` or `kernel32.dll`.|Every `Declare` of the library, whatever folder its `Lib` names.|
+|`LibraryImports`|A library and an entry point: `kernel32!VirtualAlloc`.|A `Declare` of the entry point: its `Alias` where it has one, its name otherwise.|
+|`Automation`|A library, or a library and a class: `IWshRuntimeLibrary`, `IWshRuntimeLibrary.WshShell`.|`New` of the library's classes, and calls of their members.|
+|`Automation`|A ProgID, or its first parts: `WScript.Shell`, `Excel`.|`CreateObject` and `GetObject` of the ProgID, `New` of the class that has it, and calls of its members. `Excel.Application` also matches `Excel.Application.16`.|
+
+A rule sets `Mode`, `Audit` or both; a field it leaves out is that of the rule it is under: its library's, or its category's. A call is decided by the strictest of its category's rule and of every rule that matches it. A `Declare` called where a rule halts its entry point does not load ([`VBC08001`](../diagnostics/vbc08001.md)); an `Automation` rule is applied when the call runs.
+
+```json
+{ "Configuration": { "Environment": { "ExecutionPolicy": {
+  "LibraryImports": { "Mode": "Allow", "Rules": { "kernel32!VirtualAlloc": { "Mode": "Halt" }, "user32": { "Mode": "Block" } } },
+  "Automation": { "Mode": "Allow", "Rules": { "WScript.Shell": { "Mode": "Block" }, "IWshRuntimeLibrary": { "Mode": "Block" } } }
+} } } }
+```
+
+A rule is at least as strict as the rule it is under. What is wrong with a rule is reported when the platform starts, as a warning in its log; a built program writes it to its error output.
+
+|Rule|What applies|
+|---|---|
+|Less strict than the rule it is under|The rule it is under.|
+|A key that names no library, a rule that sets neither field, or a rule under a category other than `LibraryImports` and `Automation`|Nothing: the rule is left out.|
+|A rule that holds rules of its own|The rule; the rules it holds are left out.|
+|Two keys that name one library (`kernel32`, `kernel32.dll`)|One rule, the stricter of the two.|
+
+A key cannot hold a drive-letter path, because the settings read each `:` as a level: name a library by its file. A rule whose fields are misspelt sets nothing.
+
+`CreateObject` and `GetObject` are matched by their ProgID only, wherever the program runs. To cover an object a program can create both ways, write the ProgID's key and the library's key, as the example does. The two are separate rules and the stricter decides: under `IWshRuntimeLibrary` set to `Block`, a rule `WScript.Shell` that only sets `Audit` does not let `New IWshRuntimeLibrary.WshShell` through. The platform cannot see this when it reads the settings, since it knows no library then.
+
+A library the platform implements itself is in no `Automation` rule: its calls are decided by their own categories, so a rule for it is never reached.
 
 ## Published Run-time Errors
 

@@ -524,13 +524,20 @@ public sealed class BuildCommandTests
     }
 
     // a Declare call is refused (error 70) where the policy the program was built with refuses library imports, or where the platform settings file of the
-    // folder it runs in does: the stricter of the two, which neither loosens. A folder with no such file leaves the build's policy as it is.
+    // folder it runs in does: the stricter of the two, which neither loosens. A folder with no such file leaves the build's policy as it is. A rule of the
+    // folder's for the library or its entry point decides as the platform's own does; one the policy finds wrong is written to the program's error output,
+    // once, and the rest of the policy decides.
     [TestMethod]
-    [DataRow(null, null, false, DisplayName = "built allowing, no settings file")]
-    [DataRow(null, "\"Mode\": \"Block\"", true, DisplayName = "built allowing, the folder blocking")]
-    [DataRow("Block", null, true, DisplayName = "built blocking, no settings file")]
-    [DataRow("Block", "\"Mode\": \"Allow\", \"Audit\": \"All\"", true, DisplayName = "built blocking, the folder allowing and recording")]
-    public async Task TheBuiltProgram_RunsUnderTheStricterOfItsBuildsPolicy_AndThePolicyOfItsFolder(string? built, string? deployed, bool refused)
+    [DataRow(null, null, false, null, DisplayName = "built allowing, no settings file")]
+    [DataRow(null, "\"Mode\": \"Block\"", true, null, DisplayName = "built allowing, the folder blocking")]
+    [DataRow("Block", null, true, null, DisplayName = "built blocking, no settings file")]
+    [DataRow("Block", "\"Mode\": \"Allow\", \"Audit\": \"All\"", true, null, DisplayName = "built blocking, the folder allowing and recording")]
+    [DataRow(null, "\"Rules\": { \"no-such-library-quack!GetQuack\": { \"Mode\": \"Block\" } }", true, null,
+        DisplayName = "built allowing, the folder blocking the entry point")]
+    [DataRow(null, "\"Mode\": \"Block\", \"Rules\": { \"no-such-library-quack\": { \"Mode\": \"Allow\" } }", true, "'no-such-library-quack' of LibraryImports",
+        DisplayName = "built allowing, the folder blocking, its rule for the library less strict")]
+    public async Task TheBuiltProgram_RunsUnderTheStricterOfItsBuildsPolicy_AndThePolicyOfItsFolder(
+        string? built, string? deployed, bool refused, string? wrong)
     {
         CompiledExecutionTests.RequirePayloads();
         var fileSystem = Files(("Program.bas", Module("Program",
@@ -566,6 +573,12 @@ public sealed class BuildCommandTests
 
             Assert.AreEqual(0, exit, error.ToString());
             Assert.AreEqual(refused ? "True" : "False", output.ToString().Trim());
+            var written = error.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            Assert.HasCount(wrong is null ? 0 : 1, written, error.ToString());
+            if (wrong is not null)
+            {
+                Assert.Contains(wrong, written[0]);
+            }
         }
         finally
         {

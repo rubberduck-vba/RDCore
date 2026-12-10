@@ -190,7 +190,15 @@ public static class BuiltProgram
         ILibrarySource? libraries, IReadOnlyList<LoadedExtensionLibrary>? extensions, string settings)
     {
         var image = ImageOf(program);
-        var profile = image.Environment.ProfileUnder(DeploymentPolicyIn(settings));
+        // what is wrong with a rule of the folder's settings is written once, on error, since nothing logs it here; each issue says what the policy does
+        // with it.
+        var deployment = DeploymentPolicyIn(settings, out var issues);
+        foreach (var issue in issues)
+        {
+            await error.WriteLineAsync(issue.ToString());
+        }
+
+        var profile = image.Environment.ProfileUnder(deployment);
         var errorDetails = new ErrorDetailsRecorder();
 
         var fileSystem = new FileSystem();
@@ -253,13 +261,13 @@ public static class BuiltProgram
     }
 
     // the execution policy where the program runs: the platform settings file of its folder, which is its platform root, read as the platform reads its own
-    // (only that file sets the policy); a pass-through policy where the folder has none.
-    private static ExecutionPolicy DeploymentPolicyIn(string settings)
+    // (only that file sets the policy); a pass-through policy where the folder has none. issues: what is wrong with its rules.
+    private static ExecutionPolicy DeploymentPolicyIn(string settings, out IReadOnlyList<ExecutionPolicyIssue> issues)
     {
         var bound = new SdkAppOptions();
         new ConfigurationBuilder().AddPlatformSettings(settings, SettingsSchema.Platform).Build()
             .GetSection(SettingsSchema.Root).Bind(bound);
-        return bound.Environment.ExecutionPolicy.ToPolicy();
+        return bound.Environment.ExecutionPolicy.ToPolicy(out issues);
     }
 
     internal static BuiltProgramImage ImageOf(Assembly program)
