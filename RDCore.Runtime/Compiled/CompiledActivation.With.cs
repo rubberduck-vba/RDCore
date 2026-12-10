@@ -171,9 +171,9 @@ public sealed partial class CompiledActivation
         _blocksOpen = 0;
     }
 
-    // what the blocks the activation still has open hold, let go of as it returns without a frame, as a frame lets go of them (RuntimeProcedureInvoker
-    // .ReleaseLocals): the block opened first first. Each is closed before what it holds is let go of: a Terminate that runs then may give the activation
-    // its frame, which is not given it.
+    // what the blocks the activation still has open hold, let go of as it returns without a frame, as a frame lets go of them
+    // (RuntimeProcedureInvoker.ReleaseLocals), the block opened first before the others. The blocks are closed before what they hold is let go of: a
+    // Terminate that runs then may give the activation its frame, and the frame is given none of them.
     private void LetGoOfBlocks()
     {
         var open = _blocksOpen;
