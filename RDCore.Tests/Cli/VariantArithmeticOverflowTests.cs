@@ -48,12 +48,84 @@ public sealed class VariantArithmeticOverflowTests
             "Debug.Print L + 1",
             "Debug.Print Err.Number"));
 
+    // MS-VBA 64-bit engine behaviour, recorded in Excel (vba-probe-variant-longlong-overflow.md, cases S1-S14 and P1-P14): a product with a Variant
+    // LongLong operand is the wrapped LongLong when its Double value is within -2^63 and 2^63, and that Double otherwise. The expected values are the probe's.
     [TestMethod]
-    public async Task AVariantLongLong_ThatOverflows_IsAnOverflow()
-        => CollectionAssert.AreEqual(new[] { "6" }, await RunMainAsync(
-            "Dim V As Variant",
-            "V = 4611686018427387904^",
+    public async Task AProduct_WithAVariantLongLongOperand_WrapsWithinTheDoubleLimit_AndOtherwiseIsADouble()
+        => CollectionAssert.AreEqual(new[]
+        {
+            "S1 LongLong -9223372036854775808",
+            "S8 Double 1.38350580552822E+19",
+            "S6 Double 9.22337203685478E+18",
+            "S11 Double 2.12676479325587E+37",
+            "S13 LongLong -9223372036854775808",
+            "S7 LongLong -9223372036854775806",
+            "S12 LongLong -9223372036854775808",
+            "P1 LongLong -9223372036854774786",
+            "P2 LongLong -9223372036854774784",
+            "P3 Double 9.22337203685478E+18",
+            "P4 Double 9.22337203685478E+18",
+            "P5 LongLong -9223372036854775808",
+            "P6 LongLong 9223372036854775806",
+            "P7 LongLong 9223372036854774784",
+            "P8 Double -9.22337203685478E+18",
+            "P9 LongLong -9223372036854775807",
+            "P10 LongLong -9223372036854774784",
+            "P11 LongLong -9223372036854775808",
+            "P12 LongLong -9223372036854775808",
+            "P14 Double 9.22337203685478E+18",
+        }, await RunAsync([],
+            "Attribute VB_Name = \"Program\"\r\nPublic Sub Main()\r\n"
+            + "Dim V As Variant, T As LongLong, W As Variant\r\n"
+            + "T = 2\r\n"
+            + "V = CVar(4611686018427387904^)\r\n"
+            + "Show \"S1\", V * 2\r\n"
+            + "Show \"S8\", V * 3\r\n"
+            + "Show \"S6\", V * CVar(2#)\r\n"
+            + "Show \"S11\", V * V\r\n"
+            + "Show \"S13\", V * CVar(2&)\r\n"
+            + "Show \"S7\", CVar(4611686018427387905^) * 2\r\n"
+            + "W = CVar(-4611686018427387904^) * 2\r\n"
+            + "Show \"S12\", W * -1\r\n"
+            + "Show \"P1\", CVar(4611686018427388415^) * 2\r\n"
+            + "Show \"P2\", CVar(4611686018427388416^) * 2\r\n"
+            + "Show \"P3\", CVar(4611686018427388417^) * 2\r\n"
+            + "Show \"P4\", CVar(4611686018427388928^) * 2\r\n"
+            + "Show \"P5\", CVar(-4611686018427387904^) * 2\r\n"
+            + "Show \"P6\", CVar(-4611686018427387905^) * 2\r\n"
+            + "Show \"P7\", CVar(-4611686018427388416^) * 2\r\n"
+            + "Show \"P8\", CVar(-4611686018427388417^) * 2\r\n"
+            + "Show \"P9\", CVar(3074457345618258603^) * 3\r\n"
+            + "Show \"P10\", CVar(3074457345618258944^) * 3\r\n"
+            + "Show \"P11\", V * T\r\n"
+            + "Show \"P12\", T * V\r\n"
+            + "Show \"P14\", CVar(4611686018427388417^) * CVar(2^)\r\n"
+            + "End Sub\r\n"
+            + "Private Sub Show(Label As String, R As Variant)\r\n"
+            + "Debug.Print Label & \" \" & TypeName(R) & \" \" & R\r\n"
+            + "End Sub\r\n"));
+
+    // S2, S3 and S4: the bench's line, which stores the wrapped product into a LongLong.
+    [TestMethod]
+    public async Task ThePowersOfTwo_OfAVariantLongLong_WrapAtTheSixtyThird()
+        => CollectionAssert.AreEqual(new[] { "8000000000000000", "4000000000000000" }, await RunMainAsync(
+            "Dim A(0 To 63) As LongLong, I As Long",
+            "A(0) = 1",
+            "For I = 1 To 63",
+            "A(I) = CVar(A(I - 1)) * 2",
+            "Next",
+            "Debug.Print Hex$(A(63))",
+            "Debug.Print Hex$(A(62))"));
+
+    // S10 and S14: a sum or a difference has no wrap quirk. S9 and P13: with no Variant operand the overflow is error 6.
+    [TestMethod]
+    public async Task ASumOrDifference_OfAVariantLongLong_ThatOverflows_IsADouble_AndATypedProductIsAnOverflow()
+        => CollectionAssert.AreEqual(new[] { "Double 9.22337203685478E+18", "Double 9.22337203685478E+18", "6" }, await RunMainAsync(
+            "Dim T As LongLong, V As Variant",
+            "Debug.Print TypeName(CVar(9223372036854775807^) + 1) & \" \" & (CVar(9223372036854775807^) + 1)",
+            "Debug.Print TypeName(CVar(9223372036854775807^) - CVar(-1^)) & \" \" & (CVar(9223372036854775807^) - CVar(-1^))",
+            "T = 4611686018427387904^",
             "On Error Resume Next",
-            "Debug.Print V * 2",
+            "T = T * 2",
             "Debug.Print Err.Number"));
 }
