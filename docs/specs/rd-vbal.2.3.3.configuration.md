@@ -34,7 +34,7 @@ When a change of a setting takes effect is part of the setting ([`SettingAttribu
 A `Deployment` setting is read before there is a client to ask: which component a process is, and how it connects. A user does not set one, because a bad value
 would keep the platform from starting, and with it the client that could put it back.
 
-The rules of the execution policy for libraries, entry points and classes (`Environment.ExecutionPolicy.<category>.Rules`) are no setting of their own:
+The rules of the execution policy for libraries, entry points and classes (`Environment.ExecutionPolicy.<category>.Rules`) are not settings of their own:
 `CONFIG` and `rdc config` do not list them, and only `platform-settings.json` sets them
 ([**RD-VBAL §2.6.3** Runtime Errors](rd-vbal.2.6.3.runtime-errors.md#rules-for-libraries-entry-points-and-classes)).
 
