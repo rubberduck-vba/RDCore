@@ -51,6 +51,7 @@ public sealed class ResumeAfterResumeNextTests
 
     [TestMethod]
     [DataRow("Resume Next", "a 5 | b 20 | done", DisplayName = "Resume Next")]
+    // plain Resume: main already printed these lines too (a pin; it was not traced why), the fix keeps them.
     [DataRow("Resume", "a 5 | b 20 | done", DisplayName = "Resume")]
     [DataRow("Resume Done", "a 5 | b 20 | done", DisplayName = "Resume <label>")]
     public Task AResume_AfterAnErrorWentOnPast_RaisesTwenty(string resume, string expected)
@@ -77,5 +78,22 @@ public sealed class ResumeAfterResumeNextTests
             "H:",
             "    Debug.Print \"h \" & Err.Number",
             "    Resume Next",
+            "End Sub");
+
+    // pins today's behaviour (main prints 0 too), no Excel row yet: an Exit Sub in a handler that ran On Error Resume Next clears Err for the caller.
+    [TestMethod]
+    public Task PinsTodaysBehaviour_ExitSubInAHandlerThatRanOnErrorResumeNext_ClearsErr()
+        => AssertInBothEnginesAsync("err 0",
+            "Private Sub Inner()",
+            "    On Error GoTo H",
+            "    Err.Raise 5",
+            "    Exit Sub",
+            "H:",
+            "    On Error Resume Next",
+            "    Exit Sub",
+            "End Sub",
+            "Public Sub Main()",
+            "    Inner",
+            "    Debug.Print \"err \" & Err.Number",
             "End Sub");
 }

@@ -830,7 +830,7 @@ public sealed class ProcedureExecutor(IStatementRuntimeSemanticsProvider stateme
     // Excel). Compiled code's Exit does it too.
     internal static void ClearHandledError(IRuntimeSession session, CallStackFrame activation)
     {
-        if (activation.ErrorHandler.ActiveError is not null)
+        if (activation.ErrorHandler is { ActiveError: not null, Mode: not ErrorHandlingMode.ResumeNext })
         {
             _ = session.Errors.Clear();
         }
