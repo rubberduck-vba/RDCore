@@ -885,19 +885,19 @@ public sealed class RuntimeProcedureInvoker(IRuntimeSession Session, IReadOnlyDi
     // own, and an activation it made would otherwise be made again by the next.
     private Activation ActivationOf(VBTypeMemberSymbol procedure)
     {
-        if (Session is not RuntimeSession session)
+        if (Session.Symbols is not SessionSymbols symbols)
         {
             return NewActivation(procedure, version: 0);
         }
 
-        var version = session.SymbolsVersion;
-        if (session.Activations.TryGetValue(procedure, out var kept) && kept.Version == version)
+        var version = symbols.Version;
+        if (symbols.Activations.TryGetValue(procedure, out var kept) && kept.Version == version)
         {
             return kept;
         }
 
         var made = NewActivation(procedure, version);
-        session.Activations.AddOrUpdate(procedure, made);
+        symbols.Activations.AddOrUpdate(procedure, made);
         return made;
     }
 
