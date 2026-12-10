@@ -67,8 +67,8 @@ public sealed class ProjectFileAwaitedAtStartTests
             _documentStates, () => SupportedLanguages.RDVBA, _projects, TestProjectFileLoader.Of(_files));
         _diagnostics = new ProjectFileDiagnostics(_projects, Substitute.For<IDiagnosticsPublisher>(), projectFile: _projectFiles, refresh: _refresh);
         _sut = new WorkspaceReloadService(_state, _projectFiles, _documents, _workspace, _documentStates, _parsing, _symbols, orchestration, _files.Path,
-            _refresh, NullLogger<WorkspaceReloadService>.Instance, Microsoft.Extensions.Options.Options.Create(new RDCore.SDK.Server.Configuration.SdkAppOptions()),
-            projectFileDiagnostics: _diagnostics);
+            _refresh, NullLogger<WorkspaceReloadService>.Instance,
+            Microsoft.Extensions.Options.Options.Create(new RDCore.SDK.Server.Configuration.SdkAppOptions()), projectFileDiagnostics: _diagnostics);
 
         _files.AddFile(Path.Combine(Root, "A.bas"), new MockFileData("Attribute VB_Name = \"A\"\r\n"));
         _files.AddFile(Path.Combine(Root, "B.bas"), new MockFileData("Attribute VB_Name = \"B\"\r\n"));
