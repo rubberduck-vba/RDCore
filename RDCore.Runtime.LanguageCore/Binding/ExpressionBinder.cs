@@ -110,7 +110,7 @@ public sealed class ExpressionBindings
             // a call of a procedure of a project or a procedural module - `VBA.Len(s)` - is a call with the arguments, and no object to evaluate; anything
             // else such a name means is a value the arguments index.
             IndexExpressionNode { Callee: MemberAccessExpressionNode { Owner: { } owner } access } index
-                when context.NamespaceOf(owner) is { } qualifier &&NamespaceMemberOf(context, qualifier, access) is { } member
+                when context.NamespaceOf(owner) is { } qualifier && NamespaceMemberOf(context, qualifier, access) is { } member
                 => member is VBTypeMemberSymbol procedure and (VBProcedureMemberSymbol or VBFunctionMemberSymbol or VBPropertyGetMemberSymbol)
                     ? new BoundCall(index, procedure, BoundArgumentsOf(procedure, index))
                     {

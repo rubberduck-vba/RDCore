@@ -91,7 +91,7 @@ public sealed class ExpressionBinderNamespaceChainTests
         var shorter = MembersResolvedBinding(6);
         var longer = MembersResolvedBinding(12);
 
-        // a chain twice as deep costs twice as much: what resolved the chain again at each level cost four times as much.
+        // a chain twice as deep costs twice as much: resolving the chain again at each level would cost four times as much.
         Assert.IsTrue(longer <= 2 * shorter, $"{shorter} members resolved for a chain of 6 projects, {longer} for a chain of 12");
     }
 
