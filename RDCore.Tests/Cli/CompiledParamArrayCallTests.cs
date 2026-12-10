@@ -107,7 +107,7 @@ public sealed class CompiledParamArrayCallTests
 
     // an element whose value raises an error raises it before the call is made, which an On Error of the caller takes (MS-VBAL §5.4.4): compiled code
     // evaluates the element and raises the error, and makes no call. The caller hands the interpreter the error, and the statement Resume Next goes past,
-    // as it does an error of any statement: 2 recoveries.
+    // as it does an error of any statement: 1 recovery.
     [TestMethod]
     public async Task AnElementThatRaisesAnError_RaisesItBeforeTheCall()
         => AssertMade(await CompiledErrorHandlingTests.AssertAlikeAsync(Program(
@@ -124,10 +124,10 @@ public sealed class CompiledParamArrayCallTests
             "End Sub",
             "Private Sub Noted(ParamArray Args() As Variant)",
             "    Calls = Calls + 1",
-            "End Sub"), "Caller", 2, expected: "| 6  0 |"), calls: 0, raised: 1);
+            "End Sub"), "Caller", 1, expected: "| 6  0 |"), calls: 0, raised: 1);
 
     // an error the callee raises is the caller's to handle; what the callee assigned an element before it is in the caller's variable, and what it would
-    // have assigned after it is not. Compiled code makes the call.
+    // have assigned after it is not. Compiled code makes the call, and hands the interpreter the error it raises: 1 recovery.
     [TestMethod]
     public async Task AnErrorRaisedInTheCallee_LeavesTheElementsItAssignedBeforeIt()
         => AssertMade(await CompiledErrorHandlingTests.AssertAlikeAsync(Program(
@@ -145,7 +145,7 @@ public sealed class CompiledParamArrayCallTests
             "    Args(0) = Args(0) * 10",
             "    Err.Raise 5",
             "    Args(1) = 7",
-            "End Sub"), "Caller", 2, expected: "| 5  10  2 |"), calls: 1, raised: 0);
+            "End Sub"), "Caller", 1, expected: "| 5  10  2 |"), calls: 1, raised: 0);
 
     // what compiled code leaves the interpreter to collect - an element that makes a call, a String variable, an omitted element, which is Missing, an
     // element of an array, a member of a user-defined type, an object - is collected by it, in the same order, by reference where the interpreter refers

@@ -105,22 +105,6 @@ public sealed class CompiledFieldTests
                 "    Doubled = Total",
                 "End Function"));
 
-    // what the field holds, read from the object by the interpreter at an instruction it runs alone, is what compiled code wrote.
-    [TestMethod]
-    public async Task AStatementTheInterpreterRuns_ReadsWhatCompiledCodeWroteIntoTheField()
-        => await AssertAlikeAsync(Program(
-            "Public Sub Main()",
-            "    Dim C As New Counter",
-            "    C.Shown 3",
-            "End Sub"), "Shown", recoveries: 3, classes: Counter(
-                "Public Sub Shown(ByVal N As Long)",
-                "    Dim I As Long",
-                "    For I = 1 To N",
-                "        Total = Total + I",
-                "        Debug.Print Total",
-                "    Next",
-                "End Sub"));
-
     // an Integer field that overflows is let-assigned nothing (MS-VBAL §5.4.3.8): the interpreter runs the assignment alone, and raises the error to the
     // handler; the field holds what it held before.
     [TestMethod]

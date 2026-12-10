@@ -148,8 +148,7 @@ public sealed class CompiledLateBoundCallTests
 
     // a call on Nothing is error 91, and one on an object whose class has no member of the name error 438: ByOnes has Increment only through ICounter,
     // its own member private (MS-VBAL §5.3.1.9). Of a call statement and of a call within an assignment alike; the variable assigned keeps its value.
-    // Compiled code hands each of the four calls to the interpreter, which raises the error, and the interpreter prints each number (Debug.Print is
-    // stepped): 8 recoveries.
+    // Compiled code hands each of the four calls to the interpreter, which raises the error: 4 recoveries.
     [TestMethod]
     public async Task ALateBoundCall_OfNothingOrOfNoMember_RaisesWhatTheInterpreterRaises()
     {
@@ -174,14 +173,14 @@ public sealed class CompiledLateBoundCallTests
             "    Err.Clear",
             "    V = O.Twice(N)",
             "    Debug.Print Err.Number; V",
-            "End Sub"), "Caller", 8, classes: Classes, expected: "| 91 ; 91  5 ; 438 ; 438  5 |");
+            "End Sub"), "Caller", 4, classes: Classes, expected: "| 91 ; 91  5 ; 438 ; 438  5 |");
         AssertCalled(result, "Caller", 0);
     }
 
     // the arguments of a late-bound call are evaluated before the receiver's error is raised, and an error one raises wins (observed in Excel): Integer
     // 2 * 20000 overflows (MS-VBAL §5.6.9.3), error 6 on Nothing; Counted runs once, then error 91, V keeps its 0. On a Tally, arguments that compute and
     // call are given to its members: the total 2 * 3 + 1 = 7, Twice(20) = 47, Counted run twice in all. Compiled code calls Counted twice, Add and Twice;
-    // the interpreter prints each number (Debug.Print is stepped), and the 6 and the 91 are handed to it: 5 recoveries.
+    // the 6 and the 91 are handed to the interpreter: 2 recoveries.
     [TestMethod]
     public async Task ALateBoundCallsArguments_AreEvaluatedBeforeItsReceiverRaisesAnError()
     {
@@ -209,14 +208,14 @@ public sealed class CompiledLateBoundCallTests
             "Private Function Counted(ByVal N As Long) As Long",
             "    Calls = Calls + 1",
             "    Counted = N",
-            "End Function"), "Ordered", 5, classes: Classes, expected: "| 6 ; 91  1  0 ; 2  47  0 |");
+            "End Function"), "Ordered", 2, classes: Classes, expected: "| 6 ; 91  1  0 ; 2  47  0 |");
         AssertCalled(result, "Ordered", 4);
     }
 
     // a late-bound call evaluates its arguments left to right as written, and the first that raises stops the rest (observed in Excel): 7 \ Z is error 11
     // (MS-VBAL §5.6.9.3.6), and Counted after it never runs, in an assignment and a call statement alike; Counted before it, or inside it, runs. V keeps its
-    // 0 at each error; with no error, Pair(3, 4) is 34. Compiled code calls Counted four times and Pair once; the interpreter prints each line (Debug.Print
-    // is stepped), and the four errors are handed to it: 9 recoveries.
+    // 0 at each error; with no error, Pair(3, 4) is 34. Compiled code calls Counted four times and Pair once; the four errors are handed to the
+    // interpreter: 4 recoveries.
     [TestMethod]
     public async Task ALateBoundCallsArguments_AreEvaluatedLeftToRight_TheFirstErrorStoppingTheRest()
     {
@@ -248,7 +247,7 @@ public sealed class CompiledLateBoundCallTests
             "Private Function Counted(ByVal N As Long) As Long",
             "    Calls = Calls + 1",
             "    Counted = N",
-            "End Function"), "Written", 9, classes: Classes, expected: "| 11  0  0 ; 11  1  0 ; 11  2  0 ; 11  2 ; 0  4  34 |");
+            "End Function"), "Written", 4, classes: Classes, expected: "| 11  0  0 ; 11  1  0 ; 11  2  0 ; 11  2 ; 0  4  34 |");
         AssertCalled(result, "Written", 5);
     }
 
@@ -346,8 +345,8 @@ public sealed class CompiledLateBoundCallTests
     // what compiled code leaves the interpreter to call: a named argument (MS-VBAL §5.3.1.11: N:=3 gives Twice 3, so 6), a Property Get called as a
     // statement (error 450, observed in Excel), a member that returns another kind than the variable assigned (5 * 2 = 10), and a late-bound call within
     // an expression: its declared type is Variant (MS-VBAL §5.6.12), and a Variant operand's Integer sum that overflows is a Long (MS-VBAL §5.6.9.3),
-    // 60000. The call statement is a support call; the other three calls and the three Debug.Print are run by the interpreter alone, and the error the
-    // Property Get raises is handed to it: 7 recoveries.
+    // 60000. The call statement is a support call; the other three calls are run by the interpreter alone, and the error the Property Get raises is
+    // handed to it: 4 recoveries.
     [TestMethod]
     public async Task LateBoundCallsCompiledCodeLeaves_RunAsTheInterpreterRunsThem()
     {
@@ -369,7 +368,7 @@ public sealed class CompiledLateBoundCallTests
             "    D = O.Twice(5)",
             "    V = O.Big + O.Big",
             "    Debug.Print D; V; Err.Number",
-            "End Sub"), "Leftover", 7, classes: Classes, expected: "| 6  0 ; 450 ; 10  60000  0 |");
+            "End Sub"), "Leftover", 4, classes: Classes, expected: "| 6  0 ; 450 ; 10  60000  0 |");
         AssertCalled(result, "Leftover", 0);
     }
 

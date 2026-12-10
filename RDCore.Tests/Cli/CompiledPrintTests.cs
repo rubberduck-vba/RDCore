@@ -1,13 +1,14 @@
 using static RDCore.Tests.Cli.CompiledArrayFieldTests;
 using static RDCore.Tests.Cli.CompiledDirectCallTests;
+using static RDCore.Tests.Cli.CompiledErrorHandlingTests;
 
 namespace RDCore.Tests.Cli;
 
 /// <summary>
-/// <c>Debug.Print</c> of Strings, compiled: each item an expression of Strings, written as it is, separated by <c>;</c> or by nothing, and the line ended
-/// after the last item when no separator follows it (MS-VBAL §5.4.5.8). <c>TypeName</c> of an object variable, of <c>Me</c> or of <c>Nothing</c>, the
-/// library's <c>Replace</c> given Strings, and a <c>String</c> constant (<c>vbNullString</c> among them) are compiled code's too. A number, a <c>,</c>, a
-/// <c>Spc</c> or a <c>Tab</c> is the interpreter's, which steps the statement. A program runs the same either way.
+/// <c>Debug.Print</c> of Strings and numbers, compiled: each item an expression of Strings, written as it is, or a number of a whole type, a <c>Single</c> or a
+/// <c>Double</c>, written as its text with a space on each side; separated by <c>;</c> or by nothing, and the line ended after the last item when no separator
+/// follows it (MS-VBAL §5.4.5.8). <c>TypeName</c> of an object variable, of <c>Me</c> or of <c>Nothing</c>, the library's <c>Replace</c> given Strings, and a
+/// <c>String</c> constant (<c>vbNullString</c> among them) are compiled code's too. A program runs the same either way.
 /// </summary>
 [TestClass]
 public sealed class CompiledPrintTests
@@ -82,20 +83,56 @@ public sealed class CompiledPrintTests
             "End Function"), Adapters(), "| Nothing Nothing Thing |",
             ("Named", 0));
 
-    // a number, a , and Spc are the interpreter's to print, and so is Replace given a start: each such statement is stepped, and the Print of Strings after
-    // them compiled.
+    // a number of each whole type, a constant, a literal, a negative one and one a function returns: each written with a space on each side, the first where
+    // a positive number's sign would be, which a negative number's sign takes. A String after it keeps its last space on the line.
     [TestMethod]
-    public async Task APrintOfAnythingButStrings_IsSteppedByTheInterpreter()
+    public async Task AWholeNumber_IsWrittenWithASpaceOnEachSide_TheFirstTakenByTheSignOfANegativeOne()
         => await AssertCompiledAsync(Program(
+            "Private Const Limit As Long = 10",
             "Public Sub Main()",
-            "    Shapes \"a\"",
+            "    Show 7",
             "End Sub",
-            "Private Sub Shapes(ByVal S As String)",
-            "    Debug.Print S; 5",
-            "    Debug.Print S, S",
-            "    Debug.Print Spc(2); S",
-            "    Debug.Print Replace(S & \"ba\", \"a\", \"c\", 2)",
-            "    Debug.Print S & \"!\"",
-            "End Sub"), [], "| a 5 ; a", ["Statement DebugPrint", "Statement DebugPrint", "Statement DebugPrint", "Call Replace"],
-            ("Shapes", 4, 0));
+            "Private Function Twice(ByVal N As Long) As Long",
+            "    Twice = N * 2",
+            "End Function",
+            "Private Sub Show(ByVal L As Long)",
+            "    Dim B As Byte, I As Integer, LL As LongLong",
+            "    B = 255",
+            "    I = -12",
+            "    LL = L",
+            "    LL = LL * 1000000000",
+            "    Debug.Print \"<\"; B; I; L; \">\"",
+            "    Debug.Print \"<\"; -L; LL; Limit; 0; \">\"",
+            "    Debug.Print Twice(L); \"|\"",
+            "    Debug.Print L",
+            "End Sub"), [], "| < 255 -12  7 > ; <-7  7000000000  10  0 > ; 14 | ; 7 |",
+            ("Show", 0));
+
+    // every item is evaluated before the first is written: one that overflows, a number or a String joined to one, gives the interpreter the statement,
+    // which writes the items before it, the first with what its call returned, then raises the error the handler takes. Nothing is written twice, and the
+    // call that writes "c" is made once.
+    [TestMethod]
+    [DataRow("I * 1000", DisplayName = "a number")]
+    [DataRow("\"=\" & I * 1000", DisplayName = "a String joined to one")]
+    public async Task AnItemThatOverflows_LeavesTheItemsBeforeItWrittenOnce(string overflowing)
+    {
+        var compiled = await AssertAlikeAsync(Program(
+            "Public Sub Main()",
+            "    Show 100",
+            "End Sub",
+            "Private Function Counted(ByVal N As Integer) As String",
+            "    Debug.Print \"c\";",
+            "    Counted = \"<\" & N",
+            "End Function",
+            "Private Sub Show(ByVal I As Integer)",
+            "    On Error GoTo Failed",
+            $"    Debug.Print Counted(I); {overflowing}; \">\"",
+            "    Exit Sub",
+            "Failed:",
+            "    Debug.Print \"!\"",
+            "End Sub"), expected: "| c<100! |");
+        Assert.IsTrue(compiled.TryGetValue("Show", out var result), "Show was not called");
+        Assert.IsNotNull(result.Body, string.Join("; ", result.Reasons.Select(reason => $"{reason.Kind} {reason.Detail}")));
+        Assert.IsEmpty(result.Stepped, string.Join("; ", result.Stepped.Select(reason => $"{reason.Kind} {reason.Detail}")));
+    }
 }
