@@ -911,6 +911,15 @@ namespace RDCore.Runtime {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to The parameter {0} is an array: an array cannot be passed to a procedure of a native library..
+        /// </summary>
+        internal static string VBDeclare_ArrayNotPassed_Verbose {
+            get {
+                return ResourceManager.GetString("VBDeclare_ArrayNotPassed_Verbose", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to An object cannot be passed to or from a function of a native library yet..
         /// </summary>
         internal static string VBDeclare_ObjectNotPassed_Verbose {

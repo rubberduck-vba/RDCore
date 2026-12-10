@@ -48,8 +48,9 @@ namespace RDCore.Runtime.Execution.External.Native;
 /// "Bad DLL calling convention": what a native function does to its caller when it is declared wrongly.
 /// </para>
 /// <para>
-/// 🚧 TODO a user-defined type, an array and an object are not passed yet, and neither is a procedure's address (<c>AddressOf</c>): a <c>Declare</c> that takes
-/// one cannot be run yet, and says so.
+/// An array is never passed: a parameter that is one is error 48, naming it, before its argument is evaluated (<see cref="NativeRefusals"/>).
+/// 🚧 TODO an object is not passed yet, and neither is a procedure's address (<c>AddressOf</c>): a <c>Declare</c> that takes one cannot be run yet,
+/// and says so.
 /// </para>
 /// <para>
 /// Whether a program may call one at all is the policy over library imports (the rule of <c>LibraryImports</c> in

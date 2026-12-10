@@ -2639,6 +2639,12 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
                 continue;
             }
 
+            // a native function is given no array: it is refused, before the argument is evaluated or any call made.
+            if (external && parameter.ResolvedType is VBArrayType)
+            {
+                return Execution.External.Native.NativeRefusals.ArrayNotPassed(parameter, argumentNode.SourceLocation);
+            }
+
             // an argument bound as no variable is not tried as one - but by a library that takes what it is given, which passes a value by reference too.
             // a variable declared As New that holds no object yet is made by a read of it, which a library that only reads it (ReadsByReference) makes too.
             var aliased = BoundArgument.IsGivenVariable(parameter) && (external || boundArgument is not { Passing: ArgumentPassing.Value })

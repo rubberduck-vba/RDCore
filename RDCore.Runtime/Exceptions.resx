@@ -402,6 +402,9 @@
   <data name="VBDeclare_ObjectNotPassed_Verbose" xml:space="preserve">
     <value>An object cannot be passed to or from a function of a native library yet.</value>
   </data>
+  <data name="VBDeclare_ArrayNotPassed_Verbose" xml:space="preserve">
+    <value>The parameter {0} is an array: an array cannot be passed to a procedure of a native library.</value>
+  </data>
   <data name="FormHost_VisualBasic6FormUnavailable_Verbose" xml:space="preserve">
     <value>No form host of this platform hosts a Visual Basic 6.0 form.</value>
   </data>
