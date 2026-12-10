@@ -396,7 +396,15 @@ public sealed class StdStrings(IRuntimeSession session) : IStdStringsModule
             }
         }
 
-        return RuntimeSemanticsEvaluationResult<VBVariantValue>.Success(new VBVariantValue(new VBLongValue(Length(value, inMemory))));
+        var length = Length(value, inMemory);
+
+        // Len of a record is an Integer in MS-VBA (observed in Excel, 64-bit); a record too large for one is a Long.
+        if (!inMemory && value is VBUserDefinedTypeValue && length <= short.MaxValue)
+        {
+            return RuntimeSemanticsEvaluationResult<VBVariantValue>.Success(new VBVariantValue(new VBIntegerValue((short)length)));
+        }
+
+        return RuntimeSemanticsEvaluationResult<VBVariantValue>.Success(new VBVariantValue(new VBLongValue(length)));
     }
 
     private int Length(VBTypedValue value, bool inMemory) => value switch
