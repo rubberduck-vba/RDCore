@@ -8,7 +8,7 @@ namespace RDCore.Tests.Cli;
 
 /// <summary>
 /// A session keeps the activation of each procedure it runs from one run to the next, keyed by the procedure's symbol: what it keeps holds nothing of a
-/// program image or of the session, so a session let go of is held by nothing, whatever outlives it of its symbols.
+/// program image or of the session, so nothing holds a session once it is let go of, even when some of its symbols outlive it.
 /// </summary>
 [TestClass]
 [TestCategory(TestCategories.Slow)]
