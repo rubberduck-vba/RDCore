@@ -132,9 +132,9 @@ public sealed class DeclaredSizeErrorTests
         => AssertErrors(await LoadErrorsAsync([], Modules, Program([], "Dim b(LenB) As Long")),
             "Constant expression required", string.Format(RDCore.Runtime.LanguageCore.Exceptions.VBCompileError_ReservedNameArguments_Verbose, "LenB", 1));
 
-    // MS-VBAL 3.4: a name written in a branch that is not live is in no code, so it is not checked; the same name in live code is.
+    // MS-VBAL §3.4: a name written in a branch that is not live is in no code, so it is not checked; the same name in live code is.
     [TestMethod]
-    public async Task AReservedNameWithoutItsArguments_InLiveCode_IsWrittenWithThem()
+    public async Task AReservedNameWithoutItsArguments_InLiveCode_IsASyntaxError()
     {
         var errors = await LoadErrorsAsync([], Modules, Program([], "Dim a As Variant", "a = CLngLng"));
 
