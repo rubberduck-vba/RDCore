@@ -69,6 +69,8 @@ public sealed class SyntaxErrorRunRefusalTests
         DisplayName = "in the #Else of a #If True")]
     [DataRow(new[] { "#If False Then", "a = (1 +", "#End If", "Debug.Print \"next\"" }, new[] { "before", "next", "after" },
         DisplayName = "in the branch of a #If False, then a statement")]
+    [DataRow(new[] { "#If False Then", "a = CLngLng", "#End If" }, new[] { "before", "after" },
+        DisplayName = "a reserved name written without its argument (MS-VBAL 3.4)")]
     public async Task ASyntaxErrorInAnExcludedBranch_DoesNotRefuseTheRun(string[] lines, string[] printed)
     {
         var result = await ModuleWorkspace.RunWithSyntaxErrorsAsync(Program(["Dim a As Variant", "Debug.Print \"before\"", .. lines, "Debug.Print \"after\""]));

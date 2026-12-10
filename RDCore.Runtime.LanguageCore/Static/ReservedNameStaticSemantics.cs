@@ -36,7 +36,9 @@ public static class ReservedNameStaticSemantics
                 name, arity));
     }
 
-    public static ImmutableArray<VBCompileErrorInfo> CheckSyntax(ModuleNode module)
+    // MS-VBAL §3.4: a branch that is not live is not compiled, so a name written in one is not checked; options names the dead ranges, and a caller that
+    // has not evaluated the blocks passes default explicitly.
+    public static ImmutableArray<VBCompileErrorInfo> CheckSyntax(ModuleNode module, StaticSemanticsOptions options)
     {
         var nodes = module.Descendants().ToList();
         // a callee is written with its arguments, and checked with them; a member of what qualifies it (`VBA.LenB`) is one like any other.
@@ -46,7 +48,8 @@ public static class ReservedNameStaticSemantics
         return
         [
             .. nodes.OfType<SimpleNameExpressionNode>()
-                .Where(name => _arities.TryGetValue(name.IdentifierName, out _) && !callees.Contains(name))
+                .Where(name => _arities.TryGetValue(name.IdentifierName, out _) && !callees.Contains(name)
+                    && !options.IsDeadAt(name.SourceLocation))
                 .Select(name => VBCompileErrorInfo.For(VBCompileErrorId.SyntaxError, name.SourceLocation,
                     string.Format(Exceptions.VBCompileError_ReservedNameArguments_Verbose, name.IdentifierName, _arities[name.IdentifierName]))),
         ];

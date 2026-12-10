@@ -231,7 +231,7 @@ public sealed class ModuleLoader(IRuntimeSession session, ProgramImage image, IE
             .AddRange(sizeErrors)
             .AddRange(DeclarationStaticSemanticsEvaluator.CheckSyntax(syntaxTree, blocks, new StaticSemanticsOptions(deadRanges)))
             .AddRange(DeclarationStaticSemanticsEvaluator.CheckDesigner(syntaxTree, parseResult.Designer))
-            .AddRange(ReservedNameStaticSemantics.CheckSyntax(syntaxTree))
+            .AddRange(ReservedNameStaticSemantics.CheckSyntax(syntaxTree, new StaticSemanticsOptions(deadRanges)))
             .AddRange(DeclarationStaticSemanticsEvaluator.Evaluate(module, members, session.Symbols.Resolver, DeclarationRules.DeclaredTypes));
         var declared = DeclarationUsage.DeclaredBy(members).ToList();
         var document = module is VBClassModuleSymbol documentClass ? DocumentModuleFact.Of(documentClass, session.Symbols.Resolver) : null;

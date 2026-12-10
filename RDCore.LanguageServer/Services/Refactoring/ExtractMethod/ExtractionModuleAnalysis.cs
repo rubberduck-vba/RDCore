@@ -41,7 +41,7 @@ internal sealed class ExtractionModuleAnalysis
         _blocks = ConditionalCompilationBlocks.Of(parse.PrecompilerTrivia);
         DeclarationErrors = parse.SyntaxTree is { } tree
             ? [.. DeclarationStaticSemanticsEvaluator.CheckSyntax(tree, _blocks, new StaticSemanticsOptions(DeadAt: deadTest)),
-                .. ReservedNameStaticSemantics.CheckSyntax(tree)]
+                .. ReservedNameStaticSemantics.CheckSyntax(tree, new StaticSemanticsOptions(DeadAt: deadTest))]
             : [];
     }
 

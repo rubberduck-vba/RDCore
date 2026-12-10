@@ -132,6 +132,26 @@ public sealed class DeclaredSizeErrorTests
         => AssertErrors(await LoadErrorsAsync([], Modules, Program([], "Dim b(LenB) As Long")),
             "Constant expression required", string.Format(RDCore.Runtime.LanguageCore.Exceptions.VBCompileError_ReservedNameArguments_Verbose, "LenB", 1));
 
+    // MS-VBAL 3.4: a name written in a branch that is not live is in no code, so it is not checked; the same name in live code is.
+    [TestMethod]
+    public async Task AReservedNameWithoutItsArguments_InLiveCode_IsWrittenWithThem()
+    {
+        var errors = await LoadErrorsAsync([], Modules, Program([], "Dim a As Variant", "a = CLngLng"));
+
+        // the call of it with no argument list is refused as well, so the syntax error is one of two.
+        var syntaxError = string.Format(RDCore.Runtime.LanguageCore.Exceptions.VBCompileError_ReservedNameArguments_Verbose, "CLngLng", 1);
+        Assert.IsTrue(errors.Any(error => error.Contains(syntaxError, StringComparison.Ordinal)), string.Join("; ", errors));
+    }
+
+    [TestMethod]
+    public async Task AReservedNameWithoutItsArguments_InAnExcludedBranch_IsNotChecked()
+    {
+        var errors = await LoadErrorsAsync([], Modules, Program(["#If False Then", "Private Function F() As Variant", "    F = CLngLng",
+            "End Function", "#End If"], "Dim a As Variant", "#If False Then", "a = CLngLng", "#End If"));
+
+        Assert.IsEmpty(errors, string.Join("; ", errors));
+    }
+
     [TestMethod]
     public async Task ACallEndingInAnOmittedArgument_InABound_IsATrailingOmittedArgument_AndNoConstantExpression()
         => AssertErrors(await LoadErrorsAsync([], Modules, Program(["Private Function F(ByVal a As Long, Optional ByVal b As Long) As Long", "End Function"],

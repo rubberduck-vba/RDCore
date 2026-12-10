@@ -156,7 +156,7 @@ internal sealed class FactoryMethodService(RenameService rename, IParsingClientS
         var blocks = ConditionalCompilationBlocks.Of(parse.PrecompilerTrivia);
         return parse.SyntaxTree is { } tree
             ? [.. DeclarationStaticSemanticsEvaluator.CheckSyntax(tree, blocks, new StaticSemanticsOptions(DeadAt: context.DeadTestOf(parse))),
-                .. ReservedNameStaticSemantics.CheckSyntax(tree),
+                .. ReservedNameStaticSemantics.CheckSyntax(tree, new StaticSemanticsOptions(DeadAt: context.DeadTestOf(parse))),
                 .. DeclarationStaticSemanticsEvaluator.Evaluate(type, [.. type.Members], context.Resolver)]
             : [];
     }
