@@ -349,6 +349,10 @@ public sealed class ExecutionPolicyRunTests
         ]));
 
         Assert.HasCount(live ? 1 : 0, errors, string.Join("\n", errors));
+        if (live)
+        {
+            Assert.Contains(Halted, errors[0]);
+        }
     }
 
     // the typed forms compiled code calls with no request, Err's number, description and source, and the standard library's members that reach nothing
