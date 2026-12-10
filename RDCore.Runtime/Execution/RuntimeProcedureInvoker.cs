@@ -882,9 +882,9 @@ public sealed class RuntimeProcedureInvoker(IRuntimeSession Session, IReadOnlyDi
     // MS-VBAL 5.2.1: a procedure's code runs under the Option directives of the module declaring it, whichever module called it. A StaticSymbol has no link
     // back to its module, so the frame is what carries them.
     // the session's activation of the procedure, while the session's symbols are as they were when it was made: each execution composes an invoker of its
-    // own, and an activation it made would otherwise be made again by the next. The session keeps one whose body is never found, and each invoker finds the
-    // body in its own copy: what the session keeps holds what the symbol decides and nothing of a program image or of the session, so a symbol that outlives
-    // its session holds neither alive.
+    // own, and an activation it made would otherwise be made again by the next. The session keeps an activation with no body, and each invoker finds the
+    // body in its own copy: what the session keeps holds only what the symbol decides, nothing of a program image or of the session, so a symbol that
+    // outlives its session keeps neither alive.
     private Activation ActivationOf(VBTypeMemberSymbol procedure)
     {
         if (Session.Symbols is not SessionSymbols symbols)
