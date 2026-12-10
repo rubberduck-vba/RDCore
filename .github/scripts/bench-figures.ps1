@@ -11,8 +11,8 @@
 # below zero (runnerMergedNetKB), which is what the allocation badge shows; the gross figure stays in runnerMergedAllocatedKB. Each group also has a total
 # (bench-<group>-total.json): the sum of its cases' RD-VBA times over the sum of their MS-VBA times, with the sums of what they allocated and collected
 # beside it (bench-<group>-total-allocated.json, bench-<group>-total-collections.json): its allocation badge sums the cases' net figures when the report
-# gives each (runnerMergedNetKB of the total), so the fixed cost is counted in no total. In the Excel automation group, a case's Total phase stands for its other phases, so only it is summed. The run
-# that measured the figures is in bench.json (run) and in bench-run.json.
+# gives each (runnerMergedNetKB of the total), so the fixed cost is counted in no total. In the Excel automation group, a case's Total phase stands
+# for its other phases, so only it is summed. The run that measured the figures is in bench.json (run) and in bench-run.json.
 param(
     [Parameter(Mandatory)][string]$Runs,
     [Parameter(Mandatory)][string]$ReferenceData,
