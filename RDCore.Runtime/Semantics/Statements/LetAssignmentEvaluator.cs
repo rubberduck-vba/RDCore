@@ -1350,8 +1350,8 @@ public sealed class LetAssignmentEvaluator(
             var resultFrame = (CallStackFrame)enclosing;
 
             // MS-VBAL §5.4.3.8: a result variable of a class or Object type is let-assigned through the default member of the object it holds, as any
-            // variable of that type is (`GetO = 27` after `Set GetO = New C`), and the function still returns the object. A Variant result is replaced
-            // by the Let, as a Variant variable is (Excel, desk 2026-12-09, D9).
+            // variable of that type is (`GetO = 27` after `Set GetO = New C`), and the function returns the object. A Variant result is replaced
+            // by the Let, as a Variant variable is (observed in Excel, 64-bit).
             if (((ITypedSymbol)symbol).ResolvedType is VBClassType or VBObjectType)
             {
                 return AssignDefaultMember(session, context, statement, target, source, value);

@@ -5,8 +5,8 @@ namespace RDCore.Tests.Cli;
 
 /// <summary>
 /// A <c>Let</c> to the name of a function inside its own body is a Let to its result variable (<strong>MS-VBAL §5.3.1</strong>, <strong>§5.4.3.8</strong>):
-/// when the result variable holds an object, the value is let-assigned to the object's default member, and the function still returns the object
-/// (recorded in Excel 64-bit and vb6.exe, desk 2026-12-09, D2).
+/// when its type is a class or <c>Object</c>, the value is let-assigned to the default member of the object it holds, and the function returns the object;
+/// a <c>Variant</c> result is replaced by the value. Observed in Excel (64-bit) and VB6.
 /// </summary>
 [TestClass]
 [TestCategory("MS-VBAL 5.4.3.8 Let Statement")]
@@ -28,7 +28,7 @@ public sealed class FunctionResultDefaultLetTests
     }
 
     [TestMethod]
-    public async Task ALetToAnObjectFunctionsName_AssignsTheDefaultMemberAndStillReturnsTheObject()
+    public async Task ALetToAnObjectFunctionsName_AssignsTheDefaultMemberAndReturnsTheObject()
         => await AssertInBothEnginesAsync(
         [
             "Dim o As Object",
@@ -38,7 +38,7 @@ public sealed class FunctionResultDefaultLetTests
 
     [TestMethod]
     public async Task ALetToAVariantFunctionsName_HoldingAnObject_ReplacesTheObject()
-        // Excel, desk 2026-12-09, D9: no default-member Let; the function returns 27, so a Set of it is error 13, and a Let of it gives Integer 27.
+        // observed in Excel: no default-member Let; the function returns 27, so a Set of it is error 13, and a Let of it gives Integer 27.
         => await AssertInBothEnginesAsync(
         [
             "Private Function GetV() As Variant", "Set GetV = New Dc", "GetV = 27", "End Function",
