@@ -8,8 +8,9 @@ namespace RDCore.Tests.Cli;
 /// <summary>
 /// A <c>Set</c> given a <c>New</c> (<strong>MS-VBAL §5.4.3.9</strong>, <strong>§5.6.8</strong>), of an object variable or of the function result variable:
 /// compiled code makes the object as the interpreter makes it, with no support call, and the object runs its <c>Initialize</c> before the <c>Set</c> is
-/// given it (<strong>MS-VBAL §5.3.1.10</strong>). The object it replaces terminates once the new one is assigned; an error <c>Initialize</c> leaves
-/// unhandled is the <c>Set</c>'s, which assigns nothing. A program runs as it does in the interpreter.
+/// given it (<strong>MS-VBAL §5.3.1.10</strong>); a <c>New</c> given to a procedure as an argument alike (<strong>MS-VBAL §5.3.1.11</strong>). The object
+/// it replaces terminates once the new one is assigned; an error <c>Initialize</c> leaves unhandled is the <c>Set</c>'s, which assigns nothing. A program runs
+/// as it does in the interpreter.
 /// </summary>
 [TestClass]
 public sealed class CompiledNewTests
@@ -45,11 +46,12 @@ public sealed class CompiledNewTests
 
     private static string Program(params string[] lines) => string.Join("\r\n", lines) + "\r\n";
 
-    // the program run both ways, printing expected; then the statements the procedure named had the interpreter run as support calls. Under the random
-    // walk-back any activation may be handed to the interpreter, which runs the statements after.
-    private static async Task AssertMadeAsync(string program, string procedure, long supportCalls, string expected)
+    // the program run both ways, printing expected when there is one; then the statements the procedure named had the interpreter run as support calls.
+    // Under the random walk-back any activation may be handed to the interpreter, which runs the statements after.
+    private static async Task AssertMadeAsync(string program, string procedure, long supportCalls, string? expected,
+        IReadOnlyList<(string Name, string Source)>? classes = null)
     {
-        var compiled = await AssertAlikeAsync(program, Classes, expected);
+        var compiled = await AssertAlikeAsync(program, classes ?? Classes, expected);
         Assert.IsTrue(compiled.TryGetValue(procedure, out var result), $"{procedure} was not called");
         var body = result.Body ?? throw new AssertFailedException($"{procedure}: {string.Join("; ", result.Reasons.Select(reason => $"{reason.Kind} {reason.Detail}"))}");
         if (CompiledExecution.HandsOverAtRandom)
@@ -222,6 +224,92 @@ public sealed class CompiledNewTests
             "    G.N = 7",
             "    Named = \"named \" & G.N",
             "End Function"), Classes, expected: "| hello ; named 7 ; bye ; after |");
+
+    // MS-VBAL §5.3.1.11: a New given to a parameter passed by value, in a call statement, in a loop: compiled code makes the object, which runs its Initialize
+    // before the call, and the call, with no support call; the object, which nothing keeps, terminates at the end of the statement.
+    [TestMethod]
+    public async Task ANewGivenToAProcedure_IsMadeByCompiledCode_AndTerminatesAtTheEndOfItsStatement()
+        => await AssertMadeAsync(Program(
+            "Public Sub Main()",
+            "    Debug.Print Kept(2)",
+            "End Sub",
+            "Private Function Kept(ByVal N As Long) As Long",
+            "    Dim I As Long",
+            "    For I = 1 To N",
+            "        Debug.Print I",
+            "        Keep New Greeter",
+            "        Debug.Print I * 10",
+            "    Next",
+            "    Kept = N",
+            "End Function",
+            "Private Sub Keep(ByVal G As Greeter)",
+            "    G.N = 7",
+            "    Debug.Print G.N",
+            "End Sub"), "Kept", supportCalls: 0, expected: "| 1 ; hello ; 7 ; bye ; 10 ; 2 ; hello ; 7 ; bye ; 20 ; 2 |");
+
+    // a New given to a parameter passed by reference, which the procedure Sets to Nothing: compiled code makes the object and the call, and the object
+    // terminates where it does in the interpreter (MS-VBA's output for this one is not observed: the engines are compared).
+    [TestMethod]
+    public async Task ANewGivenByReference_LetGoOfByTheProcedure_TerminatesAsInTheInterpreter()
+        => await AssertMadeAsync(Program(
+            "Public Sub Main()",
+            "    Debug.Print Cleared()",
+            "End Sub",
+            "Private Function Cleared() As Long",
+            "    Clear New Greeter",
+            "    Debug.Print \"after\"",
+            "    Cleared = 1",
+            "End Function",
+            "Private Sub Clear(G As Greeter)",
+            "    Set G = Nothing",
+            "    Debug.Print \"cleared\"",
+            "End Sub"), "Cleared", supportCalls: 0, expected: null);
+
+    // an error Initialize leaves unhandled, of a New given to a procedure, is the call statement's: the procedure is not called.
+    [TestMethod]
+    public async Task AnErrorInTheInitializeOfANewArgument_IsTheCallStatements_AndNothingIsCalled()
+        => await AssertMadeAsync(Program(
+            "Private Taken As Long",
+            "Public Sub Main()",
+            "    Debug.Print Tried()",
+            "End Sub",
+            "Private Function Tried() As Long",
+            "    On Error Resume Next",
+            "    Take New Faulty",
+            "    Tried = Err.Number * 10 + Taken",
+            "End Function",
+            "Private Sub Take(ByVal F As Faulty)",
+            "    Taken = Taken + 1",
+            "End Sub"), "Tried", supportCalls: 0, expected: "| 50 |");
+
+    // two New arguments of a call statement: the one right of the other is made first, and the objects terminate when the statement is over, in the order of
+    // the parameters (ObjectArgumentOrderTests, as MS-VBA does).
+    [TestMethod]
+    public async Task TwoNewArguments_AreMadeRightToLeft_AndTerminateInTheOrderOfTheParameters()
+        => await AssertMadeAsync(Program(
+            "Public Made As Long",
+            "Public Sub Main()",
+            "    Debug.Print Paired()",
+            "End Sub",
+            "Private Function Paired() As Long",
+            "    Both New Numbered, New Numbered",
+            "    Debug.Print \"after\"",
+            "    Paired = Made",
+            "End Function",
+            "Private Sub Both(ByVal A As Numbered, ByVal B As Numbered)",
+            "    Debug.Print \"both \" & A.Id & B.Id",
+            "End Sub"), "Paired", supportCalls: 0, expected: "| made 1 ; made 2 ; both 21 ; gone 2 ; gone 1 ; after ; 2 |",
+            classes: [.. Classes, ("Numbered", ModuleWorkspace.ClassModule("Numbered",
+                "Option Explicit",
+                "Public Id As Long",
+                "Private Sub Class_Initialize()",
+                "    Made = Made + 1",
+                "    Id = Made",
+                "    Debug.Print \"made \" & Id",
+                "End Sub",
+                "Private Sub Class_Terminate()",
+                "    Debug.Print \"gone \" & Id",
+                "End Sub"))]);
 
     // a New in an Initialize and in a Terminate: the object a field holds terminates after its holder's Terminate, the one a local of the Terminate holds
     // as the Terminate ends.

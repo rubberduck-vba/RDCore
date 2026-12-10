@@ -44,7 +44,7 @@ internal sealed partial class ProcedureAnalysis
         TextCallNode call => [call.ReceiverCall, .. call.Arguments],
         CallValueNode call => [call.ReceiverCall, .. call.Arguments],
         MemberFieldNode field => [field.ReceiverCall],
-        ObjectArgumentNode argument => [argument.Call],
+        ObjectArgumentNode argument => [argument.Call, argument.New],
         LibraryCallNode library => library.Arguments,
         LibraryVariantNode library => library.Arguments,
         LibraryMemberNode member => member.Arguments,

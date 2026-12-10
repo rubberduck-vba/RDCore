@@ -387,10 +387,12 @@ internal sealed record class TextReferenceNode(int Slot) : PayloadNode(default(S
 
 // the argument of an object parameter passed by value, or passed by reference and given no variable (CompiledCallee.ObjectParameters): the object held in
 // the object slot Slot (an object variable of the activation, an object field it reaches, or Me), or Nothing when there is none; or what the call Call
-// returns, made when the argument is evaluated. Only an argument of a call; its Kind is not read.
+// returns, or the object New makes, made when the argument is evaluated. Only an argument of a call; its Kind is not read.
 internal sealed record class ObjectArgumentNode(int? Slot) : PayloadNode(default(ScalarKind))
 {
     public ObjectCallNode? Call { get; init; }
+
+    public NewNode? New { get; init; }
 }
 
 // the argument of an object parameter passed by reference that is an object variable of the activation of the parameter's very type (MS-VBAL §5.3.1.11):

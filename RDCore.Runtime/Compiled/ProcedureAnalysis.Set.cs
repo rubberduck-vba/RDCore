@@ -78,22 +78,34 @@ internal sealed partial class ProcedureAnalysis
 
         // a New of a class: compiled code makes the object as the interpreter makes it (CompiledActivation.New), the statement's temporary until it is over,
         // and the Set is given it.
-        if (_nesting is not null && Bind(assignment.Value) is BoundNew created && KnownOperands.IndexOf(_nesting, created.Expression) is >= 0 and var syntax)
+        if (Bind(assignment.Value) is BoundNew created && NewOf(created) is { } made)
         {
-            _news.Add(created);
-            return new SetStep(offset, target, Source: null) { SourceNew = new NewNode(_news.Count - 1, syntax) };
+            return new SetStep(offset, target, Source: null) { SourceNew = made };
         }
 
         return TrySetSource(Bind(assignment.Value), out var source) ? new SetStep(offset, target, source) : null;
     }
 
     /// <summary>
-    /// The <c>New</c> expressions of the body's <c>Set</c> statements whose objects compiled code makes, by the number compiled code knows each by
-    /// (<see cref="NewNode.Made"/>).
+    /// The <c>New</c> expressions whose objects compiled code makes (of a <c>Set</c>, a <c>With</c>, an object argument), by the number compiled code knows
+    /// each by (<see cref="NewNode.Made"/>).
     /// </summary>
     public IReadOnlyList<BoundNew> News => _news;
 
     private readonly List<BoundNew> _news = [];
+
+    // a New inside an instruction that calls (NestingOf), whose object compiled code makes, numbered among the body's; null when the interpreter is to make
+    // it.
+    private NewNode? NewOf(BoundNew created)
+    {
+        if (_nesting is null || KnownOperands.IndexOf(_nesting, created.Expression) is not (>= 0 and var syntax))
+        {
+            return null;
+        }
+
+        _news.Add(created);
+        return new NewNode(_news.Count - 1, syntax);
+    }
 
     private bool IsPassedByReference(int slot) => _slotSymbols[slot] is VBParameterSymbol { ParameterKind: var kind } && RuntimeProcedureInvoker.IsByRef(kind);
 
