@@ -76,10 +76,10 @@ public sealed class StdLibSymbolProvider : ISymbolProvider
     /// the workspace binds names among, every time one is composed (a completion list, a signature, a rename).
     /// </summary>
     /// <remarks>
-    /// The library is the platform's, and does not change while it runs; its symbols are immutable records, so the same ones serve every composition. Reading
-    /// them is not free (every member of every module of the library, described in the language of the user interface), and a composition reads them twice,
-    /// once for each of its passes. Only the most recently composed workspaces are held: a process that composes many reads a workspace's again when it
-    /// comes back to one.
+    /// The library is the platform's, and does not change while it runs; its symbols are immutable records, so the same ones serve every composition of a
+    /// workspace. Reading them is not free (every member of every module of the library, described in the language of the user interface), and a composition
+    /// reads them twice, once for each of its passes. The symbols of the 8 most recently composed workspaces are held: a process that composes more reads a
+    /// workspace's again when it comes back to one.
     /// <para>
     /// A runtime session reads its own (<see cref="ProvideSymbols"/>): what it binds to a symbol of the library lives as long as the symbol does.
     /// </para>
