@@ -674,16 +674,18 @@ public sealed class RuntimeProcedureInvoker(IRuntimeSession Session, IReadOnlyDi
         }
     }
 
-    // what an activation of a procedure is made of that the procedure alone decides, made once for each procedure the invoker activates:
-    // the invoker lives as long as one execution, and a procedure that is defined again is another symbol. Its layout too, which is the symbol's.
+    // what an activation of a procedure is made of that the procedure alone decides, made once for each procedure the session activates
+    // (SessionSymbols.Activations), for the version of the session's symbols it was made under (Version): a procedure that is defined again is another
+    // symbol, and the module's Option directives are as the table has them. Its layout too, which is the symbol's.
     // Its body is not among them: a module loaded again while a program is broken replaces it for the calls made after - the activation remembers the body
     // it found, with the program image it found it in (Body), which is the body as long as the image is the same.
-    private sealed record class Activation(StaticSymbol Symbol, SyntaxNodeId NodeId, ModuleDirectives Directives, LanguageCore.Binding.FrameLayout Layout)
+    internal sealed record class Activation(
+        StaticSymbol Symbol, SyntaxNodeId NodeId, ModuleDirectives Directives, LanguageCore.Binding.FrameLayout Layout, int Version)
     {
         public FoundBody? Body;
     }
 
-    private sealed record class FoundBody(object Image, InstructionList List);
+    internal sealed record class FoundBody(object Image, InstructionList List);
 
     // the body of the procedure in the program image as it is now: looked up by the procedure's identity, a string hashed and a tree walked, once for
     // each image a load leaves rather than once for each call.
@@ -879,11 +881,33 @@ public sealed class RuntimeProcedureInvoker(IRuntimeSession Session, IReadOnlyDi
 
     // MS-VBAL 5.2.1: a procedure's code runs under the Option directives of the module declaring it, whichever module called it. A StaticSymbol has no link
     // back to its module, so the frame is what carries them.
-    private Activation ActivationOf(VBTypeMemberSymbol procedure) => new(
+    // the session's activation of the procedure, while the session's symbols are as they were when it was made: each execution composes an invoker of its
+    // own, and an activation it made would otherwise be made again by the next. The session keeps one whose body is never found, and each invoker finds the
+    // body in its own copy: what the session keeps holds what the symbol decides and nothing of a program image or of the session, so a symbol that outlives
+    // its session holds neither alive.
+    private Activation ActivationOf(VBTypeMemberSymbol procedure)
+    {
+        if (Session.Symbols is not SessionSymbols symbols)
+        {
+            return NewActivation(procedure, version: 0);
+        }
+
+        var version = symbols.Version;
+        if (!symbols.Activations.TryGetValue(procedure, out var kept) || kept.Version != version)
+        {
+            kept = NewActivation(procedure, version);
+            symbols.Activations.AddOrUpdate(procedure, kept);
+        }
+
+        return kept with { };
+    }
+
+    private Activation NewActivation(VBTypeMemberSymbol procedure, int version) => new(
         new StaticSymbol(procedure.Name, procedure.Kind, procedure.ResolvedType),
         new SyntaxNodeId(procedure.Uri.AbsolutePath, []),
         DeclaringModuleDirectives(Session.Symbols, procedure),
-        LanguageCore.Binding.FrameLayout.For(procedure));
+        LanguageCore.Binding.FrameLayout.For(procedure),
+        version);
 
     /// <summary>
     /// The <c>Option</c> directives of the module that declares <paramref name="declared"/>, a procedure or a variable of a module (MS-VBAL §5.2.1).
