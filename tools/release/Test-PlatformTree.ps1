@@ -303,6 +303,26 @@ foreach ($entry in Get-ChildItem -LiteralPath $Root -Force) {
     }
 }
 
+# (h) every first-party assembly is IL for any architecture (PlatformTarget in Directory.Build.props): a tree's rdc.dll runs under any machine's dotnet, and
+# rdc build copies the assemblies into a program for any runtime. One built for the tree's architecture alone loads under no other dotnet.
+foreach ($assembly in $Assemblies) {
+    $stream = [IO.File]::OpenRead($assembly.FullName)
+    try {
+        $headers = [Reflection.PortableExecutable.PEReader]::new($stream).PEHeaders
+        $flags = if ($headers.CorHeader) { $headers.CorHeader.Flags } else { 0 }
+        $anyCpu = $headers.CoffHeader.Machine -eq [Reflection.PortableExecutable.Machine]::I386 `
+            -and ($flags -band [Reflection.PortableExecutable.CorFlags]::ILOnly) `
+            -and -not ($flags -band [Reflection.PortableExecutable.CorFlags]::Requires32Bit)
+        if (-not $anyCpu) {
+            $machine = $headers.CoffHeader.Machine
+            Add-Failure "$(Get-RelativePath $assembly.FullName) is built for $machine alone (flags $flags): no other architecture's dotnet loads it."
+        }
+    }
+    finally {
+        $stream.Dispose()
+    }
+}
+
 if ($Failures.Count -gt 0) {
     Write-Host "Platform tree check FAILED for ${Root}:"
     # annotations surface the failures on the workflow run summary
