@@ -464,4 +464,27 @@ public sealed class PlatformDebugWorkspaceTests : IDisposable
         StringAssert.Contains(refused, "Helpers");
         StringAssert.Contains(refused, "Tools");
     }
+
+    // a statement of the debug console runs in a module of the session's own, whose name is no identifier: no module of the project has it, so the
+    // statement replaces none, a module named as the console's once was (DebugConsole) included.
+    [TestMethod]
+    public async Task AStatementOfTheDebugConsole_RunsInAModuleNoModuleOfTheProjectCanBeNamed()
+    {
+        List("DebugConsole", _root, "Public Sub Main()\r\nEnd Sub\r\n");
+        _parsing.ParseFragmentAsync(Arg.Any<Uri>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(call => FileLevelStatementsOn.Parser().Parse((Uri)call[0], (string)call[1]));
+        string? synced = null;
+        _symbols.SyncModuleAsync(Arg.Do<string>(name => synced = name), Arg.Any<ModuleParseResult>(), Arg.Any<CancellationToken>(), true)
+            .Returns(call => SymbolUri.Module(_root, (string)call[0]));
+        HostExecuteParams? sent = null;
+        _host.SendRequestAsync<HostExecuteParams, ExecuteResult>(Arg.Do<HostExecuteParams>(request => sent = request), Arg.Any<CancellationToken>())
+            .Returns(new ExecuteResult { Outcome = ExecutionOutcome.Completed });
+        var workspace = await OpenedAsync();
+
+        _ = await workspace.RunStatementAsync("Debug.Print 1", CancellationToken.None);
+
+        Assert.IsNotNull(synced, "the statement's module was not defined in the session");
+        Assert.IsFalse(RDCore.SDK.Model.VBIdentifier.IsIdentifier(synced), $"'{synced}' can be the name of a module of the project");
+        Assert.AreEqual(synced, sent?.ModuleName, "the statement runs in the module it was defined in");
+    }
 }
