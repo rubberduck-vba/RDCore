@@ -57,8 +57,8 @@ public sealed class LeastLongNegationTests
     public async Task AConstant_OfTheLeastLongNegated_IsTheLeastLong(string declarations, string expected)
         => await AssertPrintedInEitherEngineAsync(Program("Debug.Print K ;; Debug.Print TypeName(K)", declarations.Split(" ;; ")), expected);
 
-    // the least LongLong of a Variant: its negation and its absolute value are the Double 2^63, with no error (MS-VBA 64-bit, vba-probe-desk-2026-12-09.md
-    // U1 and U2); a typed one has no row, and stays an overflow.
+    // the least LongLong of a Variant: its negation and its absolute value are the Double 2^63, with no error (observed in Excel, 64-bit); those of a typed
+    // LongLong overflow (error 6).
     [TestMethod]
     [DataRow("Dim v ;; v = CLngLng(-9223372036854775807^ - 1) ;; Debug.Print -v ;; Debug.Print TypeName(-v)", "9.22337203685478E+18|Double|e0",
         DisplayName = "-v, a Variant LongLong")]
