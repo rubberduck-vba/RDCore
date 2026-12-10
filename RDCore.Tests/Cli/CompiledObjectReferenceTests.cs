@@ -54,6 +54,15 @@ public sealed class CompiledObjectReferenceTests
         Private Function ObjectOf(ByVal S As IShape) As Object
             Set ObjectOf = S
         End Function
+        Private Sub WithinSub(ByVal W As Widget)
+            With W
+            End With
+        End Sub
+        Private Function WithinWidget(ByVal W As Widget) As Widget
+            With W
+                Set WithinWidget = .Itself()
+            End With
+        End Function
         Private Function NoWidget(ByVal W As Widget) As Widget
             Set NoWidget = W
             Set NoWidget = Nothing
@@ -149,6 +158,8 @@ public sealed class CompiledObjectReferenceTests
     [DataRow("Set R = SameWidget(W): Set R = SameWidget(Other)", DisplayName = "to a function result")]
     [DataRow("Set R = W.Itself(): Set R = Other.Itself()", DisplayName = "to a function result, Me")]
     [DataRow("Set R = NoWidget(W)", DisplayName = "to a function result, then Nothing")]
+    [DataRow("WithinSub W", DisplayName = "to a With block")]
+    [DataRow("Set R = WithinWidget(W): Set R = WithinWidget(Other)", DisplayName = "to a function result, a member of a With block")]
     public async Task GivingAReferenceOn_AllocatesNothing(string statement)
     {
         CompiledExecutionTests.RequirePayloads();

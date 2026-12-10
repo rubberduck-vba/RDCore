@@ -802,6 +802,14 @@ public sealed record class CallStackFrame(SyntaxNodeId NodeId, StaticSymbol Stat
     }
 
     /// <summary>
+    /// Gives the <c>With</c> block opened at <paramref name="openerOffset"/> the cell that holds its object, as <see cref="BlockHolder"/> makes one: a block
+    /// compiled code opened before the activation had its frame.
+    /// </summary>
+    /// <param name="openerOffset">The offset of the <c>With</c> statement.</param>
+    /// <param name="cell">The cell, which holds the block's object.</param>
+    public void GiveBlockHolder(int openerOffset, ValueBindingHandle cell) => (Occasionally.BlockHolders ??= [])[openerOffset] = (null, cell);
+
+    /// <summary>
     /// The cell that holds what the collection expression of the <c>For Each</c> at <paramref name="openerOffset"/> made, as a hidden local of the
     /// activation: held until the activation returns, or the loop is started again, as MS-VBA holds a function's result there (observed in Excel). A
     /// collection expression that is a variable makes nothing to hold.
@@ -844,6 +852,12 @@ public sealed record class CallStackFrame(SyntaxNodeId NodeId, StaticSymbol Stat
 
         return left ?? [];
     }
+
+    /// <summary>
+    /// Whether the frame holds anything <see cref="TakeBlockHolders"/> takes away: what a block holds that the activation is in or left without its end,
+    /// or what a <c>For Each</c> made of its collection expression.
+    /// </summary>
+    public bool HasBlockHolders => _occasional is { } occasional && (occasional.SourceHolders is { Count: > 0 } || occasional.BlockHolders is { Count: > 0 });
 
     /// <summary>
     /// Takes away the holders of every block and of what every <c>For Each</c> made of its collection expression, for what they hold to be let go of: the

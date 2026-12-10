@@ -241,6 +241,7 @@ public sealed partial class CompiledActivation : ILightActivation
         GiveObjects(frame);
         GiveAliases(frame);
         GiveResult(frame);
+        GiveBlocks(frame);
 
         // a parameter the invoker gave a payload that compiled code has not read yet: the interpreter, given the activation before its entry ran, reads it
         // in its cell. One compiled code read is in its locals, which it writes into the frame before the interpreter is given the activation (Spill).
@@ -1401,8 +1402,9 @@ public sealed partial class CompiledActivation : ILightActivation
     {
         Debug.Assert(outcome.Kind is RuntimeExecutionOutcomeKind.ExitProcedure, "a member that did not return ends with its frame");
 
-        // what its variables hold is let go of before Me, as the frame lets go of them (RuntimeProcedureInvoker.ReleaseLocals).
+        // what its blocks and its variables hold is let go of before Me, as the frame lets go of them (RuntimeProcedureInvoker.ReleaseLocals).
         callee.LetGoOfResult();
+        callee.LetGoOfBlocks();
         callee.LetGoOfObjects(me);
         outcome = _invoker.PopCompiledActivation(outcome, light: callee._frame is null);
 
@@ -1436,6 +1438,7 @@ public sealed partial class CompiledActivation : ILightActivation
 
         callee.LetGoOfMe();
         callee._objectsGiven = true;
+        callee.AbandonBlocks();
     }
 
     private int Suspensions => (_halt as SessionHalt)?.Suspensions ?? 0;

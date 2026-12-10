@@ -107,11 +107,10 @@ public sealed partial class CompiledActivation
     /// <param name="text">The text; <see langword="null"/> for <c>vbNullString</c>.</param>
     public bool TryReadMemberTextOfWith(int number, int opener, out string? text) => TryReadTextOf(MemberFieldOfBlock(number, opener), out text);
 
-    // the object the interpreter holds for the With block opened at opener, where it holds it: none for a block that holds none, or Nothing.
+    // the object the With block opened at opener holds (ReferenceOfBlock): none for a block that holds none, or Nothing.
     private IObjectInstance? InstanceOfBlock(int opener)
-        => _executor.Observation is null && Frame.TryGetBlockState(opener, out var held)
-            && (held is VBVariantValue { TypedValue: var inner } ? inner : held) is VBObjectValue target && !target.IsNothing()
-            && _session.Symbols.TryGetInstance(target.Value, out var instance) ? instance : null;
+        => _executor.Observation is null && ReferenceOfBlock(opener) is VBRuntimeValue<VBRuntimeObjectId> { StoredValue: var target }
+            && !target.Equals(VBObjectValue.Nothing.Value) && _session.Symbols.TryGetInstance(target, out var instance) ? instance : null;
 
     // the public variable the member access numbered number finds of instance, and its cell: found as the interpreter finds it (EvaluateBoundMember), and
     // kept for the access until it is of another object or a module is defined again (MemberFieldCell). None when the class has a procedure for the member.

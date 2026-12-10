@@ -5,6 +5,7 @@ using RDCore.SDK.Model.AST.Statements;
 using RDCore.SDK.Model.Values.Abstract;
 using RDCore.SDK.Model.Values.Bindings;
 using RDCore.SDK.Model.Values.Intrinsic;
+using RDCore.SDK.Model.Values.Runtime;
 using RDCore.SDK.Runtime.Abstract.Execution;
 
 namespace RDCore.Runtime.Compiled;
@@ -58,8 +59,8 @@ public sealed partial class CompiledActivation
     /// <summary>
     /// Whether compiled code makes the call numbered <paramref name="callee"/> of the body, of a member of the object of the <c>With</c> block opened at
     /// <paramref name="opener"/> (MS-VBAL §5.4.2.21), as <see cref="CanCallMember"/> says of a member of the object a variable refers to. The object is the
-    /// one the interpreter holds for the block, where it holds it: a block whose <c>With</c> statement set none (jumped into, or its object in error and
-    /// resumed past) has <c>Nothing</c>, whose member is error 91, which the interpreter raises; so does a block whose object is <c>Nothing</c>.
+    /// one the block holds, where it holds it: a block whose <c>With</c> statement set none (jumped into, or its object in error and resumed past) has
+    /// <c>Nothing</c>, whose member is error 91, which the interpreter raises; so does a block whose object is <c>Nothing</c>.
     /// </summary>
     /// <param name="callee">The number of the call among the body's callees.</param>
     /// <param name="opener">The offset of the <c>With</c> statement of the block.</param>
@@ -67,15 +68,16 @@ public sealed partial class CompiledActivation
     {
         (_member, _receiver, _memberInstance) = (null, null, null);
         var called = _body.Callees[callee];
-        if (_executor.Observation is not null || !Frame.TryGetBlockState(opener, out var held)
-            || (held is VBVariantValue { TypedValue: var inner } ? inner : held) is not VBObjectValue target || target.IsNothing()
-            || !TryGetInstance(target.Value, out var instance)
+        if (_executor.Observation is not null || ReferenceOfBlock(opener) is not { } reference
+            || reference is not VBRuntimeValue<VBRuntimeObjectId> { StoredValue: var target }
+            || target.Equals(VBObjectValue.Nothing.Value) || !TryGetInstance(target, out var instance)
             || MemberOf(called, instance) is not { } member || !Takes(called, member))
         {
             return false;
         }
 
-        (_member, _receiver, _memberInstance) = (member, target.RuntimeValue, instance);
+        // the receiver is the box the block holds: a copy of the struct in it would be boxed again.
+        (_member, _receiver, _memberInstance) = (member, reference, instance);
         return true;
     }
 
