@@ -63,9 +63,12 @@ public sealed class ReservedDeclarationNameTests
         Assert.AreEqual((int)VBCompileErrorId.SyntaxError, error.ErrorId, said);
         var message = kind == "a parameter" ? RDCore.Parsing.Exceptions.VBCompileError_ReservedParameterName_Verbose : RDCore.Parsing.Exceptions.VBCompileError_ReservedDeclarationName_Verbose;
 
-        // MS-VBA reads the body of a procedure line by line: the line is the syntax error. It reads the rest token by token: an identifier is expected, at the name.
+        // MS-VBA reads the body of a procedure line by line: the line is the syntax error. It reads the rest token by token: an identifier is expected,
+        // at the name.
         var inABody = kind is "a local variable" or "a Static variable" or "a local constant";
-        var wording = inABody ? RDCore.Parsing.Exceptions.VBCompileError_SyntaxError_Verbose : RDCore.Parsing.Exceptions.VBCompileError_ExpectedIdentifier_Verbose;
+        var wording = inABody
+            ? RDCore.Parsing.Exceptions.VBCompileError_SyntaxError_Verbose
+            : RDCore.Parsing.Exceptions.VBCompileError_ExpectedIdentifier_Verbose;
         Assert.AreEqual(string.Format(message, wording, name), error.Verbose, "the error says the name is reserved");
         var range = inABody
             ? new SourceRange(new SourcePosition(line, 0), new SourcePosition(line, lines[line].Length))
@@ -111,6 +114,19 @@ public sealed class ReservedDeclarationNameTests
     [DataRow("R01", "PSet", ParameterUnused, "Expected: identifier")]
     [DataRow("R05", "Abs", ParameterUnused, "Expected: identifier")]
     [DataRow("A05", "Array", LetParameter, "Expected: identifier")]
+    [DataRow("s76 S04", "Scale", DimOf, "Syntax error")]
+    [DataRow("s76m D01", "Circle", DimOf, "Syntax error")]
+    [DataRow("s76m D02", "Array", DimOf, "Syntax error")]
+    [DataRow("s76m D03", "Len", DimOf, "Syntax error")]
+    [DataRow("s76m M01", "Circle", ModuleLevel, "Expected: identifier")]
+    [DataRow("s76m M02", "Next", ModuleLevel, "Expected: identifier")]
+    [DataRow("s76m M03", "Mod", ModuleLevel, "Expected: identifier")]
+    [DataRow("s76m M04", "Array", ModuleLevel, "Expected: identifier")]
+    [DataRow("s76m M05", "Input", ModuleLevel, "Expected: identifier")]
+    [DataRow("s76m M06", "UBound", ModuleLevel, "Expected: identifier")]
+    [DataRow("s76m M07", "Len", ModuleLevel, "Expected: identifier")]
+    [DataRow("s76m M08", "Abs", ModuleLevel, "Expected: identifier")]
+    [DataRow("s76m M09", "PSet", ModuleLevel, "Expected: identifier")]
     public void AReservedNameAsADeclaration_IsOneErrorWithMSVBAsWords(string gridRow, string name, string template, string words)
     {
         var module = string.Format(template, name, name) + "\r\n";

@@ -288,7 +288,9 @@ public sealed class PrintItemKeywordOperatorTests
 
         var error = Assert.ContainsSingle(parse.SyntaxErrors, Said(parse));
         Assert.AreEqual((int)VBCompileErrorId.SyntaxError, error.ErrorId, Said(parse));
-        Assert.AreEqual(string.Format(RDCore.Parsing.Exceptions.VBCompileError_ReservedParameterName_Verbose, RDCore.Parsing.Exceptions.VBCompileError_ExpectedIdentifier_Verbose, name), error.Verbose, "the error says the name is reserved");
+        var said = string.Format(
+            RDCore.Parsing.Exceptions.VBCompileError_ReservedParameterName_Verbose, RDCore.Parsing.Exceptions.VBCompileError_ExpectedIdentifier_Verbose, name);
+        Assert.AreEqual(said, error.Verbose, "the error says the name is reserved");
         var at = header.IndexOf(name, header.IndexOf('('), StringComparison.Ordinal);
         Assert.AreEqual(new SourceRange(new SourcePosition(0, at), new SourcePosition(0, at + name.Length)), error.Location.Range, "the error is the name");
 

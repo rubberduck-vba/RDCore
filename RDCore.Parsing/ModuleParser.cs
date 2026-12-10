@@ -1150,9 +1150,11 @@ public partial class ModuleParser(
         }
     }
 
-    // said as MS-VBA says a name it refuses (VBEWording.OfAName), then why: the line is a syntax error in the body of a procedure, an identifier is expected elsewhere.
+    // said as MS-VBA says a name it refuses (VBEWording.OfAName), then why: the line is a syntax error in the body of a procedure, an identifier is
+    // expected elsewhere.
     private static void ReportReservedName(IToken word, ParserRuleContext context, string why, ITokenStream tokens, ErrorListener findings)
     {
+        findings.ForgetGrammarErrorAt(new SourcePosition(word.Line - 1, word.Column));
         var (from, to, wording) = VBEWording.OfAName(tokens, context, word, word, findings.AfterAProcedure);
         findings.ReplaceGrammarErrorAt(from, to, VBCompileErrorId.SyntaxError, string.Format(why, wording, word.Text));
 
@@ -1596,9 +1598,22 @@ internal sealed class ReservedDeclarationNameCollector : VBAParserBaseListener
         }
     }
 
-    public override void ExitVariableSubStmt([NotNull] VBAParser.VariableSubStmtContext context) => Add(context.identifier());
+    public override void ExitVariableSubStmt([NotNull] VBAParser.VariableSubStmtContext context) => AddVariable(context.identifier(), context);
 
-    public override void ExitConstSubStmt([NotNull] VBAParser.ConstSubStmtContext context) => Add(context.identifier());
+    public override void ExitConstSubStmt([NotNull] VBAParser.ConstSubStmtContext context) => AddVariable(context.identifier(), context);
+
+    // a statement keyword (Scale, Circle) the grammar reads as no name leaves the rule with no identifier: the word it began with is the name.
+    private void AddVariable(VBAParser.IdentifierContext? identifier, ParserRuleContext declaration)
+    {
+        if (identifier is null or { exception: not null } && declaration.Start is { TokenIndex: >= 0 } word && char.IsLetter(word.Text[0]))
+        {
+            Add(word, declaration);
+        }
+        else
+        {
+            Add(identifier);
+        }
+    }
 
     public override void ExitFunctionName([NotNull] VBAParser.FunctionNameContext context) => AddProcedureName(context.identifier());
 
@@ -1926,13 +1941,14 @@ internal class ErrorListener(Uri uri, SourcePosition anchorOffset) : IAntlrError
         Report(new SourceLocation(_uri, new(from.AnchoredAt(anchorOffset), to.AnchoredAt(anchorOffset))), id, verbose);
     }
 
-    // what the grammar said at a position of the parse's own text is the consequence of what is reported elsewhere.
+    // what the grammar said from a position of the parse's own text to the end of its line is the consequence of what is reported elsewhere.
     public void ForgetGrammarErrorAt(SourcePosition at)
     {
         var start = at.AnchoredAt(anchorOffset);
-        _errors.RemoveAll(error => error.ErrorId == (int)VBCompileErrorId.SyntaxError && error.Location.Range.Start.Equals(start));
-        _reported.RemoveAll(error => error.Location.Range.Start.Equals(start));
-        _reportedAt.RemoveWhere(location => location.Range.Start.Equals(start));
+        bool IsFrom(SourcePosition position) => position.Line == start.Line && position.CompareTo(start) >= 0;
+        _errors.RemoveAll(error => error.ErrorId == (int)VBCompileErrorId.SyntaxError && IsFrom(error.Location.Range.Start));
+        _reported.RemoveAll(error => IsFrom(error.Location.Range.Start));
+        _reportedAt.RemoveWhere(location => IsFrom(location.Range.Start));
     }
 
     // whether the grammar refused something of the module. VBC00061 (OutputItemsNotSeparated) is one too: the RD-VBA grammar reads no item written right after
