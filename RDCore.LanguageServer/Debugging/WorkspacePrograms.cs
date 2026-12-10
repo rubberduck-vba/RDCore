@@ -80,7 +80,7 @@ internal sealed class WorkspacePrograms(
         _ = Interlocked.Exchange(ref _maps, new Maps(byPath, byModule));
     }
 
-    // the file a launch names as the program (ProgramLaunchRequestArguments.Program): the modules where it starts are its own. A lone file is no file of the
+    // the file a launch names as the program (ProgramLaunchRequestArguments.Program): the modules where it starts are its own. A lone file is not a file of the
     // workspace, and its parse is its own: no document holds it.
     private sealed record class ProgramFile(string Path, RDCoreDocument File, string[] Modules, bool Lone);
 
@@ -121,7 +121,7 @@ internal sealed class WorkspacePrograms(
         }
 
         // a module with a syntax error is defined as well: the host refuses to run it when it loads it, unless the error is in a branch of a #If that is
-        // excluded, which only the host knows (RD-VBAL 2.6.1).
+        // excluded, which only the host knows (RD-VBAL §2.6.1).
         var file = new RDCoreDocument(uri, parse);
         var name = file.NameOf(uri)!;
         _ = await symbols.SyncModuleAsync(name, parse, token, sessionModule: true);
