@@ -217,8 +217,11 @@ if ($env:GITHUB_ACTIONS -eq "true")
 # as every component is, and its natives (SkiaSharp's, for RDForms) are in it too, extracted on its first start (IncludeNativeLibrariesForSelfExtract):
 # AppContext.BaseDirectory stays the folder of rdc.exe, the platform root. RDCore.CLI.csproj sets both when given RdcSingleFile.
 # Windows PowerShell 5.1 runs on .NET Framework, which has no RuntimeIdentifier: there, on Windows only, the RID is the system's architecture's (win-x64).
-$SystemRid = if ([System.Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier) { [System.Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier }
-    else { "win-" + [System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString().ToLowerInvariant() }
+$SystemRid = [System.Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier
+if (-not $SystemRid)
+{
+    $SystemRid = "win-" + [System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString().ToLowerInvariant()
+}
 $SingleFileRid = if ($RuntimeIdentifier) { $RuntimeIdentifier } else { $SystemRid }
 $SingleFileArguments = @(
     "-p:RdcSingleFile=true"
