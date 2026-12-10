@@ -48,8 +48,8 @@ public sealed class VariantArithmeticOverflowTests
             "Debug.Print L + 1",
             "Debug.Print Err.Number"));
 
-    // MS-VBA 64-bit engine behaviour, recorded in Excel (vba-probe-variant-longlong-overflow.md, cases S1-S14 and P1-P14): a product with a Variant
-    // LongLong operand is the wrapped LongLong when its Double value is within -2^63 and 2^63, and that Double otherwise. The expected values are the probe's.
+    // MS-VBA 64-bit behaviour, observed in Excel: a product with a Variant LongLong operand is the wrapped LongLong when its Double value is within -2^63
+    // and 2^63, and that Double otherwise. The expected values are the ones Excel printed for the same lines.
     [TestMethod]
     public async Task AProduct_WithAVariantLongLongOperand_WrapsWithinTheDoubleLimit_AndOtherwiseIsADouble()
         => CollectionAssert.AreEqual(new[]
@@ -105,7 +105,7 @@ public sealed class VariantArithmeticOverflowTests
             + "Debug.Print Label & \" \" & TypeName(R) & \" \" & R\r\n"
             + "End Sub\r\n"));
 
-    // S2, S3 and S4: the bench's line, which stores the wrapped product into a LongLong.
+    // doubling a LongLong through a Variant, the wrapped product stored back into a LongLong: 2^63 wraps to its lowest value.
     [TestMethod]
     public async Task ThePowersOfTwo_OfAVariantLongLong_WrapAtTheSixtyThird()
         => CollectionAssert.AreEqual(new[] { "8000000000000000", "4000000000000000" }, await RunMainAsync(
@@ -117,7 +117,7 @@ public sealed class VariantArithmeticOverflowTests
             "Debug.Print Hex$(A(63))",
             "Debug.Print Hex$(A(62))"));
 
-    // S10 and S14: a sum or a difference has no wrap quirk. S9 and P13: with no Variant operand the overflow is error 6.
+    // a sum or a difference that overflows is a Double, with no wrap; with no Variant operand, a product that overflows is error 6.
     [TestMethod]
     public async Task ASumOrDifference_OfAVariantLongLong_ThatOverflows_IsADouble_AndATypedProductIsAnOverflow()
         => CollectionAssert.AreEqual(new[] { "Double 9.22337203685478E+18", "Double 9.22337203685478E+18", "6" }, await RunMainAsync(

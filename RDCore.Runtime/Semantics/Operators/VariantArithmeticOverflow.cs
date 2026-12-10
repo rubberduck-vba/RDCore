@@ -32,8 +32,8 @@ internal static class VariantArithmeticOverflow
         => frame.HasVariantOperand && effectiveType is VBByteType or VBIntegerType or VBLongType;
 
     /// <summary>
-    /// Whether a LongLong operation that overflows is evaluated again, as a Double, because an operand is a Variant. This is MS-VBA 64-bit engine behaviour
-    /// (MS-VBAL 5.6.9.3 has no LongLong), recorded in Excel (vba-probe-variant-longlong-overflow.md): a Double, with no error.
+    /// Whether a LongLong operation that overflows is evaluated again, as a Double, because an operand is a Variant: a Double, with no error. This is
+    /// MS-VBA 64-bit behaviour, observed in Excel (MS-VBAL §5.6.9.3 has no LongLong; RD-VBAL §5.6.9.3).
     /// </summary>
     /// <param name="frame">The frame of the operation.</param>
     /// <param name="effectiveType">The effective type of the operation.</param>
@@ -43,8 +43,7 @@ internal static class VariantArithmeticOverflow
     /// <summary>
     /// Whether the product of a Variant LongLong operand keeps its wrapped 64-bit value: MS-VBA checks the overflow of a LongLong product in a Double, where
     /// the limit rounds to 2^63, so a product whose Double value (rounded to nearest, ties to even) is within -2^63 and 2^63 is the unchecked LongLong, and
-    /// any other is that Double (<c>2^62 * 2</c> = -9223372036854775808; recorded in Excel, vba-probe-variant-longlong-overflow.md). Additions and
-    /// subtractions have no such quirk.
+    /// any other is that Double (<c>2^62 * 2</c> = -9223372036854775808, observed in Excel, 64-bit). A sum or a difference that overflows is the Double.
     /// </summary>
     /// <param name="value">The value of the product, computed as a Double.</param>
     public static bool KeepsWrappedLongLong(double value) => value is >= -9223372036854775808.0 and <= 9223372036854775808.0;
