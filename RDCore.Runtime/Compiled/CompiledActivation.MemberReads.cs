@@ -113,7 +113,7 @@ public sealed partial class CompiledActivation
 
     // the public variables of objects the body's member accesses found last, by the number compiled code knows each access by (CompiledBody.MemberFields):
     // each kept for the object it was found of, while no module is defined again (MemberFieldCell), and written over where it is kept when the access finds
-    // another object's, which makes nothing. The activation's own, kept with it while it is a spare of its place of the stack (RuntimeCallStack.TakeSpare),
+    // another object's, which allocates nothing. The activation's own, kept with it while it is a spare of its place of the stack (RuntimeCallStack.TakeSpare),
     // and read by no other.
     private MemberFieldCell[]? _memberFieldCells;
 
