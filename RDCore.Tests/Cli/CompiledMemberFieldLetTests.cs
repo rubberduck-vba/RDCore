@@ -83,6 +83,24 @@ public sealed class CompiledMemberFieldLetTests
             "    Filled = P.X * 1000 + P.R * 10 - P.Flag",
             "End Function"), "Filled", supportCalls: 0, expected: "10026");
 
+    // a public variable of two objects in turn, at one statement: each pass reads and writes the variable of the object it is given, never the other's.
+    [TestMethod]
+    public async Task APublicVariableOfTwoObjectsInTurn_AtOneStatement_IsEachObjectsOwn()
+        => await AssertLetAsync(Program(
+            "Public Sub Main()",
+            "    Dim A As Point, B As Point, I As Long",
+            "    Set A = New Point",
+            "    Set B = New Point",
+            "    For I = 1 To 3",
+            "        Grown A, I",
+            "        Grown B, I * 10",
+            "    Next",
+            "    Debug.Print A.X & \"/\" & B.X",
+            "End Sub",
+            "Private Sub Grown(ByVal P As Point, ByVal N As Long)",
+            "    P.X = P.X + N",
+            "End Sub"), "Grown", supportCalls: 0, expected: "6/60");
+
     // the value let-coerced to the variable's type: a Double to a Long, rounded to even; then a value out of a Byte's range, error 6 at the statement.
     [TestMethod]
     public async Task TheValue_IsLetCoercedToTheVariablesType_AndOneOutOfItsRange_IsAnOverflowAtTheStatement()
