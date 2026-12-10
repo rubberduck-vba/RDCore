@@ -4,8 +4,9 @@ using static RDCore.Tests.Cli.ModuleWorkspace;
 namespace RDCore.Tests.Cli;
 
 /// <summary>
-/// <strong>MS-VBAL §5.4.2.20</strong> (With), <strong>MS-VBAL §5.3.1.11</strong>: a <c>ByRef</c> record parameter is the caller's record, so a <c>With</c> block
-/// over it writes and reads the array of records in a field of the caller's record, an element at a time, and the callee sees what another callee wrote.
+/// <strong>MS-VBAL §5.4.2.20</strong> (With), <strong>MS-VBAL §5.3.1.11</strong>: a <c>ByRef</c> record parameter is the caller's record,
+/// so a <c>With</c> block over it writes and reads the array of records in a field of the caller's record, an element at a time,
+/// and the callee sees what another callee wrote.
 /// </summary>
 [TestClass]
 public sealed class WithByRefRecordArrayFieldTests
@@ -65,7 +66,8 @@ public sealed class WithByRefRecordArrayFieldTests
         Assert.AreEqual(expected, await RunAsync(program, VBExecutionEngine.Compiled), "compiled");
     }
 
-    // Fill writes element 1 as 5 and each next one as the one before plus 1, so element 15 is 19; Upd flips the byte 0 to 255, and 255 And &HF is 15: Mult prints both.
+    // Fill writes element 1 as 5 and each next one as the one before plus 1, so element 15 is 19;
+    // Upd flips the byte 0 to 255, and 255 And &HF is 15: Mult prints both.
     [TestMethod]
     [DataRow(VBExecutionEngine.Interpreter)]
     [DataRow(VBExecutionEngine.Compiled)]
