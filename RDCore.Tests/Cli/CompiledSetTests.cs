@@ -157,7 +157,7 @@ public sealed class CompiledSetTests
             "    Set Some = New Collection",
             "    Set Typed = Some",
             "    Debug.Print \"not here\"",
-            "End Sub"), [("Handled", 2), ("Unhandled", 0)], classes: Noisy);
+            "End Sub"), [("Handled", 1), ("Unhandled", 0)], classes: Noisy);
 
     // an error a Terminate leaves unhandled ends the program, whatever handler the code that let go of the object has (MS-VBA): at the Set that
     // destroys the object, and nothing after it runs, compiled or not - which the field the next run prints shows. The interpreter runs the Set alone, then

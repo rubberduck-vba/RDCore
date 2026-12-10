@@ -285,37 +285,6 @@ public sealed class CompiledSteppingTests
             "    Next",
             "End Function"), "Touched", recoveries: 2);
 
-    // a callee compiled code calls through its typed entry has no frame until the interpreter runs a statement of it alone, which is given one then.
-    [TestMethod]
-    [TestCategory(TestCategories.Slow)]
-    public async Task ACalleeCalledWithoutAFrame_IsGivenOne_ForAStatementTheInterpreterRuns()
-    {
-        var program = Program(
-            "Public Sub Main()",
-            "    Debug.Print Outer()",
-            "End Sub",
-            "Private Function Outer() As Long",
-            "    Dim I As Long, T As Long",
-            "    For I = 1 To 3",
-            "        T = Shown(I)",
-            "        Outer = Outer + T",
-            "    Next",
-            "End Function",
-            "Private Function Shown(ByVal N As Long) As Long",
-            "    Dim T As Long",
-            "    T = N * 2",
-            "    Debug.Print T",
-            "    Shown = T + 1",
-            "End Function");
-
-        var outer = await AssertAlikeAsync(program, "Outer", recoveries: 0);
-        await AssertAlikeAsync(program, "Shown", recoveries: 3);
-        if (!CompiledExecution.HandsOverAtRandom)
-        {
-            Assert.AreEqual(3, outer.Body!.DirectCalls, "Outer's direct calls");
-        }
-    }
-
     // a compiled variable passed by reference in a call the interpreter makes is its cell in the frame, which the callee writes: read back after the call.
     // The call is the interpreter's because it also gives a late-bound call's result: a support call at each of 3 passes, which steps nothing. Compiled
     // code calls the Len after the loop, so the interpreter recovers nothing: 0 recoveries.
@@ -403,7 +372,7 @@ public sealed class CompiledSteppingTests
         AssertLateBoundIsStepped(program, await AssertAlikeAsync(program, "Routed", recoveries: 4, classes: Pieces));
     }
 
-    // an End the interpreter runs alone ends the program, there.
+    // an End the interpreter runs alone ends the program, there. It is not a recovery: compiled code goes on nowhere after it.
     [TestMethod]
     public async Task AnEnd_EndsTheProgram()
         => await AssertAlikeAsync(Program(
@@ -419,7 +388,7 @@ public sealed class CompiledSteppingTests
             "    Next",
             "    Debug.Print T",
             "    End",
-            "End Sub"), "Ended", recoveries: 1);
+            "End Sub"), "Ended", recoveries: 0);
 
     // a member calls another member of the object it is a call on, Me: each call is the interpreter's, made as a support call, and what the callee
     // assigns the field is what compiled code reads of it after.

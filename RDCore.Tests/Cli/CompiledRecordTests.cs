@@ -246,7 +246,7 @@ public sealed class CompiledRecordTests
             "        A.Y = A.Y + B.X",
             "        Debug.Print A.X; B.X; A.Y; B.Y",
             "    Next",
-            "End Sub"), "Copied", recoveries: 6);
+            "End Sub"), "Copied", recoveries: 3);
 
     private static (string Name, string Source)[] Noisy()
         => [("Noisy", ModuleWorkspace.ClassModule("Noisy", ["Option Explicit", "Public Name As String",
@@ -305,7 +305,7 @@ public sealed class CompiledRecordTests
             "    Set H.O = New Noisy",
             "    H.O.Name = \"c\"",
             "    H.N = H.N + 1",
-            "End Sub"), "Keep", recoveries: 8, classes: Noisy());
+            "End Sub"), "Keep", recoveries: 6, classes: Noisy());
 
     // an Integer field whose sum overflows (MS-VBAL §5.6.9.3) is let-assigned nothing (MS-VBAL §5.4.3.8): the interpreter runs the assignment alone, and
     // raises the error to the handler; the field holds what it held before.

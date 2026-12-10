@@ -11,10 +11,12 @@ internal sealed partial class ProcedureEmitter
     private bool _raisesErrors;
 
     // a step whose instruction the interpreter gives a state to as it evaluates it, when it fails (a For loop its end and step, ProcedureExecutor.Unevaluated;
-    // a Select its selector), is evaluated by the interpreter on an error: the state is what a Resume Next goes on with. Any other step's error is raised
-    // where compiled code found it.
+    // a Select its selector), is evaluated by the interpreter on an error: the state is what a Resume Next goes on with. So is a Debug.Print, which writes
+    // each item before it evaluates the next (MS-VBAL §5.4.5.8): the items before the one that fails are written. Any other step's error is raised where
+    // compiled code found it.
     private static bool RaisesErrorsIn(CompiledStep step)
-        => step is not (ForOpenStep or ForNextStep or ForEachOpenStep or ForEachNextStep or VariantForNextStep or SelectStep or TextSelectStep or CaseStep);
+        => step is not (ForOpenStep or ForNextStep or ForEachOpenStep or ForEachNextStep or VariantForNextStep or SelectStep or TextSelectStep or CaseStep
+            or PrintStep);
 
     // the Let being emitted, of a Single or a Double variable: what IEEE 754 arithmetic made of the operation its value is, when that raised an error, is
     // assigned to the variable before the error is raised, as the interpreter assigns it (StatementRuntimeSemanticsProvider.AssignFloatingPointValue).

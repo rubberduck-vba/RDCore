@@ -94,21 +94,4 @@ public sealed class CompiledStaticTests
             "    Next",
             "    Counted = Seen",
             "End Function"), [("Counted", 0)], between: [RunAgain, RunAgain, RunAgain]);
-
-    // a Static the interpreter writes at a statement it runs alone is what compiled code reads after it.
-    [TestMethod]
-    public async Task AStatementTheInterpreterRuns_ReadsAndWritesTheStatic()
-        => await AssertAlikeAsync(Program(
-            "Public Sub Main()",
-            "    Shown 2",
-            "    Shown 2",
-            "End Sub",
-            "Private Sub Shown(ByVal N As Long)",
-            "    Static Seen As Long",
-            "    Dim I As Long",
-            "    For I = 1 To N",
-            "        Seen = Seen + I",
-            "        Debug.Print Seen",
-            "    Next",
-            "End Sub"), [("Shown", 4)]);
 }

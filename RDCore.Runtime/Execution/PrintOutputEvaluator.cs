@@ -252,12 +252,16 @@ public sealed class PrintOutputEvaluator(
         return data.IsSuccess ? ToOutputString(session, expression, data.Result!) : data;
     }
 
-    // MS-VBA's leading space is where a positive number's sign would be: a negative number's sign takes it, and -1 is printed "-1 " (RD-VBAL §5.4.5.8,
-    // observed in Excel).
     private static RuntimeSemanticsEvaluationResult Padded(RuntimeSemanticsEvaluationResult number)
-        => number is { IsSuccess: true, Result: VBStringValue text }
-            ? Text(text.Value.StartsWith('-') ? $"{text.Value} " : $" {text.Value} ")
-            : number;
+        => number is { IsSuccess: true, Result: VBStringValue text } ? Text(OutputStringOfNumber(text.Value)) : number;
+
+    /// <summary>
+    /// The output string of a number (<strong>MS-VBAL §5.4.5.8</strong>): its text with a space on each side. The first space is where a positive number's
+    /// sign would be, and a negative number's sign takes it: -1 is printed <c>"-1 "</c> (RD-VBAL §5.4.5.8, observed in Excel).
+    /// </summary>
+    /// <param name="number">The number let-coerced to <c>String</c>.</param>
+    /// <returns>The text written.</returns>
+    public static string OutputStringOfNumber(string number) => number.StartsWith('-') ? $"{number} " : $" {number} ";
 
     private static RuntimeSemanticsEvaluationResult Text(string text) => RuntimeSemanticsEvaluationResult.Success(new VBStringValue(text));
 

@@ -52,7 +52,7 @@ public sealed class BenchCommandTests
         "    Set O = New Tally",
         "    For I = 1 To 3",
         "        O.Bump",
-        "        Debug.Print T",
+        "        If T < 0 Then Stop",
         "        T = T + I",
         "    Next",
         "End Sub",
@@ -645,17 +645,16 @@ public sealed class BenchCommandTests
         // a member of a class is compiled as any procedure is, and the field of Me its one statement assigns is read and written where the object holds it.
         StringAssert.StartsWith(lines.Single(line => line.Contains("Tally.Add ", StringComparison.Ordinal)), "compiled");
 
-        // a compiled procedure says what of it the interpreter runs, and where: the Debug.Print, which compiled code does not do (rd-vbal.3.5.6), counted
-        // from 1 in the file. The call of a member of an Object, bound late, that leaves out an argument is a support call (the member found when it runs
-        // may declare another default): it is not stepped, and the report says so after what is.
+        // a compiled procedure says what of it the interpreter runs, and where: the Stop, which the interpreter runs since it breaks the program
+        // (RD-VBAL §3.5.6), counted from 1 in the file. The call of a member of an Object, bound late, that leaves out an argument is a support call (the
+        // member found when it runs may declare another default): it is not stepped, and the report says so after what is.
         var stepping = lines.Single(line => line.Contains("Cases.CallsLateBoundInALoop ", StringComparison.Ordinal));
         StringAssert.StartsWith(stepping, "compiled");
         var handed = stepping.Split(" | ");
         Assert.HasCount(2, handed, stepping);
         StringAssert.Contains(handed[0], "run by the interpreter: ");
-        var printed = Array.IndexOf(Cases.Split("\r\n"), "        Debug.Print T") + 1;
-        StringAssert.Contains(handed[0], $"(line {printed})",
-            $"the Debug.Print at line {printed} is no longer stepped: the case needs a statement compiled code does not do; give it another.");
+        var stopped = Array.IndexOf(Cases.Split("\r\n"), "        If T < 0 Then Stop") + 1;
+        StringAssert.Contains(handed[0], $"(line {stopped})", stepping);
         var called = Array.IndexOf(Cases.Split("\r\n"), "        O.Bump") + 1;
         Assert.IsFalse(handed[0].Contains($"(line {called})", StringComparison.Ordinal), stepping);
         StringAssert.StartsWith(handed[1], "run by the interpreter as a support call: ");

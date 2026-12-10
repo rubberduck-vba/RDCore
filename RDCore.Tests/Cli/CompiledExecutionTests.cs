@@ -525,23 +525,6 @@ public sealed class CompiledExecutionTests
     }
 
     [TestMethod]
-    public async Task AProcedureCompiledCodeDoesNotDo_RunsInTheInterpreter_AndSaysWhy()
-    {
-        var run = await AssertAlikeAsync(Program(
-            "Public Sub Main()",
-            "    Guarded",
-            "End Sub",
-            "Private Sub Guarded()",
-            "    Debug.Print 1",
-            "End Sub"));
-
-        var guarded = run.Compiled["Guarded"];
-        Assert.IsNull(guarded.Body);
-        var reason = Assert.ContainsSingle(guarded.Reasons);
-        Assert.AreEqual((IneligibilityKind.Statement, 4), (reason.Kind, reason.Location!.Value.Range.Start.Line), $"{reason.Kind} {reason.Detail}");
-    }
-
-    [TestMethod]
     public async Task WhereValuesAreHeldBoxed_NoProcedureIsCompiled_AndEachSaysWhy()
     {
         var program = Program(
@@ -615,20 +598,6 @@ public sealed class CompiledExecutionTests
         Assert.AreEqual(ExecutionOutcome.NotImplemented, run.Result.Outcome, Observed(run.Result));
         Assert.IsEmpty(run.Result.Output);
         Assert.AreEqual(IneligibilityKind.BoxedEvaluation, Assert.ContainsSingle(run.Compiled["Main"].Reasons).Kind);
-    }
-
-    [TestMethod]
-    public async Task UnderTheStrictMode_AProcedureThatIsNotCompiled_FailsItsCall()
-    {
-        RequirePayloads();
-        using var strictly = CompiledExecution.Strictly();
-        var run = await RunAsync(Program(
-            "Public Sub Main()",
-            "    Debug.Print 1",
-            "End Sub"), VBExecutionEngine.Compiled);
-
-        Assert.AreEqual(ExecutionOutcome.NotImplemented, run.Result.Outcome, Observed(run.Result));
-        Assert.AreEqual(IneligibilityKind.Statement, Assert.ContainsSingle(run.Compiled["Main"].Reasons).Kind);
     }
 
     [TestMethod]

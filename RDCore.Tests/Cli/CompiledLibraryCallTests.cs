@@ -166,7 +166,7 @@ public sealed class CompiledLibraryCallTests
             "        Bytes = Bytes + CByte(I * 100)",
             "        Debug.Print Bytes",
             "    Next",
-            "End Function"), [("Bytes", 2)], walkBacks: 1);
+            "End Function"), [("Bytes", 0)], walkBacks: 1);
 
     // Abs of the least value of a type, which the function overflows on, is the call's to decide, as the interpreter decides it: of the least Long in a
     // constant expression, that Long; of a Long variable, error 6. Compiled code hands each to the interpreter once.
