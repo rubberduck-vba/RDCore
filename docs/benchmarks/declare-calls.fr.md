@@ -56,8 +56,8 @@ Un `Currency` passé par référence, que la fonction écrit.
 
 ### StringArgument
 
-Un `String` passé par valeur à une fonction ANSI, comme le code VBA en passe un. RD-VBA convertit le texte en ANSI pour chaque appel et le réécrit
-après; les deux font partie du chiffre.
+Un `String` passé par valeur à une fonction ANSI, comme le code VBA en passe un. Les deux moteurs convertissent le texte en ANSI pour l'appel et le
+réécrivent après; les deux étapes font partie du chiffre.
 
 [!code-vb[](../../RDCore.CLI/Bench/Declare/DeclareCases.bas#StringArgument)]
 

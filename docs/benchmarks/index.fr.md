@@ -20,7 +20,7 @@ Son chiffre, et la façon dont les chiffres sont mesurés, sont à la page [Perf
 | [Automatisation d'Excel](excel-automation.fr.md) | `ExcelCases.bas` | Des cellules d'une feuille lues et écrites, en bloc et cellule par cellule |
 | [Appels Declare](declare-calls.fr.md) | `DeclareCases.bas` | Des fonctions natives appelées par `Declare`, un cas pour chaque façon dont un argument passe |
 
-Les cas d'automatisation d'Excel et les cas Declare ne font pas partie du corpus. Leur côté MS-VBA ne s'exécute que dans Excel : ils ne sont donc
+Les cas d'automatisation d'Excel et les cas Declare ne font pas partie du corpus : ils ne sont
 mesurés que lors de l'exécution de référence (voir [Mesurer MS-VBA](#mesurer-ms-vba)), les cas Declare sur Excel 64 bits.
 
 ## Exécuter les bancs d'essai

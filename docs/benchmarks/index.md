@@ -20,8 +20,8 @@ modules hold what the cases call. The pages below give each case's source, as it
 | [Excel automation](excel-automation.md) | `ExcelCases.bas` | Cells of a sheet read and written, as a block and cell by cell |
 | [Declare calls](declare-calls.md) | `DeclareCases.bas` | Native functions called through `Declare`, one case for each way an argument crosses |
 
-The Excel automation and Declare cases are not part of the corpus. Their MS-VBA side runs only in Excel, so they are measured in the reference run
-only (see [Measuring MS-VBA](#measuring-ms-vba)); the Declare cases on 64-bit Excel.
+The Excel automation and Declare cases are not part of the corpus: they are measured in the reference run only (see
+[Measuring MS-VBA](#measuring-ms-vba)), the Declare cases on 64-bit Excel.
 
 ## Running the benchmarks
 

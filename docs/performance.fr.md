@@ -150,9 +150,9 @@ appelle Excel quatre fois par cellule, 40 000 fois en tout, alors qu'un bloc se 
 ## Appels Declare
 
 Ces cas appellent des fonctions natives de `kernel32` par des instructions `Declare`, un cas pour chaque façon dont un argument passe au code natif,
-et chronomètrent une boucle d'appels. Comme pour les cas d'automatisation d'Excel, leur côté MS-VBA ne s'exécute que dans Excel : ils ne sont donc
-mesurés que lors de l'exécution de référence, sur Excel 64 bits. Leurs badges donnent la date de cette exécution plutôt qu'un chiffre à jour, et la
-machine de compilation qui exécute le corpus à chaque fusion ne les exécute pas. Ils n'ont pas de chiffres Alloué ni GC 0/1/2. Leur source est sur la
+et chronomètrent une boucle d'appels. Ils ne font pas partie du corpus, que la machine de compilation exécute à chaque fusion : comme les cas
+d'automatisation d'Excel, ils ne sont donc mesurés que lors de l'exécution de référence, sur Excel 64 bits, et leurs badges donnent la date de cette
+exécution plutôt qu'un chiffre à jour. Ils n'ont pas de chiffres Alloué ni GC 0/1/2. Leur source est sur la
 page [Appels Declare](benchmarks/declare-calls.fr.md).
 
 | Cas | Ce qu'il mesure | RD-VBA ÷ MS-VBA |

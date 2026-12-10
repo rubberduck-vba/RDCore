@@ -148,8 +148,8 @@ while a block is read in four calls and written in four.
 ## Declare calls
 
 These cases call native functions of `kernel32` through `Declare` statements, one case for each way an argument crosses to native code, and time a
-loop of calls. Like the Excel automation cases, their MS-VBA side runs only in Excel, so they are measured in the reference run only, on 64-bit
-Excel: their badges give the date of that run instead of a live figure, and the build machine that runs the corpus on every merge does not run them.
+loop of calls. They are not part of the corpus, which the build machine runs on every merge, so, like the Excel automation cases, they are measured
+in the reference run only, on 64-bit Excel: their badges give the date of that run instead of a live figure.
 They have no Allocated or GC 0/1/2 figures. Their source is on the [Declare calls](benchmarks/declare-calls.md) page.
 
 | Case | What it measures | RD-VBA ÷ MS-VBA |
