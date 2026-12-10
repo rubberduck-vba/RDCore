@@ -17,7 +17,7 @@ public sealed class WithByRefRecordArrayFieldTests
         + "Private Type ShoupTable\r\n    Item(0 To 15) As ArrayLong4\r\nEnd Type\r\n"
         + "Private Type Ctx\r\n    KeyTable As ShoupTable\r\n    HashArray As ArrayByte16\r\nEnd Type\r\n";
 
-    // the sha256 bench's ghash: Fill writes the table through With, Upd flips a byte through With, Mult reads both
+    // a GHASH table, as an AES-GCM module keeps one: Fill writes the table through With, Upd flips a byte through With, Mult reads both
     private const string Nested = Types
         + "Private Sub Fill(u As ShoupTable)\r\n    Dim lIdx As Long, uTemp As ArrayLong4\r\n    With u\r\n        .Item(1).Item(0) = 5\r\n"
         + "        For lIdx = 2 To UBound(.Item)\r\n            uTemp = .Item(lIdx - 1)\r\n            uTemp.Item(0) = uTemp.Item(0) + 1\r\n"
