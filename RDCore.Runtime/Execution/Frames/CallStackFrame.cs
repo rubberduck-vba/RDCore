@@ -1439,6 +1439,12 @@ public sealed record class CallStackFrame(SyntaxNodeId NodeId, StaticSymbol Stat
     public IReadOnlyList<IBindingHandle> RetiredCells => (IReadOnlyList<IBindingHandle>?)_occasional?.RetiredCells ?? [];
 
     /// <summary>
+    /// Whether the activation holds variables its body does not lay out, which it lets go of when it returns: the locals an edit relaid it with
+    /// (<see cref="EditedLocals"/>), and the cells of locals and blocks an edit took out of its procedure (<see cref="RetiredCells"/>).
+    /// </summary>
+    internal bool HoldsWhatAnEditLeft => _occasional is { EditedLocals: not null } or { RetiredCells.Count: > 0 };
+
+    /// <summary>
     /// Declares <paramref name="symbol"/> on this frame as a <c>ByRef</c> reference parameter binding
     /// (<strong>MS-VBAL §5.3.1.11</strong>): <paramref name="address"/> is an existing address — the
     /// caller's own argument variable, not storage this frame allocates or ever frees — so every
