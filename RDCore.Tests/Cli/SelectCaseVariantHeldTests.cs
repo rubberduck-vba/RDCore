@@ -9,7 +9,8 @@ namespace RDCore.Tests.Cli;
 /// RD-VBAL §5.4.2.10, MS-VBAL §5.4.2.10 and §5.6.9.5: an element of an array a <c>Variant</c> holds is read as a <c>Variant</c> (the expression's declared
 /// type is the Variant's), so a <c>Select Case</c> over it compares each <c>Case</c> with it as a Variant compares, the value of the clause as it is. Only a
 /// selector declared as an intrinsic type converts the value of a clause to it.
-/// Each row is the probe observed in Excel and vb6.exe (D3, D4), run by both engines.
+/// <c>Case Is &lt; 5.4</c> and the six selectors of the last test are observed in Excel and VB6; the other rows follow from the same comparison.
+/// Each row runs on both engines.
 /// </summary>
 [TestClass]
 public sealed class SelectCaseVariantHeldTests
@@ -32,7 +33,7 @@ public sealed class SelectCaseVariantHeldTests
     private const string Held = "Dim a(1) As Integer, va ;; a(0) = 5 ;; va = a ;; ";
 
     [TestMethod]
-    [DataRow("Select Case va(0) ;; Case Is < 5.4: P \"case\" ;; Case Else: P \"else\" ;; End Select", "case", DisplayName = "Case Is < 5.4 (D3)")]
+    [DataRow("Select Case va(0) ;; Case Is < 5.4: P \"case\" ;; Case Else: P \"else\" ;; End Select", "case", DisplayName = "Case Is < 5.4")]
     [DataRow("Select Case va(0) ;; Case 5 To 5.4: P \"case\" ;; Case Else: P \"else\" ;; End Select", "case", DisplayName = "Case 5 To 5.4")]
     [DataRow("Select Case va(0) ;; Case 5.0: P \"case\" ;; Case Else: P \"else\" ;; End Select", "case", DisplayName = "Case 5.0")]
     [DataRow("Select Case va(0) ;; Case 5.4: P \"case\" ;; Case Else: P \"else\" ;; End Select", "else", DisplayName = "Case 5.4 is not 5")]
@@ -44,9 +45,9 @@ public sealed class SelectCaseVariantHeldTests
     public async Task ADeclaredIntegerSelector_ConvertsTheValueOfTheClause()
         => await AssertBothAsync("Dim i As Integer: i = 5 ;; Select Case i ;; Case Is < 5.4: P \"case\" ;; Case Else: P \"else\" ;; End Select", "else");
 
-    // the six blocks of D4: a String selector compares as text, a Variant holding a String compares as numbers with a number.
+    // six selectors: a String selector compares as text, a Variant holding a String compares as numbers with a number.
     [TestMethod]
-    public async Task TheSelectorsOfD4_AreComparedByTheirDeclaredType()
+    public async Task SixSelectors_AreComparedByTheirDeclaredType()
         => await AssertBothAsync(string.Join(" ;; ",
             "Select Case Chr$(57) ;; Case Is > 10: P \"Case\" ;; Case Else: P \"Else\" ;; End Select",
             "Select Case Mid$(\"9\", 1) ;; Case Is > 10: P \"Case\" ;; Case Else: P \"Else\" ;; End Select",
