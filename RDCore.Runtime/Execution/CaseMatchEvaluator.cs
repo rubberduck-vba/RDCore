@@ -48,7 +48,15 @@ public sealed class CaseMatchEvaluator(
     /// <c>Case</c> header's own range-clause matching against the result (<strong>MS-VBAL §5.4.2.10</strong>).
     /// </summary>
     public RuntimeSemanticsEvaluationResult EvaluateSelector(IRuntimeSession session, ExpressionNode controlExpression, RuntimeEvaluationContext context)
-        => expressionEvaluator.Evaluate(session, controlExpression, context);
+    {
+        var selector = expressionEvaluator.Evaluate(session, controlExpression, context);
+
+        // an element read through a Variant is a Variant: the selector is held as one, whatever its subtype, so the Case values are compared as they are.
+        return selector is { IsSuccess: true, Result: { } value and not VBVariantValue }
+            && expressionEvaluator.IsVariantSelector(session, controlExpression, context)
+            ?RuntimeSemanticsEvaluationResult.Success(new VBVariantValue(value))
+            : selector;
+    }
 
     /// <summary>
     /// <see cref="EvaluateSelector"/> on payloads, when the selector is an expression evaluated on them.
