@@ -32,6 +32,15 @@ internal static class VariantArithmeticOverflow
         => frame.HasVariantOperand && effectiveType is VBByteType or VBIntegerType or VBLongType;
 
     /// <summary>
+    /// Whether a LongLong operation that overflows is evaluated again, as a Double, because an operand is a Variant. This is MS-VBA 64-bit engine behaviour
+    /// (MS-VBAL 5.6.9.3 has no LongLong), recorded in Excel (vba-probe-variant-longlong-overflow.md): a Double, with no error.
+    /// </summary>
+    /// <param name="frame">The frame of the operation.</param>
+    /// <param name="effectiveType">The effective type of the operation.</param>
+    public static bool WidensLongLong(OperatorEvaluationFrame frame, VBType effectiveType)
+        => frame.HasVariantOperand && effectiveType is VBLongLongType;
+
+    /// <summary>
     /// Whether a Single operation whose value is not finite - outside the range of a Single - is evaluated again, in a wider type: with a Variant operand, a
     /// Double (<c>3E+38 * 10</c> = Double 3.00000000549776E+39), with no error even when that is not finite either (an infinity plus one is a Double
     /// infinity; observed in Excel).

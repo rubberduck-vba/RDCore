@@ -57,6 +57,20 @@ public sealed class LeastLongNegationTests
     public async Task AConstant_OfTheLeastLongNegated_IsTheLeastLong(string declarations, string expected)
         => await AssertPrintedInEitherEngineAsync(Program("Debug.Print K ;; Debug.Print TypeName(K)", declarations.Split(" ;; ")), expected);
 
+    // the least LongLong of a Variant: its negation and its absolute value are the Double 2^63, with no error (MS-VBA 64-bit, vba-probe-desk-2026-12-09.md
+    // U1 and U2); a typed one has no row, and stays an overflow.
+    [TestMethod]
+    [DataRow("Dim v ;; v = CLngLng(-9223372036854775807^ - 1) ;; Debug.Print -v ;; Debug.Print TypeName(-v)", "9.22337203685478E+18|Double|e0",
+        DisplayName = "-v, a Variant LongLong")]
+    [DataRow("Dim v ;; v = CLngLng(-9223372036854775807^ - 1) ;; Debug.Print Abs(v) ;; Debug.Print TypeName(Abs(v))", "9.22337203685478E+18|Double|e0",
+        DisplayName = "Abs(v), a Variant LongLong")]
+    [DataRow("Dim v ;; v = CLngLng(-9223372036854775807^ - 1) ;; Debug.Print -(v + 1) ;; Debug.Print TypeName(-(v + 1))",
+        "9223372036854775807|LongLong|e0", DisplayName = "-(v + 1), the control")]
+    [DataRow("Dim n As LongLong ;; n = CLngLng(-9223372036854775807^ - 1) ;; Debug.Print -n", "e6", DisplayName = "-n, a typed LongLong")]
+    [DataRow("Dim n As LongLong ;; n = CLngLng(-9223372036854775807^ - 1) ;; Debug.Print Abs(n)", "e6", DisplayName = "Abs(n), a typed LongLong")]
+    public async Task TheLeastLongLong_OfAVariant_IsNegatedAsADouble(string body, string expected)
+        => await AssertPrintedInEitherEngineAsync(Program(body), expected);
+
     // a named constant: of a Long, the Long; of a Variant, a Variant, whose negation is the Double (observed in Excel).
     [TestMethod]
     [DataRow("Private Const M = &H80000000", "Debug.Print -M ;; Debug.Print TypeName(-M) ;; Debug.Print -(M)", "-2147483648|Long|-2147483648|e0", DisplayName = "-M")]

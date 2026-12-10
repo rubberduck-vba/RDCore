@@ -658,7 +658,8 @@ public sealed partial class RuntimeExpressionEvaluator
     // variable of a numeric type (observed in Excel). Of the least Long, the call decides two others. MS-VBA evaluates a constant
     // expression when it compiles the code, and Abs of the least Long in one is that Long, as its negation is (BoundUnary.NegatesAConstantExpression).
     // A Variant's absolute value that its type does not hold is of the next wider one, as the Variant's arithmetic is (MS-VBAL §5.6.9.3): Abs of a Variant
-    // holding the least Long is the Double 2147483648 (A03), and of one holding the least Integer the Long 32768 (s61). Each is evaluated again, on the overflow.
+    // holding the least Long is the Double 2147483648 (A03), and of one holding the least Integer the Long 32768 (s61), and the least LongLong the Double
+    // 9.22337203685478E+18 (vba-probe-desk-2026-12-09.md U2). Each is evaluated again, on the overflow.
     private RuntimeSemanticsEvaluationResult AbsOfTheLeast(IRuntimeSession session, BoundCall call, RuntimeEvaluationContext context,
         RuntimeSemanticsEvaluationResult returned)
     {
@@ -678,6 +679,8 @@ public sealed partial class RuntimeExpressionEvaluator
                 => RuntimeSemanticsEvaluationResult.Success(new VBVariantValue(new VBDoubleValue(2147483648d))),
             VBVariantValue { TypedValue: VBIntegerValue { Value: short.MinValue } }
                 => RuntimeSemanticsEvaluationResult.Success(new VBVariantValue(new VBLongValue(32768))),
+            VBVariantValue { TypedValue: VBLongLongValue { Value: long.MinValue } }
+                => RuntimeSemanticsEvaluationResult.Success(new VBVariantValue(new VBDoubleValue(9223372036854775808d))),
             _ => returned,
         };
     }
