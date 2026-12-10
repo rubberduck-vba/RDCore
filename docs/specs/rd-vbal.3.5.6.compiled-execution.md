@@ -84,9 +84,9 @@ or of `String`s joined by `&` (or by `+`, of two `String`s) assigns the text it 
 compared under the module's `Option Compare` (MS-VBAL §5.6.9.5), as the interpreter compares them.
 A `String` constant is the text it holds (MS-VBAL §5.2.3.2). `vbNullString` reads as the zero-length string, and a copy of it is still `vbNullString`.
 Compiled code also reads, as such `String`s, `Err.Description` and `Err.Source` (MS-VBAL §6.1.3.2.2.1, §6.1.3.2.2.6), where the session keeps the
-error, and a `String` public variable of an object (see Objects, below). A `String` that ends with a lone byte (`ChrB(65)`) is the interpreter's to join
-and compare: compiled code hands it each statement that reads one. So is a call of a library function that takes or returns a `String`, such as
-`CStr(I)`, except those that have a typed form and `TypeName` (below).
+error, a `String` public variable of an object (see Objects, below), and an element of an array of `String`s (see Arrays, below). A `String` that ends
+with a lone byte (`ChrB(65)`) is the interpreter's to join and compare: compiled code hands it each statement that reads one. So is a call of a
+library function that takes or returns a `String`, such as `CStr(I)`, except those that have a typed form and `TypeName` (below).
 
 These functions of the library (MS-VBAL §6.1.2.11.1, §6.1.2.3.1.21) have a typed form, which compiled code calls with no call of the library when each
 argument is a `String` it reads, as above, or a whole number where the function takes a number:
@@ -141,8 +141,8 @@ Compiled code calls a procedure of a standard module with a `String` parameter a
 parameter gets the text of the `String`s given (`vbNullString` stays `vbNullString`). Given by reference, it is a second name for the `String`
 variable given. Either way the callee gets the frame the interpreter would make once something needs it (see What compiled code does itself,
 below). A whole number given by value is given its digits, and a `Variant` variable the text it is let-coerced to, as above. Any other number
-given to a `String` parameter, a `Variant` that holds anything else, a fixed-length `String`, a field and an element of an array are the
-interpreter's to give, and it makes the call.
+given to a `String` parameter, a `Variant` that holds anything else, a fixed-length `String`, and a field or an element of an array given by
+reference are the interpreter's to give, and it makes the call.
 
 ### `Debug.Print`
 
@@ -336,19 +336,22 @@ keeps (`this.State`, of `Private this As TState`). An array field of `Me` or of 
 
 A `ParamArray` is a 0-based array of `Variant`s whose elements are the caller's arguments (**MS-VBAL §5.3.1.5**). An element given a `Variant` variable
 is that variable, so a `Let` of the element writes the variable. Compiled code also handles the array that a `Variant` variable of the procedure holds,
-and reads its elements as `Variant`s.
+and reads its elements as `Variant`s: an element of a scalar type as a `Variant` of that subtype, which a `Let` assigns the value converted to that type
+(**MS-VBAL §5.5.1.2**).
 
 - `LBound` and `UBound` read the array's bounds, whatever its element type (**MS-VBAL §3.3.5.2**).
 - It finds an element in the array the frame, the record or the `Variant` holds (**MS-VBAL §5.6.13**). It keeps that array from one element to the
-  next while nothing it runs can give the variable another array: a `Let` of a scalar or of an element, a branch, a loop. After a statement that can
-  (a `ReDim`, an `Erase`, a `Let` of the whole array, a call, anything the interpreter runs) it finds the array again, so after a `ReDim` it finds the
-  element in the new array, and after the interpreter assigns the whole record it finds the element in the record as assigned. Each subscript is
-  converted to a `Long`, and checked against its dimension at each access. The array has up to three dimensions.
+  next while nothing it runs can give the variable another array: a `Let` of a scalar, of a `String` or of an element, a branch, a loop. After a statement
+  that can (a `ReDim`, an `Erase`, a `Let` of the whole array, a call, anything the interpreter runs) it finds the array again, so after a `ReDim` it
+  finds the element in the new array, and after the interpreter assigns the whole record it finds the element in the record as assigned. It also finds
+  the array again after a function of the standard library is given a `Variant`, since the function reads the default member of an object the `Variant`
+  holds. Each subscript is converted to a `Long`, and checked against its dimension at each access. The array has up to three dimensions.
 - A `Let` whose value reads the element it writes, at the same subscripts (`V(R, C) = V(R, C) * 2`), finds that element once. An element read at
   other subscripts (`A(R) = A(R - 1) + A(R)`) is found at its own.
-- An element of an array of a scalar type is read and written as a variable of that type, and an element of an array of `Variant`s as a `Variant`.
-  An element of an array of an enumeration is a `Long` (**MS-VBAL §5.2.3.4**). An element of an array of objects can be compared with `Is` and tested
-  with `TypeOf`.
+- An element of an array of a scalar type is read and written as a variable of that type, and an element of an array of `Variant`s as a `Variant`,
+  which holds a copy of a `String` assigned to it.
+  An element of an array of an enumeration is a `Long` (**MS-VBAL §5.2.3.4**). An element of an array of variable-length `String`s is read and written as
+  a `String` variable (see Strings, above). An element of an array of objects can be compared with `Is` and tested with `TypeOf`.
 - The interpreter runs these statements for compiled code, which calls the interpreter's statement and copies nothing itself:
   - a `ReDim` of an array variable of the procedure whose bounds compiled code computes, with `Preserve` or without (**MS-VBAL §5.4.3.3**);
   - an `Erase` of one (**MS-VBAL §5.4.3.4**);
@@ -366,11 +369,12 @@ The interpreter does the rest on its own:
 
 - A subscript outside its dimension, which raises error 9 at that statement, and `LBound` or `UBound` of a dimension the array does not have.
 - `LBound` or `UBound` of a `Variant` that holds no array, which raises error 13.
-- An element of an array a `Variant` holds whose elements are not `Variant`s: compiled code reads only that array's bounds.
+- An element of an array a `Variant` holds whose elements are neither `Variant`s nor of a scalar type, and a `String` assigned to one of a scalar type.
+- A value its element type cannot hold, which raises error 6 (**MS-VBAL §5.5.1.2.1**).
 - An element of a `ParamArray` given a variable of another type than `Variant`, which converts what is assigned to it to the variable's type.
 - A `Set` of an element of an array of objects.
 - An element passed `ByRef`: the array cannot be resized while the callee holds its element.
-- An element of an array of `String`s or of records.
+- An element of an array of fixed-length `String`s or of records.
 - A `ReDim` or an `Erase` of an array field (`ReDim Preserve this.Items(1 To N)`).
 
 ### Calls inside an expression

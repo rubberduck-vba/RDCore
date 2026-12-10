@@ -143,4 +143,99 @@ public sealed class CompiledNewTests
             "    Next",
             "    Counted = C.Count",
             "End Function"), Classes, expected: "| 3 |");
+
+    // objects made and let go of turn after turn: each is a new object, its variables as they are in one made first, whatever object was let go of before it;
+    // two made one after the other are two objects.
+    [TestMethod]
+    public async Task ObjectsMadeAndLetGoOf_TurnAfterTurn_AreEachANewObject()
+        => await AssertAlikeAsync(Program(
+            "Public Sub Main()",
+            "    Dim A As Plain, B As Plain, I As Long, Wrong As Long",
+            "    For I = 1 To 40",
+            "        Set A = New Plain",
+            "        If A.N <> 0 Then Wrong = Wrong + 1",
+            "        A.N = I",
+            "        Set B = New Plain",
+            "        If A Is B Then Wrong = Wrong + 1",
+            "        If B.N <> 0 Then Wrong = Wrong + 1",
+            "        B.N = -I",
+            "        If A.N <> I Then Wrong = Wrong + 1",
+            "        Set A = Nothing",
+            "    Next",
+            "    Debug.Print Wrong",
+            "End Sub"), Classes, expected: "| 0 |");
+
+    // an object made again where one was destroyed: it terminates when the last of the variables that hold it lets go of it, as the first did.
+    [TestMethod]
+    public async Task AnObjectMadeWhereOneWasDestroyed_TerminatesWhenItsLastHolderLetsGo()
+        => await AssertAlikeAsync(Program(
+            "Public Sub Main()",
+            "    Dim A As Greeter, B As Greeter, I As Long",
+            "    For I = 1 To 3",
+            "        Set A = New Greeter",
+            "        Set B = A",
+            "        Set A = Nothing",
+            "        Debug.Print \"held \" & I",
+            "        Set B = Nothing",
+            "    Next",
+            "End Sub"), Classes, expected: "| hello ; held 1 ; bye ; hello ; held 2 ; bye ; hello ; held 3 ; bye |");
+
+    // an object that many variables held, then one held by two: each terminates when its last holder lets go of it.
+    [TestMethod]
+    public async Task AnObjectMadeAfterOneManyHeld_TerminatesWhenItsLastHolderLetsGo()
+        => await AssertAlikeAsync(Program(
+            "Public Sub Main()",
+            "    Dim H(1 To 20) As Greeter, A As Greeter, B As Greeter, I As Long",
+            "    Set A = New Greeter",
+            "    For I = 1 To 20",
+            "        Set H(I) = A",
+            "    Next",
+            "    Set A = Nothing",
+            "    Erase H",
+            "    Debug.Print \"erased\"",
+            "    Set A = New Greeter",
+            "    Set B = A",
+            "    Set A = Nothing",
+            "    Debug.Print \"held\"",
+            "    Set B = Nothing",
+            "    Debug.Print \"done\"",
+            "End Sub"), Classes, expected: "| hello ; bye ; erased ; hello ; held ; bye ; done |");
+
+    // an object a New made that nothing keeps, passed to a procedure that does not keep it: it terminates at the end of the statement that made it.
+    [TestMethod]
+    public async Task ANewThatNothingKeeps_TerminatesAtTheEndOfItsStatement()
+        => await AssertAlikeAsync(Program(
+            "Public Sub Main()",
+            "    Debug.Print Named(New Greeter)",
+            "    Debug.Print \"after\"",
+            "End Sub",
+            "Private Function Named(ByVal G As Greeter) As String",
+            "    G.N = 7",
+            "    Named = \"named \" & G.N",
+            "End Function"), Classes, expected: "| hello ; named 7 ; bye ; after |");
+
+    // a New in an Initialize and in a Terminate: the object a field holds terminates after its holder's Terminate, the one a local of the Terminate holds
+    // as the Terminate ends.
+    [TestMethod]
+    public async Task ANewInInitializeAndInTerminate_TerminatesWhenItsHolderLetsGo()
+        => await AssertAlikeAsync(Program(
+            "Public Sub Main()",
+            "    Dim P As Parent",
+            "    Set P = New Parent",
+            "    Debug.Print \"made\"",
+            "    Set P = Nothing",
+            "    Debug.Print \"done\"",
+            "End Sub"), [.. Classes, ("Parent", ModuleWorkspace.ClassModule("Parent",
+                "Option Explicit",
+                "Private Held As Greeter",
+                "Private Sub Class_Initialize()",
+                "    Debug.Print \"parent\"",
+                "    Set Held = New Greeter",
+                "End Sub",
+                "Private Sub Class_Terminate()",
+                "    Dim T As Greeter",
+                "    Debug.Print \"parent bye\"",
+                "    Set T = New Greeter",
+                "    T.N = 1",
+                "End Sub"))], expected: "| parent ; hello ; made ; parent bye ; hello ; bye ; bye ; done |");
 }

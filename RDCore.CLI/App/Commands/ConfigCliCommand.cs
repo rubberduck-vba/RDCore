@@ -66,11 +66,11 @@ internal sealed class ConfigCliCommand(ConfigCommand config, IPlatformSettings s
             if (output.Kind is { } kind)
             {
                 failed |= kind == MessageKind.Error;
-                Write(kind, output.Text, output.Detail);
+                writer.Message(kind, ConfigCommand.Name, output.Text, output.Detail is { Length: > 0 } detail ? detail : null);
             }
             else
             {
-                writer.WriteLine(output.Text);
+                writer.Message(MessageKind.Trace, null, output.Text);
             }
         }
 
@@ -81,7 +81,7 @@ internal sealed class ConfigCliCommand(ConfigCommand config, IPlatformSettings s
     {
         if (args.Count is 0 or > 2 || !args[0].Equals(VsCodeFormat, StringComparison.OrdinalIgnoreCase))
         {
-            Write(MessageKind.Error, Resources.Config_Schema_Usage);
+            writer.Message(MessageKind.Error, ConfigCommand.Name, Resources.Config_Schema_Usage);
             return 2;
         }
 
@@ -96,15 +96,9 @@ internal sealed class ConfigCliCommand(ConfigCommand config, IPlatformSettings s
         }
 
         var offered = contribution.Configuration.Sum(category => category!["properties"]!.AsObject().Count);
-        Write(MessageKind.Success, string.Format(CultureInfo.CurrentCulture, Resources.Config_Schema_Written, offered, folder));
+        writer.Message(MessageKind.Success, ConfigCommand.Name, string.Format(CultureInfo.CurrentCulture, Resources.Config_Schema_Written, offered, folder));
         return 0;
     }
 
     private void WriteJson(string path, JsonNode node) => fileSystem.File.WriteAllText(path, node.ToJsonString(Indented) + "\n");
-
-    private void Write(MessageKind kind, string text, string? detail = null)
-    {
-        var message = new ConsoleMessageBuilder().WithKind(kind).WithTitle(ConfigCommand.Name).WithMessageBody(text);
-        writer.WriteMessage(detail is { Length: > 0 } ? message.WithVerbose(detail) : message);
-    }
 }

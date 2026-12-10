@@ -69,6 +69,9 @@ internal sealed class ProbeLibrary : IExtensionLibraryFactory
         ],
     };
 
+    // the bytes the thread of the run had allocated at each call of Probe.Mark, in order: what the program allocates between two calls is their difference.
+    public List<long> AllocatedAtMarks { get; } = [];
+
     // a call of Probe.Hold is made, and waits for Release.
     public TaskCompletionSource Held { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
@@ -82,6 +85,15 @@ internal sealed class ProbeLibrary : IExtensionLibraryFactory
     // the extension's library, as the platform loads it, which a host gives its machines.
     public IReadOnlyList<LoadedExtensionLibrary> Loaded
         => [new LoadedExtensionLibrary(Extension, new ExtensionLibrary(Name, "A library of the tests.", "RDCore.Tests.dll", nameof(ProbeLibrary)), this)];
+
+    // the libraries of a platform that has no extensions: there are none to offer or load.
+    public static ExtensionLibraries None()
+    {
+        var provider = Substitute.For<IExtensionsProvider>();
+        provider.Discover().Returns([]);
+        return new ExtensionLibraries(provider, Options.Create(new SdkAppOptions()), Substitute.For<IPlatformEnvironment>(),
+            new System.IO.Abstractions.TestingHelpers.MockFileSystem(), NullLogger<ExtensionLibraries>.Instance);
+    }
 
     // the probe as the platform's libraries offer an extension's library and load its factory: the extension's folder is the one of the tests' assembly,
     // which holds the factory, and which the platform loads again in a load context of the extension's own. The extension's description of the library is
@@ -177,6 +189,7 @@ internal sealed class ProbeLibrary : IExtensionLibraryFactory
                     return ObjectOf(resolver, new Point(TextOf(request.Arguments[0]), new Point("next", null)));
 
                 case "Mark":
+                    library.AllocatedAtMarks.Add(GC.GetAllocatedBytesForCurrentThread());
                     runtime.Report("Passed", TextOf(request.Arguments[0]), request.CallSite);
                     return RuntimeSemanticsEvaluationResult.Success(new VBEmptyValue());
 

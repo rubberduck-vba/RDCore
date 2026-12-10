@@ -226,4 +226,69 @@ public sealed class SessionObjectsTests
         Assert.AreEqual(others + 1, sut.RemoveRef(id, equal));
         Assert.IsTrue(sut.IsHeldBy(id, holder));
     }
+
+    // the holders of an object let go of are the next object's: making it allocates nothing, and none of the cells that held the first holds it.
+    [TestMethod]
+    public void CreateObject_AfterOneIsRemoved_AllocatesNothing_AndNoCellOfTheFirstHoldsIt()
+    {
+        var sut = new SessionObjects();
+        var first = sut.CreateObject();
+        var cell = Handle();
+        sut.AddRef(first, cell);
+        sut.RemoveRef(first, cell);
+        Assert.IsTrue(sut.TryRemoveObject(first));
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var second = sut.CreateObject();
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.AreEqual(0, allocated);
+        Assert.AreNotEqual(first, second);
+        Assert.AreEqual(0, sut.RefCount(second));
+        Assert.IsFalse(sut.IsHeldBy(second, cell));
+        sut.AddRef(second, cell);
+        Assert.AreEqual(1, sut.RefCount(second));
+        Assert.AreEqual(0, sut.RefCount(first));
+    }
+
+    // an object more cells held than a list keeps unindexed, then let go of: the next object is held by the cells that hold it, and by none of the first's.
+    [TestMethod]
+    public void CreateObject_AfterOneManyCellsHeldIsRemoved_CountsItsOwnHoldersOnly()
+    {
+        var sut = new SessionObjects();
+        var first = sut.CreateObject();
+        var cells = Enumerable.Range(0, ObjectHolders.Listed + 4).Select(_ => Handle()).ToArray();
+        foreach (var cell in cells)
+        {
+            sut.AddRef(first, cell);
+        }
+
+        foreach (var cell in cells)
+        {
+            sut.RemoveRef(first, cell);
+        }
+
+        Assert.IsTrue(sut.TryRemoveObject(first));
+        var second = sut.CreateObject();
+        var own = Handle();
+        sut.AddRef(second, own);
+
+        Assert.AreEqual(1, sut.RefCount(second));
+        Assert.IsFalse(cells.Any(cell => sut.IsHeldBy(second, cell)));
+        Assert.AreEqual(0, sut.RemoveRef(second, own));
+    }
+
+    // an object let go of is detached from every event it handles: in a session where nothing handles one, that allocates nothing.
+    [TestMethod]
+    public void DetachSubscriber_WithNoEventHandled_AllocatesNothing()
+    {
+        var sut = new SessionObjects();
+        var id = sut.CreateObject();
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        sut.DetachSubscriber(id);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.AreEqual(0, allocated);
+    }
 }

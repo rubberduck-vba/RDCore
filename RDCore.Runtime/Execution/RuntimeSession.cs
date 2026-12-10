@@ -176,9 +176,10 @@ internal sealed class RuntimeSession(
 
         // the fields the object holds (IObjectInstance.Fields): a field removed from its class still holds what it was set to. A field whose binding nothing
         // asked for holds its initial value, which holds no object.
-        foreach (var field in live.Fields)
+        var fields = live.Fields;
+        for (var i = 0; i < fields.Count; i++)
         {
-            if (live.TryGetBinding(field, out var value))
+            if (live.TryGetBinding(fields[i], out var value))
             {
                 ObjectReferences.Release(this, value);
             }
@@ -405,6 +406,30 @@ internal sealed class SessionObjects : ISessionObjects
         return cell;
     }
 
+    // the cell of a temporary let go of, which holds nothing: a loop of statements that each hold one object holds them all in the one cell.
+    private ValueBindingHandle? _spareTemporary;
+
+    /// <summary>
+    /// Takes the cell of a temporary let go of (<see cref="KeepSpareTemporary"/>), to hold another in.
+    /// </summary>
+    /// <returns>The cell, which is the caller's; <see langword="null"/> when there is none.</returns>
+    internal ValueBindingHandle? TakeSpareTemporary()
+    {
+        var spare = _spareTemporary;
+        _spareTemporary = null;
+        return spare;
+    }
+
+    /// <summary>
+    /// Keeps the cell of a temporary let go of, for the next one (<see cref="TakeSpareTemporary"/>).
+    /// </summary>
+    /// <param name="cell">The cell, which is in no object's holders, nor in the temporaries. It is made to hold <c>Nothing</c>.</param>
+    internal void KeepSpareTemporary(ValueBindingHandle cell)
+    {
+        cell.Store(VBObjectValue.Nothing.RuntimeValue, isKnown: true);
+        _spareTemporary = cell;
+    }
+
     public void OnDestroying(Action<VBRuntimeObjectId> release) => _destroying.Add(release);
 
     /// <summary>
@@ -427,10 +452,14 @@ internal sealed class SessionObjects : ISessionObjects
         }
     }
 
+    // the holders of the object removed last, which hold no cell: the next object's (CreateObject). An indexed list is not kept.
+    private ObjectHolders? _spareHolders;
+
     public VBRuntimeObjectId CreateObject()
     {
         var id = new VBRuntimeObjectId();
-        _roots[id] = new ObjectHolders();
+        _roots[id] = _spareHolders ?? new ObjectHolders();
+        _spareHolders = null;
         return id;
     }
 
@@ -479,7 +508,16 @@ internal sealed class SessionObjects : ISessionObjects
         }
     }
 
+    // an object that handles no event is most objects: the predicate is made only for one that may.
     public void DetachSubscriber(VBRuntimeObjectId subscriber)
+    {
+        if (_subscribers.Count > 0)
+        {
+            DetachEverywhere(subscriber);
+        }
+    }
+
+    private void DetachEverywhere(VBRuntimeObjectId subscriber)
     {
         foreach (var subscriptions in _subscribers.Values)
         {
@@ -500,6 +538,11 @@ internal sealed class SessionObjects : ISessionObjects
         {
             _terminating.Remove(instance);
             _subscribers.Remove(instance);
+            if (!roots.IsIndexed)
+            {
+                _spareHolders = roots;
+            }
+
             return _roots.Remove(instance);
         }
         return false;

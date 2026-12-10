@@ -31,25 +31,15 @@ internal sealed class ImportProjectCommand(
     IProjectFileWriter projectWriter,
     IProjectFileLoader projectLoader,
     ILibrarySource libraries,
-    IOptions<SdkAppOptions> options) : ICliCommand
+    IOptions<SdkAppOptions> options) : CliCommand<ImportProjectOptions>
 {
-    public string Name => CommandNames.ImportProjectCommand.Name;
-    public IReadOnlyList<string> Aliases => [CommandNames.ImportProjectCommand.Alias];
-    public string Summary => Resources.ImportProject_Summary;
+    public override string Name => CommandNames.ImportProjectCommand.Name;
+    public override IReadOnlyList<string> Aliases => [CommandNames.ImportProjectCommand.Alias];
+    public override string Summary => Resources.ImportProject_Summary;
 
-    public async Task<int> ExecuteAsync(IReadOnlyList<string> args, CancellationToken token)
-    {
-        var parsed = Parser.Default.ParseArguments<ImportProjectOptions>(args);
-        if (parsed.Errors.Any())
-        {
-            // CommandLine already wrote the usage/errors to stderr.
-            return 2;
-        }
+    private static string Title => Resources.ImportProject_Title;
 
-        return await ExecuteAsync(parsed.Value, token);
-    }
-
-    private async Task<int> ExecuteAsync(ImportProjectOptions args, CancellationToken token)
+    protected override async Task<int> ExecuteAsync(ImportProjectOptions args, CancellationToken token)
     {
         var path = fileSystem.Path.GetFullPath(args.Path);
         if (fileSystem.Directory.Exists(path))
@@ -57,7 +47,7 @@ internal sealed class ImportProjectCommand(
             var projects = fileSystem.Directory.EnumerateFiles(path, "*.vbp").Order(StringComparer.OrdinalIgnoreCase).ToList();
             if (projects.Count != 1)
             {
-                Write(MessageKind.Error, projects.Count == 0
+                writer.Message(MessageKind.Error, Title, projects.Count == 0
                     ? string.Format(Resources.ImportProject_NoProject, path)
                     : string.Format(Resources.ImportProject_SeveralProjects, path), string.Join(", ", projects.Select(fileSystem.Path.GetFileName)));
                 return 1;
@@ -68,7 +58,7 @@ internal sealed class ImportProjectCommand(
 
         if (!fileSystem.File.Exists(path))
         {
-            Write(MessageKind.Error, string.Format(Resources.ImportProject_NotFound, path), string.Empty);
+            writer.Message(MessageKind.Error, Title, string.Format(Resources.ImportProject_NotFound, path), string.Empty);
             return 1;
         }
 
@@ -76,7 +66,7 @@ internal sealed class ImportProjectCommand(
         var rdproj = fileSystem.Path.Combine(folder, ProjectFile.FileName);
         if (fileSystem.File.Exists(rdproj) && !args.Force)
         {
-            Write(MessageKind.Warning, Resources.ImportProject_AlreadyExists, folder);
+            writer.Message(MessageKind.Warning, Title, Resources.ImportProject_AlreadyExists, folder);
             return 0;
         }
 
@@ -90,18 +80,11 @@ internal sealed class ImportProjectCommand(
 
         foreach (var note in import.Notes)
         {
-            Write(MessageKind.Warning, note.ToMessage(), string.Empty);
+            writer.Message(MessageKind.Warning, Title, note.ToMessage(), string.Empty);
         }
 
-        Write(MessageKind.Success, string.Format(Resources.ImportProject_Created, import.Project.Name, rdproj),
+        writer.Message(MessageKind.Success, Title, string.Format(Resources.ImportProject_Created, import.Project.Name, rdproj),
             string.Format(Resources.ImportProject_Counts, import.Project.Modules.Length, import.Project.References.Length, import.Notes.Count));
         return 0;
     }
-
-    private void Write(MessageKind kind, string body, string verbose)
-        => writer.WriteMessage(new ConsoleMessageBuilder()
-            .WithKind(kind)
-            .WithTitle(Resources.ImportProject_Title)
-            .WithMessageBody(body)
-            .WithVerbose(verbose));
 }

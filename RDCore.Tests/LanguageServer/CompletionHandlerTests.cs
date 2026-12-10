@@ -28,4 +28,29 @@ public sealed class CompletionHandlerTests
     [TestMethod]
     public void AnAt_AsksForTheAnnotations()
         => CollectionAssert.Contains(OptionsOf(new CompletionHandler(Substitute.For<ICompletionService>())).TriggerCharacters!.ToArray(), "@");
+
+    // the request that follows an incomplete list is triggerKind 3, which may still carry the earlier character: it is asked as a word is.
+    [TestMethod]
+    [DataRow(CompletionTriggerKind.Invoked, null, null)]
+    [DataRow(CompletionTriggerKind.TriggerForIncompleteCompletions, " ", null)]
+    [DataRow(CompletionTriggerKind.TriggerCharacter, " ", " ")]
+    public async Task OnlyATriggerCharacterRequest_PassesItsCharacter(CompletionTriggerKind kind, string? sent, string? expected)
+    {
+        var service = Substitute.For<ICompletionService>();
+        var uri = new Uri("file:///ws/Main.bas");
+        service.CompleteDocumentAsync(
+                uri, Arg.Any<Position>(), Arg.Any<CancellationToken>(), expected, Arg.Any<bool>(), Arg.Any<CompletionItemCapabilityOptions?>())
+            .Returns(new CompletionList(isIncomplete: true));
+
+        var list = await new CompletionHandler(service).Handle(
+            new CompletionParams
+            {
+                TextDocument = new TextDocumentIdentifier(uri),
+                Position = new Position(0, 1),
+                Context = new CompletionContext { TriggerKind = kind, TriggerCharacter = sent },
+            },
+            CancellationToken.None);
+
+        Assert.IsTrue(list.IsIncomplete, "the service was asked for the character the request means");
+    }
 }

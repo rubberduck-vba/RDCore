@@ -7,6 +7,7 @@ using RDCore.SDK.Model.Types.Abstract;
 using RDCore.SDK.Model.Types.Complex;
 using RDCore.SDK.Model.Values.Abstract;
 using RDCore.SDK.Model.Values.Intrinsic;
+using RDCore.SDK.Model.Values.Runtime;
 using RDCore.SDK.Runtime.Abstract;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Runtime.Shared;
@@ -63,33 +64,37 @@ public sealed record class SetCoercionRuntimeSemantics(IErrorDetailsRecorder Err
 
         if (sourceObject.IsNothing())
         {
-            // MS-VBAL 5.5.2.2.1: Nothing -> any class/Object/Variant destination always succeeds.
             return RuntimeSemanticsEvaluationResult.Success(destinationType is VBVariantType ? new VBVariantValue(VBObjectValue.Nothing) : VBObjectValue.Nothing);
         }
 
-        if (destinationType is VBObjectType or VBVariantType)
+        if (!SetCoerces(session, sourceObject.Value, destinationType))
         {
-            // late-bound / catch-all destination: any real object reference is compatible. A Variant holds the reference itself, as it is now: the
-            // source is a view of the variable it was read from, and would be whatever that variable holds next (`Set v = o: Set o = Nothing`).
-            return RuntimeSemanticsEvaluationResult.Success(destinationType is VBVariantType ? new VBVariantValue(DataValues.Copy(sourceObject)) : sourceObject);
+            return RuntimeSemanticsEvaluationResult.Error(OnSetCoercionTypeMismatch(expression));
         }
 
-        if (destinationType is VBClassType destinationClass)
-        {
-            // an object of a server is what it answers to (QueryInterface): a form's control is a MSForms.Control, the extender it is wrapped in.
-            if (Execution.External.Automation.ServerObjects.IsInstanceOf(session, sourceObject.Value, destinationClass.Symbol) is { } answered)
-            {
-                return answered ? RuntimeSemanticsEvaluationResult.Success(sourceObject) : RuntimeSemanticsEvaluationResult.Error(OnSetCoercionTypeMismatch(expression));
-            }
+        // a Variant holds the reference itself, as it is now: the source is a view of the variable it was read from, and would be whatever that variable
+        // holds next (`Set v = o: Set o = Nothing`).
+        return RuntimeSemanticsEvaluationResult.Success(destinationType is VBVariantType ? new VBVariantValue(DataValues.Copy(sourceObject)) : sourceObject);
+    }
 
-            return session.Symbols.TryGetInstance(sourceObject.Value, out var instance)
-                && IsCompatibleClass(VBClassType.FromClassModule(
-                    Execution.External.Automation.ServerObjects.ClassOf(session, sourceObject.Value, instance.ClassModule)), destinationClass)
-                    ? RuntimeSemanticsEvaluationResult.Success(sourceObject)
-                    : RuntimeSemanticsEvaluationResult.Error(OnSetCoercionTypeMismatch(expression));
+    public bool SetCoerces(IRuntimeSession session, VBRuntimeObjectId source, VBType destinationType)
+    {
+        // MS-VBAL §5.5.2.2.1: Nothing is an object of any class, and any object is an Object, or what a Variant holds.
+        if (source.Equals(VBObjectValue.Nothing.Value) || destinationType is VBObjectType or VBVariantType)
+        {
+            return true;
         }
 
-        return RuntimeSemanticsEvaluationResult.Error(OnSetCoercionTypeMismatch(expression));
+        if (destinationType is not VBClassType destinationClass)
+        {
+            return false;
+        }
+
+        // an object of a server is what it answers to (QueryInterface): a form's control is a MSForms.Control, the extender it is wrapped in.
+        return Execution.External.Automation.ServerObjects.IsInstanceOf(session, source, destinationClass.Symbol)
+            ?? (session.Symbols.TryGetInstance(source, out var instance)
+                && IsCompatibleClass(VBClassType.FromClassModule(Execution.External.Automation.ServerObjects.ClassOf(session, source, instance.ClassModule)),
+                    destinationClass));
     }
 
     // a library project's IUnknown is the root interface: an object of any class is one, as it is an Object. A class named IUnknown in a referenced source
@@ -98,20 +103,24 @@ public sealed record class SetCoercionRuntimeSemantics(IErrorDetailsRecorder Err
         => type.Symbol.Name.Equals("IUnknown", StringComparison.OrdinalIgnoreCase)
             && SymbolProperties.IsOfALibraryProject(type.Symbol) && !string.IsNullOrEmpty(type.Symbol.GetProperty(SymbolProperties.Library));
 
-    private static bool IsCompatibleClass(VBClassType source, VBClassType destination, HashSet<Uri>? visited = null)
+    // whether the class is the destination, or implements it, itself or through an interface that does. The walk ends even when the Implements go round: the
+    // type of a class module holds each interface once (VBClassType.FromClassModule).
+    private static bool IsCompatibleClass(VBClassType source, VBClassType destination)
     {
         if (string.Equals(source.Symbol.Uri.AbsoluteUri, destination.Symbol.Uri.AbsoluteUri, StringComparison.Ordinal) || IsRootInterface(destination))
         {
             return true;
         }
 
-        visited ??= [];
-        if (!visited.Add(source.Symbol.Uri))
+        foreach (var supertype in source.Supertypes)
         {
-            return false; // already visited - guards against a cyclical Implements graph.
+            if (supertype is VBClassType implemented && IsCompatibleClass(implemented, destination))
+            {
+                return true;
+            }
         }
 
-        return source.Supertypes.Any(supertype => supertype is VBClassType superClass && IsCompatibleClass(superClass, destination, visited));
+        return false;
     }
 
     private VBRuntimeErrorInfo OnSetCoercionTypeMismatch(ExpressionNode expression) =>

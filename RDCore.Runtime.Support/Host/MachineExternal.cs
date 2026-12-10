@@ -63,14 +63,25 @@ internal static class MachineExternal
                     NullLogger<ChildConnection>.Instance),
                 executable),
             NullLogger<ExternalHost>.Instance);
+        var world = Through(host);
+        return new Reached(world, host, (RemoteAutomationServer)world.Automation);
+    }
+
+    /// <summary>
+    /// The outside world of this machine through <paramref name="host"/>: its automation servers and its native libraries are reached there, and its forms
+    /// are objects of those servers, hosted there too. Its dialogs and its desktop are this process's: nothing about showing a message box can take a process
+    /// down.
+    /// </summary>
+    /// <param name="host">The external host the program's calls to the outside world are made by.</param>
+    public static ExternalWorld Through(ExternalHost host)
+    {
         var servers = new RemoteAutomationServer(host);
-        var world = new ExternalWorld(servers, new RemoteNativeLibraryHost(host))
+        return new ExternalWorld(servers, new RemoteNativeLibraryHost(host))
         {
             Forms = servers,
             Interaction = MachinePlatform.Interaction,
             Desktop = MachinePlatform.Desktop,
         };
-        return new Reached(world, host, servers);
     }
 
     // the platform the external host is started in. A process that is its own external host (a built program, or a host that deploys no rdc) is rooted in

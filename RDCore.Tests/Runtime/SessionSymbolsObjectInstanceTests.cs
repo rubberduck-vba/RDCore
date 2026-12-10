@@ -118,4 +118,22 @@ public sealed class SessionSymbolsObjectInstanceTests
         var symbols = Compose(ClassModule());
         Assert.IsFalse(symbols.DestroyInstance(new VBRuntimeObjectId()));
     }
+
+    // the objects of a class find the class they are of once: a second object reads the first's, with nothing allocated.
+    [TestMethod]
+    public void ClassModule_OfASecondInstanceOfAClass_IsTheFirstsClass_ReadWithNothingAllocated()
+    {
+        var classModule = ClassModule();
+        var symbols = Compose(classModule, Field(classModule.Uri, "State"));
+        var first = symbols.CreateInstance(new VBRuntimeObjectId(), classModule);
+        var second = symbols.CreateInstance(new VBRuntimeObjectId(), classModule);
+        var found = first.ClassModule;
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var again = second.ClassModule;
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.AreSame(found, again);
+        Assert.AreEqual(0, allocated);
+    }
 }

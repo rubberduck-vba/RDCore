@@ -303,6 +303,65 @@ public sealed class ClientWithoutOmniSharpTests
         await platform.ShutdownAsync(5);
     }
 
+    // a document no project lists (an untitled buffer, a file outside the workspace's folders) is the only module of a project of its own, whose code the
+    // host loads and evaluates as a project's: a client that pulls its diagnostics, as VS Code does, is told what its code raises whenever it runs (VBR00011,
+    // a division by zero, MS-VBAL §5.6.9.3.5), whether it opened a folder or none. Two files of one module name are two projects, which both load; closing one
+    // leaves the other's findings as they were.
+    [TestMethod]
+    [DataRow(true, DisplayName = "a client that opens a folder")]
+    [DataRow(false, DisplayName = "a client that opens none")]
+    public async Task ADocumentOfNoProject_IsToldTheRuntimeFindingsOfItsCode_WhenItsClientPullsThem(bool opensAFolder)
+    {
+        await using var platform = await Platform.StartAsync();
+        var rpc = platform.Rpc;
+        var initialize = await rpc.RequestAsync(1, "initialize", platform.InitializeParams(AsHexIdeDeclaresButProgress, opensAFolder));
+        Assert.IsNull(initialize["error"], initialize.ToJsonString());
+        await rpc.NotifyAsync("initialized", new JsonObject());
+        var handshake = await rpc.RequestAsync(2, RDCorePlatformProtocol.PlatformInitialize, JsonNode.Parse(ClaimsDialogs)!.AsObject());
+        Assert.IsNull(handshake["error"], handshake.ToJsonString());
+
+        const string text = "Public Sub Main()\r\n    Dim n As Long\r\n    n = 1 / 0\r\nEnd Sub\r\n";
+        var outside = Path.Combine(platform.Root, "Outside.bas");
+        var another = Path.Combine(platform.Root, "Another", "Outside.bas");
+        Directory.CreateDirectory(Path.GetDirectoryName(another)!);
+        await File.WriteAllTextAsync(outside, text);
+        await File.WriteAllTextAsync(another, text);
+        string[] lone = ["untitled:Untitled-1", new Uri(outside).AbsoluteUri, new Uri(another).AbsoluteUri];
+        foreach (var document in lone)
+        {
+            await rpc.NotifyAsync("textDocument/didOpen", new JsonObject
+            {
+                ["textDocument"] = new JsonObject { ["uri"] = document, ["languageId"] = "vba", ["version"] = 1, ["text"] = text },
+            });
+        }
+
+        var id = 3;
+        async Task<int[]> RaisedAsync(string document)
+        {
+            var pulled = await rpc.RequestAsync(id++, "textDocument/diagnostic",
+                new JsonObject { ["textDocument"] = new JsonObject { ["uri"] = document }, ["identifier"] = "rdcore" });
+            var told = $"{document}: {pulled.ToJsonString()}\n{LogOf(platform.Root)}";
+            Assert.IsNull(pulled["error"], told);
+            return pulled["result"]?["items"]?.AsArray()
+                .Where(item => item?["code"]?.GetValue<string>() == "VBR00011")
+                .Select(item => item!["range"]!["start"]!["line"]!.GetValue<int>())
+                .ToArray() ?? [];
+        }
+
+        // the workspace is up, and each document's project composed, once the server asks the client to pull its diagnostics again.
+        _ = await RaisedAsync(lone[0]);
+        _ = await rpc.FirstAsked(DiagnosticRefresh);
+        foreach (var document in lone)
+        {
+            CollectionAssert.AreEqual(new[] { 2 }, await RaisedAsync(document), $"{document}\n{LogOf(platform.Root)}");
+        }
+
+        await rpc.NotifyAsync("textDocument/didClose", new JsonObject { ["textDocument"] = new JsonObject { ["uri"] = lone[1] } });
+        CollectionAssert.AreEqual(new[] { 2 }, await RaisedAsync(lone[2]), $"once the other Outside is closed\n{LogOf(platform.Root)}");
+
+        await platform.ShutdownAsync(id);
+    }
+
     private const string UnreadableProjectFile ="{ \"Version\": \"1.0\", \"ProjectInfo\": { \"Name\": \"Broken\" ";
     private const string AProjectOfOtherModules = "{ \"ProjectInfo\": { \"Name\": \"Other\", \"Modules\": [ { \"RelativeUri\": \"Other0.bas\" } ] } }";
     private const string AProjectFileOfANewerFormat =

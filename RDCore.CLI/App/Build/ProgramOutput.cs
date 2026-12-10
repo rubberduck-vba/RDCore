@@ -48,7 +48,7 @@ internal sealed class ProgramOutput(IFileSystem fileSystem, string runtimeFolder
         }
 
         CopyRuntime(folder, closure, natives);
-        WriteLibraries(fileSystem.Path.Combine(folder, BuiltProgram.LibrariesFolder), libraries);
+        WriteLibraries(fileSystem, fileSystem.Path.Combine(folder, BuiltProgram.LibrariesFolder), libraries);
 
         string? executable = null;
         if (host is not null)
@@ -71,7 +71,7 @@ internal sealed class ProgramOutput(IFileSystem fileSystem, string runtimeFolder
     // the libraries the program's project references, and those they depend on, described as the platform describes them, one file each by its name: what the program's session
     // reads in place of the platform's. A library an earlier build of the folder wrote, and that the project no longer references, is not left there. rdc
     // compose writes them beside a composition, which a host reads them from.
-    public void WriteLibraries(string symbols, IReadOnlyList<LibraryDescription> libraries)
+    public static void WriteLibraries(IFileSystem fileSystem, string symbols, IReadOnlyList<LibraryDescription> libraries)
     {
         if (fileSystem.Directory.Exists(symbols))
         {

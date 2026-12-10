@@ -23,32 +23,29 @@ internal sealed class UninstallOptions
 /// <param name="writer">Where the messages are written.</param>
 /// <param name="options">The platform's settings: its extensions folder.</param>
 /// <param name="locations">The platform <c>rdc</c> runs from, and the shared root whose lock is held; this user's by default.</param>
-internal sealed class UninstallCommand(IConsoleMessageWriter writer, IOptions<SdkAppOptions> options, InstallLocations? locations = null) : ICliCommand
+internal sealed class UninstallCommand(IConsoleMessageWriter writer, IOptions<SdkAppOptions> options, InstallLocations? locations = null)
+    : CliCommand<UninstallOptions>
 {
     private InstallLocations Locations { get; } = locations ?? InstallLocations.ForThisUser();
 
-    public string Name => CommandNames.UninstallCommand;
-    public string Summary => Resources.Uninstall_Summary;
+    public override string Name => CommandNames.UninstallCommand;
+    public override string Summary => Resources.Uninstall_Summary;
 
-    public async Task<int> ExecuteAsync(IReadOnlyList<string> args, CancellationToken token)
+    private static string Title => Resources.Uninstall_Title;
+
+    protected override async Task<int> ExecuteAsync(UninstallOptions arguments, CancellationToken token)
     {
-        var parsed = Parser.Default.ParseArguments<UninstallOptions>(args);
-        if (parsed.Errors.Any())
-        {
-            // CommandLine already wrote the usage/errors to stderr.
-            return 2;
-        }
-
         if (PlatformTree.Flaw(Locations.Tree) is { } flaw)
         {
-            Write(MessageKind.Error, string.Format(Resources.Install_ExtensionNoPlatform, flaw));
+            writer.Message(MessageKind.Error, Title, string.Format(Resources.Install_ExtensionNoPlatform, flaw));
             return 1;
         }
 
-        var title = parsed.Value.Title;
+        var title = arguments.Title;
         var target = PlatformExtensions.Of(Locations.Tree, options.Value.Platform.Extensions.Path);
         var root = new SharedPlatformRoot(Locations.Root);
-        using var held = await root.LockAsync(() => Write(MessageKind.Information, string.Format(Resources.Install_Waiting, root.Root)), token);
+        using var held = await root.LockAsync(
+            () => writer.Message(MessageKind.Information, Title, string.Format(Resources.Install_Waiting, root.Root)), token);
         var outcome = ExtensionPackage.Remove(target, title);
         var message = outcome switch
         {
@@ -59,13 +56,7 @@ internal sealed class UninstallCommand(IConsoleMessageWriter writer, IOptions<Sd
             _ => outcome.ToString(),
         };
 
-        Write(outcome == ExtensionRemoveOutcome.Removed ? MessageKind.Success : MessageKind.Error, message);
+        writer.Message(outcome == ExtensionRemoveOutcome.Removed ? MessageKind.Success : MessageKind.Error, Title, message);
         return outcome == ExtensionRemoveOutcome.Removed ? 0 : 1;
     }
-
-    private void Write(MessageKind kind, string body)
-        => writer.WriteMessage(new ConsoleMessageBuilder()
-            .WithKind(kind)
-            .WithTitle(Resources.Uninstall_Title)
-            .WithMessageBody(body));
 }

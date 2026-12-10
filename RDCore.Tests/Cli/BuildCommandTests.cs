@@ -157,10 +157,18 @@ public sealed class BuildCommandTests
         });
         var runner = new BenchRunner(environment ?? RuntimeEnvironmentProfile.Default, fileSystem, Substitute.For<IErrorDetailsRecorder>(), NullLoggerFactory.Instance,
             libraries ?? new RDCore.SDK.Runtime.Libraries.DirectoryLibrarySource(fileSystem, string.Empty), workspace);
-        return (new BuildCommand(writer, fileSystem, TestProjectFileLoader.Of(fileSystem), runner, new ProgramOutput(fileSystem, Runtime),
-            runtime => !hasHost ? null : MacOSSignature.IsNeeded(runtime) ? MacHost : Host, settings is null ? null : Options.Create(settings), extensions,
-            platform), messages);
+        return (Build(writer, fileSystem, runner, new ProgramOutput(fileSystem, Runtime),
+            runtime => !hasHost ? null : MacOSSignature.IsNeeded(runtime) ? MacHost : Host, settings, extensions, platform), messages);
     }
+
+    // rdc build over the settings, the extensions and the platform it has when it is given none of its own: rdc's defaults, no extension, and the
+    // platform this process is rooted in.
+    private static BuildCommand Build(IConsoleMessageWriter writer, System.IO.Abstractions.IFileSystem fileSystem, BenchRunner runner,
+        ProgramOutput? output = null, Func<string, string?>? hosts = null, AppOptions? settings = null,
+        RDCore.SDK.Extensibility.Libraries.ExtensionLibraries? extensions = null, RDCore.SDK.Platform.IPlatformEnvironment? platform = null)
+        => new(writer, fileSystem, TestProjectFileLoader.Of(fileSystem), runner, Options.Create(settings ?? new AppOptions()),
+            extensions ?? ProbeLibrary.None(), platform ?? RDCore.SDK.Platform.PlatformEnvironment.Default, Options.Create(new SdkAppOptions()),
+            output, hosts);
 
     [TestMethod]
     public void TheApplicationHost_IsPatchedWithThePathOfTheAssembly_TheRestOfThePlaceholderZeros()
@@ -1765,7 +1773,7 @@ public sealed class BuildCommandTests
             var writer = Substitute.For<IConsoleMessageWriter>();
             var runner = new BenchRunner(RuntimeEnvironmentProfile.Default, fileSystem, Substitute.For<IErrorDetailsRecorder>(), NullLoggerFactory.Instance,
                 new RDCore.SDK.Runtime.Libraries.DirectoryLibrarySource(fileSystem, string.Empty));
-            var command = new BuildCommand(writer, fileSystem, TestProjectFileLoader.Of(fileSystem), runner);
+            var command = Build(writer, fileSystem, runner);
             Assert.AreEqual(0, await command.ExecuteAsync([workspace.FullName, "--name", "Hello", "--output", folder], CancellationToken.None));
             Assert.IsFalse(File.Exists(Path.Combine(folder, "rdc.exe")), "the program's folder holds no rdc");
 
@@ -1817,8 +1825,7 @@ public sealed class BuildCommandTests
                 new RDCore.SDK.Runtime.Libraries.DirectoryLibrarySource(fileSystem, string.Empty), extensions);
             var runner = new BenchRunner(RuntimeEnvironmentProfile.Default, fileSystem, Substitute.For<IErrorDetailsRecorder>(), NullLoggerFactory.Instance,
                 libraries);
-            var command = new BuildCommand(Substitute.For<IConsoleMessageWriter>(), fileSystem, TestProjectFileLoader.Of(fileSystem), runner,
-                extensions: extensions, platform: platform);
+            var command = Build(Substitute.For<IConsoleMessageWriter>(), fileSystem, runner, extensions: extensions, platform: platform);
             Assert.AreEqual(0, await command.ExecuteAsync([workspace.FullName, "--name", "Hello", "--output", folder], CancellationToken.None));
 
             // the extension's folder is moved out before the program first runs, so that no process has held it.
@@ -1930,7 +1937,7 @@ public sealed class BuildCommandTests
             // the test platform root holds the components this test run built, as a runtime folder of a platform holds what rdc was published with.
             var platform = RDCore.Tests.Client.TestPlatformRoot.Directory;
             var shipped = fromShippedRuntime ? new ProgramOutput(fileSystem, platform, platform) : null;
-            var command = new BuildCommand(writer, fileSystem, TestProjectFileLoader.Of(fileSystem), runner, shipped);
+            var command = Build(writer, fileSystem, runner, shipped);
             Assert.AreEqual(0, await command.ExecuteAsync([workspace.FullName, "--name", "Hello", "--output", folder], CancellationToken.None));
             Assert.IsFalse(File.Exists(Path.Combine(folder, "rdc.exe")), "the program's folder holds no rdc");
             Assert.IsFalse(File.Exists(Path.Combine(folder, RDCore.SDK.Platform.PlatformManifest.FileName)), "the program's folder holds no platform");

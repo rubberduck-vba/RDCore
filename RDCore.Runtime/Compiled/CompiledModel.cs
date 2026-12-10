@@ -424,11 +424,6 @@ internal sealed record class OmittedArgumentNode() : PayloadNode(default(ScalarK
 // value it holds a copy of, a TextArgumentNode's or a payload's. Only an argument of a call; its Kind is not read.
 internal sealed record class ParamArrayArgumentNode(IReadOnlyList<PayloadNode> Elements) : PayloadNode(default(ScalarKind));
 
-// an object parameter of a procedure a compiled body calls: the argument's expression, where an error Set-coercing what it gives is raised, and the
-// parameter's declared type (Object, a class or an interface), which the object given is Set-coerced to. An optional parameter the call leaves out has no
-// argument: it is given the default value of its type, Nothing, as the interpreter gives it (RuntimeExpressionEvaluator.OmittedArgument).
-internal sealed record class ObjectParameter(SDK.Model.AST.Abstract.ExpressionNode? Argument, SDK.Model.Types.Abstract.VBType Type);
-
 // an instruction of the body, compiled: each is at the offset of the instruction it is.
 internal abstract record class CompiledStep(int Offset);
 
@@ -787,10 +782,11 @@ internal sealed record class CompiledCallee(SDK.Model.Symbols.Abstract.VBTypeMem
     }
 
     /// <summary>
-    /// For each parameter, the object parameter it is, whose <see cref="Parameters"/> kind is <see langword="null"/>; <see langword="null"/> for any other.
-    /// Empty when the call has no object parameter.
+    /// For each object parameter, whose <see cref="Parameters"/> kind is <see langword="null"/>, its declared type (<c>Object</c>, a class or an interface),
+    /// which the object it is given is Set-coerced to (<see cref="CompiledActivation.SetObject"/>); <see langword="null"/> for any other. Empty when the call
+    /// has no object parameter.
     /// </summary>
-    public IReadOnlyList<ObjectParameter?> ObjectParameters { get; init; } = [];
+    public IReadOnlyList<SDK.Model.Types.Abstract.VBType?> ObjectParameters { get; init; } = [];
 
     /// <summary>
     /// The order the arguments are evaluated in, as the interpreter evaluates them (<see cref="LanguageCore.Binding.ArgumentOrder"/>): the calls first, left

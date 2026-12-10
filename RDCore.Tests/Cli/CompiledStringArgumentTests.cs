@@ -285,7 +285,7 @@ public sealed class CompiledStringArgumentTests
     }
 
     // a String field of the module, and an element of an array of Strings, given by reference: the interpreter gives them, making the call, as a support
-    // call. The two Lets of them, and the Let of the function's String result, are stepped: 3.
+    // call. The Let of the field, and the Let of the function's String result, which reads it, are stepped: 2.
     [TestMethod]
     public async Task AStringFieldAndAStringElementGivenByReference_AreTheInterpretersToGive()
     {
@@ -308,7 +308,7 @@ public sealed class CompiledStringArgumentTests
             "Private Sub Appended(ByRef T As String)",
             "    T = T & \"!\"",
             "End Sub");
-        var result = await AssertAlikeAsync(program, "Given", recoveries: 3);
+        var result = await AssertAlikeAsync(program, "Given", recoveries: 2);
 
         AssertCallsAreSupportCalls(program, result, "    Appended ");
     }

@@ -684,7 +684,7 @@ internal sealed partial class ProcedureEmitter
                 EmitEndWith(endWith);
                 break;
 
-            case ElementLetStep or VariantElementLetStep or ArrayStatementStep:
+            case ElementLetStep or VariantElementLetStep or TextElementLetStep or VariantElementTextLetStep or ArrayStatementStep:
                 EmitArrayStep(step);
                 break;
         }

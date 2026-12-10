@@ -1,5 +1,4 @@
 using RDCore.Runtime.Execution;
-using RDCore.SDK.Model.AST.Statements;
 using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Model.Symbols.Abstract;
 using RDCore.SDK.Model.Types;
@@ -25,8 +24,9 @@ public sealed partial class CompiledActivation
     /// interpreter raises its error), or an object the variable held that letting go of would destroy, whose <c>Terminate</c> is the interpreter's to run
     /// (MS-VBAL §5.3.1.10).
     /// </returns>
-    public bool TrySet(int offset, int slot, object? target, object? source, bool nothing)
-        => !FailsAccessAtRandom() && target is ValueBindingHandle holder && TrySetIn(offset, holder, ((ITypedSymbol)_body.SlotSymbols[slot]).ResolvedType, source, nothing);
+    public bool TrySet(int slot, object? target, object? source, bool nothing)
+        => !FailsAccessAtRandom() && target is ValueBindingHandle holder
+            && TrySetIn(holder, ((ITypedSymbol)_body.SlotSymbols[slot]).ResolvedType, source, nothing);
 
     /// <summary>
     /// <c>Set</c> of the object field at <paramref name="index"/> of <paramref name="record"/> to the object held in <paramref name="source"/>, or to
@@ -34,14 +34,13 @@ public sealed partial class CompiledActivation
     /// field's cell, then counted there, and what the field held before let go of.
     /// </summary>
     /// <returns><see langword="false"/> when the interpreter runs the statement, as for <see cref="TrySet"/>, or when there is no record or no such field.</returns>
-    public bool TrySetField(int offset, object? record, int index, object? source, bool nothing)
+    public bool TrySetField(object? record, int index, object? source, bool nothing)
         => !FailsAccessAtRandom() && record is VBUserDefinedTypeValue held && index < held.Fields.Length && held.Fields[index].ResolvedType is { } declared
-            && RecordOperations.ObjectField(held, index) is ValueBindingHandle cell && TrySetIn(offset, cell, declared, source, nothing);
+            && RecordOperations.ObjectField(held, index) is ValueBindingHandle cell && TrySetIn(cell, declared, source, nothing);
 
-    // the Set at offset of what holder holds to source's object, or Nothing, Set-coerced to declared.
-    private bool TrySetIn(int offset, ValueBindingHandle holder, VBType declared, object? source, bool nothing)
-        => HoldsAlready(holder, source, nothing)
-            || ValueOf(source, nothing) is { } value && Coerced(offset, value, declared) is { } coerced && Assign(holder, coerced);
+    // the Set of what holder holds, an object's cell, to source's object, or Nothing, Set-coerced to declared.
+    private bool TrySetIn(ValueBindingHandle holder, VBType declared, object? source, bool nothing)
+        => HoldsAlready(holder, source, nothing) || Coerced(source, nothing, declared) is { } reference && Rebind(holder, reference);
 
     // whether holder holds the object Set to it already, or Nothing when Nothing is: the Set stores what is there, counts it there and lets it go there, which
     // leaves the cell and the object as they were. The object was Set-coerced to the cell's type when it was stored.
@@ -49,42 +48,24 @@ public sealed partial class CompiledActivation
         => holder is { IsKnown: true, Value: VBRuntimeValue<VBRuntimeObjectId> { StoredValue: var held } }
             && (nothing ? held.Equals(VBObjectValue.Nothing.Value) : ObjectOperations.TryRead(source, out var instance) && held.Equals(instance));
 
-    // a Set-coerced value stored in holder, counted there, and what holder held before let go of (ObjectReferences.Rebind); false, with nothing stored, when
-    // letting go of what it held would destroy an object.
-    private bool Assign(ValueBindingHandle holder, VBTypedValue coerced)
+    // an object's cell, which holds one reference and nothing else, given another, Set-coerced to its type: the object is counted there, and the one the cell
+    // held let go of there, as ObjectReferences.Rebind counts them, without walking what the cell holds; false, with nothing stored, when letting go of the
+    // one it held would run code, or the cell holds no reference.
+    private bool Rebind(ValueBindingHandle holder, IRuntimeValue reference)
     {
-        if (holder.Value is VBRuntimeValue<VBRuntimeObjectId> { StoredValue: var held } && coerced is VBObjectValue { Value: var instance })
-        {
-            return Rebind(holder, held, instance, coerced);
-        }
-
-        var before = ObjectReferences.HeldIn(_session, holder);
-        if (Destroys(before))
+        if (holder.Value is not VBRuntimeValue<VBRuntimeObjectId> { StoredValue: var held })
         {
             return false;
         }
 
-        holder.Store(_session.Symbols.Resolver, coerced);
-        ObjectReferences.Rebind(_session, holder, before);
-        return true;
-    }
-
-    // an object variable's cell, which holds one reference and nothing else: the object Set to it is counted there, and the one it held let go of there, as
-    // ObjectReferences.Rebind counts them, without walking what the cell holds; false, with nothing stored, when letting go of the one it held would destroy it.
-    private bool Rebind(ValueBindingHandle holder, VBRuntimeObjectId held, VBRuntimeObjectId instance, VBTypedValue coerced)
-    {
         var heldHere = !held.Equals(VBObjectValue.Nothing.Value) && _session.Objects.IsHeldBy(held, holder);
         if (heldHere && _session.Objects.RefCount(held) <= 1 && !DestroysWithoutCode(held))
         {
             return false;
         }
 
-        holder.Store(_session.Symbols.Resolver, coerced);
-        if (!instance.Equals(VBObjectValue.Nothing.Value))
-        {
-            _session.Objects.AddRef(instance, holder);
-        }
-
+        holder.Store(reference, isKnown: true);
+        ObjectReferences.HoldIn(_session, holder, ((VBRuntimeValue<VBRuntimeObjectId>)reference).StoredValue);
         if (heldHere)
         {
             _session.ReleaseReference(held, holder);
@@ -99,37 +80,33 @@ public sealed partial class CompiledActivation
     /// runs.
     /// </summary>
     /// <returns><see langword="false"/> when the interpreter runs the statement, as <see cref="TrySet"/>.</returns>
-    public bool TrySetResult(int offset, object? source, bool nothing)
+    public bool TrySetResult(object? source, bool nothing)
     {
         // an activation without a frame holds its result in a cell of its own, which its frame is given once it has one (GiveResult).
         if (_frame is null && _body.ResultIsObject)
         {
-            return !FailsAccessAtRandom() && TrySetOwnResult(offset, source, nothing);
+            return !FailsAccessAtRandom() && TrySetOwnResult(source, nothing);
         }
 
         if (FailsAccessAtRandom() || Frame is not { Procedure: ITypedSymbol function } frame
-            || ValueOf(source, nothing) is not { } value
-            || Coerced(offset, value, function.ResolvedType) is not { } coerced
+            || Coerced(source, nothing, function.ResolvedType) is not { } reference
             || Destroys(ObjectReferences.HeldIn(_session, frame.ResultCell)))
         {
             return false;
         }
 
-        frame.ReturnValue = ObjectReferences.AssignResult(_session, frame.ResultCell, coerced);
+        frame.ReturnValue = ObjectReferences.AssignResult(_session, frame.ResultCell, ObjectOperations.ValueOf(reference));
         return true;
     }
 
-    // the object held in source, which is a copy of its reference and not a view of the cell, or Nothing; none when the cell holds no reference compiled
-    // code reads.
-    private static VBObjectValue? ValueOf(object? source, bool nothing)
-        => nothing ? VBObjectValue.Nothing : ObjectOperations.TryRead(source, out var instance) ? new VBObjectValue(instance) : null;
-
-    // the value of the Set at offset Set-coerced to declared (MS-VBAL §5.5.2.2); none when it does not Set-coerce.
-    private VBTypedValue? Coerced(int offset, VBObjectValue value, VBType declared)
-        => _executor.Expressions.SetCoercion is { } coercion
-            && coercion.EvaluateSetCoercion(_session, ((AssignmentStatementNode)_list.Items[offset].Node!).Value, value, declared) is { IsSuccess: true } coerced
-                ? coerced.Result
-                : null;
+    // the reference held in source, or Nothing, as it is, when it Set-coerces to declared (MS-VBAL §5.5.2.2), an object type, which leaves it the reference it
+    // is; none when it does not, or the cell holds no reference compiled code reads.
+    private IRuntimeValue? Coerced(object? source, bool nothing, VBType declared)
+        => nothing ? VBObjectValue.Nothing.RuntimeValue
+            : ObjectOperations.ReferenceIn(source) is { } reference && _executor.Expressions.SetCoercion is { } coercion
+                && coercion.SetCoerces(_session, ((VBRuntimeValue<VBRuntimeObjectId>)reference).StoredValue, declared)
+                    ? reference
+                    : null;
 
     // whether letting go of what a cell held destroys an object that runs code as it goes: the cell is the last that holds it.
     private bool Destroys(ObjectReferences.Held held)
@@ -154,7 +131,34 @@ public sealed partial class CompiledActivation
             && !SymbolProperties.IsOfALibraryProject(live.ClassModule) && live.ClassModule.GetProperty(SymbolProperties.ExternalTarget) is null
             && (_session.Lifecycle is null or ClassLifecycle) && !ClassLifecycle.HandlesTerminate(live)
             && !_session.ExternalObjects.TryGet(instance, out _, out _)
-            && live.Fields.All(HoldsNoObject) && live.StaticLocals.All(HoldsNoObject);
+            && HoldNoObject(live.Fields) && HoldNoObject(live.StaticLocals);
+
+    // whether none of the variables can hold an object; a list is read with no enumerator.
+    private static bool HoldNoObject(IReadOnlyCollection<Symbol> variables)
+    {
+        if (variables is IReadOnlyList<Symbol> list)
+        {
+            for (var i = 0; i < list.Count; i++)
+            {
+                if (!HoldsNoObject(list[i]))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        foreach (var variable in variables)
+        {
+            if (!HoldsNoObject(variable))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
 
     private static bool HoldsNoObject(Symbol variable) => variable is ITypedSymbol { ResolvedType: { } type } && HoldsNoObject(type);
 

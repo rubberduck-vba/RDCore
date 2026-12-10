@@ -237,6 +237,13 @@ internal static class ModuleWorkspace
     }
 
     /// <summary>
+    /// The run sessions of a host that opens none: a module the shell's session lets go of is none of theirs.
+    /// </summary>
+    /// <param name="shell">The shell's session.</param>
+    public static RunSessions NoRuns(IEnvironmentSessionProvider shell)
+        => new(shell, RuntimeEnvironmentProfile.Default, new MockFileSystem(), NullLoggerFactory.Instance, Substitute.For<IErrorDetailsRecorder>());
+
+    /// <summary>
     /// Loads the workspace like <see cref="LoadErrorsAsync"/>, and asks the host what the semantic analysis pass found out about it, as the language server does.
     /// </summary>
     /// <param name="classes">The class modules of the workspace.</param>

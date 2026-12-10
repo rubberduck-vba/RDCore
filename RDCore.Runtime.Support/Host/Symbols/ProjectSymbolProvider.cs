@@ -72,13 +72,7 @@ public sealed class ProjectSymbolProvider(Uri workspaceRoot, RDCoreProject proje
             // the kind is the project's word for a document module, and the source's otherwise (ModuleKinds.Of), as the language server reads it. What a
             // document module's attributes make it is the language server's to send with its members (DefineSymbolsParams.Directives).
             // A document module's host class is the project's word too (ModuleKinds.HostClassOf): its code names that class's members.
-            modules.Add(kind.IsClass()
-                ? new VBClassModuleSymbol(workspaceRoot, workspaceRoot, name)
-                {
-                    IsDocument = kind == ModuleType.DocumentModule,
-                    HostClass = !isBlock && module.Super is { } super ? ModuleKinds.HostClassOf(super) : null,
-                }
-                : new VBStandardModuleSymbol(workspaceRoot, workspaceRoot, name));
+            modules.Add(ModuleOf(workspaceRoot, name, kind, !isBlock && module.Super is { } super ? ModuleKinds.HostClassOf(super) : null));
         }
 
         ModuleCount = modules.Count;
@@ -97,6 +91,12 @@ public sealed class ProjectSymbolProvider(Uri workspaceRoot, RDCoreProject proje
             yield return module;
         }
     }
+
+    // the symbol of a module of the session: a class module (a document module with its host class, when it has one) or a standard module.
+    internal static VBModuleSymbol ModuleOf(Uri workspaceRoot, string name, ModuleType kind, DocumentHostClass? hostClass = null)
+        => kind.IsClass()
+            ? new VBClassModuleSymbol(workspaceRoot, workspaceRoot, name) { IsDocument = kind == ModuleType.DocumentModule, HostClass = hostClass }
+            : new VBStandardModuleSymbol(workspaceRoot, workspaceRoot, name);
 
     private string? ReadSourceOrNull(string relativeUri)
     {

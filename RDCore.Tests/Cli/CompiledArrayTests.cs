@@ -372,8 +372,8 @@ public sealed class CompiledArrayTests
             "End Function"), expected: "1a3|2b4|0");
 
     // an array of Variants an assignment copies whole, one of them holding an array: that element is Let-assigned a copy of the array it holds, so a write
-    // to an element of either held array is not one to the other's. The numbers assigned are compiled code's; the 7 statements the interpreter runs are the Strings
-    // assigned and joined, Array, the copy and the writes to an element of an element.
+    // to an element of either held array is not one to the other's. The numbers and the Strings assigned are compiled code's; the 5 statements the
+    // interpreter runs are the Strings joined, Array, the copy and the writes to an element of an element.
     [TestMethod]
     public async Task AnArrayOfVariantsCopiedByAnAssignment_SharesNoArrayAnElementHolds()
         => await AssertAlikeAsync(Program(
@@ -392,7 +392,7 @@ public sealed class CompiledArrayTests
             "    W(2) = \"t\"",
             "    V(1)(1) = 77",
             "    Copied = V(0) & \",\" & V(1)(0) & \",\" & V(1)(1) & \",\" & V(2) & \"|\" & W(0) & \",\" & W(1)(0) & \",\" & W(1)(1) & \",\" & W(2)",
-            "End Function"), "Copied", recoveries: 7, expected: "1,10,77,s|5,99,20,t");
+            "End Function"), "Copied", recoveries: 5, expected: "1,10,77,s|5,99,20,t");
 
     // a Variant assigned to an element of an array of a scalar type, holding a String: compiled code declines it, as it does a Variant's Let to a variable,
     // and the interpreter runs the Let (let-coercing "5"); with no handler, the procedure goes on in compiled code after it, each time round: 3. A Variant
@@ -419,11 +419,10 @@ public sealed class CompiledArrayTests
             "    Next",
             "End Function"), "Assigned", recoveries: 3);
 
-    // an element of an array of Variants holds what it is assigned, of its own type: a payload compiled code reads and writes; a String, Empty, and an object
-    // the interpreter's to read, and a Let over the object, which lets go of it there, before the next line prints: recovered, as are the 2 statements
-    // the interpreter runs (the String, the member). Len of the element that holds the String is compiled code's, given what the element holds. The
-    // prints are compiled code's. The Set of an element to a New object is a support call the
-    // interpreter runs, no recovery.
+    // an element of an array of Variants holds what it is assigned, of its own type: a payload or a String compiled code writes; Empty and an object the
+    // interpreter's to read, and a Let over the object, which lets go of it there, before the next line prints: recovered, as is the statement the
+    // interpreter runs (the member). Len of the element that holds the String is compiled code's, given what the element holds. The prints are compiled
+    // code's. The Set of an element to a New object is a support call the interpreter runs, no recovery.
     [TestMethod]
     public async Task AnElementOfAVariantArray_IsReadAndWrittenInItsVariantsCell()
         => await AssertAlikeAsync(Program(
@@ -450,7 +449,7 @@ public sealed class CompiledArrayTests
             "    V(2) = 4",
             "    Debug.Print \"let go\"",
             "    Mixed = Mixed + V(2)",
-            "End Function"), "Mixed", recoveries: 2 + 1, classes: Noisy);
+            "End Function"), "Mixed", recoveries: 1 + 1, classes: Noisy);
 
     // an element of an array of objects compared with Nothing and with another, and tested with TypeOf, in compiled code: an element no object was ever Set
     // to holds Nothing. Each Set of an element, and the Set of O to one, is a support call the interpreter runs, no recovery; the Set of O to Nothing, which

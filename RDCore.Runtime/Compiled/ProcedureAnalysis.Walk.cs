@@ -23,6 +23,8 @@ internal sealed partial class ProcedureAnalysis
         FieldSetStep set => [set.Source],
         ElementLetStep let => [let.Value, .. let.Element.Subscripts],
         VariantElementLetStep let => [let.Value, .. let.Element.Subscripts],
+        TextElementLetStep let => [let.Value, .. let.Element.Subscripts],
+        VariantElementTextLetStep let => [let.Value, .. let.Element.Subscripts],
         LibraryMemberLetStep let => [let.Call],
         MemberFieldLetStep let => [let.Value],
         MemberLetStep let => [let.Value],
@@ -78,6 +80,7 @@ internal sealed partial class ProcedureAnalysis
         ArrayBoundNode bound => [bound.Dimension],
         VariantElementNode element => element.Subscripts,
         VariantElementValueNode value => [value.Element],
+        TextElementNode element => element.Subscripts,
         ObjectElementNode element => element.Subscripts,
         ObjectCallOperand operand => [operand.Call],
         ElementIsNode compared => [compared.Left, compared.Right],
@@ -122,6 +125,10 @@ internal sealed partial class ProcedureAnalysis
     // whether evaluating a node makes a call that is made once: one of the workspace, or one of the standard library the interpreter is given known
     // (a LibraryCallNode with a syntax), which a second evaluation would make again.
     internal static bool MakesACall(object node) => Within(node).Any(part => IsACallOfTheWorkspace(part) || part is LibraryCallNode { Syntax: >= 0 });
+
+    // whether evaluating a node gives a function of the standard library what a Variant holds: of an object, the function reads its default member, which is
+    // code of the workspace.
+    internal static bool GivesAVariant(object node) => Within(node).Any(part => part is VariantValueNode or VariantElementValueNode);
 
     private static bool IsACallOfTheWorkspace(object node) => node is CallNode or ObjectCallNode or TextCallNode or CallValueNode;
 

@@ -53,7 +53,7 @@ public sealed record class ExternalCallPipeline(
         IEnumerable<IExternalCallProvider> providers,
         IEnumerable<IExternalCallInterceptor>? interceptors = null,
         IEnumerable<IExternalCallProvider>? implementations = null)
-        => new(session, [new DllImportPolicyInterceptor(), new AutomationPolicyInterceptor(implementations), .. interceptors ?? []], [.. providers]);
+        => new(session, [new ExecutionPolicyInterceptor(session.Environment.ExecutionPolicy, implementations), .. interceptors ?? []], [.. providers]);
 
     /// <inheritdoc/>
     public RuntimeSemanticsEvaluationResult Invoke(ExternalCallRequest request, IRuntimeSymbolResolver resolver)
@@ -109,8 +109,8 @@ public sealed record class ExternalCallPipeline(
         return Unreachable(request);
     }
 
-    // a call of a function of the standard library made without the pipeline, as compiled code makes it: when the only interceptors are the platform's
-    // own policies, which refuse automation and library imports but never a function of the library, and when the library is the provider the
+    // a call of a function of the standard library made without the pipeline, as compiled code makes it: when the only interceptor is the platform's
+    // own policy, which refuses automation and library imports but never a function of the library, and when the library is the provider the
     // pipeline would give it to. Any other interceptor, an extension's or an analysis's, keeps the pipeline and sees every call. What the
     // call returns is held as the pipeline holds it.
     internal bool TryCallLibraryDirectly(
@@ -174,7 +174,7 @@ public sealed record class ExternalCallPipeline(
         // member of a class by its object too (TryCallLibraryMemberDirectly).
         var request = new ExternalCallRequest(member, [], default);
         if (StdLibDispatcher.HasReceiver(member) != onAnObject || request.IsAutomation || request.IsLibraryImport
-            || Interceptors.Any(interceptor => interceptor is not (DllImportPolicyInterceptor or AutomationPolicyInterceptor)))
+            || Interceptors.Any(interceptor => interceptor is not ExecutionPolicyInterceptor))
         {
             return null;
         }

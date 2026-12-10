@@ -193,6 +193,13 @@ internal sealed partial class ProcedureEmitter
                 EmitFieldText(field, text, failure);
                 break;
 
+            case TextElementNode element:
+                _il.Emit(OpCodes.Ldloc, EmitElementCellOf(element.Array, element.Subscripts, nameof(ArrayOperations.ElementCell), null, failure));
+                _il.Emit(OpCodes.Ldloca, text);
+                _il.Emit(OpCodes.Call, Strings.GetMethod(nameof(StringOperations.TryRead))!);
+                _il.Emit(OpCodes.Brfalse, Fail(failure));
+                break;
+
             case MemberTextNode member:
                 EmitMemberText(member, text, failure);
                 break;

@@ -362,8 +362,9 @@ internal sealed partial class ProcedureAnalysis
         var compared = Steps.OfType<CaseStep>().Select(step => list.Items[step.Offset].Matching).ToHashSet();
         bool Gains(CompiledStep step) => step is LetStep or VariantLetStep or VariantTextLetStep or VariantNullLetStep or TextLetStep or TextAppendStep
             or TextResultLetStep or MidStep or FieldLetStep or VariantFieldLetStep or FieldTextLetStep or ElementLetStep or VariantElementLetStep
-            or VariantResultLetStep or MemberFieldLetStep or LibraryMemberLetStep or SetStep or FieldSetStep or FieldSourceSetStep or CallStep or BranchStep
-            or CaseStep or LoopBackStep or ForNextStep or VariantForNextStep or WithStep or EndWithStep
+            or TextElementLetStep or VariantElementTextLetStep or VariantResultLetStep or MemberFieldLetStep or LibraryMemberLetStep or SetStep or FieldSetStep
+            or FieldSourceSetStep
+            or CallStep or BranchStep or CaseStep or LoopBackStep or ForNextStep or VariantForNextStep or WithStep or EndWithStep
             or PrintStep
             || (step is SelectStep or TextSelectStep && compared.Contains(step.Offset));
         var steppedInALoop = false;
@@ -1077,7 +1078,7 @@ internal sealed partial class ProcedureAnalysis
         var byReference = new List<bool>(parameters.Length);
         var values = new List<PayloadNode>(parameters.Length);
         var escaping = new List<int>();
-        ObjectParameter?[]? objects = null;
+        VBType?[]? objects = null;
         bool[]? omitted = null;
         bool[]? variants = null;
         int[]? texts = null;
@@ -1176,7 +1177,7 @@ internal sealed partial class ProcedureAnalysis
                     objectSlots[i] = FrameLayout.For(procedure).ParameterSlots[i];
                 }
 
-                (objects ??= new ObjectParameter?[parameters.Length])[i] = new ObjectParameter(arguments[i].Expression, parameters[i].ResolvedType);
+                (objects ??= new VBType?[parameters.Length])[i] = parameters[i].ResolvedType;
                 kinds.Add(null);
                 byReference.Add(RuntimeProcedureInvoker.IsByRef(parameters[i].ParameterKind));
                 values.Add(passed);

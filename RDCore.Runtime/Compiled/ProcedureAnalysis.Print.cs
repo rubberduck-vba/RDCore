@@ -56,7 +56,8 @@ internal sealed partial class ProcedureAnalysis
     }
 
     // whether an output item is an expression of Strings Text translates: a String literal, a String variable, the result of the String function whose body
-    // this is, read by its name, a String field of a record, a member or a call that gives one, or Strings joined; one in parentheses is the one inside them.
+    // this is, read by its name, a String field of a record, a String element of an array, a member or a call that gives one, or Strings joined; one in
+    // parentheses is the one inside them.
     // A number Text writes as its digits, which an output item is not: it is written with a space on each side (PrintOutputEvaluator.Padded).
     private bool IsStringItem(BoundNode node)
     {
@@ -65,7 +66,7 @@ internal sealed partial class ProcedureAnalysis
             node = enclosed;
         }
 
-        return TextCalledBy(node) is not null || RecordFieldOf(node) is (_, var type) && IsText(type) || node switch
+        return TextCalledBy(node) is not null || RecordFieldOf(node) is (_, var type) && IsText(type) || IsTextElement(node) || node switch
         {
             BoundLiteral { Literal.StaticValue: VBStringValue } => true,
             BoundVariable variable => TextSlotOf(variable) is not null,

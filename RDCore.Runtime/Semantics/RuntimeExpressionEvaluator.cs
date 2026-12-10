@@ -950,12 +950,15 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
     // an object of a class, created for a New expression: held by the statement, and initialized. Compiled code makes the object of a New it evaluates here
     // too (CompiledActivation.New).
     internal static RuntimeSemanticsEvaluationResult CreateObject(IRuntimeSession session, ExpressionNode expression, VBClassModuleSymbol classModule)
-        => Initialized(session, NewExpressionRuntimeSemantics.Instance.Evaluate(session, new(), expression, new VBSymbolDescValue(classModule)));
+        => CreateObject(session, classModule, expression.SourceLocation);
 
     // an object of a class made for a value from outside the program (JsonValues), as New makes one: held until the invocation it is given to lets go of
     // its temporaries, and initialized.
     internal static RuntimeSemanticsEvaluationResult CreateObject(IRuntimeSession session, VBClassModuleSymbol classModule)
-        => Initialized(session, NewExpressionRuntimeSemantics.Create(session, classModule, default));
+        => CreateObject(session, classModule, default);
+
+    private static RuntimeSemanticsEvaluationResult CreateObject(IRuntimeSession session, VBClassModuleSymbol classModule, SourceLocation site)
+        => NewObject(session, classModule, site, out var reference) ?? RuntimeSemanticsEvaluationResult.Success(Compiled.ObjectOperations.ValueOf(reference));
 
     // the object the default instance of a predeclared class holds, for a member a host invokes on it (ProgramMachine), as a reference to the class's name
     // reads it: made by this reference when it holds none, and initialized then (MS-VBAL §5.2.4.1.2, §2.5.1). The variable keeps it, and the invocation
@@ -974,25 +977,24 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
             : AutoInstantiate(session, handle, classModule, isDefaultInstance: true);
     }
 
-    private static RuntimeSemanticsEvaluationResult Initialized(IRuntimeSession session, RuntimeSemanticsEvaluationResult created)
+    // an object of classModule made as a New expression makes one (MS-VBAL §5.6.8), an error making it reported at site: the reference to it is the value of
+    // the expression, which the statement holds until it is over, and its Initialize runs on the live object before the reference is given to anything
+    // (MS-VBAL §5.3.1.10). The result is the error making it raised, or the one its Initialize left unhandled; none when it is made, and reference is the
+    // object's.
+    internal static RuntimeSemanticsEvaluationResult? NewObject(
+        IRuntimeSession session, VBClassModuleSymbol classModule, SourceLocation site, out IRuntimeValue reference)
     {
-        // the new object is the value of the expression, which the statement holds until it is over (ObjectReferences.HoldTemporarily): whatever
-        // it is assigned to holds it by then, and one nothing kept - `Use New Widget`, a New passed as an argument that the callee does not keep - is
-        // destroyed then. Its Initialize runs on a live object.
-        if (created is { IsSuccess: true, Result: VBObjectValue made })
+        if (NewExpressionRuntimeSemantics.TryCreate(session, classModule, site, out var objectId) is { } failed)
         {
-            ObjectReferences.HoldTemporarily(session, made);
+            reference = VBObjectValue.Nothing.RuntimeValue;
+            return failed;
         }
 
-        // MS-VBAL §5.3.1.10: Initialize runs before a reference to the new object is returned from the operation
-        // that creates it, and an error it leaves unhandled is that operation's.
-        if (!created.IsSuccess || created.Result is not VBObjectValue { } instance || session.Lifecycle is not { } lifecycle)
-        {
-            return created;
-        }
-
-        var initialized = lifecycle.Initialize(instance.Value);
-        return initialized.IsSuccess ? created : initialized;
+        // whatever the object is assigned to holds it by the end of the statement, and one nothing kept (`Use New Widget`, a New passed as an argument the
+        // callee does not keep) is destroyed then.
+        reference = new VBRuntimeValue<VBRuntimeObjectId>(objectId);
+        ObjectReferences.HoldTemporarily(session, reference);
+        return session.Lifecycle?.Initialize(objectId) is { IsSuccess: false } initialized ? initialized : null;
     }
 
     private RuntimeSemanticsEvaluationResult EvaluateMemberAccess(IRuntimeSession session, RuntimeEvaluationContext context, ExpressionNode expression, MemberAccessExpressionNode memberAccess)

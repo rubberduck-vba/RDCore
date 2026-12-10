@@ -59,7 +59,7 @@ public sealed class ModuleOfNoProjectExemptionTests
         StringAssert.Contains(finding.Message, ReservedName);
     }
 
-    // the document as the client names it: a file URI, as the language server receives it (a path is no address on Linux).
+    // the document as the client names it: a file URI, as the language server receives it, on Linux as on Windows.
     private static Uri Document(string name) => Wire.FileUri(Path.Combine(ModuleWorkspace.Root, name));
 
     // a module named as the file is named, with a member of a user-defined type named as MS-VBA refuses.

@@ -507,11 +507,15 @@ internal sealed class SymbolSyncService(
             await DiscardGoneAsync(host, modules, file, token, root);
         }
 
+        // the implicit project lists no module: each of the document's is the session's own (DefineSymbolsParams.SessionModule), which the host makes of the
+        // kind it is sent as, and then loads and evaluates the code of.
         Defined(modules, root);
         var resolver = referencedProjects.Compose(root, string.Empty, modules, token: token).Resolver;
         foreach (var definition in SessionDefinitions.Of(root, modules, resolver, ImplicitScope, replace: composed))
         {
-            await (definition.Phase is SessionDefinitionPhase.Code ? SendModuleCodeAsync(definition, token) : DefineModuleSymbolsAsync(definition, token));
+            await (definition.Phase is SessionDefinitionPhase.Code
+                ? SendModuleCodeAsync(definition, token)
+                : DefineModuleSymbolsAsync(definition, token, sessionModule: true));
         }
     }
 

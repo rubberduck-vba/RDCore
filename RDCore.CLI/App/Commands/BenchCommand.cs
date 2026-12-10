@@ -2,7 +2,6 @@ using CommandLine;
 using RDCore.CLI.App.Bench;
 using RDCore.CLI.ConsoleIO;
 using RDCore.Runtime.Composer;
-using RDCore.CLI.ConsoleIO.Model;
 using RDCore.SDK.Formatting;
 using RDCore.SDK.Workspace;
 using System.Diagnostics;
@@ -15,26 +14,25 @@ namespace RDCore.CLI.App.Commands;
 
 internal sealed class BenchCommandOptions
 {
-    [Value(0, MetaName = "path", Required = false,
-        HelpText = "A module file, a workspace folder (with or without a .rdproj), or its .rdproj or .vbp. The built-in corpus when omitted.")]
+    [Value(0, MetaName = "path", Required = false, HelpText = nameof(Resources.Bench_PathHelp), ResourceType = typeof(Resources))]
     public string? Path { get; set; }
 
-    [Option('r', "runs", Default = 3, HelpText = "How many times each case is run; the fastest and the median run are reported.")]
+    [Option('r', "runs", Default = 3, HelpText = nameof(Resources.Bench_RunsHelp), ResourceType = typeof(Resources))]
     public int Runs { get; set; } = 3;
 
-    [Option('f', "filter", HelpText = "Only the cases whose Module.Procedure name contains this text; the indent row is Indent.Program.")]
+    [Option('f', "filter", HelpText = nameof(Resources.Bench_FilterHelp), ResourceType = typeof(Resources))]
     public string? Filter { get; set; }
 
-    [Option('l', "list", HelpText = "Load and sweep the workspace, and list its cases without running them.")]
+    [Option('l', "list", HelpText = nameof(Resources.Bench_ListHelp), ResourceType = typeof(Resources))]
     public bool List { get; set; }
 
-    [Option('e', "engine", HelpText = "What runs the cases: Interpreter or Compiled. The configured engine when omitted.")]
+    [Option('e', "engine", HelpText = nameof(Resources.Bench_EngineHelp), ResourceType = typeof(Resources))]
     public RDCore.SDK.Runtime.Abstract.Execution.VBExecutionEngine? Engine { get; set; }
 
-    [Option("no-warm-up", HelpText = "Time each case from its first run, with no untimed runs before it while the JIT settles.")]
+    [Option("no-warm-up", HelpText = nameof(Resources.Bench_NoWarmUpHelp), ResourceType = typeof(Resources))]
     public bool NoWarmUp { get; set; }
 
-    [Option("format", HelpText = "Time formatting every module instead: its parse, and its indentation from that parse, with the default settings and with every alignment on.")]
+    [Option("format", HelpText = nameof(Resources.Bench_FormatHelp), ResourceType = typeof(Resources))]
     public bool Format { get; set; }
 }
 
@@ -55,45 +53,33 @@ internal sealed class BenchCommandOptions
 /// <param name="runner">Runs the benchmark.</param>
 /// <param name="output">Where the report is written; the console unless said otherwise.</param>
 internal sealed class BenchCommand(IConsoleMessageWriter writer, IFileSystem fileSystem, IProjectFileLoader projects, BenchRunner runner, TextWriter? output = null)
-    : ICliCommand
+    : CliCommand<BenchCommandOptions>
 {
     /// <summary>The prefix of the names of the corpus files embedded in the assembly.</summary>
     public const string CorpusResourcePrefix = "Bench/Corpus/";
 
     private TextWriter Output => output ?? System.Console.Out;
 
-    public string Name => CommandNames.BenchCommand.Name;
-    public IReadOnlyList<string> Aliases => [CommandNames.BenchCommand.Alias];
-    public string Summary => Resources.Bench_Summary;
+    public override string Name => CommandNames.BenchCommand.Name;
+    public override IReadOnlyList<string> Aliases => [CommandNames.BenchCommand.Alias];
+    public override string Summary => Resources.Bench_Summary;
 
-    public async Task<int> ExecuteAsync(IReadOnlyList<string> args, CancellationToken token)
+    protected override async Task<int> ExecuteAsync(BenchCommandOptions options, CancellationToken token)
     {
-        var parsed = Parser.Default.ParseArguments<BenchCommandOptions>(args);
-        if (parsed.Errors.Any())
-        {
-            // CommandLine already wrote the usage/errors to stderr.
-            return 2;
-        }
-
-        var options = parsed.Value;
         if (options.Runs < 1)
         {
-            writer.WriteMessage(new ConsoleMessageBuilder().WithKind(MessageKind.Error).WithMessageBody(Resources.Bench_RunsMustBePositive));
+            writer.Error(Resources.Bench_RunsMustBePositive);
             return 2;
         }
 
         var corpus = options.Path is null ? ExtractCorpus() : null;
         try
         {
-            ProgramWorkspace workspace;
-            try
+            var (workspace, failure) = await ProgramWorkspace.TryLoadAsync(fileSystem, projects, corpus ?? options.Path!, token,
+                runner.Environment.AnsiCodePage, inItsProject: false, runner.Workspace);
+            if (workspace is null)
             {
-                workspace = await ProgramWorkspace.LoadAsync(fileSystem, projects, corpus ?? options.Path!, token,
-                    ansiCodePage: runner.Environment.AnsiCodePage, workspace: runner.Workspace);
-            }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidOperationException or InvalidDataException)
-            {
-                writer.WriteMessage(new ConsoleMessageBuilder().WithKind(MessageKind.Error).WithMessageBody(exception.Message));
+                writer.Error(failure!);
                 return 1;
             }
 
@@ -189,7 +175,7 @@ internal sealed class BenchCommand(IConsoleMessageWriter writer, IFileSystem fil
 
         foreach (var problem in report.Problems)
         {
-            writer.WriteMessage(new ConsoleMessageBuilder().WithKind(MessageKind.Error).WithMessageBody(problem));
+            writer.Error(problem);
         }
 
         if (report.Cases.Count == 0)

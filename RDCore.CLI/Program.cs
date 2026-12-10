@@ -188,15 +188,10 @@ internal class RDCoreConsoleClientHost(ReplWorkspace? scratchWorkspace = null) :
     protected override void ConfigureAdditionalExternalServices(IServiceCollection services, IConfiguration configuration)
     {
         services
-            .Configure<AppOptions>(configuration.GetSection($"{SettingsSchema.Root}:{AppOptions.Section}"))
+            .AddConsoleCommon(configuration)
             // the details of a run-time error, as the console words them.
             .Configure<VerboseMessageOptions>(configuration.GetSection($"{SettingsSchema.Root}:{AppOptions.Section}:{nameof(AppOptions.VerboseMessages)}"))
             .AddSingleton<VerboseMessageFormatter>()
-            .AddSingleton<IAppThemeService, AppThemeService>()
-            .AddSingleton<AppThemeLoaderService>()
-            .AddSingleton(Spectre.Console.AnsiConsole.Console)
-            .AddSingleton<IConsoleMessageWriter, SpectreConsoleMessageWriter>()
-            .AddSingleton<IConsoleShellFrame, ConsoleShellFrame>()
             .AddSingleton<ReplSplash>()
             // the interactive shell and everything it acts on:
             // the program's statements are stored indented by the settings as they are, and indented again when they change. A shell that was given a workspace
@@ -238,9 +233,7 @@ internal class RDCoreConsoleClientHost(ReplWorkspace? scratchWorkspace = null) :
             .AddSingleton<IReplCommand, ShowMemoryReplCommand>()
             .AddSingleton<IReplCommand, ThemeReplCommand>()
             .AddSingleton<IReplCommand, ClearReplCommand>()
-            .AddSingleton<IPlatformSettings, PlatformSettings>()
             // the shell is the client of a running platform: a live setting takes effect as it is set.
-            .AddSingleton(_ => RubberduckIndenterSettingsReader.ForThisMachine())
             .AddSingleton(provider => new ConfigCommand(provider.GetRequiredService<IPlatformSettings>(), appliesLive: true, provider.GetRequiredService<RubberduckIndenterSettingsReader>()))
             .AddSingleton<IReplCommand, ConfigReplCommand>()
             .AddSingleton<IReplCommandDispatcher, ReplCommandDispatcher>()
@@ -314,9 +307,7 @@ internal class RDCoreConsoleClientHost(ReplWorkspace? scratchWorkspace = null) :
     // chatter is quieted, but RDCore platform bring-up stays visible at the configured trace level.
     protected override void ConfigureExternalLogging(IServiceCollection services, ILoggingBuilder builder, IConfiguration configuration)
     {
-        builder.ClearProviders();
-        services.AddSingleton<ILoggerProvider, RDCoreConsoleLoggerProvider>();
-        builder.AddFilter("Microsoft", LogLevel.Warning);
+        builder.AddConsoleLogging(services);
         // the CLI host's own bootstrap narration ("application resolved", "host started") is noise
         // for an interactive shell.
         builder.AddFilter("RDCore.CLI", LogLevel.Warning);
@@ -449,12 +440,6 @@ internal class RDCoreConsoleClientApp(
         questions.Hold();
         await base.OnLanguageClientInitializedAsync(client, request, response, cancellationToken);
     }
-
-    protected override async Task OnLanguageClientStartedAsync(ILanguageClient client, CancellationToken token)
-    {
-        // TODO
-        LogIfEnabled(LogLevel.Information, "Requesting syntax trees...");
-    }
 }
 
 /// <summary>
@@ -503,12 +488,7 @@ internal class RDCoreConsoleCommandHost : AppHost<RDCoreConsoleCommandApp>
     protected override void ConfigureAdditionalExternalServices(IServiceCollection services, IConfiguration configuration)
     {
         services
-            .Configure<AppOptions>(configuration.GetSection($"{SettingsSchema.Root}:{AppOptions.Section}"))
-            .AddSingleton<IAppThemeService, AppThemeService>()
-            .AddSingleton<IConsoleShellFrame, ConsoleShellFrame>()
-            .AddSingleton<AppThemeLoaderService>()
-            .AddSingleton(Spectre.Console.AnsiConsole.Console)
-            .AddSingleton<IConsoleMessageWriter, SpectreConsoleMessageWriter>()
+            .AddConsoleCommon(configuration)
             // native verbs first: NativeCliCommandProvider is enumerated before the extension one, so
             // a native verb wins a name collision.
             .AddSingleton<ICliCommand, DescribeExtensionCommand>()
@@ -528,8 +508,6 @@ internal class RDCoreConsoleCommandHost : AppHost<RDCoreConsoleCommandApp>
             .AddSingleton<IExtensionPublisher, DotnetExtensionPublisher>()
             .AddSingleton<ICliCommand, PublishExtensionCommand>()
             .AddSingleton<ICliCommand, SplashCommand>()
-            .AddSingleton<IPlatformSettings, PlatformSettings>()
-            .AddSingleton(_ => RubberduckIndenterSettingsReader.ForThisMachine())
             .AddSingleton<ConfigCommand>()
             .AddSingleton<ICliCommand, ConfigCliCommand>()
             // rdc bench runs a workspace in-process, as the environment host runs one: it records the details of its errors as the host does.
@@ -544,13 +522,9 @@ internal class RDCoreConsoleCommandHost : AppHost<RDCoreConsoleCommandApp>
     // and framework logs share one rendering. Framework categories are held down to warnings.
     protected override void ConfigureExternalLogging(IServiceCollection services, ILoggingBuilder builder, IConfiguration configuration)
     {
-        // drop the host builder's default console provider; command-mode logs render through the
-        // Spectre-backed console writer instead.
-        builder.ClearProviders();
-        services.AddSingleton<ILoggerProvider, RDCoreConsoleLoggerProvider>();
+        builder.AddConsoleLogging(services);
         // a CLI verb shouldn't narrate hosting/discovery chatter — CLI code writes user-facing output
         // through IConsoleMessageWriter directly; only surface warnings and errors from ILogger.
-        builder.AddFilter("Microsoft", LogLevel.Warning);
         builder.AddFilter("RDCore", LogLevel.Warning);
         // extension discovery narrates itself ("no manifest…", "…is valid") — not for a CLI verb.
         builder.AddFilter("RDCore.SDK.Extensibility", LogLevel.Error);
@@ -585,6 +559,29 @@ internal sealed class RDCoreConsoleCommandApp(
     public void Dispose() { }
 }
 
+// what the shell's host and command mode's host both are: rdc's settings, its theme, and the console its messages and its logs are written to.
+internal static class ConsoleHostServices
+{
+    public static IServiceCollection AddConsoleCommon(this IServiceCollection services, IConfiguration configuration)
+        => services
+            .Configure<AppOptions>(configuration.GetSection($"{SettingsSchema.Root}:{AppOptions.Section}"))
+            .AddSingleton<IAppThemeService, AppThemeService>()
+            .AddSingleton<AppThemeLoaderService>()
+            .AddSingleton<IConsoleShellFrame, ConsoleShellFrame>()
+            .AddSingleton(Spectre.Console.AnsiConsole.Console)
+            .AddSingleton<IConsoleMessageWriter, SpectreConsoleMessageWriter>()
+            .AddSingleton<IPlatformSettings, PlatformSettings>()
+            .AddSingleton(_ => RubberduckIndenterSettingsReader.ForThisMachine());
+
+    // the logs are written as the messages are, in place of the host builder's own console provider; the framework's, its warnings and errors only.
+    public static void AddConsoleLogging(this ILoggingBuilder builder, IServiceCollection services)
+    {
+        builder.ClearProviders();
+        services.AddSingleton<ILoggerProvider, RDCoreConsoleLoggerProvider>();
+        builder.AddFilter("Microsoft", LogLevel.Warning);
+    }
+}
+
 /// <summary>
 /// <c>rdc.exe --host</c>: the RD-VBA runtime environment host, an LSP server owned and launched by the language server.
 /// </summary>
@@ -606,20 +603,11 @@ internal class RDCoreConsoleEnvironmentHost : RDCorePlatformServerHost<RDCoreCon
             .AddSingleton(provider => new ExternalHost(
                 () => new ExternalHostProcess(provider.GetRequiredService<IChildConnectionFactory>().Create(), ExternalHost.DefaultExecutable),
                 provider.GetRequiredService<ILogger<ExternalHost>>()))
-            // the dialogs and the desktop are the machine's, and are not reached through the external host: nothing about showing a message box can take a
-            // process down. Whether the client answers the dialogs instead is the session's to say (EnvironmentSessionProvider).
-            // the forms are objects of the external host's servers, hosted there: the remote server is the form host too.
-            .AddSingleton(provider =>
+            // the machine's outside world, through it. Whether the client answers the dialogs instead is the session's to say (EnvironmentSessionProvider).
+            .AddSingleton(provider => MachineExternal.Through(provider.GetRequiredService<ExternalHost>()) with
             {
-                var servers = new RemoteAutomationServer(provider.GetRequiredService<ExternalHost>());
-                return new ExternalWorld(servers, new RemoteNativeLibraryHost(provider.GetRequiredService<ExternalHost>()))
-                {
-                    Forms = servers,
-                    Interaction = MachinePlatform.Interaction,
-                    Desktop = MachinePlatform.Desktop,
-                    // the libraries the platform's extensions provide run in this process, each extension's in a load context of its own.
-                    ExtensionLibraries = provider.GetRequiredService<RDCore.SDK.Extensibility.Libraries.ExtensionLibraries>().Factories,
-                };
+                // the libraries the platform's extensions provide run in this process, each extension's in a load context of its own.
+                ExtensionLibraries = provider.GetRequiredService<RDCore.SDK.Extensibility.Libraries.ExtensionLibraries>().Factories,
             })
             .AddSingleton<IEnvironmentSessionProvider, EnvironmentSessionProvider>()
             .AddSingleton<IProjectAnalysisSessions, ProjectAnalysisSessions>()

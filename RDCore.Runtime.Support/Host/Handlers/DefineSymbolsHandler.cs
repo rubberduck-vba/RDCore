@@ -2,6 +2,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using OmniSharp.Extensions.JsonRpc;
 using RDCore.Runtime.Support.Host;
+using RDCore.Runtime.Support.Host.Symbols;
 using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Model.Symbols.Abstract;
 using RDCore.SDK.Model.Symbols.VBProject;
@@ -111,11 +112,7 @@ internal sealed class DefineSymbolsHandler(
             return DefineLibraryModule(target, request);
         }
 
-        if (target.IsRun)
-        {
-            DefineClientModule(session, request);
-        }
-
+        DefineClientModule(session, request);
         ApplyDirectives(session, request);
 
         var unresolvedTypeNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -558,8 +555,10 @@ internal sealed class DefineSymbolsHandler(
 
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<IRuntimeSession, ModuleLoadFailures> LoadFailuresBySession = new();
 
-    // the client's own module, which the project does not list - a shell's program, in a workspace of its own or in one whose project file could not be read -
-    // is a standard module of the session, as the language server binds it (SymbolSyncService.SyncModuleAsync): its members are then a module's, and it runs.
+    // the client's own module, which the project does not list, is a module of the session, of the kind the language server binds it as: a shell's
+    // program, in a workspace of its own or in one whose project file could not be read, is a standard module of the runtime session
+    // (SymbolSyncService.SyncModuleAsync), whose members are then a module's, and which runs; a document of no project is each of its modules in the session
+    // of its implicit project, which lists none (SymbolSyncService.SyncLoneDocumentAsync), and whose code is then loaded and evaluated as a project's is.
     // The project is not changed, and a module of any other name the session does not have is still not found. Nor is one named after the project or a library
     // it references, which the language server refuses to run: the project, the projects it references and its procedural modules are matched in one tier
     // (MS-VBAL §5.6.10), so the name would match twice, and every name qualified by it would be invalid.
@@ -573,7 +572,7 @@ internal sealed class DefineSymbolsHandler(
         }
 
         // the session's own module is found by its address: a referenced project's module of the same name is another module, which the project's own shadows.
-        var module = new VBStandardModuleSymbol(workspaceRoot, workspaceRoot, request.ModuleName);
+        var module = ProjectSymbolProvider.ModuleOf(workspaceRoot, request.ModuleName, request.ModuleType);
         if (!session.Symbols.TryGetModule(module.Uri, out _))
         {
             _ = session.Symbols.TryDefine(module, module.ScopeKind);
