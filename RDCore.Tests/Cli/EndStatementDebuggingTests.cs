@@ -20,6 +20,10 @@ public sealed class EndStatementDebuggingTests
 
     private static string Program(params string[] lines) => string.Join("\r\n", lines) + "\r\n";
 
+    // the compiled body of Outer, whenever the compiler made it: with its caller's, before the program ran, or at Outer's first call.
+    private static RDCore.Runtime.Compiled.CompiledBody? CompiledOuter(EnvironmentSessionProvider provider)
+        => provider.Image.Compiler.Results.Where(entry => entry.Procedure.Name == "Outer").Select(entry => entry.Result.Body).OfType<RDCore.Runtime.Compiled.CompiledBody>().FirstOrDefault();
+
     private static Task<ExecuteResult> Resume(EnvironmentSessionProvider provider)
         => new HostDebugResumeHandler(provider, NullLogger<HostDebugResumeHandler>.Instance)
             .Handle(new HostDebugResumeParams(), CancellationToken.None).WaitAsync(Patience);
@@ -291,17 +295,9 @@ public sealed class EndStatementDebuggingTests
             "End Function"]), async (provider, first, _) =>
         {
             Assert.AreEqual(ExecutionOutcome.Suspended, first.Outcome, first.ErrorMessage);
-            RDCore.Runtime.Compiled.CompiledBody? outer = null;
-            provider.Image.Compiler.Compiled += (procedure, result) =>
-            {
-                if (procedure.Name == "Outer")
-                {
-                    outer = result.Body;
-                }
-            };
-
             var stopped = await Resume(provider);
             Assert.AreEqual((ExecutionOutcome.Suspended, 13), (stopped.Outcome, stopped.ErrorLine), stopped.ErrorMessage);
+            var outer = CompiledOuter(provider);
             Assert.IsNotNull(outer, "Outer runs compiled");
             var walkedBack = outer.WalkBacks;
             Assert.IsTrue((await SetBreakpoints(provider, 9)).Breakpoints.Single().Verified);
@@ -375,17 +371,9 @@ public sealed class EndStatementDebuggingTests
             "End Function"), async (provider, first, _) =>
         {
             Assert.AreEqual(ExecutionOutcome.Suspended, first.Outcome, first.ErrorMessage);
-            RDCore.Runtime.Compiled.CompiledBody? outer = null;
-            provider.Image.Compiler.Compiled += (procedure, result) =>
-            {
-                if (procedure.Name == "Outer")
-                {
-                    outer = result.Body;
-                }
-            };
-
             var stopped = await Resume(provider);
             Assert.AreEqual((ExecutionOutcome.Suspended, 12), (stopped.Outcome, stopped.ErrorLine), stopped.ErrorMessage);
+            var outer = CompiledOuter(provider);
             Assert.IsNotNull(outer, "Outer runs compiled");
             var walkedBack = outer.WalkBacks;
             Assert.IsTrue((await SetBreakpoints(provider, 10)).Breakpoints.Single().Verified);
