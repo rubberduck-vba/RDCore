@@ -928,22 +928,9 @@ public sealed partial class RuntimeExpressionEvaluator
     {
         payload = default;
         return UnboxedEvaluation.IsEnabled && Observation is null && !AssumesVariables
-            && BoundTreeOf(session, selector, context) is var node && !IsVariantSelector(node)
+            && BoundTreeOf(session, selector, context) is var node && !IsDeclaredVariant(node)
             && TryEvaluatePayload(session, node, out payload);
     }
-
-    /// <summary>
-    /// Whether a <c>Select Case</c>'s selector is a <c>Variant</c> (MS-VBAL §5.4.2.10, §5.6.9.5): declared so (<see cref="IsDeclaredVariant"/>), or an element
-    /// read through a <c>Variant</c> - what the array a Variant holds has for its element is held as a Variant is, whatever the subtype of the array.
-    /// </summary>
-    internal static bool IsVariantSelector(BoundNode node)
-        => IsDeclaredVariant(node) || node is BoundIndex { Callee: var callee } && DeclaredTypeOf(callee) is VBVariantType;
-
-    /// <summary>
-    /// Whether the selector of a <c>Select Case</c> is a <c>Variant</c>, as <see cref="IsVariantSelector(BoundNode)"/> says of its bound tree.
-    /// </summary>
-    internal bool IsVariantSelector(IRuntimeSession session, ExpressionNode selector, RuntimeEvaluationContext context)
-        => IsVariantSelector(BoundTreeOf(session, selector, context));
 
     // whether an expression evaluated on payloads is declared Variant: a Variant variable or constant, what parentheses enclose of one, and an operation of a
     // Variant operand, whose plan is deferred - the payload of each being of the subtype of the value. A selector compiled code compares is none. An Is
@@ -954,6 +941,7 @@ public sealed partial class RuntimeExpressionEvaluator
         BoundName { Symbol: ITypedSymbol { ResolvedType: VBVariantType } } or BoundQualifiedName { Member: ITypedSymbol { ResolvedType: VBVariantType } } => true,
         BoundUnary { Operation.Token: SDK.Model.Symbols.Operators.OperatorSymbolNames.UnaryArithmeticPrecedenceOp
             or SDK.Model.Symbols.Operators.OperatorSymbolNames.UnaryLetCoerceOp, Operand: var enclosed } => IsDeclaredVariant(enclosed),
+        BoundIndex index => DeclaredTypeOf(index) is VBVariantType,
         BoundBinary { Operation.Token: Tokens.CompareIsOp } => false,
         BoundBinary { Plan: not { IsDeferred: false } } or BoundUnary { Plan: not { IsDeferred: false } } => true,
         _ => false,

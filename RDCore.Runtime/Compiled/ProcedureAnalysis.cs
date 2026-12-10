@@ -1504,7 +1504,7 @@ internal sealed partial class ProcedureAnalysis
     private CompiledStep? AnalyzeSelect(int offset, SelectCaseStatementNode selectCase, int end)
     {
         var bound = Bind(selectCase.ControlExpression);
-        if (RuntimeExpressionEvaluator.IsVariantSelector(bound) || DeclaredTypeOf(bound) is VBVariantType)
+        if (RuntimeExpressionEvaluator.IsDeclaredVariant(bound) || DeclaredTypeOf(bound) is VBVariantType)
         {
             Refuse(IneligibilityKind.VariantOperand, "Select Case", selectCase.ControlExpression.SourceLocation);
             return null;

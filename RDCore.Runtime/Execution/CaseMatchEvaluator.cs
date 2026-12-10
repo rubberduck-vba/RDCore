@@ -53,8 +53,8 @@ public sealed class CaseMatchEvaluator(
 
         // an element read through a Variant is a Variant: the selector is held as one, whatever its subtype, so the Case values are compared as they are.
         return selector is { IsSuccess: true, Result: { } value and not VBVariantValue }
-            && expressionEvaluator.IsVariantSelector(session, controlExpression, context)
-            ?RuntimeSemanticsEvaluationResult.Success(new VBVariantValue(value))
+            && expressionEvaluator.DeclaredTypeOf(session, controlExpression, context) is VBVariantType
+            ? RuntimeSemanticsEvaluationResult.Success(new VBVariantValue(value))
             : selector;
     }
 
