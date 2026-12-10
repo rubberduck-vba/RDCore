@@ -3,8 +3,8 @@ using RDCore.SDK.Runtime.Abstract.Execution;
 namespace RDCore.Tests.Cli;
 
 /// <summary>
-/// The name of a Function, bare as an argument in its own body, is its result variable (<strong>MS-VBAL §5.6.10</strong>), which a ByRef parameter is
-/// a second name for (<strong>MS-VBAL §5.3.1.11</strong>): what the callee assigns, or ReDims, is what the function returns.
+/// The name of a Function or a Property Get, bare as an argument in its own body, is its result variable (<strong>MS-VBAL §5.6.10</strong>), which a ByRef
+/// parameter is a second name for (<strong>MS-VBAL §5.3.1.11</strong>): what the callee assigns, or ReDims, is what the function returns.
 /// </summary>
 [TestClass]
 public sealed class FunctionResultByRefTests
