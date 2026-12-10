@@ -1259,7 +1259,7 @@ internal sealed class SessionSymbols(ISessionStorage storage, RuntimeCallStack c
     private readonly Dictionary<string, (int Version, ObjectLayout Layout)> _layouts = new(StringComparer.Ordinal);
 
     // the activation of each procedure the session runs (RuntimeProcedureInvoker.ActivationOf), kept for as long as its symbol lives rather than made again by
-    // each execution; it is made again once the table changes (Version), which a module's Option directives may have.
+    // each execution; it is made again once the table changes (Version), since a change may give its module other Option directives.
     internal ConditionalWeakTable<VBTypeMemberSymbol, RuntimeProcedureInvoker.Activation> Activations { get; } = new();
 
     internal int Version => table.Version;

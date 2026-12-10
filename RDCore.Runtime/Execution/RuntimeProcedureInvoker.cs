@@ -675,7 +675,7 @@ public sealed class RuntimeProcedureInvoker(IRuntimeSession Session, IReadOnlyDi
     }
 
     // what an activation of a procedure is made of that the procedure alone decides, made once for each procedure the session activates
-    // (RuntimeSession.Activations), for the version of the session's symbols it was made under (Version): a procedure that is defined again is another
+    // (SessionSymbols.Activations), for the version of the session's symbols it was made under (Version): a procedure that is defined again is another
     // symbol, and the module's Option directives are as the table has them. Its layout too, which is the symbol's.
     // Its body is not among them: a module loaded again while a program is broken replaces it for the calls made after - the activation remembers the body
     // it found, with the program image it found it in (Body), which is the body as long as the image is the same.

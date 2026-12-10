@@ -156,7 +156,7 @@ public sealed class EditAndContinueTests
     private static string[] Output(ExecuteResult result) => [.. result.Output.Select(line => line.Trim())];
 
     // the session keeps each procedure's activation from one run to the next, with its module's Option directives: a module defined again between two runs
-    // runs again under the directives it has now.
+    // takes its new directives on the second run.
     [TestMethod]
     [DataRow(VBExecutionEngine.Interpreter)]
     [DataRow(VBExecutionEngine.Compiled)]
