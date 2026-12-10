@@ -62,12 +62,65 @@ public sealed class ReservedDeclarationNameTests
         var error = Assert.ContainsSingle(parse.SyntaxErrors, said);
         Assert.AreEqual((int)VBCompileErrorId.SyntaxError, error.ErrorId, said);
         var message = kind == "a parameter" ? RDCore.Parsing.Exceptions.VBCompileError_ReservedParameterName_Verbose : RDCore.Parsing.Exceptions.VBCompileError_ReservedDeclarationName_Verbose;
-        Assert.AreEqual(string.Format(message, name), error.Verbose, "the error says the name is reserved");
-        Assert.AreEqual(new SourceRange(new SourcePosition(line, at), new SourcePosition(line, at + name.Length)), error.Location.Range, "the error is the name");
+
+        // MS-VBA reads the body of a procedure line by line: the line is the syntax error. It reads the rest token by token: an identifier is expected, at the name.
+        var inABody = kind is "a local variable" or "a Static variable" or "a local constant";
+        var wording = inABody ? RDCore.Parsing.Exceptions.VBCompileError_SyntaxError_Verbose : RDCore.Parsing.Exceptions.VBCompileError_ExpectedIdentifier_Verbose;
+        Assert.AreEqual(string.Format(message, wording, name), error.Verbose, "the error says the name is reserved");
+        var range = inABody
+            ? new SourceRange(new SourcePosition(line, 0), new SourcePosition(line, lines[line].Length))
+            : new SourceRange(new SourcePosition(line, at), new SourcePosition(line, at + name.Length));
+        Assert.AreEqual(range, error.Location.Range, inABody ? "the error is the line" : "the error is the name");
 
         var next = Assert.ContainsSingle(parse.SyntaxTree!.Children.OfType<MemberDeclarationNode>().Where(member => member.Name == "T"), "the procedure after it is read");
         Assert.AreEqual(after, next.SourceLocation.Range.Start.Line, "the procedure after it begins at its header");
         Assert.IsTrue(next.Children.OfType<AssignmentStatementNode>().Any(node => node.SourceLocation.Range.Start.Line == after + 1), "its body is its own");
+    }
+
+    // MS-VBA's own words for a reserved name as a declaration's name (oracle s76, grid.txt): a parameter, a Property Let parameter and a module variable of
+    // Scale are "Expected: identifier"; a Dim is "Syntax error". One error each; the id is the SyntaxError.
+    private const string ParameterOf = "Private Function F(ByVal {0} As Double) As Double\r\n    F = {1}\r\nEnd Function";
+    private const string ParameterUnused = "Private Function F(ByVal {0} As Double) As Double\r\n    F = 1\r\nEnd Function";
+    private const string LetParameter = "Public Property Let Size(ByVal {0} As Double)\r\nEnd Property";
+    private const string DimOf = "Private Sub S()\r\n    Dim {0} As Double\r\n    {0} = 1\r\nEnd Sub";
+    private const string DimUnused = "Private Sub S()\r\n    Dim {0} As Double\r\nEnd Sub";
+    private const string ModuleLevel = "Private {0} As Double";
+
+    [TestMethod]
+    [DataRow("S02", "Scale", ParameterOf, "Expected: identifier")]
+    [DataRow("C02", "Circle", ParameterOf, "Expected: identifier")]
+    [DataRow("K02", "Next", ParameterUnused, "Expected: identifier")]
+    [DataRow("K03", "Mod", ParameterUnused, "Expected: identifier")]
+    [DataRow("S06", "Scale", ModuleLevel, "Expected: identifier")]
+    [DataRow("S03", "Scale", DimUnused, "Syntax error")]
+    [DataRow("C03", "Circle", DimUnused, "Syntax error")]
+    [DataRow("A03", "Array", DimUnused, "Syntax error")]
+    [DataRow("A04", "Array", DimOf, "Syntax error")]
+    [DataRow("I03", "Input", DimUnused, "Syntax error")]
+    [DataRow("I04", "Input", DimOf, "Syntax error")]
+    [DataRow("L03", "LBound", DimUnused, "Syntax error")]
+    [DataRow("L04", "LBound", DimOf, "Syntax error")]
+    [DataRow("U03", "UBound", DimUnused, "Syntax error")]
+    [DataRow("U04", "UBound", DimOf, "Syntax error")]
+    [DataRow("R02", "PSet", DimUnused, "Syntax error")]
+    [DataRow("R04", "Len", DimUnused, "Syntax error")]
+    [DataRow("R06", "Abs", DimUnused, "Syntax error")]
+    [DataRow("U01", "UBound", ParameterUnused, "Expected: identifier")]
+    [DataRow("U02", "UBound", ParameterOf, "Expected: identifier")]
+    [DataRow("U05", "UBound", LetParameter, "Expected: identifier")]
+    [DataRow("R01", "PSet", ParameterUnused, "Expected: identifier")]
+    [DataRow("R05", "Abs", ParameterUnused, "Expected: identifier")]
+    [DataRow("A05", "Array", LetParameter, "Expected: identifier")]
+    public void AReservedNameAsADeclaration_IsOneErrorWithMSVBAsWords(string gridRow, string name, string template, string words)
+    {
+        var module = string.Format(template, name, name) + "\r\n";
+
+        var parse = new ModuleParser().Parse(new Uri("file:///c:/ws/Mod1.bas"), module);
+
+        var said = string.Join(" | ", parse.SyntaxErrors.Select(error => $"{error.Location.Range}: {error.Verbose}"));
+        var error = Assert.ContainsSingle(parse.SyntaxErrors, $"{gridRow}: {said}");
+        Assert.AreEqual((int)VBCompileErrorId.SyntaxError, error.ErrorId, $"{gridRow}: {said}");
+        Assert.StartsWith(words, error.Verbose, $"{gridRow}: {said}");
     }
 
     // reserved identifiers the grammar reads as no name at all: a marker keyword, a literal identifier, a statement keyword, a future-reserved word.
