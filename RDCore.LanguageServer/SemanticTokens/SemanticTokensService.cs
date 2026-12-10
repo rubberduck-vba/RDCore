@@ -65,6 +65,7 @@ internal sealed class SemanticTokensService(IWorkspaceDocumentService documents,
         var text = document.Text;
         var tokens = await parsing.TokenizeAsync(documentUri, text, token);
         var parse = await parsing.ParseDocumentAsync(documentUri, token);
+        parse = parse.First ?? parse;
         return Classified(text, tokens, DeclaredNames(documentUri, parse));
     }
 
@@ -136,7 +137,7 @@ internal sealed class SemanticTokensService(IWorkspaceDocumentService documents,
             }
 
             // and so is a class block of any document, named in its header: the document's parse as it is now, another's as it was last parsed.
-            var its = other.Id.Uri.ToUri() == documentUri ? parse : parsing.TryGetCached(other.Id.Uri.ToUri(), out var cached) ? cached : null;
+            var its = other.Id.Uri.ToUri() == documentUri ? parse : parsing.TryGetCached(other.Id.Uri.ToUri(), out var cached) ? cached.First ?? cached : null;
             foreach (var block in its?.BlockModules ?? [])
             {
                 if (block.Kind.IsClass())

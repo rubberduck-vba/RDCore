@@ -99,7 +99,7 @@ internal sealed class ParameterReorderService(RenameService rename)
     public async Task<(string Title, string? Refusal)?> OfferAsync(Uri documentUri, SourcePosition position, CancellationToken token)
     {
         if (await rename.ComposeAsync(token) is not { } workspace
-            || workspace.DocumentAt(documentUri, new Position(position.Line, position.Character)) is not ({ } part, { } module))
+            || workspace.RefactorableAt(documentUri, new Position(position.Line, position.Character)) is not ({ } part, { } module))
         {
             return null;
         }
@@ -124,7 +124,7 @@ internal sealed class ParameterReorderService(RenameService rename)
         Uri documentUri, SourcePosition position, IReadOnlyList<RefactorAnswer>? answers, CancellationToken token)
     {
         if (await rename.ComposeAsync(token) is not { } workspace
-            || workspace.DocumentAt(documentUri, new Position(position.Line, position.Character)) is not ({ } part, { } module))
+            || workspace.RefactorableAt(documentUri, new Position(position.Line, position.Character)) is not ({ } part, { } module))
         {
             return (null, RefusalOf(null, new(ParameterReorderRefusalKind.NoProcedure, string.Empty)));
         }

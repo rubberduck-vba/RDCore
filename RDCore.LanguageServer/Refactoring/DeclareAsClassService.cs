@@ -75,7 +75,7 @@ internal sealed class DeclareAsClassService(RenameService rename, IParsingClient
     {
         var at = new OmniSharp.Extensions.LanguageServer.Protocol.Models.Position(range.Start.Line, range.Start.Character);
         if (await rename.ComposeAsync(token) is not { } workspace
-            || workspace.DocumentAt(documentUri, at) is not ({ } part, { } module)
+            || workspace.RefactorableAt(documentUri, at) is not ({ } part, { } module)
             || part.Context.Modules.FirstOrDefault(candidate => candidate.Key == module.Key) is not { } source)
         {
             return null;

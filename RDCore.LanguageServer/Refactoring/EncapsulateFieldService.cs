@@ -446,7 +446,7 @@ internal sealed class EncapsulateFieldService(RenameService rename, IParsingClie
     {
         var none = (new EncapsulationRefusal(EncapsulationRefusalKind.NotAField), string.Empty);
         if (await rename.ComposeAsync(token) is not { } workspace
-            || workspace.DocumentAt(documentUri, new(position.Line, position.Character)) is not ({ } part, { } named)
+            || workspace.RefactorableAt(documentUri, new(position.Line, position.Character)) is not ({ } part, { } named)
             || BasicProgramText.IsProgram(named.Document.Id.Uri.GetFileSystemPath())
             || EncapsulateField.FieldAt(part.Context, named.Module, position, named.WrittenIn) is not { } field
             || part.Modules.FirstOrDefault(candidate => candidate.Key == part.Context.PartOf(field)?.Key) is not { } module)

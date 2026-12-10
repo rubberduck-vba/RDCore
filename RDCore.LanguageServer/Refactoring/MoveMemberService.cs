@@ -95,7 +95,7 @@ internal sealed class MoveMemberService(RenameService rename, IParsingClientServ
     // for a program, which has no procedures to move.
     private async Task<RenameWorkspace.DocumentModule?> ModuleAtAsync(Uri documentUri, SourceRange range, CancellationToken token)
         => await rename.ComposeAsync(token) is { } workspace
-            && workspace.DocumentAt(documentUri, new OmniSharp.Extensions.LanguageServer.Protocol.Models.Position(range.Start.Line, range.Start.Character))
+            && workspace.RefactorableAt(documentUri, new OmniSharp.Extensions.LanguageServer.Protocol.Models.Position(range.Start.Line, range.Start.Character))
                 is (_, { } module)
             && !IsProgram(module)
             ? module

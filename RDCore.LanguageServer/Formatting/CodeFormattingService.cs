@@ -23,6 +23,7 @@ internal sealed class CodeFormattingService(IWorkspaceDocumentService documents,
         // the settings are read as they are now: one the user changed applies to the next request.
         var formatting = options.Value.Formatting.ToOptions();
         var parse = await parsing.ParseDocumentAsync(documentUri, token);
+        parse = parse.First ?? parse;
         var (first, last) = lines ?? (0, int.MaxValue);
         return [.. ModuleIndenter.Indent(parse, text, formatting, first, last).Select(edit => new TextEdit
         {
@@ -33,7 +34,7 @@ internal sealed class CodeFormattingService(IWorkspaceDocumentService documents,
 
     public async Task<IReadOnlyList<TextEdit>> OnLineBreakAsync(Uri documentUri, int line, CancellationToken token)
         => Module(documentUri) is { } text
-            ? await ModuleBlocks.OnLineBreakAsync(await parsing.ParseDocumentAsync(documentUri, token), text, line, options.Value.Formatting.ToOptions(),
+            ? await ModuleBlocks.OnLineBreakAsync(await parsing.EditorParseAsync(documentUri, token), text, line, options.Value.Formatting.ToOptions(),
                 (closed, cancel) => parsing.ParseFragmentAsync(documentUri, closed, cancel), token)
             : [];
 

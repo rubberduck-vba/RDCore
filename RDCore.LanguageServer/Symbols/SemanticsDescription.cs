@@ -67,7 +67,7 @@ internal sealed class SemanticsDescriptionService(
 
     // the module a position of a document's module is in (RDCoreDocument.ModuleAt): the block whose range holds it, or the document's own.
     private async Task<Uri> ModuleAtAsync(Uri documentUri, SourcePosition position, CancellationToken token)
-        => new RDCoreDocument(documentUri, await parsing.ParseDocumentAsync(documentUri, token)).ModuleAt(position);
+        => new RDCoreDocument(documentUri, await parsing.EditorParseAsync(documentUri, token)).ModuleAt(position);
 
     // the semantics of the module a definition is written in, which are those already asked for when it is the module the position is in.
     private async Task<ModuleSemanticsDto?> DeclaringAsync(

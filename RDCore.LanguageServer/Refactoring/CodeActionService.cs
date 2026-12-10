@@ -168,6 +168,8 @@ internal sealed class CodeActions(
             || only.Any(asked => kind.ToString() == asked || kind.ToString().StartsWith(asked + ".", StringComparison.Ordinal));
 
         int? version = documents.TryGetDocument(documentUri, out var held) ? held.Version : null;
+        // MS-VBAL §3.4: a fix that deletes code is made from the module as written; one the program reads from its live lines would delete code that runs.
+        var split = workspace.DocumentOf(documentUri) is { Module.Split: true };
         var actions = new List<CodeAction>();
         var offered = new HashSet<Position>();
         var parameters = new HashSet<Position>();
@@ -181,7 +183,7 @@ internal sealed class CodeActions(
             for (var index = 0; index < (fixes?.Edits.Count ?? 0); index++)
             {
                 var editFix = fixes!.Edits[index];
-                if (editFix.Edits.Count == 0 || editFix.Version is not { } madeOf || madeOf != version
+                if (split || editFix.Edits.Count == 0 || editFix.Version is not { } madeOf || madeOf != version
                     || ForTheClient(EditOf(request.TextDocument.Uri, madeOf, editFix.Edits)) is not { } applicable)
                 {
                     continue;

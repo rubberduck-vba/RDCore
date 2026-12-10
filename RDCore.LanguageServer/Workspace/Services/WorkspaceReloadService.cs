@@ -582,6 +582,9 @@ internal sealed class WorkspaceReloadService(
             }
         }
 
+        // what branches are dead is the project's constants' answer, which the reload may have changed: asked again, before any module is defined again.
+        await parsing.RechooseAsync(stopping);
+
         // every module is defined again, in the three phases: a class the project gained is a type another module's declarations name.
         await symbols.SyncWorkspaceAsync(stopping, progress: null, replace: true);
 

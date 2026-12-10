@@ -72,7 +72,7 @@ internal sealed class SessionExecuteHandler(
 
         // a module with a syntax error goes to the host as well, which refuses to run it when it loads it: unless the error is in a branch of a #If that is
         // excluded, which only the host knows (RD-VBAL 2.6.1).
-        var parseResult = await parsing.ParseFragmentAsync(moduleUri, request.Source, token);
+        var parseResult = await parsing.ParseFragmentLiveAsync(moduleUri, request.Source, token);
         if (parseResult.SyntaxTree is null)
         {
             return new ExecuteResult

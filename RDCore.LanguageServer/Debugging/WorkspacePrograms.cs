@@ -282,7 +282,7 @@ internal sealed class WorkspacePrograms(
         var trimmed = text.Trim();
         var source = trimmed.StartsWith('?') ? $"Debug.Print {trimmed[1..].TrimStart()}" : trimmed;
         var moduleUri = SymbolUri.Module(documents.WorkspaceRoot, ConsoleModule);
-        var parse = await parsing.ParseFragmentAsync(moduleUri, $"Public Sub {ConsoleProcedure}()\r\n{source}\r\nEnd Sub\r\n", token);
+        var parse = await parsing.ParseFragmentLiveAsync(moduleUri, $"Public Sub {ConsoleProcedure}()\r\n{source}\r\nEnd Sub\r\n", token);
         if (parse.SyntaxTree is null || !parse.IsSuccess)
         {
             return new ExecuteResult
