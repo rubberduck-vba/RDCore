@@ -268,6 +268,10 @@ public sealed class RuntimeCallStack : StackManager<CallStackFrame>, ICallStack
     /// </summary>
     internal SDK.Model.Symbols.Abstract.VBTypeMemberSymbol? CurrentProcedure => _lightCount > 0 ? _lights[_lightCount - 1].Procedure : Current?.Procedure;
 
+    // the directives of the activation Current is, read as CurrentProcedure reads its procedure: what every comparison made while compiled code runs reads
+    // (SDK RuntimeSessionExtensions.CurrentCompareMode), without making a frame.
+    SDK.Model.Symbols.ModuleDirectives? ICallStack.Directives => _lightCount > 0 ? _lights[_lightCount - 1].Directives : Current?.Directives;
+
     /// <summary>
     /// Makes an activation the current one, for as long as the scope lives and until something is called: whatever runs meanwhile sees that activation's variables as if
     /// it were running in it. It is how an expression is evaluated in an activation that is not the innermost.

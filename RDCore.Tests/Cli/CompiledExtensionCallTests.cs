@@ -34,7 +34,8 @@ public sealed class CompiledExtensionCallTests
 
     // the program run with engine, the probe its library. With reports, it is run again in the same session, which collects what the probe reports as a run
     // session does: the run is that second one, and what the bodies counted is what they counted in it, the second run's own bodies when it made new ones.
-    private static async Task<Run> RunAsync(string program, VBExecutionEngine engine, ProbeLibrary probe, bool reports)
+    private static async Task<Run> RunAsync(string program, VBExecutionEngine engine, ProbeLibrary probe, bool reports,
+        IReadOnlyList<(string Name, string Source)>? modules = null)
     {
         Run? made = null;
         using var running = CompiledExecution.Running(engine);
@@ -53,7 +54,7 @@ public sealed class CompiledExtensionCallTests
             made = new Run(Observed(second),
                 string.Join(" ; ", collected.Take().Select(report => $"{report.Kind} {report.Message} {report.ModuleName}@{report.Line}:{report.Character}")),
                 CompiledExecutionTests.ByName(provider), CountsOf(provider, before));
-        }, libraries: probe.Libraries, engine: engine);
+        }, libraries: probe.Libraries, engine: engine, modules: modules);
         return made ?? throw new AssertFailedException("the program did not run");
     }
 
@@ -65,11 +66,11 @@ public sealed class CompiledExtensionCallTests
                 && ReferenceEquals(earlier.Body, entry.Value.Body) ? earlier.Counts : Counts.None));
 
     // the program run both ways, each with a probe of its own: the compiled run does and reports what the interpreted one does, which is returned.
-    private static async Task<Run> AssertAlikeAsync(string program, bool reports = false)
+    private static async Task<Run> AssertAlikeAsync(string program, bool reports = false, IReadOnlyList<(string Name, string Source)>? modules = null)
     {
         CompiledExecutionTests.RequirePayloads();
-        var interpreted = await RunAsync(program, VBExecutionEngine.Interpreter, new ProbeLibrary(), reports);
-        var compiled = await RunAsync(program, VBExecutionEngine.Compiled, new ProbeLibrary(), reports);
+        var interpreted = await RunAsync(program, VBExecutionEngine.Interpreter, new ProbeLibrary(), reports, modules);
+        var compiled = await RunAsync(program, VBExecutionEngine.Compiled, new ProbeLibrary(), reports, modules);
         Assert.AreEqual(interpreted.Observed, compiled.Observed);
         Assert.AreEqual(interpreted.Reports, compiled.Reports);
         return compiled;
@@ -155,6 +156,34 @@ public sealed class CompiledExtensionCallTests
         if (Counted(run, "Main") is { } main)
         {
             Assert.AreEqual(2L, main.LibraryCalls, "the probe's calls Main made");
+        }
+    }
+
+    // MS-VBAL §5.6.9.5: a recursion in a module that compares text, whose leaf compares through the library, called from a module that compares binary. The
+    // library compares as the module of the procedure that makes the call, read with no frame made of any activation on the stack.
+    [TestMethod]
+    public async Task AnExtensionThatComparesAtTheLeafOfARecursion_ComparesAsItsCallersModule_WithNoFrame()
+    {
+        const int Deep = 20;
+        var run = await AssertAlikeAsync(ModuleWorkspace.StandardModule("Program",
+            "Option Compare Binary",
+            "Public Sub Main()",
+            $"    Descend {Deep}",
+            "End Sub"), reports: true, modules: [("Texts", ModuleWorkspace.StandardModule("Texts",
+            "Option Compare Text",
+            "Public Sub Descend(ByVal N As Long)",
+            "    If N = 0 Then",
+            "        Probe.Matches \"duck\", \"DUCK\"",
+            "    Else",
+            "        Descend N - 1",
+            "    End If",
+            "End Sub"))]);
+
+        CollectionAssert.AreEqual(new[] { "Passed True Texts" }, run.Reports.Split(" ; ").Select(report => report.Split('@')[0]).ToArray());
+        if (Counted(run, "Descend") is { } descend)
+        {
+            Assert.AreEqual((0L, 0L, 1L), (descend.Frames, descend.SupportCalls, descend.LibraryCalls),
+                "frames made of Descend's activations, statements the interpreter ran for it, and the probe's calls it made");
         }
     }
 
