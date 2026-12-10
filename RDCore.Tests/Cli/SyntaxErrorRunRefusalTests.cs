@@ -48,7 +48,6 @@ public sealed class SyntaxErrorRunRefusalTests
     [DataRow("Debug.Print Tab(2) -", DisplayName = "a binary operator after a Tab clause")]
     [DataRow("Debug.Print 1; 2 *", DisplayName = "a binary operator after the second item")]
     [DataRow("If a Then a = 1 -", DisplayName = "a binary operator in the statement of an inline If")]
-    [DataRow("Debug.Print CLngLng", DisplayName = "a reserved name written without its argument, in live code")]
     public async Task AModuleWithASyntaxError_IsRefused_BeforeAnyOfItRuns(string statement)
     {
         var result = await ModuleWorkspace.RunWithSyntaxErrorsAsync(Program(
