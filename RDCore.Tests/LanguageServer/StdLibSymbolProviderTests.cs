@@ -80,7 +80,7 @@ public sealed class StdLibSymbolProviderTests
     // the symbols of a workspace are held while it is among the latest composed, and are read again past those: a process that composes many workspaces
     // (a test run) does not keep a copy of the library for each. Slow: it reads the library once for each of the latest composed workspaces and one more.
     [TestMethod]
-    [TestCategory("Slow")]
+    [TestCategory(TestCategories.Slow)]
     public void TheSymbolsOfAWorkspace_AreReadOnce_WhileItIsAmongTheLatestComposed()
     {
         var root = new Uri($"file:///c:/held/{Guid.NewGuid():N}/");
