@@ -188,7 +188,7 @@ public sealed class SyntaxErrorRunRefusalTests
     }
 
     // the end of a block where a statement begins - first on its line, after a separator, after a label or the number of its line - closes no block in the
-    // lines that are live (the excluded If is no line of them): MS-VBA's message for a Loop without a Do is said (MS-VBAL 3.4). A sign before the number of the
+    // lines that are live (the excluded If is no line of them): MS-VBA's message for a Loop without a Do (MS-VBAL 3.4). A sign before the number of the
     // line is no line number: the parser's own error is said, as the live lines have it.
     [TestMethod]
     [DataRow("Loop", "Loop without Do", DisplayName = "first on its line")]

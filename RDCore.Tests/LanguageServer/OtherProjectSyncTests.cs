@@ -188,7 +188,7 @@ public sealed class OtherProjectSyncTests
         var sut = Sut();
         _pending.Add("Helpers");
         await sut.SyncWorkspaceAsync(CancellationToken.None);
-        CollectionAssert.DoesNotContain(CodeLoadedUnder(Tools), Addresses(Tools, "Helpers")[0], "the sync that ran while it was pending defined nothing of it");
+        CollectionAssert.DoesNotContain(CodeLoadedUnder(Tools), Addresses(Tools, "Helpers")[0], "that sync defined nothing of it");
 
         _pending.Clear();
         await sut.SyncDocumentAsync(_modules.Single(module => module.Document.Name == "Helpers").Document.Id.Uri.ToUri(), CancellationToken.None);
