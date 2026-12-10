@@ -297,7 +297,7 @@ public sealed class ExtendedIntermediateTests
         => Assert.AreEqual(printed, await Run(declarations, body));
 
     // CSng and a Single let round the 80 bits once: 1 + 2^-24 is half-way between two Singles, and the 2^-60 bit that breaks the tie is lost if the sum is
-    // rounded to a Double first (D5, MS-VBA 64-bit and vb6.exe). The Single is printed as its distance from 1: 2^-23 is the Single above it.
+    // rounded to a Double first (CSng observed in Excel, 64-bit, and VB6). The Single is printed as its distance from 1: 2^-23 is the Single above it.
     [TestMethod]
     [DataRow("a = 1 + 2 ^ -24 ;; b = 2 ^ -60 ;; s = CSng(a + b)", "1.19209289550781E-07|", DisplayName = "a tie broken upward")]
     [DataRow("a = 1 + 2 ^ -24 ;; b = -(2 ^ -60) ;; s = CSng(a + b)", "0|", DisplayName = "a tie broken downward")]
