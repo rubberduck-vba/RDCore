@@ -10,6 +10,7 @@ namespace RDCore.Tests.Cli;
 /// Null, Empty, a result held in a frame, a Variant that holds an object) is assigned as the interpreter assigns it. A program runs the same either way.
 /// </summary>
 [TestClass]
+[TestCategory(TestCategories.Slow)]
 public sealed class CompiledReturnedPayloadTests
 {
     private static readonly (string Name, string Source)[] Classes =

@@ -69,6 +69,7 @@ public sealed class CompiledMemberTextArgumentTests
 
     // a literal and a String variable, each given by value.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AStringGivenByValue_IsGivenItsText()
         => await AssertNoneSteppedAsync("Counted", " 2 ",
             "Public Sub Main()",
@@ -86,6 +87,7 @@ public sealed class CompiledMemberTextArgumentTests
 
     // a String variable given by reference, which the member assigns.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AStringVariableGivenByReference_IsAssignedByTheMember()
         => await AssertNoneSteppedAsync("Bangs", " 3 ",
             "Public Sub Main()",

@@ -59,6 +59,7 @@ public sealed class ExtendedTests
     private static readonly ScalarKind[] FloatingKinds = [ScalarKind.Double, ScalarKind.Single, ScalarKind.Date];
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public void AnOperationOfTwoDoubles_StoresAndComparesAsTheExtendedFormatDoes()
     {
         foreach (var (left, right) in Pairs())
@@ -72,6 +73,7 @@ public sealed class ExtendedTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public void AnInexactSumOrProductNearAMidpoint_IsStoredAsTheExtendedFormatRoundsItTwice()
     {
         // the rows where the 64-bit rounding lands on a midpoint between two Doubles, which the store rounds to even, away from the nearest Double.
@@ -98,6 +100,7 @@ public sealed class ExtendedTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public void AnInexactResult_IsWidenedAsTheOperationRoundsIt()
     {
         var random = new Random(20261116);

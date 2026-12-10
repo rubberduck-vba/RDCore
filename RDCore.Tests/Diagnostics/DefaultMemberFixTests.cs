@@ -46,6 +46,7 @@ public sealed class DefaultMemberFixTests
         => ["Option Explicit", "Public Sub Main()", "End Sub", "Private Sub Peek(ByVal r As Excel.Range, ByVal s As Excel.Range)", .. body, "End Sub"];
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public Task AnObjectReadAsAValue_IsReadThroughItsDefaultMember()
         => CodeActionFixture.AssertFixedAsync(
             RDCoreDiagnosticId.ImplicitDefaultMemberAccess,
@@ -54,6 +55,7 @@ public sealed class DefaultMemberFixTests
             runs: true, classes: Classes);
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public Task AnObjectPassedToAValueParameter_IsPassedItsDefaultMember()
         => CodeActionFixture.AssertFixedAsync(
             RDCoreDiagnosticId.ImplicitDefaultMemberAccess,
@@ -62,6 +64,7 @@ public sealed class DefaultMemberFixTests
             runs: true, classes: Classes);
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public Task AValueAssignedToAnObject_IsAssignedToItsDefaultMember()
         => CodeActionFixture.AssertFixedAsync(
             RDCoreDiagnosticId.ImplicitDefaultMemberAccess,
@@ -70,6 +73,7 @@ public sealed class DefaultMemberFixTests
             runs: true, classes: Classes);
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public Task AValueAssignedToNothing_RaisesError91AsItDid()
         => CodeActionFixture.AssertFixedAsync(
             RDCoreDiagnosticId.ImplicitDefaultMemberAccess,
@@ -78,6 +82,7 @@ public sealed class DefaultMemberFixTests
             runs: true, classes: Classes);
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public Task AValueAssignedToAParameter_IsAssignedToItsDefaultMember()
         => CodeActionFixture.AssertFixedAsync(
             RDCoreDiagnosticId.ImplicitDefaultMemberAccess,
@@ -86,6 +91,7 @@ public sealed class DefaultMemberFixTests
             runs: true, classes: Classes);
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public Task AValueAssignedToTheObjectAPropertyReturns_IsAssignedToItsDefaultMember()
         => CodeActionFixture.AssertFixedAsync(
             RDCoreDiagnosticId.ImplicitDefaultMemberAccess,
@@ -99,6 +105,7 @@ public sealed class DefaultMemberFixTests
             RDCoreDiagnosticId.ImplicitDefaultMemberAccess, Classes, Body("Dim c As New Collection", "Dim x As Variant", "x = c"));
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public Task AnArgumentList_IsGivenToTheNamedDefaultMember()
         => CodeActionFixture.AssertFixedAsync(
             RDCoreDiagnosticId.IndexedDefaultMemberAccess,
@@ -107,6 +114,7 @@ public sealed class DefaultMemberFixTests
             runs: true, classes: Classes);
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public Task AnEmptyArgumentList_IsGivenToTheNamedDefaultMember()
         => CodeActionFixture.AssertFixedAsync(
             RDCoreDiagnosticId.IndexedDefaultMemberAccess,
@@ -115,6 +123,7 @@ public sealed class DefaultMemberFixTests
             runs: true, classes: Classes);
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("c!k", "c.Item(\"k\")", DisplayName = "a name")]
     [DataRow("c![a b]", "c.Item(\"a b\")", DisplayName = "a name in brackets")]
     [DataRow("c![say \"hi\"]", "c.Item(\"say \"\"hi\"\"\")", DisplayName = "a name in brackets with a double quote, written twice in the string")]
@@ -126,6 +135,7 @@ public sealed class DefaultMemberFixTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public Task ABangNameInAWithBlock_IsGivenToTheNamedDefaultMemberOfItsObject()
         => CodeActionFixture.AssertFixedAsync(
             RDCoreDiagnosticId.BangNotation,
@@ -134,6 +144,7 @@ public sealed class DefaultMemberFixTests
             runs: true, classes: Classes);
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("Dim t As New Branch", "t(1)", "t.Child.Item(1)", DisplayName = "through two default members")]
     [DataRow("Dim d As New Root", "d(\"k\")", "d.Inner.Child.Item(\"k\")", DisplayName = "through three default members")]
     public Task AnArgumentListThroughSeveralDefaultMembers_IsGivenToTheLastOfThemNamed(string declaration, string indexed, string named)
@@ -144,6 +155,7 @@ public sealed class DefaultMemberFixTests
             runs: true, classes: Classes);
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("Dim t As New Branch", "t!Name", "t.Child.Item(\"Name\")", DisplayName = "through two default members")]
     [DataRow("Dim d As New Root", "d!Name", "d.Inner.Child.Item(\"Name\")", DisplayName = "through three default members")]
     [DataRow("Dim d As New Root", "d![a key]", "d.Inner.Child.Item(\"a key\")", DisplayName = "a name in brackets")]
@@ -155,6 +167,7 @@ public sealed class DefaultMemberFixTests
             runs: true, classes: Classes);
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public Task ABangNameThroughSeveralDefaultMembersInAWithBlock_IsGivenToTheLastOfThemNamed()
         => CodeActionFixture.AssertFixedAsync(
             RDCoreDiagnosticId.RecursiveBangNotation,
@@ -163,6 +176,7 @@ public sealed class DefaultMemberFixTests
             runs: true, classes: Classes);
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public Task AnObjectLetToAnObject_KeepsTheLetOfTheValues()
         => CodeActionFixture.AssertFixedAsync(
             RDCoreDiagnosticId.SuspiciousLetAssignment,
@@ -172,6 +186,7 @@ public sealed class DefaultMemberFixTests
 
     // a name that is not an identifier is written in brackets, which make it a name (MS-VBAL §3.3.5.3).
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow(RDCoreDiagnosticId.ImplicitDefaultMemberAccess, "x = r", "x = r.[_Default]", DisplayName = "read as a value")]
     [DataRow(RDCoreDiagnosticId.ImplicitDefaultMemberAccess, "r = 5", "r.[_Default] = 5", DisplayName = "assigned a value")]
     [DataRow(RDCoreDiagnosticId.IndexedDefaultMemberAccess, "Debug.Print r(1)", "Debug.Print r.[_Default](1)", DisplayName = "given an argument list")]

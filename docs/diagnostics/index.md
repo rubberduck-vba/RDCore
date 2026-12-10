@@ -59,6 +59,7 @@ token, which literal, which type) are carried in the diagnostic's verbose detail
 
 |Code|Title|Condition|
 |---|---|---|
+|[VBC08001](vbc08001.md)|Blocked by the execution policy|A call or a statement of a category the execution policy halts, known before the run|
 |[VBC09301](vbc09301.md)|Ambiguous name detected|An identifier names more than one declaration at one level of scope|
 |[VBC09302](vbc09302.md)|Variable not defined|A name is used that no declaration defines, under Option Explicit|
 |[VBC09303](vbc09303.md)|Duplicate declaration in current scope|A name is declared more than once at one level of scope|
@@ -248,6 +249,7 @@ token, which literal, which type) are carried in the diagnostic's verbose detail
 |[VBR00746](vbr00746.md)|Replacements too long|The replacement text is too long|
 |[VBR50001](vbr50001.md)|Nobody to answer|A program run unattended opens a dialog, or the client that shows its dialogs declines one (untrappable; RD-VBA's own run-time errors are VBR50000-50999)|
 |[VBR50002](vbr50002.md)|Unusable dialog answer|The client that shows a program's dialogs answers one with what it can't be answered with, or can't be reached (untrappable)|
+|[VBR50003](vbr50003.md)|Blocked by the execution policy|A call or a statement of a category the execution policy halts (untrappable)|
 
 ### Rubberduck Core diagnostics
 
@@ -405,6 +407,7 @@ token, which literal, which type) are carried in the diagnostic's verbose detail
 |[RDC30001](rdc30001.md)|No entry point|`rdc run` or `rdc build` of a workspace with no `Sub Main`, an entry point the `.rdproj` names that nothing declares, or a library|
 |[RDC30002](rdc30002.md)|More than one entry point|`rdc run` or `rdc build` of a workspace where more than one standard module declares a `Sub Main`, and the `.rdproj` names none|
 |[RDC31001](rdc31001.md)|Circular reference of projects|A project that references itself, directly or through the projects it references|
+|[RDC31003](rdc31003.md)|Project file cannot be read|A `.rdproj` that is not JSON, or has a member that is not what the format says: each module is analyzed alone, and says why|
 
 ---
 [ACCUEIL](../index.fr.md) • [HOME](../index.md) | ℹ️ [BIENVENUE](../introduction.fr.md) • [WELCOME](../introduction.md) | 🧩 [BÂTISSONS](../getting-started.fr.md) • [BUILD](../getting-started.md) | [**RD-VBAL**](../specs/rd-vbal.md) | [SDK](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.html) | 🌐 [rubberduckvba.ca](https://rubberduckvba.ca)

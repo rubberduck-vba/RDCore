@@ -792,6 +792,19 @@ public sealed class DocumentLifecycleServiceTests
         _publisher.Received(1).Publish(untitled, 1, Arg.Any<IReadOnlyList<Diagnostic>>());
     }
 
+    // LSP 3.17 §TextDocumentItem: the language a client opens a document in is the document's, edit after edit.
+    [TestMethod]
+    public void TheLanguageTheClientOpensADocumentIn_IsTheDocuments_AfterAnEdit()
+    {
+        var untitled = new Uri("untitled:Untitled-1");
+
+        _sut.Opened(untitled, "x = 1", 1, "vbscript");
+        _ = _sut.Changed(untitled, 2, [Full("x = 2")]);
+
+        Assert.IsTrue(_documents.TryGetDocument(untitled, out var document));
+        Assert.AreEqual((2, "x = 2", "vbscript"), (document.Version, document.Text, document.LanguageId));
+    }
+
     // ---- didSave ----
 
     [TestMethod]

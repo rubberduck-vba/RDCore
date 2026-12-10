@@ -8,6 +8,7 @@ namespace RDCore.Tests.Cli;
 /// arguments to a property that takes none (observed in Excel). A second argument list indexes what the member returns, as it does early-bound.
 /// </summary>
 [TestClass]
+[TestCategory(TestCategories.Slow)]
 public sealed class LateBoundParameterlessMemberTests
 {
     private static readonly string Customer = ModuleWorkspace.ClassModule("Customer", "Option Explicit", "Public Name As String");

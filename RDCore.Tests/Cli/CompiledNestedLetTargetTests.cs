@@ -125,6 +125,7 @@ public sealed class CompiledNestedLetTargetTests
 
     // a public variable of an object, and a Property Let of one, each of an object variable of the procedure.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("P.X", DisplayName = "a public variable")]
     [DataRow("B.V", DisplayName = "a Property Let")]
     public async Task AMemberOfAnObjectGivenACallInsideItsValue_IsCompiled(string member)

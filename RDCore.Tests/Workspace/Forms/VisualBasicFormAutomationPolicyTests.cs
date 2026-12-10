@@ -9,6 +9,7 @@ namespace RDCore.Tests.Workspace.Forms;
 /// the VB library are the program's own user interface, and run; creating or obtaining any other object is refused with error 70.
 /// </summary>
 [TestClass]
+[TestCategory(TestCategories.Slow)]
 public sealed class VisualBasicFormAutomationPolicyTests
 {
     // Label1 and Command1, in the file's order.

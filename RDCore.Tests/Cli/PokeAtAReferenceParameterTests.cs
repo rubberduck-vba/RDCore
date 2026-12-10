@@ -90,6 +90,7 @@ public sealed class PokeAtAReferenceParameterTests
         => StringAssert.Contains(await PokedBelowFillAsync(declaredType, offset), "| 42 |");
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("Long", 0, DisplayName = "a Long")]
     [DataRow("Variant", 8, DisplayName = "a Variant holding an Integer, at its data")]
     public async Task AByteWrittenAtTheAddressTheCallerTookOfItsVariable_IsWhatTheCallerReads(string declaredType, int offset)
@@ -97,6 +98,7 @@ public sealed class PokeAtAReferenceParameterTests
 
     // the data of a VARIANT holding a String is the pointer the String is: the address of the characters of another BSTR makes it that String.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task ThePointerOfAStringInAVariantParameter_WrittenWithTheAddressOfAnotherString_MakesTheCallersVariantThatString()
         => StringAssert.Contains(await PokedBelowFillAsync("Variant", 8, value: "\"ab\"", bytes: valueOf => BitConverter.GetBytes(valueOf("q"))), "| xy |");
 

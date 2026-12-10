@@ -69,6 +69,7 @@ public sealed class ProcedureNotUsedAnalyzerTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task TheFixture_ReportsNothing()
     {
         foreach (var module in new[] { "Helpers", "Worker", "Program" })
@@ -129,6 +130,7 @@ public sealed class ProcedureNotUsedAnalyzerTests
 
     // RDC00217 says a function's callers all discard its value; one that only calls itself has no caller, and is RDC01025's alone.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("", "Loop1", "", DisplayName = "only its own calls: not used")]
     [DataRow("Loop1 3", "", "Loop1", DisplayName = "a caller that discards the value, too: always discarded")]
     public async Task AFunctionThatOnlyCallsItself_IsNotUsed_AndOnceCalledAsAStatement_IsAlwaysDiscarded(string go, string notUsed, string discarded)
@@ -150,6 +152,7 @@ public sealed class ProcedureNotUsedAnalyzerTests
 
     // MS-VBA's host calls a handler of its document's event; the host's class, a library's, declares the event.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AHandlerOfAnEventALibraryDeclares_IsNotReported_WhereAProcedureOfItsModuleIs()
     {
         const string source = "Option Explicit\r\nPublic Sub Workbook_Open()\r\nEnd Sub\r\nPrivate Sub Unused()\r\nEnd Sub\r\n";
@@ -165,6 +168,7 @@ public sealed class ProcedureNotUsedAnalyzerTests
 
     // the same Public Sub that AProcedureNoCodeCalls_IsReportedAtItsName reports in a program.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow(false, false, DisplayName = "a project with no entry point, whose host can call it")]
     [DataRow(true, true, DisplayName = "a library, whose referencing projects can call it")]
     public async Task APublicSubOfAProjectThatIsNotAProgram_IsNotReported(bool hasEntryPoint, bool isLibrary)
@@ -176,6 +180,7 @@ public sealed class ProcedureNotUsedAnalyzerTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task TheFix_RemovesTheProcedure_AndTheProgramRunsAsBefore()
     {
         var project = ProjectOf("Helpers", "Private Sub Unused()|Debug.Print \"never\"|End Sub", "Debug.Print \"ran\"");

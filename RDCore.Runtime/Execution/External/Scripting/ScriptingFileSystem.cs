@@ -562,9 +562,18 @@ internal sealed class ScriptingFileSystem
         }
 
         ScriptingTextStream? opened = null;
-        var failure = Attempt(() => opened = mode == ForReading ? Reading(native, unicode) : Writing(native, mode == ForAppending && exists, unicode));
+        var failure = Attempt(() => opened = mode != ForReading ? Writing(native, mode == ForAppending && exists, unicode)
+            : exists ? Reading(native, unicode)
+            : CreatedEmpty(native));
         stream = opened;
         return failure;
+    }
+
+    // a text opened for reading that is to be created is created empty, and reads nothing.
+    private ScriptingTextStream CreatedEmpty(string native)
+    {
+        Files.File.WriteAllBytes(native, []);
+        return ScriptingTextStream.Reading(string.Empty);
     }
 
     // CreateTextFile: a new file, or one written over where it may be (58).

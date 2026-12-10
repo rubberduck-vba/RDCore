@@ -543,6 +543,7 @@ public sealed class ConsolePromptEditorTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task TheCursor_MovesBackOverALongLine_ReadingOnlyBackToACharacterBeforeIt()
     {
         // a key back that read the line from its start read some 200 million characters for these 20,000 keys (23-33 s on the laptop it was found on); one that

@@ -21,7 +21,7 @@ namespace RDCore.Tests.Cli;
 
 /// <summary>
 /// A library an extension of the tests provides (<see cref="IExtensionLibraryFactory"/>): its <c>Probe</c> module reports what it is told, compares text as
-/// RD-VBA compares it, fails, and holds a run until the test lets it go.
+/// RD-VBA compares it, looks at the stack, fails, and holds a run until the test lets it go.
 /// </summary>
 internal sealed class ProbeLibrary : IExtensionLibraryFactory
 {
@@ -64,6 +64,7 @@ internal sealed class ProbeLibrary : IExtensionLibraryFactory
                     new MemberDescription { Name = "Boom", Kind = MemberKind.Method },
                     new MemberDescription { Name = "Hold", Kind = MemberKind.Method },
                     new MemberDescription { Name = "MakePoint", Kind = MemberKind.Method, Type = "Point", Parameters = [Text("Label")] },
+                    new MemberDescription { Name = "Trace", Kind = MemberKind.Method },
                     new MemberDescription { Name = "Tally", Kind = MemberKind.Method, Type = "Long" },
                     new MemberDescription { Name = "Quiet", Kind = MemberKind.Method },
                     new MemberDescription { Name = "Unanswered", Kind = MemberKind.Method },
@@ -78,6 +79,9 @@ internal sealed class ProbeLibrary : IExtensionLibraryFactory
 
     // the bytes the thread of the run had allocated at each call of Probe.Mark, in order: what the program allocates between two calls is their difference.
     public List<long> AllocatedAtMarks { get; } = [];
+
+    // the depth of the stack at each call of Probe.Trace, which looks at every activation on it, as a debugger's view of the stack or an error's trace does.
+    public List<int> Traced { get; } = [];
 
     // a call of Probe.Hold is made, and waits for Release.
     public TaskCompletionSource Held { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -202,6 +206,10 @@ internal sealed class ProbeLibrary : IExtensionLibraryFactory
 
                 case "SameText":
                     return runtime.Compare.Equal(new VBStringValue(TextOf(request.Arguments[0])), new VBStringValue(TextOf(request.Arguments[1])));
+
+                case "Trace":
+                    library.Traced.Add(session.CallStack.Frames.Count());
+                    return RuntimeSemanticsEvaluationResult.Success(new VBEmptyValue());
 
                 case "Hold":
                     library.Held.TrySetResult();

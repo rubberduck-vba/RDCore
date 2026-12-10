@@ -39,6 +39,7 @@ public sealed class CompiledNestedSubscriptCallTests
     ];
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("Coord", DisplayName = "a position of a class")]
     [DataRow("ICoord", DisplayName = "a position of an interface")]
     public async Task AnElementOfThisAtSubscriptsThatCall_IsCompiled(string position)

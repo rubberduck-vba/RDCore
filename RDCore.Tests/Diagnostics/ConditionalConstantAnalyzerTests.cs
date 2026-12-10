@@ -95,18 +95,21 @@ public sealed class ConditionalConstantAnalyzerTests
         => Assert.IsEmpty(Win64Of("Private Win64 As Long"));
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task TheFirstFix_TestsTheBitness()
         => await AssertFixedAsync(RDCoreDiagnosticId.Win64IsABitnessTest,
             ["Public Sub Main()", "#If Win64 Then", "    Debug.Print \"wide\"", "#End If", "End Sub"],
             ["Public Sub Main()", "#If Is64BitEnv Then", "    Debug.Print \"wide\"", "#End If", "End Sub"], runs: true, choice: 0);
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task TheSecondFix_Tests64BitWindows_InParenthesesWhereWin64IsAnOperand()
         => await AssertFixedAsync(RDCoreDiagnosticId.Win64IsABitnessTest,
             ["Public Sub Main()", "#If VBA7 And Win64 Then", "    Debug.Print \"wide\"", "#End If", "End Sub"],
             ["Public Sub Main()", "#If VBA7 And (Win32 And Is64BitEnv) Then", "    Debug.Print \"wide\"", "#End If", "End Sub"], runs: true, choice: 1);
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task TheSecondFix_NeedsNoParentheses_WhereWin64IsTheCondition()
         => await AssertFixedAsync(RDCoreDiagnosticId.Win64IsABitnessTest,
             ["Public Sub Main()", "#If Win64 Then", "    Debug.Print \"wide\"", "#End If", "End Sub"],
@@ -147,6 +150,7 @@ public sealed class ConditionalConstantAnalyzerTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task TheFixOfLinux64_TestsLinuxAndTheBitness()
         => await AssertFixedAsync(RDCoreDiagnosticId.UndefinedConditionalConstant,
             ["Public Sub Main()", "#If Linux64 Then", "    Debug.Print \"linux\"", "#Else", "    Debug.Print \"other\"", "#End If", "End Sub"],
@@ -154,6 +158,7 @@ public sealed class ConditionalConstantAnalyzerTests
             runs: true);
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task TheFixOfLinux64_IsInParentheses_WhereItIsAnOperand()
         => await AssertFixedAsync(RDCoreDiagnosticId.UndefinedConditionalConstant,
             ["Public Sub Main()", "#If VBA7 And Linux64 Then", "    Debug.Print \"linux\"", "#End If", "End Sub"],

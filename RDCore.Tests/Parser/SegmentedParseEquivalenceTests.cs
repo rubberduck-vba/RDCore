@@ -184,8 +184,14 @@ public sealed class SegmentedParseEquivalenceTests
     public void AModuleWithASyntaxError_ParsesAsAWhole(string lines)
         => _ = AssertTheSameAsAWholeParse(Lines(lines.Split('|')), stitches: false);
 
+    // an end with no block, in a member that is not the first: whichever way the module is read, it is a whole parse's, its errors included.
+    [TestMethod]
+    public void AModuleWithAnEndThatEndsNoBlock_ParsesAsAWhole()
+        => _ = AssertTheSameAsAWholeParse(Lines("Public Sub A()", "End Sub", "Public Sub B()", "    x = 1", "    Loop", "End Sub"), stitches: null);
+
     // the modules of the repository's benchmark corpus.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public void EveryModuleOfTheCorpus_ParsesAsAWhole()
     {
         var modules = CorpusModules();
@@ -197,58 +203,78 @@ public sealed class SegmentedParseEquivalenceTests
         Assert.IsGreaterThan(modules.Length / 2, stitched, "most of the corpus is stitched");
     }
 
-    // the modules of the corpus, each broken at one line at a time - by an operator with no right operand, a statement the grammar refuses, a block with no
-    // end, an end with no block, a call with no closing parenthesis, or the line taken out, which takes out an End, a header or a declaration - each in turn:
-    // whichever way a broken module is read, it is a whole parse's, its errors included.
-    [TestMethod]
-    public void EveryModuleOfTheCorpus_BrokenAtAnyLine_ParsesAsAWhole()
+    // the ways a module is broken at a line: an operator with no right operand, a statement the grammar refuses, a block with no end, an end with no block, a
+    // call with no closing parenthesis, or the line taken out, which takes out an End, a header or a declaration.
+    private static readonly string[] Inserted = ["    x = = 1", "    If x Then", "    Loop", "    Foo(1"];
+    private static readonly int WaysToBreak = Inserted.Length + 2;
+
+    // the module's lines, broken at the line the way the line's place says (its index modulo the ways).
+    private static string[] BrokenAt(string[] lines, int line)
     {
-        string[] inserted = ["    x = = 1", "    If x Then", "    Loop", "    Foo(1"];
+        List<string> mutated = [.. lines];
+        switch (line % WaysToBreak)
+        {
+            case 0:
+                mutated[line] += " -";
+                break;
+            case var insertion when insertion <= Inserted.Length:
+                mutated.Insert(line + 1, Inserted[insertion - 1]);
+                break;
+            default:
+                mutated.RemoveAt(line);
+                break;
+        }
+
+        return [.. mutated];
+    }
+
+    private static string[] LinesOf(string module) => File.ReadAllText(module).Replace("\r\n", "\n").TrimEnd('\n').Split('\n');
+
+    // each module broken at each of its lines named: whichever way a broken module is read, it is a whole parse's, its errors included. The number of them
+    // that are stitched.
+    private static int AssertBrokenModulesParseAsAWhole(IEnumerable<(string Module, int Line)> breaks)
+    {
         var differences = new List<string>();
         var broken = 0;
         var stitched = 0;
-        foreach (var module in CorpusModules())
+        foreach (var (module, line) in breaks)
         {
-            var lines = File.ReadAllText(module).Replace("\r\n", "\n").TrimEnd('\n').Split('\n');
-            for (var line = 0; line < lines.Length; line++)
+            var source = Lines(BrokenAt(LinesOf(module), line));
+            broken++;
+            try
             {
-                var kind = line % (inserted.Length + 2);
-                List<string> mutated = [.. lines];
-                switch (kind)
-                {
-                    case 0:
-                        mutated[line] += " -";
-                        break;
-                    case var insertion when insertion <= inserted.Length:
-                        mutated.Insert(line + 1, inserted[insertion - 1]);
-                        break;
-                    default:
-                        mutated.RemoveAt(line);
-                        break;
-                }
-
-                broken++;
-                try
-                {
-                    stitched += AssertTheSameAsAWholeParse(Lines([.. mutated]), stitches: null, asTheParserParsesIt: false) ? 1 : 0;
-                }
-                catch (AssertFailedException failure)
-                {
-                    var source = Lines([.. mutated]);
-                    var whole = Written(new ModuleParser { Segmented = false }.Parse(Module, source));
-                    var forced = Written(new ModuleParser { ForceSegments = true }.Parse(Module, source));
-                    var part = Enumerable.Range(0, 4).FirstOrDefault(index => whole[index] != forced[index], -1);
-                    var at = part < 0 ? 0 : Enumerable.Range(0, Math.Min(whole[part].Length, forced[part].Length)).FirstOrDefault(index => whole[part][index] != forced[part][index]);
-                    string Near(string text) => part < 0 ? "" : text.Substring(Math.Max(0, at - 60), Math.Min(200, text.Length - Math.Max(0, at - 60)));
-                    differences.Add($"{Path.GetFileName(module)}:{line + 1} ({kind}) part {part}: {failure.Message.Split('\n').FirstOrDefault(text => text.Contains(" of a parse "))}\n   whole:  {Near(whole[Math.Max(part, 0)])}\n   forced: {Near(forced[Math.Max(part, 0)])}");
-                }
+                stitched += AssertTheSameAsAWholeParse(source, stitches: null, asTheParserParsesIt: false) ? 1 : 0;
+            }
+            catch (AssertFailedException failure)
+            {
+                var whole = Written(new ModuleParser { Segmented = false }.Parse(Module, source));
+                var forced = Written(new ModuleParser { ForceSegments = true }.Parse(Module, source));
+                var part = Enumerable.Range(0, 4).FirstOrDefault(index => whole[index] != forced[index], -1);
+                var at = part < 0
+                    ? 0
+                    : Enumerable.Range(0, Math.Min(whole[part].Length, forced[part].Length)).FirstOrDefault(index => whole[part][index] != forced[part][index]);
+                string Near(string text) => part < 0 ? "" : text.Substring(Math.Max(0, at - 60), Math.Min(200, text.Length - Math.Max(0, at - 60)));
+                var parse = failure.Message.Split('\n').FirstOrDefault(text => text.Contains(" of a parse "));
+                differences.Add($"{Path.GetFileName(module)}:{line + 1} ({line % WaysToBreak}) part {part}: {parse}\n"
+                    + $"   whole:  {Near(whole[Math.Max(part, 0)])}\n   forced: {Near(forced[Math.Max(part, 0)])}");
             }
         }
 
         Assert.IsEmpty(differences, $"{differences.Count} of {broken} broken modules:\n{string.Join("\n", differences.Take(40))}");
+        return stitched;
+    }
+
+    // every module of the corpus, broken at each of its lines in turn, each way in turn: a few minutes, run on demand.
+    [TestMethod]
+    [TestCategory(TestCategories.Slow)]
+    public void EveryModuleOfTheCorpus_BrokenAtAnyLine_ParsesAsAWhole()
+    {
+        var breaks = CorpusModules().SelectMany(module => Enumerable.Range(0, LinesOf(module).Length).Select(line => (module, line))).ToArray();
+
+        var stitched = AssertBrokenModulesParseAsAWhole(breaks);
 
         // a member broken in one of its statements is read on its own, and stitched: a third of the broken modules, or more, are.
-        Assert.IsGreaterThan(broken / 3, stitched, $"{stitched} of {broken} broken modules stitched");
+        Assert.IsGreaterThan(breaks.Length / 3, stitched, $"{stitched} of {breaks.Length} broken modules stitched");
     }
 
     private static string[] CorpusModules()

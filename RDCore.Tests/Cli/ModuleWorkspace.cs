@@ -150,6 +150,17 @@ internal static class ModuleWorkspace
         => RunCoreAsync(classes, program, errorsOnly: true, libraries: libraries, language: language);
 
     /// <summary>
+    /// Loads the workspace like <see cref="LoadErrorsAsync(IReadOnlyList{ValueTuple{string, string}}, string)"/>, for a project that references libraries,
+    /// in an environment <paramref name="environment"/> says more of.
+    /// </summary>
+    /// <param name="program">The source of the <c>Program</c> standard module.</param>
+    /// <param name="libraries">The libraries the project references.</param>
+    /// <param name="environment">What else the environment says, given the profile the other arguments make.</param>
+    public static Task<string[]> LoadErrorsAsync(
+        string program, WorkspaceLibraries libraries, Func<RuntimeEnvironmentProfile, RuntimeEnvironmentProfile> environment)
+        => RunCoreAsync([], program, errorsOnly: true, libraries: libraries, environment: environment);
+
+    /// <summary>
     /// Loads the workspace like <see cref="LoadErrorsAsync(IReadOnlyList{ValueTuple{string, string}}, string)"/>, with document modules: <c>.doccls</c> files the
     /// project says are the code of a host's document (<c>Super</c>), loaded as the platform loads them; for a project that references libraries, or only the
     /// standard library when <paramref name="libraries"/> is <see langword="null"/>.
@@ -225,17 +236,27 @@ internal static class ModuleWorkspace
     /// </summary>
     /// <param name="program">The source of the <c>Program</c> standard module.</param>
     /// <param name="modules">The standard modules of the workspace other than <c>Program</c>, which may have syntax errors too.</param>
-    public static async Task<ExecuteResult> RunWithSyntaxErrorsAsync(string program, IReadOnlyList<(string Name, string Source)>? modules = null)
+    public static async Task<ExecuteResult> RunWithSyntaxErrorsAsync(
+        string program, IReadOnlyList<(string Name, string Source)>? modules = null, IReadOnlyDictionary<string, string>? constants = null)
     {
         ExecuteResult? ran = null;
         await RunCoreAsync([], program, errorsOnly: false, inspect: (_, result, _) =>
         {
             ran = result;
             return Task.CompletedTask;
-        }, modules: modules, syntaxErrors: true);
+        }, modules: modules, syntaxErrors: true, constants: constants);
         return ran!;
     }
 
+
+    /// <summary>
+    /// Loads the workspace like <see cref="LoadErrorsAsync"/>, and hands the host's composed session to a test.
+    /// </summary>
+    /// <param name="program">The source of the <c>Program</c> standard module.</param>
+    /// <param name="inspect">What the test does with the session.</param>
+    /// <param name="constants">The conditional-compilation constants the project defines, by name; none when omitted.</param>
+    public static Task WithSessionAsync(string program, Func<EnvironmentSessionProvider, Task> inspect, IReadOnlyDictionary<string, string>? constants = null)
+        => RunCoreAsync([], program, errorsOnly: true, afterLoading: inspect, constants: constants);
     /// <summary>
     /// The run sessions of a host that opens none: a module the shell's session lets go of is none of theirs.
     /// </summary>
@@ -759,10 +780,17 @@ internal static class ModuleWorkspace
         var parsed = modules.Select(module =>
         {
             var parse = parser.Parse(Wire.FileUri(Path.Combine(Root, $"{module.Name}.{module.Extension}")), module.Source);
-            Assert.IsTrue(syntaxErrors || parse.IsSuccess, $"{module.Name}: {string.Join("; ", parse.SyntaxErrors.Select(error => error.Verbose))}");
 
             // as the language server does: the parse of a form has what its designer declares, which the parser does not read.
             parse = parse with { Designer = forms?.FirstOrDefault(form => form.Name == module.Name).Designer };
+
+            // as the language server and the program loader do (MS-VBAL §3.4): a module whose blocks a #If branch splits is read from its live lines.
+            parse = parse.SyntaxTree?.SourceLocation.Uri is { } file
+                ? new DefineSymbolsHandler(sessionProvider, Substitute.For<RDCore.Runtime.Support.Host.IProjectAnalysisSessions>(),
+                    Substitute.For<IErrorDetailsRecorder>(), NullLogger<DefineSymbolsHandler>.Instance)
+                    .Chosen(parse, module.Source, text => parser.Parse(file, text))
+                : parse;
+            Assert.IsTrue(syntaxErrors || parse.IsSuccess, $"{module.Name}: {string.Join("; ", parse.SyntaxErrors.Select(error => error.Verbose))}");
             return (Module: module, Uri: new UriBuilder(workspaceRoot) { Fragment = module.Name }.Uri, Parse: parse);
         }).ToArray();
 

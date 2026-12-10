@@ -60,11 +60,9 @@ internal sealed class SessionExecuteHandler(
             return NotFound(DebuggerMessages.NoWorkspaceToRunIn);
         }
 
-        // the project, the projects and libraries it references and its procedural modules are matched in one tier (MS-VBAL §5.6.10): a module of the client's
-        // own named VBA, or after the project, would make that name match twice, and VBA.Len, or any name qualified by it, invalid.
-        if (request.SessionModule && IsTaken(request.ModuleName))
+        if (request.SessionModule && libraries.Refusal(request.ModuleName) is { } taken)
         {
-            return NotFound(string.Format(DebuggerMessages.SessionModuleNameIsTaken, request.ModuleName));
+            return NotFound(taken);
         }
 
         // the module URI comes back from the symbol sync, which derives it from the workspace's own
@@ -74,7 +72,7 @@ internal sealed class SessionExecuteHandler(
 
         // a module with a syntax error goes to the host as well, which refuses to run it when it loads it: unless the error is in a branch of a #If that is
         // excluded, which only the host knows (RD-VBAL 2.6.1).
-        var parseResult = await parsing.ParseFragmentAsync(moduleUri, request.Source, token);
+        var parseResult = await parsing.ParseFragmentLiveAsync(moduleUri, request.Source, token);
         if (parseResult.SyntaxTree is null)
         {
             return new ExecuteResult
@@ -121,12 +119,6 @@ internal sealed class SessionExecuteHandler(
 
         return result;
     }
-
-    // the name of the project, and of every library it has - the standard library, the ones it references, and the ones they depend on.
-    private bool IsTaken(string moduleName)
-        => string.Equals(moduleName, libraries.ProjectName ?? RDCore.SDK.Workspace.RDCoreProject.DefaultName, StringComparison.OrdinalIgnoreCase)
-            || string.Equals(moduleName, RDCore.SDK.Runtime.StdLib.StandardLibrary.LibraryName, StringComparison.OrdinalIgnoreCase)
-            || libraries.Libraries.Priorities.ContainsKey(moduleName);
 
     private static ExecuteResult NotFound(string reason)
         => new() { Outcome = ExecutionOutcome.NotFound, ErrorMessage = reason };

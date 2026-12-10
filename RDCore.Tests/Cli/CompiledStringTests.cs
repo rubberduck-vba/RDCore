@@ -46,6 +46,7 @@ public sealed class CompiledStringTests
     // a comparison is made under the comparison mode of the module of the procedure that makes it (MS-VBAL §5.6.9.5), the callee's: "a" = "A" is True in
     // the Text one, and False in the Binary one, whichever module calls the other.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("Option Compare Binary", "Option Compare Text", " 1  0 ", DisplayName = "a Text class called from a Binary module")]
     [DataRow("Option Compare Text", "Option Compare Binary", " 0  1 ", DisplayName = "a Binary class called from a Text module")]
     public async Task StringsCompared_InAnotherModule_AreComparedUnderItsMode(string callerMode, string calleeMode, string expected)

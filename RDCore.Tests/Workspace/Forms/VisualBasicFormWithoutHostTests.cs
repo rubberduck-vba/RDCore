@@ -15,6 +15,7 @@ namespace RDCore.Tests.Workspace.Forms;
 /// something else, as it does where Microsoft Forms is not there for a UserForm.
 /// </summary>
 [TestClass]
+[TestCategory(TestCategories.Slow)]
 public sealed class VisualBasicFormWithoutHostTests
 {
     private const string Frm = "VERSION 5.00\r\n"

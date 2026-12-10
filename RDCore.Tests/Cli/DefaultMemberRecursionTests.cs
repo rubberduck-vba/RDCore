@@ -9,6 +9,7 @@ namespace RDCore.Tests.Cli;
 /// (recorded in Excel, 64-bit).
 /// </summary>
 [TestClass]
+[TestCategory(TestCategories.Slow)]
 [TestCategory("MS-VBAL 5.6.13 Index Expressions")]
 public sealed class DefaultMemberRecursionTests
 {

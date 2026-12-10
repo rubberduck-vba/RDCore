@@ -339,6 +339,7 @@ public sealed class LoadPictureTests
 
     // Visual Basic 6.0's LoadPicture is stdole's with its own arguments: Size picks the system's small icon or its large one, or the X by Y of vbLPCustom.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task VisualBasic6sLoadPicture_IsStdolesWithASize()
         => Printed(["847", "423", "847", "1270", "423", "1 265 529 True", "0 len 694 424DB602000000000000360000002800"], await RunVB6Async(
             "Set p = LoadPicture(D & \"three.ico\"): Debug.Print p.Width",
@@ -367,12 +368,14 @@ public sealed class LoadPictureTests
     // RD-VBA addition: a GIF one of whose pixels is its transparent color (this one's GIF has its color 0 transparent) is a bitmap of 32 bits per pixel under a
     // BITMAPV5HEADER (124 bytes) that states the alpha: 14 + 124 + 7 by 5 pixels of 4 bytes, where MS-VBA writes a bitmap of its color table.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task ASavedGifWithATransparentColor_IsABitmapThatKeepsTheAlpha()
         => Printed(["0 len 278 424D16010000000000008A0000007C00"], await RunAsync(
             "SavePicture LoadPicture(D & \"pic.gif\"), D & \"saved-pic.gif\": Debug.Print Err.Number & \" \" & Head(D & \"saved-pic.gif\")"));
 
     // RD-VBA addition: a PNG is written as a PNG, which keeps its alpha (its signature, then its IHDR chunk), and loads back at its size; MS-VBA does not load one.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task ASavedPng_IsAPng_ThatLoadsBackAtItsSize()
         => Printed(["0 89504E470D0A1A0A0000000D49484452", "1 159 106 True"], await RunAsync(
             "SavePicture LoadPicture(D & \"pic.png\"), D & \"saved-pic.png\": Debug.Print Err.Number & \" \" & Right(Head(D & \"saved-pic.png\"), 32)",

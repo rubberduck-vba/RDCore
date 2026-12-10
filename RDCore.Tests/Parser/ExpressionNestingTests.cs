@@ -48,6 +48,7 @@ public sealed class ExpressionNestingTests
         => string.Join(" ", await ModuleWorkspace.RunAsync([], $"Attribute VB_Name = \"Program\"\r\nPublic Sub Main()\r\n    Debug.Print {expression}\r\nEnd Sub\r\n"));
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public void AnExpressionNestedIn2500Others_IsRead()
     {
         // the literal is nested in the 2,500 parentheses around it.
@@ -60,6 +61,7 @@ public sealed class ExpressionNestingTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public void AnExpressionNestedIn2501Others_IsExpressionNestedTooDeeply_AtIt()
     {
         var result = Parse(Parenthesized(ModuleParser.MaxExpressionNesting + 1));
@@ -148,6 +150,7 @@ public sealed class ExpressionNestingTests
     // the ceiling of the parse (StackDepthGuardListener.MaxRuleDepth) is twice as deep as the deepest expression RD-VBA reads: a call nests the parse the
     // deepest of all the forms, 6 rules a level, and 2,500 nested calls are about 15,000 rules deep. The rules a level are counted between 100 and 200 levels.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("x = {0}", "Abs(")]
     [DataRow("x = {0}", "o.F(")]
     [DataRow("x = {0}", "F(a:=")]
@@ -164,6 +167,7 @@ public sealed class ExpressionNestingTests
     // passing it by name or ByVal nor printing it nests it in anything more. The parentheses after a bare call's name group its one argument, a level of their
     // own: `F (x)` nests x as `Call F((x))` does.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("x = {0}", 0)]
     [DataRow("Dim y(1 To {0}) As Long", 0)]
     [DataRow("Dim y({0} To 5) As Long", 0)]
@@ -212,6 +216,7 @@ public sealed class ExpressionNestingTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public void TwoArgumentsOfABareCallPastTheLimit_AreReportedOnce_AsInACallWithCall()
     {
         var past = ParenthesizedChain(ModuleParser.MaxExpressionNesting);
@@ -226,6 +231,7 @@ public sealed class ExpressionNestingTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public void TwoExpressionsPastTheLimit_AreEachReported()
     {
         var past = ParenthesizedChain(ModuleParser.MaxExpressionNesting + 1);
@@ -237,6 +243,7 @@ public sealed class ExpressionNestingTests
     // a directive's expression is read by the directive pass, a parse of its own, and has the same limit: the 1 of `-…-1` is nested in as many negations as
     // there are minus signs. A chain of negations is a fraction of a second for the directive pass to read this deep, where a chain of additions is seconds.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("#If {0} Then\r\nx = 1\r\n#End If")]
     [DataRow("#If False Then\r\n#ElseIf {0} Then\r\nx = 1\r\n#End If")]
     [DataRow("#Const LIMIT = {0}")]
@@ -256,16 +263,19 @@ public sealed class ExpressionNestingTests
 
     // what MS-VBA runs, RD-VBA runs: on the test's own thread, which is no larger than a thread of the language server.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task TwoThousandNestedParentheses_Run()
         => Assert.AreEqual("1", await RunAsync(Parenthesized(2000)));
 
     // a nested call costs its parse more than a parenthesis does, level for level: a few hundred calls are run, as deep as parentheses are, and how deep calls are
     // read is the count of parentheses and calls alike (AnExpressionAtTheLimit_IsRead_AndOnePast_IsExpressionNestedTooDeeply).
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task NestedCalls_Run()
         => Assert.AreEqual("1", await RunAsync(NestedAbs(250)));
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AChainOf2500Terms_Runs()
         => Assert.AreEqual("2500", await RunAsync(Chain(2500)));
 

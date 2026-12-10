@@ -20,6 +20,7 @@ namespace RDCore.Tests.Server.Configuration;
 /// its own - over the wire, with the handlers of the shell.
 /// </summary>
 [TestClass]
+[TestCategory(TestCategories.Slow)]
 public sealed class RubberduckIndenterWireTests
 {
     private static readonly string AppData = Path.Combine(Path.GetTempPath(), "rdcore-rubberduck-appdata");

@@ -436,6 +436,14 @@ internal sealed class ExtractMethodService(RenameService rename, IParsingClientS
             replacements.Add((duplicate, replacement));
         }
 
+        // MS-VBAL §3.4: a module the program reads from its live lines is neither read nor edited from the editor's parse (SplitRefusal).
+        if (RenameWorkspace.SplitMessageOf(
+            extraction.Part, extraction.Module, choices.Name,
+            edits.Keys.Select(key => extraction.Part.Modules.First(candidate => candidate.Key == key))) is { } split)
+        {
+            return (null, [], split);
+        }
+
         // the selection's module is edited as the extraction has its text, which a conversion of several routines has changed already.
         var formatting = options.Value.Formatting.ToOptions();
         var written = new Dictionary<string, WrittenModule>();

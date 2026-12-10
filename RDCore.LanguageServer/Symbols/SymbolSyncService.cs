@@ -391,6 +391,7 @@ internal sealed class SymbolSyncService(
         finally
         {
             Volatile.Write(ref _unsynced, failed);
+            parsing.Redefined();
         }
     }
 
@@ -635,6 +636,19 @@ internal sealed class SymbolSyncService(
         => ProjectModules.Collect(documents, parsing, projectRoot, workspaceRoot, token);
 
     public async Task SyncDocumentAsync(Uri documentUri, CancellationToken token)
+    {
+        try
+        {
+            await SyncDocumentCoreAsync(documentUri, token);
+        }
+        finally
+        {
+            // the host has been told of the document as it can be: the pulls that waited for it go on, as they do for a document that is no split one.
+            parsing.Redefined(documentUri);
+        }
+    }
+
+    private async Task SyncDocumentCoreAsync(Uri documentUri, CancellationToken token)
     {
         var host = orchestration.RuntimeEnvironment;
         await host.WaitForReadyAsync(token);

@@ -14,7 +14,7 @@ param(
 $ErrorActionPreference = "Stop"
 
 $Project = Join-Path $PSScriptRoot "../../RDCore.Tests/RDCore.Tests.csproj"
-$Filter = "TestCategory=Wide"
+$Filter = "TestCategory=Wide&TestCategory!=Slow"
 
 $Listed = @(& dotnet test $Project --configuration $Configuration --no-build --list-tests --filter $Filter)
 if ($LASTEXITCODE -ne 0) {

@@ -9,6 +9,7 @@ namespace RDCore.Tests.Cli;
 /// <c>Vl</c> writes its tag to <c>Trail</c>.
 /// </summary>
 [TestClass]
+[TestCategory(TestCategories.Slow)]
 public sealed class MemberCallArgumentOrderTests
 {
     internal static readonly (string Name, string Source) Box = ("Box", ModuleWorkspace.ClassModule("Box",

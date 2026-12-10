@@ -91,6 +91,7 @@ public sealed class ImplementedInterfaceMemberAnalyzerTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task TheFix_RemovesTheCode_AndKeepsTheHeaders_TheCommentsAbove_AndTheAttributes()
     {
         var source = ModuleWorkspace.ClassModule("IShape",

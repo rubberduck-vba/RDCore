@@ -50,6 +50,7 @@ public sealed class RedimTargetTests
         => CollectionAssert.AreEqual(new[] { expected }, await RunAsync([], Modules, ProgramWithoutProbe(body)));
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("ReDim Dyn(3)", "Debug.Print UBound(Globals.Dyn)", "3", DisplayName = "another module's array")]
     [DataRow("ReDim V(2)", "Debug.Print UBound(Globals.V)", "2", DisplayName = "another module's Variant")]
     [DataRow("ReDim Dyn(3): ReDim Preserve Dyn(4)", "Debug.Print UBound(Globals.Dyn)", "4", DisplayName = "Preserve")]

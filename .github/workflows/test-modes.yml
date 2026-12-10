@@ -52,4 +52,4 @@ jobs:
    - name: Test (Debug, ${{ matrix.mode }})
      env:
       MODE_ENV: ${{ matrix.env }}
-     run: env $MODE_ENV dotnet test RDCore.slnx --configuration Debug --no-build --verbosity normal --blame-hang-timeout 10m
+     run: env $MODE_ENV dotnet test RDCore.slnx --configuration Debug --no-build --verbosity normal --blame-hang-timeout 10m --filter "TestCategory!=Slow"

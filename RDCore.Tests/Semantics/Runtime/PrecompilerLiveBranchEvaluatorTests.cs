@@ -90,6 +90,7 @@ public sealed class PrecompilerLiveBranchEvaluatorTests
     // the condition is evaluated a call a level: the module's conditions are evaluated on a large-stack thread, from a thread no larger than one the
     // environment host defines a module's symbols on.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public void ACondition_NestedAsDeepAsRDVBAReads_IsEvaluated_OnASmallStack()
     {
         var parse = ParseSub("Sub Foo()\r\n#If DEBUGMODE + 0 Then\r\nx = 1\r\n#Else\r\nx = 2\r\n#End If\r\nEnd Sub\r\n");

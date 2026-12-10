@@ -11,6 +11,7 @@ namespace RDCore.Tests.Diagnostics;
 public sealed class DeclarationDesignFixTests
 {
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("Dim x As Long", "Private x As Long", DisplayName = "a variable")]
     [DataRow("Dim x As Long, y As String", "Private x As Long\r\nPrivate y As String", DisplayName = "two variables, each on a line of its own")]
     [DataRow("Dim x As Long, _\r\n    y As String", "Private x As Long\r\nPrivate y As String", DisplayName = "two variables on two lines")]
@@ -19,6 +20,7 @@ public sealed class DeclarationDesignFixTests
         => await AssertFixedAsync(RDCoreDiagnosticId.ModuleScopeDimDeclaration, [declaration], [written]);
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AModuleLevelDimOfSeveralNames_WrittenPrivate_KeepsTheTypeOfEach()
         => await AssertFixedAsync(RDCoreDiagnosticId.ModuleScopeDimDeclaration,
             ["Dim a, b As Long", "Public Sub Main()", "    Debug.Print TypeName(a); TypeName(b)", "End Sub"],
@@ -26,6 +28,7 @@ public sealed class DeclarationDesignFixTests
             runs: true);
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AModuleLevelDim_WrittenPrivate_HoldsWhatItHeld()
         => await AssertFixedAsync(RDCoreDiagnosticId.ModuleScopeDimDeclaration,
             ["Dim count As Long", "Public Sub Main()", "    count = 2", "    Bump", "    Debug.Print count", "End Sub", "Private Sub Bump()", "    count = count + 1", "End Sub"],
@@ -33,6 +36,7 @@ public sealed class DeclarationDesignFixTests
             runs: true);
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("    Dim a As Long, b As String", "    Dim a As Long\r\n    Dim b As String", DisplayName = "two locals")]
     [DataRow("    Dim a As Long, b As String, c As Double", "    Dim a As Long\r\n    Dim b As String\r\n    Dim c As Double", DisplayName = "three locals")]
     [DataRow("    Static a As Long, b As Long", "    Static a As Long\r\n    Static b As Long", DisplayName = "Static locals")]
@@ -43,6 +47,7 @@ public sealed class DeclarationDesignFixTests
         => await AssertFixedAsync(RDCoreDiagnosticId.MultipleDeclarations, ["Private Sub S()", declaration, "End Sub"], ["Private Sub S()", written, "End Sub"]);
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("Private a As Long, b As String", "Private a As Long\r\nPrivate b As String", DisplayName = "Private variables")]
     [DataRow("Public a As Long, b As String", "Public a As Long\r\nPublic b As String", DisplayName = "Public variables")]
     [DataRow("Private Const A As Long = 1, B As Long = 2", "Private Const A As Long = 1\r\nPrivate Const B As Long = 2", DisplayName = "Private constants")]
@@ -50,6 +55,7 @@ public sealed class DeclarationDesignFixTests
         => await AssertFixedAsync(RDCoreDiagnosticId.MultipleDeclarations, [declaration], [written]);
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AVariableOfNoType_DeclaredOnALineOfItsOwn_IsStillAVariant()
         => await AssertFixedAsync(RDCoreDiagnosticId.MultipleDeclarations,
             ["Public Sub Main()", "    Dim a, b As Long", "    Debug.Print TypeName(a); TypeName(b)", "End Sub"],
@@ -61,6 +67,7 @@ public sealed class DeclarationDesignFixTests
         => await AssertNoFixAsync(RDCoreDiagnosticId.MultipleDeclarations, "Private Sub S(ByVal x As Boolean)", "    If x Then Dim a As Long, b As Long", "End Sub");
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("Private Sub S(ByVal _\r\n    n As Long)", "Private Sub S(ByVal n As Long)", DisplayName = "after its modifier")]
     [DataRow("Private Sub S(ByVal n _\r\n    As Long)", "Private Sub S(ByVal n As Long)", DisplayName = "before its As clause")]
     [DataRow("Private Sub S(ByVal n As _\r\n    Long)", "Private Sub S(ByVal n As Long)", DisplayName = "inside its As clause")]
@@ -74,6 +81,7 @@ public sealed class DeclarationDesignFixTests
         => await AssertNoFixAsync(RDCoreDiagnosticId.MultilineParameterDeclaration, "Private Sub S(ByVal _", "    [n] As Long)", "End Sub");
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task TheValueParameterOfAPropertyLet_WrittenByRef_IsWrittenByVal()
         => await AssertFixedAsync(RDCoreDiagnosticId.MisleadingByRefParameter,
             ["Private mSize As Long", "Public Property Let Size(ByRef value As Long)", "    mSize = value", "End Property"],

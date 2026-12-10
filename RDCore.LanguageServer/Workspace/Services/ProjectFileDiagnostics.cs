@@ -11,19 +11,30 @@ namespace RDCore.LanguageServer.Workspace.Services;
 /// <summary>
 /// What is wrong with the projects of the workspace themselves, said of their <c>.rdproj</c>: each project on a circular reference of projects
 /// (RDC31001, <see cref="ProjectReferenceCycles"/>), and what the project analyzers of the extensions find of each project
-/// (<see cref="IProjectDiagnosticsProviders"/>).
+/// (<see cref="IProjectDiagnosticsProviders"/>), and a <c>.rdproj</c> that cannot be read (RDC31003, <see cref="IProjectFileService.Unreadable"/>).
 /// </summary>
 internal sealed class ProjectFileDiagnostics(
-    IWorkspaceProjects projects, IDiagnosticsPublisher publisher, IDisabledDiagnostics? disabled = null, IProjectDiagnosticsProviders? providers = null)
+    IWorkspaceProjects projects, IDiagnosticsPublisher publisher, IDisabledDiagnostics? disabled = null, IProjectDiagnosticsProviders? providers = null,
+    IProjectFileService? projectFile = null, IWorkspaceRefresh? refresh = null)
 {
-    // a core diagnostic the language server reports itself, of a project rather than of a module: the core extension's registry of RDC codes names it
-    // CircularProjectReference.
+    // core diagnostics the language server reports itself, of a project rather than of a module: the core extension's registry of RDC codes names them
+    // CircularProjectReference and ProjectFileUnreadable.
     internal static readonly RDCoreDiagnosticCode CircularProjectReference = new(RDCoreDiagnosticCode.CorePrefix, 31001);
+    internal static readonly RDCoreDiagnosticCode ProjectFileUnreadable = new(RDCoreDiagnosticCode.CorePrefix, 31003);
 
     private static readonly DiagnosticFactory Findings = new();
 
     private readonly SemaphoreSlim _publishing = new(1, 1);
     private HashSet<DocumentUri> _published = [];
+    private string? _unreadable;
+
+    /// <summary>
+    /// The finding of a <c>.rdproj</c> that cannot be read, with the reader's reason: an error at the place the reader stopped.
+    /// </summary>
+    /// <param name="unreadable">The project file and why it cannot be read.</param>
+    internal static Diagnostic Of(UnreadableProjectFile unreadable)
+        => Findings.FromAnalyzerFinding(new AnalyzerFinding(ProjectFileUnreadable, unreadable.Range, DiagnosticSeverity.Error,
+            string.Format(WorkspaceMessages.ProjectFileUnreadable, unreadable.Reason)));
 
     public async Task<IReadOnlyList<(DocumentUri Uri, IReadOnlyList<Diagnostic> Diagnostics)>> CurrentAsync(CancellationToken token)
     {
@@ -58,12 +69,32 @@ internal sealed class ProjectFileDiagnostics(
             }
         }
 
+        // a file that cannot be read is the one the workspace has as it was, or none: it is said of the file, whatever else is found of the project.
+        if (projectFile?.Unreadable is { } unreadable && !disabledCodes.Contains(ProjectFileUnreadable))
+        {
+            var uri = DocumentUri.FromFileSystemPath(unreadable.Path);
+            var own = found.FindIndex(each => each.Item1 == uri);
+            found.Add((uri, own < 0 ? [Of(unreadable)] : [Of(unreadable), .. found[own].Item2]));
+            if (own >= 0)
+            {
+                found.RemoveAt(own);
+            }
+        }
+
         return found;
     }
 
     // for a client that does not pull them; a .rdproj that has none now has the ones published before cleared.
     public async Task PublishAsync(CancellationToken token)
     {
+        // the findings of every module of the workspace say why they are of a module alone while the file cannot be read: they change as the file does, and
+        // a client that pulls them is asked to.
+        var unreadable = projectFile?.Unreadable?.Reason;
+        if (Interlocked.Exchange(ref _unreadable, unreadable) != unreadable)
+        {
+            refresh?.Changed();
+        }
+
         if (!publisher.IsEnabled)
         {
             return;

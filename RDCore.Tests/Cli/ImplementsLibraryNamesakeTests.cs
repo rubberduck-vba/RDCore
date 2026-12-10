@@ -9,6 +9,7 @@ namespace RDCore.Tests.Cli;
 /// declares a hidden <c>IShape</c> interface, and a workspace that references Excel and has an <c>IShape</c> class of its own implements its own.
 /// </summary>
 [TestClass]
+[TestCategory(TestCategories.Slow)]
 [TestCategory("MS-VBAL 5.2.4.2 Implements Directive")]
 public sealed class ImplementsLibraryNamesakeTests
 {

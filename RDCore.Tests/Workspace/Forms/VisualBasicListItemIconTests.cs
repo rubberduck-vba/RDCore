@@ -82,6 +82,7 @@ public sealed class VisualBasicListItemIconTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("Form7.List1", DisplayName = "a ListBox")]
     [DataRow("Form7.Combo1", DisplayName = "a ComboBox")]
     public async Task AnItemsIcon_IsTheProgramsOwnPicture_AndAnItemWithNoneIsNothing(string list)

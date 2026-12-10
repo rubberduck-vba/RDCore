@@ -112,25 +112,8 @@ public static class ReturnValueAnalysis
     // what the statement itself writes to, not what is in the blocks it guards: those are instructions of their own.
     private static bool Assigns(Instruction instruction, ProcedureSemanticModel model)
         => instruction.Node is { } statement
-           && ExpressionsOf(statement).Any(node =>
+           && FlowSymbols.ExpressionsOf(statement).Any(node =>
                model.Expressions.TryGetValue(node.Identity, out var fact)
                && fact.Binding == model.Procedure
                && fact.Flags.HasFlag(ValueExpressionSemanticFlags.AssignmentTarget));
-
-    private static IEnumerable<SyntaxNode> ExpressionsOf(SyntaxNode node)
-    {
-        foreach (var child in node.Children)
-        {
-            if (child is StatementNode)
-            {
-                continue;
-            }
-
-            yield return child;
-            foreach (var descendant in ExpressionsOf(child))
-            {
-                yield return descendant;
-            }
-        }
-    }
 }

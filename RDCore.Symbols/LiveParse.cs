@@ -1,0 +1,76 @@
+using RDCore.Runtime.LanguageCore.Static;
+using RDCore.SDK.Model.AST;
+using RDCore.SDK.Model.AST.Abstract;
+using RDCore.SDK.Model.Errors;
+using RDCore.SDK.Model.Source;
+using RDCore.SDK.Semantics;
+using RDCore.SDK.Semantics.Refactoring;
+using System.Collections.Immutable;
+
+namespace RDCore.Symbols;
+
+/// <summary>
+/// The one chooser of a module's parse: the parse of the text as written, or of the lines that are live (<strong>MS-VBAL §3.4</strong>).
+/// </summary>
+/// <remarks>
+/// A module whose blocks no branch splits (<see cref="SplitBlocks.Straddles"/>) is read the same either way, and the first parse stands. Any other is read
+/// again from its text with the dead branches and every directive line blanked, which keeps every position; the chosen parse is that one, with the
+/// directives and the designer of the first, and the first as <see cref="ModuleParseResult.First"/>.
+/// </remarks>
+public static class LiveParse
+{
+    /// <summary>
+    /// The parse to derive findings, symbols and the program from: <paramref name="first"/> itself when it stands; else the parse of the live lines.
+    /// </summary>
+    public static async Task<ModuleParseResult> OfAsync(
+        ModuleParseResult first, string text, ImmutableArray<SourceLocation> dead, Func<string, CancellationToken, Task<ModuleParseResult>> reparse,
+        CancellationToken token = default)
+        => LiveText(first, text, dead) is { } live ? Merged(first, await reparse(live, token).ConfigureAwait(false)) : first;
+
+    /// <summary>
+    /// <see cref="OfAsync"/> where the parser answers at once (the host that loads a program in process).
+    /// </summary>
+    public static ModuleParseResult Of(ModuleParseResult first, string text, ImmutableArray<SourceLocation> dead, Func<string, ModuleParseResult> reparse)
+        => LiveText(first, text, dead) is { } live ? Merged(first, reparse(live)) : first;
+
+    // the text to parse again, with every dead branch and every directive line blanked; null when the first parse stands.
+    private static string? LiveText(ModuleParseResult first, string text, ImmutableArray<SourceLocation> dead)
+    {
+        if (first.SyntaxTree is not { } tree || dead.IsDefaultOrEmpty)
+        {
+            return null;
+        }
+
+        var directives = ConditionalCompilationBlocks.DirectiveRangesOf(first.PrecompilerTrivia);
+        var grammarErrors = first.SyntaxErrors.Where(error => !IsOnALine(directives, error.Location)).ToImmutableArray();
+        return SplitBlocks.Straddles(tree, grammarErrors, dead)
+            ? TextLines.Blank(text, [.. dead.Where(branch => branch.Uri == tree.SourceLocation.Uri).Select(branch => branch.Range), .. directives])
+            : null;
+    }
+
+    // the chosen parse: the second's tree, with the directives and the designer of the first, the first as First, and every directive error once. A second
+    // that has no tree is no parse of the live lines, and the first stands.
+    private static ModuleParseResult Merged(ModuleParseResult first, ModuleParseResult second)
+    {
+        if (second.SyntaxTree is null)
+        {
+            return first;
+        }
+
+        // the second parse is of text with no directive: the errors of the directives are the first's alone.
+        var directives = ConditionalCompilationBlocks.DirectiveRangesOf(first.PrecompilerTrivia);
+        var directiveErrors = first.SyntaxErrors.Where(error => IsOnALine(directives, error.Location)
+            && !second.SyntaxErrors.Any(each => each.Location == error.Location && each.Description == error.Description));
+        return second with
+        {
+            PrecompilerTrivia = first.PrecompilerTrivia,
+            Designer = first.Designer,
+            First = first,
+            SyntaxErrors = [.. second.SyntaxErrors, .. directiveErrors],
+        };
+    }
+
+    // a range ends where the next line or body begins, which is no part of it.
+    private static bool IsOnALine(IReadOnlyList<SourceRange> ranges, SourceLocation location)
+        => ranges.Any(range => range.Start <= location.Range.Start && location.Range.Start < range.End);
+}

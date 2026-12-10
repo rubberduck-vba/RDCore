@@ -60,6 +60,7 @@ public sealed class TypeNameAndVarTypeTests
     #region conversions
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("CByte(1)", "Byte", "17")]
     [DataRow("CInt(1)", "Integer", "2")]
     [DataRow("CLng(1)", "Long", "3")]
@@ -168,6 +169,7 @@ public sealed class TypeNameAndVarTypeTests
     #region variables
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("Private x As Byte", "", "Byte", "17")]
     [DataRow("Private x As Integer", "", "Integer", "2")]
     [DataRow("Private x As Long", "", "Long", "3")]
@@ -218,6 +220,7 @@ public sealed class TypeNameAndVarTypeTests
     #region objects
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("Private x As Object", "", "Nothing", "9")]
     [DataRow("Private x As Object", "Set x = New Collection", "Collection", "9")]
     [DataRow("Private x As Object", "Set x = New Class1", "Class1", "9")]
@@ -275,6 +278,7 @@ public sealed class TypeNameAndVarTypeTests
     #region arrays
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("Private a() As Long", "", "Long()", "8195")]
     [DataRow("Private a(2) As Long", "", "Long()", "8195")]
     [DataRow("Private a() As Long", "ReDim a(1)", "Long()", "8195")]
@@ -344,6 +348,7 @@ public sealed class TypeNameAndVarTypeTests
     #region function results and parameters
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("Private Function F() As Integer\r\n    F = 1\r\nEnd Function", "Integer", "2")]
     [DataRow("Private Function F()\r\nEnd Function", "Empty", "0")]
     [DataRow("Private Function F() As Object\r\nEnd Function", "Nothing", "9")]
@@ -384,6 +389,7 @@ public sealed class TypeNameAndVarTypeTests
             "Typed 1, 1, 1"));
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("TypeName(VarType(1))", "Long")]
     [DataRow("TypeName(TypeName(1))", "String")]
     [DataRow("TypeName(IsArray(1))", "Boolean")]

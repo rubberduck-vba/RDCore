@@ -23,6 +23,7 @@ namespace RDCore.Tests.LanguageServer;
 /// the server has read the file: the notification is handled as it arrives, and the call waits for the changes that arrived before it.
 /// </summary>
 [TestClass]
+[TestCategory(TestCategories.Slow)]
 public sealed class AssistantToolsAfterFileChangesTests
 {
     // a cap on a hang, not a budget: each wait is on the answer itself.

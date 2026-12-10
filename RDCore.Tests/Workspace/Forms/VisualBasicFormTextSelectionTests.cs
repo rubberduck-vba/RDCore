@@ -9,6 +9,7 @@ namespace RDCore.Tests.Workspace.Forms;
 /// setting each does to the others. Each row is what Visual Basic 6.0 does (observed, native and p-code).
 /// </summary>
 [TestClass]
+[TestCategory(TestCategories.Slow)]
 public sealed class VisualBasicFormTextSelectionTests
 {
     private static string Form1() => string.Join("\r\n", [

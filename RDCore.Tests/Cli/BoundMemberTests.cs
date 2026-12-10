@@ -56,6 +56,7 @@ public sealed class BoundMemberTests
         => RunAsync(Classes, $"Attribute VB_Name = \"Program\"\r\nPublic Sub Main()\r\n{string.Join("\r\n", body)}\r\nEnd Sub\r\n");
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AProperty_WhoseLetOrSetIsDeclaredBeforeItsGet_IsReadThroughItsGet()
         => CollectionAssert.AreEqual(new[] { "level 5", "6", "True" }, await RunMainAsync(
             "Dim g As Gauge", "Set g = New Gauge",
@@ -66,6 +67,7 @@ public sealed class BoundMemberTests
             "Debug.Print g.Owner Is g"));
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AMemberOfAClass_IsReadAndCalled()
         => CollectionAssert.AreEqual(new[] { "3", "14", "15", "6" }, await RunMainAsync(
             "Dim c As Counter", "Set c = New Counter", "Dim I As Long",

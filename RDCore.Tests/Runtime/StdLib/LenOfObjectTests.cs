@@ -13,6 +13,7 @@ namespace RDCore.Tests.Runtime.StdLib;
 public sealed class LenOfObjectTests
 {
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("DfltNum", "2", "4")]
     [DataRow("DfltDbl", "3", "6")]
     [DataRow("DfltStr", "4", "8")]
@@ -34,6 +35,7 @@ public sealed class LenOfObjectTests
     public Task AVariantHoldingAnObject_IsMsVbasCorruptVariant() => Task.CompletedTask;
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("Object")]
     [DataRow("Variant")]
     public async Task AnObjectWithNoDefaultMember_IsError438(string declared)

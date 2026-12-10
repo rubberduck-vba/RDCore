@@ -119,7 +119,13 @@ public sealed class RuntimeCallStack : StackManager<CallStackFrame>, ICallStack
         if (_lightCount == _lights.Length)
         {
             Array.Resize(ref _lights, Math.Max(16, _lights.Length * 2));
-            Array.Resize(ref _spares, _lights.Length * SparesAPlace);
+        }
+
+        // the activation's place is the depth it is pushed at, frames under it counted (TakeSpare, Spare): an activation given its frame is at that depth when
+        // it returns.
+        if ((Depth + 1) * SparesAPlace > _spares.Length)
+        {
+            Array.Resize(ref _spares, Math.Max((Depth + 1) * SparesAPlace, _spares.Length * 2));
         }
 
         _lights[_lightCount++] = activation;
@@ -128,14 +134,14 @@ public sealed class RuntimeCallStack : StackManager<CallStackFrame>, ICallStack
 
     /// <summary>
     /// The activation running <paramref name="code"/> that last left the place of the stack the next activation without a frame goes in, when it left it
-    /// returning, without a frame: the next one may be it, begun again. It is taken: an activation that is on the stack is the spare of no place, so none is
-    /// made again while it runs.
+    /// returning in compiled code (<see cref="Spare"/>): the next one may be it, begun again. It is taken: an activation that is on the stack is the spare of
+    /// no place, so none is made again while it runs.
     /// </summary>
     /// <param name="code">What the next activation runs (<see cref="ILightActivation.Code"/>).</param>
     /// <returns><see langword="null"/> when none is.</returns>
     internal ILightActivation? TakeSpare(object code)
     {
-        var first = _lightCount * SparesAPlace;
+        var first = Depth * SparesAPlace;
         if (first >= _spares.Length)
         {
             return null;
@@ -160,14 +166,24 @@ public sealed class RuntimeCallStack : StackManager<CallStackFrame>, ICallStack
     internal void PopLight()
     {
         var top = --_lightCount;
+        Spare(_lights[top]);
+        _lights[top] = null!;
+    }
 
+    /// <summary>
+    /// Makes an activation compiled code put on the stack without a frame, which returned and is off the stack, the spare of the place it left
+    /// (<see cref="TakeSpare"/>): one given its frame while it ran is, as one that has none (<see cref="PopLight"/>). It is kept as it is, its popped frame
+    /// included: what its caller reads of its result, the caller reads after the pop, and the activation is begun again only once taken.
+    /// </summary>
+    /// <param name="activation">The activation.</param>
+    internal void Spare(ILightActivation activation)
+    {
         // first among the place's spares, the others moved down into the place of one taken, or the oldest dropped when none was.
-        var first = top * SparesAPlace;
+        var first = Depth * SparesAPlace;
         var free = Array.IndexOf(_spares, null, first, SparesAPlace);
         var last = free < 0 ? first + SparesAPlace - 1 : free;
         Array.Copy(_spares, first, _spares, first + 1, last - first);
-        _spares[first] = _lights[top];
-        _lights[top] = null!;
+        _spares[first] = activation;
     }
 
     /// <summary>

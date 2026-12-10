@@ -125,6 +125,7 @@ public sealed class HostExecuteHandlerTests
     // a statement typed at a stop runs in an activation of the program that waits (rdcore/host/debug/execute): a request that runs one as a procedure of its
     // own is refused and runs nothing: the program waits where it stopped, and goes on with what it had.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AnImmediateRun_IsRefused_AndTheProgramThatWaits_KeepsWaiting()
     {
         var source = ModuleWithDeclarations("Public Total As Long", "Total = 1", "Stop", "Debug.Print Total")

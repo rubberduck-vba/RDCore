@@ -80,6 +80,7 @@ public sealed class CompiledNestedTextCallTests
         "End Function"]);
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("s = \"(\" & G.Size & \")\"", 3, "| (3) ; 3 |", DisplayName = "a member of an object variable")]
     [DataRow("s = \"k\" & G.Kind", 3, "| k7 ; 3 |", DisplayName = "a member of an Enum type")]
     [DataRow("s = \"a\" & this.G.Size", 3, "| a3 ; 3 |", DisplayName = "a member of an object field of a record")]
@@ -104,6 +105,7 @@ public sealed class CompiledNestedTextCallTests
             "    Next"), "Outer", 3, classes: Gadget()), "| r3 ; 3 |");
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("Debug.Print \"(\" & G.Size & \")\"", "| (1) ; (2) ; (3) ; end ; 3 |", DisplayName = "an item that calls")]
     [DataRow("Debug.Print \"a\" & G.Size; G.Title", "| a1t ; a2t ; a3t ; end ; 3 |", DisplayName = "a String public variable read after the call")]
     public async Task ACallInsideAnItemOfDebugPrint_IsCompiled(string statement, string printed)
@@ -128,6 +130,7 @@ public sealed class CompiledNestedTextCallTests
 
     // an error raised inside the call goes to the handler of the caller, as the interpreter's does, in compiled code; the calls right of it are not made.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("s = \"a\" & G.Size & G.Failing & G.Size", DisplayName = "a String Let")]
     [DataRow("Debug.Print \"a\" & G.Size & G.Failing & G.Size", DisplayName = "an item of Debug.Print")]
     public async Task AnErrorRaisedInsideTheCall_GoesToTheCallersHandler_TheCallsMadeOnce(string statement)
@@ -140,6 +143,7 @@ public sealed class CompiledNestedTextCallTests
             "    Outer = \"e\" & Err.Number"), "Outer", 2, classes: Gadget()), "| e13 ; 2 |");
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AnErrorRaisedInsideTheCall_UnhandledAnywhere_EndsTheProgramWhereTheInterpreterEndsIt()
     {
         var observed = await CompiledNestedCallTests.AssertAlikeAsync(Looping("String",
@@ -159,6 +163,7 @@ public sealed class CompiledNestedTextCallTests
 
     // a String function, of a standard module or a member of an object, holds its result without a frame: every call is made directly.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("s = \"a\" & G.Named", 3, "| an3 ; 3 |", DisplayName = "a member of an object variable")]
     [DataRow("s = \"a\" & this.G.Named", 3, "| an3 ; 3 |", DisplayName = "a member of an object field of a record")]
     [DataRow("s = \"a\" & Label(i)", 3, "| aL3 ; 0 |", DisplayName = "a function of a standard module")]
@@ -212,6 +217,7 @@ public sealed class CompiledNestedTextCallTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("s = \"a\" & G.Named & G.FailingText & G.Named", DisplayName = "a String Let")]
     [DataRow("Debug.Print \"a\" & G.Named & G.FailingText & G.Named", DisplayName = "an item of Debug.Print")]
     [DataRow("s = \"a\" & G.Named & G.Failing & G.Named", DisplayName = "a call of a whole number after it")]
@@ -236,6 +242,7 @@ public sealed class CompiledNestedTextCallTests
     // Chr$ of a code that names no character fails after the calls: the interpreter is given the String the first returned, and raises the error without
     // making either again.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AnErrorAfterACallThatReturnsAString_UnderResumeNext_TheCallsMadeOnce()
         => StringAssert.Contains(await CompiledNestedCallTests.AssertAlikeAsync(Looping("String",
             "    On Error Resume Next",

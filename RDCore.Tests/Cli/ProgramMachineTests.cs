@@ -355,6 +355,7 @@ public sealed class ProgramMachineTests
 
     // a document module's object is its host's document: a machine invokes no member of one.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public Task AMemberOfADocumentModule_IsNotFound()
         => ModuleWorkspace.InspectAsync([], "Public Sub Main()\r\nEnd Sub\r\n", async (provider, first, _) =>
         {

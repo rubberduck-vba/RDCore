@@ -10,6 +10,7 @@ namespace RDCore.Tests.Cli;
 /// raises 13 instead, as the <c>IDispatch</c> the call goes through makes it. Each row is what VB6 does (observed in VB6, native code).
 /// </summary>
 [TestClass]
+[TestCategory(TestCategories.Slow)]
 [TestCategory("MS-VBAL 5.5.1.2.13 Let-coercion to and from a class or Object or Nothing")]
 public sealed class ByValObjectArgumentTests
 {

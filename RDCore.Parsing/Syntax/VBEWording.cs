@@ -52,14 +52,21 @@ internal static class VBEWording
     /// <param name="afterAProcedure">Whether the text parsed is of the module after one of its procedures, a part of it parsed on its own.</param>
     /// <returns>The range MS-VBA marks, in the coordinates of the parse's own text, and its message.</returns>
     public static (SourcePosition Start, SourcePosition End, string Message) OfAName(ITokenStream tokens, ParserRuleContext name, bool afterAProcedure)
+        => OfAName(tokens, name, name.Start, name.Stop, afterAProcedure);
+
+    /// <summary>
+    /// The same for a name written with the tokens <paramref name="first"/> to <paramref name="last"/> of the rule <paramref name="name"/>.
+    /// </summary>
+    public static (SourcePosition Start, SourcePosition End, string Message) OfAName(ITokenStream tokens, ParserRuleContext name, IToken first, IToken last,
+        bool afterAProcedure)
     {
-        if (afterAProcedure || ReadLineByLine(name, name.Start))
+        if (afterAProcedure || ReadLineByLine(name, first))
         {
-            var (start, end) = LineOf(tokens, name.Start);
+            var (start, end) = LineOf(tokens, first);
             return (start, end, Exceptions.VBCompileError_SyntaxError_Verbose);
         }
 
-        return (new SourcePosition(name.Start.Line - 1, name.Start.Column), EndOf(name.Stop), Exceptions.VBCompileError_ExpectedIdentifier_Verbose);
+        return (new SourcePosition(first.Line - 1, first.Column), EndOf(last), Exceptions.VBCompileError_ExpectedIdentifier_Verbose);
     }
 
     // whether MS-VBA reads the line the token is on line by line: in the block of a procedure, after its header where the parse failed to read the block's
@@ -81,6 +88,20 @@ internal static class VBEWording
         }
 
         return false;
+    }
+
+    // the procedure a rule is in, if it is in one.
+    public static ParserRuleContext? ProcedureOf(RuleContext? context)
+    {
+        for (; context is not null; context = context.Parent)
+        {
+            if (context is ParserRuleContext procedure && IsAProcedure(procedure))
+            {
+                return procedure;
+            }
+        }
+
+        return null;
     }
 
     private static bool IsAProcedure(ParserRuleContext context)
@@ -152,6 +173,13 @@ internal static class VBEWording
         if (before is { Type: VBALexer.FRIEND })
         {
             return Exceptions.VBCompileError_ExpectedSubOrFunctionOrProperty_Verbose;
+        }
+
+        // a word after the visibility of a declaration is the name of a variable or a constant, which it cannot be (Private Scale As Double): the parse's
+        // dead ends are the procedures', which no word but their own keyword begins.
+        if (before is { Type: VBALexer.PRIVATE or VBALexer.PUBLIC or VBALexer.GLOBAL or VBALexer.DIM } && char.IsLetter(offending.Text[0]))
+        {
+            return Exceptions.VBCompileError_ExpectedIdentifier_Verbose;
         }
 
         var (rules, next) = Ahead(parser, exception);

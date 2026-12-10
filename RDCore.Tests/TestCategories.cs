@@ -12,4 +12,11 @@ internal static class TestCategories
     /// 1000 tests (<c>tools/ci/Invoke-WideTests.ps1</c> counts them, and fails above that).
     /// </summary>
     public const string Wide = "Wide";
+
+    /// <summary>
+    /// The tests that take longer than about 200 ms, which continuous integration leaves out (<c>--filter TestCategory!=Slow</c>): the end-to-end classes
+    /// that start the platform's processes, and the few tests whose subject takes long to cover (a sweep of the benchmark corpus). They run on demand, in
+    /// the Slow Tests workflow (<c>.github/workflows/slow-tests.yml</c>), or with <c>dotnet test RDCore.slnx --filter TestCategory=Slow</c>.
+    /// </summary>
+    public const string Slow = "Slow";
 }

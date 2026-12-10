@@ -293,7 +293,8 @@ public static class ModuleAssembly
 
     // one module of the parts: the first part's tree, with every part's declarations, then every part's procedures, so that the module declares its names
     // before its procedures as one file writes them; every part's trivia, directives and syntax errors; the first part's line ending and designer. Each
-    // node keeps its identity and its location, in its own part's file.
+    // node keeps its identity and its location, in its own part's file. The parse of the text as written (ModuleParseResult.First) of each part that has one
+    // is assembled the same way, from the parts' own where one has none, so that what it says of the excluded branches covers every part.
     private static ModuleParseResult Assembled(IReadOnlyList<ModulePart> parts)
     {
         var trees = parts.Select(part => part.Parse.SyntaxTree!).ToArray();
@@ -311,6 +312,9 @@ public static class ModuleAssembly
             PrecompilerTrivia = [.. parts.SelectMany(part => part.Parse.PrecompilerTrivia)],
             SyntaxErrors = [.. parts.SelectMany(part => part.Parse.SyntaxErrors)],
             BlockModules = [],
+            First = parts.Any(part => part.Parse.First is not null)
+                ? Assembled([.. parts.Select(part => part with { Parse = part.Parse.First ?? part.Parse })])
+                : null,
         };
     }
 

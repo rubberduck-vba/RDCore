@@ -11,6 +11,7 @@ namespace RDCore.Tests.Workspace.Forms;
 /// program adds and removes at run time, with the errors and the events VB6 has (measured in VB6, native and p-code alike).
 /// </summary>
 [TestClass]
+[TestCategory(TestCategories.Slow)]
 public sealed class VisualBasicFormRunTimeControlsTests
 {
     // Frame1 and Command1, in the file's order; a WithEvents variable whose handlers print what they handle, and a handler named for a control added at run time,

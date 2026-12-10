@@ -136,4 +136,28 @@ public sealed class SessionSymbolsObjectInstanceTests
         Assert.AreSame(found, again);
         Assert.AreEqual(0, allocated);
     }
+
+    // an object of a class whose layout the session found already is its instance alone: making it allocates what an instance of a class with no field
+    // allocates, once one was made, with nothing made to find the layout.
+    [TestMethod]
+    public void CreateInstance_OfAClassWhoseLayoutIsKnown_AllocatesTheInstanceAlone()
+    {
+        var classModule = ClassModule();
+        var session = RuntimeSessionComposer.Compose(new RuntimeEnvironmentProfile(Is64Bit: true, 0, 1252, false), new Provider([classModule]));
+        _ = session.Symbols.CreateInstance(new VBRuntimeObjectId(), classModule);
+        _ = new ObjectInstance(new VBRuntimeObjectId(), classModule, session.Storage);
+        var (alone, made) = (new VBRuntimeObjectId(), new VBRuntimeObjectId());
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var instance = new ObjectInstance(alone, classModule, session.Storage);
+        var instanceAllocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        before = GC.GetAllocatedBytesForCurrentThread();
+        var created = session.Symbols.CreateInstance(made, classModule);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.AreEqual(alone, instance.ObjectId);
+        Assert.AreEqual(made, created.ObjectId);
+        Assert.IsGreaterThan(0L, instanceAllocated);
+        Assert.AreEqual(instanceAllocated, allocated);
+    }
 }

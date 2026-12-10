@@ -14,6 +14,7 @@ namespace RDCore.Tests.LanguageServer;
 /// and a staged file whose .frx changed since it was staged is deleted before the client renames it.
 /// </summary>
 [TestClass]
+[TestCategory(TestCategories.Slow)]
 public sealed class WillRenameStagedFilesWireTests
 {
     // a cap on a hang, not a budget: each wait is on the answer itself.

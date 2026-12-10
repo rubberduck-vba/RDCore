@@ -46,6 +46,7 @@ public sealed class ProgramControlOverTheConnectionTests
         "End Sub") + "\r\n";
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task APause_SentWhileAResumedProgramRuns_StopsIt_AndTheResumeAnswersSuspended()
         => await ConnectedAsync(async (provider, client, resumed) =>
         {
@@ -62,6 +63,7 @@ public sealed class ProgramControlOverTheConnectionTests
         });
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task ATerminate_SentWhileAResumedProgramRuns_EndsIt()
         => await ConnectedAsync(async (provider, client, resumed) =>
         {
@@ -78,6 +80,7 @@ public sealed class ProgramControlOverTheConnectionTests
 
     // the breakpoint is answered while the program runs, and the program waits at it from then on: in the loop it was running when the breakpoint was set.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task ABreakpoint_SetWhileAResumedProgramRuns_IsAnsweredAtOnce_AndTheProgramWaitsAtIt()
         => await ConnectedAsync(async (provider, client, resumed) =>
         {

@@ -25,6 +25,7 @@ namespace RDCore.Tests.LanguageServer;
 /// hierarchical <see cref="DocumentSymbol"/> shape) is exercised the same way a real editor would use it.
 /// </summary>
 [TestClass]
+[TestCategory(TestCategories.Slow)]
 public sealed class DocumentSymbolIntegrationTests
 {
     private const string WorkspaceRoot = @"c:\ws";

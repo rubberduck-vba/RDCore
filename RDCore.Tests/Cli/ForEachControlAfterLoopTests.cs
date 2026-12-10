@@ -16,6 +16,7 @@ namespace RDCore.Tests.Cli;
 /// error, and <c>TypeName(x)</c>.
 /// </remarks>
 [TestClass]
+[TestCategory(TestCategories.Slow)]
 [TestCategory("MS-VBAL 5.4.2.4 For Each Statement")]
 public sealed class ForEachControlAfterLoopTests
 {

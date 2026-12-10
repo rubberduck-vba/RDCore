@@ -34,6 +34,7 @@ namespace RDCore.Tests.LanguageServer;
 /// they are, and leaves them to the host's container, which made them and is the one that disposes them.
 /// </summary>
 [TestClass]
+[TestCategory(TestCategories.Slow)]
 public sealed class LanguageServerContainersTests
 {
     // a cap on a hang: each wait is on the event itself, which a loaded machine brings as late as it does.

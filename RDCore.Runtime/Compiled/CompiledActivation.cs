@@ -1389,6 +1389,14 @@ public sealed partial class CompiledActivation : ILightActivation
         callee.LetGoOfMe();
         if (outcome.Kind is RuntimeExecutionOutcomeKind.ExitProcedure)
         {
+            // a callee made without a frame (its procedure known), given one while it ran, which ran its compiled code to the end, is the spare of its place
+            // as one that still has none is (PopLight). It is made so after its pop: a Class_Terminate the end of its frame runs takes no spare of it while
+            // this activation has its result to read.
+            if (callee is { _frame: not null, _procedure: not null, _handedOver: false } && _stack is { } stack)
+            {
+                stack.Spare(callee);
+            }
+
             return true;
         }
 

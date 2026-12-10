@@ -163,6 +163,18 @@ public sealed class ScriptingFileSystemTests
                 "t.Close",
             ]));
 
+    // a text opened for reading that may be created, and is not there, is created empty: it reads nothing.
+    [TestMethod]
+    public async Task AMissingTextOpenedForReading_ThatMayBeCreated_IsCreatedEmpty()
+        => Printed(["True 0 True"], await RunAsync(Unreferenced,
+        [
+            Made,
+            "a = fso.BuildPath(r, \"new.txt\")",
+            "Set t = fso.OpenTextFile(a, 1, True)",
+            "Debug.Print fso.FileExists(a) & \" \" & FileLen(a) & \" \" & t.AtEndOfStream",
+            "t.Close",
+        ]));
+
     // a Unicode file is UTF-16LE after its byte order mark; any other is in the environment's ANSI code page, which StrConv converts with.
     [TestMethod]
     public async Task ATextFile_IsUnicodeOrANSI_AsItIsOpened()

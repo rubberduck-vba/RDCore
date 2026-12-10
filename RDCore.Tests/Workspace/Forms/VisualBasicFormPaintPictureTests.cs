@@ -142,6 +142,7 @@ public sealed class VisualBasicFormPaintPictureTests
     [DataRow("Form7.PaintPicture p, 240, 130", "Form7", "242, 132|255, 145|260, 150", "563412 FF8000 808080", DisplayName = "on the form")]
     [DataRow("Form7.PaintOwn p", "Form7", "242, 132", "563412", DisplayName = "Me.PaintPicture in the form's own code")]
     [DataRow("With Form7.Picture1: .PaintPicture p, 30, 30: End With", "Form7.Picture1", "32, 32", "563412", DisplayName = "the With block's object")]
+    [TestCategory(TestCategories.Slow)]
     public async Task PaintPicture_DrawsThePicture_AsVB6Does(string paint, string target, string points, string expected)
     {
         var reads = string.Join(" & \" \" & ", points.Split('|').Select(point => $"At({target}, {point})"));
@@ -153,6 +154,7 @@ public sealed class VisualBasicFormPaintPictureTests
 
     // a late-bound call raises 13 for a value other than an object, as VB6 does.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("vStr", "13", DisplayName = "late-bound, a Variant holding a String is 13")]
     [DataRow("vLng", "13", DisplayName = "late-bound, a Variant holding a number is 13")]
     [DataRow("n", "91", DisplayName = "late-bound, Nothing is 91")]

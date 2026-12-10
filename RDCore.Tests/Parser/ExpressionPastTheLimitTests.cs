@@ -25,6 +25,7 @@ namespace RDCore.Tests.Parser;
 /// environment host, the static pass, a hover, the references of a name, the hints of a call - is handed a tree deeper than the limit.
 /// </summary>
 [TestClass]
+[TestCategory(TestCategories.Slow)]
 [TestCategory("RD-VBAL 2.6.1 Syntax Errors")]
 public sealed class ExpressionPastTheLimitTests
 {
@@ -156,7 +157,7 @@ public sealed class ExpressionPastTheLimitTests
         => AssertPrunedWhereWritten(statement, shape);
 
     // what is kept as text is not analyzed (RD-VBAL 2.6.1): no check of the static pass reports on it, wherever it is written, and the error the parser
-    // reported is the module's only one.
+    // reported is the module's only one. Each row loads a workspace of 3,000 levels, which takes a second or more.
     [TestMethod]
     [DataRow("x = {0}", "parentheses")]
     [DataRow("x = 1 + {0}", "chain")]

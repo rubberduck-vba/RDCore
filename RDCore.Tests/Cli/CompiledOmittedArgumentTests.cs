@@ -79,6 +79,7 @@ public sealed class CompiledOmittedArgumentTests
     // a function of a standard module called with its Optional arguments left out, with empty parentheses and named by itself: a Variant given Missing, or
     // the String it declares as its default, passed by reference; a Long given its default.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AProcedureCall_LeavingOutItsOptionalArguments_IsCompiled()
         => await AssertCalledAsync(Program(
             "Public Sub Main()",

@@ -60,6 +60,7 @@ public sealed class ConstantsModuleLoadTests
     private static WorkspaceLibraries Excel => new(["Excel"], new DirectoryLibrarySource(new FileSystem(), Symbols));
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [TestCategory("MS-VBAL 5.6.10 Simple Name Expressions")]
     public async Task WithExcelReferenced_ConstantsIsThisModule_AndExcelsConstantsAreStillExcels()
         // a referenced project's procedural module comes before the members of a referenced project's modules (MS-VBAL §5.6.10), so Constants is this module
@@ -68,6 +69,7 @@ public sealed class ConstantsModuleLoadTests
             "Debug.Print Len(Constants.vbCrLf)", "Debug.Print Excel.Constants.xlAll", "Debug.Print xlAll", "Dim c As Excel.Constants", "c = xlAll", "Debug.Print c"), Excel));
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [TestCategory("MS-VBAL 5.6.10 Simple Name Expressions")]
     public async Task WithExcelReferenced_AConstantOfExcelsEnum_IsNotAMemberOfThisModule()
     {
@@ -80,6 +82,7 @@ public sealed class ConstantsModuleLoadTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [TestCategory("MS-VBAL 5.6.4 Type Binding Context")]
     [DataRow(true, DisplayName = "with Excel referenced")]
     [DataRow(false, DisplayName = "with the standard library alone")]
@@ -95,6 +98,7 @@ public sealed class ConstantsModuleLoadTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [TestCategory("MS-VBAL 5.6.4 Type Binding Context")]
     public async Task WithExcelReferenced_AsExcelConstants_IsExcelsEnum_AsAParameterAndAResult()
     {
@@ -105,6 +109,7 @@ public sealed class ConstantsModuleLoadTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [TestCategory("MS-VBAL 5.6.4 Type Binding Context")]
     public async Task WithExcelReferenced_AsExcelConstants_IsExcelsEnum_AsALocalConstantsType()
     {
@@ -117,6 +122,7 @@ public sealed class ConstantsModuleLoadTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [TestCategory("MS-VBAL 5.6.4 Type Binding Context")]
     [DataRow(true, DisplayName = "with Excel referenced")]
     [DataRow(false, DisplayName = "with the standard library alone")]

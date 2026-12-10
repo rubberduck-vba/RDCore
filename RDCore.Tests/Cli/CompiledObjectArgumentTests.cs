@@ -10,6 +10,7 @@ namespace RDCore.Tests.Cli;
 /// of last. A program runs the same either way.
 /// </summary>
 [TestClass]
+[TestCategory(TestCategories.Slow)]
 public sealed class CompiledObjectArgumentTests
 {
     private static readonly (string Name, string Source)[] Classes =

@@ -25,6 +25,7 @@ namespace RDCore.Tests.Workspace.Forms;
 /// A declaration of the root's code shadows the base member of its name. The base class's name is not a value.
 /// </summary>
 [TestClass]
+[TestCategory(TestCategories.Slow)]
 public sealed class VisualBasicUserControlLanguageTests
 {
     private const string UserControlRoot = "VB.UserControl";

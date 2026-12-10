@@ -66,21 +66,73 @@ public sealed class StdLibSymbolProvider : ISymbolProvider
         _is64Bit = is64Bit;
     }
 
-    private static readonly System.Collections.Concurrent.ConcurrentDictionary<(string Root, bool Is64Bit), IReadOnlyList<Symbol>> _provided = new();
+    // a bound, not a tuning: the symbols are held for the latest composed workspaces only, most recently composed last. A language server composes one; a
+    // process that composes many (a test run) would otherwise keep a copy of the library, addressed under its own root, for each.
+    internal const int LatestComposedWorkspaces = 8;
+    private static readonly List<((string Root, bool Is64Bit, string Language) Key, IReadOnlyList<Symbol> Symbols)> _provided = [];
 
     /// <summary>
-    /// The symbols of the library under a workspace, read once for each workspace and pointer width: what a composition of the workspace binds names among,
-    /// every time one is composed (a completion list, a signature, a rename).
+    /// The symbols of the library under a workspace, read once for each workspace, pointer width and language of the user interface: what a composition of
+    /// the workspace binds names among, every time one is composed (a completion list, a signature, a rename).
     /// </summary>
     /// <remarks>
-    /// The library is the platform's, and does not change while it runs; its symbols are immutable records, so the same ones serve every composition. Reading
-    /// them is not free - every member of every module of the library, described - and a composition reads them twice, once for each of its passes.
+    /// The library is the platform's, and does not change while it runs; its symbols are immutable records, so the same ones serve every composition of a
+    /// workspace. Reading them is not free (every member of every module of the library, described in the language of the user interface), and a composition
+    /// reads them twice, once for each of its passes. The symbols of the 8 most recently composed workspaces are held: a process that composes more reads a
+    /// workspace's again when it comes back to one.
+    /// <para>
+    /// A runtime session reads its own (<see cref="ProvideSymbols"/>): what it binds to a symbol of the library lives as long as the symbol does.
+    /// </para>
     /// </remarks>
     /// <param name="workspaceRoot">The workspace the symbols are addressed under.</param>
     /// <param name="is64Bit">The pointer width of the environment the symbols are for.</param>
     public static IReadOnlyList<Symbol> SymbolsUnder(Uri workspaceRoot, bool is64Bit)
-        => _provided.GetOrAdd((workspaceRoot.AbsoluteUri, is64Bit), _ => [.. new StdLibSymbolProvider(workspaceRoot, is64Bit).ProvideSymbols()]);
+    {
+        var key = (workspaceRoot.AbsoluteUri, is64Bit, System.Globalization.CultureInfo.CurrentUICulture.Name);
+        lock (_provided)
+        {
+            if (Held(key) is { } held)
+            {
+                return held;
+            }
+        }
 
+        IReadOnlyList<Symbol> read = [.. new StdLibSymbolProvider(workspaceRoot, is64Bit).ProvideSymbols()];
+        lock (_provided)
+        {
+            // a composition of the same workspace that read them meanwhile is the one held: every composition of it binds among the same symbols.
+            if (Held(key) is { } held)
+            {
+                return held;
+            }
+
+            _provided.Add((key, read));
+            if (_provided.Count > LatestComposedWorkspaces)
+            {
+                _provided.RemoveAt(0);
+            }
+
+            return read;
+        }
+    }
+
+    // the symbols held for the workspace, moved to the most recently composed; under the lock.
+    private static IReadOnlyList<Symbol>? Held((string Root, bool Is64Bit, string Language) key)
+    {
+        var index = _provided.FindIndex(entry => entry.Key == key);
+        if (index < 0)
+        {
+            return null;
+        }
+
+        var entry = _provided[index];
+        _provided.RemoveAt(index);
+        _provided.Add(entry);
+        return entry.Symbols;
+    }
+
+    // a session's own: the runtime binds what it calls to the symbols it defines (a callable binding of each procedure, for as long as the symbol lives),
+    // so symbols shared with the language server, or with another session, would keep every session that bound them.
     /// <inheritdoc/>
     public IEnumerable<Symbol> ProvideSymbols()
     {

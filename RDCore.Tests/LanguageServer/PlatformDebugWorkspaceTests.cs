@@ -33,6 +33,7 @@ public sealed class PlatformDebugWorkspaceTests : IDisposable
     private readonly IParsingClientService _parsing = Substitute.For<IParsingClientService>();
     private readonly ISymbolSyncService _symbols = Substitute.For<ISymbolSyncService>();
     private readonly IWorkspaceReloadService _reload = Substitute.For<IWorkspaceReloadService>();
+    private readonly IReferencedLibraryService _libraries = Substitute.For<IReferencedLibraryService>();
     private readonly IPlatformOrchestrationService _orchestration = Substitute.For<IPlatformOrchestrationService>();
     private readonly IRDCoreClientApp _host = Substitute.For<IRDCoreClientApp>();
 
@@ -68,6 +69,7 @@ public sealed class PlatformDebugWorkspaceTests : IDisposable
         _symbols.Unsynced.Returns(new Dictionary<string, string>());
         _reload.ReloadFilesAsync(Arg.Any<IReadOnlyList<Uri>>(), Arg.Any<CancellationToken>()).Returns(WorkspaceReloadResult.Unchanged);
         _reload.WhenIdleAsync(Arg.Any<CancellationToken>()).Returns(Task.CompletedTask);
+        _libraries.Libraries.Returns(RDCore.SDK.Runtime.Libraries.ReferencedLibraries.None);
 
         // the components are up, and are not lost.
         foreach (var component in new[] { _host, Substitute.For<IRDCoreClientApp>() })
@@ -177,13 +179,16 @@ public sealed class PlatformDebugWorkspaceTests : IDisposable
     {
         var services = Substitute.For<IServiceProvider>();
         return new PlatformDebugWorkspace(services, Substitute.For<IServerStateProvider>(), _orchestration, workspace, _parsing, _symbols,
-            new WorkspacePrograms(services, _orchestration, _documents, _parsing, _symbols, _reload, fileSystem), options,
+            new WorkspacePrograms(services, _orchestration, _documents, _parsing, _symbols, _reload, fileSystem, options, _libraries), options,
             NullLogger<PlatformDebugWorkspace>.Instance);
     }
 
-    private async Task<PlatformDebugWorkspace> OpenedAsync()
+    // the workspace of the folder the test made, or of the one it names.
+    private async Task<PlatformDebugWorkspace> OpenedAsync(string? root = null)
     {
-        var options = Options.Create(new SdkAppOptions { Workspace = new SdkWorkspaceOptions { WorkspaceUri = _root } });
+        root ??= _root;
+        _documents.WorkspaceRoot.Returns(root);
+        var options = Options.Create(new SdkAppOptions { Workspace = new SdkWorkspaceOptions { WorkspaceUri = root } });
         var workspace = Workspace(Substitute.For<IWorkspaceService>(), new System.IO.Abstractions.FileSystem(), options);
         await workspace.OpenAsync(CancellationToken.None);
         return workspace;
@@ -471,7 +476,7 @@ public sealed class PlatformDebugWorkspaceTests : IDisposable
     public async Task AStatementOfTheDebugConsole_RunsInAModuleNoModuleOfTheProjectCanBeNamed()
     {
         List("DebugConsole", _root, "Public Sub Main()\r\nEnd Sub\r\n");
-        _parsing.ParseFragmentAsync(Arg.Any<Uri>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
+        _parsing.ParseFragmentLiveAsync(Arg.Any<Uri>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
             .Returns(call => FileLevelStatementsOn.Parser().Parse((Uri)call[0], (string)call[1]));
         string? synced = null;
         _symbols.SyncModuleAsync(Arg.Do<string>(name => synced = name), Arg.Any<ModuleParseResult>(), Arg.Any<CancellationToken>(), true)
@@ -486,5 +491,124 @@ public sealed class PlatformDebugWorkspaceTests : IDisposable
         Assert.IsNotNull(synced, "the statement's module was not defined in the session");
         Assert.IsFalse(RDCore.SDK.Model.VBIdentifier.IsIdentifier(synced), $"'{synced}' can be the name of a module of the project");
         Assert.AreEqual(synced, sent?.ModuleName, "the statement runs in the module it was defined in");
+    }
+
+    // the scratch workspace of an adapter started on no folder, as a client with no folder open starts it: a folder of that name, which the test never makes.
+    private static string ScratchRoot() => Path.Combine(Path.GetTempPath(), "RDCore", "scratch", Guid.NewGuid().ToString("N"));
+
+    private const string LoneSource = "Attribute VB_Name = \"Lone\"\r\nPublic Sub Start()\r\nEnd Sub\r\n";
+
+    // a file a launch names that no project of the workspace lists, beside the workspace's own files, parsed as the parser parses the text read from it.
+    private string WriteLone(string name = "Lone.bas", string source = LoneSource)
+    {
+        var lone = Path.Combine(_root, name);
+        File.WriteAllText(lone, source);
+        _parsing.ParseFragmentAsync(Arg.Any<Uri>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(call => FileLevelStatementsOn.Parser().Parse((Uri)call[0], (string)call[1]));
+        return lone;
+    }
+
+    // F5 on a file with no folder open: the file is the one module of the program, defined in the host as a module of the session's, as a document of no
+    // project is a project of its own; a breakpoint in it is set in its module.
+    [TestMethod]
+    public async Task ALoneFile_InTheScratchWorkspace_IsTheProgramsOneModule_DefinedAsAModuleOfTheSession()
+    {
+        _listed.Clear();
+        var lone = WriteLone();
+        HostEntryPointsParams? asked = null;
+        _host.SendRequestAsync<HostEntryPointsParams, HostEntryPointsResult>(
+                Arg.Do<HostEntryPointsParams>(request => asked = request), Arg.Any<CancellationToken>())
+            .Returns(new HostEntryPointsResult { Module = "Lone", EntryPoint = "Start" });
+        var workspace = await OpenedAsync(ScratchRoot());
+
+        Assert.IsNull(await workspace.OpenProgramFileAsync(lone, CancellationToken.None));
+        _ = await workspace.EntryPointAsync(null, CancellationToken.None);
+
+        _ = _symbols.Received(1).SyncModuleAsync("Lone", Arg.Any<ModuleParseResult>(), Arg.Any<CancellationToken>(), true);
+        Assert.IsNotNull(asked, "the host was not asked");
+        CollectionAssert.AreEqual(new[] { "Lone" }, asked.Modules);
+        Assert.IsTrue(workspace.TryGetFile(lone, out var file), "the file has no module to set a breakpoint in");
+        Assert.AreEqual("Lone", file.NameOf(file.File));
+    }
+
+    // no document holds the parse of a lone file: it is run on the parse of the text read from it.
+    [TestMethod]
+    public async Task ALoneFile_IsRunOnTheParseOfItsText()
+    {
+        _listed.Clear();
+        var lone = WriteLone();
+        HostExecuteParams? sent = null;
+        _host.SendRequestAsync<HostExecuteParams, ExecuteResult>(Arg.Do<HostExecuteParams>(request => sent = request), Arg.Any<CancellationToken>())
+            .Returns(new ExecuteResult { Outcome = ExecutionOutcome.Suspended });
+        var scratch = ScratchRoot();
+        var workspace = await OpenedAsync(scratch);
+        Assert.IsNull(await workspace.OpenProgramFileAsync(lone, CancellationToken.None));
+
+        _ = await workspace.StartAsync("Lone", "Start", CancellationToken.None);
+
+        Assert.IsNotNull(sent, "the host was not asked to run it");
+        var payload = PlatformJson.Deserialize<HostExecutePayload>(sent.Json);
+        Assert.AreEqual(SymbolUri.Module(scratch, "Lone"), payload.DocumentUri);
+        var procedures = payload.ParseResult.SyntaxTree!.Children.OfType<SDK.Model.AST.Declarations.MemberDeclarationNode>().Select(member => member.Name);
+        CollectionAssert.AreEqual(new[] { "Start" }, procedures.ToArray(), "the procedures of the file's text");
+    }
+
+    [TestMethod]
+    public async Task ALoneFileThatCannotBeRead_IsRefused_WithWhy()
+    {
+        _listed.Clear();
+        _ = WriteLone();
+        var workspace = await OpenedAsync(ScratchRoot());
+
+        var refused = await workspace.OpenProgramFileAsync(Path.Combine(_root, "Gone.bas"), CancellationToken.None);
+
+        Assert.IsNotNull(refused, "a file that is not there was taken");
+        StringAssert.Contains(refused, "Gone.bas");
+        _ = _symbols.DidNotReceive().SyncModuleAsync(Arg.Any<string>(), Arg.Any<ModuleParseResult>(), Arg.Any<CancellationToken>(), Arg.Any<bool>());
+    }
+
+    // a module of the session is matched in the tier of the project and its libraries (MS-VBAL §5.6.10), as the REPL's is: one named VBA would make VBA.Len
+    // invalid, and is refused before the host is told of it.
+    [TestMethod]
+    public async Task ALoneFile_NamedAfterTheStandardLibrary_IsRefused_WithWhy()
+    {
+        _listed.Clear();
+        var lone = WriteLone("VBA.bas", "Attribute VB_Name = \"VBA\"\r\nPublic Sub Start()\r\nEnd Sub\r\n");
+        var workspace = await OpenedAsync(ScratchRoot());
+
+        var refused = await workspace.OpenProgramFileAsync(lone, CancellationToken.None);
+
+        Assert.AreEqual(string.Format(DebuggerMessages.SessionModuleNameIsTaken, "VBA"), refused);
+        _ = _symbols.DidNotReceive().SyncModuleAsync(Arg.Any<string>(), Arg.Any<ModuleParseResult>(), Arg.Any<CancellationToken>(), Arg.Any<bool>());
+    }
+
+    // a workspace of a folder runs its own files: a file it does not have would be a program it does not have, and is refused.
+    [TestMethod]
+    public async Task AFileTheWorkspaceOfAFolderDoesNotHave_IsRefused()
+    {
+        var lone = WriteLone();
+        var workspace = await OpenedAsync();
+
+        Assert.AreEqual(DebuggerMessages.FileNotInWorkspace, await workspace.OpenProgramFileAsync(lone, CancellationToken.None));
+        _ = _symbols.DidNotReceive().SyncModuleAsync(Arg.Any<string>(), Arg.Any<ModuleParseResult>(), Arg.Any<CancellationToken>(), Arg.Any<bool>());
+    }
+
+    // a file of the workspace is where the program starts: the entry point is asked of its modules, and of no other file's.
+    [TestMethod]
+    public async Task AFileOfTheWorkspace_IsWhereTheProgramStarts()
+    {
+        List("Zeta", _root, "Public Sub Start()\r\nEnd Sub\r\n");
+        HostEntryPointsParams? asked = null;
+        _host.SendRequestAsync<HostEntryPointsParams, HostEntryPointsResult>(
+                Arg.Do<HostEntryPointsParams>(request => asked = request), Arg.Any<CancellationToken>())
+            .Returns(new HostEntryPointsResult { Module = "Prog", EntryPoint = "Main" });
+        var workspace = await OpenedAsync();
+
+        Assert.IsNull(await workspace.OpenProgramFileAsync(_file, CancellationToken.None));
+        _ = await workspace.EntryPointAsync(null, CancellationToken.None);
+
+        Assert.IsNotNull(asked, "the host was not asked");
+        CollectionAssert.AreEqual(new[] { "Prog" }, asked.Modules);
+        _ = _symbols.DidNotReceive().SyncModuleAsync(Arg.Any<string>(), Arg.Any<ModuleParseResult>(), Arg.Any<CancellationToken>(), Arg.Any<bool>());
     }
 }

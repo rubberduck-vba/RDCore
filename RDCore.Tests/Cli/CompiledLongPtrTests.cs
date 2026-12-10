@@ -288,6 +288,7 @@ public sealed class CompiledLongPtrTests
     // code built in a 64-bit environment runs in a session of one, and never in a 32-bit one, where each procedure is compiled again at its first call: the
     // pointer size is part of what a procedure is compiled from, even of one that has no LongPtr.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task CodeBuiltFor64Bit_IsNotRunIn32Bit_AndIsCompiledAgain()
     {
         CompiledExecutionTests.RequirePayloads();

@@ -791,6 +791,7 @@ public sealed class SymbolRenameTests
 
     // MS-VBAL §5.3.1.8: a document module handles the events of its host's class; its other procedures are procedures like any other.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [TestCategory(TestCategories.Wide)]
     public void ADocumentModuleWhoseHostIsKnown_RefusesTheRenameOfItsHandlers_AndRenamesItsOtherProcedures()
     {

@@ -40,6 +40,7 @@ public sealed class CompiledDefaultMemberCallTests
 
     // a default member that returns a Variant, the condition of an If, given a Variant and a String by reference.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task TheDefaultMemberInACondition_IsCalledByCompiledCode()
     {
         var compiled = await AssertAlikeAsync(Program(
@@ -64,6 +65,7 @@ public sealed class CompiledDefaultMemberCallTests
 
     // a default member that returns a Long, an operand of an operation, and assigned whole.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task TheDefaultMemberInAnOperation_IsCalledByCompiledCode()
     {
         var compiled = await AssertAlikeAsync(Program(
@@ -85,6 +87,7 @@ public sealed class CompiledDefaultMemberCallTests
     // an object of a class that implements the declared class as an interface: the index expression references the default member of the declared class
     // (MS-VBAL §5.6.13), and the object invokes the member implementing it, Squares_Value of Cubes, as MS-VBA calls it. Compiled code calls it too.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task TheDefaultMemberOfAnObjectOfAClassThatImplementsTheDeclaredClass_CallsItsImplementation()
     {
         var compiled = await AssertAlikeAsync(Program(

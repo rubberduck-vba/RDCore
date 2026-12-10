@@ -1,4 +1,5 @@
 ﻿using RDCore.SDK.Model.Values.Intrinsic;
+using RDCore.SDK.Runtime;
 using RDCore.SDK.Runtime.Abstract.StdLib;
 using RDCore.SDK.Runtime.Shared;
 
@@ -57,6 +58,7 @@ public interface IStdFileSystemModule
     /// <param name="pathName">The pattern: a file name, with wildcards, that can include a directory and a drive.</param>
     /// <param name="attributes">The attributes of the files, besides the normal ones, that match.</param>
     /// <returns>A <see cref="RuntimeSemanticsEvaluationResult"/> object encapsulating the result of the successful operation, or the error metadata otherwise.</returns>
+    [StdLibCategory(ExecutionCategory.FileSystemRead)]
     RuntimeSemanticsEvaluationResult<VBStringValue> Dir(VBVariantValue? pathName = default, VBFileAttribute attributes = VBFileAttribute.VBNormal);
 
     /// <summary>
@@ -92,6 +94,7 @@ public interface IStdFileSystemModule
     /// </remarks>
     /// <param name="pathName">The file's path.</param>
     /// <returns>A <see cref="RuntimeSemanticsEvaluationResult"/> object encapsulating the result of the successful operation, or the error metadata otherwise.</returns>
+    [StdLibCategory(ExecutionCategory.FileSystemRead)]
     RuntimeSemanticsEvaluationResult<VBVariantValue> FileDateTime(VBStringValue pathName);
 
     /// <summary>
@@ -104,6 +107,7 @@ public interface IStdFileSystemModule
     /// </remarks>
     /// <param name="pathName">The file's path.</param>
     /// <returns>A <see cref="RuntimeSemanticsEvaluationResult"/> object encapsulating the result of the successful operation, or the error metadata otherwise.</returns>
+    [StdLibCategory(ExecutionCategory.FileSystemRead)]
     RuntimeSemanticsEvaluationResult<VBLongValue> FileLen(VBStringValue pathName);
 
     /// <summary>
@@ -188,6 +192,7 @@ public interface IStdFileSystemModule
     /// <param name="source">The path of the file to copy.</param>
     /// <param name="destination">The path of the copy.</param>
     /// <returns>A <see cref="RuntimeSemanticsEvaluationResult"/> object encapsulating the result of the successful operation, or the error metadata otherwise.</returns>
+    [StdLibCategory(ExecutionCategory.FileSystemWrite)]
     RuntimeSemanticsEvaluationResult FileCopy(VBStringValue source, VBStringValue destination);
 
     /// <summary>
@@ -199,6 +204,7 @@ public interface IStdFileSystemModule
     /// </remarks>
     /// <param name="pathName">The pattern: a file name, with wildcards, that can include a directory and a drive.</param>
     /// <returns>A <see cref="RuntimeSemanticsEvaluationResult"/> object encapsulating the result of the successful operation, or the error metadata otherwise.</returns>
+    [StdLibCategory(ExecutionCategory.FileSystemWrite)]
     RuntimeSemanticsEvaluationResult Kill(VBVariantValue pathName);
 
     /// <summary>
@@ -210,6 +216,7 @@ public interface IStdFileSystemModule
     /// </remarks>
     /// <param name="path">The directory.</param>
     /// <returns>A <see cref="RuntimeSemanticsEvaluationResult"/> object encapsulating the result of the successful operation, or the error metadata otherwise.</returns>
+    [StdLibCategory(ExecutionCategory.FileSystemWrite)]
     RuntimeSemanticsEvaluationResult MkDir(VBStringValue path);
 
     /// <summary>
@@ -221,6 +228,7 @@ public interface IStdFileSystemModule
     /// </remarks>
     /// <param name="path">The directory.</param>
     /// <returns>A <see cref="RuntimeSemanticsEvaluationResult"/> object encapsulating the result of the successful operation, or the error metadata otherwise.</returns>
+    [StdLibCategory(ExecutionCategory.FileSystemWrite)]
     RuntimeSemanticsEvaluationResult RmDir(VBStringValue path);
 
     /// <summary>
@@ -234,6 +242,7 @@ public interface IStdFileSystemModule
     /// <param name="pathName">The file's path.</param>
     /// <param name="attributes">The attributes.</param>
     /// <returns>A <see cref="RuntimeSemanticsEvaluationResult"/> object encapsulating the result of the successful operation, or the error metadata otherwise.</returns>
+    [StdLibCategory(ExecutionCategory.FileSystemWrite)]
     RuntimeSemanticsEvaluationResult SetAttr(VBStringValue pathName, VBFileAttribute attributes);
 
     #endregion

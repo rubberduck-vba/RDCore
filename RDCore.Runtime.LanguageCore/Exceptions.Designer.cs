@@ -707,6 +707,15 @@ namespace RDCore.Runtime.LanguageCore {
                 return ResourceManager.GetString("VBCompileError_BlockIfWithoutEndIf", resourceCulture);
             }
         }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Blocked by the execution policy.
+        /// </summary>
+        internal static string VBCompileError_BlockedByExecutionPolicy {
+            get {
+                return ResourceManager.GetString("VBCompileError_BlockedByExecutionPolicy", resourceCulture);
+            }
+        }
 
         /// <summary>
         ///   Looks up a localized string similar to The start and the end of this block are not in the same #If branch..

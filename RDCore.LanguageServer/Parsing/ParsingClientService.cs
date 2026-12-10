@@ -3,6 +3,7 @@ using Microsoft.Extensions.Logging;
 using RDCore.LanguageServer.Progress;
 using RDCore.LanguageServer.Workspace;
 using RDCore.LanguageServer.Workspace.Services;
+using RDCore.SDK.Client;
 using RDCore.SDK.Model.AST;
 using RDCore.SDK.Model.AST.Declarations;
 using RDCore.SDK.Model.Source;
@@ -12,6 +13,9 @@ using RDCore.SDK.Workspace;
 using RDCore.SDK.Workspace.Forms;
 using RDCore.SDK.Platform.Components;
 using RDCore.Runtime.LanguageCore.Errors;
+using RDCore.SDK.Model.Symbols;
+using RDCore.Symbols;
+using System.Collections.Immutable;
 
 namespace RDCore.LanguageServer.Parsing;
 
@@ -50,6 +54,12 @@ internal interface IParsingClientService
     Task<ModuleParseResult> ParseFragmentAsync(Uri documentUri, string source, CancellationToken token);
 
     /// <summary>
+    /// Parses a fragment that is defined in the host, as <see cref="ParseFragmentAsync"/> does, and chooses its parse as a document's
+    /// (<strong>MS-VBAL §3.4</strong>).
+    /// </summary>
+    Task<ModuleParseResult> ParseFragmentLiveAsync(Uri documentUri, string source, CancellationToken token);
+
+    /// <summary>
     /// Parses every currently-loaded workspace source document. Failures are logged, not thrown.
     /// </summary>
     /// <param name="token">A token that cancels the parse.</param>
@@ -73,6 +83,24 @@ internal interface IParsingClientService
     /// Forgets the parse cached for <paramref name="documentUri"/>.
     /// </summary>
     void Invalidate(Uri documentUri);
+
+    /// <summary>
+    /// Asks the host again which branches are dead, for every cached parse that has directives, and keeps the parse each makes of the module (MS-VBAL §3.4): a
+    /// project's constants, or a host started again, make other branches dead.
+    /// </summary>
+    Task RechooseAsync(CancellationToken token);
+
+    /// <summary>
+    /// Waits until the host has been told of the module as the program reads it, when the parse kept of the document is of its live lines
+    /// (<see cref="ModuleParseResult.First"/>): the host's facts are of that parse's nodes, and their positional identities collide with those of the parse as
+    /// written. Ends at once for any other document, and after a cap for a host that never redefines.
+    /// </summary>
+    Task WhenRedefinedAsync(Uri documentUri, CancellationToken token);
+
+    /// <summary>
+    /// Says the host has been told of a document's module as of its last parse, or of every document's when none is given.
+    /// </summary>
+    void Redefined(Uri? documentUri = null);
 
     /// <summary>
     /// Asks the parsing server for the lexical tokens of a text, and caches nothing.
@@ -149,7 +177,13 @@ internal sealed class ParsingClientService(
         await orchestration.ParsingService.WaitForReadyAsync(token);
 
         var envelope = await orchestration.ParsingService.SendRequestAsync<ParseDocumentParams, PlatformJsonEnvelope>(
-            new ParseDocumentParams { DocumentUri = documentUri, Fragment = source }, token);
+            new ParseDocumentParams
+            {
+                DocumentUri = documentUri,
+                Fragment = source,
+                LanguageId = documents.TryGetDocument(documentUri, out var held) ? held.LanguageId : null,
+            },
+            token);
 
         if (envelope is null)
         {
@@ -167,6 +201,12 @@ internal sealed class ParsingClientService(
         }
 
         return parse;
+    }
+
+    public async Task<ModuleParseResult> ParseFragmentLiveAsync(Uri documentUri, string source, CancellationToken token)
+    {
+        var first = await ParseFragmentAsync(documentUri, source, token);
+        return first.PrecompilerTrivia.Length > 0 ? await ChooseAsync(documentUri, source, first, token) : first;
     }
 
     // the fragments parsed last, the last first: a few, since each holds the syntax tree of a whole module.
@@ -293,13 +333,21 @@ internal sealed class ParsingClientService(
         await orchestration.ParsingService.WaitForReadyAsync(token);
 
         var envelope = await orchestration.ParsingService.SendRequestAsync<ParseDocumentParams, PlatformJsonEnvelope>(
-            new ParseDocumentParams { DocumentUri = documentUri, Fragment = ModuleSourceOf(document) }, token);
+            new ParseDocumentParams { DocumentUri = documentUri, Fragment = ModuleSourceOf(document), LanguageId = document.LanguageId }, token);
 
         // an error response from the parser comes back as a null envelope; degrade this one document
         // rather than abort the whole workspace parse.
         var result = envelope is not null
             ? WithDesigner(ParserJson.Unwrap(envelope), DesignerOf(document))
             : ModuleParseResult.Failed(new SourceLocation(documentUri, SourceRange.Empty), "the parser returned no result");
+
+        // MS-VBAL §3.4: the choice is made here, before the parse is kept or any caller is answered. Until it is, the versioned TryGetCached answers no parse
+        // of this version, so that nothing is defined, loaded or sent from the text as written (Choosing); whoever asked for the parse is answered the
+        // chosen one, and syncs the document after it.
+        if (envelope is not null && result.PrecompilerTrivia.Length > 0)
+        {
+            result = await ChooseAsync(documentUri, ModuleSourceOf(document), result, token);
+        }
 
         // what the parser answered is the parse of the version it was sent. A failure to answer is not: it is kept under no version, so that it is what the last
         // parse was without being taken for the parse of any text, and the next ask is another try. A parse that comes back after a later one has been kept does
@@ -316,6 +364,10 @@ internal sealed class ParsingClientService(
             }
 
             _cache.AddOrUpdate(documentUri, (parsedVersion, result), (_, existing) => existing.Version > parsedVersion ? existing : (parsedVersion, result));
+            if (result.First is not null)
+            {
+                _ = _redefining.AddOrUpdate(documentUri, _ => new(TaskCreationOptions.RunContinuationsAsynchronously), (_, held) => held);
+            }
         }
 
         if (logger.IsEnabled(LogLevel.Information))
@@ -331,6 +383,144 @@ internal sealed class ParsingClientService(
             }
         }
         return result;
+    }
+
+    // the host's answer to which branches are dead, asked once for the directives of a text and held for as long as the host is what it was: the directives'
+    // JSON is the key, since the constants are the host's.
+    private readonly ConcurrentDictionary<string, ImmutableArray<SourceLocation>> _dead = new();
+
+    // the caps on a hang, not budgets: a host that has composed no session is asked again every HostRetryEvery for HostWaitCap, then the module is read as
+    // written; a pull waits RedefiningCap for the host to be told of a module.
+    internal TimeSpan HostWaitCap { get; init; } = TimeSpan.FromMinutes(1);
+
+    internal TimeSpan HostRetryEvery { get; init; } = TimeSpan.FromMilliseconds(250);
+
+    internal TimeSpan RedefiningCap { get; init; } = TimeSpan.FromSeconds(30);
+
+    // Redefining: the documents whose parse is of their live lines and whose module the host has not been told of since.
+    private readonly ConcurrentDictionary<Uri, TaskCompletionSource> _redefining = new();
+
+    public async Task WhenRedefinedAsync(Uri documentUri, CancellationToken token)
+    {
+        if (!_redefining.TryGetValue(documentUri, out var redefining))
+        {
+            return;
+        }
+
+        try
+        {
+            await redefining.Task.WaitAsync(RedefiningCap, token);
+        }
+        catch (TimeoutException)
+        {
+            logger.LogWarning("⚠️ {uri}: the host was not told of the module as its parse chose it in time; the pull goes on without it.", documentUri);
+            _ = _redefining.TryRemove(new KeyValuePair<Uri, TaskCompletionSource>(documentUri, redefining));
+        }
+    }
+
+    public void Redefined(Uri? documentUri = null)
+    {
+        foreach (var uri in documentUri is null ? _redefining.Keys : [documentUri])
+        {
+            if (_redefining.TryRemove(uri, out var redefining))
+            {
+                _ = redefining.TrySetResult();
+            }
+        }
+    }
+
+    public async Task RechooseAsync(CancellationToken token)
+    {
+        _dead.Clear();
+        foreach (var (uri, cached) in _cache.Where(entry => entry.Value.Result.PrecompilerTrivia.Length > 0).ToList())
+        {
+            if (!documents.TryGetDocument(uri, out var document) || document.Version != cached.Version)
+            {
+                continue;
+            }
+
+            var chosen = await ChooseAsync(uri, ModuleSourceOf(document), cached.Result.First ?? cached.Result, token);
+            if (!ReferenceEquals(chosen, cached.Result))
+            {
+                _ = _cache.TryUpdate(uri, (cached.Version, chosen), cached);
+            }
+        }
+    }
+
+    // The choosing state (MS-VBAL §3.4): the host's answer is outstanding. A host that has not composed its session is waited for; one that does not provide
+    // the capability, or answers with an error, has said nothing, and the parse is the one of the text as written.
+    private async Task<ModuleParseResult> ChooseAsync(Uri documentUri, string text, ModuleParseResult first, CancellationToken token)
+    {
+        var host = orchestration.RuntimeEnvironment;
+        if (host.PlatformInfo?.Provides<DefineSymbols>() != true)
+        {
+            return first;
+        }
+
+        // the directives are evaluated with the constants of the document's own project: the host's run session for the primary one, the analysis session of
+        // the other (a lone document's implicit project is one). That session is composed by the sync, which waits for every parse: a document of another
+        // project is not waited for, and is read as written until the next choice (RechooseAsync).
+        var (root, primary) = ProjectOf(documentUri);
+        var json = DefineSymbolsParams.PrecompilerTriviaJsonOf(first);
+        var key = $"{root}|{json}";
+        if (!_dead.TryGetValue(key, out var dead))
+        {
+            var waited = System.Diagnostics.Stopwatch.StartNew();
+            while (true)
+            {
+                await host.WaitForReadyAsync(token);
+                DeadBranchesResult? answer;
+                try
+                {
+                    answer = await host.SendRequestAsync<DeadBranchesParams, DeadBranchesResult>(
+                        new DeadBranchesParams { WorkspaceRoot = root, PrecompilerTriviaJson = json }, token);
+                }
+                catch (Exception exception) when (exception is not OperationCanceledException)
+                {
+                    answer = null;
+                }
+
+                if (answer is null)
+                {
+                    return first;
+                }
+
+                if (answer.Composed)
+                {
+                    dead = [.. answer.DeadBranches];
+                    _dead[key] = dead;
+                    break;
+                }
+
+                if (!primary || waited.Elapsed > HostWaitCap)
+                {
+                    logger.LogWarning("⚠️ {uri}: the environment host has composed no session for its project; the module is read as written.", documentUri);
+                    return first;
+                }
+
+                await Task.Delay(HostRetryEvery, token);
+            }
+        }
+
+        return await LiveParse.OfAsync(first, text, dead, async (text, cancel) =>
+        {
+            var reparsed = await orchestration.ParsingService.SendRequestAsync<ParseDocumentParams, PlatformJsonEnvelope>(
+                new ParseDocumentParams { DocumentUri = documentUri, Fragment = text }, cancel);
+            return reparsed is null ? ModuleParseResult.Failed(new SourceLocation(documentUri, SourceRange.Empty), "the parser returned no result")
+                : ParserJson.Unwrap(reparsed);
+        }, token);
+    }
+
+    // the root the document's project is analyzed under, and whether it is the project the host runs (its root is the one the host is asked about: none).
+    private (Uri? Root, bool Primary) ProjectOf(Uri documentUri)
+    {
+        if (!documents.TryGetDocument(documentUri, out var document) || 
+            document.Projects.Any(project => WorkspacePaths.Same(project, documents.WorkspaceRoot)))
+        {
+            return (null, true);
+        }
+
+        return (document.IsLone ? document.ProjectRoot : SymbolUri.Root(document.Projects[0]), false);
     }
 
     public async Task ParseWorkspaceAsync(CancellationToken token, IProgress<WorkProgressStep>? progress = null)

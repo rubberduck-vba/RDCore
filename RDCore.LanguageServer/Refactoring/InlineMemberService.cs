@@ -159,6 +159,14 @@ internal sealed class InlineMemberService(RenameService rename, IParsingClientSe
                 ?? InlineRefusal.Format("InlineMember_NothingInlined", null, target.Callee.Name));
         }
 
+        // MS-VBAL §3.4: a module the program reads from its live lines is neither read nor edited from the editor's parse (SplitRefusal).
+        var calleeKey = RenameModule.KeyOf(target.Analysis.Module, target.Declaration.SourceLocation.Uri);
+        if (RenameWorkspace.SplitMessageOf(part, part.Modules.First(module => module.Key == calleeKey), target.Callee.Name,
+            chosen.Select(site => part.Modules.First(module => module.Key == site.Key))) is { } split)
+        {
+            return new(null, split);
+        }
+
         // the member is removed when the user ticks it, or by default when it is ticked; only when every reference to it is a call that is inlined.
         var removal = RemovalOf(target, chosen);
         var removeAnswer = answers.FirstOrDefault(answer => answer.Id == RemoveChoice)?.Value;
@@ -207,7 +215,6 @@ internal sealed class InlineMemberService(RenameService rename, IParsingClientSe
             }
         }
 
-        var calleeKey = RenameModule.KeyOf(target.Analysis.Module, target.Declaration.SourceLocation.Uri);
         if (remove)
         {
             var (text, parse) = texts[calleeKey];

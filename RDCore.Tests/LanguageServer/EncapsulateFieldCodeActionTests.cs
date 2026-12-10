@@ -73,6 +73,27 @@ public sealed class EncapsulateFieldCodeActionTests
         "    Mid(Texts.label, 1, 1) = \"x\"\r\n" +
         "End Sub\r\n";
 
+    // MS-VBAL §3.4: a module the program reads from its live lines, which declares a Public field, and a plain module that uses it.
+    private const string SplitFields =
+        "Attribute VB_Name = \"SplitFld\"\r\n" +
+        "Public Counter As Long\r\n" +
+        "Public Sub Main()\r\n" +
+        "    Dim a As Long\r\n" +
+        "#If C Then\r\n" +
+        "    If a = 1 Then\r\n" +
+        "#Else\r\n" +
+        "    If a = 2 Then\r\n" +
+        "#End If\r\n" +
+        "        a = 3\r\n" +
+        "    End If\r\n" +
+        "End Sub\r\n";
+
+    private const string UsesCounter =
+        "Option Explicit\r\n" +
+        "Public Sub Use()\r\n" +
+        "    Counter = 1\r\n" +
+        "End Sub\r\n";
+
     private readonly IWorkspaceDocumentService _documents = Substitute.For<IWorkspaceDocumentService>();
     private readonly IParsingClientService _parsing = Substitute.For<IParsingClientService>();
     private readonly IPlatformClientCapabilitiesService _capabilities = Substitute.For<IPlatformClientCapabilitiesService>();
@@ -86,6 +107,7 @@ public sealed class EncapsulateFieldCodeActionTests
         {
             new WorkspaceDocument("Fields.bas", Root, Fields, version: Version), new WorkspaceDocument("Main.bas", Root, Main, version: 1),
             new WorkspaceDocument("Texts.bas", Root, Texts, version: 1), new WorkspaceDocument("Stamps.bas", Root, Stamps, version: 1),
+            new WorkspaceDocument("SplitFld.bas", Root, SplitFields, version: 1), new WorkspaceDocument("UsesCounter.bas", Root, UsesCounter, version: 1),
         };
         _documents.GetAllDocuments().Returns(documents);
         // the client has them open, so their edits name the version it has.
@@ -96,6 +118,15 @@ public sealed class EncapsulateFieldCodeActionTests
             _documents.TryGetDocument(uri, out Arg.Any<WorkspaceDocument>()).Returns(call => { call[1] = document; return true; });
             _parsing.ParseDocumentAsync(uri, Arg.Any<CancellationToken>()).Returns(Task.FromResult(new ModuleParser().Parse(uri, document.Text)));
         }
+
+        // the program reads the module with the split block from its live lines.
+        var splitUri = DocumentUri.From(Path.Combine(Root, "SplitFld.bas")).ToUri();
+        var parser = new ModuleParser();
+        var first = parser.Parse(splitUri, SplitFields);
+        var dead = RDCore.Tests.Symbols.TestDeadBranches.HoldingLine(first, SplitFields, "If a = 1 Then");
+        var chosen = LiveParse.Of(first, SplitFields, dead, text => parser.Parse(splitUri, text));
+        Assert.IsNotNull(chosen.First, "the module is read from its live lines");
+        _parsing.ParseDocumentAsync(splitUri, Arg.Any<CancellationToken>()).Returns(Task.FromResult(chosen));
 
         _parsing.ParseFragmentAsync(Arg.Any<Uri>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
             .Returns(call => Task.FromResult(new ModuleParser().Parse(call.Arg<Uri>(), call.Arg<string>())));
@@ -189,6 +220,20 @@ public sealed class EncapsulateFieldCodeActionTests
 
         Assert.IsNull(offered.Edit);
         AssertConfirmed(resolved.Edit!, EncapsulateFieldService.Title(), changes);
+    }
+
+    // MS-VBAL §3.4: at a use of a field a module the program reads from its live lines declares, the encapsulation is offered disabled, with why, and the list
+    // of the other actions at that position is answered: the refusal is the encapsulation's, not the request's.
+    [TestMethod]
+    public async Task AFieldASplitModuleDeclares_IsOfferedDisabled_AtAUseInAnotherModule_AndTheListIsAnswered()
+    {
+        var uses = DocumentUri.From(Path.Combine(Root, "UsesCounter.bas"));
+
+        var actions = await ActionsAsync(Handler(showsDisabled: true), At(2, 6), uses, allKinds: true);
+
+        var action = actions.Single(each => each.Title == EncapsulateFieldService.Title());
+        Assert.IsNull(action.Edit);
+        StringAssert.Contains(action.Disabled!.Reason, "#If");
     }
 
     // every text edit carries the one annotation of the changes, which the user confirms: labeled with the refactoring, described with each change.
@@ -354,13 +399,17 @@ public sealed class EncapsulateFieldCodeActionTests
     }
 
     // the encapsulations a client is offered for a range, among the code actions of the document: Fields.bas, unless another is named.
-    private static async Task<IReadOnlyList<CodeAction>> ActionsAsync(CodeActionHandler handler, Range range, DocumentUri? document = null)
+    private static async Task<IReadOnlyList<CodeAction>> ActionsAsync(
+        CodeActionHandler handler, Range range, DocumentUri? document = null, bool allKinds = false)
     {
         var actions = await handler.Handle(new CodeActionParams
         {
             TextDocument = new TextDocumentIdentifier(document ?? Document),
             Range = range,
-            Context = new CodeActionContext { Diagnostics = new Container<Diagnostic>(), Only = new Container<CodeActionKind>(CodeActionHandler.RefactorEncapsulateField) },
+            Context = new CodeActionContext
+            {
+                Diagnostics = new Container<Diagnostic>(), Only = allKinds ? null : new Container<CodeActionKind>(CodeActionHandler.RefactorEncapsulateField),
+            },
         }, CancellationToken.None);
         return [.. actions!.Select(action => action.CodeAction!)];
     }

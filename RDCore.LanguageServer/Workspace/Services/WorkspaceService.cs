@@ -56,6 +56,20 @@ internal interface IWorkspaceService
         Action<SupportedLanguage>? takeLanguage = null);
 
     /// <summary>
+    /// Whether what the client gave when it initialized was not loaded: the load failed, and the workspace is not up. <see cref="LoadAwaitedAsync"/> loads it.
+    /// </summary>
+    bool IsAwaitingProject { get; }
+
+    /// <summary>
+    /// Loads the workspace the client gave when it initialized, once the server runs and the load that was due then failed (a project file that could not be
+    /// read), the way that load did, with the same root, folders and language, and with no question asked: the user is not at the initialize any more.
+    /// </summary>
+    /// <param name="token">A token that cancels the load.</param>
+    /// <exception cref="InvalidOperationException">No load is awaited (<see cref="IsAwaitingProject"/>).</exception>
+    /// <exception cref="InvalidDataException">The project file cannot be read; the workspace stays awaited.</exception>
+    Task LoadAwaitedAsync(CancellationToken token = default);
+
+    /// <summary>
     /// Takes the language the primary project's file says once the file was read again, with what loading the workspace took it with: a project imported
     /// from a Visual Basic 6 project once the workspace is open is written in VB6 from then on.
     /// </summary>
@@ -158,6 +172,26 @@ internal class WorkspaceService(IServerStateProvider serverStateProvider,
             throw new InvalidServerStateException();
         }
 
+        // what the client gave is kept until the workspace is loaded: a project file that cannot be read leaves the server running with no workspace, and it is
+        // loaded the same way once the file is fixed.
+        _awaited = new Start(workspaceRoot, folders, takeLanguage);
+        await LoadStartAsync(_awaited, ask, token);
+    }
+
+    // what the client gave when it initialized, of a workspace that is not loaded yet.
+    private sealed record Start(string Root, IReadOnlyList<string> Folders, Action<SupportedLanguage>? TakeLanguage);
+
+    private volatile Start? _awaited;
+
+    public bool IsAwaitingProject => _awaited is not null;
+
+    public Task LoadAwaitedAsync(CancellationToken token = default)
+        => LoadStartAsync(_awaited ?? throw new InvalidOperationException("No workspace is awaited."), ask: null, token);
+
+    private async Task LoadStartAsync(Start start, Func<string, IReadOnlyList<string>, CancellationToken, Task<string?>>? ask, CancellationToken token)
+    {
+        var (workspaceRoot, folders, takeLanguage) = start;
+
         // the root is the workspace's before its project file is read: a project file that can't be read loads no project, and what the client runs is still run
         // there, as in a folder with no modules.
         documentService.Initialize(workspaceRoot);
@@ -186,6 +220,7 @@ internal class WorkspaceService(IServerStateProvider serverStateProvider,
         await LoadOtherProjectsAsync(known: []);
         await LoadWorkspaceFilesAsync();
 
+        _awaited = null;
         logger.LogInformation("✅ LoadAsync completed. Workspace was loaded successfully.");
     }
 

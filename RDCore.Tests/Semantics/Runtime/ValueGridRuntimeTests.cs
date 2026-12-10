@@ -80,6 +80,7 @@ public sealed class ValueGridRuntimeTests : LetCoercionRuntimeSemanticsTests
     ];
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public void EveryBinaryOperator_OfEveryPairOfValueTypes_RaisesNoInternalError()
     {
         var failures = new List<string>();

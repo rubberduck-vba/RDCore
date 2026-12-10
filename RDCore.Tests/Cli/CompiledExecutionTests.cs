@@ -111,6 +111,7 @@ public sealed class CompiledExecutionTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task TheReferenceLoop_IsCompiled_AndSumsAsTheInterpreterDoes()
     {
         await AssertAlikeAsync(Program(

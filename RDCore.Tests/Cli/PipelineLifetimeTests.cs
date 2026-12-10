@@ -15,6 +15,7 @@ namespace RDCore.Tests.Cli;
 /// a session that runs its program many times keeps none of the pipelines it ran in.
 /// </summary>
 [TestClass]
+[TestCategory(TestCategories.Slow)]
 [TestCategory("RDCore.CLI.ProgramExecution")]
 public sealed class PipelineLifetimeTests
 {
