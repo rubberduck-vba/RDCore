@@ -216,6 +216,21 @@ public sealed class BuildCommandTests
         Assert.Contains(message => message.Kind == MessageKind.Information && message.Text.Contains("3 ", StringComparison.Ordinal), messages);
     }
 
+    // a file that is no folder's project is a project of its own, named as MS-VBA names a new one, and what is built of it is named after the file: a
+    // file named as rdc is refused for that name, which its project's is not.
+    [TestMethod]
+    public async Task ALoneFile_IsBuiltUnderItsOwnName_AndNotItsProjects()
+    {
+        var fileSystem = Files(("rdc.bas", Program));
+        var (command, messages) = Command(fileSystem);
+
+        var exit = await command.ExecuteAsync([Path.Combine(Root, "rdc.bas"), "--output", Output], CancellationToken.None);
+
+        Assert.AreEqual(1, exit, string.Join("; ", messages.Select(message => message.Text)));
+        var refusal = string.Format(System.Globalization.CultureInfo.CurrentCulture, RDCore.CLI.Resources.Build_NameTaken, "rdc");
+        Assert.Contains(message => message.Text == refusal, messages);
+    }
+
     // the host of the runtime built for, whatever the runtime the build runs on: on a Mac, the runtime a build is for by default is a macOS one.
     [TestMethod]
     public async Task AWorkspaceBuiltForMacOS_HasTheHostOfItsRuntime_PatchedAndSigned()
