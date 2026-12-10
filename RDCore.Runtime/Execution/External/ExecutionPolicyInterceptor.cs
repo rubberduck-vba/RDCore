@@ -59,8 +59,8 @@ public sealed class ExecutionPolicyInterceptor(ExecutionPolicy policy, IEnumerab
         return Intercept(request, ref none, resolver: null);
     }
 
-    // a call that the runner's provider runs, which the policy asks for only for a call that is neither a library import nor an automation call;
-    // its arguments read through the resolver, where its category depends on them, and none read where there is no resolver.
+    // decides a call that the runner's provider runs. The policy asks for that provider only for a call that is neither a library import nor an Automation
+    // call no provider here runs. Its arguments are read through the resolver where its category depends on them, and none are read without a resolver.
     internal ExternalCallDecision Intercept(ExternalCallRequest request, ref ExternalCallPipeline.Runner runner, IRuntimeSymbolResolver? resolver)
     {
         if (_passThrough)

@@ -106,8 +106,8 @@ public sealed record class FileStatementRuntimeSemantics(
             : RuntimeExecutionOutcome.Next;
     }
 
-    // the category of an Open by its mode and access, as the load decides it (PolicedCallSites.CategoriesOfOpen): where it is one of two, whether the file is
-    // there decides, the first where it is.
+    // the category of an Open by its mode and access, as the load decides it (PolicedCallSites.CategoriesOfOpen): where it is one of two, whether the path
+    // names a file that is there decides, the first where it does (a folder of that name is not one).
     private static ExecutionCategory CategoryOfOpen(IRuntimeSession session, string path, VBFileMode mode, VBFileAccessMode? access)
         => PolicedCallSites.CategoriesOfOpen(mode, access) switch
         {
