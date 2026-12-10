@@ -6,8 +6,7 @@ namespace RDCore.Tests.Cli;
 
 /// <summary>
 /// An array is passed to no procedure of a native library (<strong>MS-VBAL §5.2.3.5</strong>): RDCore holds no <c>SAFEARRAY</c> to hand over. The call is
-/// refused with error 48, "Error in loading DLL", that names the parameter, on both engines, and before any native call is made - not as the type mismatch
-/// the coercion of the array to the parameter's type was.
+/// refused with error 48, "Error in loading DLL", that names the parameter, on both engines, and before any native call is made.
 /// </summary>
 [TestClass]
 [TestCategory("MS-VBAL 5.2.3.5 External Procedure Declaration")]
@@ -32,7 +31,7 @@ public sealed class DeclareArrayRefusalTests
         return (await CompiledDeclareCallTests.RunAsync(Program(lines), engine, null)).Observed;
     }
 
-    // the bench's ArrPtr(a): Excel gives an address, RDCore refuses; the error says which parameter and why, and is the same on either engine.
+    // ArrPtr(a): Excel gives an address, RDCore refuses; the error says which parameter and why, and is the same on either engine.
     [TestMethod]
     [DataRow(VBExecutionEngine.Interpreter)]
     [DataRow(VBExecutionEngine.Compiled)]
@@ -74,7 +73,7 @@ public sealed class DeclareArrayRefusalTests
         StringAssert.Contains(ran.ErrorVerbose, "'Ptr' of 'ArrPtr'");
     }
 
-    // the shape of the bench's CopyMemory(ByVal ArrPtr(m), ...): the argument that is the call fails first, so nothing is written where it would point.
+    // CopyMemory(ByVal ArrPtr(m), ...): the argument that is the call fails first, so nothing is written where it would point.
     [TestMethod]
     [DataRow(VBExecutionEngine.Interpreter)]
     [DataRow(VBExecutionEngine.Compiled)]
@@ -97,7 +96,7 @@ public sealed class DeclareArrayRefusalTests
     [TestMethod]
     [DataRow(VBExecutionEngine.Interpreter)]
     [DataRow(VBExecutionEngine.Compiled)]
-    public async Task AScalarByReference_IsStillPassed(VBExecutionEngine engine)
+    public async Task AScalarByReference_IsPassed(VBExecutionEngine engine)
     {
         var observed = await RunAsync(engine,
             CopyLong,

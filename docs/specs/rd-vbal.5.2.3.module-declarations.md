@@ -264,9 +264,7 @@ writes and `Get` reads ([**RD-VBAL §5.4.5.11**](rd-vbal.5.4.5.11.put-statement.
 This section corresponds to [**MS-VBAL §5.2.3.5** External Procedure Declaration](https://learn.microsoft.com/en-us/openspecs/microsoft_general_purpose_programming_languages/ms-vbal/75679e90-7e14-420d-af11-f83ffaf60418).
 
 > [!NOTE]
-> Reserved. This section has no content yet.
-
-Not implemented: an array parameter (for example `Ptr() As Any`) is refused with error 48; an array element passed `ByRef` `As Any` is passed.
+> **Not implemented.** An array is not passed to a native procedure: a `Declare` with an array parameter (for example `Ptr() As Any`) is refused with error 48 before any argument is evaluated, since RDCore holds no `SAFEARRAY` to hand over. An array element passed `ByRef` to an `As Any` parameter is passed.
 
 ## 5.2.3.6 Circular Module Dependencies
 

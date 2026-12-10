@@ -911,7 +911,7 @@ namespace RDCore.Runtime {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to RDCore can't pass an array to a native procedure: parameter '{1}' of '{0}' takes an array (a SAFEARRAY). The library was not the problem; nothing was called..
+        ///   Looks up a localized string similar to RDCore cannot pass an array to a native procedure: parameter '{1}' of '{0}' takes an array (a SAFEARRAY). The library was not the problem; nothing was called..
         /// </summary>
         internal static string VBDeclare_ArrayNotPassed_Verbose {
             get {
