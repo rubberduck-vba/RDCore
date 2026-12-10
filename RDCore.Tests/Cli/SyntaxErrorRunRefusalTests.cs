@@ -79,8 +79,8 @@ public sealed class SyntaxErrorRunRefusalTests
         CollectionAssert.AreEqual(printed, result.Output.ToArray());
     }
 
-    // the SHA256 bench's assertparen repro: the argument of Debug.Assert begins with a parenthesis, and with a blank or none before it MS-VBA runs it, where
-    // RD-VBA refused the load. 8 And 7 is 0, so the assertion holds and the module goes on to print.
+    // the argument of Debug.Assert begins with a parenthesis: with a blank before it or none, MS-VBA runs the module and RD-VBA loads and runs it as well.
+    // 8 And 7 is 0, so the assertion holds and the module goes on to print.
     [TestMethod]
     [DataRow("Debug.Assert (n And (n - 1)) = 0")]
     [DataRow("Debug.Assert(n And (n - 1)) = 0")]

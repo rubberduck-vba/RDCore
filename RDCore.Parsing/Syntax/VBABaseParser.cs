@@ -108,7 +108,7 @@ public abstract class VBABaseParser : Parser
     }
 
     // Whether the statement that begins with the next token is `Debug.Assert (`, with or without blanks before the parenthesis: the Assert of the Debug
-    // object takes one Boolean expression, and `Debug.Assert (x) = 0` is the call with the argument `(x) = 0` (MS-VBAL 5.4.2.1, a call without Call has no
+    // object takes one Boolean expression, and `Debug.Assert (x) = 0` is the call with the argument `(x) = 0` (MS-VBAL §5.4.2.1, a call without Call has no
     // parenthesized argument list), and never the Let of 0 to `Debug.Assert (x)`, which names nothing a Let can assign to. MS-VBA reads the form with
     // no blank the same way (the editor inserts the blank).
     protected bool IsDebugAssertCallAhead()
@@ -116,7 +116,7 @@ public abstract class VBABaseParser : Parser
 
     // Whether the statement that begins with the next token is `Debug.Assert(`, with no blank before the parenthesis, and has more of the statement after the
     // parenthesis' closing one (`Debug.Assert(x) = 0`). The parenthesis is then the grouping operator that begins an argument expression, and no argument list
-    // of the callee (MS-VBAL 5.4.2.1). `Debug.Assert(x)` alone is not: it is read as it always was.
+    // of the callee (MS-VBAL §5.4.2.1). `Debug.Assert(x)` alone is not: lExpression reads it as the callee and its argument.
     protected bool IsDebugAssertArgumentAhead()
     {
         var after = AfterDebugAssertAhead();

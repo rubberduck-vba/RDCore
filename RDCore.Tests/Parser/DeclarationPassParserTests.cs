@@ -2440,12 +2440,12 @@ End Sub
     [DataRow("Debug.Assert  (n) = 0")]
     [DataRow("DEBUG.ASSERT (n > 1) = True")]
     [DataRow("Debug.Assert (n) = G()")]
-    // MS-VBA (Excel, data/vba-probe-debug-assert-no-blank.md) compiles the form with no blank as the same call, the editor inserting the blank.
+    // MS-VBA (observed in Excel) compiles the form with no blank as the same call, the editor inserting the blank.
     [DataRow("Debug.Assert(n And (n - 1)) = 0")]
     [DataRow("Debug.Assert(n) = G()")]
     public void DebugAssert_ParenthesizedFirstOperand_IsTheCallWithOneComparisonArgument_AndNoLet(string statement)
     {
-        // MS-VBAL 5.4.2.1: without Call there is no parenthesized argument list, so `(...) = 0` is the argument, as it is for Debug.Print.
+        // MS-VBAL §5.4.2.1: without Call there is no parenthesized argument list, so `(...) = 0` is the argument, as it is for Debug.Print.
         var result = ParseInProcedure(statement);
         var member = result.SyntaxTree!.Children.OfType<MemberDeclarationNode>().Single();
 
@@ -2455,8 +2455,8 @@ End Sub
     }
 
     // where the statement is written: in a single-line If, with an Else after it, after a line number or a label. The condition is the comparison where
-    // the parenthesis begins it, and the grouped `(x)` that `Debug.Assert(x)` alone has always had (read from the grammar and ExitCallStmt on main: the callee
-    // `Debug.Assert(x)` is an index expression whose one argument is grouped by the let-coercion operator).
+    // the parenthesis begins it, and the grouped `(x)` of `Debug.Assert(x)` alone (the callee `Debug.Assert(x)` is an index expression whose one argument is
+    // grouped by the let-coercion operator).
     [TestMethod]
     [DataRow("If c Then Debug.Assert(x) = 0", true)]
     [DataRow("If c Then Debug.Assert (x) = 0", true)]
@@ -2478,7 +2478,7 @@ End Sub
     [TestMethod]
     [DataRow("values (1) = 0")]
     [DataRow("values(1) = 0")]
-    public void ParenthesizedTargetOfAnotherName_IsStillALet(string statement)
+    public void ParenthesizedTargetOfAnotherName_IsALet(string statement)
     {
         var result = ParseInProcedure(statement);
         var member = result.SyntaxTree!.Children.OfType<MemberDeclarationNode>().Single();
