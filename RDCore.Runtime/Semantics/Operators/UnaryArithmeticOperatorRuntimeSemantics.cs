@@ -99,6 +99,10 @@ public abstract record class UnaryArithmeticOperatorRuntimeSemantics(
         {
             return RuntimeSemanticsEvaluationResult.Success(widened);
         }
+        catch (OverflowException) when (VariantArithmeticOverflow.WidensLongLong(frame, effectiveType))
+        {
+            return RuntimeSemanticsEvaluationResult.Success(new VBDoubleValue(EvaluateNumericOp(operand.AsDouble)));
+        }
         catch (OverflowException)
         {
             return RuntimeSemanticsEvaluationResult.Error(OnRuntimeError(VBRuntimeErrorId.Overflow, expression, Exceptions.VBRuntimeError_ArithmeticOverflow));
