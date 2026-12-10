@@ -183,7 +183,8 @@ public sealed class WorkspaceLoaderTests
     // 0.1 platform refused as a later platform's. What is not this platform's format is said in the log, and to the client: an older format as
     // information, and a newer one, or no format's version, as a warning.
     [TestMethod]
-    [DataRow("\"1.3\"", null, DisplayName = "1.3, this platform's format")]
+    [DataRow("this", null, DisplayName = "this platform's format, as the platform writes it")]
+    [DataRow("\"1.3\"", LogLevel.Information, DisplayName = "1.3, the format before references of format 1.4: an older one")]
     [DataRow("\"1.2\"", LogLevel.Information, DisplayName = "1.2, the format before references to projects: an older one")]
     [DataRow("\"1.1\"", LogLevel.Information, DisplayName = "1.1, the format before KeepSystemTheme: an older one")]
     [DataRow("\"1.0.0\"", LogLevel.Information, DisplayName = "1.0.0, as the first builds stamped it: the format 1.0, an older one")]
@@ -196,9 +197,11 @@ public sealed class WorkspaceLoaderTests
     [DataRow("{ \"Major\": 1 }", LogLevel.Warning, DisplayName = "an object, no format's version")]
     public async Task WorkspaceService_LoadAsync_LoadsAProjectFileWhateverFormatItSays_AndLogsOneThatIsNotThisOne(string version, LogLevel? logged)
     {
+        // "this": the version the platform stamps, so the row stays this platform's format when the format moves.
+        var written = version == "this" ? $"\"{ProjectFile.SchemaVersion}\"" : version;
         var fs = new MockFileSystem(new Dictionary<string, MockFileData>
         {
-            [ProjectFilePath] = new MockFileData($$"""{ "Version": {{version}}, "Configuration": [], "ProjectInfo": { "Name": "Written", "Modules": [ "Module1.bas" ] } }"""),
+            [ProjectFilePath] = new MockFileData($$"""{ "Version": {{written}}, "Configuration": [], "ProjectInfo": { "Name": "Written", "Modules": [ "Module1.bas" ] } }"""),
             [Path.Combine(Root, "Module1.bas")] = new MockFileData("Attribute VB_Name = \"Module1\"\r\n"),
         });
         var logger = new CapturingLogger();
