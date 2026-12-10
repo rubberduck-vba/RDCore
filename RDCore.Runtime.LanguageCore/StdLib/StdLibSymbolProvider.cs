@@ -66,23 +66,29 @@ public sealed class StdLibSymbolProvider : ISymbolProvider
         _is64Bit = is64Bit;
     }
 
-    private static readonly System.Collections.Concurrent.ConcurrentDictionary<(string Root, bool Is64Bit), IReadOnlyList<Symbol>> _provided = new();
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<(string Root, bool Is64Bit, string Language), IReadOnlyList<Symbol>> _provided
+        = new();
 
     /// <summary>
-    /// The symbols of the library under a workspace, read once for each workspace and pointer width: what a composition of the workspace binds names among,
-    /// every time one is composed (a completion list, a signature, a rename).
+    /// The symbols of the library under a workspace, read once for each workspace, pointer width and language of the user interface: what a composition of
+    /// the workspace binds names among, every time one is composed (a completion list, a signature, a rename).
     /// </summary>
     /// <remarks>
     /// The library is the platform's, and does not change while it runs; its symbols are immutable records, so the same ones serve every composition. Reading
-    /// them is not free - every member of every module of the library, described - and a composition reads them twice, once for each of its passes.
+    /// them is not free (every member of every module of the library, described in the language of the user interface), and a composition reads them twice,
+    /// once for each of its passes.
     /// </remarks>
     /// <param name="workspaceRoot">The workspace the symbols are addressed under.</param>
     /// <param name="is64Bit">The pointer width of the environment the symbols are for.</param>
     public static IReadOnlyList<Symbol> SymbolsUnder(Uri workspaceRoot, bool is64Bit)
-        => _provided.GetOrAdd((workspaceRoot.AbsoluteUri, is64Bit), _ => [.. new StdLibSymbolProvider(workspaceRoot, is64Bit).ProvideSymbols()]);
+        => _provided.GetOrAdd((workspaceRoot.AbsoluteUri, is64Bit, System.Globalization.CultureInfo.CurrentUICulture.Name),
+            _ => [.. new StdLibSymbolProvider(workspaceRoot, is64Bit).Read()]);
 
+    // the symbols read once (SymbolsUnder): a session composed over the library defines the same ones the language server binds among.
     /// <inheritdoc/>
-    public IEnumerable<Symbol> ProvideSymbols()
+    public IEnumerable<Symbol> ProvideSymbols() => SymbolsUnder(_workspaceRoot, _is64Bit);
+
+    private IEnumerable<Symbol> Read()
     {
         // the library is a project of its own, named, so that `VBA.Strings.LenB` has a `VBA` to start from; and
         // everything it provides says which project it is in, because the scope tree keeps its modules at the same

@@ -71,6 +71,12 @@ public sealed class StdLibSymbolProviderTests
         "VbVarType.vbVariant",
     ];
 
+    // a session composed over the library defines the symbols read once for its workspace, the ones the language server binds among: the library is
+    // not read again for each session.
+    [TestMethod]
+    public void TheSymbolsItProvides_AreTheOnesReadOnceForTheWorkspace()
+        => Assert.AreSame(StdLibSymbolProvider.SymbolsUnder(Root, true), new StdLibSymbolProvider(Root, true).ProvideSymbols());
+
     [TestMethod]
     public void ThePredefinedEnums_AndTheirConstants_AreSpelledAsTheSpecificationSpellsThem()
     {
