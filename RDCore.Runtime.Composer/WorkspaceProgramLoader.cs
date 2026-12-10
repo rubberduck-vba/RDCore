@@ -74,14 +74,19 @@ internal sealed class WorkspaceProgramLoader(
         var problems = new List<string>();
         var documents = new List<RDCoreDocument>();
         var stopwatch = Stopwatch.StartNew();
-        var own = Parsed(workspace, root, problems, string.Empty, documents);
+        // the composed session is what a module's directives are evaluated in, which says which branches are dead before any module is derived from its parse.
+        var composed = provider.Session.Environment;
+        var define = new DefineSymbolsHandler(
+            provider, new ProjectAnalysisSessions(composed, fileSystem, loggers.CreateLogger<ProjectAnalysisSessions>(), libraries, options),
+            errorDetails,
+            loggers.CreateLogger<DefineSymbolsHandler>());
+        var own = Parsed(workspace, root, problems, string.Empty, documents, define);
         var parseTime = stopwatch.Elapsed;
 
         // as the language server does: the names of every module bound among all of them and the libraries the project references, then each module's symbols
         // defined in the host, then the code of each.
         // they are bound in the environment the session was composed for: the profile's language and pointer width, which need not be the runner's.
         stopwatch.Restart();
-        var composed = provider.Session.Environment;
         var referenced = LibrarySymbolProvider.Load(libraries, workspace.Project, composed.Language);
         var scope = composed.Language.ImplicitDeclarationScope;
 
@@ -90,7 +95,7 @@ internal sealed class WorkspaceProgramLoader(
         var projects = workspace.ReferencedProjects.Select(each =>
         {
             var projectRoot = each.Workspace.RootUri;
-            var modules = Parsed(each.Workspace, projectRoot, problems, $"{each.Name}.", documents: null);
+            var modules = Parsed(each.Workspace, projectRoot, problems, $"{each.Name}.", documents: null, define);
             var ownLibraries = LibrarySymbolProvider.Load(libraries, each.Workspace.Project, composed.Language);
             var projectResolver = WorkspaceSymbolResolver.Compose(
                 projectRoot, modules.Select(module => (module.Uri, module.Kind, module.Parse)), new IntrinsicSymbolResolver(composed.Is64Bit),
@@ -109,10 +114,6 @@ internal sealed class WorkspaceProgramLoader(
             root, own.Select(module => (module.Uri, module.Kind, module.Parse)), new IntrinsicSymbolResolver(composed.Is64Bit),
             composed.Is64Bit, workspace.Project.Name, scope, librarySymbols, HostsOf(workspace), ParsedModule.DirectivesOf(own));
 
-        var define = new DefineSymbolsHandler(
-            provider, new ProjectAnalysisSessions(composed, fileSystem, loggers.CreateLogger<ProjectAnalysisSessions>(), libraries, options),
-            errorDetails,
-            loggers.CreateLogger<DefineSymbolsHandler>());
         var symbolsTime = TimeSpan.Zero;
         var loaded = new List<ParsedModule>();
         foreach (var definition in SessionDefinitions.Of(root, own, resolver, scope, replace: true, projects))
@@ -165,7 +166,8 @@ internal sealed class WorkspaceProgramLoader(
     // parse (RDCoreDocument.ParseOf): the file's own module first, then each block's, named as its header writes it. The parts of one name are one module
     // (ModuleAssembly); a module its parts make invalid is a problem, and none of its parts is defined. Each file that parses is a document, in documents
     // when it is given.
-    private IReadOnlyList<ParsedModule> Parsed(ProgramWorkspace workspace, Uri root, List<string> problems, string prefix, List<RDCoreDocument>? documents)
+    private IReadOnlyList<ParsedModule> Parsed(
+        ProgramWorkspace workspace, Uri root, List<string> problems, string prefix, List<RDCoreDocument>? documents, DefineSymbolsHandler define)
     {
         var parts = new List<ModulePart>();
         foreach (var module in workspace.Modules)
@@ -175,6 +177,12 @@ internal sealed class WorkspaceProgramLoader(
             {
                 Designer = FormDesigner.Read(module.RelativePath, module.Source, module.Companion, out var designerProblem),
             };
+
+            // MS-VBAL §3.4: a module whose blocks a #If branch splits is read from its live lines, as the host evaluates the directives with the
+            // project's constants.
+            // a referenced project's module is loaded in the run session, with its constants, as the loader evaluates it: so is its choice.
+            parse = define.Chosen(parse, module.Source, text => new ModuleParser(workspaceOptions: _workspace).Parse(file, text));
+
             if ((module.CompanionProblem ?? designerProblem) is { } problem)
             {
                 loggers.CreateLogger<WorkspaceProgramLoader>().LogWarning(problem, "⚠️ The designer of {module} cannot be read.", module.RelativePath);

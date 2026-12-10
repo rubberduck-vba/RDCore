@@ -9,6 +9,7 @@ namespace RDCore.Tests.Workspace.Forms;
 /// not the button is enabled or shown; <c>Click</c> reads it <c>True</c>, and it is <c>False</c> again after. The value assigned is let-coerced to <c>Boolean</c>.
 /// </summary>
 [TestClass]
+[TestCategory(TestCategories.Slow)]
 public sealed class VisualBasicFormCommandButtonValueTests
 {
     // Command1's Click prints its Value; a Click raised again from inside it nests, to a depth of two.

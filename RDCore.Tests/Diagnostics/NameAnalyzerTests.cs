@@ -136,6 +136,7 @@ public sealed class NameAnalyzerTests
     // a call through the interface binds to the interface's member, RaiseEvent calls the handler, and a call of the class's own code stays in the module:
     // none stops the fix, and with both members made Private the program compiles and prints what it printed.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AMemberCalledThroughTheInterface_ByRaiseEvent_OrByItsOwnModule_IsMadePrivate_AndRunsAsBefore()
     {
         (string, string) drawable = ("IDrawable", ModuleWorkspace.ClassModule("IDrawable", "Public Sub Draw()", "End Sub"));

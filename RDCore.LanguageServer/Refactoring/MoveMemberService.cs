@@ -104,7 +104,7 @@ internal sealed class MoveMemberService(RenameService rename, IParsingClientServ
     // the modules of a document of the workspace, its own first, then each block's; none for a document of no module, and for a program.
     private async Task<IReadOnlyList<RenameWorkspace.DocumentModule>> ModulesOfAsync(Uri documentUri, CancellationToken token)
         => await rename.ComposeAsync(token) is { } workspace && workspace.ModulesOf(documentUri) is { Count: > 0 } modules && !IsProgram(modules[0])
-            ? modules
+            ? [.. modules.Select(workspace.Editable)]
             : [];
 
     private static bool IsProgram(RenameWorkspace.DocumentModule module) => BasicProgramText.IsProgram(module.Document.Id.Uri.GetFileSystemPath());

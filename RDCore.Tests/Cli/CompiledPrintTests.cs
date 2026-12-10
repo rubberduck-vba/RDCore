@@ -25,6 +25,7 @@ public sealed class CompiledPrintTests
 
     // Class_Terminate names its class through TypeName(Me) and prints it, compiled, where the last reference to the object goes.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task ClassTerminate_PrintsTypeNameOfMe_Compiled()
         => await AssertCompiledAsync(Program(
             "Public Sub Main()",

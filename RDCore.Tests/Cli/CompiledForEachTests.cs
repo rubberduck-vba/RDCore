@@ -76,6 +76,7 @@ public sealed class CompiledForEachTests
 
     // a procedure that does nothing but walk a collection into another is compiled code's: its loop is its For Each, of which nothing is stepped.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AForEachThatCopiesACollection_IsCompiledCodes_AndNothingOfItIsStepped()
         => AssertNothingStepped(await AssertAlikeAsync(WithMade(
             "Public Sub Main()",
@@ -191,6 +192,7 @@ public sealed class CompiledForEachTests
 
     // the objects the collection held go when the loop is over and nothing else holds them: at the Next that ends it, before the call compiled code makes next.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task WhatAForEachHeld_IsLetGoOfAtTheNextThatEndsIt()
         => await AssertAlikeAsync(WithMade(
             "Public Sub Main()",
@@ -210,6 +212,7 @@ public sealed class CompiledForEachTests
     // a For Each in a With block is evaluated against the block's object: the For Each is the interpreter's, and its Next is run for compiled code, as the
     // Next of any For Each is.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AForEachInAWithBlock_IsSteppedByTheInterpreter_AndItsNextIsNot()
     {
         var compiled = await AssertAlikeAsync(WithMade(
@@ -233,6 +236,7 @@ public sealed class CompiledForEachTests
 
     // a member of an object called in an If condition, given an object: compiled code makes the call, and the loop around it is its own.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task ACallGivenAnObject_InAnIfCondition_IsMadeByCompiledCode()
         => AssertNothingStepped(await AssertAlikeAsync(WithMade(
             "Public Sub Main()",
@@ -252,6 +256,7 @@ public sealed class CompiledForEachTests
 
     // and in the condition of a Loop Until, after a comparison: the call is made each pass, until the condition holds.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task ACallGivenAnObject_InALoopUntilCondition_IsMadeByCompiledCode()
         => AssertNothingStepped(await AssertAlikeAsync(WithMade(
             "Public Sub Main()",
@@ -269,6 +274,7 @@ public sealed class CompiledForEachTests
     // an object given to a call compiled code cannot give (one not of the parameter's class) is the interpreter's to give, after the call left of it in the
     // condition, which is made once: the interpreter is handed the instruction with that call's value, and raises the error at the call it makes.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AnObjectTheInterpreterGives_AfterACallInTheSameCondition_DoesNotMakeThatCallAgain()
         => AssertNothingStepped(await AssertAlikeAsync(WithMade(
             "Private Calls As Long",
@@ -290,6 +296,7 @@ public sealed class CompiledForEachTests
 
     // a member called on a record's object field (its Count) is a call compiled code makes, assigned or compared in a loop's condition.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AMemberOfARecordsObjectField_IsCalledByCompiledCode()
     {
         var program = WithMade(

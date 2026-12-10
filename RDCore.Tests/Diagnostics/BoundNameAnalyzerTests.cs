@@ -86,6 +86,7 @@ public sealed class BoundNameAnalyzerTests
 
     // a Visual Basic 6.0 form with a command button: its Click is the VB library's event, and the control is the form's own, renamed with its handlers.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task TheHandlerOfAFormsControl_IsJudged_ThoughItsEventIsALibrarys()
     {
         var form = string.Join("\r\n", [

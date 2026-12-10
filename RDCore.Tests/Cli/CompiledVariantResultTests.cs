@@ -43,6 +43,7 @@ public sealed class CompiledVariantResultTests
     // a Variant function assigned a value of each scalar type holds it as its own subtype, which its caller is assigned as it is and adds as it is: the
     // sum with a Currency is a Currency, made the Double Summed is by compiled code too.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AVariantResultOfEachScalarSubtype_IsAssignedAndReadInCompiledCode()
         => await AssertRunAsync(Program(
             "Public Log As String",
@@ -123,6 +124,7 @@ public sealed class CompiledVariantResultTests
     // what a Variant function returns that compiled code reads nothing of - Empty, Null, a String, an error value, an array - is its caller's as it is: not
     // converted, its subtype kept; the array a copy, which a write to does not write the array it was copied from (MS-VBAL §5.5.1.2.12).
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AVariantResultHoldingWhatIsNoScalar_IsAssignedAsItIs()
         => await AssertRunAsync(Program(
             "Public Log As String",

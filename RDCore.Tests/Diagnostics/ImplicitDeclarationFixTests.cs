@@ -11,6 +11,7 @@ namespace RDCore.Tests.Diagnostics;
 public sealed class ImplicitDeclarationFixTests
 {
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("    Dim x", "    Dim x As Variant", DisplayName = "a local")]
     [DataRow("    Dim x()", "    Dim x() As Variant", DisplayName = "a dynamic array")]
     [DataRow("    Dim x(1 To 3)", "    Dim x(1 To 3) As Variant", DisplayName = "an array with bounds")]
@@ -21,15 +22,18 @@ public sealed class ImplicitDeclarationFixTests
             ["Private Sub S()", declaration, "End Sub"], ["Private Sub S()", written, "End Sub"]);
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task TheSecondVariableOfADeclaration_IsDeclaredAsVariant()
         => await AssertFixedAsync(RDCoreDiagnosticId.ImplicitVariantDeclaration,
             ["Private Sub S()", "    Dim a As Long, x", "End Sub"], ["Private Sub S()", "    Dim a As Long, x As Variant", "End Sub"]);
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AModuleVariableOfNoType_IsDeclaredAsVariant()
         => await AssertFixedAsync(RDCoreDiagnosticId.ImplicitVariantDeclaration, ["Private x", "Private y As Long"], ["Private x As Variant", "Private y As Long"]);
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("Private Sub S(ByVal x)", "Private Sub S(ByVal x As Variant)", DisplayName = "a parameter")]
     [DataRow("Private Sub S(ByRef x())", "Private Sub S(ByRef x() As Variant)", DisplayName = "an array parameter")]
     [DataRow("Private Sub S(Optional ByVal x = 5)", "Private Sub S(Optional ByVal x As Variant = 5)", DisplayName = "an optional parameter with a default value")]
@@ -39,6 +43,7 @@ public sealed class ImplicitDeclarationFixTests
         => await AssertFixedAsync(RDCoreDiagnosticId.ImplicitVariantDeclaration, [header, "End Sub"], [written, "End Sub"]);
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AVariableDeclaredAsVariant_HoldsWhatItHeld()
         => await AssertFixedAsync(RDCoreDiagnosticId.ImplicitVariantDeclaration,
             ["Public Sub Main()", "    Dim x", "    Debug.Print TypeName(x)", "    x = \"a\"", "    Debug.Print TypeName(x)", "End Sub"],
@@ -46,6 +51,7 @@ public sealed class ImplicitDeclarationFixTests
             runs: true);
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("Private Function F()", "Private Function F() As Variant", DisplayName = "a function")]
     [DataRow("Private Function F(ByVal x As Long, _\r\n        ByVal y As Long)", "Private Function F(ByVal x As Long, _\r\n        ByVal y As Long) As Variant", DisplayName = "a parameter list on two lines")]
     [DataRow("Private Function F() ' a comment", "Private Function F() As Variant ' a comment", DisplayName = "a comment after it")]
@@ -53,10 +59,12 @@ public sealed class ImplicitDeclarationFixTests
         => await AssertFixedAsync(RDCoreDiagnosticId.ImplicitVariantReturnType, [header, "End Function"], [written, "End Function"]);
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task APropertyGetOfNoReturnType_IsDeclaredToReturnAVariant()
         => await AssertFixedAsync(RDCoreDiagnosticId.ImplicitVariantReturnType, ["Public Property Get P()", "End Property"], ["Public Property Get P() As Variant", "End Property"]);
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AFunctionDeclaredToReturnAVariant_ReturnsWhatItReturned()
         => await AssertFixedAsync(RDCoreDiagnosticId.ImplicitVariantReturnType,
             ["Public Sub Main()", "    Debug.Print TypeName(F())", "End Sub", "Private Function F()", "    F = \"a\"", "End Function"],
@@ -68,6 +76,7 @@ public sealed class ImplicitDeclarationFixTests
         => await AssertNoFixAsync(RDCoreDiagnosticId.ImplicitVariantReturnType, "Private Declare PtrSafe Function GetTickCount Lib \"kernel32\" ()");
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task OptionExplicit_IsWritten_WithADimForEachImplicitVariable()
         => await AssertFixedAsync(RDCoreDiagnosticId.ImplicitDeclarationsEnabled,
             ["Private Const K As Long = 2", "Public Sub Main()", "    total = 1", "    total = total + K", "    name$ = \"a\"", "    Debug.Print total; name$", "End Sub",
@@ -78,6 +87,7 @@ public sealed class ImplicitDeclarationFixTests
             runs: true);
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task OptionExplicit_UnderADefTypeDirective_DeclaresTheVariableOfTheDirectivesType()
         => await AssertFixedAsync(RDCoreDiagnosticId.ImplicitDeclarationsEnabled,
             ["DefLng N", "Public Sub Main()", "    number = 7 / 2", "    Debug.Print number", "End Sub"],
@@ -85,6 +95,7 @@ public sealed class ImplicitDeclarationFixTests
             runs: true);
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task OptionExplicit_InAModuleWithNoImplicitVariable_IsWrittenAlone()
         => await AssertFixedAsync(RDCoreDiagnosticId.ImplicitDeclarationsEnabled,
             ["Public Sub Main()", "    Dim n As Long", "    Debug.Print n", "End Sub"],

@@ -1,4 +1,6 @@
 using RDCore.Runtime.Compiled;
+using RDCore.SDK.Platform.Protocol;
+using RDCore.SDK.Runtime.Abstract.Execution;
 using static RDCore.Tests.Cli.CompiledErrorHandlingTests;
 
 namespace RDCore.Tests.Cli;
@@ -12,7 +14,8 @@ namespace RDCore.Tests.Cli;
 [TestClass]
 public sealed class CompiledNewTests
 {
-    // a class with no Initialize and no Terminate; one that says when it is made and when it terminates; one whose Initialize raises an error.
+    // a class with no Initialize and no Terminate; one that says when it is made and when it terminates; one whose Initialize raises an error; one with a
+    // record field of numbers.
     private static readonly (string Name, string Source)[] Classes =
     [
         ("Plain", ModuleWorkspace.ClassModule("Plain",
@@ -32,6 +35,12 @@ public sealed class CompiledNewTests
             "Private Sub Class_Initialize()",
             "    Err.Raise 5",
             "End Sub")),
+        ("Recorded", ModuleWorkspace.ClassModule("Recorded",
+            "Option Explicit",
+            "Private Type TState",
+            "    Size As Long",
+            "End Type",
+            "Private This As TState")),
     ];
 
     private static string Program(params string[] lines) => string.Join("\r\n", lines) + "\r\n";
@@ -238,4 +247,70 @@ public sealed class CompiledNewTests
                 "    Set T = New Greeter",
                 "    T.N = 1",
                 "End Sub"))], expected: "| parent ; hello ; made ; parent bye ; hello ; bye ; bye ; done |");
+
+    // an object of a class with a record field of numbers, destroyed by a Set: letting go of it allocates what a Set of Nothing to a variable that holds
+    // none does. Each level of a recursion makes one and, as it returns, Sets its variable to Nothing; each level of another Sets a variable that never
+    // held one. Each recursion descends several times to each depth. Under the random walk-back the interpreter runs some of the levels.
+    [TestMethod]
+    public async Task AnObjectWithARecordField_DestroyedByASet_AllocatesAsASetOfAnEmptyVariable()
+    {
+        CompiledExecutionTests.RequirePayloads();
+        const int Shallow = 20;
+        const int Deep = 220;
+        const int Descents = 5;
+        var probe = new ProbeLibrary();
+        int[] depths = [.. Enumerable.Repeat(Shallow, Descents), .. Enumerable.Repeat(Deep, Descents)];
+        var calls = new[] { "Holding", "Unheld" }.SelectMany(name => depths.SelectMany(depth => new[]
+        {
+            $"    {name} {depth}",
+            "    Probe.Mark \"done\"",
+        }));
+        var program = Program([
+            "Public Sub Main()",
+            .. calls,
+            "End Sub",
+            "Private Sub Holding(ByVal Depth As Long)",
+            "    Dim R As Recorded",
+            "    Set R = New Recorded",
+            "    If Depth > 1 Then",
+            "        Holding Depth - 1",
+            "    Else",
+            "        Probe.Mark \"begun\"",
+            "    End If",
+            "    Set R = Nothing",
+            "End Sub",
+            "Private Sub Unheld(ByVal Depth As Long)",
+            "    Dim R As Recorded",
+            "    If Depth > 1 Then",
+            "        Unheld Depth - 1",
+            "    Else",
+            "        Probe.Mark \"begun\"",
+            "    End If",
+            "    Set R = Nothing",
+            "End Sub"]);
+        await ModuleWorkspace.InspectAsync(Classes, program, (_, run, _) =>
+        {
+            Assert.AreEqual(ExecutionOutcome.Completed, run.Outcome, run.ErrorMessage);
+            return Task.CompletedTask;
+        }, libraries: probe.Libraries, engine: VBExecutionEngine.Compiled);
+
+        Assert.HasCount(2 * 2 * depths.Length, probe.AllocatedAtMarks, "a mark at the bottom of each descent and one after it");
+        if (!CompiledExecution.HandsOverAtRandom)
+        {
+            var holding = Returning(probe.AllocatedAtMarks, 0);
+            var unheld = Returning(probe.AllocatedAtMarks, 2 * depths.Length);
+            Assert.IsLessThan(1d, Math.Abs(holding - unheld),
+                $"a level allocated {holding:N1} bytes as it let go of its object, {unheld:N1} when it held none");
+        }
+
+        // what a level allocates as it returns: the least a deep descent allocated as it returned, less the least a shallow one did, each counted from the
+        // second descent of its depth, the first having made what the others use again. What the thread of the run allocates once, at a time no level
+        // decides, such as a collection in the middle of a return, is in one return only; what each level allocates is in every one.
+        static double Returning(IReadOnlyList<long> marks, int first)
+        {
+            long Least(int from) => Enumerable.Range(from + 1, Descents - 1)
+                .Min(descent => marks[first + (2 * descent) + 1] - marks[first + (2 * descent)]);
+            return (Least(Descents) - Least(0)) / (double)(Deep - Shallow);
+        }
+    }
 }

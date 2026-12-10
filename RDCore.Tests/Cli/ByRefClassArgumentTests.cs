@@ -59,6 +59,7 @@ public sealed class ByRefClassArgumentTests
         DisplayName = "an object of another class, to a callee that sets it")]
     [DataRow("Dim D As Dog ;; On Error Resume Next ;; TakesRef D ;; P Err.Number ;; P Trail", "0|in:Nothing |",
         DisplayName = "Nothing, in a variable of another class")]
+    [TestCategory(TestCategories.Slow)]
     public async Task AnObjectOfAnotherClassGivenToAByRefParameter_IsATypeMismatchAtTheCall(string body, string expected)
     {
         foreach (var engine in new[] { VBExecutionEngine.Interpreter, VBExecutionEngine.Compiled })

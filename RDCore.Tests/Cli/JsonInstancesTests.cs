@@ -300,6 +300,7 @@ public sealed class JsonInstancesTests
 
     // an End in Class_Initialize ends the invocation as an End in the procedure does.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public Task AnEndInClassInitialize_EndsTheInvocationAsHalted()
         => WithMachineAsync(async machine =>
             Assert.AreEqual(ExecutionOutcome.Halted, (await Invoke(machine, "Arrive", """{"it":{}}""")).Outcome));
@@ -307,12 +308,14 @@ public sealed class JsonInstancesTests
     // a JSON array for an array of a class is an array of exactly that class, each element a New object of it (TypeName of an array of objects is
     // Object() whatever its class: ArrayOfObjectsTests).
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public Task AJsonArray_ForAnArrayOfAClass_IsAnArrayOfNewInstances()
         => WithMachineAsync(async machine
             => AssertReturned("\"Object()|Customer|1|a|b\"", await Invoke(machine, "Names", """{"items":[{"Name":"a"},{"name":"b"}]}""")));
 
     // a JSON array for an array parameter of Variants is a Variant() from 0.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public Task AJsonArray_ForAnArrayOfVariants_IsAVariantArray()
         => WithMachineAsync(async machine
             => AssertReturned("\"Variant()|1|x\"", await Invoke(machine, "Size", """{"items":[1,"x"]}""")));

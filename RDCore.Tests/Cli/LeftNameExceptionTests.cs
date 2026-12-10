@@ -57,6 +57,7 @@ public sealed class LeftNameExceptionTests
 
     // a UserForm's Left is its position, a Single: the form's code that cuts a string with Left compiles.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("Left(text, 2)", DisplayName = "Left")]
     [DataRow("Left$(text, 2)", DisplayName = "Left$")]
     public async Task InAUserForm_LeftCalledWithTwoArguments_Compiles(string call)

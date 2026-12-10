@@ -169,6 +169,7 @@ public sealed class ObjectArgumentOrderTests
         => Assert.AreEqual(expected, await RunAsync(body));
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [TestCategory("MS-VBAL 5.3.1.11 Procedure Invocation Argument Processing")]
     [DataRow("Dim S As String ;; S = \"a\" ;; P Sum2(Len(S), Grow(S))", "3,3|", DisplayName = "Len")]
     [DataRow("Dim S As String ;; S = \"a\" ;; P Sum2(LenB(S), Len(Pre(S)))", "4,2|", DisplayName = "LenB")]
@@ -194,6 +195,7 @@ public sealed class ObjectArgumentOrderTests
         => Assert.AreEqual(expected, await RunAsync(body));
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [TestCategory("MS-VBAL 5.3.1.11 Procedure Invocation Argument Processing")]
     [DataRow("Dim N As Long ;; N = 1 ;; P Sum2(N + Bump(N), N)", "22,11|", DisplayName = "an expression with a call, left of a variable")]
     [DataRow("Dim N As Long ;; N = 1 ;; P Sum2(N, N + Bump(N))", "11,12|", DisplayName = "an expression with a call, the last argument")]
@@ -256,6 +258,7 @@ public sealed class ObjectArgumentOrderTests
         DisplayName = "a target that is Nothing, after its arguments")]
     [DataRow("Dim X As Box ;; On Error Resume Next ;; X.Take Tagged(\"a\"), Tagged(\"b\") ;; P Err.Number ;; P Trail", "91|a i1 b i2 t1 t2 |",
         DisplayName = "a target that is Nothing, after its arguments, in a call statement")]
+    [TestCategory(TestCategories.Slow)]
     public async Task TheTargetOfAMemberCall_IsEvaluatedAfterItsArguments(string body, string expected)
         => Assert.AreEqual(expected, await RunAsync(body));
 
@@ -336,6 +339,7 @@ public sealed class ObjectArgumentOrderTests
         DisplayName = "a call inside an expression, its target evaluated after the arguments")]
     [DataRow(AnObject + "Dim X As String ;; X = B.KidS(Ix(\"i\", 1)).Sum2F(Ix(\"j\", 2), Vl(\"v\", 5)) ;; P X ;; P Trail", "2,5|j v i kid(1) sum |",
         DisplayName = "a call assigned, its target evaluated after the arguments")]
+    [TestCategory(TestCategories.Slow)]
     public async Task TheArgumentsOfTheTargetsMemberCalls_AreEvaluatedBeforeTheLastArgument_InACallStatement(string body, string expected)
         => Assert.AreEqual(expected, await RunTargetAsync(body));
 

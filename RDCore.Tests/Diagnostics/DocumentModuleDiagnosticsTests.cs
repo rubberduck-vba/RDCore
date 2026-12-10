@@ -76,6 +76,7 @@ public sealed class DocumentModuleDiagnosticsTests
     private static string CodeOf(Diagnostic diagnostic) => diagnostic.Code?.String ?? string.Empty;
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AWorksheetsCode_NamingItsHostsMemberNamedType_PresumesItsHost()
     {
         // Worksheet.Type: a name that is a reserved word, and the word of a suffix of an address, is a name like any other.
@@ -87,6 +88,7 @@ public sealed class DocumentModuleDiagnosticsTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AWorksheetsCode_IsReportedOnce_WithEachPlaceThatPresumesItsHost()
     {
         var (_, diagnostics) = await DiagnoseAsync("GameSheet", GameSheet, DocClassType.ExcelWorksheet, Excel);
@@ -106,6 +108,7 @@ public sealed class DocumentModuleDiagnosticsTests
 
     // a sheet of a French workbook: what is said of it names it as its code does, not as its address escapes the name.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AWorksheetNamedWithAnAccent_IsNamedSo_InWhatIsReportedOfIt()
     {
         var (_, hosted) = await DiagnoseAsync("Feuillé", GameSheet, DocClassType.ExcelWorksheet, Excel);
@@ -123,6 +126,7 @@ public sealed class DocumentModuleDiagnosticsTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task ANameOfADocumentInAnotherModule_IsReportedAsOne_InPlaceOfVariableNotDefined()
     {
         var program = "Attribute VB_Name = \"Program\"\r\nOption Explicit\r\nPublic Sub Main()\r\n    GameSheet.Reset\r\nEnd Sub\r\n";
@@ -138,6 +142,7 @@ public sealed class DocumentModuleDiagnosticsTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task ANameOfADocument_DeclaredByBeingNamed_IsReportedAsOne()
     {
         var program = "Attribute VB_Name = \"Program\"\r\nPublic Sub Main()\r\n    GameSheet.Reset\r\nEnd Sub\r\n";
@@ -148,6 +153,7 @@ public sealed class DocumentModuleDiagnosticsTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow(DocClassType.Unknown)]
     public async Task ADocumentOfAHostRDVBADoesNotKnow_IsUnsupported(DocClassType super)
     {
@@ -158,6 +164,7 @@ public sealed class DocumentModuleDiagnosticsTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task ADocclsTheProjectSaysNothingOf_IsUnsupported()
     {
         var (_, diagnostics) = await DiagnoseAsync("GameSheet", GameSheet, null, Excel);
@@ -200,6 +207,7 @@ public sealed class DocumentModuleDiagnosticsTests
     private static string Said(Diagnostic diagnostic) => $"{CodeOf(diagnostic)} {diagnostic.Range.Start.Line}:{diagnostic.Range.Start.Character} {diagnostic.Message}";
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task TheFixOfAWorksheetsCode_InAProjectThatDoesNotReferenceExcel_ReferencesExcel_AndNothingNewIsSaid()
     {
         var (before, after) = await FixedAsync("Option Explicit\r\nPublic Sub Reset()\r\n    Debug.Print 1\r\nEnd Sub\r\n");
@@ -212,6 +220,7 @@ public sealed class DocumentModuleDiagnosticsTests
     // code that names its host's members binds once the library is referenced, and is then what it is in a project that references it: code that presumes its
     // host (RDC01005).
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task TheFixOfAWorksheetsCode_ThatNamesItsHost_LeavesTheProjectAsReferencingExcelByHandDoes()
     {
         var (_, after) = await FixedAsync(GameSheet);
@@ -222,6 +231,7 @@ public sealed class DocumentModuleDiagnosticsTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AnImplementsDirectiveOfADocumentModule_IsAWarning_AndNoCompileError()
     {
         // MS-VBA compiles and runs it, in a worksheet's module.
@@ -238,6 +248,7 @@ public sealed class DocumentModuleDiagnosticsTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task ADocumentModuleWhoseCodePresumesNothingOfItsHost_IsNotReported()
     {
         // the ThisWorkbook and the Sheet1 of every export: nothing in them is code to move.
@@ -258,6 +269,7 @@ public sealed class DocumentModuleDiagnosticsTests
         "");
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task ADocumentModuleThatOnlyAutomatesAnApplication_IsNotReported()
     {
         var (_, diagnostics) = await DiagnoseAsync("GameSheet", Automates, DocClassType.ExcelWorksheet, Excel);
@@ -267,6 +279,7 @@ public sealed class DocumentModuleDiagnosticsTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task WhatADocumentModuleReachesAsItsHosts_IsListed_AndWhatItAutomates_IsNot()
     {
         var source = Automates.Replace("End Sub\r\n", "End Sub\r\nPublic Sub Clear()\r\n    Me.Range(\"A1\").Value = Empty\r\nEnd Sub\r\n");
@@ -279,6 +292,7 @@ public sealed class DocumentModuleDiagnosticsTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AMemberOfMe_InAWithBlockOfMe_IsListed_AndOneOfAWithBlockInsideItOfAnotherObject_IsNot()
     {
         var source = Automates.Replace("End Sub\r\n", string.Join("\r\n",

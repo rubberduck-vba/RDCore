@@ -16,6 +16,7 @@ namespace RDCore.Tests.LanguageServer;
 /// message request; and a command that is refused, as an error whose message is the client's to show.
 /// </summary>
 [TestClass]
+[TestCategory(TestCategories.Slow)]
 public sealed class ExecuteCommandWireTests
 {
     // a cap on a hang, not a budget: each wait is on the answer itself, which a loaded machine gives as late as it does.

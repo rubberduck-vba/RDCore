@@ -49,6 +49,7 @@ public sealed class VisualBasicRuntimeLibraryTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AVB6Project_ThatListsNoReference_RunsWithTheNamesOfTheVisualBasicRuntime()
     {
         var ran = await RunVB6Async(UsesTheRuntime);
@@ -59,6 +60,7 @@ public sealed class VisualBasicRuntimeLibraryTests
     // VBRUN's DragConstants.vbCancel is 0, and VBA, which comes first as the VB6 References dialog lists it, has vbCancel 2. vbKeyEscape is the KeyCodeConstants
     // module's of RDCore's VB6 standard library, an Integer: MSVBVM60's VBA has no such module, and vb6.exe types it as VBRUN's, a Long.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AVB6Project_ANameOfBothTheStandardLibraryAndTheRuntime_IsTheStandardLibrarys()
     {
         var ran = await RunVB6Async("Debug.Print vbCancel; TypeName(vbKeyEscape)");
@@ -68,6 +70,7 @@ public sealed class VisualBasicRuntimeLibraryTests
 
     // as vb6.exe builds and runs it: the unqualified name is the standard library's, and each library's own is its qualified name.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AVB6Project_ANameOfBothLibraries_IsEachLibrarysByItsQualifiedName()
     {
         var ran = await RunVB6Async("Debug.Print vbCancel & \",\" & TypeName(vbCancel) & \",\" & VBA.vbCancel & \",\" & VBRUN.vbCancel");
@@ -77,6 +80,7 @@ public sealed class VisualBasicRuntimeLibraryTests
 
     // the enumerations of the key codes and colors are VBRUN's.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AVB6Project_AVariableOfAnEnumerationOfTheRuntime_ByItsQualifiedName_IsALong()
     {
         var ran = await RunVB6Async("Dim v As VBRUN.KeyCodeConstants", "v = 27", "Debug.Print TypeName(v)");
@@ -88,6 +92,7 @@ public sealed class VisualBasicRuntimeLibraryTests
     // before a type of one in the type binding context (MS-VBAL §5.6.10), so the unqualified name is that module, and no type. vb6.exe builds each of these,
     // the name being VBRUN's enumeration, a Long.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("KeyCodeConstants")]
     [DataRow("ColorConstants")]
     [DataRow("SystemColorConstants")]
@@ -100,6 +105,7 @@ public sealed class VisualBasicRuntimeLibraryTests
 
     // the module of RDCore's VB6 standard library, which MSVBVM60's VBA does not have: vb6.exe reports "User-defined type not defined", as of a name nothing declares.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AVB6Project_AVariableOfTheKeyCodesModuleOfTheStandardLibrary_IsRefused()
     {
         var errors = await LoadErrorsAsync([], Program("Dim k As VBA.KeyCodeConstants", "k = 27"), NoneListed, SupportedLanguages.VB6);
@@ -110,6 +116,7 @@ public sealed class VisualBasicRuntimeLibraryTests
 
     // VB's Global is a standard module of the VB library, as VBA's own global module is of VBA: its members are names of the project, and its own name qualifies them.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("Forms", DisplayName = "unqualified")]
     [DataRow("VB.Forms", DisplayName = "qualified with its library")]
     [DataRow("VB.Global.Forms", DisplayName = "qualified with its library and its module")]
@@ -123,6 +130,7 @@ public sealed class VisualBasicRuntimeLibraryTests
     // another library's application object is a class like any other: Excel's Global declares Workbooks, which a project that references Excel does not have
     // as a name of its own.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AnotherLibrarysApplicationObject_GivesTheProjectNoNameOfItsOwn()
     {
         var errors = await LoadErrorsAsync([], Program("Debug.Print Workbooks.Count"), new WorkspaceLibraries(["Excel"], Shipped));
@@ -173,6 +181,7 @@ public sealed class VisualBasicRuntimeLibraryTests
     ];
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AVB6Project_ThatListsNoReference_HasTheFormsAndControlsOfVisualBasic()
     {
         var ran = await RunVB6Async(UsesTheObjects);

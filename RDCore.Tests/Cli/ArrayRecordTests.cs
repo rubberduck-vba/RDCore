@@ -90,6 +90,7 @@ public sealed class ArrayRecordTests
         "42 1 2 3", DisplayName = "2-D")]
     [DataRow("ReDim b(0 To 1) ;; " + Six + " ;; Get #1, , b ;; Get #1, , b ;; Debug.Print Arr(b) & \" seek \" & Seek(1)", "(0..1) 02 03 seek 5",
         DisplayName = "two Gets")]
+    [TestCategory(TestCategories.Slow)]
     public async Task ABinaryGet_ReadsIntoTheArrayAsItIsSized(string body, string expected)
         => await AssertInBothEnginesAsync(body, expected);
 
@@ -101,11 +102,13 @@ public sealed class ArrayRecordTests
     [DataRow("ReDim v(0 To 1) ;; v(0) = CByte(3) ;; v(1) = \"x\" ;; Open O & \"p.bin\" For Binary As #1 ;; Put #1, 1, v ;; ReDim v(0 To 1) ;; Get #1, 1, v ;; " +
         "Debug.Print TypeName(v(0)) & v(0) & \" \" & TypeName(v(1)) & v(1) & \" seek \" & Seek(1) ;; Close #1 ;; Debug.Print Dump(O & \"p.bin\")",
         "Byte3 Stringx seek 9 | [1100030800010078]", DisplayName = "Variant")]
+    [TestCategory(TestCategories.Slow)]
     public async Task ABinaryArrayElement_IsWrittenAndReadAsAnElementOfAField(string body, string expected)
         => await AssertInBothEnginesAsync(body, expected);
 
     // a Binary Put writes the elements and nothing else, a fixed-size array's and a resizable one's alike; an array that was never sized writes nothing.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("ReDim b(1 To 3) ;; b(1) = 7 ;; b(2) = 8 ;; b(3) = 9", "b", "[070809] seek 4", DisplayName = "dynamic Byte")]
     [DataRow("bf(0) = 4 ;; bf(1) = 5 ;; bf(2) = 6", "bf", "[040506] seek 4", DisplayName = "fixed")]
     [DataRow("Erase b", "b", "[] seek 1", DisplayName = "never sized")]
@@ -127,6 +130,7 @@ public sealed class ArrayRecordTests
     [DataRow("ReDim b2(0 To 2, 5 To 6) ;; b2(2, 6) = 9", "b2", "[020002000000050000000300000000000000000000000009]", DisplayName = "2-D bounds")]
     [DataRow("ReDim s(1 To 2) ;; s(1) = \"ab\" ;; s(2) = \"c\"", "s", "[0100020000000100000002006162010063]", DisplayName = "String")]
     [DataRow("ReDim v(0 To 1) ;; v(0) = CByte(3) ;; v(1) = \"x\"", "v", "[010002000000000000001100030800010078]", DisplayName = "Variant")]
+    [TestCategory(TestCategories.Slow)]
     public async Task ARandomPut_WritesAResizableArraysBounds_ThenItsElements(string fill, string array, string expected)
         => await AssertInBothEnginesAsync(
             $"{fill} ;; Open O & \"r.bin\" For Random As #1 Len = 64 ;; Put #1, 1, {array} ;; Close #1 ;; Debug.Print Dump(O & \"r.bin\")", expected);
@@ -137,6 +141,7 @@ public sealed class ArrayRecordTests
     [DataRow("ReDim b(0 To 7) ;; Get #1, 1, b ;; Debug.Print Arr(b)", "(1..3) 07 08 09", DisplayName = "sized otherwise")]
     [DataRow("ReDim l(0 To 0) ;; Get #1, 1, l ;; Debug.Print LBound(l) & \"..\" & UBound(l) & \" \" & Hex$(l(1)) & \" \" & l(2) & \" \" & l(3)",
         "1..3 90807 0 0", DisplayName = "Long")]
+    [TestCategory(TestCategories.Slow)]
     public async Task ARandomGet_SizesAResizableArrayToItsRecord(string read, string expected)
         => await AssertInBothEnginesAsync(
             "ReDim b(1 To 3) ;; b(1) = 7 ;; b(2) = 8 ;; b(3) = 9 ;; Open O & \"r.bin\" For Random As #1 Len = 64 ;; Put #1, 1, b ;; " + read, expected);
@@ -163,6 +168,7 @@ public sealed class ArrayRecordTests
 
     // a record longer than the channel's records is not written at all, an array's as a String's.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("ReDim b(1 To 70)", "b", DisplayName = "array")]
     [DataRow("gs = \"abcdefghij\"", "gs", DisplayName = "String")]
     public async Task ARandomPutLongerThanTheRecord_IsBadRecordLength_AndWritesNothing(string fill, string data)
@@ -186,6 +192,7 @@ public sealed class ArrayRecordTests
         "298 02030405 0 seek 303", DisplayName = "String elements")]
     [DataRow("gi = 7 ;; Open O & \"r.bin\" For Random As #1 Len = 64 ;; Put #1, 1, gi ;; Get #1, 3, gi ;; Debug.Print gi & \" \" & EOF(1)", "0 True",
         DisplayName = "Random")]
+    [TestCategory(TestCategories.Slow)]
     public async Task AGetPastTheEndOfTheFile_ReadsZeros(string body, string expected)
         => await AssertInBothEnginesAsync(body, expected);
 

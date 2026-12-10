@@ -112,7 +112,8 @@ internal sealed class ParameterReorderService(RenameService rename)
         }
 
         var plan = ParameterReorder.Plan(part.Context, target, Identity(target));
-        return (ParameterReorderRefusal.Title(target.Name), plan.Refusal?.ToMessage(RenameWorkspace.Locator(part)));
+        return (ParameterReorderRefusal.Title(target.Name),
+            RenameWorkspace.SplitMessageOf(part, module, target.Name) ?? plan.Refusal?.ToMessage(RenameWorkspace.Locator(part)));
     }
 
     private sealed record class Planned(RenameWorkspace.ProjectPart Part, RenameWorkspace.DocumentModule Module, ParameterReorderTarget Target, ParameterReorderPlan Plan);
@@ -134,6 +135,11 @@ internal sealed class ParameterReorderService(RenameService rename)
         if (target is null)
         {
             return (null, RefusalOf(part, refused!));
+        }
+
+        if (RenameWorkspace.SplitMessageOf(part, module, target.Name) is { } split)
+        {
+            return (null, new Refusal("reorderParameters.splitBlock", split, null));
         }
 
         if (OrderOf(target, answers) is not { } order)

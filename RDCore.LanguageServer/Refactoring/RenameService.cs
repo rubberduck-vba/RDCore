@@ -227,7 +227,10 @@ internal sealed class RenameService(
         var parts = new List<ModulePart>();
         foreach (var document in projectDocuments)
         {
-            var parse = await parsing.ParseDocumentAsync(document.Id.Uri.ToUri(), token);
+            var chosen = await parsing.ParseDocumentAsync(document.Id.Uri.ToUri(), token);
+            // the editor reads the module as written; the one predicate of the split-block refusal is whether the program reads it otherwise
+            // (MS-VBAL §3.4).
+            var parse = chosen.First ?? chosen;
             if (parse.SyntaxTree is null)
             {
                 continue;
@@ -245,7 +248,10 @@ internal sealed class RenameService(
                 {
                     // a block's module is named in its header, where its name is written (BlockModule.NameRange).
                     var nameRange = module.Range is { } block ? parse.BlockModules.FirstOrDefault(written => written.Range == block)?.NameRange : null;
-                    modules.Add(new(document, module.Uri, module.Kind, module.Parse, source) { Range = module.Range, NameRange = nameRange, Part = part });
+                    modules.Add(new(document, module.Uri, module.Kind, module.Parse, source)
+                    {
+                        Range = module.Range, NameRange = nameRange, Part = part, Split = chosen.First is not null,
+                    });
                     parts.Add(part);
                 }
             }
@@ -341,7 +347,19 @@ internal sealed class RenameWorkspace
     /// <param name="documentUri">The document.</param>
     /// <param name="position">The position, in the document's text.</param>
     internal (ProjectPart Part, DocumentModule Module)? DocumentAt(Uri documentUri, Position position)
-        => ModuleAt(documentUri, position) is { } module ? (PartOf(module), module) : null;
+        => ModuleAt(documentUri, position) is { } module ? (PartOf(module), Editable(module)) : null;
+
+    // Only a refactoring finds its module by DocumentAt: the choke point every refactoring goes through (offers, prepare and apply requests, resolves) for the
+    // first arm of SplitRefusal (MS-VBAL §3.4). The refusal is the request's error, with the SDK's message.
+    internal DocumentModule Editable(DocumentModule module)
+        => module.Split
+            ? throw new RpcErrorException(
+                ErrorCodes.RequestFailed, error: null!, SplitMessageOf(PartOf(module), module, SymbolUri.ModuleNameOf(module.Module))!)
+            : module;
+
+    // the message of SplitRefusal, which every refactoring that reads or edits a module the program reads from its live lines refuses with.
+    internal static string? SplitMessageOf(ProjectPart part, DocumentModule at, string name, IEnumerable<DocumentModule>? edited = null)
+        => SplitRefusal(part, at, name, edited)?.ToMessage(Locator(part));
 
     // the projects of the workspace, the primary one first; a document is asked of the first that has it, which is the project that loaded it first. A file that
     // several projects list is a module of each, and each project's copy of it resolves in that project.
@@ -382,6 +400,21 @@ internal sealed class RenameWorkspace
 
     internal static RenameAnswer<T> NoName<T>() where T : class => new(null, new RenameRefusal(RenameRefusalKind.NoName, string.Empty).ToMessage());
 
+    /// <summary>
+    /// Why an edit is refused because a module is read from its live lines by the program and as written by the editor (<strong>MS-VBAL §3.4</strong>): the
+    /// editor's bindings of a module whose blocks a <c>#If</c> branch splits are not the program's, and an edit made from them could miss an occurrence.
+    /// </summary>
+    /// <param name="part">The project the edit is in.</param>
+    /// <param name="at">The module the edit is asked at.</param>
+    /// <param name="name">The name the edit is about.</param>
+    /// <param name="edited">The modules the edit writes in, other than where it is asked.</param>
+    /// <returns>The refusal; <see langword="null"/> where no module it reads or edits is split.</returns>
+    internal static RenameRefusal? SplitRefusal(ProjectPart part, DocumentModule at, string name, IEnumerable<DocumentModule>? edited = null)
+        => at.Split || edited?.Any(module => module.Split) == true
+            || part.Modules.Any(module => module.Split && DeclarationUsage.WordsOf(module.Source).Contains(name, StringComparer.OrdinalIgnoreCase))
+            ? new RenameRefusal(RenameRefusalKind.SplitBlock, name)
+            : null;
+
     /// <summary>What a rename at a position of a document would rename.</summary>
     public RenameAnswer<PlaceholderRange> Prepare(Uri documentUri, Position position, bool replacesFiles = false)
     {
@@ -404,6 +437,11 @@ internal sealed class RenameWorkspace
         if (preparation.Target is not { } target)
         {
             return preparation;
+        }
+
+        if (SplitRefusal(part, module, target.Name) is { } split)
+        {
+            return new(null, split);
         }
 
         // a block's module is named in its header: one whose header's name is not found is not a rename target.
@@ -670,6 +708,11 @@ internal sealed class RenameWorkspace
         if (ParameterRemoval.Prepare(part.Context, module.Module, module.ToModulePosition(position), module.WrittenIn).Target is not { } target)
         {
             return null;
+        }
+
+        if (SplitRefusal(part, module, target.Name) is { } split)
+        {
+            return (target.Name, new(null, split.ToMessage(Locator(part))));
         }
 
         var plan = ParameterRemoval.Plan(part.Context, target);
@@ -941,6 +984,12 @@ internal sealed class RenameWorkspace
             return new LinkedEditingRanges { Ranges = new Container<LspRange>() };
         }
 
+        // the editor does not read a module the program reads from its live lines as the program does yet (SplitRefusal): no name is edited as one there.
+        if (module.Split)
+        {
+            return new LinkedEditingRanges { Ranges = new Container<LspRange>() };
+        }
+
         var ranges = LinkedEditingLookups.At(PartOf(module).Context, module.Module, module.ToModulePosition(position), module.WrittenIn);
         return new LinkedEditingRanges
         {
@@ -1066,6 +1115,10 @@ internal sealed class RenameWorkspace
 
         // the part of its module it is, which the module is assembled from (RD-VBAL §5.1); none for a module composed of no project's documents.
         public ModulePart? Part { get; init; }
+
+        // whether the program reads it from its live lines, other than the editor does (ModuleParseResult.First): what a refactoring refuses on
+        // (SplitRefusal).
+        public bool Split { get; init; }
 
         // the document the part is written in, as its nodes name it (RenameModule.Document).
         public Uri WrittenIn => Parse.SyntaxTree!.SourceLocation.Uri;

@@ -153,6 +153,7 @@ public sealed class CollectionClassTests
 
     // Excel: Null is not a position, a key, or a Before or After.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task ANullPosition_InACollectionWithMembers_IsATypeMismatch_AndChangesNothing()
     {
         Assert.AreEqual("13", await ErrorOfAsync("c.Add 1", "c.Add 2", "Debug.Print c(Null)"));
@@ -165,6 +166,7 @@ public sealed class CollectionClassTests
 
     // Excel: Empty is position 0.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AnEmptyPosition_InACollectionWithMembers_IsSubscriptOutOfRange_AndChangesNothing()
     {
         Assert.AreEqual("9", await ErrorOfAsync("c.Add 1", "c.Add 2", "Debug.Print c(Empty)"));

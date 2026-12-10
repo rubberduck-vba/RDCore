@@ -28,6 +28,7 @@ public sealed class ModuleOrderTests
 
     // two classes that name each other: no order of the two makes both complete before the other is bound.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task ClassesThatNameEachOther_ListedAfter_AreEachComplete()
         => CollectionAssert.AreEqual(new[] { "7", "7" }, await RunProgramFirstAsync(
             [("Node", ClassModule("Node", "Public Value As Long", "Public Function Owner() As Tree", "    Set Owner = New Tree", "End Function", "Public Function Self() As Long", "Attribute Self.VB_UserMemId = 0", "    Self = Value", "End Function")),

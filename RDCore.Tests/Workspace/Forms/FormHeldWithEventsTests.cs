@@ -16,6 +16,7 @@ namespace RDCore.Tests.Workspace.Forms;
 /// close button does: these run on any platform.
 /// </summary>
 [TestClass]
+[TestCategory(TestCategories.Slow)]
 public sealed class FormHeldWithEventsTests
 {
     private static ILibrarySource Shipped => ShippedLibrariesTests.Platform;

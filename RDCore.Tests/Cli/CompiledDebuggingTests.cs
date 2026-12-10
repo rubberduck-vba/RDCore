@@ -421,6 +421,7 @@ public sealed class CompiledDebuggingTests
         DisplayName = "a Variant declared above the others")]
     [DataRow("    Dim S As Variant|    Dim W As Variant, S As Variant|        S = S + t|        W = 1\r\n        S = S + t + W", "153 Long",
         DisplayName = "a Variant declared before the summed one")]
+    [TestCategory(TestCategories.Slow)]
     public async Task ASpeculatedLoop_StoppedInAndEdited_GoesOnAsTheInterpretersDoes(string? edit, string expected)
     {
         CompiledExecutionTests.RequirePayloads();

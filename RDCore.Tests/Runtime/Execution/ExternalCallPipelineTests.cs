@@ -197,4 +197,172 @@ public sealed class ExternalCallPipelineTests
 
         Assert.IsEmpty(interceptor.Seen);
     }
+    // a session whose environment states policy.
+    private static IRuntimeSession Session(ExecutionPolicy policy)
+    {
+        var session = Substitute.For<IRuntimeSession>();
+        session.Environment.Returns(new RuntimeEnvironmentProfile(Is64Bit: true, 0, 1252, false) with { Policy = policy });
+        return session;
+    }
+
+    // a CreateObject the policy refuses as Automation is refused before any provider is asked whether it runs it: an automation server asked that would
+    // say whether it is there, which starts the external host. Allowed, the providers are asked once, and the one the pipeline found runs it.
+    [TestMethod]
+    [DataRow(ExecutionPolicyMode.Block, 0)]
+    [DataRow(ExecutionPolicyMode.Allow, 1)]
+    public void ACreateObjectThePolicyRefuses_AsksNoProviderWhetherItRunsIt(ExecutionPolicyMode mode, int asked)
+    {
+        var session = Session(ExecutionPolicy.Default with { Automation = new(mode) });
+        var provider = Substitute.For<IExternalCallProvider>();
+        var request = ExternalCallRequest.ForObject(new ExternalObjectRequest(ExternalObjectSource.Create, "Excel.Application"));
+
+        var result = ExternalCallPipeline.For(session, [provider]).Invoke(request, Substitute.For<IRuntimeSymbolResolver>());
+
+        provider.Received(asked).CanDispatch(Arg.Any<ExternalCallRequest>());
+        Assert.AreEqual(mode is ExecutionPolicyMode.Block, result.ErrorInfo?.ErrorId == (int)VBRuntimeErrorId.PermissionDenied, result.ErrorInfo?.Verbose);
+    }
+
+    private static ExecutionPolicy Refusing(ExecutionCategory category, ExecutionPolicyMode mode = ExecutionPolicyMode.Block)
+        => category switch
+        {
+            ExecutionCategory.ProcessLaunch => ExecutionPolicy.Default with { ProcessLaunch = new(mode) },
+            ExecutionCategory.FileSystemRead => ExecutionPolicy.Default with { FileSystemRead = new(mode) },
+            ExecutionCategory.FileSystemWrite => ExecutionPolicy.Default with { FileSystemWrite = new(mode) },
+            ExecutionCategory.Environment => ExecutionPolicy.Default with { Environment = new(mode) },
+            _ => throw new ArgumentOutOfRangeException(nameof(category)),
+        };
+
+    // a provider that runs every call, of the category it is made with, unless it decides each call by its first argument: 2 is a write, anything else a
+    // read. It counts how often it was asked a member's category and whether a member is decided by its arguments, and keeps the resolver it was
+    // given for a call's.
+    private sealed class CategorizedProvider(ExecutionCategory category, bool byArguments = false) : IExternalCallProvider
+    {
+        public int Asked { get; private set; }
+
+        public int AskedWhetherByArguments { get; private set; }
+
+        public IRuntimeSymbolResolver? Resolver { get; private set; }
+
+        public bool Dispatched { get; private set; }
+
+        public bool CanDispatch(ExternalCallRequest request) => true;
+
+        public ExecutionCategory CategoryOf(ExternalCallRequest request)
+        {
+            Asked++;
+            return category;
+        }
+
+        public ExecutionCategory CategoryOf(ExternalCallRequest request, IRuntimeSymbolResolver resolver)
+        {
+            Resolver = resolver;
+            return request.Arguments is [{ BoxedValue: 2 }, ..] ? ExecutionCategory.FileSystemWrite : ExecutionCategory.FileSystemRead;
+        }
+
+        public bool CategoryDependsOnArguments(VBTypeMemberSymbol member)
+        {
+            AskedWhetherByArguments++;
+            return byArguments;
+        }
+
+        public RuntimeSemanticsEvaluationResult Dispatch(ExternalCallRequest request, IRuntimeSymbolResolver resolver)
+        {
+            Dispatched = true;
+            return RuntimeSemanticsEvaluationResult.Success(new VBLongValue(1));
+        }
+    }
+
+    [TestMethod]
+    public void ACallOfACategoryThePolicyRefuses_IsRefused_AndOneOfAnotherCategoryIsMade()
+    {
+        var launching = new CategorizedProvider(ExecutionCategory.ProcessLaunch);
+        var refused = Invoke(Session(Refusing(ExecutionCategory.ProcessLaunch)), WorkspaceLikeMember("Launch"), launching);
+
+        var made = new CategorizedProvider(ExecutionCategory.ProcessLaunch);
+        var allowed = Invoke(Session(Refusing(ExecutionCategory.FileSystemWrite)), WorkspaceLikeMember("Launch"), made);
+
+        Assert.AreEqual((int)VBRuntimeErrorId.PermissionDenied, refused.ErrorInfo?.ErrorId, refused.ErrorInfo?.Verbose);
+        Assert.Contains("launching a process is disabled", refused.ErrorInfo!.Verbose);
+        Assert.IsFalse(launching.Dispatched, "a refused call never reaches its provider");
+        Assert.IsTrue(allowed.IsSuccess);
+        Assert.IsTrue(made.Dispatched);
+    }
+
+    // a rule in Halt mode refuses the call with error 50003, recorded as the error no handler catches, which the program stops with; Block's 70 is trappable.
+    [TestMethod]
+    public void ACallOfACategoryThePolicyHalts_StopsTheProgram_WithError50003()
+    {
+        var provider = new CategorizedProvider(ExecutionCategory.ProcessLaunch);
+        var halting = Session(Refusing(ExecutionCategory.ProcessLaunch, ExecutionPolicyMode.Halt));
+        var blocking = Session(Refusing(ExecutionCategory.ProcessLaunch));
+
+        var halted = Invoke(halting, WorkspaceLikeMember("Launch"), provider);
+        var blocked = Invoke(blocking, WorkspaceLikeMember("Launch"), provider);
+
+        Assert.AreEqual((int)VBRuntimeErrorId.BlockedByExecutionPolicy, halted.ErrorInfo!.ErrorId);
+        halting.Errors.Received(1).RaiseUntrappable(halted.ErrorInfo);
+        Assert.AreEqual((int)VBRuntimeErrorId.PermissionDenied, blocked.ErrorInfo!.ErrorId);
+        blocking.Errors.DidNotReceiveWithAnyArgs().RaiseUntrappable(default!);
+        Assert.IsFalse(provider.Dispatched);
+    }
+
+    [TestMethod]
+    public void AMembersCategory_IsAskedOnce()
+    {
+        var provider = new CategorizedProvider(ExecutionCategory.FileSystemRead);
+        var member = WorkspaceLikeMember("Read");
+        var pipeline = ExternalCallPipeline.For(Session(Refusing(ExecutionCategory.Environment)), [provider]);
+
+        for (var call = 0; call < 3; call++)
+        {
+            Assert.IsTrue(pipeline.Invoke(new ExternalCallRequest(member, []), Substitute.For<IRuntimeSymbolResolver>()).IsSuccess);
+        }
+
+        Assert.AreEqual(1, provider.Asked);
+        Assert.AreEqual(1, provider.AskedWhetherByArguments, "whether the member is decided by its arguments is kept with its category");
+    }
+
+    // OpenTextFile's mode, a variable: the provider reads it through the resolver the call is made with.
+    [TestMethod]
+    public void ACategoryThatDependsOnTheArguments_IsDecidedForEachCall_WithTheCallsResolver()
+    {
+        var provider = new CategorizedProvider(ExecutionCategory.Workspace, byArguments: true);
+        var pipeline = ExternalCallPipeline.For(Session(Refusing(ExecutionCategory.FileSystemWrite)), [provider]);
+        var resolver = Substitute.For<IRuntimeSymbolResolver>();
+        var member = WorkspaceLikeMember("Open");
+
+        var reading = pipeline.Invoke(new ExternalCallRequest(member, [new VBLongValue(1).RuntimeValue]), resolver);
+        var writing = pipeline.Invoke(new ExternalCallRequest(member, [new VBLongValue(2).RuntimeValue]), resolver);
+
+        Assert.IsTrue(reading.IsSuccess);
+        Assert.AreEqual((int)VBRuntimeErrorId.PermissionDenied, writing.ErrorInfo?.ErrorId);
+        Assert.AreSame(resolver, provider.Resolver);
+        Assert.AreEqual(0, provider.Asked, "decided by its arguments, never once for the member");
+        Assert.AreEqual(1, provider.AskedWhetherByArguments, "kept for the member, not asked again for each call");
+    }
+
+    // the standard library's members, as the library declares them.
+    private static VBTypeMemberSymbol LibraryMember(string name)
+        => new RDCore.Runtime.LanguageCore.StdLib.StdLibSymbolReader(Root).Read().OfType<VBTypeMemberSymbol>().Single(member => member.Name == name);
+
+    // whether compiled code calls the library's member named without the pipeline, in a session whose environment states policy, with the interceptors
+    // given beside the platform's.
+    private static bool IsCalledDirectly(string name, ExecutionPolicy policy, params IExternalCallInterceptor[] interceptors)
+        => ExternalCallPipeline.For(Session(policy), [new RDCore.Runtime.StdLib.StdLibDispatcher(new Dictionary<Type, object>())], interceptors)
+            .TryCallLibraryDirectly(LibraryMember(name), [], Substitute.For<IRuntimeSymbolResolver>(), out _);
+
+    [TestMethod]
+    public void ALibraryFunction_IsCalledDirectly_UnlessThePolicyHasSomethingToDecideOfIt()
+    {
+        Assert.IsTrue(IsCalledDirectly("Environ", ExecutionPolicy.Default), "the default policy decides nothing");
+        Assert.IsTrue(IsCalledDirectly("Len", Refusing(ExecutionCategory.Environment)), "Len reaches nothing outside the session");
+        Assert.IsFalse(IsCalledDirectly("Environ", Refusing(ExecutionCategory.Environment)), "a refused category");
+        Assert.IsFalse(IsCalledDirectly("Environ", ExecutionPolicy.Default with { Environment = new(ExecutionPolicyMode.Allow, ExecutionAuditLevel.All) }),
+            "an audited category");
+    }
+
+    // the platform's policy decides a member once, when the direct path is chosen; any other interceptor sees every call, so none takes the direct path.
+    [TestMethod]
+    public void WithAnInterceptorBesideThePolicy_NoLibraryFunctionIsCalledDirectly()
+        => Assert.IsFalse(IsCalledDirectly("Len", ExecutionPolicy.Default, new RecordingInterceptor(ExternalCallDecision.Allow)));
 }

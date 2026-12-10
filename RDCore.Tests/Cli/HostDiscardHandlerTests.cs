@@ -122,6 +122,7 @@ public sealed class HostDiscardHandlerTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task ADiscard_RepeatedAsOftenAsTheProgramIsRun_NeverGrowsTheMemory()
     {
         var host = ShellHost.Compose();

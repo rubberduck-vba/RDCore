@@ -62,6 +62,7 @@ public sealed class MemberAccessByRefArgumentTests
         DisplayName = ".V(0) in With b.Inner")]
     [DataRow("Dim b As New Box ;; Set b.Inner = New Box ;; b.Inner.V = Array(1, 2) ;; With b ;; With .Inner ;; BumpV .V(0) ;; End With ;; End With ;; Debug.Print b.Inner.V(0)", "1",
         DisplayName = ".V(0) in With .Inner in With b")]
+    [TestCategory(TestCategories.Slow)]
     public async Task AnElementOfAnObjectsVariable_IsACopy_WhereTheClassesOwnIsTheVariable(string body, string expected)
         => await AssertPrintedInEitherEngineAsync(body, expected);
 
@@ -92,6 +93,7 @@ public sealed class MemberAccessByRefArgumentTests
     [DataRow("Dim r As TOuter ;; r.V = 1 ;; With r ;; BumpV .V ;; End With ;; Debug.Print r.V", "11", DisplayName = ".V in With r")]
     // as M03's .V in With r, and r.X, have it.
     [DataRow("Dim r As TOuter ;; r.V = 1 ;; BumpV r.V ;; Debug.Print r.V", "11", DisplayName = "r.V")]
+    [TestCategory(TestCategories.Slow)]
     public async Task AFieldOfAUserDefinedTypeVariable_IsTheVariable(string body, string expected)
         => await AssertPrintedInEitherEngineAsync(body, expected);
 

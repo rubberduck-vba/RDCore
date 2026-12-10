@@ -42,7 +42,8 @@ internal interface IDocumentLifecycleService
     /// <param name="documentUri">The document.</param>
     /// <param name="text">Its text.</param>
     /// <param name="version">The version the client gives it.</param>
-    void Opened(Uri documentUri, string text, int version);
+    /// <param name="languageId">The language the client says it is written in (<see cref="WorkspaceDocument.LanguageId"/>).</param>
+    void Opened(Uri documentUri, string text, int version, string? languageId = null);
 
     /// <summary>The client edited a document.</summary>
     /// <param name="documentUri">The document.</param>
@@ -160,9 +161,9 @@ internal sealed class DocumentLifecycleService(
     // again whatever it is.
     private const string Unsynced = "\0unsynced";
 
-    public void Opened(Uri documentUri, string text, int version)
+    public void Opened(Uri documentUri, string text, int version, string? languageId = null)
     {
-        documents.Open(documentUri, text, version);
+        documents.Open(documentUri, text, version, languageId);
 
         // the text of the client is not the text that was parsed from disk, whatever the version it comes with says: what the workspace was told by the text
         // on disk is what the client's is told apart from.

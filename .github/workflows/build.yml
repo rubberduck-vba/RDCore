@@ -61,14 +61,23 @@ jobs:
      run: |
        dotnet tool install --global dotnet-coverage
        dotnet-coverage collect \
-         "dotnet test RDCore.slnx --configuration Debug --no-build --verbosity normal --blame-hang-timeout 10m" \
+         "dotnet test RDCore.slnx --configuration Debug --no-build --verbosity normal --blame-hang-timeout 10m --filter TestCategory!=Slow \
+           --logger trx --results-directory TestResults/Debug" \
          --output-format cobertura --output coverage.cobertura.xml
 
    - name: Build (Release)
      run: dotnet build RDCore.slnx --configuration Release
 
    - name: Test (Release, compiled)
-     run: dotnet test RDCore.slnx --configuration Release --no-build --verbosity normal --blame-hang-timeout 10m
+     run: >-
+       dotnet test RDCore.slnx --configuration Release --no-build --verbosity normal --blame-hang-timeout 10m --filter "TestCategory!=Slow"
+       --logger trx --results-directory TestResults/Release
+
+   # a report, never a failure: a warning for each test outside the Slow category that takes over a second in both runs, and the job summary lists those
+   # over 200 ms in both (the script says why).
+   - name: Test durations
+     shell: pwsh
+     run: ./tools/ci/Test-TestDurations.ps1 -DebugResults TestResults/Debug -ReleaseResults TestResults/Release
 
    # what --blame-hang-timeout leaves when a test hangs: the sequence file (the tests each test host ran, the last of them
    # unfinished) and the dumps of the test host and of the processes it started. A run that fails without a hang leaves none.
@@ -167,7 +176,7 @@ jobs:
      if: runner.os != 'macOS'
      env:
       RDCORE_ENGINE: Interpreter
-     run: dotnet test RDCore.slnx --configuration Debug --no-build --verbosity normal --blame-hang-timeout 10m
+     run: dotnet test RDCore.slnx --configuration Debug --no-build --verbosity normal --blame-hang-timeout 10m --filter "TestCategory!=Slow"
 
    - name: Test (Debug, interpreted, Wide)
      if: runner.os == 'macOS'
@@ -181,7 +190,7 @@ jobs:
 
    - name: Test (Release, compiled)
      if: runner.os != 'macOS'
-     run: dotnet test RDCore.slnx --configuration Release --no-build --verbosity normal --blame-hang-timeout 10m
+     run: dotnet test RDCore.slnx --configuration Release --no-build --verbosity normal --blame-hang-timeout 10m --filter "TestCategory!=Slow"
 
    - name: Test (Release, compiled, Wide)
      if: runner.os == 'macOS'

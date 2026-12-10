@@ -123,7 +123,8 @@ internal sealed class DocumentDiagnosticsService(
     IDisabledDiagnostics? disabled = null,
     ModuleLiveBranches? liveBranches = null,
     IWorkspaceProjects? projects = null,
-    IDiagnosticsPublisher? publisher = null) : IDocumentDiagnosticsService
+    IDiagnosticsPublisher? publisher = null,
+    Workspace.Services.IProjectFileService? projectFile = null) : IDocumentDiagnosticsService
 {
     // the codes disabled for the workspace's documents, which the providers are sent: none when nothing says.
     private IReadOnlySet<RDCoreDiagnosticCode> Disabled => disabled?.Codes ?? new HashSet<RDCoreDiagnosticCode>();
@@ -139,7 +140,7 @@ internal sealed class DocumentDiagnosticsService(
         }
 
         progress?.Report(new WorkProgressStep(ProgressMessages.Parsing, 0));
-        var parseResult = await parsing.ParseFragmentAsync(documentUri, source, token);
+        var parseResult = await parsing.ParseFragmentLiveAsync(documentUri, source, token);
 
         // a module the client supplied has no code in the host until it is put there: defined, and loaded - which is not run - so that the host's pass
         // analyzes it and has the facts to answer for it, as it has for a module of the workspace.
@@ -198,6 +199,14 @@ internal sealed class DocumentDiagnosticsService(
         return await AnalyzePhaseAsync(document, AnalysisPhase.All, token, progress) ?? throw IncomingDocumentChanges.ContentModified();
     }
 
+    // MS-VBAL §3.4: a module read from its live lines is redefined in the host from that parse, and the host's facts are not joined to its tree before it is.
+    private async Task<ModuleParseResult> ParseRedefinedAsync(Uri documentUri, CancellationToken token)
+    {
+        _ = await parsing.ParseDocumentAsync(documentUri, token);
+        await parsing.WhenRedefinedAsync(documentUri, token);
+        return await parsing.ParseDocumentAsync(documentUri, token);
+    }
+
     public async Task<ModuleSemanticsDto?> SemanticsAsync(Uri module, CancellationToken token)
     {
         var documentUri = RDCoreDocument.FileOf(module);
@@ -207,7 +216,7 @@ internal sealed class DocumentDiagnosticsService(
         }
 
         // the host has a module under the name RD-VBA gives it: a block's is its header's.
-        var parseResult = await parsing.ParseDocumentAsync(documentUri, token);
+        var parseResult = await ParseRedefinedAsync(documentUri, token);
         if (new RDCoreDocument(documentUri, parseResult).NameOf(module) is not { } moduleName)
         {
             return null;
@@ -251,14 +260,14 @@ internal sealed class DocumentDiagnosticsService(
             IReadOnlyList<Diagnostic> own =
             [
                 .. tellsEdits ? EditsNotApplied(document, cached) : [], .. RefusalsOf(RefusedOf(document, token), document, phase),
-                .. LeftOutOf(document, phase),
+                .. LeftOutOf(document, phase), .. WithoutProjectOf(document, phase),
             ];
             own = cached is not null ? IgnoreAnnotations.Apply(documentUri, cached, own, phase, Disabled) : own;
             return DocumentDiagnosticsResult.Fresh(version, own.Count == 0 ? [] : InTheTextOf(document, own), generation);
         }
 
         progress?.Report(new WorkProgressStep(ProgressMessages.Parsing, 0));
-        var parseResult = await parsing.ParseDocumentAsync(documentUri, token);
+        var parseResult = await ParseRedefinedAsync(documentUri, token);
         // the module is named the way the workspace sync names it when it defines it in the host. The host answers a request for the static phase at once, and one
         // for the runtime phase when it has evaluated the code: the phases are asked for apart so that what is ready is not kept waiting for what is not. A document
         // that is no file is no module the host has - one of the workspace may have its name - and is analyzed for its syntax alone.
@@ -283,7 +292,7 @@ internal sealed class DocumentDiagnosticsService(
         // what the annotations suppress is dropped once every provider has answered: the analyzers ran, and their findings are not published.
         var found = IgnoreAnnotations.Apply(documentUri, parseResult,
             [.. Aggregate([.. reports, ofProject]), .. tellsEdits ? EditsNotApplied(document, parseResult) : [], .. RefusalsOf(refused, document, phase),
-                .. LeftOutOf(document, phase)], phase, Disabled);
+                .. LeftOutOf(document, phase), .. WithoutProjectOf(document, phase)], phase, Disabled);
         return DocumentDiagnosticsResult.Fresh(version, InTheTextOf(document, found), generation);
     }
 
@@ -416,6 +425,21 @@ internal sealed class DocumentDiagnosticsService(
                 Tags = [DiagnosticTag.Unnecessary],
             });
         }
+    }
+
+    // a module of a workspace whose project file cannot be read is analyzed alone, and says so, with the reader's reason, at the start of its text: what it
+    // finds of the types and members of other modules is not missing because there is nothing wrong with them.
+    private IEnumerable<Diagnostic> WithoutProjectOf(WorkspaceDocument document, AnalysisPhase phase)
+    {
+        if (document.IsLone || !phase.HasFlag(AnalysisPhase.Static) || Disabled.Contains(ProjectFileDiagnostics.ProjectFileUnreadable)
+            || projectFile?.Unreadable is not { } unreadable)
+        {
+            yield break;
+        }
+
+        yield return Findings.FromAnalyzerFinding(new AnalyzerFinding(
+            ProjectFileDiagnostics.ProjectFileUnreadable, SourceRange.Empty, DiagnosticSeverity.Warning,
+            string.Format(WorkspaceMessages.ModuleWithoutProject, unreadable.Reason)));
     }
 
     // a core diagnostic the language server reports itself: the core extension's registry of RDC codes names it CodeLeftOutByConditionalCompilation.

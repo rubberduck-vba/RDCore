@@ -33,6 +33,12 @@
   <data name="CircularProjectReference" xml:space="preserve">
     <value>Le projet {0} fait partie d'une référence circulaire entre projets : {1}. Retirez l'une des références de ce chemin.</value>
   </data>
+  <data name="ProjectFileUnreadable" xml:space="preserve">
+    <value>Le fichier de projet ne peut pas être lu. {0}</value>
+  </data>
+  <data name="ModuleWithoutProject" xml:space="preserve">
+    <value>Le fichier de projet ne peut pas être lu : ce module est donc analysé seul, sans ce que déclarent les autres modules et les bibliothèques. {0}</value>
+  </data>
   <data name="ProjectFileFormatOlder" xml:space="preserve">
     <value>Le fichier de projet est au format {0}, plus ancien que le format {1} de cette plateforme : il est écrit au format {1} lors de son prochain enregistrement.</value>
   </data>

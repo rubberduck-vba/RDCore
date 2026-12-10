@@ -323,6 +323,7 @@ public sealed class ProjectReferenceCountTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task ALibrarysMemberThatAReferencingProjectCanUse_CountsAsUsed_AndHasNoCount()
     {
         (string, string) exposed = ("Shape", ModuleWorkspace.ClassModule("Shape", "Attribute VB_Exposed = True", "Public Sub Draw()", "End Sub"));

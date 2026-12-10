@@ -670,7 +670,7 @@ public sealed class DocumentDiagnosticsServiceTests
     {
         var shell = Cli.ShellHost.ComposeScaffold();
         var parse = Cli.ShellHost.ParseProgram([(10, "PRINT \"x\""), (20, "PRINT 1 / 0")]);
-        _parsing.ParseFragmentAsync(Arg.Any<Uri>(), Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(parse);
+        _parsing.ParseFragmentLiveAsync(Arg.Any<Uri>(), Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(parse);
         _symbols.SyncModuleAsync(Arg.Any<string>(), Arg.Any<ModuleParseResult>(), Arg.Any<CancellationToken>(), true)
             .Returns(call => shell.DefineAsync(call.Arg<ModuleParseResult>()));
         var host = Substitute.For<IRDCoreClientApp>();
@@ -949,7 +949,7 @@ public sealed class DocumentDiagnosticsServiceTests
     private static readonly Uri FragmentUri = new("file://rdcore-test#Program");
 
     private void FragmentParses()
-        => _parsing.ParseFragmentAsync(Arg.Any<Uri>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
+        => _parsing.ParseFragmentLiveAsync(Arg.Any<Uri>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
             .Returns(new ModuleParser().Parse(TestUri.TestModuleUri(), "Public Sub Foo()\r\nEnd Sub"));
 
     // the module is named in the host as its code names it: its address escapes a name with an accent.
@@ -991,6 +991,23 @@ public sealed class DocumentDiagnosticsServiceTests
 
         await _symbols.DidNotReceive().SyncModuleAsync(Arg.Any<string>(), Arg.Any<ModuleParseResult>(), Arg.Any<CancellationToken>());
         Assert.IsNull(PayloadSentTo(provider).Semantics);
+    }
+
+    // MS-VBAL §3.4: ANALYZE puts in the host the module RUN runs, the parse of the lines that are live: a block a #If branch splits is no error of it.
+    [TestMethod]
+    public async Task AModuleWhoseBlockAIfBranchSplits_IsPutInTheHostFromItsLiveLines_AsRunDoes()
+    {
+        const string split = "Public Sub Foo()\r\n    Dim a As Boolean\r\n#If False Then\r\n    If a Then\r\n#Else\r\n    If Not a Then\r\n#End If\r\n"
+            + "        Debug.Print 1\r\n    End If\r\nEnd Sub";
+        var live = new ModuleParser().Parse(TestUri.TestModuleUri(), "Public Sub Foo()\r\nEnd Sub");
+        _parsing.ParseFragmentLiveAsync(Arg.Any<Uri>(), Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(live);
+        HostThatProvidesSemantics(PlatformJson.Serialize(new SemanticsPayload([new ModuleSemanticsDto(FragmentUri, false, [], [], [])])));
+        ProvidersAre(Provider("RDCore.Diagnostics", 0));
+
+        await Sut().AnalyzeFragmentAsync(FragmentUri, split, CancellationToken.None);
+
+        await _symbols.Received().SyncModuleAsync(Arg.Any<string>(), live, Arg.Any<CancellationToken>(), true);
+        await _parsing.DidNotReceive().ParseFragmentAsync(Arg.Any<Uri>(), Arg.Any<string>(), Arg.Any<CancellationToken>());
     }
 
     // a module the client supplied is in no project: it is the kind its text says.

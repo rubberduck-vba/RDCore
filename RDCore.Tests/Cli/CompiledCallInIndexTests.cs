@@ -62,6 +62,7 @@ public sealed class CompiledCallInIndexTests
     // a key looked up, held and not held: the index of the Collection is what a function of the class returns, and a key it does not hold raises error 5
     // there, which On Error Resume Next goes past, leaving the result Empty.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AKeyLookedUp_ByTheTextAFunctionMakesOfIt_IsCompiled()
         => await AssertNoneSteppedAsync(Program(
             "Public Sub Main()",

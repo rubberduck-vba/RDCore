@@ -65,6 +65,7 @@ internal static class DocumentOutline
     {
         var file = document.Id.Uri.ToUri();
         var parseResult = await parsing.ParseDocumentAsync(file, token);
+        parseResult = parseResult.First ?? parseResult;
         if (parseResult.SyntaxTree is null)
         {
             return [];

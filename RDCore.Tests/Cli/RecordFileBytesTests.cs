@@ -87,6 +87,7 @@ public sealed class RecordFileBytesTests
 
     // a fixed array field is its elements, one after the other, with nothing before them: a Put that wrote none would leave Get reading past the end of the file (62).
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("Random Len = 20", DisplayName = "Random")]
     [DataRow("Binary", DisplayName = "Binary")]
     public async Task AFixedArrayField_IsItsElements(string open)
@@ -111,6 +112,7 @@ public sealed class RecordFileBytesTests
     // a fixed-length String has no two-byte prefix (MS-VBAL §5.4.5.11's Fixed-length String row) in Random mode either: with one, Get would read the
     // prefix as text and the field after it past the record.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("Random Len = 20", DisplayName = "Random")]
     [DataRow("Binary", DisplayName = "Binary")]
     public async Task AFixedLengthStringField_IsItsCharacters(string open)
@@ -120,6 +122,7 @@ public sealed class RecordFileBytesTests
     // a String field has its two-byte length in Binary mode as in Random: a record's String is not the variable whose current length says how much
     // of the file is its own.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("Random Len = 20", DisplayName = "Random")]
     [DataRow("Binary", DisplayName = "Binary")]
     public async Task AStringField_IsItsLength_ThenItsCharacters(string open)
@@ -128,6 +131,7 @@ public sealed class RecordFileBytesTests
 
     // a Variant field read by Get is a Variant still: the record written after it has the field's type descriptor.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AVariantFieldReadByGet_IsWrittenWithItsDescriptor_Random()
         => await AssertInBothEnginesAsync(file => Program(file, "Random Len = 20", "TV", "X.V = CInt(5) ;; X.N = 7", "Put #1, 1, X ;; Get #1, 1, Y ;; Put #1, 2, Y",
             "VarType(Y.V) & \" \" & Y.V & \" \" & Y.N"),
@@ -140,6 +144,7 @@ public sealed class RecordFileBytesTests
             "dump 020005000700020005000700", "back 2 5 7");
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AVariantFieldHoldingAString_IsItsDescriptor_ItsLength_ThenItsCharacters()
         => await AssertInBothEnginesAsync(file => Program(file, "Random Len = 20", "TV", "X.V = \"hi\" ;; X.N = 7", "Put #1, 1, X ;; Get #1, 1, Y ;; Put #1, 2, Y",
             "VarType(Y.V) & \" \" & Y.V & \" \" & Y.N"),
@@ -152,6 +157,7 @@ public sealed class RecordFileBytesTests
             "dump 0800020068690700", "back 8 [hi] 7");
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AVariantHoldingAString_HasItsLength_InBinaryMode()
         => await AssertInBothEnginesAsync(file => Program(file, "Binary", "Variant", "X = \"hi\"", Write, "VarType(Y) & \" [\" & Y & \"]\""),
             "dump 080002006869", "back 8 [hi]");
@@ -165,6 +171,7 @@ public sealed class RecordFileBytesTests
 
     // the bounds of a resizable array field come last dimension first, as a SAFEARRAY lists them: (1 To 2, 0 To 1) is 2 from 0, then 2 from 1.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task ATwoDimensionResizableArrayField_HasItsLastDimensionFirst()
         => await AssertInBothEnginesAsync(file => Program(file, "Binary", "TR2", "ReDim X.A(1 To 2, 0 To 1) ;; For I = 1 To 2: For J = 0 To 1: X.A(I, J) = I * 10 + J: Next: Next", Write,
             "LBound(Y.A, 1) & UBound(Y.A, 1) & LBound(Y.A, 2) & UBound(Y.A, 2) & \" \" & Y.A(1, 0) & \" \" & Y.A(2, 0) & \" \" & Y.A(2, 1)"),

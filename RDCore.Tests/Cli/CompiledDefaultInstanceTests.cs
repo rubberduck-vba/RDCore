@@ -51,6 +51,7 @@ public sealed class CompiledDefaultInstanceTests
 
     // a Sub of the default instance called as a statement, and a Property Get of it read as an operand.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AMemberOfTheDefaultInstance_AsAStatement_OrAsAnOperand_IsCompiled()
         => await AssertDefaultAsync(Program(
             "Public Sub Main()",
@@ -67,6 +68,7 @@ public sealed class CompiledDefaultInstanceTests
 
     // a Function of the default instance in a condition, and a Property Get of it for the whole value a variable is given.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AMemberOfTheDefaultInstance_InACondition_OrForAWholeValue_IsCompiled()
         => await AssertDefaultAsync(Program(
             "Public Sub Main()",

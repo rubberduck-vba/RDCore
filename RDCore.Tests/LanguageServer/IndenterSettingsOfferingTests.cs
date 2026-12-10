@@ -138,6 +138,7 @@ public sealed class IndenterSettingsOfferingTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [Timeout(600_000, CooperativeCancellation = true)]
     public async Task TheFirstStart_AsksOnce_AndTheClientStoresWhatTheUserSaidYesTo()
     {
@@ -160,6 +161,7 @@ public sealed class IndenterSettingsOfferingTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [Timeout(600_000, CooperativeCancellation = true)]
     public async Task AUserWhoSaysNo_IsNotAskedAgain_AndNothingIsStored()
     {
@@ -203,6 +205,7 @@ public sealed class IndenterSettingsOfferingTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [Timeout(600_000, CooperativeCancellation = true)]
     public async Task SettingsTheClientSaidBeforeTheOfferingWasMade_AreNotWaitedFor()
     {
@@ -252,6 +255,7 @@ public sealed class IndenterSettingsOfferingTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [Timeout(600_000, CooperativeCancellation = true)]
     public async Task AClientThatAnswersTheEditorsTabSize_IsOffered_AsTheUserSetNothing()
     {

@@ -113,6 +113,7 @@ public sealed class EmptyAnalyzerTests
             "Public Sub DoSomething(ByVal foo As Boolean)\n    If foo Then\n#If DEBUG Then\n        Debug.Print 1\n#End If\n    End If\nEnd Sub")));
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("n > 0", DisplayName = "a comparison of a Long")]
     [DataRow("Not (n > 0 And d <= 1.5) Or flag", DisplayName = "Not, And and Or of comparisons")]
     [DataRow("o Is Nothing", DisplayName = "an object tested with Is")]

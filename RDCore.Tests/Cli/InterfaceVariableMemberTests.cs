@@ -82,6 +82,7 @@ public sealed class InterfaceVariableMemberTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DynamicData(nameof(Namings), DynamicDataDisplayName = nameof(NamingOf))]
     public async Task InAProjectThatReferencesExcel_AVariableNamedShape_IsTheVariable_AndNotExcelsClass(string naming, string declarations, string body)
     {
@@ -93,6 +94,7 @@ public sealed class InterfaceVariableMemberTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("Dim s As Shape ;; Set s = New Shape ;; Debug.Print s.Describe", "own", DisplayName = "declared as the class")]
     [DataRow("Dim s As IShape ;; Set s = New Shape ;; Debug.Print s.Describe", "Shape", DisplayName = "made as the class, through the interface")]
     public async Task InAProjectThatReferencesExcel_ItsOwnClassNamedShape_IsItsOwn(string body, string expected)

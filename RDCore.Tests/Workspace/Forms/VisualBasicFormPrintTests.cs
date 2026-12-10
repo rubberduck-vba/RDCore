@@ -68,6 +68,7 @@ public sealed class VisualBasicFormPrintTests
     private static string Moved(string target) => $"Debug.Print ({target}.CurrentX > 0) & \" \" & ({target}.CurrentY > 0)";
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("Form5.Print \"Score\"", "Form5", "False True", DisplayName = "an output that ends the line goes to the start of the next")]
     [DataRow("Form5.Print \"Score\";", "Form5", "True False", DisplayName = "an output that ends with a semicolon stays on the line")]
     [DataRow("Form5.Print \"Score\",", "Form5", "True False", DisplayName = "an output that ends with a comma stays on the line")]

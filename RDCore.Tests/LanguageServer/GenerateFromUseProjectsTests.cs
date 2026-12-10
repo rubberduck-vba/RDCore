@@ -139,6 +139,7 @@ public sealed class GenerateFromUseProjectsTests
 
     // oracle xproj-default-instance C01, C02: a referencing project declares a variable of the class, written with its project's name or not.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("Foo", DisplayName = "As Foo")]
     [DataRow("ProjA.Foo", DisplayName = "As ProjA.Foo")]
     public async Task AClassAReferencingProjectUses_IsExposedToIt_NotCreatable_WithTheMembersItsUsesCall(string declared)

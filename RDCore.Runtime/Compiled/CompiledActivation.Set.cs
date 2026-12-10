@@ -167,7 +167,22 @@ public sealed partial class CompiledActivation
     {
         VBNumericType or VBStringType or VBBooleanType or VBDateType => true,
         VBArrayType { ItemType: var item } => HoldsNoObject(item),
-        VBUserDefinedType record => record.Fields().All(HoldsNoObject),
+        VBUserDefinedType record => HoldNoObject(RecordShape.Of(record)),
         _ => false,
     };
+
+    // whether none of a record's fields can hold an object, read from its shape with no enumerator: each Set that destroys an object of a class with a record
+    // field asks it.
+    private static bool HoldNoObject(RecordShape record)
+    {
+        foreach (var field in record.Fields)
+        {
+            if (!HoldsNoObject(field.Symbol))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
 }

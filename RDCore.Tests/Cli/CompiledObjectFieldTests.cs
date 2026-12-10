@@ -146,6 +146,7 @@ public sealed class CompiledObjectFieldTests
     // a WithEvents field is Set by the interpreter, which detaches its handlers from what it held and attaches them to what it is given (MS-VBAL §5.4.3.9):
     // the handler runs for an event raised while the field holds the object, and not before nor after. The Set is a support call, no recovery.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AWithEventsField_IsSetByTheInterpreter_WhichAttachesItsHandlers()
         => await AssertAlikeAsync(Program(
             "Public Sub Main()",
@@ -178,6 +179,7 @@ public sealed class CompiledObjectFieldTests
     // a RaiseEvent in a loop compiled code runs is a support call: the handler runs at each pass, and what it writes into the argument passed to it by
     // reference is read back into the variable of the activation it was given (MS-VBAL §5.4.2.20). No recovery.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task ARaiseEvent_IsASupportCall_WhoseHandlerWritesBackAnArgumentPassedByReference()
         => await AssertAlikeAsync(Program(
             "Public Sub Main()",

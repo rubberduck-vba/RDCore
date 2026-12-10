@@ -40,6 +40,7 @@ namespace RDCore.Tests.LanguageServer;
 /// and the rename - each answer read by the client as it is sent.
 /// </summary>
 [TestClass]
+[TestCategory(TestCategories.Slow)]
 public sealed class RefactoringWireTests
 {
     // a cap on a hang, not a budget: each wait is on the answer itself, which a loaded machine gives as late as it does.

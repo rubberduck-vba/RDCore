@@ -99,6 +99,7 @@ public sealed class CompiledLibraryClassMemberTests
 
     // the Count of a Collection a record field holds, and its Item, the default member, given a field of the record as its index.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task TheCountAndTheDefaultMemberOfACollectionARecordFieldHolds_AreCompiled()
         => await AssertNoneSteppedAsync(Program(
             "Public Sub Main()",
@@ -197,6 +198,7 @@ public sealed class CompiledLibraryClassMemberTests
     // object is let as its default member's value (MS-VBAL §5.6.2.2). An array is assigned as the interpreter assigns the value of the statement's
     // expression, and the object handed to the interpreter; the Integer is compiled code's.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AnItemNoScalarIs_LetToAVariant_ObjectIsAssignedByTheInterpreter()
         => await AssertHandedOverAsync(Program([
             "Public Sub Main()",
@@ -211,6 +213,7 @@ public sealed class CompiledLibraryClassMemberTests
 
     // an element of an array item, read once the item is let to a Variant.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AnElementOfAnArrayItem_IsReadOnceTheItemIsLet()
         => await AssertHandedOverAsync(Program([
             "Public Sub Main()",
@@ -271,6 +274,7 @@ public sealed class CompiledLibraryClassMemberTests
     [DataRow("Dim Found As Object ;; Set Found = C(\"o\") ;; Probe = CStr(Found.Count)", DisplayName = "an Object set a Collection")]
     [DataRow("Dim Found As Variant ;; Set Found = C(\"a\") ;; Probe = TypeName(Found)", DisplayName = "a Variant set an array")]
     [DataRow("Dim Found As Long ;; Found = C(\"n\") ;; Probe = CStr(Found)", DisplayName = "a Long let a scalar")]
+    [TestCategory(TestCategories.Slow)]
     public async Task AnItemThatIsNoScalar_IsAssignedAsTheInterpreterAssignsIt(string body)
         => _ = await AssertAlikeAsync(Program(
             "Public Sub Main()",

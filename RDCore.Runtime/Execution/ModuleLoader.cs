@@ -105,6 +105,9 @@ public sealed class ModuleLoader(IRuntimeSession session, ProgramImage image, IE
         var platforms = PrecompilerLiveBranchEvaluator.CompiledPlatformsOf(
             session, pipeline.Expressions, new RuntimeEvaluationContext(module.Uri), parseResult.PrecompilerTrivia);
         var written = syntaxTree;
+        // MS-VBAL §3.4: what the excluded branches say - their names, their Declares, their annotations - is read from the module as written, which a module
+        // read from its live lines (ModuleParseResult.First) still has; the code compiled is the chosen parse's.
+        var asWritten = parseResult.First?.SyntaxTree ?? written;
         syntaxTree = WithLiveHeaders(syntaxTree, deadRanges);
 
         var members = image.MembersOf(session, module.Uri);
@@ -130,6 +133,9 @@ public sealed class ModuleLoader(IRuntimeSession session, ProgramImage image, IE
         var sweepable = new List<(VBTypeMemberSymbol Procedure, InstructionList Body)>();
         var swept = new HashSet<SemanticId>();
         var headerErrors = ImmutableArray.CreateBuilder<VBCompileErrorInfo>();
+        var haltedErrors = ImmutableArray.CreateBuilder<VBCompileErrorInfo>();
+        // the categories the environment's execution policy halts, which the module's code is checked for (HaltedIn).
+        var halted = Checks ? HaltedCategories() : [];
         var unanalyzedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         // the subtypes of the module's Variant locals: the one that reaches each read that has one, which is all the sweep trusts of a read (ModuleSweep), and
         // those the writes of each give it.
@@ -201,6 +207,7 @@ public sealed class ModuleLoader(IRuntimeSession session, ProgramImage image, IE
                 EmptiedControlReads = ForEachControlAnalysis.Of(model, lowering.InstructionList, automaticLocals),
                 JumpsIntoLoops = JumpIntoLoopAnalysis.Of(lowering.InstructionList),
             });
+            haltedErrors.AddRange(HaltedIn(lowering.InstructionList, model, halted));
             // a declaration that repeats another resolves to the symbol of the first, whose code is the one the session has: the repeat is an error of
             // the declarations, and its code is not evaluated for it.
             if (model.IsValid && swept.Add(procedure.SemanticId))
@@ -227,6 +234,7 @@ public sealed class ModuleLoader(IRuntimeSession session, ProgramImage image, IE
         var declarationErrors = precompiled.Errors
             .AddRange(ModuleNameStaticSemantics.CheckReferences(syntaxTree, module, session.Symbols.Scopes.Global))
             .AddRange(headerErrors)
+            .AddRange(haltedErrors)
             .AddRange(constantErrors)
             .AddRange(sizeErrors)
             .AddRange(DeclarationStaticSemanticsEvaluator.CheckSyntax(syntaxTree, blocks, new StaticSemanticsOptions(deadRanges)))
@@ -235,7 +243,7 @@ public sealed class ModuleLoader(IRuntimeSession session, ProgramImage image, IE
             .AddRange(DeclarationStaticSemanticsEvaluator.Evaluate(module, members, session.Symbols.Resolver, DeclarationRules.DeclaredTypes));
         var declared = DeclarationUsage.DeclaredBy(members).ToList();
         var document = module is VBClassModuleSymbol documentClass ? DocumentModuleFact.Of(documentClass, session.Symbols.Resolver) : null;
-        var excludedBranchNames = ExcludedBranchNames.Of(written, deadRanges);
+        var excludedBranchNames = ExcludedBranchNames.Of(asWritten, deadRanges);
         var byRefArguments = DeclarationUsage.ArgumentsOf(declared, procedureModels, arguments);
         var moduleModel = new ModuleSemanticModel(module.Uri, declarationErrors, procedureModels.ToImmutable())
         {
@@ -248,7 +256,7 @@ public sealed class ModuleLoader(IRuntimeSession session, ProgramImage image, IE
                 module is VBClassModuleSymbol classModule ? MemberRoles.BindingsOf(classModule, session.Symbols.Resolver, parseResult.Designer, document) : null,
                 symbol => DeclarationShadowing.Of(symbol, session.Symbols.Resolver, session.Symbols.Scopes, module.Uri), byRefArguments, declarationFacts,
                 excludedBranchNames,
-                symbol => StatementsCompiledOn(written, symbol.Name, platforms), namesInUnanalyzedCode: unanalyzedNames,
+                symbol => StatementsCompiledOn(asWritten, symbol.Name, platforms), namesInUnanalyzedCode: unanalyzedNames,
                 classModuleOf: type => session.Symbols.TryGetModule(type.Symbol.Uri, out var found) ? found as VBClassModuleSymbol : null)
                 .Select(fact => assignedSubtypes.TryGetValue(fact.Symbol, out var subtypes) ? fact with { AssignedSubtypes = subtypes } : fact)
                 .ToImmutableArray(),
@@ -272,9 +280,34 @@ public sealed class ModuleLoader(IRuntimeSession session, ProgramImage image, IE
         // and each member with the declarations its annotations are above, which an extension may call it from outside the project by
         // (SemanticModelStore.AcrossProject).
         image.Semantics.Store(moduleModel, sweep is null ? null : sweep.Evaluate, declarationFacts, excludedBranchNames, platforms,
-            LateBoundNames.Of(syntaxTree, moduleModel.Procedures), unanalyzedNames, byRefArguments, AnnotatedMembersOf(parseResult, written, members));
+            LateBoundNames.Of(syntaxTree, moduleModel.Procedures), unanalyzedNames, byRefArguments,
+            AnnotatedMembersOf(parseResult.First ?? parseResult, asWritten, members));
 
         return Loaded(module, procedures, moduleModel.CompileErrors, parseResult, deadRanges);
+    }
+
+    // the places of a procedure the environment's execution policy halts, known from its bound code before the run (RD-VBAL §2.6.2): a compile error each,
+    // so the program does not start. An Open for Binary or Random with Access Read is one only where the policy halts both what it reads and what it writes.
+    // A settings member reaches the registry only where the environment keeps its settings there, and its own settings file otherwise.
+    // Where the policy halts no category, which is most environments, no procedure is looked at for it.
+    private IEnumerable<VBCompileErrorInfo> HaltedIn(InstructionList body, ProcedureSemanticModel model, HashSet<ExecutionCategory> halted)
+    {
+        if (halted.Count == 0)
+        {
+            return [];
+        }
+
+        var registry = StdLib.StdLibDispatcher.KeepsSettingsInRegistry(session.Environment);
+        return PolicedCallSites.Of(body, model, session.Symbols.Scopes)
+            .Where(site => site.Categories.All(category => halted.Contains(StdLib.StdLibDispatcher.CategoryOf(category, registry))))
+            .Select(site => VBCompileErrorInfo.For(VBCompileErrorId.BlockedByExecutionPolicy, site.Location,
+                string.Format(Exceptions.VBCompileError_BlockedByExecutionPolicy_Verbose, site.Target, string.Join(", ", site.Categories))));
+    }
+
+    private HashSet<ExecutionCategory> HaltedCategories()
+    {
+        var policy = session.Environment.ExecutionPolicy;
+        return policy.IsPassThrough ? [] : [.. Enum.GetValues<ExecutionCategory>().Where(category => policy[category].Mode is ExecutionPolicyMode.Halt)];
     }
 
     // the module's procedures loaded, when nothing is wrong with its code, and what is wrong with it.

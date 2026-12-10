@@ -9,6 +9,7 @@ namespace RDCore.Tests.Cli;
 /// <c>Nothing</c> is the interpreter's, which raises error 91. A program runs as it does in the interpreter.
 /// </summary>
 [TestClass]
+[TestCategory(TestCategories.Slow)]
 public sealed class CompiledPropertySetOwnerTests
 {
     private static readonly (string Name, string Source)[] Classes =

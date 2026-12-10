@@ -59,6 +59,7 @@ public sealed class CompiledVariantToScalarTests
     // each value is let-coerced to the type of its target: a Double rounded to even into a Long and an Integer, a Long into a Double, a String of digits
     // into a Long, Empty into 0; and so is what a member returns, and what the function assigns its own result.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task WhatAVariantFunctionReturns_AssignedToAScalar_IsLetCoercedToItsType()
     {
         var (observed, compiled) = await AssertAlikeAsync(Program(

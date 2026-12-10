@@ -63,6 +63,14 @@ internal record class WorkspaceDocument
     public bool IsLone => Projects.Count == 0;
 
     /// <summary>
+    /// The language the client says the document is written in: the <c>languageId</c> it opened it with (<strong>LSP 3.17</strong> §TextDocumentItem);
+    /// <see langword="null"/> for a document no client has opened. A file's extension says its language: this says the language of a document that is
+    /// the source file of no language, as an <c>untitled:</c> buffer is
+    /// (<see cref="SDK.Server.Configuration.SdkWorkspaceOptions.AlwaysHasFileLevelStatements"/>).
+    /// </summary>
+    public string? LanguageId { get; init; }
+
+    /// <summary>
     /// A unique identifier for the document, represented as a URI.
     /// </summary>
     /// <remarks>

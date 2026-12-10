@@ -10,6 +10,7 @@ namespace RDCore.Tests.Cli;
 /// held in a frame or never assigned, what a function of another type returns) is assigned as the interpreter assigns it. A program runs the same either way.
 /// </summary>
 [TestClass]
+[TestCategory(TestCategories.Slow)]
 public sealed class CompiledReturnedTextTests
 {
     private static readonly (string Name, string Source)[] Classes =

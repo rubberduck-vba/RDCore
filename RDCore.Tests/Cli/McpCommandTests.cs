@@ -63,6 +63,7 @@ public sealed class McpCommandTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [TestCategory("Platform")]
     [Timeout(600_000, CooperativeCancellation = true)]
     [DataRow(new string[0], DisplayName = "the workspace alone")]
@@ -100,6 +101,7 @@ public sealed class McpCommandTests
     // a form's built-in members (Show, Caption) are members of a Visual Basic 6.0 form, and of no RD-VBA one, where VBC09316 says the member is not found.
     // The core extension analyzes the module in each language: RDC01001 is its finding on a name shorter than 3 characters.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [TestCategory("Platform")]
     [Timeout(600_000, CooperativeCancellation = true)]
     [DataRow("Probe.vbp", new string[0], false, DisplayName = "a project imported from a .vbp, no language given: Visual Basic 6.0")]

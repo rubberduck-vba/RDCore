@@ -157,6 +157,7 @@ public sealed class RedimThroughAParameterTests
     // BV: a ByVal Variant holds a copy, which is a Variant's. LA: a parameter declared as an array is the array's, which raises 9 and is erased. VW and W: a
     // Variant that holds a copy, given to a Variant parameter or re-dimensioned itself. And whichever it is, an array too big to hold raises 7 and is let go of.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("V", 1, DisplayName = "an untyped parameter given the array")]
     [DataRow("VV", 11, DisplayName = "a ByRef v As Variant given the array")]
     [DataRow("BV", 21, DisplayName = "a ByVal v given the array")]

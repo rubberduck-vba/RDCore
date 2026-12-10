@@ -22,6 +22,7 @@ public sealed class IsFunctionTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     //                                     ADEENNO
     [DataRow("1", "-----T-")]
     [DataRow("1.5", "-----T-")]
@@ -46,6 +47,7 @@ public sealed class IsFunctionTests
         => AssertIs(string.Empty, string.Empty, expression, expected);
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     //                                                                              ADEENNO
     [DataRow("Private a() As Long", "", "a", "T------")]
     [DataRow("Private x As Variant", "", "x", "--T--T-")]
@@ -58,6 +60,7 @@ public sealed class IsFunctionTests
         => AssertIs(declaration, setup, expression, expected);
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     // every Is function but IsObject answers for the object's default member: an object that is an object to IsObject.
     //                       ADEENNO
     [DataRow("DfltStr", "------T")]
@@ -81,6 +84,7 @@ public sealed class IsFunctionTests
         => AssertIs("Private x As DfltNum", string.Empty, "x", "------T");
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("IsArray")]
     [DataRow("IsDate")]
     [DataRow("IsEmpty")]
@@ -126,6 +130,7 @@ public sealed class IsFunctionTests
     #region IsNumeric and IsDate of a String
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("1")]
     [DataRow(" 1 ")]
     [DataRow("1e3")]
@@ -142,6 +147,7 @@ public sealed class IsFunctionTests
         => CollectionAssert.AreEqual(new[] { "True" }, await Run(string.Empty, $"Debug.Print IsNumeric(\"{text}\")"));
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("&H")]
     [DataRow("--1")]
     [DataRow("1%")]
@@ -163,6 +169,7 @@ public sealed class IsFunctionTests
 
     // MS-VBA reads a hexadecimal or octal literal in a string as the number it is, which MS-VBAL 5.5.1.2.4's grammar has no room for (recorded in Excel).
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("&H10")]
     [DataRow("&HFFFF")]
     [DataRow("&O7")]
@@ -181,6 +188,7 @@ public sealed class IsFunctionTests
         => CollectionAssert.AreEqual(new[] { "True" }, await Run(string.Empty, $"Debug.Print IsNumeric(\"{text}\")"));
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("1/2/2000")]
     [DataRow("12/31/2000")]
     [DataRow("2000-01-02")]
@@ -204,6 +212,7 @@ public sealed class IsFunctionTests
         => CollectionAssert.AreEqual(new[] { "True" }, await Run(string.Empty, $"Debug.Print IsDate(\"{text}\")"));
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     // a number Let-coerces to a Date, but a string that is one only by being a number is not a date to IsDate.
     [DataRow("1")]
     [DataRow("2000")]

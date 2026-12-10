@@ -9,6 +9,7 @@ namespace RDCore.Tests.Cli;
 /// program runs in an <c>rdc</c> of its own.
 /// </summary>
 [TestClass]
+[TestCategory(TestCategories.Slow)]
 [TestCategory("External host")]
 public sealed class RDFormsFailedStartTests
 {

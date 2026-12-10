@@ -165,6 +165,7 @@ public sealed class CompiledMemberFieldLetTests
     // one member access, of a variable that refers to one object, then another, in turn: each write and each read is of the object the variable refers to
     // then, the variable found again for each.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task OneAccess_OfObjectsInTurn_WritesAndReadsTheVariableOfEach()
         => await AssertLetAsync(Program(
             "Public Sub Main()",
@@ -206,6 +207,7 @@ public sealed class CompiledMemberFieldLetTests
     // an object variable declared As New holds no object until its member is used: the interpreter makes it, then writes the variable; one that holds Nothing
     // is error 91, at the statement.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AnObjectVariableWithNoObject_IsTheInterpreters_WhichMakesItOrRaisesError91()
         => await AssertLetAsync(Program(
             "Public Sub Main()",
@@ -270,6 +272,7 @@ public sealed class CompiledMemberFieldLetTests
 
     // one variable referring to two objects in turn, then to a new object at each turn: each write and read is of the object the variable refers to then.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AVariableReferringToAnotherObject_WritesThatObjectsVariable()
         => await AssertAlikeAsync(Program(
             "Public Sub Main()",

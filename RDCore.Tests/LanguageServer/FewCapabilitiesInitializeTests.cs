@@ -56,6 +56,7 @@ public sealed class FewCapabilitiesInitializeTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [Timeout(600_000, CooperativeCancellation = true)]
     [DataRow(false, DisplayName = "a diagnostic capability and nothing else")]
     [DataRow(true, DisplayName = "no capability at all")]

@@ -23,6 +23,7 @@ public sealed class ConvertGoSubTests
         "    Return";
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task EachGoSub_IsACall_AndTheRoutineAProcedure_ThatDoesWhatItDid()
     {
         var (before, after, module) = await ExtractionRuns.ConvertedBeforeAndAfterAsync(Doubling, "Twice");
@@ -35,6 +36,7 @@ public sealed class ConvertGoSubTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AReturnBeforeTheEnd_LeavesTheProcedure()
     {
         const string body =
@@ -58,6 +60,7 @@ public sealed class ConvertGoSubTests
 
     // the Exit Sub of the routine leaves the source procedure: the call does, when the procedure says so.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AnExitOfTheSourceProcedure_InTheRoutine_IsRoutedThroughTheCall()
     {
         const string body =
@@ -195,6 +198,7 @@ public sealed class ConvertGoSubTests
         "    Return";
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AnOnGoSub_IsASelectCase_ThatDoesWhatItDid()
     {
         var (before, after, module) = await ExtractionRuns.ConvertedBeforeAndAfterAsync(Choosing, "Twice", driver: "Run 1\nRun 2\nRun 3\nRun 0\nRun 4\nRun 1.6\nRun -1");
@@ -285,6 +289,7 @@ public sealed class ConvertGoSubTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task ARoutineRunUnderResumeNext_StartsWithIt()
     {
         const string body =

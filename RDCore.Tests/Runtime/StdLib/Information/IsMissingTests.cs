@@ -57,6 +57,7 @@ public sealed class IsMissingTests
     private const string UseMissing = "Private Sub Use(Optional v As Variant)\r\n    On Error Resume Next\r\n{0}\r\nEnd Sub";
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("Debug.Print CStr(v)", "Error 448")]
     [DataRow("Debug.Print CLng(v)", "448")]
     [DataRow("Debug.Print v + 1: Debug.Print \"err \" & Err.Number", "err 13")]

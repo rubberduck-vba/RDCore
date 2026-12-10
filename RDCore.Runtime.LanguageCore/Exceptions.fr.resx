@@ -648,6 +648,9 @@
   <data name="VBCompileError_ModuleDirectiveStatedDifferently_Verbose" xml:space="preserve">
     <value>'{1}' dit autre chose qu&apos;une autre partie du module '{0}' : énoncez-le dans une seule partie, ou de la même façon dans chacune.</value>
   </data>
+  <data name="VBCompileError_BlockedByExecutionPolicy" xml:space="preserve">
+    <value>Bloqué par la politique d&apos;exécution</value>
+  </data>
   <data name="VBCompileError_NameIsAProject_Verbose" xml:space="preserve">
     <value>'{0}' est un projet : il qualifie les noms de ce qu'il déclare, comme dans '{0}.Len', et n'est pas une valeur en soi.</value>
   </data>
@@ -992,5 +995,8 @@
   </data>
   <data name="RuntimeError_UnusableDialogAnswer" xml:space="preserve">
     <value>Réponse de dialogue inutilisable : la réponse du client n&apos;est aucune de celles de la boîte de dialogue</value>
+  </data>
+  <data name="RuntimeError_BlockedByExecutionPolicy" xml:space="preserve">
+    <value>Bloqué par la politique d&apos;exécution : le programme s&apos;arrête</value>
   </data>
 </root>

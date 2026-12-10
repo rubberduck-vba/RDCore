@@ -14,6 +14,7 @@ namespace RDCore.Tests.Model.AST;
 /// parentheses, which overflowed the parse server's stack writing them and the debug adapter's reading them.
 /// </summary>
 [TestClass]
+[TestCategory(TestCategories.Slow)]
 public sealed class DeepSyntaxTreeJsonTests
 {
     private static readonly Uri Uri = TestUri.TestModuleUri();

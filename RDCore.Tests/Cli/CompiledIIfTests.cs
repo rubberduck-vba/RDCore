@@ -121,6 +121,7 @@ public sealed class CompiledIIfTests
     // IIf in a statement that calls inside an expression (a Property Get of the position), beside the bounds of the grid, and in the bounds of a For: what
     // each call returned and each bound read is what IIf and the Variant arithmetic are computed of.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task IIfBesideACall_IsComputedOfWhatTheCallReturned()
         => await AssertCompiledAsync(Program(
             "Public Sub Main()",
@@ -139,6 +140,7 @@ public sealed class CompiledIIfTests
     // what a call returns compared with Nothing, beside IIf and the bounds of the grid, as a game asks whether a ship can be placed: the call is made once
     // each time, after what is left of it (MS-VBAL §5.6.9.7), and what it returns is let go of when the statement is over.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task ACallsObject_ComparedWithNothing_IsWhatTheCallReturned()
         => await AssertCompiledAsync(Program(
             "Public Sub Main()",
@@ -157,6 +159,7 @@ public sealed class CompiledIIfTests
     // an error right of the call (an integer division by zero, MS-VBAL §5.6.9.3.6) gives the interpreter the statement, with what the call returned: it raises the
     // error, and does not call again.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task ACallsObject_IsNotCalledAgain_WhenTheStatementIsHandedOver()
         => await AssertCompiledAsync(Program(
             "Public Sub Main()",

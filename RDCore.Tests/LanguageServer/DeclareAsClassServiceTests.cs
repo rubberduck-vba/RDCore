@@ -184,6 +184,7 @@ public sealed class DeclareAsClassServiceTests
     private static string Said(AnalyzerFinding finding) => $"{finding.Code}: {finding.Message}";
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("Object", DisplayName = "an Object")]
     [DataRow("Variant", DisplayName = "a Variant")]
     public async Task ALocalSetToObjectsOfOneClass_IsDeclaredAsTheClass(string type)
@@ -195,6 +196,7 @@ public sealed class DeclareAsClassServiceTests
             $"Dim c As {type}", "c");
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task ALocalSetToObjectsOfAClassOfTheProject_IsDeclaredAsItsName()
         => await AssertDeclaredAsync(
             ["    Dim b As Object", "    Set b = New Box", "    b.Label = \"x\"", "    Debug.Print b.Label"],
@@ -203,6 +205,7 @@ public sealed class DeclareAsClassServiceTests
 
     // a procedure that takes the local by value cannot Set it.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task ALocalPassedByValue_IsDeclaredAsTheClass()
         => await AssertDeclaredAsync(
             ["    Dim c As Object", "    Set c = New Collection", "    c.Add 1", "    Debug.Print Counted(c)", "End Sub",
@@ -213,6 +216,7 @@ public sealed class DeclareAsClassServiceTests
 
     // RDC00311: the call is written as New, and the local declared as its class.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task ACreateObjectCallOfAReferencedClass_IsWrittenAsNew_AndItsLocalDeclaredAsTheClass()
         => await AssertDeclaredAsync(
             ["    Dim s As Object", "    Set s = CreateObject(\"Lab.Shelf\")", "    Debug.Print s.Label"],

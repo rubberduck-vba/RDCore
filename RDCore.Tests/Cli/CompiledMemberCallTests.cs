@@ -76,6 +76,7 @@ public sealed class CompiledMemberCallTests
     // a Sub called in a loop, given an argument; a Function whose result is assigned whole. The Set to a New object is a support call the
     // interpreter runs, no recovery.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AMemberOfAnObject_IsCalledByCompiledCode()
         => await AssertCalledAsync(Program(
             "Public Sub Main()",
@@ -112,6 +113,7 @@ public sealed class CompiledMemberCallTests
 
     // a variable passed by reference to a member is the member's parameter: what it assigns it, it assigns the variable.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AVariablePassedByReferenceToAMember_IsAssignedThroughIt()
         => await AssertCalledAsync(Program(
             "Public Sub Main()",
@@ -131,6 +133,7 @@ public sealed class CompiledMemberCallTests
 
     // two objects of one class: each call is made on the object its variable refers to, which compiled code Sets again in the loop.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task EachCall_IsMadeOnTheObjectItsVariableRefersTo()
         => await AssertCalledAsync(Program(
             "Public Sub Main()",
@@ -156,6 +159,7 @@ public sealed class CompiledMemberCallTests
 
     // a variable declared as an interface: the member called is the one the object's class implements it with, of one class then of another.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AMemberOfAnInterface_IsTheOneTheObjectsClassImplementsItWith()
         => await AssertCalledAsync(Program(
             "Public Sub Main()",
@@ -177,6 +181,7 @@ public sealed class CompiledMemberCallTests
     // a call on Nothing raises error 91: the interpreter makes it, as a support call, and the handler is given the error. Err.Number is compiled code's
     // to read, and Err.Clear is a support call too.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task ACallOnNothing_IsMadeByTheInterpreter_WhichRaisesTheError()
         => await AssertCalledAsync(Program(
             "Public Sub Main()",
@@ -197,6 +202,7 @@ public sealed class CompiledMemberCallTests
     // the object a member is called on lives at least as long as the call: Set to another, the one before is let go of after the call, and terminates.
     // Compiled code makes each new object; the Sets that destroy the one before, in passes 2 and 3, are the interpreter's, with the new object known.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task TheObjectAMemberIsCalledOn_TerminatesWhenItsLastReferenceGoes()
         => await AssertCalledAsync(Program(
             "Public Sub Main()",
@@ -216,6 +222,7 @@ public sealed class CompiledMemberCallTests
     // a member of a variable declared Object is late-bound (MS-VBAL §5.6.12): compiled code finds the member of its name the object's class has, and calls
     // it through its typed entry as it calls one bound early (CompiledLateBoundCallTests).
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AMemberOfAnObjectDeclaredObject_IsCalledByCompiledCode()
         => await AssertCalledAsync(Program(
             "Public Sub Main()",

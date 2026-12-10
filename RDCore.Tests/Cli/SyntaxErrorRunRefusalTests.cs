@@ -28,6 +28,7 @@ public sealed class SyntaxErrorRunRefusalTests
         => string.Join("\r\n", ["Attribute VB_Name = \"Program\"", "Public Sub Main()", .. body.Select(line => "    " + line), "End Sub", ""]);
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("Debug.Print 1 +", DisplayName = "a binary operator the parse reads, at the end of its statement")]
     [DataRow("Debug.Print 1 -", DisplayName = "a binary operator the parse leaves unread, at the end of its statement")]
     [DataRow("a = 1-", DisplayName = "a statement no rule reads")]
@@ -92,22 +93,20 @@ public sealed class SyntaxErrorRunRefusalTests
         CollectionAssert.AreEqual(new[] { "ran" }, result.Output.ToArray());
     }
 
-    // a block that a branch of a #If that is excluded opens and does not close is reported where its end was expected, in live code, and the statements after
-    // the branch are read into it: RD-VBA refuses the run, and says why. MS-VBA runs it (RD-VBAL 2.6.1).
+    // a block that a branch of a #If that is excluded opens and does not close is no line of the lines MS-VBA compiles: it runs, as the module read from its
+    // live lines does (MS-VBAL §3.4).
     [TestMethod]
     [DataRow("If a Then", DisplayName = "a block If")]
     [DataRow("With a", DisplayName = "a With")]
     [DataRow("For i = 1 To 2", DisplayName = "a For")]
     [DataRow("Select Case a", DisplayName = "a Select Case, which reads no statement before its first Case")]
-    public async Task ABlockAnExcludedBranchOpensAndDoesNotClose_RefusesTheRun_AndSaysSo(string opened)
+    public async Task ABlockAnExcludedBranchOpensAndDoesNotClose_IsNoLineOfTheLiveOnes_AndTheModuleRuns(string opened)
     {
         var result = await ModuleWorkspace.RunWithSyntaxErrorsAsync(Program(
             "Dim a As Variant, i As Long", "Debug.Print \"before\"", "#If False Then", opened, "#End If", "Debug.Print \"after\""));
 
-        Assert.AreEqual(ExecutionOutcome.SyntaxError, result.Outcome, result.ErrorMessage);
-        Assert.IsEmpty(result.Output);
-        Assert.IsTrue(result.Diagnostics!.Any(error => error.Contains(RDCore.Runtime.Exceptions.VBCompileError_BlockNotClosedInItsBranch_Verbose, StringComparison.Ordinal)),
-            string.Join("; ", result.Diagnostics!));
+        Assert.AreEqual(ExecutionOutcome.Completed, result.Outcome, $"{result.ErrorMessage} {string.Join("; ", result.Diagnostics ?? [])}");
+        CollectionAssert.AreEqual(new[] { "before", "after" }, result.Output.ToArray());
     }
 
     // the parser reads every branch, so a block can be opened on one side of an excluded branch and closed on the other: the tree has the block, and the code
@@ -130,16 +129,17 @@ public sealed class SyntaxErrorRunRefusalTests
     [DataRow(new[] { "#If False Then", "With a", "#End If", "End With" }, "End With without With", DisplayName = "an End With, its With excluded")]
     [DataRow(new[] { "#If False Then", "Select Case a", "Case Else", "#End If", "End Select" }, "Syntax error", DisplayName = "an End Select, its Select Case excluded")]
     [DataRow(new[] { "#If False Then", "While False", "#End If", "Wend" }, "Syntax error", DisplayName = "a Wend, its While excluded")]
-    [DataRow(new[] { "#If False Then", "If a Then", "#End If", "Debug.Print \"middle\"", "#If False Then", "End If", "#End If" }, "Syntax error",
-        DisplayName = "a block If and its End If, each excluded, around live code")]
     public async Task ABlockAndItsEndOnEachSideOfAnExcludedBranch_RefusesTheRun(string[] lines, string description)
     {
         var result = await ModuleWorkspace.RunWithSyntaxErrorsAsync(Program(["Dim a As Variant, i As Long", "Debug.Print \"before\"", .. lines, "Debug.Print \"after\""]));
 
         Assert.AreEqual(ExecutionOutcome.SyntaxError, result.Outcome, result.ErrorMessage);
         Assert.IsEmpty(result.Output);
-        Assert.IsTrue(result.Diagnostics!.Any(error => error.StartsWith(description, StringComparison.Ordinal)
-            && error.Contains(RDCore.Runtime.LanguageCore.Exceptions.VBCompileError_BlockEndsInAnotherBranch_Verbose, StringComparison.Ordinal)), string.Join("; ", result.Diagnostics!));
+        // MS-VBAL §3.4: the module is read from its live lines, so the error is the one MS-VBA reports of them, at its own place, and not the block's verbose.
+        Assert.IsTrue(result.Diagnostics!.Any(error => error.StartsWith(description, StringComparison.Ordinal)), string.Join("; ", result.Diagnostics!));
+        Assert.IsFalse(result.Diagnostics!.Any(
+            error => error.Contains(RDCore.Runtime.LanguageCore.Exceptions.VBCompileError_BlockEndsInAnotherBranch_Verbose, StringComparison.Ordinal)),
+            string.Join("; ", result.Diagnostics!));
     }
 
     // the controls: a block wholly in an excluded branch is not compiled, and a block with an excluded branch in its body runs without it.
@@ -150,6 +150,10 @@ public sealed class SyntaxErrorRunRefusalTests
         DisplayName = "a block If with an excluded branch in its body")]
     [DataRow(new[] { "For i = 1 To 2", "#If False Then", "Exit For", "#End If", "Next" }, new[] { "before", "after" },
         DisplayName = "a For with an excluded branch in its body")]
+    [DataRow(
+        new[] { "#If False Then", "If a Then", "#End If", "Debug.Print \"middle\"", "#If False Then", "End If", "#End If" },
+        new[] { "before", "middle", "after" },
+        DisplayName = "a block If and its End If, each excluded, around live code: both lines are removed, and the live code remains (MS-VBAL §3.4)")]
     public async Task ABlockWhoseEndsAreOnTheSameSideOfAnExcludedBranch_Runs(string[] lines, string[] printed)
     {
         var result = await ModuleWorkspace.RunWithSyntaxErrorsAsync(Program(["Dim a As Variant, i As Long", "Debug.Print \"before\"", .. lines, "Debug.Print \"after\""]));
@@ -183,22 +187,22 @@ public sealed class SyntaxErrorRunRefusalTests
             said);
     }
 
-    // the end of a block where a statement begins - first on its line, after a separator, after a label or the number of its line - is where the block that
-    // the excluded branch opens is not closed: the block's message is said.
+    // the end of a block where a statement begins - first on its line, after a separator, after a label or the number of its line - closes no block in the
+    // lines that are live (the excluded If is no line of them): MS-VBA's message for a Loop without a Do (MS-VBAL §3.4). A sign before the number of the
+    // line is no line number: the parser's own error is said, as the live lines have it.
     [TestMethod]
-    [DataRow("Loop", DisplayName = "first on its line")]
-    [DataRow("10 Loop", DisplayName = "after the number of its line")]
-    [DataRow("-10 Loop", DisplayName = "after the number of its line, with a sign")]
-    [DataRow("L1: Loop", DisplayName = "after a label")]
-    [DataRow("b = 1: Loop", DisplayName = "after a separator")]
-    public async Task TheEndOfABlockWhereAStatementBegins_AfterABlockAnExcludedBranchDoesNotClose_IsTheBlocks(string live)
+    [DataRow("Loop", "Loop without Do", DisplayName = "first on its line")]
+    [DataRow("10 Loop", "Loop without Do", DisplayName = "after the number of its line")]
+    [DataRow("-10 Loop", "Syntax error", DisplayName = "after the number of its line, with a sign")]
+    [DataRow("L1: Loop", "Loop without Do", DisplayName = "after a label")]
+    [DataRow("b = 1: Loop", "Loop without Do", DisplayName = "after a separator")]
+    public async Task TheEndOfABlockWhereAStatementBegins_AfterABlockAnExcludedBranchDoesNotClose_IsALoopWithoutADo(string live, string description)
     {
         var result = await ModuleWorkspace.RunWithSyntaxErrorsAsync(Program(
             "Dim a As Variant, b As Variant", "#If False Then", "If a Then", "#End If", live));
 
         Assert.AreEqual(ExecutionOutcome.SyntaxError, result.Outcome, result.ErrorMessage);
-        Assert.IsTrue(result.Diagnostics!.Any(error => error.Contains(RDCore.Runtime.Exceptions.VBCompileError_BlockNotClosedInItsBranch_Verbose, StringComparison.Ordinal)),
-            string.Join("; ", result.Diagnostics!));
+        Assert.IsTrue(result.Diagnostics!.Any(error => error.StartsWith(description, StringComparison.Ordinal)), string.Join("; ", result.Diagnostics!));
     }
 
     // a syntax error in the header of a procedure that is not run refuses the run of the module as well.

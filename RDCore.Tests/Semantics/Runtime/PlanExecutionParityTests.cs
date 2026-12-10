@@ -89,6 +89,7 @@ public sealed class PlanExecutionParityTests : LetCoercionRuntimeSemanticsTests
     ];
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public void EveryBinaryOperation_ExecutedByItsPlan_IsTheOperationThePipelineEvaluates()
     {
         var mismatches = new List<string>();

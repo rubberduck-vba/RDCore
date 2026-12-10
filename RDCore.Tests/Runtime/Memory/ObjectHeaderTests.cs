@@ -127,6 +127,20 @@ public sealed class ObjectHeaderTests
         Assert.IsFalse(storage.TryPeek(new MemoryAddress((int)pointer), out _));
     }
 
+    // every object destroyed lets go of its interfaces, which only ObjPtr gives out: in a session that gave none out, that allocates nothing.
+    [TestMethod]
+    public void AnObjectThatIsDestroyed_WithNoInterfaceGivenOut_AllocatesNothing()
+    {
+        var thing = new VBRuntimeObjectId();
+        var storage = Storage(new() { [thing] = "Thing" });
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        storage.ReleaseHeadersOf(thing);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.AreEqual(0, allocated);
+    }
+
     // V16: a Variant's type is its first two bytes, its data eight bytes in.
     [TestMethod]
     [DataRow(3, 1234, DisplayName = "a Long")]

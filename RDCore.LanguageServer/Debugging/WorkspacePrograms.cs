@@ -3,6 +3,7 @@ using RDCore.LanguageServer.Parsing;
 using RDCore.LanguageServer.Symbols;
 using RDCore.LanguageServer.Workspace;
 using RDCore.LanguageServer.Workspace.Services;
+using RDCore.SDK.Model.AST;
 using RDCore.SDK.Model.AST.Declarations;
 using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Platform.Components;
@@ -23,7 +24,9 @@ internal sealed class WorkspacePrograms(
     IParsingClientService parsing,
     ISymbolSyncService symbols,
     IWorkspaceReloadService reload,
-    System.IO.Abstractions.IFileSystem fileSystem)
+    System.IO.Abstractions.IFileSystem fileSystem,
+    Microsoft.Extensions.Options.IOptions<RDCore.SDK.Server.Configuration.SdkAppOptions> options,
+    IReferencedLibraryService libraries)
 {
     // which file is which module, and which module is which file: made anew, and swapped whole, as the program goes on - the requests of a client
     // that read them meanwhile read one or the other, never half of each. A file of blocks is several modules, each addressed in its document
@@ -69,8 +72,74 @@ internal sealed class WorkspacePrograms(
             }
         }
 
+        if (Volatile.Read(ref _program) is { Lone: true } lone)
+        {
+            byPath[lone.Path] = lone.File;
+            byModule[lone.Modules[0]] = (lone.Path, lone.File.File);
+        }
+
         _ = Interlocked.Exchange(ref _maps, new Maps(byPath, byModule));
     }
+
+    // the file a launch names as the program (ProgramLaunchRequestArguments.Program): the modules where it starts are its own. A lone file is not a file of the
+    // workspace, and its parse is its own: no document holds it.
+    private sealed record class ProgramFile(string Path, RDCoreDocument File, string[] Modules, bool Lone);
+
+    private ProgramFile? _program;
+
+    /// <inheritdoc cref="IDebugWorkspace.OpenProgramFileAsync"/>
+    public async Task<string?> OpenProgramFileAsync(string path, CancellationToken token)
+    {
+        var full = Path.GetFullPath(path);
+        if (TryGetFile(full, out var listed))
+        {
+            Volatile.Write(ref _program, new ProgramFile(full, listed, [.. listed.ModuleUris.Select(module => listed.NameOf(module)!)], Lone: false));
+            return null;
+        }
+
+        // a workspace of a folder runs its own files: a file outside it is run in a workspace of its own. Only the scratch workspace of an adapter started on
+        // no folder takes one, as a module of the session's and the one module of the program: a lone document is a project of its own.
+        if (!ScratchWorkspace.Is(fileSystem, documents.WorkspaceRoot))
+        {
+            return DebuggerMessages.FileNotInWorkspace;
+        }
+
+        string source;
+        try
+        {
+            source = ModuleFileText.Decode(await fileSystem.File.ReadAllBytesAsync(full, token), options.Value.Environment.AnsiCodePage).Text;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return exception.Message;
+        }
+
+        var uri = DocumentUri.FromFileSystemPath(full).ToUri();
+        var parse = await parsing.ParseFragmentAsync(uri, source, token);
+        if (parse.SyntaxTree is null)
+        {
+            return parse.SyntaxErrors.FirstOrDefault()?.Description is { Length: > 0 } why ? why : DebuggerMessages.ModuleNotParsed;
+        }
+
+        // a module with a syntax error is defined as well: the host refuses to run it when it loads it, unless the error is in a branch of a #If that is
+        // excluded, which only the host knows (RD-VBAL §2.6.1).
+        var file = new RDCoreDocument(uri, parse);
+        var name = file.NameOf(uri)!;
+        if (libraries.Refusal(name) is { } taken)
+        {
+            return taken;
+        }
+
+        _ = await symbols.SyncModuleAsync(name, parse, token, sessionModule: true);
+        Volatile.Write(ref _program, new ProgramFile(full, file, [name], Lone: true));
+        MapDocuments();
+        return null;
+    }
+
+    // the parse a module is run on: a lone program file's is its own, and a file of the workspace's is what its document has now.
+    private ModuleParseResult? ParseOf(RDCoreDocument entry, Uri module)
+        => Volatile.Read(ref _program) is { Lone: true } lone && ReferenceEquals(lone.File, entry) ? entry.ParseOf(module)
+            : parsing.TryGetCached(entry.File, out var parse) ? new RDCoreDocument(entry.File, parse).ParseOf(module) : null;
 
     // what the program had as it was started, or as it last went on. A file listed and missing, or a module that could not be loaded, as the program was
     // started is no edit - the program ran without it - and is not why it can't go on: what is refused is what is so since.
@@ -142,8 +211,9 @@ internal sealed class WorkspacePrograms(
     public async Task<HostEntryPointsResult> EntryPointAsync(string? entryPoint, CancellationToken token)
     {
         var maps = Volatile.Read(ref _maps);
-        string[] program = [.. ProgramFiles().Select(FullPath).Where(maps.ByPath.ContainsKey).Select(path => maps.ByPath[path])
-            .SelectMany(file => file.ModuleUris.Select(module => file.NameOf(module)!))];
+        string[] program = Volatile.Read(ref _program) is { } named ? named.Modules
+            : [.. ProgramFiles().Select(FullPath).Where(maps.ByPath.ContainsKey).Select(path => maps.ByPath[path])
+                .SelectMany(file => file.ModuleUris.Select(module => file.NameOf(module)!))];
         if (program.Length == 0)
         {
             return new HostEntryPointsResult { Refusal = ProgramEntryPointRefusal.NotFound };
@@ -162,8 +232,7 @@ internal sealed class WorkspacePrograms(
     {
         var maps = Volatile.Read(ref _maps);
         if (!maps.ByModule.TryGetValue(moduleName, out var module) || !maps.ByPath.TryGetValue(module.Path, out var entry)
-            || !parsing.TryGetCached(entry.File, out var file)
-            || new RDCoreDocument(entry.File, file).ParseOf(module.Address) is not { } parse)
+            || ParseOf(entry, module.Address) is not { } parse)
         {
             return new ExecuteResult
             {
@@ -213,7 +282,7 @@ internal sealed class WorkspacePrograms(
         var trimmed = text.Trim();
         var source = trimmed.StartsWith('?') ? $"Debug.Print {trimmed[1..].TrimStart()}" : trimmed;
         var moduleUri = SymbolUri.Module(documents.WorkspaceRoot, ConsoleModule);
-        var parse = await parsing.ParseFragmentAsync(moduleUri, $"Public Sub {ConsoleProcedure}()\r\n{source}\r\nEnd Sub\r\n", token);
+        var parse = await parsing.ParseFragmentLiveAsync(moduleUri, $"Public Sub {ConsoleProcedure}()\r\n{source}\r\nEnd Sub\r\n", token);
         if (parse.SyntaxTree is null || !parse.IsSuccess)
         {
             return new ExecuteResult

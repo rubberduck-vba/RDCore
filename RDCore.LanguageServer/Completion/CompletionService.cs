@@ -177,7 +177,7 @@ internal sealed class CompletionService(
         var source = ParsingClientService.ModuleSourceOf(document);
         var line = isProgram ? position.Line + BasicProgramText.HeaderLines : position.Line;
 
-        var moduleName = (parsing.TryGetCached(documentUri, out var cached) ? cached.SyntaxTree?.GetDeclaredName() : null) ?? document.Name;
+        var moduleName = (parsing.TryGetCached(documentUri, out var cached) ? (cached.First ?? cached).SyntaxTree?.GetDeclaredName() : null) ?? document.Name;
         var answer = await CompleteAsync(documentUri, moduleName, ParsingClientService.ModuleTypeOf(document), source, line, position, token,
             IsArgumentTrigger(triggerCharacter), insertReplace, items, triggerCharacter == ICompletionService.AnnotationTriggerCharacter);
         return AnsweredTo(triggerCharacter, answer);
@@ -488,7 +488,7 @@ internal sealed class CompletionService(
         var source = ParsingClientService.ModuleSourceOf(document);
         var line = isProgram ? position.Line + BasicProgramText.HeaderLines : position.Line;
 
-        var moduleName = (parsing.TryGetCached(documentUri, out var cached) ? cached.SyntaxTree?.GetDeclaredName() : null) ?? document.Name;
+        var moduleName = (parsing.TryGetCached(documentUri, out var cached) ? (cached.First ?? cached).SyntaxTree?.GetDeclaredName() : null) ?? document.Name;
         return await SignatureHelpAsync(documentUri, moduleName, ParsingClientService.ModuleTypeOf(document), source, line, position.Character, token);
     }
 
@@ -670,7 +670,7 @@ internal sealed class CompletionService(
                 continue;
             }
 
-            foreach (var part in ParsedModules.PartsOf(uri, parse, document.Name, ParsingClientService.ModuleTypeOf(document)))
+            foreach (var part in ParsedModules.PartsOf(uri, parse.First ?? parse, document.Name, ParsingClientService.ModuleTypeOf(document)))
             {
                 if (mine.Where(own => string.Equals(own.Name, part.Name, StringComparison.OrdinalIgnoreCase)).All(own => own.IsPartial || part.IsPartial))
                 {

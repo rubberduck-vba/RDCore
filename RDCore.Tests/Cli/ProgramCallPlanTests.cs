@@ -222,6 +222,7 @@ public sealed class ProgramCallPlanTests
     // object it returns, with the invocation's arguments. The run's end lets go of the controller, then the store, then the clock: each runs its
     // Class_Terminate then. The default instance is made once, by the first factory, and kept.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public Task AFactoryOnTheDefaultInstance_MakesTheObjectTheProcedureRunsOn_AndTheRunsEndLetsGoOfWhatItMade()
         => WithMachineAsync(async machine =>
         {
@@ -234,6 +235,7 @@ public sealed class ProgramCallPlanTests
     // a call the machine holds is made by the first invocation and passed to the next as it is, without being made again or let go of; the store made of it
     // is the run's, made and let go of each time.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public Task AMachineHeldCall_IsMadeOnce_AndItsValueIsKeptBetweenInvocations()
         => WithMachineAsync(async machine =>
         {
@@ -245,6 +247,7 @@ public sealed class ProgramCallPlanTests
 
     // a reset lets go of what the machine holds, and an error that ends a run wipes it with the session: the next invocation makes the clock again.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow(false, DisplayName = "a reset")]
     [DataRow(true, DisplayName = "an error that ends the run")]
     public Task AMachineHeldValue_IsMadeAgainAfterAResetOrAnErrorThatEndsTheRun(bool error)
@@ -266,6 +269,7 @@ public sealed class ProgramCallPlanTests
     // what the factory returns is not an object the procedure can run on: a run-time error, and the procedure does not run. The calls' values, and the object
     // when there is one, are let go of all the same.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("Broken", "Count", VBRuntimeErrorId.ObjectVariableOrWithBlockVariableNotSet, "\"tscST\"", DisplayName = "Nothing")]
     [DataRow("Number", "Count", VBRuntimeErrorId.TypeMismatch, "\"tscST\"", DisplayName = "a value that is not an object")]
     [DataRow("Create", "Missing", VBRuntimeErrorId.ObjectDoesntSupportThisPropertyOrMethod, "\"tsccCST\"", DisplayName = "an object with no such procedure")]
@@ -329,6 +333,7 @@ public sealed class ProgramCallPlanTests
     // MS-VBAL §5.2.4.1.2: a call of a predeclared class runs on the class's default instance, which the first call makes and every later one finds: the
     // second run makes no default instance again.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public Task ACallOfAPredeclaredClass_RunsOnTheClassesDefaultInstance()
         => WithMachineAsync(async machine =>
         {

@@ -274,6 +274,7 @@ public sealed class ProjectAnalysisSessionTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AnotherProject_IsAnalyzedInASessionOfItsOwn_AndItsModuleIsAskedForByItsAddress()
     {
         await ComposeAppAsync();
@@ -320,6 +321,7 @@ public sealed class ProjectAnalysisSessionTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AProject_IsANamespaceOfItsOwn_EachWay()
     {
         await ComposeAppAsync();

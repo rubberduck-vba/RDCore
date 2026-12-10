@@ -28,6 +28,7 @@ namespace RDCore.Tests.LanguageServer;
 /// <c>textDocument/typeDefinition</c> and <c>textDocument/implementation</c> over the wire, as a client asks them.
 /// </summary>
 [TestClass]
+[TestCategory(TestCategories.Slow)]
 public sealed class TypeNavigationWireTests
 {
     // a cap on a hang, not a budget: each wait is on the answer itself, which a loaded machine gives as late as it does.

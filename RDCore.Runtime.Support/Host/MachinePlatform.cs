@@ -33,5 +33,5 @@ internal static class MachinePlatform
     /// <param name="environment">The environment, which says whether the registry is asked for.</param>
     /// <param name="workspace">The workspace application settings.</param>
     public static IProgramSettings ProgramSettings(RuntimeEnvironmentProfile environment, IWorkspaceSettings workspace)
-        => environment.LegacyRegistrySettings && OperatingSystem.IsWindows() ? new RegistryProgramSettings() : new JsonProgramSettings(workspace);
+        => RDCore.Runtime.StdLib.StdLibDispatcher.KeepsSettingsInRegistry(environment) ? new RegistryProgramSettings() : new JsonProgramSettings(workspace);
 }

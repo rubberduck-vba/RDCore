@@ -12,6 +12,7 @@ public sealed class CompiledDoubleToIntegralTests
 {
     // each integer type, given halves and numbers near them: a half rounds to the even neighbor, anything else to the nearest.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("Byte", DisplayName = "a Byte")]
     [DataRow("Integer", DisplayName = "an Integer")]
     [DataRow("Long", DisplayName = "a Long")]
@@ -26,6 +27,7 @@ public sealed class CompiledDoubleToIntegralTests
             "End Function"), [], "| 0  2  2  2  3  254 |", ("Rounded", 0));
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("Integer", DisplayName = "an Integer")]
     [DataRow("Long", DisplayName = "a Long")]
     [DataRow("LongLong", DisplayName = "a LongLong")]

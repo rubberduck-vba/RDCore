@@ -102,6 +102,13 @@ internal sealed partial class SessionStorage
             return;
         }
 
+        ReleaseInterfacesOf(destroyed);
+    }
+
+    // the interfaces given out for an object, looked through apart: a method whose lambda captures the object makes the lambda's closure at each call, an
+    // early return included, and every object destroyed is let go of here.
+    private void ReleaseInterfacesOf(VBRuntimeObjectId destroyed)
+    {
         foreach (var (key, header) in _headerOf.Where(entry => entry.Key.Object.Equals(destroyed)).ToList())
         {
             _headerOf.Remove(key);

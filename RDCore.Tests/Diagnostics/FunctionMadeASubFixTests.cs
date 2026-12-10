@@ -15,6 +15,7 @@ public sealed class FunctionMadeASubFixTests
             header, "    mTotal = mTotal + n", .. body, end];
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("Private Function Add(ByVal n As Long) As Long", "Private Sub Add(ByVal n As Long)", DisplayName = "a Private function")]
     [DataRow("Public Function Add(ByVal n As Long) As Long", "Public Sub Add(ByVal n As Long)", DisplayName = "a Public function of a program")]
     [DataRow("Function Add(ByVal n As Long) As Long", "Sub Add(ByVal n As Long)", DisplayName = "no access modifier")]
@@ -27,12 +28,14 @@ public sealed class FunctionMadeASubFixTests
 
     // a call of its own is one more call that discards the value: the function is found because Main calls it too.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public Task AFunctionThatAlsoCallsItself_IsMadeASub()
         => CodeActionFixture.AssertFixedAsync(RDCoreDiagnosticId.FunctionReturnValueAlwaysDiscarded,
             Program("Private Function Add(ByVal n As Long) As Long", "End Function", "    If n > 1 Then Add n - 1"),
             Program("Private Sub Add(ByVal n As Long)", "End Sub", "    If n > 1 Then Add n - 1"), runs: true);
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public Task AFunctionThatNeverAssignsItsReturnValue_AndThatEveryCallDiscards_IsMadeASub()
         => CodeActionFixture.AssertFixedAsync(RDCoreDiagnosticId.NotAllPathsReturnValue,
             Program("Private Function Add(ByVal n As Long) As Long", "End Function"), Program("Private Sub Add(ByVal n As Long)", "End Sub"),

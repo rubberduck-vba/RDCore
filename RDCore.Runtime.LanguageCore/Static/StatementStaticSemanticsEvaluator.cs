@@ -98,7 +98,7 @@ public static class StatementStaticSemanticsEvaluator
                 continue;
             }
 
-            if (SplitBlockErrorOf(child, walk.Options) is { } split)
+            if (SplitBlocks.ErrorOf(child, walk.Options) is { } split)
             {
                 walk.Errors.Add(split);
             }
@@ -163,43 +163,6 @@ public static class StatementStaticSemanticsEvaluator
             ExpressionNode value => [value],
             _ => [],
         });
-
-    // MS-VBAL §3.4.2: the parser reads every branch, so a block can be opened on one side of an excluded branch and closed on the other. The tree has the
-    // block, and the code MS-VBA compiles does not: a live opening statement whose end is excluded is not closed, and a live end whose opening statement is
-    // excluded closes no block. Each is reported at its live statement, with MS-VBA's description; a block with both ends excluded and live code between them is
-    // reported where that code begins.
-    private static VBCompileErrorInfo? SplitBlockErrorOf(SyntaxNode node, StaticSemanticsOptions options)
-    {
-        (VBCompileErrorId Opened, VBCompileErrorId Closed)? block = node switch
-        {
-            IfBlockStatementNode => (VBCompileErrorId.BlockIfWithoutEndIf, VBCompileErrorId.EndIfWithoutBlockIf),
-            ForStatementNode or ForEachStatementNode => (VBCompileErrorId.ForWithoutNext, VBCompileErrorId.NextWithoutFor),
-            DoLoopStatementNode or DoLoopUntilStatementNode or DoLoopWhileStatementNode or DoUntilLoopStatementNode or DoWhileLoopStatementNode
-                => (VBCompileErrorId.DoWithoutLoop, VBCompileErrorId.LoopWithoutDo),
-            WithStatementNode => (VBCompileErrorId.ExpectedEndWith, VBCompileErrorId.EndWithWithoutWith),
-            SelectCaseStatementNode => (VBCompileErrorId.SelectCaseWithoutEndSelect, VBCompileErrorId.SyntaxError),
-            WhileWendStatementNode => (VBCompileErrorId.SyntaxError, VBCompileErrorId.SyntaxError),
-            _ => null,
-        };
-
-        if (block is not (var opened, var closed))
-        {
-            return null;
-        }
-
-        var (document, range) = node.SourceLocation;
-        (VBCompileErrorId Id, SourcePosition At)? error = (options.DeadRangeAt(document, range.Start), options.DeadRangeAt(document, range.End)) switch
-        {
-            (null, null) => null,
-            (null, not null) => (opened, range.Start),
-            (not null, null) => (closed, range.End),
-            ({ } start, not null) => (VBCompileErrorId.SyntaxError, start.End),
-        };
-
-        return error is (var id, var at)
-            ? VBCompileErrorInfo.For(id, node.SourceLocation with { Range = new SourceRange(at, at) }, Exceptions.VBCompileError_BlockEndsInAnotherBranch_Verbose)
-            : null;
-    }
 
     private static void ReportDuplicateDeclaration(Walk walk, string name, SourceLocation location)
     {
@@ -749,7 +712,7 @@ public static class StatementStaticSemanticsEvaluator
         var (named, name) = call.Callee switch
         {
             SimpleNameExpressionNode simple => (context.Resolver.ResolveValue(simple, ScopeKind.Local, context.Scope.Uri).Symbol, simple.IdentifierName),
-            MemberAccessExpressionNode { Owner: { } owner } access when context.Resolver.NamespaceOf(owner, context.Scope.Uri) is { } qualifier
+            MemberAccessExpressionNode { Owner: { } owner } access when context.NamespaceOf(owner) is { } qualifier
                 => (context.Resolver.ResolveMember(qualifier, access.Member, context.Scope.Uri).Symbol, access.Member.IdentifierName),
             _ => (null, string.Empty),
         };
@@ -789,7 +752,7 @@ public static class StatementStaticSemanticsEvaluator
         Symbol? symbol = callee switch
         {
             SimpleNameExpressionNode name => context.Resolver.ResolveValue(name, ScopeKind.Local, context.Scope.Uri).Symbol,
-            MemberAccessExpressionNode { Owner: { } owner } access when context.Resolver.NamespaceOf(owner, context.Scope.Uri) is { } qualifier
+            MemberAccessExpressionNode { Owner: { } owner } access when context.NamespaceOf(owner) is { } qualifier
                 => context.Resolver.ResolveMember(qualifier, access.Member, context.Scope.Uri).Symbol,
             MemberAccessExpressionNode { Owner: { } owner } access
                 when ExpressionStaticSemanticsEvaluator.Evaluate(context with { Facts = null, Bindings = null }, owner) is { IsSuccess: true, Result: VBClassType ownerClass }
@@ -1174,7 +1137,7 @@ public static class StatementStaticSemanticsEvaluator
     private static Symbol? RedimensionedSymbolOf(StaticEvaluationContext context, ExpressionNode target) => target switch
     {
         SimpleNameExpressionNode name => context.Resolver.ResolveValue(name, ScopeKind.Local, context.Scope.Uri).Symbol,
-        MemberAccessExpressionNode { Owner: { } owner } access when context.Resolver.NamespaceOf(owner, context.Scope.Uri) is { } qualifier
+        MemberAccessExpressionNode { Owner: { } owner } access when context.NamespaceOf(owner) is { } qualifier
             => context.Resolver.ResolveMember(qualifier, access.Member, context.Scope.Uri).Symbol,
         _ => null,
     };
@@ -1298,7 +1261,7 @@ public static class StatementStaticSemanticsEvaluator
         // a function of an object, named as the target with no argument, is called as one given arguments is (`c.Count = 3`): a Let of one that returns neither
         // a Variant nor an object, as below; a Set of one is an invalid use of the property, and with arguments a type mismatch (MS-VBA, observed in
         // Excel).
-        if (reached is MemberAccessExpressionNode { Owner: { } owner } && context.Resolver.NamespaceOf(owner, context.Scope.Uri) is null
+        if (reached is MemberAccessExpressionNode { Owner: { } owner } && context.NamespaceOf(owner) is null
             && ObjectValueStaticSemantics.MemberOfCallee(context, reached) is VBFunctionMemberSymbol { ResolvedType: not (VBVariantType or VBObjectType or VBClassType or VBUnknownType) } called)
         {
             var isIndexed = assignment.Target is IndexExpressionNode;
@@ -1439,7 +1402,7 @@ public static class StatementStaticSemanticsEvaluator
                 .Where(member => member.ParentUri.AbsoluteUri == property.ParentUri.AbsoluteUri)];
         }
         else if (target is MemberAccessExpressionNode { Owner: { } qualified } moduleAccess
-            && context.Resolver.NamespaceOf(qualified, context.Scope.Uri) is { } qualifier)
+            && context.NamespaceOf(qualified) is { } qualifier)
         {
             // a property of a standard module named through the module - `Set Program.Items = Nothing` - is the property its bare name is, from anywhere
             // (MS-VBA, observed in Excel): its accessors are the module's members of the name.

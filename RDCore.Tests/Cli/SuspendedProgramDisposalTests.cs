@@ -11,6 +11,7 @@ namespace RDCore.Tests.Cli;
 /// what ran it.
 /// </summary>
 [TestClass]
+[TestCategory(TestCategories.Slow)]
 public sealed class SuspendedProgramDisposalTests
 {
     private static readonly string Waiting = string.Join("\r\n",

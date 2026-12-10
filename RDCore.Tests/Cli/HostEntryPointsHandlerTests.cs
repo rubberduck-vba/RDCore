@@ -47,11 +47,13 @@ public sealed class HostEntryPointsHandlerTests
         => AssertNotFound(await EntryPointsAsync(StandardModule("Program"), classes: [("Helper", ClassModule("Helper", "Public Sub Main()", "End Sub"))]));
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task ASubMainOfADocument_IsNot()
         => AssertNotFound(await EntryPointsAsync(StandardModule("Program"), libraries: DocumentModuleTests.Excel,
             documents: [("GameSheet", "Option Explicit\r\nPublic Sub Main()\r\nEnd Sub\r\n", SDK.Workspace.DocClassType.ExcelWorksheet)]));
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task ASubMainOfAForm_IsNot()
         => AssertNotFound(await EntryPointsAsync(StandardModule("Program"), libraries: new WorkspaceLibraries(["MSForms"], UnattendedRunTests.Shipped),
             forms: [UnattendedRunTests.ExampleView("Public Sub Main()\r\nEnd Sub\r\n")]));

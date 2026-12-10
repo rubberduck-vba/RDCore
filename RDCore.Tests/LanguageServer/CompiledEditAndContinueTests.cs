@@ -42,6 +42,7 @@ namespace RDCore.Tests.LanguageServer;
 /// is told of them: what is saved is what it loads when the program is asked to go on.
 /// </remarks>
 [TestClass]
+[TestCategory(TestCategories.Slow)]
 public sealed class CompiledEditAndContinueTests
 {
     // a cap on a hang, not a budget: each wait is on the event itself, which a loaded machine brings as late as it does.
@@ -408,6 +409,9 @@ public sealed class CompiledEditAndContinueTests
 
         public Task<HostEntryPointsResult> EntryPointAsync(string? entryPoint, CancellationToken token)
             => Task.FromResult(new HostEntryPointsResult { Module = "Program", EntryPoint = entryPoint ?? ProgramEntryPoint.Name });
+
+        // these sessions launch a module, and name no file.
+        public Task<string?> OpenProgramFileAsync(string path, CancellationToken token) => throw new NotSupportedException();
 
         // the program was started in the host as the platform starts it, before the adapter was: what it answered is where it waits.
         public Task<ExecuteResult> StartAsync(string moduleName, string entryPoint, CancellationToken token) => Task.FromResult(Wire.RoundTrip(started));

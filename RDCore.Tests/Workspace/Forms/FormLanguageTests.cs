@@ -167,6 +167,7 @@ public sealed class FormLanguageTests
     // ---- what the host checks ----
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AFormWithItsHandlers_HasNoErrors()
     {
         var errors = await DeclarationErrorsAsync(
@@ -177,6 +178,7 @@ public sealed class FormLanguageTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("Private TextBox1 As Long")]
     [DataRow("Private Sub TextBox1()\r\nEnd Sub")]
     [DataRow("Public Function OptionButton1() As Long\r\nEnd Function")]
@@ -214,6 +216,7 @@ public sealed class FormLanguageTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AControlsHandlerThatDoesNotMatchTheEvent_IsDeadCode_OverItsWholeDeclaration()
     {
         var findings = await UnmatchedHandlersAsync("Private Sub TextBox1_Change(ByVal Value As Long)", "    Debug.Print Value", "End Sub");
@@ -230,12 +233,14 @@ public sealed class FormLanguageTests
         => Assert.IsEmpty(await UnmatchedHandlersAsync("Private Sub TextBox1_Change()", "End Sub"));
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AnUnmatchedHandlerThatTheModuleCalls_IsNotDead()
         => Assert.IsEmpty(await UnmatchedHandlersAsync(
             "Private Sub TextBox1_Change(ByVal Value As Long)", "End Sub",
             "Public Sub Refresh()", "    TextBox1_Change 42", "End Sub"));
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task APublicUnmatchedHandler_MayBeCalledThroughTheForm_AndIsNotReported()
         => Assert.IsEmpty(await UnmatchedHandlersAsync("Public Sub TextBox1_Change(ByVal Value As Long)", "End Sub"));
 
@@ -283,6 +288,7 @@ public sealed class FormLanguageTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task MeDot_OffersTheControls_ButNotThePages()
     {
         var labels = await CompletionAtAsync(Form("Private Sub Fill()", "    Me.|", "End Sub"));
@@ -292,6 +298,7 @@ public sealed class FormLanguageTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AControlDot_OffersTheMembersOfItsClass()
     {
         var labels = await CompletionAtAsync(Form("Private Sub Fill()", "    Me.TextBox1.|", "End Sub"));
@@ -317,6 +324,7 @@ public sealed class FormLanguageTests
     // ---- the extender's events, and Set ----
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AHandlerOfAnExtendersEvent_IsAHandler_AndUnmatchedIsDead()
     {
         Assert.IsEmpty(await UnmatchedHandlersAsync("Private Sub TextBox1_Enter()", "End Sub"));
@@ -340,12 +348,14 @@ public sealed class FormLanguageTests
     // ---- the form's own members and events: the Microsoft Forms UserForm's and the VBA form object's ----
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task TheFormsOwnMembers_AreMembersOfItsClass_ByMe_ByItsName_AndBare()
         => Assert.IsEmpty(await DeclarationErrorsAsync(
             Form("Public Sub Reset()", "    Me.Caption = \"a\"", "    Debug.Print Caption", "    Me.Left = 10", "    Hide", "End Sub"),
             "Public Sub Main()\r\n    Form1.Caption = \"b\"\r\n    Form1.Move 1, 2\r\n    Form1.Show\r\n    Debug.Print Form1.Name\r\nEnd Sub"));
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("Debug.Print Form1.ShowModal", DisplayName = "a designer property, not a member")]
     [DataRow("Debug.Print Form1.Parent", DisplayName = "the form's Parent")]
     public async Task WhatTheFormObjectDoesNotHave_IsMethodOrDataMemberNotFound(string statement)
@@ -368,6 +378,7 @@ public sealed class FormLanguageTests
             Assert.ContainsSingle(await UnmatchedHandlersAsync("Private Sub UserForm_QueryClose(ByVal Cancel As Long)", "End Sub")).Id);
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task ShowingAForm_WithNothingToHostIt_IsARunTimeError_NotAnInternalOne()
     {
         // a platform with no form host: the machine's would show the form, modal, and wait for it.
@@ -379,6 +390,7 @@ public sealed class FormLanguageTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task LettingAControl_AssignsItsDefaultMember()
         => Assert.IsEmpty(await DeclarationErrorsAsync(Form("Public Sub Reset()", "    TextBox1 = \"a\"", "End Sub"), "Public Sub Main()\r\n    Form1.TextBox1 = \"b\"\r\nEnd Sub"));
 

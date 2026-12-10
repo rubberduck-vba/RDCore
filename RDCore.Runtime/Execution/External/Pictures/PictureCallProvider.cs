@@ -14,6 +14,7 @@ using RDCore.SDK.Model.Values.Abstract;
 using RDCore.SDK.Model.Values.Bindings;
 using RDCore.SDK.Model.Values.Intrinsic;
 using RDCore.SDK.Model.Values.Runtime;
+using RDCore.SDK.Runtime;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Runtime.Libraries;
 using RDCore.SDK.Runtime.Shared;
@@ -58,6 +59,13 @@ public sealed class PictureCallProvider(IRuntimeSession session) : IExternalCall
     private const int Failed = unchecked((int)0x80004005);
 
     private int _handles;
+
+    // LoadPicture reads a file, SavePicture writes one; a picture's own members reach nothing outside the session.
+    public ExecutionCategory CategoryOf(ExternalCallRequest request)
+        => request.Member.GetProperty(SymbolProperties.ExternalTarget) is not { } key ? ExecutionCategory.Workspace
+            : LoadKeys.Contains(key) ? ExecutionCategory.FileSystemRead
+            : SaveKeys.Contains(key) ? ExecutionCategory.FileSystemWrite
+            : ExecutionCategory.Workspace;
 
     /// <inheritdoc/>
     public bool CanDispatch(ExternalCallRequest request)

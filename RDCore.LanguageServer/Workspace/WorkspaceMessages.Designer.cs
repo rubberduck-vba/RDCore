@@ -61,6 +61,24 @@ namespace RDCore.LanguageServer.Workspace {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to The project file cannot be read. {0}.
+        /// </summary>
+        internal static string ProjectFileUnreadable {
+            get {
+                return ResourceManager.GetString("ProjectFileUnreadable", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The project file cannot be read, so this module is analyzed alone: what the other modules and the libraries declare is not known to it. {0}.
+        /// </summary>
+        internal static string ModuleWithoutProject {
+            get {
+                return ResourceManager.GetString("ModuleWithoutProject", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to The project {0} is on a circular reference of projects: {1}. Remove one of the references on the path..
         /// </summary>
         internal static string CircularProjectReference {

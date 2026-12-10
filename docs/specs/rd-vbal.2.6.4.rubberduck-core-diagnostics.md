@@ -185,6 +185,7 @@ A module can belong to no project (`DiagnoseDocumentPayload.BelongsToNoProject`,
 |[`RDC30001`](../diagnostics/rdc30001.md)|No entry point|Error|`rdc run` and `rdc build`, on standard error: `ProgramEntryPoint.Of` resolves none (`NotFound`, `Library`)|
 |[`RDC30002`](../diagnostics/rdc30002.md)|More than one entry point|Error|`rdc run` and `rdc build`, on standard error: `ProgramEntryPoint.Of` resolves several (`Ambiguous`, its `Candidates` named)|
 |[`RDC31001`](../diagnostics/rdc31001.md)|Circular reference of projects|Error|the language server, on each `.rdproj` on the cycle, as the workspace loads and reloads: [`ProjectReferenceCycles.Find`](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Workspace.ProjectReferenceCycles.html) over the workspace's projects|
+|[`RDC31003`](../diagnostics/rdc31003.md)|Project file cannot be read|Error (Warning on each module)|the language server, on the `.rdproj` the reader could not read, at the place it stopped, and on each module of the workspace while that holds|
 
 What the host's static pass found wrong with the code is not an opinion: it is reported as the `VBC` compile error it is, by the same
 extension, from the same model. Likewise, a run-time error that evaluating the code finds an instruction raises *whenever it runs* (`RuntimeFacts.Errors`) is reported

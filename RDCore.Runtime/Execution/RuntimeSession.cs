@@ -1244,13 +1244,17 @@ internal sealed class SessionSymbols(ISessionStorage storage, RuntimeCallStack c
             return known.Layout;
         }
 
-        var layout = new ObjectLayout([.. table.InstanceSymbols.Where(field =>
-            field.ParentUri.AbsoluteUri == key
-            && field.Kind is SymbolKindExt.Field or SymbolKindExt.Variable
-            && field is ITypedSymbol { ResolvedType: var _ })]);
+        var layout = LayoutFound(key);
         _layouts[key] = (table.Version, layout);
         return layout;
     }
+
+    // the layout of the class at key, found apart from LayoutOf: a method whose lambda captures the key makes the lambda's closure at each call, a layout
+    // found already included, and each New asks LayoutOf.
+    private ObjectLayout LayoutFound(string key) => new ObjectLayout([.. table.InstanceSymbols.Where(field =>
+        field.ParentUri.AbsoluteUri == key
+        && field.Kind is SymbolKindExt.Field or SymbolKindExt.Variable
+        && field is ITypedSymbol { ResolvedType: var _ })]);
 
     private readonly Dictionary<string, (int Version, ObjectLayout Layout)> _layouts = new(StringComparer.Ordinal);
 

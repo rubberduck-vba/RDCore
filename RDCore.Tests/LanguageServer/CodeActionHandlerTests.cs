@@ -11,6 +11,7 @@ using RDCore.LanguageServer.Symbols;
 using RDCore.LanguageServer.Workspace;
 using RDCore.LanguageServer.Workspace.Services;
 using RDCore.Parsing;
+using RDCore.SDK.Model.AST.Abstract;
 using RDCore.SDK.Runtime.Libraries;
 using RDCore.SDK.Runtime.StdLib;
 using RDCore.SDK.Semantics.Refactoring;
@@ -294,6 +295,48 @@ public sealed class CodeActionHandlerTests
         Assert.AreEqual(Document, document);
         CollectionAssert.AreEqual(new[] { (new Range(1, 0, 1, 0), "15 Dim result As Long\r\n"), (new Range(2, 3, 2, 10), "result") },
             changes.Select(edit => (edit.Range, edit.NewText)).ToArray());
+    }
+
+    // MS-VBAL §3.4: a fix deletes or rewrites code of the module as the editor reads it, and a module the program reads from its live lines has code the
+    // editor's reading does not: no edit fix is offered on it, and the same text read as written is offered them as ever.
+    [TestMethod]
+    [DataRow(true, DisplayName = "read from its live lines: no edit fix")]
+    [DataRow(false, DisplayName = "read as written: the edit fixes are offered")]
+    public async Task ADiagnosticFixedByEdits_IsOfferedEdits_UnlessTheProgramReadsTheModuleFromItsLiveLines(bool fromLiveLines)
+    {
+        var uri = HoldASplitModule(fromLiveLines);
+
+        var actions = await ActionsAsync(uri, new Range(2, 3, 2, 10), [CodeActionKind.QuickFix], FixedByEdits(version: 1));
+
+        Assert.AreEqual(fromLiveLines ? 0 : 2, actions.Count(action => action.Edit is not null));
+    }
+
+    // no refactoring is offered on such a module, and none is computed: the choke point of its refactorings would refuse the request and fail the whole list.
+    [TestMethod]
+    public async Task ARefactoringsAsked_OnAModuleTheProgramReadsFromItsLiveLines_AreNotOffered_AndTheListIsAnswered()
+    {
+        var uri = HoldASplitModule(fromLiveLines: true);
+
+        var actions = await ActionsAsync(uri, new Range(2, 3, 2, 10), [CodeActionKind.Refactor, CodeActionKind.Source]);
+
+        Assert.IsEmpty(actions.Where(action => action.Kind.ToString().StartsWith("refactor", StringComparison.Ordinal)));
+    }
+
+    // the module of a document the editor reads as written, and the program from its live lines when asked to.
+    private DocumentUri HoldASplitModule(bool fromLiveLines)
+    {
+        const string split = "Attribute VB_Name = \"Split\"\r\nPublic Sub Main()\r\n    Dim a As Long\r\n#If C Then\r\n    If a = 1 Then\r\n#Else\r\n"
+            + "    If a = 2 Then\r\n#End If\r\n        a = 3\r\n    End If\r\nEnd Sub\r\n";
+        var document = new WorkspaceDocument("Split.bas", Root, split, version: 1);
+        Hold(document);
+        var uri = document.Id.Uri.ToUri();
+        var parser = new ModuleParser();
+        var first = parser.Parse(uri, split);
+        var dead = RDCore.Tests.Symbols.TestDeadBranches.HoldingLine(first, split, "If a = 1 Then");
+        var chosen = RDCore.Symbols.LiveParse.Of(first, split, dead, text => parser.Parse(uri, text));
+        Assert.IsNotNull(chosen.First);
+        _parsing.ParseDocumentAsync(uri, Arg.Any<CancellationToken>()).Returns(Task.FromResult(fromLiveLines ? chosen : first));
+        return DocumentUri.From(Path.Combine(Root, "Split.bas"));
     }
 
     private Diagnostic FixedByTheProject(string library, params RDCoreReference[] references)
@@ -611,6 +654,7 @@ public sealed class CodeActionHandlerTests
 
     // a Public variable of a standard module goes into the procedure that uses it, of its module or of another: one edit of each document.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task APublicVariableOfAProgramsModule_IsOfferedItsMove_AtItsFinding_IntoTheProcedureThatUsesIt()
     {
         (string, string) globals = ("Globals", ModuleWorkspace.StandardModule("Globals",

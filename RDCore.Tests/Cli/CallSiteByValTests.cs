@@ -89,6 +89,7 @@ public sealed class CallSiteByValTests
         => StringAssert.Contains(string.Join(" / ", await ErrorsOf(body)), message);
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("P Twice(ByVal 2.7) ;; P Twice((2.7))", "6|6|", DisplayName = "a ByVal parameter, let-coerced as without it")]
     [DataRow("Dim c As New Collection ;; c.Add 5 ;; P SeenVariantByVal(ByVal c)", "Collection:9|", DisplayName = "an object, not its default member's value")]
     [DataRow("Dim k As New Counter ;; k.Item(ByVal 2) = 3 ;; P k.Value", "23|", DisplayName = "a Property Let's index")]

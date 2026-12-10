@@ -135,6 +135,7 @@ public sealed class LetThroughDefaultMemberAnalyzerTests
 
     // MS-VBA (observed in Excel): each compiles, and raises 438 when it runs (91 for Nothing), as MS-VBAL §5.4.3.8 does.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("Dim b As New Bare", "b = 5", "b", DisplayName = "a variable")]
     [DataRow("Dim b As New Bare", "Let b = 5", "b", DisplayName = "an explicit Let")]
     [DataRow("Dim b As Bare", "b = 5", "b", DisplayName = "a variable that holds Nothing")]

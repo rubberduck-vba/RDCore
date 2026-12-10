@@ -126,6 +126,7 @@ public sealed class CompiledMeCallTests
 
     // a Sub of Me, and a Function whose result is let go of, called as statements: written on Me, by their bare names, and with Call.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task MembersOfMeCalledAsStatements_RunOnTheObject()
         => AssertCompiled(await AssertAlikeAsync(Program(
             "Public Sub Main()",
@@ -136,6 +137,7 @@ public sealed class CompiledMeCallTests
 
     // a Function of Me whose result a variable is assigned, and the function's own result.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AFunctionOfMeAssigned_IsWhatItReturns()
         => AssertCompiled(await AssertAlikeAsync(Program(
             "Public Sub Main()",
@@ -146,6 +148,7 @@ public sealed class CompiledMeCallTests
     // members of Me inside expressions: operands of an operation, a condition of an If, and a condition of a loop, a Property Get read by its bare name
     // among them.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task MembersOfMeInsideExpressions_AreWhatTheyReturn()
         => AssertCompiled(await AssertAlikeAsync(Program(
             "Public Sub Main()",
@@ -156,6 +159,7 @@ public sealed class CompiledMeCallTests
 
     // a Property Get of Me given an argument, by its bare name and on Me, inside an expression in a loop.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task APropertyGetOfMeGivenAnArgument_IsWhatItReturns()
         => AssertCompiled(await AssertAlikeAsync(Program(
             "Public Sub Main()",
@@ -165,6 +169,7 @@ public sealed class CompiledMeCallTests
 
     // a String function of Me assigned to the result of a String function, by its bare name; and to a String variable, on Me.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AStringFunctionOfMeAssigned_IsItsText()
         => AssertCompiled(await AssertAlikeAsync(Program(
             "Public Sub Main()",
@@ -193,6 +198,7 @@ public sealed class CompiledMeCallTests
 
     // members of Me given an object: another one, and Me itself.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task MembersOfMeGivenAnObject_AreGivenIt()
         => AssertCompiled(await AssertAlikeAsync(Program(
             "Public Sub Main()",

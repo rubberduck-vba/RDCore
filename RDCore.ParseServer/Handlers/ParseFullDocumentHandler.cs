@@ -39,7 +39,7 @@ public class ParseFullDocumentHandler(
         {
             // a parse the client no longer waits for (it cancelled the request: the text has changed since) stops, and the request is answered as cancelled
             // (JSON-RPC's -32800), not with a failed parse.
-            var result = moduleParser.Parse(uri, content, request.AnchorOffset, token);
+            var result = moduleParser.Parse(uri, content, request.AnchorOffset, token, request.LanguageId);
             logger.LogInformation("📤 {uri}: {status}", uri,
                 result.IsSuccess ? "ok" : $"{result.SyntaxErrors.Length} syntax error(s)");
 

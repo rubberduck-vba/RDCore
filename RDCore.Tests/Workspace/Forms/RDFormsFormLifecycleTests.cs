@@ -78,10 +78,12 @@ public sealed class RDFormsFormLifecycleTests
         DisplayName = "a member of its form loads it, and Unload asks it")]
     [DataRow(new[] { "Form2.Show", "Debug.Print Form2.Visible", "Unload Form2" }, new[] { "Initialize", "Load", "True", "QueryUnload 1", "Unload" },
         DisplayName = "Show shows it modeless")]
+    [TestCategory(TestCategories.Slow)]
     public async Task APortedForm_KeepsAVisualBasic6FormsLifecycle(string[] body, string[] printed)
         => CollectionAssert.AreEqual(printed, await RunAsync(FormOnly, body));
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task APortedFormsControl_LoadsItsForm()
         => CollectionAssert.AreEqual(new[] { "Initialize", "Load", "Text1", "QueryUnload 1", "Unload" },
             await RunAsync(Document, "Debug.Print Form2.Text1.Text", "Unload Form2"));
@@ -89,6 +91,7 @@ public sealed class RDFormsFormLifecycleTests
     // a property writable in either library is writable on an RDForms form: an RDForms TextBox's MultiLine, which MSForms lets a program set, takes an
     // early-bound assignment that runs, where a VB6 form's is a compile error and, late bound, 382.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task APortedFormsTextBox_TakesAMultiLineAssignmentThatRuns()
         => CollectionAssert.AreEqual(new[] { "Initialize", "Load", "True", "QueryUnload 1", "Unload" },
             await RunAsync(Document, "Form2.Text1.MultiLine = True", "Debug.Print Form2.Text1.MultiLine", "Unload Form2"));
@@ -96,6 +99,7 @@ public sealed class RDFormsFormLifecycleTests
     // MSForms' Name Let, as Microsoft Forms 2.0 runs it: an early-bound assignment of the Name of a control of the form's file compiles and is 382, and
     // the control keeps its name; a control the program added takes the name, and the form finds it by it.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task APortedFormsControlOfItsFile_KeepsItsName_382()
         => CollectionAssert.AreEqual(
             new[] { "Initialize", "Load", "382 Could not set the Name property. Can not set property at runtime.", "Text1", "QueryUnload 1", "Unload" },
@@ -103,6 +107,7 @@ public sealed class RDFormsFormLifecycleTests
                 "Debug.Print Form2.Text1.Name", "Unload Form2"));
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task APortedFormsControlAProgramAdded_TakesAName()
         => CollectionAssert.AreEqual(new[] { "Initialize", "Load", "Renamed", "QueryUnload 1", "Unload" },
             await RunAsync(Document, "Dim c As Object", "Set c = Form2.Controls.Add(\"RDForms.TextBox\", \"Added\")", "c.Name = \"Renamed\"",
@@ -111,6 +116,7 @@ public sealed class RDFormsFormLifecycleTests
     // one font object serves as VB's Font, a stdole.StdFont, and as MSForms', an RDForms.Font, as a UserForm control's is a StdFont and an MSForms Font
     // in Excel: TypeOf says both, a variable of either takes it, and it is the same object.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task APortedFormsControlsFont_IsAnRDFormsFont_AndAStdFont()
         => CollectionAssert.AreEqual(new[] { "Initialize", "Load", "True", "True", "True", "QueryUnload 1", "Unload" },
             await RunAsync(Document, "Dim f As RDForms.Font", "Set f = Form2.Text1.Font", "Debug.Print TypeOf Form2.Text1.Font Is RDForms.Font",
@@ -119,6 +125,7 @@ public sealed class RDFormsFormLifecycleTests
     // the font's TypeName is Font, through a variable of any type, as VB6 and the hosts give a StdFont; MSForms' "IFont" for a UserForm control's is
     // not followed.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task APortedFormsControlsFont_IsNamedFont()
         => CollectionAssert.AreEqual(new[] { "Initialize", "Load", "Font", "Font", "Font", "Font", "QueryUnload 1", "Unload" },
             await RunAsync(Document, "Debug.Print TypeName(Form2.Text1.Font)", "Dim f As RDForms.Font", "Set f = Form2.Text1.Font", "Debug.Print TypeName(f)",

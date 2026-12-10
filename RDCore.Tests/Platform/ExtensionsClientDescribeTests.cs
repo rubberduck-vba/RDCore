@@ -37,6 +37,7 @@ public sealed class ExtensionsClientDescribeTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public void Describe_TheDiagnosticsExtension_RecordsItsId_ItsFileHash_AndTheSdkItReferences()
     {
         // the extension's folder is the one its assembly was built to: its .dll is real, its .exe a stand-in whose bytes the hash is of.
