@@ -21,6 +21,25 @@ internal sealed record class MsVbaRound(string Excel, string Corpus, string? Exc
 internal sealed class MsVbaHostException(string message) : Exception(message);
 
 /// <summary>
+/// What an Excel call that failed says to the user: Excel refused the call, or does not trust access to the VBA project.
+/// </summary>
+internal static class ExcelRefusal
+{
+    /// <summary>
+    /// RPC_E_CALL_REJECTED: the call was rejected by Excel (it is busy, or runs under emulation).
+    /// </summary>
+    public const int CallRejected = unchecked((int)0x80010001);
+
+    /// <summary>
+    /// The message for a failed call, or null when the failure says nothing the round can name.
+    /// </summary>
+    /// <param name="hresult">The HResult of the COM exception.</param>
+    /// <param name="atProject">True for the call that opens the VBA project: any other failure there is the trust setting.</param>
+    public static string? Message(int hresult, bool atProject) =>
+        hresult == CallRejected ? Resources.BenchMsVba_CallRejected : atProject ? Resources.BenchMsVba_ProjectNotTrusted : null;
+}
+
+/// <summary>
 /// Runs MS-VBA's side of a round of <c>rdc bench-msvba</c>.
 /// </summary>
 internal interface IMsVbaHost
@@ -142,9 +161,9 @@ internal sealed class ExcelMsVbaHost : IMsVbaHost
                 {
                     components = book.VBProject.VBComponents;
                 }
-                catch (COMException)
+                catch (COMException exception)
                 {
-                    throw new MsVbaHostException(Resources.BenchMsVba_ProjectNotTrusted);
+                    throw new MsVbaHostException(ExcelRefusal.Message(exception.HResult, atProject: true)!);
                 }
 
                 foreach (var module in modules)
@@ -178,7 +197,9 @@ internal sealed class ExcelMsVbaHost : IMsVbaHost
             }
             catch (Exception exception)
             {
-                Failure = exception;
+                Failure = exception is COMException { HResult: ExcelRefusal.CallRejected } rejected
+                    ? new MsVbaHostException(ExcelRefusal.Message(rejected.HResult, atProject: false)!)
+                    : exception;
             }
             finally
             {

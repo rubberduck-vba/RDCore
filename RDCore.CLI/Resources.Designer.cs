@@ -2224,6 +2224,15 @@ namespace RDCore.CLI {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Excel refused a call (it is busy, or it runs under emulation), so nothing was measured. Close what Excel is doing and run this again..
+        /// </summary>
+        public static string BenchMsVba_CallRejected {
+            get {
+                return ResourceManager.GetString("BenchMsVba_CallRejected", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to Excel does not let programs import modules into a workbook. Turn on &quot;Trust access to the VBA project object model&quot; (Excel Options, Trust Center, Trust Center Settings, Macro Settings), then run this again..
         /// </summary>
         public static string BenchMsVba_ProjectNotTrusted {
