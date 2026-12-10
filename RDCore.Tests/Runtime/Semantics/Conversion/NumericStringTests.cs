@@ -51,6 +51,50 @@ public sealed class NumericStringTests
     }
 
     [TestMethod]
+    [DataRow("&H800000000000808A", "-9223372036854742902", DisplayName = "the SHA-512 constant, high bit set")]
+    [DataRow("&H7FFFFFFFFFFFFFFF", "9223372036854775807", DisplayName = "the largest LongLong")]
+    [DataRow("&H8000000000000000", "-9223372036854775808", DisplayName = "the smallest LongLong")]
+    [DataRow("&HFFFFFFFFFFFFFFFF", "-1", DisplayName = "64 bits set")]
+    [DataRow("&HFFFFFFFF", "-1", DisplayName = "32 bits are a Long")]
+    [DataRow("&H100000000", "4294967296", DisplayName = "33 bits")]
+    public void AHexadecimalString_IsTheTwosComplementOfALongLong(string text, string expected)
+    {
+        var result = ValueConversions.ToNumeric(new VBStringValue(text), VBLongLongType.TypeInfo, null);
+        Assert.AreEqual(expected, ((VBLongLongValue)result.Value!).Value.ToString(CultureInfo.InvariantCulture));
+    }
+
+    // rdc-claude/data/vba-probe-hex-string-widths.md (Excel, 64-bit): the digits are read as a Long (up to 8) or a LongLong (9 to 16), then converted.
+    [TestMethod]
+    [DataRow("&H10000000000000000", nameof(VBLongLongType), "err6", DisplayName = "H1: 17 digits")]
+    [DataRow("&H8000000000000000", nameof(VBDoubleType), "-9.223372036854776E+18", DisplayName = "H3: Double, 16 digits, high bit")]
+    [DataRow("&HFFFFFFFFFFFFFFFF", nameof(VBDoubleType), "-1", DisplayName = "H4: Double, 64 bits set")]
+    [DataRow("&H100000000", nameof(VBLongType), "err6", DisplayName = "H5: Long, 9 digits")]
+    [DataRow("&H10000", nameof(VBIntegerType), "err6", DisplayName = "H7: Integer, 5 digits")]
+    [DataRow("&HFFFFFFFF", nameof(VBDoubleType), "-1", DisplayName = "H8: Double, 8 digits read as a Long")]
+    [DataRow("&H100000000", nameof(VBLongLongType), "4294967296", DisplayName = "H9: LongLong, 9 digits")]
+    [DataRow("&O1777777777777777777777", nameof(VBLongLongType), "err13", DisplayName = "H11: 22 octal digits")]
+    [DataRow("&O2000000000000000000000", nameof(VBLongLongType), "err13", DisplayName = "H12: octal 2^63")]
+    [DataRow("&H8000000000000000", nameof(VBLongType), "err13", DisplayName = "H13: Long, 16 digits, high bit")]
+    public void AHexadecimalOrOctalString_IsConvertedAsExcelDoes(string text, string type, string expected)
+    {
+        VBNumericType destination = type switch
+        {
+            nameof(VBDoubleType) => VBDoubleType.TypeInfo,
+            nameof(VBLongType) => VBLongType.TypeInfo,
+            nameof(VBIntegerType) => VBIntegerType.TypeInfo,
+            _ => VBLongLongType.TypeInfo,
+        };
+        Assert.AreEqual(expected, Converted(text, destination));
+    }
+
+    [TestMethod]
+    public void AHexadecimalStringOf16DigitsWithTheHighBit_IsTheNegativeDecimalExcelMakesOfIt()
+    {
+        var result = ValueConversions.ToNumeric(new VBStringValue("&H8000000000000000"), VBDecimalType.TypeInfo, null);
+        Assert.AreEqual(-9223372036854775808m, ((VBDecimalValue)result.Value!).Value);
+    }
+
+    [TestMethod]
     [DataRow("1,000", "1000")]
     [DataRow("1,0,0", "100")]
     [DataRow("1,", "1")]

@@ -236,6 +236,7 @@ public static partial class ValueConversions
         => ReadNumber(text, regional ?? RegionalSettings.Default, out var bits, out var writtenValue, out var scaledValue) switch
         {
             NumberRead.None => ValueConversionResult.Failure(VBRuntimeErrorId.TypeMismatch),
+            NumberRead.Overflow => ValueConversionResult.Failure(VBRuntimeErrorId.Overflow),
             NumberRead.Radix => FromRadix(bits, destination),
             NumberRead.Written => FromFixed(writtenValue, destination),
             _ => !double.IsNaN(scaledValue) && Ranged(scaledValue, destination)
@@ -253,7 +254,7 @@ public static partial class ValueConversions
     public static bool IsNumber(string? text, RegionalSettings regional)
         => ReadNumber(text, regional, out _, out _, out var scaledValue, wantsValue: false) switch
         {
-            NumberRead.None => false,
+            NumberRead.None or NumberRead.Overflow => false,
 
             // a Double holds every whole number of 64 bits (FromRadix) and every Decimal (FromFixed), rounded.
             NumberRead.Radix or NumberRead.Written => true,
@@ -265,6 +266,7 @@ public static partial class ValueConversions
     private enum NumberRead
     {
         None,
+        Overflow,
         Radix,
         Written,
         Scaled,
@@ -287,6 +289,11 @@ public static partial class ValueConversions
         if (!NumberGrammar.TryRead(span, regional, buffer, out var reading))
         {
             return NumberRead.None;
+        }
+
+        if (reading.Overflows)
+        {
+            return NumberRead.Overflow;
         }
 
         if (reading.Radix is { } radix)
@@ -315,14 +322,15 @@ public static partial class ValueConversions
         return NumberRead.Scaled;
     }
 
-    // the digits of an &H or &O literal, as MS-VBA converts them (recorded in Excel): to an Integer, up to 16 bits are the Integer they are (&HFFFF is -1)
-    // and more are the low 32 bits read as a Long, which may not fit; to a Long, up to 32 bits are the Long they are, and more overflow; to any other
-    // type, up to 32 bits are the Long they are (&HFFFF is 65535, &HFFFFFFFF is -1), and more are the number they are.
+    // the digits of an &H or &O literal, as MS-VBA converts them (recorded in Excel, 64-bit; rdc-claude/data/vba-probe-hex-string-widths.md): they are read as
+    // a Long when 32 bits hold them (&HFFFF is 65535, &HFFFFFFFF is -1) and as a LongLong (two's complement) when they do not, and then converted to the
+    // destination. A Long takes only the first, and a LongLong past 63 bits is a Type mismatch to it (13), not an Overflow. An Integer takes up to 16 bits as
+    // the Integer they are (&HFFFF is -1), and more as the low 32 bits read as a Long, which may not fit.
     private static ValueConversionResult FromRadix(ulong bits, VBNumericType destination) => destination switch
     {
         VBIntegerType or VBByteType => FromWhole(bits <= ushort.MaxValue ? (short)(ushort)bits : (int)(uint)(bits & uint.MaxValue), destination),
+        VBLongType when bits > long.MaxValue => ValueConversionResult.Failure(VBRuntimeErrorId.TypeMismatch),
         VBLongType => bits <= uint.MaxValue ? FromWhole((int)(uint)bits, destination) : Overflow,
-        _ when bits <= uint.MaxValue => FromWhole((int)(uint)bits, destination),
-        _ => bits <= long.MaxValue ? FromWhole((long)bits, destination) : FromFixed(bits, destination),
+        _ => FromWhole(bits <= uint.MaxValue ? (int)(uint)bits : unchecked((long)bits), destination),
     };
 }
