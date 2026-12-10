@@ -94,33 +94,26 @@ public sealed class ExpressionBinderNamespaceChainTests
         Assert.IsTrue(longer <= 2 * shorter, $"{shorter} members resolved for a chain of 6 projects, {longer} for a chain of 12");
     }
 
-    // v.c.c.c. ... : members of a Variant variable, each level asked whether its owner is a namespace before it is evaluated as a value.
-    private int NamesResolvedEvaluatingValueChain(int levels)
+    // the evaluation of the chain, describing each namespace of it to a sink of facts (the language server's way), as the editor evaluates a module.
+    private int MembersResolvedEvaluating(int projects)
     {
-        var module = new VBStandardModuleSymbol(Root, Root, "Module1");
-        var field = new VBModuleFieldVariableMemberSymbol(Root, module.Uri, "v", ScopeKind.Module, VBVariantType.TypeInfo, R, R, AccessModifier.Public);
-        var tree = ProjectVisibility.ScopeTreeOf([module]);
-        var resolver = Substitute.For<ISymbolResolver>();
-        resolver.ResolveValue("v", ScopeKind.Local, Arg.Any<Uri>()).Returns(SymbolResolutionResult.Resolved(field));
-        var context = new StaticEvaluationContext(resolver, tree.ScopeFor(module.Uri));
-        ExpressionNode expression = NameOf("v");
-        for (var level = 0; level < levels; level++)
-        {
-            expression = AccessOf(expression, "c");
-        }
+        var (context, resolver, _) = ContextOfChain();
+        var (expression, _) = ChainOf(projects);
 
-        ExpressionStaticSemanticsEvaluator.Evaluate(context, expression);
+        var result = ExpressionStaticSemanticsEvaluator.Evaluate(
+            context with { Evaluations = null, Facts = Substitute.For<IExpressionFactSink>() }, expression);
 
-        return resolver.ReceivedCalls().Count(call => call.GetMethodInfo().Name == nameof(ISymbolResolver.ResolveValue));
+        Assert.AreEqual(VBLongType.TypeInfo, result.Result);
+        return resolver.ReceivedCalls().Count(call => call.GetMethodInfo().Name == nameof(ISymbolResolver.ResolveMember));
     }
 
     [TestMethod]
-    public void EvaluatingAChainOfMembers_ClassifiesEachOwnerFromItsOwn_AndNotTheChainBelowItAgain()
+    public void EvaluatingAChainOfNamespaces_ResolvesEachLevelOnce_AndNotTheChainBelowItAgain()
     {
-        var shorter = NamesResolvedEvaluatingValueChain(6);
-        var longer = NamesResolvedEvaluatingValueChain(12);
+        var shorter = MembersResolvedEvaluating(6);
+        var longer = MembersResolvedEvaluating(12);
 
-        Assert.IsTrue(longer <= 2 * shorter, $"{shorter} names resolved for a chain of 6 members, {longer} for a chain of 12");
+        Assert.IsTrue(longer <= 2 * shorter, $"{shorter} members resolved for a chain of 6 projects, {longer} for a chain of 12");
     }
 
     [TestMethod]
