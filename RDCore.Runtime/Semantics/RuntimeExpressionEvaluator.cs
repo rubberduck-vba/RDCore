@@ -2321,6 +2321,12 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
                 return Execution.External.Native.NativeRefusals.ArrayNotPassed(procedure.Name, arrayParameter, argumentNodes[0].SourceLocation);
             }
 
+            // nor a procedure's address: native code would call it, and runs none of the session's yet.
+            if (external && !argumentNodes.IsDefaultOrEmpty && AddressOfGiven(parameters, argumentNodes) is var (addressNode, addressParameter))
+            {
+                return Execution.External.Native.NativeRefusals.AddressOfNotPassed(procedure.Name, addressParameter, addressNode.SourceLocation);
+            }
+
             if (BindArguments(session, context, parameters, argumentNodes, out var arguments, out var argumentsKnown, borrowed,
                     external: external, cellReferences: InvokerOf(procedure) is not null, boundArguments: boundArguments,
                     anyByAddress: !external && procedure.GetProperty(SymbolProperties.ExternalTarget) is not null,
@@ -2347,6 +2353,30 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
             borrowed.Clear();
             Volatile.Write(ref _spareBorrowed, borrowed);
         }
+    }
+
+    // the first argument written as AddressOf, with the parameter it is given to (by position, or by the name it is written with); null when none is.
+    private static (AddressOfExpressionNode Node, VBParameterSymbol Parameter)? AddressOfGiven(
+        ImmutableArray<VBParameterSymbol> parameters, ImmutableArray<ExpressionNode> argumentNodes)
+    {
+        for (var i = 0; i < argumentNodes.Length; i++)
+        {
+            var named = argumentNodes[i] as NamedArgumentNode;
+            if ((named?.Value ?? argumentNodes[i]) is not AddressOfExpressionNode addressOf)
+            {
+                continue;
+            }
+
+            var parameter = named is not null
+                ? parameters.FirstOrDefault(candidate => string.Equals(candidate.Name, named.Name, StringComparison.OrdinalIgnoreCase))
+                : i < parameters.Length ? parameters[i] : null;
+            if (parameter is not null)
+            {
+                return (addressOf, parameter);
+            }
+        }
+
+        return null;
     }
 
     private List<MemoryAddress>? _spareBorrowed;

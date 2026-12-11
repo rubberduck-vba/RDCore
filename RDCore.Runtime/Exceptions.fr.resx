@@ -408,6 +408,9 @@
   <data name="VBDeclare_ArrayNotPassed_Verbose" xml:space="preserve">
     <value>RDCore ne peut pas passer un tableau à une procédure native : le paramètre '{1}' de '{0}' prend un tableau (un SAFEARRAY). La bibliothèque n'est pas en cause; rien n'a été appelé.</value>
   </data>
+  <data name="VBDeclare_AddressOfNotPassed_Verbose" xml:space="preserve">
+    <value>RDCore ne peut pas encore passer l'adresse d'une procédure (AddressOf) à une procédure native : le paramètre '{1}' de '{0}' en a reçu une, et le code natif l'appellerait. La bibliothèque n'est pas en cause; rien n'a été appelé.</value>
+  </data>
   <data name="FormHost_VisualBasic6FormUnavailable_Verbose" xml:space="preserve">
     <value>Aucun hôte de formulaires de cette plateforme n'héberge de formulaire Visual Basic 6.0.</value>
   </data>
