@@ -82,7 +82,7 @@ internal sealed class ProgramMachine(EnvironmentSessionProvider provider, IError
         finally
         {
             Volatile.Write(ref _busy, 0);
-            ReleaseIfDisposed();
+            await ReleaseIfDisposedAsync();
         }
     }
 
@@ -106,24 +106,33 @@ internal sealed class ProgramMachine(EnvironmentSessionProvider provider, IError
         finally
         {
             Volatile.Write(ref _busy, 0);
-            ReleaseIfDisposed();
+            await ReleaseIfDisposedAsync();
         }
     }
 
-    public ValueTask DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         Volatile.Write(ref _disposed, 1);
-        ReleaseIfDisposed();
-        return ValueTask.CompletedTask;
+        await ReleaseIfDisposedAsync();
     }
 
     // once the machine is disposed, whichever comes last, the dispose or the end of what runs, lets go of the session, only once: it holds the machine as
-    // busy for good, so that nothing runs in the session after.
-    private void ReleaseIfDisposed()
+    // busy for good, so that nothing runs in the session after. What the program holds is let go of first, by the reset's release, while the session can
+    // still run a Terminate; an error one leaves unhandled ends the release there, and the dispose goes on, as a reset goes on.
+    private async ValueTask ReleaseIfDisposedAsync()
     {
         if (Volatile.Read(ref _disposed) != 0 && Interlocked.CompareExchange(ref _busy, 1, 0) == 0 && ownsSession)
         {
-            provider.Dispose();
+            try
+            {
+                var pipeline = RuntimeExecutionPipeline.Create(provider.Session, provider.Image, errorDetails, CancellationToken.None, outside: provider.Outside);
+                _ = await provider.Execution.ResetAsync(pipeline, CancellationToken.None, LetGoOfHeld);
+                _held.Clear();
+            }
+            finally
+            {
+                provider.Dispose();
+            }
         }
     }
 
