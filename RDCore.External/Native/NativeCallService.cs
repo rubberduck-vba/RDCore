@@ -146,8 +146,8 @@ public sealed class NativeCallService(INativePlatform platform) : INativeLibrary
                 _free.Add(() => Marshal.FreeHGlobal(block));
             }
 
-            // the address of the record, or of the element of an array's data the argument is. The arguments before this one are passed already, so its
-            // index is how many were.
+            // the address of the record, or of the element of an array's data the argument is. Every argument before this one is passed first, so its
+            // index is how many there are.
             _records[_written.Count] = block;
             Add(typeof(IntPtr), block + argument.Offset);
             written = () => ExternalValues.ToWire(Placed(fields, block).Select(placed => ReadField(placed.At, placed.Field)).ToArray(), Unhandled);
