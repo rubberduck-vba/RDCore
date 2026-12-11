@@ -34,7 +34,8 @@ public sealed class ReferencedProjectDirectivesTests
 
     private const string Source = "#If BOnly Then\r\nPublic Sub Live()\r\nEnd Sub\r\n#Else\r\nPublic Sub Dead()\r\nEnd Sub\r\n#End If\r\n";
 
-    private static async Task<(IRuntimeSession Session, DefineSymbolsResult Result)> DefineAsync(Dictionary<string, string> sessionConstants, Dictionary<string, string> libraryConstants)
+    private static async Task<(IRuntimeSession Session, DefineSymbolsResult Result)> DefineAsync(
+        Dictionary<string, string> sessionConstants, Dictionary<string, string> libraryConstants)
     {
         var provider = new EnvironmentSessionProvider(
             new RuntimeEnvironmentProfile(Is64Bit: true, 0, 1252, false), new MockFileSystem(), NullLogger<EnvironmentSessionProvider>.Instance);

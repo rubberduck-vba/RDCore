@@ -426,26 +426,33 @@ internal sealed class DefineSymbolsHandler(
         DefineSymbolsParams[] phases = request.DeclareTypesOnly ? [types] : [types, rest];
 
         // MS-VBAL §3.4.1: of a name declared in several #If branches, the one the module's own project makes live is defined.
-        // The module's project is found from the module's symbol (ProjectConditionalConstants), so the module is in the session before its directives are read.
+        // The module's project is found from the module's symbol (ProjectConditionalConstants), so the module is in the session before its directives
+        // are read; what that defines is not defined again by the first phase.
+        var definedEarly = new HashSet<Uri>();
         foreach (var name in ReferencedProjectSymbols.Defined(workspaceRoot, request.Library!, [module], request.LibraryPriority))
         {
             if (session.Symbols.TryDefine(name, name.ScopeKind))
             {
                 defined++;
+                definedEarly.Add(name.Uri);
             }
         }
 
         ImmutableArray<SourceLocation> deadBranches = request.PrecompilerTriviaJson.Length == 0
             ? []
-            : DeadBranchesOf(target, PlatformJson.Deserialize<ImmutableArray<RDCore.SDK.Model.AST.Abstract.SyntaxNode>>(request.PrecompilerTriviaJson), module.Uri);
+            : DeadBranchesOf(
+                target, PlatformJson.Deserialize<ImmutableArray<RDCore.SDK.Model.AST.Abstract.SyntaxNode>>(request.PrecompilerTriviaJson), module.Uri);
         var isDead = DeadTestOf(deadBranches);
         foreach (var phase in phases)
         {
             var sites = SymbolDescriptorReader.Read(phase, resolveType).GroupBy(symbol => $"{symbol.Uri}|{KindOf(symbol)}").ToList();
             merged += sites.Sum(group => group.Count() - 1);
             var members = sites
-                .Select(group => (Sites: group.ToList(), Primary: group.FirstOrDefault(site => site is WorkspaceSymbol { Definitions.IsDefaultOrEmpty: false }) ?? group.First()))
-                .Select(each => isDead is not null && each.Primary is WorkspaceSymbol declared ? LiveDeclarationOf(declared, each.Sites, isDead) : each.Primary)
+                .Select(group => (Sites: group.ToList(),
+                    Primary: group.FirstOrDefault(site => site is WorkspaceSymbol { Definitions.IsDefaultOrEmpty: false }) ?? group.First()))
+                .Select(each => isDead is not null && each.Primary is WorkspaceSymbol declared
+                    ? LiveDeclarationOf(declared, each.Sites, isDead)
+                    : each.Primary)
                 .OfType<Symbol>()
                 .ToList();
 
@@ -455,6 +462,11 @@ internal sealed class DefineSymbolsHandler(
             var bindsTypes = !request.DeclareTypesOnly && ReferenceEquals(phase, types);
             foreach (var name in ReferencedProjectSymbols.Defined(workspaceRoot, request.Library!, [module, .. members], request.LibraryPriority))
             {
+                if (ReferenceEquals(phase, phases[0]) && definedEarly.Contains(name.Uri))
+                {
+                    continue;
+                }
+
                 if (session.Symbols.TryDefine(name, name.ScopeKind))
                 {
                     defined++;
