@@ -10,7 +10,9 @@ namespace RDCore.Runtime.LanguageCore.Plans;
 // a Byte() let-coerced to a number, a Boolean or a Date is statically valid (§5.5.1.1 has no row for it) and a type mismatch whenever it runs (§5.5.1.2.6).
 public static class ConversionPlanner
 {
-    private static readonly ConcurrentDictionary<(VBType Source, VBType Destination), ConversionPlan> _plans = new();
+    private static readonly PlanScopes<ConcurrentDictionary<(VBType Source, VBType Destination), ConversionPlan>> _plans = new();
+
+    // only the plans over shared types are recent ones: a session's own types must not be held by anything that outlives it.
     private static readonly RecentPlans<ConversionPlan> _recent = new();
 
     public static ConversionPlan ForValue(VBType source, VBType destination)
@@ -20,8 +22,13 @@ public static class ConversionPlanner
             return plan;
         }
 
-        plan = _plans.GetOrAdd((source, destination), key => Plan(key.Source, key.Destination));
-        _recent.Add(source, destination, null, plan);
+        var plans = _plans.Of(source, destination);
+        plan = plans.GetOrAdd((source, destination), key => Plan(key.Source, key.Destination));
+        if (ReferenceEquals(plans, _plans.Shared))
+        {
+            _recent.Add(source, destination, null, plan);
+        }
+
         return plan;
     }
 

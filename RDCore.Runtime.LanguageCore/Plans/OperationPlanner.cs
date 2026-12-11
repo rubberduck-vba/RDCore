@@ -10,9 +10,10 @@ namespace RDCore.Runtime.LanguageCore.Plans;
 // two rules depend on values, not types, and stay the evaluation's: a Variant number against a String (§5.6.9.5), Null in a logical operation (§5.6.9.8).
 public static class OperationPlanner
 {
-    private static readonly ConcurrentDictionary<(string Operator, VBType Left, VBType Right), OperationPlan> _binary = new();
-    private static readonly ConcurrentDictionary<(string Operator, VBType Operand), OperationPlan> _unary = new();
+    private static readonly PlanScopes<ConcurrentDictionary<(string Operator, VBType Left, VBType Right), OperationPlan>> _binary = new();
+    private static readonly PlanScopes<ConcurrentDictionary<(string Operator, VBType Operand), OperationPlan>> _unary = new();
 
+    // only the plans over shared types are recent ones: a session's own types must not be held by anything that outlives it.
     private static readonly RecentPlans<OperationPlan> _recentBinary = new();
     private static readonly RecentPlans<OperationPlan> _recentUnary = new();
 
@@ -23,9 +24,14 @@ public static class OperationPlanner
             return plan;
         }
 
-        plan = _binary.GetOrAdd((@operator, left, right), key => new OperationPlan(key.Operator, [key.Left, key.Right],
+        var plans = _binary.Of(left, right);
+        plan = plans.GetOrAdd((@operator, left, right), key => new OperationPlan(key.Operator, [key.Left, key.Right],
             BinaryEffectiveType(key.Operator, IntrinsicVBTypes.AliasedTypeOf(key.Left), IntrinsicVBTypes.AliasedTypeOf(key.Right))));
-        _recentBinary.Add(@operator, left, right, plan);
+        if (ReferenceEquals(plans, _binary.Shared))
+        {
+            _recentBinary.Add(@operator, left, right, plan);
+        }
+
         return plan;
     }
 
@@ -36,9 +42,14 @@ public static class OperationPlanner
             return plan;
         }
 
-        plan = _unary.GetOrAdd((@operator, operand), key => new OperationPlan(key.Operator, [key.Operand],
+        var plans = _unary.Of(operand);
+        plan = plans.GetOrAdd((@operator, operand), key => new OperationPlan(key.Operator, [key.Operand],
             UnaryEffectiveType(key.Operator, IntrinsicVBTypes.AliasedTypeOf(key.Operand))));
-        _recentUnary.Add(@operator, operand, null, plan);
+        if (ReferenceEquals(plans, _unary.Shared))
+        {
+            _recentUnary.Add(@operator, operand, null, plan);
+        }
+
         return plan;
     }
 
