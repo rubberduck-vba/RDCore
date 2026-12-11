@@ -34,6 +34,12 @@ Le module déclare les fonctions qu'il appelle, et le compteur où il lit ses te
 
 ## Cas
 
+RD-VBA fait chaque appel natif dans un processus distinct, l'[hôte externe](../specs/rd-vbal.2.3.4.external-host.md), et lui passe l'appel et son résultat
+par un canal nommé. MS-VBA appelle la DLL dans son propre processus. Chaque appel dans RD-VBA fait un aller-retour entre les deux processus, d'environ
+0,2 ms. Dans les cas avec des arguments scalaires et dans ByteArray16, cet aller-retour fait l'essentiel de l'appel, et le ratio mesure le passage
+entre les processus plus que la fonction native. Dans ByteArray4096, l'essentiel du temps va à la copie de chacun de ses éléments vers l'hôte externe et au
+retour.
+
 | Cas | Appel | Appels par exécution | RD-VBA ÷ MS-VBA |
 |---|---|---|---|
 | `Declare.NoArguments` | `GetTickCount64()` | 1 000 | ![Declare.NoArguments](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/rubberduck-vba/RDCore/badges/bench-Declare.NoArguments.json) |

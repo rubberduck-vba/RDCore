@@ -104,19 +104,24 @@ public sealed class NativeCallService(INativePlatform platform) : INativeLibrary
         private bool PassRecord(NativeArgument argument, out Func<ExternalValue>? written)
         {
             written = null;
-            if (argument.Record is not { } record)
+            if (argument.Record is not { } record || ValuesOf(record) is not { } values)
             {
                 return false;
             }
 
+            var fields = record.Fields;
             var block = Marshal.AllocHGlobal(Math.Max(record.Size, 1));
             Marshal.Copy(new byte[Math.Max(record.Size, 1)], 0, block, Math.Max(record.Size, 1));
             var fieldsFreed = new List<Action>();
             try
             {
-                if (!record.Fields.All(field => TryWriteField(block + field.Offset, field, fieldsFreed)))
+                var next = 0;
+                foreach (var (field, at) in Placed(fields, block))
                 {
-                    return false;
+                    if (next == values.Length || !TryWriteField(at, field, values[next++], fieldsFreed))
+                    {
+                        return false;
+                    }
                 }
             }
             finally
@@ -128,33 +133,51 @@ public sealed class NativeCallService(INativePlatform platform) : INativeLibrary
 
             // the address of the record, or of the element of an array's data the argument is.
             Add(typeof(IntPtr), block + argument.Offset);
-            written = () => new ExternalValue
-            {
-                Kind = ExternalValueKind.Array,
-                ElementKind = ExternalValueKind.Variant,
-                LowerBounds = [0],
-                Lengths = [record.Fields.Length],
-                Elements = [.. record.Fields.Select(field => ReadField(block + field.Offset, field))],
-            };
+            written = () => ExternalValues.ToWire(Placed(fields, block).Select(placed => ReadField(placed.At, placed.Field)).ToArray(), Unhandled);
             return true;
         }
 
-        private bool TryWriteField(IntPtr at, NativeField field, List<Action> freed)
+        // the value of each field of a record, as it crossed; none when one is an object, which has no handle here.
+        private static object?[]? ValuesOf(NativeRecord record)
+        {
+            try
+            {
+                return ExternalValues.FromWire(record.Values, Unhandled) as object?[];
+            }
+            catch (NotSupportedException)
+            {
+                return null;
+            }
+        }
+
+        // every field of a record, a run as each of its fields, and where it is in the record's memory.
+        private static IEnumerable<(NativeField Field, IntPtr At)> Placed(NativeField[] fields, IntPtr block)
+        {
+            foreach (var field in fields)
+            {
+                for (var index = 0; index < field.Count; index++)
+                {
+                    yield return (field, block + field.Offset + (index * field.Stride));
+                }
+            }
+        }
+
+        private bool TryWriteField(IntPtr at, NativeField field, object? value, List<Action> freed)
         {
             switch (field.Slot)
             {
                 case NativeSlot.AnsiFixed:
-                    var bytes = ansi.GetBytes(field.Value.Text ?? string.Empty);
+                    var bytes = ansi.GetBytes(value as string ?? string.Empty);
                     Marshal.Copy(bytes, 0, at, Math.Min(bytes.Length, field.Length));
                     return true;
                 case NativeSlot.AnsiBstr when platform.HasAutomationTypes:
-                    Marshal.WriteIntPtr(at, platform.AllocateByteString(ansi.GetBytes(field.Value.Text ?? string.Empty)));
+                    Marshal.WriteIntPtr(at, platform.AllocateByteString(ansi.GetBytes(value as string ?? string.Empty)));
                     freed.Add(() => platform.FreeString(Marshal.ReadIntPtr(at)));
                     return true;
                 case NativeSlot.Variant when platform.HasAutomationTypes:
                     try
                     {
-                        platform.WriteVariant(ExternalValues.FromWire(field.Value, Unhandled), at);
+                        platform.WriteVariant(value, at);
                     }
                     catch (NotSupportedException)
                     {
@@ -167,21 +190,22 @@ public sealed class NativeCallService(INativePlatform platform) : INativeLibrary
                     return false;
             }
 
-            if (ScalarTypeOf(field.Slot) is not { } slot || Scalar(slot, ExternalValues.FromWire(field.Value, Unhandled)) is not { } value)
+            if (ScalarTypeOf(field.Slot) is not { } slot || Scalar(slot, value) is not { } scalar)
             {
                 return false;
             }
 
-            Write(at, value);
+            Write(at, scalar);
             return true;
         }
 
-        private ExternalValue ReadField(IntPtr at, NativeField field) => field.Slot switch
+        // a VARIANT the function left holding an object has no handle here: it is read back as Empty.
+        private object? ReadField(IntPtr at, NativeField field) => field.Slot switch
         {
-            NativeSlot.AnsiFixed => ExternalValues.ToWire(ReadAnsi(at, field.Length), Unhandled),
-            NativeSlot.AnsiBstr => ExternalValues.ToWire(ansi.GetString(platform.ReadByteString(Marshal.ReadIntPtr(at))), Unhandled),
-            NativeSlot.Variant => Neutral(platform.ReadVariant(at)),
-            _ => ExternalValues.ToWire(Unpointed(Read(at, ScalarTypeOf(field.Slot)!)), Unhandled),
+            NativeSlot.AnsiFixed => ReadAnsi(at, field.Length),
+            NativeSlot.AnsiBstr => ansi.GetString(platform.ReadByteString(Marshal.ReadIntPtr(at))),
+            NativeSlot.Variant => ExternalValues.FromWire(Neutral(platform.ReadVariant(at)), Unhandled),
+            _ => Unpointed(Read(at, ScalarTypeOf(field.Slot)!)),
         };
 
         private string ReadAnsi(IntPtr at, int length)

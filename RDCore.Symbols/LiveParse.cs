@@ -36,13 +36,21 @@ public static class LiveParse
     // the text to parse again, with every dead branch and every directive line blanked; null when the first parse stands.
     private static string? LiveText(ModuleParseResult first, string text, ImmutableArray<SourceLocation> dead)
     {
-        if (first.SyntaxTree is not { } tree || dead.IsDefaultOrEmpty)
+        if (first.SyntaxTree is not { } tree)
         {
             return null;
         }
 
         var directives = ConditionalCompilationBlocks.DirectiveRangesOf(first.PrecompilerTrivia);
         var grammarErrors = first.SyntaxErrors.Where(error => !IsOnALine(directives, error.Location)).ToImmutableArray();
+
+        // a module whose directives leave no branch dead is the text of its live lines but for them; when the grammar refused it, the parse of the lines
+        // without the directives is the one the block scanner reads, as it does not read a module that has directives.
+        if (dead.IsDefaultOrEmpty)
+        {
+            return directives.Count > 0 && !grammarErrors.IsEmpty ? TextLines.Blank(text, [.. directives]) : null;
+        }
+
         return SplitBlocks.Straddles(tree, grammarErrors, dead)
             ? TextLines.Blank(text, [.. dead.Where(branch => branch.Uri == tree.SourceLocation.Uri).Select(branch => branch.Range), .. directives])
             : null;

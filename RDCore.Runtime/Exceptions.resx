@@ -316,6 +316,12 @@
   <data name="VBDeclare_LibraryNotFound_Verbose" xml:space="preserve">
     <value>{0} could not be called: the library '{1}' was not found.</value>
   </data>
+  <data name="VBAutomation_NoServers_Verbose" xml:space="preserve">
+    <value>{0} could not be made: this program runs where no automation server is reached (as under 'rdc bench', or on a platform that has none).</value>
+  </data>
+  <data name="VBDeclare_NoOutsideWorld_Verbose" xml:space="preserve">
+    <value>{0} could not be called: this program runs where no external library is reached (as under 'rdc bench'), so the library '{1}' was not looked for.</value>
+  </data>
   <data name="VBDeclare_EntryPointNotFound_Verbose" xml:space="preserve">
     <value>{0} could not be called: the library '{1}' has no entry point '{2}'.</value>
   </data>
@@ -408,6 +414,9 @@
   </data>
   <data name="VBDeclare_ArrayNotPassed_Verbose" xml:space="preserve">
     <value>RDCore cannot pass an array to a native procedure: parameter '{1}' of '{0}' takes an array (a SAFEARRAY). The library was not the problem; nothing was called.</value>
+  </data>
+  <data name="VBDeclare_AddressOfNotPassed_Verbose" xml:space="preserve">
+    <value>RDCore cannot pass a procedure's address (AddressOf) to a native procedure: parameter '{1}' of '{0}' was given one, and native code would call it. The library was not the problem; nothing was called.</value>
   </data>
   <data name="FormHost_VisualBasic6FormUnavailable_Verbose" xml:space="preserve">
     <value>No form host of this platform hosts a Visual Basic 6.0 form.</value>

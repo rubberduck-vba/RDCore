@@ -26,6 +26,8 @@ public sealed class BlockStructureTests
     [DataRow("Dim x As Long ;; Select Case x ;; Case 1", VBCompileErrorId.SelectCaseWithoutEndSelect)]
     [DataRow("Dim c As New Collection ;; With c", VBCompileErrorId.ExpectedEndWith)]
     [DataRow("End With", VBCompileErrorId.EndWithWithoutWith)]
+    [DataRow("Wend", VBCompileErrorId.WendWithoutWhile)]
+    [DataRow("End Select", VBCompileErrorId.EndSelectWithoutSelectCase)]
     [DataRow("Case 1", VBCompileErrorId.CaseWithoutSelectCase)]
     [DataRow("Else", VBCompileErrorId.ElseWithoutIf)]
     [DataRow("Dim i As Long ;; For i = 1 To 2 ;; If i = 1 Then ;; Next", VBCompileErrorId.NextWithoutFor)]

@@ -396,6 +396,45 @@ public sealed class BenchCommandTests
         StringAssert.Contains(failed.Error, "5");
     }
 
+    // a benchmark reaches no library: the error is 53, as a program's handlers see it, and its message says the library was not looked for.
+    [TestMethod]
+    [TestCategory(TestCategories.Slow)]
+    public async Task ACaseThatCallsADeclare_FailsWithError53_AndSaysABenchReachesNoLibrary()
+    {
+        var declares = Module("Declares",
+            "Private Declare PtrSafe Function GetTickCount Lib \"kernel32\" () As Long",
+            "Public Sub BenchDeclare()",
+            "    Dim T As Long",
+            "    T = GetTickCount()",
+            "End Sub");
+        var fileSystem = Files(("Declares.bas", declares));
+
+        var report = await Runner(fileSystem).RunAsync(await Load(fileSystem), new BenchOptions(Runs: 1, Filter: "declare"));
+
+        var error = report.Cases.Single().Error;
+        StringAssert.StartsWith(error, "VBR00053 ");
+        StringAssert.Contains(error, "no external library is reached");
+        Assert.DoesNotContain("was not found", error);
+    }
+
+    [TestMethod]
+    [TestCategory(TestCategories.Slow)]
+    public async Task ACaseThatCreatesAnObject_FailsWithError429_AndSaysABenchReachesNoServer()
+    {
+        var creates = Module("Creates",
+            "Public Sub BenchCreate()",
+            "    Dim O As Object",
+            "    Set O = CreateObject(\"Scripting.Dictionary2\")",
+            "End Sub");
+        var fileSystem = Files(("Creates.bas", creates));
+
+        var report = await Runner(fileSystem).RunAsync(await Load(fileSystem), new BenchOptions(Runs: 1, Filter: "create"));
+
+        var error = report.Cases.Single().Error;
+        StringAssert.StartsWith(error, "VBR00429 ");
+        StringAssert.Contains(error, "no automation server is reached");
+    }
+
     // ---- the warm-up ----
 
     private static readonly string Counted = Module("Counted",

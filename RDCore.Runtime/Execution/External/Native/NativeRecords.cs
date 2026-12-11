@@ -9,6 +9,7 @@ using RDCore.SDK.Model.Values.Abstract;
 using RDCore.SDK.Model.Values.Bindings;
 using RDCore.SDK.Model.Values.Intrinsic;
 using RDCore.SDK.Model.Values.Runtime;
+using System.Globalization;
 
 namespace RDCore.Runtime.Execution.External.Native;
 
@@ -30,8 +31,9 @@ namespace RDCore.Runtime.Execution.External.Native;
 /// </remarks>
 internal static class NativeRecords
 {
-    // one field of the copy, and what puts back into the type what the function left in it.
-    private sealed record class Leaf(NativeField Field, Action<object?> TakeBack);
+    // one field of the copy, the value it holds, and what puts back into the type what the function left in it. A run of fields (Field.Count over 1: the
+    // elements of an array held as bytes, TryLayRun) holds their values, an object?[], and is given back what the function left as an ArraySegment<object?>.
+    private sealed record class Leaf(NativeField Field, object? Value, Action<object?> TakeBack);
 
     /// <summary>
     /// Describes the copy of <paramref name="value"/>, and what takes back into it what the function left in the copy.
@@ -42,7 +44,7 @@ internal static class NativeRecords
     /// <param name="takeBack">Takes back what the function left in each field, in the order of the copy's fields.</param>
     /// <returns><see langword="false"/> when the type holds a field that cannot be passed yet.</returns>
     public static bool TryDescribe(VBUserDefinedTypeValue value, int pointerWidth, out NativeRecord record, out Action<ExternalValue> takeBack)
-        => TryDescribe(value, pointerWidth, null, out record, out takeBack);
+        => TryDescribe(value, pointerWidth, null, [], out record, out takeBack);
 
     /// <summary>
     /// Describes the copy of a record passed for one of its fields given to an <c>As Any</c> parameter. MS-VBA passes the record where it is in memory,
@@ -60,21 +62,21 @@ internal static class NativeRecords
         out Action<ExternalValue> takeBack)
     {
         var firsts = new List<int>();
+        var leaves = new List<Leaf>();
         offset = 0;
-        if (!TryDescribe(value, pointerWidth, firsts, out record, out takeBack) || field >= firsts.Count || firsts[field] >= record.Fields.Length)
+        if (!TryDescribe(value, pointerWidth, firsts, leaves, out record, out takeBack) || field >= firsts.Count || firsts[field] >= leaves.Count)
         {
             return false;
         }
 
-        offset = record.Fields[firsts[field]].Offset;
+        offset = leaves[firsts[field]].Field.Offset;
         return true;
     }
 
     // firsts: the index of the first leaf of each field, in declaration order.
-    private static bool TryDescribe(VBUserDefinedTypeValue value, int pointerWidth, List<int>? firsts, out NativeRecord record,
+    private static bool TryDescribe(VBUserDefinedTypeValue value, int pointerWidth, List<int>? firsts, List<Leaf> leaves, out NativeRecord record,
         out Action<ExternalValue> takeBack)
     {
-        var leaves = new List<Leaf>();
         if (!TryLay(value, 0, pointerWidth, leaves, out var size, out _, firsts))
         {
             record = new NativeRecord();
@@ -82,16 +84,70 @@ internal static class NativeRecords
             return false;
         }
 
-        record = new NativeRecord { Size = size, Fields = [.. leaves.Select(leaf => leaf.Field)] };
-        takeBack = written =>
-        {
-            var elements = written.Elements ?? [];
-            for (var index = 0; index < leaves.Count && index < elements.Length; index++)
-            {
-                leaves[index].TakeBack(ExternalValues.FromWire(elements[index], NoObject));
-            }
-        };
+        (record, takeBack) = Described(leaves, size);
         return true;
+    }
+
+    // the copy its leaves lay out, its values crossing as one array, and what takes back what the function left in each leaf.
+    private static (NativeRecord Record, Action<ExternalValue> TakeBack) Described(List<Leaf> leaves, int size)
+    {
+        var held = new List<object?>(leaves.Count);
+        foreach (var leaf in leaves)
+        {
+            if (leaf.Field.Count > 1)
+            {
+                held.AddRange((object?[])leaf.Value!);
+            }
+            else
+            {
+                held.Add(leaf.Value);
+            }
+        }
+
+        var record = new NativeRecord { Size = size, Fields = Runs(leaves), Values = Wire(held.ToArray()) };
+        return (record, written =>
+        {
+            if (ExternalValues.FromWire(written, NoObject) is not object?[] values)
+            {
+                return;
+            }
+
+            var at = 0;
+            foreach (var leaf in leaves)
+            {
+                var count = leaf.Field.Count;
+                if (at + count > values.Length)
+                {
+                    return;
+                }
+
+                leaf.TakeBack(count > 1 ? new ArraySegment<object?>(values, at, count) : values[at]);
+                at += count;
+            }
+        });
+    }
+
+    // the fields of the copy: leaves of one slot and length, evenly spaced (the elements of an array), are one run, and a leaf that is itself a run is one.
+    private static NativeField[] Runs(List<Leaf> leaves)
+    {
+        var runs = new List<NativeField>();
+        var index = 0;
+        while (index < leaves.Count)
+        {
+            var first = leaves[index].Field;
+            var stride = index + 1 < leaves.Count && first.Count == 1 ? leaves[index + 1].Field.Offset - first.Offset : 0;
+            var count = 1;
+            while (stride > 0 && index + count < leaves.Count && leaves[index + count].Field is { Count: 1 } next
+                && next.Slot == first.Slot && next.Length == first.Length && next.Offset == first.Offset + (count * stride))
+            {
+                count++;
+            }
+
+            runs.Add(count == 1 ? first : first with { Count = count, Stride = stride });
+            index += count;
+        }
+
+        return [.. runs];
     }
 
     /// <summary>
@@ -124,8 +180,13 @@ internal static class NativeRecords
 
         var target = FlatIndexOf(array, element.Subscripts);
         var leaves = new List<Leaf>();
-        var end = 0;
-        var alignment = 1;
+        if (TryLayRun(array, itemType, 0, 0, leaves, out var end, out var alignment))
+        {
+            offset = leaves[0].Field.Offset + (target * leaves[0].Field.Stride);
+            (record, takeBack) = Described(leaves, AlignedTo(end, alignment));
+            return true;
+        }
+
         for (var index = 0; index < array.Length; index++)
         {
             var subscripts = SubscriptsOf(array, index);
@@ -144,15 +205,7 @@ internal static class NativeRecords
             alignment = Math.Max(alignment, elementAlignment);
         }
 
-        record = new NativeRecord { Size = AlignedTo(end, alignment), Fields = [.. leaves.Select(leaf => leaf.Field)] };
-        takeBack = written =>
-        {
-            var elements = written.Elements ?? [];
-            for (var index = 0; index < leaves.Count && index < elements.Length; index++)
-            {
-                leaves[index].TakeBack(ExternalValues.FromWire(elements[index], NoObject));
-            }
-        };
+        (record, takeBack) = Described(leaves, AlignedTo(end, alignment));
         return true;
     }
 
@@ -221,6 +274,11 @@ internal static class NativeRecords
         // a fixed-size array is its elements, inline, each where the one before it ends.
         if (type is VBFixedSizeArrayType array && value is VBArrayValue elements)
         {
+            if (TryLayRun(elements, array.ItemType, start, offset, leaves, out end, out alignment))
+            {
+                return true;
+            }
+
             var at = offset;
             for (var index = 0; index < elements.Length; index++)
             {
@@ -239,31 +297,31 @@ internal static class NativeRecords
             return true;
         }
 
-        if (MeasureOf(type, value, pointerWidth) is not var (slot, width, boundary, length, wire))
+        if (MeasureOf(type, value, pointerWidth) is not var (slot, width, boundary, length, held))
         {
             return false;
         }
 
         alignment = boundary;
         var placed = AlignedTo(offset, boundary);
-        leaves.Add(new Leaf(new NativeField { Offset = start + placed, Slot = slot, Length = length, Value = wire }, takeBack));
+        leaves.Add(new Leaf(new NativeField { Offset = start + placed, Slot = slot, Length = length }, held, takeBack));
         end = placed + width;
         return true;
     }
 
     // what one field of a type that is neither nested nor an array is in the copy: its slot, its width and boundary, its length if it is a run of bytes, and its value.
-    private static (NativeSlot Slot, int Width, int Alignment, int Length, ExternalValue Value)? MeasureOf(VBType type, VBTypedValue? value, int pointerWidth)
+    private static (NativeSlot Slot, int Width, int Alignment, int Length, object? Value)? MeasureOf(VBType type, VBTypedValue? value, int pointerWidth)
     {
         switch (type)
         {
             case VBFixedStringType fixedString:
-                return (NativeSlot.AnsiFixed, fixedString.Length, 1, fixedString.Length, Wire((value as VBStringValue)?.Value ?? string.Empty));
+                return (NativeSlot.AnsiFixed, fixedString.Length, 1, fixedString.Length, (value as VBStringValue)?.Value ?? string.Empty);
             case VBStringType:
-                return (NativeSlot.AnsiBstr, pointerWidth, pointerWidth, 0, Wire((value as VBStringValue)?.Value ?? string.Empty));
+                return (NativeSlot.AnsiBstr, pointerWidth, pointerWidth, 0, (value as VBStringValue)?.Value ?? string.Empty);
             case VBVariantType:
                 try
                 {
-                    return (NativeSlot.Variant, pointerWidth == 8 ? 24 : 16, 8, 0, Wire(AutomationMarshaller.ToAutomation(value ?? VBEmptyValue.Empty, _ => null)));
+                    return (NativeSlot.Variant, pointerWidth == 8 ? 24 : 16, 8, 0, AutomationMarshaller.ToAutomation(value ?? VBEmptyValue.Empty, _ => null));
                 }
                 catch (AutomationException)
                 {
@@ -284,8 +342,75 @@ internal static class NativeRecords
             NativeSlot.Pointer => pointerWidth,
             _ => 8,
         };
-        return (slot, width, width, 0, Wire(number));
+        return (slot, width, width, 0, number);
     }
+
+    // the elements of an array of two or more, held as bytes (VBArrayValue.ElementEncoding), laid out after `offset` as one run of fields: read and taken
+    // back where the array holds them, by flat index, so nothing is made for an element and no cell of one. False, with nothing laid out, for an array of
+    // fewer, one held otherwise, or one whose elements cross another way (a LongPtr is as wide as the environment's pointer): each element is then a field.
+    private static bool TryLayRun(VBArrayValue elements, VBType itemType, int start, int offset, List<Leaf> leaves, out int end, out int alignment)
+    {
+        end = offset;
+        alignment = 1;
+        if (elements.Length < 2 || RunOf(itemType) is not var (encoding, slot, width) || elements.ElementEncoding != encoding)
+        {
+            return false;
+        }
+
+        // each boxed as what it is, as MeasureOf boxes the value of a field: a conditional of numbers would make every one of them a long.
+        var values = new object?[elements.Length];
+        for (var index = 0; index < values.Length; index++)
+        {
+            _ = elements.TryReadElementAt(index, encoding, out var integral, out var floating);
+            values[index] = slot switch
+            {
+                NativeSlot.Byte => (object)(byte)integral,
+                NativeSlot.Int16 => (short)integral,
+                NativeSlot.Int32 => (int)integral,
+                NativeSlot.Single => (float)floating,
+                NativeSlot.Double => floating,
+                _ => integral,
+            };
+        }
+
+        // what the function left, taken as NativeValues.Typed takes it: a Boolean is True for anything but 0.
+        var at = AlignedTo(offset, width);
+        leaves.Add(new Leaf(new NativeField { Offset = start + at, Slot = slot, Count = values.Length, Stride = width }, values, written =>
+        {
+            var left = (ArraySegment<object?>)written!;
+            var invariant = CultureInfo.InvariantCulture;
+            for (var index = 0; index < left.Count; index++)
+            {
+                var value = left[index];
+                var (integral, floating) = encoding switch
+                {
+                    RecordFieldEncoding.Single => (0L, (double)Convert.ToSingle(value, invariant)),
+                    RecordFieldEncoding.Double => (0L, Convert.ToDouble(value, invariant)),
+                    RecordFieldEncoding.Boolean => (Convert.ToInt16(value, invariant) != 0 ? -1L : 0L, 0d),
+                    _ => (Convert.ToInt64(value, invariant), 0d),
+                };
+                _ = elements.TryWriteElementAt(index, encoding, integral, floating);
+            }
+        }));
+        end = at + (values.Length * width);
+        alignment = width;
+        return true;
+    }
+
+    // how an element of the type crosses when its array holds it as bytes, as MeasureOf passes a value of it: the encoding the array holds it in, and its
+    // slot and width in the copy (a Boolean as the Integer of its -1 or 0, a Currency as the LongLong of its ten-thousandths, a Date as its serial).
+    private static (RecordFieldEncoding Encoding, NativeSlot Slot, int Width)? RunOf(VBType itemType) => itemType switch
+    {
+        VBByteType => (RecordFieldEncoding.Byte, NativeSlot.Byte, 1),
+        VBIntegerType => (RecordFieldEncoding.Int16, NativeSlot.Int16, 2),
+        VBBooleanType => (RecordFieldEncoding.Boolean, NativeSlot.Int16, 2),
+        VBLongType or VBEnumType => (RecordFieldEncoding.Int32, NativeSlot.Int32, 4),
+        VBLongLongType => (RecordFieldEncoding.Int64, NativeSlot.Int64, 8),
+        VBCurrencyType => (RecordFieldEncoding.Currency, NativeSlot.Int64, 8),
+        VBSingleType => (RecordFieldEncoding.Single, NativeSlot.Single, 4),
+        VBDoubleType or VBDateType => (RecordFieldEncoding.Double, NativeSlot.Double, 8),
+        _ => null,
+    };
 
     // the subscripts of the element at a flat index: the first dimension varies fastest, as the array's own store does.
     private static int[] SubscriptsOf(VBArrayValue array, int flatIndex)

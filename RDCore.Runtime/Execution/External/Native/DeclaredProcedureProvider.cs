@@ -114,6 +114,8 @@ public sealed class DeclaredProcedureProvider(IRuntimeSession session, INativeLi
         {
             case NativeLookup.NoLibrary:
                 return Failed(VBRuntimeErrorId.FileNotFound, Exceptions.VBDeclare_LibraryNotFound_Verbose, request.Describe(), request.Library!);
+            case NativeLookup.NoOutsideWorld:
+                return Failed(VBRuntimeErrorId.FileNotFound, Exceptions.VBDeclare_NoOutsideWorld_Verbose, request.Describe(), request.Library!);
             case NativeLookup.NoEntryPoint:
                 return Failed(VBRuntimeErrorId.SpecifiedDllFunctionNotFound, Exceptions.VBDeclare_EntryPointNotFound_Verbose, request.Describe(), request.Library!, entryPoint);
             case NativeLookup.Unsupported:

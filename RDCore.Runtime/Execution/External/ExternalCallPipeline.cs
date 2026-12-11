@@ -5,6 +5,7 @@ using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Runtime.Shared;
 using System.Collections.Concurrent;
 using System.Collections.Immutable;
+using System.Globalization;
 using RDCore.Runtime.LanguageCore.Errors;
 using RDCore.Runtime.StdLib;
 
@@ -231,7 +232,7 @@ public sealed record class ExternalCallPipeline(
                 $"{request.Describe()} could not be called: this platform has no provider for library imports."),
             // 429 is what VBA reports for a class it cannot get an object of, and the same for a member of one it cannot reach.
             { IsAutomation: true } => VBRuntimeErrorInfo.For(VBRuntimeErrorId.ActiveXComponentCantCreateObject, request.CallSite,
-                $"{request.Describe()} could not be made: this platform has no automation servers."),
+                string.Format(CultureInfo.CurrentCulture, Exceptions.VBAutomation_NoServers_Verbose, request.Describe())),
             _ => VBRuntimeErrorInfo.For(VBRuntimeErrorId.InternalError, request.CallSite,
                 $"{request.Describe()} could not be called: nothing here can reach it."),
         });
