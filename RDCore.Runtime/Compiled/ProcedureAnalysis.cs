@@ -365,7 +365,7 @@ internal sealed partial class ProcedureAnalysis
             or TextResultLetStep or MidStep or FieldLetStep or VariantFieldLetStep or FieldTextLetStep or ElementLetStep or VariantElementLetStep
             or TextElementLetStep or VariantElementTextLetStep or VariantResultLetStep or MemberFieldLetStep or LibraryMemberLetStep or SetStep or FieldSetStep
             or FieldSourceSetStep
-            or CallStep or BranchStep or CaseStep or LoopBackStep or ForNextStep or VariantForNextStep or WithStep or EndWithStep
+            or CallStep or BranchStep or AssertStep or CaseStep or LoopBackStep or ForNextStep or VariantForNextStep or WithStep or EndWithStep
             or PrintStep or LibraryCallStep
             || (step is SelectStep or TextSelectStep && compared.Contains(step.Offset));
         var steppedInALoop = false;
@@ -640,6 +640,11 @@ internal sealed partial class ProcedureAnalysis
             // MS-VBAL §5.4.3.5: a Mid statement of a String variable of the activation (ProcedureAnalysis.Strings.cs).
             case InstructionKind.Simple when instruction.Node is MidStatementNode mid:
                 return MidOf(instruction.Offset, mid);
+
+            // MS-VBAL §5.4.2.23: a Debug.Assert, whose condition is evaluated as an If's is (StatementRuntimeSemanticsProvider.ExecuteAssert): what it
+            // breaks at is the interpreter's (ProcedureEmitter).
+            case InstructionKind.Simple when instruction.Node is DebugAssertStatementNode assert:
+                return Condition(assert.Condition) is { } asserted ? new AssertStep(instruction.Offset, asserted) : Refused(instruction);
 
             case InstructionKind.Simple:
                 Refuse(IneligibilityKind.Statement, StatementNameOf(instruction.Node), location);
