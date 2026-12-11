@@ -302,10 +302,13 @@ public sealed class BenchMsVbaCommandTests
         CollectionAssert.AreEquivalent(new[] { MsVbaHarness.DeclareCasesFile, "Program.bas" },
             fileSystem.Directory.GetFiles(folder).Select(fileSystem.Path.GetFileName).ToArray());
         var cases = fileSystem.File.ReadAllText(fileSystem.Path.Combine(folder, MsVbaHarness.DeclareCasesFile));
-        Assert.Contains("Public Function RunDeclareCases(ByVal Runs As Long) As String\r\n#If Win64 Then\r\n", cases);
-        // every Declare statement is under #If Win64: on 32-bit the module has no case and nothing to compile.
-        var lines = cases.Split("\r\n");
+        // the resource keeps the line endings of the checkout it was built from (CRLF on Windows, LF on Linux).
+        var lines = cases.Split(["\r\n", "\n"], StringSplitOptions.None);
+        var function = Array.IndexOf(lines, "Public Function RunDeclareCases(ByVal Runs As Long) As String");
         var (win64, end) = (Array.IndexOf(lines, "#If Win64 Then"), Array.IndexOf(lines, "#End If"));
+        Assert.IsGreaterThanOrEqualTo(0, function);
+        Assert.AreEqual("#If Win64 Then", lines[function + 1]);
+        // every Declare statement is under #If Win64: on 32-bit the module has no case and nothing to compile.
         var declares = Enumerable.Range(0, lines.Length).Where(index => lines[index].StartsWith("Private Declare ", StringComparison.Ordinal)).ToArray();
         Assert.IsNotEmpty(declares);
         Assert.IsTrue(declares.All(index => index > win64 && index < end), "a Declare statement outside #If Win64");
