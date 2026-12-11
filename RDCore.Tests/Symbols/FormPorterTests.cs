@@ -236,13 +236,16 @@ public sealed class FormPorterTests
     [TestMethod]
     public void AFrxCitedByARootedName_IsNeverDeleted()
     {
-        var text = "VERSION 5.00\r\nBegin VB.Form Grid\r\n   Caption         =   \"" +Path.Combine(Path.GetTempPath(), "elsewhere", "Grid.frx")
+        var text = "VERSION 5.00\r\nBegin VB.Form Grid\r\n   Caption         =   \"" + Path.Combine(Path.GetTempPath(), "elsewhere", "Grid.frx")
             + "\":0000\r\nEnd\r\nAttribute VB_Name = \"Grid\"\r\nOption Explicit\r\n";
-        // the .frx holds a readable record at 0: the caption "Grd"
+        // the helper hands the bytes of the Grid.frx beside the .frm, against FormPortRequest's contract: defence in depth
         var files = Files(("Grid.frm", Windows1252.GetBytes(text)), ("Grid.frx", [3, (byte)'G', (byte)'r', (byte)'d']));
 
-        var changes = Port(files, "Grid").Edit.DocumentChanges!.ToArray();
+        var port = Port(files, "Grid");
+        var changes = port.Edit.DocumentChanges!.ToArray();
 
+        Assert.IsFalse(port.IsRefused);
+        Assert.IsFalse(port.Findings.Any(finding => finding.Code == "portForm.missingRecord"), "the record reads, so nothing is lost");
         Assert.IsFalse(changes.Any(change => change.IsDeleteFile), "the file a rooted name points at is not the form's to delete");
     }
 

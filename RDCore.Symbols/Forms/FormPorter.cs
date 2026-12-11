@@ -55,7 +55,7 @@ public sealed record FormPort(WorkspaceEdit Edit, RefactorNotice? Refusal, IRead
 /// half, creation of the <c>.xaml</c>, the edit that writes it, deletion of the <c>.frx</c>. A client applies it whole or not at all.
 /// </para>
 /// <para>
-/// The port is refused, with an empty edit, when the module is not a form of the composition, when the <c>.frm</c> has unsaved changes, when a
+/// The port is refused, with an empty edit, when the <c>.frm</c> has unsaved changes, when a
 /// <c>.rdform</c> or a <c>.xaml</c> of the name exists, and when the file holds no form, or a root that is not one (an <c>MDIForm</c>, a
 /// <c>UserControl</c>, a <c>PropertyPage</c>). A companion that cannot be read in full is kept, with a notice. The port runs no git.
 /// </para>
