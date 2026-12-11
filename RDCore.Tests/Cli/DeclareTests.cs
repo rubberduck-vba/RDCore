@@ -81,6 +81,57 @@ public sealed class DeclareTests
             "Next",
             "Debug.Print CStr(wrong) & \" \" & changed & \" \" & a(73) & \" \" & a(0) & \" \" & a(4095)"));
 
+    // an array of each type held as bytes is its data, both ways: copied into another array through native memory, each element is the value it was, at the
+    // edges of its type.
+    [TestMethod]
+    [DataRow("Integer", "-32768", "32767", 4, "")]
+    [DataRow("Boolean", "True", "False", 4, "")]
+    [DataRow("Long", "-2147483647 - 1", "2147483647", 8, "")]
+    [DataRow("Side", "Low", "High", 8, "Private Enum Side\r\n    Low = -2147483647 - 1\r\n    High = 2147483647\r\nEnd Enum")]
+    [DataRow("LongLong", "-9223372036854775807^ - 1", "9223372036854775807^", 16, "")]
+    [DataRow("Currency", "-922337203685477.5807@ - 0.0001@", "922337203685477.5807@", 16, "")]
+    [DataRow("Single", "CSng(1.1)", "-CSng(3.4E+38)", 8, "")]
+    [DataRow("Double", "0.1 + 0.2", "-1E+300", 16, "")]
+    [DataRow("Date", "#12/10/2026 1:45:30 PM#", "#1/1/100#", 16, "")]
+    public async Task AnArrayOfEachTypeHeldAsBytes_CopiedThroughNativeMemory_HoldsTheValuesCopied(string type, string first, string second, int bytes,
+        string declaration)
+        => CollectionAssert.AreEqual(new[] { "True True" }, await Run(CopyMemory + "\r\n" + declaration,
+            $"Dim a(1) As {type}, b(1) As {type}",
+            $"b(0) = {first}: b(1) = {second}",
+            $"CopyMemory a(0), b(0), {bytes}",
+            "Debug.Print (a(0) = b(0)) & \" \" & (a(1) = b(1))"));
+
+    // and its data is the memory MS-VBA holds it in: little-endian, True as the Integer -1, a Currency as its ten-thousandths, a Single and a Double as
+    // IEEE 754, a Date as the Double of its day number.
+    [TestMethod]
+    [DataRow("Integer", "-2", "254 255")]
+    [DataRow("Boolean", "True", "255 255")]
+    [DataRow("Long", "258", "2 1 0 0")]
+    [DataRow("LongLong", "258^", "2 1 0 0 0 0 0 0")]
+    [DataRow("Currency", "1@", "16 39 0 0 0 0 0 0")]
+    [DataRow("Single", "1", "0 0 128 63")]
+    [DataRow("Double", "1", "0 0 0 0 0 0 240 63")]
+    [DataRow("Date", "#1/1/1900#", "0 0 0 0 0 0 0 64")]
+    public async Task AnArrayOfEachTypeHeldAsBytes_CopiedToBytes_IsTheMemoryMSVBAHoldsItIn(string type, string value, string memory)
+        => CollectionAssert.AreEqual(new[] { memory }, await Run(CopyMemory,
+            $"Dim b(1) As {type}, c(7) As Byte, i As Long, s As String",
+            $"b(0) = {value}",
+            $"CopyMemory c(0), b(0), {memory.Split(' ').Length}",
+            $"For i = 0 To {memory.Split(' ').Length - 1}: s = s & \" \" & c(i): Next",
+            "Debug.Print Mid$(s, 2)"));
+
+    // the element given is where it is in the array's data whatever the width of an element: the function writes it and the elements after it, no other.
+    [TestMethod]
+    [DataRow("Integer", 4)]
+    [DataRow("Long", 8)]
+    [DataRow("Double", 16)]
+    public async Task AnElementInsideAnArray_PassedAsAny_IsWhereItIsInTheArraysData_WhateverTheWidthOfAnElement(string type, int bytes)
+        => CollectionAssert.AreEqual(new[] { "0 0 7 8" }, await Run(CopyMemory,
+            $"Dim a(3) As {type}, b(1) As {type}",
+            "b(0) = 7: b(1) = 8",
+            $"CopyMemory a(2), b(0), {bytes}",
+            "Debug.Print a(0) & \" \" & a(1) & \" \" & a(2) & \" \" & a(3)"));
+
     [TestMethod]
     public async Task ASub_IsCalledWithANumberByValue()
         => CollectionAssert.AreEqual(new[] { "slept" }, await Run(
