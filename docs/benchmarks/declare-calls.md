@@ -32,8 +32,8 @@ The module declares the functions it calls, and the counter its times are read f
 
 ## Cases
 
-RD-VBA makes each native call in a separate process, the [external host](../rdc.md#building-a-program), and passes the call and its result to it over a
-named pipe. MS-VBA calls the DLL in its own process. Every call in RD-VBA makes a round trip between the two processes, about 0.2 ms, and that round
+RD-VBA makes each native call in a separate process, the [external host](../specs/rd-vbal.2.3.4.external-host.md), and passes the call and its result to it
+over a named pipe. MS-VBA calls the DLL in its own process. Every call in RD-VBA makes a round trip between the two processes, about 0.2 ms, and that round
 trip is three quarters or more of a call with scalar arguments. A case's ratio mostly measures the crossing between the processes, and little of the
 native function.
 
