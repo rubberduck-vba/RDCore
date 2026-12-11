@@ -1,0 +1,68 @@
+# 2.3.4 External Host
+
+The _external host_ is the process that makes a program's calls to the outside world: the functions of native libraries that `Declare` statements name,
+and the objects of automation servers, the forms among them. Code the platform did not write runs in that process, so a failure of that code takes down
+the external host and leaves the environment host, and the program's session, running. The program then gets a run-time error it can handle.
+
+The external host is the `rdc` executable, run in external mode. A built program is its own external host: it starts its own executable in that mode
+([building a program](../rdc.md#building-a-program)).
+
+## What crosses
+
+| Crosses to the external host | Stays in the environment host |
+|---|---|
+| A `Declare`d procedure call: its description and its arguments, and what came of it on the way back. The function runs in the external host. | The program, its session, and every value it holds. |
+| Every call to an object of an automation server, and each object's release. The object lives in the external host, and the session holds a handle to it. | The libraries of the platform's extensions, each in a load context of its own. |
+| A form's creation, display and calls, since a form is an object of an automation server. A `MsgBox` or `InputBox` shown while forms are hosted goes there too, beside the forms, and so does `DoEvents`. | `MsgBox` and `InputBox` otherwise, and `Beep`, `AppActivate`, `SendKeys` and `Shell`. |
+| From the external host back: an event a server raises, a server's call to an object of the session through its stand-in, and the release of that stand-in. | |
+
+A value crosses as one of the kinds of `ExternalValueKind`: each intrinsic type, an array with its bounds, an object of the external host by its handle,
+and an object of the session by its identity. A value of any other kind is refused.
+
+## The channel
+
+The calls go over a [`CallChannel`](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Platform.Channels.CallChannel.html) of their own, on a
+named pipe that the external host opens before it reports that it is up: `<platform pipe>.Calls`. On Linux the pipe is a Unix domain socket. The
+connection that started the process carries nothing else.
+
+- Each frame holds the kind, the number of the call it is or answers, the method's name, and a JSON payload. The methods are named
+  `rdcore/external/<area>/<call>`: `automation`, `session`, `forms` and `native`.
+- A caller waits for its answer. An event or a call back to the session is answered on the thread that waits for it, so a handler's own calls to the
+  server are made from the thread the server raised the event on.
+- Every call pays a round trip between the two processes, which costs most of a call with scalar arguments
+  ([Declare calls](../benchmarks/declare-calls.md#cases)).
+
+## Starting and stopping
+
+| Event | What happens |
+|---|---|
+| A session of the environment host is composed | The external host is started in the background, so it is up before the first call that needs it. |
+| A call needs the external host and none is running | The call starts one and waits for it to come up. Each process is a numbered _incarnation_, and a handle names the incarnation that holds its object. |
+| The environment host stops | It asks the external host to stop, and waits for it up to 5 seconds. |
+
+The environment host starts the external host through a
+[`ChildConnection`](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Client.Connection.ChildConnection.html), with no restart: a process that
+stopped took its objects with it, and the next call that needs one starts a new incarnation. The external host logs to `RDCore.ExternalHost.log`.
+
+## When it stops or cannot start
+
+| Situation | Run-time error |
+|---|---|
+| The external host stops during a `Declare`d procedure call | 49, "Bad DLL calling convention", which says the external host stopped. |
+| The external host cannot be started, for a `Declare`d procedure call | 53, "File not found": the library cannot be reached. |
+| The external host stops during a call to an object | 462, "The remote server machine does not exist or is unavailable", as MS-VBA raises for an out-of-process server that stopped. |
+| A call to an object that a stopped incarnation held | 462. The object is gone, and a new incarnation never takes it for one of its own. |
+| The external host cannot be started, for `CreateObject`, `GetObject` or `New` | 429, "ActiveX component can't create object". |
+
+The session survives each of these, and the program's next call to the outside world starts a new incarnation.
+
+## Implementation
+
+|Type or member|Role|
+|---|---|
+|`ExternalHost`|The environment host's side: starts an incarnation when a call needs one, and stops it with the environment host.|
+|`ExternalHostProcess`|Starts `rdc` in external mode through a `ChildConnection`, and connects to its calls pipe.|
+|`ExternalHostApp`|The external host's side: opens the calls pipe, and serves the automation servers and the native libraries on it.|
+|`RemoteNativeLibraryHost`, `RemoteAutomationServer`|What the runtime's `ExternalWorld` calls: each sends its calls to the external host.|
+|`ExternalProtocol`|The methods of the channel, and the name of the calls pipe.|
+|[`CallChannel`](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Platform.Channels.CallChannel.html)|The channel: framed calls and answers in both directions over one stream.|
