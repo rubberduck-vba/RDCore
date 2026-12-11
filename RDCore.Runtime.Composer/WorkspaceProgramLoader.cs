@@ -170,7 +170,8 @@ internal sealed class WorkspaceProgramLoader(
                 return symbols;
             });
 
-        (ReferencedProjectModules Project, IReadOnlyList<Symbol> Symbols) Referenced(ReferencedProgramWorkspace each, IReadOnlyDictionary<string, int> priorities, List<string> problemsOf)
+        (ReferencedProjectModules Project, IReadOnlyList<Symbol> Symbols) Referenced(
+            ReferencedProgramWorkspace each, IReadOnlyDictionary<string, int> priorities, List<string> problemsOf)
         {
             var projectRoot = each.Workspace.RootUri;
             var modules = Parsed(each.Workspace, projectRoot, problemsOf, $"{each.Name}.", documents: null, define);

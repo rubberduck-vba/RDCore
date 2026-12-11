@@ -783,7 +783,8 @@ public sealed class ReferencedClassMemberTests
         provider.Compose(project.ProjectInfo, AppRoot);
 
         var errors = new List<string>();
-        foreach (var definition in SessionDefinitions.Of(AppRoot, app, appResolver, ImplicitDeclarationScope.Procedure, replace: true, [.. referenced.Select(each => each.Project)]))
+        var projects = referenced.Select(each => each.Project).ToArray();
+        foreach (var definition in SessionDefinitions.Of(AppRoot, app, appResolver, ImplicitDeclarationScope.Procedure, replace: true, projects))
         {
             if (definition.ToRequest() is not { } request)
             {
