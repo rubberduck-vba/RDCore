@@ -63,7 +63,7 @@ public sealed class ChildrenStartEarlyTests
     }
 
     // what a child does before it is initialized - its process, its host - runs as the server starts; its initialize waits for the workspace the server
-    // loads as it is initialized, and no longer once it is.
+    // loads as it is initialized, and not after it is.
     [TestMethod]
     [Timeout(600_000, CooperativeCancellation = true)]
     public async Task TheChildren_AreStartedBeforeTheServerIsInitialized_AndWaitForTheWorkspaceItLoads()

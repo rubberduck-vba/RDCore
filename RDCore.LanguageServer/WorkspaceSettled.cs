@@ -13,6 +13,6 @@ internal sealed class WorkspaceSettled
     // a child is not initialized with values that were never settled: its connection fails, with what failed.
     public void Fail(Exception exception) => _settled.TrySetException(exception);
 
-    // the owner stops: nothing is settled, and no child waits for it any longer.
+    // the owner stops: nothing is settled, and no child waits for it.
     public void Cancel() => _settled.TrySetCanceled();
 }

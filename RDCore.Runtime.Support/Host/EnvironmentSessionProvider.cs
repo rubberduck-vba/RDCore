@@ -164,9 +164,9 @@ public interface IEnvironmentSessionProvider
     IRuntimeSession Compose(RDCoreProject project, Uri workspaceRoot, IReadOnlyList<ReferencedProject>? referencedProjects = null);
 
     /// <summary>
-    /// Composes the session as <see cref="Compose(RDCoreProject, Uri, IReadOnlyList{ReferencedProject})"/> does, in the environment given from then on:
-    /// the host's settings as its workspace settled them, in the language the project is written in (<c>RuntimeEnvironmentProfile.Of</c>). Its libraries,
-    /// the implicit references of the language among them, are that language's. Every session composed after it is in that environment.
+    /// Composes the session as <see cref="Compose(RDCoreProject, Uri, IReadOnlyList{ReferencedProject})"/> does, in the environment given, which every
+    /// session composed after it is in too: the host's settings as its workspace settled them, in the language the project is written in
+    /// (<c>RuntimeEnvironmentProfile.Of</c>). Its libraries, the implicit references of the language among them, are that language's.
     /// </summary>
     /// <param name="project">The <c>.rdproj</c> project structure.</param>
     /// <param name="workspaceRoot">The workspace root the project's modules are relative to.</param>
