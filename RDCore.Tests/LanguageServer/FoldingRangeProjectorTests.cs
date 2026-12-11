@@ -353,7 +353,7 @@ public sealed class FoldingRangeProjectorTests
     {
         Assert.AreEqual(startLine, range.StartLine);
         Assert.AreEqual(endLine, range.EndLine);
-        Assert.AreEqual("<Module header>", range.CollapsedText);
+        Assert.AreEqual(FoldingMessages.ModuleHeader, range.CollapsedText);
     }
 
     [TestMethod]

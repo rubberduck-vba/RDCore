@@ -170,7 +170,7 @@ public sealed class FoldingRangeHandlerTests
     {
         var header = await HeaderFoldFor(clientShowsCollapsedText: true);
 
-        Assert.AreEqual((0, 4, "<Module header>"), (header.StartLine, header.EndLine, header.CollapsedText));
+        Assert.AreEqual((0, 4, FoldingMessages.ModuleHeader), (header.StartLine, header.EndLine, header.CollapsedText));
     }
 
     [TestMethod]
