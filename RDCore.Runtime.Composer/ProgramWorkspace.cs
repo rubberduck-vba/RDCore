@@ -60,6 +60,36 @@ internal sealed record class ProgramWorkspace(string Root, RDCoreProject Project
     public IReadOnlyList<ReferencedProgramWorkspace> ReferencedProjects { get; init; } = [];
 
     /// <summary>
+    /// The projects the project references, and those they reference in turn, at any depth, each once by name (<strong>RD-VBAL §2.2.3.2</strong>): the
+    /// project's own references first, then each one's. A session that runs the project defines them all, each seen by the projects that reference it.
+    /// </summary>
+    public IReadOnlyList<ReferencedProgramWorkspace> ReferencedAtAnyDepth
+    {
+        get
+        {
+            var all = new List<ReferencedProgramWorkspace>();
+            Add(ReferencedProjects);
+            return all;
+
+            void Add(IReadOnlyList<ReferencedProgramWorkspace> level)
+            {
+                foreach (var each in level)
+                {
+                    if (!all.Any(known => string.Equals(known.Name, each.Name, StringComparison.OrdinalIgnoreCase)))
+                    {
+                        all.Add(each);
+                    }
+                }
+
+                foreach (var each in level)
+                {
+                    Add(each.Workspace.ReferencedProjects);
+                }
+            }
+        }
+    }
+
+    /// <summary>
     /// The module of the file the workspace was loaded from, when that file is a module of the project of its folder (<see cref="LoadAsync"/>);
     /// <see langword="null"/> when the workspace was loaded from a folder or its project file, or from a file that is a project of its own.
     /// </summary>

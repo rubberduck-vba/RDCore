@@ -113,6 +113,83 @@ public sealed class ReferencedProjectRunTests
         CollectionAssert.AreEqual(Printed, output, string.Join("|", output));
     }
 
+    private static readonly string Ship = ModuleWorkspace.ClassModule("Ship",
+        "Attribute VB_Creatable = True", "Attribute VB_Exposed = True", "Option Explicit", "Public Name As String");
+
+    private static readonly string Soundings = ModuleWorkspace.StandardModule("Soundings", "Option Explicit",
+        "Public Ticks As Long", "Public Function Depth() As Long", "    Ticks = Ticks + 1", "    Depth = 10 * Ticks", "End Function");
+
+    // MS-VBAL §4.1: a project's code uses the projects it references, whoever references it. NavalLib's Fleet makes a Ship of NavalCharts and calls its
+    // Depth; NavalConsole, which references NavalLib only, prints what Fleet gives.
+    private static MockFileSystem Chain(string program)
+    {
+        var fleet = ModuleWorkspace.StandardModule("Fleet", "Option Explicit", "Public Function Flagship() As String", "    Dim s As New Ship",
+            "    s.Name = \"Bounty\"", "    Flagship = s.Name & \" \" & Depth()", "End Function");
+        var fileSystem = new MockFileSystem();
+        WriteWorkspace(fileSystem, Root, ["NavalConsole", "NavalLib", "NavalCharts"],
+            ("NavalConsole", "NavalConsole", ["NavalLib"], [("Program.bas", program)]),
+            ("NavalLib", "NavalLib", ["NavalCharts"], [("Fleet.bas", fleet)]),
+            ("NavalCharts", "NavalCharts", [], [("Ship.cls", Ship), ("Soundings.bas", Soundings)]));
+        return fileSystem;
+    }
+
+    private static string MainOf(params string[] lines)
+        => ModuleWorkspace.StandardModule("Program", ["Option Explicit", "Public Sub Main()", .. lines, "End Sub"]);
+
+    [TestMethod]
+    [DataRow(VBExecutionEngine.Interpreter)]
+    [DataRow(VBExecutionEngine.Compiled)]
+    public async Task AReferencedProjectsCode_ThatUsesTheClassAndProcedureOfItsOwnReference_RunsInTheProjectsRun(VBExecutionEngine engine)
+    {
+        var (exit, output, error) = await RunAsync(Chain(MainOf("    Debug.Print Flagship()", "    Debug.Print Flagship()")), engine: engine);
+
+        Assert.AreEqual(0, exit, $"{engine}: {error}");
+        CollectionAssert.AreEqual(new[] { "Bounty 10", "Bounty 20" }, output, $"{engine}: {string.Join("|", output)}");
+    }
+
+    // MS-VBAL §4.1: a project's references are its own. NavalConsole does not reference NavalCharts, so neither its class nor its procedure is a name of
+    // NavalConsole's code, though NavalLib's code uses them in the same session.
+    [TestMethod]
+    [DataRow("    Dim s As NavalCharts.Ship", "NavalCharts", DisplayName = "a class, qualified with the project")]
+    [DataRow("    Dim s As New Ship", "Ship", DisplayName = "a class")]
+    [DataRow("    Debug.Print Depth()", "Depth", DisplayName = "a procedure")]
+    [DataRow("    Debug.Print NavalCharts.Soundings.Depth()", "NavalCharts", DisplayName = "a procedure, qualified with the project")]
+    public async Task AProjectTheReferencedProjectReferences_IsNoNameOfTheProjectsCode_InTheRun(string line, string named)
+    {
+        foreach (var engine in new[] { VBExecutionEngine.Interpreter, VBExecutionEngine.Compiled })
+        {
+            var (exit, output, error) = await RunAsync(Chain(MainOf(line)), engine: engine);
+
+            Assert.AreNotEqual(0, exit, $"{engine}: {string.Join("|", output)}");
+            Assert.IsEmpty(output, $"{engine}: the program does not run");
+            StringAssert.Contains(error, named, $"{engine}: the refusal names it");
+            Assert.IsFalse(error.Contains("NavalLib.", StringComparison.Ordinal), $"{engine}: NavalLib's own code loads: {error}");
+        }
+    }
+
+    // MS-VBAL §4.1: two projects that reference one project share it. NavalLib and NavalCrew each tick the one NavalCharts counter, which is defined once:
+    // a second definition would count again from 0.
+    [TestMethod]
+    [DataRow(VBExecutionEngine.Interpreter)]
+    [DataRow(VBExecutionEngine.Compiled)]
+    public async Task AProjectTwoReferencedProjectsReference_IsDefinedOnce_AndSharedByBoth(VBExecutionEngine engine)
+    {
+        var lib = ModuleWorkspace.StandardModule("Fleet", "Option Explicit", "Public Function PingLib() As Long", "    PingLib = Depth()", "End Function");
+        var crew = ModuleWorkspace.StandardModule("Roster", "Option Explicit", "Public Function PingCrew() As Long", "    PingCrew = Depth()", "End Function");
+        var fileSystem = new MockFileSystem();
+        WriteWorkspace(fileSystem, Root, ["NavalConsole", "NavalLib", "NavalCrew", "NavalCharts"],
+            ("NavalConsole", "NavalConsole", ["NavalLib", "NavalCrew"],
+                [("Program.bas", MainOf("    Debug.Print PingLib()", "    Debug.Print PingCrew()", "    Debug.Print PingLib()"))]),
+            ("NavalLib", "NavalLib", ["NavalCharts"], [("Fleet.bas", lib)]),
+            ("NavalCrew", "NavalCrew", ["NavalCharts"], [("Roster.bas", crew)]),
+            ("NavalCharts", "NavalCharts", [], [("Soundings.bas", Soundings)]));
+
+        var (exit, output, error) = await RunAsync(fileSystem, engine: engine);
+
+        Assert.AreEqual(0, exit, $"{engine}: {error}");
+        CollectionAssert.AreEqual(new[] { "10", "20", "30" }, output, $"{engine}: {string.Join("|", output)}");
+    }
+
     // MS-VBAL §5.6.4: a variable declared As a class of the referenced project is typed with that class: a call of its member, TypeName, TypeOf and an
     // argument of a ByVal parameter of that class see the class, on each engine.
     [TestMethod]

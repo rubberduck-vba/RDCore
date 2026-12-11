@@ -375,7 +375,6 @@ public sealed class ReferencedClassMemberTests
     // MS-VBAL §4.1: a project reference is the referencing project's own. A project the project references and its referenced project does not, is no
     // name of the referenced project's code.
     [TestMethod]
-    [Ignore("The session has no references of a referenced project's own: its code binds against every project and library the project references.")]
     public async Task AReferencedProjectsCode_DoesNotSeeAProjectOnlyTheProjectReferences()
     {
         var extras = new Project("Extras", [new("Sketches", ModuleType.StdModule,
@@ -391,8 +390,9 @@ public sealed class ReferencedClassMemberTests
     // MS-VBAL §4.1: the referenced project's code binds against its own references. NavalLib references Charts and the project does not: NavalLib's code
     // that calls Plot loads, and the project's call into it runs.
     [TestMethod]
-    [Ignore("The session has no references of a referenced project's own: its code that names one fails to load, and the run is refused.")]
-    public async Task AReferencedProjectsCode_ThatNamesItsOwnReference_LoadsAndRuns()
+    [DataRow(VBExecutionEngine.Interpreter)]
+    [DataRow(VBExecutionEngine.Compiled)]
+    public async Task AReferencedProjectsCode_ThatNamesItsOwnReference_LoadsAndRuns(VBExecutionEngine engine)
     {
         var charts = new Project("Charts", [new("Plots", ModuleType.StdModule,
             ModuleWorkspace.StandardModule("Plots", "Option Explicit", "Public Function Plot() As Long", "    Plot = 7", "End Function"))], 1);
@@ -400,7 +400,7 @@ public sealed class ReferencedClassMemberTests
             ModuleWorkspace.StandardModule("Report", "Option Explicit", "Public Function Charted() As Long", "    Charted = Plot()", "End Function"));
 
         var (errors, run) = await LoadAsync([], [NavalLib with { Modules = [.. Library, caller], References = [charts] }], run: true,
-            "Debug.Print Charted()");
+            inspect: null, engine: engine, main: "Debug.Print Charted()");
 
         Assert.IsEmpty(errors, string.Join("; ", errors));
         Assert.AreEqual(ExecutionOutcome.Completed, run!.Outcome, $"{run.ErrorMessage} {string.Join("; ", run.Diagnostics ?? [])}");
@@ -410,15 +410,14 @@ public sealed class ReferencedClassMemberTests
     // MS-VBAL §4.1: references are not followed. The project referenced by the project's reference is a name of that reference's code, and of none of the
     // project's: NavalLib references Charts, and the project, which references NavalLib only, does not see Plot.
     [TestMethod]
-    [Ignore("The session does not know which project references which: the names of every project defined in it are seen by every other.")]
     public async Task AProjectTheReferencedProjectReferences_IsNoNameOfTheProjectsCode()
     {
         var charts = new Project("Charts", [new("Plots", ModuleType.StdModule,
-            ModuleWorkspace.StandardModule("Plots", "Option Explicit", "Public Function Plot() As Long", "    Plot = 7", "End Function"))], 2);
+            ModuleWorkspace.StandardModule("Plots", "Option Explicit", "Public Function Plot() As Long", "    Plot = 7", "End Function"))], 1);
         var caller = new Source("Report", ModuleType.StdModule,
             ModuleWorkspace.StandardModule("Report", "Option Explicit", "Public Function Charted() As Long", "    Charted = Plot()", "End Function"));
 
-        var (errors, _) = await LoadAsync([], [NavalLib with { Modules = [.. Library, caller] }, charts], run: false,
+        var (errors, _) = await LoadAsync([], [NavalLib with { Modules = [.. Library, caller], References = [charts] }], run: false,
             "Debug.Print Charted()", "Debug.Print Plot()");
 
         Assert.IsFalse(errors.Any(error => error.StartsWith($"{LibraryName}.Report: ", StringComparison.Ordinal)), string.Join("; ", errors));
@@ -697,11 +696,39 @@ public sealed class ReferencedClassMemberTests
         public string FileName => $"{Name}.{(Type is ModuleType.ClassModule ? "cls" : "bas")}";
     }
 
-    // a project the project references, in its folder beside the project's, its precedence, and the projects it references in turn, which the harness
-    // does not define in the session, as the language server does not.
+    // a project the project references, in its folder beside the project's, its precedence, and the projects it references in turn, which the session
+    // defines too, each once, as a run of the project does.
     private sealed record class Project(string Name, IReadOnlyList<Source> Modules, int Priority, IReadOnlyList<Project>? References = null)
     {
         public Uri Root => Wire.FileUri(Path.Combine(Base, Name));
+
+        // the project as its project file says it: it references the projects it names.
+        public RDCoreProject File => new()
+        {
+            Name = Name,
+            References = [.. (References ?? []).Select(each => new RDCoreReference { Name = each.Name, IsProject = true })],
+        };
+
+        // the projects of the references, and of theirs in turn, each once by name, the references' own first.
+        public static IReadOnlyList<Project> AtAnyDepth(IReadOnlyList<Project> references)
+        {
+            var all = new List<Project>();
+            Add(references);
+            return all;
+
+            void Add(IReadOnlyList<Project> level)
+            {
+                foreach (var each in level.Where(each => all.All(known => known.Name != each.Name)).ToArray())
+                {
+                    all.Add(each);
+                }
+
+                foreach (var each in level)
+                {
+                    Add(each.References ?? []);
+                }
+            }
+        }
     }
 
     private static async Task<IReadOnlyList<string>> LoadErrorsAsync(IReadOnlyList<Source> own, params string[] main)
@@ -766,9 +793,11 @@ public sealed class ReferencedClassMemberTests
         {
             Name = "App",
             Modules = [.. own.Select(module => new RDCoreModule { RelativeUri = module.FileName })],
+            References = [.. references.Select(each => new RDCoreReference { Name = each.Name, IsProject = true })],
         });
 
         var referenced = references.Select(Composed).ToArray();
+        var everyProject = Project.AtAnyDepth(references);
 
         var app = Parsed(AppRoot, own);
         var appResolver = WorkspaceSymbolResolver.Compose(
@@ -780,10 +809,11 @@ public sealed class ReferencedClassMemberTests
         var files = own.ToDictionary(module => Path.Combine(AppFolder, module.FileName), module => new MockFileData(module.Text));
         var profile = new RuntimeEnvironmentProfile(Is64Bit: true, 0, 1252, false, ExecutionEngine: engine);
         using var provider = new EnvironmentSessionProvider(profile, new MockFileSystem(files), NullLogger<EnvironmentSessionProvider>.Instance);
-        provider.Compose(project.ProjectInfo, AppRoot);
+        provider.Compose(project.ProjectInfo, AppRoot,
+            [.. everyProject.Select(each => new RDCore.Runtime.Support.Host.ReferencedProject(each.Name, each.File))]);
 
         var errors = new List<string>();
-        var projects = referenced.Select(each => each.Project).ToArray();
+        var projects = everyProject.Select(each => Composed(each).Project with { Priority = each.Priority }).ToArray();
         foreach (var definition in SessionDefinitions.Of(AppRoot, app, appResolver, ImplicitDeclarationScope.Procedure, replace: true, projects))
         {
             if (definition.ToRequest() is not { } request)
@@ -825,9 +855,13 @@ public sealed class ReferencedClassMemberTests
     private static (ReferencedProjectModules Project, IReadOnlyList<Symbol> Symbols) Composed(Project reference)
     {
         var modules = Parsed(reference.Root, reference.Modules);
+
+        // the names of the projects it references are its own: its code binds against them.
+        var thoseOf = (reference.References ?? []).Select(Composed).Zip(reference.References ?? [])
+            .SelectMany(pair => ReferencedProjectSymbols.Of(reference.Root, pair.Second.Name, pair.First.Symbols, pair.Second.Priority));
         var composition = WorkspaceSymbolResolver.ComposeWithScopes(
             reference.Root, modules.Select(module => (module.Uri, module.Kind, module.Parse)), new IntrinsicSymbolResolver(), true, reference.Name,
-            directives: ParsedModule.DirectivesOf(modules));
+            libraries: [.. thoseOf], directives: ParsedModule.DirectivesOf(modules));
         return (new ReferencedProjectModules(reference.Name, reference.Priority, reference.Root, modules, composition.Resolver), composition.Symbols ?? []);
     }
 
