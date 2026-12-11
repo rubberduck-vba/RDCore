@@ -849,8 +849,9 @@ public sealed class ProcedureExecutor(IStatementRuntimeSemanticsProvider stateme
             {
                 EnclosingWithTarget = activation.TryGetBlockState(openerOffset, out var target) ? target : VBObjectValue.Nothing,
                 EnclosingWithTargetExpression = (list.Items[openerOffset].Node as WithStatementNode)?.WithExpression,
+                EnclosingWithBlock = activation.BlockOf(openerOffset),
             }
-            : outer with { EnclosingWithTarget = null, EnclosingWithTargetExpression = null };
+            : outer with { EnclosingWithTarget = null, EnclosingWithTargetExpression = null, EnclosingWithBlock = null };
 
     // Returns null when the branch was taken and the loop should keep running (activation.Pc is
     // already set correctly); returns a non-null outcome only when execution must stop.
@@ -1034,7 +1035,7 @@ public sealed class ProcedureExecutor(IStatementRuntimeSemanticsProvider stateme
             return RuntimeExecutionOutcome.InternalError;
         }
 
-        var targetResult = withTargets.Evaluate(session, withStatement, context);
+        var targetResult = withTargets.Evaluate(session, withStatement, context, out var block);
         if (!targetResult.IsSuccess)
         {
             return targetResult.IsInternalError ? RuntimeExecutionOutcome.InternalError : RuntimeExecutionOutcome.Error(targetResult.ErrorInfo!);
@@ -1044,22 +1045,34 @@ public sealed class ProcedureExecutor(IStatementRuntimeSemanticsProvider stateme
         // record, whose fields the block writes where they are. An object it holds as a value is held: the reference the variable held when the block
         // began, which a Set of the variable in the block does not change (observed in Excel), and which the block holds until
         // its End With - "Nothing is assigned to the anonymous With block variable".
-        if (IsRecord(targetResult.Result!) && withTargets.DenotesAVariable(session, context, withStatement.WithExpression))
-        {
-            activation.SetBlockState(instruction.Offset, targetResult.Result!);
-        }
-        else
-        {
-            var target = DataValues.Copy(targetResult.Result!);
-            activation.SetBlockState(instruction.Offset, target);
-            HoldForBlock(session, activation, instruction, target);
-        }
+        var target = IsRecord(targetResult.Result!) && withTargets.DenotesAVariable(session, context, withStatement.WithExpression)
+            ? targetResult.Result!
+            : DataValues.Copy(targetResult.Result!);
+        OpenBlock(session, activation, instruction.Offset, target, block);
 
         activation.Pc = instruction.Offset + 1;
         return null;
     }
 
     private static bool IsRecord(VBTypedValue value) => value is VBUserDefinedTypeValue or VBVariantValue { TypedValue: VBUserDefinedTypeValue };
+
+    // a With block opened at opener, in either engine (MS-VBAL §5.4.2.21): one entry of the frame keeps its target, and for a record a variable holds,
+    // the block of memory the record is in, as the evaluation of the With expression found it (block): a place named from the block is in that block. An
+    // object, a Variant or an array the block holds is held until its End With (HoldForBlock), in the cell given when the activation held it before it had
+    // a frame (CompiledActivation.GiveBlocks); a record is the variable's, or a copy only the block has, and is not held.
+    internal static void OpenBlock(
+        IRuntimeSession session, CallStackFrame frame, int opener, VBTypedValue target, object? block = null, ValueBindingHandle? given = null)
+    {
+        frame.SetBlockState(opener, target, block);
+        if (given is not null)
+        {
+            frame.GiveBlockHolder(opener, given);
+        }
+        else if (target is VBObjectValue or VBVariantValue or VBArrayValue)
+        {
+            Hold(session, frame.BlockHolder(opener, end: null), target);
+        }
+    }
 
     private static RuntimeExecutionOutcome? EndWithInSweep(IRuntimeSession session, Instruction instruction, CallStackFrame activation)
     {

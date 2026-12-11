@@ -230,8 +230,8 @@ public sealed class DeclareRecordTests
     // a place in a record that is inside a variable, given alone, is where it is in the variable: what RtlMoveMemory writes or reads past it is what comes
     // after it there. A field of a record inside a record, of a record inside an element of an array, of an element; an element of a fixed-size array field
     // of a record, and of one inside an element; a field of an element of a record's own array of records; named in full, or from a With block of the
-    // record that holds it, one whose variable is let another record inside the block too: the block keeps the place where it is. Each row prints r, a, b, c,
-    // h and s.
+    // record that holds it, nested in a With block of the record outside it or not, one whose variable is let another record inside the block too: the
+    // block keeps the place where it is. Each row prints r, a, b, c, h and s.
     [TestMethod]
     [DataRow("", "r.P.Y, s(0)", "1 2 70 80 | 1 2 3 4 5 6 7 8 | 1 2 3 4 | 1 2 3 4 5 6 7 8 | 1 2 3 4 5 6 | 70 80")]
     [DataRow("", "s(0), r.P.Y", "1 2 3 4 | 1 2 3 4 5 6 7 8 | 1 2 3 4 | 1 2 3 4 5 6 7 8 | 1 2 3 4 5 6 | 3 4")]
@@ -250,7 +250,10 @@ public sealed class DeclareRecordTests
     [DataRow("a(0).P: a(0) = a(1)", ".Y, s(0)", "1 2 3 4 | 5 6 70 80 5 6 7 8 | 1 2 3 4 | 1 2 3 4 5 6 7 8 | 1 2 3 4 5 6 | 70 80")]
     [DataRow("c(0): c(0) = c(1)", ".Data(1), s(0)", "1 2 3 4 | 1 2 3 4 5 6 7 8 | 1 2 3 4 | 5 6 70 80 5 6 7 8 | 1 2 3 4 5 6 | 70 80")]
     [DataRow("h.Items(1): h.Items(1) = h.Items(0)", ".Y, s(0)", "1 2 3 4 | 1 2 3 4 5 6 7 8 | 1 2 3 4 | 1 2 3 4 5 6 7 8 | 1 2 3 2 70 80 | 70 80")]
-    public async Task APlaceInARecordInsideAVariable_PassedAsAnyAlone_IsWhereItIsInTheVariable(string block, string arguments, string after)
+    [DataRow("r > .P", ".Y, s(0)", "1 2 70 80 | 1 2 3 4 5 6 7 8 | 1 2 3 4 | 1 2 3 4 5 6 7 8 | 1 2 3 4 5 6 | 70 80")]
+    [DataRow("a(0) > .P", ".Y, s(0)", "1 2 3 4 | 1 2 70 80 5 6 7 8 | 1 2 3 4 | 1 2 3 4 5 6 7 8 | 1 2 3 4 5 6 | 70 80")]
+    [DataRow("h > .Items(1)", ".Y, s(0)", "1 2 3 4 | 1 2 3 4 5 6 7 8 | 1 2 3 4 | 1 2 3 4 5 6 7 8 | 1 2 3 4 70 80 | 70 80")]
+    public async Task APlaceInARecordInsideAVariable_PassedAsAnyAlone_IsWhereItIsInTheVariable(string blocks, string arguments, string after)
         => CollectionAssert.AreEqual(new[] { after }, await Run(
             string.Join("\r\n",
                 "Private Type Pair",
@@ -281,7 +284,7 @@ public sealed class DeclareRecordTests
                 "For i = 0 To 1: c(i).N = 4 * i + 1: c(i).Data(0) = 4 * i + 2: c(i).Data(1) = 4 * i + 3: c(i).Tail = 4 * i + 4: Next",
                 "h.N = 1: h.Items(0).X = 2: h.Items(0).Y = 3: h.Items(1).X = 4: h.Items(1).Y = 5: h.Tail = 6",
                 "s(0) = 70: s(1) = 80",
-                .. block.Length == 0 ? [$"CopyMemory {arguments}, 8"] : new[] { $"With {block}", $"CopyMemory {arguments}, 8", "End With" },
+                .. InBlocks(blocks, $"CopyMemory {arguments}, 8"),
                 "t = r.A & \" \" & r.P.X & \" \" & r.P.Y & \" \" & r.D & \" |\"",
                 "For i = 0 To 1: t = t & \" \" & a(i).A & \" \" & a(i).P.X & \" \" & a(i).P.Y & \" \" & a(i).D: Next",
                 "t = t & \" | \" & b.N & \" \" & b.Data(0) & \" \" & b.Data(1) & \" \" & b.Tail & \" |\"",
@@ -289,4 +292,44 @@ public sealed class DeclareRecordTests
                 "t = t & \" | \" & h.N & \" \" & h.Items(0).X & \" \" & h.Items(0).Y & \" \" & h.Items(1).X & \" \" & h.Items(1).Y & \" \" & h.Tail",
                 "Debug.Print t & \" | \" & s(0) & \" \" & s(1)",
             ]));
+
+    // the elements of a record's resizable array field are a block of their own, apart from the record: a field of one, given alone, is where it is among
+    // them, and what RtlMoveMemory writes or reads past it is the next element's. Named in full, or from a With block of the record or of the element, nested
+    // or not. Each row prints d and s.
+    [TestMethod]
+    [DataRow("", "d.Items(0).Y, s(0)", "1 2 70 80 5 6 | 70 80")]
+    [DataRow("", "s(0), d.Items(0).Y", "1 2 3 4 5 6 | 3 4")]
+    [DataRow("d", ".Items(0).Y, s(0)", "1 2 70 80 5 6 | 70 80")]
+    [DataRow("d.Items(0)", ".Y, s(0)", "1 2 70 80 5 6 | 70 80")]
+    [DataRow("d > .Items(0)", ".Y, s(0)", "1 2 70 80 5 6 | 70 80")]
+    [DataRow("d > .Items(0)", "s(0), .Y", "1 2 3 4 5 6 | 3 4")]
+    public async Task AFieldOfAnElementOfAResizableArrayField_PassedAsAnyAlone_IsWhereItIsAmongTheElements(string blocks, string arguments, string after)
+        => CollectionAssert.AreEqual(new[] { after }, await Run(
+            string.Join("\r\n",
+                "Private Type Pair",
+                "    X As Long",
+                "    Y As Long",
+                "End Type",
+                "Private Type Dyn",
+                "    N As Long",
+                "    Items() As Pair",
+                "    Tail As Long",
+                "End Type",
+                "Private Declare PtrSafe Sub CopyMemory Lib \"kernel32\" Alias \"RtlMoveMemory\" (destination As Any, source As Any, ByVal length As LongPtr)"),
+            [
+                "Dim d As Dyn, s(1) As Long, t As String",
+                "ReDim d.Items(1)",
+                "d.N = 1: d.Items(0).X = 2: d.Items(0).Y = 3: d.Items(1).X = 4: d.Items(1).Y = 5: d.Tail = 6",
+                "s(0) = 70: s(1) = 80",
+                .. InBlocks(blocks, $"CopyMemory {arguments}, 8"),
+                "t = d.N & \" \" & d.Items(0).X & \" \" & d.Items(0).Y & \" \" & d.Items(1).X & \" \" & d.Items(1).Y & \" \" & d.Tail",
+                "Debug.Print t & \" | \" & s(0) & \" \" & s(1)",
+            ]));
+
+    // a statement in a With block of each of the blocks (" > " between them), the first outermost.
+    private static string[] InBlocks(string blocks, string statement)
+    {
+        string[] opened = blocks.Length == 0 ? [] : blocks.Split(" > ");
+        return [.. opened.Select(block => $"With {block}"), statement, .. opened.Select(_ => "End With")];
+    }
 }

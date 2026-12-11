@@ -37,13 +37,16 @@ public sealed record class CallStackFrame(SyntaxNodeId NodeId, StaticSymbol Stat
     private SymbolAddressTable? _addresses;
     private HashSet<SemanticId>? _declared;
 
+    // what a block keeps by its opener: a With's target, and for a record a variable holds the block of memory the record is in; a Select Case's value.
+    private readonly record struct BlockEntry(VBTypedValue Target, object? Block);
+
     // what few activations have - a ByRef alias by address, a block, a loop, a GoSub, a variable declared at a stop - is kept apart, made when it is first
     // needed: an activation that has none is that much smaller, and most calls make one that has none.
     private sealed class Occasional
     {
         public Dictionary<SemanticId, MemoryAddress>? ByRefAliases;
         public Dictionary<SemanticId, VBType>? ReferencedTypes;
-        public Dictionary<int, VBTypedValue>? BlockState;
+        public Dictionary<int, BlockEntry>? BlockState;
         public Dictionary<int, ScalarPayload>? SelectorPayloads;
         public Dictionary<int, ForLoopState>? ForLoopState;
         public Dictionary<int, ForEachState>? ForEachState;
@@ -926,9 +929,15 @@ public sealed record class CallStackFrame(SyntaxNodeId NodeId, StaticSymbol Stat
     /// instruction at <paramref name="openerOffset"/> — a <c>With</c>'s target, a <c>Select Case</c>'s
     /// selector.
     /// </summary>
-    public void SetBlockState(int openerOffset, VBTypedValue value)
+    /// <param name="openerOffset">The offset of the instruction that opens the block.</param>
+    /// <param name="value">The block's target or selector.</param>
+    /// <param name="block">
+    /// For a <c>With</c> block of a record a variable holds, the block of memory the record is in (<c>RuntimeEvaluationContext.EnclosingWithBlock</c>),
+    /// kept in the same entry as the target; otherwise <see langword="null"/>.
+    /// </param>
+    public void SetBlockState(int openerOffset, VBTypedValue value, object? block = null)
     {
-        (Occasionally.BlockState ??= [])[openerOffset] = value;
+        (Occasionally.BlockState ??= [])[openerOffset] = new(value, block);
         _ = _occasional!.SelectorPayloads?.Remove(openerOffset);
     }
 
@@ -936,8 +945,18 @@ public sealed record class CallStackFrame(SyntaxNodeId NodeId, StaticSymbol Stat
     public bool TryGetBlockState(int openerOffset, [NotNullWhen(true)][MaybeNullWhen(false)] out VBTypedValue? value)
     {
         value = null;
-        return _occasional?.BlockState is { } blockState && blockState.TryGetValue(openerOffset, out value);
+        if (_occasional?.BlockState is not { } blockState || !blockState.TryGetValue(openerOffset, out var entry))
+        {
+            return false;
+        }
+
+        value = entry.Target;
+        return true;
     }
+
+    // the block of memory the record a With block opened at openerOffset holds is in, as the block found it when it began (SetBlockState).
+    internal object? BlockOf(int openerOffset)
+        => _occasional?.BlockState is { } blockState && blockState.TryGetValue(openerOffset, out var entry) ? entry.Block : null;
 
     /// <summary>
     /// Stashes a <c>Select Case</c>'s selector evaluated on payloads, in place of the value <see cref="SetBlockState"/> would stash: the

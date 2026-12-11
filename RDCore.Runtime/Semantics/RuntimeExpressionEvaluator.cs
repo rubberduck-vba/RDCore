@@ -507,7 +507,8 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
     private static bool IsAnObject(VBTypedValue? value) => value is VBObjectValue or VBVariantValue { TypedValue: VBObjectValue };
 
     // the declared type of an expression, as the static semantics read it - without evaluating it, which a caller that only needs to classify an
-    // expression must not do a second time (a call in it would be made twice).
+    // expression must not do a second time (a call in it would be made twice). In a With block of a record a variable holds, nested or not, the With block
+    // variable is of the record's type: the block's own expression is, and a member with no object before the dot is a member of that type.
     internal static VBType? DeclaredTypeOfOwner(IRuntimeSession session, RuntimeEvaluationContext context, ExpressionNode? ownerExpression)
     {
         if (ownerExpression is null)
@@ -515,8 +516,14 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
             return null;
         }
 
+        var blockType = context is { EnclosingWithBlock: not null, EnclosingWithTarget: VBUserDefinedTypeValue { TypeInfo: var record } } ? record : null;
+        if (blockType is not null && ReferenceEquals(ownerExpression, context.EnclosingWithTargetExpression))
+        {
+            return blockType;
+        }
+
         var scope = new LexicalScope(context.Scope, LexicalScopeKind.Procedure, null, []);
-        return ExpressionStaticSemanticsEvaluator.Evaluate(new StaticEvaluationContext(session.Symbols.Resolver, scope), ownerExpression).Result;
+        return ExpressionStaticSemanticsEvaluator.Evaluate(new StaticEvaluationContext(session.Symbols.Resolver, scope, blockType), ownerExpression).Result;
     }
 
     // whether an expression names a control of a form, as the static semantics read it.
@@ -3292,7 +3299,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
     {
         reference = VBRuntimeReference.NullRef;
         evaluated = null;
-        if (access.Owner is not { } owner || !TryAddressOfRecord(session, context, owner, out var start, out var record, out evaluated))
+        if (access.Owner is not { } owner || !TryAddressOfRecord(session, context, owner, out var start, out var record, out evaluated, out _))
         {
             return false;
         }
@@ -3322,27 +3329,33 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
     }
 
     // where a record is in the session's memory, and the record: a variable of a user-defined type, an element of an array of one, or a field of a record
-    // that is one itself. lend: an element is lent to the call a place in it is passed to, as an element passed itself is (borrowed).
+    // that is one itself. lend: an element is lent to the call a place in it is passed to, as an element passed itself is (borrowed). block: the block
+    // the record is in (EvaluatePlace).
     private bool TryAddressOfRecord(IRuntimeSession session, RuntimeEvaluationContext context, ExpressionNode expression, out MemoryAddress address,
         [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out VBUserDefinedTypeValue? record, out RuntimeSemanticsEvaluationResult? evaluated,
-        List<MemoryAddress>? lend = null)
+        out object? block, List<MemoryAddress>? lend = null)
     {
         address = default;
         record = null;
         evaluated = null;
+        block = null;
         switch (expression)
         {
             case SimpleNameExpressionNode name
                 when session.Symbols.Resolver.ResolveValue(name, ScopeKind.Local, context.Scope).Symbol is { } symbol and ITypedSymbol { ResolvedType: VBUserDefinedType }
                     && session.Symbols.Resolver.TryGetAddress(symbol, out address):
                 record = Evaluate(session, name, context).Result as VBUserDefinedTypeValue;
+                block = record;
                 return record is not null;
 
             case IndexExpressionNode element when !element.Arguments.IsDefaultOrEmpty && DenotesAVariable(session, context, element.Callee):
-                if (Evaluate(session, element.Callee, context).Result is not VBArrayValue { IsIndeterminate: false, ItemType: VBUserDefinedType } array)
+                var callee = EvaluatePlace(session, element.Callee, context, out block);
+                if (callee.Result is not VBArrayValue { IsIndeterminate: false, ItemType: VBUserDefinedType } array)
                 {
                     return false;
                 }
+
+                block = BlockOfElements(block, callee);
 
                 if (EvaluateSubscripts(session, context, element.Arguments, out var indices, out var indicesKnown) is { } failed)
                 {
@@ -3379,7 +3392,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
                 return true;
 
             case MemberAccessExpressionNode { Owner: { } owner } nested
-                when TryAddressOfRecord(session, context, owner, out var outer, out var outerRecord, out evaluated, lend):
+                when TryAddressOfRecord(session, context, owner, out var outer, out var outerRecord, out evaluated, out block, lend):
                 var layout = VBUserDefinedTypeLayout.Of(outerRecord, PointerWidthOf(session));
                 var index = FieldIndexOf(layout.Fields, nested.Member.IdentifierName);
                 if (index < 0 || outerRecord.FieldAt(index) is not VBUserDefinedTypeValue inner)
@@ -3393,39 +3406,6 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
 
             default:
                 return false;
-        }
-    }
-
-    // the variable a place is in, which a Declare is given the copy of (PlaceInVariableBinding): the record or the array the name at the root of its member
-    // accesses and subscripts holds, read again, so nothing else in the place is evaluated twice. A place named from a With block's record (.Y) is in the
-    // variable the With expression's root names. Null when the root is not a variable of a record or an array: a function, an object, a nested With block.
-    private VBTypedValue? OutermostOf(IRuntimeSession session, RuntimeEvaluationContext context, ExpressionNode place)
-    {
-        var withBlock = false;
-        while (true)
-        {
-            switch (place)
-            {
-                case MemberAccessExpressionNode { Owner: { } owner }:
-                    place = owner;
-                    break;
-                case MemberAccessExpressionNode when !withBlock && context.EnclosingWithTargetExpression is { } target:
-                    (place, withBlock) = (target, true);
-                    break;
-                case IndexExpressionNode index:
-                    place = index.Callee;
-                    break;
-                case SimpleNameExpressionNode name when DenotesAVariable(session, context, name):
-                    var held = Evaluate(session, name, context).Result;
-                    while (held is VBVariantValue { TypedValue: var wrapped })
-                    {
-                        held = wrapped;
-                    }
-
-                    return held is VBUserDefinedTypeValue or VBArrayValue ? held : null;
-                default:
-                    return null;
-            }
         }
     }
 
@@ -3500,10 +3480,11 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
         }
 
         VBTypedValue? held;
+        object? block = null;
         MemoryAddress? inRecord = null;
         if ((!external || atItsAddress) && member is { Owner: { } recordOwner } && ownerType is VBUserDefinedType recordType
             && recordType.Field(member.Member.IdentifierName) is { ResolvedType: VBFixedSizeArrayType }
-            && TryAddressOfRecord(session, context, recordOwner, out var start, out var record, out evaluated, atItsAddress ? null : borrowed))
+            && TryAddressOfRecord(session, context, recordOwner, out var start, out var record, out evaluated, out _, atItsAddress ? null : borrowed))
         {
             var fields = VBUserDefinedTypeLayout.Of(record, PointerWidthOf(session)).Fields;
             var index = FieldIndexOf(fields, member.Member.IdentifierName);
@@ -3521,7 +3502,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
         }
         else
         {
-            var callee = Evaluate(session, element.Callee, context);
+            var callee = EvaluatePlace(session, element.Callee, context, out block);
             held = callee.IsSuccess ? callee.Result : null;
         }
 
@@ -3584,12 +3565,12 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
             return true;
         }
 
-        // an element of an array a record holds, given to a Declare, is where it is in the variable that holds the record: a binding over the element says
-        // which variable that is, at an address of its own for as long as the call runs (borrowed).
-        if (external && element.Callee is MemberAccessExpressionNode && OutermostOf(session, context, element.Callee) is { } outermost
-            && !ReferenceEquals(outermost, array))
+        // an element of a fixed-size array a record holds, given to a Declare, is where it is in the block the record is in (EvaluatePlace): a binding over
+        // the element says which block that is, at an address of its own for as long as the call runs (borrowed). The elements of a resizable array are a
+        // block of their own, which the element is lent in below.
+        if (external && array is VBFixedSizeArrayValue && block is { } inBlock && !ReferenceEquals(inBlock, array))
         {
-            if (!session.Storage.TryAllocate(array.ItemType.DefaultValue.Size, new Execution.PlaceInVariableBinding(cell, outermost), out var bound))
+            if (!session.Storage.TryAllocate(array.ItemType.DefaultValue.Size, new Execution.PlaceInVariableBinding(cell, inBlock), out var bound))
             {
                 return false;
             }
@@ -3632,21 +3613,22 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
     {
         reference = VBRuntimeReference.NullRef;
         VBTypedValue? held = null;
+        object? block = null;
         MemoryAddress? recordAt = null;
         if (access.Owner is { } owner)
         {
-            if (TryAddressOfRecord(session, context, owner, out var where, out var addressed, out var failed, lend: borrowed))
+            if (TryAddressOfRecord(session, context, owner, out var where, out var addressed, out var failed, out var addressedIn, borrowed))
             {
-                (held, recordAt) = (addressed, where);
+                (held, recordAt, block) = (addressed, where, addressedIn);
             }
             else if (failed is null && DenotesAVariable(session, context, owner))
             {
-                held = Evaluate(session, owner, context).Result;
+                held = EvaluatePlace(session, owner, context, out block).Result;
             }
         }
         else
         {
-            held = context.EnclosingWithTarget;
+            (held, block) = (context.EnclosingWithTarget, context.EnclosingWithBlock);
         }
 
         while (held is VBVariantValue { TypedValue: var wrapped })
@@ -3687,12 +3669,11 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
 
         cell ??= new Execution.RecordFieldBinding(session, record, recordType.Fields().ToList().IndexOf(field), fieldType);
 
-        // a record that is a field or an element itself is inline in the variable that holds it, and the function is given the field where it is there
-        // (PlaceInVariableBinding): RtlMoveMemory r.P.Y, src, 8 writes r.P.Y and the field after r.P. A record a variable holds is that variable.
-        if (asAny && access.Owner is not SimpleNameExpressionNode && OutermostOf(session, context, access) is { } outermost
-            && !ReferenceEquals(outermost, record))
+        // a record that is a field or an element itself is inline in the block it is in (EvaluatePlace), and the function is given the field where it is
+        // there (PlaceInVariableBinding): RtlMoveMemory r.P.Y, src, 8 writes r.P.Y and the field after r.P. A record a variable holds is that variable.
+        if (asAny && block is { } inBlock && !ReferenceEquals(inBlock, record))
         {
-            cell = new Execution.PlaceInVariableBinding(cell, outermost);
+            cell = new Execution.PlaceInVariableBinding(cell, inBlock);
         }
 
         if (!session.Storage.TryAllocate(fieldType.DefaultValue.Size, cell, out var address))
