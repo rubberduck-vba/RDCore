@@ -398,6 +398,7 @@ public sealed class BenchCommandTests
 
     // a benchmark reaches no library: the error is still 53, as a program's handlers see it, and its message says why instead of "not found".
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task ACaseThatCallsADeclare_FailsWithError53_AndSaysABenchReachesNoLibrary()
     {
         var declares = Module("Declares",
@@ -417,6 +418,7 @@ public sealed class BenchCommandTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task ACaseThatCreatesAnObject_FailsWithError429_AndSaysABenchReachesNoServer()
     {
         var creates = Module("Creates",
