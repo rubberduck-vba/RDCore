@@ -95,8 +95,8 @@ internal static class ProgramRunner
 
                 if (released.Outcome is ExecutionOutcome.RuntimeError)
                 {
-                    await error.WriteLineAsync(string.Format(
-                        CultureInfo.CurrentCulture, Resources.Run_RuntimeError, released.ErrorTitle, released.ErrorNumber, released.ErrorMessage, released.ErrorCode));
+                    await error.WriteLineAsync(string.Format(CultureInfo.CurrentCulture, Resources.Run_RuntimeError,
+                        released.ErrorTitle, released.ErrorNumber, released.ErrorMessage, released.ErrorCode));
                     return Failed;
                 }
             }

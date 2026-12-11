@@ -85,12 +85,19 @@ public sealed class ProgramMachineDisposeTests
 
     private static string NewMarks() => Path.Combine(Path.GetTempPath(), $"rdcore-dispose-{Guid.NewGuid():N}.txt");
 
-    private static string[] Marks(string path) => File.Exists(path) ? [.. File.ReadAllLines(path).Select(line => line.Trim()).Order(StringComparer.Ordinal)] : [];
+    private static string[] Marks(string path)
+        => File.Exists(path) ? [.. File.ReadAllLines(path).Select(line => line.Trim()).Order(StringComparer.Ordinal)] : [];
 
     private static Task<ProgramInvocationResult> Invoke(IProgramMachine machine, string procedure, string? path = null)
-        => machine.InvokeAsync(
-            new ProgramInvocation("Program", procedure, path is null ? new Dictionary<string, JsonNode?>() : new Dictionary<string, JsonNode?> { ["Path"] = JsonValue.Create(path) }),
-            CancellationToken.None).WaitAsync(Patience);
+    {
+        var arguments = new Dictionary<string, JsonNode?>();
+        if (path is not null)
+        {
+            arguments["Path"] = JsonValue.Create(path);
+        }
+
+        return machine.InvokeAsync(new ProgramInvocation("Program", procedure, arguments), CancellationToken.None).WaitAsync(Patience);
+    }
 
     // the machine of a session it owns, which a host disposes; the test inspects the session once it is disposed, and the engine runs the program.
     private static Task InspectAsync(VBExecutionEngine engine, Func<EnvironmentSessionProvider, ProgramMachine, Task> act)
@@ -269,10 +276,11 @@ public sealed class ProgramRunnerTerminateTests
             Assert.IsNotNull(entry, refusal);
             var output = new StringWriter();
 
-            var exit = await ProgramRunner.RunAsync(
-                provider, entry.Value.Procedure, [], NSubstitute.Substitute.For<IErrorDetailsRecorder>(), output, new StringWriter(), false, CancellationToken.None);
+            var exit = await ProgramRunner.RunAsync(provider, entry.Value.Procedure, [], NSubstitute.Substitute.For<IErrorDetailsRecorder>(),
+                output, new StringWriter(), false, CancellationToken.None);
 
             Assert.AreEqual(ProgramRunner.Completed, exit);
-            CollectionAssert.AreEqual(new[] { "main", "terminated" }, output.ToString().Split(["\r\n", "\n"], StringSplitOptions.RemoveEmptyEntries).Select(l => l.Trim()).ToArray());
+            var lines = output.ToString().Split(["\r\n", "\n"], StringSplitOptions.RemoveEmptyEntries).Select(line => line.Trim());
+            CollectionAssert.AreEqual(new[] { "main", "terminated" }, lines.ToArray());
         }, engine: engine);
 }
