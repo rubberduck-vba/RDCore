@@ -669,6 +669,12 @@ internal sealed class SessionSymbols(ISessionStorage storage, RuntimeCallStack c
             (held, _held, statics, _heldStatics, _holdsStoredValues) = (_held, _held.Clear(), _heldStatics, _heldStatics.Clear(), false);
         }
 
+        // a program that ran with no definition made meanwhile holds none, which is most runs: its end has nothing to apply.
+        if (held.IsEmpty && statics.IsEmpty)
+        {
+            return [];
+        }
+
         foreach (var original in statics.Values)
         {
             Retired(original);
