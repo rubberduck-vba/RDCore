@@ -12,6 +12,7 @@ using RDCore.Parsing;
 using RDCore.Runtime.LanguageCore.Errors;
 using RDCore.Runtime.LanguageCore.Refactoring;
 using RDCore.SDK.Model.Source;
+using RDCore.SDK.Platform.Protocol;
 using RDCore.SDK.Runtime.Libraries;
 using RDCore.SDK.Runtime.StdLib;
 using RDCore.SDK.Server.Configuration;
@@ -67,6 +68,7 @@ public sealed class RefactoringPrecheckLanguageTests
     private static Uri Module1 => DocumentUri.From(Path.Combine(Root, "Module1.bas")).ToUri();
 
     private static readonly Dictionary<string, (RenameWorkspace.ProjectPart Part, RenameWorkspace.DocumentModule Module)> Composed = [];
+    private static readonly Dictionary<string, (RenameService Rename, IParsingClientService Parsing, IOptions<SdkAppOptions> Options)> Services = [];
 
     // the workspace is composed once for each language, here and not in a test.
     [ClassInitialize]
@@ -105,6 +107,7 @@ public sealed class RefactoringPrecheckLanguageTests
                 true).ProvideSymbols()]);
         var rename = new RenameService(documents, parsing, OneProject.Composer(documents, parsing, libraries, options), libraries, options,
             NullLogger<RenameService>.Instance, OneProject.Registry());
+        Services[language] = (rename, parsing, options);
         return (await rename.ComposeAsync(CancellationToken.None))!.DocumentOf(Module1)!.Value;
     }
 
@@ -135,6 +138,22 @@ public sealed class RefactoringPrecheckLanguageTests
     public async Task TheExtractionPrecheck_OfABarePrint_FindsItUndefined_InEveryLanguageButBasic(string language)
     {
         CollectionAssert.AreEqual(new[] { VBCompileErrorId.SubOrFunctionNotDefined }, await ErrorsOfAsync(language, "RunPrint"));
+    }
+
+    // the statement holds an error, so it lowers to no instruction and runs no code: there is nothing to extract, which is said, not thrown.
+    [TestMethod]
+    [DataRow("vba")]
+    [DataRow("vb6")]
+    public async Task ExtractMethod_OfALoneBarePrint_IsRefused_NotThrown(string language)
+    {
+        var (rename, parsing, options) = Services[language];
+        var line = Array.IndexOf(Standard.Split("\r\n"), "    Print \"x\"");
+
+        var answer = await new ExtractMethodService(rename, parsing, options).ApplyAsync(Module1, new SourceRange(line, 0, line + 1, 0),
+            [new RefactorAnswer { Id = ExtractMethodService.NameChoice, Value = "Show" }], [], CancellationToken.None);
+
+        Assert.IsNull(answer.Edit);
+        Assert.IsNotNull(answer.Refusal);
     }
 
     [TestMethod]

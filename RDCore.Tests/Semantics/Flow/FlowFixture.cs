@@ -207,7 +207,9 @@ internal static class FlowFixture
             Directives = ExtractionDirectives.Of(parse.PrecompilerTrivia, text),
             AnalysisOf = uri => uri.AbsoluteUri == ModuleUri("Main").AbsoluteUri
                 ? ExtractionModuleAnalysis.Of(uri, text, parse, composition.Resolver, composition.ScopeTree, null)
-                : others.Where(other => other.Module.AbsoluteUri == uri.AbsoluteUri).Select(other => ExtractionModuleAnalysis.Of(uri, other.Source, other.Parse, composition.Resolver, composition.ScopeTree, null)).FirstOrDefault(),
+                : others.Where(other => other.Module.AbsoluteUri == uri.AbsoluteUri)
+                    .Select(other => ExtractionModuleAnalysis.Of(uri, other.Source, other.Parse, composition.Resolver, composition.ScopeTree, null))
+                    .FirstOrDefault(),
         };
     }
 }
