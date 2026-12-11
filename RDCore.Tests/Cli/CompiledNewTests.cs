@@ -8,7 +8,7 @@ namespace RDCore.Tests.Cli;
 /// <summary>
 /// A <c>Set</c> given a <c>New</c> (<strong>MS-VBAL §5.4.3.9</strong>, <strong>§5.6.8</strong>), of an object variable or of the function result variable:
 /// compiled code makes the object as the interpreter makes it, with no support call, and the object runs its <c>Initialize</c> before the <c>Set</c> is
-/// given it (<strong>MS-VBAL §5.3.1.10</strong>); a <c>New</c> given to a procedure as an argument alike (<strong>MS-VBAL §5.3.1.11</strong>). The object
+/// given it (<strong>MS-VBAL §5.3.1.10</strong>), and so is a <c>New</c> given to a procedure as an argument (<strong>MS-VBAL §5.3.1.11</strong>). The object
 /// it replaces terminates once the new one is assigned; an error <c>Initialize</c> leaves unhandled is the <c>Set</c>'s, which assigns nothing. A program runs
 /// as it does in the interpreter.
 /// </summary>
