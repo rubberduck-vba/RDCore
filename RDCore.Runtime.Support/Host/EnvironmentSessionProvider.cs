@@ -582,14 +582,16 @@ public sealed class EnvironmentSessionProvider(
     /// <param name="errorDetails">See <see cref="ReleaseAsync"/>.</param>
     /// <param name="token">See <see cref="ReleaseAsync"/>.</param>
     /// <param name="first">See <see cref="ReleaseAsync"/>.</param>
-    public async ValueTask DisposeAsync(IErrorDetailsRecorder errorDetails, CancellationToken token = default, Action<IRuntimeSession>? first = null)
+    /// <returns>
+    /// What the release answered (<see cref="ReleaseAsync"/>); <see langword="null"/> for a session that was never composed. A session in which a program
+    /// runs is refused the release, runs no <c>Terminate</c>, and is disposed all the same.
+    /// </returns>
+    public async ValueTask<ExecuteResult?> DisposeAsync(IErrorDetailsRecorder errorDetails, CancellationToken token = default,
+        Action<IRuntimeSession>? first = null)
     {
         try
         {
-            if (IsComposed)
-            {
-                _ = await ReleaseAsync(errorDetails, token, first);
-            }
+            return IsComposed ? await ReleaseAsync(errorDetails, token, first) : null;
         }
         finally
         {

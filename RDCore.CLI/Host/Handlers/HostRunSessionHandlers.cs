@@ -27,6 +27,6 @@ internal sealed class HostRunSessionExecuteHandler(RunSessions runs) : RDCoreReq
 /// </summary>
 internal sealed class HostRunSessionCloseHandler(RunSessions runs) : RDCoreRequestHandler<HostRunSessionCloseParams, HostRunSessionCloseResult>
 {
-    protected override Task<HostRunSessionCloseResult> HandleAsync(HostRunSessionCloseParams request, CancellationToken token)
-        => Task.FromResult(new HostRunSessionCloseResult { Closed = runs.Close(request.SessionId) });
+    protected override async Task<HostRunSessionCloseResult> HandleAsync(HostRunSessionCloseParams request, CancellationToken token)
+        => new() { Closed = await runs.CloseAsync(request.SessionId) };
 }

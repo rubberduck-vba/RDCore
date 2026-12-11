@@ -57,7 +57,7 @@ public sealed class RunSessions(
     IErrorDetailsRecorder errorDetails,
     ILibrarySource? librarySource = null,
     ExternalWorld? outside = null,
-    IOptions<SdkAppOptions>? options = null) : IDisposable
+    IOptions<SdkAppOptions>? options = null) : IAsyncDisposable
 {
     // what the language server defined in each shell's session, kept with it: a session composed again starts with none.
     private readonly ConditionalWeakTable<IRuntimeSession, DefinitionLog> _definitions = [];
@@ -98,7 +98,7 @@ public sealed class RunSessions(
     /// <exception cref="RpcErrorException"><see cref="RDCoreComponentErrors.ProjectNotLoaded"/>: the host runs no project, or another.</exception>
     public async Task<string> OpenAsync(Uri projectUri, CancellationToken token)
     {
-        CloseStale();
+        await CloseStaleAsync();
         if (!shell.IsComposed || shell.Composed is not { } composed
             || !SymbolUri.SameRoot(RootOf(projectUri), composed.WorkspaceRoot))
         {
@@ -157,7 +157,7 @@ public sealed class RunSessions(
     /// </exception>
     public async Task<HostRunSessionExecuteResult> ExecuteAsync(HostRunSessionExecuteParams request, CancellationToken token)
     {
-        CloseStale();
+        await CloseStaleAsync();
         RunSession? run;
         lock (_lock)
         {
@@ -185,13 +185,17 @@ public sealed class RunSessions(
     }
 
     /// <summary>
-    /// Closes a run session, and releases what it holds.
+    /// Closes a run session, and releases what it holds: the objects its module variables hold run their <c>Terminate</c>.
     /// </summary>
     /// <param name="id">The run session's identifier.</param>
     /// <returns>Whether the session was open.</returns>
-    public bool Close(string id)
+    /// <remarks>
+    /// What a <c>Terminate</c> prints is logged: the close protocol has no place for it. A session closed while a program runs in it runs no
+    /// <c>Terminate</c>, as a reset during a run runs none, and is let go of all the same.
+    /// </remarks>
+    public async Task<bool> CloseAsync(string id)
     {
-        CloseStale();
+        await CloseStaleAsync();
         RunSession? run;
         lock (_lock)
         {
@@ -201,12 +205,12 @@ public sealed class RunSessions(
             }
         }
 
-        run.Provider.Dispose();
+        await LetGoOfAsync(run);
         return true;
     }
 
     /// <inheritdoc/>
-    public void Dispose()
+    public async ValueTask DisposeAsync()
     {
         RunSession[] all;
         lock (_lock)
@@ -217,12 +221,21 @@ public sealed class RunSessions(
 
         foreach (var run in all)
         {
-            run.Provider.Dispose();
+            await LetGoOfAsync(run);
+        }
+    }
+
+    // a run session is let go of as a machine is (EnvironmentSessionProvider.DisposeAsync): its objects are terminated while it can still run code.
+    private async Task LetGoOfAsync(RunSession run)
+    {
+        if (await run.Provider.DisposeAsync(errorDetails) is { Output.Count: > 0 } released && _logger.IsEnabled(LogLevel.Information))
+        {
+            _logger.LogInformation("🧪 A run session was closed; its objects printed: {output}", string.Join(" | ", released.Output));
         }
     }
 
     // the run sessions of a shell's session that a reload replaced.
-    private void CloseStale()
+    private async Task CloseStaleAsync()
     {
         var current = shell.IsComposed ? shell.Session : null;
         var stale = new List<RunSession>();
@@ -237,7 +250,7 @@ public sealed class RunSessions(
 
         foreach (var run in stale)
         {
-            run.Provider.Dispose();
+            await LetGoOfAsync(run);
         }
     }
 
