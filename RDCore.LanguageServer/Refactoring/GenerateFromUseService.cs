@@ -357,9 +357,10 @@ internal sealed class GenerateFromUseService(RenameService rename, IParsingClien
         foreach (var (uri, was, text, parse) in modules)
         {
             var before = was is var (source, parsed)
-                ? ExtractionModuleAnalysis.Of(uri, source, parsed, part.Context.Resolver, part.Context.ScopeTree, part.Context.DeadTestOf(parsed))
+                ? ExtractionModuleAnalysis.Of(uri, source, parsed, part.Context.Resolver, part.Context.ScopeTree,
+                    part.Context.Language, part.Context.DeadTestOf(parsed))
                 : null;
-            var analysis = ExtractionModuleAnalysis.Of(uri, text, parse, after.Resolver, after.ScopeTree, after.DeadTestOf(parse));
+            var analysis = ExtractionModuleAnalysis.Of(uri, text, parse, after.Resolver, after.ScopeTree, after.Language, after.DeadTestOf(parse));
             if (EditedModuleCheck.Of(before, before is null ? [] : ProceduresOf(before, was!.Value.Parse), analysis, ProceduresOf(analysis, parse)) is
                 { } problem)
             {

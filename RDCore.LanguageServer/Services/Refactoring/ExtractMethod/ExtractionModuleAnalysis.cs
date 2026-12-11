@@ -12,6 +12,7 @@ using RDCore.SDK.Model.Symbols.Abstract;
 using RDCore.SDK.Model.Symbols.Completion;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Semantics;
+using RDCore.SDK.Workspace;
 using System.Collections.Concurrent;
 using System.Collections.Immutable;
 
@@ -27,21 +28,24 @@ namespace RDCore.LanguageServer.Services.Refactoring.ExtractMethod;
 internal sealed class ExtractionModuleAnalysis
 {
     private readonly ISymbolResolver _resolver;
+    private readonly SupportedLanguage? _language;
     private readonly ConcurrentDictionary<string, ExtractionProcedureAnalysis?> _procedures = new(StringComparer.OrdinalIgnoreCase);
 
     private ExtractionModuleAnalysis(
-        Uri module, string text, ModuleParseResult parse, ISymbolResolver resolver, ScopeTree scopes, Func<SourceLocation, bool>? deadTest)
+        Uri module, string text, ModuleParseResult parse, ISymbolResolver resolver, ScopeTree scopes, SupportedLanguage? language,
+        Func<SourceLocation, bool>? deadTest)
     {
         Module = module;
         Text = text;
         Parse = parse;
         _resolver = resolver;
+        _language = language;
         Scopes = scopes;
         Directives = ExtractionDirectives.Of(parse.PrecompilerTrivia, text);
         _blocks = ConditionalCompilationBlocks.Of(parse.PrecompilerTrivia);
         DeclarationErrors = parse.SyntaxTree is { } tree
-            ? [.. DeclarationStaticSemanticsEvaluator.CheckSyntax(tree, _blocks, new StaticSemanticsOptions(DeadAt: deadTest)),
-                .. ReservedNameStaticSemantics.CheckSyntax(tree, new StaticSemanticsOptions(DeadAt: deadTest))]
+            ? [.. DeclarationStaticSemanticsEvaluator.CheckSyntax(tree, _blocks, new StaticSemanticsOptions(DeadAt: deadTest, Language: language)),
+                .. ReservedNameStaticSemantics.CheckSyntax(tree, new StaticSemanticsOptions(DeadAt: deadTest, Language: language))]
             : [];
     }
 
@@ -86,13 +90,16 @@ internal sealed class ExtractionModuleAnalysis
     /// <param name="parse">Its parse.</param>
     /// <param name="resolver">The resolver of the composition.</param>
     /// <param name="scopes">The scopes of the composition.</param>
+    /// <param name="language">The language the workspace is written in, which the procedures are checked and lowered as;
+    /// <see langword="null"/> when it is not known.</param>
     /// <param name="deadTest">
     /// Whether a location of <paramref name="parse"/> is in a branch of an <c>#If</c> block that is not live; <see langword="null"/> when that is not known,
     /// and every branch is read as an alternative of the others.
     /// </param>
     public static ExtractionModuleAnalysis Of(
-        Uri module, string text, ModuleParseResult parse, ISymbolResolver resolver, ScopeTree scopes, Func<SourceLocation, bool>? deadTest = null)
-        => new(module, text, parse, resolver, scopes, deadTest);
+        Uri module, string text, ModuleParseResult parse, ISymbolResolver resolver, ScopeTree scopes, SupportedLanguage? language,
+        Func<SourceLocation, bool>? deadTest = null)
+        => new(module, text, parse, resolver, scopes, language, deadTest);
 
     /// <summary>
     /// The procedure of the module that is named <paramref name="name"/>, of the kind <paramref name="kind"/>, analyzed; <see langword="null"/> when the module
@@ -115,7 +122,7 @@ internal sealed class ExtractionModuleAnalysis
         }
 
         var block = new StatementBlock([.. declaration.Children]);
-        var options = new InstructionLoweringOptions(DrawsOnMe: GraphicsStatementStaticSemantics.DrawsOnMe(Parse.Designer));
+        var options = new InstructionLoweringOptions(Language: _language, DrawsOnMe: GraphicsStatementStaticSemantics.DrawsOnMe(Parse.Designer));
         var model = StatementStaticSemanticsEvaluator.Analyze(new SemanticId(scope.Uri), block, options.StaticSemantics(), declaration.MemberKind,
             new StaticEvaluationContext(_resolver, scope));
         var instructions = InstructionListLowering.Lower(block, options, declaration.MemberKind).InstructionList;

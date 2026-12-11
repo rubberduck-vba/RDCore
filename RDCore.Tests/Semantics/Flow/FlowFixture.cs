@@ -141,7 +141,7 @@ internal static class FlowFixture
         var composition = WorkspaceSymbolResolver.ComposeWithScopes(
             Root, [(ModuleUri("Main"), TypeOf(classModule), parse), .. OthersOf(classes, null).Select(other => (other.Module, other.Type, other.Parse))],
             new IntrinsicSymbolResolver(), true);
-        return ExtractionModuleAnalysis.Of(ModuleUri("Main"), text, parse, composition.Resolver, composition.ScopeTree);
+        return ExtractionModuleAnalysis.Of(ModuleUri("Main"), text, parse, composition.Resolver, composition.ScopeTree, null);
     }
 
     // the class modules, then the standard modules, beside the module, each parsed in a workspace that allows blocks in a module file. A file with blocks
@@ -206,8 +206,8 @@ internal static class FlowFixture
                 [new RenameModule(ModuleUri("Main"), parse.SyntaxTree!, text), .. others.Select(other => new RenameModule(other.Module, other.Parse.SyntaxTree!, other.Source))]),
             Directives = ExtractionDirectives.Of(parse.PrecompilerTrivia, text),
             AnalysisOf = uri => uri.AbsoluteUri == ModuleUri("Main").AbsoluteUri
-                ? ExtractionModuleAnalysis.Of(uri, text, parse, composition.Resolver, composition.ScopeTree)
-                : others.Where(other => other.Module.AbsoluteUri == uri.AbsoluteUri).Select(other => ExtractionModuleAnalysis.Of(uri, other.Source, other.Parse, composition.Resolver, composition.ScopeTree)).FirstOrDefault(),
+                ? ExtractionModuleAnalysis.Of(uri, text, parse, composition.Resolver, composition.ScopeTree, null)
+                : others.Where(other => other.Module.AbsoluteUri == uri.AbsoluteUri).Select(other => ExtractionModuleAnalysis.Of(uri, other.Source, other.Parse, composition.Resolver, composition.ScopeTree, null)).FirstOrDefault(),
         };
     }
 }

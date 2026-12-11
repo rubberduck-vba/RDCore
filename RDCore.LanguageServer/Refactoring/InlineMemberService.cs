@@ -425,7 +425,8 @@ internal sealed class InlineMemberService(RenameService rename, IParsingClientSe
             if (!analyses.TryGetValue(module.Key, out var analysis))
             {
                 analysis = texts.TryGetValue(module.Key, out var text)
-                    ? ExtractionModuleAnalysis.Of(module.Module, text.Text, text.Parse, context.Resolver, context.ScopeTree, context.DeadTestOf(text.Parse))
+                    ? ExtractionModuleAnalysis.Of(module.Module, text.Text, text.Parse, context.Resolver, context.ScopeTree,
+                        context.Language, context.DeadTestOf(text.Parse))
                     : null;
                 analyses[module.Key] = analysis;
             }
