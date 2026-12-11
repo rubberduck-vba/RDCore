@@ -161,7 +161,7 @@ public sealed class ObjectValueCompileErrorTests
         Assert.AreEqual(expected, string.Join("/", output));
     }
 
-    // Excel: oracle default-member-value/DfltChain-Len (compile error, Variable required). A VB6 project keeps the verdict until a vb6.exe row exists.
+    // Excel reports a compile error, Variable required. A VB6 project keeps the verdict, which has no vb6.exe measurement that differs.
     [TestMethod]
     [DataRow("v = Len(New DfltChain)")]
     [DataRow("v = LenB(New DfltChain)")]
