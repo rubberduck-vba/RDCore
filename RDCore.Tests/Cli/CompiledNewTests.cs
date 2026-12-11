@@ -339,7 +339,10 @@ public sealed class CompiledNewTests
     // an object of a class with a record field of numbers, destroyed by a Set: letting go of it allocates what a Set of Nothing to a variable that holds
     // none does. Each level of a recursion makes one and, as it returns, Sets its variable to Nothing; each level of another Sets a variable that never
     // held one. Each recursion descends several times to each depth. Under the random walk-back the interpreter runs some of the levels.
+    // no other test runs beside it, as for CompiledObjectReferenceTests.GivingAReferenceOn_AllocatesNothing: a collection another test brings on shows in
+    // what the thread of the run allocated.
     [TestMethod]
+    [DoNotParallelize]
     public async Task AnObjectWithARecordField_DestroyedByASet_AllocatesAsASetOfAnEmptyVariable()
     {
         CompiledExecutionTests.RequirePayloads();
