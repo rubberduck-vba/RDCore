@@ -2,6 +2,7 @@
 using System.Globalization;
 using System.Reflection;
 using System.Runtime.InteropServices;
+using System.Text.Json.Serialization;
 
 namespace RDCore.External.Protocol;
 
@@ -127,8 +128,30 @@ public sealed record class ExternalValue
 
     /// <summary>
     /// The elements of an <see cref="ExternalValueKind.Array"/>, the first subscript varying fastest: the order a <c>SAFEARRAY</c> is laid out in.
+    /// <see langword="null"/> when the elements are scalars, which cross as <see cref="ElementKinds"/>.
     /// </summary>
     public ExternalValue[]? Elements { get; init; }
+
+    /// <summary>
+    /// What each element of an <see cref="ExternalValueKind.Array"/> of scalars is, in the order of <see cref="Elements"/>: an <c>Empty</c>, a <c>Null</c>,
+    /// or a scalar whose value is the next of <see cref="Numbers"/> or of <see cref="Texts"/>, by its kind.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ExternalValueKind[]? ElementKinds { get; init; }
+
+    /// <summary>
+    /// The values of the elements of <see cref="ElementKinds"/> that a <see cref="double"/> holds exactly, in order: a <c>Boolean</c> as 1 or 0, a
+    /// <see cref="byte"/>, a <see cref="sbyte"/>, a <see cref="short"/>, a <see cref="ushort"/>, an <see cref="int"/>, a <see cref="uint"/>, a finite
+    /// <see cref="float"/> or <see cref="double"/>, and a date as its day number in OLE Automation.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public double[]? Numbers { get; init; }
+
+    /// <summary>
+    /// The values of the other elements of <see cref="ElementKinds"/>, in order, each as <see cref="Text"/> writes it.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string[]? Texts { get; init; }
 
     /// <summary>
     /// What a <see cref="ExternalValueKind.SessionObject"/> pictures, when it is a picture of the session's (<see cref="Automation.SessionObjectReference.Picture"/>).
@@ -168,27 +191,7 @@ public static class ExternalValues
         DispatchWrapper { WrappedObject: null } => new() { Kind = ExternalValueKind.Nothing },
         DispatchWrapper wrapper => new() { Kind = ExternalValueKind.Object, Handle = handleOf(wrapper.WrappedObject) },
 #pragma warning restore CA1416
-        bool boolean => Scalar(ExternalValueKind.Boolean, boolean ? bool.TrueString : bool.FalseString),
-        byte @byte => Scalar(ExternalValueKind.Byte, @byte.ToString(Invariant)),
-        sbyte @sbyte => Scalar(ExternalValueKind.SByte, @sbyte.ToString(Invariant)),
-        short integer => Scalar(ExternalValueKind.Integer, integer.ToString(Invariant)),
-        ushort @ushort => Scalar(ExternalValueKind.UInt16, @ushort.ToString(Invariant)),
-        int @long => Scalar(ExternalValueKind.Long, @long.ToString(Invariant)),
-        uint @uint => Scalar(ExternalValueKind.UInt32, @uint.ToString(Invariant)),
-        long longLong => Scalar(ExternalValueKind.LongLong, longLong.ToString(Invariant)),
-        ulong @ulong => Scalar(ExternalValueKind.UInt64, @ulong.ToString(Invariant)),
-        float single => Scalar(ExternalValueKind.Single, single.ToString("R", Invariant)),
-        double @double => Scalar(ExternalValueKind.Double, @double.ToString("R", Invariant)),
-        decimal @decimal => Scalar(ExternalValueKind.Decimal, @decimal.ToString(Invariant)),
-        // CS0618: a CurrencyWrapper is what tells a Currency from a Decimal. The late-bound IDispatch marshaller makes a VT_CY of it and of nothing else,
-        // and .NET has no other way to ask it for one.
-#pragma warning disable CS0618
-        CurrencyWrapper currency => Scalar(ExternalValueKind.Currency, ((decimal)currency.WrappedObject).ToString(Invariant)),
-#pragma warning restore CS0618
-        // a date is the number of days it is from the epoch of OLE Automation, which is all a VT_DATE ever is.
-        DateTime date => Scalar(ExternalValueKind.Date, date.ToOADate().ToString("R", Invariant)),
-        string text => Scalar(ExternalValueKind.String, text),
-        ErrorWrapper error => Scalar(ExternalValueKind.Error, error.ErrorCode.ToString(Invariant)),
+        _ when TextOf(value) is { } scalar => Scalar(scalar.Kind, scalar.Text),
         Automation.SessionObjectReference { Picture: { } picture } reference
             => new() { Kind = ExternalValueKind.SessionObject, Text = reference.SessionObject, Picture = picture },
         Automation.SessionObjectReference { Font: { } font } reference
@@ -200,18 +203,202 @@ public static class ExternalValues
 
     private static ExternalValue Scalar(ExternalValueKind kind, string text) => new() { Kind = kind, Text = text };
 
+    // the kind of a scalar, and its value written in the invariant culture in a form that reads back as the same value; none for any other value.
+    private static (ExternalValueKind Kind, string Text)? TextOf(object? value) => value switch
+    {
+        bool boolean => (ExternalValueKind.Boolean, boolean ? bool.TrueString : bool.FalseString),
+        byte @byte => (ExternalValueKind.Byte, @byte.ToString(Invariant)),
+        sbyte @sbyte => (ExternalValueKind.SByte, @sbyte.ToString(Invariant)),
+        short integer => (ExternalValueKind.Integer, integer.ToString(Invariant)),
+        ushort @ushort => (ExternalValueKind.UInt16, @ushort.ToString(Invariant)),
+        int @long => (ExternalValueKind.Long, @long.ToString(Invariant)),
+        uint @uint => (ExternalValueKind.UInt32, @uint.ToString(Invariant)),
+        long longLong => (ExternalValueKind.LongLong, longLong.ToString(Invariant)),
+        ulong @ulong => (ExternalValueKind.UInt64, @ulong.ToString(Invariant)),
+        float single => (ExternalValueKind.Single, single.ToString("R", Invariant)),
+        double @double => (ExternalValueKind.Double, @double.ToString("R", Invariant)),
+        decimal @decimal => (ExternalValueKind.Decimal, @decimal.ToString(Invariant)),
+        // CS0618: a CurrencyWrapper is what tells a Currency from a Decimal. The late-bound IDispatch marshaller makes a VT_CY of it and of nothing else,
+        // and .NET has no other way to ask it for one.
+#pragma warning disable CS0618
+        CurrencyWrapper currency => (ExternalValueKind.Currency, ((decimal)currency.WrappedObject).ToString(Invariant)),
+#pragma warning restore CS0618
+        // a date is the number of days it is from the epoch of OLE Automation, which is all a VT_DATE ever is.
+        DateTime date => (ExternalValueKind.Date, date.ToOADate().ToString("R", Invariant)),
+        string text => (ExternalValueKind.String, text),
+        ErrorWrapper error => (ExternalValueKind.Error, error.ErrorCode.ToString(Invariant)),
+        _ => null,
+    };
+
+    // the kind of a scalar a double holds exactly, and that number, which JSON writes as a number: none for any other value, and for a number that is not
+    // finite, which JSON has no number of.
+    private static (ExternalValueKind Kind, double Number)? NumberOf(object? value) => value switch
+    {
+        bool boolean => (ExternalValueKind.Boolean, boolean ? 1 : 0),
+        byte @byte => (ExternalValueKind.Byte, @byte),
+        sbyte @sbyte => (ExternalValueKind.SByte, @sbyte),
+        short integer => (ExternalValueKind.Integer, integer),
+        ushort @ushort => (ExternalValueKind.UInt16, @ushort),
+        int @long => (ExternalValueKind.Long, @long),
+        uint @uint => (ExternalValueKind.UInt32, @uint),
+        float single when float.IsFinite(single) => (ExternalValueKind.Single, single),
+        double @double when double.IsFinite(@double) => (ExternalValueKind.Double, @double),
+        DateTime date => (ExternalValueKind.Date, date.ToOADate()),
+        _ => null,
+    };
+
+    private static bool IsNumber(ExternalValueKind kind) => kind is ExternalValueKind.Boolean or ExternalValueKind.Byte or ExternalValueKind.SByte
+        or ExternalValueKind.Integer or ExternalValueKind.UInt16 or ExternalValueKind.Long or ExternalValueKind.UInt32 or ExternalValueKind.Single
+        or ExternalValueKind.Double or ExternalValueKind.Date;
+
+    // an array whose elements are all scalars, as the values of a block of cells are, crosses as their kinds, their numbers and their texts: a value of the
+    // wire for each element would be most of what such an array costs to cross. Any other array crosses element by element.
     private static ExternalValue ToWire(Array array, Func<object, long> handleOf)
     {
         var lowerBounds = Enumerable.Range(0, array.Rank).Select(array.GetLowerBound).ToArray();
         var lengths = Enumerable.Range(0, array.Rank).Select(array.GetLength).ToArray();
-        return new()
+        var elements = ElementsOf(array, lowerBounds, lengths);
+        var wire = new ExternalValue
         {
             Kind = ExternalValueKind.Array,
             ElementKind = KindOf(array.GetType().GetElementType()!),
             LowerBounds = lowerBounds,
             Lengths = lengths,
-            Elements = [.. Subscripts(lowerBounds, lengths).Select(subscripts => ToWire(array.GetValue(subscripts), handleOf))],
         };
+
+        return Packed(elements) is { } packed
+            ? wire with { ElementKinds = packed.Kinds, Numbers = packed.Numbers, Texts = packed.Texts }
+            : wire with { Elements = [.. elements.Select(element => ToWire(element, handleOf))] };
+    }
+
+    private static (ExternalValueKind[] Kinds, double[] Numbers, string[] Texts)? Packed(object?[] elements)
+    {
+        var kinds = new ExternalValueKind[elements.Length];
+        var numbers = new List<double>(elements.Length);
+        var texts = new List<string>();
+        for (var index = 0; index < elements.Length; index++)
+        {
+            switch (elements[index])
+            {
+                case null:
+                    kinds[index] = ExternalValueKind.Empty;
+                    break;
+
+                case DBNull:
+                    kinds[index] = ExternalValueKind.Null;
+                    break;
+
+                case var element when NumberOf(element) is { } number:
+                    kinds[index] = number.Kind;
+                    numbers.Add(number.Number);
+                    break;
+
+                case var element when TextOf(element) is { } text && !IsNumber(text.Kind):
+                    kinds[index] = text.Kind;
+                    texts.Add(text.Text);
+                    break;
+
+                default:
+                    return null;
+            }
+        }
+
+        return (kinds, [.. numbers], [.. texts]);
+    }
+
+    // the elements of an array, the first subscript varying fastest: the order a SAFEARRAY is laid out in.
+    private static object?[] ElementsOf(Array array, int[] lowerBounds, int[] lengths)
+    {
+        var elements = new object?[array.Length];
+        var index = 0;
+        switch (array)
+        {
+            case object?[,] block:
+                for (var column = 0; column < lengths[1]; column++)
+                {
+                    for (var row = 0; row < lengths[0]; row++)
+                    {
+                        elements[index++] = block[lowerBounds[0] + row, lowerBounds[1] + column];
+                    }
+                }
+
+                break;
+
+            case { Rank: 1 }:
+                for (var at = 0; at < lengths[0]; at++)
+                {
+                    elements[index++] = array.GetValue(lowerBounds[0] + at);
+                }
+
+                break;
+
+            case { Rank: 2 }:
+                for (var column = 0; column < lengths[1]; column++)
+                {
+                    for (var row = 0; row < lengths[0]; row++)
+                    {
+                        elements[index++] = array.GetValue(lowerBounds[0] + row, lowerBounds[1] + column);
+                    }
+                }
+
+                break;
+
+            default:
+                foreach (var subscripts in Subscripts(lowerBounds, lengths))
+                {
+                    elements[index++] = array.GetValue(subscripts);
+                }
+
+                break;
+        }
+
+        return elements;
+    }
+
+    // puts the elements of an array where they are, the first subscript varying fastest (ElementsOf, the other way).
+    private static void Place(Array array, object?[] elements, int[] lowerBounds, int[] lengths)
+    {
+        var index = 0;
+        switch (array)
+        {
+            case object?[,] block:
+                for (var column = 0; column < lengths[1]; column++)
+                {
+                    for (var row = 0; row < lengths[0]; row++)
+                    {
+                        block[lowerBounds[0] + row, lowerBounds[1] + column] = elements[index++];
+                    }
+                }
+
+                break;
+
+            case { Rank: 1 }:
+                for (var at = 0; at < lengths[0]; at++)
+                {
+                    array.SetValue(elements[index++], lowerBounds[0] + at);
+                }
+
+                break;
+
+            case { Rank: 2 }:
+                for (var column = 0; column < lengths[1]; column++)
+                {
+                    for (var row = 0; row < lengths[0]; row++)
+                    {
+                        array.SetValue(elements[index++], lowerBounds[0] + row, lowerBounds[1] + column);
+                    }
+                }
+
+                break;
+
+            default:
+                foreach (var subscripts in Subscripts(lowerBounds, lengths))
+                {
+                    array.SetValue(elements[index++], subscripts);
+                }
+
+                break;
+        }
     }
 
     /// <summary>
@@ -232,25 +419,8 @@ public static class ExternalValues
 #pragma warning disable CA1416
         ExternalValueKind.Nothing => new DispatchWrapper(null),
 #pragma warning restore CA1416
-        ExternalValueKind.Boolean => bool.Parse(value.Text!),
-        ExternalValueKind.Byte => byte.Parse(value.Text!, Invariant),
-        ExternalValueKind.SByte => sbyte.Parse(value.Text!, Invariant),
-        ExternalValueKind.Integer => short.Parse(value.Text!, Invariant),
-        ExternalValueKind.UInt16 => ushort.Parse(value.Text!, Invariant),
-        ExternalValueKind.Long => int.Parse(value.Text!, Invariant),
-        ExternalValueKind.UInt32 => uint.Parse(value.Text!, Invariant),
-        ExternalValueKind.LongLong => long.Parse(value.Text!, Invariant),
-        ExternalValueKind.UInt64 => ulong.Parse(value.Text!, Invariant),
-        ExternalValueKind.Single => float.Parse(value.Text!, Invariant),
-        ExternalValueKind.Double => double.Parse(value.Text!, Invariant),
-        ExternalValueKind.Decimal => decimal.Parse(value.Text!, Invariant),
-        // CS0618: a Currency is read back as what it was written from, a CurrencyWrapper (ToWire).
-#pragma warning disable CS0618
-        ExternalValueKind.Currency => new CurrencyWrapper(decimal.Parse(value.Text!, Invariant)),
-#pragma warning restore CS0618
-        ExternalValueKind.Date => DateTime.FromOADate(double.Parse(value.Text!, Invariant)),
         ExternalValueKind.String => value.Text ?? string.Empty,
-        ExternalValueKind.Error => new ErrorWrapper(int.Parse(value.Text!, Invariant)),
+        var kind when IsScalar(kind) => FromText(kind, value.Text!),
         ExternalValueKind.Object => objectOf(value.Handle),
         ExternalValueKind.SessionObject => (sessionObjectOf?.Invoke(value.Text!), value.Picture, value.Font) switch
         {
@@ -266,20 +436,76 @@ public static class ExternalValues
 
     private const int TypeMismatch = unchecked((int)0x80020005);
 
+    private static bool IsScalar(ExternalValueKind kind) => kind is >= ExternalValueKind.Boolean and <= ExternalValueKind.Error;
+
+    private static object FromText(ExternalValueKind kind, string text) => kind switch
+    {
+        ExternalValueKind.Boolean => bool.Parse(text),
+        ExternalValueKind.Byte => byte.Parse(text, Invariant),
+        ExternalValueKind.SByte => sbyte.Parse(text, Invariant),
+        ExternalValueKind.Integer => short.Parse(text, Invariant),
+        ExternalValueKind.UInt16 => ushort.Parse(text, Invariant),
+        ExternalValueKind.Long => int.Parse(text, Invariant),
+        ExternalValueKind.UInt32 => uint.Parse(text, Invariant),
+        ExternalValueKind.LongLong => long.Parse(text, Invariant),
+        ExternalValueKind.UInt64 => ulong.Parse(text, Invariant),
+        ExternalValueKind.Single => float.Parse(text, Invariant),
+        ExternalValueKind.Double => double.Parse(text, Invariant),
+        ExternalValueKind.Decimal => decimal.Parse(text, Invariant),
+        // CS0618: a Currency is read back as what it was written from, a CurrencyWrapper (ToWire).
+#pragma warning disable CS0618
+        ExternalValueKind.Currency => new CurrencyWrapper(decimal.Parse(text, Invariant)),
+#pragma warning restore CS0618
+        ExternalValueKind.Date => DateTime.FromOADate(double.Parse(text, Invariant)),
+        ExternalValueKind.String => text,
+        ExternalValueKind.Error => new ErrorWrapper(int.Parse(text, Invariant)),
+        _ => throw new AutomationException(TypeMismatch, string.Format(CultureInfo.CurrentCulture, ExternalMessages.ValueCannotCross, kind)),
+    };
+
+    private static object FromNumber(ExternalValueKind kind, double number) => kind switch
+    {
+        ExternalValueKind.Boolean => number != 0,
+        ExternalValueKind.Byte => (byte)number,
+        ExternalValueKind.SByte => (sbyte)number,
+        ExternalValueKind.Integer => (short)number,
+        ExternalValueKind.UInt16 => (ushort)number,
+        ExternalValueKind.Long => (int)number,
+        ExternalValueKind.UInt32 => (uint)number,
+        ExternalValueKind.Single => (float)number,
+        ExternalValueKind.Double => number,
+        ExternalValueKind.Date => DateTime.FromOADate(number),
+        _ => throw new AutomationException(TypeMismatch, string.Format(CultureInfo.CurrentCulture, ExternalMessages.ValueCannotCross, kind)),
+    };
+
     private static Array ArrayFromWire(ExternalValue value, Func<long, object> objectOf, Func<string, object>? sessionObjectOf)
     {
         var lowerBounds = value.LowerBounds ?? [];
         var lengths = value.Lengths ?? [];
         var result = System.Array.CreateInstance(TypeOf(value.ElementKind), lengths, lowerBounds);
-        var elements = value.Elements ?? [];
+        var elements = value.ElementKinds is { } kinds
+            ? Unpacked(kinds, value.Numbers ?? [], value.Texts ?? [])
+            : [.. (value.Elements ?? []).Select(element => FromWire(element, objectOf, sessionObjectOf))];
+        Place(result, elements, lowerBounds, lengths);
+        return result;
+    }
 
-        var index = 0;
-        foreach (var subscripts in Subscripts(lowerBounds, lengths))
+    private static object?[] Unpacked(ExternalValueKind[] kinds, double[] numbers, string[] texts)
+    {
+        var elements = new object?[kinds.Length];
+        var number = 0;
+        var text = 0;
+        for (var index = 0; index < kinds.Length; index++)
         {
-            result.SetValue(FromWire(elements[index++], objectOf, sessionObjectOf), subscripts);
+            elements[index] = kinds[index] switch
+            {
+                ExternalValueKind.Empty => null,
+                ExternalValueKind.Null => DBNull.Value,
+                var kind when IsNumber(kind) => FromNumber(kind, numbers[number++]),
+                var kind => FromText(kind, texts[text++]),
+            };
         }
 
-        return result;
+        return elements;
     }
 
     // the element types the neutral values have arrays of; an array of anything else crosses as an array of anything.
