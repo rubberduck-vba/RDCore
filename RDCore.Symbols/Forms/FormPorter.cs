@@ -85,9 +85,9 @@ public static class FormPorter
 
         // the kind of designer is the .frm's own header's, as the platform reads a form's header: the composition's designer is null for a form it could
         // not read, and that form is refused for what is wrong with it, not for being no form.
-        var classId = ModuleHeader.DesignerOf(request.Text)?.Class.ClassId;
+        var kind = FormDesigner.KindOf(request.Text);
         if (!string.Equals(Path.GetExtension(frm), ".frm", StringComparison.OrdinalIgnoreCase)
-            || ModuleHeader.DesignerOf(request.Text) is null || classId is { } other && other != FormDesigner.MSFormsClassId)
+            || kind is not (FormDesignerKind.MSForms or FormDesignerKind.VisualBasic6))
         {
             return Refused("NotAForm", name);
         }
@@ -106,7 +106,7 @@ public static class FormPorter
         }
 
         var companion = FormDesigner.CompanionPathOf(frm, request.Text) is { } path ? new Uri(path) : null;
-        var (form, moduleText, moduleLine, findings, lost, error) = Read(classId is not null, request.Form, request.Text, request.Companion);
+        var (form, moduleText, moduleLine, findings, lost, error) = Read(kind == FormDesignerKind.MSForms,request.Form, request.Text, request.Companion);
         if (form is null || moduleText.Length == 0)
         {
             return Refused("Unreadable", name, error ?? string.Empty);
