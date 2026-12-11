@@ -339,7 +339,7 @@ public sealed class DeclaredProcedureProvider(IRuntimeSession session, INativeLi
     }
 
     // a place in a record or an array that a variable holds is passed in the copy of the variable, where the place is in it (PlaceInVariableBinding): what
-    // the function writes past the record or the array is the variable's. A variable that cannot be described yet (one that holds an object) leaves the
+    // the function writes past the record or the array is the variable's. A variable that cannot be described (one that holds an object) leaves the
     // place in the copy of its own record or array.
     private static void InVariable(object? outermost, object holder, IRuntimeSymbolResolver resolver, int pointerWidth, ref NativeRecord copy, ref int offset,
         ref Action<ExternalValue> takeBack, ref List<(object Holder, int Offset)> places)
