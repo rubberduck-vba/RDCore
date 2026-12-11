@@ -53,8 +53,6 @@ public sealed class LenOperandCompileErrorTests
     [DataRow("v = Len(FnLong())")]
     [DataRow("v = Len(k)")]
     [DataRow("v = Len(vbOK)")]
-    [DataRow("Dim o As DfltNum: v = Len(o)")]
-    [DataRow("Dim o As DfltNum: v = LenB(o)")]
     [DataRow("Dim o As DfltNum: v = Len(o.Value)")]
     [DataRow("Dim t As New Taker: v = Len(t.Num)")]
     public Task AValueThatIsNoStringAndNoVariable_IsVariableRequired(string statement) => AssertCompiles(statement, VariableRequired);
@@ -77,6 +75,9 @@ public sealed class LenOperandCompileErrorTests
     [DataRow("v = Len(Empty)")]
     [DataRow("v = Len(New DfltStr)")]
     [DataRow("Dim o As DfltStr: v = Len(o)")]
+    // an object is its default member's value, whatever its type: vb6.exe gives Len(o) = 2 for a Long 42 (parity-029); an Excel row is awaited.
+    [DataRow("Dim o As DfltNum: v = Len(o)")]
+    [DataRow("Dim o As DfltNum: v = LenB(o)")]
     [DataRow("Dim o As Object: v = Len(o)")]
     public Task AStringOrAVariable_Compiles(string statement) => AssertCompiles(statement, Compiles);
 }
