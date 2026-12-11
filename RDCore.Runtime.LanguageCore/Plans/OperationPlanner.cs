@@ -25,8 +25,12 @@ public static class OperationPlanner
         }
 
         var plans = _binary.Of(left, right);
-        plan = plans.GetOrAdd((@operator, left, right), key => new OperationPlan(key.Operator, [key.Left, key.Right],
-            BinaryEffectiveType(key.Operator, IntrinsicVBTypes.AliasedTypeOf(key.Left), IntrinsicVBTypes.AliasedTypeOf(key.Right))));
+        if (plans is null)
+        {
+            return PlanBinary(@operator, left, right);
+        }
+
+        plan = plans.GetOrAdd((@operator, left, right), key => PlanBinary(key.Operator, key.Left, key.Right));
         if (ReferenceEquals(plans, _binary.Shared))
         {
             _recentBinary.Add(@operator, left, right, plan);
@@ -42,7 +46,7 @@ public static class OperationPlanner
             return plan;
         }
 
-        var plans = _unary.Of(operand);
+        var plans = _unary.Of(operand)!;
         plan = plans.GetOrAdd((@operator, operand), key => new OperationPlan(key.Operator, [key.Operand],
             UnaryEffectiveType(key.Operator, IntrinsicVBTypes.AliasedTypeOf(key.Operand))));
         if (ReferenceEquals(plans, _unary.Shared))
@@ -52,6 +56,9 @@ public static class OperationPlanner
 
         return plan;
     }
+
+    private static OperationPlan PlanBinary(string @operator, VBType left, VBType right) => new(@operator, [left, right],
+        BinaryEffectiveType(@operator, IntrinsicVBTypes.AliasedTypeOf(left), IntrinsicVBTypes.AliasedTypeOf(right)));
 
     public static OperationPlan ForDeclared(string @operator, VBType left, VBType right)
         => IsDeferredType(left) || IsDeferredType(right)

@@ -23,6 +23,11 @@ public static class ConversionPlanner
         }
 
         var plans = _plans.Of(source, destination);
+        if (plans is null)
+        {
+            return Plan(source, destination);
+        }
+
         plan = plans.GetOrAdd((source, destination), key => Plan(key.Source, key.Destination));
         if (ReferenceEquals(plans, _plans.Shared))
         {

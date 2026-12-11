@@ -16,10 +16,18 @@ internal sealed class PlanScopes<TPlans> where TPlans : class, new()
 
     public TPlans Shared => _shared;
 
-    // the plans of the types given: the shared ones when every type is, else those kept with the first that is not.
-    public TPlans Of(VBType first, VBType? second = null)
+    // the plans of the types given: the shared ones when every type is, else those kept with the one that is not. Two that are not, and are not the same
+    // type, are kept nowhere (null): one of them may outlive every session - a type of the standard library - and would hold the other.
+    public TPlans? Of(VBType first, VBType? second = null)
     {
-        var owner = OwnerOf(first) ?? (second is null ? null : OwnerOf(second));
+        var owner = OwnerOf(first);
+        var other = second is null ? null : OwnerOf(second);
+        if (owner is not null && other is not null && !owner.Equals(other))
+        {
+            return null;
+        }
+
+        owner ??= other;
         return owner is null ? _shared : _owned.GetOrCreateValue(owner);
     }
 

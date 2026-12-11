@@ -49,24 +49,47 @@ public sealed class PlannerCacheLifetimeTests
     [TestMethod]
     [DataRow(VBExecutionEngine.Interpreter)]
     [DataRow(VBExecutionEngine.Compiled)]
-    public async Task ASessionThatDeclaredClassesAndTypes_IsHeldByNothing_OnceItIsLetGoOf(VBExecutionEngine engine)
+    public Task ASessionThatDeclaredClassesAndTypes_IsHeldByNothing_OnceItIsLetGoOf(VBExecutionEngine engine)
+        => AssertHeldByNothingAsync(Classes, Program, "43xTrue", engine);
+
+    // the standard library's Err outlives every session: an operation over it and an object of the session is planned over two types that are not shared,
+    // and what keeps the plan must not keep the session's class.
+    [TestMethod]
+    [DataRow(VBExecutionEngine.Interpreter)]
+    [DataRow(VBExecutionEngine.Compiled)]
+    public Task ASessionThatMixedAProcessWideTypeWithItsOwn_IsHeldByNothing_OnceItIsLetGoOf(VBExecutionEngine engine)
+        => AssertHeldByNothingAsync(
+            [("Cell", ModuleWorkspace.ClassModule("Cell",
+                "Public Property Get Value() As Long",
+                "Attribute Value.VB_UserMemId = 0",
+                "    Value = 5",
+                "End Property"))],
+            ModuleWorkspace.StandardModule("Program",
+                "Public Sub Main()",
+                "    Dim C As New Cell",
+                "    Debug.Print Err + C",
+                "End Sub"),
+            "5", engine);
+
+    private static async Task AssertHeldByNothingAsync(
+        IReadOnlyList<(string Name, string Source)> classes, string program, string printed, VBExecutionEngine engine)
     {
         WeakReference? session = null;
-        await ModuleWorkspace.InspectAsync(Classes, Program, (provider, run, _) =>
+        await ModuleWorkspace.InspectAsync(classes, program, (provider, run, _) =>
         {
-            CollectionAssert.AreEqual(new[] { "43xTrue" }, run.Output.Select(line => line.Trim()).ToArray(), run.ErrorMessage);
+            CollectionAssert.AreEqual(new[] { printed }, run.Output.Select(line => line.Trim()).ToArray(), run.ErrorMessage);
             session = TheSessionOf(provider);
             return Task.CompletedTask;
         }, engine: engine);
 
         // a second session of the workspace: the test resumes inside the run it awaits last, whose frames hold its session, and the first run's are over by
         // then.
-        CollectionAssert.AreEqual(new[] { "43xTrue" }, await ModuleWorkspace.RunAsync(Classes, Program, engine));
+        CollectionAssert.AreEqual(new[] { printed }, await ModuleWorkspace.RunAsync(classes, program, engine));
 
         GC.Collect();
         GC.WaitForPendingFinalizers();
         GC.Collect();
-        Assert.IsFalse(session!.IsAlive, "a session that declared a class and a type, once let go of, is held by nothing");
+        Assert.IsFalse(session!.IsAlive, "a session, once let go of, is held by nothing");
     }
 
     // the only reference to the first session the test keeps, once its provider is let go of.
