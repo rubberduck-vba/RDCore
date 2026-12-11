@@ -35,6 +35,7 @@ using RDCore.SDK.Platform.Protocol;
 using RDCore.SDK.Server;
 using RDCore.SDK.Server.Configuration;
 using RDCore.SDK.Server.Services;
+using RDCore.SDK.Runtime;
 using RDCore.SDK.Server.Services.States;
 using RDCore.SDK.Workspace;
 using System.IO.Abstractions;
@@ -705,7 +706,8 @@ internal class RDCoreConsoleEnvironmentHostApp(
         try
         {
             // a folder with no project file is the project it holds, as the language server makes it up.
-            var workspace = ExternalServices.GetRequiredService<IOptions<SdkAppOptions>>().Value.Workspace;
+            var settings = ExternalServices.GetRequiredService<IOptions<SdkAppOptions>>().Value;
+            var workspace = settings.Workspace;
             var language = workspace.SupportedLanguage;
             var root = request.RootUri.GetFileSystemPath();
             ProjectFile project;
@@ -725,7 +727,10 @@ internal class RDCoreConsoleEnvironmentHostApp(
             // project's own references, which the session holds too.
             var referenced = await WorkspaceProjects.OfHostAsync(ExternalServices.GetRequiredService<IFileSystem>(), projectFileLoader, root,
                 project.ProjectInfo, ExternalServices.GetRequiredService<ILogger<RDCoreConsoleEnvironmentHostApp>>());
-            sessionProvider.Compose(workspace.WithDefines(project.ProjectInfo), SymbolUri.Root(project.Uri), referenced);
+            // the environment is the one the host's settings say once initialize settled them - the folder it names, the language it names - and not the
+            // one it was started with: the host is started before the language server is initialized.
+            sessionProvider.Compose(workspace.WithDefines(project.ProjectInfo), SymbolUri.Root(project.Uri), RuntimeEnvironmentProfile.Of(settings, language),
+                referenced);
             LogIfEnabled(LogLevel.Information, "✅ Runtime session composed from the workspace project");
         }
         catch (Exception exception)

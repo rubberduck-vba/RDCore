@@ -68,7 +68,7 @@ public sealed class LanguageServerContainersTests
     }
 
     // the host's container, as the language server's host makes it: the platform's services, over the test's file system and options.
-    private static ServiceProvider HostServices(IFileSystem files, IServerStateProvider state)
+    internal static ServiceProvider HostServices(IFileSystem files, IServerStateProvider state)
     {
         var services = new ServiceCollection()
             .AddLogging()
