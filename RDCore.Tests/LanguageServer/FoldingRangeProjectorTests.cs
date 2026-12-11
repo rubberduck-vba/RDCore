@@ -409,6 +409,23 @@ public sealed class FoldingRangeProjectorTests
     }
 
     [TestMethod]
+    public void AUserControlsDesignerBlock_FoldsAsAHeader()
+    {
+        var parse = new ModuleParser().Parse(TestUri.TestModuleUri("Thing.ctl"), string.Join("\r\n",
+            "VERSION 5.00",
+            "Begin VB.UserControl Thing",
+            "   ClientHeight    =   3600",
+            "   Begin VB.Label Label1",
+            "      Caption         =   \"x\"",
+            "   End",
+            "End",
+            "Attribute VB_Name = \"Thing\"",
+            "Option Explicit"));
+
+        AssertHeader(FoldingRangeProjector.Project(parse).Single(range => range.Kind == FoldingRangeKind.Imports), 0, 7);
+    }
+
+    [TestMethod]
     public void AStandardModulesLoneAttributeLine_HasNoHeaderFold()
     {
         Assert.IsEmpty(Headers(

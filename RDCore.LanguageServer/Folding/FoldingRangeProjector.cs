@@ -53,7 +53,8 @@ internal static class FoldingRangeProjector
     // the ranges of a file: those of each of its modules, its own and each block's, and one for each block, from its header to its end, a Region as a
     // member's is. None for a file with no syntax tree.
     public static IEnumerable<FoldingRange> Project(ModuleParseResult parse)
-        => parse.SyntaxTree is not { } own ? [] : Header(parse, own).Concat(Members(own)).Concat(parse.BlockModules.SelectMany(block => Members(block.SyntaxTree).Prepend(new FoldingRange
+        => parse.SyntaxTree is not { } own ? [] : Header(parse, own).Concat(Members(own)).Concat(
+            parse.BlockModules.SelectMany(block => Members(block.SyntaxTree).Prepend(new FoldingRange
         {
             StartLine = block.Range.Start.Line,
             EndLine = block.Range.End.Line,
@@ -61,9 +62,9 @@ internal static class FoldingRangeProjector
         })));
 
     // the header of a module that has one over more than one line: its VERSION, object references and designer block (the file-header trivia the parser keeps
-    // apart), through the Attribute lines that lead the module before its first declaration or procedure. A standard module's lone Attribute VB_Name is one line
-    // and has none. The kind is Imports, which is what makes VS Code open it folded (editor.foldingImportsByDefault); the handler drops the text a client
-    // that does not show it did not ask for.
+    // apart), through the Attribute lines that lead the module before its first declaration or procedure. A standard module's lone
+    // Attribute VB_Name is one line and has none. The kind is Imports, which is what makes VS Code open it folded
+    // (editor.foldingImportsByDefault); the handler drops the text from a client that does not show it.
     private static IEnumerable<FoldingRange> Header(ModuleParseResult parse, ModuleNode module)
     {
         var first = module.Children.FirstOrDefault(child => child is not AttributeDirectiveNode);

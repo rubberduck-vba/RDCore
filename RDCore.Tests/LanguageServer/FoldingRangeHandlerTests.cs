@@ -154,7 +154,11 @@ public sealed class FoldingRangeHandlerTests
             .Returns(Parse("VERSION 1.0 CLASS", "BEGIN", "  MultiUse = -1", "END", "Attribute VB_Name = \"Thing\"", "Option Explicit"));
         var sut = Sut();
         ((ICapability<FoldingRangeCapability>)sut).SetCapability(
-            new FoldingRangeCapability { FoldingRange = new FoldingRangeCapabilityFoldingRange { CollapsedText = clientShowsCollapsedText } }, new ClientCapabilities());
+            new FoldingRangeCapability
+            {
+                FoldingRange = new FoldingRangeCapabilityFoldingRange { CollapsedText = clientShowsCollapsedText },
+            },
+            new ClientCapabilities());
 
         var ranges = await sut.Handle(Request(), CancellationToken.None);
 
