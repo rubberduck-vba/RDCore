@@ -178,4 +178,52 @@ public sealed class DeclareRecordTests
             "For i = 0 To 23: b(i) = i: Next",
             "CopyMemory r, b(0), 24",
             "Debug.Print r.Head & \" \" & r.Data(0) & \" \" & r.Data(3) & \" \" & r.Flags(0) & \" \" & r.Flags(1) & \" \" & r.Tail(0) & \" \" & r.Tail(1)"));
+
+    // two places in one record given to one call are in the same memory, whichever names them: two fields, the record and a field of it, a field of a record
+    // inside it and a field of its own. RtlMoveMemory copies between them as memmove does, the places overlapping, and the record holds the copy, moved one
+    // Long up or down.
+    [TestMethod]
+    [DataRow("r.P, r.A", "1 1 2 3")]
+    [DataRow("r.A, r.P", "2 3 4 4")]
+    [DataRow("r.P, r", "1 1 2 3")]
+    [DataRow("r, r.P", "2 3 4 4")]
+    [DataRow("r.P.X, r.A", "1 1 2 3")]
+    [DataRow("r.A, r.P.X", "2 3 4 4")]
+    public async Task TwoPlacesInOneRecord_PassedAsAny_AreInTheSameMemory(string arguments, string moved)
+        => CollectionAssert.AreEqual(new[] { moved }, await Run(
+            string.Join("\r\n",
+                "Private Type Pair",
+                "    X As Long",
+                "    Y As Long",
+                "End Type",
+                "Private Type Quad",
+                "    A As Long",
+                "    P As Pair",
+                "    D As Long",
+                "End Type",
+                "Private Declare PtrSafe Sub CopyMemory Lib \"kernel32\" Alias \"RtlMoveMemory\" (destination As Any, source As Any, ByVal length As LongPtr)"),
+            "Dim r As Quad",
+            "r.A = 1: r.P.X = 2: r.P.Y = 3: r.D = 4",
+            $"CopyMemory {arguments}, 12",
+            "Debug.Print r.A & \" \" & r.P.X & \" \" & r.P.Y & \" \" & r.D"));
+
+    // a field of an element of an array of records is in the array's data, as the element is: RtlMoveMemory copies between it and another element as memmove
+    // does, and the array holds the copy.
+    [TestMethod]
+    [DataRow("a(1), a(0)", "1 2 1 2 5 6")]
+    [DataRow("a(1).X, a(0)", "1 2 1 2 5 6")]
+    [DataRow("a(0), a(1).X", "3 4 3 4 5 6")]
+    public async Task AFieldOfAnElementOfAnArrayOfRecords_PassedAsAny_IsInTheArraysData(string arguments, string moved)
+        => CollectionAssert.AreEqual(new[] { moved }, await Run(
+            string.Join("\r\n",
+                "Private Type Pair",
+                "    X As Long",
+                "    Y As Long",
+                "End Type",
+                "Private Declare PtrSafe Sub CopyMemory Lib \"kernel32\" Alias \"RtlMoveMemory\" (destination As Any, source As Any, ByVal length As LongPtr)"),
+            "Dim a(2) As Pair, i As Long, s As String",
+            "For i = 0 To 2: a(i).X = 2 * i + 1: a(i).Y = 2 * i + 2: Next",
+            $"CopyMemory {arguments}, 8",
+            "For i = 0 To 2: s = s & \" \" & a(i).X & \" \" & a(i).Y: Next",
+            "Debug.Print Mid$(s, 2)"));
 }

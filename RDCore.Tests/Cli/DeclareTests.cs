@@ -132,6 +132,21 @@ public sealed class DeclareTests
             $"CopyMemory a(2), b(0), {bytes}",
             "Debug.Print a(0) & \" \" & a(1) & \" \" & a(2) & \" \" & a(3)"));
 
+    // two elements of one array given to one call are two places in the same data: RtlMoveMemory copies between them as memmove does, the places
+    // overlapping, and the array holds the copy, shifted by one element either way.
+    [TestMethod]
+    [DataRow("Byte", "a(1), a(0)", 4, "1 1 2 3 4 6")]
+    [DataRow("Byte", "a(0), a(1)", 4, "2 3 4 5 5 6")]
+    [DataRow("Long", "a(1), a(0)", 16, "1 1 2 3 4 6")]
+    [DataRow("Long", "a(0), a(1)", 16, "2 3 4 5 5 6")]
+    public async Task TwoElementsOfOneArray_PassedAsAny_AreTwoPlacesInTheSameData(string type, string arguments, int bytes, string shifted)
+        => CollectionAssert.AreEqual(new[] { shifted }, await Run(CopyMemory,
+            $"Dim a(5) As {type}, i As Long, s As String",
+            "For i = 0 To 5: a(i) = i + 1: Next",
+            $"CopyMemory {arguments}, {bytes}",
+            "For i = 0 To 5: s = s & \" \" & a(i): Next",
+            "Debug.Print Mid$(s, 2)"));
+
     [TestMethod]
     public async Task ASub_IsCalledWithANumberByValue()
         => CollectionAssert.AreEqual(new[] { "slept" }, await Run(

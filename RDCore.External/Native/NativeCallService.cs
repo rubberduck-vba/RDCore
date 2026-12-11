@@ -69,6 +69,7 @@ public sealed class NativeCallService(INativePlatform platform) : INativeLibrary
         private readonly List<object?> _values = [];
         private readonly List<Func<ExternalValue>?> _written = [];
         private readonly List<Action> _free = [];
+        private readonly Dictionary<int, IntPtr> _records = [];
 
         public Type[] Slots => [.. _slots];
 
@@ -104,6 +105,20 @@ public sealed class NativeCallService(INativePlatform platform) : INativeLibrary
         private bool PassRecord(NativeArgument argument, out Func<ExternalValue>? written)
         {
             written = null;
+
+            // a place in an earlier argument's record is an address in its block: the function reads and writes the one block through both, and what it
+            // left there is told once, as the earlier argument's.
+            if (argument.RecordOf is { } owner)
+            {
+                if (!_records.TryGetValue(owner, out var shared))
+                {
+                    return false;
+                }
+
+                Add(typeof(IntPtr), shared + argument.Offset);
+                return true;
+            }
+
             if (argument.Record is not { } record || ValuesOf(record) is not { } values)
             {
                 return false;
@@ -131,7 +146,9 @@ public sealed class NativeCallService(INativePlatform platform) : INativeLibrary
                 _free.Add(() => Marshal.FreeHGlobal(block));
             }
 
-            // the address of the record, or of the element of an array's data the argument is.
+            // the address of the record, or of the element of an array's data the argument is. The arguments before this one are passed already, so its
+            // index is how many were.
+            _records[_written.Count] = block;
             Add(typeof(IntPtr), block + argument.Offset);
             written = () => ExternalValues.ToWire(Placed(fields, block).Select(placed => ReadField(placed.At, placed.Field)).ToArray(), Unhandled);
             return true;

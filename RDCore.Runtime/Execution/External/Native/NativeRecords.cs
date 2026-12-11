@@ -42,9 +42,11 @@ internal static class NativeRecords
     /// <param name="pointerWidth">The width of a pointer in the environment the function runs in.</param>
     /// <param name="record">The copy, as it is passed.</param>
     /// <param name="takeBack">Takes back what the function left in each field, in the order of the copy's fields.</param>
+    /// <param name="places">The record and each record and array it holds, at any depth, with how many bytes from the start of the copy each is.</param>
     /// <returns><see langword="false"/> when the type holds a field that cannot be passed yet.</returns>
-    public static bool TryDescribe(VBUserDefinedTypeValue value, int pointerWidth, out NativeRecord record, out Action<ExternalValue> takeBack)
-        => TryDescribe(value, pointerWidth, null, [], out record, out takeBack);
+    public static bool TryDescribe(VBUserDefinedTypeValue value, int pointerWidth, out NativeRecord record, out Action<ExternalValue> takeBack,
+        out List<(object Holder, int Offset)> places)
+        => TryDescribe(value, pointerWidth, null, [], out record, out takeBack, out places);
 
     /// <summary>
     /// Describes the copy of a record passed for one of its fields given to an <c>As Any</c> parameter. MS-VBA passes the record where it is in memory,
@@ -57,14 +59,15 @@ internal static class NativeRecords
     /// <param name="record">The copy, as it is passed.</param>
     /// <param name="offset">How many bytes from the start of the copy the field is: the address the function is given.</param>
     /// <param name="takeBack">Takes back what the function left in each field, in the order of the copy's fields.</param>
+    /// <param name="places">The record and each record and array it holds, at any depth, with how many bytes from the start of the copy each is.</param>
     /// <returns><see langword="false"/> when the type holds a field that cannot be passed, or the field is laid out as nothing.</returns>
     public static bool TryDescribeField(VBUserDefinedTypeValue value, int field, int pointerWidth, out NativeRecord record, out int offset,
-        out Action<ExternalValue> takeBack)
+        out Action<ExternalValue> takeBack, out List<(object Holder, int Offset)> places)
     {
         var firsts = new List<int>();
         var leaves = new List<Leaf>();
         offset = 0;
-        if (!TryDescribe(value, pointerWidth, firsts, leaves, out record, out takeBack) || field >= firsts.Count || firsts[field] >= leaves.Count)
+        if (!TryDescribe(value, pointerWidth, firsts, leaves, out record, out takeBack, out places) || field >= firsts.Count || firsts[field] >= leaves.Count)
         {
             return false;
         }
@@ -75,9 +78,10 @@ internal static class NativeRecords
 
     // firsts: the index of the first leaf of each field, in declaration order.
     private static bool TryDescribe(VBUserDefinedTypeValue value, int pointerWidth, List<int>? firsts, List<Leaf> leaves, out NativeRecord record,
-        out Action<ExternalValue> takeBack)
+        out Action<ExternalValue> takeBack, out List<(object Holder, int Offset)> places)
     {
-        if (!TryLay(value, 0, pointerWidth, leaves, out var size, out _, firsts))
+        places = [(value, 0)];
+        if (!TryLay(value, 0, pointerWidth, leaves, places, out var size, out _, firsts))
         {
             record = new NativeRecord();
             takeBack = _ => { };
@@ -160,18 +164,20 @@ internal static class NativeRecords
     /// <param name="record">The array's data, as it is passed.</param>
     /// <param name="offset">How many bytes from the start of the data the element given is: the address the function is given.</param>
     /// <param name="takeBack">Takes back what the function left in every element.</param>
+    /// <param name="places">The array and each record and array its elements hold, at any depth, with how many bytes into the data each is.</param>
     /// <returns>
     /// <see langword="false"/> for an array of strings, <c>Variant</c> values or objects, whose element is passed as a variable of its own (MS-VBA converts
     /// each to what the function takes); and for one whose elements cannot be passed yet.
     /// </returns>
     public static bool TryDescribeElements(VBArrayElementLocation element, int pointerWidth, Action<int[], VBTypedValue> write,
-        out NativeRecord record, out int offset, out Action<ExternalValue> takeBack)
+        out NativeRecord record, out int offset, out Action<ExternalValue> takeBack, out List<(object Holder, int Offset)> places)
     {
         record = new NativeRecord();
         offset = 0;
         takeBack = _ => { };
 
         var array = element.Array;
+        places = [(array, 0)];
         var itemType = array.ItemType;
         if (itemType is VBStringType or VBVariantType or VBObjectType or VBClassType or VBArrayType)
         {
@@ -191,7 +197,7 @@ internal static class NativeRecords
         {
             var subscripts = SubscriptsOf(array, index);
             var first = leaves.Count;
-            if (!TryLayField(array.ElementAt(index), itemType, 0, end, pointerWidth, leaves,
+            if (!TryLayField(array.ElementAt(index), itemType, 0, end, pointerWidth, leaves, places,
                 written => write(subscripts, NativeValues.Typed(written, itemType)), out end, out var elementAlignment))
             {
                 return false;
@@ -223,9 +229,10 @@ internal static class NativeRecords
         return flat;
     }
 
-    // lays a type out from the offset it starts at: its size, and the boundary it is aligned to, are what a field of it takes.
-    private static bool TryLay(VBUserDefinedTypeValue value, int start, int pointerWidth, List<Leaf> leaves, out int size, out int alignment,
-        List<int>? firsts = null)
+    // lays a type out from the offset it starts at: its size, and the boundary it is aligned to, are what a field of it takes. `places` takes where each
+    // record and array it holds starts.
+    private static bool TryLay(VBUserDefinedTypeValue value, int start, int pointerWidth, List<Leaf> leaves, List<(object Holder, int Offset)> places,
+        out int size, out int alignment, List<int>? firsts = null)
     {
         var offset = 0;
         alignment = 1;
@@ -234,7 +241,7 @@ internal static class NativeRecords
             firsts?.Add(leaves.Count);
             var field = index;
             var type = value.Fields[index].ResolvedType;
-            if (type is null || !TryLayField(value.FieldAt(index), type, start, offset, pointerWidth, leaves,
+            if (type is null || !TryLayField(value.FieldAt(index), type, start, offset, pointerWidth, leaves, places,
                 written => value.TrySetFieldAt(field, NativeValues.Typed(written, type)), out var next, out var fieldAlignment))
             {
                 size = 0;
@@ -250,23 +257,30 @@ internal static class NativeRecords
     }
 
     // lays one field out after `offset`: where it ends is where the next one may start.
-    private static bool TryLayField(
-        VBTypedValue? value, VBType type, int start, int offset, int pointerWidth, List<Leaf> leaves, Action<object?> takeBack, out int end, out int alignment)
+    private static bool TryLayField(VBTypedValue? value, VBType type, int start, int offset, int pointerWidth, List<Leaf> leaves,
+        List<(object Holder, int Offset)> places, Action<object?> takeBack, out int end, out int alignment)
     {
         end = offset;
         alignment = 1;
 
-        // a nested type is laid out on its own first, for the boundary it asks for, then placed on that boundary.
+        // a nested type is laid out on its own first, for the boundary it asks for, then placed on that boundary, and the places it holds with it.
         if (type is VBUserDefinedType && value is VBUserDefinedTypeValue nested)
         {
             var inner = new List<Leaf>();
-            if (!TryLay(nested, 0, pointerWidth, inner, out var size, out alignment))
+            var before = places.Count;
+            if (!TryLay(nested, 0, pointerWidth, inner, places, out var size, out alignment))
             {
                 return false;
             }
 
             var at = AlignedTo(offset, alignment);
             leaves.AddRange(inner.Select(leaf => leaf with { Field = leaf.Field with { Offset = start + at + leaf.Field.Offset } }));
+            for (var index = before; index < places.Count; index++)
+            {
+                places[index] = (places[index].Holder, start + at + places[index].Offset);
+            }
+
+            places.Add((nested, start + at));
             end = at + size;
             return true;
         }
@@ -274,26 +288,26 @@ internal static class NativeRecords
         // a fixed-size array is its elements, inline, each where the one before it ends.
         if (type is VBFixedSizeArrayType array && value is VBArrayValue elements)
         {
-            if (TryLayRun(elements, array.ItemType, start, offset, leaves, out end, out alignment))
+            if (!TryLayRun(elements, array.ItemType, start, offset, leaves, out end, out alignment))
             {
-                return true;
-            }
-
-            var at = offset;
-            for (var index = 0; index < elements.Length; index++)
-            {
-                var subscripts = SubscriptsOf(elements, index);
-                if (!TryLayField(elements.ElementAt(index), array.ItemType, start, at, pointerWidth, leaves,
-                    written => elements.TrySetElement(new ValueBindingHandle(NativeValues.Typed(written, array.ItemType).RuntimeValue), subscripts),
-                    out at, out var elementAlignment))
+                var at = offset;
+                for (var index = 0; index < elements.Length; index++)
                 {
-                    return false;
+                    var subscripts = SubscriptsOf(elements, index);
+                    if (!TryLayField(elements.ElementAt(index), array.ItemType, start, at, pointerWidth, leaves, places,
+                        written => elements.TrySetElement(new ValueBindingHandle(NativeValues.Typed(written, array.ItemType).RuntimeValue), subscripts),
+                        out at, out var elementAlignment))
+                    {
+                        return false;
+                    }
+
+                    alignment = Math.Max(alignment, elementAlignment);
                 }
 
-                alignment = Math.Max(alignment, elementAlignment);
+                end = at;
             }
 
-            end = at;
+            places.Add((elements, start + AlignedTo(offset, alignment)));
             return true;
         }
 
