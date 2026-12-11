@@ -238,7 +238,8 @@ public sealed class FormPorterTests
     {
         var text = "VERSION 5.00\r\nBegin VB.Form Grid\r\n   Caption         =   \"" +Path.Combine(Path.GetTempPath(), "elsewhere", "Grid.frx")
             + "\":0000\r\nEnd\r\nAttribute VB_Name = \"Grid\"\r\nOption Explicit\r\n";
-        var files = Files(("Grid.frm", Windows1252.GetBytes(text)), ("Grid.frx", [3, (byte)'G', (byte)'r', (byte)'d']));   // a readable record at 0: the caption "Grd"
+        // the .frx holds a readable record at 0: the caption "Grd"
+        var files = Files(("Grid.frm", Windows1252.GetBytes(text)), ("Grid.frx", [3, (byte)'G', (byte)'r', (byte)'d']));
 
         var changes = Port(files, "Grid").Edit.DocumentChanges!.ToArray();
 
