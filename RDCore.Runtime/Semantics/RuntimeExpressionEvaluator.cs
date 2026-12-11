@@ -3427,6 +3427,39 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
         }
     }
 
+    // the variable a place is in, which a Declare is given the copy of (PlaceInVariableBinding): the record or the array the name at the root of its member
+    // accesses and subscripts holds, read again, so nothing else in the place is evaluated twice. A place named from a With block's record (.Y) is in the
+    // variable the With expression's root names. Null when the root is not a variable of a record or an array: a function, an object, a nested With block.
+    private VBTypedValue? OutermostOf(IRuntimeSession session, RuntimeEvaluationContext context, ExpressionNode place)
+    {
+        var withBlock = false;
+        while (true)
+        {
+            switch (place)
+            {
+                case MemberAccessExpressionNode { Owner: { } owner }:
+                    place = owner;
+                    break;
+                case MemberAccessExpressionNode when !withBlock && context.EnclosingWithTargetExpression is { } target:
+                    (place, withBlock) = (target, true);
+                    break;
+                case IndexExpressionNode index:
+                    place = index.Callee;
+                    break;
+                case SimpleNameExpressionNode name when DenotesAVariable(session, context, name):
+                    var held = Evaluate(session, name, context).Result;
+                    while (held is VBVariantValue { TypedValue: var wrapped })
+                    {
+                        held = wrapped;
+                    }
+
+                    return held is VBUserDefinedTypeValue or VBArrayValue ? held : null;
+                default:
+                    return null;
+            }
+        }
+    }
+
     private static int PointerWidthOf(IRuntimeSession session) => session.Environment.Is64Bit ? sizeof(long) : sizeof(int);
 
     // whether what is given to a parameter of a type of its own passed by address (StrPtr, ObjPtr) is given at its address: a variable of the type, or a
@@ -3474,7 +3507,8 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
     // atItsAddress: the element's address is what is passed (VarPtr), and nothing is lent.
     // An element of a fixed-size array field of a record is in the record, at the field's offset, and so is a parameter bound to it: the record's place is
     // found first, and the array is the record's field, so that what selects the record is evaluated once. A record element of an array is lent to the call
-    // (TryAddressOfRecord). A Declare is given the element of the array as any other (VBArrayElementLocation).
+    // (TryAddressOfRecord). A Declare is given the element of the array as any other (VBArrayElementLocation), and one of an array a record holds where it is
+    // in the variable that holds the record (PlaceInVariableBinding).
     private bool TryResolveElementByRefArgument(
         IRuntimeSession session, RuntimeEvaluationContext context, IndexExpressionNode element, VBParameterSymbol parameter, List<MemoryAddress> borrowed,
         out VBRuntimeReference reference, out RuntimeSemanticsEvaluationResult? evaluated, bool external = false, bool atItsAddress = false)
@@ -3581,6 +3615,22 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
             return true;
         }
 
+        // an element of an array a record holds, given to a Declare, is where it is in the variable that holds the record: a binding over the element says
+        // which variable that is, at an address of its own for as long as the call runs (borrowed).
+        if (external && element.Callee is MemberAccessExpressionNode && OutermostOf(session, context, element.Callee) is { } outermost
+            && !ReferenceEquals(outermost, array))
+        {
+            if (!session.Storage.TryAllocate(array.ItemType.DefaultValue.Size, new Execution.PlaceInVariableBinding(cell, outermost), out var bound))
+            {
+                return false;
+            }
+
+            borrowed.Add(bound);
+            reference = new VBRuntimeReference(bound, parameter.ResolvedType is VBUnknownType ? array.ItemType : ReferencedType(parameter, array.ItemType),
+                new VBArrayElementLocation(array, indices));
+            return true;
+        }
+
         // the parameter is bound where the element is (VarPtr), as one given a variable is bound at the variable's address: what is read and written there is
         // the element's own cell. The address is lent to the call, and the array held until the caller gives it back (borrowed).
         if (session.Storage is not Execution.Memory.SessionStorage lender || !lender.TryLendElement(array, array.IndexOf(indices), out var address))
@@ -3667,6 +3717,15 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
         }
 
         cell ??= new Execution.RecordFieldBinding(session, record, recordType.Fields().ToList().IndexOf(field), fieldType);
+
+        // a record that is a field or an element itself is inline in the variable that holds it, and the function is given the field where it is there
+        // (PlaceInVariableBinding): RtlMoveMemory r.P.Y, src, 8 writes r.P.Y and the field after r.P. A record a variable holds is that variable.
+        if (asAny && access.Owner is not SimpleNameExpressionNode && OutermostOf(session, context, access) is { } outermost
+            && !ReferenceEquals(outermost, record))
+        {
+            cell = new Execution.PlaceInVariableBinding(cell, outermost);
+        }
+
         if (!session.Storage.TryAllocate(fieldType.DefaultValue.Size, cell, out var address))
         {
             return false;

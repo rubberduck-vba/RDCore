@@ -387,6 +387,9 @@ RD-VBA writes `r.V` too, as it writes `.V` in `With r`.
 A field of a record, or an element of a fixed-size array field, given to an `As Any` parameter of a `Declare`d procedure is passed where it is in the
 record, named in full or through a `With` block, as MS-VBA passes it (observed in Excel): the function is given the field's address, and what it writes
 past the field is in the fields after it. With `A` and `X` two `Long` fields in a row, `RtlMoveMemory r.A, src, 8` writes both.
+A field of a record that is a field or an element itself, and an element of a record's fixed-size array field, is given where it is in the variable
+that holds it: what the function writes past it is what comes after it there. With `P` a record field before the `Long` field `D`,
+`RtlMoveMemory r.P.Y, src, 8` writes `r.P.Y` and `r.D`.
 Places in one variable given to the same call are in the same memory: two fields of a record, the record and a field of it, two elements of an array, an
 element and a field of another. A copy between them overlaps as `memmove` does: `RtlMoveMemory a(1), a(0), 16` moves the first four elements of a
 `Long()` one place up.
