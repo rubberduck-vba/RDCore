@@ -152,19 +152,27 @@ internal sealed class WorkspaceProgramLoader(
         var referenced = LibrarySymbolProvider.Load(libraries, workspace.Project, composed.Language);
         var scope = composed.Language.ImplicitDeclarationScope;
 
-        // each project the project references is bound as its own analysis binds it: its modules, the libraries it references, and its own name. It gives the
-        // project its names at the precedence of the reference, after the libraries'.
-        var projects = workspace.ReferencedProjects.Select(each =>
+        // each project the project references is bound as its own analysis binds it: its modules, the libraries it references, the names of the projects it
+        // references in turn (at the precedence of its references), and its own name. It gives the project its names at the precedence of the reference,
+        // after the libraries'. The modules of a project the session does not run are no problem of the run.
+        ReferencedProjectModules Referenced(ReferencedProgramWorkspace each, IReadOnlyDictionary<string, int> priorities, List<string> problemsOf)
         {
             var projectRoot = each.Workspace.RootUri;
-            var modules = Parsed(each.Workspace, projectRoot, problems, $"{each.Name}.", documents: null, define);
+            var modules = Parsed(each.Workspace, projectRoot, problemsOf, $"{each.Name}.", documents: null, define);
             var ownLibraries = LibrarySymbolProvider.Load(libraries, each.Workspace.Project, composed.Language);
+            var thoseOf = each.Workspace.ReferencedProjects.Select(next => Referenced(next, ownLibraries.Priorities, []));
             var composition = WorkspaceSymbolResolver.ComposeWithScopes(
                 projectRoot, modules.Select(module => (module.Uri, module.Kind, module.Parse)), new IntrinsicSymbolResolver(composed.Is64Bit),
-                composed.Is64Bit, each.Name, scope, [.. new LibrarySymbolProvider(projectRoot, ownLibraries, composed.Is64Bit).ProvideSymbols()],
+                composed.Is64Bit, each.Name, scope,
+                [
+                    .. new LibrarySymbolProvider(projectRoot, ownLibraries, composed.Is64Bit).ProvideSymbols(),
+                    .. thoseOf.SelectMany(next => next.NamesFor(projectRoot)),
+                ],
                 HostsOf(each.Workspace), ParsedModule.DirectivesOf(modules));
-            return new ReferencedProjectModules(each.Name, referenced.Priorities.GetValueOrDefault(each.Name), projectRoot, modules, composition);
-        }).ToArray();
+            return new ReferencedProjectModules(each.Name, priorities.GetValueOrDefault(each.Name), projectRoot, modules, composition);
+        }
+
+        var projects = workspace.ReferencedProjects.Select(each => Referenced(each, referenced.Priorities, problems)).ToArray();
 
         IReadOnlyList<Symbol> librarySymbols =
         [

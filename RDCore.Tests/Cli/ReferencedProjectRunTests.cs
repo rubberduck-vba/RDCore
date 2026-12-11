@@ -120,8 +120,8 @@ public sealed class ReferencedProjectRunTests
     {
         var program = ModuleWorkspace.StandardModule("Program", "Option Explicit",
             "Private Function Take(ByVal g As GridCoord) As Long", "    Take = g.Moved(1)", "End Function",
-            "Public Sub Main()", "    Dim c As GridCoord", "    Set c = New GridCoord", "    c.X = 4", "    Debug.Print c.Moved(3)", "    Debug.Print TypeName(c)",
-            "    Debug.Print TypeOf c Is GridCoord", "    Debug.Print Take(c)", "End Sub");
+            "Public Sub Main()", "    Dim c As GridCoord", "    Set c = New GridCoord", "    c.X = 4", "    Debug.Print c.Moved(3)",
+            "    Debug.Print TypeName(c)", "    Debug.Print TypeOf c Is GridCoord", "    Debug.Print Take(c)", "End Sub");
         foreach (var engine in new[] { VBExecutionEngine.Interpreter, VBExecutionEngine.Compiled })
         {
             var fileSystem = new MockFileSystem();

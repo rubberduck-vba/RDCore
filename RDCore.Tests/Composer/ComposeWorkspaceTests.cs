@@ -45,6 +45,13 @@ public sealed class ComposeWorkspaceTests
     private static readonly string Program = ModuleWorkspace.StandardModule("Program", "Option Explicit", "Public Sub Main()",
         "    Dim c As GridCoord", "    Set c = New GridCoord", "    Debug.Print Greeting(\"crew\") & c.Moved(3)", "End Sub");
 
+    // NavalLib references NavalCharts, whose class Ship is the type of what NavalLib's Fleet returns: the project references a chain of projects.
+    private static readonly string Ship = ModuleWorkspace.ClassModule("Ship",
+        "Attribute VB_Creatable = True", "Attribute VB_Exposed = True", "Option Explicit", "Public Name As String");
+
+    private static readonly string Fleet = ModuleWorkspace.StandardModule("Fleet", "Option Explicit",
+        "Public Function Flagship() As Ship", "    Set Flagship = New Ship", "End Function");
+
     // the block of Twice starts in one branch of the #If and ends outside it: only the live branch's lines are the block's.
     private static readonly string Split = ModuleWorkspace.StandardModule("Split",
         "Public Counter As GridCoord", "#If VBA7 Then", "Public Function Twice(ByVal N As Long) As Long", "#Else",
@@ -54,9 +61,10 @@ public sealed class ComposeWorkspaceTests
     private static async Task<(ComposedWorkspace Composed, IReadOnlyList<Symbol> Language)> BothAsync()
     {
         var fileSystem = new MockFileSystem();
-        ReferencedProjectRunTests.WriteWorkspace(fileSystem, Root, ["NavalConsole", "NavalLib"],
+        ReferencedProjectRunTests.WriteWorkspace(fileSystem, Root, ["NavalConsole", "NavalLib", "NavalCharts"],
             ("NavalConsole", "NavalConsole", ["NavalLib"], [("Program.bas", Program), ("Split.bas", Split)]),
-            ("NavalLib", "NavalLib", [], [("Greetings.bas", Greetings), ("GridCoord.cls", GridCoord)]));
+            ("NavalLib", "NavalLib", ["NavalCharts"], [("Greetings.bas", Greetings), ("GridCoord.cls", GridCoord), ("Fleet.bas", Fleet)]),
+            ("NavalCharts", "NavalCharts", [], [("Ship.cls", Ship)]));
         var source = new DirectoryLibrarySource(fileSystem, string.Empty);
         var options = Options.Create(new SdkAppOptions());
         var workspace = await ProgramWorkspace.LoadAsync(fileSystem, TestProjectFileLoader.Of(fileSystem), Path.Combine(Root, "NavalConsole"));
@@ -81,7 +89,7 @@ public sealed class ComposeWorkspaceTests
     {
         var language = provider.Session.Environment.Language;
         var is64Bit = provider.Session.Environment.Is64Bit;
-        IReadOnlyList<ProgramWorkspace> every = [workspace, .. workspace.ReferencedProjects.Select(referenced => referenced.Workspace)];
+        IReadOnlyList<ProgramWorkspace> every = [workspace, .. Referenced(workspace)];
         var projects = every.Select(each => new WorkspaceProject(each.RootUri.LocalPath, new ProjectFile(each.RootUri.LocalPath, each.Project))).ToList();
         var parsed = new List<(WorkspaceDocument Document, ModuleParseResult Parse)>();
         foreach (var each in every)
@@ -124,6 +132,10 @@ public sealed class ComposeWorkspaceTests
         return service.Compose(root, workspace.RootUri.LocalPath, modules).Symbols ?? [];
     }
 
+    // the projects a workspace references, and those they reference in turn.
+    private static IEnumerable<ProgramWorkspace> Referenced(ProgramWorkspace workspace)
+        => workspace.ReferencedProjects.SelectMany(referenced => new[] { referenced.Workspace }.Concat(Referenced(referenced.Workspace)));
+
     // a symbol by its address and name, its kind, and the type it is declared as.
     private static string Describe(Symbol symbol)
         => $"{symbol.Uri.AbsoluteUri}|{symbol.Name}|{symbol.Kind}|{(symbol as ITypedSymbol)?.ResolvedType}";
@@ -147,6 +159,9 @@ public sealed class ComposeWorkspaceTests
 
         var counter = composed.Composition.Symbols!.OfType<ITypedSymbol>().Single(symbol => ((Symbol)symbol).Name == "Counter");
         Assert.AreEqual("GridCoord", counter.ResolvedType.Name, "a type of the referenced project is bound");
+
+        var flagship = composed.Composition.Symbols!.OfType<ITypedSymbol>().Single(symbol => ((Symbol)symbol).Name == "Flagship");
+        Assert.AreEqual("Ship", flagship.ResolvedType.Name, "a type of the project the referenced project references is bound");
     }
 
     [TestMethod]
@@ -157,6 +172,6 @@ public sealed class ComposeWorkspaceTests
         CollectionAssert.AreEquivalent(new[] { "Program", "Split" }, composed.Own.Select(module => module.Name).ToArray());
         Assert.HasCount(1, composed.Projects);
         Assert.AreEqual("NavalLib", composed.Projects[0].Name);
-        CollectionAssert.AreEquivalent(new[] { "Greetings", "GridCoord" }, composed.Projects[0].Modules.Select(module => module.Name).ToArray());
+        CollectionAssert.AreEquivalent(new[] { "Fleet", "Greetings", "GridCoord" }, composed.Projects[0].Modules.Select(module => module.Name).ToArray());
     }
 }
