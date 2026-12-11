@@ -7,7 +7,6 @@ using RDCore.External.Hosting;
 using RDCore.External.Interaction;
 using RDCore.SDK.Platform.Channels;
 using RDCore.SDK.Runtime.Abstract.StdLib;
-using System.IO.Pipes;
 
 namespace RDCore.Tests.External;
 
@@ -26,19 +25,19 @@ public sealed class ExternalHostFirstWindowTests
 
         public int ProcessId => Environment.ProcessId;
 
-        public Stream Start(Action onExited)
+        public CallChannel Start(Action onExited)
         {
             var name = $"RDCore.Tests.{Guid.NewGuid():N}";
-            var server = new NamedPipeServerStream(
-                name, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.CurrentUserOnly | PipeOptions.Asynchronous);
-            // the server's pipe is there once it is made, so the client connects to it before the server takes the connection.
-            var client = new NamedPipeClientStream(".", name, PipeDirection.InOut, PipeOptions.CurrentUserOnly | PipeOptions.Asynchronous);
-            client.Connect(TimeSpan.FromSeconds(30));
-            server.WaitForConnection();
-            _served = new CallChannel(server);
+            // the listening end's pipes are there once it is asked to listen, so the calling end connects before the listening end takes the connection.
+            var accepting = CallChannel.ListenAsync(name);
+            var calling = CallChannel.Connect(name, TimeSpan.FromSeconds(30));
+            // the listening end completes on a thread of its own once both pipes are connected, and never needs this one.
+#pragma warning disable VSTHRD002
+            _served = accepting.GetAwaiter().GetResult();
+#pragma warning restore VSTHRD002
             new ExternalAutomationService(UnavailableAutomationServer.Instance, forms, dialogs).ServeOn(_served);
             _served.Start();
-            return client;
+            return calling;
         }
 
         public void Stop(TimeSpan timeout) => _served?.Dispose();

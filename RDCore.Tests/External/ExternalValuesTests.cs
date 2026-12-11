@@ -1,6 +1,5 @@
 ﻿using RDCore.External.Protocol;
 using RDCore.SDK.Platform.Channels;
-using System.IO.Pipes;
 using System.Reflection;
 using System.Runtime.InteropServices;
 
@@ -127,16 +126,14 @@ public sealed class ExternalValuesTests
     private static object? AcrossTheChannel(object? value, Func<object, long>? handleOf = null, Func<long, object>? objectOf = null)
     {
         var name = $"RDCore.Tests.{Guid.NewGuid():N}";
-        using var server = new NamedPipeServerStream(
-            name, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.CurrentUserOnly | PipeOptions.Asynchronous);
-        using var client = new NamedPipeClientStream(".", name, PipeDirection.InOut, PipeOptions.CurrentUserOnly | PipeOptions.Asynchronous);
-        client.Connect(TimeSpan.FromSeconds(30));
-        server.WaitForConnection();
-
-        using var answering = new CallChannel(server);
+        var accepting = CallChannel.ListenAsync(name);
+        using var calling = CallChannel.Connect(name, TimeSpan.FromSeconds(30));
+        // the listening end completes on a thread of its own once both pipes are connected, and never needs this one.
+#pragma warning disable VSTHRD002
+        using var answering = accepting.GetAwaiter().GetResult();
+#pragma warning restore VSTHRD002
         answering.Handle<ExternalValue, ExternalValue>("echo", crossed => crossed);
         answering.Start();
-        using var calling = new CallChannel(client);
         calling.Start();
 
         var crossed = calling.Call<ExternalValue, ExternalValue>("echo", ExternalValues.ToWire(value, handleOf ?? (_ => 0)));
