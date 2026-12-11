@@ -110,6 +110,11 @@ public enum NativeLookup
     /// <summary>The library is not there: error 53, "File not found".</summary>
     NoLibrary,
 
+    /// <summary>
+    /// The world the program runs in reaches no native library at all (<c>rdc bench</c>, an analysis): error 53 too, with a message that says why.
+    /// </summary>
+    NoOutsideWorld,
+
     /// <summary>The library has no such function: error 453, "Can't find DLL entry point".</summary>
     NoEntryPoint,
 

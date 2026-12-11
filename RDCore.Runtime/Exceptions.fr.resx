@@ -315,6 +315,12 @@
   <data name="VBDeclare_LibraryNotFound_Verbose" xml:space="preserve">
     <value>{0} n'a pas pu être appelée : la bibliothèque « {1} » est introuvable.</value>
   </data>
+  <data name="VBAutomation_NoServers_Verbose" xml:space="preserve">
+    <value>{0} n'a pas pu être créé : ce programme s'exécute là où aucun serveur Automation n'est atteint (comme avec « rdc bench », ou sur une plateforme qui n'en a pas).</value>
+  </data>
+  <data name="VBDeclare_NoOutsideWorld_Verbose" xml:space="preserve">
+    <value>{0} n'a pas pu être appelée : ce programme s'exécute là où aucune bibliothèque externe n'est atteinte (comme avec « rdc bench »), la bibliothèque « {1} » n'a donc pas été cherchée.</value>
+  </data>
   <data name="VBDeclare_EntryPointNotFound_Verbose" xml:space="preserve">
     <value>{0} n'a pas pu être appelée : la bibliothèque « {1} » n'a pas de point d'entrée « {2} ».</value>
   </data>

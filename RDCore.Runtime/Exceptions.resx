@@ -316,6 +316,12 @@
   <data name="VBDeclare_LibraryNotFound_Verbose" xml:space="preserve">
     <value>{0} could not be called: the library '{1}' was not found.</value>
   </data>
+  <data name="VBAutomation_NoServers_Verbose" xml:space="preserve">
+    <value>{0} could not be made: this program runs where no automation server is reached (as under 'rdc bench', or on a platform that has none).</value>
+  </data>
+  <data name="VBDeclare_NoOutsideWorld_Verbose" xml:space="preserve">
+    <value>{0} could not be called: this program runs where no external library is reached (as under 'rdc bench'), so the library '{1}' was not looked for.</value>
+  </data>
   <data name="VBDeclare_EntryPointNotFound_Verbose" xml:space="preserve">
     <value>{0} could not be called: the library '{1}' has no entry point '{2}'.</value>
   </data>
