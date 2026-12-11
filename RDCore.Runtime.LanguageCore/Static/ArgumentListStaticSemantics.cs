@@ -114,9 +114,14 @@ internal static class ArgumentListStaticSemantics
 
     // an `As Any` parameter - of a Declare, or of a library member (VarPtr) - takes a variable of any type but an array, which MS-VBA refuses there by its
     // name (observed in Excel: "Type mismatch"); an element of one it takes. A parameter of another procedure that has no declared
-    // type is one whose type is not resolved, and is not this.
+    // type is one whose type is not resolved, and is not this. `a()` is the array itself, as `a` is (MS-VBAL §5.6.13.1; Excel: "Type mismatch" for both).
     private static VBCompileErrorInfo? AnyError(StaticEvaluationContext context, VBTypeMemberSymbol procedure, VBParameterSymbol parameter, ExpressionNode argument)
     {
+        if (argument is IndexExpressionNode { Callee: SimpleNameExpressionNode } emptyList && IndexExpressionNode.IsEmptyArgumentList(emptyList.Arguments))
+        {
+            argument = emptyList.Callee;
+        }
+
         if (parameter.ResolvedType is not VBUnknownType || parameter is ParamArrayParameterSymbol
             || procedure is not (VBExternalFunctionMemberSymbol or VBExternalSubMemberSymbol) && procedure.GetProperty(SymbolProperties.ExternalTarget) is null
             || argument is not SimpleNameExpressionNode name
