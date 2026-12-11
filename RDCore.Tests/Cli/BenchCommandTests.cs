@@ -396,7 +396,7 @@ public sealed class BenchCommandTests
         StringAssert.Contains(failed.Error, "5");
     }
 
-    // a benchmark reaches no library: the error is still 53, as a program's handlers see it, and its message says why instead of "not found".
+    // a benchmark reaches no library: the error is 53, as a program's handlers see it, and its message says the library was not looked for.
     [TestMethod]
     [TestCategory(TestCategories.Slow)]
     public async Task ACaseThatCallsADeclare_FailsWithError53_AndSaysABenchReachesNoLibrary()
