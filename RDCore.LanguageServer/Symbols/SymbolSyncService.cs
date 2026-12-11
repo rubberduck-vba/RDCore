@@ -567,8 +567,11 @@ internal sealed class SymbolSyncService(
     }
 
     // what the names of another project's modules are bound against: its own modules, what it references, and its own name.
+    private WorkspaceComposition CompositionOf(Uri root, WorkspaceProject other, List<ParsedModule> modules, CancellationToken token)
+        => referencedProjects.Compose(root, other.Root, modules, token: token);
+
     private ISymbolResolver ResolverOf(Uri root, WorkspaceProject other, List<ParsedModule> modules, CancellationToken token)
-        => referencedProjects.Compose(root, other.Root, modules, token: token).Resolver;
+        => CompositionOf(root, other, modules, token).Resolver;
 
     // the projects the primary project references, each with its modules and what their names are bound against, as its own analysis binds them: they are
     // defined in its session as names of those projects (DefineSymbolsParams.Library), beside its own modules.
@@ -579,7 +582,7 @@ internal sealed class SymbolSyncService(
         {
             var root = SymbolUri.Root(project.Project.Root);
             var (_, modules) = CollectModules(project.Project.Root, root, token);
-            referenced.Add(new ReferencedProjectModules(project.Name, project.Priority, root, modules, ResolverOf(root, project.Project, modules, token)));
+            referenced.Add(new ReferencedProjectModules(project.Name, project.Priority, root, modules, CompositionOf(root, project.Project, modules, token)));
         }
 
         return referenced;

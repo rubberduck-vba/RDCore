@@ -159,17 +159,17 @@ internal sealed class WorkspaceProgramLoader(
             var projectRoot = each.Workspace.RootUri;
             var modules = Parsed(each.Workspace, projectRoot, problems, $"{each.Name}.", documents: null, define);
             var ownLibraries = LibrarySymbolProvider.Load(libraries, each.Workspace.Project, composed.Language);
-            var projectResolver = WorkspaceSymbolResolver.Compose(
+            var composition = WorkspaceSymbolResolver.ComposeWithScopes(
                 projectRoot, modules.Select(module => (module.Uri, module.Kind, module.Parse)), new IntrinsicSymbolResolver(composed.Is64Bit),
                 composed.Is64Bit, each.Name, scope, [.. new LibrarySymbolProvider(projectRoot, ownLibraries, composed.Is64Bit).ProvideSymbols()],
                 HostsOf(each.Workspace), ParsedModule.DirectivesOf(modules));
-            return new ReferencedProjectModules(each.Name, referenced.Priorities.GetValueOrDefault(each.Name), projectRoot, modules, projectResolver);
+            return new ReferencedProjectModules(each.Name, referenced.Priorities.GetValueOrDefault(each.Name), projectRoot, modules, composition);
         }).ToArray();
 
         IReadOnlyList<Symbol> librarySymbols =
         [
             .. new LibrarySymbolProvider(root, referenced, composed.Is64Bit).ProvideSymbols(),
-            .. projects.SelectMany(project => project.NamesFor(root, scope)),
+            .. projects.SelectMany(project => project.NamesFor(root)),
         ];
 
         var composition = WorkspaceSymbolResolver.ComposeWithScopes(

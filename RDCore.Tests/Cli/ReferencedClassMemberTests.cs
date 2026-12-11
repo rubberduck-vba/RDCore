@@ -773,7 +773,7 @@ public sealed class ReferencedClassMemberTests
         var app = Parsed(AppRoot, own);
         var appResolver = WorkspaceSymbolResolver.Compose(
             AppRoot, app.Select(module => (module.Uri, module.Kind, module.Parse)), new IntrinsicSymbolResolver(), true, "App",
-            libraries: [.. referenced.SelectMany(each => each.NamesFor(AppRoot, ImplicitDeclarationScope.Procedure))],
+            libraries: [.. referenced.SelectMany(each => each.NamesFor(AppRoot))],
             directives: ParsedModule.DirectivesOf(app));
 
         // the session reads the project's modules from its folder, as the host does.
@@ -824,10 +824,10 @@ public sealed class ReferencedClassMemberTests
     private static ReferencedProjectModules Composed(Project reference)
     {
         var modules = Parsed(reference.Root, reference.Modules);
-        var resolver = WorkspaceSymbolResolver.Compose(
+        var composition = WorkspaceSymbolResolver.ComposeWithScopes(
             reference.Root, modules.Select(module => (module.Uri, module.Kind, module.Parse)), new IntrinsicSymbolResolver(), true, reference.Name,
             directives: ParsedModule.DirectivesOf(modules));
-        return new ReferencedProjectModules(reference.Name, reference.Priority, reference.Root, modules, resolver);
+        return new ReferencedProjectModules(reference.Name, reference.Priority, reference.Root, modules, composition);
     }
 
     // the modules of the files, as rdc run makes them: each file's own, and its blocks', the parts of one name assembled (ParsedModule.Assemble). The

@@ -53,13 +53,14 @@ public sealed record class ParsedModule(Uri Uri, string Name, ModuleType Kind, M
 }
 
 // a project the session's project references (MS-VBAL §4.1), as its modules are defined in the session: addressed under its own root, bound among its own
-// project's names (Resolver), and named as the project at the precedence of the reference (DefineSymbolsParams.Library, LibraryPriority).
-public sealed record class ReferencedProjectModules(string Name, int Priority, Uri Root, IReadOnlyList<ParsedModule> Modules, ISymbolResolver Resolver)
+// project's names (Composition), and named as the project at the precedence of the reference (DefineSymbolsParams.Library, LibraryPriority).
+public sealed record class ReferencedProjectModules(string Name, int Priority, Uri Root, IReadOnlyList<ParsedModule> Modules, WorkspaceComposition Composition)
 {
-    // the names the project gives the project that references it (ReferencedProjectSymbols.Of), at the precedence of the reference.
-    public IEnumerable<Symbol> NamesFor(Uri sessionRoot, ImplicitDeclarationScope scope)
-        => ReferencedProjectSymbols.Of(
-            sessionRoot, Name, [.. Modules.SelectMany(module => SessionDefinition.SymbolsOf(Root, module, Resolver, scope))], Priority);
+    public ISymbolResolver Resolver => Composition.Resolver;
+
+    // the names the project gives the project that references it (ReferencedProjectSymbols.Of) from its composition, as the language server's
+    // ReferencedProjectService gives them, at the precedence of the reference.
+    public IEnumerable<Symbol> NamesFor(Uri sessionRoot) => ReferencedProjectSymbols.Of(sessionRoot, Name, Composition.Symbols ?? [], Priority);
 }
 
 public enum SessionDefinitionPhase
