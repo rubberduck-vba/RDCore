@@ -22,7 +22,7 @@ using RDCore.SDK.Semantics.Flags;
 using RDCore.Runtime.LanguageCore.Static;
 using RDCore.Runtime.LanguageCore.Static.Abstract;
 using System.Collections.Concurrent;
-using System.Runtime.CompilerServices;
+using System.Collections.Immutable;
 using RDCore.Runtime.LanguageCore.Errors;
 
 namespace RDCore.Runtime.Semantics;
@@ -348,40 +348,61 @@ public sealed partial class RuntimeExpressionEvaluator
     /// (<see cref="RuntimeEvaluationContext.EnclosingWithBlock"/>). <see langword="null"/> for what no variable holds: a function's result, a member of an
     /// object.
     /// </param>
+    /// <param name="arrays">
+    /// With <paramref name="block"/>, the arrays the place's own expression subscripts, outermost first; for a place named from a <c>With</c> block, those
+    /// after the dot. Empty with no block.
+    /// </param>
     /// <returns>What <see cref="Evaluate"/> returns.</returns>
-    internal RuntimeSemanticsEvaluationResult EvaluatePlace(IRuntimeSession session, ExpressionNode place, RuntimeEvaluationContext context, out object? block)
+    internal RuntimeSemanticsEvaluationResult EvaluatePlace(IRuntimeSession session, ExpressionNode place, RuntimeEvaluationContext context, out object? block,
+        out ImmutableArray<VBArrayValue> arrays)
     {
         var node = BoundTreeOf(session, place, context);
         if (node is not (BoundIndex or BoundMember { IsLateBound: false, DeclaredClass: null }))
         {
             var value = EvaluateBoundNode(session, node, context);
-            block = node is BoundVariable ? BlockOfVariable(value) : null;
+            (block, arrays) = (node is BoundVariable ? BlockOfVariable(value) : null, []);
             return value;
         }
 
-        var traced = new StrongBox<object?>();
+        var traced = new PlaceTrace();
         var result = EvaluateBoundPlace(session, node, context, traced);
-        block = traced.Value;
+        (block, arrays) = (traced.Block, traced.Arrays);
         return result;
     }
 
-    // what EvaluateBoundNode evaluates a node to, the block of the place it is (EvaluatePlace) kept in block.
-    private RuntimeSemanticsEvaluationResult EvaluateBoundPlace(
-        IRuntimeSession session, BoundNode node, RuntimeEvaluationContext context, StrongBox<object?> block)
+    // what EvaluatePlace keeps of a place as its bound tree is evaluated: the block it is in, and the arrays its expression subscripts on the way.
+    private sealed class PlaceTrace
+    {
+        public object? Block;
+        public ImmutableArray<VBArrayValue> Arrays = [];
+
+        // a place in what was indexed (BlockOfElements): an array is one the place subscripts.
+        public void Indexed(RuntimeSemanticsEvaluationResult indexed)
+        {
+            Block = BlockOfElements(Block, indexed);
+            Arrays = Block is not null && HeldIn(indexed) is VBArrayValue array ? Arrays.Add(array) : [];
+        }
+
+        // a place no variable holds, as a member of an object or a function's result is: no block, and nothing subscripted on the way is the program's.
+        public void Leaves() => (Block, Arrays) = (null, []);
+    }
+
+    // what EvaluateBoundNode evaluates a node to, the block of the place it is and the arrays it subscripts (EvaluatePlace) kept in place.
+    private RuntimeSemanticsEvaluationResult EvaluateBoundPlace(IRuntimeSession session, BoundNode node, RuntimeEvaluationContext context, PlaceTrace place)
     {
         switch (node)
         {
             case BoundIndex index when !IsKnown(session, node) && !(AssumesVariables && index.Callee is BoundVariable):
-                var callee = EvaluateBoundPlace(session, index.Callee, context, block);
-                block.Value = BlockOfElements(block.Value, callee);
+                var callee = EvaluateBoundPlace(session, index.Callee, context, place);
+                place.Indexed(callee);
                 return IndexValue(session, context, index.Index, index.Index, callee);
 
             case BoundMember { IsLateBound: false } member when !IsKnown(session, node):
-                return EvaluateBoundMember(session, member, context, block);
+                return EvaluateBoundMember(session, member, context, place);
 
             default:
                 var value = EvaluateBoundNode(session, node, context);
-                block.Value = node is BoundVariable ? BlockOfVariable(value) : null;
+                (place.Block, place.Arrays) = (node is BoundVariable ? BlockOfVariable(value) : null, []);
                 return value;
         }
     }
@@ -480,13 +501,13 @@ public sealed partial class RuntimeExpressionEvaluator
     // once, and the member the object's class invokes for it is found once for each class the expression meets. Anything else - no object, an object the
     // session has no instance of, a member the class does not have - is what the late-bound evaluation does with the owner it was given.
     private RuntimeSemanticsEvaluationResult EvaluateBoundMember(IRuntimeSession session, BoundMember bound, RuntimeEvaluationContext context,
-        StrongBox<object?>? block = null)
+        PlaceTrace? place = null)
     {
         // the target of a member call is evaluated after its arguments; the target of the enclosing With block, which is no owner, was evaluated when
         // the block began.
         if (bound is not { Owner: { } target, Arguments: { } written })
         {
-            return EvaluateBoundMemberOf(session, bound, context, block: block);
+            return EvaluateBoundMemberOf(session, bound, context, place: place);
         }
 
         var statement = _statementCallNodes.ContainsKey(written);
@@ -499,12 +520,12 @@ public sealed partial class RuntimeExpressionEvaluator
 
         if (first is null)
         {
-            return EvaluateBoundMemberOf(session, bound, context, block: block);
+            return EvaluateBoundMemberOf(session, bound, context, place: place);
         }
 
         try
         {
-            return EvaluateBoundMemberOf(session, bound, context, first, block);
+            return EvaluateBoundMemberOf(session, bound, context, first, place);
         }
         finally
         {
@@ -512,18 +533,18 @@ public sealed partial class RuntimeExpressionEvaluator
         }
     }
 
-    // first: what the arguments made, evaluated ahead of the target, which is settled once the target is evaluated. block: the block the member is in, when
-    // it is a place (EvaluatePlace).
+    // first: what the arguments made, evaluated ahead of the target, which is settled once the target is evaluated. place: the block the member is in and the
+    // arrays it subscripts, when it is a place (EvaluatePlace).
     private RuntimeSemanticsEvaluationResult EvaluateBoundMemberOf(IRuntimeSession session, BoundMember bound, RuntimeEvaluationContext context,
-        ArgumentCalls? first = null, StrongBox<object?>? block = null)
+        ArgumentCalls? first = null, PlaceTrace? place = null)
     {
         // no owner: the object is the target of the enclosing With block, and a record there is in the block the With block found it in.
         var ownerResult = bound.Owner is { } ownerNode
-            ? block is null ? EvaluateBoundNode(session, ownerNode, context) : EvaluateBoundPlace(session, ownerNode, context, block)
+            ? place is null ? EvaluateBoundNode(session, ownerNode, context) : EvaluateBoundPlace(session, ownerNode, context, place)
             : EvaluateOwner(session, context, bound.Access);
-        if (block is not null && bound.Owner is null)
+        if (place is not null && bound.Owner is null)
         {
-            block.Value = context.EnclosingWithBlock;
+            place.Block = context.EnclosingWithBlock;
         }
 
         if (first is not null)
@@ -575,10 +596,13 @@ public sealed partial class RuntimeExpressionEvaluator
 
         // a field of a record is in the block the record is in, and an element of an array field in the array's, when it is resizable; what a member of an
         // object is, no variable holds.
-        if (block is not null)
+        if (place is not null && UnwrappedOwner(owner) is not VBUserDefinedTypeValue)
         {
-            block.Value = UnwrappedOwner(owner) is not VBUserDefinedTypeValue ? null
-                : !isCall && bound.Arguments is not null ? BlockOfElements(block.Value, result) : block.Value;
+            place.Leaves();
+        }
+        else if (place is not null && !isCall && bound.Arguments is not null)
+        {
+            place.Indexed(result);
         }
 
         // a public variable of the object, given arguments, is what they index.

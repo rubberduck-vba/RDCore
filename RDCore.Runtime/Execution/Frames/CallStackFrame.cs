@@ -37,8 +37,9 @@ public sealed record class CallStackFrame(SyntaxNodeId NodeId, StaticSymbol Stat
     private SymbolAddressTable? _addresses;
     private HashSet<SemanticId>? _declared;
 
-    // what a block keeps by its opener: a With's target, and for a record a variable holds the block of memory the record is in; a Select Case's value.
-    private readonly record struct BlockEntry(VBTypedValue Target, object? Block);
+    // what a block keeps by its opener: a With's target, and for a record a variable holds the block of memory the record is in and the arrays its expression
+    // subscripts (LocksArray); a Select Case's value.
+    private readonly record struct BlockEntry(VBTypedValue Target, object? Block, ImmutableArray<VBArrayValue> Arrays);
 
     // what few activations have - a ByRef alias by address, a block, a loop, a GoSub, a variable declared at a stop - is kept apart, made when it is first
     // needed: an activation that has none is that much smaller, and most calls make one that has none.
@@ -935,9 +936,13 @@ public sealed record class CallStackFrame(SyntaxNodeId NodeId, StaticSymbol Stat
     /// For a <c>With</c> block of a record a variable holds, the block of memory the record is in (<c>RuntimeEvaluationContext.EnclosingWithBlock</c>),
     /// kept in the same entry as the target; otherwise <see langword="null"/>.
     /// </param>
-    public void SetBlockState(int openerOffset, VBTypedValue value, object? block = null)
+    /// <param name="arrays">
+    /// For a <c>With</c> block of a record a variable holds, the arrays its own expression subscripts, outermost first: what the block locks while it is
+    /// open (<see cref="LocksArray"/>).
+    /// </param>
+    public void SetBlockState(int openerOffset, VBTypedValue value, object? block = null, ImmutableArray<VBArrayValue> arrays = default)
     {
-        (Occasionally.BlockState ??= [])[openerOffset] = new(value, block);
+        (Occasionally.BlockState ??= [])[openerOffset] = new(value, block, arrays.IsDefault ? [] : arrays);
         _ = _occasional!.SelectorPayloads?.Remove(openerOffset);
     }
 
@@ -1690,6 +1695,40 @@ public sealed record class CallStackFrame(SyntaxNodeId NodeId, StaticSymbol Stat
             {
                 return true;
             }
+        }
+
+        // a With block of a record an array holds keeps a place in the array until its End With, or until the activation returns, wherever the program
+        // jumps meanwhile (MS-VBA, observed in Excel): it locks each resizable array its own expression subscripts, and a fixed-size one a resizable one
+        // comes after in that expression, whose Erase would free that one. A block nested in it locks what it subscripts after the dot, the outer block
+        // what it does. A record Let over a record that holds one gives the field another array, which no block locks.
+        if (_occasional?.BlockState is { } blockState)
+        {
+            foreach (var entry in blockState.Values)
+            {
+                if (Locks(entry.Arrays, array))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    // whether a block whose expression subscripts arrays, outermost first, locks array: one of them that shares its cells, resizable or followed by a
+    // resizable one.
+    private static bool Locks(ImmutableArray<VBArrayValue> arrays, VBArrayValue array)
+    {
+        var resizableAfter = false;
+        for (var at = arrays.Length - 1; at >= 0; at--)
+        {
+            var subscripted = arrays[at];
+            if ((resizableAfter || subscripted is not VBFixedSizeArrayValue) && ReferenceEquals(subscripted.CellAt(0), array.CellAt(0)))
+            {
+                return true;
+            }
+
+            resizableAfter |= subscripted is not VBFixedSizeArrayValue;
         }
 
         return false;

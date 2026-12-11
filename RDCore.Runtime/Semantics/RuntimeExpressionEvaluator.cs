@@ -3349,7 +3349,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
                 return record is not null;
 
             case IndexExpressionNode element when !element.Arguments.IsDefaultOrEmpty && DenotesAVariable(session, context, element.Callee):
-                var callee = EvaluatePlace(session, element.Callee, context, out block);
+                var callee = EvaluatePlace(session, element.Callee, context, out block, out _);
                 if (callee.Result is not VBArrayValue { IsIndeterminate: false, ItemType: VBUserDefinedType } array)
                 {
                     return false;
@@ -3502,7 +3502,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
         }
         else
         {
-            var callee = EvaluatePlace(session, element.Callee, context, out block);
+            var callee = EvaluatePlace(session, element.Callee, context, out block, out _);
             held = callee.IsSuccess ? callee.Result : null;
         }
 
@@ -3623,7 +3623,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
             }
             else if (failed is null && DenotesAVariable(session, context, owner))
             {
-                held = EvaluatePlace(session, owner, context, out block).Result;
+                held = EvaluatePlace(session, owner, context, out block, out _).Result;
             }
         }
         else

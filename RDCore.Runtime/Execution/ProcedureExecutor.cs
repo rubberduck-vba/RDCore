@@ -22,6 +22,7 @@ using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Runtime.Shared;
 using RDCore.Runtime.LanguageCore.Binding;
 using RDCore.Runtime.LanguageCore.Errors;
+using System.Collections.Immutable;
 
 namespace RDCore.Runtime.Execution;
 
@@ -1035,7 +1036,7 @@ public sealed class ProcedureExecutor(IStatementRuntimeSemanticsProvider stateme
             return RuntimeExecutionOutcome.InternalError;
         }
 
-        var targetResult = withTargets.Evaluate(session, withStatement, context, out var block);
+        var targetResult = withTargets.Evaluate(session, withStatement, context, out var block, out var arrays);
         if (!targetResult.IsSuccess)
         {
             return targetResult.IsInternalError ? RuntimeExecutionOutcome.InternalError : RuntimeExecutionOutcome.Error(targetResult.ErrorInfo!);
@@ -1048,7 +1049,7 @@ public sealed class ProcedureExecutor(IStatementRuntimeSemanticsProvider stateme
         var target = IsRecord(targetResult.Result!) && withTargets.DenotesAVariable(session, context, withStatement.WithExpression)
             ? targetResult.Result!
             : DataValues.Copy(targetResult.Result!);
-        OpenBlock(session, activation, instruction.Offset, target, block);
+        OpenBlock(session, activation, instruction.Offset, target, block, arrays);
 
         activation.Pc = instruction.Offset + 1;
         return null;
@@ -1057,13 +1058,15 @@ public sealed class ProcedureExecutor(IStatementRuntimeSemanticsProvider stateme
     private static bool IsRecord(VBTypedValue value) => value is VBUserDefinedTypeValue or VBVariantValue { TypedValue: VBUserDefinedTypeValue };
 
     // a With block opened at opener, in either engine (MS-VBAL §5.4.2.21): one entry of the frame keeps its target, and for a record a variable holds,
-    // the block of memory the record is in, as the evaluation of the With expression found it (block): a place named from the block is in that block. An
+    // the block of memory the record is in, as the evaluation of the With expression found it (block): a place named from the block is in that block, and
+    // the arrays the expression subscripts, which the block locks (arrays; CallStackFrame.LocksArray). An
     // object, a Variant or an array the block holds is held until its End With (HoldForBlock), in the cell given when the activation held it before it had
     // a frame (CompiledActivation.GiveBlocks); a record is the variable's, or a copy only the block has, and is not held.
     internal static void OpenBlock(
-        IRuntimeSession session, CallStackFrame frame, int opener, VBTypedValue target, object? block = null, ValueBindingHandle? given = null)
+        IRuntimeSession session, CallStackFrame frame, int opener, VBTypedValue target, object? block = null, ImmutableArray<VBArrayValue> arrays = default,
+        ValueBindingHandle? given = null)
     {
-        frame.SetBlockState(opener, target, block);
+        frame.SetBlockState(opener, target, block, arrays);
         if (given is not null)
         {
             frame.GiveBlockHolder(opener, given);

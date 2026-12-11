@@ -21,6 +21,7 @@ using RDCore.SDK.Semantics.Context;
 using RDCore.SDK.Semantics.Facts;
 using RDCore.SDK.Semantics.Flags;
 using RDCore.Runtime.LanguageCore.Errors;
+using System.Collections.Immutable;
 
 namespace RDCore.Runtime.Execution;
 
@@ -44,10 +45,15 @@ public sealed class WithTargetEvaluator(RuntimeExpressionEvaluator expressionEva
     /// For a record a variable holds, the block it is in, as the evaluation found it (<see cref="RuntimeEvaluationContext.EnclosingWithBlock"/>);
     /// otherwise <see langword="null"/>.
     /// </param>
-    public RuntimeSemanticsEvaluationResult Evaluate(IRuntimeSession session, WithStatementNode node, RuntimeEvaluationContext context, out object? block)
+    /// <param name="arrays">
+    /// With <paramref name="block"/>, the arrays the target's own expression subscripts, which the block locks while it is open
+    /// (<c>CallStackFrame.LocksArray</c>); otherwise empty.
+    /// </param>
+    public RuntimeSemanticsEvaluationResult Evaluate(IRuntimeSession session, WithStatementNode node, RuntimeEvaluationContext context, out object? block,
+        out ImmutableArray<VBArrayValue> arrays)
     {
-        block = null;
-        var targetResult = expressionEvaluator.EvaluatePlace(session, node.WithExpression, context, out var inBlock);
+        (block, arrays) = (null, []);
+        var targetResult = expressionEvaluator.EvaluatePlace(session, node.WithExpression, context, out var inBlock, out var subscripted);
         if (!targetResult.IsSuccess)
         {
             return targetResult;
@@ -61,7 +67,7 @@ public sealed class WithTargetEvaluator(RuntimeExpressionEvaluator expressionEva
         var result = isVariable
             ? RuntimeSemanticsEvaluationResult.Success(target)
             : withStatement.Evaluate(session, new(), node, target);
-        block = isVariable ? inBlock : null;
+        (block, arrays) = isVariable ? (inBlock, subscripted) : (null, []);
         if (observation is { IsSuspended: false })
         {
             Observe(observation, session, node, target, result);

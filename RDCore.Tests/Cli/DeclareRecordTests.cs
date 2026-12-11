@@ -326,6 +326,39 @@ public sealed class DeclareRecordTests
                 "Debug.Print t & \" | \" & s(0) & \" \" & s(1)",
             ]));
 
+    // a With block of a field of an element of a resizable array locks the array: a ReDim Preserve of it raises 10 and leaves it where it was, so what
+    // RtlMoveMemory writes from the block afterwards lands in the element, past the field into the next one (MS-VBA, observed in Excel). Prints the error,
+    // the upper bound, a and s.
+    [TestMethod]
+    public async Task AFieldFromAWithBlockOfAnElement_AfterAReDimTheBlockRefused_IsWhereItWasInTheArray()
+        => CollectionAssert.AreEqual(new[] { "10 1 | 1 2 70 80 | 5 6 7 8 | 70 80" }, await Run(
+            string.Join("\r\n",
+                "Private Type Pair",
+                "    X As Long",
+                "    Y As Long",
+                "End Type",
+                "Private Type Quad",
+                "    A As Long",
+                "    P As Pair",
+                "    D As Long",
+                "End Type",
+                "Private Declare PtrSafe Sub CopyMemory Lib \"kernel32\" Alias \"RtlMoveMemory\" (destination As Any, source As Any, ByVal length As LongPtr)"),
+            [
+                "Dim a() As Quad, s(1) As Long, e As Long, i As Long, t As String",
+                "ReDim a(1)",
+                "For i = 0 To 1: a(i).A = 4 * i + 1: a(i).P.X = 4 * i + 2: a(i).P.Y = 4 * i + 3: a(i).D = 4 * i + 4: Next",
+                "s(0) = 70: s(1) = 80",
+                "On Error Resume Next",
+                "With a(0).P",
+                "ReDim Preserve a(3)",
+                "e = Err.Number",
+                "CopyMemory .Y, s(0), 8",
+                "End With",
+                "t = e & \" \" & UBound(a)",
+                "For i = 0 To 1: t = t & \" | \" & a(i).A & \" \" & a(i).P.X & \" \" & a(i).P.Y & \" \" & a(i).D: Next",
+                "Debug.Print t & \" | \" & s(0) & \" \" & s(1)",
+            ]));
+
     // a statement in a With block of each of the blocks (" > " between them), the first outermost.
     private static string[] InBlocks(string blocks, string statement)
     {
