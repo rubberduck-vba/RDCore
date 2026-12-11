@@ -641,8 +641,8 @@ internal sealed partial class ProcedureAnalysis
             case InstructionKind.Simple when instruction.Node is MidStatementNode mid:
                 return MidOf(instruction.Offset, mid);
 
-            // MS-VBAL §5.4.2.23: a Debug.Assert, whose condition is evaluated as an If's is (StatementRuntimeSemanticsProvider.ExecuteAssert): what it
-            // breaks at is the interpreter's (ProcedureEmitter).
+            // MS-VBAL §5.4.2.23: a Debug.Assert, whose condition is evaluated as an If's is (StatementRuntimeSemanticsProvider.ExecuteAssert): when it is
+            // false, the interpreter runs the statement, which breaks there (ProcedureEmitter).
             case InstructionKind.Simple when instruction.Node is DebugAssertStatementNode assert:
                 return Condition(assert.Condition) is { } asserted ? new AssertStep(instruction.Offset, asserted) : Refused(instruction);
 
