@@ -67,6 +67,20 @@ public sealed class DeclareTests
             "CopyLong l(0), m(0), 12",
             "Debug.Print CStr(l(0)) & l(1) & l(2)"));
 
+    // 4 KB holding every value a byte has: each byte the function wrote comes back, and the array it copied from comes back as it was. (i * 7) Mod 256 is
+    // 255 at 73, and 249 at 4095.
+    [TestMethod]
+    public async Task FourKilobytesOfAnArray_PassedAsAny_ComeBackAsTheFunctionLeftThem()
+        => CollectionAssert.AreEqual(new[] { "0 0 255 0 249" }, await Run(CopyMemory,
+            "Dim a(4095) As Byte, b(4095) As Byte, i As Long, wrong As Long, changed As Long",
+            "For i = 0 To 4095: b(i) = (i * 7) Mod 256: Next",
+            "CopyMemory a(0), b(0), 4096",
+            "For i = 0 To 4095",
+            "    If a(i) <> (i * 7) Mod 256 Then wrong = wrong + 1",
+            "    If b(i) <> (i * 7) Mod 256 Then changed = changed + 1",
+            "Next",
+            "Debug.Print CStr(wrong) & \" \" & changed & \" \" & a(73) & \" \" & a(0) & \" \" & a(4095)"));
+
     [TestMethod]
     public async Task ASub_IsCalledWithANumberByValue()
         => CollectionAssert.AreEqual(new[] { "slept" }, await Run(
