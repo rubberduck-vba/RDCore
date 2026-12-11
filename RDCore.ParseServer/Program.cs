@@ -26,7 +26,11 @@ namespace RDCore.ParseServer;
 
 public class Program
 {
-    public static Task<int> Main(string[] args) => new RDCoreParserAppHost().RunMainAsync(args);
+    public static Task<int> Main(string[] args)
+    {
+        RDCore.SDK.Logging.StartupTimeline.Mark("main");
+        return new RDCoreParserAppHost().RunMainAsync(args);
+    }
 }
 
 public class RDCoreParserAppHost : RDCorePlatformServerHost<RDCoreParserApp>

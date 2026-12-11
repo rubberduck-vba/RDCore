@@ -74,6 +74,7 @@ public class Program
 
     private static async Task<int> MainAsync(string[] args)
     {
+        RDCore.SDK.Logging.StartupTimeline.Mark("main");
         // in every mode, a form ported to RDForms declares what its .xaml does, as RDForms reads it: the bench and rdc build read its .rdform's form so.
         RDCore.SDK.Workspace.Forms.FormDesigner.Register(RDCore.Forms.Xaml.FormXamlDocumentReader.Instance);
         var mode = Environment.GetEnvironmentVariable(RDCoreServerProcess.ModeEnvironmentVariable);

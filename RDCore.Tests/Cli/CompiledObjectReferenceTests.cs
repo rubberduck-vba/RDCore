@@ -156,7 +156,10 @@ public sealed class CompiledObjectReferenceTests
             "    Debug.Print \"end\"");
 
     // each loop gives a reference on, as many times as it turns: a long loop allocates no more than a short one.
+    // no other test runs beside it: a collection that another test's allocations bring on in the middle of a loop shows in what the thread of the run
+    // allocated.
     [TestMethod]
+    [DoNotParallelize]
     [DataRow("TakeWidget W", DisplayName = "to a parameter of its class")]
     [DataRow("TakeShape W", DisplayName = "to a parameter of an interface it implements")]
     [DataRow("TakeObject W", DisplayName = "to a parameter declared As Object")]

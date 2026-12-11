@@ -26,4 +26,10 @@ internal interface ILightActivation
     /// The procedure the activation runs, which its frame names (<see cref="CallStackFrame.Procedure"/>): known of it without making the frame.
     /// </summary>
     SDK.Model.Symbols.Abstract.VBTypeMemberSymbol? Procedure { get; }
+
+    /// <summary>
+    /// The <c>Option</c> directives the activation runs under (MS-VBAL §5.2.1), which its frame has (<see cref="CallStackFrame.Directives"/>): known of it
+    /// without making the frame.
+    /// </summary>
+    SDK.Model.Symbols.ModuleDirectives Directives { get; }
 }

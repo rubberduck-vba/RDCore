@@ -66,6 +66,8 @@
     <EmbeddedResource Include="Bench\Corpus\*.bas;Bench\Corpus\*.cls" LogicalName="Bench/Corpus/%(Filename)%(Extension)" />
     <!-- the Excel automation cases of rdc bench-msvba: ExcelCases.bas runs on both sides, Program.bas is the RD-VBA program that calls it. -->
     <EmbeddedResource Include="Bench\Excel\*.bas" LogicalName="Bench/Excel/%(Filename)%(Extension)" />
+    <!-- the Declare cases of rdc bench-msvba, 64-bit only: DeclareCases.bas runs on both sides, Program.bas is the RD-VBA program that calls it. -->
+    <EmbeddedResource Include="Bench\Declare\*.bas" LogicalName="Bench/Declare/%(Filename)%(Extension)" />
   </ItemGroup>
 
   <ItemGroup>

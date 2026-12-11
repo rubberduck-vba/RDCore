@@ -31,6 +31,8 @@
     href: benchmarks/standard-library.md
   - name: Excel Automation
     href: benchmarks/excel-automation.md
+  - name: Declare Calls
+    href: benchmarks/declare-calls.md
 - name: Diagnostics
   href: diagnostics/index.md
 - name: Contributors

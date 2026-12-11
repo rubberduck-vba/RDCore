@@ -1440,9 +1440,10 @@ public sealed record class CallStackFrame(SyntaxNodeId NodeId, StaticSymbol Stat
 
     /// <summary>
     /// Whether the activation holds variables its body does not lay out, which it lets go of when it returns: the locals an edit relaid it with
-    /// (<see cref="EditedLocals"/>), and the cells of locals and blocks an edit took out of its procedure (<see cref="RetiredCells"/>).
+    /// (<see cref="EditedLocals"/>), the cells of locals and blocks an edit took out of its procedure (<see cref="RetiredCells"/>), and the locals declared by
+    /// statements typed where the program waited (<see cref="DeclaredAtAStop"/>).
     /// </summary>
-    internal bool HoldsWhatAnEditLeft => _occasional is { EditedLocals: not null } or { RetiredCells.Count: > 0 };
+    internal bool HoldsWhatItsBodyDoesNotLayOut => _occasional is { EditedLocals: not null } or { RetiredCells.Count: > 0 } or { DeclaredAtAStop.Count: > 0 };
 
     /// <summary>
     /// Declares <paramref name="symbol"/> on this frame as a <c>ByRef</c> reference parameter binding

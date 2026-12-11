@@ -18,9 +18,10 @@ modules hold what the cases call. The pages below give each case's source, as it
 | [Variables and parameters](variables-and-parameters.md) | `Slots.bas` | Parameters and locals, a module variable, a `Static` local |
 | [Standard library](standard-library.md) | `StdLib.bas` | One function of the standard library a case |
 | [Excel automation](excel-automation.md) | `ExcelCases.bas` | Cells of a sheet read and written, as a block and cell by cell |
+| [Declare calls](declare-calls.md) | `DeclareCases.bas` | Native functions called through `Declare`, one case for each way an argument crosses |
 
-The Excel automation cases are not part of the corpus. They need Excel, so they are measured in the reference run only
-(see [Measuring MS-VBA](#measuring-ms-vba)).
+The Excel automation and Declare cases are not part of the corpus: they are measured in the reference run only (see
+[Measuring MS-VBA](#measuring-ms-vba)), the Declare cases on 64-bit Excel.
 
 ## Running the benchmarks
 
@@ -62,20 +63,24 @@ VBA project object model" setting (File > Options > Trust Center > Trust Center 
 rdc bench-msvba
 ```
 
-It runs the corpus and the Excel automation cases in MS-VBA, in a hidden Excel, and in RD-VBA, in alternated rounds: MS-VBA first in odd rounds,
-RD-VBA first in even rounds. RD-VBA warms each case of the corpus up as `rdc bench` does; MS-VBA runs it twice untimed first, since it compiles a
-procedure once, the first time it is called. The command keeps the fastest run of each case on each side, over all the rounds, and writes the
-figures to `msvba.json`. Nothing is written unless every case has a figure on both sides.
+It runs three sections in MS-VBA, in a hidden Excel, and in RD-VBA: the corpus (`corpus`), the Excel automation cases (`excel`) and the Declare cases
+(`declare`). Each section runs in alternated rounds of its own: MS-VBA first in odd rounds, RD-VBA first in even rounds. RD-VBA warms each case of
+the corpus up as `rdc bench` does; MS-VBA runs it twice untimed first, since it compiles a procedure once, the first time it is called. The command
+keeps the fastest run of each case on each side, over all the rounds, and writes the figures to `msvba.json`. Nothing is written unless every case
+has a figure on both sides. On 32-bit Excel the Declare section is not run, and the file keeps the one it has.
 
 | Option | What it does |
 |---|---|
 | `--out <file>`, `-o <file>` | Writes the figures to that file instead of `msvba.json`. |
-| `--rounds <n>` | Runs `n` rounds (5 by default). |
-| `--excel-rounds <n>` | Runs the Excel automation cases in the first `n` rounds (3 by default; 0 runs none). |
-| `--runs <n>`, `-r <n>` | Runs each case of the corpus `n` times a round (7 by default). |
+| `--only <sections>` | Runs only the sections named, separated by commas (`corpus`, `excel`, `declare`), and rewrites them in the existing file, which keeps its other sections as they are. The file must exist. |
+| `--rounds <n>` | Runs `n` rounds of the corpus and of the Declare cases (5 by default). |
+| `--excel-rounds <n>` | Runs `n` rounds of the Excel automation cases (3 by default). |
+| `--runs <n>`, `-r <n>` | Runs each case of the corpus and each Declare case `n` times a round (7 by default). |
 | `--excel-runs <n>` | Runs each Excel automation case `n` times a round (5 by default). |
 
-The file's `method` line says how its rounds were run. The site's MS-VBA figures come from `RDCore.CLI/Bench/Reference/msvba.json`.
+Each section of the file has its own stamp: the commit of `rdc`, the date, the Excel, the machine, and a `method` line that says how its rounds were
+run. The corpus's stamp is the file's `reference`, and its figures are `cases`; `excel` and `declare` each hold a `reference` and `cases` of their own.
+The site's MS-VBA figures come from `RDCore.CLI/Bench/Reference/msvba.json`.
 
 ## See also
 

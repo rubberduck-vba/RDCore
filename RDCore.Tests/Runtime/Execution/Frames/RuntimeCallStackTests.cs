@@ -136,6 +136,8 @@ public sealed class RuntimeCallStackTests
         public object Code { get; } = new();
 
         public VBTypeMemberSymbol? Procedure => frame.Procedure;
+
+        public ModuleDirectives Directives => frame.Directives;
     }
 
     private static VBProcedureMemberSymbol ProcedureNamed(string name)
@@ -166,6 +168,33 @@ public sealed class RuntimeCallStackTests
         Assert.IsTrue(sut.TryPush(frame));
 
         Assert.AreSame(frame.Procedure, sut.CurrentProcedure);
+    }
+
+    // the directives of the activation that runs are the top light's, read with no frame made of any light, as its procedure is: what a comparison made
+    // while compiled code runs reads (MS-VBAL §5.2.1.1).
+    [TestMethod]
+    public void TheDirectives_AreTheTopLightsOwn_WithNoFrameMade()
+    {
+        var sut = new RuntimeCallStack();
+        var storage = new SessionStorage(new SessionMemory(new FreeListManager(), PointerSize.x86));
+        var bottomFrame = Frame(storage) with { Directives = new ModuleDirectives(Compare: OptionCompare.Binary) };
+        var topFrame = Frame(storage) with { Directives = new ModuleDirectives(Compare: OptionCompare.Text) };
+        Assert.IsTrue(sut.TryPushLight(new Light(bottomFrame) { Fails = true }));
+        Assert.IsTrue(sut.TryPushLight(new Light(topFrame) { Fails = true }));
+
+        Assert.AreEqual(OptionCompare.Text, ((ICallStack)sut).Directives?.Compare);
+    }
+
+    // with no activation without a frame, the directives of the activation that runs are its frame's; with nothing on the stack, there are none.
+    [TestMethod]
+    public void TheDirectives_WithNoLight_AreTheCurrentFramesOwn()
+    {
+        var sut = new RuntimeCallStack();
+        Assert.IsNull(((ICallStack)sut).Directives);
+
+        Assert.IsTrue(sut.TryPush(Frame(new SessionStorage(new SessionMemory(new FreeListManager(), PointerSize.x86)))
+            with { Directives = new ModuleDirectives(Compare: OptionCompare.Text) }));
+        Assert.AreEqual(OptionCompare.Text, ((ICallStack)sut).Directives?.Compare);
     }
 
     [TestMethod]
