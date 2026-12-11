@@ -7,7 +7,8 @@ namespace RDCore.Tests.Cli;
 /// <summary>
 /// A procedure's address (<c>AddressOf</c>, <strong>MS-VBAL §5.6.16.8</strong>) is passed to no procedure of a native library
 /// (<strong>MS-VBAL §5.2.3.5</strong>): native code would call it, and RDCore runs none of the session's code that way yet. The call is refused with
-/// error 48, "Error in loading DLL", that names the parameter, on both engines, and before any native call is made (the SHA256 bench's B6, <c>CallWindowProc</c>).
+/// error 48, "Error in loading DLL", that names the parameter, on both engines, and before any native call is made
+/// (the SHA256 bench's B6, <c>CallWindowProc</c>).
 /// </summary>
 [TestClass]
 [TestCategory("MS-VBAL 5.2.3.5 External Procedure Declaration")]
