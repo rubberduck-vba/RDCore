@@ -137,7 +137,7 @@ public sealed class NativeCallService(INativePlatform platform) : INativeLibrary
             return true;
         }
 
-        // the value of each field of a record, as it crossed; none when one is what no handle is the handle of here.
+        // the value of each field of a record, as it crossed; none when one is an object, which has no handle here.
         private static object?[]? ValuesOf(NativeRecord record)
         {
             try
@@ -199,7 +199,7 @@ public sealed class NativeCallService(INativePlatform platform) : INativeLibrary
             return true;
         }
 
-        // a VARIANT that holds an object holds what no handle is the handle of here: it is read back as what it crosses as, nothing.
+        // a VARIANT the function left holding an object has no handle here: it is read back as Empty.
         private object? ReadField(IntPtr at, NativeField field) => field.Slot switch
         {
             NativeSlot.AnsiFixed => ReadAnsi(at, field.Length),

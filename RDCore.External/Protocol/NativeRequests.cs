@@ -89,12 +89,12 @@ public sealed record class NativeField
     public int Length { get; init; }
 
     /// <summary>
-    /// How many fields the field is: a run of fields of its slot and length, each <see cref="Stride"/> bytes after the one before.
+    /// How many fields the field is: 1, or a run of fields of its slot and length, each <see cref="Stride"/> bytes after the one before.
     /// </summary>
     public int Count { get; init; } = 1;
 
     /// <summary>
-    /// How many bytes apart the fields of a run are.
+    /// How many bytes apart the fields of a run are; 0 for a single field.
     /// </summary>
     public int Stride { get; init; }
 }
