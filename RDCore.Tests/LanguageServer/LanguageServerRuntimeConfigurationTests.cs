@@ -13,6 +13,6 @@ public sealed class LanguageServerRuntimeConfigurationTests
 
         var properties = JsonNode.Parse(File.ReadAllText(file))!["runtimeOptions"]!["configProperties"]!;
 
-        Assert.IsFalse(properties["System.Runtime.TieredPGO"]!.GetValue<bool>());
+        Assert.AreEqual(false, properties["System.Runtime.TieredPGO"]?.GetValue<bool>());
     }
 }
