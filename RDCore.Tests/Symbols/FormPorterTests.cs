@@ -236,9 +236,9 @@ public sealed class FormPorterTests
     [TestMethod]
     public void AFrxCitedByARootedName_IsNeverDeleted()
     {
-        var text = "VERSION 5.00\r\nBegin VB.Form Grid\r\n   Picture         =   \"" + Path.Combine(Path.GetTempPath(), "elsewhere", "Grid.frx")
+        var text = "VERSION 5.00\r\nBegin VB.Form Grid\r\n   Caption         =   \"" +Path.Combine(Path.GetTempPath(), "elsewhere", "Grid.frx")
             + "\":0000\r\nEnd\r\nAttribute VB_Name = \"Grid\"\r\nOption Explicit\r\n";
-        var files = Files(("Grid.frm", Windows1252.GetBytes(text)), ("Grid.frx", [1, 2, 3]));
+        var files = Files(("Grid.frm", Windows1252.GetBytes(text)), ("Grid.frx", [3, (byte)'G', (byte)'r', (byte)'d']));   // a readable record at 0: the caption "Grd"
 
         var changes = Port(files, "Grid").Edit.DocumentChanges!.ToArray();
 
@@ -266,7 +266,8 @@ public sealed class FormPorterTests
 
         var port = Port(files, "ExampleView");
 
-        Assert.IsGreaterThan(FormPorter.HistoryThreshold, (double)FromLine(frm, "Attribute VB_Name").Length / frm.Length, "the fixture keeps most of its text");
+        var share = (double)FromLine(frm, "Attribute VB_Name").Length / frm.Length;
+        Assert.IsGreaterThan(FormPorter.HistoryThreshold, share, "the fixture keeps most of its text");
         Assert.IsFalse(port.Findings.Any(finding => finding.Code == "portForm.historyWeak"));
     }
 
