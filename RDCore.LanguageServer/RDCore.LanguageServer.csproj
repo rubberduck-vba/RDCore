@@ -10,6 +10,9 @@
     <AssemblyTitle>RDCore Language Server</AssemblyTitle>
     <Description>The RDCore language server: assembles the platform from its manifest, coordinates its processes, and serves the Language Server Protocol to editors.</Description>
     <ProduceReferenceAssembly>False</ProduceReferenceAssembly>
+    <!-- dynamic PGO's tier-1 recompilation of start-up code is the largest CPU cost of the language server's first seconds. The SDK turns it off for every
+         server it starts; this keeps it off when an editor starts the language server itself. A DOTNET_TieredPGO the user sets still wins. -->
+    <TieredPGO>false</TieredPGO>
   </PropertyGroup>
 
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|AnyCPU'">
