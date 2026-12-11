@@ -731,7 +731,7 @@ public sealed class ReferencedClassMemberTests
         {
             stopped = result;
             Assert.AreEqual(ExecutionOutcome.Suspended, result.Outcome, result.ErrorMessage);
-            var edits = Composed(edited);
+            var edits = Composed(edited).Project;
             var changed = edits.Modules.Where(module => !referenced.Modules.Contains(edited.Modules.Single(source => source.Name == module.Name))).ToArray();
             foreach (var phase in new[] { SessionDefinitionPhase.DeclareTypes, SessionDefinitionPhase.Declare, SessionDefinitionPhase.Code })
             {
@@ -773,7 +773,7 @@ public sealed class ReferencedClassMemberTests
         var app = Parsed(AppRoot, own);
         var appResolver = WorkspaceSymbolResolver.Compose(
             AppRoot, app.Select(module => (module.Uri, module.Kind, module.Parse)), new IntrinsicSymbolResolver(), true, "App",
-            libraries: [.. referenced.SelectMany(each => ReferencedProjectSymbols.Of(AppRoot, each.Name, each.Composition.Symbols ?? [], each.Priority))],
+            libraries: [.. referenced.SelectMany(each => ReferencedProjectSymbols.Of(AppRoot, each.Project.Name, each.Symbols, each.Project.Priority))],
             directives: ParsedModule.DirectivesOf(app));
 
         // the session reads the project's modules from its folder, as the host does.
@@ -783,7 +783,7 @@ public sealed class ReferencedClassMemberTests
         provider.Compose(project.ProjectInfo, AppRoot);
 
         var errors = new List<string>();
-        foreach (var definition in SessionDefinitions.Of(AppRoot, app, appResolver, ImplicitDeclarationScope.Procedure, replace: true, referenced))
+        foreach (var definition in SessionDefinitions.Of(AppRoot, app, appResolver, ImplicitDeclarationScope.Procedure, replace: true, [.. referenced.Select(each => each.Project)]))
         {
             if (definition.ToRequest() is not { } request)
             {
@@ -821,13 +821,13 @@ public sealed class ReferencedClassMemberTests
     }
 
     // a referenced project's modules, parsed under its root, the names they declare bound among them.
-    private static ReferencedProjectModules Composed(Project reference)
+    private static (ReferencedProjectModules Project, IReadOnlyList<Symbol> Symbols) Composed(Project reference)
     {
         var modules = Parsed(reference.Root, reference.Modules);
         var composition = WorkspaceSymbolResolver.ComposeWithScopes(
             reference.Root, modules.Select(module => (module.Uri, module.Kind, module.Parse)), new IntrinsicSymbolResolver(), true, reference.Name,
             directives: ParsedModule.DirectivesOf(modules));
-        return new ReferencedProjectModules(reference.Name, reference.Priority, reference.Root, modules, composition);
+        return (new ReferencedProjectModules(reference.Name, reference.Priority, reference.Root, modules, composition.Resolver), composition.Symbols ?? []);
     }
 
     // the modules of the files, as rdc run makes them: each file's own, and its blocks', the parts of one name assembled (ParsedModule.Assemble). The

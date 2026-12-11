@@ -53,11 +53,8 @@ public sealed record class ParsedModule(Uri Uri, string Name, ModuleType Kind, M
 }
 
 // a project the session's project references (MS-VBAL §4.1), as its modules are defined in the session: addressed under its own root, bound among its own
-// project's names (Composition), and named as the project at the precedence of the reference (DefineSymbolsParams.Library, LibraryPriority).
-public sealed record class ReferencedProjectModules(string Name, int Priority, Uri Root, IReadOnlyList<ParsedModule> Modules, WorkspaceComposition Composition)
-{
-    public ISymbolResolver Resolver => Composition.Resolver;
-}
+// project's names (Resolver), and named as the project at the precedence of the reference (DefineSymbolsParams.Library, LibraryPriority).
+public sealed record class ReferencedProjectModules(string Name, int Priority, Uri Root, IReadOnlyList<ParsedModule> Modules, ISymbolResolver Resolver);
 
 public enum SessionDefinitionPhase
 {

@@ -165,12 +165,12 @@ internal sealed class WorkspaceProgramLoader(
             => ReferencedProjectSymbols.ReferencesOf(name, references.Select(next => next.Name), priorities, composing, reference =>
             {
                 var project = references.First(next => string.Equals(next.Name, reference, StringComparison.OrdinalIgnoreCase));
-                var each = Referenced(project, priorities, problemsOf);
+                var (each, symbols) = Referenced(project, priorities, problemsOf);
                 defined?.Add(each);
-                return each.Composition.Symbols;
+                return symbols;
             });
 
-        ReferencedProjectModules Referenced(ReferencedProgramWorkspace each, IReadOnlyDictionary<string, int> priorities, List<string> problemsOf)
+        (ReferencedProjectModules Project, IReadOnlyList<Symbol> Symbols) Referenced(ReferencedProgramWorkspace each, IReadOnlyDictionary<string, int> priorities, List<string> problemsOf)
         {
             var projectRoot = each.Workspace.RootUri;
             var modules = Parsed(each.Workspace, projectRoot, problemsOf, $"{each.Name}.", documents: null, define);
@@ -184,7 +184,8 @@ internal sealed class WorkspaceProgramLoader(
                     .. thoseOf.SelectMany(next => ReferencedProjectSymbols.Of(projectRoot, next.Name, next.Symbols, next.Priority)),
                 ],
                 HostsOf(each.Workspace), ParsedModule.DirectivesOf(modules));
-            return new ReferencedProjectModules(each.Name, priorities.GetValueOrDefault(each.Name), projectRoot, modules, composition);
+            return (new ReferencedProjectModules(each.Name, priorities.GetValueOrDefault(each.Name), projectRoot, modules, composition.Resolver),
+                composition.Symbols ?? []);
         }
 
         var defined = new List<ReferencedProjectModules>();

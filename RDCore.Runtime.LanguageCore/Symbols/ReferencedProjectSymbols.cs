@@ -14,11 +14,6 @@ namespace RDCore.Runtime.LanguageCore.Symbols;
 // RD-VBA addition: the default instance of an accessible predeclared class (§5.2.4.1.2) is a name of the referencing projects too, as it is of its own,
 // so Board.Reset calls Reset on the default instance of a class Board of a referenced project. §5.6.10 lists only the members of a global class's
 // default instance among a referenced project's names.
-/// <summary>
-/// A project another project references, composed: its name as the reference gives it, the precedence of the reference, and the symbols of its composition.
-/// </summary>
-public sealed record class ComposedReference(string Name, int Priority, IReadOnlyList<Symbol> Symbols);
-
 public static class ReferencedProjectSymbols
 {
     public static bool IsAccessible(VBModuleSymbol module)
@@ -157,7 +152,9 @@ public static class ReferencedProjectSymbols
         var composed = new List<ComposedReference>();
         foreach (var reference in references)
         {
-            if (composing.Contains(reference) || !priorities.TryGetValue(reference, out var priority) || symbolsOf(reference) is not { } symbols)
+            // a project referenced twice is one (RD-VBAL §2.2.3.2).
+            if (composing.Contains(reference) || composed.Any(each => string.Equals(each.Name, reference, StringComparison.OrdinalIgnoreCase))
+                || !priorities.TryGetValue(reference, out var priority) || symbolsOf(reference) is not { } symbols)
             {
                 continue;
             }
@@ -203,3 +200,8 @@ public static class ReferencedProjectSymbols
     private static Symbol Tagged(Symbol symbol, string projectName, int priority)
         => symbol.With(SymbolProperties.Library, projectName).With(SymbolProperties.LibraryPriority, priority).With(SymbolProperties.OfSourceProject, true);
 }
+
+/// <summary>
+/// A project another project references, composed: its name as the reference gives it, the precedence of the reference, and the symbols of its composition.
+/// </summary>
+public sealed record class ComposedReference(string Name, int Priority, IReadOnlyList<Symbol> Symbols);

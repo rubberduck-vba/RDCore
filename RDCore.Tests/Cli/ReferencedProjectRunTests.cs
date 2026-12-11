@@ -389,6 +389,24 @@ public sealed class ReferencedProjectRunTests
         StringAssert.Contains(error, NameConflicts);
     }
 
+    // MS-VBAL §4.1: a project named as the standard library, which is referenced before every reference and has no precedence among them, gives the project
+    // that references it no names, as the language server gives none (ReferencedProjectService.ProjectsReferencedBy): its class is no name the run binds.
+    [TestMethod]
+    public async Task AReferencedProjectNamedAsTheStandardLibrary_GivesNoNames_AsTheLanguageServerGivesNone()
+    {
+        var fileSystem = new MockFileSystem();
+        WriteWorkspace(fileSystem, Root, ["NavalConsole", "NavalLib"],
+            ("NavalConsole", "NavalConsole", ["VBA"], [("Program.bas", Program)]),
+            ("NavalLib", "VBA", [], [("Greetings.bas", Greetings), ("GridCoord.cls", GridCoord)]));
+
+        var (exit, output, error) = await RunAsync(fileSystem);
+
+        Assert.AreEqual(ProgramRunner.Refused, exit);
+        Assert.IsEmpty(output);
+        StringAssert.Contains(error, "The declared type 'GridCoord' could not be resolved.");
+        StringAssert.Contains(error, "Variable not defined: Greeting");
+    }
+
     private const string NameConflicts = "Name conflicts with existing module, project, or object library";
 
     // App, which references Lib, each with the project constant X as given (null: none): what the #If of each reads X as, as the program prints it.
