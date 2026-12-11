@@ -24,7 +24,7 @@ namespace RDCore.External.Native;
 /// </remarks>
 internal static class NativeCalls
 {
-    private static readonly ConcurrentDictionary<string, DynamicMethod> Methods = new(StringComparer.Ordinal);
+    private static readonly ConcurrentDictionary<string, Thunk> Thunks = new(StringComparer.Ordinal);
 
     private static readonly MethodInfo ClearLastError = typeof(Marshal).GetMethod(nameof(Marshal.SetLastSystemError))!;
     private static readonly MethodInfo ReadLastError = typeof(Marshal).GetMethod(nameof(Marshal.GetLastSystemError))!;
@@ -38,31 +38,32 @@ internal static class NativeCalls
     /// <param name="arguments">The arguments, each a value of the type <paramref name="takes"/> says.</param>
     /// <param name="lastError">The system error code the function left.</param>
     /// <returns>What it returned, boxed; <see langword="null"/> for a function that returns nothing.</returns>
-    public static object? Invoke(IntPtr function, Type returns, Type[] takes, object?[] arguments, out int lastError)
-    {
-        var method = Methods.GetOrAdd(KeyOf(returns, takes), _ => Emit(returns, takes));
-        object?[] passed = [function, 0, .. arguments];
-        var returned = method.Invoke(null, passed);
-        lastError = (int)passed[1]!;
-        return returned;
-    }
+    public static object? Invoke(IntPtr function, Type returns, Type[] takes, object?[] arguments, out int lastError) =>
+        Thunks.GetOrAdd(KeyOf(returns, takes), _ => Emit(returns, takes))(function, arguments, out lastError);
+
+    // one emitted method per signature, called through a delegate: a reflection call would copy the arguments into an array of its own and check each one.
+    private delegate object? Thunk(IntPtr function, object?[] arguments, out int lastError);
 
     private static string KeyOf(Type returns, Type[] takes) => $"{returns.FullName}({string.Join(",", takes.Select(type => type.FullName))})";
 
-    // (IntPtr function, ref int lastError, arguments...): the error is cleared before the call and read after it, the result kept meanwhile.
-    private static DynamicMethod Emit(Type returns, Type[] takes)
+    // (IntPtr function, object?[] arguments, out int lastError): each argument unboxed from the array, the error cleared right before the call and read
+    // right after it, the result kept meanwhile and boxed.
+    private static Thunk Emit(Type returns, Type[] takes)
     {
-        var method = new DynamicMethod("RDCore.Declare", returns, [typeof(IntPtr), typeof(int).MakeByRefType(), .. takes], typeof(NativeCalls).Module, skipVisibility: true);
+        Type[] parameters = [typeof(IntPtr), typeof(object[]), typeof(int).MakeByRefType()];
+        var method = new DynamicMethod("RDCore.Declare", typeof(object), parameters, typeof(NativeCalls).Module, skipVisibility: true);
         var il = method.GetILGenerator();
-
-        il.Emit(OpCodes.Ldc_I4_0);
-        il.Emit(OpCodes.Call, ClearLastError);
 
         for (var index = 0; index < takes.Length; index++)
         {
-            il.Emit(OpCodes.Ldarg, (short)(index + 2));
+            il.Emit(OpCodes.Ldarg_1);
+            il.Emit(OpCodes.Ldc_I4, index);
+            il.Emit(OpCodes.Ldelem_Ref);
+            il.Emit(OpCodes.Unbox_Any, takes[index]);
         }
 
+        il.Emit(OpCodes.Ldc_I4_0);
+        il.Emit(OpCodes.Call, ClearLastError);
         il.Emit(OpCodes.Ldarg_0);
         il.EmitCalli(OpCodes.Calli, CallingConvention.Winapi, returns, takes);
 
@@ -72,17 +73,22 @@ internal static class NativeCalls
             il.Emit(OpCodes.Stloc, result);
         }
 
-        il.Emit(OpCodes.Ldarg_1);
+        il.Emit(OpCodes.Ldarg_2);
         il.Emit(OpCodes.Call, ReadLastError);
         il.Emit(OpCodes.Stind_I4);
 
         if (result is not null)
         {
             il.Emit(OpCodes.Ldloc, result);
+            il.Emit(OpCodes.Box, returns);
+        }
+        else
+        {
+            il.Emit(OpCodes.Ldnull);
         }
 
         il.Emit(OpCodes.Ret);
-        return method;
+        return method.CreateDelegate<Thunk>();
     }
 }
 
