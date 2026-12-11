@@ -30,8 +30,8 @@ namespace RDCore.Runtime.Execution.External.Native;
 /// </remarks>
 internal static class NativeRecords
 {
-    // one field of the copy, and what puts back into the type what the function left in it.
-    private sealed record class Leaf(NativeField Field, Action<object?> TakeBack);
+    // one field of the copy, the value it holds, and what puts back into the type what the function left in it.
+    private sealed record class Leaf(NativeField Field, object? Value, Action<object?> TakeBack);
 
     /// <summary>
     /// Describes the copy of <paramref name="value"/>, and what takes back into it what the function left in the copy.
@@ -42,7 +42,7 @@ internal static class NativeRecords
     /// <param name="takeBack">Takes back what the function left in each field, in the order of the copy's fields.</param>
     /// <returns><see langword="false"/> when the type holds a field that cannot be passed yet.</returns>
     public static bool TryDescribe(VBUserDefinedTypeValue value, int pointerWidth, out NativeRecord record, out Action<ExternalValue> takeBack)
-        => TryDescribe(value, pointerWidth, null, out record, out takeBack);
+        => TryDescribe(value, pointerWidth, null, [], out record, out takeBack);
 
     /// <summary>
     /// Describes the copy of a record passed for one of its fields given to an <c>As Any</c> parameter. MS-VBA passes the record where it is in memory,
@@ -60,21 +60,21 @@ internal static class NativeRecords
         out Action<ExternalValue> takeBack)
     {
         var firsts = new List<int>();
+        var leaves = new List<Leaf>();
         offset = 0;
-        if (!TryDescribe(value, pointerWidth, firsts, out record, out takeBack) || field >= firsts.Count || firsts[field] >= record.Fields.Length)
+        if (!TryDescribe(value, pointerWidth, firsts, leaves, out record, out takeBack) || field >= firsts.Count || firsts[field] >= leaves.Count)
         {
             return false;
         }
 
-        offset = record.Fields[firsts[field]].Offset;
+        offset = leaves[firsts[field]].Field.Offset;
         return true;
     }
 
     // firsts: the index of the first leaf of each field, in declaration order.
-    private static bool TryDescribe(VBUserDefinedTypeValue value, int pointerWidth, List<int>? firsts, out NativeRecord record,
+    private static bool TryDescribe(VBUserDefinedTypeValue value, int pointerWidth, List<int>? firsts, List<Leaf> leaves, out NativeRecord record,
         out Action<ExternalValue> takeBack)
     {
-        var leaves = new List<Leaf>();
         if (!TryLay(value, 0, pointerWidth, leaves, out var size, out _, firsts))
         {
             record = new NativeRecord();
@@ -82,16 +82,49 @@ internal static class NativeRecords
             return false;
         }
 
-        record = new NativeRecord { Size = size, Fields = [.. leaves.Select(leaf => leaf.Field)] };
-        takeBack = written =>
-        {
-            var elements = written.Elements ?? [];
-            for (var index = 0; index < leaves.Count && index < elements.Length; index++)
-            {
-                leaves[index].TakeBack(ExternalValues.FromWire(elements[index], NoObject));
-            }
-        };
+        (record, takeBack) = Described(leaves, size);
         return true;
+    }
+
+    // the copy its leaves lay out, its values crossing as one array, and what takes back what the function left in each leaf.
+    private static (NativeRecord Record, Action<ExternalValue> TakeBack) Described(List<Leaf> leaves, int size)
+    {
+        var record = new NativeRecord { Size = size, Fields = Runs(leaves), Values = Wire(leaves.Select(leaf => leaf.Value).ToArray()) };
+        return (record, written =>
+        {
+            if (ExternalValues.FromWire(written, NoObject) is not object?[] values)
+            {
+                return;
+            }
+
+            for (var index = 0; index < leaves.Count && index < values.Length; index++)
+            {
+                leaves[index].TakeBack(values[index]);
+            }
+        });
+    }
+
+    // the fields of the copy: leaves of one slot and length, evenly spaced (the elements of an array), are one run.
+    private static NativeField[] Runs(List<Leaf> leaves)
+    {
+        var runs = new List<NativeField>();
+        var index = 0;
+        while (index < leaves.Count)
+        {
+            var first = leaves[index].Field;
+            var stride = index + 1 < leaves.Count ? leaves[index + 1].Field.Offset - first.Offset : 0;
+            var count = 1;
+            while (stride > 0 && index + count < leaves.Count && leaves[index + count].Field is var next
+                && next.Slot == first.Slot && next.Length == first.Length && next.Offset == first.Offset + (count * stride))
+            {
+                count++;
+            }
+
+            runs.Add(count == 1 ? first : first with { Count = count, Stride = stride });
+            index += count;
+        }
+
+        return [.. runs];
     }
 
     /// <summary>
@@ -144,15 +177,7 @@ internal static class NativeRecords
             alignment = Math.Max(alignment, elementAlignment);
         }
 
-        record = new NativeRecord { Size = AlignedTo(end, alignment), Fields = [.. leaves.Select(leaf => leaf.Field)] };
-        takeBack = written =>
-        {
-            var elements = written.Elements ?? [];
-            for (var index = 0; index < leaves.Count && index < elements.Length; index++)
-            {
-                leaves[index].TakeBack(ExternalValues.FromWire(elements[index], NoObject));
-            }
-        };
+        (record, takeBack) = Described(leaves, AlignedTo(end, alignment));
         return true;
     }
 
@@ -239,31 +264,31 @@ internal static class NativeRecords
             return true;
         }
 
-        if (MeasureOf(type, value, pointerWidth) is not var (slot, width, boundary, length, wire))
+        if (MeasureOf(type, value, pointerWidth) is not var (slot, width, boundary, length, held))
         {
             return false;
         }
 
         alignment = boundary;
         var placed = AlignedTo(offset, boundary);
-        leaves.Add(new Leaf(new NativeField { Offset = start + placed, Slot = slot, Length = length, Value = wire }, takeBack));
+        leaves.Add(new Leaf(new NativeField { Offset = start + placed, Slot = slot, Length = length }, held, takeBack));
         end = placed + width;
         return true;
     }
 
     // what one field of a type that is neither nested nor an array is in the copy: its slot, its width and boundary, its length if it is a run of bytes, and its value.
-    private static (NativeSlot Slot, int Width, int Alignment, int Length, ExternalValue Value)? MeasureOf(VBType type, VBTypedValue? value, int pointerWidth)
+    private static (NativeSlot Slot, int Width, int Alignment, int Length, object? Value)? MeasureOf(VBType type, VBTypedValue? value, int pointerWidth)
     {
         switch (type)
         {
             case VBFixedStringType fixedString:
-                return (NativeSlot.AnsiFixed, fixedString.Length, 1, fixedString.Length, Wire((value as VBStringValue)?.Value ?? string.Empty));
+                return (NativeSlot.AnsiFixed, fixedString.Length, 1, fixedString.Length, (value as VBStringValue)?.Value ?? string.Empty);
             case VBStringType:
-                return (NativeSlot.AnsiBstr, pointerWidth, pointerWidth, 0, Wire((value as VBStringValue)?.Value ?? string.Empty));
+                return (NativeSlot.AnsiBstr, pointerWidth, pointerWidth, 0, (value as VBStringValue)?.Value ?? string.Empty);
             case VBVariantType:
                 try
                 {
-                    return (NativeSlot.Variant, pointerWidth == 8 ? 24 : 16, 8, 0, Wire(AutomationMarshaller.ToAutomation(value ?? VBEmptyValue.Empty, _ => null)));
+                    return (NativeSlot.Variant, pointerWidth == 8 ? 24 : 16, 8, 0, AutomationMarshaller.ToAutomation(value ?? VBEmptyValue.Empty, _ => null));
                 }
                 catch (AutomationException)
                 {
@@ -284,7 +309,7 @@ internal static class NativeRecords
             NativeSlot.Pointer => pointerWidth,
             _ => 8,
         };
-        return (slot, width, width, 0, Wire(number));
+        return (slot, width, width, 0, number);
     }
 
     // the subscripts of the element at a flat index: the first dimension varies fastest, as the array's own store does.

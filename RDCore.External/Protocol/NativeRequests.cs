@@ -57,8 +57,14 @@ public sealed record class NativeRecord
 
     /// <summary>
     /// Every field the record holds a value in, at the offset it is at: a field of a nested record, and an element of an array inline, is a field of its own.
+    /// Fields of one slot and length, evenly spaced (the elements of an array), are one run.
     /// </summary>
     public NativeField[] Fields { get; init; } = [];
+
+    /// <summary>
+    /// The value each field holds, in the order of <see cref="Fields"/>, a run counting as its <see cref="NativeField.Count"/> fields: an array.
+    /// </summary>
+    public ExternalValue Values { get; init; } = new();
 }
 
 /// <summary>
@@ -83,9 +89,14 @@ public sealed record class NativeField
     public int Length { get; init; }
 
     /// <summary>
-    /// The value the field holds.
+    /// How many fields the field is: 1, or a run of fields of its slot and length, each <see cref="Stride"/> bytes after the one before.
     /// </summary>
-    public ExternalValue Value { get; init; } = new();
+    public int Count { get; init; } = 1;
+
+    /// <summary>
+    /// How many bytes apart the fields of a run are; 0 for a single field.
+    /// </summary>
+    public int Stride { get; init; }
 }
 
 /// <summary>
@@ -129,7 +140,7 @@ public sealed record class NativeArgument
 
     /// <summary>
     /// Whether what the function leaves in the argument is to be told: the argument is a variable, which takes it. What a record's fields were left holding
-    /// is told as an array of them, in the order of <see cref="NativeRecord.Fields"/>.
+    /// is told as an array of them, in the order of <see cref="NativeRecord.Values"/>.
     /// </summary>
     public bool WritesBack { get; init; }
 
