@@ -41,6 +41,32 @@ internal interface IReferencedProjectService
     IReadOnlyList<ReferencedProject> ProjectsReferencedBy(string projectRoot) => [];
 
     /// <summary>
+    /// The projects a project references (<see cref="ProjectsReferencedBy"/>) and those they reference in turn, at any depth, each once by name: a
+    /// project's own references first, then each one's, at the precedence of the first reference that names it. The project itself, which a circle
+    /// of references brings back, is none of them. A session that runs the project defines them all.
+    /// </summary>
+    /// <param name="projectRoot">The folder of the project.</param>
+    IReadOnlyList<ReferencedProject> ProjectsReferencedAtAnyDepth(string projectRoot)
+    {
+        var all = new List<ReferencedProject>();
+        Add(ProjectsReferencedBy(projectRoot));
+        return all;
+
+        void Add(IReadOnlyList<ReferencedProject> level)
+        {
+            var added = level
+                .Where(each => !WorkspacePaths.Same(each.Project.Root, projectRoot)
+                    && !all.Any(known => string.Equals(known.Name, each.Name, StringComparison.OrdinalIgnoreCase)))
+                .DistinctBy(each => each.Name, StringComparer.OrdinalIgnoreCase).ToArray();
+            all.AddRange(added);
+            foreach (var each in added)
+            {
+                Add(ProjectsReferencedBy(each.Project.Root));
+            }
+        }
+    }
+
+    /// <summary>
     /// The name a project is composed under (<see cref="Compose"/>), as its project file gives it; the primary project's, which a document of no project's
     /// has too, is the server's project's. None when the file gives none.
     /// </summary>

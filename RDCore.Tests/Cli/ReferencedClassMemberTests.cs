@@ -387,26 +387,6 @@ public sealed class ReferencedClassMemberTests
         Assert.IsTrue(errors.Any(error => IsOf(error, $"{LibraryName}.Drawing", "Sketch")), string.Join("; ", errors));
     }
 
-    // MS-VBAL §4.1: the referenced project's code binds against its own references. NavalLib references Charts and the project does not: NavalLib's code
-    // that calls Plot loads, and the project's call into it runs.
-    [TestMethod]
-    [DataRow(VBExecutionEngine.Interpreter)]
-    [DataRow(VBExecutionEngine.Compiled)]
-    public async Task AReferencedProjectsCode_ThatNamesItsOwnReference_LoadsAndRuns(VBExecutionEngine engine)
-    {
-        var charts = new Project("Charts", [new("Plots", ModuleType.StdModule,
-            ModuleWorkspace.StandardModule("Plots", "Option Explicit", "Public Function Plot() As Long", "    Plot = 7", "End Function"))], 1);
-        var caller = new Source("Report", ModuleType.StdModule,
-            ModuleWorkspace.StandardModule("Report", "Option Explicit", "Public Function Charted() As Long", "    Charted = Plot()", "End Function"));
-
-        var (errors, run) = await LoadAsync([], [NavalLib with { Modules = [.. Library, caller], References = [charts] }], run: true,
-            inspect: null, engine: engine, main: "Debug.Print Charted()");
-
-        Assert.IsEmpty(errors, string.Join("; ", errors));
-        Assert.AreEqual(ExecutionOutcome.Completed, run!.Outcome, $"{run.ErrorMessage} {string.Join("; ", run.Diagnostics ?? [])}");
-        CollectionAssert.AreEqual(new[] { "7" }, run.Output.Select(line => line.Trim()).ToArray());
-    }
-
     // MS-VBAL §4.1: references are not followed. The project referenced by the project's reference is a name of that reference's code, and of none of the
     // project's: NavalLib references Charts, and the project, which references NavalLib only, does not see Plot.
     [TestMethod]

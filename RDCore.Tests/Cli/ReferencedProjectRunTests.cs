@@ -190,6 +190,21 @@ public sealed class ReferencedProjectRunTests
         CollectionAssert.AreEqual(new[] { "10", "20", "30" }, output, $"{engine}: {string.Join("|", output)}");
     }
 
+    // MS-VBAL §4.1: the environment host composes its session with the projects the project references and those they reference in turn, each once: an
+    // F5 run from an editor runs what rdc run does. NavalLib's Fleet uses the class and the procedure of NavalCharts, which NavalConsole does not reference.
+    [TestMethod]
+    public async Task TheHostsSession_IsComposedWithTheProjectsAReferencedProjectReferences_EachOnce()
+    {
+        var fileSystem = Chain(MainOf("    Debug.Print Flagship()"));
+        var root = Path.Combine(Root, "NavalConsole");
+        var project = await TestProjectFileLoader.Of(fileSystem).LoadAsync(root, CancellationToken.None);
+
+        var referenced = await RDCore.Runtime.Support.Host.WorkspaceProjects.OfHostAsync(
+            fileSystem, TestProjectFileLoader.Of(fileSystem), root, project.ProjectInfo, NullLogger.Instance);
+
+        CollectionAssert.AreEqual(new[] { "NavalLib", "NavalCharts" }, referenced.Select(each => each.Name).ToArray());
+    }
+
     // MS-VBAL §5.6.4: a variable declared As a class of the referenced project is typed with that class: a call of its member, TypeName, TypeOf and an
     // argument of a ByVal parameter of that class see the class, on each engine.
     [TestMethod]

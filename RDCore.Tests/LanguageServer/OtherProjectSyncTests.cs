@@ -336,7 +336,6 @@ public sealed class OtherProjectSyncTests
     // MS-VBAL §4.1: the code of a referenced project runs against the projects it references. App references Tools, and Tools references Charts: Charts's
     // modules are defined in the session, with their code, for Tools's code to call.
     [TestMethod]
-    [Ignore("Project references are not followed transitively: the session has the modules of the projects the primary project references only.")]
     public async Task TheModulesOfAProjectAReferencedProjectReferences_AreDefinedInTheSession_WithTheirCode()
     {
         var chartsFolder = Path.Combine(Path.GetTempPath(), "rdcore-other-projects", "Charts");
