@@ -342,6 +342,9 @@
   <data name="VBCompileError_LenOfAValue_Verbose" xml:space="preserve">
     <value>Len and LenB take a String expression or the name of a variable (MS-VBAL §6.1.2.11.1.22): this is a value of type {0}, which is neither. Assign it to a variable of that type to measure the variable, or convert it to a String to count its characters.</value>
   </data>
+  <data name="VBCompileError_LenOfADefaultMemberValue_Verbose" xml:space="preserve">
+    <value>Len and LenB take a String expression or the name of a variable (MS-VBAL §6.1.2.11.1.22): an object of {0} stands for what its default member {1} returns, a value of type {2}, which is neither.</value>
+  </data>
   <data name="VBCompileError_InvalidParamArrayUse_ByRef_Verbose" xml:space="preserve">
     <value>ParamArray {0} is passed to ByRef parameter {1}: a ParamArray is an array of the values the call collected, not a variable a reference parameter can be a second name for (MS-VBAL §5.3.1.11). Pass it ByVal, or pass an element of it.</value>
   </data>

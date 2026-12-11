@@ -773,7 +773,7 @@ public sealed class ProgramExecution(IEnvironmentSessionProvider provider, ILogg
                 DrawsOnMe: GraphicsStatementStaticSemantics.DrawsOnMe(provider.Image.Forms.GetValueOrDefault(procedure.ParentUri.AbsoluteUri)));
             if (session.Symbols.ScopeOf(procedure.Uri) is { } scope
                 && StatementStaticSemanticsEvaluator.Analyze(procedure.SemanticId, block, options.StaticSemantics(), MemberKind.Procedure,
-                    new StaticEvaluationContext(session.Symbols.Resolver, scope, Environment: new StaticEnvironment(session.Environment.Is64Bit))).CompileErrors is [var error, ..])
+                    new StaticEvaluationContext(session.Symbols.Resolver, scope, Environment: new StaticEnvironment(session.Environment.Is64Bit) { Language = session.Environment.Language })).CompileErrors is [var error, ..])
             {
                 return (null, VerboseOf(error) is { } verbose ? $"{error.Description}: {verbose}" : error.Description);
             }

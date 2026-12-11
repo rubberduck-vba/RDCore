@@ -161,12 +161,17 @@ public sealed class ObjectValueCompileErrorTests
         Assert.AreEqual(expected, string.Join("/", output));
     }
 
-    // MS-VBAL §6.1.2.11.1.22: an object stands for its default member's value, taken as a Variant: vb6.exe gives Len(o) = 2 for a default Long 42
-    // (parity-029). MS-VBA's refusal of a default that is no String or Variant (Excel) awaits a row, and so does Len of a default that is an object
-    // (DfltChain), which compiles and is read at run time.
     [TestMethod]
-    [DataRow("v = Len(New DfltNum)", Compiles)]
-    [DataRow("v = LenB(New DfltChain)", Compiles)]
+    [DataRow("v = Len(New DfltChain)")]
+    [DataRow("v = LenB(New DfltChain)")]
+    // no engine row refuses it: it compiles, and the object it returns is read when the code runs.
+    public Task LenOfAnObjectWhoseDefaultMemberReturnsAnObject_Compiles(string statement)
+        => AssertCompiles(statement, Compiles);
+
+    // MS-VBAL §6.1.2.11.1.22: "any valid string expression, or any valid variable name" - an object stands for its default member's value, which is
+    // neither unless it is a String or a Variant.
+    [TestMethod]
+    [DataRow("v = Len(New DfltNum)", "Variable required")]
     [DataRow("v = Len(New DfltVar)", Compiles)]
     [DataRow("v = Len(New NoDflt)", Compiles)]
     [DataRow("v = Len(New DfltArg)", ArgumentNotOptional)]

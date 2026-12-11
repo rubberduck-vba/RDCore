@@ -198,13 +198,23 @@ public static class ObjectValueStaticSemantics
 
     // Len and LenB: "any valid string expression, or any valid variable name" (MS-VBAL §6.1.2.11.1.22). A value that is a String or a Variant is a string
     // expression, and so is one MS-VBA reads as one when it runs (an object, a record); a value of any other declared type must be a variable, whose size is
-    // measured. An object is a value expression, its default member's value taken as a Variant (vb6.exe: Len(o) of a default Long 42 is 2); MS-VBA's
-    // compile-time refusal of one whose default is no String or Variant has no vb6.exe row, and awaits an Excel one.
+    // measured. An object stands for its default member's value, which is no variable: MS-VBA refuses it unless that value is a String or a Variant.
     private static VBCompileErrorInfo? StringOrVariableError(StaticEvaluationContext context, ExpressionNode expression, VBType type)
     {
         if (ValueOf(context, expression, type, ValueDestination.AnyValue) is { IsError: true } refused)
         {
             return refused.ErrorInfo as VBCompileErrorInfo;
+        }
+
+        // vb6.exe reads an object as its default member's value, taken as a Variant: Len(o) of a default Long 42 is 2 (RD-VBAL: "VB6 differs from MS-VBA").
+        // MS-VBA refuses it (Excel), and a default that returns an object is read when the code runs, in both.
+        if (context.Environment is not { IsVB6: true } && type is VBClassType declaredClass
+            && CurrentTypes.Of(context.Resolver, declaredClass) is { DefaultMember: { } defaultMember } classType)
+        {
+            return IsReadAsAString(defaultMember.ResolvedType) || defaultMember.ResolvedType is VBClassType
+                ? null
+                : VBCompileErrorInfo.For(VBCompileErrorId.VariableRequired, expression.SourceLocation,
+                    string.Format(Exceptions.VBCompileError_LenOfADefaultMemberValue_Verbose, classType.Name, defaultMember.Name, defaultMember.ResolvedType.Name));
         }
 
         return type is VBClassType || IsReadAsAString(type) || DenotesAVariable(context, expression)

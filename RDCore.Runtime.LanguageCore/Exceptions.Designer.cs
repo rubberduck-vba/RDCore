@@ -1516,6 +1516,15 @@ namespace RDCore.Runtime.LanguageCore {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to Len and LenB take a String expression or the name of a variable (MS-VBAL §6.1.2.11.1.22): an object of {0} stands for what its default member {1} returns, a value of type {2}, which is neither..
+        /// </summary>
+        internal static string VBCompileError_LenOfADefaultMemberValue_Verbose {
+            get {
+                return ResourceManager.GetString("VBCompileError_LenOfADefaultMemberValue_Verbose", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to ParamArray {0} is passed to ByRef parameter {1}: a ParamArray is an array of the values the call collected, not a variable a reference parameter can be a second name for (MS-VBAL §5.3.1.11). Pass it ByVal, or pass an element of it..
         /// </summary>
         internal static string VBCompileError_InvalidParamArrayUse_ByRef_Verbose {
