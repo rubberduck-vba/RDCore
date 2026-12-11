@@ -42,7 +42,7 @@ public sealed class CompiledDebugAssertTests
             "End Function"), [("Summed", 0)]);
 
     // the third pass's condition is false: the program stops there, as the interpreter's does. Only that pass is the interpreter's, and a statement the
-    // program stops at is no recovery (CompiledActivation.Recover), so none is counted.
+    // program stops at is not a recovery (CompiledActivation.Recover), so none is counted.
     [TestMethod]
     public async Task AFalseAssert_StopsWhereTheInterpreterStops()
         => await AssertAlikeAsync(Program(
@@ -58,7 +58,7 @@ public sealed class CompiledDebugAssertTests
             "    Next",
             "End Function"), [("Counted", 0)]);
 
-    // a Variant holding a String that is no number: compiled code does not evaluate it, and the interpreter raises 13 at the statement, which Resume Next
+    // a Variant holding a String that is not a number: compiled code does not evaluate it, and the interpreter raises 13 at the statement, which Resume Next
     // goes on after.
     [TestMethod]
     public async Task AnAssertOfAVariantThatIsNoBoolean_RaisesWhereTheInterpreterRaises()
