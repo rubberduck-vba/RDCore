@@ -410,7 +410,7 @@
     <value>RDCore cannot pass an array to a native procedure: parameter '{1}' of '{0}' takes an array (a SAFEARRAY). The library was not the problem; nothing was called.</value>
   </data>
   <data name="VBDeclare_AddressOfNotPassed_Verbose" xml:space="preserve">
-    <value>RDCore cannot pass a procedure's address (AddressOf) to a native procedure yet: parameter '{1}' of '{0}' was given one, and native code would call it. The library was not the problem; nothing was called.</value>
+    <value>RDCore cannot pass a procedure's address (AddressOf) to a native procedure: parameter '{1}' of '{0}' was given one, and native code would call it. The library was not the problem; nothing was called.</value>
   </data>
   <data name="FormHost_VisualBasic6FormUnavailable_Verbose" xml:space="preserve">
     <value>No form host of this platform hosts a Visual Basic 6.0 form.</value>

@@ -31,7 +31,7 @@ internal static class NativeRefusals
 
     /// <summary>
     /// The error of a procedure's address (<c>AddressOf</c>, <strong>MS-VBAL §5.6.16.8</strong>) given to a parameter of a <c>Declare</c>: native code
-    /// given it would call the address, which holds no code of the session's yet.
+    /// given it would call the address, which holds none of the session's code.
     /// </summary>
     /// <param name="procedure">The name of the declared procedure.</param>
     /// <param name="parameter">The parameter the address is given to.</param>

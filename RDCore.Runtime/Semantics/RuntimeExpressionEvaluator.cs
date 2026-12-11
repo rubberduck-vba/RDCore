@@ -2321,7 +2321,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
                 return Execution.External.Native.NativeRefusals.ArrayNotPassed(procedure.Name, arrayParameter, argumentNodes[0].SourceLocation);
             }
 
-            // nor a procedure's address: native code would call it, and runs none of the session's yet.
+            // nor a procedure's address: native code would call it, and runs none of the session's code.
             if (external && !argumentNodes.IsDefaultOrEmpty && AddressOfGiven(parameters, argumentNodes) is var (addressNode, addressParameter))
             {
                 return Execution.External.Native.NativeRefusals.AddressOfNotPassed(procedure.Name, addressParameter, addressNode.SourceLocation);

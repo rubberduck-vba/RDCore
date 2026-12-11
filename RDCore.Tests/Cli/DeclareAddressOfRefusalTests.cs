@@ -6,9 +6,9 @@ namespace RDCore.Tests.Cli;
 
 /// <summary>
 /// A procedure's address (<c>AddressOf</c>, <strong>MS-VBAL §5.6.16.8</strong>) is passed to no procedure of a native library
-/// (<strong>MS-VBAL §5.2.3.5</strong>): native code would call it, and RDCore runs none of the session's code that way yet. The call is refused with
+/// (<strong>MS-VBAL §5.2.3.5</strong>): native code would call it, and RDCore runs none of the session's code that way. The call is refused with
 /// error 48, "Error in loading DLL", that names the parameter, on both engines, and before any native call is made
-/// (the SHA256 bench's B6, <c>CallWindowProc</c>).
+/// (as <c>CallWindowProc</c> is given one).
 /// </summary>
 [TestClass]
 [TestCategory("MS-VBAL 5.2.3.5 External Procedure Declaration")]
@@ -32,7 +32,7 @@ public sealed class DeclareAddressOfRefusalTests
         return (await CompiledDeclareCallTests.RunAsync(Program(lines), engine, null)).Observed;
     }
 
-    // the call of the bench: the address is the first argument of a Declare that would call it.
+    // the address as the first argument of a Declare that would call it.
     [TestMethod]
     [DataRow(VBExecutionEngine.Interpreter)]
     [DataRow(VBExecutionEngine.Compiled)]
@@ -97,7 +97,7 @@ public sealed class DeclareAddressOfRefusalTests
     [TestMethod]
     [DataRow(VBExecutionEngine.Interpreter)]
     [DataRow(VBExecutionEngine.Compiled)]
-    public async Task ADeclareGivenNoAddress_IsStillCalled(VBExecutionEngine engine)
+    public async Task ADeclareGivenNoAddress_IsCalled(VBExecutionEngine engine)
     {
         var observed = await RunAsync(engine,
             CopyLong,
