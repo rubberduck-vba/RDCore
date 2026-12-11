@@ -938,6 +938,15 @@ namespace RDCore.Runtime {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to RDCore cannot pass a procedure's address (AddressOf) to a native procedure: parameter '{1}' of '{0}' was given one, and native code would call it. The library was not the problem; nothing was called..
+        /// </summary>
+        internal static string VBDeclare_AddressOfNotPassed_Verbose {
+            get {
+                return ResourceManager.GetString("VBDeclare_AddressOfNotPassed_Verbose", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to RDCore cannot pass an array to a native procedure: parameter '{1}' of '{0}' takes an array (a SAFEARRAY). The library was not the problem; nothing was called..
         /// </summary>
         internal static string VBDeclare_ArrayNotPassed_Verbose {
