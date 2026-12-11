@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using RDCore.Runtime.LanguageCore.StdLib;
+using RDCore.Runtime.Semantics;
 using RDCore.Runtime.Support.Host.Symbols;
 using RDCore.Runtime.Execution;
 using RDCore.Runtime.Execution.External.Application;
@@ -562,6 +563,39 @@ public sealed class EnvironmentSessionProvider(
     }
 
     public void Dispose() => LeaveSession();
+
+    /// <summary>
+    /// Lets go of what the program holds, as a reset does: the objects of its module variables run their <c>Terminate</c>, while the session can still run
+    /// code. An error one leaves unhandled ends the release there, and the wipe lets go of the rest, as a reset's does.
+    /// </summary>
+    /// <param name="errorDetails">What the <c>Terminate</c> handlers record the details of their errors in.</param>
+    /// <param name="token">Cuts the release short: the session is wiped all the same, and runs no more <c>Terminate</c>.</param>
+    /// <param name="first">What the host holds of the program, let go of before the module variables; nothing when omitted.</param>
+    /// <returns>What the <c>Terminate</c> handlers printed, and the error one left unhandled; a refusal while a program is running.</returns>
+    public Task<ExecuteResult> ReleaseAsync(IErrorDetailsRecorder errorDetails, CancellationToken token, Action<IRuntimeSession>? first = null)
+        => Execution.ResetAsync(RuntimeExecutionPipeline.Create(Session, Image, errorDetails, token, outside: Outside), token, first ?? (_ => { }));
+
+    /// <summary>
+    /// Lets go of what the program holds (<see cref="ReleaseAsync"/>), then disposes the session's own resources (<see cref="Dispose"/>), which a
+    /// session that was composed and never ran a program does too.
+    /// </summary>
+    /// <param name="errorDetails">See <see cref="ReleaseAsync"/>.</param>
+    /// <param name="token">See <see cref="ReleaseAsync"/>.</param>
+    /// <param name="first">See <see cref="ReleaseAsync"/>.</param>
+    public async ValueTask DisposeAsync(IErrorDetailsRecorder errorDetails, CancellationToken token = default, Action<IRuntimeSession>? first = null)
+    {
+        try
+        {
+            if (IsComposed)
+            {
+                _ = await ReleaseAsync(errorDetails, token, first);
+            }
+        }
+        finally
+        {
+            Dispose();
+        }
+    }
 
     // the settings are the workspace's (RD-VBAL 2.1.1), and a dialog is the client's to answer when it shows dialogs, the platform's when it does not.
     private ExternalWorld ComposeWorld(RDCoreProject project, Uri workspaceRoot)

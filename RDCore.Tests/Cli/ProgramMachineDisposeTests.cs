@@ -1,4 +1,5 @@
 using RDCore.Runtime.Semantics;
+using RDCore.Runtime.Support.Build;
 using RDCore.Runtime.Support.Host;
 using RDCore.SDK.Platform.Protocol;
 using RDCore.SDK.Runtime.Abstract.Execution;
@@ -232,4 +233,46 @@ public sealed class ProgramMachineDisposeTests
                 File.Delete(marks);
             }
         });
+}
+
+/// <summary>
+/// A program that ends normally, as <c>rdc run</c> and a built program end one (<see cref="ProgramRunner"/>): the objects its
+/// module variables hold run their <c>Class_Terminate</c> before the process is over, and what they print is the program's output.
+/// </summary>
+[TestClass]
+public sealed class ProgramRunnerTerminateTests
+{
+    private static readonly (string Name, string Source)[] Classes =
+    [
+        ("Announcer", ModuleWorkspace.ClassModule("Announcer",
+            "Private Sub Class_Terminate()",
+            "Debug.Print \"terminated\"",
+            "End Sub")),
+    ];
+
+    private static readonly string Program = string.Join("\r\n",
+        "Private Kept As Announcer",
+        "Public Sub Main()",
+        "If Kept Is Nothing Then Set Kept = New Announcer",
+        "Debug.Print \"main\"",
+        "End Sub",
+        "");
+
+    [TestMethod]
+    [DataRow(VBExecutionEngine.Interpreter)]
+    [DataRow(VBExecutionEngine.Compiled)]
+    public Task AProgramThatEndsNormally_RunsTheTerminateOfItsModuleVariables_AfterMain(VBExecutionEngine engine)
+        => ModuleWorkspace.InspectAsync(Classes, Program, async (provider, first, _) =>
+        {
+            Assert.AreEqual(ExecutionOutcome.Completed, first.Outcome, first.ErrorMessage);
+            var entry = ProgramRunner.EntryPointOf(provider.Session, ["Program"], null, out var refusal);
+            Assert.IsNotNull(entry, refusal);
+            var output = new StringWriter();
+
+            var exit = await ProgramRunner.RunAsync(
+                provider, entry.Value.Procedure, [], NSubstitute.Substitute.For<IErrorDetailsRecorder>(), output, new StringWriter(), false, CancellationToken.None);
+
+            Assert.AreEqual(ProgramRunner.Completed, exit);
+            CollectionAssert.AreEqual(new[] { "main", "terminated" }, output.ToString().Split(["\r\n", "\n"], StringSplitOptions.RemoveEmptyEntries).Select(l => l.Trim()).ToArray());
+        }, engine: engine);
 }

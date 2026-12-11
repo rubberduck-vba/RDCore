@@ -83,6 +83,24 @@ internal static class ProgramRunner
         // its process ends with as it ended (WScript.Quit) ends with that one.
         if (result.Outcome is ExecutionOutcome.Completed or ExecutionOutcome.Halted)
         {
+            // a program that ends normally lets go of what its module variables hold, and what the Terminate of an object says is the program's output; an
+            // End lets go of nothing (SessionWipe.End), and the error one leaves unhandled ends the process as an error does.
+            if (result.Outcome is ExecutionOutcome.Completed)
+            {
+                var released = await provider.ReleaseAsync(errorDetails, token);
+                foreach (var line in released.Output)
+                {
+                    await output.WriteLineAsync(line);
+                }
+
+                if (released.Outcome is ExecutionOutcome.RuntimeError)
+                {
+                    await error.WriteLineAsync(string.Format(
+                        CultureInfo.CurrentCulture, Resources.Run_RuntimeError, released.ErrorTitle, released.ErrorNumber, released.ErrorMessage, released.ErrorCode));
+                    return Failed;
+                }
+            }
+
             return result.Outcome is ExecutionOutcome.Halted ? result.ExitCode : Completed;
         }
 

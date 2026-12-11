@@ -96,8 +96,7 @@ internal sealed class ProgramMachine(EnvironmentSessionProvider provider, IError
 
         try
         {
-            var pipeline = RuntimeExecutionPipeline.Create(provider.Session, provider.Image, errorDetails, cancellationToken, outside: provider.Outside);
-            var reset = await provider.Execution.ResetAsync(pipeline, cancellationToken, LetGoOfHeld);
+            var reset = await provider.ReleaseAsync(errorDetails, cancellationToken, LetGoOfHeld);
             _held.Clear();
 
             // an error a Terminate left unhandled ends that Terminate, and the reset goes on: the machine is as it was made either way.
@@ -123,16 +122,8 @@ internal sealed class ProgramMachine(EnvironmentSessionProvider provider, IError
     {
         if (Volatile.Read(ref _disposed) != 0 && Interlocked.CompareExchange(ref _busy, 1, 0) == 0 && ownsSession)
         {
-            try
-            {
-                var pipeline = RuntimeExecutionPipeline.Create(provider.Session, provider.Image, errorDetails, CancellationToken.None, outside: provider.Outside);
-                _ = await provider.Execution.ResetAsync(pipeline, CancellationToken.None, LetGoOfHeld);
-                _held.Clear();
-            }
-            finally
-            {
-                provider.Dispose();
-            }
+            await provider.DisposeAsync(errorDetails, first: LetGoOfHeld);
+            _held.Clear();
         }
     }
 
