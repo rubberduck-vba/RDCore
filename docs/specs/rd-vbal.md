@@ -34,6 +34,8 @@ This specification follows the technical prose style of its inspirational Open S
   - 2.3 [Application Host](rd-vbal.2.3.application-host.md)
     - 2.3.1 [Composition Root](rd-vbal.2.3.1.composition-root.md)
     - 2.3.2 [Mode / State](rd-vbal.2.3.2.mode-state.md)
+    - 2.3.3 [Configuration](rd-vbal.2.3.3.configuration.md)
+    - 2.3.4 [External Host](rd-vbal.2.3.4.external-host.md)
   - 2.4 [Static Types](rd-vbal.2.4.static-types.md)
     - 2.4.1 [Intrinsic Types](rd-vbal.2.4.1.intrinsic-types.md)
     - 2.4.2 [Non-intrinsic Types](rd-vbal.2.4.2.non-intrinsic-types.md)

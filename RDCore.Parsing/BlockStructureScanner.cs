@@ -15,8 +15,8 @@ namespace RDCore.Parsing;
 /// <remarks>
 /// The grammar refuses a module whose blocks do not match, at whatever token it can no longer parse - often the end of the procedure - and with what it
 /// expected instead, which says little of what is wrong. This reads the statements that open and close blocks, one procedure at a time, and says which
-/// one has nothing to close or is not closed. What it does not know MS-VBA's message for (<c>While</c>/<c>Wend</c>, <c>End Select</c>, <c>ElseIf</c>) it
-/// leaves to the grammar's error.
+/// one has nothing to close or is not closed. What it does not know MS-VBA's message for (an unclosed <c>While</c>, <c>ElseIf</c>) it leaves to the
+/// grammar's error.
 /// </remarks>
 internal static class BlockStructureScanner
 {
@@ -89,9 +89,9 @@ internal static class BlockStructureScanner
                 VBALexer.IF when statement[^1].Type == VBALexer.THEN => Open(open, Block.If, first),
                 VBALexer.NEXT => CloseLoops(open, statement),
                 VBALexer.LOOP => Close(open, Block.Do, VBCompileErrorId.LoopWithoutDo),
-                VBALexer.WEND => Close(open, Block.While, null),
+                VBALexer.WEND => Close(open, Block.While, VBCompileErrorId.WendWithoutWhile),
                 VBALexer.END_IF => Close(open, Block.If, VBCompileErrorId.EndIfWithoutBlockIf),
-                VBALexer.END_SELECT => Close(open, Block.Select, null),
+                VBALexer.END_SELECT => Close(open, Block.Select, VBCompileErrorId.EndSelectWithoutSelectCase),
                 VBALexer.END_WITH => Close(open, Block.With, VBCompileErrorId.EndWithWithoutWith),
                 VBALexer.ELSE => Within(open, Block.If, VBCompileErrorId.ElseWithoutIf),
                 VBALexer.ELSEIF => Within(open, Block.If, null),

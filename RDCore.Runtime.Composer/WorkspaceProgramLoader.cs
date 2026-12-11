@@ -5,6 +5,7 @@ using RDCore.Parsing;
 using RDCore.Runtime.LanguageCore.Static;
 using RDCore.Runtime.Support.Host;
 using RDCore.Runtime.Support.Host.Handlers;
+using RDCore.SDK.Model;
 using RDCore.SDK.Model.AST.Declarations;
 using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Model.Symbols.Abstract;
@@ -27,6 +28,14 @@ namespace RDCore.Runtime.Composer;
 internal sealed record class LoadedProgram(
     EnvironmentSessionProvider Provider, IReadOnlyList<ParsedModule> Loaded, TimeSpan Parse, TimeSpan Symbols, TimeSpan Load, TimeSpan Sweep,
     IReadOnlyList<string> Problems, IReadOnlyList<LibraryDescription> Libraries, IReadOnlyList<RDCoreDocument> Documents);
+
+// a workspace parsed and composed: the modules of the project that parsed, the projects it references with theirs, the libraries it references, the
+// composition of its names, the implicit declaration scope of its language, and the handler that chooses the live branches of a #If and defines symbols in
+// the session.
+// ParseTime is what parsing took, and ComposeTime what binding the names took after it.
+internal sealed record class ComposedWorkspace(
+    IReadOnlyList<ParsedModule> Own, ReferencedProjectModules[] Projects, ReferencedLibraries Referenced, WorkspaceComposition Composition,
+    ImplicitDeclarationScope Scope, DefineSymbolsHandler Define, TimeSpan ParseTime, TimeSpan ComposeTime);
 
 // loads a workspace in process, the way the environment host loads it: the session composed from the project, each module's symbols and code defined in it.
 // rdc bench, run, build and compilation load a workspace with it, and so does a composer. libraries: where the descriptions of the libraries a project
@@ -73,50 +82,13 @@ internal sealed class WorkspaceProgramLoader(
     {
         var problems = new List<string>();
         var documents = new List<RDCoreDocument>();
+        var (own, projects, referenced, composition, scope, define, parseTime, composeTime) = ComposeWorkspace(provider, workspace, root, problems, documents);
+
+        // what the composing takes is part of the symbols' time.
         var stopwatch = Stopwatch.StartNew();
-        // the composed session is what a module's directives are evaluated in, which says which branches are dead before any module is derived from its parse.
-        var composed = provider.Session.Environment;
-        var define = new DefineSymbolsHandler(
-            provider, new ProjectAnalysisSessions(composed, fileSystem, loggers.CreateLogger<ProjectAnalysisSessions>(), libraries, options),
-            errorDetails,
-            loggers.CreateLogger<DefineSymbolsHandler>());
-        var own = Parsed(workspace, root, problems, string.Empty, documents, define);
-        var parseTime = stopwatch.Elapsed;
-
-        // as the language server does: the names of every module bound among all of them and the libraries the project references, then each module's symbols
-        // defined in the host, then the code of each.
-        // they are bound in the environment the session was composed for: the profile's language and pointer width, which need not be the runner's.
-        stopwatch.Restart();
-        var referenced = LibrarySymbolProvider.Load(libraries, workspace.Project, composed.Language);
-        var scope = composed.Language.ImplicitDeclarationScope;
-
-        // each project the project references is bound as its own analysis binds it: its modules, the libraries it references, and its own name. It gives the
-        // project its names at the precedence of the reference, after the libraries'.
-        var projects = workspace.ReferencedProjects.Select(each =>
-        {
-            var projectRoot = each.Workspace.RootUri;
-            var modules = Parsed(each.Workspace, projectRoot, problems, $"{each.Name}.", documents: null, define);
-            var ownLibraries = LibrarySymbolProvider.Load(libraries, each.Workspace.Project, composed.Language);
-            var projectResolver = WorkspaceSymbolResolver.Compose(
-                projectRoot, modules.Select(module => (module.Uri, module.Kind, module.Parse)), new IntrinsicSymbolResolver(composed.Is64Bit),
-                composed.Is64Bit, each.Name, scope, [.. new LibrarySymbolProvider(projectRoot, ownLibraries, composed.Is64Bit).ProvideSymbols()],
-                HostsOf(each.Workspace), ParsedModule.DirectivesOf(modules));
-            return new ReferencedProjectModules(each.Name, referenced.Priorities.GetValueOrDefault(each.Name), projectRoot, modules, projectResolver);
-        }).ToArray();
-
-        IReadOnlyList<Symbol> librarySymbols =
-        [
-            .. new LibrarySymbolProvider(root, referenced, composed.Is64Bit).ProvideSymbols(),
-            .. projects.SelectMany(project => project.NamesFor(root, scope)),
-        ];
-
-        var resolver = WorkspaceSymbolResolver.Compose(
-            root, own.Select(module => (module.Uri, module.Kind, module.Parse)), new IntrinsicSymbolResolver(composed.Is64Bit),
-            composed.Is64Bit, workspace.Project.Name, scope, librarySymbols, HostsOf(workspace), ParsedModule.DirectivesOf(own));
-
         var symbolsTime = TimeSpan.Zero;
         var loaded = new List<ParsedModule>();
-        foreach (var definition in SessionDefinitions.Of(root, own, resolver, scope, replace: true, projects))
+        foreach (var definition in SessionDefinitions.Of(root, own, composition.Resolver, scope, replace: true, projects))
         {
             if (definition.ToRequest() is not { } request)
             {
@@ -125,7 +97,7 @@ internal sealed class WorkspaceProgramLoader(
 
             if (definition.Phase is SessionDefinitionPhase.Code && symbolsTime == TimeSpan.Zero)
             {
-                symbolsTime = stopwatch.Elapsed;
+                symbolsTime = composeTime + stopwatch.Elapsed;
                 stopwatch.Restart();
             }
 
@@ -157,6 +129,53 @@ internal sealed class WorkspaceProgramLoader(
         // the libraries are the session's: a referenced project's own references are among them, and a built program composes its session with them too.
         return new LoadedProgram(
             provider, loaded, parseTime, symbolsTime, loadTime, sweepTime, problems, provider.Composed?.Libraries ?? referenced.Libraries, documents);
+    }
+
+    // the workspace parsed and composed, in the environment of the composed session: each module of the project and of the projects it references parsed, then
+    // every name bound among them and the libraries the project references, as the language server does it. What keeps a module from being parsed is a
+    // problem, and each file of the project's own that parses is a document, when documents is given. Nothing is defined in the session.
+    internal ComposedWorkspace ComposeWorkspace(
+        EnvironmentSessionProvider provider, ProgramWorkspace workspace, Uri root, List<string> problems, List<RDCoreDocument>? documents)
+    {
+        var stopwatch = Stopwatch.StartNew();
+        // the composed session is what a module's directives are evaluated in, which says which branches are dead before any module is derived from its parse.
+        var composed = provider.Session.Environment;
+        var define = new DefineSymbolsHandler(
+            provider, new ProjectAnalysisSessions(composed, fileSystem, loggers.CreateLogger<ProjectAnalysisSessions>(), libraries, options),
+            errorDetails,
+            loggers.CreateLogger<DefineSymbolsHandler>());
+        var own = Parsed(workspace, root, problems, string.Empty, documents, define);
+        var parseTime = stopwatch.Elapsed;
+
+        // they are bound in the environment the session was composed for: the profile's language and pointer width, which need not be the runner's.
+        stopwatch.Restart();
+        var referenced = LibrarySymbolProvider.Load(libraries, workspace.Project, composed.Language);
+        var scope = composed.Language.ImplicitDeclarationScope;
+
+        // each project the project references is bound as its own analysis binds it: its modules, the libraries it references, and its own name. It gives the
+        // project its names at the precedence of the reference, after the libraries'.
+        var projects = workspace.ReferencedProjects.Select(each =>
+        {
+            var projectRoot = each.Workspace.RootUri;
+            var modules = Parsed(each.Workspace, projectRoot, problems, $"{each.Name}.", documents: null, define);
+            var ownLibraries = LibrarySymbolProvider.Load(libraries, each.Workspace.Project, composed.Language);
+            var projectResolver = WorkspaceSymbolResolver.Compose(
+                projectRoot, modules.Select(module => (module.Uri, module.Kind, module.Parse)), new IntrinsicSymbolResolver(composed.Is64Bit),
+                composed.Is64Bit, each.Name, scope, [.. new LibrarySymbolProvider(projectRoot, ownLibraries, composed.Is64Bit).ProvideSymbols()],
+                HostsOf(each.Workspace), ParsedModule.DirectivesOf(modules));
+            return new ReferencedProjectModules(each.Name, referenced.Priorities.GetValueOrDefault(each.Name), projectRoot, modules, projectResolver);
+        }).ToArray();
+
+        IReadOnlyList<Symbol> librarySymbols =
+        [
+            .. new LibrarySymbolProvider(root, referenced, composed.Is64Bit).ProvideSymbols(),
+            .. projects.SelectMany(project => project.NamesFor(root, scope)),
+        ];
+
+        var composition = WorkspaceSymbolResolver.ComposeWithScopes(
+            root, own.Select(module => (module.Uri, module.Kind, module.Parse)), new IntrinsicSymbolResolver(composed.Is64Bit),
+            composed.Is64Bit, workspace.Project.Name, scope, librarySymbols, HostsOf(workspace), ParsedModule.DirectivesOf(own));
+        return new ComposedWorkspace(own, projects, referenced, composition, scope, define, parseTime, stopwatch.Elapsed);
     }
 
     // the modules of a workspace that parse, addressed under root; what keeps one from parsing is a problem, named with the prefix (its project's, for a

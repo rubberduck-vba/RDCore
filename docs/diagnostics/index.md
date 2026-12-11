@@ -54,6 +54,8 @@ token, which literal, which type) are carried in the diagnostic's verbose detail
 |[VBC00060](vbc00060.md)|Expression nested too deeply|An expression is nested in more than 2,500 others|
 |[VBC00061](vbc00061.md)|Output items not separated|Two things to print are written side by side, with nothing between them|
 |[VBC00062](vbc00062.md)|Invalid in a Class or Module block|A line that only a module file has (`Attribute`, `VERSION`, `Option Private Module`) is written inside a block|
+|[VBC00063](vbc00063.md)|Wend without While|A `Wend` statement ends no `While` loop|
+|[VBC00064](vbc00064.md)|End Select without Select Case|An `End Select` statement ends no `Select Case` block|
 
 ### Semantic compilation errors
 

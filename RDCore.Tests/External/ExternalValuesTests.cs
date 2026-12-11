@@ -1,4 +1,6 @@
 ﻿using RDCore.External.Protocol;
+using RDCore.SDK.Platform.Channels;
+using System.IO.Pipes;
 using System.Reflection;
 using System.Runtime.InteropServices;
 
@@ -119,6 +121,195 @@ public sealed class ExternalValuesTests
     {
         var back = Assert.IsInstanceOfType<string[]>(RoundTrip(Array.Empty<string>()));
         Assert.IsEmpty(back);
+    }
+
+    // what crosses the external host's channel is what its JSON writes and reads back: a channel in the test's own process, answering a value with itself.
+    private static object? AcrossTheChannel(object? value, Func<object, long>? handleOf = null, Func<long, object>? objectOf = null)
+    {
+        var name = $"RDCore.Tests.{Guid.NewGuid():N}";
+        using var server = new NamedPipeServerStream(
+            name, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.CurrentUserOnly | PipeOptions.Asynchronous);
+        using var client = new NamedPipeClientStream(".", name, PipeDirection.InOut, PipeOptions.CurrentUserOnly | PipeOptions.Asynchronous);
+        client.Connect(TimeSpan.FromSeconds(30));
+        server.WaitForConnection();
+
+        using var answering = new CallChannel(server);
+        answering.Handle<ExternalValue, ExternalValue>("echo", crossed => crossed);
+        answering.Start();
+        using var calling = new CallChannel(client);
+        calling.Start();
+
+        var crossed = calling.Call<ExternalValue, ExternalValue>("echo", ExternalValues.ToWire(value, handleOf ?? (_ => 0)));
+        return ExternalValues.FromWire(crossed, objectOf ?? (_ => new object()));
+    }
+
+    // a number reads back with its sign and every digit, a Currency and an Error as what they wrap, an array with its bounds and each element where it was, and
+    // anything else as an equal value.
+    private static void AssertCrossed(object? sent, object? back, string where)
+    {
+        Assert.AreEqual(sent?.GetType(), back?.GetType(), where);
+        switch (sent)
+        {
+            case Array array:
+                var crossed = (Array)back!;
+                for (var dimension = 0; dimension < array.Rank; dimension++)
+                {
+                    Assert.AreEqual(array.GetLowerBound(dimension), crossed.GetLowerBound(dimension), $"{where}: the lower bound of dimension {dimension}");
+                    Assert.AreEqual(array.GetLength(dimension), crossed.GetLength(dimension), $"{where}: the length of dimension {dimension}");
+                }
+
+                // two arrays of one shape enumerate their elements in the same order.
+                var sentElements = array.Cast<object?>().ToArray();
+                var crossedElements = crossed.Cast<object?>().ToArray();
+                for (var index = 0; index < sentElements.Length; index++)
+                {
+                    AssertCrossed(sentElements[index], crossedElements[index], $"{where}, element {index}");
+                }
+
+                break;
+
+            case double number:
+                Assert.AreEqual(BitConverter.DoubleToInt64Bits(number), BitConverter.DoubleToInt64Bits((double)back!), where);
+                break;
+
+            case float number:
+                Assert.AreEqual(BitConverter.SingleToInt32Bits(number), BitConverter.SingleToInt32Bits((float)back!), where);
+                break;
+
+            // CS0618: a Currency is a CurrencyWrapper on the wire, as the IDispatch marshaller is given one.
+#pragma warning disable CS0618
+            case CurrencyWrapper currency:
+                Assert.AreEqual(currency.WrappedObject, ((CurrencyWrapper)back!).WrappedObject, where);
+                break;
+#pragma warning restore CS0618
+
+            case ErrorWrapper error:
+                Assert.AreEqual(error.ErrorCode, ((ErrorWrapper)back!).ErrorCode, where);
+                break;
+
+            default:
+                Assert.AreEqual(sent, back, where);
+                break;
+        }
+    }
+
+    // every scalar at the edges of its type: the values a block of cells, or the data of an array a Declare'd function is given, can hold.
+    private static object?[] ScalarsAtTheirEdges()
+    {
+        // CS0618: a Currency is a CurrencyWrapper on the wire, as the IDispatch marshaller is given one.
+#pragma warning disable CS0618
+        return
+        [
+            true, false, byte.MinValue, byte.MaxValue, sbyte.MinValue, sbyte.MaxValue, short.MinValue, short.MaxValue, ushort.MaxValue,
+            int.MinValue, int.MaxValue, uint.MaxValue, long.MinValue, long.MaxValue, ulong.MaxValue,
+            0.1f, 1f / 3, float.Epsilon, float.MaxValue, -0f, 0.1 + 0.2, 1.0 / 3, Math.PI, double.Epsilon, double.MaxValue, -0.0,
+            decimal.MaxValue, decimal.MinValue, 123.456789m, new CurrencyWrapper(922337203685477.5807m), new CurrencyWrapper(-922337203685477.5808m),
+            new DateTime(2026, 10, 10, 14, 30, 15), new DateTime(1850, 3, 1, 6, 15, 30), new DateTime(9999, 12, 31, 23, 59, 59),
+            "quack", string.Empty, "éàç€", new ErrorWrapper(unchecked((int)0x800A07D7)), new ErrorWrapper(448), null, DBNull.Value,
+        ];
+#pragma warning restore CS0618
+    }
+
+    [TestMethod]
+    public void EveryScalar_AtTheEdgesOfItsType_CrossesTheChannel_InABlockOfCells_AsTheSameValue_OfTheSameType_WhereItWas()
+    {
+        var values = ScalarsAtTheirEdges();
+
+        // a block of cells is numbered from 1, both ways. The second column holds the values in the other order, so each kind sits beside every other.
+        var block = Array.CreateInstance(typeof(object), [values.Length, 2], [1, 1]);
+        for (var row = 0; row < values.Length; row++)
+        {
+            block.SetValue(values[row], row + 1, 1);
+            block.SetValue(values[values.Length - 1 - row], row + 1, 2);
+        }
+
+        AssertCrossed(block, AcrossTheChannel(block), "the block");
+    }
+
+    [TestMethod]
+    public void AnArrayOfOneDimension_CrossesTheChannel_WithItsLowerBound_AndWhereEachElementIs()
+    {
+        var values = ScalarsAtTheirEdges();
+        var fromOne = Array.CreateInstance(typeof(object), [values.Length], [1]);
+        Array.Copy(values, 0, fromOne, 1, values.Length);
+
+        AssertCrossed(values, AcrossTheChannel(values), "from 0");
+        AssertCrossed(fromOne, AcrossTheChannel(fromOne), "from 1");
+    }
+
+    // the data of a Byte() a Declare'd function is given the address of, 4 KB of it, holding every value a byte has.
+    [TestMethod]
+    public void FourKilobytes_CrossTheChannel_AsTheSameBytes()
+    {
+        var bytes = new byte[4096];
+        for (var index = 0; index < bytes.Length; index++)
+        {
+            bytes[index] = (byte)(index * 7);
+        }
+
+        AssertCrossed(bytes, AcrossTheChannel(bytes), "the bytes");
+        AssertCrossed(bytes.Cast<object?>().ToArray(), AcrossTheChannel(bytes.Cast<object?>().ToArray()), "the bytes, each as a value of its own");
+    }
+
+    [TestMethod]
+    public void ATypedArrayOfTwoDimensions_CrossesTheChannel_WithItsBounds_AndWhereEachElementIs()
+    {
+        var numbers = Array.CreateInstance(typeof(double), [3, 2], [-1, 1]);
+        for (var row = -1; row <= 1; row++)
+        {
+            numbers.SetValue(row + 0.1, row, 1);
+            numbers.SetValue(row / 3.0, row, 2);
+        }
+
+        AssertCrossed(numbers, AcrossTheChannel(numbers), "the numbers");
+    }
+
+    [TestMethod]
+    public void AnArrayOfThreeDimensions_CrossesTheChannel_WithItsBounds_AndWhereEachElementIs()
+    {
+        var cube = Array.CreateInstance(typeof(object), [2, 3, 2], [1, 0, 5]);
+        var next = 0;
+        for (var first = 1; first <= 2; first++)
+        {
+            for (var second = 0; second <= 2; second++)
+            {
+                for (var third = 5; third <= 6; third++)
+                {
+                    cube.SetValue(next % 3 == 0 ? $"#{next}" : (object)(next * 1.5), first, second, third);
+                    next++;
+                }
+            }
+        }
+
+        AssertCrossed(cube, AcrossTheChannel(cube), "the cube");
+    }
+
+    [TestMethod]
+    public void AnArrayHoldingANumberThatIsNotFinite_CrossesTheChannel_AsTheSameValues()
+    {
+        object?[] values = [1.5, double.NaN, double.PositiveInfinity, double.NegativeInfinity, float.NaN, float.PositiveInfinity, (byte)3];
+        AssertCrossed(values, AcrossTheChannel(values), "the numbers");
+    }
+
+    [TestMethod]
+    public void AnArrayHoldingAnObject_CrossesTheChannel_WithTheObjectAsItsHandle()
+    {
+        var held = new object();
+        var other = new object();
+        object?[] values = [1.5, held, "duck", null];
+
+        var back = Assert.IsInstanceOfType<object?[]>(AcrossTheChannel(
+            values, handleOf: value => ReferenceEquals(value, held) ? 42 : -1, objectOf: handle => handle == 42 ? other : new object()));
+
+        Assert.AreSame(other, back[1]);
+        AssertCrossed(new object?[] { 1.5, "duck", null }, new[] { back[0], back[2], back[3] }, "the values");
+    }
+
+    [TestMethod]
+    public void AnArrayHoldingAnArrayOrAnArgumentLeftOut_CrossesTheChannel_WithIt()
+    {
+        object?[] values = [1.5, new int[] { 1, 2, 3 }, Missing.Value, "duck"];
+        AssertCrossed(values, AcrossTheChannel(values), "the values");
     }
 
     [TestMethod]
