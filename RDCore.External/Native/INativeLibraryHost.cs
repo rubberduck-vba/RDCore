@@ -40,7 +40,7 @@ public sealed class UnavailableNativeLibraryHost : INativeLibraryHost
     public static UnavailableNativeLibraryHost Instance { get; } = new();
 
     /// <inheritdoc/>
-    public NativeCallResult Call(NativeCallParams call) => new() { Lookup = NativeLookup.NoLibrary };
+    public NativeCallResult Call(NativeCallParams call) => new() { Lookup = NativeLookup.NoOutsideWorld };
 }
 
 /// <summary>

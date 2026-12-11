@@ -552,6 +552,10 @@ internal sealed class BenchRunner(
         return new BenchCase(name, times, Costs: costs, WarmUpRuns: warmUpRuns);
     }
 
+    // what the error says beyond its description follows it: it is what says a Declare was not called because a benchmark reaches no library.
     private static string Failure(ExecuteResult result)
-        => result.Outcome is ExecutionOutcome.RuntimeError ? $"{result.ErrorCode} {result.ErrorMessage}" : $"{result.Outcome} {result.ErrorMessage}".Trim();
+    {
+        var said = result.Outcome is ExecutionOutcome.RuntimeError ? $"{result.ErrorCode} {result.ErrorMessage}" : $"{result.Outcome} {result.ErrorMessage}".Trim();
+        return result.ErrorVerbose is { } verbose ? $"{said}: {verbose}" : said;
+    }
 }
