@@ -352,7 +352,8 @@ internal sealed record class NameOccurrences(IReadOnlyList<NameOccurrence> Occur
             }
 
             var model = StatementStaticSemanticsEvaluator.Analyze(new SemanticId(origin), new StatementBlock([.. declaration.Children]),
-                new StaticSemanticsOptions(DrawsOnMe: GraphicsStatementStaticSemantics.DrawsOnMe(module.Designer)), declaration.MemberKind,
+                new StaticSemanticsOptions(Language: context.Language, DrawsOnMe: GraphicsStatementStaticSemantics.DrawsOnMe(module.Designer)),
+                declaration.MemberKind,
                 new StaticEvaluationContext(context.Resolver, scope, Environment: context.Environment));
             foreach (var (node, fact) in model.Expressions)
             {

@@ -111,8 +111,8 @@ internal sealed class DeclareAsClassService(RenameService rename, IParsingClient
         }
 
         var before = ExtractionModuleAnalysis.Of(module.Module, module.Source, module.Parse, part.Context.Resolver, part.Context.ScopeTree,
-            part.Context.DeadTestOf(module.Parse));
-        var edited = ExtractionModuleAnalysis.Of(module.Module, text, parse, after.Resolver, after.ScopeTree, after.DeadTestOf(parse));
+            part.Context.Language, part.Context.DeadTestOf(module.Parse));
+        var edited = ExtractionModuleAnalysis.Of(module.Module, text, parse, after.Resolver, after.ScopeTree, after.Language, after.DeadTestOf(parse));
         return EditedModuleCheck.Of(before, ProceduresOf(before, module.Parse), edited, ProceduresOf(edited, parse)) is { } problem
             ? Format($"DeclareAsClassVerification_{problem.Kind}", plan.Variable, plan.ClassName, problem.Detail)
             : null;
