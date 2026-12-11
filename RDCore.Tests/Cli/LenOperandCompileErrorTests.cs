@@ -1,3 +1,4 @@
+using RDCore.Runtime.LanguageCore.Errors;
 using RDCore.SDK.Workspace;
 using RDCore.Tests.Runtime.Libraries;
 using static RDCore.Tests.Cli.ModuleWorkspace;
@@ -21,6 +22,8 @@ public sealed class LenOperandCompileErrorTests
         ("DfltNum", ClassModule("DfltNum", "Public Property Get Value() As Long", "Attribute Value.VB_UserMemId = 0", "    Value = 42", "End Property")),
         ("DfltStr", ClassModule("DfltStr", "Public Property Get Value() As String", "Attribute Value.VB_UserMemId = 0", "    Value = \"abc\"", "End Property")),
         ("Taker", ClassModule("Taker", "Public Property Get Num() As Long", "End Property")),
+        ("Inner", ClassModule("Inner", "Public Property Get Value() As String", "Attribute Value.VB_UserMemId = 0", "    Value = \"abc\"", "End Property")),
+        ("Outer", ClassModule("Outer", "Public Property Get Value() As Inner", "Attribute Value.VB_UserMemId = 0", "    Set Value = New Inner", "End Property")),
     ];
 
     private static async Task AssertCompiles(string statement, string expected, bool vb6 = false)
@@ -60,6 +63,8 @@ public sealed class LenOperandCompileErrorTests
     [DataRow("Dim o As DfltNum: v = Len(o)")]
     [DataRow("Dim o As DfltNum: v = LenB(o)")]
     [DataRow("Dim o As DfltNum: v = Len(o.Value)")]
+    [DataRow("Dim o As Outer: v = Len(o)")]
+    [DataRow("Dim o As Outer: v = LenB(o)")]
     [DataRow("Dim t As New Taker: v = Len(t.Num)")]
     public Task AValueThatIsNoStringAndNoVariable_IsVariableRequired(string statement) => AssertCompiles(statement, VariableRequired);
 
@@ -90,5 +95,23 @@ public sealed class LenOperandCompileErrorTests
     [DataRow("Dim o As DfltNum: v = Len(o)", Compiles)]
     [DataRow("Dim o As DfltNum: v = LenB(o)", Compiles)]
     [DataRow("Dim o As Object: v = Len(o)", Compiles)]
+    // a default that returns an object: Excel refuses it (oracle default-member-value/DfltChain-Len), and a VB6 project keeps that until a vb6.exe row exists.
+    [DataRow("Dim o As Outer: v = Len(o)", VariableRequired)]
+    [DataRow("Dim o As Outer: v = LenB(o)", VariableRequired)]
     public Task InAVB6Project_AnObjectIsItsDefaultMembersValue(string statement, string expected) => AssertCompiles(statement, expected, vb6: true);
+
+    // what the language server shows of a module is the model the host keeps of it (HostSemanticsHandler), from the static pass the host runs when it loads
+    // the module: the same verdict as `rdc run`, in the language of the project.
+    [TestMethod]
+    [DataRow("vb6", 0)]
+    [DataRow("vba", 1)]
+    public async Task TheModelTheHostGivesTheLanguageServer_FollowsTheLanguageOfTheProject(string language, int errors)
+    {
+        var model = await ModelAsync(Classes,
+            "Attribute VB_Name = \"Program\"\r\nPublic Sub Main()\r\n    Dim v As Variant, o As DfltNum\r\n    v = Len(o)\r\nEnd Sub\r\n",
+            language: language == "vb6" ? SupportedLanguages.VB6 : SupportedLanguages.RDVBA);
+
+        CollectionAssert.AreEqual(
+            Enumerable.Repeat((int)VBCompileErrorId.VariableRequired, errors).ToArray(), model.CompileErrors.Select(error => error.ErrorId).ToArray());
+    }
 }

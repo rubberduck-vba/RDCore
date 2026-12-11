@@ -161,12 +161,12 @@ public sealed class ObjectValueCompileErrorTests
         Assert.AreEqual(expected, string.Join("/", output));
     }
 
+    // Excel: oracle default-member-value/DfltChain-Len (compile error, Variable required). A VB6 project keeps the verdict until a vb6.exe row exists.
     [TestMethod]
     [DataRow("v = Len(New DfltChain)")]
     [DataRow("v = LenB(New DfltChain)")]
-    // no engine row refuses it: it compiles, and the object it returns is read when the code runs.
-    public Task LenOfAnObjectWhoseDefaultMemberReturnsAnObject_Compiles(string statement)
-        => AssertCompiles(statement, Compiles);
+    public Task LenOfAnObjectWhoseDefaultMemberReturnsAnObject_IsVariableRequired(string statement)
+        => AssertCompiles(statement, "Variable required");
 
     // MS-VBAL §6.1.2.11.1.22: "any valid string expression, or any valid variable name" - an object stands for its default member's value, which is
     // neither unless it is a String or a Variant.

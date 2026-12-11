@@ -171,7 +171,7 @@ public sealed class ModuleLoader(IRuntimeSession session, ProgramImage image, IE
             var model = StatementStaticSemanticsEvaluator.Analyze(
                 procedure.SemanticId, body, options.StaticSemantics(blocks), declaration.MemberKind,
                 scope is null ? null : new StaticEvaluationContext(session.Symbols.Resolver, scope,
-                    Environment: new StaticEnvironment(session.Environment.Is64Bit) { Libraries = session.Libraries, Language = session.Environment.Language }) { Arguments = arguments });
+                    Environment: new StaticEnvironment(session.Environment.Is64Bit) { Libraries = session.Libraries }) { Arguments = arguments });
 
             // a declaration of the module that a procedure not fully analyzed does not name is referred to by the rest of the module alone. The procedure is
             // taken as it is written, each of its #If branches with it.
@@ -226,7 +226,7 @@ public sealed class ModuleLoader(IRuntimeSession session, ProgramImage image, IE
         var declarationFacts = moduleScope is null
             ? null
             : ModuleDeclarationStaticSemantics.Analyze(syntaxTree.Children, new StaticEvaluationContext(session.Symbols.Resolver, moduleScope,
-                Environment: new StaticEnvironment(session.Environment.Is64Bit) { Libraries = session.Libraries, Language = session.Environment.Language }),
+                Environment: new StaticEnvironment(session.Environment.Is64Bit) { Libraries = session.Libraries }),
                 new StaticSemanticsOptions(deadRanges, session.Environment.Language, blocks));
 
         // a module is valid when what it declares is, as well as every procedure of it. The types it declares are asked to be names that resolve: its code is
