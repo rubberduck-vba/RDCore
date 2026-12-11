@@ -3398,7 +3398,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
 
     // the variable a place is in, which a Declare is given the copy of (PlaceInVariableBinding): the record or the array the name at the root of its member
     // accesses and subscripts holds, read again, so nothing else in the place is evaluated twice. A place named from a With block's record (.Y) is in the
-    // variable the With expression's root names. Null when the root is no variable of a record or an array: a function, an object, a nested With block.
+    // variable the With expression's root names. Null when the root is not a variable of a record or an array: a function, an object, a nested With block.
     private VBTypedValue? OutermostOf(IRuntimeSession session, RuntimeEvaluationContext context, ExpressionNode place)
     {
         var withBlock = false;
