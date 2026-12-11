@@ -3,6 +3,7 @@ using Microsoft.Extensions.Options;
 using RDCore.External;
 using RDCore.Parsing;
 using RDCore.Runtime.LanguageCore.Static;
+using RDCore.Runtime.LanguageCore.Symbols;
 using RDCore.Runtime.Support.Host;
 using RDCore.Runtime.Support.Host.Handlers;
 using RDCore.SDK.Model;
@@ -152,24 +153,50 @@ internal sealed class WorkspaceProgramLoader(
         var referenced = LibrarySymbolProvider.Load(libraries, workspace.Project, composed.Language);
         var scope = composed.Language.ImplicitDeclarationScope;
 
-        // each project the project references is bound as its own analysis binds it: its modules, the libraries it references, and its own name. It gives the
-        // project its names at the precedence of the reference, after the libraries'.
-        var projects = workspace.ReferencedProjects.Select(each =>
+        // each project the project references is bound as its own analysis binds it: its modules, the libraries it references, the names of the projects it
+        // references in turn (at the precedence of its references), and its own name. It gives the project its names at the precedence of the reference,
+        // after the libraries'. The modules of a project the session does not run are no problem of the run.
+        var composing = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        // the walk of a project's references, the project's own and each one's in turn: each is composed, and those the session defines are collected.
+        IReadOnlyList<ComposedReference> Walk(
+            string name, IReadOnlyList<ReferencedProgramWorkspace> references, IReadOnlyDictionary<string, int> priorities, List<string> problemsOf,
+            List<ReferencedProjectModules>? defined)
+            => ReferencedProjectSymbols.ReferencesOf(name, references.Select(next => next.Name), priorities, composing, reference =>
+            {
+                var project = references.First(next => string.Equals(next.Name, reference, StringComparison.OrdinalIgnoreCase));
+                var (each, symbols) = Referenced(project, priorities, problemsOf);
+                defined?.Add(each);
+                return symbols;
+            });
+
+        (ReferencedProjectModules Project, IReadOnlyList<Symbol> Symbols) Referenced(
+            ReferencedProgramWorkspace each, IReadOnlyDictionary<string, int> priorities, List<string> problemsOf)
         {
             var projectRoot = each.Workspace.RootUri;
-            var modules = Parsed(each.Workspace, projectRoot, problems, $"{each.Name}.", documents: null, define);
+            var modules = Parsed(each.Workspace, projectRoot, problemsOf, $"{each.Name}.", documents: null, define);
             var ownLibraries = LibrarySymbolProvider.Load(libraries, each.Workspace.Project, composed.Language);
-            var projectResolver = WorkspaceSymbolResolver.Compose(
+            var thoseOf = Walk(each.Name, each.Workspace.ReferencedProjects, ownLibraries.Priorities, [], defined: null);
+            var composition = WorkspaceSymbolResolver.ComposeWithScopes(
                 projectRoot, modules.Select(module => (module.Uri, module.Kind, module.Parse)), new IntrinsicSymbolResolver(composed.Is64Bit),
-                composed.Is64Bit, each.Name, scope, [.. new LibrarySymbolProvider(projectRoot, ownLibraries, composed.Is64Bit).ProvideSymbols()],
+                composed.Is64Bit, each.Name, scope,
+                [
+                    .. new LibrarySymbolProvider(projectRoot, ownLibraries, composed.Is64Bit).ProvideSymbols(),
+                    .. thoseOf.SelectMany(next => ReferencedProjectSymbols.Of(projectRoot, next.Name, next.Symbols, next.Priority)),
+                ],
                 HostsOf(each.Workspace), ParsedModule.DirectivesOf(modules));
-            return new ReferencedProjectModules(each.Name, referenced.Priorities.GetValueOrDefault(each.Name), projectRoot, modules, projectResolver);
-        }).ToArray();
+            return (new ReferencedProjectModules(each.Name, priorities.GetValueOrDefault(each.Name), projectRoot, modules, composition.Resolver),
+                composition.Symbols ?? []);
+        }
+
+        var defined = new List<ReferencedProjectModules>();
+        var names = Walk(workspace.Project.Name, workspace.ReferencedProjects, referenced.Priorities, problems, defined);
+        var projects = defined.ToArray();
 
         IReadOnlyList<Symbol> librarySymbols =
         [
             .. new LibrarySymbolProvider(root, referenced, composed.Is64Bit).ProvideSymbols(),
-            .. projects.SelectMany(project => project.NamesFor(root, scope)),
+            .. names.SelectMany(project => ReferencedProjectSymbols.Of(root, project.Name, project.Symbols, project.Priority)),
         ];
 
         var composition = WorkspaceSymbolResolver.ComposeWithScopes(

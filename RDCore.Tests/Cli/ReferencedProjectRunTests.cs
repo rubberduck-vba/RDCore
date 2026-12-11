@@ -113,6 +113,29 @@ public sealed class ReferencedProjectRunTests
         CollectionAssert.AreEqual(Printed, output, string.Join("|", output));
     }
 
+    // MS-VBAL §5.6.4: a variable declared As a class of the referenced project is typed with that class: a call of its member, TypeName, TypeOf and an
+    // argument of a ByVal parameter of that class see the class, on each engine.
+    [TestMethod]
+    public async Task AVariableOfAClassOfAReferencedProject_IsTypedWithTheClass_OnEachEngine()
+    {
+        var program = ModuleWorkspace.StandardModule("Program", "Option Explicit",
+            "Private Function Take(ByVal g As GridCoord) As Long", "    Take = g.Moved(1)", "End Function",
+            "Public Sub Main()", "    Dim c As GridCoord", "    Set c = New GridCoord", "    c.X = 4", "    Debug.Print c.Moved(3)",
+            "    Debug.Print TypeName(c)", "    Debug.Print TypeOf c Is GridCoord", "    Debug.Print Take(c)", "End Sub");
+        foreach (var engine in new[] { VBExecutionEngine.Interpreter, VBExecutionEngine.Compiled })
+        {
+            var fileSystem = new MockFileSystem();
+            WriteWorkspace(fileSystem, Root, ["NavalConsole", "NavalLib"],
+                ("NavalConsole", "NavalConsole", ["NavalLib"], [("Program.bas", program)]),
+                ("NavalLib", "NavalLib", [], [("Greetings.bas", Greetings), ("GridCoord.cls", GridCoord)]));
+
+            var (exit, output, error) = await RunAsync(fileSystem, engine: engine);
+
+            Assert.AreEqual(0, exit, $"{engine}: {error}");
+            CollectionAssert.AreEqual(new[] { "7", "GridCoord", "True", "5" }, output, $"{engine}: {string.Join("|", output)}");
+        }
+    }
+
     // ProjA's exposed or private class Foo with a default instance, and its Factory; ProjB, which references ProjA, prints what UseIt.Probe gives.
     private static MockFileSystem DefaultInstanceWorkspace(bool exposed, string probe)
     {
@@ -364,6 +387,29 @@ public sealed class ReferencedProjectRunTests
         Assert.IsEmpty(output);
         StringAssert.Contains(error, "NavalLib.VBA: ");
         StringAssert.Contains(error, NameConflicts);
+    }
+
+    // RD-VBAL §2.3.1.2: a project and a library of one name are one name referenced twice. The library comes first and the source has none: the name has no
+    // precedence among the references (ReferencedLibraries.Priorities), so the project gives the project that references it no names, as the language
+    // server gives none (ReferencedProjectService.ProjectsReferencedBy): its class is no name the run binds.
+    [TestMethod]
+    public async Task AReferencedProjectOfTheNameOfALibraryThatDoesNotLoad_GivesNoNames_AsTheLanguageServerGivesNone()
+    {
+        var fileSystem = new MockFileSystem();
+        WriteWorkspace(fileSystem, Root, ["NavalConsole", "NavalLib"],
+            ("NavalConsole", "NavalConsole", ["NavalLib"], [("Program.bas", Program)]),
+            ("NavalLib", "NavalLib", [], [("Greetings.bas", Greetings), ("GridCoord.cls", GridCoord)]));
+        fileSystem.File.WriteAllText(Path.Combine(Root, "NavalConsole", ProjectFile.FileName), """
+            { "Version": "1.3", "ProjectInfo": { "Name": "NavalConsole", "Modules": [ { "RelativeUri": "Program.bas" } ],
+              "References": [ { "Name": "NavalLib" }, { "Name": "NavalLib", "IsProject": true } ] } }
+            """);
+
+        var (exit, output, error) = await RunAsync(fileSystem);
+
+        Assert.AreEqual(ProgramRunner.Refused, exit);
+        Assert.IsEmpty(output);
+        StringAssert.Contains(error, "The declared type 'GridCoord' could not be resolved.");
+        StringAssert.Contains(error, "Variable not defined: Greeting");
     }
 
     private const string NameConflicts = "Name conflicts with existing module, project, or object library";

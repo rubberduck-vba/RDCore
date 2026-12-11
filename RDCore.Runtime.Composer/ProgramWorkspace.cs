@@ -55,7 +55,7 @@ internal sealed record class ProgramWorkspace(string Root, RDCoreProject Project
 {
     /// <summary>
     /// The projects of the workspace the project references, in the order of its references: each one's name as the reference gives it, and its folder
-    /// read as a workspace of its own. Its own references are not read.
+    /// read as a workspace of its own, with the projects it references in turn (<see cref="ReferencedProjects"/>), those that close a circle excepted.
     /// </summary>
     public IReadOnlyList<ReferencedProgramWorkspace> ReferencedProjects { get; init; } = [];
 
@@ -198,12 +198,31 @@ internal sealed record class ProgramWorkspace(string Root, RDCoreProject Project
 
     // the projects of the workspace the project references (WorkspaceProjects.ReferencedAsync): a reference that names no project, or more than one, refuses
     // the load, naming it.
+    // Each referenced project reads its own references in turn (the language server composes it with them, ReferencedProjectService), except those that
+    // are being read, which close a circle; one of its references that names no project is no refusal of the load: the language server says it.
     private static async Task<IReadOnlyList<ReferencedProgramWorkspace>> ReferencedAsync(
         IFileSystem fileSystem, IProjectFileLoader projects, string root, RDCoreProject project, int ansiCodePage, SdkWorkspaceOptions options,
-        CancellationToken token)
-        => [.. (await WorkspaceProjects.ReferencedAsync(fileSystem, projects, root, project, token))
-            .Select(each => new ReferencedProgramWorkspace(
-                each.Name, Compose(fileSystem, each.Root, each.Project, each.Project.Modules, ansiCodePage, options)))];
+        CancellationToken token, IReadOnlyList<string>? reading = null)
+    {
+        reading = [.. reading ?? [], root];
+        var each = new List<ReferencedProgramWorkspace>();
+        ICollection<string>? refused = reading.Count > 1 ? new List<string>() : null;
+        foreach (var (name, folder, info) in await WorkspaceProjects.ReferencedAsync(fileSystem, projects, root, project, token, refused))
+        {
+            if (reading.Any(path => WorkspacePaths.Same(path, folder)))
+            {
+                continue;
+            }
+
+            var referenced = Compose(fileSystem, folder, info, info.Modules, ansiCodePage, options);
+            each.Add(new ReferencedProgramWorkspace(name, referenced with
+            {
+                ReferencedProjects = await ReferencedAsync(fileSystem, projects, folder, info, ansiCodePage, options, token, reading),
+            }));
+        }
+
+        return each;
+    }
 
     // the project lists the modules by where they are, and says which are document modules; the session reads the same files, in their own encoding, a form's
     // companion file with its module as the language server reads it, and the standard library is referenced first, as it always is.
