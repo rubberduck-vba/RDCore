@@ -190,9 +190,9 @@ public sealed class HostProjectReloadHandlerTests
     }
 
     // the host is started before the language server is initialized, on the settings of the folder it was started on; the session is composed in the
-    // environment its settings say once the workspace is settled - another folder's code page here - and not in the one it was started with.
+    // environment its settings say once the workspace is settled (another folder's code page here), and not in the one it was started with.
     [TestMethod]
-    public async Task TheSession_IsComposedInTheEnvironmentTheSettingsSayNow_NotTheOneTheHostWasStartedWith()
+    public async Task TheSession_IsComposedInTheEnvironmentTheSettledSettingsSay_NotTheOneTheHostWasStartedWith()
     {
         var options = new RDCore.SDK.Server.Configuration.SdkAppOptions();
         var sut = new HostProjectReloadHandler(_session, TestProjectFileLoader.Of(_files), Microsoft.Extensions.Options.Options.Create(options),
