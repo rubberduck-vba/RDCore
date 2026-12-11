@@ -2278,20 +2278,47 @@ namespace RDCore.CLI {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Round {0} of {1}.
+        ///   Looks up a localized string similar to Round {0} of {1}: {2}.
         /// </summary>
         public static string BenchMsVba_Round {
             get {
                 return ResourceManager.GetString("BenchMsVba_Round", resourceCulture);
             }
         }
-        
+
         /// <summary>
-        ///   Looks up a localized string similar to Round {0} of {1}, with the Excel automation cases.
+        ///   Looks up a localized string similar to The sections to run, separated by commas: corpus, excel, declare..
         /// </summary>
-        public static string BenchMsVba_RoundWithExcel {
+        public static string BenchMsVba_OnlyHelp {
             get {
-                return ResourceManager.GetString("BenchMsVba_RoundWithExcel", resourceCulture);
+                return ResourceManager.GetString("BenchMsVba_OnlyHelp", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to --only names {0}, which is not a section. The sections are {1}..
+        /// </summary>
+        public static string BenchMsVba_UnknownSection {
+            get {
+                return ResourceManager.GetString("BenchMsVba_UnknownSection", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to --only rewrites sections of an existing reference file, and there is none at {0}: nothing was run..
+        /// </summary>
+        public static string BenchMsVba_OnlyNeedsFile {
+            get {
+                return ResourceManager.GetString("BenchMsVba_OnlyNeedsFile", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The Declare cases need 64-bit Excel, and this Excel is {0}: the declare section was not run, and the file keeps the one it has..
+        /// </summary>
+        public static string BenchMsVba_DeclareNeeds64Bit {
+            get {
+                return ResourceManager.GetString("BenchMsVba_DeclareNeeds64Bit", resourceCulture);
             }
         }
         

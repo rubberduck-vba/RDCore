@@ -918,19 +918,22 @@
     <comment>{0}: the full path of the workspace folder.</comment>
   </data>
   <data name="BenchMsVba_Summary" xml:space="preserve">
-    <value>Runs the benchmark corpus and the Excel automation cases in MS-VBA and in RD-VBA, in alternated rounds on this machine, and writes the reference figures (msvba.json). Needs Windows and Excel.</value>
+    <value>Runs the benchmark corpus, the Excel automation cases and the Declare cases in MS-VBA and in RD-VBA, in alternated rounds on this machine, and writes the reference figures (msvba.json). Needs Windows and Excel; the Declare cases need 64-bit Excel.</value>
   </data>
   <data name="BenchMsVba_OutHelp" xml:space="preserve">
     <value>The file the reference figures are written to.</value>
   </data>
+  <data name="BenchMsVba_OnlyHelp" xml:space="preserve">
+    <value>The sections to run, separated by commas: corpus, excel, declare. Only those are rewritten, in the existing file; its other sections are kept as they are. Every section when omitted.</value>
+  </data>
   <data name="BenchMsVba_RoundsHelp" xml:space="preserve">
-    <value>How many rounds: each runs the corpus once on each side, MS-VBA first in odd rounds and RD-VBA first in even rounds.</value>
+    <value>How many rounds of the corpus and of the Declare cases: each runs the section once on each side, MS-VBA first in odd rounds and RD-VBA first in even rounds.</value>
   </data>
   <data name="BenchMsVba_ExcelRoundsHelp" xml:space="preserve">
-    <value>How many of the first rounds also run the Excel automation cases, on both sides; 0 runs none.</value>
+    <value>How many rounds of the Excel automation cases, run as the other sections' rounds are.</value>
   </data>
   <data name="BenchMsVba_RunsHelp" xml:space="preserve">
-    <value>How many times each case of the corpus runs in a round; the fastest run of all the rounds is kept.</value>
+    <value>How many times each case of the corpus and each Declare case runs in a round; the fastest run of all the rounds is kept.</value>
   </data>
   <data name="BenchMsVba_ExcelRunsHelp" xml:space="preserve">
     <value>How many times each Excel automation case runs in a round.</value>
@@ -969,7 +972,16 @@
     <value>Debug or Release.</value>
   </data>
   <data name="BenchMsVba_BadCounts" xml:space="preserve">
-    <value>--rounds, --runs and --excel-runs must be at least 1, and --excel-rounds between 0 and --rounds.</value>
+    <value>The rounds and runs of each section that runs must be at least 1: --rounds and --runs for the corpus and the Declare cases, --excel-rounds and --excel-runs for the Excel automation cases.</value>
+  </data>
+  <data name="BenchMsVba_UnknownSection" xml:space="preserve">
+    <value>--only names {0}, which is not a section. The sections are {1}.</value>
+  </data>
+  <data name="BenchMsVba_OnlyNeedsFile" xml:space="preserve">
+    <value>--only rewrites sections of an existing reference file, and there is none at {0}: nothing was run.</value>
+  </data>
+  <data name="BenchMsVba_DeclareNeeds64Bit" xml:space="preserve">
+    <value>The Declare cases need 64-bit Excel, and this Excel is {0}: the declare section was not run, and the file keeps the one it has.</value>
   </data>
   <data name="BenchMsVba_NeedsWindows" xml:space="preserve">
     <value>rdc bench-msvba runs MS-VBA in Excel, and automating Excel needs Windows: nothing was run.</value>
@@ -996,10 +1008,8 @@
     <value>rdc bench --list listed no cases: {0}</value>
   </data>
   <data name="BenchMsVba_Round" xml:space="preserve">
-    <value>Round {0} of {1}</value>
-  </data>
-  <data name="BenchMsVba_RoundWithExcel" xml:space="preserve">
-    <value>Round {0} of {1}, with the Excel automation cases</value>
+    <value>Round {0} of {1}: {2}</value>
+    <comment>{2}: the section the round runs (corpus, excel, declare).</comment>
   </data>
   <data name="BenchMsVba_ProcessFailed" xml:space="preserve">
     <value>rdc {0} ended with exit code {1}.</value>
@@ -1014,7 +1024,8 @@
     <value>An Excel started during RD-VBA&apos;s round is still running (process {0}); it was left alone.</value>
   </data>
   <data name="BenchMsVba_Written" xml:space="preserve">
-    <value>{0} corpus cases and {1} Excel automation figures written to {2}.</value>
+    <value>Written to {0}: {1}.</value>
+    <comment>{0}: the file. {1}: each section written, with its number of figures.</comment>
   </data>
   <data name="Install_PackageHelp" xml:space="preserve">
     <value>An extension package to install into this platform: the .zip an extension&apos;s release attaches.</value>

@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using RDCore.SDK.Workspace;
 
@@ -32,6 +33,16 @@ internal static partial class MsVbaHarness
     public const string ExcelProgramFile = "Program.bas";
 
     /// <summary>
+    /// The prefix of the names of the Declare files embedded in <c>rdc</c>: <c>DeclareCases.bas</c> and the <c>Program.bas</c> that runs it in RD-VBA.
+    /// </summary>
+    public const string DeclareResourcePrefix = "Bench/Declare/";
+
+    /// <summary>
+    /// The module of the Declare cases, the same source on both sides: 64-bit only.
+    /// </summary>
+    public const string DeclareCasesFile = "DeclareCases.bas";
+
+    /// <summary>
     /// The untimed runs the harness makes of each case of the corpus before its timed ones. MS-VBA compiles a procedure the first time it is called and does
     /// not recompile it, so it needs no more.
     /// </summary>
@@ -55,8 +66,8 @@ internal static partial class MsVbaHarness
     /// <remarks>
     /// <c>TimeCorpus(Runs)</c> returns one line per case, <c>Module.Case|us;us;...</c>, or <c>Module.Case|error &lt;number&gt; &lt;description&gt;</c>
     /// for a case that raises. <c>StartTarget</c> starts the second instance and returns its process id, <c>TimeExcel(Runs)</c> runs
-    /// <c>ExcelCases.RunExcelCases</c> against it, and <c>StopTarget</c> quits it. <c>HostProcess</c> and <c>Bitness</c> say which process the harness
-    /// runs in, and whether it is 64-bit.
+    /// <c>ExcelCases.RunExcelCases</c> against it, and <c>StopTarget</c> quits it. <c>TimeDeclare(Runs)</c> runs <c>DeclareCases.RunDeclareCases</c>.
+    /// <c>HostProcess</c> and <c>Bitness</c> say which process the harness runs in, and whether it is 64-bit.
     /// </remarks>
     /// <param name="cases">The cases, <c>Module.Procedure</c>, in the order <c>rdc bench</c> runs them.</param>
     public static string ModuleText(IReadOnlyList<string> cases)
@@ -157,8 +168,30 @@ internal static partial class MsVbaHarness
         Line("    If Not Target Is Nothing Then Target.Quit");
         Line("    Set Target = Nothing");
         Line("End Sub");
+        Line();
+        Line("'  the Declare cases, Runs times, as RD-VBA's program runs them: nothing on 32-bit. A case whose check fails raises, and is said as a case that");
+        Line("'  raised: \"Declare.Case|error <number> <description>\".");
+        Line("Public Function TimeDeclare(ByVal Runs As Long) As String");
+        Line("    On Error GoTo Failed");
+        Line("    TimeDeclare = DeclareCases.RunDeclareCases(Runs)");
+        Line("    Exit Function");
+        Line("Failed:");
+        Line("    TimeDeclare = Err.Source & \"|error \" & Err.Number & \" \" & Err.Description & vbLf");
+        Line("End Function");
         return text.ToString();
     }
+
+    /// <summary>
+    /// The harness function that times a section: <c>TimeCorpus</c>, <c>TimeExcel</c> or <c>TimeDeclare</c>.
+    /// </summary>
+    /// <param name="section">The section (<see cref="ReferenceData.Sections"/>).</param>
+    public static string Function(string section) => section switch
+    {
+        ReferenceData.Corpus => "TimeCorpus",
+        ReferenceData.Excel => "TimeExcel",
+        ReferenceData.Declare => "TimeDeclare",
+        _ => throw new ArgumentOutOfRangeException(nameof(section), section, null),
+    };
 
     private static string Crlf(string text) => text.ReplaceLineEndings("\r\n");
 }
@@ -264,8 +297,8 @@ internal sealed record class ReferenceStamp(string Commit, string Date, string E
 internal readonly record struct ReferenceFigure(double MsVba, double RdVba);
 
 /// <summary>
-/// The reference data the CI bench job reads (<c>RDCore.CLI/Bench/Reference/msvba.json</c>): the stamp of the run, then each case's fastest run on each side,
-/// the corpus under <c>cases</c> and the Excel automation cases under <c>excel</c>.
+/// The reference data the CI bench job reads (<c>RDCore.CLI/Bench/Reference/msvba.json</c>): each case's fastest run on each side, by section, each section
+/// stamped with the run that wrote it (<see cref="ToJson"/>).
 /// </summary>
 internal static class ReferenceData
 {
@@ -276,82 +309,105 @@ internal static class ReferenceData
     public static bool MsVbaFirst(int round) => round % 2 == 1;
 
     /// <summary>
-    /// How the rounds are run, as the stamp says it: the rounds, which side runs first, the runs per case, and how the Excel automation cases are run.
+    /// The section of the corpus: its stamp is the file's <c>reference</c>, its figures the file's <c>cases</c>.
+    /// </summary>
+    public const string Corpus = "corpus";
+
+    /// <summary>
+    /// The section of the Excel automation cases, measured locally only: <c>excel</c>, with a stamp of its own.
+    /// </summary>
+    public const string Excel = "excel";
+
+    /// <summary>
+    /// The section of the Declare cases, measured locally only, on 64-bit Excel: <c>declare</c>, with a stamp of its own.
+    /// </summary>
+    public const string Declare = "declare";
+
+    /// <summary>
+    /// The sections of the file, in the order a run that writes them all writes them.
+    /// </summary>
+    public static IReadOnlyList<string> Sections { get; } = [Corpus, Excel, Declare];
+
+    /// <summary>
+    /// How a section's rounds are run, as its stamp says it: the rounds, which side runs first, the runs per case, and what is particular to the section.
     /// </summary>
     /// <remarks>The text is data of the reference file, in English whatever the culture.</remarks>
-    /// <param name="rounds">The rounds of the corpus.</param>
-    /// <param name="excelRounds">The first rounds that run the Excel automation cases as well; none when 0.</param>
-    /// <param name="runs">The runs of a case of the corpus, per round.</param>
-    /// <param name="excelRuns">The runs of an Excel automation case, per round.</param>
+    /// <param name="section">The section (<see cref="Sections"/>).</param>
+    /// <param name="rounds">The section's rounds.</param>
+    /// <param name="runs">The runs of a case of the section, per round.</param>
     /// <param name="warmUp">How RD-VBA warms up each case of the corpus; MS-VBA then makes <see cref="MsVbaHarness.WarmUpRuns"/> untimed runs of it. The text
     /// says nothing of a warm-up when <see langword="null"/>, although the harness makes those runs all the same.</param>
-    public static string Method(int rounds, int excelRounds, int runs, int excelRuns, BenchWarmUp? warmUp = null)
+    public static string Method(string section, int rounds, int runs, BenchWarmUp? warmUp = null)
     {
-        var text = new StringBuilder(string.Create(CultureInfo.InvariantCulture, $"alternated rounds on one machine: {rounds} for the corpus"));
-        if (excelRounds > 0)
+        var text = new StringBuilder(string.Create(CultureInfo.InvariantCulture, $"alternated rounds on one machine: {rounds} "));
+        text.Append(rounds == 1 ? "round (MS-VBA first)" : "rounds (MS-VBA first in odd rounds, RD-VBA first in even rounds)");
+        text.Append(CultureInfo.InvariantCulture, $"; {runs} runs a case, fastest run");
+        text.Append(section switch
         {
-            text.Append(excelRounds == rounds ? ", each with Excel automation" : $", the first {excelRounds} with Excel automation");
-        }
-
-        text.Append(rounds == 1 ? " (MS-VBA first)" : " (MS-VBA first in odd rounds, RD-VBA first in even rounds)");
-        text.Append(CultureInfo.InvariantCulture, $"; {runs} runs a case");
-        if (excelRounds > 0)
-        {
-            text.Append(CultureInfo.InvariantCulture, $" ({excelRuns} for Excel automation)");
-        }
-
-        text.Append(", fastest run");
-        if (warmUp is not null)
-        {
-            text.Append(CultureInfo.InvariantCulture,
-                $"; corpus cases warmed up first: RD-VBA by {warmUp.Describe()}, MS-VBA by {MsVbaHarness.WarmUpRuns} untimed runs");
-        }
-
-        if (excelRounds > 0)
-        {
-            text.Append("; MS-VBA runs the Excel automation cases from a second Excel instance, as RD-VBA runs them out of process, so both cross a process boundary");
-        }
-
+            Corpus when warmUp is not null => string.Create(CultureInfo.InvariantCulture,
+                $"; corpus cases warmed up first: RD-VBA by {warmUp.Describe()}, MS-VBA by {MsVbaHarness.WarmUpRuns} untimed runs"),
+            Excel => "; MS-VBA runs the Excel automation cases from a second Excel instance, as RD-VBA runs them out of process, "
+                + "so both cross a process boundary",
+            Declare => "; each case makes one untimed call first, which checks its result",
+            _ => string.Empty,
+        });
         return text.ToString();
     }
 
     /// <summary>
-    /// The reference file, as JSON indented by two spaces.
+    /// The reference file, as JSON indented by two spaces: the sections given, each with its stamp, and the other sections of the existing file as they were.
     /// </summary>
-    /// <param name="stamp">What was run, when, and on what.</param>
-    /// <param name="cases">The cases of the corpus, in the order they ran.</param>
-    /// <param name="excel">The phases of the Excel automation cases, in the order they ran.</param>
-    public static string ToJson(ReferenceStamp stamp, IEnumerable<KeyValuePair<string, ReferenceFigure>> cases, IEnumerable<KeyValuePair<string, ReferenceFigure>> excel)
+    /// <remarks>
+    /// The corpus's stamp is the file's <c>reference</c> and its figures the file's <c>cases</c>, as the CI bench job reads them. Every other section is an
+    /// object of its own, <c>{ "reference": stamp, "cases": figures }</c>. A section the existing file has keeps its place; a new one is added last.
+    /// </remarks>
+    /// <param name="existing">The file as it is; <see langword="null"/> when there is none.</param>
+    /// <param name="sections">The sections to write, in <see cref="Sections"/> order.</param>
+    public static string ToJson(string? existing, IEnumerable<ReferenceSection> sections)
     {
+        var root = existing is null ? new JsonObject() : JsonNode.Parse(existing)!.AsObject();
+        foreach (var section in sections)
+        {
+            var stamp = new JsonObject
+            {
+                ["commit"] = section.Stamp.Commit,
+                ["date"] = section.Stamp.Date,
+                ["excel"] = section.Stamp.Excel,
+                ["os"] = section.Stamp.Os,
+                ["cores"] = section.Stamp.Cores,
+                ["method"] = section.Stamp.Method,
+            };
+            var figures = new JsonObject();
+            foreach (var (name, figure) in section.Figures)
+            {
+                figures[name] = new JsonObject { ["msvba"] = Math.Round(figure.MsVba, 3), ["rdvba"] = Math.Round(figure.RdVba, 3) };
+            }
+
+            if (section.Name == Corpus)
+            {
+                root["reference"] = stamp;
+                root["cases"] = figures;
+            }
+            else
+            {
+                root[section.Name] = new JsonObject { ["reference"] = stamp, ["cases"] = figures };
+            }
+        }
+
         using var stream = new MemoryStream();
         using (var json = new Utf8JsonWriter(stream, new JsonWriterOptions { Indented = true }))
         {
-            json.WriteStartObject();
-            json.WriteStartObject("reference");
-            json.WriteString("commit", stamp.Commit);
-            json.WriteString("date", stamp.Date);
-            json.WriteString("excel", stamp.Excel);
-            json.WriteString("os", stamp.Os);
-            json.WriteNumber("cores", stamp.Cores);
-            json.WriteString("method", stamp.Method);
-            json.WriteEndObject();
-            foreach (var (section, figures) in new[] { ("cases", cases), ("excel", excel) })
-            {
-                json.WriteStartObject(section);
-                foreach (var (name, figure) in figures)
-                {
-                    json.WriteStartObject(name);
-                    json.WriteNumber("msvba", Math.Round(figure.MsVba, 3));
-                    json.WriteNumber("rdvba", Math.Round(figure.RdVba, 3));
-                    json.WriteEndObject();
-                }
-
-                json.WriteEndObject();
-            }
-
-            json.WriteEndObject();
+            root.WriteTo(json);
         }
 
         return Encoding.UTF8.GetString(stream.ToArray()).ReplaceLineEndings("\n") + "\n";
     }
 }
+
+/// <summary>
+/// A section of the reference file as a run writes it.
+/// </summary>
+/// <param name="Name">The section (<see cref="ReferenceData.Sections"/>).</param>
+/// <param name="Stamp">What was run, when, and on what.</param>
+/// <param name="Figures">Each case's fastest run on each side, in the order the cases ran.</param>
+internal sealed record class ReferenceSection(string Name, ReferenceStamp Stamp, IReadOnlyList<KeyValuePair<string, ReferenceFigure>> Figures);
