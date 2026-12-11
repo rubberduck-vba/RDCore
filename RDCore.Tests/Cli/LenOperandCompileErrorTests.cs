@@ -23,7 +23,8 @@ public sealed class LenOperandCompileErrorTests
         ("DfltStr", ClassModule("DfltStr", "Public Property Get Value() As String", "Attribute Value.VB_UserMemId = 0", "    Value = \"abc\"", "End Property")),
         ("Taker", ClassModule("Taker", "Public Property Get Num() As Long", "End Property")),
         ("Inner", ClassModule("Inner", "Public Property Get Value() As String", "Attribute Value.VB_UserMemId = 0", "    Value = \"abc\"", "End Property")),
-        ("Outer", ClassModule("Outer", "Public Property Get Value() As Inner", "Attribute Value.VB_UserMemId = 0", "    Set Value = New Inner", "End Property")),
+        ("Outer", ClassModule("Outer",
+            "Public Property Get Value() As Inner", "Attribute Value.VB_UserMemId = 0", "    Set Value = New Inner", "End Property")),
     ];
 
     private static async Task AssertCompiles(string statement, string expected, bool vb6 = false)
