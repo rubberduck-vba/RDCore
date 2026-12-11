@@ -128,12 +128,12 @@ public sealed record class ExternalValue
 
     /// <summary>
     /// The elements of an <see cref="ExternalValueKind.Array"/>, the first subscript varying fastest: the order a <c>SAFEARRAY</c> is laid out in.
-    /// <see langword="null"/> when the elements are scalars, which cross as <see cref="ElementKinds"/>.
+    /// <see langword="null"/> when the array crosses packed, as <see cref="ElementKinds"/>.
     /// </summary>
     public ExternalValue[]? Elements { get; init; }
 
     /// <summary>
-    /// What each element of an <see cref="ExternalValueKind.Array"/> of scalars is, in the order of <see cref="Elements"/>: an <c>Empty</c>, a <c>Null</c>,
+    /// What each element of an <see cref="ExternalValueKind.Array"/> of scalars is, the first subscript varying fastest: an <c>Empty</c>, a <c>Null</c>,
     /// or a scalar whose value is the next of <see cref="Numbers"/> or of <see cref="Texts"/>, by its kind.
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
