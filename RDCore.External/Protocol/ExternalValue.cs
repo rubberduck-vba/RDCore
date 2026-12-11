@@ -311,45 +311,22 @@ public static class ExternalValues
     {
         var elements = new object?[array.Length];
         var index = 0;
-        switch (array)
+        if (array is object?[,] block)
         {
-            case object?[,] block:
-                for (var column = 0; column < lengths[1]; column++)
+            for (var column = 0; column < lengths[1]; column++)
+            {
+                for (var row = 0; row < lengths[0]; row++)
                 {
-                    for (var row = 0; row < lengths[0]; row++)
-                    {
-                        elements[index++] = block[lowerBounds[0] + row, lowerBounds[1] + column];
-                    }
+                    elements[index++] = block[lowerBounds[0] + row, lowerBounds[1] + column];
                 }
+            }
 
-                break;
+            return elements;
+        }
 
-            case { Rank: 1 }:
-                for (var at = 0; at < lengths[0]; at++)
-                {
-                    elements[index++] = array.GetValue(lowerBounds[0] + at);
-                }
-
-                break;
-
-            case { Rank: 2 }:
-                for (var column = 0; column < lengths[1]; column++)
-                {
-                    for (var row = 0; row < lengths[0]; row++)
-                    {
-                        elements[index++] = array.GetValue(lowerBounds[0] + row, lowerBounds[1] + column);
-                    }
-                }
-
-                break;
-
-            default:
-                foreach (var subscripts in Subscripts(lowerBounds, lengths))
-                {
-                    elements[index++] = array.GetValue(subscripts);
-                }
-
-                break;
+        foreach (var subscripts in Subscripts(lowerBounds, lengths))
+        {
+            elements[index++] = array.GetValue(subscripts);
         }
 
         return elements;
@@ -359,45 +336,22 @@ public static class ExternalValues
     private static void Place(Array array, object?[] elements, int[] lowerBounds, int[] lengths)
     {
         var index = 0;
-        switch (array)
+        if (array is object?[,] block)
         {
-            case object?[,] block:
-                for (var column = 0; column < lengths[1]; column++)
+            for (var column = 0; column < lengths[1]; column++)
+            {
+                for (var row = 0; row < lengths[0]; row++)
                 {
-                    for (var row = 0; row < lengths[0]; row++)
-                    {
-                        block[lowerBounds[0] + row, lowerBounds[1] + column] = elements[index++];
-                    }
+                    block[lowerBounds[0] + row, lowerBounds[1] + column] = elements[index++];
                 }
+            }
 
-                break;
+            return;
+        }
 
-            case { Rank: 1 }:
-                for (var at = 0; at < lengths[0]; at++)
-                {
-                    array.SetValue(elements[index++], lowerBounds[0] + at);
-                }
-
-                break;
-
-            case { Rank: 2 }:
-                for (var column = 0; column < lengths[1]; column++)
-                {
-                    for (var row = 0; row < lengths[0]; row++)
-                    {
-                        array.SetValue(elements[index++], lowerBounds[0] + row, lowerBounds[1] + column);
-                    }
-                }
-
-                break;
-
-            default:
-                foreach (var subscripts in Subscripts(lowerBounds, lengths))
-                {
-                    array.SetValue(elements[index++], subscripts);
-                }
-
-                break;
+        foreach (var subscripts in Subscripts(lowerBounds, lengths))
+        {
+            array.SetValue(elements[index++], subscripts);
         }
     }
 
@@ -547,7 +501,7 @@ public static class ExternalValues
         _ => typeof(object),
     };
 
-    // the subscripts of every element of an array, the first varying fastest.
+    // the subscripts of every element of an array, the first varying fastest: one buffer, each element's in turn, which a caller reads before the next.
     private static IEnumerable<int[]> Subscripts(int[] lowerBounds, int[] lengths)
     {
         if (lengths.Length == 0 || lengths.Any(length => length == 0))
@@ -558,7 +512,7 @@ public static class ExternalValues
         var current = (int[])lowerBounds.Clone();
         while (true)
         {
-            yield return [.. current];
+            yield return current;
 
             var dimension = 0;
             while (dimension < current.Length && ++current[dimension] >= lowerBounds[dimension] + lengths[dimension])
