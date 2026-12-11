@@ -127,7 +127,7 @@ internal static class NativeRecords
         });
     }
 
-    // the fields of the copy: leaves of one slot and length, evenly spaced (the elements of an array), are one run, and a leaf that is a run already is one.
+    // the fields of the copy: leaves of one slot and length, evenly spaced (the elements of an array), are one run, and a leaf that is itself a run is one.
     private static NativeField[] Runs(List<Leaf> leaves)
     {
         var runs = new List<NativeField>();
