@@ -21,7 +21,7 @@ public sealed class IIfAndLenOfObjectEngineTests
         var observed = string.Empty;
         using var running = CompiledExecution.Running(engine);
         await InspectAsync(InformationWorkspace.Classes,
-            StandardModule("Program",
+            StandardModule("Program", [
                 "Dim marks As Long",
                 "Private Function Mark(ByVal v As Variant) As Variant",
                 "    marks = marks + 1",
@@ -31,7 +31,7 @@ public sealed class IIfAndLenOfObjectEngineTests
                 "    Dim o As Object, v As Variant",
                 "    On Error Resume Next",
                 .. body,
-                "End Sub"),
+                "End Sub"]),
             (_, run, _) =>
             {
                 observed = CompiledDirectCallTests.Observed(run);
