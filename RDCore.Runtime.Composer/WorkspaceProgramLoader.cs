@@ -30,7 +30,8 @@ internal sealed record class LoadedProgram(
     IReadOnlyList<string> Problems, IReadOnlyList<LibraryDescription> Libraries, IReadOnlyList<RDCoreDocument> Documents);
 
 // a workspace parsed and composed: the modules of the project that parsed, the projects it references with theirs, the libraries it references, the
-// composition of its names, the implicit declaration scope of its language, and the handler that chooses the live branches of a #If and defines symbols in the session.
+// composition of its names, the implicit declaration scope of its language, and the handler that chooses the live branches of a #If and defines symbols in
+// the session.
 // ParseTime is what parsing took, and ComposeTime what binding the names took after it.
 internal sealed record class ComposedWorkspace(
     IReadOnlyList<ParsedModule> Own, ReferencedProjectModules[] Projects, ReferencedLibraries Referenced, WorkspaceComposition Composition,

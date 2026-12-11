@@ -129,7 +129,8 @@ public sealed class ComposeWorkspaceTests
         => $"{symbol.Uri.AbsoluteUri}|{symbol.Name}|{symbol.Kind}|{(symbol as ITypedSymbol)?.ResolvedType}";
 
     // the loader binds the names of a referenced project from SessionDefinition.SymbolsOf, which makes members and no module symbols
-    // (SyntaxTreeSymbolProvider): ReferencedProjectSymbols.Of then finds no module, and gives the project symbol alone, where the language server's composition of the referenced project
+    // (SyntaxTreeSymbolProvider): ReferencedProjectSymbols.Of then finds no module, and gives the project symbol alone, where the language server's
+    // composition of the referenced project
     // has the modules and their accessible members. A type of the referenced project is Unknown in the loader's composition, GridCoord here. Making the loader
     // bind them changes what build and run bind, which is the author's to decide.
     [TestMethod]
