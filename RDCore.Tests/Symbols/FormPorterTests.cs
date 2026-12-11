@@ -234,6 +234,18 @@ public sealed class FormPorterTests
     }
 
     [TestMethod]
+    public void AFrxCitedByARootedName_IsNeverDeleted()
+    {
+        var text = "VERSION 5.00\r\nBegin VB.Form Grid\r\n   Picture         =   \"" + Path.Combine(Path.GetTempPath(), "elsewhere", "Grid.frx")
+            + "\":0000\r\nEnd\r\nAttribute VB_Name = \"Grid\"\r\nOption Explicit\r\n";
+        var files = Files(("Grid.frm", Windows1252.GetBytes(text)), ("Grid.frx", [1, 2, 3]));
+
+        var changes = Port(files, "Grid").Edit.DocumentChanges!.ToArray();
+
+        Assert.IsFalse(changes.Any(change => change.IsDeleteFile), "the file a rooted name points at is not the form's to delete");
+    }
+
+    [TestMethod]
     public void AFinding_IsANote_AtTheLineItIsAbout()
     {
         var files = Files(("Grid.frm", Windows1252.GetBytes(UnmodelledControl)));
