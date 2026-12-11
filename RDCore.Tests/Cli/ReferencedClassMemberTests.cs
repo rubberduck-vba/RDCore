@@ -773,7 +773,7 @@ public sealed class ReferencedClassMemberTests
         var app = Parsed(AppRoot, own);
         var appResolver = WorkspaceSymbolResolver.Compose(
             AppRoot, app.Select(module => (module.Uri, module.Kind, module.Parse)), new IntrinsicSymbolResolver(), true, "App",
-            libraries: [.. referenced.SelectMany(each => each.NamesFor(AppRoot))],
+            libraries: [.. referenced.SelectMany(each => ReferencedProjectSymbols.Of(AppRoot, each.Name, each.Composition.Symbols ?? [], each.Priority))],
             directives: ParsedModule.DirectivesOf(app));
 
         // the session reads the project's modules from its folder, as the host does.

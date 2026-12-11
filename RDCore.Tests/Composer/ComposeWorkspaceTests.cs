@@ -140,8 +140,8 @@ public sealed class ComposeWorkspaceTests
     private static string Describe(Symbol symbol)
         => $"{symbol.Uri.AbsoluteUri}|{symbol.Name}|{symbol.Kind}|{(symbol as ITypedSymbol)?.ResolvedType}";
 
-    // the loader gives a referenced project's names from the project's composition (ReferencedProjectModules.NamesFor), as the language server does: a type of
-    // the referenced project, GridCoord here, is bound.
+    // the loader gives a referenced project's names from the project's composition (ReferencedProjectSymbols.ReferencesOf), as the language server does: a
+    // type of the referenced project, GridCoord here, is bound.
     [TestMethod]
     public async Task TheSymbolsOfTheLoadersComposition_AreTheLanguageServers_SymbolForSymbol()
     {

@@ -57,10 +57,6 @@ public sealed record class ParsedModule(Uri Uri, string Name, ModuleType Kind, M
 public sealed record class ReferencedProjectModules(string Name, int Priority, Uri Root, IReadOnlyList<ParsedModule> Modules, WorkspaceComposition Composition)
 {
     public ISymbolResolver Resolver => Composition.Resolver;
-
-    // the names the project gives the project that references it (ReferencedProjectSymbols.Of) from its composition, as the language server's
-    // ReferencedProjectService gives them, at the precedence of the reference.
-    public IEnumerable<Symbol> NamesFor(Uri sessionRoot) => ReferencedProjectSymbols.Of(sessionRoot, Name, Composition.Symbols ?? [], Priority);
 }
 
 public enum SessionDefinitionPhase
