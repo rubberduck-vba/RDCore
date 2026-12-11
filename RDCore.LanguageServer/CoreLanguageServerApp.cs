@@ -271,6 +271,7 @@ internal sealed class CoreLanguageServerApp(
             await workspace.LoadAsync(root, folders, RegenerateQuestionOf(server, request), cancellationToken,
                 LanguageTakerOf(request, ExternalServices.GetRequiredService<IOptions<SdkAppOptions>>().Value.Workspace));
             LogIfEnabled(LogLevel.Information, "✅ Workspace loaded");
+            RDCore.SDK.Logging.StartupTimeline.Mark("workspace: loaded");
         }
         catch (Exception exception)
         {
@@ -438,6 +439,7 @@ internal sealed class CoreLanguageServerApp(
     {
         // the work the server does of its own as it brings the workspace up is reported to the client, each part of it.
         await WorkspaceBringUp.LoadAsync(parsing, symbolSync, refresh, progress, _workspaceExpected, token);
+        RDCore.SDK.Logging.StartupTimeline.Mark("workspace: parsed, symbols defined");
         if (projectFiles is not null)
         {
             await projectFiles.PublishAsync(token);
@@ -467,6 +469,7 @@ internal sealed class CoreLanguageServerApp(
                 LogIfEnabled(LogLevel.Information, $"🔎 {uri}: {result.Diagnostics.Count} diagnostic(s)");
             }
             LogIfEnabled(LogLevel.Information, $"✅ Diagnostics bring-up completed ({total} across the workspace)");
+            RDCore.SDK.Logging.StartupTimeline.Mark("workspace: diagnosed");
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {

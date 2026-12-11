@@ -1,4 +1,3 @@
-using RDCore.Runtime.Execution.Frames;
 using RDCore.Runtime.LanguageCore.Binding;
 using RDCore.Runtime.LanguageCore.Instructions;
 using RDCore.SDK.Model.AST.Statements;
@@ -31,10 +30,9 @@ internal sealed partial class ProcedureAnalysis
         {
             step = new WithStep(instruction.Offset, Source: null) { SourceCall = call };
         }
-        else if (_nesting is not null && target is BoundNew created && KnownOperands.IndexOf(_nesting, created.Expression) is >= 0 and var syntax)
+        else if (target is BoundNew created && NewOf(created) is { } fresh)
         {
-            _news.Add(created);
-            step = new WithStep(instruction.Offset, Source: null) { SourceNew = new NewNode(_news.Count - 1, syntax) };
+            step = new WithStep(instruction.Offset, Source: null) { SourceNew = fresh };
         }
         else if (target is BoundVariable { IsAutoInstantiated: true } made && ObjectSlotOf(made, receiver: true) is { } making)
         {

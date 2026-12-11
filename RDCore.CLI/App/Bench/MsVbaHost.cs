@@ -7,12 +7,12 @@ using System.Text;
 namespace RDCore.CLI.App.Bench;
 
 /// <summary>
-/// What a round of MS-VBA returned: the Excel that ran it, and what the harness returned (<see cref="MsVbaHarness.ModuleText"/>).
+/// What a round of MS-VBA returned: the Excel that ran it, and what the harness function the round called returned (<see cref="MsVbaHarness.ModuleText"/>).
 /// </summary>
 /// <param name="Excel">The Excel that ran the round: its version, build and bitness, as the reference stamp says them.</param>
-/// <param name="Corpus">What <c>TimeCorpus</c> returned: one line per case.</param>
-/// <param name="ExcelCases">What <c>TimeExcel</c> returned, one line per phase; null when the round did not run the Excel automation cases.</param>
-internal sealed record class MsVbaRound(string Excel, string Corpus, string? ExcelCases);
+/// <param name="Bitness">Whether that Excel is 32-bit or 64-bit: 32 or 64.</param>
+/// <param name="Output">What the harness function returned: one line per case, or per phase of an Excel automation case.</param>
+internal sealed record class MsVbaRound(string Excel, int Bitness, string Output);
 
 /// <summary>
 /// Why a round of MS-VBA did not run, or was stopped: the message says it to the user.
@@ -45,15 +45,16 @@ internal static class ExcelRefusal
 internal interface IMsVbaHost
 {
     /// <summary>
-    /// Starts a new hidden Excel, imports the modules into a new workbook, runs the harness, and ends that Excel.
+    /// Starts a new hidden Excel, imports the modules into a new workbook, calls a function of the harness, and ends that Excel. <c>TimeExcel</c> runs
+    /// against a second Excel instance the round starts and quits around the call.
     /// </summary>
     /// <param name="folder">The folder the modules are in.</param>
     /// <param name="modules">The file names of the modules, the harness among them, in the order they are imported.</param>
-    /// <param name="runs">The runs of each case of the corpus.</param>
-    /// <param name="excelRuns">The runs of each Excel automation case; none are run when 0.</param>
+    /// <param name="function">The harness function that times the section: <c>TimeCorpus</c>, <c>TimeExcel</c> or <c>TimeDeclare</c>.</param>
+    /// <param name="runs">The runs of each case.</param>
     /// <param name="token">Stops the round: the Excel it started is ended.</param>
     /// <exception cref="MsVbaHostException">Excel could not run the round, or did not answer.</exception>
-    MsVbaRound Run(string folder, IReadOnlyList<string> modules, int runs, int excelRuns, CancellationToken token);
+    MsVbaRound Run(string folder, IReadOnlyList<string> modules, string function, int runs, CancellationToken token);
 
     /// <summary>
     /// The ids of the Excel processes that are running.
@@ -93,9 +94,9 @@ internal sealed class ExcelMsVbaHost : IMsVbaHost
         }
     }).ToHashSet();
 
-    public MsVbaRound Run(string folder, IReadOnlyList<string> modules, int runs, int excelRuns, CancellationToken token)
+    public MsVbaRound Run(string folder, IReadOnlyList<string> modules, string function, int runs, CancellationToken token)
     {
-        var round = new Round(folder, modules, runs, excelRuns);
+        var round = new Round(folder, modules, function, runs);
 
         // a COM object is called from the single-threaded apartment that created it.
         var thread = new Thread(round.Run) { IsBackground = true, Name = "rdc bench-msvba Excel" };
@@ -133,7 +134,7 @@ internal sealed class ExcelMsVbaHost : IMsVbaHost
     }
 
     // a round, run on its own thread; Host and Target are the processes it started, which End ends from any thread.
-    private sealed class Round(string folder, IReadOnlyList<string> modules, int runs, int excelRuns)
+    private sealed class Round(string folder, IReadOnlyList<string> modules, string function, int runs)
     {
         private volatile int _host;
         private volatile int _target;
@@ -171,10 +172,10 @@ internal sealed class ExcelMsVbaHost : IMsVbaHost
                     components.Import(Path.Combine(folder, module));
                 }
 
-                string version = $"{excel.Version} build {excel.Build} ({excel.Run($"{MsVbaHarness.ModuleName}.Bitness")}-bit)";
-                string corpus = excel.Run($"{MsVbaHarness.ModuleName}.TimeCorpus", runs);
-                string? cases = null;
-                if (excelRuns > 0)
+                int bitness = excel.Run($"{MsVbaHarness.ModuleName}.Bitness");
+                string version = $"{excel.Version} build {excel.Build} ({bitness}-bit)";
+                string output;
+                if (function == MsVbaHarness.Function(ReferenceData.Excel))
                 {
                     int host = excel.Run($"{MsVbaHarness.ModuleName}.HostProcess");
                     _target = excel.Run($"{MsVbaHarness.ModuleName}.StartTarget");
@@ -185,15 +186,19 @@ internal sealed class ExcelMsVbaHost : IMsVbaHost
                             throw new MsVbaHostException(string.Format(CultureInfo.CurrentCulture, Resources.BenchMsVba_OneProcess, host, _target));
                         }
 
-                        cases = excel.Run($"{MsVbaHarness.ModuleName}.TimeExcel", excelRuns);
+                        output = excel.Run($"{MsVbaHarness.ModuleName}.{function}", runs);
                     }
                     finally
                     {
                         excel.Run($"{MsVbaHarness.ModuleName}.StopTarget");
                     }
                 }
+                else
+                {
+                    output = excel.Run($"{MsVbaHarness.ModuleName}.{function}", runs);
+                }
 
-                Result = new MsVbaRound(version, corpus, cases);
+                Result = new MsVbaRound(version, bitness, output);
             }
             catch (Exception exception)
             {

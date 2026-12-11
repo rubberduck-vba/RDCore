@@ -60,10 +60,13 @@ public sealed class BenchMsVbaCommandTests
         Assert.Contains("        Case 2: CaseName = \"Calls.BenchRecursion\"\r\n", text);
         Assert.Contains("        Case 1: Arrays.BenchFill\r\n", text);
         Assert.Contains("        Case 2: Calls.BenchRecursion\r\n", text);
-        foreach (var procedure in new[] { "TimeCorpus(ByVal Runs As Long)", "HostProcess()", "Bitness()", "StartTarget()", "TimeExcel(ByVal Runs As Long)" })
+        foreach (var procedure in new[] { "TimeCorpus(ByVal Runs As Long)", "HostProcess()", "Bitness()", "StartTarget()", "TimeExcel(ByVal Runs As Long)",
+            "TimeDeclare(ByVal Runs As Long)" })
         {
             Assert.Contains($"Public Function {procedure}", text);
         }
+
+        CollectionAssert.AreEqual(new[] { "TimeCorpus", "TimeExcel", "TimeDeclare" }, ReferenceData.Sections.Select(MsVbaHarness.Function).ToArray());
 
         Assert.Contains("Public Sub StopTarget()", text);
         Assert.DoesNotContain("\r\r", text);
@@ -183,18 +186,23 @@ public sealed class BenchMsVbaCommandTests
 
     [TestMethod]
     [TestCategory("CLI")]
-    public void Method_SaysHowTheRoundsRan()
+    public void Method_SaysHowTheRoundsOfItsOwnSectionRan()
     {
+        Assert.AreEqual("alternated rounds on one machine: 1 round (MS-VBA first); 3 runs a case, fastest run",
+            ReferenceData.Method(ReferenceData.Corpus, 1, 3));
         Assert.AreEqual(
-            "alternated rounds on one machine: 5 for the corpus, the first 3 with Excel automation (MS-VBA first in odd rounds, RD-VBA first in even rounds); "
-            + "7 runs a case (5 for Excel automation), fastest run; MS-VBA runs the Excel automation cases from a second Excel instance, as RD-VBA runs them out "
-            + "of process, so both cross a process boundary",
-            ReferenceData.Method(5, 3, 7, 5));
-        Assert.AreEqual("alternated rounds on one machine: 1 for the corpus (MS-VBA first); 3 runs a case, fastest run", ReferenceData.Method(1, 0, 3, 5));
+            "alternated rounds on one machine: 5 rounds (MS-VBA first in odd rounds, RD-VBA first in even rounds); 7 runs a case, fastest run; corpus cases "
+            + "warmed up first: RD-VBA by untimed runs of each case first, at least 31, until the JIT compiles nothing for 250 ms, for 5 s at the most, MS-VBA "
+            + "by 2 untimed runs",
+            ReferenceData.Method(ReferenceData.Corpus, 5, 7, BenchWarmUp.UntilTheJitIsQuiet));
         Assert.AreEqual(
-            "alternated rounds on one machine: 1 for the corpus (MS-VBA first); 3 runs a case, fastest run; corpus cases warmed up first: RD-VBA by "
-            + "untimed runs of each case first, at least 31, until the JIT compiles nothing for 250 ms, for 5 s at the most, MS-VBA by 2 untimed runs",
-            ReferenceData.Method(1, 0, 3, 5, BenchWarmUp.UntilTheJitIsQuiet));
+            "alternated rounds on one machine: 3 rounds (MS-VBA first in odd rounds, RD-VBA first in even rounds); 5 runs a case, fastest run; MS-VBA runs the "
+            + "Excel automation cases from a second Excel instance, as RD-VBA runs them out of process, so both cross a process boundary",
+            ReferenceData.Method(ReferenceData.Excel, 3, 5));
+        Assert.AreEqual(
+            "alternated rounds on one machine: 2 rounds (MS-VBA first in odd rounds, RD-VBA first in even rounds); 7 runs a case, fastest run; each case makes "
+            + "one untimed call first, which checks its result",
+            ReferenceData.Method(ReferenceData.Declare, 2, 7));
     }
 
     [TestMethod]
@@ -221,25 +229,51 @@ public sealed class BenchMsVbaCommandTests
     [TestCategory("CLI")]
     public void ToJson_WritesTheShapeTheBenchJobReads()
     {
-        var stamp = new ReferenceStamp("94aa5a36e", "2026-11-17", "16.0 build 20527 (64-bit)", "Windows 11 x64", 12, "the method");
-
-        var json = ReferenceData.ToJson(stamp, [KeyValuePair.Create("Arrays.BenchFill", new ReferenceFigure(0.58249, 4.5))],
-            [KeyValuePair.Create("Excel.Block1000x10.Read", new ReferenceFigure(5.097, 33.531))]);
+        var json = ReferenceData.ToJson(null, AllSections());
 
         using var document = JsonDocument.Parse(json);
         var root = document.RootElement;
-        CollectionAssert.AreEqual(new[] { "reference", "cases", "excel" }, root.EnumerateObject().Select(property => property.Name).ToArray());
+        CollectionAssert.AreEqual(new[] { "reference", "cases", "excel", "declare" }, root.EnumerateObject().Select(property => property.Name).ToArray());
         var reference = root.GetProperty("reference");
         Assert.AreEqual("94aa5a36e", reference.GetProperty("commit").GetString());
         Assert.AreEqual("2026-11-17", reference.GetProperty("date").GetString());
         Assert.AreEqual("16.0 build 20527 (64-bit)", reference.GetProperty("excel").GetString());
         Assert.AreEqual("Windows 11 x64", reference.GetProperty("os").GetString());
         Assert.AreEqual(12, reference.GetProperty("cores").GetInt32());
-        Assert.AreEqual("the method", reference.GetProperty("method").GetString());
+        Assert.AreEqual("the corpus method", reference.GetProperty("method").GetString());
         Assert.AreEqual(0.582, root.GetProperty("cases").GetProperty("Arrays.BenchFill").GetProperty("msvba").GetDouble());
         Assert.AreEqual(4.5, root.GetProperty("cases").GetProperty("Arrays.BenchFill").GetProperty("rdvba").GetDouble());
-        Assert.AreEqual(33.531, root.GetProperty("excel").GetProperty("Excel.Block1000x10.Read").GetProperty("rdvba").GetDouble());
+
+        // the sections measured locally only: each a stamp of its own and its cases.
+        foreach (var (section, name, rdvba) in new[] { ("excel", "Excel.Block1000x10.Read", 33.531), ("declare", "Declare.NoArguments", 2.5) })
+        {
+            var local = root.GetProperty(section);
+            CollectionAssert.AreEqual(new[] { "reference", "cases" }, local.EnumerateObject().Select(property => property.Name).ToArray());
+            Assert.AreEqual($"the {section} method", local.GetProperty("reference").GetProperty("method").GetString());
+            Assert.AreEqual(rdvba, local.GetProperty("cases").GetProperty(name).GetProperty("rdvba").GetDouble());
+        }
+
         Assert.DoesNotContain("\r", json);
+    }
+
+    [TestMethod]
+    [TestCategory("CLI")]
+    public void ToJson_KeepsTheSectionsItIsNotGiven_AsTheyWere()
+    {
+        var before = ReferenceData.ToJson(null, AllSections()[..2]);
+        var declare = AllSections()[2];
+
+        var after = ReferenceData.ToJson(before, [declare]);
+
+        // the file as it was, byte for byte, up to its closing brace; the new section after it.
+        var kept = before[..before.LastIndexOf("\n}", StringComparison.Ordinal)];
+        Assert.StartsWith(kept + ",\n  \"declare\": {\n", after);
+        var rewritten = ReferenceData.ToJson(after, [AllSections()[1] with { Stamp = AllSections()[1].Stamp with { Date = "2026-12-10" } }]);
+        using var document = JsonDocument.Parse(rewritten);
+        CollectionAssert.AreEqual(new[] { "reference", "cases", "excel", "declare" },
+            document.RootElement.EnumerateObject().Select(property => property.Name).ToArray());
+        Assert.AreEqual("2026-12-10", document.RootElement.GetProperty("excel").GetProperty("reference").GetProperty("date").GetString());
+        Assert.AreEqual("2026-11-17", document.RootElement.GetProperty("reference").GetProperty("date").GetString());
     }
 
     [TestMethod]
@@ -255,6 +289,30 @@ public sealed class BenchMsVbaCommandTests
         Assert.Contains("Public Function RunExcelCases(ByVal Xl As Object, ByVal Runs As Long) As String",
             fileSystem.File.ReadAllText(fileSystem.Path.Combine(folder, MsVbaHarness.ExcelCasesFile)));
         Assert.Contains("RunExcelCases(Xl, CLng(Command$))", fileSystem.File.ReadAllText(fileSystem.Path.Combine(folder, MsVbaHarness.ExcelProgramFile)));
+    }
+
+    [TestMethod]
+    [TestCategory("CLI")]
+    public void TheDeclareCasesAreBuiltIn_And64BitOnly()
+    {
+        var fileSystem = new MockFileSystem();
+
+        var folder = BenchCommand.ExtractResources(fileSystem, MsVbaHarness.DeclareResourcePrefix, "bench-declare-test");
+
+        CollectionAssert.AreEquivalent(new[] { MsVbaHarness.DeclareCasesFile, "Program.bas" },
+            fileSystem.Directory.GetFiles(folder).Select(fileSystem.Path.GetFileName).ToArray());
+        var cases = fileSystem.File.ReadAllText(fileSystem.Path.Combine(folder, MsVbaHarness.DeclareCasesFile));
+        // the resource keeps the line endings of the checkout it was built from (CRLF on Windows, LF on Linux).
+        var lines = cases.Split(["\r\n", "\n"], StringSplitOptions.None);
+        var function = Array.IndexOf(lines, "Public Function RunDeclareCases(ByVal Runs As Long) As String");
+        var (win64, end) = (Array.IndexOf(lines, "#If Win64 Then"), Array.IndexOf(lines, "#End If"));
+        Assert.IsGreaterThanOrEqualTo(0, function);
+        Assert.AreEqual("#If Win64 Then", lines[function + 1]);
+        // every Declare statement is under #If Win64: on 32-bit the module has no case and nothing to compile.
+        var declares = Enumerable.Range(0, lines.Length).Where(index => lines[index].StartsWith("Private Declare ", StringComparison.Ordinal)).ToArray();
+        Assert.IsNotEmpty(declares);
+        Assert.IsTrue(declares.All(index => index > win64 && index < end), "a Declare statement outside #If Win64");
+        Assert.Contains("RunDeclareCases(CLng(Command$))", fileSystem.File.ReadAllText(fileSystem.Path.Combine(folder, "Program.bas")));
     }
 
     [TestMethod]
@@ -276,7 +334,7 @@ public sealed class BenchMsVbaCommandTests
     [DataRow("--rounds", "0")]
     [DataRow("--runs", "0")]
     [DataRow("--excel-runs", "0")]
-    [DataRow("--excel-rounds", "6")]
+    [DataRow("--excel-rounds", "0")]
     public async Task RefusesCountsThatCannotRun(string option, string value)
     {
         var (command, _, writer, host, rdc) = Command(new MockFileSystem());
@@ -291,7 +349,38 @@ public sealed class BenchMsVbaCommandTests
 
     [TestMethod]
     [TestCategory("CLI")]
-    public async Task AlternatesTheSidesAndWritesTheFastestRunOfEachCase()
+    public async Task RefusesASectionThereIsNone()
+    {
+        var (command, _, writer, host, rdc) = Command(new MockFileSystem());
+
+        var exitCode = await command.ExecuteAsync(["--only", "declare,cases"], CancellationToken.None);
+
+        Assert.AreEqual(2, exitCode);
+        Assert.AreEqual(string.Format(CLI.Resources.BenchMsVba_UnknownSection, "cases", "corpus, excel, declare"), Body(writer.Written.Single()));
+        Assert.IsEmpty(host.Rounds);
+        Assert.IsEmpty(rdc.Calls);
+    }
+
+    [TestMethod]
+    [TestCategory("CLI")]
+    public async Task Only_RefusesAFileThatDoesNotExist()
+    {
+        var fileSystem = new MockFileSystem();
+        var (command, _, writer, host, rdc) = Command(fileSystem);
+        var output = Path.Combine(Path.GetTempPath(), "rdcore-bench-msvba", "none.json");
+
+        var exitCode = await command.ExecuteAsync(["--only", "declare", "--out", output], CancellationToken.None);
+
+        Assert.AreEqual(2, exitCode);
+        Assert.AreEqual(string.Format(CLI.Resources.BenchMsVba_OnlyNeedsFile, output), Body(writer.Written.Single()));
+        Assert.IsEmpty(host.Rounds);
+        Assert.IsEmpty(rdc.Calls);
+        Assert.IsFalse(fileSystem.File.Exists(output));
+    }
+
+    [TestMethod]
+    [TestCategory("CLI")]
+    public async Task AlternatesTheSidesOfEachSection_AndWritesTheFastestRunOfEachCase()
     {
         var fileSystem = new MockFileSystem();
         var (command, _, writer, host, rdc) = Command(fileSystem);
@@ -300,34 +389,93 @@ public sealed class BenchMsVbaCommandTests
         var exitCode = await command.ExecuteAsync(["--rounds", "3", "--excel-rounds", "2", "--runs", "2", "--excel-runs", "1", "--out", output], CancellationToken.None);
 
         Assert.AreEqual(0, exitCode, string.Join(Environment.NewLine, writer.Written.Select(Body)));
-        // MS-VBA first in rounds 1 and 3, RD-VBA first in round 2; the Excel automation cases in rounds 1 and 2 only.
+        // each section its own rounds, MS-VBA first in odd rounds and RD-VBA first in even ones: 3 of the corpus, 2 of Excel automation, 3 of Declare.
         CollectionAssert.AreEqual(
-            new[] { "list", "MS-VBA 1", "bench", "run", "bench", "run", "MS-VBA 2", "MS-VBA 3", "bench" },
+            new[]
+            {
+                "list",
+                "MS-VBA TimeCorpus", "bench", "bench", "MS-VBA TimeCorpus", "MS-VBA TimeCorpus", "bench",
+                "MS-VBA TimeExcel", "run excel", "run excel", "MS-VBA TimeExcel",
+                "MS-VBA TimeDeclare", "run declare", "run declare", "MS-VBA TimeDeclare", "MS-VBA TimeDeclare", "run declare",
+            },
             host.Log.ToArray());
-        CollectionAssert.AreEqual(new[] { 1, 1, 0 }, host.Rounds.Select(round => round.ExcelRuns).ToArray());
+        CollectionAssert.AreEqual(new[] { 2, 2, 2, 1, 1, 2, 2, 2 }, host.Rounds.Select(round => round.Runs).ToArray());
         CollectionAssert.AreEqual(new[] { "bench", "--runs", "2", "--engine", "Compiled" }, rdc.Calls[1].ToArray());
-        Assert.AreEqual("--", rdc.Calls[2][2]);
-        Assert.AreEqual("1", rdc.Calls[2][3]);
+        CollectionAssert.AreEqual(new[] { "--", "1" }, rdc.Calls.First(call => call[0] == "run").Skip(2).ToArray());
+        CollectionAssert.AreEqual(new[] { "--", "2" }, rdc.Calls.Last(call => call[0] == "run").Skip(2).ToArray());
 
-        // what MS-VBA imported: the corpus, the Excel automation cases, and the harness last, which names the listed cases.
+        // what MS-VBA imported: the corpus, the Excel automation cases, the Declare cases, and the harness last, which names the listed cases.
         var modules = host.Rounds[0].Modules;
         Assert.Contains("Slots.bas", modules);
-        Assert.AreEqual(MsVbaHarness.ExcelCasesFile, modules[^2]);
-        Assert.AreEqual("XlBench.bas", modules[^1]);
+        CollectionAssert.AreEqual(new[] { MsVbaHarness.ExcelCasesFile, MsVbaHarness.DeclareCasesFile, "XlBench.bas" }, modules.TakeLast(3).ToArray());
         Assert.Contains("Case 2: Calls.BenchRecursion", host.Rounds[0].Harness);
         Assert.DoesNotMatchRegex(new System.Text.RegularExpressions.Regex(@"\bLocal\b"), host.Rounds[0].Slots);
 
         using var document = JsonDocument.Parse(fileSystem.File.ReadAllText(output));
         var root = document.RootElement;
+        CollectionAssert.AreEqual(new[] { "reference", "cases", "excel", "declare" }, root.EnumerateObject().Select(property => property.Name).ToArray());
         Assert.AreEqual("16.0 build 20527 (64-bit)", root.GetProperty("reference").GetProperty("excel").GetString());
         Assert.AreEqual("2026-11-17", root.GetProperty("reference").GetProperty("date").GetString());
-        Assert.AreEqual(ReferenceData.Method(3, 2, 2, 1, BenchWarmUp.UntilTheJitIsQuiet), root.GetProperty("reference").GetProperty("method").GetString());
+        Assert.AreEqual(ReferenceData.Method(ReferenceData.Corpus, 3, 2, BenchWarmUp.UntilTheJitIsQuiet),
+            root.GetProperty("reference").GetProperty("method").GetString());
+        Assert.AreEqual(ReferenceData.Method(ReferenceData.Excel, 2, 1), root.GetProperty("excel").GetProperty("reference").GetProperty("method").GetString());
+        Assert.AreEqual(ReferenceData.Method(ReferenceData.Declare, 3, 2),
+            root.GetProperty("declare").GetProperty("reference").GetProperty("method").GetString());
         CollectionAssert.AreEqual(Cases, root.GetProperty("cases").EnumerateObject().Select(property => property.Name).ToArray());
         // the fastest of the rounds on each side: MS-VBA's third round and RD-VBA's second.
         Assert.AreEqual(0.1, root.GetProperty("cases").GetProperty("Arrays.BenchFill").GetProperty("msvba").GetDouble(), 1e-9);
         Assert.AreEqual(2.0, root.GetProperty("cases").GetProperty("Arrays.BenchFill").GetProperty("rdvba").GetDouble(), 1e-9);
-        Assert.AreEqual(5.0, root.GetProperty("excel").GetProperty("Excel.Block1000x10.Read").GetProperty("msvba").GetDouble(), 1e-9);
-        Assert.AreEqual(30.0, root.GetProperty("excel").GetProperty("Excel.Block1000x10.Read").GetProperty("rdvba").GetDouble(), 1e-9);
+        var excel = root.GetProperty("excel").GetProperty("cases").GetProperty("Excel.Block1000x10.Read");
+        Assert.AreEqual(5.0, excel.GetProperty("msvba").GetDouble(), 1e-9);
+        Assert.AreEqual(30.0, excel.GetProperty("rdvba").GetDouble(), 1e-9);
+        var declare = root.GetProperty("declare").GetProperty("cases").GetProperty("Declare.NoArguments");
+        Assert.AreEqual(1.0, declare.GetProperty("msvba").GetDouble(), 1e-9);
+        Assert.AreEqual(2.5, declare.GetProperty("rdvba").GetDouble(), 1e-9);
+    }
+
+    [TestMethod]
+    [TestCategory("CLI")]
+    public async Task Only_RunsTheRoundsOfItsSection_AndKeepsTheOtherSectionsOfTheFile()
+    {
+        var fileSystem = new MockFileSystem();
+        var (command, _, writer, host, _) = Command(fileSystem);
+        var output = Path.Combine(Path.GetTempPath(), "rdcore-bench-msvba", "only.json");
+        var before = ReferenceData.ToJson(null, AllSections()[..2]);
+        fileSystem.AddFile(output, new MockFileData(before));
+
+        var exitCode = await command.ExecuteAsync(["--only", "declare", "--rounds", "2", "--out", output], CancellationToken.None);
+
+        Assert.AreEqual(0, exitCode, string.Join(Environment.NewLine, writer.Written.Select(Body)));
+        CollectionAssert.AreEqual(new[] { "list", "MS-VBA TimeDeclare", "run declare", "run declare", "MS-VBA TimeDeclare" }, host.Log.ToArray());
+        var after = fileSystem.File.ReadAllText(output);
+        Assert.StartsWith(before[..before.LastIndexOf("\n}", StringComparison.Ordinal)] + ",\n  \"declare\": {\n", after);
+        using var document = JsonDocument.Parse(after);
+        Assert.AreEqual(ReferenceData.Method(ReferenceData.Declare, 2, 7),
+            document.RootElement.GetProperty("declare").GetProperty("reference").GetProperty("method").GetString());
+    }
+
+    [TestMethod]
+    [TestCategory("CLI")]
+    public async Task On32BitExcel_SkipsTheDeclareSection_WritesTheOthers_AndKeepsTheFilesDeclareSection()
+    {
+        var fileSystem = new MockFileSystem();
+        var (command, _, writer, host, rdc) = Command(fileSystem);
+        host.Bitness = 32;
+        var output = Path.Combine(Path.GetTempPath(), "rdcore-bench-msvba", "x86.json");
+        fileSystem.AddFile(output, new MockFileData(ReferenceData.ToJson(null, AllSections())));
+
+        var exitCode = await command.ExecuteAsync(["--rounds", "1", "--excel-rounds", "1", "--out", output], CancellationToken.None);
+
+        Assert.AreEqual(0, exitCode, string.Join(Environment.NewLine, writer.Written.Select(Body)));
+        var warning = writer.Written.Single();
+        Assert.AreEqual(MessageKind.Warning, warning.Kind);
+        Assert.AreEqual(string.Format(CLI.Resources.BenchMsVba_DeclareNeeds64Bit, "16.0 build 20527 (32-bit)"), Body(warning));
+        Assert.IsFalse(rdc.Calls.Any(call => call[0] == "run" && call[1].Contains("bench-declare", StringComparison.Ordinal)));
+        using var document = JsonDocument.Parse(fileSystem.File.ReadAllText(output));
+        Assert.AreEqual("2026-11-17", document.RootElement.GetProperty("declare").GetProperty("reference").GetProperty("date").GetString());
+        Assert.AreEqual("the declare method", document.RootElement.GetProperty("declare").GetProperty("reference").GetProperty("method").GetString());
+        Assert.AreEqual(ReferenceData.Method(ReferenceData.Excel, 1, 5),
+            document.RootElement.GetProperty("excel").GetProperty("reference").GetProperty("method").GetString());
     }
 
     [TestMethod]
@@ -339,10 +487,26 @@ public sealed class BenchMsVbaCommandTests
         host.Raises = "Calls.BenchRecursion";
         var output = Path.Combine(Path.GetTempPath(), "rdcore-bench-msvba", "raises.json");
 
-        var exitCode = await command.ExecuteAsync(["--rounds", "1", "--excel-rounds", "0", "--out", output], CancellationToken.None);
+        var exitCode = await command.ExecuteAsync(["--rounds", "1", "--excel-rounds", "1", "--out", output], CancellationToken.None);
 
         Assert.AreEqual(1, exitCode);
         Assert.AreEqual("MS-VBA: Calls.BenchRecursion|error 28 Out of stack space", Body(writer.Written.Single()));
+        Assert.IsFalse(fileSystem.File.Exists(output));
+    }
+
+    [TestMethod]
+    [TestCategory("CLI")]
+    public async Task WritesNothingWhenADeclareCaseFailsItsCheck()
+    {
+        var fileSystem = new MockFileSystem();
+        var (command, _, writer, host, _) = Command(fileSystem);
+        host.Raises = "Declare.StringArgument";
+        var output = Path.Combine(Path.GetTempPath(), "rdcore-bench-msvba", "declare-raises.json");
+
+        var exitCode = await command.ExecuteAsync(["--rounds", "1", "--excel-rounds", "1", "--out", output], CancellationToken.None);
+
+        Assert.AreEqual(1, exitCode);
+        Assert.AreEqual("MS-VBA: Declare.StringArgument|error 5 lstrlenA did not read the String", Body(writer.Written.Single()));
         Assert.IsFalse(fileSystem.File.Exists(output));
     }
 
@@ -355,7 +519,7 @@ public sealed class BenchMsVbaCommandTests
         rdc.Leaves = "Calls.BenchRecursion";
         var output = Path.Combine(Path.GetTempPath(), "rdcore-bench-msvba", "missing.json");
 
-        var exitCode = await command.ExecuteAsync(["--rounds", "1", "--excel-rounds", "0", "--out", output], CancellationToken.None);
+        var exitCode = await command.ExecuteAsync(["--rounds", "1", "--excel-rounds", "1", "--out", output], CancellationToken.None);
 
         Assert.AreEqual(1, exitCode);
         Assert.AreEqual(string.Format(CLI.Resources.BenchMsVba_Missing, "Calls.BenchRecursion", "RD-VBA"), Body(writer.Written.Single()));
@@ -408,34 +572,56 @@ public sealed class BenchMsVbaCommandTests
         public IConsoleMessageWriter WriteLegalNotice() => this;
     }
 
-    // what Excel's harness returns: each case's runs, faster each round (round 3: 0.1 ms and 0.2 ms); each Excel phase at 5 ms.
+    // a file's sections as a run writes them, each stamped "the <section> method" on 2026-11-17.
+    private static ReferenceSection[] AllSections()
+    {
+        ReferenceStamp Stamp(string section) => new("94aa5a36e", "2026-11-17", "16.0 build 20527 (64-bit)", "Windows 11 x64", 12, $"the {section} method");
+        return
+        [
+            new(ReferenceData.Corpus, Stamp(ReferenceData.Corpus), [KeyValuePair.Create("Arrays.BenchFill", new ReferenceFigure(0.58249, 4.5))]),
+            new(ReferenceData.Excel, Stamp(ReferenceData.Excel), [KeyValuePair.Create("Excel.Block1000x10.Read", new ReferenceFigure(5.097, 33.531))]),
+            new(ReferenceData.Declare, Stamp(ReferenceData.Declare), [KeyValuePair.Create("Declare.NoArguments", new ReferenceFigure(1.2, 2.5))]),
+        ];
+    }
+
+    // what Excel's harness returns: each corpus case's runs, faster each corpus round (round 3: 0.1 ms and 0.2 ms); each Excel phase at 5 ms; the Declare
+    // case at 1 ms, or the case that raised.
     private sealed class StandInExcel(MockFileSystem fileSystem, List<string> log) : IMsVbaHost
     {
-        public List<(IReadOnlyList<string> Modules, int ExcelRuns, string Harness, string Slots)> Rounds { get; } = [];
+        public List<(IReadOnlyList<string> Modules, string Function, int Runs, string Harness, string Slots)> Rounds { get; } = [];
         public List<string> Log => log;
         public string? Raises { get; set; }
         public string? Stops { get; set; }
+        public int Bitness { get; set; } = 64;
 
-        public MsVbaRound Run(string folder, IReadOnlyList<string> modules, int runs, int excelRuns, CancellationToken token)
+        public MsVbaRound Run(string folder, IReadOnlyList<string> modules, string function, int runs, CancellationToken token)
         {
-            Rounds.Add((modules, excelRuns, fileSystem.File.ReadAllText(Path.Combine(folder, "XlBench.bas")), fileSystem.File.ReadAllText(Path.Combine(folder, "Slots.bas"))));
-            log.Add($"MS-VBA {Rounds.Count}");
+            Rounds.Add((modules, function, runs, fileSystem.File.ReadAllText(Path.Combine(folder, "XlBench.bas")),
+                fileSystem.File.ReadAllText(Path.Combine(folder, "Slots.bas"))));
+            log.Add($"MS-VBA {function}");
             if (Stops is { } stops)
             {
                 throw new MsVbaHostException(stops);
             }
 
-            var round = Rounds.Count;
-            var corpus = string.Join("\n", Cases.Select((name, index) => name == Raises
-                ? $"{name}|error 28 Out of stack space"
-                : $"{name}|{(4 - round) * 100 + index * 100};{(4 - round) * 100 + 50 + index * 100};"));
-            return new MsVbaRound("16.0 build 20527 (64-bit)", corpus + "\n", excelRuns > 0 ? "Excel.Block1000x10|read|5000;\n" : null);
+            var round = Rounds.Count(each => each.Function == function);
+            var output = function switch
+            {
+                "TimeCorpus" => string.Join("\n", Cases.Select((name, index) => name == Raises
+                    ? $"{name}|error 28 Out of stack space"
+                    : $"{name}|{(4 - round) * 100 + index * 100};{(4 - round) * 100 + 50 + index * 100};")),
+                "TimeExcel" => "Excel.Block1000x10|read|5000;",
+                _ when Raises is { } raises && raises.StartsWith("Declare.", StringComparison.Ordinal) => $"{raises}|error 5 lstrlenA did not read the String",
+                _ => "Declare.NoArguments|1500;1000;",
+            };
+            return new MsVbaRound($"16.0 build 20527 ({Bitness}-bit)", Bitness, output + "\n");
         }
 
         public IReadOnlySet<int> ExcelProcesses() => new HashSet<int>();
     }
 
-    // what rdc answers: the listed cases, then each bench's runs (fastest in the second bench, 2 ms), and each Excel phase at 30 ms.
+    // what rdc answers: the listed cases, then each bench's runs (fastest in the second bench, 2 ms), each Excel phase at 30 ms, and the Declare case at
+    // 2.5 ms.
     private sealed class StandInRdc(List<string> log) : IRdcProcess
     {
         public List<IReadOnlyList<string>> Calls { get; } = [];
@@ -450,11 +636,14 @@ public sealed class BenchMsVbaCommandTests
                 return Task.FromResult<(int?, string)>((0, "parse   1.0 ms\n\n" + string.Join("\n", Cases) + "\n"));
             }
 
-            log.Add(arguments[0]);
             if (arguments[0] == "run")
             {
-                return Task.FromResult<(int?, string)>((0, "Excel.Block1000x10|read|30000;\n"));
+                var declare = arguments[1].Contains("bench-declare", StringComparison.Ordinal);
+                log.Add(declare ? "run declare" : "run excel");
+                return Task.FromResult<(int?, string)>((0, declare ? "Declare.NoArguments|2500;\n" : "Excel.Block1000x10|read|30000;\n"));
             }
+
+            log.Add(arguments[0]);
 
             var benches = Calls.Count(call => call[0] == "bench" && !call.Contains("--list"));
             var milliseconds = benches == 2 ? 2.0 : 3.0;

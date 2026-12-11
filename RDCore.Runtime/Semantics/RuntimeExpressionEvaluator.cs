@@ -2569,7 +2569,8 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
             return mappingError;
         }
 
-        var bound = new IRuntimeValue[parameters.Length];
+        // a procedure with no parameter is given the one empty list, which has no element to write.
+        IRuntimeValue[] bound = parameters.IsEmpty ? [] : new IRuntimeValue[parameters.Length];
         var order = OrderOf(session, context, parameters.Length, given, mapResult.Mapped, mapResult.ParamArrayArguments, reachedThrough);
         var calls = ArgumentCalls.Begin(session);
         try

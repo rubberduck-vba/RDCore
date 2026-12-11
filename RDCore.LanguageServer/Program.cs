@@ -31,6 +31,7 @@ public class Program
 {
     public static async Task<int> Main(string[] args)
     {
+        RDCore.SDK.Logging.StartupTimeline.Mark("main");
         // a form ported to RDForms declares what its .xaml does, as RDForms reads it: the parse of its .rdform is given that form.
         RDCore.SDK.Workspace.Forms.FormDesigner.Register(RDCore.Forms.Xaml.FormXamlDocumentReader.Instance);
 

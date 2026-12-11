@@ -251,8 +251,10 @@ Compiled code gives an object to a procedure or a member it calls as the interpr
   the variable holds after the call.
 
 What a function or a `Property Get` returns is given by value the same way (`N = Doubled(S.Pos)`), in a statement that calls inside an expression (see
-Calls inside an expression, below). A field given by reference, a `WithEvents` variable, a member or `New` given as an argument, and a call given as one
-in any other statement are the interpreter's to give, and it makes the call. A call of a compiled procedure of a module that gives an object goes
+Calls inside an expression, below). So is the object a `New` given as an argument makes (`Keep New Widget`): it runs its `Class_Initialize` where the
+argument is evaluated, and the statement holds it until it is over, as the interpreter does. A field given by reference, a `WithEvents` variable or a
+member given as an argument, and a call given as one in any other statement, are the interpreter's to give, and it makes the call. A call of a compiled
+procedure of a module that gives an object goes
 straight into the procedure's compiled code, which holds the reference the parameter is given, or, by reference, the variable's own. A call of a member
 that gives an object goes through the interpreter's binding of the member.
 

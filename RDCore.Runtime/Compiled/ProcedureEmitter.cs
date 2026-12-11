@@ -928,7 +928,7 @@ internal sealed partial class ProcedureEmitter
             {
                 if (settles)
                 {
-                    var gives = call.Arguments[step.Index] is ObjectArgumentNode { Call: not null };
+                    var gives = call.Arguments[step.Index] is ObjectArgumentNode { Call: not null } or ObjectArgumentNode { New: not null };
                     EmitSettling(nameof(CompiledActivation.OpenPiece), call.Callee, (step.Index, gives));
                 }
 
@@ -1241,7 +1241,8 @@ internal sealed partial class ProcedureEmitter
     }
 
     // the object argument given, Set-coerced to the parameter's type as the call is made (CompiledActivation.SetObject), with the activation and the argument's
-    // position on the stack: the object a slot holds, what a call returned, in the cell compiled code took it into when the argument was evaluated, or Nothing.
+    // position on the stack: the object a slot holds, what a call returned or New made, in the cell compiled code took it into when the argument was
+    // evaluated, or Nothing.
     // One that does not Set-coerce is the interpreter's, which makes the call and raises its error.
     private void EmitSetObject(CallStep call, ObjectArgumentNode given, Operand argument)
     {
@@ -1251,7 +1252,7 @@ internal sealed partial class ProcedureEmitter
             _il.Emit(OpCodes.Ldloc, _objects[held]);
             _il.Emit(OpCodes.Ldc_I4_0);
         }
-        else if (given.Call is not null)
+        else if (given.Call is not null || given.New is not null)
         {
             _il.Emit(OpCodes.Ldloc, argument.Local!);
             _il.Emit(OpCodes.Ldc_I4_0);
@@ -1974,6 +1975,10 @@ internal sealed partial class ProcedureEmitter
             // what a call returns, made where the argument is evaluated, in a cell of its own (EmitObjectCall).
             case ObjectArgumentNode { Call: { } returned }:
                 return new Operand(EmitObjectCall(returned, failure), 0, 0);
+
+            // the object a New makes, made where the argument is evaluated, in a cell of its own (EmitNew).
+            case ObjectArgumentNode { New: { } made }:
+                return new Operand(EmitNew(made), 0, 0);
 
             // an object is read from its cell, or given its address, as the call is made (CompiledActivation.SetObject, SetVariableReference); a record or an
             // array is given its cell, or its address, alike.
