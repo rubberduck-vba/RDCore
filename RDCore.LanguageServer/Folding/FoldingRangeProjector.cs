@@ -2,6 +2,7 @@ using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using RDCore.SDK.Model.AST;
 using RDCore.SDK.Model.AST.Abstract;
 using RDCore.SDK.Model.AST.Declarations;
+using RDCore.SDK.Model.AST.Directives;
 using RDCore.SDK.Model.AST.Statements;
 
 namespace RDCore.LanguageServer.Folding;
@@ -52,12 +53,46 @@ internal static class FoldingRangeProjector
     // the ranges of a file: those of each of its modules, its own and each block's, and one for each block, from its header to its end, a Region as a
     // member's is. None for a file with no syntax tree.
     public static IEnumerable<FoldingRange> Project(ModuleParseResult parse)
-        => parse.SyntaxTree is not { } own ? [] : Members(own).Concat(parse.BlockModules.SelectMany(block => Members(block.SyntaxTree).Prepend(new FoldingRange
+        => parse.SyntaxTree is not { } own ? [] : Header(parse, own).Concat(Members(own)).Concat(parse.BlockModules.SelectMany(block => Members(block.SyntaxTree).Prepend(new FoldingRange
         {
             StartLine = block.Range.Start.Line,
             EndLine = block.Range.End.Line,
             Kind = FoldingRangeKind.Region,
         })));
+
+    // the header of a module that has one over more than one line: its VERSION, object references and designer block (the file-header trivia the parser keeps
+    // apart), through the Attribute lines that lead the module before its first declaration or procedure. A standard module's lone Attribute VB_Name is one line
+    // and has none. The kind is Imports, which is what makes VS Code open it folded (editor.foldingImportsByDefault); the handler drops the text a client
+    // that does not show it did not ask for.
+    private static IEnumerable<FoldingRange> Header(ModuleParseResult parse, ModuleNode module)
+    {
+        var first = module.Children.FirstOrDefault(child => child is not AttributeDirectiveNode);
+        var limit = first?.SourceLocation.Range.Start.Line ?? int.MaxValue;
+
+        var lines = parse.Trivia.OfType<ModuleHeaderTriviaNode>().Select(node => node.SourceLocation.Range)
+            .Where(range => range.Start.Line < limit
+                && !parse.BlockModules.Any(block => block.Range.Start.Line <= range.Start.Line && range.Start.Line <= block.Range.End.Line))
+            .Concat(module.Children.TakeWhile(child => child is AttributeDirectiveNode).Select(child => child.SourceLocation.Range))
+            .ToArray();
+
+        if (lines.Length == 0)
+        {
+            yield break;
+        }
+
+        var start = lines.Min(range => range.Start.Line);
+        var end = lines.Max(range => range.End.Line);
+        if (end > start)
+        {
+            yield return new FoldingRange
+            {
+                StartLine = start,
+                EndLine = end,
+                Kind = FoldingRangeKind.Imports,
+                CollapsedText = FoldingMessages.ModuleHeader,
+            };
+        }
+    }
 
     private static IEnumerable<FoldingRange> Members(ModuleNode module)
     {
