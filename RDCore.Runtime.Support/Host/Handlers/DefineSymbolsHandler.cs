@@ -271,11 +271,13 @@ internal sealed class DefineSymbolsHandler(
         return cached.Dead;
     }
 
-    private ImmutableArray<SourceLocation> DeadBranchesOf(Target target, ImmutableArray<RDCore.SDK.Model.AST.Abstract.SyntaxNode> trivia)
+    // MS-VBAL §3.4.1: evaluated in the scope of the module that is read, whose project's constants it reads (ProjectConditionalConstants); the global scope is
+    // the session's own project's.
+    private ImmutableArray<SourceLocation> DeadBranchesOf(Target target, ImmutableArray<RDCore.SDK.Model.AST.Abstract.SyntaxNode> trivia, Uri? module = null)
         => trivia.IsDefaultOrEmpty
             ? []
             : PrecompilerLiveBranchEvaluator.Evaluate(target.Session, RuntimeExecutionPipeline.CreateForLoad(target.Session, target.Image, errorDetails).Expressions,
-                new RDCore.Runtime.Semantics.RuntimeEvaluationContext(StaticSymbol.GlobalUri), trivia).DeadBranches;
+                new RDCore.Runtime.Semantics.RuntimeEvaluationContext(module ?? StaticSymbol.GlobalUri), trivia).DeadBranches;
 
     // whether a declaration is in a dead branch; null when no branch is dead. A module of several files may have a dead branch of each at the same range: a
     // dead branch is of the file it is written in.
@@ -402,7 +404,7 @@ internal sealed class DefineSymbolsHandler(
     // a module of a project the session's project references (DefineSymbolsParams.Library): every name it declares, under that project's root, beside the
     // session's own modules; a module of the session's own project with the same name keeps the name. Nothing is done by the module's name. Its types are
     // declared, then bound, as a module of the session's own project's are, and its code is loaded once every module is defined: the program calls into it.
-    // Of a name declared in several #If branches, the first site that carries them all is defined: the session's constants are not the referenced project's.
+    // Of a name declared in several #If branches, the one the module's own project makes live is defined, as its constants say (ProjectConditionalConstants).
     private DefineSymbolsResult DefineLibraryModule(Target target, DefineSymbolsParams request)
     {
         var session = target.Session;
@@ -422,12 +424,30 @@ internal sealed class DefineSymbolsHandler(
         var rest = request with { Symbols = [.. request.Symbols.Where(descriptor => !IsTypeDeclaration(descriptor))] };
         var (defined, replaced, merged, skipped) = (0, 0, 0, new List<string>());
         DefineSymbolsParams[] phases = request.DeclareTypesOnly ? [types] : [types, rest];
+
+        // MS-VBAL §3.4.1: of a name declared in several #If branches, the one the module's own project makes live is defined.
+        // The module's project is found from the module's symbol (ProjectConditionalConstants), so the module is in the session before its directives are read.
+        foreach (var name in ReferencedProjectSymbols.Defined(workspaceRoot, request.Library!, [module], request.LibraryPriority))
+        {
+            if (session.Symbols.TryDefine(name, name.ScopeKind))
+            {
+                defined++;
+            }
+        }
+
+        ImmutableArray<SourceLocation> deadBranches = request.PrecompilerTriviaJson.Length == 0
+            ? []
+            : DeadBranchesOf(target, PlatformJson.Deserialize<ImmutableArray<RDCore.SDK.Model.AST.Abstract.SyntaxNode>>(request.PrecompilerTriviaJson), module.Uri);
+        var isDead = DeadTestOf(deadBranches);
         foreach (var phase in phases)
         {
             var sites = SymbolDescriptorReader.Read(phase, resolveType).GroupBy(symbol => $"{symbol.Uri}|{KindOf(symbol)}").ToList();
             merged += sites.Sum(group => group.Count() - 1);
-            var members = sites.Select(group
-                => group.FirstOrDefault(site => site is WorkspaceSymbol { Definitions.IsDefaultOrEmpty: false }) ?? group.First());
+            var members = sites
+                .Select(group => (Sites: group.ToList(), Primary: group.FirstOrDefault(site => site is WorkspaceSymbol { Definitions.IsDefaultOrEmpty: false }) ?? group.First()))
+                .Select(each => isDead is not null && each.Primary is WorkspaceSymbol declared ? LiveDeclarationOf(declared, each.Sites, isDead) : each.Primary)
+                .OfType<Symbol>()
+                .ToList();
 
             // the project's symbol is defined with its first module, and stays; the module is defined again with its directives as they are sent. A
             // type is bound once every module's types are declared, which is why the request that binds defines it again. A class's default instance is
@@ -475,6 +495,7 @@ internal sealed class DefineSymbolsHandler(
             Skipped = skipped,
             UnresolvedTypeNames = [.. unresolvedTypeNames],
             MergedDefinitions = merged,
+            DeadBranches = deadBranches,
         };
     }
 
