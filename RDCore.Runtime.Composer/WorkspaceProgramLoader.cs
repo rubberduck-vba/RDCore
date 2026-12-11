@@ -84,7 +84,7 @@ internal sealed class WorkspaceProgramLoader(
         var documents = new List<RDCoreDocument>();
         var (own, projects, referenced, composition, scope, define, parseTime, composeTime) = ComposeWorkspace(provider, workspace, root, problems, documents);
 
-        // what the composing took is part of the symbols' time, as it was when it was done here.
+        // what the composing takes is part of the symbols' time.
         var stopwatch = Stopwatch.StartNew();
         var symbolsTime = TimeSpan.Zero;
         var loaded = new List<ParsedModule>();

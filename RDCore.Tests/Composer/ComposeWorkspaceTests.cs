@@ -25,7 +25,7 @@ using RDCore.Tests.Cli;
 namespace RDCore.Tests.Composer;
 
 /// <summary>
-/// A workspace composed in process (<see cref="WorkspaceProgramLoader.ComposeWorkspace"/>) binds the names the language server binds
+/// A workspace composed in process (<see cref="WorkspaceProgramLoader.ComposeWorkspace"/>), checked against the names the language server binds
 /// (<see cref="IReferencedProjectService.Compose"/>): the same symbols, each of the same kind and declared type, for a project that references a project
 /// of the workspace and has a module whose block a <c>#If</c> splits (MS-VBAL §3.4). <c>rdc port</c> and <c>rdc build</c> bind from the first, an editor
 /// from the second.
@@ -130,11 +130,10 @@ public sealed class ComposeWorkspaceTests
 
     // the loader binds the names of a referenced project from SessionDefinition.SymbolsOf, which makes members and no module symbols
     // (SyntaxTreeSymbolProvider): ReferencedProjectSymbols.Of then finds no module, and gives the project symbol alone, where the language server's
-    // composition of the referenced project
-    // has the modules and their accessible members. A type of the referenced project is Unknown in the loader's composition, GridCoord here. Making the loader
-    // bind them changes what build and run bind, which is the author's to decide.
+    // composition of the referenced project has the modules and their accessible members. A type of the referenced project is Unknown in the loader's
+    // composition, GridCoord here. Making the loader bind them changes what build and run bind.
     [TestMethod]
-    [Ignore("the loader's composition has no names of a referenced project beyond its project symbol: 522 symbols, the language server's 527")]
+    [Ignore("the loader's composition has no names of a referenced project beyond its project symbol, where the language server's has its modules and members")]
     public async Task TheSymbolsOfTheLoadersComposition_AreTheLanguageServers_SymbolForSymbol()
     {
         var (composed, language) = await BothAsync();
