@@ -107,8 +107,10 @@ An argument the function refuses (a start below 1, a negative length, the zero-l
 of `Asc`, a zero-length format, and `InStr` or `Replace` in a module that compares `Text` are the interpreter's at that statement.
 
 A `Byte`, an `Integer`, a `Long` or a `LongLong` joined to a `String`, or assigned to one, is its digits, after a minus sign when it is negative
-(MS-VBAL §5.5.1.2.4): `"(" & X & "," & Y & ")"`. Regional settings do not change how a whole number is written. A `Currency`, a `Single`, a `Double`, a
-`Boolean` and a `Date` are written in the session's regional settings, which the interpreter applies: a statement that joins one is the interpreter's.
+(MS-VBAL §5.5.1.2.4): `"(" & X & "," & Y & ")"`. Regional settings do not change how a whole number is written. A `Single` or a `Double` is written
+as the let-coercion writes it: at most 7 significant digits of a `Single` and 15 of a `Double`, with the decimal symbol of the session's regional settings.
+A `Currency`, a `Boolean` and a `Date` are written in the session's regional settings, which the interpreter applies: a statement that joins one is the
+interpreter's.
 
 `Chr$` of a whole number is the character the code names in the session's code page, as the library makes it (MS-VBAL §6.1.2.11.1.4). A code that names
 no character is error 5, which the interpreter raises at that statement.
@@ -146,14 +148,17 @@ reference are the interpreter's to give, and it makes the call.
 
 ### `Debug.Print`
 
-Compiled code writes a `Debug.Print` whose items are all `String`s, as above, separated by `;` or by nothing (MS-VBAL §5.4.5.8.1): each item as it is,
-and the line ended when no separator follows the last one. It evaluates every item before it writes any, so a statement handed to the interpreter writes
-nothing twice. A break asked for while it writes is answered before the next statement, as the interpreter answers it. An item that is a number (written
-with a space on each side) or a `Variant`, a `,`, `Spc` and `Tab` are the interpreter's: it runs the statement on its own. The first item can contain
-a call of a whole-number type, or one that returns a `String` (`Debug.Print "(" & G.Size & ")"`, `Debug.Print G.Name`, see Calls inside an
-expression, below). A call in an item after the first makes the statement the interpreter's (`Debug.Print "x"; G.Size & ""`): the interpreter writes
-each item before it evaluates the next (MS-VBAL §5.4.5.8), so what the call writes, or an error it raises, comes after the items left of it are
-written.
+Compiled code writes a `Debug.Print` whose items are `String`s, as above, or numbers of a whole type, `Single` or `Double`, separated by `;` or by
+nothing (MS-VBAL §5.4.5.8.1). A `String` is written as it is, and a number as its text (see Strings, above) with a space on each side: the first
+is where a positive number's sign would be, and a negative number's sign takes it (`-1` is written `-1 `). The line is ended when no separator follows
+the last item. Compiled code evaluates every item before it writes any. When one fails (an overflow, for example), the interpreter runs the statement:
+it writes the items before that one, then raises the error, and a call compiled code already made is given to it as its result, not made again. A break
+asked for while it writes is answered before the next statement, as the interpreter answers it. An item of another type (a `Currency`, a `Date`, a
+`Boolean`, a `Variant` or an object), a `,`, `Spc` and `Tab` are the interpreter's: it runs the statement on its own. The first item can contain a
+call of a whole-number type, or one that returns a `String` (`Debug.Print "(" & G.Size & ")"`, `Debug.Print G.Size`, `Debug.Print G.Name`, see
+Calls inside an expression, below). A call in an item after the first makes the statement the interpreter's (`Debug.Print "x"; G.Size & ""`): the
+interpreter writes each item before it evaluates the next (MS-VBAL §5.4.5.8), so what the call writes, or an error it raises, comes after the items
+left of it are written.
 
 ### Fields of `Me`
 
@@ -387,7 +392,7 @@ Compiled code calls a function inside an expression, such as `X = F(A) + 1`, `If
   a whole-number type inside it (`S = "(" & P.X & "," & P.Y & ")"`, `S = Chr$(64 + G.Size)`), or a call that returns a `String` (`S = "a" & G.Name`,
   **MS-VBAL §5.6.9.4**). What the call returns is joined as it is. When the interpreter runs the `Let` after the call, it is given that `String`, and
   the call is not made again;
-- a `Debug.Print` of such `String`s (see `Debug.Print`, above);
+- a `Debug.Print` of such `String`s, or of the number such a call returns (`Debug.Print G.Size`, see `Debug.Print`, above);
 - a `Let` of a `Variant` variable of the procedure (`V = 1 + F(2)`, `V = 1 + G.Size`), which is given what the value evaluates to, of its own type
   (**MS-VBAL §5.5.1.2.12**): a `Long` when `F` and `Size` return one. The value is evaluated once. When the interpreter runs the `Let` after the
   call, because an operation raises an error or because the `Variant` holds an object, it is given what was evaluated, and the call is not made again;
@@ -525,6 +530,23 @@ an `Item` (`V = C(N)`) assigns an array, a `String`, `Empty` or `Null` as the in
 as the statement says (MS-VBAL §5.4.3.8, §5.4.3.9), and so is an index expression with a named or an omitted argument. Neither member changes the
 collection, so when compiled code hands the statement to the interpreter, the interpreter calls it again.
 
+### Procedures of an extension's library
+
+Compiled code calls a `Sub` or a `Function` of a module of a library that one of the platform's extensions provides:
+
+- in a call statement, a `Sub`, or a `Function` that returns a scalar type, whose result is let go of (**MS-VBAL §5.4.2.1**);
+- inside an expression, a `Function` that returns a scalar type, written with its parentheses (`N = N + Probe.Tally()`), in a statement listed under
+  Calls inside an expression, above.
+
+Each argument is passed by value, as the interpreter passes it: a number, a `Boolean`, a `Date`, a `String` or a `Variant`, at most three. A call with
+a parameter passed by reference or a `ParamArray`, with more arguments or with a result of another type, and a call of a member of one of the library's
+objects, are the interpreter's.
+
+The library can keep something from call to call, such as a report or its own state, so compiled code makes each call once: when it hands a statement
+to the interpreter after the call, it gives the interpreter what the call returned. The call goes through the session's interceptors to the library's
+provider, as the interpreter's does, and the library is told where the call is written: the call in an expression, the procedure's name in a call
+statement. An error of the call is located there in both engines, and a report the library makes names the module of the procedure that makes the call.
+
 ### What compiled code does itself
 
 Compiled code does these itself:
@@ -533,8 +555,8 @@ Compiled code does these itself:
 |---|---|
 |Expressions|Literals, `String` literals among them, constants, the procedure's parameters and variables, its `Variant`s and `String`s, the scalar and object fields of `Me` and of standard modules, the scalar, `Variant` and object fields of its records (see Records, above), the procedure's scalar and object `Static`s, the elements of its arrays of scalars and of `Variant`s, of such array fields of `Me`, of standard modules and of its records, and of such `Static` arrays, `LBound` and `UBound` of its arrays, array fields and `Static` arrays (see Arrays, above), the function's own result variable, a `Variant` one included, the scalar and `String` public variables of an object variable, of an object field of its records, of the default instance of a class or of the object of a `With` block (see Objects, above), `Err.Number`, `Err.Description` and `Err.Source`, `IsEmpty` of a `Variant` and `Count` and `Item` of a `Collection` (see Functions of the standard library, above), `Chr$` of a whole number, `TypeName` and `Replace` (see Strings, above), and parentheses.|
 |Operators|`+`, `-`, `*`, `/`, `\`, `Mod`, the comparisons, `And`, `Or`, `Xor`, `Eqv`, `Imp`, `Not`, and negation, on operands of scalar types and on `Variant`s that hold one; `&`, `+` and the comparisons of two `String`s, and `&` of a `String` and a whole number; `Is` of the procedure's object variables, object fields, the elements of its arrays of objects, what a call returns (see Calls inside an expression, above), and `Nothing`, and `TypeOf` of one of its object variables or fields, of an element of one of its arrays of objects, or of one of its `Variant` variables.|
-|Statements|`Let` of a variable, of a `Variant`, of a `String`, of an element of an array of scalars or of `Variant`s, of a scalar field of `Me` or of a standard module, of a scalar or `Variant` field of one of its records, of a scalar `Static`, of the function's result, a `Variant` or a `String` one included, or of a member of an object declared as a class, the object of a `With` block included (see Members of objects and `With` blocks, above); `Set` of an object variable, field or `Static` (not `WithEvents`), or of a function's object result, to an object variable or field, `Me` or `Nothing`, and `Set` of an object field of one of its records to any of these or to another such field, and of an object variable or a function's object result to such a field; `ReDim`, with `Preserve` or without, and `Erase` of its array variables, of the array fields of `Me` and of standard modules and of its `Static` arrays, and the `Let` of an array variable to a `Variant`, which the interpreter runs for compiled code (see Arrays, above); `Debug.Print` of `String`s (see `Debug.Print`, above).|
-|Calls|A call statement with arguments, or without them for a member of `Me`, a function's result assigned whole, or a function's result assigned to a `Variant` or a `String` (see Variant function results, above), to a member of an object or to a field of a record, of a procedure of a standard module other than a `Declare`d one, of a member of `Me`, named with it or alone (see Objects, above), of a member of one of the procedure's own object variables or object fields declared as a class or interface, of an object field of one of its records, of the default instance of a class, or of the object of a `With` block declared as a class, when every parameter is of a scalar type (`Sub` or `Function`, and a member's `Property Get`, whose value is read); a parameter may also be an object (see Objects, above), and, of a procedure of a standard module, a `String`. A `Variant` parameter passed by reference may be given one of the procedure's `Variant` variables, its parameters among them, which the callee's parameter is a second name for (MS-VBAL §5.3.1.11); a `Variant` parameter of the procedure that is bound to a variable of another type passes that variable on, with its type. A `ByRef` argument is a variable of the procedure of the parameter's type, or a value that is not a variable, which the callee is given a copy of. An `Optional` parameter the call leaves out is given what the interpreter gives it (MS-VBAL §5.3.1.11): its declared default, let-coerced to its type, or the default value of its type, `Nothing` for an object; the interpreter makes a call that leaves out a `Variant` parameter, a parameter whose default is the calling module's `Option Compare`, or one whose default raises an error. A function or `Property Get` so called can also be called inside an expression (see Calls inside an expression, above), and so can the functions listed under Functions of the standard library, above. A `Let` or `Set` of a property of such an object, or of the object of a `With` block, calls its `Property Let` or `Property Set` (see Members of objects and `With` blocks, above).|
+|Statements|`Let` of a variable, of a `Variant`, of a `String`, of an element of an array of scalars or of `Variant`s, of a scalar field of `Me` or of a standard module, of a scalar or `Variant` field of one of its records, of a scalar `Static`, of the function's result, a `Variant` or a `String` one included, or of a member of an object declared as a class, the object of a `With` block included (see Members of objects and `With` blocks, above); `Set` of an object variable, field or `Static` (not `WithEvents`), or of a function's object result, to an object variable or field, `Me` or `Nothing`, and `Set` of an object field of one of its records to any of these or to another such field, and of an object variable or a function's object result to such a field; `ReDim`, with `Preserve` or without, and `Erase` of its array variables, of the array fields of `Me` and of standard modules and of its `Static` arrays, and the `Let` of an array variable to a `Variant`, which the interpreter runs for compiled code (see Arrays, above); `Debug.Print` of `String`s and numbers (see `Debug.Print`, above).|
+|Calls|A call statement with arguments, or without them for a procedure of a standard module or a member of `Me`, a function's result assigned whole, or a function's result assigned to a `Variant` or a `String` (see Variant function results, above), to a member of an object or to a field of a record, of a procedure of a standard module other than a `Declare`d one, of a member of `Me`, named with it or alone (see Objects, above), of a member of one of the procedure's own object variables or object fields declared as a class or interface, of an object field of one of its records, of the default instance of a class, or of the object of a `With` block declared as a class, when every parameter is of a scalar type (`Sub` or `Function`, and a member's `Property Get`, whose value is read); a parameter may also be an object (see Objects, above), and, of a procedure of a standard module, a `String`. A `Variant` parameter passed by reference may be given one of the procedure's `Variant` variables, its parameters among them, which the callee's parameter is a second name for (MS-VBAL §5.3.1.11); a `Variant` parameter of the procedure that is bound to a variable of another type passes that variable on, with its type. A `ByRef` argument is a variable of the procedure of the parameter's type, or a value that is not a variable, which the callee is given a copy of. An `Optional` parameter the call leaves out is given what the interpreter gives it (MS-VBAL §5.3.1.11): its declared default, let-coerced to its type, or the default value of its type, `Nothing` for an object; the interpreter makes a call that leaves out a `Variant` parameter, a parameter whose default is the calling module's `Option Compare`, or one whose default raises an error. A function or `Property Get` so called can also be called inside an expression (see Calls inside an expression, above), and so can the functions listed under Functions of the standard library, above. A `Let` or `Set` of a property of such an object, or of the object of a `With` block, calls its `Property Let` or `Property Set` (see Members of objects and `With` blocks, above). A procedure of an extension's library is called in a call statement or inside an expression (see Procedures of an extension's library, above).|
 |Control flow|`If`, `ElseIf` and `Else`; `Do` and `Loop` with `While` or `Until`; `While` … `Wend`; `For` … `Next` with a counter that is a variable of the procedure, not a `Boolean`, and not passed `ByRef`; the `Next` of a `For` with a `Variant` counter, whose `For` statement the interpreter runs, since it decides the type the loop counts in; `For Each` … `Next`, which the interpreter runs for compiled code (see below); `Select Case` of a scalar selector or of a `String` of variable length; `Exit Do`, `Exit For`, `Exit Sub`, `Exit Function` and `Exit Property`; `GoSub` and `Return`.|
 |Errors|`On Error GoTo` a label, `On Error Resume Next`, `On Error GoTo 0` and `On Error GoTo -1`.|
 

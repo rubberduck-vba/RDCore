@@ -18,9 +18,9 @@ namespace RDCore.Runtime.Compiled;
 // what compiled code does of a Debug.Print of Strings, and of the calls of the standard library that give it a String: TypeName of an object, and Replace.
 internal sealed partial class ProcedureAnalysis
 {
-    // MS-VBAL §5.4.5.8, as PrintOutputEvaluator writes it: each item a String, written as it is, followed by a semicolon or by nothing, and the line ended
-    // after the last item when nothing follows it. A comma, Spc, Tab, and an item of any other type (a number, which is written with a space on each side,
-    // a Date, a Boolean, a Variant, an object) are the interpreter's.
+    // MS-VBAL §5.4.5.8, as PrintOutputEvaluator writes it: each item a String, written as it is, or a number of a whole type, a Single or a Double, written
+    // with a space on each side (NumberTextOf), followed by a semicolon or by nothing, and the line ended after the last item when nothing follows it. A
+    // comma, Spc, Tab, and an item of any other type (a Currency, a Date, a Boolean, a Variant, an object) are the interpreter's.
     private PrintStep? PrintOf(int offset, DebugPrintStatementNode print)
     {
         var items = new List<TextNode>(print.Items.Length);
@@ -38,14 +38,14 @@ internal sealed partial class ProcedureAnalysis
             }
 
             var bound = Bind(item.Value);
-            if (!IsStringItem(bound))
+            var refused = _reasons.Count;
+            if ((IsStringItem(bound) ? Text(bound) : NumberTextOf(bound, printed: true)) is not { } text)
             {
-                Refuse(IneligibilityKind.Statement, StatementNameOf(print), item.SourceLocation);
-                return null;
-            }
+                if (_reasons.Count == refused)
+                {
+                    Refuse(IneligibilityKind.Statement, StatementNameOf(print), item.SourceLocation);
+                }
 
-            if (Text(bound) is not { } text)
-            {
                 return null;
             }
 
@@ -58,7 +58,7 @@ internal sealed partial class ProcedureAnalysis
     // whether an output item is an expression of Strings Text translates: a String literal, a String variable, the result of the String function whose body
     // this is, read by its name, a String field of a record, a String element of an array, a member or a call that gives one, or Strings joined; one in
     // parentheses is the one inside them.
-    // A number Text writes as its digits, which an output item is not: it is written with a space on each side (PrintOutputEvaluator.Padded).
+    // A number Text writes as its digits, which an output item is not: it is written with a space on each side (NumberTextOf).
     private bool IsStringItem(BoundNode node)
     {
         while (node is BoundUnary { Operation.Token: OperatorSymbolNames.UnaryArithmeticPrecedenceOp or OperatorSymbolNames.UnaryLetCoerceOp, Operand: var enclosed })

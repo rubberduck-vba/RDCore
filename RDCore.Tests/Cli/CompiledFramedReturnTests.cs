@@ -45,8 +45,7 @@ public sealed class CompiledFramedReturnTests
     private static string Program(params string[] lines) => CompiledDirectCallTests.Program(lines);
 
     // a recursion whose deepest level looks at the stack, which gives every level its frame, run twice: each level is made once, on the first descent, and the
-    // second descent is made in the activations the first returned in, one at each place of the stack. The deepest level, whose call of the probe compiled
-    // code hands to the interpreter, may be made again: it is the interpreter's.
+    // second descent is made in the activations the first returned in, one at each place of the stack, with at most one made again.
     [TestMethod]
     public async Task ARecursionGivenItsFramesAtTheBottom_IsMadeOnce_ItsSecondDescentInTheFirstsActivations()
     {
@@ -68,7 +67,7 @@ public sealed class CompiledFramedReturnTests
         if (!CompiledExecution.HandsOverAtRandom)
         {
             Assert.IsGreaterThanOrEqualTo((long)Depth, made, "an activation a level");
-            Assert.IsLessThanOrEqualTo(Depth + 1L, made, "the second descent made in the first's activations, the deepest level's aside");
+            Assert.IsLessThanOrEqualTo(Depth + 1L, made, "the second descent made in the first's activations, at most one made again");
         }
     }
 

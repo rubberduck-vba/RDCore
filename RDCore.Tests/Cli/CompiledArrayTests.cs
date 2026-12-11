@@ -119,8 +119,8 @@ public sealed class CompiledArrayTests
             "    Next",
             "End Function"), "Ranged", recoveries: 4);
 
-    // a subscript outside its dimension with no handler: error 9, at the statement, with the stack the interpreter gives it - in the middle of the loop,
-    // after the 6 Debug.Print the interpreter ran.
+    // a subscript outside its dimension with no handler: error 9, at the statement, with the stack the interpreter gives it, in the middle of the loop
+    // after 6 passes that printed their element.
     [TestMethod]
     public async Task ASubscriptOutOfRange_MidLoop_WalksBackWithTheInterpretersError()
         => await AssertAlikeAsync(Program(
@@ -134,7 +134,7 @@ public sealed class CompiledArrayTests
             "        V(I) = I",
             "        Debug.Print V(I)",
             "    Next",
-            "End Function"), "Walked", recoveries: 6, walkBacks: 1);
+            "End Function"), "Walked", recoveries: 0, walkBacks: 1);
 
     // Option Base 1 gives a dimension declared by its upper bound alone a lower bound of 1: LBound reads it, and an element at 0 is error 9, which Err.Number
     // reads.

@@ -4,6 +4,7 @@ using RDCore.SDK.Model.Symbols.VBProject;
 using RDCore.SDK.Model.Values.Bindings;
 using RDCore.SDK.Model.Values.Runtime;
 using RDCore.SDK.Runtime.Abstract.Execution;
+using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
 
 namespace RDCore.Runtime.Execution;
@@ -33,16 +34,23 @@ public sealed record class RuntimeCallableBindingFactory(
         VBTypeMemberSymbol member, IRuntimeValue? receiver = null, SourceLocation callSite = default)
     {
         // a procedure of a standard module, or of a library's, is bound to nothing but itself: one handle for every call of it.
-        if (receiver is null && callSite == default && _procedures.TryGetValue(member, out var binding))
+        var library = IsLibraryMember(member);
+        if (receiver is null && callSite == default
+            && (library ? _libraryMembers.TryGetValue(member, out var binding) : _procedures.TryGetValue(member, out binding)))
         {
             return binding;
         }
 
-        if (IsExternal(member) && External is not null)
+        if ((library || IsDeclare(member)) && External is not null)
         {
-            return receiver is null && callSite == default
-                ? _procedures.GetValue(member, procedure => new ExternalBindingHandle(procedure, External))
-                : new ExternalBindingHandle(member, External, receiver, callSite);
+            if (receiver is not null || callSite != default)
+            {
+                return new ExternalBindingHandle(member, External, receiver, callSite);
+            }
+
+            return library
+                ? _libraryMembers.GetOrAdd(member, procedure => new ExternalBindingHandle(procedure, External))
+                : _procedures.GetValue(member, procedure => new ExternalBindingHandle(procedure, External));
         }
 
         return receiver is null
@@ -50,10 +58,16 @@ public sealed record class RuntimeCallableBindingFactory(
             : new CallableBindingHandle(member, Invoker, receiver);
     }
 
+    // the workspace's procedures and Declares, keyed by the symbols the session defines: a module defined again lets go of its procedures' handles with them.
     private readonly ConditionalWeakTable<VBTypeMemberSymbol, ICallableBinding> _procedures = new();
 
+    // a library's members, owned by the factory: their symbols can be shared by every session composed over the same workspace, and live as long as the
+    // library's symbols are held, so a weak table keyed by them would keep each handle, and the invoker and the session it reaches, as long as the library is.
+    private readonly ConcurrentDictionary<VBTypeMemberSymbol, ICallableBinding> _libraryMembers = new(ReferenceEqualityComparer.Instance);
+
+    // a member of a library the platform describes: never a symbol the session defines, so never defined again.
+    private static bool IsLibraryMember(VBTypeMemberSymbol member) => member.GetProperty(SymbolProperties.ExternalTarget) is { Length: > 0 };
+
     // a Declare names a native library: it has no body in the workspace and no target the standard library knows, and what it is is in its type.
-    private static bool IsExternal(VBTypeMemberSymbol member)
-        => member is VBExternalFunctionMemberSymbol or VBExternalSubMemberSymbol
-            || member.GetProperty(SymbolProperties.ExternalTarget) is { Length: > 0 };
+    private static bool IsDeclare(VBTypeMemberSymbol member) => member is VBExternalFunctionMemberSymbol or VBExternalSubMemberSymbol;
 }

@@ -1,4 +1,5 @@
 using RDCore.Runtime.Execution;
+using RDCore.Runtime.Execution.External.Extensions;
 using RDCore.Runtime.Execution.Frames;
 using RDCore.Runtime.LanguageCore.Instructions;
 using RDCore.Runtime.Semantics;
@@ -365,7 +366,7 @@ internal sealed partial class ProcedureAnalysis
             or TextElementLetStep or VariantElementTextLetStep or VariantResultLetStep or MemberFieldLetStep or LibraryMemberLetStep or SetStep or FieldSetStep
             or FieldSourceSetStep
             or CallStep or BranchStep or CaseStep or LoopBackStep or ForNextStep or VariantForNextStep or WithStep or EndWithStep
-            or PrintStep
+            or PrintStep or LibraryCallStep
             || (step is SelectStep or TextSelectStep && compared.Contains(step.Offset));
         var steppedInALoop = false;
         foreach (var stepped in Steps)
@@ -611,6 +612,13 @@ internal sealed partial class ProcedureAnalysis
                 return Bind(call.Arguments.IsEmpty ? call.Callee : new IndexExpressionNode(call.Callee.Identity, call.Callee.SourceLocation, call.Callee,
                     call.Arguments)) switch
                 {
+                    // a procedure of an extension's library, given its arguments or none, by its name or qualified (ProcedureAnalysis.Libraries.cs).
+                    BoundCall { Procedure: VBTypeMemberSymbol extension } bound when SessionExtensionLibraries.ProvidesProcedure(_session, extension)
+                        && ExtensionStatementOf(instruction.Offset, bound, extension, bound.BoundArguments) is { } library => library,
+                    BoundName { Symbol: VBTypeMemberSymbol extension } named when SessionExtensionLibraries.ProvidesProcedure(_session, extension)
+                        && ExtensionStatementOf(instruction.Offset, named, extension, ImmutableArray<BoundArgument>.Empty) is { } library => library,
+                    BoundQualifiedName { Member: VBTypeMemberSymbol extension } qualified when SessionExtensionLibraries.ProvidesProcedure(_session, extension)
+                        && ExtensionStatementOf(instruction.Offset, qualified, extension, ImmutableArray<BoundArgument>.Empty) is { } library => library,
                     BoundCall bound when CallOf(bound, CallStep.NoResult, instruction.Offset, CallUse.Statement) is { } made => made,
                     BoundMember member when MemberCallOf(member, CallStep.NoResult, instruction.Offset, CallUse.Statement) is { } madeOn => madeOn,
                     BoundName { Symbol: (VBProcedureMemberSymbol or VBFunctionMemberSymbol) and VBTypeMemberSymbol named }
@@ -1939,6 +1947,11 @@ internal sealed partial class ProcedureAnalysis
 
             case BoundName { Symbol: VBTypeMemberSymbol library } name when IsCompiledLibrary(library):
                 return LibraryCallOf(name, library, ImmutableArray<BoundArgument>.Empty, resultType: null);
+
+            // a function of an extension's library, called with its arguments: made once, inside an instruction that calls inside an expression
+            // (LibraryCallOf).
+            case BoundCall { Procedure: VBTypeMemberSymbol extension } call when SessionExtensionLibraries.ProvidesProcedure(_session, extension):
+                return LibraryCallOf(call, extension, call.BoundArguments, call.ResultType);
 
             // a function called inside an expression (ProcedureAnalysis.Nested.cs).
             case BoundCall { Procedure: VBTypeMemberSymbol function } call when _nesting is not null:

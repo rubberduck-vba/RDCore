@@ -322,12 +322,13 @@ internal sealed record class ConcatNode(TextNode Left, TextNode Right) : TextNod
 internal sealed record class VariantSlotTextNode(int Slot) : TextNode;
 
 // a Byte, an Integer, a Long or a LongLong let-coerced to String (MS-VBAL §5.5.1.2.4): its digits, after a minus sign when it is negative, which no
-// regional setting changes (StringOperations.OfWhole).
-internal sealed record class WholeTextNode(PayloadNode Value) : TextNode;
+// regional setting changes (StringOperations.OfWhole). Printed, the output string of the number Debug.Print writes (MS-VBAL §5.4.5.8): a space on each
+// side (PrintOutputEvaluator.OutputStringOfNumber).
+internal sealed record class WholeTextNode(PayloadNode Value, bool Printed = false) : TextNode;
 
 // a Single or a Double let-coerced to String (MS-VBAL §5.5.1.2.4): written as the interpreter's let-coercion writes it, with the decimal symbol of the
-// session's regional settings (CompiledActivation.FloatingText).
-internal sealed record class FloatingTextNode(PayloadNode Value) : TextNode;
+// session's regional settings (CompiledActivation.FloatingText). Printed, with a space on each side, as WholeTextNode.
+internal sealed record class FloatingTextNode(PayloadNode Value, bool Printed = false) : TextNode;
 
 // Chr$ of a Byte, an Integer, a Long or a LongLong (MS-VBAL §6.1.2.11.1.4): the character the code names, as the library's Chr$ makes it
 // (CompiledActivation.TryChr); a code it names none for is the interpreter's, which raises the error.
@@ -643,6 +644,12 @@ internal sealed record class CompiledLibraryCall(SDK.Model.Symbols.Abstract.VBTy
     /// after its implicit <c>Me</c>, which is given the object.
     /// </summary>
     public bool OnAnObject { get; init; }
+
+    /// <summary>
+    /// Whether <see cref="Function"/> is a procedure of a module of an extension's library: the call keeps something (a report, the library's own state), so
+    /// it is made once, and its request carries <see cref="Site"/>, as the interpreter's does.
+    /// </summary>
+    public bool IsExtension { get; init; }
 }
 
 /// <summary>

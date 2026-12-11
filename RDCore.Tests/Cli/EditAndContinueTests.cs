@@ -155,6 +155,27 @@ public sealed class EditAndContinueTests
 
     private static string[] Output(ExecuteResult result) => [.. result.Output.Select(line => line.Trim())];
 
+    // the session keeps each procedure's activation from one run to the next, with its module's Option directives: a module defined again between two runs
+    // takes its new directives on the second run.
+    [TestMethod]
+    [DataRow(VBExecutionEngine.Interpreter)]
+    [DataRow(VBExecutionEngine.Compiled)]
+    public async Task AModuleGivenAnotherOptionCompareBetweenTwoRuns_RunsAgainUnderIt(VBExecutionEngine engine)
+    {
+        static string Source(string compare) => Lines($"Option Compare {compare}", "Public Sub Main()", "    Debug.Print \"a\" = \"A\"", "End Sub");
+        ExecuteResult? first = null, again = null;
+        await ModuleWorkspace.InspectAsync([], Source("Binary"), async (provider, ran, runAgain) =>
+        {
+            first = ran;
+            var errors = await ModuleWorkspace.ReloadOnlyAsync(provider, ["Program"], ("Program", ModuleType.StdModule, Source("Text")));
+            Assert.AreEqual(0, errors.Count, string.Join("; ", errors));
+            again = await runAgain().WaitAsync(SafetyCap);
+        }, engine: engine);
+
+        CollectionAssert.AreEqual(new[] { "False" }, Output(first!), first!.ErrorMessage);
+        CollectionAssert.AreEqual(new[] { "True" }, Output(again!), again!.ErrorMessage);
+    }
+
     [TestMethod]
     public async Task NoEdit_TheProgramGoesOnAsItWas()
     {
@@ -606,9 +627,13 @@ public sealed class EditAndContinueTests
         CollectionAssert.AreEqual(expected ?? AsItWas, Output(resumed));
     }
 
-    // a local an edit added to the procedure the program is in is one of its locals: the object it holds is let go of when the procedure returns.
+    // a local an edit added to the procedure the program is in is one of its locals: the object it holds is let go of when the procedure returns, however
+    // the procedure was called. A procedure compiled code calls with a call statement is entered directly, and ends as compiled code ends a direct call.
     [TestMethod]
-    public async Task AnObjectHeldByALocalAnEditAdded_IsLetGoOf_WhenItsProcedureReturns()
+    [DataRow("    Inner", DisplayName = "a bare call statement")]
+    [DataRow("    Call Inner", DisplayName = "a Call statement")]
+    [DataRow("    Call Inner()", DisplayName = "a Call statement with its parentheses")]
+    public async Task AnObjectHeldByALocalAnEditAdded_IsLetGoOf_WhenItsProcedureReturns(string call)
     {
         var owned = ModuleWorkspace.ClassModule("D",
             "Option Explicit",
@@ -618,7 +643,7 @@ public sealed class EditAndContinueTests
         var program = Lines(
             "Option Explicit",
             "Public Sub Main()",
-            "    Inner",
+            call,
             "    Debug.Print \"main:after inner\"",
             "End Sub",
             "Private Sub Inner()",

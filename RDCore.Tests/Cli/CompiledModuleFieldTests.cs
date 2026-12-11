@@ -144,22 +144,6 @@ public sealed class CompiledModuleFieldTests
                 "    Added = mOwn * 1000 + Total",
                 "End Function"))]);
 
-    // what the interpreter writes in the field at a statement it runs alone is what compiled code reads after it, and the other way round.
-    [TestMethod]
-    public async Task AStatementTheInterpreterRuns_ReadsAndWritesTheFieldsCell()
-        => await AssertAlikeAsync(Program(
-            "Public Sub Main()",
-            "    Shown 3",
-            "End Sub",
-            "Private Sub Shown(ByVal N As Long)",
-            "    Dim I As Long",
-            "    For I = 1 To N",
-            "        Total = Total + I",
-            "        Debug.Print Total",
-            "        Total = Total * 2",
-            "    Next",
-            "End Sub"), [("Shown", 3)], modules: Store());
-
     // a field passed by reference is passed as its cell: what the callee assigns its parameter, it assigns the field.
     [TestMethod]
     [TestCategory(TestCategories.Slow)]

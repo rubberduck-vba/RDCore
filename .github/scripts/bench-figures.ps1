@@ -6,10 +6,13 @@
 # ratio, and is in no group's figures; a case the merged commit no longer has is left out. A case that failed, or a report with no case in it, fails the
 # script. Where the merged commit's report gives them, bench.json also has what the case's fastest run on this machine allocated and the collections made
 # while it ran (runnerMergedAllocatedKB, runnerMergedCollections): they do not depend on the machine's speed. They have badges of their own
-# (bench-<case>-allocated.json, bench-<case>-collections.json). Each group also has a total (bench-<group>-total.json): the sum of its cases' RD-VBA times
-# over the sum of their MS-VBA times, with the sums of what they allocated and collected beside it (bench-<group>-total-allocated.json,
-# bench-<group>-total-collections.json). In the Excel automation group, a case's Total phase stands for its other phases, so only it is summed. The run
-# that measured the figures is in bench.json (run) and in bench-run.json.
+# (bench-<case>-allocated.json, bench-<case>-collections.json). Where the report gives them, bench.json has the run's fixed cost once
+# (runnerMergedFixedCostKB, the smallest over the merged reports: what a run allocates whatever its case does) and each case's allocation less it, never
+# below zero (runnerMergedNetKB), which is what the allocation badge shows; the gross figure stays in runnerMergedAllocatedKB. Each group also has a total
+# (bench-<group>-total.json): the sum of its cases' RD-VBA times over the sum of their MS-VBA times, with the sums of what they allocated and collected
+# beside it (bench-<group>-total-allocated.json, bench-<group>-total-collections.json): its allocation badge sums the cases' net figures when the report
+# gives each (runnerMergedNetKB of the total), so the fixed cost is counted in no total. In the Excel automation group, a case's Total phase stands
+# for its other phases, so only it is summed. The run that measured the figures is in bench.json (run) and in bench-run.json.
 param(
     [Parameter(Mandatory)][string]$Runs,
     [Parameter(Mandatory)][string]$ReferenceData,
@@ -49,7 +52,7 @@ function Read-Fastest([string]$side, [hashtable]$costs = @{}) {
     foreach ($report in $reports) {
         $found = 0
         foreach ($line in Get-Content $report) {
-            if ($line -match '^(?<case>[A-Za-z]\w*\.Bench\w+)\s+\d+\s+(?<min>[0-9.]+) ms\s+[0-9.]+ ms(\s+(?<kb>\d+) KB\s+(?<g0>\d+)/(?<g1>\d+)/(?<g2>\d+))?\s*$') {
+            if ($line -match '^(?<case>[A-Za-z]\w*\.Bench\w+)\s+\d+\s+(?<min>[0-9.]+) ms\s+[0-9.]+ ms(\s+(?<kb>\d+) KB(\s+(?<net>\d+) KB)?\s+(?<g0>\d+)/(?<g1>\d+)/(?<g2>\d+))?\s*$') {
                 $found++
                 $time = [Math]::Max([double]::Parse($Matches.min, $invariant), $resolution)
                 if (-not $fastest.ContainsKey($Matches.case) -or $time -lt $fastest[$Matches.case]) {
@@ -59,6 +62,9 @@ function Read-Fastest([string]$side, [hashtable]$costs = @{}) {
                         $costs[$Matches.case] = [ordered]@{
                             allocatedKB = [long]$Matches.kb
                             collections = [ordered]@{ gen0 = [int]$Matches.g0; gen1 = [int]$Matches.g1; gen2 = [int]$Matches.g2 }
+                        }
+                        if ($Matches.net) {
+                            $costs[$Matches.case].netKB = [long]$Matches.net
                         }
                     }
                 }
@@ -74,6 +80,14 @@ function Read-Fastest([string]$side, [hashtable]$costs = @{}) {
     }
 
     $fastest
+}
+
+# what a run of a side allocates whatever its case does (the report's fixed cost line), the smallest over its reports; none when no report gives it.
+function Read-FixedCost([string]$side) {
+    $fixed = @(Get-ChildItem -Path $Runs -Filter "$side-*.txt" | Get-Content | ForEach-Object {
+        if ($_ -match '^fixed cost\s+(?<kb>\d+) KB') { [long]$Matches.kb }
+    })
+    if ($fixed.Count -gt 0) { ($fixed | Measure-Object -Minimum).Minimum }
 }
 
 function Format-Ratio([double]$ratio) {
@@ -113,9 +127,10 @@ function Format-Collections([object]$collections) {
     "$($collections.gen0)/$($collections.gen1)/$($collections.gen2)"
 }
 
-# a case's allocation badges, when the merged commit's report gives its costs.
+# a case's allocation badges, when the merged commit's report gives its costs: the net allocation when the report gives it, else the gross one.
 function Write-CostBadges([string]$name, [object]$costs) {
-    Write-Badge "$name-allocated" '' (Format-Size $costs.allocatedKB) 'blue'
+    $allocated = if ($null -ne $costs.netKB) { $costs.netKB } else { $costs.allocatedKB }
+    Write-Badge "$name-allocated" '' (Format-Size $allocated) 'blue'
     Write-Badge "$name-collections" '' (Format-Collections $costs.collections) 'blue'
 }
 
@@ -161,7 +176,16 @@ function Add-Group([string]$title, [string]$slug, [object[]]$cases, [string]$lab
             gen1 = [int]($costs | ForEach-Object { $_.collections.gen1 } | Measure-Object -Sum).Sum
             gen2 = [int]($costs | ForEach-Object { $_.collections.gen2 } | Measure-Object -Sum).Sum
         }
-        Write-CostBadges "bench-$slug-total" ([pscustomobject]@{ allocatedKB = $total.runnerMergedAllocatedKB; collections = $total.runnerMergedCollections })
+
+        # the cases' net figures summed, when the report gives each: the run's fixed cost is not counted once a case.
+        $nets = @($costs | Where-Object { $null -ne $_.netKB })
+        if ($nets.Count -eq $costs.Count) {
+            $total.runnerMergedNetKB = [long]($nets | ForEach-Object netKB | Measure-Object -Sum).Sum
+        }
+
+        Write-CostBadges "bench-$slug-total" ([pscustomobject]@{
+            allocatedKB = $total.runnerMergedAllocatedKB; netKB = $total.runnerMergedNetKB; collections = $total.runnerMergedCollections
+        })
     }
 
     [ordered]@{
@@ -181,6 +205,9 @@ function New-CaseRow([string]$name, [System.Collections.Specialized.OrderedDicti
     if ($mergedCosts[$name]) {
         $row.runnerMergedAllocatedKB = $mergedCosts[$name].allocatedKB
         $row.runnerMergedCollections = $mergedCosts[$name].collections
+        if ($null -ne $mergedCosts[$name].netKB) {
+            $row.runnerMergedNetKB = $mergedCosts[$name].netKB
+        }
     }
     [pscustomobject]$row
 }
@@ -252,6 +279,7 @@ $figures = [ordered]@{
     runnerCpu = if ($RunnerCpu) { $RunnerCpu } else { $null }
     method = "$(@(Get-ChildItem -Path $Runs -Filter 'merged-*.txt').Count) alternated rounds, fastest run$(if ($mergedCosts.Count -gt 0) { ', the heap collected before each run' })"
     reference = $data.reference
+    runnerMergedFixedCostKB = Read-FixedCost 'merged'
     groups = $summary
     cases = $cases + $excel
 }

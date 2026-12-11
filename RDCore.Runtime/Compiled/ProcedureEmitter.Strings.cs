@@ -1,3 +1,4 @@
+using RDCore.Runtime.Execution;
 using System.Reflection.Emit;
 
 namespace RDCore.Runtime.Compiled;
@@ -238,6 +239,7 @@ internal sealed partial class ProcedureEmitter
             case WholeTextNode whole:
                 Load(EmitPayload(whole.Value, failure), whole.Value.Kind);
                 _il.Emit(OpCodes.Call, Strings.GetMethod(nameof(StringOperations.OfWhole))!);
+                EmitPrinted(whole.Printed);
                 _il.Emit(OpCodes.Stloc, text);
                 break;
 
@@ -247,6 +249,7 @@ internal sealed partial class ProcedureEmitter
                 Load(number, floating.Value.Kind);
                 _il.Emit(floating.Value.Kind is ScalarKind.Single ? OpCodes.Ldc_I4_1 : OpCodes.Ldc_I4_0);
                 _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.FloatingText))!);
+                EmitPrinted(floating.Printed);
                 _il.Emit(OpCodes.Stloc, text);
                 break;
 
@@ -287,6 +290,15 @@ internal sealed partial class ProcedureEmitter
         }
 
         return text;
+    }
+
+    // the text of a number on the stack, made the output string Debug.Print writes of it when it is printed (PrintOutputEvaluator.OutputStringOfNumber).
+    private void EmitPrinted(bool printed)
+    {
+        if (printed)
+        {
+            _il.Emit(OpCodes.Call, typeof(PrintOutputEvaluator).GetMethod(nameof(PrintOutputEvaluator.OutputStringOfNumber))!);
+        }
     }
 
     // the text of every item, evaluated before any is written, so that the interpreter, given the statement when one fails, writes none twice; then each

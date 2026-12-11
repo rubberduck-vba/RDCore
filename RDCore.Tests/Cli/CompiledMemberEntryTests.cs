@@ -139,8 +139,8 @@ public sealed class CompiledMemberEntryTests
             "End Sub"), Nodes);
 
         AssertInOrder(observed, "relayed 0", "relayed 1", "gone 2", "released", "gone 1", "1002", "after");
-        AssertEntered(compiled, "Run", direct: 1, "Walk", framesMade: 2);
-        AssertEntered(compiled, "Relay", direct: 2, "Walk", framesMade: 2);
+        AssertEntered(compiled, "Run", direct: 1, "Walk", framesMade: 0);
+        AssertEntered(compiled, "Relay", direct: 2, "Walk", framesMade: 0);
     }
 
     // Down calls Up on Me, which calls Down on Me again: compiled code makes those calls too, each activation entered without a frame and holding the object

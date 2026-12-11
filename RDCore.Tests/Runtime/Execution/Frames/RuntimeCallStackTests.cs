@@ -7,6 +7,7 @@ using RDCore.SDK.Model.AST.Abstract;
 using RDCore.SDK.Model.Source;
 using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Model.Symbols.Abstract;
+using RDCore.SDK.Model.Symbols.VBProject;
 using RDCore.SDK.Model.Types;
 using RDCore.SDK.Model.Types.Complex;
 using RDCore.SDK.Model.Values.Intrinsic;
@@ -133,6 +134,38 @@ public sealed class RuntimeCallStackTests
         public void HeldIn(CallStackFrame made) => Held = made;
 
         public object Code { get; } = new();
+
+        public VBTypeMemberSymbol? Procedure => frame.Procedure;
+    }
+
+    private static VBProcedureMemberSymbol ProcedureNamed(string name)
+        => new(new Uri("file:///c:/ws/"), new Uri("file:///c:/ws/#Mod1"), name, ScopeKind.Module, SymbolKindExt.Procedure, VBVoidType.TypeInfo,
+            new SourceRange(0, 0, 0, 0), new SourceRange(0, 0, 0, 0), AccessModifier.Public);
+
+    // the procedure of the activation that runs is the top light's, known with no frame made of any light: neither of these can make one.
+    [TestMethod]
+    public void TheCurrentProcedure_IsTheTopLightsOwn_WithNoFrameMade()
+    {
+        var sut = new RuntimeCallStack();
+        var storage = new SessionStorage(new SessionMemory(new FreeListManager(), PointerSize.x86));
+        var (bottomFrame, topFrame) = (Frame(storage), Frame(storage));
+        (bottomFrame.Procedure, topFrame.Procedure) = (ProcedureNamed("Outer"), ProcedureNamed("Inner"));
+        Assert.IsTrue(sut.TryPushLight(new Light(bottomFrame) { Fails = true }));
+        Assert.IsTrue(sut.TryPushLight(new Light(topFrame) { Fails = true }));
+
+        Assert.AreSame(topFrame.Procedure, sut.CurrentProcedure);
+    }
+
+    // with no activation without a frame, the procedure of the activation that runs is its frame's.
+    [TestMethod]
+    public void TheCurrentProcedure_WithNoLight_IsTheCurrentFramesOwn()
+    {
+        var sut = new RuntimeCallStack();
+        var frame = Frame(new SessionStorage(new SessionMemory(new FreeListManager(), PointerSize.x86)));
+        frame.Procedure = ProcedureNamed("Outer");
+        Assert.IsTrue(sut.TryPush(frame));
+
+        Assert.AreSame(frame.Procedure, sut.CurrentProcedure);
     }
 
     [TestMethod]

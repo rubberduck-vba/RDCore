@@ -111,7 +111,7 @@ public sealed class CompiledRecordObjectFieldTests
             "    Set H.O = Nothing",
             "    Debug.Print \"cleared\"",
             "    Swap = N",
-            "End Function"), "Swap", recoveries: 9, classes: Noisy(), expected: "set 1 ; gone n1 ; set 2 ; gone n2 ; set 3 ; loop done ; gone n3 ; cleared");
+            "End Function"), "Swap", recoveries: 6, classes: Noisy(), expected: "set 1 ; gone n1 ; set 2 ; gone n2 ; set 3 ; loop done ; gone n3 ; cleared");
 
     // a variable Set to the object a field holds holds a counted reference of its own: the field can let go of it and the object lives on, and the Set that
     // lets go of the last reference to what the variable held before is the interpreter's, which runs its Class_Terminate there.

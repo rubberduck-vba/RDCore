@@ -43,7 +43,9 @@ has compiled nothing for 250 ms, for 5 seconds at the most. Until then a run can
 `warm-up` line gives how many untimed runs were made over all the cases, or `none` with `--no-warm-up`.
 
 For each case, the report gives its fastest and its median run, what its fastest run allocated, and the garbage collections of each generation made
-while it ran. Before the cases, it gives how long the corpus took to parse, load and analyze.
+while it ran. Before the cases, it gives how long the corpus took to parse, load and analyze, and the fixed cost of a run: what a run of an empty
+`Sub` allocates, the smallest of at least five runs. Each case's `net` column is what its fastest run allocated less that fixed cost, or 0 when it
+allocated no more than that.
 
 The reference run keeps the fastest of seven runs, as `rdc bench --runs 7` does. Times on another machine differ from the reference machine's, so
 compare runs made on the same machine: two builds of `rdc`, or your code before and after a change.
