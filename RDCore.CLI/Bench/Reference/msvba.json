@@ -308,5 +308,37 @@
         "rdvba": 10129.76
       }
     }
+  },
+  "declare": {
+    "reference": {
+      "commit": "0e6fdbdddbce50786fb278def5959ef8c76e993f",
+      "date": "2026-12-10",
+      "excel": "16.0 build 20625 (64-bit)",
+      "os": "Windows 11 x64",
+      "cores": 12,
+      "method": "alternated rounds on one machine: 5 rounds (MS-VBA first in odd rounds, RD-VBA first in even rounds); 7 runs a case, fastest run; each case makes one untimed call first, which checks its result"
+    },
+    "cases": {
+      "Declare.NoArguments": {
+        "msvba": 1.148,
+        "rdvba": 193.363
+      },
+      "Declare.ByRefScalar": {
+        "msvba": 1.088,
+        "rdvba": 209.661
+      },
+      "Declare.StringArgument": {
+        "msvba": 1.317,
+        "rdvba": 112.262
+      },
+      "Declare.ByteArray16": {
+        "msvba": 1.101,
+        "rdvba": 197.503
+      },
+      "Declare.ByteArray4096": {
+        "msvba": 0.113,
+        "rdvba": 2274.122
+      }
+    }
   }
 }
