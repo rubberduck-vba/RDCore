@@ -226,4 +226,67 @@ public sealed class DeclareRecordTests
             $"CopyMemory {arguments}, 8",
             "For i = 0 To 2: s = s & \" \" & a(i).X & \" \" & a(i).Y: Next",
             "Debug.Print Mid$(s, 2)"));
+
+    // a place in a record that is inside a variable, given alone, is where it is in the variable: what RtlMoveMemory writes or reads past it is what comes
+    // after it there. A field of a record inside a record, of a record inside an element of an array, of an element; an element of a fixed-size array field
+    // of a record, and of one inside an element; a field of an element of a record's own array of records; named in full, or from a With block of the
+    // record that holds it, one whose variable is let another record inside the block too: the block keeps the place where it is. Each row prints r, a, b, c,
+    // h and s.
+    [TestMethod]
+    [DataRow("", "r.P.Y, s(0)", "1 2 70 80 | 1 2 3 4 5 6 7 8 | 1 2 3 4 | 1 2 3 4 5 6 7 8 | 1 2 3 4 5 6 | 70 80")]
+    [DataRow("", "s(0), r.P.Y", "1 2 3 4 | 1 2 3 4 5 6 7 8 | 1 2 3 4 | 1 2 3 4 5 6 7 8 | 1 2 3 4 5 6 | 3 4")]
+    [DataRow("", "a(0).P.Y, s(0)", "1 2 3 4 | 1 2 70 80 5 6 7 8 | 1 2 3 4 | 1 2 3 4 5 6 7 8 | 1 2 3 4 5 6 | 70 80")]
+    [DataRow("", "a(0).D, s(0)", "1 2 3 4 | 1 2 3 70 80 6 7 8 | 1 2 3 4 | 1 2 3 4 5 6 7 8 | 1 2 3 4 5 6 | 70 80")]
+    [DataRow("", "b.Data(1), s(0)", "1 2 3 4 | 1 2 3 4 5 6 7 8 | 1 2 70 80 | 1 2 3 4 5 6 7 8 | 1 2 3 4 5 6 | 70 80")]
+    [DataRow("", "s(0), b.Data(1)", "1 2 3 4 | 1 2 3 4 5 6 7 8 | 1 2 3 4 | 1 2 3 4 5 6 7 8 | 1 2 3 4 5 6 | 3 4")]
+    [DataRow("", "c(0).Data(1), s(0)", "1 2 3 4 | 1 2 3 4 5 6 7 8 | 1 2 3 4 | 1 2 70 80 5 6 7 8 | 1 2 3 4 5 6 | 70 80")]
+    [DataRow("", "h.Items(1).Y, s(0)", "1 2 3 4 | 1 2 3 4 5 6 7 8 | 1 2 3 4 | 1 2 3 4 5 6 7 8 | 1 2 3 4 70 80 | 70 80")]
+    [DataRow("r.P", ".Y, s(0)", "1 2 70 80 | 1 2 3 4 5 6 7 8 | 1 2 3 4 | 1 2 3 4 5 6 7 8 | 1 2 3 4 5 6 | 70 80")]
+    [DataRow("a(0).P", ".Y, s(0)", "1 2 3 4 | 1 2 70 80 5 6 7 8 | 1 2 3 4 | 1 2 3 4 5 6 7 8 | 1 2 3 4 5 6 | 70 80")]
+    [DataRow("b", ".Data(1), s(0)", "1 2 3 4 | 1 2 3 4 5 6 7 8 | 1 2 70 80 | 1 2 3 4 5 6 7 8 | 1 2 3 4 5 6 | 70 80")]
+    [DataRow("c(0)", ".Data(1), s(0)", "1 2 3 4 | 1 2 3 4 5 6 7 8 | 1 2 3 4 | 1 2 70 80 5 6 7 8 | 1 2 3 4 5 6 | 70 80")]
+    [DataRow("h.Items(1)", ".Y, s(0)", "1 2 3 4 | 1 2 3 4 5 6 7 8 | 1 2 3 4 | 1 2 3 4 5 6 7 8 | 1 2 3 4 70 80 | 70 80")]
+    [DataRow("r.P: r = a(1)", ".Y, s(0)", "5 6 70 80 | 1 2 3 4 5 6 7 8 | 1 2 3 4 | 1 2 3 4 5 6 7 8 | 1 2 3 4 5 6 | 70 80")]
+    [DataRow("a(0).P: a(0) = a(1)", ".Y, s(0)", "1 2 3 4 | 5 6 70 80 5 6 7 8 | 1 2 3 4 | 1 2 3 4 5 6 7 8 | 1 2 3 4 5 6 | 70 80")]
+    [DataRow("c(0): c(0) = c(1)", ".Data(1), s(0)", "1 2 3 4 | 1 2 3 4 5 6 7 8 | 1 2 3 4 | 5 6 70 80 5 6 7 8 | 1 2 3 4 5 6 | 70 80")]
+    [DataRow("h.Items(1): h.Items(1) = h.Items(0)", ".Y, s(0)", "1 2 3 4 | 1 2 3 4 5 6 7 8 | 1 2 3 4 | 1 2 3 4 5 6 7 8 | 1 2 3 2 70 80 | 70 80")]
+    public async Task APlaceInARecordInsideAVariable_PassedAsAnyAlone_IsWhereItIsInTheVariable(string block, string arguments, string after)
+        => CollectionAssert.AreEqual(new[] { after }, await Run(
+            string.Join("\r\n",
+                "Private Type Pair",
+                "    X As Long",
+                "    Y As Long",
+                "End Type",
+                "Private Type Quad",
+                "    A As Long",
+                "    P As Pair",
+                "    D As Long",
+                "End Type",
+                "Private Type Buf",
+                "    N As Long",
+                "    Data(1) As Long",
+                "    Tail As Long",
+                "End Type",
+                "Private Type Hold",
+                "    N As Long",
+                "    Items(1) As Pair",
+                "    Tail As Long",
+                "End Type",
+                "Private Declare PtrSafe Sub CopyMemory Lib \"kernel32\" Alias \"RtlMoveMemory\" (destination As Any, source As Any, ByVal length As LongPtr)"),
+            [
+                "Dim r As Quad, a(1) As Quad, b As Buf, c(1) As Buf, h As Hold, s(1) As Long, i As Long, t As String",
+                "r.A = 1: r.P.X = 2: r.P.Y = 3: r.D = 4",
+                "For i = 0 To 1: a(i).A = 4 * i + 1: a(i).P.X = 4 * i + 2: a(i).P.Y = 4 * i + 3: a(i).D = 4 * i + 4: Next",
+                "b.N = 1: b.Data(0) = 2: b.Data(1) = 3: b.Tail = 4",
+                "For i = 0 To 1: c(i).N = 4 * i + 1: c(i).Data(0) = 4 * i + 2: c(i).Data(1) = 4 * i + 3: c(i).Tail = 4 * i + 4: Next",
+                "h.N = 1: h.Items(0).X = 2: h.Items(0).Y = 3: h.Items(1).X = 4: h.Items(1).Y = 5: h.Tail = 6",
+                "s(0) = 70: s(1) = 80",
+                .. block.Length == 0 ? [$"CopyMemory {arguments}, 8"] : new[] { $"With {block}", $"CopyMemory {arguments}, 8", "End With" },
+                "t = r.A & \" \" & r.P.X & \" \" & r.P.Y & \" \" & r.D & \" |\"",
+                "For i = 0 To 1: t = t & \" \" & a(i).A & \" \" & a(i).P.X & \" \" & a(i).P.Y & \" \" & a(i).D: Next",
+                "t = t & \" | \" & b.N & \" \" & b.Data(0) & \" \" & b.Data(1) & \" \" & b.Tail & \" |\"",
+                "For i = 0 To 1: t = t & \" \" & c(i).N & \" \" & c(i).Data(0) & \" \" & c(i).Data(1) & \" \" & c(i).Tail: Next",
+                "t = t & \" | \" & h.N & \" \" & h.Items(0).X & \" \" & h.Items(0).Y & \" \" & h.Items(1).X & \" \" & h.Items(1).Y & \" \" & h.Tail",
+                "Debug.Print t & \" | \" & s(0) & \" \" & s(1)",
+            ]));
 }
