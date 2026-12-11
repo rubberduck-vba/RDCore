@@ -709,6 +709,24 @@ namespace RDCore.Runtime.LanguageCore {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Wend without While.
+        /// </summary>
+        internal static string VBCompileError_WendWithoutWhile {
+            get {
+                return ResourceManager.GetString("VBCompileError_WendWithoutWhile", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to End Select without Select Case.
+        /// </summary>
+        internal static string VBCompileError_EndSelectWithoutSelectCase {
+            get {
+                return ResourceManager.GetString("VBCompileError_EndSelectWithoutSelectCase", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to Blocked by the execution policy.
         /// </summary>
         internal static string VBCompileError_BlockedByExecutionPolicy {

@@ -60,6 +60,10 @@ public enum VBCompileErrorId
     // A block's header states what a module file's header and attributes state: an Attribute, VERSION, BEGIN or Option Private Module line in a block is
     // refused.
     InvalidInABlock = 62,
+    // MS-VBAL §5.4.2.2 While Statement.
+    WendWithoutWhile = 63,
+    // MS-VBAL §5.4.2.10 Select Case Statement.
+    EndSelectWithoutSelectCase = 64,
 
     #endregion
 
