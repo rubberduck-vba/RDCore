@@ -268,11 +268,12 @@ public sealed partial class CompiledActivation
     // (RuntimeProcedureInvoker.PopMemberActivation); without one, the activation lets go of them itself, and is taken off the stack
     // (RuntimeProcedureInvoker.PopCompiledActivation). A Variant result holds an object only in a frame, the interpreter's assignment or a Set having given
     // it one; a With block's object is in the frame once the activation has one, given it inside the block or opened by the interpreter. The body the callee
-    // was compiled as says nothing of what an edit left in its frame while the program waited in it (CallStackFrame.HoldsWhatAnEditLeft).
+    // was compiled as says nothing of the variables an edit, or a statement typed while the program waited in it, left in its frame
+    // (CallStackFrame.HoldsWhatItsBodyDoesNotLayOut).
     private RuntimeExecutionOutcome EndProcedure(CompiledActivation callee, RuntimeExecutionOutcome outcome)
     {
         if (callee._body.ObjectSlots.Length == 0 && !callee._body.ResultIsObject && !(callee._body.ResultIsVariant && callee._frame is not null)
-            && callee._blocksOpen == 0 && callee._frame is not ({ HasBlockHolders: true } or { HoldsWhatAnEditLeft: true }))
+            && callee._blocksOpen == 0 && callee._frame is not ({ HasBlockHolders: true } or { HoldsWhatItsBodyDoesNotLayOut: true }))
         {
             return _invoker.PopCompiledActivation(outcome, light: callee._frame is null);
         }

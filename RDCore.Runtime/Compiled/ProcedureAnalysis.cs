@@ -1256,9 +1256,9 @@ internal sealed partial class ProcedureAnalysis
         }
 
         // MS-VBA makes the calls among the arguments first, left to right, then evaluates the others, right to left, the target last (ArgumentOrder); what
-        // the call is given itself, an object a call returned, is let go of after what the calls and the members inside the arguments and the target were
-        // given, in the order of the parameters, then the target's (ObjectReferences.SettleCall). Compiled code lets go of them in the order they were
-        // made in; a call more than one of whose arguments and target hold objects puts them in MS-VBA's order once they are evaluated
+        // the call is given itself, an object a call returned or New made, is let go of after what the calls and the members inside the arguments and the
+        // target were given, in the order of the parameters, then the target's (ObjectReferences.SettleCall). Compiled code lets go of them in the order they
+        // were made in; a call more than one of whose arguments and target hold objects puts them in MS-VBA's order once they are evaluated
         // (CompiledCallee.SettlesTemporaries), and when only one holds them, the order they were made in is MS-VBA's. A call that makes a call inside an
         // argument that is not a call ahead of a call after it, or whose target's member calls make calls among their arguments, is the interpreter's.
         // a call bound late evaluates its arguments as the interpreter does (ArgumentOrder.InWrittenOrder): one compiled code makes has no named or omitted
@@ -1266,8 +1266,8 @@ internal sealed partial class ProcedureAnalysis
         var order = site is { IsLateBound: true }
             ? ArgumentOrder.InWrittenOrder(arguments.Select(static argument => argument.Value).ToArray())
             : ArgumentOrder.Of(arguments);
-        var returnedObjects = values.Count(static value => value is ObjectArgumentNode { Call: not null });
-        var holdingObjects = values.Count(static value => Within(value).Any(static node => node is ObjectCallNode));
+        var returnedObjects = values.Count(static value => value is ObjectArgumentNode { Call: not null } or ObjectArgumentNode { New: not null });
+        var holdingObjects = values.Count(static value => Within(value).Any(static node => node is ObjectCallNode or NewNode));
         var targetReturned = site is { Owner: { } target } && ArgumentOrder.IsCall(target) ? 1 : 0;
         if (CallsAheadOfACall(order) || returnedObjects > 0 && use is CallUse.Object || site is { Owner: { } owner } && TargetArgumentsCall(owner))
         {

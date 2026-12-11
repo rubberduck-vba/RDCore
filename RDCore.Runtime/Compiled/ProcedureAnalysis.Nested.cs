@@ -212,18 +212,20 @@ internal sealed partial class ProcedureAnalysis
         _ => Calls(node),
     };
 
-    // whether what is called for the whole value - a call statement, a function whose result is assigned - is given the value of a call; or, of anything
-    // else, whether it calls.
+    // whether what is called for the whole value - a call statement, a function whose result is assigned - is given the value of a call, or an object
+    // New makes, whose Initialize is a call (MS-VBAL §5.3.1.10); or, of anything else, whether it calls.
     private bool CallsInside(BoundNode node) => node switch
     {
-        BoundCall { BoundArguments: { } arguments } => arguments.Any(argument => Calls(argument.Value)),
+        BoundCall { BoundArguments: { } arguments } => arguments.Any(GivenACall),
         BoundMember { Member: VBFunctionMemberSymbol or VBProcedureMemberSymbol, BoundArguments: { } arguments } member
-            => arguments.Any(argument => Calls(argument.Value)) || Calls(member.Owner),
+            => arguments.Any(GivenACall) || Calls(member.Owner),
         // a late-bound call compiled code makes (ProcedureAnalysis.LateBound.cs), given the value of a call as one bound early is.
         BoundMember { IsLateBound: true } late
-            => ResolvedLateBound(late) is { BoundArguments: { } arguments } && arguments.Any(argument => Calls(argument.Value)),
+            => ResolvedLateBound(late) is { BoundArguments: { } arguments } && arguments.Any(GivenACall),
         _ => Calls(node),
     };
+
+    private bool GivenACall(BoundArgument argument) => argument.Value is BoundNew || Calls(argument.Value);
 
     // whether evaluating node calls a procedure: a function, called with arguments or by its bare name, a Property Get named so, or a function or Property
     // Get member of an object.

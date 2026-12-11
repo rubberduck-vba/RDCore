@@ -557,6 +557,9 @@ public sealed partial class CompiledActivation : ILightActivation
 
     VBTypeMemberSymbol? ILightActivation.Procedure => _procedure;
 
+    // the directives of the frame it would be given (MakeFrame): those of the module the procedure is declared in.
+    ModuleDirectives ILightActivation.Directives => _invoker.DirectivesOf(_procedure!);
+
     // the spare of the place of the stack the next activation goes in that ran the body of procedure for invoker (RuntimeCallStack.TakeSpare); none when the
     // place has none.
     private static CompiledActivation? SpareOf(RuntimeCallStack stack, VBTypeMemberSymbol procedure, InstructionList list, CompiledBody body,
@@ -1789,8 +1792,8 @@ public sealed partial class CompiledActivation : ILightActivation
 
     /// <summary>
     /// Two texts compared under the comparison mode of the module (MS-VBAL §5.6.9.5), as the interpreter compares them
-    /// (<c>RuntimeExpressionEvaluator.TryCompareText</c>): the mode of the frame the activation is, which is the current one; without a frame, the one
-    /// its frame would have, of the module the procedure is declared in (<c>RuntimeProcedureInvoker.DirectivesOf</c>).
+    /// (<c>RuntimeExpressionEvaluator.TryCompareText</c>): the mode of the innermost activation, which this one is, read without making its frame
+    /// (<c>ICallStack.Directives</c>, which <c>RuntimeCallStack</c> answers).
     /// </summary>
     /// <param name="comparison">The comparison operator.</param>
     /// <param name="left">The characters of the left text, none for <c>vbNullString</c>: a part of a text is not made a <c>String</c> first.</param>
@@ -1798,10 +1801,7 @@ public sealed partial class CompiledActivation : ILightActivation
     /// <returns>The comparison's result.</returns>
     public bool CompareText(ComparisonOperator comparison, ReadOnlySpan<char> left, ReadOnlySpan<char> right)
     {
-        var rules = _frame is null && _procedure is { } procedure
-            ? SDK.Runtime.RuntimeSessionExtensions.StringComparisonIn(_session, _invoker.DirectivesOf(procedure).Compare)
-            : SDK.Runtime.RuntimeSessionExtensions.CurrentStringComparison(_session);
-        var order = rules.Compare(left, right);
+        var order = SDK.Runtime.RuntimeSessionExtensions.CurrentStringComparison(_session).Compare(left, right);
         return comparison switch
         {
             ComparisonOperator.Equal => order == 0,

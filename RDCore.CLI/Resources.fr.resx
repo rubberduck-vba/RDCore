@@ -908,19 +908,22 @@
     <value>Les outils lisent et vérifient le code VBA de l'espace de travail RDCore situé à {0}. Les chemins sont relatifs à ce dossier, ou absolus; les lignes et les colonnes comptent à partir de 1.</value>
   </data>
   <data name="BenchMsVba_Summary" xml:space="preserve">
-    <value>Exécute le corpus de bancs d&apos;essai et les cas d&apos;automatisation d&apos;Excel dans MS-VBA et dans RD-VBA, en tours alternés sur cette machine, et écrit les chiffres de référence (msvba.json). Requiert Windows et Excel.</value>
+    <value>Exécute le corpus de bancs d&apos;essai, les cas d&apos;automatisation d&apos;Excel et les cas Declare dans MS-VBA et dans RD-VBA, en tours alternés sur cette machine, et écrit les chiffres de référence (msvba.json). Requiert Windows et Excel; les cas Declare requièrent Excel 64 bits.</value>
   </data>
   <data name="BenchMsVba_OutHelp" xml:space="preserve">
     <value>Le fichier où les chiffres de référence sont écrits.</value>
   </data>
+  <data name="BenchMsVba_OnlyHelp" xml:space="preserve">
+    <value>Les sections à exécuter, séparées par des virgules : corpus, excel, declare. Seules celles-ci sont réécrites, dans le fichier existant; ses autres sections sont conservées telles quelles. Toutes les sections si l&apos;option est omise.</value>
+  </data>
   <data name="BenchMsVba_RoundsHelp" xml:space="preserve">
-    <value>Le nombre de tours : chacun exécute le corpus une fois de chaque côté, MS-VBA d&apos;abord aux tours impairs et RD-VBA d&apos;abord aux tours pairs.</value>
+    <value>Le nombre de tours du corpus et des cas Declare : chacun exécute la section une fois de chaque côté, MS-VBA d&apos;abord aux tours impairs et RD-VBA d&apos;abord aux tours pairs.</value>
   </data>
   <data name="BenchMsVba_ExcelRoundsHelp" xml:space="preserve">
-    <value>Le nombre des premiers tours qui exécutent aussi les cas d&apos;automatisation d&apos;Excel, des deux côtés; 0 n&apos;en exécute aucun.</value>
+    <value>Le nombre de tours des cas d&apos;automatisation d&apos;Excel, exécutés comme ceux des autres sections.</value>
   </data>
   <data name="BenchMsVba_RunsHelp" xml:space="preserve">
-    <value>Le nombre d&apos;exécutions de chaque cas du corpus par tour; l&apos;exécution la plus rapide de tous les tours est retenue.</value>
+    <value>Le nombre d&apos;exécutions de chaque cas du corpus et de chaque cas Declare par tour; l&apos;exécution la plus rapide de tous les tours est retenue.</value>
   </data>
   <data name="BenchMsVba_ExcelRunsHelp" xml:space="preserve">
     <value>Le nombre d&apos;exécutions de chaque cas d&apos;automatisation d&apos;Excel par tour.</value>
@@ -959,7 +962,16 @@
     <value>Debug ou Release.</value>
   </data>
   <data name="BenchMsVba_BadCounts" xml:space="preserve">
-    <value>--rounds, --runs et --excel-runs doivent valoir au moins 1, et --excel-rounds entre 0 et --rounds.</value>
+    <value>Les tours et les exécutions de chaque section exécutée doivent valoir au moins 1 : --rounds et --runs pour le corpus et les cas Declare, --excel-rounds et --excel-runs pour les cas d&apos;automatisation d&apos;Excel.</value>
+  </data>
+  <data name="BenchMsVba_UnknownSection" xml:space="preserve">
+    <value>--only nomme {0}, qui n&apos;est pas une section. Les sections sont {1}.</value>
+  </data>
+  <data name="BenchMsVba_OnlyNeedsFile" xml:space="preserve">
+    <value>--only réécrit des sections d&apos;un fichier de référence existant, et il n&apos;y en a aucun à {0} : rien n&apos;a été exécuté.</value>
+  </data>
+  <data name="BenchMsVba_DeclareNeeds64Bit" xml:space="preserve">
+    <value>Les cas Declare requièrent Excel 64 bits, et cet Excel est {0} : la section declare n&apos;a pas été exécutée, et le fichier conserve celle qu&apos;il a.</value>
   </data>
   <data name="BenchMsVba_NeedsWindows" xml:space="preserve">
     <value>rdc bench-msvba exécute MS-VBA dans Excel, et l&apos;automatisation d&apos;Excel requiert Windows : rien n&apos;a été exécuté.</value>
@@ -986,10 +998,7 @@
     <value>rdc bench --list n&apos;a listé aucun cas : {0}</value>
   </data>
   <data name="BenchMsVba_Round" xml:space="preserve">
-    <value>Tour {0} sur {1}</value>
-  </data>
-  <data name="BenchMsVba_RoundWithExcel" xml:space="preserve">
-    <value>Tour {0} sur {1}, avec les cas d&apos;automatisation d&apos;Excel</value>
+    <value>Tour {0} sur {1} : {2}</value>
   </data>
   <data name="BenchMsVba_ProcessFailed" xml:space="preserve">
     <value>rdc {0} s&apos;est terminé avec le code de sortie {1}.</value>
@@ -1004,7 +1013,7 @@
     <value>Un Excel démarré pendant le tour de RD-VBA s&apos;exécute toujours (processus {0}); il n&apos;a pas été touché.</value>
   </data>
   <data name="BenchMsVba_Written" xml:space="preserve">
-    <value>{0} cas du corpus et {1} chiffres d&apos;automatisation d&apos;Excel écrits dans {2}.</value>
+    <value>Écrit dans {0} : {1}.</value>
   </data>
   <data name="Install_PackageHelp" xml:space="preserve">
     <value>Un paquet d&apos;extension à installer dans cette plateforme : le .zip que joint la publication d&apos;une extension.</value>

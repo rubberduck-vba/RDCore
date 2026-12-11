@@ -15,6 +15,9 @@ internal sealed class BenchMsVbaCommandOptions
     [Option('o', "out", Default = "msvba.json", HelpText = nameof(Resources.BenchMsVba_OutHelp), ResourceType = typeof(Resources))]
     public string Out { get; set; } = "msvba.json";
 
+    [Option("only", Separator = ',', HelpText = nameof(Resources.BenchMsVba_OnlyHelp), ResourceType = typeof(Resources))]
+    public IEnumerable<string> Only { get; set; } = [];
+
     [Option("rounds", Default = 5, HelpText = nameof(Resources.BenchMsVba_RoundsHelp), ResourceType = typeof(Resources))]
     public int Rounds { get; set; } = 5;
 
@@ -29,20 +32,21 @@ internal sealed class BenchMsVbaCommandOptions
 }
 
 /// <summary>
-/// <c>rdc bench-msvba</c>: the reference run of the benchmark. The built-in corpus and the Excel automation cases are run in MS-VBA and in RD-VBA, in
-/// alternated rounds on this machine, and the fastest run of each case on each side is written as the reference data the CI bench job reads
-/// (<see cref="ReferenceData"/>).
+/// <c>rdc bench-msvba</c>: the reference run of the benchmark. The sections of the reference data (<see cref="ReferenceData.Sections"/>: the built-in corpus,
+/// the Excel automation cases and the Declare cases) are run in MS-VBA and in RD-VBA, each in alternated rounds of its own on this machine, and the fastest
+/// run of each case on each side is written as the reference data the CI bench job reads (<see cref="ReferenceData"/>), each section with its own stamp.
 /// </summary>
 /// <remarks>
 /// <para>
-/// MS-VBA's side of a round is a new hidden Excel (<see cref="IMsVbaHost"/>): the corpus, the Excel automation cases and a harness module
-/// (<see cref="MsVbaHarness"/>) imported into a new workbook, each case called directly between two <c>QueryPerformanceCounter</c> reads. RD-VBA's side is
-/// this <c>rdc</c> run again (<see cref="IRdcProcess"/>): <c>rdc bench</c> on the built-in corpus with the compiled engine, and <c>rdc run</c> of the Excel
-/// automation cases' program. On both sides the Excel automation cases automate an Excel instance of their own, in another process.
+/// MS-VBA's side of a round is a new hidden Excel (<see cref="IMsVbaHost"/>): the corpus, the Excel automation cases, the Declare cases and a harness module
+/// (<see cref="MsVbaHarness"/>) imported into a new workbook, and the harness function of the section called. RD-VBA's side is this <c>rdc</c> run again
+/// (<see cref="IRdcProcess"/>): <c>rdc bench</c> on the built-in corpus with the compiled engine, or <c>rdc run</c> of the section's program. On both sides
+/// the Excel automation cases automate an Excel instance of their own, in another process. The Declare cases need 64-bit Excel: on 32-bit, their section is
+/// not run, and the others are.
 /// </para>
 /// <para>
-/// The cases are those <c>rdc bench --list</c> names. Nothing is written unless every case has a figure on both sides. Excel automation runs only on Windows:
-/// elsewhere the verb says so and runs nothing.
+/// <c>--only</c> runs the sections it names and rewrites them in the existing file, which it needs; the others are kept as they are. Nothing is written unless
+/// every case of every section run has a figure on both sides. Excel automation runs only on Windows: elsewhere the verb says so and runs nothing.
 /// </para>
 /// </remarks>
 /// <param name="writer">Writes the platform's messages: what went wrong.</param>
@@ -62,7 +66,7 @@ internal sealed class BenchMsVbaCommand(IConsoleMessageWriter writer, IFileSyste
 
     private static readonly TimeSpan ListTimeout = TimeSpan.FromMinutes(5);
     private static readonly TimeSpan BenchTimeout = TimeSpan.FromMinutes(20);
-    private static readonly TimeSpan ExcelTimeout = TimeSpan.FromMinutes(30);
+    private static readonly TimeSpan ProgramTimeout = TimeSpan.FromMinutes(30);
     private static readonly TimeSpan ExcelEndTimeout = TimeSpan.FromSeconds(30);
 
     private TextWriter Output => output ?? System.Console.Out;
@@ -73,9 +77,26 @@ internal sealed class BenchMsVbaCommand(IConsoleMessageWriter writer, IFileSyste
 
     protected override async Task<int> ExecuteAsync(BenchMsVbaCommandOptions options, CancellationToken token)
     {
-        if (options.Rounds < 1 || options.Runs < 1 || options.ExcelRuns < 1 || options.ExcelRounds < 0 || options.ExcelRounds > options.Rounds)
+        var only = options.Only.Select(name => name.Trim().ToLowerInvariant()).Where(name => name.Length > 0).ToArray();
+        if (only.Except(ReferenceData.Sections).ToArray() is { Length: > 0 } unknown)
+        {
+            writer.Error(string.Format(CultureInfo.CurrentCulture, Resources.BenchMsVba_UnknownSection, string.Join(", ", unknown),
+                string.Join(", ", ReferenceData.Sections)));
+            return 2;
+        }
+
+        var sections = only.Length == 0 ? ReferenceData.Sections : [.. ReferenceData.Sections.Where(only.Contains)];
+        if (sections.Any(section => Rounds(options, section) < 1 || Runs(options, section) < 1))
         {
             writer.Error(Resources.BenchMsVba_BadCounts);
+            return 2;
+        }
+
+        // a section rewritten alone goes into the file the others are in: a file of that section only would have no corpus stamp for the CI bench job.
+        var path = fileSystem.Path.GetFullPath(options.Out);
+        if (only.Length > 0 && !fileSystem.File.Exists(path))
+        {
+            writer.Error(string.Format(CultureInfo.CurrentCulture, Resources.BenchMsVba_OnlyNeedsFile, path));
             return 2;
         }
 
@@ -88,7 +109,7 @@ internal sealed class BenchMsVbaCommand(IConsoleMessageWriter writer, IFileSyste
         var msvba = host ?? (OperatingSystem.IsWindows() ? new ExcelMsVbaHost() : throw new PlatformNotSupportedException(Resources.BenchMsVba_NeedsWindows));
         var rdvba = rdc ?? new RdcProcess();
 
-        // the cases, as this rdc runs them.
+        // the cases, as this rdc runs them: the harness names them whatever the sections run.
         var (listed, listing) = await rdvba.RunAsync(["bench", "--list", "-e", Engine], ListTimeout, token);
         var cases = BenchFigures.CaseList(listing);
         if (listed != 0 || cases.Count == 0)
@@ -98,59 +119,39 @@ internal sealed class BenchMsVbaCommand(IConsoleMessageWriter writer, IFileSyste
         }
 
         var corpus = BenchCommand.ExtractCorpus(fileSystem);
-        var program = BenchCommand.ExtractResources(fileSystem, MsVbaHarness.ExcelResourcePrefix, "bench-excel");
+        var programs = new Dictionary<string, string>
+        {
+            [ReferenceData.Excel] = BenchCommand.ExtractResources(fileSystem, MsVbaHarness.ExcelResourcePrefix, "bench-excel"),
+            [ReferenceData.Declare] = BenchCommand.ExtractResources(fileSystem, MsVbaHarness.DeclareResourcePrefix, "bench-declare"),
+        };
         try
         {
-            var modules = WriteModules(corpus, program, cases);
-            var figures = new Figures();
-            for (var round = 1; round <= options.Rounds; round++)
+            var modules = WriteModules(corpus, programs, cases);
+            var written = new List<ReferenceSection>();
+            foreach (var section in sections)
             {
-                var excel = round <= options.ExcelRounds;
-                await Output.WriteLineAsync(string.Format(CultureInfo.CurrentCulture, excel ? Resources.BenchMsVba_RoundWithExcel : Resources.BenchMsVba_Round, round, options.Rounds));
-                var problems = new List<string>();
-                foreach (var side in ReferenceData.MsVbaFirst(round) ? new[] { MsVba, RdVba } : [RdVba, MsVba])
+                var figures = await RunSectionAsync(section, options, msvba, rdvba, corpus, modules, programs, token);
+                if (figures is null)
                 {
-                    await Output.WriteLineAsync($"  {side}");
-                    if (side == MsVba)
-                    {
-                        var result = msvba.Run(corpus, modules, options.Runs, excel ? options.ExcelRuns : 0, token);
-                        figures.Excel ??= result.Excel;
-                        BenchFigures.ReadHarness(result.Corpus, figures.MsVbaCases, problems);
-                        if (result.ExcelCases is { } excelCases)
-                        {
-                            BenchFigures.ReadHarness(excelCases, figures.MsVbaExcel, problems);
-                        }
-                    }
-                    else
-                    {
-                        string[] bench = ["bench", "--runs", Invariant(options.Runs), "--engine", Engine];
-                        var (benched, report) = await rdvba.RunAsync(bench, BenchTimeout, token);
-                        BenchFigures.ReadRdcBench(report, figures.RdVbaCases, problems);
-                        Ended(bench, benched, BenchTimeout, problems);
-                        if (excel)
-                        {
-                            var before = msvba.ExcelProcesses();
-                            string[] run = ["run", program, "--", Invariant(options.ExcelRuns)];
-                            var (ran, printed) = await rdvba.RunAsync(run, ExcelTimeout, token);
-                            BenchFigures.ReadHarness(printed, figures.RdVbaExcel, problems);
-                            Ended(run, ran, ExcelTimeout, problems);
-                            await WaitForExcelAsync(msvba, before, token);
-                        }
-                    }
-
-                    if (problems.Count > 0)
-                    {
-                        foreach (var problem in problems)
-                        {
-                            writer.Error($"{side}: {problem}");
-                        }
-
-                        return 1;
-                    }
+                    return 1;
                 }
+
+                if (figures.Skipped)
+                {
+                    continue;
+                }
+
+                IReadOnlyList<string> names = section == ReferenceData.Corpus ? cases : [.. figures.MsVba.Keys.Union(figures.RdVba.Keys)];
+                if (Missing(names, figures))
+                {
+                    return 1;
+                }
+
+                written.Add(new ReferenceSection(section, Stamp(section, options, figures.Excel ?? string.Empty),
+                    [.. names.Select(name => KeyValuePair.Create(name, new ReferenceFigure(figures.MsVba[name], figures.RdVba[name])))]));
             }
 
-            return Write(options, cases, figures);
+            return written.Count == 0 ? 1 : Write(path, written);
         }
         catch (MsVbaHostException exception)
         {
@@ -159,15 +160,83 @@ internal sealed class BenchMsVbaCommand(IConsoleMessageWriter writer, IFileSyste
         }
         finally
         {
-            foreach (var folder in new[] { corpus, program }.Where(fileSystem.Directory.Exists))
+            foreach (var folder in programs.Values.Prepend(corpus).Where(fileSystem.Directory.Exists))
             {
                 fileSystem.Directory.Delete(folder, recursive: true);
             }
         }
     }
 
-    // what MS-VBA imports, beside the corpus in its folder: the corpus as MS-VBA reads it, the Excel automation cases, and the harness; in Excel's code page.
-    private List<string> WriteModules(string corpus, string program, IReadOnlyList<string> cases)
+    private static int Rounds(BenchMsVbaCommandOptions options, string section) => section == ReferenceData.Excel ? options.ExcelRounds : options.Rounds;
+
+    private static int Runs(BenchMsVbaCommandOptions options, string section) => section == ReferenceData.Excel ? options.ExcelRuns : options.Runs;
+
+    // a section's alternated rounds: its figures, or null when a problem stopped it (and was said).
+    private async Task<Figures?> RunSectionAsync(string section, BenchMsVbaCommandOptions options, IMsVbaHost msvba, IRdcProcess rdvba, string folder,
+        IReadOnlyList<string> modules, IReadOnlyDictionary<string, string> programs, CancellationToken token)
+    {
+        var figures = new Figures();
+        var rounds = Rounds(options, section);
+        var runs = Runs(options, section);
+        for (var round = 1; round <= rounds; round++)
+        {
+            await Output.WriteLineAsync(string.Format(CultureInfo.CurrentCulture, Resources.BenchMsVba_Round, round, rounds, section));
+            var problems = new List<string>();
+            foreach (var side in ReferenceData.MsVbaFirst(round) ? new[] { MsVba, RdVba } : [RdVba, MsVba])
+            {
+                await Output.WriteLineAsync($"  {side}");
+                if (side == MsVba)
+                {
+                    var result = msvba.Run(folder, modules, MsVbaHarness.Function(section), runs, token);
+                    if (section == ReferenceData.Declare && result.Bitness != 64)
+                    {
+                        writer.Message(MessageKind.Warning, null,
+                            string.Format(CultureInfo.CurrentCulture, Resources.BenchMsVba_DeclareNeeds64Bit, result.Excel));
+                        figures.Skipped = true;
+                        return figures;
+                    }
+
+                    figures.Excel ??= result.Excel;
+                    BenchFigures.ReadHarness(result.Output, figures.MsVba, problems);
+                }
+                else if (section == ReferenceData.Corpus)
+                {
+                    string[] bench = ["bench", "--runs", Invariant(runs), "--engine", Engine];
+                    var (benched, report) = await rdvba.RunAsync(bench, BenchTimeout, token);
+                    BenchFigures.ReadRdcBench(report, figures.RdVba, problems);
+                    Ended(bench, benched, BenchTimeout, problems);
+                }
+                else
+                {
+                    var before = msvba.ExcelProcesses();
+                    string[] run = ["run", programs[section], "--", Invariant(runs)];
+                    var (ran, printed) = await rdvba.RunAsync(run, ProgramTimeout, token);
+                    BenchFigures.ReadHarness(printed, figures.RdVba, problems);
+                    Ended(run, ran, ProgramTimeout, problems);
+                    if (section == ReferenceData.Excel)
+                    {
+                        await WaitForExcelAsync(msvba, before, token);
+                    }
+                }
+
+                if (problems.Count > 0)
+                {
+                    foreach (var problem in problems)
+                    {
+                        writer.Error($"{side}: {problem}");
+                    }
+
+                    return null;
+                }
+            }
+        }
+
+        return figures;
+    }
+
+    // what MS-VBA imports, beside the corpus in its folder: the corpus as MS-VBA reads it, the Excel automation cases, the Declare cases, and the harness;
+    // in Excel's code page.
+    private List<string> WriteModules(string corpus, IReadOnlyDictionary<string, string> programs, IReadOnlyList<string> cases)
     {
         var modules = new List<string>();
         foreach (var file in fileSystem.Directory.GetFiles(corpus).Order(StringComparer.OrdinalIgnoreCase))
@@ -176,9 +245,12 @@ internal sealed class BenchMsVbaCommand(IConsoleMessageWriter writer, IFileSyste
             modules.Add(fileSystem.Path.GetFileName(file));
         }
 
-        var excelCases = fileSystem.File.ReadAllText(fileSystem.Path.Combine(program, MsVbaHarness.ExcelCasesFile));
-        fileSystem.File.WriteAllText(fileSystem.Path.Combine(corpus, MsVbaHarness.ExcelCasesFile), MsVbaHarness.Importable(excelCases), Encoding.Latin1);
-        modules.Add(MsVbaHarness.ExcelCasesFile);
+        foreach (var (program, file) in new[] { (ReferenceData.Excel, MsVbaHarness.ExcelCasesFile), (ReferenceData.Declare, MsVbaHarness.DeclareCasesFile) })
+        {
+            var source = fileSystem.File.ReadAllText(fileSystem.Path.Combine(programs[program], file));
+            fileSystem.File.WriteAllText(fileSystem.Path.Combine(corpus, file), MsVbaHarness.Importable(source), Encoding.Latin1);
+            modules.Add(file);
+        }
 
         var harness = MsVbaHarness.ModuleName + ".bas";
         fileSystem.File.WriteAllText(fileSystem.Path.Combine(corpus, harness), MsVbaHarness.ModuleText(cases), Encoding.Latin1);
@@ -217,52 +289,41 @@ internal sealed class BenchMsVbaCommand(IConsoleMessageWriter writer, IFileSyste
         }
     }
 
-    private int Write(BenchMsVbaCommandOptions options, IReadOnlyList<string> cases, Figures figures)
+    // whether a case has no figure on a side: the corpus's listed cases, or every case either side of another section ran; each one missing is said.
+    private bool Missing(IReadOnlyList<string> names, Figures figures)
     {
-        var missing = new List<(string Name, string Side)>();
-        void Check(IEnumerable<string> names, OrderedDictionary<string, double> ms, OrderedDictionary<string, double> rd)
+        var missing = false;
+        foreach (var name in names)
         {
-            foreach (var name in names)
+            foreach (var (side, sideFigures) in new[] { (MsVba, figures.MsVba), (RdVba, figures.RdVba) })
             {
-                if (!ms.ContainsKey(name))
+                if (!sideFigures.ContainsKey(name))
                 {
-                    missing.Add((name, MsVba));
-                }
-
-                if (!rd.ContainsKey(name))
-                {
-                    missing.Add((name, RdVba));
+                    writer.Error(string.Format(CultureInfo.CurrentCulture, Resources.BenchMsVba_Missing, name, side));
+                    missing = true;
                 }
             }
         }
 
-        Check(cases, figures.MsVbaCases, figures.RdVbaCases);
-        Check([.. figures.MsVbaExcel.Keys.Union(figures.RdVbaExcel.Keys)], figures.MsVbaExcel, figures.RdVbaExcel);
-        if (missing.Count > 0)
-        {
-            foreach (var (name, side) in missing)
-            {
-                writer.Error(string.Format(CultureInfo.CurrentCulture, Resources.BenchMsVba_Missing, name, side));
-            }
+        return missing;
+    }
 
-            return 1;
-        }
+    private ReferenceStamp Stamp(string section, BenchMsVbaCommandOptions options, string excel) =>
+        new(Commit(), (clock ?? TimeProvider.System).GetLocalNow().ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), excel, OperatingSystemName(),
+            Environment.ProcessorCount, ReferenceData.Method(section, Rounds(options, section), Runs(options, section),
+                section == ReferenceData.Corpus ? BenchWarmUp.UntilTheJitIsQuiet : null));
 
-        var stamp = new ReferenceStamp(Commit(), (clock ?? TimeProvider.System).GetLocalNow().ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
-            figures.Excel ?? string.Empty, OperatingSystemName(), Environment.ProcessorCount,
-            ReferenceData.Method(options.Rounds, options.ExcelRounds, options.Runs, options.ExcelRuns, BenchWarmUp.UntilTheJitIsQuiet));
-        var json = ReferenceData.ToJson(stamp,
-            cases.Select(name => KeyValuePair.Create(name, new ReferenceFigure(figures.MsVbaCases[name], figures.RdVbaCases[name]))),
-            figures.MsVbaExcel.Keys.Select(name => KeyValuePair.Create(name, new ReferenceFigure(figures.MsVbaExcel[name], figures.RdVbaExcel[name]))));
-
-        var path = fileSystem.Path.GetFullPath(options.Out);
+    private int Write(string path, IReadOnlyList<ReferenceSection> sections)
+    {
+        var json = ReferenceData.ToJson(fileSystem.File.Exists(path) ? fileSystem.File.ReadAllText(path) : null, sections);
         if (fileSystem.Path.GetDirectoryName(path) is { Length: > 0 } folder)
         {
             fileSystem.Directory.CreateDirectory(folder);
         }
 
         fileSystem.File.WriteAllText(path, json);
-        Output.WriteLine(string.Format(CultureInfo.CurrentCulture, Resources.BenchMsVba_Written, cases.Count, figures.MsVbaExcel.Count, path));
+        Output.WriteLine(string.Format(CultureInfo.CurrentCulture, Resources.BenchMsVba_Written, path,
+            string.Join(", ", sections.Select(section => $"{section.Name} ({section.Figures.Count})"))));
         return 0;
     }
 
@@ -279,13 +340,13 @@ internal sealed class BenchMsVbaCommand(IConsoleMessageWriter writer, IFileSyste
 
     private static string Invariant(int value) => value.ToString(CultureInfo.InvariantCulture);
 
-    // the fastest run of each case on each side, in milliseconds, in the order the cases ran; and the Excel that ran MS-VBA.
+    // a section's fastest run of each case on each side, in milliseconds, in the order the cases ran; the Excel that ran MS-VBA; and whether the section was
+    // not run (the Declare cases on 32-bit Excel).
     private sealed class Figures
     {
-        public OrderedDictionary<string, double> MsVbaCases { get; } = [];
-        public OrderedDictionary<string, double> RdVbaCases { get; } = [];
-        public OrderedDictionary<string, double> MsVbaExcel { get; } = [];
-        public OrderedDictionary<string, double> RdVbaExcel { get; } = [];
+        public OrderedDictionary<string, double> MsVba { get; } = [];
+        public OrderedDictionary<string, double> RdVba { get; } = [];
         public string? Excel { get; set; }
+        public bool Skipped { get; set; }
     }
 }
