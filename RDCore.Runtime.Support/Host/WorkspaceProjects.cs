@@ -72,8 +72,9 @@ internal static class WorkspaceProjects
     }
 
     // the projects a project references, each with the projects it references in turn: the one walk of a project's references that rdc run and the environment
-    // host make. A project that closes a circle (the ones being read) is left out; a reference of a referenced project that names no project, or more than one,
-    // is no refusal of the load: the language server says it. refused: where the project's own references that name none are said; with none, they refuse.
+    // host make. A project that closes a circle (the ones being read) is left out; a reference of a referenced project that names no project, or more
+    // than one, is no refusal of the load: the language server says it. refused: where the project's own references that name none are said; with none,
+    // they refuse.
     public static async Task<IReadOnlyList<ReferencedNode>> ReferencedTreeAsync(
         IFileSystem fileSystem, IProjectFileLoader projects, string root, RDCoreProject project, CancellationToken token, ICollection<string>? refused = null,
         IReadOnlyList<string>? reading = null)
