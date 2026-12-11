@@ -1,5 +1,6 @@
 using NSubstitute;
 using OmniSharp.Extensions.LanguageServer.Protocol;
+using OmniSharp.Extensions.LanguageServer.Protocol.Client.Capabilities;
 using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using RDCore.LanguageServer.Folding;
 using RDCore.LanguageServer.Parsing;
@@ -144,6 +145,40 @@ public sealed class FoldingRangeHandlerTests
         var ranges = await Sut().Handle(Request(), CancellationToken.None);
 
         return [.. ranges!.Select(range => $"{range.StartLine}:{range.StartCharacter}-{range.EndLine}:{range.EndCharacter} {range.Kind}")];
+    }
+
+    private async Task<FoldingRange> HeaderFoldFor(bool clientShowsCollapsedText)
+    {
+        WorkspaceContains(Document);
+        _parsing.ParseDocumentAsync(DocUri, Arg.Any<CancellationToken>())
+            .Returns(Parse("VERSION 1.0 CLASS", "BEGIN", "  MultiUse = -1", "END", "Attribute VB_Name = \"Thing\"", "Option Explicit"));
+        var sut = Sut();
+        ((ICapability<FoldingRangeCapability>)sut).SetCapability(
+            new FoldingRangeCapability
+            {
+                FoldingRange = new FoldingRangeCapabilityFoldingRange { CollapsedText = clientShowsCollapsedText },
+            },
+            new ClientCapabilities());
+
+        var ranges = await sut.Handle(Request(), CancellationToken.None);
+
+        return ranges!.Single(range => range.Kind == FoldingRangeKind.Imports);
+    }
+
+    [TestMethod]
+    public async Task TheHeaderFold_CarriesItsLabel_ForAClientThatShowsOne()
+    {
+        var header = await HeaderFoldFor(clientShowsCollapsedText: true);
+
+        Assert.AreEqual((0, 4, "<Module header>"), (header.StartLine, header.EndLine, header.CollapsedText));
+    }
+
+    [TestMethod]
+    public async Task TheHeaderFold_HasNoLabel_ForAClientThatDoesNotSayItShowsOne()
+    {
+        var header = await HeaderFoldFor(clientShowsCollapsedText: false);
+
+        Assert.AreEqual((0, 4, (string?)null), (header.StartLine, header.EndLine, header.CollapsedText));
     }
 
     // a program is parsed as the body of a Main procedure it does not write, which folded the whole program from a line before its first to one after its

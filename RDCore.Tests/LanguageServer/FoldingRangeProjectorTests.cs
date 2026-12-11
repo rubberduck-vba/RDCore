@@ -345,6 +345,96 @@ public sealed class FoldingRangeProjectorTests
         Assert.IsEmpty(Blocks(ranges));
     }
 
+    private static List<FoldingRange> Headers(params string[] lines)
+        => [.. FoldingRangeProjector.Project(new ModuleParser().Parse(TestUri.TestModuleUri("Thing.cls"), string.Join("\r\n", lines)))
+            .Where(range => range.Kind == FoldingRangeKind.Imports)];
+
+    private static void AssertHeader(FoldingRange range, int startLine, int endLine)
+    {
+        Assert.AreEqual(startLine, range.StartLine);
+        Assert.AreEqual(endLine, range.EndLine);
+        Assert.AreEqual("<Module header>", range.CollapsedText);
+    }
+
+    [TestMethod]
+    public void ANewEmptyClass_FoldsItsHeader_ThroughTheAttributeLine()
+    {
+        var headers = Headers(
+            "VERSION 1.0 CLASS",
+            "BEGIN",
+            "  MultiUse = -1  'True",
+            "END",
+            "Attribute VB_Name = \"Thing\"",
+            "Option Explicit");
+
+        AssertHeader(headers.Single(), 0, 4);
+    }
+
+    [TestMethod]
+    public void AClassWithAttributes_FoldsThroughTheLastLeadingAttribute_AndNotPastIt()
+    {
+        var headers = Headers(
+            "VERSION 1.0 CLASS",
+            "BEGIN",
+            "  MultiUse = -1  'True",
+            "END",
+            "Attribute VB_Name = \"Thing\"",
+            "Attribute VB_GlobalNameSpace = False",
+            "Attribute VB_Exposed = True",
+            "Option Explicit",
+            "Public Sub Alpha()",
+            "Attribute Alpha.VB_Description = \"d\"",
+            "End Sub");
+
+        AssertHeader(headers.Single(), 0, 6);
+    }
+
+    [TestMethod]
+    public void AFormsDesignerBlock_FoldsWithItsNestedControls()
+    {
+        var headers = Headers(
+            "VERSION 5.00",
+            "Begin VB.Form Form1",
+            "   Caption         =   \"Form1\"",
+            "   Begin VB.CommandButton Command1",
+            "      Caption         =   \"Command1\"",
+            "      Height          =   495",
+            "   End",
+            "End",
+            "Attribute VB_Name = \"Form1\"",
+            "Attribute VB_Exposed = False",
+            "Option Explicit");
+
+        AssertHeader(headers.Single(), 0, 9);
+    }
+
+    [TestMethod]
+    public void AUserControlsDesignerBlock_FoldsAsAHeader()
+    {
+        var parse = new ModuleParser().Parse(TestUri.TestModuleUri("Thing.ctl"), string.Join("\r\n",
+            "VERSION 5.00",
+            "Begin VB.UserControl Thing",
+            "   ClientHeight    =   3600",
+            "   Begin VB.Label Label1",
+            "      Caption         =   \"x\"",
+            "   End",
+            "End",
+            "Attribute VB_Name = \"Thing\"",
+            "Option Explicit"));
+
+        AssertHeader(FoldingRangeProjector.Project(parse).Single(range => range.Kind == FoldingRangeKind.Imports), 0, 7);
+    }
+
+    [TestMethod]
+    public void AStandardModulesLoneAttributeLine_HasNoHeaderFold()
+    {
+        Assert.IsEmpty(Headers(
+            "Attribute VB_Name = \"Mod1\"",
+            "Option Explicit",
+            "Public Sub Alpha()",
+            "End Sub"));
+    }
+
     // a file of blocks folds each of its modules, and each block from its header to its end, as a member folds.
     [TestMethod]
     public void AFileOfBlocks_FoldsEachModule_AndEachBlock()
