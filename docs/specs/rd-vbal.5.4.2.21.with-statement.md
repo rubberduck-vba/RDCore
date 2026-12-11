@@ -109,11 +109,10 @@ A nested block locks what its own expression subscripts after the dot, and the o
 |`With f(0)`, then `With .Dyn(1)`|`Erase f`|Not refused. `f` is erased at once: by name, `f(0).N` is 0 and `f(0).Dyn` has no elements.|
 |`With a(0).Dyn(1)`|`a(0) = r`|Not refused. `a(0).Dyn` holds a copy of `r.Dyn`, which no block locks.|
 
-**RD-VBA differs from MS-VBA:** when a statement that is not refused erases or replaces the array the block's record
-is in (the last two rows), MS-VBA frees that array's memory while the block still points into it. Reads through the
-block then return whatever that memory holds, and writes can corrupt memory and crash the host. In RD-VBA the block
-keeps the element it found: `.X` reads what the element held, and a write through the block changes only that
-element.
+**RD-VBA differs from MS-VBA:** a statement that is not refused and erases or replaces the array the block's record is
+in (the last two rows) runs in RD-VBA as in MS-VBA, with no error. MS-VBA frees that array's memory while the block
+still points into it, so what a read or a write through the block does is not defined. In RD-VBA the block keeps the
+element it found: `.X` reads what the element held, and a write through the block changes only that element.
 
 ## Implementation
 

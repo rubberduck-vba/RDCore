@@ -1715,8 +1715,8 @@ public sealed record class CallStackFrame(SyntaxNodeId NodeId, StaticSymbol Stat
         return false;
     }
 
-    // whether a block whose expression subscripts arrays, outermost first, locks array: one of them that shares its cells, resizable or followed by a
-    // resizable one.
+    // whether a block that subscripts arrays, outermost first, locks array: it does when one of them shares array's cells and is resizable or is
+    // followed by a resizable one.
     private static bool Locks(ImmutableArray<VBArrayValue> arrays, VBArrayValue array)
     {
         var resizableAfter = false;
