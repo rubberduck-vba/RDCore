@@ -3,6 +3,7 @@ using Microsoft.Extensions.Options;
 using RDCore.External;
 using RDCore.Parsing;
 using RDCore.Runtime.LanguageCore.Static;
+using RDCore.Runtime.LanguageCore.Symbols;
 using RDCore.Runtime.Support.Host;
 using RDCore.Runtime.Support.Host.Handlers;
 using RDCore.SDK.Model;
@@ -155,18 +156,22 @@ internal sealed class WorkspaceProgramLoader(
         // each project the project references is bound as its own analysis binds it: its modules, the libraries it references, the names of the projects it
         // references in turn (at the precedence of its references), and its own name. It gives the project its names at the precedence of the reference,
         // after the libraries'. The modules of a project the session does not run are no problem of the run.
+        var composing = new HashSet<string>([workspace.Project.Name], StringComparer.OrdinalIgnoreCase);
         ReferencedProjectModules Referenced(ReferencedProgramWorkspace each, IReadOnlyDictionary<string, int> priorities, List<string> problemsOf)
         {
             var projectRoot = each.Workspace.RootUri;
             var modules = Parsed(each.Workspace, projectRoot, problemsOf, $"{each.Name}.", documents: null, define);
             var ownLibraries = LibrarySymbolProvider.Load(libraries, each.Workspace.Project, composed.Language);
-            var thoseOf = each.Workspace.ReferencedProjects.Select(next => Referenced(next, ownLibraries.Priorities, []));
+            var thoseOf = ReferencedProjectSymbols.ReferencesOf(
+                each.Name, each.Workspace.ReferencedProjects.Select(next => next.Name), ownLibraries.Priorities, composing,
+                name => Referenced(each.Workspace.ReferencedProjects.First(next => string.Equals(next.Name, name, StringComparison.OrdinalIgnoreCase)),
+                    ownLibraries.Priorities, []).Composition.Symbols);
             var composition = WorkspaceSymbolResolver.ComposeWithScopes(
                 projectRoot, modules.Select(module => (module.Uri, module.Kind, module.Parse)), new IntrinsicSymbolResolver(composed.Is64Bit),
                 composed.Is64Bit, each.Name, scope,
                 [
                     .. new LibrarySymbolProvider(projectRoot, ownLibraries, composed.Is64Bit).ProvideSymbols(),
-                    .. thoseOf.SelectMany(next => next.NamesFor(projectRoot)),
+                    .. thoseOf.SelectMany(next => ReferencedProjectSymbols.Of(projectRoot, next.Name, next.Symbols, next.Priority)),
                 ],
                 HostsOf(each.Workspace), ParsedModule.DirectivesOf(modules));
             return new ReferencedProjectModules(each.Name, priorities.GetValueOrDefault(each.Name), projectRoot, modules, composition);
