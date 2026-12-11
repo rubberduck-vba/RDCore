@@ -389,15 +389,20 @@ public sealed class ReferencedProjectRunTests
         StringAssert.Contains(error, NameConflicts);
     }
 
-    // MS-VBAL §4.1: a project named as the standard library, which is referenced before every reference and has no precedence among them, gives the project
-    // that references it no names, as the language server gives none (ReferencedProjectService.ProjectsReferencedBy): its class is no name the run binds.
+    // RD-VBAL §2.3.1.2: a project and a library of one name are one name referenced twice. The library comes first and the source has none: the name has no
+    // precedence among the references (ReferencedLibraries.Priorities), so the project gives the project that references it no names, as the language
+    // server gives none (ReferencedProjectService.ProjectsReferencedBy): its class is no name the run binds.
     [TestMethod]
-    public async Task AReferencedProjectNamedAsTheStandardLibrary_GivesNoNames_AsTheLanguageServerGivesNone()
+    public async Task AReferencedProjectOfTheNameOfALibraryThatDoesNotLoad_GivesNoNames_AsTheLanguageServerGivesNone()
     {
         var fileSystem = new MockFileSystem();
         WriteWorkspace(fileSystem, Root, ["NavalConsole", "NavalLib"],
-            ("NavalConsole", "NavalConsole", ["VBA"], [("Program.bas", Program)]),
-            ("NavalLib", "VBA", [], [("Greetings.bas", Greetings), ("GridCoord.cls", GridCoord)]));
+            ("NavalConsole", "NavalConsole", ["NavalLib"], [("Program.bas", Program)]),
+            ("NavalLib", "NavalLib", [], [("Greetings.bas", Greetings), ("GridCoord.cls", GridCoord)]));
+        fileSystem.File.WriteAllText(Path.Combine(Root, "NavalConsole", ProjectFile.FileName), """
+            { "Version": "1.3", "ProjectInfo": { "Name": "NavalConsole", "Modules": [ { "RelativeUri": "Program.bas" } ],
+              "References": [ { "Name": "NavalLib" }, { "Name": "NavalLib", "IsProject": true } ] } }
+            """);
 
         var (exit, output, error) = await RunAsync(fileSystem);
 
