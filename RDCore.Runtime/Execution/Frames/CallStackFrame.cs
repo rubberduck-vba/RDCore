@@ -954,7 +954,7 @@ public sealed record class CallStackFrame(SyntaxNodeId NodeId, StaticSymbol Stat
         return true;
     }
 
-    // the block of memory the record a With block opened at openerOffset holds is in, as the block found it when it began (SetBlockState).
+    // the block of memory that the record of the With block opened at openerOffset is in, as the block found it when it began (SetBlockState).
     internal object? BlockOf(int openerOffset)
         => _occasional?.BlockState is { } blockState && blockState.TryGetValue(openerOffset, out var entry) ? entry.Block : null;
 
