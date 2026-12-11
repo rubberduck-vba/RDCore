@@ -456,6 +456,12 @@
   <data name="VBCompileError_EndWithWithoutWith" xml:space="preserve">
     <value>End With sans With</value>
   </data>
+  <data name="VBCompileError_WendWithoutWhile" xml:space="preserve">
+    <value>Wend sans While</value>
+  </data>
+  <data name="VBCompileError_EndSelectWithoutSelectCase" xml:space="preserve">
+    <value>End Select sans Select Case</value>
+  </data>
   <data name="VBCompileError_ExpectedEndWith" xml:space="preserve">
     <value>End With attendu</value>
   </data>

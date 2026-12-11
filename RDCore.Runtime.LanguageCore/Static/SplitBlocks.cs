@@ -63,8 +63,8 @@ public static class SplitBlocks
             DoLoopStatementNode or DoLoopUntilStatementNode or DoLoopWhileStatementNode or DoUntilLoopStatementNode or DoWhileLoopStatementNode
                 => (VBCompileErrorId.DoWithoutLoop, VBCompileErrorId.LoopWithoutDo),
             WithStatementNode => (VBCompileErrorId.ExpectedEndWith, VBCompileErrorId.EndWithWithoutWith),
-            SelectCaseStatementNode => (VBCompileErrorId.SelectCaseWithoutEndSelect, VBCompileErrorId.SyntaxError),
-            WhileWendStatementNode => (VBCompileErrorId.SyntaxError, VBCompileErrorId.SyntaxError),
+            SelectCaseStatementNode => (VBCompileErrorId.SelectCaseWithoutEndSelect, VBCompileErrorId.EndSelectWithoutSelectCase),
+            WhileWendStatementNode => (VBCompileErrorId.SyntaxError, VBCompileErrorId.WendWithoutWhile),
             _ => null,
         };
 

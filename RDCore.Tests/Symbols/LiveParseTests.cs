@@ -46,10 +46,28 @@ public sealed class LiveParseTests
     [TestMethod]
     public async Task AModuleWithNoDeadBranch_IsNotParsedAgain()
     {
-        var first = new ModuleParser().Parse(File, Split);
-        var chosen = await LiveParse.OfAsync(first, Split, [], (_, _) => throw new AssertFailedException("parsed again"));
+        var first = new ModuleParser().Parse(File, Plain);
+        var chosen = await LiveParse.OfAsync(first, Plain, [], (_, _) => throw new AssertFailedException("parsed again"));
 
         Assert.AreSame(first, chosen);
+    }
+
+    // the block scanner does not read a module that has directives, so a refused module whose directives leave no branch dead is read from its lines.
+    [TestMethod]
+    public async Task AModuleTheGrammarRefuses_WithDirectivesAndNoDeadBranch_IsParsedAgainFromItsLines()
+    {
+        const string text = "Sub M()\r\n#If True Then\r\n#End If\r\n    Wend\r\nEnd Sub\r\n";
+        var first = new ModuleParser().Parse(File, text);
+        var reparsed = new List<string>();
+        await LiveParse.OfAsync(first, text, [], (blanked, _) =>
+        {
+            reparsed.Add(blanked);
+            return Task.FromResult(new ModuleParser().Parse(File, blanked));
+        });
+
+        Assert.HasCount(1, reparsed);
+        Assert.AreEqual(text.Length, reparsed[0].Length);
+        Assert.DoesNotContain("#", reparsed[0]);
     }
 
     [TestMethod]

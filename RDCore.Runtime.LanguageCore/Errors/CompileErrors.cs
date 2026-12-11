@@ -100,6 +100,8 @@ public static class CompileErrors
         [VBCompileErrorId.ExpressionNestedTooDeeply] = Exceptions.VBCompileError_ExpressionNestedTooDeeply,
         [VBCompileErrorId.OutputItemsNotSeparated] = Exceptions.VBCompileError_OutputItemsNotSeparated,
         [VBCompileErrorId.InvalidInABlock] = Exceptions.VBCompileError_InvalidInABlock,
+        [VBCompileErrorId.WendWithoutWhile] = Exceptions.VBCompileError_WendWithoutWhile,
+        [VBCompileErrorId.EndSelectWithoutSelectCase] = Exceptions.VBCompileError_EndSelectWithoutSelectCase,
 
         [VBCompileErrorId.TypeMismatch] = Exceptions.VBCompileError_TypeMismatch,
         [VBCompileErrorId.InvalidUseOfObject] = Exceptions.VBCompileError_InvalidUseOfObject,

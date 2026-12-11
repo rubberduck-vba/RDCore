@@ -127,8 +127,9 @@ public sealed class SyntaxErrorRunRefusalTests
     [DataRow(new[] { "#If False Then", "If a Then", "#End If", "End If" }, "End If without block If", DisplayName = "an End If, its block If excluded")]
     [DataRow(new[] { "#If False Then", "For i = 1 To 2", "#End If", "Next" }, "Next without For", DisplayName = "a Next, its For excluded")]
     [DataRow(new[] { "#If False Then", "With a", "#End If", "End With" }, "End With without With", DisplayName = "an End With, its With excluded")]
-    [DataRow(new[] { "#If False Then", "Select Case a", "Case Else", "#End If", "End Select" }, "Syntax error", DisplayName = "an End Select, its Select Case excluded")]
-    [DataRow(new[] { "#If False Then", "While False", "#End If", "Wend" }, "Syntax error", DisplayName = "a Wend, its While excluded")]
+    [DataRow(new[] { "#If False Then", "Select Case a", "Case Else", "#End If", "End Select" }, "End Select without Select Case",
+        DisplayName = "an End Select, its Select Case excluded")]
+    [DataRow(new[] { "#If False Then", "While False", "#End If", "Wend" }, "Wend without While", DisplayName = "a Wend, its While excluded")]
     public async Task ABlockAndItsEndOnEachSideOfAnExcludedBranch_RefusesTheRun(string[] lines, string description)
     {
         var result = await ModuleWorkspace.RunWithSyntaxErrorsAsync(Program(["Dim a As Variant, i As Long", "Debug.Print \"before\"", .. lines, "Debug.Print \"after\""]));
