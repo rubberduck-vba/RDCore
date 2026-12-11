@@ -6,8 +6,8 @@ using static RDCore.Tests.Cli.ModuleWorkspace;
 namespace RDCore.Tests.Cli;
 
 /// <summary>
-/// <strong>MS-VBAL §5.6.2.2</strong> What <c>Len</c> and <c>IIf</c> make of an object, on both engines. Each row is what MS-VBA gave in Excel (oracle
-/// default-member-value, 2026-12-11): <c>Len</c> of an <c>Object</c> variable that holds an object whose default member returns an object is error 458;
+/// <strong>MS-VBAL §5.6.2.2</strong> What <c>Len</c> and <c>IIf</c> make of an object, on both engines. Each row is what MS-VBA gives in Excel:
+/// <c>Len</c> of an <c>Object</c> variable that holds an object whose default member returns an object is error 458;
 /// <c>IIf</c> of an object with no default member as its condition is 438, after both of its parts are evaluated, as the arguments of a call are; and the
 /// same object as a part is returned, with no error.
 /// </summary>
@@ -40,14 +40,14 @@ public sealed class IIfAndLenOfObjectEngineTests
         return observed;
     }
 
-    // oracle default-member-value/DfltChain-Len-Object: Len of an Object variable holding an object whose default returns an object compiles, and raises 458.
+    // Len of an Object variable holding an object whose default returns an object compiles, and raises 458.
     [TestMethod]
     [DataRow(VBExecutionEngine.Interpreter)]
     [DataRow(VBExecutionEngine.Compiled)]
     public async Task LenOfAnObjectVariable_WhoseObjectsDefaultMemberReturnsAnObject_IsError458(VBExecutionEngine engine)
         => StringAssert.Contains(await RunAsync(engine, "Set o = New DfltChain", "v = Len(o)", "Debug.Print Err.Number"), "| 458 ");
 
-    // oracle default-member-value/IIf-NoDefault-Cond: 438, with both parts evaluated first (the Excel run counted 2 calls).
+    // 438, with both parts evaluated first: Excel counts 2 calls.
     [TestMethod]
     [DataRow(VBExecutionEngine.Interpreter)]
     [DataRow(VBExecutionEngine.Compiled)]
@@ -55,7 +55,7 @@ public sealed class IIfAndLenOfObjectEngineTests
         => StringAssert.Contains(
             await RunAsync(engine, "Set o = New Class1", "v = IIf(o, Mark(\"t\"), Mark(\"f\"))", "Debug.Print Err.Number; marks"), "438  2");
 
-    // oracle default-member-value/IIf-NoDefault-Part: IIf(True, o, "f") and IIf(False, "t", o) return the object; the other parts return "t" and "f".
+    // IIf(True, o, "f") and IIf(False, "t", o) return the object; the other parts return "t" and "f".
     [TestMethod]
     [DataRow(VBExecutionEngine.Interpreter)]
     [DataRow(VBExecutionEngine.Compiled)]

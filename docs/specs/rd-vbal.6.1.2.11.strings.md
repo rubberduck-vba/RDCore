@@ -565,9 +565,9 @@ parentheses or not, a field of a record, an element of an array - whose size is 
 
 An object of a variable declared as its class stands for what its default member returns, which is not a variable:
 `Len` of an object whose default member returns a `String` or a `Variant` counts its characters, and of one whose
-default member returns a number, a `Boolean` or a `Date` is `VBC09333`; one whose default member returns an object is
-read when it runs. An object in an `Object` variable or a `Variant` is late-bound, and its default value is measured as
-the table says. An object whose class has no default member is read when it runs: error `438`.
+default member returns a number, a `Boolean`, a `Date` or an object is `VBC09333`. An object in an `Object` variable or a
+`Variant` is late-bound, and its default value is measured as the table says; one whose default member returns an object
+is error `458` when it runs. An object whose class has no default member is read when it runs: error `438`.
 
 **VB6 differs from MS-VBA:** in a `Language=vb6` project `Len` and `LenB` of an object whose default member returns a
 number, a `Boolean` or a `Date` are no compile error: vb6.exe takes the object as its default member's value in a

@@ -161,7 +161,7 @@ public sealed class StdStrings(IRuntimeSession session) : IStdStringsModule
     // is the error ObjectDefaultMember.NoValue says (438, 450, or 13 for an object a default member returned); what the default member
     // raises is its error; and a chain of default members that does not end in a value is out of stack space, as it is to Let-coercion.
     // refusesAnObjectResult: Len and LenB raise error 458 when a default member returns an object, where the others read on to its own default member
-    // (Excel: oracle default-member-value/DfltChain-Len-Object).
+    // (measured in Excel).
     private bool TryReadValue(
         VBTypedValue argument, string member, string parameter, out VBTypedValue value, [NotNullWhen(false)] out IVBRaisableError? error,
         bool refusesAnObjectResult = false)

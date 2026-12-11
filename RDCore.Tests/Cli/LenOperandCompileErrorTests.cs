@@ -90,13 +90,13 @@ public sealed class LenOperandCompileErrorTests
     [DataRow("Dim o As Object: v = Len(o)")]
     public Task AStringOrAVariable_Compiles(string statement) => AssertCompiles(statement, Compiles);
 
-    // vb6.exe reads an object as its default member's value, taken as a Variant: Len(o) of a default Long 42 is 2 (parity-029). Where it and MS-VBA
+    // vb6.exe reads an object as its default member's value, taken as a Variant: Len(o) of a default Long 42 is 2. Where it and MS-VBA
     // disagree, a VB6 project follows vb6.exe: these are VariableRequired above, and compile here. What is no object stays refused.
     [TestMethod]
     [DataRow("Dim o As DfltNum: v = Len(o)", Compiles)]
     [DataRow("Dim o As DfltNum: v = LenB(o)", Compiles)]
     [DataRow("Dim o As Object: v = Len(o)", Compiles)]
-    // a default that returns an object: Excel refuses it (oracle default-member-value/DfltChain-Len), and a VB6 project keeps that until a vb6.exe row exists.
+    // a default that returns an object: Excel refuses it, and so does a VB6 project, which has no vb6.exe measurement that differs.
     [DataRow("Dim o As Outer: v = Len(o)", VariableRequired)]
     [DataRow("Dim o As Outer: v = LenB(o)", VariableRequired)]
     public Task InAVB6Project_AnObjectIsItsDefaultMembersValue(string statement, string expected) => AssertCompiles(statement, expected, vb6: true);

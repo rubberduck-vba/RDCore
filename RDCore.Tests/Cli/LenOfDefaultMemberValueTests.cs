@@ -8,9 +8,9 @@ namespace RDCore.Tests.Cli;
 
 /// <summary>
 /// <strong>MS-VBAL §5.6.2.2</strong> An object of a declared class where a value is expected stands for its default member's value, taken as a Variant:
-/// vb6.exe gives <c>Len(o)</c> = 2 and <c>IIf(o, "t", "f")</c> = "t" for a default <c>Value</c> of 42 (HexIDE's parity-029). Where vb6.exe and MS-VBA
+/// vb6.exe gives <c>Len(o)</c> = 2 and <c>IIf(o, "t", "f")</c> = "t" for a default <c>Value</c> of 42. Where vb6.exe and MS-VBA
 /// disagree, a VB6 project follows vb6.exe and any other follows MS-VBA: <c>Len(o)</c> and <c>LenB(o)</c> of that class are no compile error in a VB6
-/// project (<strong>§6.1.2.11.1.22</strong>), and give the length of the String form of the value - 2 characters for "42", and 4 bytes, which is what
+/// project (<strong>§6.1.2.11.1.22</strong>), and give the length of the String form of the value: 2 characters for "42", and 4 bytes, which is what
 /// <c>LenB</c> of an Object variable holding it gives in Excel too. <c>IIf</c>, <c>CStr</c> and <c>+</c> read the value in both.
 /// </summary>
 [TestClass]
