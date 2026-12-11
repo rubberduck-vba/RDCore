@@ -2,6 +2,8 @@ using RDCore.Runtime.Execution.Frames;
 using RDCore.Runtime.LanguageCore.Binding;
 using RDCore.Runtime.LanguageCore.Instructions;
 using RDCore.SDK.Model.AST.Statements;
+using RDCore.SDK.Model.Symbols.Abstract;
+using RDCore.SDK.Model.Types;
 
 namespace RDCore.Runtime.Compiled;
 
@@ -10,9 +12,10 @@ internal sealed partial class ProcedureAnalysis
 {
     // MS-VBAL §5.4.2.21: the With statement of a block of an object compiled code reads (an object variable of the activation or Me, an object field of
     // one of its records, a New of a class, or a call that returns an object), the block holding the reference it read, as the interpreter holds it
-    // (CompiledActivation.TryWith). A record, a Variant and anything else is the interpreter's statement, which evaluates the block's object and holds it in
-    // the frame: what compiled code did not read gives no reason but the statement's own. An object variable declared As New is read too, while it holds an
-    // object (WithStep.MakesObject).
+    // (CompiledActivation.TryWith); or of a record variable of the activation or a field path of one (RecordSubjectOf), where control enters the block only
+    // through its With (CompiledActivation.TryWithRecord). Any other record, a Variant and anything else is the interpreter's statement, which evaluates the
+    // block's object and holds it in the frame: what compiled code did not read gives no reason but the statement's own. An object variable declared As
+    // New is read too, while it holds an object (WithStep.MakesObject).
     private WithStep? WithOf(Instruction instruction)
     {
         if (instruction is not { Node: WithStatementNode with, End: not null })
@@ -23,7 +26,15 @@ internal sealed partial class ProcedureAnalysis
         var mark = _reasons.Count;
         var target = Bind(with.WithExpression);
         WithStep? step = null;
-        if (ObjectFieldOf(target) is { } field)
+        if (RecordSubjectOf(target) is { } subject)
+        {
+            if (EntersOnlyThroughItsWith(instruction))
+            {
+                _recordBlocks[instruction.Offset] = target;
+                step = new WithStep(instruction.Offset, Source: null) { Record = subject };
+            }
+        }
+        else if (ObjectFieldOf(target) is { } field)
         {
             step = new WithStep(instruction.Offset, new ObjectFieldNode(field));
         }
@@ -55,6 +66,51 @@ internal sealed partial class ProcedureAnalysis
         return step;
     }
 
+    // the record blocks compiled code opens, by the offset of their With statement, and each block's subject as bound: what `.X` in the block is a field of.
+    private readonly Dictionary<int, BoundNode> _recordBlocks = [];
+
+    // the body analyzed, which a record block's entries are looked for in (EntersOnlyThroughItsWith).
+    private InstructionList? _list;
+
+    // the subject of the record block of the instruction being analyzed, when compiled code opened it; none in any other block, whose `.X` the interpreter
+    // finds in the block's state.
+    private BoundNode? SubjectOfRecordBlock() => _enclosingWith is { } opener && _recordBlocks.TryGetValue(opener, out var subject) ? subject : null;
+
+    // MS-VBAL §5.4.2.21: the subject of a record block compiled code opens - a record variable of the activation, or a field path of one (`With r.Inner`) -
+    // as a path from its holder; none for a subject whose own path starts at the enclosing block (`With .Inner`), an element, or anything else.
+    private FieldPath? RecordSubjectOf(BoundNode target)
+    {
+        if (target is BoundVariable { Variable: ITypedSymbol { ResolvedType: VBUserDefinedType declared } } variable && RecordSlotOf(variable) is { } slot)
+        {
+            return new FieldPath(slot, [], declared);
+        }
+
+        return target is BoundMember { Owner: not null } member && RootsInAVariable(member) && RecordFieldOf(member) is ({ } path, VBUserDefinedType)
+            ? path
+            : null;
+
+        static bool RootsInAVariable(BoundNode node) => node is BoundVariable || node is BoundMember { Owner: { } owner } && RootsInAVariable(owner);
+    }
+
+    // whether control reaches the block of a record only through its With statement, which gives the interpreter its state: a block entered otherwise has
+    // none, and `.X` raises 91 there (observed in Excel), which a field bound to the subject would not. Any On Error GoTo a label or Resume Next, any
+    // Resume, and any GoSub in the procedure may enter it otherwise - a handler or a return point inside it, after its End With ran too - and so does a
+    // jump from outside it to a label inside it, GoTo or a label of an On...GoTo list. A jump out of it does not enter it.
+    private bool EntersOnlyThroughItsWith(Instruction opener)
+    {
+        var items = _list!.Items;
+        if (items.Any(item => item.Kind is InstructionKind.OnErrorGoTo or InstructionKind.OnErrorResumeNext or InstructionKind.ResumeCurrentStatement
+            or InstructionKind.ResumeNext or InstructionKind.ResumeLabel or InstructionKind.GoSub or InstructionKind.GoSubTable))
+        {
+            return false;
+        }
+
+        var (first, end) = (opener.Offset + 1, opener.End!.Value);
+        bool Inside(int? offset) => offset is { } at && at >= first && at < end;
+        return !items.Any(item => !Inside(item.Offset) && item.Kind is InstructionKind.Jump or InstructionKind.JumpTable
+            && (Inside(item.Target) || item.Targets.Any(Inside)));
+    }
+
     // MS-VBAL §5.4.2.21: the End With of the block opened at the With statement it matches, which compiled code does (CompiledActivation.TryEndWith).
     private static EndWithStep? EndWithOf(Instruction instruction)
         => instruction.Matching is { } opener ? new EndWithStep(instruction.Offset, opener) : null;
@@ -82,6 +138,14 @@ internal sealed record class WithStep(int Offset, ObjectOperand? Source) : Compi
     /// makes the object the variable is given (MS-VBAL §5.2.3.1.4) and holds it (<c>CompiledActivation.TryWith</c>).
     /// </summary>
     public bool MakesObject { get; init; }
+
+    /// <summary>
+    /// The record the block is of, as a path from the holder of a record variable of the activation (MS-VBAL §5.4.2.21): the variable itself, with no
+    /// index, or a field of it that is a record. The block's state is that record, in the block of the holder's record
+    /// (<c>CompiledActivation.TryWithRecord</c>); a member of the block is that field of the subject, bound as the analysis binds it
+    /// (<c>ProcedureAnalysis.RecordFieldOf</c>).
+    /// </summary>
+    public FieldPath? Record { get; init; }
 }
 
 /// <summary>

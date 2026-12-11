@@ -24,9 +24,28 @@ public sealed class CompiledWithRecordTests
     private static async Task AssertPrintsAsync(string expected, params string[] lines)
         => await AssertAlikeAsync(Program(lines), expected: expected);
 
+    // the program run both ways, alike, printing expected; and procedure run in compiled code, which runs each of the lines named: the With statement, its
+    // End With, and the statements that read or write a field through the block. The interpreter runs none of them alone.
+    private static async Task AssertCompiledAsync(string expected, string procedure, string[] compiled, params string[] lines)
+    {
+        var program = Program(lines);
+        var results = await AssertAlikeAsync(program, expected: expected);
+        Assert.IsTrue(results.TryGetValue(procedure, out var result), $"{procedure} was not called");
+        Assert.IsNotNull(result.Body, $"{procedure}: {string.Join("; ", result.Reasons.Select(reason => $"{reason.Kind} {reason.Detail}"))}");
+
+        var source = program.Split("\r\n");
+        foreach (var line in compiled)
+        {
+            var at = Array.IndexOf(source, line);
+            Assert.IsTrue(at >= 0, $"the program has no line '{line}'");
+            var stepped = result.Stepped.Where(reason => reason.Location?.Range.Start.Line == at).Select(reason => $"{reason.Kind} {reason.Detail}");
+            Assert.AreEqual(string.Empty, string.Join("; ", stepped), $"what of '{line.Trim()}' the interpreter runs alone");
+        }
+    }
+
     [TestMethod]
     public async Task AFieldOfALocalRecord_ReadAndWrittenThroughTheBlock_IsTheVariablesField()
-        => await AssertPrintsAsync("1|3|",
+        => await AssertCompiledAsync("1|3|", "Main", ["    With R", "        .X = 1", "        .Y = .X + 2", "    End With"],
             "Public Sub Main()",
             "    Dim R As TP",
             "    With R",
@@ -40,7 +59,7 @@ public sealed class CompiledWithRecordTests
 
     [TestMethod]
     public async Task AFieldOfAByRefParameter_WrittenThroughTheBlock_IsTheCallersField()
-        => await AssertPrintsAsync("6|2|",
+        => await AssertCompiledAsync("6|2|", "Bump", ["    With Q", "        .X = .X + 5", "        .Y = .Y + 2", "    End With"],
             "Public Sub Main()",
             "    Dim R As TP",
             "    R.X = 1",
@@ -58,7 +77,7 @@ public sealed class CompiledWithRecordTests
 
     [TestMethod]
     public async Task AFieldOfAModuleRecord_WrittenThroughTheBlock_IsTheModulesField()
-        => await AssertPrintsAsync("7|",
+        => await AssertCompiledAsync("7|", "Set7", ["    With G", "        .X = 7", "    End With"],
             "Public Sub Main()",
             "    Set7",
             "    Say G.X",
@@ -72,7 +91,7 @@ public sealed class CompiledWithRecordTests
 
     [TestMethod]
     public async Task AFieldOfARecordField_WrittenThroughTheBlock_IsTheFieldOfTheVariable()
-        => await AssertPrintsAsync("0|4|5|0|",
+        => await AssertCompiledAsync("0|4|5|0|", "Main", ["    With R.P", "        .X = 4", "        .Y = .X + 1", "    End With"],
             "Public Sub Main()",
             "    Dim R As TQ",
             "    With R.P",
@@ -89,7 +108,7 @@ public sealed class CompiledWithRecordTests
     // Excel writes .Y through RtlMoveMemory after r = q in With r.P, and finds it in r: the block stays on r's field, which now holds q's.
     [TestMethod]
     public async Task ARecordLetToTheVariableInsideTheBlock_LeavesTheBlockOnTheVariable()
-        => await AssertPrintsAsync("11|12|70|14|",
+        => await AssertCompiledAsync("11|12|70|14|", "Main", ["    With R.P", "        .Y = 70", "    End With"],
             "Public Sub Main()",
             "    Dim R As TQ, Q As TQ",
             "    R.A = 1: R.P.X = 2: R.P.Y = 3: R.D = 4",
@@ -107,7 +126,7 @@ public sealed class CompiledWithRecordTests
 
     [TestMethod]
     public async Task ForBoundsReadThroughTheBlock_AreTheVariablesFields()
-        => await AssertPrintsAsync("2|3|4|9|",
+        => await AssertCompiledAsync("2|3|4|9|", "Main", ["    With R", "        For I = .X To .Y", "    End With"],
             "Public Sub Main()",
             "    Dim R As TP, I As Long, S As Long",
             "    R.X = 2: R.Y = 4",
@@ -280,7 +299,7 @@ public sealed class CompiledWithRecordTests
 
     [TestMethod]
     public async Task ARecordLetToTheVariable_ReplacesAnArrayFieldReadThroughTheBlock()
-        => await AssertPrintsAsync("2:95|96|",
+        => await AssertCompiledAsync("2:95|96|", "Main", ["    With D", "    End With"],
             "Public Sub Main()",
             "    Dim D As TD, R As TD",
             "    ReDim D.Dyn(1): D.Dyn(1) = 5",

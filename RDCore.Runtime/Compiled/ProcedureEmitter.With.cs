@@ -12,6 +12,12 @@ internal sealed partial class ProcedureEmitter
     private void EmitWith(WithStep with)
     {
         var failure = RecoverAt(with.Offset);
+        if (with.Record is { } record)
+        {
+            EmitRecordWith(with.Offset, record, failure);
+            return;
+        }
+
         var source = with.SourceCall is { } call ? EmitObjectCall(call, FailureAt(with.Offset))
             : with.SourceNew is { } made ? EmitNew(made)
             : EmitObjectOperand(with.Source!, failure);
@@ -21,6 +27,26 @@ internal sealed partial class ProcedureEmitter
         _il.Emit(with.MakesObject ? OpCodes.Ldc_I4_1 : OpCodes.Ldc_I4_0);
         _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.TryWith))!);
         _il.Emit(OpCodes.Brfalse, Fail(failure));
+    }
+
+    // CompiledActivation.TryWithRecord of the record the path names - the holder's record, or a field of it that is a record - in the block of the holder's
+    // record: a With it declines is the interpreter's alone, and compiled code goes on after it.
+    private void EmitRecordWith(int offset, FieldPath record, Label failure)
+    {
+        _il.Emit(OpCodes.Ldarg_0);
+        _il.Emit(OpCodes.Ldc_I4, offset);
+        _il.Emit(OpCodes.Ldloc, _records[record.Holder]);
+        _il.Emit(OpCodes.Call, Records.GetMethod(nameof(RecordOperations.RecordIn))!);
+        foreach (var index in record.Indexes)
+        {
+            _il.Emit(OpCodes.Ldc_I4, index);
+            _il.Emit(OpCodes.Call, Records.GetMethod(nameof(RecordOperations.FieldRecord))!);
+        }
+
+        _il.Emit(OpCodes.Ldloc, _records[record.Holder]);
+        _il.Emit(OpCodes.Call, Records.GetMethod(nameof(RecordOperations.RecordIn))!);
+        _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.TryWithRecord))!);
+        _il.Emit(OpCodes.Brfalse, failure);
     }
 
     // CompiledActivation.TryEndWith: an End With it declines is the interpreter's alone, and compiled code goes on after it.

@@ -284,7 +284,7 @@ internal sealed partial class ProcedureAnalysis
 
     private void Analyze(InstructionList list)
     {
-        Length = list.Items.Length;
+        (_list, Length) = (list, list.Items.Length);
         if (!AnalyzeSignature())
         {
             return;
