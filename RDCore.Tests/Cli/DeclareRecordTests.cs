@@ -159,4 +159,23 @@ public sealed class DeclareRecordTests
             "Debug.Print copy.Contents.Weight",
             "Debug.Print copy.Values(1) & \" \" & copy.Values(2) & \" \" & copy.Values(3)",
             "Debug.Print copy.Name"));
+
+    // fixed-size arrays are the record's data where they are: after the fields before them, on their elements' boundary, and each whole when two arrays of
+    // bytes follow each other. Framed puts its Integer at 0, its Longs at 4, its two pairs of bytes at 20 and 22, and is 24 bytes in all: read from bytes
+    // 0 to 23, the Integer is 256 (bytes 0 and 1), the first Long 117835012 (bytes 4 to 7) and the last 319951120 (bytes 16 to 19).
+    [TestMethod]
+    public async Task FixedArrayFields_AreTheRecordsDataWhereTheyAre_WhenReadFromBytes()
+        => CollectionAssert.AreEqual(new[] { "256 117835012 319951120 20 21 22 23" }, await Run(
+            string.Join("\r\n",
+                "Private Type Framed",
+                "    Head As Integer",
+                "    Data(0 To 3) As Long",
+                "    Flags(0 To 1) As Byte",
+                "    Tail(0 To 1) As Byte",
+                "End Type",
+                "Private Declare PtrSafe Sub CopyMemory Lib \"kernel32\" Alias \"RtlMoveMemory\" (destination As Any, source As Any, ByVal length As LongPtr)"),
+            "Dim r As Framed, b(23) As Byte, i As Long",
+            "For i = 0 To 23: b(i) = i: Next",
+            "CopyMemory r, b(0), 24",
+            "Debug.Print r.Head & \" \" & r.Data(0) & \" \" & r.Data(3) & \" \" & r.Flags(0) & \" \" & r.Flags(1) & \" \" & r.Tail(0) & \" \" & r.Tail(1)"));
 }
