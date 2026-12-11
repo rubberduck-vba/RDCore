@@ -2,7 +2,6 @@ using System.IO.Abstractions.TestingHelpers;
 using System.Text;
 using OmniSharp.Extensions.LanguageServer.Protocol;
 using OmniSharp.Extensions.LanguageServer.Protocol.Models;
-using RDCore.Forms.Porting;
 using RDCore.Forms.Xaml;
 using RDCore.SDK.Client;
 using RDCore.SDK.Platform.Protocol;
@@ -29,13 +28,9 @@ public sealed class FormPorterTests
 
     private static Uri ModuleOf(string name) => new UriBuilder(Root) { Fragment = name }.Uri;
 
-    // a workspace whose only module is a form with the designer the .frm declares, as the platform reads it.
-    private static WorkspaceComposition Composition(string name, string text, byte[]? companion)
-    {
-        var composed = WorkspaceSymbolResolver.ComposeWithScopes(Root, [], new IntrinsicSymbolResolver(), true);
-        var designers = new Dictionary<string, FormDescriptor> { [ModuleOf(name).AbsoluteUri] = FormDesigner.Read(text, companion ?? [])! };
-        return composed with { Designers = designers };
-    }
+    // the designer half reads the .frm itself, so the workspace needs no designer.
+    private static WorkspaceComposition Composition()
+        => WorkspaceSymbolResolver.ComposeWithScopes(Root, [], new IntrinsicSymbolResolver(), true);
 
     private static MockFileSystem Files(params (string Name, byte[] Bytes)[] files)
         => new(files.ToDictionary(file => PathOf(file.Name), file => new MockFileData(file.Bytes)));
@@ -43,18 +38,14 @@ public sealed class FormPorterTests
     private static FormPortRequest Request(MockFileSystem files, string name, bool unsaved = false)
     {
         var text = Windows1252.GetString(files.File.ReadAllBytes(PathOf(name + ".frm")));
+        var frx = PathOf(name + ".frx");
         return new FormPortRequest(ModuleOf(name), new Uri(PathOf(name + ".frm")), text, unsaved,
-            uri => files.File.Exists(uri.LocalPath), uri => files.File.Exists(uri.LocalPath) ? files.File.ReadAllBytes(uri.LocalPath) : null);
+            uri => files.File.Exists(uri.LocalPath), files.File.Exists(frx) ? files.File.ReadAllBytes(frx) : null);
     }
 
-    // the port of the form on the files, in a workspace composed when its designer read as the fixture's, or as the text says (composed), whatever the files
-    // hold now.
-    private static FormPort Port(MockFileSystem files, string name, bool unsaved = false, string? composed = null)
-    {
-        var request = Request(files, name, unsaved);
-        var frx = name is "ExampleView" or "Intrinsics" ? UnattendedRunTests.Fixture(name + ".frx") : null;
-        return FormPorter.Port(request, Composition(name, composed ?? request.Text, frx));
-    }
+    // the port of the form on the files, as they are.
+    private static FormPort Port(MockFileSystem files, string name, bool unsaved = false)
+        => FormPorter.Port(Request(files, name, unsaved), Composition());
 
     private static async Task ApplyAsync(MockFileSystem files, FormPort port)
     {
@@ -145,15 +136,11 @@ public sealed class FormPorterTests
     }
 
     [TestMethod]
-    public void AModuleThatIsNoFormOfTheComposition_IsRefused()
+    public void AFileWithNoDesignerBlock_IsRefused_AsNoForm()
     {
-        var files = Files(("ExampleView.frm", UnattendedRunTests.Fixture("ExampleView.frm")));
-        var request = Request(files, "ExampleView");
+        var files = Files(("Plain.frm", Windows1252.GetBytes("Attribute VB_Name = \"Plain\"\r\nOption Explicit\r\n")));
 
-        // a module of the same name, with no designer in the composition.
-        var port = FormPorter.Port(request, WorkspaceSymbolResolver.ComposeWithScopes(Root, [], new IntrinsicSymbolResolver(), true));
-
-        AssertRefused(port, "portForm.notAForm");
+        AssertRefused(Port(files, "Plain"), "portForm.notAForm");
     }
 
     [TestMethod]
@@ -185,10 +172,10 @@ public sealed class FormPorterTests
     [TestMethod]
     public void AFileWithNoFormInIt_IsRefused()
     {
-        // the workspace was composed from a form, and the file is now a designer that is not terminated.
+        // a designer that is not terminated: refused for that, not for being no form.
         var files = Files(("Grid.frm", Windows1252.GetBytes("VERSION 5.00\r\nBegin VB.Form Grid\r\n   Caption = \"x\"\r\n")));
 
-        AssertRefused(Port(files, "Grid", composed: UnmodelledControl), "portForm.unreadable");
+        AssertRefused(Port(files, "Grid"), "portForm.unreadable");
     }
 
     [TestMethod]
@@ -202,22 +189,37 @@ public sealed class FormPorterTests
 
         Assert.IsFalse(port.IsRefused, "the port is not refused for it");
         Assert.IsTrue(files.File.Exists(PathOf("Intrinsics.frx")));
-        Assert.IsTrue(port.Findings.Any(finding => finding.Notice.Code == "portForm.companionKept"));
-        Assert.IsTrue(port.Findings.Any(finding => finding.Notice.Code == "portForm.missingRecord"), "and the read says which records");
+        Assert.IsTrue(port.Findings.Any(finding => finding.Code == "portForm.companionKept"));
+        Assert.IsTrue(port.Findings.Any(finding => finding.Code == "portForm.missingRecord"), "and the read says which records");
     }
 
     [TestMethod]
-    public async Task AUserFormFrxThatCannotBeReadInFull_IsKept_WithANotice()
+    public async Task AUserFormWhoseFrxIsTruncated_IsPorted_AndItsFrxIsKept_WithANotice()
     {
-        var frm = UnattendedRunTests.Fixture("ExampleView.frm");
-        var files = Files(("ExampleView.frm", frm), ("ExampleView.frx", UnattendedRunTests.Fixture("ExampleView.frx")[..30]));
+        var files = Files(
+            ("ExampleView.frm", UnattendedRunTests.Fixture("ExampleView.frm")), ("ExampleView.frx", UnattendedRunTests.Fixture("ExampleView.frx")[..30]));
 
         var port = Port(files, "ExampleView");
         await ApplyAsync(files, port);
 
         Assert.IsFalse(port.IsRefused);
         Assert.IsTrue(files.File.Exists(PathOf("ExampleView.frx")));
-        Assert.IsTrue(port.Findings.Any(finding => finding.Notice.Code == "portForm.companionKept"));
+        Assert.IsTrue(files.File.Exists(PathOf("ExampleView.xaml")));
+        Assert.IsTrue(port.Findings.Any(finding => finding.Code == "portForm.companionKept"));
+    }
+
+    [TestMethod]
+    public async Task AUserFormWhoseFrxIsMissing_IsPorted_WithAFindingAndNothingToDelete()
+    {
+        var files = Files(("ExampleView.frm", UnattendedRunTests.Fixture("ExampleView.frm")));
+
+        var port = Port(files, "ExampleView");
+        await ApplyAsync(files, port);
+
+        Assert.IsFalse(port.IsRefused);
+        Assert.IsTrue(files.File.Exists(PathOf("ExampleView.xaml")));
+        Assert.IsTrue(port.Findings.Any(finding => finding.Code == "portForm.missingCompanion"));
+        Assert.IsFalse(port.Edit.DocumentChanges!.Any(change => change.IsDeleteFile));
     }
 
     [TestMethod]
@@ -232,40 +234,40 @@ public sealed class FormPorterTests
     }
 
     [TestMethod]
-    public void AFinding_IsANote_WithTheSeverityTheFormsLibraryGives_AtTheLineItIsAbout()
+    public void AFinding_IsANote_AtTheLineItIsAbout()
     {
         var files = Files(("Grid.frm", Windows1252.GetBytes(UnmodelledControl)));
 
         var findings = Port(files, "Grid").Findings;
-        var finding = findings.Single(each => each.Notice.Code == "portForm.unmodelledClass");
+        var finding = findings.Single(each => each.Code == "portForm.unmodelledClass");
 
-        Assert.IsTrue(findings.All(each => each.Notice.Kind == RefactorNoticeKind.Note), string.Join(", ", findings.Select(each => each.Notice.Code)));
-        Assert.AreEqual(PortDiagnosticSeverity.Information, finding.Severity);
-        Assert.AreEqual(3, finding.Notice.Location!.Value.Range.Start.Line, "the Begin line, 0-based");
-        Assert.AreEqual(new Uri(PathOf("Grid.frm")), finding.Notice.Location!.Value.Uri);
+        Assert.IsTrue(findings.All(each => each.Kind == RefactorNoticeKind.Note), string.Join(", ", findings.Select(each => each.Code)));
+        Assert.AreEqual(3, finding.Location!.Value.Range.Start.Line, "the Begin line, 0-based");
+        Assert.AreEqual(new Uri(PathOf("Grid.frm")), finding.Location!.Value.Uri);
     }
 
     [TestMethod]
-    public void TheRetainedShare_IsTheCodeHalfsShareOfTheFile()
+    public void AFileThatKeepsMostOfItsText_HasNoHistoryNotice()
     {
         var frm = UnattendedRunTests.Fixture("ExampleView.frm");
-        var files = Files(("ExampleView.frm", frm));
+        var files = Files(("ExampleView.frm", frm), ("ExampleView.frx", UnattendedRunTests.Fixture("ExampleView.frx")));
 
         var port = Port(files, "ExampleView");
 
-        Assert.AreEqual((double)FromLine(frm, "Attribute VB_Name").Length / frm.Length, port.Retained, 1e-9);
-        Assert.IsFalse(port.Findings.Any(finding => finding.Notice.Code == "portForm.historyWeak"), "a file that keeps most of its text has no warning");
+        Assert.IsGreaterThan(FormPorter.HistoryThreshold, (double)FromLine(frm, "Attribute VB_Name").Length / frm.Length, "the fixture keeps most of its text");
+        Assert.IsFalse(port.Findings.Any(finding => finding.Code == "portForm.historyWeak"));
     }
 
     [TestMethod]
     public void AFileThatKeepsLessThanTheThreshold_SaysSo_WithTheRecipe_AndRunsNoGit()
     {
-        var files = Files(("Intrinsics.frm", UnattendedRunTests.Fixture("Intrinsics.frm")), ("Intrinsics.frx", UnattendedRunTests.Fixture("Intrinsics.frx")));
+        var frm = UnattendedRunTests.Fixture("Intrinsics.frm");
+        var files = Files(("Intrinsics.frm", frm), ("Intrinsics.frx", UnattendedRunTests.Fixture("Intrinsics.frx")));
 
         var port = Port(files, "Intrinsics");
 
-        Assert.IsLessThan(FormPorter.HistoryThreshold, port.Retained);
-        var weak = port.Findings.Single(finding => finding.Notice.Code == "portForm.historyWeak").Notice;
+        Assert.IsLessThan(FormPorter.HistoryThreshold, (double)FromLine(frm, "Attribute VB_Name").Length / frm.Length, "the fixture keeps little of its text");
+        var weak = port.Findings.Single(finding => finding.Code == "portForm.historyWeak");
         Assert.AreEqual(RefactorNoticeKind.Note, weak.Kind);
         StringAssert.Contains(weak.Message, "git add -A");
         StringAssert.Contains(weak.Message, "git log --follow");

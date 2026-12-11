@@ -22,17 +22,9 @@ namespace RDCore.Symbols;
 /// <param name="Form">The form's <c>.frm</c> file.</param>
 /// <param name="Text">The <c>.frm</c> file's text, as the client has it.</param>
 /// <param name="Unsaved"><see langword="true"/> when the client holds changes of the form that are not saved: the port is of the file as it is.</param>
-/// <param name="Exists">Whether a file exists.</param>
-/// <param name="ReadBytes">The bytes of a file, <see langword="null"/> when it does not exist; the file system's own rules for a name's case apply.</param>
-public sealed record FormPortRequest(
-    Uri Module, Uri Form, string Text, bool Unsaved, Func<Uri, bool> Exists, Func<Uri, byte[]?> ReadBytes);
-
-/// <summary>
-/// One thing a port reports about the form it ported, with how much it costs the port.
-/// </summary>
-/// <param name="Notice">The finding, always a <see cref="RefactorNoticeKind.Note"/>; its code is <c>portForm.</c> and the finding's kind.</param>
-/// <param name="Severity">What the Forms library says of it.</param>
-public sealed record FormPortFinding(RefactorNotice Notice, PortDiagnosticSeverity Severity);
+/// <param name="Exists">Whether a file exists: asked of the <c>.rdform</c> and the <c>.xaml</c> the port would make.</param>
+/// <param name="Companion">The bytes of the <c>.frx</c> the <c>.frm</c> cites, <see langword="null"/> when there is none.</param>
+public sealed record FormPortRequest(Uri Module, Uri Form, string Text, bool Unsaved, Func<Uri, bool> Exists, byte[]? Companion);
 
 /// <summary>
 /// What a port of a form to RDForms makes: the edit that does it, and what it reports. A port that is refused makes an empty edit and a
@@ -40,11 +32,11 @@ public sealed record FormPortFinding(RefactorNotice Notice, PortDiagnosticSeveri
 /// </summary>
 /// <param name="Edit">The edit, empty when the port is refused.</param>
 /// <param name="Refusal">Why the port is refused, as a <see cref="RefactorNoticeKind.Refusal"/>; <see langword="null"/> when it is not.</param>
-/// <param name="Findings">What the form's designer read reports, and what the port says of its own files.</param>
-/// <param name="Retained">
-/// The share of the <c>.frm</c> file's text that the <c>.rdform</c> keeps, from 0 to 1: what git measures to follow a rename. 0 when the port is refused.
+/// <param name="Findings">
+/// What the form's designer read reports, and what the port says of its own files: each a <see cref="RefactorNoticeKind.Note"/> whose code is
+/// <c>portForm.</c> and the finding's kind.
 /// </param>
-public sealed record FormPort(WorkspaceEdit Edit, RefactorNotice? Refusal, IReadOnlyList<FormPortFinding> Findings, double Retained)
+public sealed record FormPort(WorkspaceEdit Edit, RefactorNotice? Refusal, IReadOnlyList<RefactorNotice> Findings)
 {
     /// <summary>
     /// Whether the port is refused.
@@ -73,7 +65,7 @@ public static class FormPorter
     /// <summary>
     /// The share of the <c>.frm</c> a <c>.rdform</c> must keep for git to follow the rename with its default similarity (50%), with a margin: 60%.
     /// </summary>
-    public const double HistoryThreshold = 0.6;
+    internal const double HistoryThreshold = 0.6;
 
     private static readonly ResourceManager Messages = new("RDCore.Symbols.Forms.FormPortMessages", typeof(FormPorter).Assembly);
 
@@ -81,7 +73,7 @@ public static class FormPorter
     /// Ports a form.
     /// </summary>
     /// <param name="request">The form and the files it reads.</param>
-    /// <param name="composition">The workspace the form is in; its designer says which form it is.</param>
+    /// <param name="composition">The workspace the form is in. The designer half reads the <c>.frm</c> itself; the code half binds through it.</param>
     /// <returns>The edit and what it reports, or the refusal.</returns>
     public static FormPort Port(FormPortRequest request, WorkspaceComposition composition)
     {
@@ -91,8 +83,11 @@ public static class FormPorter
         var rdform = new Uri(Path.ChangeExtension(frm, ProjectModuleKinds.RDFormsModuleExtension));
         var xaml = new Uri(FormDesigner.RDFormsDocumentOf(rdform.LocalPath));
 
-        if (composition.DesignerOf(request.Module) is not { Kind: FormDesignerKind.MSForms or FormDesignerKind.VisualBasic6 } designer
-            || !string.Equals(Path.GetExtension(frm), ".frm", StringComparison.OrdinalIgnoreCase))
+        // the kind of designer is the .frm's own header's, as the platform reads a form's header: the composition's designer is null for a form it could
+        // not read, and that form is refused for what is wrong with it, not for being no form.
+        var classId = ModuleHeader.DesignerOf(request.Text)?.Class.ClassId;
+        if (!string.Equals(Path.GetExtension(frm), ".frm", StringComparison.OrdinalIgnoreCase)
+            || ModuleHeader.DesignerOf(request.Text) is null || classId is { } other && other != FormDesigner.MSFormsClassId)
         {
             return Refused("NotAForm", name);
         }
@@ -110,12 +105,11 @@ public static class FormPorter
             }
         }
 
-        var companion = CompanionOf(request);
-        var (form, moduleText, moduleLine, findings, lost) = Read(designer.Kind, request.Form, request.Text, companion?.Bytes);
+        var companion = FormDesigner.CompanionPathOf(frm, request.Text) is { } path ? new Uri(path) : null;
+        var (form, moduleText, moduleLine, findings, lost, error) = Read(classId is not null, request.Form, request.Text, request.Companion);
         if (form is null || moduleText.Length == 0)
         {
-            var why = findings.FirstOrDefault(finding => finding.Severity == PortDiagnosticSeverity.Error)?.Notice.Message ?? string.Empty;
-            return Refused("Unreadable", name, why);
+            return Refused("Unreadable", name, error ?? string.Empty);
         }
 
         if (!ReferenceEquals(form.Root.Class, ComponentClasses.Form))
@@ -136,15 +130,15 @@ public static class FormPorter
         };
 
         var notices = findings.ToList();
-        if (companion is { Bytes: not null } read)
+        if (companion is { } cited && request.Companion is not null)
         {
             if (lost)
             {
-                notices.Add(Note("CompanionKept", Path.GetFileName(read.Uri.LocalPath)));
+                notices.Add(Note("CompanionKept", Path.GetFileName(cited.LocalPath)));
             }
             else
             {
-                changes.Add(new(new DeleteFile { Uri = DocumentUri.From(read.Uri) }));
+                changes.Add(new(new DeleteFile { Uri = DocumentUri.From(cited) }));
             }
         }
 
@@ -155,80 +149,47 @@ public static class FormPorter
                 Path.GetFileName(rdform.LocalPath), HistoryThreshold.ToString("P0", CultureInfo.CurrentUICulture)));
         }
 
-        return new FormPort(new WorkspaceEdit { DocumentChanges = new Container<WorkspaceEditDocumentChange>(changes) }, null, notices, retained);
+        return new FormPort(new WorkspaceEdit { DocumentChanges = new Container<WorkspaceEditDocumentChange>(changes) }, null, notices);
 
-        FormPortFinding Note(string kind, params string[] arguments) => new(new RefactorNotice
+        RefactorNotice Note(string kind, params string[] arguments) => new()
         {
             Code = Code(kind), Kind = RefactorNoticeKind.Note, Message = Format(kind, arguments), Location = new SourceLocation(request.Form, default),
-        }, PortDiagnosticSeverity.Information);
+        };
 
         FormPort Refused(string kind, params string[] arguments) => new(new WorkspaceEdit(), new RefactorNotice
         {
             Code = Code(kind), Kind = RefactorNoticeKind.Refusal, Message = Format(kind, arguments), Location = new SourceLocation(request.Form, default),
-        }, [], 0);
-    }
-
-    // the companion the .frm cites, and its bytes where it is there; a name that is a rooted path or holds a NUL is not looked for.
-    private static (Uri Uri, byte[]? Bytes)? CompanionOf(FormPortRequest request)
-    {
-        FormDesignerReference? cited;
-        try
-        {
-            cited = FormDesigner.CompanionOf(request.Text);
-        }
-        catch (FormDesignerFormatException)
-        {
-            return null;
-        }
-
-        if (cited is null || cited.FileName.Contains('\0') || Path.IsPathRooted(cited.FileName))
-        {
-            return null;
-        }
-
-        var uri = new Uri(Path.GetFullPath(Path.Combine(Path.GetDirectoryName(request.Form.LocalPath) ?? "", cited.FileName)));
-        return (uri, request.ReadBytes(uri));
+        }, []);
     }
 
     // the form, the part of the file after the designer block and its first line, what the read reports, and whether it lost what the companion holds.
-    private static (FormDefinition? Form, string ModuleText, int ModuleLine, IReadOnlyList<FormPortFinding> Findings, bool Lost) Read(
-        FormDesignerKind kind, Uri file, string text, byte[]? companion)
+    // Error is the reader's: the file holds no form it can read, and its message is the refusal's reason.
+    private static (FormDefinition? Form, string ModuleText, int ModuleLine, IReadOnlyList<RefactorNotice> Findings, bool Lost, string? Error) Read(
+        bool userForm, Uri file, string text, byte[]? companion)
     {
         // a finding of a line of the designer file is at the start of that line; one of an MSForms control is of no line.
-        FormPortFinding Finding(string name, string message, int? line, PortDiagnosticSeverity severity) => new(new RefactorNotice
+        RefactorNotice Finding(string name, string message, int? line) => new()
         {
             Code = Code(name), Kind = RefactorNoticeKind.Note, Message = message,
             Location = line is { } at ? new SourceLocation(file, new SourceRange(new SourcePosition(at - 1, 0), new SourcePosition(at - 1, 0))) : null,
-        }, severity);
+        };
 
-        if (kind == FormDesignerKind.MSForms)
+        if (userForm)
         {
             var import = MSFormsFormReader.Read(text, companion);
-            return (import.Form, import.ModuleText, import.ModuleLine, [.. import.Diagnostics.Select(diagnostic => Finding(
-                diagnostic.Kind.ToString(), diagnostic.Message, null, SeverityOf(diagnostic.Severity)))],
+            return (import.Form, import.ModuleText, import.ModuleLine,
+                [.. import.Diagnostics.Select(diagnostic => Finding(diagnostic.Kind.ToString(), diagnostic.Message, null))],
                 import.Diagnostics.Any(diagnostic => diagnostic.Kind
-                    is MSFormsImportDiagnosticKind.MissingCompanion or MSFormsImportDiagnosticKind.UnreadableDesignerData));
+                    is MSFormsImportDiagnosticKind.MissingCompanion or MSFormsImportDiagnosticKind.UnreadableDesignerData),
+                import.Diagnostics.FirstOrDefault(diagnostic => diagnostic.Severity == MSFormsImportSeverity.Error)?.Message);
         }
 
         var read = VB6FormReader.Read(text, companion);
-        return (read.Form, read.ModuleText, read.ModuleLine, [.. read.Diagnostics.Select(diagnostic => Finding(
-            diagnostic.Kind.ToString(), diagnostic.Message, diagnostic.Line, SeverityOf(diagnostic.Severity)))],
-            read.Diagnostics.Any(diagnostic => diagnostic.Kind is VB6ImportDiagnosticKind.MissingCompanion or VB6ImportDiagnosticKind.MissingRecord));
+        return (read.Form, read.ModuleText, read.ModuleLine,
+            [.. read.Diagnostics.Select(diagnostic => Finding(diagnostic.Kind.ToString(), diagnostic.Message, diagnostic.Line))],
+            read.Diagnostics.Any(diagnostic => diagnostic.Kind is VB6ImportDiagnosticKind.MissingCompanion or VB6ImportDiagnosticKind.MissingRecord),
+            read.Diagnostics.FirstOrDefault(diagnostic => diagnostic.Severity == VB6ImportSeverity.Error)?.Message);
     }
-
-    private static PortDiagnosticSeverity SeverityOf(VB6ImportSeverity severity) => severity switch
-    {
-        VB6ImportSeverity.Error => PortDiagnosticSeverity.Error,
-        VB6ImportSeverity.Warning => PortDiagnosticSeverity.Warning,
-        _ => PortDiagnosticSeverity.Information,
-    };
-
-    private static PortDiagnosticSeverity SeverityOf(MSFormsImportSeverity severity) => severity switch
-    {
-        MSFormsImportSeverity.Error => PortDiagnosticSeverity.Error,
-        MSFormsImportSeverity.Warning => PortDiagnosticSeverity.Warning,
-        _ => PortDiagnosticSeverity.Information,
-    };
 
     private static WorkspaceEditDocumentChange EditOf(Uri document, LspRange range, string text) => new(new TextDocumentEdit
     {
