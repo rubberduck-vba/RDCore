@@ -26,7 +26,9 @@ internal class RDCoreServerProxyFactory(IServiceProvider services)
             Services(platformComponent, configureServices, extensionInfo),
             services.GetRequiredService<IChildConnectionFactory>(),
             services.GetRequiredService<ILogger<RDCoreClientApp>>(),
-            extensionInfo);
+            extensionInfo,
+            // a child is started before its owner's workspace is settled, and initialized once it is.
+            services.GetRequiredService<WorkspaceSettled>().WaitAsync);
 
     // what the environment host says of its own accord - the lines a program prints, the dialogs it opens - is heard by the language server, whoever configured the proxy.
     // and what an extension asks of the platform - the runs of its sessions in the environment host, the modules of the workspace - is answered for that

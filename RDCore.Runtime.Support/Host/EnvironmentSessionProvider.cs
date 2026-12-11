@@ -164,20 +164,20 @@ public interface IEnvironmentSessionProvider
     IRuntimeSession Compose(RDCoreProject project, Uri workspaceRoot, IReadOnlyList<ReferencedProject>? referencedProjects = null);
 
     /// <summary>
-    /// Composes the session as <see cref="Compose(RDCoreProject, Uri, IReadOnlyList{ReferencedProject})"/> does, in a language the project is written in
-    /// from then on: its libraries, the implicit references of the language among them, are that language's. Every session composed after it is of that
-    /// language.
+    /// Composes the session as <see cref="Compose(RDCoreProject, Uri, IReadOnlyList{ReferencedProject})"/> does, in the environment given, which every
+    /// session composed after it is in too: the host's settings as its workspace settled them, in the language the project is written in
+    /// (<c>RuntimeEnvironmentProfile.Of</c>). Its libraries, the implicit references of the language among them, are that language's.
     /// </summary>
     /// <param name="project">The <c>.rdproj</c> project structure.</param>
     /// <param name="workspaceRoot">The workspace root the project's modules are relative to.</param>
-    /// <param name="language">The language the project is written in.</param>
+    /// <param name="environment">The environment the session runs in.</param>
     /// <param name="referencedProjects">The projects of the workspace the project references; none when omitted.</param>
     /// <param name="known">
     /// The modules of each file whose source is not read, by its <c>RelativeUri</c> in the project
     /// (<see cref="RDCore.SDK.Platform.Components.HostProjectReloadParams.KnownModules"/>); every file is read when omitted.
     /// </param>
-    IRuntimeSession Compose(RDCoreProject project, Uri workspaceRoot, SupportedLanguage language, IReadOnlyList<ReferencedProject>? referencedProjects = null,
-        IReadOnlyDictionary<string, IReadOnlyList<DeclaredModule>>? known = null);
+    IRuntimeSession Compose(RDCoreProject project, Uri workspaceRoot, RuntimeEnvironmentProfile environment,
+        IReadOnlyList<ReferencedProject>? referencedProjects = null, IReadOnlyDictionary<string, IReadOnlyList<DeclaredModule>>? known = null);
 
     /// <summary>
     /// The module symbols a project lists, each a standard module or a class as <see cref="Compose"/> composes it, without composing anything: what a project
@@ -204,7 +204,7 @@ public sealed class EnvironmentSessionProvider(
     private IRuntimeSession? _session;
     private ExternalWorld? _world;
 
-    // the environment the sessions are composed in: the host's, in the language the project was last composed in.
+    // the environment the sessions are composed in: the one it was made with, until a composition says the settled one.
     private RuntimeEnvironmentProfile _environment = environment;
 
     /// <inheritdoc/>
@@ -316,15 +316,11 @@ public sealed class EnvironmentSessionProvider(
 
     /// <inheritdoc/>
     public IRuntimeSession Compose(
-        RDCoreProject project, Uri workspaceRoot, SupportedLanguage language, IReadOnlyList<ReferencedProject>? referencedProjects = null,
+        RDCoreProject project, Uri workspaceRoot, RuntimeEnvironmentProfile environment, IReadOnlyList<ReferencedProject>? referencedProjects = null,
         IReadOnlyDictionary<string, IReadOnlyList<DeclaredModule>>? known = null)
     {
-        ArgumentNullException.ThrowIfNull(language);
-        if (language.Id != _environment.Language.Id)
-        {
-            _environment = _environment with { SourceLanguage = language };
-        }
-
+        ArgumentNullException.ThrowIfNull(environment);
+        _environment = environment;
         return Compose(project, workspaceRoot, known, referencedProjects);
     }
 
