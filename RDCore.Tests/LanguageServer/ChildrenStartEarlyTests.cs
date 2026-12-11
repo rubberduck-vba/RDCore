@@ -62,7 +62,7 @@ public sealed class ChildrenStartEarlyTests
             .Do(_ => _order.Enqueue("workspace loaded"));
     }
 
-    // what a child does before it is initialized - its process, its host - runs as the server starts; its initialize waits for the workspace the server
+    // what a child does before it is initialized (its process, its host) runs as the server starts; its initialize waits for the workspace the server
     // loads as it is initialized, and not after it is.
     [TestMethod]
     [Timeout(600_000, CooperativeCancellation = true)]
