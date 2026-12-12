@@ -61,13 +61,20 @@ $RuntimeOptions = (Get-Content -LiteralPath $RuntimeConfigPath -Raw | ConvertFro
 $Framework = @($RuntimeOptions.framework) + @($RuntimeOptions.frameworks) | Where-Object { $_ -and $_.name -eq "Microsoft.NETCore.App" } | Select-Object -First 1
 if (-not $Framework) { throw "$(Get-RelativePath $RuntimeConfigPath) names no Microsoft.NETCore.App framework; is the tree framework-dependent?" }
 
-# the RDCore.SDK package the tree was built with, as the build resolved it: every component's .deps.json names the package version it
-# loads, and a release is built with one. an installer reads it to offer only a release whose SDK its own is compatible with.
-$SdkVersions = @(& (Join-Path $PSScriptRoot "Get-SdkPackageVersion.ps1") -PlatformRoot $Root)
-if ($SdkVersions.Count -ne 1) {
-    throw "The tree's .deps.json files name $(if ($SdkVersions.Count) { "RDCore.SDK versions $($SdkVersions -join ', ')" } else { "no RDCore.SDK package" }); a release is built with exactly one."
+# the version of an RDCore package the tree was built with, as the build resolved it: every component's .deps.json names the package version
+# it loads, and a release is built with one.
+function Get-BuiltPackageVersion([string]$Package) {
+    $versions = @(& (Join-Path $PSScriptRoot "Get-SdkPackageVersion.ps1") -PlatformRoot $Root -Package $Package)
+    if ($versions.Count -ne 1) {
+        throw "The tree's .deps.json files name $(if ($versions.Count) { "$Package versions $($versions -join ', ')" } else { "no $Package package" }); a release is built with exactly one."
+    }
+    $versions[0]
 }
-$SdkVersion = $SdkVersions[0]
+
+# the RDCore.SDK package, and the RDCore.SDK.Protocols one the platform ships with (it comes in through the SDK, whose release may run ahead of it).
+# an installer reads the Protocols one to offer only a release whose Protocols its own is compatible with.
+$SdkVersion = Get-BuiltPackageVersion "RDCore.SDK"
+$ProtocolsVersion = Get-BuiltPackageVersion "RDCore.SDK.Protocols"
 
 $SourceRef = if ($Tag) { $Tag } else { $Commit }
 $SourceUrl = "$RepositoryUrl/tree/$SourceRef"
@@ -150,7 +157,11 @@ $Release = [ordered]@{
         package = "RDCore.SDK"
         version = $SdkVersion
     }
-    runtime       = [ordered]@{
+    protocols     = [ordered]@{
+        package = "RDCore.SDK.Protocols"
+        version = $ProtocolsVersion
+    }
+    runtime      = [ordered]@{
         name           = "Microsoft.NETCore.App"
         minimumVersion = [string]$Framework.version
     }
@@ -185,4 +196,4 @@ $Json = ($Release | ConvertTo-Json -Depth 10).Replace("`r`n", "`n")
 Write-TextFile (Join-Path $Root "release.json") @($Json)
 
 Write-Host "📄 SOURCE.md: $SourceUrl"
-Write-Host "📄 release.json: RDCore $Version ($Commit, $($Manifest.rid)), $($Paths.Count) files, runtime $($Framework.name) $($Framework.version)+, RDCore.SDK $SdkVersion"
+Write-Host "📄 release.json: RDCore $Version ($Commit, $($Manifest.rid)), $($Paths.Count) files, runtime $($Framework.name) $($Framework.version)+, RDCore.SDK $SdkVersion, RDCore.SDK.Protocols $ProtocolsVersion"

@@ -218,9 +218,11 @@ The executables are named for their system: `rdc.exe` and `RDCore.LanguageServer
 
 There is no `Logs/` folder: the platform writes its logs to its user's folders (below), and nothing into its own tree, so it can be extracted anywhere, `Program Files` included.
 
-`release.json` (`"schema": 1`) is the machine-readable description of the release: `version`, `commit`, `rid`, `deployment` (`framework-dependent`), `sdk`, `runtime` (`Microsoft.NETCore.App` and its minimum version), `entryPoints` (same as `rdcore.json`), `launch.languageServer` (path, working directory, arguments), `source` (repository, tag, commit), and `files` (path, size and SHA-256 of every file, sorted by path).
+`release.json` (`"schema": 1`) is the machine-readable description of the release: `version`, `commit`, `rid`, `deployment` (`framework-dependent`), `sdk`, `protocols`, `runtime` (`Microsoft.NETCore.App` and its minimum version), `entryPoints` (same as `rdcore.json`), `launch.languageServer` (path, working directory, arguments), `source` (repository, tag, commit), and `files` (path, size and SHA-256 of every file, sorted by path).
 
-`sdk` is the RDCore.SDK package the platform was built with: `{ "package": "RDCore.SDK", "version": "0.1.1-alpha" }`, for example. The version is the one the build resolved, as every component's `.deps.json` names it, and `Test-PlatformTree.ps1 -RequireReleaseFiles` fails a tree whose `release.json` has no `sdk`, names another package, or names another version. An installer can read it from the `.release.json` published beside each archive, and offer only a release whose SDK is compatible with its own.
+`sdk` is the RDCore.SDK package the platform was built with: `{ "package": "RDCore.SDK", "version": "0.1.1-alpha" }`, for example. The version is the one the build resolved, as every component's `.deps.json` names it, and `Test-PlatformTree.ps1 -RequireReleaseFiles` fails a tree whose `release.json` has no `sdk`, names another package, or names another version.
+
+`protocols` is the RDCore.SDK.Protocols package the platform ships with: `{ "package": "RDCore.SDK.Protocols", "version": "<version>" }`, for example. RDCore never references it; it comes in through the SDK, and the build resolves it the same way, from every component's `.deps.json`. `Test-PlatformTree.ps1 -RequireReleaseFiles` checks it like `sdk`. The two versions are independent, since the SDK may run ahead of Protocols. An installer can read them from the `.release.json` published beside each archive, and offer only a release whose Protocols is compatible with its own.
 
 ## Known limitations
 

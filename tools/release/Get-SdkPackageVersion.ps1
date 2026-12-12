@@ -1,14 +1,15 @@
 ﻿#Requires -Version 7.2
-# the versions of the RDCore.SDK package a platform tree was built with, as the build resolved them: every component's .deps.json
-# lists the packages it loads, by id and version. writes each version once, in ordinal order; a release has exactly one.
+# the versions of an RDCore package (RDCore.SDK by default) a platform tree was built with, as the build resolved them: every
+# component's .deps.json lists the packages it loads, by id and version. writes each version once, in ordinal order; a release has exactly one.
+# RDCore.SDK.Protocols comes in through the SDK, never referenced by RDCore, and is named in the same .deps.json files.
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory)][string]$PlatformRoot
+    [Parameter(Mandatory)][string]$PlatformRoot,
+    [string]$Package = "RDCore.SDK"
 )
 
 $ErrorActionPreference = "Stop"
 
-$Package = "RDCore.SDK"
 $Versions = [Collections.Generic.SortedSet[string]]::new([StringComparer]::Ordinal)
 foreach ($file in Get-ChildItem -LiteralPath $PlatformRoot -Recurse -File -Filter "*.deps.json" -Force) {
     $document = [Text.Json.JsonDocument]::Parse([IO.File]::ReadAllText($file.FullName))
