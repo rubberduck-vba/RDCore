@@ -947,6 +947,15 @@ namespace RDCore.Runtime {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to {0} is trusted, but runs in the external host: the program declares {1}, a function of it whose trust the settings withdraw, and the handles a library gives out are valid only in the process that loaded it..
+        /// </summary>
+        internal static string VBDeclare_TrustedWithdrawnFunction_Notice {
+            get {
+                return ResourceManager.GetString("VBDeclare_TrustedWithdrawnFunction_Notice", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to {0} is trusted, but runs in the external host: the program&apos;s profile is {1}-bit, and RDCore&apos;s process is {2}-bit..
         /// </summary>
         internal static string VBDeclare_TrustedInExternalHost_Notice {

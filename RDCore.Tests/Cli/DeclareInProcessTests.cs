@@ -91,6 +91,22 @@ public sealed class DeclareInProcessTests
         Assert.IsFalse(ProcessIds(output).Contains(Environment.ProcessId));
     }
 
+    // a handle one function of a library gives out is valid only in the process that loaded the library: a session that declares a function whose trust
+    // is withdrawn calls the whole library in the external host, though it never calls that function, and is told once.
+    [TestMethod]
+    public async Task ATrustedLibrary_OfWhichTheSessionDeclaresAWithdrawnFunction_IsCalledInTheExternalHost_AndSaidOnce()
+    {
+        var output = await Run(new() { TrustedLibraries = [CLibrary], UntrustedFunctions = [$"{CLibrary}!abs"] },
+            types: [$"Private Declare PtrSafe Function Absolute Lib \"{CLibrary}\" Alias \"abs\" (ByVal n As Long) As Long"]);
+
+        Assert.HasCount(2, ProcessIds(output));
+        Assert.IsFalse(ProcessIds(output).Contains(Environment.ProcessId));
+        var said = output.Where(line => !int.TryParse(line, NumberStyles.Integer, CultureInfo.InvariantCulture, out _)).ToArray();
+        Assert.HasCount(1, said, string.Join("; ", output));
+        StringAssert.Contains(said[0], CLibrary);
+        StringAssert.Contains(said[0], "Absolute");
+    }
+
     // no host allows it: a grant alone changes nothing.
     [TestMethod]
     public async Task ALibraryThePolicyTrusts_WhereTheHostAllowsNoneInProcess_IsCalledInTheExternalHost()

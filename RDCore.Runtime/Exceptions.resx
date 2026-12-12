@@ -417,6 +417,10 @@
     <value>{0} is trusted, but runs in the external host: the program uses {1}, which gives addresses in the session's own memory, and native code in RDCore's process cannot read them.</value>
     <comment>{0}: the library, by its file name; {1}: VarPtr, StrPtr, ObjPtr, AddressOf or LSet, as written in VBA.</comment>
   </data>
+  <data name="VBDeclare_TrustedWithdrawnFunction_Notice" xml:space="preserve">
+    <value>{0} is trusted, but runs in the external host: the program declares {1}, a function of it whose trust the settings withdraw, and the handles a library gives out are valid only in the process that loaded it.</value>
+    <comment>{0}: the library, by its file name; {1}: the Declare's name, as written in VBA.</comment>
+  </data>
   <data name="VBDeclare_ObjectNotPassed_Verbose" xml:space="preserve">
     <value>An object cannot be passed to or from a function of a native library yet.</value>
   </data>

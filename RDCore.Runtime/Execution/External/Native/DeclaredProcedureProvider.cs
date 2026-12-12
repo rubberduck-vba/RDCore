@@ -150,9 +150,10 @@ public sealed class DeclaredProcedureProvider(IRuntimeSession session, ExternalW
     }
 
     // the process a call is made in: the one that runs the program for a library the execution policy trusts, a function of it the policy has not withdrawn,
-    // where the host allows it, the program's profile has this process's bitness (a program written for the other declares its handles another width), and
-    // the session gives the program no address of its own, which native code here could not read; the external host for any other call. A trusted library
-    // kept out is said once a session, where the program's output goes.
+    // where the host allows it, the program's profile has this process's bitness (a program written for the other declares its handles another width),
+    // the session gives the program no address of its own, which native code here could not read, and declares no function of the library whose trust the
+    // policy withdraws, which would split the library's handles across two processes; the external host for any other call. A trusted library kept out is
+    // said once a session.
     private INativeLibraryHost LibrariesOf(ExternalCallRequest request)
     {
         if (world.InProcessLibraries is not { } inProcess || ExecutionTarget.Of(request.Member) is not { } target
@@ -167,7 +168,9 @@ public sealed class DeclaredProcedureProvider(IRuntimeSession session, ExternalW
                 target.Library, session.Environment.Is64Bit ? 64 : 32, Environment.Is64BitProcess ? 64 : 32)
             : trusted.ReasonForTheExternalHost(session, bodies) is { } reason
                 ? string.Format(CultureInfo.CurrentCulture, Exceptions.VBDeclare_TrustedGivesAddresses_Notice, target.Library, reason)
-                : null;
+                : trusted.WithdrawnFunctionOf(session, bodies, target.Library) is { } withdrawn
+                    ? string.Format(CultureInfo.CurrentCulture, Exceptions.VBDeclare_TrustedWithdrawnFunction_Notice, target.Library, withdrawn)
+                    : null;
         if (notice is null)
         {
             return inProcess;

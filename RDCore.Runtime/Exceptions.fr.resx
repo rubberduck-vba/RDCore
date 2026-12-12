@@ -414,6 +414,9 @@
   <data name="VBDeclare_TrustedGivesAddresses_Notice" xml:space="preserve">
     <value>{0} est de confiance, mais s'exécute dans l'hôte externe : le programme utilise {1}, qui donne des adresses dans la mémoire propre à la session, et le code natif dans le processus de RDCore ne peut pas les lire.</value>
   </data>
+  <data name="VBDeclare_TrustedWithdrawnFunction_Notice" xml:space="preserve">
+    <value>{0} est de confiance, mais s'exécute dans l'hôte externe : le programme déclare {1}, une de ses fonctions dont les paramètres retirent la confiance, et les handles qu'une bibliothèque donne ne sont valides que dans le processus qui l'a chargée.</value>
+  </data>
   <data name="VBDeclare_ObjectNotPassed_Verbose" xml:space="preserve">
     <value>Un objet ne peut pas encore être passé à une fonction d'une bibliothèque native, ni en être reçu.</value>
   </data>
