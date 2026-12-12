@@ -424,6 +424,33 @@ public sealed class SymbolSyncServiceTests
             NoOtherProjects(), Composer(documents, parsing)), requests);
     }
 
+    // a document opened once the workspace was brought up with the same parse of it: the host holds what a sync of it would send.
+    [TestMethod]
+    public async Task ADocumentWhoseParseTheWorkspaceWasDefinedWith_IsNotSentAgain()
+    {
+        var (sut, requests) = TwoModuleWorkspace(changedParseIsCurrent: true);
+        await sut.SyncWorkspaceAsync(CancellationToken.None);
+        requests.Clear();
+
+        await sut.SyncDocumentAsync(new Uri(Path.Combine(Root, "src", "Mod1.bas")), CancellationToken.None);
+
+        Assert.IsEmpty(requests);
+    }
+
+    // what the host holds of the document is not what it was given once it was sent something else: a session composed anew holds nothing.
+    [TestMethod]
+    public async Task ADocumentWhoseParseTheWorkspaceWasDefinedWith_IsSentAgain_OnceTheHostWasSentSomethingElse()
+    {
+        var (sut, requests) = TwoModuleWorkspace(changedParseIsCurrent: true);
+        await sut.SyncWorkspaceAsync(CancellationToken.None);
+        requests.Clear();
+        sut.SessionComposedAnew();
+
+        await sut.SyncDocumentAsync(new Uri(Path.Combine(Root, "src", "Mod1.bas")), CancellationToken.None);
+
+        CollectionAssert.AreEqual(new[] { ("Mod1", false, true), ("Mod1", true, false) }, requests);
+    }
+
     [TestMethod]
     public async Task ADocumentThatChanged_IsDefinedAgainAndItsCodeLoadedAgain_AndNoOtherModuleIs()
     {

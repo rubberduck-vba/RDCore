@@ -294,6 +294,8 @@ internal sealed class SymbolSyncService(
                 return;
             }
 
+            var parsesBefore = ParsesNow();
+
             // collect every parsed module first: the resolver is composed over the whole workspace, so
             // one module's `As SomeType` can bind to a sibling module's Type / Enum declaration.
             var (workspaceRoot, modules) = CollectModules(token);
@@ -374,6 +376,12 @@ internal sealed class SymbolSyncService(
                     }
                 }
             }
+
+            // a document each of whose modules was defined and loaded holds what a sync of it would send again.
+            bool Held(ParsedModule module) => loaded.Contains(module.Name) && !failed.ContainsKey(module.Name);
+            Given(host, parsesBefore.Where(each =>
+                modules.Any(module => module.Documents.Contains(each.Key))
+                && modules.Where(module => module.Documents.Contains(each.Key)).All(Held)));
 
             LogIfEnabled(LogLevel.Information, $"✅ Workspace symbols defined in the environment host ({totalDefined} total)");
             await SyncOtherProjectsAsync(host, token);
@@ -608,6 +616,7 @@ internal sealed class SymbolSyncService(
             return 0;
         }
 
+        Sent();
         var result = await orchestration.RuntimeEnvironment.SendRequestAsync<DefineSymbolsParams, DefineSymbolsResult>(
             request with { SessionModule = sessionModule }, token);
 
@@ -672,7 +681,9 @@ internal sealed class SymbolSyncService(
         var (workspaceRoot, modules) = CollectModules(token);
         var file = document.Id.Uri.ToUri();
         var changed = modules.Where(module => module.Documents.Contains(file)).ToList();
-        if (workspaceRoot is not null && changed.Count > 0)
+
+        // the host holds this parse of the document, bound against the workspace as it is now: the document opened once the workspace was brought up with it.
+        if (workspaceRoot is not null && changed.Count > 0 && !IsGiven(host, file, parseResult))
         {
             // what the document no longer declares - a block the edit took out, a module it renamed - is taken out of the host, unless another document
             // declares it now.
@@ -742,6 +753,56 @@ internal sealed class SymbolSyncService(
         => root is null ? _definedFrom
             : _analyzedFrom.TryGetValue(root, out var defined) ? defined
             : _analyzedFrom[root] = new Dictionary<string, Uri>(StringComparer.OrdinalIgnoreCase);
+
+    // the parse of each document of the primary project whose modules the host was last given, and the host: what it holds of a document whose parse is
+    // still that one is what a sync of the document would send it again, bound against the same workspace, as long as nothing else was sent since.
+    private readonly Dictionary<Uri, ModuleParseResult> _given = [];
+    private IRDCoreClientApp? _givenHost;
+
+    // the host is sent something: what it holds of each document is no longer what was recorded of it.
+    private void Sent()
+    {
+        lock (_given)
+        {
+            _given.Clear();
+        }
+    }
+
+    private void Given(IRDCoreClientApp host, IEnumerable<KeyValuePair<Uri, ModuleParseResult>> parses)
+    {
+        lock (_given)
+        {
+            _givenHost = host;
+            foreach (var (file, parse) in parses)
+            {
+                _given[file] = parse;
+            }
+        }
+    }
+
+    private bool IsGiven(IRDCoreClientApp host, Uri file, ModuleParseResult parse)
+    {
+        lock (_given)
+        {
+            return ReferenceEquals(host, _givenHost) && _given.TryGetValue(file, out var given) && ReferenceEquals(given, parse);
+        }
+    }
+
+    // the parse of each document of the primary project, as it is before its modules are collected: a parse that lands after it is not recorded as given.
+    private Dictionary<Uri, ModuleParseResult> ParsesNow()
+    {
+        var parses = new Dictionary<Uri, ModuleParseResult>();
+        foreach (var document in documents.GetProjectDocuments(documents.WorkspaceRoot))
+        {
+            var file = document.Id.Uri.ToUri();
+            if (parsing.TryGetCached(file, out var parse))
+            {
+                parses[file] = parse;
+            }
+        }
+
+        return parses;
+    }
 
     private void Defined(IEnumerable<ParsedModule> modules, Uri? root = null)
     {
@@ -819,6 +880,7 @@ internal sealed class SymbolSyncService(
     private async Task<DiscardResult> SendDiscardAsync(IRDCoreClientApp host, string moduleName, bool endProgram, CancellationToken token, Uri? root = null)
     {
         var moduleUri = root is null ? SymbolUri.Module(documents.WorkspaceRoot, moduleName) : SymbolUri.Module(root, moduleName);
+        Sent();
         var result = await host.SendRequestAsync<HostDiscardParams, DiscardResult>(
             new HostDiscardParams { WorkspaceRoot = root, ModuleUri = moduleUri, ModuleName = moduleName, EndProgram = endProgram }, token);
         var definedFrom = DefinedFrom(root);
@@ -845,6 +907,7 @@ internal sealed class SymbolSyncService(
     private async Task SendModuleCodeAsync(SessionDefinition definition, CancellationToken token, bool fromShell = false)
     {
         var moduleName = definition.Module.Name;
+        Sent();
         var result = await orchestration.RuntimeEnvironment.SendRequestAsync<DefineSymbolsParams, DefineSymbolsResult>(
             definition.ToRequest(ParserJson.Of)!, token);
 
@@ -872,6 +935,8 @@ internal sealed class SymbolSyncService(
     public void SessionComposedAnew()
     {
         _loadFailures = new ModuleLoadFailures();
+
+        Sent();
 
         // a session composed anew holds none of the modules it was given, and has none to take out.
         lock (_definedFrom)
