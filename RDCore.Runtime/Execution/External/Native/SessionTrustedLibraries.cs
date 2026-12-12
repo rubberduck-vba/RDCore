@@ -13,7 +13,8 @@ namespace RDCore.Runtime.Execution.External.Native;
 
 // what a session's trusted libraries may do. Native code in the process that runs the program shares no addresses with the session's memory, so the
 // session's trusted libraries run there only when it never gave the program an address of its own: decided once, at its first trusted call, from what
-// its code binds to (SessionAddressSites) and from whether a run of it gave one out before then. What a session cannot use is said once for each library.
+// its code binds to (SessionAddressSites) and from whether a run of it gave one out before then, and only when the settings trust every library it
+// declares (ChainOf). What a session cannot use is said once.
 internal sealed class SessionTrustedLibraries
 {
     private static readonly ConditionalWeakTable<IRuntimeSession, SessionTrustedLibraries> Sessions = [];
@@ -21,7 +22,7 @@ internal sealed class SessionTrustedLibraries
     private readonly HashSet<string> _noticed = new(StringComparer.Ordinal);
     private string? _givenBy;
     private string? _reason;
-    private Dictionary<string, string>? _withdrawn;
+    private IReadOnlyList<string>? _chain;
     private bool _decided;
 
     public static SessionTrustedLibraries Of(IRuntimeSession session) => Sessions.GetValue(session, _ => new SessionTrustedLibraries());
@@ -52,51 +53,53 @@ internal sealed class SessionTrustedLibraries
         }
     }
 
-    // the function of a trusted library that the session declares and the policy withdraws, which keeps the whole library in the external host: its
-    // handles and state live in one process. Read at the session's first trusted call that gives no address, and kept with the decision; none for a
-    // library the session can call in process.
-    public string? WithdrawnFunctionOf(IRuntimeSession session, IReadOnlyDictionary<SemanticId, InstructionList> bodies, string library)
+    // what the session declares and the settings don't trust, which keeps every trusted library of it in the external host: a handle one library gives
+    // out is valid only in the process that loaded it, and another library may be given it. Read at the session's first trusted call that gives no
+    // address, and kept with the decision; none when every library the session declares is trusted.
+    public string? UntrustedIn(IRuntimeSession session, IReadOnlyDictionary<SemanticId, InstructionList> bodies)
     {
         lock (_noticed)
         {
-            _withdrawn ??= WithdrawnIn(session, bodies.Keys);
-            return _withdrawn.GetValueOrDefault(library);
+            _chain ??= ChainOf(session, bodies.Keys);
+            return _chain.Count == 0 ? null : string.Join(", ", _chain);
         }
     }
 
-    // the trusted libraries a function of which the session declares and the policy withdraws, each with the first such function. A module's Declares are
-    // read from its scope, which a member of it the project sees, or a procedure of it, leads to: a module with neither can't be called.
-    private static Dictionary<string, string> WithdrawnIn(IRuntimeSession session, IEnumerable<SemanticId> procedures)
+    // what of the session's Declares the settings don't trust, each once: a library, or a Declare of a trusted one whose trust they withdraw or that the
+    // policy refuses, as "Name (library)"; a refused call raises error 70 where it is made. A module's Declares are read from its scope, which a member of
+    // it the project sees, or a procedure of it, leads to: a module with neither can't be called.
+    public static IReadOnlyList<string> ChainOf(IRuntimeSession session, IEnumerable<SemanticId> procedures)
     {
         var policy = session.Environment.ExecutionPolicy;
-        var withdrawn = new Dictionary<string, string>(StringComparer.Ordinal);
         var scopes = session.Symbols.Scopes;
         var modules = new HashSet<LexicalScope>(ReferenceEqualityComparer.Instance);
         foreach (var uri in scopes.Projects.SelectMany(project => project.Declarations).Select(member => member.ParentUri)
             .Concat(procedures.Select(procedure => procedure.Uri)))
         {
-            if (scopes.TryGetScope(uri, out var scope) && (scope.Kind is LexicalScopeKind.Module ? scope : scope.Parent) is { Kind: LexicalScopeKind.Module } module)
+            if (scopes.TryGetScope(uri, out var scope)
+                && (scope.Kind is LexicalScopeKind.Module ? scope : scope.Parent) is { Kind: LexicalScopeKind.Module } module)
             {
                 modules.Add(module);
             }
         }
 
-        foreach (var module in modules)
+        var untrusted = new List<string>();
+        foreach (var declared in modules.SelectMany(module => module.Declarations.OfType<VBTypeMemberSymbol>()))
         {
-            foreach (var declared in module.Declarations.OfType<VBTypeMemberSymbol>())
+            if (ExecutionTarget.Of(declared) is { } target
+                && (!policy.Trusts(target) || policy.RuleFor(ExecutionCategory.LibraryImports, target).Mode is not ExecutionPolicyMode.Allow)
+                && (policy.Trusts(target with { Member = null }) ? $"{declared.Name} ({target.Library})" : target.Library) is var name
+                && !untrusted.Contains(name))
             {
-                if (ExecutionTarget.Of(declared) is { } target && !policy.Trusts(target) && policy.Trusts(target with { Member = null }))
-                {
-                    withdrawn.TryAdd(target.Library, declared.Name);
-                }
+                untrusted.Add(name);
             }
         }
 
-        return withdrawn;
+        return untrusted;
     }
 
     // whether the session's trusted libraries were decided to run in the process that runs the program: code added to the session after that must give no
-    // address (ProgramExecution, ProgramEdits).
+    // address, and declare nothing the settings don't trust (ProgramExecution, ProgramEdits).
     public static bool RunInProcess(IRuntimeSession session)
     {
         if (!Sessions.TryGetValue(session, out var libraries))
@@ -106,16 +109,16 @@ internal sealed class SessionTrustedLibraries
 
         lock (libraries._noticed)
         {
-            return libraries._decided && libraries._reason is null;
+            return libraries._decided && libraries._reason is null && libraries._chain is { Count: 0 };
         }
     }
 
-    // whether the library, by its canonical name, is to be said: this answers true once for each library.
-    public bool IsFirstNotice(string library)
+    // whether the notice is to be said: this answers true once for each, which names its library, or what the settings don't trust.
+    public bool IsFirstNotice(string about)
     {
         lock (_noticed)
         {
-            return _noticed.Add(library);
+            return _noticed.Add(about);
         }
     }
 

@@ -333,11 +333,16 @@ public sealed class ProgramExecution(IEnvironmentSessionProvider provider, ILogg
         var session = provider.Session;
 
         // code loaded after the session's trusted libraries were decided to run in this process - a statement at a prompt, an edit that applies when the
-        // program runs again, in a session that is run again (attach) - gives them no address of the session's own: a run of a program that holds one is not
-        // started.
-        if (SessionTrustedLibraries.RunInProcess(session) && SessionTrustedLibraries.FirstSiteIn(session, provider.Image) is { } site)
+        // program runs again, in a session that is run again (attach) - gives them no address of the session's own, and declares nothing the settings don't
+        // trust: a run of a program that holds one is not started.
+        if (SessionTrustedLibraries.RunInProcess(session)
+            && (SessionTrustedLibraries.FirstSiteIn(session, provider.Image) is { } site
+                ? string.Format(Resources.Host_Edit_GivesAnAddress, site)
+                : SessionTrustedLibraries.ChainOf(session, provider.Image.Select(body => body.Key)) is [var untrusted, ..]
+                    ? string.Format(Resources.Host_Edit_DeclaresUntrusted, untrusted)
+                    : null) is { } why)
         {
-            return Task.FromResult(Refused(string.Format(Resources.Host_NotRun, string.Format(Resources.Host_Edit_GivesAnAddress, site))));
+            return Task.FromResult(Refused(string.Format(Resources.Host_NotRun, why)));
         }
 
         lock (_sync)

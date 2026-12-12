@@ -46,19 +46,46 @@ public sealed class DeclareInProcessTests
             .. more,
         ]) + "\r\n";
 
-    // the program run with the machine's external host, and an in-process service where the host allows one, which it sets as an environment host started
-    // for one program sets it.
-    private static Task<string[]> Run(
-        SdkLibraryImportsRuleOptions imports, bool hostAllows = true, bool otherBitness = false, string[]? more = null, string[]? types = null)
-    {
-        var libraries = new WorkspaceLibraries([], new InMemoryLibrarySource(), Outside: MachineExternal.World,
-            InProcessLibraries: hostAllows ? new NativeCallService(UnsupportedNativePlatform.Instance) : null);
-        return RunAsync(Program(types ?? [], more ?? []), libraries, profile => profile with
+    // a library other than the C library, with a function that writes where a pointer points: modf(x, p) writes x's whole part at p.
+    private static string MathLibrary => OperatingSystem.IsWindows() ? "ucrtbase" : OperatingSystem.IsMacOS() ? "libm.dylib" : "libm.so.6";
+
+    // a block the C library allocates, which the math library writes in and the C library reads: a pointer one library gives out, given to another, as a
+    // clipboard handle is. It prints the whole part, 3, then the process that runs the C library.
+    private static string Crossing() => "Attribute VB_Name = \"Program\"\r\n" + string.Join("\r\n",
+        [
+            $"Private Declare PtrSafe Function ProcessId Lib \"{CLibrary}\" Alias \"{EntryPoint}\" () As Long",
+            $"Private Declare PtrSafe Function Allocate Lib \"{CLibrary}\" Alias \"malloc\" (ByVal size As LongPtr) As LongPtr",
+            $"Private Declare PtrSafe Sub Release Lib \"{CLibrary}\" Alias \"free\" (ByVal block As LongPtr)",
+            $"Private Declare PtrSafe Function CopyOut Lib \"{CLibrary}\" Alias \"memcpy\" "
+                + "(ByRef target As Double, ByVal source As LongPtr, ByVal size As LongPtr) As LongPtr",
+            $"Private Declare PtrSafe Function Fraction Lib \"{MathLibrary}\" Alias \"modf\" (ByVal x As Double, ByVal whole As LongPtr) As Double",
+            "Public Sub Main()",
+            "Dim block As LongPtr, part As Double, whole As Double",
+            "block = Allocate(8)",
+            "part = Fraction(3.25, block)",
+            "CopyOut whole, block, 8",
+            "Release block",
+            "Debug.Print whole",
+            "Debug.Print ProcessId",
+            "End Sub",
+        ]) + "\r\n";
+
+    private static WorkspaceLibraries Libraries(bool hostAllows) => new([], new InMemoryLibrarySource(), Outside: MachineExternal.World,
+        InProcessLibraries: hostAllows ? new NativeCallService(UnsupportedNativePlatform.Instance) : null);
+
+    private static Func<RuntimeEnvironmentProfile, RuntimeEnvironmentProfile> Profile(SdkLibraryImportsRuleOptions imports, bool otherBitness = false)
+        => profile => profile with
         {
             Is64Bit = Environment.Is64BitProcess != otherBitness,
             Policy = new SdkExecutionPolicyOptions { LibraryImports = imports }.ToPolicy(),
-        });
-    }
+        };
+
+    // the program run with the machine's external host, and an in-process service where the host allows one, which it sets as an environment host started
+    // for one program sets it.
+    private static Task<string[]> Run(
+        SdkLibraryImportsRuleOptions imports, bool hostAllows = true, bool otherBitness = false, string[]? more = null, string[]? types = null,
+        string? program = null)
+        => RunAsync(program ?? Program(types ?? [], more ?? []), Libraries(hostAllows), Profile(imports, otherBitness));
 
     private static int[] ProcessIds(IEnumerable<string> output)
         => [.. output.Where(line => int.TryParse(line, NumberStyles.Integer, CultureInfo.InvariantCulture, out _))
@@ -91,8 +118,62 @@ public sealed class DeclareInProcessTests
         Assert.IsFalse(ProcessIds(output).Contains(Environment.ProcessId));
     }
 
-    // a handle one function of a library gives out is valid only in the process that loaded the library: a session that declares a function whose trust
-    // is withdrawn calls the whole library in the external host, though it never calls that function, and is told once.
+    // a handle a library gives out is valid only in the process that loaded it, and another library may be given it: the session's trusted libraries run in
+    // process only where the settings trust every library it declares. One they don't trust keeps them all in the external host, said once, and the
+    // pointer that crosses from one library to the other is read where it was written.
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public async Task TrustedLibraries_RunInProcess_OnlyWhereEveryLibraryTheSessionDeclaresIsTrusted(bool mathTrusted)
+    {
+        var output = await Run(new() { TrustedLibraries = mathTrusted ? [CLibrary, MathLibrary] : [CLibrary] }, program: Crossing());
+
+        var values = ProcessIds(output);
+        Assert.HasCount(2, values, string.Join("; ", output));
+        Assert.AreEqual(3, values[0], "the whole part, written by one library in a block of the other's");
+        Assert.AreEqual(mathTrusted, values[1] == Environment.ProcessId, string.Join("; ", output));
+        var said = output.Where(line => !int.TryParse(line, NumberStyles.Integer, CultureInfo.InvariantCulture, out _)).ToArray();
+        Assert.HasCount(mathTrusted ? 0 : 1, said, string.Join("; ", output));
+        if (!mathTrusted)
+        {
+            StringAssert.Contains(said[0], MathLibrary);
+        }
+    }
+
+    // a Declare the policy refuses never runs: it raises error 70 where it is reached, on every host. It is not trusted, so a session that declares one
+    // calls its trusted libraries in the external host, and is told once, by the refused Declare.
+    [TestMethod]
+    public async Task ADeclareThePolicyRefuses_RaisesPermissionDenied_AndKeepsTheTrustedLibrariesInTheExternalHost()
+    {
+        var imports = new SdkLibraryImportsRuleOptions { TrustedLibraries = [CLibrary] };
+        imports.Rules[$"{CLibrary}!abs"] = new() { Mode = ExecutionPolicyMode.Block };
+        var program = "Attribute VB_Name = \"Program\"\r\n" + string.Join("\r\n",
+            [
+                $"Private Declare PtrSafe Function ProcessId Lib \"{CLibrary}\" Alias \"{EntryPoint}\" () As Long",
+                $"Private Declare PtrSafe Function Absolute Lib \"{CLibrary}\" Alias \"abs\" (ByVal n As Long) As Long",
+                "Public Sub Main()",
+                "On Error Resume Next",
+                "Debug.Print Absolute(-5)",
+                "Debug.Print Err.Number",
+                "On Error GoTo 0",
+                "Debug.Print ProcessId",
+                "End Sub",
+            ]) + "\r\n";
+
+        var output = await Run(imports, program: program);
+
+        var values = ProcessIds(output);
+        Assert.HasCount(2, values, string.Join("; ", output));
+        Assert.AreEqual(70, values[0], "the refused call, which never ran");
+        Assert.AreNotEqual(Environment.ProcessId, values[1], string.Join("; ", output));
+        var said = output.Where(line => !int.TryParse(line, NumberStyles.Integer, CultureInfo.InvariantCulture, out _)).ToArray();
+        Assert.HasCount(1, said, string.Join("; ", output));
+        StringAssert.Contains(said[0], "Absolute");
+        StringAssert.Contains(said[0], CLibrary);
+    }
+
+    // a function whose trust the settings withdraw is not trusted: a session that declares one calls every library in the external host, though it never
+    // calls that function, and is told once.
     [TestMethod]
     public async Task ATrustedLibrary_OfWhichTheSessionDeclaresAWithdrawnFunction_IsCalledInTheExternalHost_AndSaidOnce()
     {

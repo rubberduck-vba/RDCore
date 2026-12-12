@@ -947,11 +947,11 @@ namespace RDCore.Runtime {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to {0} is trusted, but runs in the external host: the program declares {1}, a function of it whose trust the settings withdraw, and the handles a library gives out are valid only in the process that loaded it..
+        ///   Looks up a localized string similar to The trusted libraries run in the external host: the program also declares {0}, which the settings don&apos;t trust or the policy refuses, and the handles a library gives out are valid only in the process that loaded it..
         /// </summary>
-        internal static string VBDeclare_TrustedWithdrawnFunction_Notice {
+        internal static string VBDeclare_TrustedChainNotTrusted_Notice {
             get {
-                return ResourceManager.GetString("VBDeclare_TrustedWithdrawnFunction_Notice", resourceCulture);
+                return ResourceManager.GetString("VBDeclare_TrustedChainNotTrusted_Notice", resourceCulture);
             }
         }
 

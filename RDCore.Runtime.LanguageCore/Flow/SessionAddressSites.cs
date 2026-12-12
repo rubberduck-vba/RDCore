@@ -87,7 +87,9 @@ public static class SessionAddressSites
     /// <see langword="null"/> where it has none.
     /// </summary>
     /// <param name="expression">The expression.</param>
-    /// <param name="context">The scope it is evaluated in; <see langword="null"/> where it is not known, which counts every name of the three functions.</param>
+    /// <param name="context">
+    /// The scope it is evaluated in; <see langword="null"/> where it is not known, which counts every name of the three functions.
+    /// </param>
     public static string? FirstIn(ExpressionNode expression, StaticEvaluationContext? context)
         => FunctionOf(context, expression)
             ?? FlowSymbols.ExpressionsOf(expression).Select(node => FunctionOf(context, node)).FirstOrDefault(name => name is not null);

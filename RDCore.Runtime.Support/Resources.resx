@@ -313,9 +313,13 @@
     <value>{0}, which gives an address in the session's own memory: a trusted library this program calls in its own process could be given it, and could not read it</value>
     <comment>{0}: VarPtr, StrPtr, ObjPtr, AddressOf or LSet</comment>
   </data>
+  <data name="Host_Edit_DeclaresUntrusted" xml:space="preserve">
+    <value>a Declare of {0}, which the settings don't trust or the policy refuses: a handle it gives out is valid only in the external host, and a trusted library this program calls in its own process could be given it</value>
+    <comment>{0}: a library by its file name, or a Declare whose trust the settings withdraw, as "Name (library)"</comment>
+  </data>
   <data name="Host_NotRun" xml:space="preserve">
     <value>Not run while the program waits: {0}; run the program again to use it.</value>
-    <comment>{0}: why (Host_Edit_GivesAnAddress)</comment>
+    <comment>{0}: why (Host_Edit_GivesAnAddress, Host_Edit_DeclaresUntrusted)</comment>
   </data>
   <data name="Host_RequestCarriedNoExpression" xml:space="preserve">
     <value>the request carried no expression</value>

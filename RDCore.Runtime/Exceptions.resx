@@ -417,9 +417,9 @@
     <value>{0} is trusted, but runs in the external host: the program uses {1}, which gives addresses in the session's own memory, and native code in RDCore's process cannot read them.</value>
     <comment>{0}: the library, by its file name; {1}: VarPtr, StrPtr, ObjPtr, AddressOf or LSet, as written in VBA.</comment>
   </data>
-  <data name="VBDeclare_TrustedWithdrawnFunction_Notice" xml:space="preserve">
-    <value>{0} is trusted, but runs in the external host: the program declares {1}, a function of it whose trust the settings withdraw, and the handles a library gives out are valid only in the process that loaded it.</value>
-    <comment>{0}: the library, by its file name; {1}: the Declare's name, as written in VBA.</comment>
+  <data name="VBDeclare_TrustedChainNotTrusted_Notice" xml:space="preserve">
+    <value>The trusted libraries run in the external host: the program also declares {0}, which the settings don't trust or the policy refuses, and the handles a library gives out are valid only in the process that loaded it.</value>
+    <comment>{0}: what the settings don't trust or the policy refuses, separated by commas: a library by its file name, or a Declare whose trust they withdraw or that the policy refuses, as "Name (library)".</comment>
   </data>
   <data name="VBDeclare_ObjectNotPassed_Verbose" xml:space="preserve">
     <value>An object cannot be passed to or from a function of a native library yet.</value>
