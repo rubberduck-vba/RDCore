@@ -161,7 +161,7 @@ $Release = [ordered]@{
         package = "RDCore.SDK.Protocols"
         version = $ProtocolsVersion
     }
-    runtime      = [ordered]@{
+    runtime       = [ordered]@{
         name           = "Microsoft.NETCore.App"
         minimumVersion = [string]$Framework.version
     }

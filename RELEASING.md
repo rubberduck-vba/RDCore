@@ -222,7 +222,7 @@ There is no `Logs/` folder: the platform writes its logs to its user's folders (
 
 `sdk` is the RDCore.SDK package the platform was built with: `{ "package": "RDCore.SDK", "version": "0.1.1-alpha" }`, for example. The version is the one the build resolved, as every component's `.deps.json` names it, and `Test-PlatformTree.ps1 -RequireReleaseFiles` fails a tree whose `release.json` has no `sdk`, names another package, or names another version.
 
-`protocols` is the RDCore.SDK.Protocols package the platform ships with: `{ "package": "RDCore.SDK.Protocols", "version": "<version>" }`, for example. RDCore never references it; it comes in through the SDK, and the build resolves it the same way, from every component's `.deps.json`. `Test-PlatformTree.ps1 -RequireReleaseFiles` checks it like `sdk`. The two versions are independent, since the SDK may run ahead of Protocols. An installer can read them from the `.release.json` published beside each archive, and offer only a release whose Protocols is compatible with its own.
+`protocols` is the RDCore.SDK.Protocols package the platform ships with: `{ "package": "RDCore.SDK.Protocols", "version": "<version>" }`, for example. RDCore never references it: it comes in through the SDK, and its version is read the same way, from every component's `.deps.json`. `Test-PlatformTree.ps1 -RequireReleaseFiles` checks it like `sdk`. The two versions are independent, since the SDK may run ahead of Protocols. An installer can read them from the `.release.json` published beside each archive, and offer only a release whose Protocols is compatible with its own.
 
 ## Known limitations
 
