@@ -593,7 +593,7 @@ internal sealed class CodeActions(
         }
 
         var changes = client.TakesChangeAnnotations() ? ChangesOf(offered) : [];
-        var answer = await extractMethod.ApplyAsync(kind, uri, range, DefaultAnswers(), CodesOf(changes), token);
+        var answer = await extractMethod.ApplyAsync(kind, uri, range, DefaultAnswers(), CodesOf(changes), token, invoked: true);
         var refusal = answer.Edit is { } edit && edit.Documents.Any(document => document.Version != version) ? ExtractMethodService.DocumentChanged(kind) : answer.Refusal;
         if (refusal is not null || answer.Edit is null)
         {

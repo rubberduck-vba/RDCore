@@ -34,7 +34,7 @@ internal sealed class RefactorPrepareHandler(
             RefactoringKinds.MoveCloserToUsage => await closerToUsage!.PrepareAsync(request.Uri!, request.Range.Start, token),
             RefactoringKinds.ReorderParameters => await parameterReorder!.PrepareAsync(request.Uri!, request.Range.Start, token),
             RefactoringKinds.InlineMember => await inlineMember!.PrepareAsync(request.Uri!, request.Range.Start, token),
-            _ => await extractMethod.PrepareAsync(request.Kind, request.Uri!, request.Range, token),
+            _ => await extractMethod.PrepareAsync(request.Kind, request.Uri!, request.Range, token, invoked: true),
         };
     }
 }
@@ -75,7 +75,7 @@ internal sealed class RefactorApplyHandler(
             return reordered.Edit ?? throw new RpcErrorException(ErrorCodes.RequestFailed, error: null!, reordered.Refusal ?? string.Empty);
         }
 
-        var answer = await extractMethod.ApplyAsync(request.Kind, request.Uri!, request.Range, request.Answers, request.Accepted, token);
+        var answer = await extractMethod.ApplyAsync(request.Kind, request.Uri!, request.Range, request.Answers, request.Accepted, token, invoked: true);
         return answer.Edit ?? throw new RpcErrorException(ErrorCodes.RequestFailed, error: null!, answer.Refusal ?? string.Empty);
     }
 }

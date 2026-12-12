@@ -202,10 +202,26 @@ public sealed class RefactoringPrecheckLanguageTests
     {
         var (rename, parsing, options) = Services[language];
         var service = new ExtractMethodService(rename, parsing, options, await EditorDiagnosticsAsync(language, ModuleUri(module), proceduresWithErrors));
-        var prepared = await service.PrepareAsync(RefactoringKinds.ExtractMethod, ModuleUri(module), range, CancellationToken.None);
+        var prepared = await service.PrepareAsync(RefactoringKinds.ExtractMethod, ModuleUri(module), range, CancellationToken.None, invoked: true);
         var applied = await service.ApplyAsync(RefactoringKinds.ExtractMethod, ModuleUri(module), range,
-            [new RefactorAnswer { Id = ExtractMethodService.NameChoice, Value = "Show" }], [], CancellationToken.None);
+            [new RefactorAnswer { Id = ExtractMethodService.NameChoice, Value = "Show" }], [], CancellationToken.None, invoked: true);
         return (service, prepared, applied);
+    }
+
+    // whether the action is offered is asked on every change of the selection: it does not analyze the document for diagnostics.
+    [TestMethod]
+    [DataRow("vba")]
+    [DataRow("vb6")]
+    public async Task ExtractMethod_AskedOnlyWhetherItIsOffered_DoesNotAskForTheDiagnostics(string language)
+    {
+        var (rename, parsing, options) = Services[language];
+        var diagnostics = await EditorDiagnosticsAsync(language, ModuleUri("Module2"));
+        var line = Array.IndexOf(Broken.Split("\r\n"), "    n = = 1");
+
+        await new ExtractMethodService(rename, parsing, options, diagnostics).PrepareAsync(
+            RefactoringKinds.ExtractMethod, ModuleUri("Module2"), new SourceRange(line, 0, line + 1, 0), CancellationToken.None);
+
+        await diagnostics.DidNotReceiveWithAnyArgs().GetPhaseAsync(default!, default, default);
     }
 
     private static string CodeOf(VBCompileErrorId error)
