@@ -549,6 +549,15 @@
   <data name="Win64IsABitnessTest_WindowsFix" xml:space="preserve">
     <value>Tester Win32 And Is64BitEnv</value>
   </data>
+  <data name="TrustedLibraryCalledInTheExternalHost_OtherBitness_Message" xml:space="preserve">
+    <value>Les paramètres font confiance à &apos;{1}&apos;, et les appels de &apos;{0}&apos; s&apos;exécutent tout de même dans l&apos;hôte externe : le profil du programme n&apos;a pas le nombre de bits du processus qui l&apos;exécute.</value>
+  </data>
+  <data name="TrustedLibraryCalledInTheExternalHost_GivesAnAddress_Message" xml:space="preserve">
+    <value>Les paramètres font confiance à &apos;{1}&apos;, et les appels de &apos;{0}&apos; s&apos;exécutent tout de même dans l&apos;hôte externe : le code du projet donne une adresse qui lui est propre ({2}).</value>
+  </data>
+  <data name="TrustedLibraryCalledInTheExternalHost_UntrustedLibraryDeclared_Message" xml:space="preserve">
+    <value>Les paramètres font confiance à &apos;{1}&apos;, et les appels de &apos;{0}&apos; s&apos;exécutent tout de même dans l&apos;hôte externe : le projet déclare aussi {2}, auquel les paramètres ne font pas confiance ou que la politique refuse.</value>
+  </data>
   <data name="UndefinedConditionalConstant_Message" xml:space="preserve">
     <value>Rien ne définit &apos;{0}&apos; : elle vaut 0, et une condition qui la teste est False.</value>
   </data>

@@ -201,6 +201,8 @@ internal class CoreDiagnosticsApp(
         services.AddSingleton<IModuleAnalyzer, KeywordUsedAsMemberNameAnalyzer>();
         // what calls a library that is not on every platform, wherever it runs.
         services.AddSingleton<IModuleAnalyzer, NativeCallReachableOnEveryPlatformAnalyzer>();
+        // a trusted library a program run in process calls in the external host all the same.
+        services.AddSingleton<IModuleAnalyzer, TrustedLibraryCalledInTheExternalHostAnalyzer>();
         // what a directive's constants are: Win64 on a Mac, and a name nothing defines.
         services.AddSingleton<IModuleAnalyzer, Win64IsABitnessTestAnalyzer>();
         services.AddSingleton<IModuleAnalyzer, UndefinedConditionalConstantAnalyzer>();

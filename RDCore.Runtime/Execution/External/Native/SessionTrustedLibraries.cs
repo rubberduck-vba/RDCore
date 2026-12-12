@@ -7,6 +7,7 @@ using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Model.Symbols.Abstract;
 using RDCore.SDK.Runtime;
 using RDCore.SDK.Runtime.Abstract.Execution;
+using RDCore.SDK.Semantics;
 using System.Runtime.CompilerServices;
 
 namespace RDCore.Runtime.Execution.External.Native;
@@ -96,6 +97,47 @@ internal sealed class SessionTrustedLibraries
         }
 
         return untrusted;
+    }
+
+    // a module's model with each Declare of it whose library the policy trusts, and whose calls a program run in its own process would make in the external
+    // host all the same, with the reason (RDC01027): the profile's bitness, an address the project's code gives, or what of the project's Declares the
+    // settings don't trust. As the session's code reads now: an address a run already gave out is not known here.
+    public static ModuleSemanticModel WithTrustedDeclaresKeptExternal(
+        IRuntimeSession session, IReadOnlyDictionary<SemanticId, InstructionList> image, IEnumerable<VBTypeMemberSymbol> members, ModuleSemanticModel model)
+    {
+        var policy = session.Environment.ExecutionPolicy;
+        // a function the policy refuses never runs, in process or not: it is said by the chain of the others.
+        List<TrustedDeclareFact> trusted = [.. members
+            .Select(member => ExecutionTarget.Of(member) is { } target && policy.Trusts(target)
+                && policy.RuleFor(ExecutionCategory.LibraryImports, target).Mode is ExecutionPolicyMode.Allow
+                ? new TrustedDeclareFact(member.Uri, target.Library, default)
+                : null)
+            .OfType<TrustedDeclareFact>()];
+        if (trusted.Count == 0)
+        {
+            return model;
+        }
+
+        TrustedDeclareHostReason reason;
+        string? detail = null;
+        if (session.Environment.Is64Bit != Environment.Is64BitProcess)
+        {
+            reason = TrustedDeclareHostReason.OtherBitness;
+        }
+        else if (FirstSiteIn(session, image) is { } site)
+        {
+            (reason, detail) = (TrustedDeclareHostReason.GivesAnAddress, site);
+        }
+        else if (ChainOf(session, image.Keys) is { Count: > 0 } untrusted)
+        {
+            (reason, detail) = (TrustedDeclareHostReason.UntrustedLibraryDeclared, string.Join(", ", untrusted));
+        }
+        else
+        {
+            return model;
+        }
+
+        return model with { TrustedDeclaresKeptExternal = [.. trusted.Select(fact => fact with { Reason = reason, Detail = detail })] };
     }
 
     // whether the session's trusted libraries were decided to run in the process that runs the program: code added to the session after that must give no
