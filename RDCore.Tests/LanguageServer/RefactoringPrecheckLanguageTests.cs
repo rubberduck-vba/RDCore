@@ -283,7 +283,7 @@ public sealed class RefactoringPrecheckLanguageTests
     [TestMethod]
     [DataRow("vba")]
     [DataRow("vb6")]
-    public async Task ExtractMethod_OfOnlyComments_IsStillRefusedAsHoldingNoStatement(string language)
+    public async Task ExtractMethod_OfOnlyComments_IsRefusedAsHoldingNoStatement(string language)
     {
         var line = Array.IndexOf(Broken.Split("\r\n"), "    ' nothing here");
 
@@ -297,7 +297,7 @@ public sealed class RefactoringPrecheckLanguageTests
     [TestMethod]
     [DataRow("vba")]
     [DataRow("vb6")]
-    public async Task ExtractMethod_OfCodeThatCompiles_IsStillExtracted(string language)
+    public async Task ExtractMethod_OfCodeThatCompiles_IsExtracted(string language)
     {
         var line = Array.IndexOf(Clean.Split("\r\n"), "    n = 1");
 
