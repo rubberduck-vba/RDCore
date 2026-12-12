@@ -178,8 +178,15 @@ public sealed class DeclaredProcedureProvider(IRuntimeSession session, ExternalW
 
         if (trusted.IsFirstNotice(target.Library))
         {
-            session.Output.Write(notice);
-            session.Output.WriteLine();
+            if (world.Notices is { } notices)
+            {
+                notices.WriteLine(notice);
+            }
+            else
+            {
+                session.Output.Write(notice);
+                session.Output.WriteLine();
+            }
         }
 
         return world.Libraries;

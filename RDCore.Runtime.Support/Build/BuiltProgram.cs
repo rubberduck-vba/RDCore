@@ -196,11 +196,12 @@ public static class BuiltProgram
             throw new InvalidDataException($"{program.GetName().Name} calls the library '{missing}' of an extension, which its folder does not hold.");
         }
 
-        // the program calls the libraries its policy trusts in its own process, which runs it alone.
+        // the program calls the libraries its policy trusts in its own process, which runs it alone. What it is told of them goes to its error stream, apart
+        // from what it prints, which a script may read.
         var world = MachineExternal.InProcess(
             ProgramDialogs.DialogsOf(image.Project.Build, image.NativeDialogs, () => ConsoleDialogsOf(keys, output)) is { } dialogs
                 ? MachineExternal.World with { Interaction = dialogs }
-                : MachineExternal.World);
+                : MachineExternal.World) with { Notices = error };
         using var provider = new EnvironmentSessionProvider(profile, fileSystem, NullLogger<EnvironmentSessionProvider>.Instance,
             libraries ?? new DirectoryLibrarySource(fileSystem, Path.Combine(AppContext.BaseDirectory, LibrariesFolder)),
             extensions.Count > 0 ? world with { ExtensionLibraries = extensions } : world);

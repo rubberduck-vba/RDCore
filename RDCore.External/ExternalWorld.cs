@@ -30,6 +30,12 @@ public sealed record class ExternalWorld(IAutomationServer Automation, INativeLi
     public INativeLibraryHost? InProcessLibraries { get; init; }
 
     /// <summary>
+    /// Where a notice of the external world is said, such as a trusted library kept in <see cref="Libraries"/>'s process: <see langword="null"/>, so it is
+    /// said where the program's output goes, unless the host says otherwise (a built program, whose output a script may read, says it on its error stream).
+    /// </summary>
+    public TextWriter? Notices { get; init; }
+
+    /// <summary>
     /// What hosts the program's forms - its UserForms - in windows of their own. <see cref="UnavailableFormHost"/> unless the host says otherwise: a form's
     /// members are then known, and showing it is a run-time error that says the platform hosts no forms.
     /// </summary>
