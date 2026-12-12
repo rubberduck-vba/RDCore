@@ -50,7 +50,8 @@ public sealed class UncompiledSelectionTests
     [TestMethod]
     public async Task ACursor_InAnError_IsInIt()
     {
-        var found = await UncompiledSelection.FirstErrorInAsync(Editor(Shown("VBC00001", 5, 4, 9)), Document, new SourceRange(5, 6, 5, 6), CancellationToken.None);
+        var found = await UncompiledSelection.FirstErrorInAsync(
+            Editor(Shown("VBC00001", 5, 4, 9)), Document, new SourceRange(5, 6, 5, 6), CancellationToken.None);
 
         Assert.IsNotNull(found);
     }
@@ -66,8 +67,4 @@ public sealed class UncompiledSelectionTests
 
         Assert.IsNull(found);
     }
-
-    [TestMethod]
-    public async Task WithNoDiagnosticsToAsk_NothingIsFound()
-        => Assert.IsNull(await UncompiledSelection.FirstErrorInAsync(null, Document, new SourceRange(4, 0, 8, 0), CancellationToken.None));
 }

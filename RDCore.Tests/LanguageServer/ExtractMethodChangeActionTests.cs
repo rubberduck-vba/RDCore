@@ -94,7 +94,7 @@ public sealed class ExtractMethodChangeActionTests
 
     private static Uri DocumentOf(string name) => DocumentUri.From(Path.Combine(Root, $"{name}.bas")).ToUri();
 
-    private ExtractMethodService Sut() => new(_rename, _parsing, _options);
+    private ExtractMethodService Sut() => new(_rename, _parsing, _options, NoEditorDiagnostics.Service());
 
     // the changes of what the code does the extraction of the selection makes: the test's premise.
     private async Task<IReadOnlyList<RefactorNotice>> ChangesAsync(string module)

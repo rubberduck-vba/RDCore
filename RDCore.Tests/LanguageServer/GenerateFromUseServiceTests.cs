@@ -1047,7 +1047,8 @@ public sealed class GenerateFromUseServiceTests
         var options = Options.Create(new SdkAppOptions { Workspace = new SdkWorkspaceOptions { WorkspaceUri = Root, Language = "vba" } });
         var handler = new CodeActionHandler(
             workspace.Rename, workspace.Documents, new System.IO.Abstractions.TestingHelpers.MockFileSystem(),
-            new ExtractMethodService(workspace.Rename, workspace.Parsing, options), new MoveMemberService(workspace.Rename, workspace.Parsing),
+            new ExtractMethodService(workspace.Rename, workspace.Parsing, options, NoEditorDiagnostics.Service()),
+            new MoveMemberService(workspace.Rename, workspace.Parsing),
             Substitute.For<IPlatformClientCapabilitiesService>(), new OmniSharp.Extensions.LanguageServer.Protocol.Serialization.LspSerializer(),
             generateFromUse: workspace.Service);
         ((OmniSharp.Extensions.LanguageServer.Protocol.IRegistration<CodeActionRegistrationOptions, CodeActionCapability>)handler).GetRegistrationOptions(

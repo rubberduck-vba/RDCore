@@ -116,7 +116,7 @@ public sealed class ExtractMethodFormCodeTests
     [TestMethod]
     public async Task ABareLine_InTheCodeOfAVisualBasic6Form_IsExtracted_WithWhatItDrawsWith()
     {
-        var answer = await new ExtractMethodService(_rename, _parsing, _options).ApplyAsync(
+        var answer = await new ExtractMethodService(_rename, _parsing, _options, NoEditorDiagnostics.Service()).ApplyAsync(
             DocumentOf("Form1.frm"), DrawingLine(Form), [new RefactorAnswer { Id = ExtractMethodService.NameChoice, Value = "Square" }], [],
             CancellationToken.None);
 

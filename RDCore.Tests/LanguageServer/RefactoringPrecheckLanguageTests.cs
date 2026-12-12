@@ -93,6 +93,16 @@ public sealed class RefactoringPrecheckLanguageTests
         "    Debug.Print n\r\n" +
         "End Sub\r\n";
 
+    // a module that parses, with a statement that does not compile: a name that is not declared.
+    private const string Undeclared =
+        "Attribute VB_Name = \"Module4\"\r\n" +
+        "Option Explicit\r\n" +
+        "Public Sub Undeclared()\r\n" +
+        "    Dim n As Long\r\n" +
+        "    n = 1\r\n" +
+        "    m = n + 1\r\n" +
+        "End Sub\r\n";
+
     private static Uri Module1 => DocumentUri.From(Path.Combine(Root, "Module1.bas")).ToUri();
 
     private static Uri ModuleUri(string name) => DocumentUri.From(Path.Combine(Root, name + ".bas")).ToUri();
@@ -119,7 +129,8 @@ public sealed class RefactoringPrecheckLanguageTests
         var options = Options.Create(new SdkAppOptions { Workspace = new SdkWorkspaceOptions { WorkspaceUri = Root, Language = language } });
         var documents = Substitute.For<IWorkspaceDocumentService>();
         documents.WorkspaceRoot.Returns(Root);
-        var all = new Dictionary<string, string> { ["Counter.cls"] = Counter, ["Module1.bas"] = Standard, ["Module2.bas"] = Broken, ["Module3.bas"] = Clean }
+        var all = new Dictionary<string, string> { ["Counter.cls"] = Counter, ["Module1.bas"] = Standard, ["Module2.bas"] = Broken, ["Module3.bas"] = Clean,
+            ["Module4.bas"] = Undeclared }
             .Select(text => new WorkspaceDocument(text.Key, Root, text.Value, version: 1)).ToList();
         documents.GetAllDocuments().Returns(all);
         foreach (var document in all)
@@ -233,6 +244,21 @@ public sealed class RefactoringPrecheckLanguageTests
 
         Assert.IsNull(applied.Edit);
         AssertNames(applied.Refusal, CodeOf(VBCompileErrorId.SyntaxError), line + 1);
+        Assert.AreEqual("extractMethod.doesNotCompile", prepared.Notices.Single().Code);
+    }
+
+    // the module parses and the statement snaps: the refusal is the same, and not the verification's of the edit.
+    [TestMethod]
+    [DataRow("vba")]
+    [DataRow("vb6")]
+    public async Task ExtractMethod_OfAStatementThatDoesNotCompile_InAModuleThatParses_IsRefused_NamingItsErrorAndLine(string language)
+    {
+        var line = Array.IndexOf(Undeclared.Split("\r\n"), "    m = n + 1");
+
+        var (_, prepared, applied) = await ExtractAsync(language, "Module4", new SourceRange(line, 0, line + 1, 0), "Undeclared");
+
+        Assert.IsNull(applied.Edit);
+        AssertNames(applied.Refusal, CodeOf(VBCompileErrorId.VariableNotDefined), line + 1);
         Assert.AreEqual("extractMethod.doesNotCompile", prepared.Notices.Single().Code);
     }
 
