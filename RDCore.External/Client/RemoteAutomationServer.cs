@@ -70,6 +70,10 @@ public sealed class RemoteAutomationServer : IAutomationServer, Forms.IFormHost
             if (_sessionHosts.TryGetValue(released.SessionObject, out var owner))
             {
                 owner.Release(released.SessionObject, released.Crossings);
+
+                // the stand-in is gone, and a later crossing of the object is remembered again: the entry would hold the session's host
+                // for as long as this server lives.
+                _ = _sessionHosts.TryRemove(released.SessionObject, out _);
             }
         };
     }
@@ -78,7 +82,7 @@ public sealed class RemoteAutomationServer : IAutomationServer, Forms.IFormHost
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, ISessionObjectHost> _sessionHosts = new();
 
     // the objects of a session among the values that cross: what answers for each is remembered, for the calls and the releases that come back.
-    private void Remember(object? value)
+    internal void Remember(object? value)
     {
         switch (value)
         {
