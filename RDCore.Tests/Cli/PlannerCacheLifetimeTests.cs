@@ -5,7 +5,7 @@ using System.Runtime.CompilerServices;
 namespace RDCore.Tests.Cli;
 
 /// <summary>
-/// The plans of the conversions and the operations of the types a session declares - its classes, its user-defined types, arrays of them - are kept with
+/// The plans of the conversions and the operations of the types a session declares (its classes, its user-defined types, arrays of them) are kept with
 /// those types, never in a table every session of the process shares: nothing holds a session once it is let go of, however long the process lives.
 /// </summary>
 [TestClass]
