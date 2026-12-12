@@ -32,6 +32,7 @@ internal sealed partial class ProcedureAnalysis
         SetStep set => [set.SourceCall, set.SourceNew],
         WithStep with => [with.Source, with.SourceCall, with.SourceNew],
         BranchStep branch => [branch.Condition],
+        AssertStep assert => [assert.Condition],
         LoopBackStep loop => [loop.Condition],
         ForOpenStep open => [open.Start, open.End, open.Step],
         SelectStep select => [select.Selector],

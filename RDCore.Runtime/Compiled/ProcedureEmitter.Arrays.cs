@@ -82,7 +82,7 @@ internal sealed partial class ProcedureEmitter
     private bool KeepsArrays(CompiledStep step) => step switch
     {
         LetStep or TextLetStep or TextAppendStep or ElementLetStep or VariantElementLetStep or TextElementLetStep or VariantElementTextLetStep or BranchStep
-            or LoopBackStep or ForOpenStep => !ProcedureAnalysis.MakesACall(step),
+            or AssertStep or LoopBackStep or ForOpenStep => !ProcedureAnalysis.MakesACall(step),
         JumpStep jump => !_analysis.LeavesForEach(jump.Offset, jump.Target),
         ForNextStep => true,
         _ => false,

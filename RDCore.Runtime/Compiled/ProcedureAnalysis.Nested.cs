@@ -411,6 +411,7 @@ internal sealed partial class ProcedureAnalysis
         WithStep { SourceCall: { } source } => Admits(source),
         WithStep { SourceNew: not null } => true,
         BranchStep branch => Admits(branch.Condition),
+        AssertStep assert => Admits(assert.Condition),
         LoopBackStep loop => Admits(loop.Condition),
         ForOpenStep open => Admits(open.Start) && Admits(open.End) && Admits(open.Step),
         SelectStep select => Admits(select.Selector),

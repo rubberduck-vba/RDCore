@@ -455,6 +455,19 @@ internal sealed partial class ProcedureEmitter
                 EmitBranch(branch.Condition, branch.Negate, whenFalse: _instructions[branch.Else], FailureOf(branch.Condition, branch.Offset));
                 break;
 
+            case AssertStep assert:
+            {
+                // true falls through; false is the interpreter's statement alone, given what was called of the condition (Fail), and it waits there.
+                var isFalse = _il.DefineLabel();
+                var isTrue = _il.DefineLabel();
+                EmitBranch(assert.Condition, negate: false, whenFalse: isFalse, FailureOf(assert.Condition, assert.Offset));
+                _il.Emit(OpCodes.Br, isTrue);
+                _il.MarkLabel(isFalse);
+                _il.Emit(OpCodes.Br, Fail(RecoverAt(assert.Offset)));
+                _il.MarkLabel(isTrue);
+                break;
+            }
+
             case LoopBackStep loopBack:
                 EmitPoll(loopBack.Offset);
                 var past = _il.DefineLabel();
