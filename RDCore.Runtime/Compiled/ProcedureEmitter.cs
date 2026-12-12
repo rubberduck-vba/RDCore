@@ -374,7 +374,7 @@ internal sealed partial class ProcedureEmitter
             EmitObjectCell(slot, cell, nameof(CompiledActivation.FieldCellOf));
         }
 
-        EmitSlotCells(_records.Where(record => !_analysis.FieldSlots.Contains(record.Key)), nameof(CompiledActivation.RecordCellOf));
+        EmitRecordHolders(unread: null);
         EmitSlotCells(_texts, nameof(CompiledActivation.StringCellOf));
         EmitArrayEntry();
     }
@@ -1470,7 +1470,7 @@ internal sealed partial class ProcedureEmitter
         }
 
         // each record's holder, each String's cell and each array's, found again: what the interpreter ran may have bound the slot to another.
-        EmitSlotCells(_records.Where(record => !_analysis.FieldSlots.Contains(record.Key)), nameof(CompiledActivation.RecordCellOf), unread);
+        EmitRecordHolders(unread);
         EmitSlotCells(_texts, nameof(CompiledActivation.StringCellOf), unread);
         EmitArrayCells(unread);
 

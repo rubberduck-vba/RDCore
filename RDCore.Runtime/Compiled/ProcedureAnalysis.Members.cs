@@ -31,10 +31,21 @@ internal sealed partial class ProcedureAnalysis
     private int? _enclosingWith;
     private ExpressionNode? _withExpression;
 
+    // the expressions of the With blocks the instruction is in, outermost first, which a member of the innermost one is bound in (Bind).
+    private List<ExpressionNode> _withExpressions = [];
+
     private void EnterBlockOf(InstructionList list, Instruction instruction)
     {
         _enclosingWith = instruction.EnclosingWith;
         _withExpression = instruction.EnclosingWith is { } opener ? (list.Items[opener].Node as WithStatementNode)?.WithExpression : null;
+        _withExpressions = [];
+        for (var block = instruction.EnclosingWith; block is { } at; block = list.Items[at].EnclosingWith)
+        {
+            if (list.Items[at].Node is WithStatementNode { WithExpression: var expression })
+            {
+                _withExpressions.Insert(0, expression);
+            }
+        }
     }
 
     // whether a member access is a member of an object compiled code reaches, declared as a class, not late-bound: of an object variable it holds, of Me, of

@@ -75,19 +75,23 @@ public sealed partial class RuntimeExpressionEvaluator
 
     /// <summary>
     /// The bound tree of an expression written in the body of <paramref name="procedure"/>, its variables bound to the slots of the procedure's layout: what
-    /// compiled code is emitted from, whatever activation is current. In a <c>With</c> block, <paramref name="withTarget"/> is the block's expression, which a
-    /// member written with no object before the dot is a member of.
+    /// compiled code is emitted from, whatever activation is current. In a <c>With</c> block, <paramref name="withTargets"/> are the expressions of the
+    /// blocks it is written in, outermost first: a member written with no object before the dot is a member of the innermost block's, which is typed in the
+    /// blocks around it, as the static pass types it (<c>ReferenceQuery.MayBePassedByRef</c>).
     /// </summary>
-    internal BoundNode BindInProcedure(IRuntimeSession session, ExpressionNode expression, Symbol procedure, ExpressionNode? withTarget = null)
+    internal BoundNode BindInProcedure(IRuntimeSession session, ExpressionNode expression, Symbol procedure, IReadOnlyList<ExpressionNode> withTargets)
     {
-        var context = new RuntimeEvaluationContext(procedure.Uri, EnclosingWithTargetExpression: withTarget);
+        var context = new RuntimeEvaluationContext(procedure.Uri);
         if (!session.Symbols.Scopes.TryGetScope(context.Scope, out var scope))
         {
             scope = new LexicalScope(context.Scope, LexicalScopeKind.Procedure, null, []);
         }
 
-        return ExpressionBinder.Bind(StaticContextOf(session, scope, context), expression, FrameLayout.For(procedure)).NodeOf(expression)
-            ?? new BoundLate(expression);
+        var inBlocks = withTargets.Aggregate(StaticContextOf(session, scope, context), (outer, with) => outer with
+        {
+            EnclosingWithTargetType = ExpressionStaticSemanticsEvaluator.Evaluate(outer with { Facts = null, Bindings = null }, with).Result,
+        });
+        return ExpressionBinder.Bind(inBlocks, expression, FrameLayout.For(procedure)).NodeOf(expression) ?? new BoundLate(expression);
     }
 
     // a member written with no object before the dot is a member of the target of the enclosing With block, typed as the static pass types it: by the

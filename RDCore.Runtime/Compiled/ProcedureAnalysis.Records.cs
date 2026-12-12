@@ -80,19 +80,21 @@ internal sealed partial class ProcedureAnalysis
     // block compiled code opened (`.X`, ProcedureAnalysis.With.cs), is that field of the block's subject: the variable itself (MS-VBAL §5.4.2.21).
     private (FieldPath Path, VBType Type)? RecordFieldOf(BoundNode node)
     {
-        if (node is not BoundMember { DeclaredClass: null, Member: null, Arguments: null, IsLateBound: false } member
-            || (member.Owner ?? SubjectOfRecordBlock()) is not { } owner)
+        if (node is not BoundMember { DeclaredClass: null, Member: null, Arguments: null, IsLateBound: false } member)
         {
             return null;
         }
 
         (int Holder, ImmutableArray<int> Indexes, VBUserDefinedType Type, VBUserDefinedType Root) record;
-        switch (owner)
+        switch (member.Owner)
         {
+            case null when RecordBlock() is var (subject, subjectType):
+                record = (subject.Holder, subject.Indexes, subjectType, subject.Root);
+                break;
             case BoundVariable { Variable: ITypedSymbol { ResolvedType: VBUserDefinedType declared } } variable when RecordSlotOf(variable) is { } slot:
                 record = (slot, [], declared, declared);
                 break;
-            case BoundMember when RecordFieldOf(owner) is ({ } outer, VBUserDefinedType inner):
+            case BoundMember owner when RecordFieldOf(owner) is ({ } outer, VBUserDefinedType inner):
                 record = (outer.Holder, outer.Indexes, inner, outer.Root);
                 break;
             default:
