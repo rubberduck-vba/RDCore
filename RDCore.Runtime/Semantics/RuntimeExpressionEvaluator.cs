@@ -1443,7 +1443,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
     }
 
     // the library class an expression is declared as, where the late-bound object it holds is reached through that class's own members, as MS-VBA binds
-    // them early (IsLateBoundAsLibraryClass): an assignment and a default member as a read is.
+    // them early (IsLateBoundAsLibraryClass): an assignment and a default member, as a read is.
     private static VBClassModuleSymbol? DeclaredLibraryClassOf(
         IRuntimeSession session, RuntimeEvaluationContext context, ExpressionNode? ownerExpression, VBClassModuleSymbol actual)
     {
