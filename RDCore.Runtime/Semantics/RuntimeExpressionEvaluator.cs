@@ -1286,6 +1286,12 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
             return null;
         }
 
+        // one reached through an expression declared as a library's class invokes that class's default member, as MS-VBA binds it early.
+        if (DeclaredLibraryClassOf(session, context, reachedThrough, instance.ClassModule) is { } declaredClass && DefaultMemberIn(declaredClass) is { } declaredDefault)
+        {
+            return (objectValue.RuntimeValue, declaredDefault);
+        }
+
         // a late-bound object's default member is whatever answers to DISPID_VALUE, if anything does.
         if (Execution.External.Automation.LateBinding.IsLateBound(instance.ClassModule))
         {
@@ -1436,6 +1442,22 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
             : null;
     }
 
+    // the library class an expression is declared as, where the late-bound object it holds is reached through that class's own members, as MS-VBA binds
+    // them early (IsLateBoundAsLibraryClass): an assignment and a default member as a read is.
+    private static VBClassModuleSymbol? DeclaredLibraryClassOf(
+        IRuntimeSession session, RuntimeEvaluationContext context, ExpressionNode? ownerExpression, VBClassModuleSymbol actual)
+    {
+        ownerExpression ??= context.EnclosingWithTargetExpression;
+        if (ownerExpression is null || !Execution.External.Automation.LateBinding.IsLateBound(actual))
+        {
+            return null;
+        }
+
+        var scope = new LexicalScope(context.Scope, LexicalScopeKind.Procedure, null, []);
+        return ExpressionStaticSemanticsEvaluator.Evaluate(new StaticEvaluationContext(session.Symbols.Resolver, scope), ownerExpression).Result
+            is VBClassType { Symbol: var declared } && IsLateBoundAsLibraryClass(actual, declared) ? declared : null;
+    }
+
     /// <summary>
     /// What a member of an object that is assigned to is: a field, which is the storage of the object it is a field of, or a
     /// <c>Property Let</c> or <c>Property Set</c>, which the assignment invokes.
@@ -1511,6 +1533,18 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
         IRuntimeSession session, RuntimeEvaluationContext context, MemberAccessExpressionNode memberAccess, VBClassModuleSymbol actual, bool isSet)
     {
         var memberName = memberAccess.Member.IdentifierName;
+
+        // one reached through an expression declared as a library's class is assigned through that class's accessor, as it is read through its member.
+        if (DeclaredLibraryClassOf(session, context, memberAccess.Owner, actual) is { } declaredClass)
+        {
+            var declaredAccessor = PropertyBinding.Assigned(
+                declaredClass.Members.Where(candidate => string.Equals(candidate.Name, memberName, StringComparison.OrdinalIgnoreCase)).ToArray(),
+                isSet ? PropertyUse.SetTarget : PropertyUse.LetTarget);
+            if (declaredAccessor is not null)
+            {
+                return (declaredAccessor, declaredAccessor is VBPropertyLetMemberSymbol or VBPropertySetMemberSymbol);
+            }
+        }
 
         // a late-bound object's member is assigned by name: DISPATCH_PROPERTYPUT, or PROPERTYPUTREF for a Set.
         if (Execution.External.Automation.LateBinding.IsLateBound(actual))
