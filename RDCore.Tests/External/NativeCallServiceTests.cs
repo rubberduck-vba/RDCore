@@ -119,4 +119,59 @@ public sealed class NativeCallServiceTests
         Assert.AreEqual(NativeLookup.Unsupported, byReference.Lookup);
         Assert.AreEqual(NativeLookup.NoEntryPoint, ordinal.Lookup);
     }
+
+    // one thread's calls, one after the other: each passes its own arguments to a function of its own signature, and is told what its own were left.
+    [TestMethod]
+    public void CallsOneAfterAnother_EachPassItsOwnArguments_AndAreToldWhatTheirOwnWereLeft()
+    {
+        var service = new NativeCallService(UnsupportedNativePlatform.Instance);
+
+        var copied = service.Call(new NativeCallParams
+        {
+            Library = CLibrary, EntryPoint = "strcpy", Returns = NativeSlot.Pointer,
+            Arguments = [Pass(NativeSlot.AnsiBuffer, "........", writesBack: true), Pass(NativeSlot.AnsiBuffer, "duck")],
+            AnsiCodePage = 1252,
+        });
+        var counted = service.Call(new NativeCallParams
+        {
+            Library = CLibrary, EntryPoint = "strlen", Returns = NativeSlot.Pointer, Arguments = [Pass(NativeSlot.AnsiBuffer, "quack")], AnsiCodePage = 1252,
+        });
+        var small = service.Call(new NativeCallParams
+        {
+            Library = CLibrary, EntryPoint = "abs", Returns = NativeSlot.Int32, Arguments = [Pass(NativeSlot.Int32, -5)],
+        });
+        var large = service.Call(new NativeCallParams
+        {
+            Library = CLibrary, EntryPoint = OperatingSystem.IsWindows() ? "_abs64" : "llabs", Returns = NativeSlot.Int64,
+            Arguments = [Pass(NativeSlot.Int64, -5_000_000_000L)],
+        });
+
+        Assert.AreEqual("duck\0...", ExternalValues.FromWire(copied.Written[0], _ => new object()));
+        Assert.AreEqual(5L, ExternalValues.FromWire(counted.Returned, _ => new object()));
+        Assert.HasCount(1, counted.Written);
+        Assert.AreEqual(5L, Convert.ToInt64(ExternalValues.FromWire(small.Returned, _ => new object()), CultureInfo.InvariantCulture));
+        Assert.AreEqual(5_000_000_000L, Convert.ToInt64(ExternalValues.FromWire(large.Returned, _ => new object()), CultureInfo.InvariantCulture));
+    }
+
+    // each number passed by its address has a cell of its own for the length of the call, however many there are. The function reads the first argument
+    // only: a 64-bit calling convention leaves the arguments past what a function takes to the caller.
+    [TestMethod]
+    public void ManyNumbersByReference_EachHaveACellOfTheirOwn()
+    {
+        var service = new NativeCallService(UnsupportedNativePlatform.Instance);
+        var numbers = Enumerable.Range(1, 40).Select(number => (long)number).ToArray();
+
+        var result = service.Call(new NativeCallParams
+        {
+            Library = CLibrary, EntryPoint = "strlen", Returns = NativeSlot.Pointer,
+            Arguments = [Pass(NativeSlot.AnsiBuffer, "quack"), .. numbers.Select(number => Pass(NativeSlot.Int64, number, byReference: true, writesBack: true))],
+            AnsiCodePage = 1252,
+        });
+
+        Assert.AreEqual(5L, ExternalValues.FromWire(result.Returned, _ => new object()));
+        CollectionAssert.AreEqual(
+            numbers,
+            result.Written.Skip(1).Select(written => Convert.ToInt64(ExternalValues.FromWire(written, _ => new object()), CultureInfo.InvariantCulture))
+                .ToArray());
+    }
 }
