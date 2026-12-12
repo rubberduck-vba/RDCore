@@ -28,8 +28,9 @@ namespace RDCore.Tests.Cli;
 [TestCategory("MS-VBAL 5.2.3.5 External Procedure Declaration")]
 public sealed class DeclareInProcessTests
 {
-    // the C library as a Lib string names it, and the function of it that says which process called it.
-    private static string CLibrary => OperatingSystem.IsWindows() ? "msvcrt" : OperatingSystem.IsMacOS() ? "libc.dylib" : "libc.so.6";
+    // the C library as a Lib string names it, and the function of it that says which process called it. On Windows it is the Universal CRT, the same on
+    // every architecture: the msvcrt of ARM64 exports no _getpid.
+    private static string CLibrary => OperatingSystem.IsWindows() ? "ucrtbase" : OperatingSystem.IsMacOS() ? "libc.dylib" : "libc.so.6";
 
     private static string EntryPoint => OperatingSystem.IsWindows() ? "_getpid" : "getpid";
 
@@ -47,7 +48,8 @@ public sealed class DeclareInProcessTests
         ]) + "\r\n";
 
     // a library other than the C library, with a function that writes where a pointer points: modf(x, p) writes x's whole part at p.
-    private static string MathLibrary => OperatingSystem.IsWindows() ? "ucrtbase" : OperatingSystem.IsMacOS() ? "libm.dylib" : "libm.so.6";
+    // On Windows it is msvcrt, which exports modf on every architecture.
+    private static string MathLibrary => OperatingSystem.IsWindows() ? "msvcrt" : OperatingSystem.IsMacOS() ? "libm.dylib" : "libm.so.6";
 
     // a block the C library allocates, which the math library writes in and the C library reads: a pointer one library gives out, given to another, as a
     // clipboard handle is. It prints the whole part, 3, then the process that runs the C library.
