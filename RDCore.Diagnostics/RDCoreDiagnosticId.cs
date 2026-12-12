@@ -194,6 +194,7 @@ public enum RDCoreDiagnosticId
     ArgumentOfAnIncompatibleClass = 11052, // Draw a, Sub Draw(ByVal s As IShape), a's class never IShape nor implementing it: compiles, 13 with an object
     MemberNotOnDeclaredInterface = 11053, // [RD2:MemberNotOnInterfaceInspection] ws.Rnage, ws a Worksheet: not declared by a library's class, bound at run time
     ModuleNamedWithAReservedIdentifier = 11054, // Attribute VB_Name = "Shared": MS-VBAL §4.2 says a module's name SHOULD NOT be a reserved-identifier; the module loads and runs
+    WithPlaceFreedInsideTheBlock = 11055, // With f(0): With .Dyn(1): Erase f - MS-VBA raises no error 10 and reads the freed array
 
     /*
      * [20000-20999]: the debugger and edit-and-continue, issued by the language server while a program waits

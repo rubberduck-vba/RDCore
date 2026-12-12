@@ -405,6 +405,7 @@ token, which literal, which type) are carried in the diagnostic's verbose detail
 |[RDC11052](rdc11052.md)|Argument of an incompatible class|`Draw item`, no object of `item`'s class an object of the parameter's class or of a class that implements it: VBA compiles it, and raises error 13 every time it is made with an object|
 |[RDC11053](rdc11053.md)|Member not on the declared interface|A member that a library's class does not declare (`ws.Rnage` of a `Worksheet`): looked up when the code runs|
 |[RDC11054](rdc11054.md)|Module named with a reserved identifier|A module named `Shared` or `Circle`: MS-VBAL says a module's name should not be a reserved identifier, and Office VBA's editor does not import it|
+|[RDC11055](rdc11055.md)|Place of a With block freed inside the block|`Erase f` or `a(0) = r` where a block is on an element of a dynamic array in it: MS-VBA raises no error and keeps reading the freed place|
 |[RDC20001](rdc20001.md)|Edit not applied to the waiting program|Made while it waits in the debugger, which can't go on with it|
 |[RDC30001](rdc30001.md)|No entry point|`rdc run` or `rdc build` of a workspace with no `Sub Main`, an entry point the `.rdproj` names that nothing declares, or a library|
 |[RDC30002](rdc30002.md)|More than one entry point|`rdc run` or `rdc build` of a workspace where more than one standard module declares a `Sub Main`, and the `.rdproj` names none|

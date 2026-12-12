@@ -805,6 +805,9 @@
   <data name="ModuleNamedWithAReservedIdentifier_Message" xml:space="preserve">
     <value>&apos;{0}&apos; is a reserved identifier, which MS-VBAL §4.2 says a module&apos;s name should not be: RD-VBA loads and runs the module, and Office VBA&apos;s editor refuses to rename a module to it or to import the module (Not a legal object name). Give the module another name to keep it compatible with Office VBA.</value>
   </data>
+  <data name="WithPlaceFreedInsideTheBlock_Message" xml:space="preserve">
+    <value>This statement frees or replaces the array that the place of the enclosing With block is in. MS-VBA raises no error here and keeps reading the memory it has freed, so what the block reads after it is not defined. RD-VBA keeps the old element in the block. Move the statement after End With.</value>
+  </data>
   <data name="LSetOfARecordWithAString_Message" xml:space="preserve">
     <value>LSet copies a record that holds a variable-length String: MS-VBAL §5.4.3.6 allows it, and MS-VBA refuses it (Compile error: Type mismatch).</value>
   </data>

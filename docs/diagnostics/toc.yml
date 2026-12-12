@@ -718,6 +718,8 @@
   href: rdc11053.md
 - name: "RDC11054: Module named with a reserved identifier"
   href: rdc11054.md
+- name: "RDC11055: Place of a With block freed inside the block"
+  href: rdc11055.md
 - name: "RDC20001: Edit not applied to the waiting program"
   href: rdc20001.md
 - name: "RDC30001: No entry point"
