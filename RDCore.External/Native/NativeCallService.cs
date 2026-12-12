@@ -78,7 +78,6 @@ public sealed class NativeCallService(INativePlatform platform) : INativeLibrary
         private static Frame? t_kept;
 
         private readonly List<Type> _slots = [];
-        private readonly List<object?> _values = [];
         private readonly List<Func<ExternalValue>?> _written = [];
         private readonly List<Action> _free = [];
         private readonly Dictionary<int, IntPtr> _records = [];
@@ -98,19 +97,8 @@ public sealed class NativeCallService(INativePlatform platform) : INativeLibrary
 
         public ReadOnlySpan<Type> Slots => CollectionsMarshal.AsSpan(_slots);
 
-        public object?[] Values
-        {
-            get
-            {
-                if (_arguments.Length < _values.Count)
-                {
-                    _arguments = new object?[_values.Count];
-                }
-
-                _values.CopyTo(_arguments);
-                return _arguments;
-            }
-        }
+        // the arguments, from the first; what follows them is null.
+        public object?[] Values => _arguments;
 
         public ExternalValue[] Written()
         {
@@ -132,7 +120,6 @@ public sealed class NativeCallService(INativePlatform platform) : INativeLibrary
             }
 
             _slots.Clear();
-            _values.Clear();
             _written.Clear();
             _free.Clear();
             _records.Clear();
@@ -464,7 +451,12 @@ public sealed class NativeCallService(INativePlatform platform) : INativeLibrary
         private void Add(Type slot, object? value)
         {
             _slots.Add(slot);
-            _values.Add(value);
+            if (_slots.Count > _arguments.Length)
+            {
+                Array.Resize(ref _arguments, Math.Max(8, 2 * _arguments.Length));
+            }
+
+            _arguments[_slots.Count - 1] = value;
         }
 
         // a VARIANT that holds an object holds what no handle is the handle of here: it crosses as nothing.
