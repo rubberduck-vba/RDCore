@@ -53,7 +53,7 @@ public sealed class DeclareInProcessDebugTests
         "End Function",
     ]);
 
-    private static Task DebugAsync(bool inProcess, Func<EnvironmentSessionProvider, Task> test)
+    private static Task DebugAsync(bool inProcess, Func<EnvironmentSessionProvider, Task> test, IReadOnlyList<(string Name, string Source)>? modules = null)
         => ModuleWorkspace.InspectAsync([], Program(), async (provider, stopped, _) =>
         {
             Assert.AreEqual(ExecutionOutcome.Suspended, stopped.Outcome, stopped.ErrorMessage);
@@ -61,7 +61,7 @@ public sealed class DeclareInProcessDebugTests
             var n = await Evaluate(provider, "n");
             Assert.AreEqual(inProcess, n.Value == $"{Environment.ProcessId}", n.Value);
             await test(provider);
-        }, debug: true, libraries: Libraries(inProcess), environment: Trusted);
+        }, debug: true, libraries: Libraries(inProcess), environment: Trusted, modules: modules);
 
     private static ModuleWorkspace.WorkspaceLibraries Libraries(bool inProcess) => new([], new InMemoryLibrarySource(), Outside: MachineExternal.World,
         InProcessLibraries: inProcess ? new NativeCallService(UnsupportedNativePlatform.Instance) : null);
@@ -183,6 +183,29 @@ public sealed class DeclareInProcessDebugTests
                 StringAssert.Contains(declared.Single().Reason, MathLibrary);
             }
         });
+
+    // a module that holds only a Private Declare of a library the settings don't trust: no code can call it, so the session runs its trusted libraries in
+    // process (the premise). A procedure added there that calls it, and a call of that procedure, make it callable while the program waits.
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public async Task AnEditThatMakesADeclareNotTrustedCallable_AppliesWhenTheProgramRunsAgain_OnlyWhereTheTrustedLibrariesRunInProcess(bool inProcess)
+    {
+        var declared = Lines(
+            "Attribute VB_Name = \"Maths\"",
+            $"Private Declare PtrSafe Function Ceiling Lib \"{MathLibrary}\" Alias \"ceil\" (ByVal x As Double) As Double");
+        await DebugAsync(inProcess, async provider =>
+        {
+            var callable = declared + Lines("Public Function Up(ByVal x As Double) As Double", "Up = Ceiling(x)", "End Function");
+            _ = await ModuleWorkspace.ReloadOnlyAsync(provider, ["Program", "Maths"],
+                ("Program", ModuleType.StdModule, Program("Debug.Print Up(1.5)")), ("Maths", ModuleType.StdModule, callable));
+            var edits = provider.Execution.EditStatus().Edits;
+
+            var listed = string.Join("; ", edits.Select(edit => $"{edit.Name} {edit.Kind} ({edit.Reason})"));
+            Assert.AreEqual(inProcess, edits.Any(edit => edit.Kind == DebugEditKind.Restart && edit.Reason.Contains(MathLibrary, StringComparison.Ordinal)),
+                listed);
+        }, modules: [("Maths", declared)]);
+    }
 
     // an edit that applies when the program runs again lands, in an attached session, in the session that runs again, as a statement typed at its prompt
     // does: a run of a program that holds an address site is not started once the trusted libraries run in process. One with none runs.

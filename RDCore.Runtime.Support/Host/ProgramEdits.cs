@@ -196,15 +196,15 @@ internal sealed class ProgramEdits
                 }
             }
 
-            // a Declare added or edited, of what the settings do not trust or the policy refuses: the handles of its library would cross between the two
-            // processes, as at the start of a run (ProgramExecution.StartAsync). The host keeps a declaration taken out of a module defined again, so taking
-            // it back out does not clear it before the program is run again.
+            // a Declare of what the settings do not trust or the policy refuses, which an edit added or made callable (a procedure added to a module that
+            // held one no code could call): the handles of its library would cross between the two processes, as at the start of a run
+            // (ProgramExecution.StartAsync). The chain was empty when the session was decided, so each declaration added or edited since is listed. The
+            // host keeps a declaration taken out of a module defined again, so taking it back out does not clear it before the program is run again.
             if (SessionTrustedLibraries.ChainOf(session, image.Keys) is [var untrusted, ..])
             {
                 var reason = string.Format(Resources.Host_Edit_DeclaresUntrusted, untrusted);
                 foreach (var declared in now._declarations
-                    .Where(entry => entry.Value.Kind is SymbolDescriptorKind.ExternalProcedure or SymbolDescriptorKind.ExternalFunction
-                        && suspended._declarations.GetValueOrDefault(entry.Key)?.Whole != entry.Value.Whole)
+                    .Where(entry => suspended._declarations.GetValueOrDefault(entry.Key)?.Whole != entry.Value.Whole)
                     .Select(entry => entry.Value)
                     .Where(declared => !edits.Any(edit => edit.Name == declared.Name)))
                 {
