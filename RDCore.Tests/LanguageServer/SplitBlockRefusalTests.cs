@@ -243,7 +243,7 @@ public sealed class SplitBlockRefusalTests
     [TestMethod]
     public async Task ExtractingAMethod_WhoseDuplicateIsInASplitModule_IsRefusedWithTheMessage_WhenItIsReplaced()
     {
-        var sut = new ExtractMethodService(Rename(), _parsing, _options);
+        var sut = new ExtractMethodService(Rename(), _parsing, _options, NoEditorDiagnostics.Service());
         var selection = new SourceRange(7, 0, 9, 0);
         var items = (await sut.PrepareAsync(PlainDocument, selection, CancellationToken.None)).Choices
             .Single(choice => choice.Id == ExtractMethodService.DuplicatesChoice).Items;
