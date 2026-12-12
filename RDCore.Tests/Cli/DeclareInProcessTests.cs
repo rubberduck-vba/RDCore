@@ -122,9 +122,12 @@ public sealed class DeclareInProcessTests
     [DataRow("VarPtr", "Dim x As Long", "Debug.Print VBA.VarPtr(x)")]
     [DataRow("StrPtr", "Dim s As String", "Debug.Print StrPtr(s)")]
     [DataRow("ObjPtr", "Dim c As New Collection", "Debug.Print ObjPtr(c)")]
+    [DataRow("AddressOf", "Dim f As LongPtr", "f = Held(AddressOf NeverCalled)")]
     public async Task ATrustedLibrary_OfASessionWhoseCodeTakesAnAddress_IsCalledInTheExternalHost_AndSaidOnce(string function, string declared, string use)
     {
-        var output = await Run(new() { TrustedLibraries = [CLibrary] }, more: ["Private Sub NeverCalled()", declared, use, "End Sub"]);
+        // Held passes on what it is given, as the FARPROC idiom does an AddressOf that native code is then given.
+        var output = await Run(new() { TrustedLibraries = [CLibrary] },
+            more: ["Private Sub NeverCalled()", declared, use, "End Sub", "Private Function Held(ByVal f As LongPtr) As LongPtr", "Held = f", "End Function"]);
 
         Assert.HasCount(2, ProcessIds(output));
         Assert.IsFalse(ProcessIds(output).Contains(Environment.ProcessId));

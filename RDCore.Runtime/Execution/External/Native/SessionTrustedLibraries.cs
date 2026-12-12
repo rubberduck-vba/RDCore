@@ -22,7 +22,7 @@ internal sealed class SessionTrustedLibraries
 
     public static SessionTrustedLibraries Of(IRuntimeSession session) => Sessions.GetValue(session, _ => new SessionTrustedLibraries());
 
-    // VarPtr, StrPtr or ObjPtr returned an address, or an LSet copied the address of an object's interface: by names which.
+    // VarPtr, StrPtr, ObjPtr or AddressOf returned an address, or an LSet copied the address of an object's interface: by names which.
     public static void AddressGiven(IRuntimeSession session, string by)
     {
         var libraries = Of(session);

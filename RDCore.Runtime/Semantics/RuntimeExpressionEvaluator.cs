@@ -3950,6 +3950,8 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
                 addressOf.Target.ToString()));
         }
 
+        // the address of a stub of the session's own, which native code in the process that runs the program would call into.
+        Execution.External.Native.SessionTrustedLibraries.AddressGiven(session, "AddressOf");
         return RuntimeSemanticsEvaluationResult.Success(session.Environment.Is64Bit ? new VBLongPtrValue((long)address.Value) : new VBLongPtrValue(address.Value));
     }
 

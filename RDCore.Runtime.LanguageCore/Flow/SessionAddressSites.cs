@@ -23,9 +23,10 @@ using System.Collections.Frozen;
 namespace RDCore.Runtime.LanguageCore.Flow;
 
 /// <summary>
-/// The places of a procedure that give the program an address of the session's own memory, which native code in the process that runs the program cannot
-/// read: a call of the VBA library's <c>VarPtr</c>, <c>StrPtr</c> or <c>ObjPtr</c>, bound by symbol, and an <c>LSet</c> of a record whose source holds an
-/// object anywhere, which copies the address of the object's interface.
+/// The places of a procedure that give the program an address of the session's own, which native code in the process that runs the program cannot use: a
+/// call of the VBA library's <c>VarPtr</c>, <c>StrPtr</c> or <c>ObjPtr</c>, bound by symbol; an <c>AddressOf</c>, the address of a stub of the session's,
+/// which native code would call into; and an <c>LSet</c> of a record whose source holds an object anywhere, which copies the address of the object's
+/// interface.
 /// </summary>
 public static class SessionAddressSites
 {
@@ -42,7 +43,7 @@ public static class SessionAddressSites
             .ToFrozenSet(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
-    /// What the first such place of the procedure is: the function's name, or <c>LSet</c>; <see langword="null"/> where it has none.
+    /// What the first such place of the procedure is: the function's name, <c>AddressOf</c> or <c>LSet</c>; <see langword="null"/> where it has none.
     /// </summary>
     /// <param name="instructions">The procedure's lowered body.</param>
     /// <param name="context">The procedure's scope, as the static pass evaluates in it.</param>
@@ -79,8 +80,8 @@ public static class SessionAddressSites
     }
 
     /// <summary>
-    /// What the first such place of an expression is, such as a watch evaluated while the program waits: the function's name; <see langword="null"/> where
-    /// it has none.
+    /// What the first such place of an expression is, such as a watch evaluated while the program waits: the function's name or <c>AddressOf</c>;
+    /// <see langword="null"/> where it has none.
     /// </summary>
     /// <param name="expression">The expression.</param>
     /// <param name="context">The scope it is evaluated in.</param>
@@ -119,9 +120,16 @@ public static class SessionAddressSites
             };
     }
 
-    // the function a name or a qualified call names, where it is one of the three; the name is looked at first, and bound only where it matches.
+    // AddressOf, or the function a name or a qualified call names, where it is one of the three; the name is looked at first, and bound only where it
+    // matches.
     private static string? FunctionOf(StaticEvaluationContext context, SyntaxNode node)
     {
+        // AddressOf gives the address of a stub of the session's, whatever it names, and needs no binding.
+        if (node is AddressOfExpressionNode)
+        {
+            return "AddressOf";
+        }
+
         var symbol = node switch
         {
             SimpleNameExpressionNode name when Names.Contains(name.IdentifierName.Trim('[', ']'))

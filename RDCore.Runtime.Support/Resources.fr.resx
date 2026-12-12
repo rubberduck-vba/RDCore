@@ -311,7 +311,7 @@
   </data>
   <data name="Host_Edit_GivesAnAddress" xml:space="preserve">
     <value>{0}, qui donne une adresse dans la mémoire propre à la session : une bibliothèque de confiance que ce programme appelle dans son propre processus pourrait la recevoir, et ne pourrait pas la lire</value>
-    <comment>{0} : VarPtr, StrPtr, ObjPtr ou LSet</comment>
+    <comment>{0} : VarPtr, StrPtr, ObjPtr, AddressOf ou LSet</comment>
   </data>
   <data name="Host_NotRun" xml:space="preserve">
     <value>Non exécuté pendant que le programme attend : {0}; exécutez le programme de nouveau pour l'utiliser.</value>
