@@ -2,7 +2,6 @@
 using Microsoft.Extensions.Options;
 using RDCore.Runtime.Support.Host;
 using RDCore.Runtime.Execution;
-using RDCore.Runtime.Semantics;
 using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Platform.Protocol;
 using RDCore.SDK.Server.Configuration;
@@ -28,8 +27,6 @@ internal sealed class HostProjectReloadHandler(
     IProjectFileLoader projectFileLoader,
     IOptions<SdkAppOptions> options,
     ILogger<HostProjectReloadHandler> logger,
-    // what the Terminate handlers of the session that is left record their errors in: the host's.
-    IErrorDetailsRecorder errorDetails,
     // where the projects the project references are read; omitted, the machine's file system.
     IFileSystem? fileSystem = null) : RDCoreRequestHandler<HostProjectReloadParams, HostProjectReloadResult>
 {
@@ -71,8 +68,13 @@ internal sealed class HostProjectReloadHandler(
         // the projects it references are read again too: their own references are the libraries their code binds against.
         var referenced = await WorkspaceProjects.OfHostAsync(fileSystem ?? new FileSystem(), projectFileLoader, root, project.ProjectInfo, logger, token);
 
-        // the session that is left lets go of what its program holds first, as any end of a session does: its objects run their Terminate.
-        _ = await sessionProvider.ReleaseAsync(errorDetails, token);
+        // the session that is left is wiped as an End wipes it, as a structural edit of a type does (HeldDefinitions): what it holds is freed, and no Terminate
+        // runs.
+        if (sessionProvider.IsComposed)
+        {
+            SessionWipe.End(sessionProvider.Session);
+        }
+
         sessionProvider.Compose(workspace.WithDefines(project.ProjectInfo), SymbolUri.Root(project.Uri), language, referenced, request.KnownModules);
 
         if (logger.IsEnabled(LogLevel.Information))

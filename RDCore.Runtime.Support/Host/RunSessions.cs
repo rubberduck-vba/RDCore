@@ -127,7 +127,7 @@ public sealed class RunSessions(
         }
         catch
         {
-            _ = await provider.DisposeAsync(errorDetails);
+            await provider.DisposeAsync(errorDetails);
             throw;
         }
 
@@ -226,13 +226,7 @@ public sealed class RunSessions(
     }
 
     // a run session is let go of as a machine is (EnvironmentSessionProvider.DisposeAsync): its objects are terminated while it can still run code.
-    private async Task LetGoOfAsync(RunSession run)
-    {
-        if (await run.Provider.DisposeAsync(errorDetails) is { Output.Count: > 0 } released && _logger.IsEnabled(LogLevel.Information))
-        {
-            _logger.LogInformation("🧪 A run session was closed; its objects printed: {output}", string.Join(" | ", released.Output));
-        }
-    }
+    private async Task LetGoOfAsync(RunSession run) => await run.Provider.DisposeAsync(errorDetails);
 
     // the run sessions of a shell's session that a reload replaced.
     private async Task CloseStaleAsync()

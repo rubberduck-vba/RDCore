@@ -436,7 +436,7 @@ public sealed class SyntaxErrorRunRefusalTests
             new RDCoreProject { Name = "Project1", Modules = [.. modules.Select(module => new RDCoreModule { RelativeUri = module + ".bas" })] }))));
         return await new HostProjectReloadHandler(provider, TestProjectFileLoader.Of(files),
                 Microsoft.Extensions.Options.Options.Create(new RDCore.SDK.Server.Configuration.SdkAppOptions()),
-                NullLogger<HostProjectReloadHandler>.Instance, new ErrorDetailsRecorder())
+                NullLogger<HostProjectReloadHandler>.Instance)
             .Handle(new HostProjectReloadParams { WorkspaceRoot = Wire.FileUri(ModuleWorkspace.Root) }, CancellationToken.None).WaitAsync(Patience);
     }
 

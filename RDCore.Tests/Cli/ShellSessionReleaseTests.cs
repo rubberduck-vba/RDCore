@@ -58,7 +58,7 @@ public sealed class ShellSessionReleaseTests
     [TestMethod]
     [DataRow(VBExecutionEngine.Interpreter)]
     [DataRow(VBExecutionEngine.Compiled)]
-    public async Task TheShellsSession_RunsTheTerminateOfWhatTheProgramHolds_WhenTheProjectIsReloaded(VBExecutionEngine engine)
+    public async Task TheShellsSession_RunsNoTerminate_WhenTheProjectIsReloaded(VBExecutionEngine engine)
     {
         var marks = NewMarks();
         try
@@ -70,13 +70,12 @@ public sealed class ShellSessionReleaseTests
                 files.AddFile(Path.Combine(ModuleWorkspace.Root, ProjectFile.FileName),
                     new(System.Text.Json.JsonSerializer.Serialize(new ProjectFile(ModuleWorkspace.Root, project))));
                 var options = Microsoft.Extensions.Options.Options.Create(new RDCore.SDK.Server.Configuration.SdkAppOptions());
-                var reload = new HostProjectReloadHandler(
-                    provider, TestProjectFileLoader.Of(files), options, NullLogger<HostProjectReloadHandler>.Instance, new ErrorDetailsRecorder());
+                var reload = new HostProjectReloadHandler(provider, TestProjectFileLoader.Of(files), options, NullLogger<HostProjectReloadHandler>.Instance);
 
                 var reloaded = await reload.Handle(new HostProjectReloadParams { WorkspaceRoot = Wire.FileUri(ModuleWorkspace.Root) }, CancellationToken.None);
 
                 Assert.IsTrue(reloaded.Composed);
-                CollectionAssert.AreEqual(new[] { "terminated" }, Marks(marks));
+                CollectionAssert.AreEqual(Array.Empty<string>(), Marks(marks), "the session is wiped as End wipes it: no Terminate runs");
             });
         }
         finally

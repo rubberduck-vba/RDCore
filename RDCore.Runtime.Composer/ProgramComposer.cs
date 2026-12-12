@@ -137,7 +137,7 @@ public static class ProgramComposer
         var loaded = await loader.LoadAsync(workspace, profile, services.Outside, cancellationToken, definitions);
         if (loaded.Problems.Count > 0)
         {
-            _ = await loaded.Provider.DisposeAsync(new ErrorDetailsRecorder());
+            await loaded.Provider.DisposeAsync();
             throw new ProgramCompositionException(loaded.Problems);
         }
 

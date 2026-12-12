@@ -581,7 +581,7 @@ public sealed class EnvironmentSessionProvider(
     /// Disposes the session as the host's container does at shutdown: what the program holds is let go of first, as a recorder-less dispose of a machine
     /// is, and what a <c>Terminate</c> prints is dropped.
     /// </summary>
-    public async ValueTask DisposeAsync() => _ = await DisposeAsync(new ErrorDetailsRecorder());
+    public ValueTask DisposeAsync() => DisposeAsync(new ErrorDetailsRecorder());
 
     /// <summary>
     /// Lets go of what the program holds, as a reset does: the objects of its module variables run their <c>Terminate</c>, while the session can still run
@@ -599,18 +599,27 @@ public sealed class EnvironmentSessionProvider(
     /// session that was composed and never ran a program does too.
     /// </summary>
     /// <param name="errorDetails">See <see cref="ReleaseAsync"/>.</param>
-    /// <param name="token">See <see cref="ReleaseAsync"/>.</param>
     /// <param name="first">See <see cref="ReleaseAsync"/>.</param>
-    /// <returns>
-    /// What the release answered (<see cref="ReleaseAsync"/>); <see langword="null"/> for a session that was never composed. A session in which a program
-    /// runs is refused the release, runs no <c>Terminate</c>, and is disposed all the same.
-    /// </returns>
-    public async ValueTask<ExecuteResult?> DisposeAsync(IErrorDetailsRecorder errorDetails, CancellationToken token = default,
-        Action<IRuntimeSession>? first = null)
+    /// <remarks>
+    /// What the <c>Terminate</c> handlers printed, and the error one left unhandled, are logged. A session in which a program runs is refused the release,
+    /// runs no <c>Terminate</c>, and is disposed all the same.
+    /// </remarks>
+    public async ValueTask DisposeAsync(IErrorDetailsRecorder errorDetails, Action<IRuntimeSession>? first = null)
     {
         try
         {
-            return IsComposed ? await ReleaseAsync(errorDetails, token, first) : null;
+            if (IsComposed && await ReleaseAsync(errorDetails, CancellationToken.None, first) is { } released)
+            {
+                if (released.Output.Count > 0 && logger.IsEnabled(LogLevel.Information))
+                {
+                    logger.LogInformation("🧹 A session was let go of; its objects printed: {output}", string.Join(" | ", released.Output));
+                }
+
+                if (released.Outcome is ExecutionOutcome.RuntimeError && logger.IsEnabled(LogLevel.Warning))
+                {
+                    logger.LogWarning("🧹 A Terminate left error {number} unhandled as a session was let go of: {message}", released.ErrorNumber, released.ErrorMessage);
+                }
+            }
         }
         finally
         {

@@ -42,7 +42,7 @@ public sealed class HostProjectReloadHandlerTests
         _files.AddFile(Path.Combine(Root, "Disc.cls"), new MockFileData(Disc));
         _session = new EnvironmentSessionProvider(new RuntimeEnvironmentProfile(Is64Bit: true, 0, 1252, false), _files, NullLogger<EnvironmentSessionProvider>.Instance);
         _sut = new HostProjectReloadHandler(_session, TestProjectFileLoader.Of(_files), Microsoft.Extensions.Options.Options.Create(new RDCore.SDK.Server.Configuration.SdkAppOptions()),
-            NullLogger<HostProjectReloadHandler>.Instance, new ErrorDetailsRecorder());
+            NullLogger<HostProjectReloadHandler>.Instance);
     }
 
     private void WriteProject(params string[] modules)
@@ -148,7 +148,7 @@ public sealed class HostProjectReloadHandlerTests
         var session = new EnvironmentSessionProvider(
             new RuntimeEnvironmentProfile(Is64Bit: true, 0, 1252, false), _files, NullLogger<EnvironmentSessionProvider>.Instance, options: options);
         var sut = new HostProjectReloadHandler(session, TestProjectFileLoader.Of(_files), options,
-            NullLogger<HostProjectReloadHandler>.Instance, new ErrorDetailsRecorder());
+            NullLogger<HostProjectReloadHandler>.Instance);
         WriteProject("Program.bas");
         var project = await TestProjectFileLoader.Of(_files).LoadAsync(Root);
         session.Compose(project.ProjectInfo, new Uri(project.Uri));
@@ -177,7 +177,7 @@ public sealed class HostProjectReloadHandlerTests
     {
         var options = new RDCore.SDK.Server.Configuration.SdkAppOptions();
         var sut = new HostProjectReloadHandler(_session, TestProjectFileLoader.Of(_files), Microsoft.Extensions.Options.Options.Create(options),
-            NullLogger<HostProjectReloadHandler>.Instance, new ErrorDetailsRecorder());
+            NullLogger<HostProjectReloadHandler>.Instance);
         await ComposeAsync("Program.bas");
 
         var reloaded = await sut.Handle(new HostProjectReloadParams { WorkspaceRoot = new Uri(Root), Language = SupportedLanguages.VB6.Id }, CancellationToken.None);
