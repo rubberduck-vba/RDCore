@@ -120,7 +120,7 @@ public sealed class ProjectOwnReferenceTests
     {
         var fileSystem = Workspace(Root);
         var composed = await ProgramComposer.ComposeImageAsync(Path.Combine(Root, "NavalConsole"), options: null, default, fileSystem, Libraries);
-        composed.Loaded.Dispose();
+        await composed.Loaded.DisposeAsync();
         var image = ProgramCompositionImage.Of(composed.Image.ToJson(), "the composition");
 
         await using var program = new ComposedProgram(image, composed.Services);
@@ -143,7 +143,7 @@ public sealed class ProjectOwnReferenceTests
         var project = await TestProjectFileLoader.Of(fileSystem).LoadAsync(folder);
         session.Compose(project.ProjectInfo, new Uri(project.Uri));
         var sut = new HostProjectReloadHandler(session, TestProjectFileLoader.Of(fileSystem), Options.Create(new SdkAppOptions()),
-            NullLogger<HostProjectReloadHandler>.Instance, fileSystem);
+            NullLogger<HostProjectReloadHandler>.Instance, fileSystem: fileSystem);
 
         var reloaded = await sut.Handle(new HostProjectReloadParams { WorkspaceRoot = new Uri(folder) }, CancellationToken.None);
 

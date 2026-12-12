@@ -428,7 +428,7 @@ internal sealed class BenchRunner(
         }
         catch
         {
-            load.Provider.Dispose();
+            await load.Provider.DisposeAsync(errorDetails);
             throw;
         }
 
