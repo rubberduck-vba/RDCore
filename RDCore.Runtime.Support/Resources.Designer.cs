@@ -140,7 +140,25 @@ namespace RDCore.Runtime.Support {
                 return ResourceManager.GetString("Host_CannotRunYet", resourceCulture);
             }
         }
-        
+
+        /// <summary>
+        ///   Looks up a localized string similar to {0}, which gives an address of the session&apos;s own: the trusted libraries this program calls in its own process could be given it, and cannot read it.
+        /// </summary>
+        public static string Host_Edit_GivesAnAddress {
+            get {
+                return ResourceManager.GetString("Host_Edit_GivesAnAddress", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Not run while the program waits: {0}; run the program again to use it..
+        /// </summary>
+        public static string Host_NotRun {
+            get {
+                return ResourceManager.GetString("Host_NotRun", resourceCulture);
+            }
+        }
+
         /// <summary>
         ///   Looks up a localized string similar to the statement a procedure the program is in stopped at an error of.
         /// </summary>

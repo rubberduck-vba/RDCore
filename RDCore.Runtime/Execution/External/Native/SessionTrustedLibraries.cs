@@ -48,6 +48,21 @@ internal sealed class SessionTrustedLibraries
         }
     }
 
+    // whether the session's trusted libraries were decided to run in the process that runs the program: code added to the session after that must give no
+    // address (ProgramExecution, ProgramEdits).
+    public static bool RunInProcess(IRuntimeSession session)
+    {
+        if (!Sessions.TryGetValue(session, out var libraries))
+        {
+            return false;
+        }
+
+        lock (libraries._noticed)
+        {
+            return libraries._decided && libraries._reason is null;
+        }
+    }
+
     // whether the library, canonical, has not been said yet; it has been once this answers true.
     public bool IsFirstNotice(string library)
     {
@@ -57,13 +72,12 @@ internal sealed class SessionTrustedLibraries
         }
     }
 
-    private static string? FirstSiteIn(IRuntimeSession session, IReadOnlyDictionary<SemanticId, InstructionList> bodies)
+    // the first place of the bodies that gives an address (SessionAddressSites), each read in its procedure's scope.
+    public static string? FirstSiteIn(IRuntimeSession session, IEnumerable<KeyValuePair<SemanticId, InstructionList>> bodies)
     {
-        var environment = new StaticEnvironment(session.Environment.Is64Bit) { Libraries = session.Libraries };
         foreach (var (procedure, body) in bodies)
         {
-            if (session.Symbols.Scopes.TryGetScope(procedure.Uri, out var scope)
-                && SessionAddressSites.FirstIn(body, new StaticEvaluationContext(session.Symbols.Resolver, scope, Environment: environment)) is { } site)
+            if (ContextOf(session, procedure.Uri) is { } context && SessionAddressSites.FirstIn(body, context) is { } site)
             {
                 return site;
             }
@@ -71,4 +85,11 @@ internal sealed class SessionTrustedLibraries
 
         return null;
     }
+
+    // the scope of a procedure as the static pass evaluates in it; none for a procedure the session has no scope of.
+    public static StaticEvaluationContext? ContextOf(IRuntimeSession session, Uri procedure)
+        => session.Symbols.Scopes.TryGetScope(procedure, out var scope)
+            ? new StaticEvaluationContext(session.Symbols.Resolver, scope,
+                Environment: new StaticEnvironment(session.Environment.Is64Bit) { Libraries = session.Libraries })
+            : null;
 }

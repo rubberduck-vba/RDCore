@@ -40,11 +40,15 @@ internal static class LanguageServerServices
     /// and <c>new Version("0.1.0+&lt;sha&gt;")</c> would throw. That check is a no-op today: the loader re-stamps the project with
     /// this same version (see the <c>ProjectFile</c> copy constructor).
     /// </param>
-    public static IServiceCollection AddPlatformCoordination(this IServiceCollection services, Version version)
+    /// <param name="runsOneProgram">
+    /// Whether the platform is brought up for one program, as the debug adapter brings it up for a launch: its environment host may then call the libraries
+    /// the program's execution policy trusts in its own process. The language server's platform takes code from any client, and says <see langword="false"/>.
+    /// </param>
+    public static IServiceCollection AddPlatformCoordination(this IServiceCollection services, Version version, bool runsOneProgram)
     {
         services
             .AddTransient<IHealthCheckService<RDCoreServerProxy>, HealthCheckService<RDCoreServerProxy>>()
-            .AddSingleton<RDCoreServerProxyFactory>()
+            .AddSingleton(provider => new RDCoreServerProxyFactory(provider, runsOneProgram))
             .AddSingleton<WorkspaceSettled>()
             .AddSingleton<IPlatformCompositionService, PlatformCompositionService>()
             .AddSingleton<IPlatformOrchestrationService, PlatformOrchestrationService>()

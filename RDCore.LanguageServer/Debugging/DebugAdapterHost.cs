@@ -50,7 +50,8 @@ internal sealed class DebugAdapterHost(DebugAdapterTransport transport) : AppHos
 
     protected override void ConfigureAdditionalExternalServices(IServiceCollection services, IConfiguration configuration)
         => services
-            .AddPlatformCoordination(Info.Version ?? new Version(0, 0, 0))
+            // each launch brings up a platform of its own, for the one program it runs.
+            .AddPlatformCoordination(Info.Version ?? new Version(0, 0, 0), runsOneProgram: true)
             .AddSingleton(transport)
             .AddSingleton<WorkspacePrograms>()
             .AddSingleton<IDebugWorkspace, PlatformDebugWorkspace>()

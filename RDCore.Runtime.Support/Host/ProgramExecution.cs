@@ -1,6 +1,8 @@
 using Microsoft.Extensions.Logging;
 using RDCore.Runtime.Execution;
+using RDCore.Runtime.Execution.External.Native;
 using RDCore.Runtime.Execution.Frames;
+using RDCore.Runtime.LanguageCore.Flow;
 using RDCore.Runtime.Semantics;
 using RDCore.SDK.Model.AST.Abstract;
 using RDCore.SDK.Model.AST.Declarations;
@@ -735,6 +737,11 @@ public sealed class ProgramExecution(IEnvironmentSessionProvider provider, ILogg
     public DebugEvaluateResult Evaluate(RuntimeExecutionPipeline pipeline, int frameId, ExpressionNode expression)
         => InFrame(frameId, ofAStatement: false, (session, stack, frame, procedure) =>
         {
+            if (AddressRefused(session, procedure.Uri, context => SessionAddressSites.FirstIn(expression, context)) is { } refused)
+            {
+                return (null, refused);
+            }
+
             RuntimeSemanticsEvaluationResult result;
             using (stack.Select(frame))
             {
@@ -779,6 +786,11 @@ public sealed class ProgramExecution(IEnvironmentSessionProvider provider, ILogg
             }
 
             var lowered = InstructionListLowering.Lower(block, options, MemberKind.Procedure);
+            if (AddressRefused(session, procedure.Uri, context => SessionAddressSites.FirstIn(lowered.InstructionList, context)) is { } givesAnAddress)
+            {
+                return (null, givesAnAddress);
+            }
+
             var scratch = (CallStackFrame)session.Symbols.CreateFrame(selected.NodeId, selected.StaticSymbol, selected.Directives);
             (scratch.Procedure, scratch.Body) = (procedure, lowered.InstructionList);
 
@@ -795,6 +807,14 @@ public sealed class ProgramExecution(IEnvironmentSessionProvider provider, ILogg
                 _ => (null, null),
             };
         });
+
+    // code added to a session whose trusted libraries run in the process that runs the program gives no address of the session's own, which they could be
+    // given and could not read: it is not run, and its place applies when the program runs again (ProgramEdits.Since).
+    private static string? AddressRefused(IRuntimeSession session, Uri procedure, Func<StaticEvaluationContext, string?> site)
+        => SessionTrustedLibraries.RunInProcess(session) && SessionTrustedLibraries.ContextOf(session, procedure) is { } context
+            && site(context) is { } found
+            ? string.Format(Resources.Host_NotRun, string.Format(Resources.Host_Edit_GivesAnAddress, found))
+            : null;
 
     // What it takes to run something in an activation of the program that waits, whichever the something is: the program waits, the activation is on its stack, what the
     // something prints is its own, and whatever it leaves on the call stack - a Stop in a procedure it calls - is let go of. The program is claimed with the lock held

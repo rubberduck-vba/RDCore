@@ -691,6 +691,13 @@ internal class RDCoreConsoleEnvironmentHostApp(
     // a load failure is logged, not fatal — the host still completes the handshake.
     protected override async Task OnLanguageServerInitializeAsync(ILanguageServer server, InitializeParams request, CancellationToken cancellationToken)
     {
+        // a host started for one program, as the language server starts one for a debug launch, calls the libraries the program's policy trusts in its own
+        // process; the language server's own host, whose session takes code from any client, never does.
+        if (ClientAllowsInProcessLibraries(request))
+        {
+            sessionProvider.InProcessLibraries = MachineExternal.NativeLibraries;
+        }
+
         await ComposeSessionAsync(request);
         await base.OnLanguageServerInitializeAsync(server, request, cancellationToken);
     }

@@ -5,6 +5,7 @@ using RDCore.Runtime.Support.Host.Symbols;
 using RDCore.Runtime.Execution;
 using RDCore.Runtime.Execution.External.Application;
 using RDCore.External;
+using RDCore.External.Native;
 using RDCore.External.Settings;
 using RDCore.SDK.Extensibility.Diagnostics;
 using RDCore.SDK.Model.AST.Declarations;
@@ -105,6 +106,14 @@ public interface IEnvironmentSessionProvider
     /// sets it; while it is <see langword="null"/>, a program's dialogs are those of the platform the host runs on.
     /// </summary>
     IHostInteractionChannel? Interaction { get; set; }
+
+    /// <summary>
+    /// The native libraries a session composed after it is set calls the libraries its execution policy trusts in
+    /// (<see cref="ExternalWorld.InProcessLibraries"/>): set by a host that runs one program, as the client that started it allows (an environment host
+    /// started for one debug launch);
+    /// <see langword="null"/>, the libraries of <see cref="Outside"/>, for any other.
+    /// </summary>
+    INativeLibraryHost? InProcessLibraries { get; set; }
 
     /// <summary>
     /// Where a handler of an event of the session that stops while no program runs is told, as the request that runs a program answers where it waits: whoever
@@ -212,6 +221,9 @@ public sealed class EnvironmentSessionProvider(
 
     /// <inheritdoc/>
     public IHostInteractionChannel? Interaction { get; set; }
+
+    /// <inheritdoc/>
+    public INativeLibraryHost? InProcessLibraries { get; set; }
 
     /// <inheritdoc/>
     public bool IsComposed => Composed is not null;
@@ -570,6 +582,7 @@ public sealed class EnvironmentSessionProvider(
             DialogTitle = project.Name is { Length: > 0 } name ? name : host.DialogTitle,
             WorkspaceSettings = settings,
             ProgramSettings = MachinePlatform.ProgramSettings(_environment, settings),
+            InProcessLibraries = InProcessLibraries ?? host.InProcessLibraries,
         };
     }
 }

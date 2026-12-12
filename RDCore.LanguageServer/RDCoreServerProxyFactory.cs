@@ -13,7 +13,9 @@ using RDCore.SDK.Server.Configuration;
 
 namespace RDCore.LanguageServer;
 
-internal class RDCoreServerProxyFactory(IServiceProvider services)
+// runsOneProgram: the platform is brought up for one program, as the debug adapter brings it up for a launch; its environment host may call the libraries
+// the program's policy trusts in its own process. The language server's own platform takes code from any client, and its host never does.
+internal class RDCoreServerProxyFactory(IServiceProvider services, bool runsOneProgram)
 {
     public RDCoreServerProxy Create(CoreServerComponent platformComponent, CorePlatformClientCapabilities capabilities,
         Action<IRDCoreLSPHandlerConfigurationBuilder>? configureHandlers = default,
@@ -28,7 +30,10 @@ internal class RDCoreServerProxyFactory(IServiceProvider services)
             services.GetRequiredService<ILogger<RDCoreClientApp>>(),
             extensionInfo,
             // a child is started before its owner's workspace is settled, and initialized once it is.
-            services.GetRequiredService<WorkspaceSettled>().WaitAsync);
+            services.GetRequiredService<WorkspaceSettled>().WaitAsync)
+        {
+            AllowsInProcessLibraries = runsOneProgram && platformComponent is CoreServerComponent.EnvironmentHost,
+        };
 
     // what the environment host says of its own accord - the lines a program prints, the dialogs it opens - is heard by the language server, whoever configured the proxy.
     // and what an extension asks of the platform - the runs of its sessions in the environment host, the modules of the workspace - is answered for that

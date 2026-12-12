@@ -126,9 +126,13 @@ internal static class ModuleWorkspace
     /// Everything a program reaches outside the platform, for a test that brings an external host of its own - one that it takes down, which the machine's is not
     /// to be for the tests that run alongside it.
     /// </param>
+    /// <param name="InProcessLibraries">
+    /// Where the session calls the libraries its policy trusts, as an environment host started for one program sets it
+    /// (<see cref="IEnvironmentSessionProvider.InProcessLibraries"/>); none, as the language server's own host leaves it.
+    /// </param>
     public sealed record WorkspaceLibraries(
         IReadOnlyList<string> References, ILibrarySource Source, RDCore.External.Automation.IAutomationServer? Automation = null, bool AllowAutomation = true,
-        RDCore.External.ExternalWorld? Outside = null);
+        RDCore.External.ExternalWorld? Outside = null, RDCore.External.Native.INativeLibraryHost? InProcessLibraries = null);
 
     /// <summary>
     /// Loads the workspace like <see cref="LoadErrorsAsync(IReadOnlyList{ValueTuple{string, string}}, IReadOnlyList{ValueTuple{string, string}}, string)"/>,
@@ -638,6 +642,7 @@ internal static class ModuleWorkspace
             hostProfile, moduleFiles, NullLogger<EnvironmentSessionProvider>.Instance, libraries?.Source, outside,
             // the real disk: the programs these tests run do their file I/O on real temporary files, which the modules' file system does not hold.
             sessionFileSystem: new System.IO.Abstractions.FileSystem());
+        sessionProvider.InProcessLibraries = libraries?.InProcessLibraries;
         var workspaceRoot = Wire.FileUri(Root);
         sessionProvider.Compose(project.ProjectInfo, workspaceRoot);
 

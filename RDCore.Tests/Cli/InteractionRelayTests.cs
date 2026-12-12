@@ -232,7 +232,7 @@ public sealed class InteractionRelayTests
     [TestMethod]
     public async Task TheLanguageServer_DeclinesAPull_WhileADialogItsRelayAsked_IsOpen()
     {
-        using var provider = new ServiceCollection().AddPlatformCoordination(new Version(1, 0)).BuildServiceProvider();
+        using var provider = new ServiceCollection().AddPlatformCoordination(new Version(1, 0), runsOneProgram: false).BuildServiceProvider();
         var relay = provider.GetRequiredService<IClientInteractionRelay>();
         var dialogs = provider.GetRequiredService<OpenDialogs>();
 

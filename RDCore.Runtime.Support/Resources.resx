@@ -309,6 +309,14 @@
   <data name="Host_CannotRunYet" xml:space="preserve">
     <value>the interpreter reached something it cannot run yet</value>
   </data>
+  <data name="Host_Edit_GivesAnAddress" xml:space="preserve">
+    <value>{0}, which gives an address of the session's own: the trusted libraries this program calls in its own process could be given it, and cannot read it</value>
+    <comment>{0}: VarPtr, StrPtr, ObjPtr or LSet</comment>
+  </data>
+  <data name="Host_NotRun" xml:space="preserve">
+    <value>Not run while the program waits: {0}; run the program again to use it.</value>
+    <comment>{0}: why (Host_Edit_GivesAnAddress)</comment>
+  </data>
   <data name="Host_RequestCarriedNoExpression" xml:space="preserve">
     <value>the request carried no expression</value>
   </data>

@@ -46,13 +46,13 @@ public sealed class DeclareInProcessTests
             .. more,
         ]) + "\r\n";
 
-    // the program run with the machine's external host, and an in-process service where the host allows one.
+    // the program run with the machine's external host, and an in-process service where the host allows one, which it sets as an environment host started
+    // for one program sets it.
     private static Task<string[]> Run(
         SdkLibraryImportsRuleOptions imports, bool hostAllows = true, bool otherBitness = false, string[]? more = null, string[]? types = null)
     {
-        var world = MachineExternal.World;
-        var libraries = new WorkspaceLibraries([], new InMemoryLibrarySource(),
-            Outside: hostAllows ? world with { InProcessLibraries = new NativeCallService(UnsupportedNativePlatform.Instance) } : world);
+        var libraries = new WorkspaceLibraries([], new InMemoryLibrarySource(), Outside: MachineExternal.World,
+            InProcessLibraries: hostAllows ? new NativeCallService(UnsupportedNativePlatform.Instance) : null);
         return RunAsync(Program(types ?? [], more ?? []), libraries, profile => profile with
         {
             Is64Bit = Environment.Is64BitProcess != otherBitness,

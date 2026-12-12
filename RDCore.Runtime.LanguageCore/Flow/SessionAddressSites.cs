@@ -79,6 +79,16 @@ public static class SessionAddressSites
     }
 
     /// <summary>
+    /// What the first such place of an expression is, such as a watch evaluated while the program waits: the function's name; <see langword="null"/> where
+    /// it has none.
+    /// </summary>
+    /// <param name="expression">The expression.</param>
+    /// <param name="context">The scope it is evaluated in.</param>
+    public static string? FirstIn(ExpressionNode expression, StaticEvaluationContext context)
+        => FunctionOf(context, expression)
+            ?? FlowSymbols.ExpressionsOf(expression).Select(node => FunctionOf(context, node)).FirstOrDefault(name => name is not null);
+
+    /// <summary>
     /// Whether a record of <paramref name="type"/> holds an object anywhere: a field, a field of a record field, or an element of a fixed-size array field.
     /// </summary>
     /// <param name="resolver">What the session's types are resolved by, as it has them now.</param>
