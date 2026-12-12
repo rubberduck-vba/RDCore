@@ -333,7 +333,7 @@ foreach ($depsFile in Get-ChildItem -LiteralPath $PlatformRoot -Filter "*.deps.j
             $published = ([Diagnostics.FileVersionInfo]::GetVersionInfo($assembly).ProductVersion -split '\+')[0]
             if ($published -ne $match.Groups[2].Value)
             {
-                throw "$assembly is RDCore.SDK $published, but $($depsFile.Name) names $($match.Groups[2].Value): a stale compiled image was published."
+                throw "$assembly is $($match.Groups[1].Value) $published, but $($depsFile.Name) names $($match.Groups[2].Value): a stale compiled image was published."
             }
         }
     }
