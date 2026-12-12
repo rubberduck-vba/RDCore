@@ -947,7 +947,7 @@ namespace RDCore.Runtime {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to The trusted libraries run in the external host: the program also declares {0}, which the settings don&apos;t trust or the policy refuses, and the handles a library gives out are valid only in the process that loaded it..
+        ///   Looks up a localized string similar to The trusted libraries run in the external host: the program also declares what the settings do not trust or the policy refuses ({0}), and the handles a library gives out are valid only in the process that loaded it..
         /// </summary>
         internal static string VBDeclare_TrustedChainNotTrusted_Notice {
             get {

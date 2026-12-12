@@ -9,7 +9,7 @@ using RDCore.SDK.Runtime.Abstract.Execution;
 namespace RDCore.Tests.Runtime.Execution;
 
 /// <summary>
-/// What can't be told apart from the VBA library's VarPtr, StrPtr or ObjPtr counts as one: a name of the three that has no scope to be bound in, or that
+/// What cannot be told apart from the VBA library's VarPtr, StrPtr or ObjPtr counts as one: a name of the three that has no scope to be bound in, or that
 /// binds to nothing, keeps a session's trusted libraries in the external host.
 /// </summary>
 [TestClass]

@@ -418,8 +418,8 @@
     <comment>{0}: the library, by its file name; {1}: VarPtr, StrPtr, ObjPtr, AddressOf or LSet, as written in VBA.</comment>
   </data>
   <data name="VBDeclare_TrustedChainNotTrusted_Notice" xml:space="preserve">
-    <value>The trusted libraries run in the external host: the program also declares {0}, which the settings don't trust or the policy refuses, and the handles a library gives out are valid only in the process that loaded it.</value>
-    <comment>{0}: what the settings don't trust or the policy refuses, separated by commas: a library by its file name, or a Declare whose trust they withdraw or that the policy refuses, as "Name (library)".</comment>
+    <value>The trusted libraries run in the external host: the program also declares what the settings do not trust or the policy refuses ({0}), and the handles a library gives out are valid only in the process that loaded it.</value>
+    <comment>{0}: what the settings do not trust or the policy refuses, separated by commas: a library by its file name, or a Declare whose trust they withdraw or that the policy refuses, as "Name (library)".</comment>
   </data>
   <data name="VBDeclare_ObjectNotPassed_Verbose" xml:space="preserve">
     <value>An object cannot be passed to or from a function of a native library yet.</value>

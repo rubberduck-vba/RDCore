@@ -318,7 +318,7 @@
     <comment>{0} : une bibliothèque par son nom de fichier, ou un Declare dont les paramètres retirent la confiance, sous la forme « Nom (bibliothèque) »</comment>
   </data>
   <data name="Host_NotRun" xml:space="preserve">
-    <value>Non exécuté pendant que le programme attend : {0}; exécutez le programme de nouveau pour l'utiliser.</value>
+    <value>Non exécuté dans cette session : {0}. Démarrez le programme dans une nouvelle session pour l'exécuter.</value>
     <comment>{0} : la raison (Host_Edit_GivesAnAddress, Host_Edit_DeclaresUntrusted)</comment>
   </data>
   <data name="Host_RequestCarriedNoExpression" xml:space="preserve">

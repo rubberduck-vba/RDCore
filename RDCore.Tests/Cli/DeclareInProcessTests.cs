@@ -119,7 +119,7 @@ public sealed class DeclareInProcessTests
     }
 
     // a handle a library gives out is valid only in the process that loaded it, and another library may be given it: the session's trusted libraries run in
-    // process only where the settings trust every library it declares. One they don't trust keeps them all in the external host, said once, and the
+    // process only where the settings trust every library it declares. One they do not trust keeps them all in the external host, said once, and the
     // pointer that crosses from one library to the other is read where it was written.
     [TestMethod]
     [DataRow(true)]

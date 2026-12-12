@@ -266,11 +266,11 @@ This section corresponds to [**MS-VBAL §5.2.3.5** External Procedure Declaratio
 > [!NOTE]
 > **Not implemented.** An array is not passed to a native procedure: a `Declare` with an array parameter (for example `Ptr() As Any`) is refused with error 48 before any argument is evaluated, since RDCore holds no `SAFEARRAY` to hand over. An array element passed `ByRef` to an `As Any` parameter is passed.
 
-A `Declare`d function runs in the external host, or in the process that runs the program when the execution policy trusts its library
+A `Declare`d function runs in the external host, or in the process that runs the program when the execution policy trusts its library and the program's code and its `Declare`s allow it
 ([**RD-VBAL §2.3.4** Trusted libraries](rd-vbal.2.3.4.external-host.md#trusted-libraries)).
 
 > [!IMPORTANT]
-> **A trusted library runs inside RDCore's own process.** If one of its functions crashes, or is declared wrongly, the whole run ends at once, as it does in VBA and VB6. Your code can't trap it, and anything the program hasn't saved is lost. In VS Code, the debugging session ends and the environment host starts again. Trust only a library whose declarations you know are correct.
+> **A trusted library runs inside RDCore's own process.** If one of its functions crashes, or is declared wrongly, the whole run ends at once, as it does in VBA and VB6. Your code cannot trap it, and anything the program has not saved is lost. In VS Code, the debugging session ends and the environment host starts again. Trust only a library whose declarations you know are correct.
 
 ## 5.2.3.6 Circular Module Dependencies
 

@@ -332,8 +332,8 @@ public sealed class ProgramExecution(IEnvironmentSessionProvider provider, ILogg
     {
         var session = provider.Session;
 
-        // code loaded after the session's trusted libraries were decided to run in this process - a statement at a prompt, an edit that applies when the
-        // program runs again, in a session that is run again (attach) - gives them no address of the session's own, and declares nothing the settings don't
+        // code loaded after the session's trusted libraries were decided to run in this process (a statement at a prompt, an edit that applies when the
+        // program runs again, in a session that is run again on attach) gives them no address of the session's own, and declares nothing the settings do not
         // trust: a run of a program that holds one is not started.
         if (SessionTrustedLibraries.RunInProcess(session)
             && (SessionTrustedLibraries.FirstSiteIn(session, provider.Image) is { } site

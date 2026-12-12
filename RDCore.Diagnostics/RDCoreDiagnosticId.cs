@@ -140,7 +140,7 @@ public enum RDCoreDiagnosticId
     DefaultProjectName = 1024, // [RD2:DefaultProjectNameInspection] a project named VBAProject, reported against its .rdproj at the name
     ProcedureNotUsed = 1025, // a procedure or a property no code calls, its own calls aside
     CodeLeftOutByConditionalCompilation = 1026, // #If DEBUGMODE Then, DEBUGMODE 0: the branch's lines; the language server tells it from the dead branches
-    TrustedLibraryCalledInTheExternalHost = 1027, // a Declare of a trusted library that a program run in process still calls in the external host
+    TrustedLibraryCalledInTheExternalHost = 1027, // a Declare of a trusted library that a program run in process calls in the external host all the same
 
     // execution pass diagnostics [00000]
     UnintendedConstantExpression = 11001,

@@ -151,7 +151,7 @@ namespace RDCore.Runtime.Support {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to a Declare of {0}, which the settings don&apos;t trust or the policy refuses: a handle it gives out is valid only in the external host, and a trusted library this program calls in its own process could be given it.
+        ///   Looks up a localized string similar to a Declare of {0}, which the settings do not trust or the policy refuses: a handle it gives out is valid only in the external host, and a trusted library this program calls in its own process could be given it.
         /// </summary>
         public static string Host_Edit_DeclaresUntrusted {
             get {
@@ -160,7 +160,7 @@ namespace RDCore.Runtime.Support {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to Not run while the program waits: {0}; run the program again to use it..
+        ///   Looks up a localized string similar to Not run in this session: {0}. Start the program in a new session to run it..
         /// </summary>
         public static string Host_NotRun {
             get {

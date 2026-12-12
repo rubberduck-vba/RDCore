@@ -415,7 +415,7 @@
     <value>{0} est de confiance, mais s'exécute dans l'hôte externe : le programme utilise {1}, qui donne des adresses dans la mémoire propre à la session, et le code natif dans le processus de RDCore ne peut pas les lire.</value>
   </data>
   <data name="VBDeclare_TrustedChainNotTrusted_Notice" xml:space="preserve">
-    <value>Les bibliothèques de confiance s'exécutent dans l'hôte externe : le programme déclare aussi {0}, auxquelles les paramètres ne font pas confiance ou que la politique refuse, et les handles qu'une bibliothèque donne ne sont valides que dans le processus qui l'a chargée.</value>
+    <value>Les bibliothèques de confiance s'exécutent dans l'hôte externe : le programme déclare aussi ce à quoi les paramètres ne font pas confiance ou ce que la politique refuse ({0}), et les handles qu'une bibliothèque donne ne sont valides que dans le processus qui l'a chargée.</value>
   </data>
   <data name="VBDeclare_ObjectNotPassed_Verbose" xml:space="preserve">
     <value>Un objet ne peut pas encore être passé à une fonction d'une bibliothèque native, ni en être reçu.</value>

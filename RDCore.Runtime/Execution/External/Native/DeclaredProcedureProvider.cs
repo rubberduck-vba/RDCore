@@ -151,9 +151,9 @@ public sealed class DeclaredProcedureProvider(IRuntimeSession session, ExternalW
 
     // the process a call is made in: the one that runs the program for a library the execution policy trusts, a function of it the policy has not withdrawn,
     // where the host allows it, the program's profile has this process's bitness (a program written for the other declares its handles another width),
-    // the session gives the program no address of its own, which native code here could not read, and declares nothing the settings don't trust, a library
+    // the session gives the program no address of its own, which native code here could not read, and declares nothing the settings do not trust, a library
     // or a withdrawn function, whose handles would cross between two processes; the external host for any other call. A trusted library kept out is said
-    // once a session, and what the settings don't trust once.
+    // once a session, and what the settings do not trust once.
     private INativeLibraryHost LibrariesOf(ExternalCallRequest request)
     {
         if (world.InProcessLibraries is not { } inProcess || ExecutionTarget.Of(request.Member) is not { } target

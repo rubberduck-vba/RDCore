@@ -62,7 +62,7 @@ A library the execution policy trusts (`Environment.ExecutionPolicy.LibraryImpor
 that runs the program, without the external host. Its calls skip the round trip between the two processes. Only the platform's settings file grants it.
 
 > [!IMPORTANT]
-> **A trusted library runs inside RDCore's own process.** If one of its functions crashes, or is declared wrongly, the whole run ends at once, as it does in VBA and VB6. Your code can't trap it, and anything the program hasn't saved is lost. In VS Code, the debugging session ends and the environment host starts again. Trust only a library whose declarations you know are correct.
+> **A trusted library runs inside RDCore's own process.** If one of its functions crashes, or is declared wrongly, the whole run ends at once, as it does in VBA and VB6. Your code cannot trap it, and anything the program has not saved is lost. In VS Code, the debugging session ends and the environment host starts again. Trust only a library whose declarations you know are correct.
 
 |Where the program runs|Trusted libraries|
 |---|---|
@@ -76,16 +76,16 @@ A session decides once, at its first call to a trusted library, and keeps the de
 |Reason|Why|
 |---|---|
 |The program's profile is 32-bit in a 64-bit process, or the reverse.|A program written for the other bitness declares its handles another width.|
-|The project's code uses `VarPtr`, `StrPtr`, `ObjPtr` or `AddressOf`, or an `LSet` copies a record that holds an object, wherever it is written; or a run of the session already gave out such an address.|These give addresses in the session's own memory, which native code in RDCore's process cannot use.|
-|The project declares, called or not, a library the settings don't trust, a function of a trusted one whose trust they withdraw (`UntrustedFunctions`), or a function the execution policy refuses.|A handle a library gives out is valid only in the process that loaded it, and the program may give it to another library.|
+|The project's code uses `VarPtr`, `StrPtr`, `ObjPtr` or `AddressOf`, or an `LSet` copies a record that holds an object, wherever it is written; or a run of the session gave out such an address before then.|These give addresses in the session's own memory, which native code in RDCore's process cannot use.|
+|The project declares, called or not, a library the settings do not trust, a function of a trusted one whose trust they withdraw (`UntrustedFunctions`), or a function the execution policy refuses.|A handle a library gives out is valid only in the process that loaded it, and the program may give it to another library.|
 
 The run says why once: in its output, or on the error stream of a built program. A function the policy refuses never runs: its call raises the policy's
 error where it is reached, on every host ([**RD-VBAL §2.6.3**](rd-vbal.2.6.3.runtime-errors.md#run-time-errors-raised-by-the-execution-policy)).
 
-In a session whose trusted libraries run in process, code added while the program runs gives no address of its own: a watch, a hover, a debug console
+In a session whose trusted libraries run in process, code added while the program runs gives no address in the session's own memory: a watch, a hover, a debug console
 statement or a breakpoint condition that uses one of the functions above is not evaluated, and says so. An edit that adds one applies when the program
-runs again. A run started in the same session that holds one, or declares something the settings don't trust (a statement typed at the prompt of an
-attached session), is not started.
+runs again. A run of code that holds one, or that declares something the settings do not trust (a statement typed at the prompt of an
+attached session), is not started in that session.
 
 ## Implementation
 

@@ -554,10 +554,10 @@
     <value>The settings trust &apos;{1}&apos;, and the calls of &apos;{0}&apos; run in the external host all the same: the program&apos;s profile does not have the bitness of the process that runs it.</value>
   </data>
   <data name="TrustedLibraryCalledInTheExternalHost_GivesAnAddress_Message" xml:space="preserve">
-    <value>The settings trust &apos;{1}&apos;, and the calls of &apos;{0}&apos; run in the external host all the same: the project&apos;s code gives an address of its own ({2}).</value>
+    <value>The settings trust &apos;{1}&apos;, and the calls of &apos;{0}&apos; run in the external host all the same: the project&apos;s code gives an address in its own memory ({2}).</value>
   </data>
   <data name="TrustedLibraryCalledInTheExternalHost_UntrustedLibraryDeclared_Message" xml:space="preserve">
-    <value>The settings trust &apos;{1}&apos;, and the calls of &apos;{0}&apos; run in the external host all the same: the project also declares {2}, which the settings don&apos;t trust or the policy refuses.</value>
+    <value>The settings trust &apos;{1}&apos;, and the calls of &apos;{0}&apos; run in the external host all the same: the project also declares {2}, which the settings do not trust or the policy refuses.</value>
   </data>
   <data name="UndefinedConditionalConstant_Message" xml:space="preserve">
     <value>Nothing defines &apos;{0}&apos;: it is 0, and a condition that tests it is False.</value>

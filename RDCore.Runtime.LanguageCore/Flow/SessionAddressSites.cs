@@ -126,7 +126,7 @@ public static class SessionAddressSites
     }
 
     // AddressOf, or the function a name or a qualified call names, where it is one of the three; the name is looked at first, and bound only where it
-    // matches. A name that matches and is not bound, or has no scope to be bound in, counts as the function: what can't be told apart is taken as one.
+    // matches. A name that matches and is not bound, or has no scope to be bound in, counts as the function: what cannot be told apart is taken as one.
     private static string? FunctionOf(StaticEvaluationContext? context, SyntaxNode node)
     {
         // AddressOf gives the address of a stub of the session's, whatever it names, and needs no binding.

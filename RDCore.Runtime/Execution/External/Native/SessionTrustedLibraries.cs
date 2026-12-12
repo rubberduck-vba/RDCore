@@ -54,7 +54,7 @@ internal sealed class SessionTrustedLibraries
         }
     }
 
-    // what the session declares and the settings don't trust, which keeps every trusted library of it in the external host: a handle one library gives
+    // what the session declares and the settings do not trust, which keeps every trusted library of it in the external host: a handle one library gives
     // out is valid only in the process that loaded it, and another library may be given it. Read at the session's first trusted call that gives no
     // address, and kept with the decision; none when every library the session declares is trusted.
     public string? UntrustedIn(IRuntimeSession session, IReadOnlyDictionary<SemanticId, InstructionList> bodies)
@@ -66,9 +66,9 @@ internal sealed class SessionTrustedLibraries
         }
     }
 
-    // what of the session's Declares the settings don't trust, each once: a library, or a Declare of a trusted one whose trust they withdraw or that the
+    // what of the session's Declares the settings do not trust, each once: a library, or a Declare of a trusted one whose trust they withdraw or that the
     // policy refuses, as "Name (library)"; a refused call raises error 70 where it is made. A module's Declares are read from its scope, which a member of
-    // it the project sees, or a procedure of it, leads to: a module with neither can't be called.
+    // it the project sees, or a procedure of it, leads to: a module with neither cannot be called.
     public static IReadOnlyList<string> ChainOf(IRuntimeSession session, IEnumerable<SemanticId> procedures)
     {
         var policy = session.Environment.ExecutionPolicy;
@@ -101,7 +101,7 @@ internal sealed class SessionTrustedLibraries
 
     // a module's model with each Declare of it whose library the policy trusts, and whose calls a program run in its own process would make in the external
     // host all the same, with the reason (RDC01027): the profile's bitness, an address the project's code gives, or what of the project's Declares the
-    // settings don't trust. As the session's code reads now: an address a run already gave out is not known here.
+    // settings do not trust. As the session's code reads now: an address a run gave out before then is not known here.
     public static ModuleSemanticModel WithTrustedDeclaresKeptExternal(
         IRuntimeSession session, IReadOnlyDictionary<SemanticId, InstructionList> image, IEnumerable<VBTypeMemberSymbol> members, ModuleSemanticModel model)
     {
@@ -141,7 +141,7 @@ internal sealed class SessionTrustedLibraries
     }
 
     // whether the session's trusted libraries were decided to run in the process that runs the program: code added to the session after that must give no
-    // address, and declare nothing the settings don't trust (ProgramExecution, ProgramEdits).
+    // address, and declare nothing the settings do not trust (ProgramExecution, ProgramEdits).
     public static bool RunInProcess(IRuntimeSession session)
     {
         if (!Sessions.TryGetValue(session, out var libraries))
@@ -155,7 +155,7 @@ internal sealed class SessionTrustedLibraries
         }
     }
 
-    // whether the notice is to be said: this answers true once for each, which names its library, or what the settings don't trust.
+    // whether the notice is to be said: this answers true once for each, which names its library, or what the settings do not trust.
     public bool IsFirstNotice(string about)
     {
         lock (_noticed)

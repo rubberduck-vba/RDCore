@@ -9,7 +9,7 @@ namespace RDCore.Diagnostics.Analyzers;
 /// <summary>
 /// <c>RDC01027</c>: a <c>Declare</c> statement (<strong>MS-VBAL §5.2.3.5</strong>) of a library the execution policy trusts, whose calls a program run in
 /// its own process makes in the external host all the same: its profile is of another bitness, the project's code gives an address of its own, or the
-/// project also declares what the settings don't trust (<see cref="RDCore.SDK.Platform.Protocol.ModuleSemanticsDto.TrustedDeclaresKeptExternal"/>).
+/// project also declares what the settings do not trust (<see cref="RDCore.SDK.Platform.Protocol.ModuleSemanticsDto.TrustedDeclaresKeptExternal"/>).
 /// </summary>
 /// <remarks>
 /// The environment host states the reason for each such <c>Declare</c>, as the session's code reads when it is asked; the finding is the name the statement

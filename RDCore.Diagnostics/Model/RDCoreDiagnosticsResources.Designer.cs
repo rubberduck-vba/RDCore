@@ -1493,7 +1493,7 @@ namespace RDCore.Diagnostics.Model {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to The settings trust &apos;{1}&apos;, and the calls of &apos;{0}&apos; run in the external host all the same: the project&apos;s code gives an address of its own ({2})..
+        ///   Looks up a localized string similar to The settings trust &apos;{1}&apos;, and the calls of &apos;{0}&apos; run in the external host all the same: the project&apos;s code gives an address in its own memory ({2})..
         /// </summary>
         public static string TrustedLibraryCalledInTheExternalHost_GivesAnAddress_Message {
             get {
@@ -1502,7 +1502,7 @@ namespace RDCore.Diagnostics.Model {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to The settings trust &apos;{1}&apos;, and the calls of &apos;{0}&apos; run in the external host all the same: the project also declares {2}, which the settings don&apos;t trust or the policy refuses..
+        ///   Looks up a localized string similar to The settings trust &apos;{1}&apos;, and the calls of &apos;{0}&apos; run in the external host all the same: the project also declares {2}, which the settings do not trust or the policy refuses..
         /// </summary>
         public static string TrustedLibraryCalledInTheExternalHost_UntrustedLibraryDeclared_Message {
             get {
