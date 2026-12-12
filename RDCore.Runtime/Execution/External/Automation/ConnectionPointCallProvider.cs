@@ -7,6 +7,7 @@ using RDCore.SDK.Model.Values.Abstract;
 using RDCore.SDK.Model.Values.Bindings;
 using RDCore.SDK.Model.Values.Intrinsic;
 using RDCore.SDK.Model.Values.Runtime;
+using RDCore.SDK.Runtime;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Runtime.Shared;
 using RDCore.SDK.Semantics;
@@ -43,8 +44,9 @@ namespace RDCore.Runtime.Execution.External.Automation;
 /// <param name="server">The automation server whose objects they are connected to.</param>
 public sealed class ConnectionPointCallProvider(IRuntimeSession session, IAutomationServer server) : IExternalCallProvider
 {
-    private const string EntryPoint = "ConnectToConnectionPoint";
-    private const string Ordinal = "#168";
+    // the function's library and entry point, by name or by ordinal, as ExecutionTarget.Of gives them: lowercase, the library by its file.
+    private static readonly ExecutionTarget ByName = new("shlwapi", "connecttoconnectionpoint");
+    private static readonly ExecutionTarget ByOrdinal = new("shlwapi", "#168");
 
     private const int Succeeded = 0;
     private const int InvalidArgument = unchecked((int)0x80070057);
@@ -55,8 +57,7 @@ public sealed class ConnectionPointCallProvider(IRuntimeSession session, IAutoma
 
     /// <inheritdoc/>
     public bool CanDispatch(ExternalCallRequest request)
-        => request.IsLibraryImport && IsShellLightweightUtilities(request.Library) && EntryPointOf(request.Member) is { } entry
-            && (string.Equals(entry, EntryPoint, StringComparison.OrdinalIgnoreCase) || entry == Ordinal);
+        => request.IsLibraryImport && ExecutionTarget.Of(request.Member) is { } target && (target == ByName || target == ByOrdinal);
 
     /// <inheritdoc/>
     public RuntimeSemanticsEvaluationResult Dispatch(ExternalCallRequest request, IRuntimeSymbolResolver resolver)
@@ -117,18 +118,6 @@ public sealed class ConnectionPointCallProvider(IRuntimeSession session, IAutoma
     }
 
     private static RuntimeSemanticsEvaluationResult Returned(int status) => RuntimeSemanticsEvaluationResult.Success(new VBLongValue(status));
-
-    private static bool IsShellLightweightUtilities(string? library)
-        => library is { } named && (string.Equals(named, "shlwapi", StringComparison.OrdinalIgnoreCase) || string.Equals(named, "shlwapi.dll", StringComparison.OrdinalIgnoreCase));
-
-    private static string? EntryPointOf(VBTypeMemberSymbol member) => member switch
-    {
-        VBExternalFunctionMemberSymbol { Alias: { Length: > 0 } alias } => alias,
-        VBExternalFunctionMemberSymbol function => function.Name,
-        VBExternalSubMemberSymbol { Alias: { Length: > 0 } alias } => alias,
-        VBExternalSubMemberSymbol procedure => procedure.Name,
-        _ => null,
-    };
 
     // the value an argument is, through the references a ByRef argument is; the variable it names, which what the function writes is written to, of the
     // type of its parameter (a cookie is a Long, an interface's identifier a GUID).

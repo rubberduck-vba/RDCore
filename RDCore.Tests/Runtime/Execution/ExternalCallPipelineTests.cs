@@ -1,5 +1,6 @@
 using NSubstitute;
 using RDCore.Runtime.Execution.External;
+using RDCore.Runtime.Execution.External.Automation;
 using RDCore.SDK.Model;
 using RDCore.SDK.Model.Errors;
 using RDCore.SDK.Model.Source;
@@ -13,6 +14,7 @@ using RDCore.SDK.Model.Values.Runtime;
 using RDCore.SDK.Runtime;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Runtime.Shared;
+using RDCore.SDK.Server.Configuration;
 using RDCore.Runtime.LanguageCore.Errors;
 
 namespace RDCore.Tests.Runtime.Execution;
@@ -104,6 +106,60 @@ public sealed class ExternalCallPipelineTests
 
         Assert.Contains("kernel32!Sleep(5000)", result.ErrorInfo!.Verbose);
         Assert.Contains("disabled for this environment", result.ErrorInfo.Verbose);
+    }
+
+    // a category that allows, with a rule of the settings for one entry point of a library.
+    private static IRuntimeSession SessionWithRule(string key, ExecutionPolicyMode mode)
+    {
+        var options = new SdkExecutionPolicyOptions();
+        options.LibraryImports.Rules[key] = new SdkExecutionChildRuleOptions { Mode = mode };
+        var policy = options.ToPolicy(out var issues);
+        Assert.IsEmpty(issues, string.Join("; ", issues));
+
+        var session = Substitute.For<IRuntimeSession>();
+        session.Environment.Returns(new RuntimeEnvironmentProfile(Is64Bit: true, 0, 1252, false) with { Policy = policy });
+        return session;
+    }
+
+    // a rule for an entry point of a library refuses its calls, whatever case the rule, the Declare and its library are written in, and by the Alias a
+    // Declare names it with; the refusal names the rule by its key and the call as written. Another entry point of the library is its category's to decide.
+    [TestMethod]
+    [DataRow("Sleep", "kernel32", null)]
+    [DataRow("Nap", @"C:\Windows\System32\KERNEL32.DLL", "Sleep")]
+    public void ARuleForAnEntryPoint_RefusesItsCalls_NamingTheRule_AndNotTheLibrarysOtherCalls(string name, string library, string? alias)
+    {
+        var session = SessionWithRule("Kernel32!SLEEP", ExecutionPolicyMode.Block);
+        var other = new AlwaysProvider();
+
+        var refused = Invoke(session, LibraryImport(name, library, alias), new AlwaysProvider());
+        var made = Invoke(session, LibraryImport("GetTickCount", library), other);
+
+        Assert.AreEqual((int)VBRuntimeErrorId.PermissionDenied, refused.ErrorInfo?.ErrorId, refused.ErrorInfo?.Verbose);
+        Assert.Contains("'kernel32!sleep' of LibraryImports", refused.ErrorInfo!.Verbose);
+        Assert.Contains($"{library}!Sleep", refused.ErrorInfo.Verbose);
+        Assert.IsFalse(made.IsError, made.ErrorInfo?.Verbose);
+        Assert.IsTrue(other.Dispatched, "the library's other entry point reaches its provider");
+    }
+
+    // a member bound late, of an object CreateObject or GetObject gave, names no library: its category decides it, whatever rules the category has. The
+    // internal library late binding names its members with is not a key any rule matches.
+    [TestMethod]
+    public void ALateBoundMember_IsDecidedByItsCategory_AndNoRuleMatchesIt()
+    {
+        var options = new SdkExecutionPolicyOptions();
+        options.Automation.Rules[LateBinding.LibraryName] = new SdkExecutionChildRuleOptions { Mode = ExecutionPolicyMode.Block };
+        var policy = options.ToPolicy(out var issues);
+        Assert.IsEmpty(issues, string.Join("; ", issues));
+        var session = Substitute.For<IRuntimeSession>();
+        session.Environment.Returns(new RuntimeEnvironmentProfile(Is64Bit: true, 0, 1252, false) with { Policy = policy });
+        var provider = new AlwaysProvider();
+        var member = LateBinding.MemberOf(LateBinding.ClassNamed(null), "Run", RDCore.External.Automation.AutomationInvocation.Method);
+
+        var result = Invoke(session, member, provider);
+
+        Assert.IsTrue(new ExternalCallRequest(member, []).IsAutomation);
+        Assert.IsFalse(result.IsError, result.ErrorInfo?.Verbose);
+        Assert.IsTrue(provider.Dispatched, "the category allows the call");
     }
 
     [TestMethod]

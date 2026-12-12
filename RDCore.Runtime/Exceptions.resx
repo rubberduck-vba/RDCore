@@ -173,7 +173,7 @@
   </data>
   <data name="VBCompileError_BlockedByExecutionPolicy_Verbose" xml:space="preserve">
     <value>&apos;{0}&apos; reaches {1}, which the execution policy halts: the program does not start.</value>
-    <comment>{0}: the member called, or the statement (Open, Name). {1}: the category, as the policy names it (ProcessLaunch, FileSystemWrite).</comment>
+    <comment>{0}: the member called, or the statement (Open, Name). {1}: the category, as the policy names it (ProcessLaunch, FileSystemWrite), and the key of a rule that halts it (LibraryImports (kernel32!beep)).</comment>
   </data>
   <data name="VBDivisionOp_DivisionByZero" xml:space="preserve">
     <value>This operation is dividing by zero. Consider adding a conditional check to avoid this.</value>

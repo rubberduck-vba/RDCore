@@ -1,6 +1,9 @@
 ﻿using RDCore.External.Automation;
 using RDCore.SDK.Runtime.Abstract.Execution;
+using RDCore.SDK.Platform.Protocol;
+using RDCore.SDK.Runtime;
 using RDCore.SDK.Runtime.Libraries;
+using RDCore.SDK.Server.Configuration;
 using RDCore.Tests.Runtime.Libraries;
 using System.Globalization;
 using System.Reflection;
@@ -228,5 +231,49 @@ public sealed class LateBoundClassTests
             "Debug.Print c Is Nothing");
 
         CollectionAssert.AreEqual(new[] { "13", "True" }, output);
+    }
+
+    // a member the library's class declares, reached through an expression declared as that class, is matched by the rules for the library whatever made the
+    // object, when it is read and when it is assigned; reached through an expression declared Object, the same object's member is bound late, and only the
+    // category decides it.
+    [TestMethod]
+    [TestCategory(TestCategories.Slow)]
+    [DataRow(VBExecutionEngine.Interpreter)]
+    [DataRow(VBExecutionEngine.Compiled)]
+    public async Task ARuleOnTheLibrary_RefusesAReadAndAnAssignmentThroughAVariableOfItsClass_AndNotThroughAnObject(VBExecutionEngine engine)
+    {
+        if (engine is VBExecutionEngine.Compiled)
+        {
+            CompiledExecutionTests.RequirePayloads();
+        }
+
+        var options = new SdkExecutionPolicyOptions();
+        options.Automation.Rules["Lab"] = new SdkExecutionChildRuleOptions { Mode = ExecutionPolicyMode.Block };
+        var policy = options.ToPolicy(out var issues);
+        Assert.IsEmpty(issues, string.Join("; ", issues));
+        string[] lines =
+        [
+            "On Error Resume Next",
+            "Dim t As Lab.Shelf, o As Object",
+            "Set t = GetObject(\"C:\\Data\\Shelf.lab\")",
+            "Debug.Print Err.Number: Err.Clear",
+            "Debug.Print t.Label",
+            "Debug.Print Err.Number: Err.Clear",
+            "t.Label = \"x\"",
+            "Debug.Print Err.Number: Err.Clear",
+            "Set o = t",
+            "Debug.Print o.Label",
+            "Debug.Print Err.Number",
+        ];
+
+        ExecuteResult? ran = null;
+        await InspectAsync([], $"Attribute VB_Name = \"Program\"\r\nPublic Sub Main()\r\n{string.Join("\r\n", lines)}\r\nEnd Sub\r\n", (_, run, _) =>
+        {
+            ran = run;
+            return Task.CompletedTask;
+        }, libraries: new WorkspaceLibraries(["Lab"], new InMemoryLibrarySource(Lab), new FakeServer(tells: true), true), engine: engine,
+            environment: profile => profile with { Policy = policy });
+
+        CollectionAssert.AreEqual(new[] { "0", "70", "70", "empty", "0" }, ran!.Output.Select(line => line.Trim()).ToArray(), ran.ErrorMessage);
     }
 }
