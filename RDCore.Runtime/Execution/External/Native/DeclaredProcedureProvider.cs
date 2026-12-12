@@ -172,8 +172,7 @@ public sealed class DeclaredProcedureProvider(IRuntimeSession session, INativeLi
 
         for (var root = 0; root < arguments.Length; root++)
         {
-            var sharing = Enumerable.Range(0, arguments.Length).Where(index => roots[index]?.Root == root).ToArray();
-            if (sharing.Length < 2)
+            if (Sharing(roots, root) is not { } sharing)
             {
                 continue;
             }
@@ -190,10 +189,46 @@ public sealed class DeclaredProcedureProvider(IRuntimeSession session, INativeLi
 
         // how many bytes into an argument's copy a record or an array is, if it is in it.
         int? At(int index, object holder)
-            => places[index]?.FindIndex(place => ReferenceEquals(place.Holder, holder)) is { } found and >= 0 ? places[index]![found].Offset : null;
+        {
+            for (var place = 0; place < (places[index]?.Count ?? 0); place++)
+            {
+                if (ReferenceEquals(places[index]![place].Holder, holder))
+                {
+                    return places[index]![place].Offset;
+                }
+            }
+
+            return null;
+        }
 
         // whether one argument's variable holds the other's, and is not the same.
         bool Outside(int outer, int inner) => At(outer, places[inner]![0].Holder) is not null && At(inner, places[outer]![0].Holder) is null;
+    }
+
+    // the arguments whose places are in the copy of one root, in order; none when fewer than two are, which share nothing.
+    private static int[]? Sharing((int Root, int At)?[] roots, int root)
+    {
+        var count = 0;
+        foreach (var placed in roots)
+        {
+            count += placed?.Root == root ? 1 : 0;
+        }
+
+        if (count < 2)
+        {
+            return null;
+        }
+
+        var sharing = new int[count];
+        for (var (index, next) = (0, 0); index < roots.Length; index++)
+        {
+            if (roots[index]?.Root == root)
+            {
+                sharing[next++] = index;
+            }
+        }
+
+        return sharing;
     }
 
     // how an argument is handed to the function, and what takes back into the variable it names, if it names one, what the function left in it; and, for a

@@ -155,7 +155,7 @@ public sealed record class ExternalValue
 
     /// <summary>
     /// The memory of a record's runs that cross as their memory (<see cref="NativeField.AsBytes"/>), one after the other in the order of its fields,
-    /// beside the values of its other fields: the array of <see cref="NativeRecord.Values"/>, or of what the function left in them.
+    /// beside the values of its other fields: in <see cref="NativeRecord.Values"/>, or in what the function left in them.
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public byte[]? Bytes { get; init; }
@@ -365,6 +365,25 @@ public static class ExternalValues
             array.SetValue(elements[index++], subscripts);
         }
     }
+
+    /// <summary>
+    /// Writes the values of a record's fields that cross as values, beside the memory of its runs that cross as their memory: an array of the values, or
+    /// <see cref="ExternalValueKind.Empty"/> when no field crosses as a value.
+    /// </summary>
+    /// <param name="values">The values, in the order of the record's fields.</param>
+    /// <param name="bytes">The memory of the record's runs, one after the other; none when it has none.</param>
+    /// <param name="handleOf">The handle of an object, which is how an object crosses.</param>
+    public static ExternalValue FieldsToWire(object?[] values, byte[]? bytes, Func<object, long> handleOf)
+        => values.Length == 0 ? new() { Bytes = bytes } : ToWire(values, handleOf) with { Bytes = bytes };
+
+    /// <summary>
+    /// Reads back the values of a record's fields that <see cref="FieldsToWire"/> wrote: none for <see cref="ExternalValueKind.Empty"/>.
+    /// </summary>
+    /// <param name="value">The values, as they crossed.</param>
+    /// <param name="objectOf">The object a handle is the handle of.</param>
+    /// <returns>The values, in the order of the record's fields; <see langword="null"/> when <paramref name="value"/> holds neither.</returns>
+    public static object?[]? FieldsFromWire(ExternalValue value, Func<long, object> objectOf)
+        => value.Kind == ExternalValueKind.Empty ? [] : FromWire(value, objectOf) as object?[];
 
     /// <summary>
     /// Reads a value back.

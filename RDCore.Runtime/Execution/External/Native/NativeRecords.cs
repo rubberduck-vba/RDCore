@@ -95,7 +95,7 @@ internal static class NativeRecords
     // the copy its leaves lay out, its values crossing as one array beside the memory of its runs, and what takes back what the function left in each leaf.
     private static (NativeRecord Record, Action<ExternalValue> TakeBack) Described(List<Leaf> leaves, int size)
     {
-        var held = new List<object?>(leaves.Count);
+        List<object?>? held = null;
         var length = 0;
         foreach (var leaf in leaves)
         {
@@ -105,22 +105,25 @@ internal static class NativeRecords
             }
             else
             {
-                held.Add(leaf.Value);
+                (held ??= []).Add(leaf.Value);
             }
         }
 
         var bytes = length == 0 ? null : new byte[length];
         var to = 0;
-        foreach (var leaf in leaves.Where(leaf => leaf.Field.AsBytes))
+        foreach (var leaf in leaves)
         {
-            _ = ((VBArrayValue)leaf.Value!).TryCopyElementBytesTo(bytes.AsSpan(to, BytesOf(leaf.Field)));
-            to += BytesOf(leaf.Field);
+            if (leaf.Field.AsBytes)
+            {
+                _ = ((VBArrayValue)leaf.Value!).TryCopyElementBytesTo(bytes.AsSpan(to, BytesOf(leaf.Field)));
+                to += BytesOf(leaf.Field);
+            }
         }
 
-        var record = new NativeRecord { Size = size, Fields = Runs(leaves), Values = Wire(held.ToArray()) with { Bytes = bytes } };
+        var record = new NativeRecord { Size = size, Fields = Runs(leaves), Values = ExternalValues.FieldsToWire(held?.ToArray() ?? [], bytes, NoHandle) };
         return (record, written =>
         {
-            if (ExternalValues.FromWire(written, NoObject) is not object?[] values)
+            if (ExternalValues.FieldsFromWire(written, NoObject) is not { } values)
             {
                 return;
             }
@@ -463,8 +466,6 @@ internal static class NativeRecords
         var overshoot = offset % boundary;
         return overshoot == 0 ? offset : offset + boundary - overshoot;
     }
-
-    private static ExternalValue Wire(object? value) => ExternalValues.ToWire(value, NoHandle);
 
     // a record passes values, never objects: there is no handle for one, either way.
     private static long NoHandle(object value) => throw new AutomationException(unchecked((int)0x80020005), Exceptions.VBDeclare_ObjectNotPassed_Verbose);

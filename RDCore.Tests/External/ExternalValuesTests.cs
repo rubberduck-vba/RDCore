@@ -267,6 +267,30 @@ public sealed class ExternalValuesTests
         CollectionAssert.AreEqual(new object?[] { 7, "quack" }, (object?[])ExternalValues.FromWire(crossed, _ => new object())!);
     }
 
+    // a record whose every field crosses as its memory crosses as its bytes alone: no array of values, and no value of a field reads back.
+    [TestMethod]
+    public void ARecordWhoseEveryFieldCrossesAsItsMemory_CrossesTheChannelAsItsBytesAlone()
+    {
+        byte[] bytes = [1, 2, 3, 255];
+
+        var crossed = Echoed(ExternalValues.FieldsToWire([], bytes, _ => 0));
+
+        Assert.AreEqual(ExternalValueKind.Empty, crossed.Kind, "no array of values crosses");
+        CollectionAssert.AreEqual(bytes, crossed.Bytes);
+        CollectionAssert.AreEqual(Array.Empty<object?>(), ExternalValues.FieldsFromWire(crossed, _ => new object()), "no field holds a value");
+    }
+
+    // the fields of a record that cross as values cross as an array of them beside its bytes; a value that is not one reads back as no record's fields.
+    [TestMethod]
+    public void ARecordsFieldsThatCrossAsValues_CrossTheChannelInOrder_AndAValueThatIsNotOneReadsBackAsNone()
+    {
+        var crossed = Echoed(ExternalValues.FieldsToWire([7, "quack"], [9], _ => 0));
+
+        CollectionAssert.AreEqual(new object?[] { 7, "quack" }, ExternalValues.FieldsFromWire(crossed, _ => new object()));
+        CollectionAssert.AreEqual(new byte[] { 9 }, crossed.Bytes);
+        Assert.IsNull(ExternalValues.FieldsFromWire(ExternalValues.ToWire(7, _ => 0), _ => new object()), "a number holds no record's fields");
+    }
+
     // a value with no bytes, and a field that crosses as values, write neither property: what crosses for them is what crossed before there were bytes.
     [TestMethod]
     public void AValueWithNoBytes_AndAFieldThatCrossesAsValues_WriteNeitherProperty()

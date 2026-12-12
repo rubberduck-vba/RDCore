@@ -25,7 +25,7 @@ public sealed class NativeRecordsTests
         => Assert.Fail("an element held as bytes is written where the array holds it, not given to the caller to write");
 
     // what the function left in an array's data, as the external host tells it: no value of a field, and the memory of the run.
-    private static ExternalValue LeftAsBytes(byte[] bytes) => ExternalValues.ToWire(Array.Empty<object?>(), NoHandle) with { Bytes = bytes };
+    private static ExternalValue LeftAsBytes(byte[] bytes) => ExternalValues.FieldsToWire([], bytes, NoHandle);
 
     // an array of bytes crosses as its memory, copied out and let back where the array holds them: a 4 KB buffer crosses and comes back with no cell made
     // for an element, which the array would keep for as long as it lives.
@@ -48,7 +48,7 @@ public sealed class NativeRecordsTests
         Assert.AreEqual(2, offset, "the element given is 2 bytes into the data");
         Assert.AreEqual(4096, record.Size);
         Assert.IsTrue(Assert.ContainsSingle(record.Fields).AsBytes, "the elements are one run, which crosses as its memory");
-        Assert.IsEmpty(Assert.IsInstanceOfType<object?[]>(ExternalValues.FromWire(record.Values, NoObject)), "no element crosses as a value");
+        CollectionAssert.AreEqual(Array.Empty<object?>(), ExternalValues.FieldsFromWire(record.Values, NoObject), "no element crosses as a value");
         CollectionAssert.AreEqual(Enumerable.Range(0, 4096).Select(index => (byte)(index % 256)).ToArray(), crossed, "each element crosses as its byte");
         var back = Enumerable.Range(0, 4096).Select(index => array.TryReadElementAt(index, RecordFieldEncoding.Byte, out var integral, out _) ? integral : -1);
         CollectionAssert.AreEqual(Enumerable.Range(0, 4096).Select(index => 255L - (index % 256)).ToArray(), back.ToArray(),

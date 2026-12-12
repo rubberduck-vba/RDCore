@@ -230,4 +230,41 @@ public sealed class NativeCallServiceTests
             result.Written.Skip(1).Select(written => Convert.ToInt64(ExternalValues.FromWire(written, _ => new object()), CultureInfo.InvariantCulture))
                 .ToArray());
     }
+
+    // a record whose every field crosses as its memory: nothing of it crosses as a value, either way, and what the function left in it comes back as its bytes.
+    [TestMethod]
+    public void ARecordWhoseEveryFieldCrossesAsItsMemory_ComesBackAsTheBytesTheFunctionLeft()
+    {
+        var service = new NativeCallService(UnsupportedNativePlatform.Instance);
+        var record = new NativeRecord
+        {
+            Size = 16,
+            Fields = [new NativeField { Offset = 0, Slot = NativeSlot.Int32, Count = 4, Stride = 4, AsBytes = true }],
+            Values = ExternalValues.FieldsToWire([], [1, 0, 0, 0, 2, 0, 0, 0, 3, 0, 0, 0, 4, 0, 0, 0], _ => 0),
+        };
+
+        // the function copies the first Long over the third.
+        var result = service.Call(MoveWithin(record, 8, 0, 4));
+
+        Assert.AreEqual(NativeLookup.Found, result.Lookup);
+        Assert.AreEqual(ExternalValueKind.Empty, result.Written[0].Kind, "no field crosses back as a value");
+        CollectionAssert.AreEqual(new byte[] { 1, 0, 0, 0, 2, 0, 0, 0, 1, 0, 0, 0, 4, 0, 0, 0 }, result.Written[0].Bytes);
+    }
+
+    // the memory a record or a cell is given is zeroed, however long it is, and not a byte past it: from one array of zeros, in as many copies as its
+    // length takes. The memory starts as other bytes, and the collector never moves it.
+    [TestMethod]
+    [DataRow(1)]
+    [DataRow(4096)]
+    [DataRow(10_000)]
+    public void TheMemoryARecordIsGiven_IsZeroed_HoweverLongItIs(int size)
+    {
+        var memory = GC.AllocateArray<byte>(size + 1, pinned: true);
+        Array.Fill(memory, (byte)0xCC);
+
+        NativeCallService.Zero(System.Runtime.InteropServices.Marshal.UnsafeAddrOfPinnedArrayElement(memory, 0), size);
+
+        CollectionAssert.AreEqual(new byte[size], memory[..size], "every byte of it");
+        Assert.AreEqual((byte)0xCC, memory[size], "the byte past it");
+    }
 }

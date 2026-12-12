@@ -70,6 +70,18 @@ public sealed class NativeCallService(INativePlatform platform) : INativeLibrary
         }
     }
 
+    // what memory the system gives is zeroed from: it is never written.
+    private static readonly byte[] Zeros = new byte[4096];
+
+    // memory the system gave, zeroed from Zeros in as many copies as its length takes: no array is made as long as it is.
+    internal static void Zero(IntPtr at, int size)
+    {
+        for (var done = 0; done < size; done += Zeros.Length)
+        {
+            Marshal.Copy(Zeros, 0, at + done, Math.Min(Zeros.Length, size - done));
+        }
+    }
+
     // One call's arguments as the function takes them, the memory they live in for the length of the call, and what the function left in them. A thread
     // keeps its frame for its next call, lists and cells and all; a call made while the thread's frame is in use, a callback's own, gets a frame of its own.
     private sealed class Frame(INativePlatform platform, Encoding ansi)
@@ -143,7 +155,7 @@ public sealed class NativeCallService(INativePlatform platform) : INativeLibrary
 
             var cell = Marshal.AllocHGlobal(size);
             _free.Add(() => Marshal.FreeHGlobal(cell));
-            Marshal.Copy(new byte[size], 0, cell, size);
+            Zero(cell, size);
             return cell;
         }
 
@@ -187,8 +199,9 @@ public sealed class NativeCallService(INativePlatform platform) : INativeLibrary
             }
 
             var fields = record.Fields;
-            var block = Marshal.AllocHGlobal(Math.Max(record.Size, 1));
-            Marshal.Copy(new byte[Math.Max(record.Size, 1)], 0, block, Math.Max(record.Size, 1));
+            var size = Math.Max(record.Size, 1);
+            var block = Marshal.AllocHGlobal(size);
+            Zero(block, size);
             var fieldsFreed = new List<Action>();
             try
             {
@@ -217,8 +230,8 @@ public sealed class NativeCallService(INativePlatform platform) : INativeLibrary
             // index is how many there are.
             _records[_written.Count] = block;
             Add(typeof(IntPtr), block + argument.Offset);
-            written = () => ExternalValues.ToWire(Placed(fields, block).Select(placed => ReadField(placed.At, placed.Field)).ToArray(), Unhandled)
-                with { Bytes = RunsOut(fields, block) };
+            written = () => ExternalValues.FieldsToWire(
+                [.. Placed(fields, block).Select(placed => ReadField(placed.At, placed.Field))], RunsOut(fields, block), Unhandled);
             return true;
         }
 
@@ -228,8 +241,13 @@ public sealed class NativeCallService(INativePlatform platform) : INativeLibrary
         {
             var bytes = record.Values.Bytes ?? [];
             var from = 0;
-            foreach (var field in record.Fields.Where(field => field.AsBytes))
+            foreach (var field in record.Fields)
             {
+                if (!field.AsBytes)
+                {
+                    continue;
+                }
+
                 if (BytesOf(field) is not { } length || field.Offset < 0 || field.Offset + length > record.Size || from + length > bytes.Length)
                 {
                     return false;
@@ -245,18 +263,29 @@ public sealed class NativeCallService(INativePlatform platform) : INativeLibrary
         // what the function left in the runs that cross as their memory, one after the other with one copy each; none for a record that has none.
         private static byte[]? RunsOut(NativeField[] fields, IntPtr block)
         {
-            var runs = fields.Where(field => field.AsBytes).Select(field => (field.Offset, Length: BytesOf(field) ?? 0)).ToArray();
-            if (runs.Length == 0)
+            var (any, length) = (false, 0);
+            foreach (var field in fields)
+            {
+                if (field.AsBytes)
+                {
+                    (any, length) = (true, length + (BytesOf(field) ?? 0));
+                }
+            }
+
+            if (!any)
             {
                 return null;
             }
 
-            var bytes = new byte[runs.Sum(run => run.Length)];
+            var bytes = new byte[length];
             var to = 0;
-            foreach (var (offset, length) in runs)
+            foreach (var field in fields)
             {
-                Marshal.Copy(block + offset, bytes, to, length);
-                to += length;
+                if (field.AsBytes && BytesOf(field) is { } run)
+                {
+                    Marshal.Copy(block + field.Offset, bytes, to, run);
+                    to += run;
+                }
             }
 
             return bytes;
@@ -282,7 +311,7 @@ public sealed class NativeCallService(INativePlatform platform) : INativeLibrary
         {
             try
             {
-                return ExternalValues.FromWire(record.Values, Unhandled) as object?[];
+                return ExternalValues.FieldsFromWire(record.Values, Unhandled);
             }
             catch (NotSupportedException)
             {
@@ -293,9 +322,9 @@ public sealed class NativeCallService(INativePlatform platform) : INativeLibrary
         // every field of a record that crosses as a value, a run as each of its fields, and where it is in the record's memory.
         private static IEnumerable<(NativeField Field, IntPtr At)> Placed(NativeField[] fields, IntPtr block)
         {
-            foreach (var field in fields.Where(field => !field.AsBytes))
+            foreach (var field in fields)
             {
-                for (var index = 0; index < field.Count; index++)
+                for (var index = 0; !field.AsBytes && index < field.Count; index++)
                 {
                     yield return (field, block + field.Offset + (index * field.Stride));
                 }

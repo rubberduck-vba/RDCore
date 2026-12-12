@@ -64,8 +64,9 @@ public sealed record class NativeRecord
     public NativeField[] Fields { get; init; } = [];
 
     /// <summary>
-    /// The value each field holds, in the order of <see cref="Fields"/>, a run counting as its <see cref="NativeField.Count"/> fields: an array. A run
-    /// that crosses as its memory (<see cref="NativeField.AsBytes"/>) counts as none: its bytes are in the array's <see cref="ExternalValue.Bytes"/>.
+    /// The value each field holds, in the order of <see cref="Fields"/>, a run counting as its <see cref="NativeField.Count"/> fields: an array, or
+    /// <see cref="ExternalValueKind.Empty"/> when no field crosses as a value (<see cref="ExternalValues.FieldsToWire"/>). A run that crosses as its memory
+    /// (<see cref="NativeField.AsBytes"/>) counts as none: its bytes are the value's <see cref="ExternalValue.Bytes"/>.
     /// </summary>
     public ExternalValue Values { get; init; } = ExternalValue.Empty;
 }
@@ -156,8 +157,8 @@ public sealed record class NativeArgument
 
     /// <summary>
     /// Whether what the function leaves in the argument is to be told: the argument is a variable, which takes it. What a record's fields were left holding
-    /// is told as an array of them, in the order of <see cref="NativeRecord.Values"/>, and what its runs that cross as their memory were left holding as the
-    /// array's <see cref="ExternalValue.Bytes"/>.
+    /// is told as <see cref="NativeRecord.Values"/> tells them, and what its runs that cross as their memory were left holding as its
+    /// <see cref="ExternalValue.Bytes"/>.
     /// </summary>
     public bool WritesBack { get; init; }
 
