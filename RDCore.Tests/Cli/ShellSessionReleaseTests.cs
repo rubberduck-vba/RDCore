@@ -1,0 +1,101 @@
+using Microsoft.Extensions.Logging.Abstractions;
+using RDCore.CLI.Host.Handlers;
+using RDCore.Runtime.Support.Host;
+using RDCore.SDK.Platform.Components;
+using RDCore.SDK.Platform.Protocol;
+using RDCore.SDK.Runtime.Abstract.Execution;
+using RDCore.SDK.Workspace;
+using System.IO.Abstractions.TestingHelpers;
+
+namespace RDCore.Tests.Cli;
+
+/// <summary>
+/// The session of the shell, which keeps what a program holds from one run to the next, ends when the project is reloaded (<see cref="HostProjectReloadHandler"/>)
+/// and when the provider is disposed at the host's shutdown: the objects its module variables hold run their <c>Class_Terminate</c> then.
+/// </summary>
+[TestClass]
+public sealed class ShellSessionReleaseTests
+{
+    private static readonly (string Name, string Source)[] Classes =
+    [
+        ("Marker", ModuleWorkspace.ClassModule("Marker",
+            "Public Path As String",
+            "Private Sub Class_Terminate()",
+            "Dim F As Long",
+            "F = FreeFile",
+            "Open Path For Append As #F",
+            "Print #F, \"terminated\"",
+            "Close #F",
+            "End Sub")),
+    ];
+
+    private static string Program(string path) => ModuleWorkspace.StandardModule("Program",
+        "Private Kept As Marker",
+        "Public Sub Main()",
+        "If Kept Is Nothing Then",
+        "Set Kept = New Marker",
+        $"Kept.Path = \"{path.Replace("\\", "\\\\", StringComparison.Ordinal)}\"",
+        "End If",
+        "End Sub");
+
+    private static string NewMarks() => Path.Combine(Path.GetTempPath(), $"rdcore-shell-{Guid.NewGuid():N}.txt");
+
+    private static string[] Marks(string path) => File.Exists(path) ? [.. File.ReadAllLines(path).Select(line => line.Trim())] : [];
+
+    private static Task InspectAsync(VBExecutionEngine engine, string marks, Func<EnvironmentSessionProvider, Task> act)
+        => ModuleWorkspace.InspectAsync(Classes, Program(marks), async (provider, first, _) =>
+        {
+            Assert.AreEqual(ExecutionOutcome.Completed, first.Outcome, first.ErrorMessage);
+            CollectionAssert.AreEqual(Array.Empty<string>(), Marks(marks), "the object is alive after the run");
+            await act(provider);
+        }, engine: engine);
+
+    [TestMethod]
+    [DataRow(VBExecutionEngine.Interpreter)]
+    [DataRow(VBExecutionEngine.Compiled)]
+    public async Task TheShellsSession_RunsTheTerminateOfWhatTheProgramHolds_WhenTheProjectIsReloaded(VBExecutionEngine engine)
+    {
+        var marks = NewMarks();
+        try
+        {
+            await InspectAsync(engine, marks, async provider =>
+            {
+                var files = new MockFileSystem();
+                files.AddFile(Path.Combine(ModuleWorkspace.Root, ProjectFile.FileName), new(System.Text.Json.JsonSerializer.Serialize(
+                    new ProjectFile(ModuleWorkspace.Root, new RDCoreProject { Name = "Project1", Modules = [new RDCoreModule { RelativeUri = "Program.bas" }] }))));
+                var reload = new HostProjectReloadHandler(provider, TestProjectFileLoader.Of(files),
+                    Microsoft.Extensions.Options.Options.Create(new RDCore.SDK.Server.Configuration.SdkAppOptions()), NullLogger<HostProjectReloadHandler>.Instance);
+
+                var reloaded = await reload.Handle(new HostProjectReloadParams { WorkspaceRoot = Wire.FileUri(ModuleWorkspace.Root) }, CancellationToken.None);
+
+                Assert.IsTrue(reloaded.Composed);
+                CollectionAssert.AreEqual(new[] { "terminated" }, Marks(marks));
+            });
+        }
+        finally
+        {
+            File.Delete(marks);
+        }
+    }
+
+    [TestMethod]
+    [DataRow(VBExecutionEngine.Interpreter)]
+    [DataRow(VBExecutionEngine.Compiled)]
+    public async Task TheShellsSession_RunsTheTerminateOfWhatTheProgramHolds_WhenTheProviderIsDisposedAsynchronously(VBExecutionEngine engine)
+    {
+        var marks = NewMarks();
+        try
+        {
+            await InspectAsync(engine, marks, async provider =>
+            {
+                await provider.DisposeAsync();
+
+                CollectionAssert.AreEqual(new[] { "terminated" }, Marks(marks));
+            });
+        }
+        finally
+        {
+            File.Delete(marks);
+        }
+    }
+}

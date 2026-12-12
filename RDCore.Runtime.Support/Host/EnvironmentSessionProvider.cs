@@ -137,6 +137,16 @@ public interface IEnvironmentSessionProvider
     ProgramExecution Execution { get; }
 
     /// <summary>
+    /// Lets go of what the program holds, as a reset does: the objects of its module variables run their <c>Terminate</c>, while the session can still run
+    /// code, and the session is wiped. A session in which a program runs is refused, and kept.
+    /// </summary>
+    /// <param name="errorDetails">What the <c>Terminate</c> handlers record the details of their errors in.</param>
+    /// <param name="token">Cuts the release short: the session is wiped all the same, and runs no more <c>Terminate</c>.</param>
+    /// <param name="first">What the host holds of the program, let go of before the module variables; nothing when omitted.</param>
+    /// <returns>What the <c>Terminate</c> handlers printed, and the error one left unhandled; a refusal while a program is running.</returns>
+    Task<ExecuteResult> ReleaseAsync(IErrorDetailsRecorder errorDetails, CancellationToken token, Action<IRuntimeSession>? first = null);
+
+    /// <summary>
     /// What a program reaches outside the platform - the automation servers that the objects of a referenced library are held by, the native libraries
     /// <c>Declare</c> statements name, the dialogs, the desktop and the settings: those of the machine this host runs on, unless it was given others.
     /// </summary>
@@ -199,7 +209,7 @@ public sealed class EnvironmentSessionProvider(
     // what the session's file statements act on, its current directory included; omitted, the file system the modules are read from.
     IFileSystem? sessionFileSystem = null,
     // the workspace's settings, which say the files that declare modules in blocks; omitted, the defaults.
-    IOptions<SdkAppOptions>? options = null) : IEnvironmentSessionProvider, IDisposable
+    IOptions<SdkAppOptions>? options = null) : IEnvironmentSessionProvider, IDisposable, IAsyncDisposable
 {
     private readonly SdkWorkspaceOptions _workspace = options?.Value.Workspace ?? new();
     private IRuntimeSession? _session;
@@ -562,7 +572,16 @@ public sealed class EnvironmentSessionProvider(
         Image.Semantics.StopEvaluations();
     }
 
+    /// <summary>
+    /// Lets go of the session's own resources only: no <c>Terminate</c> runs for what the program holds (<see cref="DisposeAsync()"/> does that).
+    /// </summary>
     public void Dispose() => LeaveSession();
+
+    /// <summary>
+    /// Disposes the session as the host's container does at shutdown: what the program holds is let go of first, as a recorder-less dispose of a machine
+    /// is, and what a <c>Terminate</c> prints is dropped.
+    /// </summary>
+    public async ValueTask DisposeAsync() => _ = await DisposeAsync(new ErrorDetailsRecorder());
 
     /// <summary>
     /// Lets go of what the program holds, as a reset does: the objects of its module variables run their <c>Terminate</c>, while the session can still run
