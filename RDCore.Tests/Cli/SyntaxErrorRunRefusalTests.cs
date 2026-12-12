@@ -435,8 +435,8 @@ public sealed class SyntaxErrorRunRefusalTests
         files.AddFile(Path.Combine(ModuleWorkspace.Root, ProjectFile.FileName), new(System.Text.Json.JsonSerializer.Serialize(new ProjectFile(ModuleWorkspace.Root,
             new RDCoreProject { Name = "Project1", Modules = [.. modules.Select(module => new RDCoreModule { RelativeUri = module + ".bas" })] }))));
         return await new HostProjectReloadHandler(provider, TestProjectFileLoader.Of(files),
-                Microsoft.Extensions.Options.Options.Create(new RDCore.SDK.Server.Configuration.SdkAppOptions()), NullLogger<HostProjectReloadHandler>.Instance,
-                new ErrorDetailsRecorder())
+                Microsoft.Extensions.Options.Options.Create(new RDCore.SDK.Server.Configuration.SdkAppOptions()),
+                NullLogger<HostProjectReloadHandler>.Instance, new ErrorDetailsRecorder())
             .Handle(new HostProjectReloadParams { WorkspaceRoot = Wire.FileUri(ModuleWorkspace.Root) }, CancellationToken.None).WaitAsync(Patience);
     }
 
