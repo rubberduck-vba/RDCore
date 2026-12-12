@@ -154,6 +154,13 @@ public sealed record class ExternalValue
     public string[]? Texts { get; init; }
 
     /// <summary>
+    /// The memory of a record's runs that cross as their memory (<see cref="NativeField.AsBytes"/>), one after the other in the order of its fields,
+    /// beside the values of its other fields: the array of <see cref="NativeRecord.Values"/>, or of what the function left in them.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public byte[]? Bytes { get; init; }
+
+    /// <summary>
     /// What a <see cref="ExternalValueKind.SessionObject"/> pictures, when it is a picture of the session's (<see cref="Automation.SessionObjectReference.Picture"/>).
     /// </summary>
     public Automation.SessionPicture? Picture { get; init; }

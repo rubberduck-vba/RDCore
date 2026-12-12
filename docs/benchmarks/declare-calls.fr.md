@@ -37,8 +37,8 @@ Le module déclare les fonctions qu'il appelle, et le compteur où il lit ses te
 RD-VBA fait chaque appel natif dans un processus distinct, l'[hôte externe](../specs/rd-vbal.2.3.4.external-host.md), et lui passe l'appel et son résultat
 par un canal nommé. MS-VBA appelle la DLL dans son propre processus. Chaque appel dans RD-VBA fait un aller-retour entre les deux processus, d'environ
 0,2 ms. Dans les cas avec des arguments scalaires et dans ByteArray16, cet aller-retour fait l'essentiel de l'appel, et le ratio mesure le passage
-entre les processus plus que la fonction native. Dans ByteArray4096, l'essentiel du temps va à la copie de chacun de ses éléments vers l'hôte externe et au
-retour.
+entre les processus plus que la fonction native. Dans ByteArray4096, les données de chaque tableau passent aussi vers l'hôte externe et
+en reviennent, sous forme de leurs octets.
 
 | Cas | Appel | Appels par exécution | RD-VBA ÷ MS-VBA |
 |---|---|---|---|

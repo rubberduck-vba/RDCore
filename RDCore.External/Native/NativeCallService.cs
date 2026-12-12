@@ -192,6 +192,11 @@ public sealed class NativeCallService(INativePlatform platform) : INativeLibrary
             var fieldsFreed = new List<Action>();
             try
             {
+                if (!TryCopyRunsIn(record, block))
+                {
+                    return false;
+                }
+
                 var next = 0;
                 foreach (var (field, at) in Placed(fields, block))
                 {
@@ -212,8 +217,64 @@ public sealed class NativeCallService(INativePlatform platform) : INativeLibrary
             // index is how many there are.
             _records[_written.Count] = block;
             Add(typeof(IntPtr), block + argument.Offset);
-            written = () => ExternalValues.ToWire(Placed(fields, block).Select(placed => ReadField(placed.At, placed.Field)).ToArray(), Unhandled);
+            written = () => ExternalValues.ToWire(Placed(fields, block).Select(placed => ReadField(placed.At, placed.Field)).ToArray(), Unhandled)
+                with { Bytes = RunsOut(fields, block) };
             return true;
+        }
+
+        // the runs that cross as their memory (NativeField.AsBytes), each copied in from the record's bytes with one copy, where the runtime laid it out. A
+        // run that is not numbers of a fixed width side by side, or whose bytes are not all there, cannot be passed.
+        private static bool TryCopyRunsIn(NativeRecord record, IntPtr block)
+        {
+            var bytes = record.Values.Bytes ?? [];
+            var from = 0;
+            foreach (var field in record.Fields.Where(field => field.AsBytes))
+            {
+                if (BytesOf(field) is not { } length || field.Offset < 0 || field.Offset + length > record.Size || from + length > bytes.Length)
+                {
+                    return false;
+                }
+
+                Marshal.Copy(bytes, from, block + field.Offset, length);
+                from += length;
+            }
+
+            return true;
+        }
+
+        // what the function left in the runs that cross as their memory, one after the other with one copy each; none for a record that has none.
+        private static byte[]? RunsOut(NativeField[] fields, IntPtr block)
+        {
+            var runs = fields.Where(field => field.AsBytes).Select(field => (field.Offset, Length: BytesOf(field) ?? 0)).ToArray();
+            if (runs.Length == 0)
+            {
+                return null;
+            }
+
+            var bytes = new byte[runs.Sum(run => run.Length)];
+            var to = 0;
+            foreach (var (offset, length) in runs)
+            {
+                Marshal.Copy(block + offset, bytes, to, length);
+                to += length;
+            }
+
+            return bytes;
+        }
+
+        // how many bytes a run that crosses as its memory is: its numbers side by side, each as wide as its slot. None for a run of pointers, whose width is
+        // the platform's, of anything but numbers, or of numbers spaced apart; nor on a machine that does not hold numbers little-endian, as the bytes are.
+        private static int? BytesOf(NativeField field)
+        {
+            var width = field.Slot switch
+            {
+                NativeSlot.Byte => 1,
+                NativeSlot.Int16 => 2,
+                NativeSlot.Int32 or NativeSlot.Single => 4,
+                NativeSlot.Int64 or NativeSlot.Double => 8,
+                _ => 0,
+            };
+            return width > 0 && field.Stride == width && field.Count > 0 && BitConverter.IsLittleEndian ? field.Count * width : null;
         }
 
         // the value of each field of a record, as it crossed; none when one is an object, which has no handle here.
@@ -229,10 +290,10 @@ public sealed class NativeCallService(INativePlatform platform) : INativeLibrary
             }
         }
 
-        // every field of a record, a run as each of its fields, and where it is in the record's memory.
+        // every field of a record that crosses as a value, a run as each of its fields, and where it is in the record's memory.
         private static IEnumerable<(NativeField Field, IntPtr At)> Placed(NativeField[] fields, IntPtr block)
         {
-            foreach (var field in fields)
+            foreach (var field in fields.Where(field => !field.AsBytes))
             {
                 for (var index = 0; index < field.Count; index++)
                 {

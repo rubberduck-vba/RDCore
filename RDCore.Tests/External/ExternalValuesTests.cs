@@ -2,6 +2,7 @@
 using RDCore.SDK.Platform.Channels;
 using System.Reflection;
 using System.Runtime.InteropServices;
+using System.Text.Json;
 
 namespace RDCore.Tests.External;
 
@@ -122,8 +123,11 @@ public sealed class ExternalValuesTests
         Assert.IsEmpty(back);
     }
 
-    // what crosses the external host's channel is what its JSON writes and reads back: a channel in the test's own process, answering a value with itself.
     private static object? AcrossTheChannel(object? value, Func<object, long>? handleOf = null, Func<long, object>? objectOf = null)
+        => ExternalValues.FromWire(Echoed(ExternalValues.ToWire(value, handleOf ?? (_ => 0))), objectOf ?? (_ => new object()));
+
+    // what crosses the external host's channel is what its JSON writes and reads back: a channel in the test's own process, answering a value with itself.
+    private static ExternalValue Echoed(ExternalValue sent)
     {
         var name = $"RDCore.Tests.{Guid.NewGuid():N}";
         var accepting = CallChannel.ListenAsync(name);
@@ -136,8 +140,7 @@ public sealed class ExternalValuesTests
         answering.Start();
         calling.Start();
 
-        var crossed = calling.Call<ExternalValue, ExternalValue>("echo", ExternalValues.ToWire(value, handleOf ?? (_ => 0)));
-        return ExternalValues.FromWire(crossed, objectOf ?? (_ => new object()));
+        return calling.Call<ExternalValue, ExternalValue>("echo", sent);
     }
 
     // a number reads back with its sign and every digit, a Currency and an Error as what they wrap, an array with its bounds and each element where it was, and
@@ -246,6 +249,36 @@ public sealed class ExternalValuesTests
 
         AssertCrossed(bytes, AcrossTheChannel(bytes), "the bytes");
         AssertCrossed(bytes.Cast<object?>().ToArray(), AcrossTheChannel(bytes.Cast<object?>().ToArray()), "the bytes, each as a value of its own");
+    }
+
+    // the memory of a record's runs that cross as their memory (NativeField.AsBytes) crosses beside the values of its other fields.
+    [TestMethod]
+    public void TheBytesOfARecordsRuns_CrossTheChannel_BesideItsValues_AsTheSameBytes()
+    {
+        var bytes = new byte[4096];
+        for (var index = 0; index < bytes.Length; index++)
+        {
+            bytes[index] = (byte)(index * 7);
+        }
+
+        var crossed = Echoed(ExternalValues.ToWire(new object?[] { 7, "quack" }, _ => 0) with { Bytes = bytes });
+
+        CollectionAssert.AreEqual(bytes, crossed.Bytes);
+        CollectionAssert.AreEqual(new object?[] { 7, "quack" }, (object?[])ExternalValues.FromWire(crossed, _ => new object())!);
+    }
+
+    // a value with no bytes, and a field that crosses as values, write neither property: what crosses for them is what crossed before there were bytes.
+    [TestMethod]
+    public void AValueWithNoBytes_AndAFieldThatCrossesAsValues_WriteNeitherProperty()
+    {
+        var json = new JsonSerializerOptions(JsonSerializerDefaults.Web); // as the channel writes a call
+        var value = ExternalValues.ToWire(new object?[] { 7 }, _ => 0);
+        var field = new NativeField { Offset = 4, Slot = NativeSlot.Int32 };
+
+        Assert.DoesNotContain("\"bytes\"", JsonSerializer.Serialize(value, json));
+        Assert.DoesNotContain("\"asBytes\"", JsonSerializer.Serialize(field, json));
+        Assert.Contains("\"bytes\"", JsonSerializer.Serialize(value with { Bytes = [1] }, json), "premise: the property's name");
+        Assert.Contains("\"asBytes\"", JsonSerializer.Serialize(field with { AsBytes = true }, json), "premise: the property's name");
     }
 
     [TestMethod]

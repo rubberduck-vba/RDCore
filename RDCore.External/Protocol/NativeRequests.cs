@@ -64,7 +64,8 @@ public sealed record class NativeRecord
     public NativeField[] Fields { get; init; } = [];
 
     /// <summary>
-    /// The value each field holds, in the order of <see cref="Fields"/>, a run counting as its <see cref="NativeField.Count"/> fields: an array.
+    /// The value each field holds, in the order of <see cref="Fields"/>, a run counting as its <see cref="NativeField.Count"/> fields: an array. A run
+    /// that crosses as its memory (<see cref="NativeField.AsBytes"/>) counts as none: its bytes are in the array's <see cref="ExternalValue.Bytes"/>.
     /// </summary>
     public ExternalValue Values { get; init; } = ExternalValue.Empty;
 }
@@ -99,6 +100,14 @@ public sealed record class NativeField
     /// How many bytes apart the fields of a run are; 0 for a single field.
     /// </summary>
     public int Stride { get; init; }
+
+    /// <summary>
+    /// Whether the run crosses as its memory: the <see cref="Count"/> numbers of its slot side by side, little-endian, <see cref="Stride"/> being the
+    /// width of one, in the record's <see cref="ExternalValue.Bytes"/> in the order of its runs, and no value each. Only a run of a number of a fixed
+    /// width (not a <see cref="NativeSlot.Pointer"/>) crosses so.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool AsBytes { get; init; }
 }
 
 /// <summary>
@@ -147,7 +156,8 @@ public sealed record class NativeArgument
 
     /// <summary>
     /// Whether what the function leaves in the argument is to be told: the argument is a variable, which takes it. What a record's fields were left holding
-    /// is told as an array of them, in the order of <see cref="NativeRecord.Values"/>.
+    /// is told as an array of them, in the order of <see cref="NativeRecord.Values"/>, and what its runs that cross as their memory were left holding as the
+    /// array's <see cref="ExternalValue.Bytes"/>.
     /// </summary>
     public bool WritesBack { get; init; }
 

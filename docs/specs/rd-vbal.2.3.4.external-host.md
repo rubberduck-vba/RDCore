@@ -19,6 +19,10 @@ The external host is the `rdc` executable, run in external mode. A built program
 A value crosses as one of the kinds of `ExternalValueKind`: each intrinsic type, an array with its bounds, an object of the external host by its handle,
 and an object of the session by its identity. A value of any other kind is refused.
 
+A record that a `Declare`d function is given the address of, and the data of an array one of whose elements it is given, cross as the values of
+their fields or elements, except where they hold numbers of a fixed width side by side: an array of `Byte`, `Integer`, `Long`, `LongLong`, `Single`, `Double`,
+`Currency`, `Date`, `Boolean` or an `Enum` type crosses as its bytes, as MS-VBA holds them in memory.
+
 ## The channel
 
 The calls go over a [`CallChannel`](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Platform.Channels.CallChannel.html) of their own, on a
@@ -64,5 +68,6 @@ The session survives each of these, and the program's next call to the outside w
 |`ExternalHostProcess`|Starts `rdc` in external mode through a `ChildConnection`, and connects to its calls pipe.|
 |`ExternalHostApp`|The external host's side: opens the calls pipe, and serves the automation servers and the native libraries on it.|
 |`RemoteNativeLibraryHost`, `RemoteAutomationServer`|What the runtime's `ExternalWorld` calls: each sends its calls to the external host.|
+|`NativeRecords`, `NativeCallService`|The record a `Declare`d function is given: laid out by the runtime, copied in and back out by the external host.|
 |`ExternalProtocol`|The methods of the channel, and the name of the calls pipe.|
 |[`CallChannel`](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Platform.Channels.CallChannel.html)|The channel: framed calls and answers in both directions over one stream.|

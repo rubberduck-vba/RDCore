@@ -96,6 +96,58 @@ public sealed class NativeCallServiceTests
         CollectionAssert.AreEqual(new[] { 1L, 1L, 2L, 3L }, fields.Select(field => Convert.ToInt64(field, CultureInfo.InvariantCulture)).ToArray());
     }
 
+    // a record of 16 bytes: a Long that crosses as a value at 0, the run, and another at 12.
+    private static NativeRecord BetweenTwoLongs(NativeField run, byte[] bytes) => new()
+    {
+        Size = 16,
+        Fields = [new NativeField { Offset = 0, Slot = NativeSlot.Int32 }, run, new NativeField { Offset = 12, Slot = NativeSlot.Int32 }],
+        Values = ExternalValues.ToWire(new object?[] { 7, 9 }, _ => 0) with { Bytes = bytes },
+    };
+
+    // memmove(&r + destination, &r + source, count), the record the first argument.
+    private static NativeCallParams MoveWithin(NativeRecord record, int destination, int source, long count) => new()
+    {
+        Library = CLibrary, EntryPoint = "memmove", Returns = NativeSlot.Pointer,
+        Arguments =
+        [
+            new() { Slot = NativeSlot.Record, ByReference = true, Record = record, Offset = destination, WritesBack = true },
+            new() { Slot = NativeSlot.Record, ByReference = true, RecordOf = 0, Offset = source },
+            Pass(NativeSlot.Pointer, count),
+        ],
+        AnsiCodePage = 1252,
+    };
+
+    [TestMethod]
+    public void ARunThatCrossesAsItsMemory_IsCopiedInAtItsOffset_BesideTheValues_AndBackOutAsTheFunctionLeftIt()
+    {
+        var service = new NativeCallService(UnsupportedNativePlatform.Instance);
+        var run = new NativeField { Offset = 4, Slot = NativeSlot.Int16, Count = 4, Stride = 2, AsBytes = true };
+
+        // the function copies the first Long over the first two Integers of the run.
+        var result = service.Call(MoveWithin(BetweenTwoLongs(run, [1, 0, 2, 0, 3, 0, 4, 0]), 4, 0, 4));
+
+        Assert.AreEqual(NativeLookup.Found, result.Lookup);
+        var values = (object?[])ExternalValues.FromWire(result.Written[0], _ => new object())!;
+        CollectionAssert.AreEqual(new[] { 7L, 9L }, values.Select(value => Convert.ToInt64(value, CultureInfo.InvariantCulture)).ToArray(),
+            "the fields that cross as values");
+        CollectionAssert.AreEqual(new byte[] { 7, 0, 0, 0, 3, 0, 4, 0 }, result.Written[0].Bytes,
+            "the run: the Long's bytes, then the Integers it did not reach");
+    }
+
+    // each run is refused for one reason only; the call would copy nothing (a count of 0) if it were made.
+    [TestMethod]
+    [DataRow(NativeSlot.Pointer, 1, 8, 8, DisplayName = "a run of pointers, whose width is the platform's")]
+    [DataRow(NativeSlot.Int16, 2, 4, 8, DisplayName = "numbers spaced apart")]
+    [DataRow(NativeSlot.Int16, 4, 2, 6, DisplayName = "fewer bytes than the run")]
+    [DataRow(NativeSlot.Int16, 8, 2, 16, DisplayName = "a run past the end of the record")]
+    public void ARunThatCannotCrossAsItsMemory_IsNotPassed(NativeSlot slot, int count, int stride, int bytes)
+    {
+        var service = new NativeCallService(UnsupportedNativePlatform.Instance);
+        var run = new NativeField { Offset = 4, Slot = slot, Count = count, Stride = stride, AsBytes = true };
+
+        Assert.AreEqual(NativeLookup.Unsupported, service.Call(MoveWithin(BetweenTwoLongs(run, new byte[bytes]), 0, 0, 0)).Lookup);
+    }
+
     [TestMethod]
     public void ALibraryThatIsNotThere_AndAFunctionItDoesNotExport_AreToldApart()
     {

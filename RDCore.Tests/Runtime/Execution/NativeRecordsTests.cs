@@ -1,4 +1,3 @@
-using System.Globalization;
 using RDCore.External.Protocol;
 using RDCore.Runtime.Execution.External.Native;
 using RDCore.SDK.Model.Types;
@@ -25,8 +24,11 @@ public sealed class NativeRecordsTests
     private static void NoWriteBySubscripts(int[] subscripts, VBTypedValue value)
         => Assert.Fail("an element held as bytes is written where the array holds it, not given to the caller to write");
 
-    // an array of bytes is read and written where it holds them: a 4 KB buffer crosses and comes back with no cell made for an element, which the array
-    // would keep for as long as it lives.
+    // what the function left in an array's data, as the external host tells it: no value of a field, and the memory of the run.
+    private static ExternalValue LeftAsBytes(byte[] bytes) => ExternalValues.ToWire(Array.Empty<object?>(), NoHandle) with { Bytes = bytes };
+
+    // an array of bytes crosses as its memory, copied out and let back where the array holds them: a 4 KB buffer crosses and comes back with no cell made
+    // for an element, which the array would keep for as long as it lives.
     [TestMethod]
     public void TheElementsOfAnArrayOfBytes_CrossAndComeBack_WithNoCellMadeForAnElement()
     {
@@ -39,31 +41,51 @@ public sealed class NativeRecordsTests
 
         Assert.IsTrue(NativeRecords.TryDescribeElements(new VBArrayElementLocation(array, [2]), PointerWidth, NoWriteBySubscripts,
             out var record, out var offset, out var takeBack, out _));
-        var crossed = Assert.IsInstanceOfType<object?[]>(ExternalValues.FromWire(record.Values, NoObject));
-        var left = crossed.Select(value => (object?)(byte)(255 - Convert.ToInt32(value, CultureInfo.InvariantCulture))).ToArray();
-        takeBack(ExternalValues.ToWire(left, NoHandle));
+        var crossed = record.Values.Bytes;
+        Assert.IsNotNull(crossed);
+        takeBack(LeftAsBytes([.. crossed.Select(value => (byte)(255 - value))]));
 
         Assert.AreEqual(2, offset, "the element given is 2 bytes into the data");
         Assert.AreEqual(4096, record.Size);
-        CollectionAssert.AreEqual(Enumerable.Range(0, 4096).Select(index => (long)(index % 256)).ToArray(),
-            crossed.Select(value => Convert.ToInt64(value, CultureInfo.InvariantCulture)).ToArray(), "each element crosses as the byte it holds");
+        Assert.IsTrue(Assert.ContainsSingle(record.Fields).AsBytes, "the elements are one run, which crosses as its memory");
+        Assert.IsEmpty(Assert.IsInstanceOfType<object?[]>(ExternalValues.FromWire(record.Values, NoObject)), "no element crosses as a value");
+        CollectionAssert.AreEqual(Enumerable.Range(0, 4096).Select(index => (byte)(index % 256)).ToArray(), crossed, "each element crosses as its byte");
         var back = Enumerable.Range(0, 4096).Select(index => array.TryReadElementAt(index, RecordFieldEncoding.Byte, out var integral, out _) ? integral : -1);
         CollectionAssert.AreEqual(Enumerable.Range(0, 4096).Select(index => 255L - (index % 256)).ToArray(), back.ToArray(),
             "each element holds what the function left in it");
         Assert.IsEmpty(array.MadeCells, "no cell is made for an element");
     }
 
-    // a Boolean the function left as any number but 0 reads back True, as a number let to a Boolean does.
+    // MS-VBAL §5.4.2.4.1: the data of an array is its elements side by side, the first subscript varying fastest, each little-endian as MS-VBA holds it.
+    [TestMethod]
+    public void TheDataOfAnArrayOfTwoDimensions_CrossesAsItsElementsBytes_TheFirstSubscriptVaryingFastest()
+    {
+        var array = new VBFixedSizeArrayValue([(0, 1), (1, 3)], VBIntegerType.TypeInfo);
+        foreach (var subscripts in array.Subscripts())
+        {
+            Assert.IsTrue(array.TryWriteElementAt(array.IndexOf(subscripts), RecordFieldEncoding.Int16, (256 * subscripts[1]) + subscripts[0], 0));
+        }
+
+        Assert.IsTrue(NativeRecords.TryDescribeElements(new VBArrayElementLocation(array, [1, 2]), PointerWidth, NoWriteBySubscripts,
+            out var record, out var offset, out _, out _));
+
+        Assert.AreEqual(new NativeField { Offset = 0, Slot = NativeSlot.Int16, Count = 6, Stride = 2, AsBytes = true }, Assert.ContainsSingle(record.Fields));
+        Assert.AreEqual(6, offset, "(1, 2) is the fourth element, 6 bytes into the data");
+        // (0, 1), (1, 1), (0, 2), (1, 2), (0, 3), (1, 3): the low byte the first subscript, the high byte the second
+        CollectionAssert.AreEqual(new byte[] { 0, 1, 1, 1, 0, 2, 1, 2, 0, 3, 1, 3 }, record.Values.Bytes);
+    }
+
+    // a Boolean the function left as any number but 0 reads back True, as a number let to a Boolean does: held as -1, whichever of its bytes was set.
     [TestMethod]
     public void ABooleanTheFunctionLeftAsANumberOtherThanZero_ReadsBackTrue()
     {
-        var array = new VBFixedSizeArrayValue([(0, 2)], VBBooleanType.TypeInfo);
+        var array = new VBFixedSizeArrayValue([(0, 3)], VBBooleanType.TypeInfo);
 
         Assert.IsTrue(NativeRecords.TryDescribeElements(new VBArrayElementLocation(array, [0]), PointerWidth, NoWriteBySubscripts,
             out _, out _, out var takeBack, out _));
-        takeBack(ExternalValues.ToWire(new object?[] { (short)1, (short)0, (short)-1 }, NoHandle));
+        takeBack(LeftAsBytes([1, 0, 0, 0, 0xFF, 0xFF, 0, 1]));
 
-        var truths = Enumerable.Range(0, 3).Select(index => (bool)Assert.IsInstanceOfType<VBBooleanValue>(array.ElementAt(index)).Value);
-        CollectionAssert.AreEqual(new[] { true, false, true }, truths.ToArray());
+        var held = Enumerable.Range(0, 4).Select(index => array.TryReadElementAt(index, RecordFieldEncoding.Boolean, out var integral, out _) ? integral : 99);
+        CollectionAssert.AreEqual(new[] { -1L, 0L, -1L, -1L }, held.ToArray(), "1, 0, -1 and 256 are held as True, False, True and True");
     }
 }

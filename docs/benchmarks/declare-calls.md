@@ -35,7 +35,7 @@ The module declares the functions it calls, and the counter its times are read f
 RD-VBA makes each native call in a separate process, the [external host](../specs/rd-vbal.2.3.4.external-host.md), and passes the call and its result to it
 over a named pipe. MS-VBA calls the DLL in its own process. Every call in RD-VBA makes a round trip between the two processes, about 0.2 ms. In the
 cases with scalar arguments and in ByteArray16, that round trip is most of the call, and the ratio measures the crossing more than the native function.
-In ByteArray4096, most of the time goes to copying each of its elements to the external host and back.
+In ByteArray4096, the data of each array also crosses to the external host and back, as its bytes.
 
 | Case | Call | Calls a run | RD-VBA ÷ MS-VBA |
 |---|---|---|---|
