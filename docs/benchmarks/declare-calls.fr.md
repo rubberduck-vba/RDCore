@@ -85,19 +85,19 @@ module de ces cas le permet. Pour les exécuter ainsi, faites confiance à `kern
 { "Configuration": { "Environment": { "ExecutionPolicy": { "LibraryImports": { "TrustedLibraries": [ "kernel32" ] } } } } }
 ```
 
-Ces chiffres n'ont pas de badge. Ils ont été mesurés le 2026-12-12 au commit `490c0a6dab`, sur Windows 64 bits, par rapport aux chiffres de MS-VBA
+Ces chiffres n'ont pas de badge. Ils ont été mesurés le 2026-12-12 au commit `eb0d111b62`, sur Windows 64 bits, par rapport aux chiffres de MS-VBA
 de l'exécution de référence du 2026-12-10 (Excel 64 bits). Chacun est l'exécution la plus rapide de dix tours qui ont exécuté tour à tour l'hôte
 externe et la bibliothèque de confiance; la bibliothèque de confiance a été plus rapide à chaque tour, dans chaque cas.
 
 | Cas | MS-VBA, µs par appel | Hôte externe ÷ MS-VBA | De confiance, µs par appel | De confiance ÷ MS-VBA |
 |---|---|---|---|---|
-| `Declare.NoArguments` | 1,148 | 74x | 4,66 | 4,1x |
-| `Declare.ByRefScalar` | 1,088 | 107x | 7,05 | 6,5x |
-| `Declare.StringArgument` | 1,317 | 45x | 8,37 | 6,4x |
-| `Declare.ByteArray16` | 1,101 | 71x | 17,3 | 15,7x |
-| `Declare.ByteArray4096` | 1,130 | 68x | 18,7 | 16,6x |
+| `Declare.NoArguments` | 1,148 | 63x | 4.70 | 4.1x |
+| `Declare.ByRefScalar` | 1,088 | 90x | 7.01 | 6.4x |
+| `Declare.StringArgument` | 1,317 | 46x | 8.32 | 6.3x |
+| `Declare.ByteArray16` | 1,101 | 66x | 16.3 | 14.8x |
+| `Declare.ByteArray4096` | 1,130 | 74x | 18.5 | 16.4x |
 
-Dans le processus, l'aller-retour disparaît, et il reste le travail autour de l'appel natif. Les deux cas de tableaux gardent environ 10 à 13 µs par
+Dans le processus, l'aller-retour disparaît, et il reste le travail autour de l'appel natif. Les deux cas de tableaux gardent environ 9 à 12 µs par
 appel de plus que les cas scalaires, quelle que soit la taille du tableau : ce que coûte le passage d'un tableau.
 
 ## Voir aussi

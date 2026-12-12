@@ -82,19 +82,19 @@ them so, trust `kernel32` in the platform's `platform-settings.json`:
 { "Configuration": { "Environment": { "ExecutionPolicy": { "LibraryImports": { "TrustedLibraries": [ "kernel32" ] } } } } }
 ```
 
-These figures have no badge. They were measured on 2026-12-12 at commit `490c0a6dab`, on 64-bit Windows, against the MS-VBA figures of the reference
+These figures have no badge. They were measured on 2026-12-12 at commit `eb0d111b62`, on 64-bit Windows, against the MS-VBA figures of the reference
 run of 2026-12-10 (64-bit Excel). Each is the fastest run of ten rounds that ran the external host and the trusted library in turn; the trusted
 library was faster in every round of every case.
 
 | Case | MS-VBA, µs a call | External host ÷ MS-VBA | Trusted, µs a call | Trusted ÷ MS-VBA |
 |---|---|---|---|---|
-| `Declare.NoArguments` | 1.148 | 74x | 4.66 | 4.1x |
-| `Declare.ByRefScalar` | 1.088 | 107x | 7.05 | 6.5x |
-| `Declare.StringArgument` | 1.317 | 45x | 8.37 | 6.4x |
-| `Declare.ByteArray16` | 1.101 | 71x | 17.3 | 15.7x |
-| `Declare.ByteArray4096` | 1.130 | 68x | 18.7 | 16.6x |
+| `Declare.NoArguments` | 1.148 | 63x | 4.70 | 4.1x |
+| `Declare.ByRefScalar` | 1.088 | 90x | 7.01 | 6.4x |
+| `Declare.StringArgument` | 1.317 | 46x | 8.32 | 6.3x |
+| `Declare.ByteArray16` | 1.101 | 66x | 16.3 | 14.8x |
+| `Declare.ByteArray4096` | 1.130 | 74x | 18.5 | 16.4x |
 
-In process, the round trip is gone, and what is left is the work around the native call. The two array cases keep about 10 to 13 µs a call more than
+In process, the round trip is gone, and what is left is the work around the native call. The two array cases keep about 9 to 12 µs a call more than
 the scalar ones, whatever the array's size: what passing an array costs.
 
 ## See also
