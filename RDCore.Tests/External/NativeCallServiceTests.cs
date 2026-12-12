@@ -164,7 +164,11 @@ public sealed class NativeCallServiceTests
         var result = service.Call(new NativeCallParams
         {
             Library = CLibrary, EntryPoint = "strlen", Returns = NativeSlot.Pointer,
-            Arguments = [Pass(NativeSlot.AnsiBuffer, "quack"), .. numbers.Select(number => Pass(NativeSlot.Int64, number, byReference: true, writesBack: true))],
+            Arguments =
+            [
+                Pass(NativeSlot.AnsiBuffer, "quack"),
+                .. numbers.Select(number => Pass(NativeSlot.Int64, number, byReference: true, writesBack: true)),
+            ],
             AnsiCodePage = 1252,
         });
 
