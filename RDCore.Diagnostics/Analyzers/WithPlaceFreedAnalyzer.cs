@@ -100,7 +100,7 @@ internal sealed class WithPlaceFreedAnalyzer : IModuleAnalyzer
             => place is { } && place.Count >= held.Count + 2 && held.Select((step, at) => Same(step, place[at])).All(same => same)
                 && place[held.Count] is MemberAccessExpressionNode && place.Skip(held.Count).Any(IsResizableSubscript);
 
-        // the three shapes measured: an element of an array variable, and a record variable.
+        // the three shapes measured (a(0), f(0), d): an element of a resizable or a fixed-size array variable, and a record variable.
         private bool IsOneOfTheMeasuredRoots(List<ExpressionNode> held)
             => held is [SimpleNameExpressionNode] or [SimpleNameExpressionNode, IndexExpressionNode];
 

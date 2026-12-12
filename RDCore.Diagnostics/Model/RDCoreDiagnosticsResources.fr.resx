@@ -805,7 +805,7 @@
     <value>&apos;{0}&apos; est un identificateur réservé, que le nom d&apos;un module ne devrait pas être selon MS-VBAL §4.2 : RD-VBA charge et exécute le module, et l&apos;éditeur d&apos;Office VBA refuse de renommer un module ainsi ou de l&apos;importer (Nom d&apos;objet non valide). Donnez un autre nom au module pour le garder compatible avec Office VBA.</value>
   </data>
   <data name="WithPlaceFreedInsideTheBlock_Message" xml:space="preserve">
-    <value>Cette instruction libère ou remplace le tableau dans lequel se trouve la place du bloc With englobant. MS-VBA ne lève aucune erreur ici et continue de lire la mémoire qu&apos;il a libérée : ce que le bloc lit ensuite n&apos;est pas défini. RD-VBA garde l&apos;ancien élément dans le bloc. Placez l&apos;instruction après End With.</value>
+    <value>Cette instruction libère ou remplace le tableau dans lequel se trouve l&apos;emplacement du bloc With englobant. MS-VBA ne lève aucune erreur ici et continue de lire la mémoire qu&apos;il a libérée : ce que le bloc lit ensuite n&apos;est pas défini. RD-VBA garde l&apos;ancien élément dans le bloc. Placez l&apos;instruction après End With.</value>
   </data>
   <data name="LSetOfARecordWithAString_Message" xml:space="preserve">
     <value>LSet copie un enregistrement qui contient un champ String de longueur variable : MS-VBAL §5.4.3.6 le permet, et MS-VBA le refuse (erreur de compilation : incompatibilité de type).</value>

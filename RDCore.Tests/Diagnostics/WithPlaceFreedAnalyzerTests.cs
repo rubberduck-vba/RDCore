@@ -71,7 +71,8 @@ public sealed class WithPlaceFreedAnalyzerTests
         }
     }
 
-    // the Excel rows: with-lock-extras (Nested, items 3 and 4's block) and with-nested-dynamic-lock (NestedDyn, RecordVar, FixedOuter).
+    // the shapes measured in Excel, where MS-VBA raises no error 10: an Erase through blocks nested in each other, and an assignment of the record that
+    // holds the dynamic array, an element of a resizable or a fixed-size array or a record variable.
     [TestMethod]
     [DataRow(new[] { "    With f(0)", "        With .Dyn(1)", "            Erase f", "        End With", "    End With" }, "Erase f",
         DisplayName = "Erase of a fixed array, in a block on a field of its element nested in a block on the element")]
