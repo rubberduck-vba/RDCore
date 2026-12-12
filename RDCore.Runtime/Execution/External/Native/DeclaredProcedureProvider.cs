@@ -206,12 +206,12 @@ public sealed class DeclaredProcedureProvider(IRuntimeSession session, INativeLi
         VBType? referenced = null;
         VBArrayElementLocation? element = null;
         RecordFieldBinding? field = null;
-        object? outermost = null;
+        object? block = null;
         while (argument is VBRuntimeReference reference && resolver.TryRead(reference, parameter.ResolvedType, out var cell))
         {
             if (cell is PlaceInVariableBinding inVariable)
             {
-                outermost ??= inVariable.Outermost;
+                block ??= inVariable.Block;
                 cell = inVariable.Place;
             }
 
@@ -250,7 +250,7 @@ public sealed class DeclaredProcedureProvider(IRuntimeSession session, INativeLi
             && NativeRecords.TryDescribeElements(location, pointerWidth, (subscripts, value) => WriteElement(resolver, location.Array, subscripts, value),
                 out var data, out var offset, out var takeData, out var elementPlaces))
         {
-            InVariable(outermost, location.Array, resolver, pointerWidth, ref data, ref offset, ref takeData, ref elementPlaces);
+            InVariable(block, location.Array, resolver, pointerWidth, ref data, ref offset, ref takeData, ref elementPlaces);
             described = new NativeArgument { Slot = NativeSlot.Record, ByReference = true, Record = data, Offset = offset, WritesBack = true };
             takeBack = takeData;
             places = elementPlaces;
@@ -263,7 +263,7 @@ public sealed class DeclaredProcedureProvider(IRuntimeSession session, INativeLi
             && NativeRecords.TryDescribeField(place.Record, place.Index, pointerWidth, out var fields, out var fieldOffset, out var takeFields,
                 out var fieldPlaces))
         {
-            InVariable(outermost, place.Record, resolver, pointerWidth, ref fields, ref fieldOffset, ref takeFields, ref fieldPlaces);
+            InVariable(block, place.Record, resolver, pointerWidth, ref fields, ref fieldOffset, ref takeFields, ref fieldPlaces);
             described = new NativeArgument { Slot = NativeSlot.Record, ByReference = true, Record = fields, Offset = fieldOffset, WritesBack = true };
             takeBack = takeFields;
             places = fieldPlaces;
@@ -340,16 +340,16 @@ public sealed class DeclaredProcedureProvider(IRuntimeSession session, INativeLi
         return true;
     }
 
-    // a place in a record or an array that a variable holds is passed in the copy of the variable, where the place is in it (PlaceInVariableBinding): what
-    // the function writes past the record or the array is the variable's. A variable that cannot be described (one that holds an object) leaves the
-    // place in the copy of its own record or array.
-    private static void InVariable(object? outermost, object holder, IRuntimeSymbolResolver resolver, int pointerWidth, ref NativeRecord copy, ref int offset,
+    // a place in a block (a record or an array a variable holds, or a resizable array's elements) is passed in the copy of the block, where the place is in it
+    // (PlaceInVariableBinding): what the function writes past the place is the block's. A block that cannot be described (one that holds an object, or a
+    // resizable array) leaves the place in the copy of its own record or array.
+    private static void InVariable(object? block, object holder, IRuntimeSymbolResolver resolver, int pointerWidth, ref NativeRecord copy, ref int offset,
         ref Action<ExternalValue> takeBack, ref List<(object Holder, int Offset)> places)
     {
         NativeRecord whole;
         Action<ExternalValue> takeWhole;
         List<(object Holder, int Offset)> held;
-        switch (outermost)
+        switch (block)
         {
             case VBUserDefinedTypeValue record when NativeRecords.TryDescribe(record, pointerWidth, out whole, out takeWhole, out held):
                 break;

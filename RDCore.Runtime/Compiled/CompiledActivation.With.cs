@@ -47,8 +47,7 @@ public sealed partial class CompiledActivation
         }
 
         var target = instance.Equals(VBObjectValue.Nothing.Value) ? VBObjectValue.Nothing : new VBObjectValue(instance);
-        frame.SetBlockState(opener, target);
-        ProcedureExecutor.Hold(_session, frame.BlockHolder(opener, end: null), target);
+        ProcedureExecutor.OpenBlock(_session, frame, opener, target);
         return true;
     }
 
@@ -156,8 +155,7 @@ public sealed partial class CompiledActivation
         for (var at = 0; at < _blocksOpen; at++)
         {
             var cell = _blockCells[at]!;
-            frame.SetBlockState(_blockOpeners[at], ObjectOperations.ValueOf(cell.Value));
-            frame.GiveBlockHolder(_blockOpeners[at], cell);
+            ProcedureExecutor.OpenBlock(_session, frame, _blockOpeners[at], ObjectOperations.ValueOf(cell.Value), given: cell);
             _blockCells[at] = null;
         }
 
