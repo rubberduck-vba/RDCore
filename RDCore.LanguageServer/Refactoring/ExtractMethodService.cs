@@ -1,6 +1,8 @@
 using Microsoft.Extensions.Options;
 using OmniSharp.Extensions.LanguageServer.Protocol;
+using RDCore.LanguageServer.Diagnostics;
 using RDCore.LanguageServer.Parsing;
+using RDCore.LanguageServer.Services.Refactoring;
 using RDCore.LanguageServer.Services.Refactoring.ExtractMethod;
 using RDCore.Runtime.LanguageCore.Instructions;
 using RDCore.SDK.Model.AST.Abstract;
@@ -62,8 +64,12 @@ internal sealed record class ExtractMethodReplacement(string Id, string Label, U
 /// starts, asked for by kind: the range is on the label, on a <c>GoSub</c> that names it, or on one of its <c>Return</c>s.
 /// </para>
 /// </remarks>
-internal sealed class ExtractMethodService(RenameService rename, IParsingClientService parsing, IOptions<SdkAppOptions> options)
+internal sealed class ExtractMethodService(
+    RenameService rename, IParsingClientService parsing, IOptions<SdkAppOptions> options, IDocumentDiagnosticsService? diagnostics = null)
 {
+    // the code of the refusal of a selection that holds code that does not compile.
+    private const string DoesNotCompile = "DoesNotCompile";
+
     /// <summary>
     /// The id of the choice of the new procedure's name.
     /// </summary>
@@ -716,7 +722,24 @@ internal sealed class ExtractMethodService(RenameService rename, IParsingClientS
             return new Extraction(part, module, analysis, procedure, source, ExtractionAnalysis.Plan(routine!, procedure.Graph, procedure.Accesses, procedure.Model, analysis.Scopes), null);
         }
 
-        if (!ExtractionSelection.TrySnap(procedure.Declaration, procedure.Instructions, analysis.Directives, range, out var selection, out var refused, out var cut))
+        var snapped = ExtractionSelection.TrySnap(
+            procedure.Declaration, procedure.Instructions, analysis.Directives, range, out var selection, out var refused, out var cut);
+
+        // a selection that holds an error the editor shows holds code that does not compile: that is what is said, and not that it holds no statement. The
+        // diagnostics are asked of a selection that holds no statement, or of a module that does not parse; the verification of the edit finds the rest.
+        if ((snapped ? !module.Parse.IsSuccess : refused is ExtractionSelectionRefusal.NoStatement)
+            && await UncompiledSelection.FirstErrorInAsync(diagnostics, documentUri, range, token) is { } error)
+        {
+            return new Extraction(part, module, analysis, procedure, source, null, new RefactorNotice
+            {
+                Code = Code(DoesNotCompile),
+                Kind = RefactorNoticeKind.Refusal,
+                Message = UncompiledSelection.Refusal(error),
+                Location = new SourceLocation(module.Document.Id.Uri.ToUri(), error.Range.ToSourceRange()),
+            });
+        }
+
+        if (!snapped)
         {
             var where = cut is null ? string.Empty : RenameWorkspace.Locator(part)(module.Module, cut.SourceLocation.Range.Start);
             return new Extraction(part, module, analysis, procedure, source, null, new RefactorNotice
