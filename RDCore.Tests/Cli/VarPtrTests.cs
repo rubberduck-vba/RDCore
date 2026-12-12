@@ -114,6 +114,10 @@ public sealed class VarPtrTests
     [DataRow("Dim a() As Long ;; P (VarPtr(a) <> 0)", DisplayName = "a resizable array")]
     [DataRow("Dim a(2) As Long ;; P (VarPtr(a) <> 0)", DisplayName = "a fixed-size array")]
     [DataRow("Dim a(1) As Long, b As Long ;; RtlMove a, b, 0", DisplayName = "to a Declare's As Any")]
+    [DataRow("Dim a(1) As Long, b As Long ;; RtlMove a(), b, 0", DisplayName = "to a Declare's As Any, as a() in the destination")]
+    [DataRow("Dim a(1) As Long, b As Long ;; RtlMove b, a(), 0", DisplayName = "to a Declare's As Any, as a() in the source")]
+    [DataRow("Dim a(1) As Long ;; RtlMove a(), a(), 0", DisplayName = "to a Declare's As Any, as a() in both")]
+    [DataRow("Dim a() As Long ;; P (VarPtr(a()) <> 0)", DisplayName = "a resizable array as a(), to VarPtr")]
     public async Task AnArrayGivenToAsAny_IsATypeMismatch(string body)
     {
         var errors = await ErrorsOf(body);

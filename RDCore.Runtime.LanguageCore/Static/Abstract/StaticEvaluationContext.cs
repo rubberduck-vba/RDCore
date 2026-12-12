@@ -18,6 +18,13 @@ public readonly record struct StaticEvaluationContext(
     // the context is: two contexts that differ only by it are equal.
     internal ExpressionEvaluations? Evaluations { get; init; }
 
+    // the language of the project the code is in, given to every evaluation inside a walk of a body by StaticSemanticsOptions.Language, which is where it is
+    // stated. Where vb6.exe and MS-VBA disagree, a VB6 project follows vb6.exe and any other follows MS-VBA (RD-VBAL: "VB6 differs from MS-VBA"). Like the
+    // evaluations, it is no part of what the context is.
+    public SDK.Workspace.SupportedLanguage? Language { get; init; }
+
+    public bool IsVB6 => Language is { } language && language.Id == SDK.Workspace.SupportedLanguages.VB6.Id;
+
     // where the static pass of a module records the parameter each argument it marks is given (ExpressionStaticSemanticsEvaluator.MarkPassedAsArguments).
     // Like the evaluations, it is no part of what the context is.
     public ArgumentParameters? Arguments { get; init; }

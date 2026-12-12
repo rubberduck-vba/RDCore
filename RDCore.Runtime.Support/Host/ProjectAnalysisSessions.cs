@@ -73,7 +73,10 @@ public sealed class ProjectAnalysisSessions(
     ILogger<ProjectAnalysisSessions> logger,
     ILibrarySource? librarySource = null,
     // the workspace's settings, which say the files that declare modules in blocks; omitted, the defaults.
-    IOptions<SdkAppOptions>? options = null) : IProjectAnalysisSessions
+    IOptions<SdkAppOptions>? options = null,
+    // the host's own session, whose environment - its settings as its workspace settled them - the analysis sessions are composed in once it is composed;
+    // omitted, or before, the environment given.
+    IEnvironmentSessionProvider? shell = null) : IProjectAnalysisSessions
 {
     // keyed by root, whichever address of the project is asked with.
     private readonly Dictionary<Uri, ProjectAnalysisSession> _sessions = new(SymbolUri.RootComparer);
@@ -110,7 +113,8 @@ public sealed class ProjectAnalysisSessions(
         // nothing it runs prints: its output goes nowhere. Its file statements act on no disk: the modules are read from the file system, and a user's files
         // are never the session's.
         var (session, _, _, moduleCount) = EnvironmentSessionProvider.ComposeSession(
-            environment, fileSystem, librarySource, logger, project, root, new RuntimeOutputRouter(), sessionFileSystem: RuntimeSessionComposer.NoFiles(),
+            shell?.Composed?.Environment ?? environment, fileSystem, librarySource, logger, project, root, new RuntimeOutputRouter(),
+            sessionFileSystem: RuntimeSessionComposer.NoFiles(),
             workspace: options?.Value.Workspace);
         var analysis = new ProjectAnalysisSession(root, project.Name, session, EnvironmentSessionProvider.NewImage(logger), moduleCount);
         lock (_lock)

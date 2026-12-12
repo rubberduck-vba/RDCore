@@ -281,6 +281,7 @@ internal sealed class RenameService(
             new StaticEnvironment(options.Value.Environment.Is64Bit))
         {
             DeadTestOf = parse => liveBranches?.DeadTestFor(parse),
+            Language = options.Value.Workspace.SupportedLanguage,
         };
         return new RenameWorkspace.ProjectPart(context, modules, Recompose)
         {

@@ -577,12 +577,12 @@ internal sealed class SymbolSyncService(
     private ISymbolResolver ResolverOf(Uri root, WorkspaceProject other, List<ParsedModule> modules, CancellationToken token)
         => referencedProjects.Compose(root, other.Root, modules, token: token).Resolver;
 
-    // the projects the primary project references, each with its modules and what their names are bound against, as its own analysis binds them: they are
-    // defined in its session as names of those projects (DefineSymbolsParams.Library), beside its own modules.
+    // the projects the primary project references, and those they reference in turn, each with its modules and what their names are bound against, as its
+    // own analysis binds them: they are defined in its session as names of those projects (DefineSymbolsParams.Library), beside its own modules.
     private List<ReferencedProjectModules> ReferencedProjects(CancellationToken token)
     {
         var referenced = new List<ReferencedProjectModules>();
-        foreach (var project in referencedProjects.ProjectsReferencedBy(documents.WorkspaceRoot))
+        foreach (var project in referencedProjects.ProjectsReferencedAtAnyDepth(documents.WorkspaceRoot))
         {
             var root = SymbolUri.Root(project.Project.Root);
             var (_, modules) = CollectModules(project.Project.Root, root, token);

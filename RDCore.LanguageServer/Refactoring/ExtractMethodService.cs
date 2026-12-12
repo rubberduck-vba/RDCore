@@ -578,7 +578,8 @@ internal sealed class ExtractMethodService(RenameService rename, IParsingClientS
 
         var composition = recompose(new Dictionary<string, SDK.Model.AST.ModuleParseResult> { [extraction.Module.Key] = parse });
         var analysis = ExtractionModuleAnalysis.Of(
-            extraction.Module.Module, text, parse, composition.Resolver, composition.ScopeTree, extraction.Part.Context.DeadTestOf(parse));
+            extraction.Module.Module, text, parse, composition.Resolver, composition.ScopeTree,
+                extraction.Part.Context.Language, extraction.Part.Context.DeadTestOf(parse));
         if (analysis.Procedure(member, memberKind) is not { } procedure)
         {
             return null;
@@ -639,7 +640,7 @@ internal sealed class ExtractMethodService(RenameService rename, IParsingClientS
         var after = written.ToDictionary(
             module => module.Key,
             module => ExtractionModuleAnalysis.Of(module.Value.Module.Module, module.Value.Text, module.Value.Parse, composition.Resolver,
-                composition.ScopeTree, extraction.Part.Context.DeadTestOf(module.Value.Parse)));
+                composition.ScopeTree, extraction.Part.Context.Language, extraction.Part.Context.DeadTestOf(module.Value.Parse)));
 
         // the verification analyzes the text the edits leave, which is the one parsed here.
         var main = extraction.Module.Key;
@@ -691,7 +692,8 @@ internal sealed class ExtractMethodService(RenameService rename, IParsingClientS
         }
 
         var analysis = ExtractionModuleAnalysis.Of(
-            module.Module, module.Source, module.Parse, part.Context.Resolver, part.Context.ScopeTree, part.Context.DeadTestOf(module.Parse));
+            module.Module, module.Source, module.Parse, part.Context.Resolver, part.Context.ScopeTree,
+                part.Context.Language, part.Context.DeadTestOf(module.Parse));
         if (analysis.Procedure(member.Name, member.MemberKind) is not { } procedure)
         {
             return null;
@@ -860,7 +862,8 @@ internal sealed class ExtractMethodService(RenameService rename, IParsingClientS
             {
                 analysis = Part.Modules.FirstOrDefault(candidate => candidate.Key == key) is { } other
                     ? ExtractionModuleAnalysis.Of(
-                        other.Module, other.Source, other.Parse, Part.Context.Resolver, Part.Context.ScopeTree, Part.Context.DeadTestOf(other.Parse))
+                        other.Module, other.Source, other.Parse, Part.Context.Resolver, Part.Context.ScopeTree,
+                            Part.Context.Language, Part.Context.DeadTestOf(other.Parse))
                     : null;
                 _analyses[key] = analysis;
             }

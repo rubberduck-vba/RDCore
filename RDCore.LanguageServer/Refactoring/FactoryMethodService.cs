@@ -137,7 +137,7 @@ internal sealed class FactoryMethodService(RenameService rename, IParsingClientS
 
         // an error is new when there are more of its kind than there were.
         var errorsBefore = ErrorsOf(before, module.Parse, part.Context).CountBy(error => error.ErrorId).ToDictionary();
-        var analysis = ExtractionModuleAnalysis.Of(module.Module, text, parse, after.Resolver, after.ScopeTree, after.DeadTestOf(parse));
+        var analysis = ExtractionModuleAnalysis.Of(module.Module, text, parse, after.Resolver, after.ScopeTree, after.Language, after.DeadTestOf(parse));
         if (analysis.Procedure(FactoryMethod.Name, MemberKind.Function) is not { } written)
         {
             return Format("FactoryMethodVerification_DoesNotParse", name);
@@ -155,8 +155,9 @@ internal sealed class FactoryMethodService(RenameService rename, IParsingClientS
     {
         var blocks = ConditionalCompilationBlocks.Of(parse.PrecompilerTrivia);
         return parse.SyntaxTree is { } tree
-            ? [.. DeclarationStaticSemanticsEvaluator.CheckSyntax(tree, blocks, new StaticSemanticsOptions(DeadAt: context.DeadTestOf(parse))),
-                .. ReservedNameStaticSemantics.CheckSyntax(tree, new StaticSemanticsOptions(DeadAt: context.DeadTestOf(parse))),
+            ? [.. DeclarationStaticSemanticsEvaluator.CheckSyntax(tree, blocks,
+                new StaticSemanticsOptions(DeadAt: context.DeadTestOf(parse), Language: context.Language)),
+                .. ReservedNameStaticSemantics.CheckSyntax(tree, new StaticSemanticsOptions(DeadAt: context.DeadTestOf(parse), Language: context.Language)),
                 .. DeclarationStaticSemanticsEvaluator.Evaluate(type, [.. type.Members], context.Resolver)]
             : [];
     }

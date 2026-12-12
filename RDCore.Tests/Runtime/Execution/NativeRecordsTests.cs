@@ -38,7 +38,7 @@ public sealed class NativeRecordsTests
         }
 
         Assert.IsTrue(NativeRecords.TryDescribeElements(new VBArrayElementLocation(array, [2]), PointerWidth, NoWriteBySubscripts,
-            out var record, out var offset, out var takeBack));
+            out var record, out var offset, out var takeBack, out _));
         var crossed = Assert.IsInstanceOfType<object?[]>(ExternalValues.FromWire(record.Values, NoObject));
         var left = crossed.Select(value => (object?)(byte)(255 - Convert.ToInt32(value, CultureInfo.InvariantCulture))).ToArray();
         takeBack(ExternalValues.ToWire(left, NoHandle));
@@ -60,7 +60,7 @@ public sealed class NativeRecordsTests
         var array = new VBFixedSizeArrayValue([(0, 2)], VBBooleanType.TypeInfo);
 
         Assert.IsTrue(NativeRecords.TryDescribeElements(new VBArrayElementLocation(array, [0]), PointerWidth, NoWriteBySubscripts,
-            out _, out _, out var takeBack));
+            out _, out _, out var takeBack, out _));
         takeBack(ExternalValues.ToWire(new object?[] { (short)1, (short)0, (short)-1 }, NoHandle));
 
         var truths = Enumerable.Range(0, 3).Select(index => (bool)Assert.IsInstanceOfType<VBBooleanValue>(array.ElementAt(index)).Value);

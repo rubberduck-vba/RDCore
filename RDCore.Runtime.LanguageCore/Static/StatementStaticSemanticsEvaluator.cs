@@ -34,7 +34,7 @@ public static class StatementStaticSemanticsEvaluator
 
     public static ImmutableArray<VBCompileErrorInfo> Evaluate(
         StaticEvaluationContext context, StatementBlock block, StaticSemanticsOptions options, MemberKind? procedure = null)
-        => Run(context, block, new Walk { Procedure = procedure, Options = options });
+        => Run(context with { Language = options.Language }, block, new Walk { Procedure = procedure, Options = options });
 
     public static ImmutableArray<VBCompileErrorInfo> CheckStructure(StatementBlock block, StaticSemanticsOptions options = default, MemberKind? procedure = null)
         => Run(default, block, new Walk { Procedure = procedure, Options = options, Structural = true });

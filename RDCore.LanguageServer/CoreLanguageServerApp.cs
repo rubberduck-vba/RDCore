@@ -64,9 +64,13 @@ internal sealed class CoreLanguageServerApp(
     IWorkspaceRefresh refresh,
     ILogger<CoreLanguageServerApp> logger,
     ProjectFileDiagnostics? projectFiles = null,
-    PlatformAnnotations? annotations = null)
+    PlatformAnnotations? annotations = null,
+    WorkspaceSettled? settled = null)
     : RDCoreServerApp(options, serverStateProvider, healthCheckService, transportLayer, logger)
 {
+    // what the children this server starts wait for before they are initialized: the platform's, which its proxies wait on (RDCoreServerProxyFactory).
+    private readonly WorkspaceSettled _settled = settled ?? new();
+
     public override CoreServerComponent PlatformComponent => CoreServerComponent.LanguageServer;
 
     protected override TextDocumentSelector DocumentSelector => SupportedLanguageSelectors.DocumentSelector;
@@ -111,6 +115,25 @@ internal sealed class CoreLanguageServerApp(
         catch (Exception exception)
         {
             LogIfEnabled(LogLevel.Error, $"Platform extensions could not be loaded.\n{exception}");
+        }
+
+        // the children are started with the host, and each is initialized once this server's own initialize settled the workspace and the language it
+        // names (WorkspaceSettled): what a child does before that - its process, its host, its container - is done while this server starts. A server that
+        // stops, whether or not it was initialized, settles nothing.
+        ServerStateProvider.ProcessTokenSource.Token.Register(_settled.Cancel);
+        BringUpChildren();
+    }
+
+    // each child is a supervised background task (not awaited): a child that is slow or fails to attach must not block or fault the language server.
+    private void BringUpChildren()
+    {
+        _coreComponentBringUps.Add(BringUpCoreComponentAsync("parsing server", orchestration.ParsingService, _componentsCts.Token));
+        _coreComponentBringUps.Add(BringUpCoreComponentAsync("environment host", orchestration.RuntimeEnvironment, _componentsCts.Token));
+
+        // extensions are non-essential: bring each discovered one up without escalating a failure or a terminal exit to the platform.
+        foreach (var extension in orchestration.Extensions)
+        {
+            _coreComponentBringUps.Add(BringUpExtensionAsync(extension, _componentsCts.Token));
         }
     }
 
@@ -234,15 +257,26 @@ internal sealed class CoreLanguageServerApp(
 
     protected override async Task OnLanguageServerInitializeAsync(ILanguageServer server, InitializeParams request, CancellationToken cancellationToken)
     {
-        // a client that pulls diagnostics is not pushed them as well: it would show each finding twice.
-        publisher.Attach(server, enabled: request.Capabilities?.TextDocument?.Diagnostic is null);
-        // the findings of the modules a waiting program has edits it can't take in are pushed again whenever those edits change.
-        editStatusPublication.Attach();
-        // what the client shows of each document is refreshed once the workspace changed under it, as the client says it is asked to.
-        refresh.Attach(server);
-        // what the client sends once it is answered - a program it runs, a document it opens - is given the host once the workspace's modules are.
-        _workspaceExpected = symbolSync.ExpectWorkspace();
-        await LoadWorkspaceAsync(server, request, cancellationToken);
+        try
+        {
+            // a client that pulls diagnostics is not pushed them as well: it would show each finding twice.
+            publisher.Attach(server, enabled: request.Capabilities?.TextDocument?.Diagnostic is null);
+            // the findings of the modules a waiting program has edits it can't take in are pushed again whenever those edits change.
+            editStatusPublication.Attach();
+            // what the client shows of each document is refreshed once the workspace changed under it, as the client says it is asked to.
+            refresh.Attach(server);
+            // what the client sends once it is answered - a program it runs, a document it opens - is given the host once the workspace's modules are.
+            _workspaceExpected = symbolSync.ExpectWorkspace();
+            await LoadWorkspaceAsync(server, request, cancellationToken);
+        }
+        catch (Exception exception)
+        {
+            _settled.Fail(exception);
+            throw;
+        }
+
+        // the root and the language are settled - the client's, or the project file's - and the children waiting to be initialized are, with them.
+        _settled.Settle();
         // and the folders the client adds and removes once it is answered are loaded and dropped as those it gave now were. They are read from OmniSharp's own
         // folder manager, which keeps serving workspace/didChangeWorkspaceFolders and stating changeNotifications: a handler of ours would take its place.
         _workspaceFolderChanges = ExternalServices.GetRequiredService<WorkspaceFolderChanges>().Attach(server.WorkspaceFolderManager, server);
@@ -301,7 +335,7 @@ internal sealed class CoreLanguageServerApp(
     }
 
     // the language a client names in its initializationOptions is already the server's, and wins; one that names none leaves it to the project file. The
-    // children are started with the setting once initialize is answered, so they are told the language taken here too.
+    // children are initialized once it is taken, so they are told the language taken here too.
     internal static Action<SupportedLanguage>? LanguageTakerOf(InitializeParams request, SdkWorkspaceOptions workspace)
         => ClientLanguage(request) is null ? ProjectLanguageTaker(workspace) : null;
 
@@ -362,22 +396,9 @@ internal sealed class CoreLanguageServerApp(
         // the indenter settings the user had in Rubberduck are offered once, to a client that can ask the question.
         _ = OfferIndenterSettingsAsync(server);
 
-        // Bring up the core child components once the client<->LS connection is live. Each runs as a
-        // supervised background task (not awaited): a child that is slow or fails to attach must not
-        // block or fault the language server.
-        _coreComponentBringUps.Add(BringUpCoreComponentAsync("parsing server", orchestration.ParsingService, _componentsCts.Token));
-        _coreComponentBringUps.Add(BringUpCoreComponentAsync("environment host", orchestration.RuntimeEnvironment, _componentsCts.Token));
-
-        // once the parsing server is ready, parse every loaded workspace document and cache the ASTs,
-        // then extract each module's symbols and define them in the environment host.
+        // the children were started with the host (BringUpChildren). Once the parsing server is ready, parse every loaded workspace document and cache the
+        // ASTs, then extract each module's symbols and define them in the environment host.
         _coreComponentBringUps.Add(ParseWorkspaceThenSyncSymbolsAsync(_componentsCts.Token));
-
-        // extensions are non-essential: bring each discovered one up without escalating a failure
-        // or a terminal exit to the platform.
-        foreach (var extension in orchestration.Extensions)
-        {
-            _coreComponentBringUps.Add(BringUpExtensionAsync(extension, _componentsCts.Token));
-        }
     }
 
     // the indenter settings the user had in Rubberduck are offered once (IndenterSettingsOffering); the offering listens for the client's settings from now on.
