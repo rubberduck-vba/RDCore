@@ -76,7 +76,7 @@ internal sealed partial class ProcedureAnalysis
     // finds in the block's state.
     private BoundNode? SubjectOfRecordBlock() => _enclosingWith is { } opener && _recordBlocks.TryGetValue(opener, out var subject) ? subject : null;
 
-    // MS-VBAL §5.4.2.21: the subject of a record block compiled code opens - a record variable of the activation, or a field path of one (`With r.Inner`) -
+    // MS-VBAL §5.4.2.21: the subject of a record block compiled code opens (a record variable of the activation, or a field path of one: `With r.Inner`),
     // as a path from its holder; none for a subject whose own path starts at the enclosing block (`With .Inner`), an element, or anything else.
     private FieldPath? RecordSubjectOf(BoundNode target)
     {
@@ -94,7 +94,7 @@ internal sealed partial class ProcedureAnalysis
 
     // whether control reaches the block of a record only through its With statement, which gives the interpreter its state: a block entered otherwise has
     // none, and `.X` raises 91 there (observed in Excel), which a field bound to the subject would not. Any On Error GoTo a label or Resume Next, any
-    // Resume, and any GoSub in the procedure may enter it otherwise - a handler or a return point inside it, after its End With ran too - and so does a
+    // Resume, and any GoSub in the procedure may enter it otherwise (a handler or a return point inside it, after its End With ran too), and so does a
     // jump from outside it to a label inside it, GoTo or a label of an On...GoTo list. A jump out of it does not enter it.
     private bool EntersOnlyThroughItsWith(Instruction opener)
     {

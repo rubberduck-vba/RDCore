@@ -29,7 +29,7 @@ internal sealed partial class ProcedureEmitter
         _il.Emit(OpCodes.Brfalse, Fail(failure));
     }
 
-    // CompiledActivation.TryWithRecord of the record the path names - the holder's record, or a field of it that is a record - in the block of the holder's
+    // CompiledActivation.TryWithRecord of the record the path names (the holder's record, or a field of it that is a record) in the block of the holder's
     // record: a With it declines is the interpreter's alone, and compiled code goes on after it.
     private void EmitRecordWith(int offset, FieldPath record, Label failure)
     {
