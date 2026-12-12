@@ -352,6 +352,13 @@ public sealed class ExternalValuesTests
 
         Assert.AreSame(ExternalValue.Empty, ExternalValues.ToWire(null, _ => 0));
         Assert.AreEqual(new ExternalValue(), ExternalValue.Empty);
+
+        // nothing in the shared value can be written into: each of its members is null, a number or a string.
+        foreach (var member in typeof(ExternalValue).GetProperties(BindingFlags.Public | BindingFlags.Instance))
+        {
+            var held = member.GetValue(ExternalValue.Empty);
+            Assert.IsTrue(held is null or string || member.PropertyType.IsValueType, $"ExternalValue.Empty.{member.Name} holds a {held?.GetType().Name}");
+        }
     }
 
     // both ends of a channel in the test's own process read each message: the answering end the call, the calling end the answer. Each value read is one of

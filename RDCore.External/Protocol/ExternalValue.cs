@@ -163,8 +163,8 @@ public sealed record class ExternalValue
     /// </summary>
     public Automation.SessionFont? Font { get; init; }
 
-    // Empty: what a message's value property starts as, and what Empty crosses as. One serves them all: its properties are init-only and its arrays
-    // null, and reading a message's JSON replaces a property's value with the one it reads.
+    // Empty: what a message's value property starts as, and what Empty crosses as. One serves them all: its properties are init-only and its arrays and
+    // objects null, so nothing in it can be written into, and reading a message's JSON replaces a property's value with the one it reads.
     internal static ExternalValue Empty { get; } = new();
 }
 
