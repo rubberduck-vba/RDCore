@@ -526,9 +526,9 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
         return ExpressionStaticSemanticsEvaluator.Evaluate(new StaticEvaluationContext(session.Symbols.Resolver, scope, blockType), ownerExpression).Result;
     }
 
-    // the type of the enclosing With block when its target is a record: the record's own, which is exactly the type it is declared as. The static pass
-    // types a nested block's expression (.P) in the blocks around it; the record the block holds says the same, with no walk to them. Null for any other
-    // block, and outside one.
+    // the type of the enclosing With block when its target is a record: the record's type, which is the declared type of the block's expression. The
+    // static pass types a nested block's expression (.P) from the blocks around it; the record the block holds gives the same type without that walk.
+    // Null for any other block, and outside one.
     internal static VBType? RecordBlockTypeOf(RuntimeEvaluationContext context)
         => context.EnclosingWithTarget is VBUserDefinedTypeValue { TypeInfo: var record } ? record : null;
 
