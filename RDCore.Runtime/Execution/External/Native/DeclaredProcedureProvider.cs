@@ -169,7 +169,9 @@ public sealed class DeclaredProcedureProvider(IRuntimeSession session, ExternalW
                 target.Library, session.Environment.Is64Bit ? 64 : 32, Environment.Is64BitProcess ? 64 : 32),
             (TrustedDeclareHostReason.GivesAnAddress, var site) => string.Format(CultureInfo.CurrentCulture,
                 Exceptions.VBDeclare_TrustedGivesAddresses_Notice, target.Library, site),
-            (_, var untrusted) => string.Format(CultureInfo.CurrentCulture, Exceptions.VBDeclare_TrustedChainNotTrusted_Notice, untrusted),
+            (TrustedDeclareHostReason.UntrustedLibraryDeclared, var untrusted) => string.Format(CultureInfo.CurrentCulture,
+                Exceptions.VBDeclare_TrustedChainNotTrusted_Notice, untrusted),
+            (var other, _) => throw new System.Diagnostics.UnreachableException($"no notice for {other}"),
         };
         if (notice is null)
         {
