@@ -66,7 +66,7 @@ public sealed record class NativeRecord
     /// <summary>
     /// The value each field holds, in the order of <see cref="Fields"/>, a run counting as its <see cref="NativeField.Count"/> fields: an array.
     /// </summary>
-    public ExternalValue Values { get; init; } = new();
+    public ExternalValue Values { get; init; } = ExternalValue.Empty;
 }
 
 /// <summary>
@@ -143,7 +143,7 @@ public sealed record class NativeArgument
     /// <summary>
     /// The value: a number of the slot's type, a string, or the neutral value of a <c>VARIANT</c>.
     /// </summary>
-    public ExternalValue Value { get; init; } = new();
+    public ExternalValue Value { get; init; } = ExternalValue.Empty;
 
     /// <summary>
     /// Whether what the function leaves in the argument is to be told: the argument is a variable, which takes it. What a record's fields were left holding
@@ -201,7 +201,7 @@ public sealed record class NativeCallResult : ExternalResult
     public NativeLookup Lookup { get; init; }
 
     /// <summary>What it returned.</summary>
-    public ExternalValue Returned { get; init; } = new();
+    public ExternalValue Returned { get; init; } = ExternalValue.Empty;
 
     /// <summary>What it left in each argument that writes back; an <c>Empty</c> for any other.</summary>
     public ExternalValue[] Written { get; init; } = [];
