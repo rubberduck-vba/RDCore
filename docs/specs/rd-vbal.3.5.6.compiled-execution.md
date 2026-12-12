@@ -328,11 +328,16 @@ so a jump out of the block and back in finds the same object. A block whose `Wit
 that `On Error Resume Next` went past, has no object, and neither does a block of `Nothing`: a member of it raises error 91, as in the interpreter.
 
 Compiled code also runs the `With` statement of a record: a record variable of the procedure, a `ByRef` record parameter, a record of a module, or a
-field of one of them that is a record (`With R.P`). A member of the block (`.X = 1`, `For I = .X To .Y`) is that field of the variable, read and written
-in place as compiled code reads and writes a field of the variable itself (see Records, above). The interpreter runs the `With` of a record instead under
-a debugger, for an element of an array of records (`With A(I)`), for a field of the enclosing block's record (`With .P`), and in a procedure that may
-enter the block without running its `With` statement: one with an `On Error GoTo` a label, an `On Error Resume Next`, a `Resume` or a `GoSub`, or a
-`GoTo` from outside the block to a label inside it. Such a block has no record when entered that way, and a member of it raises error 91.
+field of one of them that is a record (`With R.P`, or `With .P` in such a block). A member of the block (`.X = 1`, `For I = .X To .Y`) is that field of
+the variable, read and written in place as compiled code reads and writes a field of the variable itself (see Records, above). The interpreter runs the
+`With` of a record instead under a debugger, and in a procedure that may enter the block without running its `With` statement: one with an
+`On Error GoTo` a label, an `On Error Resume Next`, a `Resume` or a `GoSub`, or a `GoTo` from outside the block to a label inside it. Such a block has
+no record when entered that way, and a member of it raises error 91.
+
+For an element of an array of records, or a field of one (`With A(I)`, `With A(I).P`, `With R.Rows(I)`, `With .P` in the block of an element), the
+interpreter runs the `With` statement itself: it evaluates the subscripts once, and locks the arrays the subject subscripts until the `End With`
+([**RD-VBAL §5.4.2.21** With Statement](rd-vbal.5.4.2.21.with-statement.md)). Compiled code runs the rest of the block: a member of it is that field
+of the element the `With` found, read and written in place.
 
 The interpreter keeps the rest:
 

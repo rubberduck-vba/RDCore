@@ -7,7 +7,9 @@ namespace RDCore.Tests.Cli;
 /// variable's field, where the variable is, for a local, a <c>ByRef</c> parameter and a module variable alike. A record let to the variable inside the
 /// block leaves the block on the variable. A block entered without its <c>With</c> statement running has no record: a member read or written through it
 /// raises error 91; so does a block whose <c>End With</c> ran, entered again by a jump, a handler or a <c>Return</c>, where Excel aborts the call with no
-/// error a handler sees. Each program runs the same in both engines, and prints what Excel prints wherever Excel prints.
+/// error a handler sees. A block over an element of an array of records, or a field of one, names the element its <c>With</c> found, once, and locks the
+/// arrays its subject subscripts until its <c>End With</c>: <c>ReDim</c>, <c>ReDim Preserve</c> and <c>Erase</c> of one raise error 10. Each program runs
+/// the same in both engines, and prints what Excel prints wherever Excel prints.
 /// </summary>
 [TestClass]
 public sealed class CompiledWithRecordTests
@@ -16,6 +18,7 @@ public sealed class CompiledWithRecordTests
         "Private Type TP", "    X As Long", "    Y As Long", "End Type",
         "Private Type TQ", "    A As Long", "    P As TP", "    D As Long", "End Type",
         "Private Type TD", "    N As Long", "    Dyn() As Long", "End Type",
+        "Private Type TA", "    N As Long", "    Items(1) As TP", "    Rows() As TP", "End Type",
         "Private G As TP",
         "Private Acc As String",
         "Private Sub Say(ByVal V As Variant)", "    Acc = Acc & CStr(V) & \"|\"", "End Sub",
@@ -332,5 +335,147 @@ public sealed class CompiledWithRecordTests
             "H:",
             "    Say \"h\" & Err.Number",
             "    Resume Next",
+            "End Sub");
+
+    // the With statement evaluates its subscript once: one changed in the block does not move the block to another element.
+    [TestMethod]
+    public async Task AnElementOfAnArrayOfRecords_ReadAndWrittenThroughTheBlock_IsTheElementTheWithFound()
+        => await AssertCompiledAsync("4|5|0|0|", "Main", ["        .X = 4", "        .Y = .X + 1"],
+            "Public Sub Main()",
+            "    Dim A() As TP, I As Long",
+            "    ReDim A(2)",
+            "    I = 1",
+            "    With A(I)",
+            "        .X = 4",
+            "        I = 2",
+            "        .Y = .X + 1",
+            "    End With",
+            "    Say A(1).X",
+            "    Say A(1).Y",
+            "    Say A(2).X",
+            "    Say A(2).Y",
+            "    Debug.Print Acc",
+            "End Sub");
+
+    [TestMethod]
+    public async Task AFieldPathThroughAnElement_AndABlockNestedInAnElements_NameTheElementsFields()
+        => await AssertCompiledAsync("1|2|3|", "Fill", ["        .A = 1", "            .X = .X + 2", "        .Y = 3"],
+            "Public Sub Main()",
+            "    Dim Q() As TQ",
+            "    ReDim Q(1)",
+            "    Fill Q",
+            "    Say Q(0).A",
+            "    Say Q(0).P.X",
+            "    Say Q(1).P.Y",
+            "    Debug.Print Acc",
+            "End Sub",
+            "Private Sub Fill(Q() As TQ)",
+            "    With Q(0)",
+            "        .A = 1",
+            "        With .P",
+            "            .X = .X + 2",
+            "        End With",
+            "    End With",
+            "    With Q(1).P",
+            "        .Y = 3",
+            "    End With",
+            "End Sub");
+
+    [TestMethod]
+    public async Task AnElementOfAnArrayFieldOfARecord_FromTheRecordsBlockOrByItsPath_IsTheElement()
+        => await AssertCompiledAsync("6|8|9|", "Main", ["            .X = 6", "            .Y = 8", "        .X = 9"],
+            "Public Sub Main()",
+            "    Dim T As TA",
+            "    ReDim T.Rows(1)",
+            "    With T",
+            "        With .Items(1)",
+            "            .X = 6",
+            "        End With",
+            "        With .Rows(1)",
+            "            .Y = 8",
+            "        End With",
+            "    End With",
+            "    With T.Rows(0)",
+            "        .X = 9",
+            "    End With",
+            "    Say T.Items(1).X",
+            "    Say T.Rows(1).Y",
+            "    Say T.Rows(0).X",
+            "    Debug.Print Acc",
+            "End Sub");
+
+    // Grow has no handler: the error its statement raises ends it, and Main prints it, then each array's bounds and the field written through the block.
+    private static string[] Locking(string block) => [
+        "Public Sub Main()",
+        "    Dim A() As TP, B() As TA, T As TA",
+        "    ReDim A(1): ReDim B(1): ReDim B(0).Rows(1): ReDim T.Rows(1)",
+        "    On Error Resume Next",
+        "    Grow A, B, T",
+        "    Say Err.Number",
+        "    Say UBound(A) & \":\" & A(0).X",
+        "    Say UBound(B) & \":\" & UBound(B(0).Rows) & \":\" & B(0).Rows(1).X",
+        "    Say UBound(T.Rows) & \":\" & T.Rows(0).X",
+        "    Debug.Print Acc",
+        "End Sub",
+        "Private Sub Grow(A() As TP, B() As TA, T As TA)",
+        .. block.Split(";;").Select(line => "    " + line.Trim()),
+        "End Sub"];
+
+    // the arrays the block's subject subscripts, locked by the With compiled code runs until its End With (the object lane's rule, MS-VBAL §5.4.2.21).
+    [TestMethod]
+    [DataRow("With A(0) ;; .X = 5 ;; ReDim Preserve A(3) ;; End With", "10|1:5|1:1:0|1:0|", DisplayName = "ReDim Preserve of the element's array")]
+    [DataRow("With A(0) ;; .X = 5 ;; ReDim A(1) ;; End With", "10|1:5|1:1:0|1:0|", DisplayName = "ReDim of the element's array")]
+    [DataRow("With A(0) ;; .X = 5 ;; Erase A ;; End With", "10|1:5|1:1:0|1:0|", DisplayName = "Erase of the element's array")]
+    [DataRow("With B(0).Rows(1) ;; .X = 5 ;; ReDim Preserve B(0).Rows(3) ;; End With", "10|1:0|1:1:5|1:0|",
+        DisplayName = "ReDim Preserve of the element's array field")]
+    [DataRow("With B(0).Rows(1) ;; .X = 5 ;; ReDim B(1) ;; End With", "10|1:0|1:1:5|1:0|", DisplayName = "ReDim of the array before the field")]
+    [DataRow("With T.Rows(0) ;; .X = 5 ;; Erase T.Rows ;; End With", "10|1:0|1:1:0|1:5|", DisplayName = "Erase of a record variable's array field")]
+    [DataRow("With B(0) ;; With .Rows(1) ;; .X = 5 ;; ReDim Preserve B(0).Rows(3) ;; End With ;; End With", "10|1:0|1:1:5|1:0|",
+        DisplayName = "the element's array field, from a block nested in the element's")]
+    [DataRow("With A(0) ;; .X = 5 ;; ReDim Preserve B(0).Rows(3) ;; End With", "0|1:5|1:3:0|1:0|", DisplayName = "an array the block does not subscript")]
+    [DataRow("With A(0) ;; .X = 5 ;; End With ;; ReDim Preserve A(3)", "0|3:5|1:1:0|1:0|", DisplayName = "the element's array, after End With")]
+    public async Task AnArrayTheBlockSubscripts_IsLockedUntilItsEndWith(string block, string expected)
+        => await AssertCompiledAsync(expected, "Grow", ["    .X = 5"], Locking(block));
+
+    [TestMethod]
+    public async Task AnElementOutsideItsArray_RaisesError9AtTheWith()
+        => await AssertCompiledAsync("9|0|", "Touch", ["        .X = 1"],
+            "Public Sub Main()",
+            "    Dim A() As TP",
+            "    ReDim A(1)",
+            "    On Error Resume Next",
+            "    Touch A",
+            "    Say Err.Number",
+            "    Say A(1).X",
+            "    Debug.Print Acc",
+            "End Sub",
+            "Private Sub Touch(A() As TP)",
+            "    With A(5)",
+            "        .X = 1",
+            "    End With",
+            "End Sub");
+
+    // a record let over the element leaves the block where its With found it: in the array the field held before, which the record no longer holds.
+    [TestMethod]
+    public async Task ARecordLetOverTheElement_LeavesTheBlockInTheArrayTheFieldHeld()
+        => await AssertCompiledAsync("4|7|94:2|", "Keep", ["        N = .X", "        .X = 7", "        M = .X"],
+            "Public Sub Main()",
+            "    Dim B() As TA, R As TA",
+            "    ReDim B(0): ReDim B(0).Rows(1): B(0).Rows(1).X = 4",
+            "    ReDim R.Rows(2): R.Rows(1).X = 94",
+            "    Keep B, R",
+            "    Say B(0).Rows(1).X & \":\" & UBound(B(0).Rows)",
+            "    Debug.Print Acc",
+            "End Sub",
+            "Private Sub Keep(B() As TA, R As TA)",
+            "    Dim N As Long, M As Long",
+            "    With B(0).Rows(1)",
+            "        B(0) = R",
+            "        N = .X",
+            "        .X = 7",
+            "        M = .X",
+            "    End With",
+            "    Say N",
+            "    Say M",
             "End Sub");
 }
