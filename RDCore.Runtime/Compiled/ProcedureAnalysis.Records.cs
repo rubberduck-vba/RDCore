@@ -88,8 +88,8 @@ internal sealed partial class ProcedureAnalysis
         (int Holder, ImmutableArray<int> Indexes, VBUserDefinedType Type, VBUserDefinedType Root) record;
         switch (member.Owner)
         {
-            case null when RecordBlock() is var (subject, type):
-                record = (subject.Holder, subject.Indexes, type, subject.Root);
+            case null when RecordBlock() is var (subject, subjectType):
+                record = (subject.Holder, subject.Indexes, subjectType, subject.Root);
                 break;
             case BoundVariable { Variable: ITypedSymbol { ResolvedType: VBUserDefinedType declared } } variable when RecordSlotOf(variable) is { } slot:
                 record = (slot, [], declared, declared);
