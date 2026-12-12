@@ -91,12 +91,17 @@ public sealed partial class RuntimeExpressionEvaluator
     }
 
     // a member written with no object before the dot is a member of the target of the enclosing With block, typed as the static pass types it: by the
-    // declared type of the block's expression.
+    // declared type of the block's expression, or for a block of a record, by the record's (RecordBlockTypeOf): the expression of a nested block (.P)
+    // has no type of its own.
     private static StaticEvaluationContext StaticContextOf(IRuntimeSession session, LexicalScope scope, RuntimeEvaluationContext context)
     {
         var staticContext = new StaticEvaluationContext(session.Symbols.Resolver, scope, Environment: new StaticEnvironment(session.Environment.Is64Bit));
         return context.EnclosingWithTargetExpression is { } withTarget
-            ? staticContext with { EnclosingWithTargetType = ExpressionStaticSemanticsEvaluator.Evaluate(staticContext with { Facts = null, Bindings = null }, withTarget).Result }
+            ? staticContext with
+            {
+                EnclosingWithTargetType = RecordBlockTypeOf(context)
+                    ?? ExpressionStaticSemanticsEvaluator.Evaluate(staticContext with { Facts = null, Bindings = null }, withTarget).Result,
+            }
             : staticContext;
     }
 
