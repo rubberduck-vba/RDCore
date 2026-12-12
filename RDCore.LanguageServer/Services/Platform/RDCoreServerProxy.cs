@@ -5,6 +5,7 @@ using OmniSharp.Extensions.LanguageServer.Protocol.Client.Capabilities;
 using RDCore.SDK.Client;
 using RDCore.SDK.Client.Connection;
 using RDCore.SDK.Extensibility;
+using RDCore.SDK.Platform.Protocol;
 using RDCore.SDK.Server;
 using RDCore.SDK.Server.Configuration;
 
@@ -39,6 +40,12 @@ public class RDCoreServerProxy : RDCoreClientApp
     }
 
     public override CoreServerComponent PlatformComponent => _platformComponent;
+
+    // whether the child, an environment host started for one program, may call the libraries its policy trusts in its own process.
+    public bool AllowsInProcessLibraries { get; init; }
+
+    protected override RDCoreInitializationOptions CreateInitializationOptions()
+        => base.CreateInitializationOptions() with { InProcessLibraries = AllowsInProcessLibraries };
 
     protected override CorePlatformClientCapabilities GetExpectedCapabilities() => _capabilities;
 

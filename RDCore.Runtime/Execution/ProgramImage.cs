@@ -163,6 +163,16 @@ public sealed class ProgramImage : IReadOnlyDictionary<SemanticId, InstructionLi
     }
 
     /// <summary>
+    /// A module's model with each <c>Declare</c> of it whose library the session's execution policy trusts, and whose calls a program run in its own process
+    /// would make in the external host all the same, with the reason (<see cref="RDCore.SDK.Semantics.ModuleSemanticModel.TrustedDeclaresKeptExternal"/>).
+    /// </summary>
+    /// <param name="session">The session the module is defined in.</param>
+    /// <param name="model">The model of a module of this image.</param>
+    /// <returns>The model, unchanged where the module declares no trusted library, or where the program would call its trusted libraries in process.</returns>
+    public RDCore.SDK.Semantics.ModuleSemanticModel WithTrustedDeclaresKeptExternal(IRuntimeSession session, RDCore.SDK.Semantics.ModuleSemanticModel model)
+        => External.Native.SessionTrustedLibraries.WithTrustedDeclaresKeptExternal(session, this, MembersOf(session, model.Module), model);
+
+    /// <summary>
     /// Whether anything has been loaded for a module.
     /// </summary>
     public bool IsLoaded(Uri moduleUri) => _modules.ContainsKey(moduleUri.AbsoluteUri);

@@ -264,6 +264,13 @@ public sealed record class FixedAssignmentRuntimeSemantics(
         }
 
         ObjectReferences.RebindRecord(session, target, before);
+
+        // a record that holds an object copies the address of the object's interface, which is the session's own.
+        if (source.TypeInfo is VBUserDefinedType type && LanguageCore.Flow.SessionAddressSites.HoldsAnObject(session.Symbols.Resolver, type))
+        {
+            Execution.External.Native.SessionTrustedLibraries.AddressGiven(session, "LSet");
+        }
+
         return RuntimeSemanticsEvaluationResult.Success(target);
     }
 

@@ -42,8 +42,8 @@ internal sealed record class ProgramCompositionImage(
     // references (MS-VBAL §4.1). A composition that does not say has none.
     public IReadOnlyList<ReferencedProject> ReferencedProjects { get; init; } = [];
 
-    [System.Text.Json.Serialization.JsonIgnore]
-    public RuntimeEnvironmentProfile Profile => Environment.Profile with { ExecutionEngine = ExecutionEngine };
+    // the environment a machine runs in, under the stricter of the policy the program was composed with and its host's (BuiltEnvironment.ProfileUnder).
+    public RuntimeEnvironmentProfile ProfileUnder(ExecutionPolicy host) => Environment.ProfileUnder(host) with { ExecutionEngine = ExecutionEngine };
 
     // the modules of each file, by its path relative to the root, as a session is composed with them (EnvironmentSessionProvider.Compose).
     [System.Text.Json.Serialization.JsonIgnore]
@@ -81,6 +81,9 @@ internal sealed record class ProgramCompositionImage(
 internal sealed record class ProgramServices(
     IFileSystem FileSystem, ILibrarySource Libraries, ILoggerFactory Loggers, IOptions<SdkAppOptions>? Options = null, ExternalWorld? Outside = null)
 {
+    // the execution policy of the host the machines run in, which the program's own can only make stricter.
+    public ExecutionPolicy Policy { get; init; } = ExecutionPolicy.Default;
+
     // the outside world of the machines: the external host's of the executable given, or the machine's, with the libraries of extensions a host gives
     // (none: the world as it is, which has none).
     public static ExternalWorld? WorldOf(string? externalHost, IReadOnlyList<LoadedExtensionLibrary>? extensions)
@@ -174,7 +177,7 @@ internal sealed class ComposedProgram(ProgramCompositionImage image, ProgramServ
     // them all with nothing wrong with them, the next loads them to run, and neither checks nor sweeps them again (ModuleLoader.Checks): its code is the same.
     private async Task<EnvironmentSessionProvider> ComposeAsync(IErrorDetailsRecorder errorDetails, CancellationToken token)
     {
-        var profile = image.Profile;
+        var profile = image.ProfileUnder(services.Policy);
         var provider = new EnvironmentSessionProvider(
             profile, services.FileSystem, services.Loggers.CreateLogger<EnvironmentSessionProvider>(), services.Libraries, services.Outside,
             options: services.Options);

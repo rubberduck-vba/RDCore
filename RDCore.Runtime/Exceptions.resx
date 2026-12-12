@@ -409,6 +409,18 @@
   <data name="VBDeclare_HostStopped_Verbose" xml:space="preserve">
     <value>{0} stopped the process that called it: the function is probably declared wrongly - its parameters, their types, or how they are passed.</value>
   </data>
+  <data name="VBDeclare_TrustedInExternalHost_Notice" xml:space="preserve">
+    <value>{0} is trusted, but runs in the external host: the program's profile is {1}-bit, and RDCore's process is {2}-bit.</value>
+    <comment>{0}: the library, by its file name; {1}: 32 or 64, the profile's; {2}: 32 or 64, the process's.</comment>
+  </data>
+  <data name="VBDeclare_TrustedGivesAddresses_Notice" xml:space="preserve">
+    <value>{0} is trusted, but runs in the external host: the program uses {1}, which gives addresses in the session's own memory, and native code in RDCore's process cannot read them.</value>
+    <comment>{0}: the library, by its file name; {1}: VarPtr, StrPtr, ObjPtr, AddressOf or LSet, as written in VBA.</comment>
+  </data>
+  <data name="VBDeclare_TrustedChainNotTrusted_Notice" xml:space="preserve">
+    <value>The trusted libraries run in the external host: the program also declares what the settings do not trust or the policy refuses ({0}), and the handles a library gives out are valid only in the process that loaded it.</value>
+    <comment>{0}: what the settings do not trust or the policy refuses, separated by commas: a library by its file name, or a Declare whose trust they withdraw or that the policy refuses, as "Name (library)".</comment>
+  </data>
   <data name="VBDeclare_ObjectNotPassed_Verbose" xml:space="preserve">
     <value>An object cannot be passed to or from a function of a native library yet.</value>
   </data>

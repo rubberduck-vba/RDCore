@@ -60,10 +60,6 @@ internal sealed record class BuiltEnvironment(
         ErlAfterErrClear: ErlAfterErrClear, OperatingSystem: OperatingSystem,
         SourceLanguage: SupportedLanguages.TryGet(Language, out var language) ? language : null, RegionalSettings: Regional,
         Win64OnlySetOnWindows: Win64OnlySetOnWindows, Policy: BuildPolicy.Stricter(deployment));
-
-    // a composed program runs under the policy it was composed with: its host is where it runs. Not serialized: the profile is not encoded as JSON.
-    [System.Text.Json.Serialization.JsonIgnore]
-    public RuntimeEnvironmentProfile Profile => ProfileUnder(ExecutionPolicy.Default);
 }
 
 // a module of the project as the build read it: its name and its kind, which its source says and which the program cannot read where it runs. A file of
@@ -200,12 +196,15 @@ public static class BuiltProgram
             throw new InvalidDataException($"{program.GetName().Name} calls the library '{missing}' of an extension, which its folder does not hold.");
         }
 
-        var world = ProgramDialogs.DialogsOf(image.Project.Build, image.NativeDialogs, () => ConsoleDialogsOf(keys, output)) is { } dialogs
-            ? MachineExternal.World with { Interaction = dialogs }
-            : null;
+        // the program calls the libraries its policy trusts in its own process, which runs it alone. What it is told of them goes to its error stream, apart
+        // from what it prints, which a script may read.
+        var world = MachineExternal.InProcess(
+            ProgramDialogs.DialogsOf(image.Project.Build, image.NativeDialogs, () => ConsoleDialogsOf(keys, output)) is { } dialogs
+                ? MachineExternal.World with { Interaction = dialogs }
+                : MachineExternal.World) with { Notices = error };
         using var provider = new EnvironmentSessionProvider(profile, fileSystem, NullLogger<EnvironmentSessionProvider>.Instance,
             libraries ?? new DirectoryLibrarySource(fileSystem, Path.Combine(AppContext.BaseDirectory, LibrariesFolder)),
-            extensions.Count > 0 ? (world ?? MachineExternal.World) with { ExtensionLibraries = extensions } : world);
+            extensions.Count > 0 ? world with { ExtensionLibraries = extensions } : world);
         provider.Compose(image.Project, image.Root, BuiltModule.Known(image.Modules), image.ReferencedProjects);
         // App is the program's executable, or its assembly when it runs with dotnet; it is another instance when one of the same executable holds its name.
         var executable = ExecutableOf(program) ?? Path.Combine(AppContext.BaseDirectory, program.GetName().Name!);

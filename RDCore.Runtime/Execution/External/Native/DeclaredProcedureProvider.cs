@@ -1,10 +1,13 @@
-﻿using RDCore.External.Automation;
+﻿using RDCore.External;
+using RDCore.External.Automation;
 using RDCore.External.Native;
 using RDCore.External.Protocol;
+using RDCore.Runtime.LanguageCore.Instructions;
 using RDCore.Runtime.Execution.External.Automation;
 using RDCore.SDK;
 using RDCore.SDK.Model;
 using RDCore.SDK.Model.Errors;
+using RDCore.SDK.Model.Symbols.Abstract;
 using RDCore.SDK.Model.Symbols.VBProject;
 using RDCore.SDK.Model.Types;
 using RDCore.SDK.Model.Types.Abstract;
@@ -57,8 +60,11 @@ namespace RDCore.Runtime.Execution.External.Native;
 /// </para>
 /// </remarks>
 /// <param name="session">The session whose programs make the calls.</param>
-/// <param name="libraries">What makes the calls.</param>
-public sealed class DeclaredProcedureProvider(IRuntimeSession session, INativeLibraryHost libraries) : IExternalCallProvider
+/// <param name="world">What makes the calls: its <see cref="ExternalWorld.Libraries"/>, or for a library the policy trusts, its
+/// <see cref="ExternalWorld.InProcessLibraries"/> where the host allows them.</param>
+/// <param name="bodies">Every procedure's lowered body: what decides whether the session's trusted libraries may run in process.</param>
+public sealed class DeclaredProcedureProvider(IRuntimeSession session, ExternalWorld world, IReadOnlyDictionary<SemanticId, InstructionList> bodies)
+    : IExternalCallProvider
 {
     /// <inheritdoc/>
     public bool CanDispatch(ExternalCallRequest request) => request.IsLibraryImport;
@@ -103,7 +109,7 @@ public sealed class DeclaredProcedureProvider(IRuntimeSession session, INativeLi
         NativeCallResult result;
         try
         {
-            result = libraries.Call(new NativeCallParams
+            result = LibrariesOf(request).Call(new NativeCallParams
             {
                 Library = request.Library!,
                 EntryPoint = entryPoint,
@@ -145,6 +151,51 @@ public sealed class DeclaredProcedureProvider(IRuntimeSession session, INativeLi
 
         RuntimeSemanticsEvaluationResult Failed(VBRuntimeErrorId error, string verbose, params object[] parts)
             => RuntimeSemanticsEvaluationResult.Error(VBRuntimeErrorInfo.For(error, request.CallSite, string.Format(CultureInfo.CurrentCulture, verbose, parts)));
+    }
+
+    // the process a call is made in: the one that runs the program for a library the execution policy trusts, a function of it the policy has not withdrawn,
+    // where the host allows it and the session has no reason to keep it out (SessionTrustedLibraries.WhyExternal: the profile's bitness, an address of its
+    // own, what it declares that the settings do not trust or the policy refuses); the external host for any other call. A trusted library kept out is said
+    // once a session, and what the settings do not trust once.
+    private INativeLibraryHost LibrariesOf(ExternalCallRequest request)
+    {
+        if (world.InProcessLibraries is not { } inProcess || ExecutionTarget.Of(request.Member) is not { } target
+            || !session.Environment.ExecutionPolicy.Trusts(target))
+        {
+            return world.Libraries;
+        }
+
+        var trusted = SessionTrustedLibraries.Of(session);
+        var notice = trusted.Decide(session, bodies) switch
+        {
+            null => null,
+            (TrustedDeclareHostReason.OtherBitness, _) => string.Format(CultureInfo.CurrentCulture, Exceptions.VBDeclare_TrustedInExternalHost_Notice,
+                target.Library, session.Environment.Is64Bit ? 64 : 32, Environment.Is64BitProcess ? 64 : 32),
+            (TrustedDeclareHostReason.GivesAnAddress, var site) => string.Format(CultureInfo.CurrentCulture,
+                Exceptions.VBDeclare_TrustedGivesAddresses_Notice, target.Library, site),
+            (TrustedDeclareHostReason.UntrustedLibraryDeclared, var untrusted) => string.Format(CultureInfo.CurrentCulture,
+                Exceptions.VBDeclare_TrustedChainNotTrusted_Notice, untrusted),
+            (var other, _) => throw new System.Diagnostics.UnreachableException($"no notice for {other}"),
+        };
+        if (notice is null)
+        {
+            return inProcess;
+        }
+
+        if (trusted.IsFirstNotice(notice))
+        {
+            if (world.Notices is { } notices)
+            {
+                notices.WriteLine(notice);
+            }
+            else
+            {
+                session.Output.Write(notice);
+                session.Output.WriteLine();
+            }
+        }
+
+        return world.Libraries;
     }
 
     // places in one variable's data are places in one block, as MS-VBA passes each where it is: two elements of one array, two fields of one record, a

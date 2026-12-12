@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using RDCore.Runtime.Execution;
+using RDCore.Runtime.Execution.External.Native;
 using RDCore.Runtime.Execution.Frames;
 using RDCore.Runtime.LanguageCore.Instructions;
 using RDCore.SDK.Model.AST.Abstract;
@@ -171,6 +172,44 @@ internal sealed class ProgramEdits
                     _ => (ProgramEditKind.Restart, Resources.Host_Edit_HandlerOfAnActiveProcedure),
                 };
                 edits.Add(new ProgramEdit(name, kind, reason, declared?.Module, declared?.Range));
+            }
+        }
+
+        // an edited procedure whose code gives an address of the session's own, in a session whose trusted libraries run in the process that runs the program:
+        // they could be given it, and could not read it (SessionTrustedLibraries).
+        if (SessionTrustedLibraries.RunInProcess(session))
+        {
+            foreach (var body in image)
+            {
+                var id = body.Key.ToString();
+                if (suspended._bodies.GetValueOrDefault(id) == now._bodies.GetValueOrDefault(id))
+                {
+                    continue;
+                }
+
+                var declared = now._procedures.GetValueOrDefault(id) is { } key ? now._declarations.GetValueOrDefault(key) : null;
+                var name = declared?.Name ?? NameOf(id);
+                if (!edits.Any(edit => edit.Name == name) && SessionTrustedLibraries.FirstSiteIn(session, [body]) is { } site)
+                {
+                    var reason = string.Format(Resources.Host_Edit_GivesAnAddress, site);
+                    edits.Add(new ProgramEdit(name, ProgramEditKind.Restart, reason, declared?.Module, declared?.Range));
+                }
+            }
+
+            // a Declare of what the settings do not trust or the policy refuses, which an edit added or made callable (a procedure added to a module that
+            // held one no code could call): the handles of its library would cross between the two processes, as at the start of a run
+            // (ProgramExecution.StartAsync). The chain was empty when the session was decided, so each declaration added or edited since is listed. The
+            // host keeps a declaration taken out of a module defined again, so taking it back out does not clear it before the program is run again.
+            if (SessionTrustedLibraries.ChainOf(session, image.Keys) is [var untrusted, ..])
+            {
+                var reason = string.Format(Resources.Host_Edit_DeclaresUntrusted, untrusted);
+                foreach (var declared in now._declarations
+                    .Where(entry => suspended._declarations.GetValueOrDefault(entry.Key)?.Whole != entry.Value.Whole)
+                    .Select(entry => entry.Value)
+                    .Where(declared => !edits.Any(edit => edit.Name == declared.Name)))
+                {
+                    edits.Add(new ProgramEdit(declared.Name, ProgramEditKind.Restart, reason, declared.Module, declared.Range));
+                }
             }
         }
 

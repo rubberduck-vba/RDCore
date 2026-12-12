@@ -1495,6 +1495,33 @@ namespace RDCore.Diagnostics.Model {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to The settings trust &apos;{1}&apos;, and the calls of &apos;{0}&apos; run in the external host all the same: the program&apos;s profile does not have the bitness of the process that runs it..
+        /// </summary>
+        public static string TrustedLibraryCalledInTheExternalHost_OtherBitness_Message {
+            get {
+                return ResourceManager.GetString("TrustedLibraryCalledInTheExternalHost_OtherBitness_Message", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The settings trust &apos;{1}&apos;, and the calls of &apos;{0}&apos; run in the external host all the same: the project&apos;s code gives an address in its own memory ({2})..
+        /// </summary>
+        public static string TrustedLibraryCalledInTheExternalHost_GivesAnAddress_Message {
+            get {
+                return ResourceManager.GetString("TrustedLibraryCalledInTheExternalHost_GivesAnAddress_Message", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The settings trust &apos;{1}&apos;, and the calls of &apos;{0}&apos; run in the external host all the same: the project also declares {2}, which the settings do not trust or the policy refuses..
+        /// </summary>
+        public static string TrustedLibraryCalledInTheExternalHost_UntrustedLibraryDeclared_Message {
+            get {
+                return ResourceManager.GetString("TrustedLibraryCalledInTheExternalHost_UntrustedLibraryDeclared_Message", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to Nothing defines &apos;{0}&apos;: it is 0, and a condition that tests it is False..
         /// </summary>
         public static string UndefinedConditionalConstant_Message {

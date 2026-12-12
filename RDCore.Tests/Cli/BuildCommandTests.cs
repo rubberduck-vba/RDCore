@@ -574,6 +574,55 @@ public sealed class BuildCommandTests
         }
     }
 
+    // what a built program is told of a trusted library it keeps in the external host goes to its error stream: what it prints, which a script may read,
+    // is its own.
+    [TestMethod]
+    [TestCategory(TestCategories.Slow)]
+    public async Task TheBuiltProgram_IsToldOfATrustedLibraryItKeepsInTheExternalHost_OnItsErrorStream()
+    {
+        CompiledExecutionTests.RequirePayloads();
+        var library = OperatingSystem.IsWindows() ? "msvcrt" : OperatingSystem.IsMacOS() ? "libc.dylib" : "libc.so.6";
+        var entryPoint = OperatingSystem.IsWindows() ? "_getpid" : "getpid";
+        var fileSystem = Files(("Program.bas", Module("Program",
+            $"Private Declare PtrSafe Function ProcessId Lib \"{library}\" Alias \"{entryPoint}\" () As Long",
+            "Public Sub Main()",
+            "    Debug.Print ProcessId",
+            "End Sub",
+            "Private Sub NeverCalled()",
+            "    Dim x As Long",
+            "    Debug.Print VarPtr(x)",
+            "End Sub")));
+        var policy = new SdkExecutionPolicyOptions { LibraryImports = new() { TrustedLibraries = [library] } }.ToPolicy();
+        var (command, messages) = Command(fileSystem, environment: RuntimeEnvironmentProfile.Default with { Policy = policy });
+        Assert.AreEqual(0, await command.ExecuteAsync([Root, "--name", "Told", "--output", Output], CancellationToken.None),
+            string.Join("; ", messages.Select(message => message.Text)));
+
+        var folder = Directory.CreateTempSubdirectory("rdcore-built-notice-").FullName;
+        var settings = Path.Combine(folder, "platform-settings.json");
+        File.WriteAllText(settings, $$"""
+            { "Configuration": { "Environment": { "ExecutionPolicy": { "LibraryImports": { "TrustedLibraries": [ "{{library}}" ] } } } } }
+            """);
+        var context = new AssemblyLoadContext("built program", isCollectible: true);
+        try
+        {
+            var assembly = context.LoadFromStream(new MemoryStream(fileSystem.File.ReadAllBytes(Path.Combine(Output, "Told.dll"))));
+            var output = new StringWriter();
+            var error = new StringWriter();
+
+            var exit = await BuiltProgram.RunAsync(assembly, [], output, error, CancellationToken.None, settings: settings);
+
+            Assert.AreEqual(0, exit, error.ToString());
+            Assert.IsTrue(int.TryParse(output.ToString().Trim(), out _), $"the output is the program's alone: {output}");
+            StringAssert.Contains(error.ToString(), library);
+            StringAssert.Contains(error.ToString(), "VarPtr");
+        }
+        finally
+        {
+            context.Unload();
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
     // a program built before its policy was recorded runs under what its image says of library imports and automation, as it did, and under nothing else; a
     // program built since records its policy alone.
     [TestMethod]

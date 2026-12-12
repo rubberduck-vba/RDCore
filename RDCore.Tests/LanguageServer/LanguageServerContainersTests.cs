@@ -75,7 +75,7 @@ public sealed class LanguageServerContainersTests
             .AddSingleton<IOptions<SdkAppOptions>>(Options.Create(new SdkAppOptions()))
             .AddSingleton(files)
             .AddSingleton(state)
-            .AddPlatformCoordination(new Version(0, 0, 0));
+            .AddPlatformCoordination(new Version(0, 0, 0), runsOneProgram: false);
 
         // and what the SDK's host registers besides, which the platform's services take: a stand-in for each.
         foreach (var type in SdkServicesTaken(services))

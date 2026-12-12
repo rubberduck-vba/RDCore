@@ -16,7 +16,7 @@ namespace RDCore.LanguageServer;
 internal sealed class CoreLanguageServerHost() : RDCorePlatformServerHost<CoreLanguageServerApp>()
 {
     protected override void ConfigureAdditionalExternalServices(IServiceCollection services, IConfiguration configuration)
-        => services.AddPlatformCoordination(Info.Version ?? new Version(0, 0, 0));
+        => services.AddPlatformCoordination(Info.Version ?? new Version(0, 0, 0), runsOneProgram: false);
 
     protected override RDCore.SDK.Runtime.Libraries.ILibrarySource LibrarySource(IServiceProvider provider, RDCore.SDK.Runtime.Libraries.ILibrarySource symbols)
         => PlatformLibraries.With(symbols);

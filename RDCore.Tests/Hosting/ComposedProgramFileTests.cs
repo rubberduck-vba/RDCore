@@ -3,6 +3,7 @@ using RDCore.Runtime.Hosting;
 using RDCore.Runtime.Support.Host;
 using RDCore.SDK.Model.Types;
 using RDCore.SDK.Platform.Protocol;
+using RDCore.SDK.Runtime;
 using RDCore.SDK.Runtime.Hosting;
 using RDCore.Tests.Cli;
 using System.Text.Json.Nodes;
@@ -94,6 +95,26 @@ public sealed class ComposedProgramFileTests
 
         var error = await Assert.ThrowsExactlyAsync<InvalidDataException>(() => ComposedProgramFile.LoadAsync(file));
         StringAssert.Contains(error.Message, "format 2; this platform reads format 3");
+    }
+
+    // the machines run under the host's policy as well as the program's: a library import the host blocks is refused (70), though the composition allowed it.
+    [TestMethod]
+    [TestCategory(TestCategories.Slow)]
+    public async Task ALibraryImportTheHostsPolicyBlocks_IsRefused_ThoughTheCompositionAllowedIt()
+    {
+        var (_, file) = await WriteCompositionAsync(ModuleWorkspace.StandardModule("Program",
+            "Private Declare PtrSafe Function GetTickCount Lib \"kernel32\" () As Long",
+            "Public Function Called() As String",
+            "On Error Resume Next",
+            "Dim ticks As Long",
+            "ticks = GetTickCount()",
+            "Called = CStr(Err.Number)",
+            "End Function"));
+        await using var program = await ComposedProgramFile.LoadAsync(
+            file, new ComposedProgramOptions { Policy = ExecutionPolicy.Default with { LibraryImports = new(ExecutionPolicyMode.Block) } });
+        await using var machine = await program.CreateMachineAsync(default);
+
+        AssertReturned("\"70\"", await Invoke(machine, "Called"));
     }
 
     // the JSON schemas describe the procedures a machine invokes, named in any case, as the program's symbols bind their parameters and their types.

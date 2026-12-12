@@ -22,9 +22,9 @@ namespace RDCore.Runtime.Composer;
 public sealed record class ProgramCompositionOptions
 {
     /// <summary>
-    /// The environment the program's machines run in: its language, pointer width, regional settings and build configuration.
-    /// <see cref="RuntimeEnvironmentProfile.Default"/> when it is not given. The language a <c>.rdproj</c> or <c>.vbp</c> says is the program's over this
-    /// one's.
+    /// The environment the program's machines run in: its language, pointer width, regional settings, build configuration and execution policy
+    /// (<see cref="RuntimeEnvironmentProfile.ExecutionPolicy"/>). <see cref="RuntimeEnvironmentProfile.Default"/> when it is not given. The language a
+    /// <c>.rdproj</c> or <c>.vbp</c> says is the program's over this one's.
     /// </summary>
     public RuntimeEnvironmentProfile? Environment { get; init; }
 
@@ -120,18 +120,21 @@ public static class ProgramComposer
         var libraries = platform ?? PlatformLibraries.With(
             options.LibrariesFolder is { } folder ? new DirectoryLibrarySource(fileSystem, folder) : new CompositeLibrarySource());
         var workspaceOptions = options.Workspace ?? new SdkWorkspaceOptions();
+        var requested = options.Environment ?? RuntimeEnvironmentProfile.Default;
         var services = new ProgramServices(
             fileSystem, libraries, loggers, Microsoft.Extensions.Options.Options.Create(new SdkAppOptions { Workspace = workspaceOptions }),
-            ProgramServices.WorldOf(options.ExternalHost, options.ExtensionLibraries));
+            ProgramServices.WorldOf(options.ExternalHost, options.ExtensionLibraries))
+        {
+            Policy = requested.ExecutionPolicy,
+        };
 
-        var requested = options.Environment ?? RuntimeEnvironmentProfile.Default;
         var workspace = await ProgramWorkspace.LoadAsync(fileSystem, new ProjectFileLoader(fileSystem, libraries, requested.AnsiCodePage), path, cancellationToken,
             ansiCodePage: requested.AnsiCodePage, inItsProject: true, workspace: workspaceOptions);
 
         // the program is composed in the environment its image records, as each of its machines is, wherever the image is loaded.
         var language = WorkspaceProgramLoader.InTheLanguageOf(workspace, requested);
         var environment = BuiltEnvironment.Of(language);
-        var profile = environment.Profile with { ExecutionEngine = language.ExecutionEngine };
+        var profile = environment.ProfileUnder(services.Policy) with { ExecutionEngine = language.ExecutionEngine };
         var definitions = new List<DefineSymbolsParams>();
         var loader = new WorkspaceProgramLoader(fileSystem, new ErrorDetailsRecorder(), loggers, libraries, services.Options);
         var loaded = await loader.LoadAsync(workspace, profile, services.Outside, cancellationToken, definitions);

@@ -350,7 +350,7 @@ public sealed class RuntimeExecutionPipeline
                     StdLibDispatcher.For(session, outside, cancellation),
                     // the shlwapi function that connects an object of the program's own to a server's events is the session's to run, not the native library's.
                     new ConnectionPointCallProvider(session, world.Automation),
-                    new DeclaredProcedureProvider(session, world.Libraries),
+                    new DeclaredProcedureProvider(session, world, bodies),
                 ],
                 // a library the platform implements does not count as automation: an environment that allows none still has stdole's pictures
                 // and fonts, App, WScript, Scripting's Dictionary and FileSystemObject, RDJson, and the extensions' libraries.

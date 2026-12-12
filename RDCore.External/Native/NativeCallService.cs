@@ -17,7 +17,8 @@ namespace RDCore.External.Native;
 /// <c>VARIANT</c> - and to say afterwards what the function left in the arguments that are variables.
 /// </para>
 /// <para>
-/// ⚠️ Native code is native code: a function declared wrongly can corrupt the process or end it. That is why this runs in the external host.
+/// ⚠️ Native code is native code: a function declared wrongly can corrupt the process or end it. That is why this runs in the external host, except for
+/// the libraries the execution policy trusts, which a host that runs one program calls in its own process (<see cref="ExternalWorld.InProcessLibraries"/>).
 /// </para>
 /// </remarks>
 /// <param name="platform">What a call needs of the platform beyond a function and its arguments.</param>

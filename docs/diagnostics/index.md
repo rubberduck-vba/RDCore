@@ -360,6 +360,7 @@ token, which literal, which type) are carried in the diagnostic's verbose detail
 |[RDC01024](rdc01024.md)|Default project name|A project named `VBAProject`, the name MS-VBA gives a new project|
 |[RDC01025](rdc01025.md)|Procedure not used|A procedure or a property that no code calls|
 |[RDC01026](rdc01026.md)|Code left out by conditional compilation|A branch of a `#If` block that the constants leave out|
+|[RDC01027](rdc01027.md)|Trusted library called in the external host|A `Declare` of a trusted library that the program calls in the external host all the same|
 |[RDC11005](rdc11005.md)|Bitwise operator|A logical operator given numbers, which works on their bits|
 |[RDC11006](rdc11006.md)|Ambiguous concatenation|Two String values joined with +|
 |[RDC11010](rdc11010.md)|Unresolved late-bound member access|A member of an `Object` that no class it can be of has: error 438 when it runs|

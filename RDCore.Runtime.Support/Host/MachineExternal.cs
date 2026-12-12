@@ -3,6 +3,8 @@ using Microsoft.Extensions.Options;
 using RDCore.External;
 using RDCore.External.Client;
 using RDCore.External.Interaction;
+using RDCore.External.Native;
+using RDCore.External.Windows.Native;
 using RDCore.SDK.Client;
 using RDCore.SDK.Client.Connection;
 using RDCore.SDK.Platform;
@@ -47,6 +49,22 @@ internal static class MachineExternal
     /// </summary>
     /// <param name="executable">The executable the external host is started from, run in external mode: <c>rdc</c>, or a built program.</param>
     public static ExternalWorld WorldOf(string executable) => ReachedThrough(executable).World;
+
+    /// <summary>
+    /// The native libraries of this process: the ones an external host of this process calls, and the trusted ones a host that runs them in its own process
+    /// calls (<see cref="InProcess"/>). One table of loaded libraries, whatever session or run asked for them.
+    /// </summary>
+    public static NativeCallService NativeLibraries => _nativeLibraries.Value;
+
+    private static readonly Lazy<NativeCallService> _nativeLibraries = new(
+        () => new NativeCallService(OperatingSystem.IsWindows() ? new WindowsNativePlatform() : UnsupportedNativePlatform.Instance));
+
+    /// <summary>
+    /// <paramref name="world"/>, with the native libraries its execution policy trusts called in this process (<see cref="ExternalWorld.InProcessLibraries"/>):
+    /// for a host that runs one program, whose code is fixed (<c>rdc run</c>, a built program, an environment host started for one debug launch).
+    /// </summary>
+    /// <param name="world">The world the program reaches otherwise.</param>
+    public static ExternalWorld InProcess(ExternalWorld world) => world with { InProcessLibraries = NativeLibraries };
 
     private static Reached ReachedThrough(string executable)
         => _worlds.GetOrAdd(Path.GetFullPath(executable), full => new(() => Reach(full), LazyThreadSafetyMode.ExecutionAndPublication)).Value;

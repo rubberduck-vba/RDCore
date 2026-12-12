@@ -1,6 +1,8 @@
 using Microsoft.Extensions.Logging;
 using RDCore.Runtime.Execution;
+using RDCore.Runtime.Execution.External.Native;
 using RDCore.Runtime.Execution.Frames;
+using RDCore.Runtime.LanguageCore.Flow;
 using RDCore.Runtime.Semantics;
 using RDCore.SDK.Model.AST.Abstract;
 using RDCore.SDK.Model.AST.Declarations;
@@ -329,6 +331,20 @@ public sealed class ProgramExecution(IEnvironmentSessionProvider provider, ILogg
         ProgramStart? started, Func<IRuntimeSession, ExecuteResult>? invoked = null)
     {
         var session = provider.Session;
+
+        // code loaded after the session's trusted libraries were decided to run in this process (a statement at a prompt, an edit that applies when the
+        // program runs again, in a session that is run again on attach) gives them no address of the session's own, and declares nothing the settings do not
+        // trust: a run of a program that holds one is not started.
+        if (SessionTrustedLibraries.RunInProcess(session)
+            && (SessionTrustedLibraries.FirstSiteIn(session, provider.Image) is { } site
+                ? string.Format(Resources.Host_Edit_GivesAnAddress, site)
+                : SessionTrustedLibraries.ChainOf(session, provider.Image.Select(body => body.Key)) is [var untrusted, ..]
+                    ? string.Format(Resources.Host_Edit_DeclaresUntrusted, untrusted)
+                    : null) is { } why)
+        {
+            return Task.FromResult(Refused(string.Format(Resources.Host_NotRun, why)));
+        }
+
         lock (_sync)
         {
             if (_state is ProgramState.Running || _alongside)
@@ -735,6 +751,11 @@ public sealed class ProgramExecution(IEnvironmentSessionProvider provider, ILogg
     public DebugEvaluateResult Evaluate(RuntimeExecutionPipeline pipeline, int frameId, ExpressionNode expression)
         => InFrame(frameId, ofAStatement: false, (session, stack, frame, procedure) =>
         {
+            if (AddressRefused(session, procedure.Uri, context => SessionAddressSites.FirstIn(expression, context)) is { } refused)
+            {
+                return (null, refused);
+            }
+
             RuntimeSemanticsEvaluationResult result;
             using (stack.Select(frame))
             {
@@ -779,6 +800,11 @@ public sealed class ProgramExecution(IEnvironmentSessionProvider provider, ILogg
             }
 
             var lowered = InstructionListLowering.Lower(block, options, MemberKind.Procedure);
+            if (AddressRefused(session, procedure.Uri, context => SessionAddressSites.FirstIn(lowered.InstructionList, context)) is { } givesAnAddress)
+            {
+                return (null, givesAnAddress);
+            }
+
             var scratch = (CallStackFrame)session.Symbols.CreateFrame(selected.NodeId, selected.StaticSymbol, selected.Directives);
             (scratch.Procedure, scratch.Body) = (procedure, lowered.InstructionList);
 
@@ -795,6 +821,13 @@ public sealed class ProgramExecution(IEnvironmentSessionProvider provider, ILogg
                 _ => (null, null),
             };
         });
+
+    // code added to a session whose trusted libraries run in the process that runs the program gives no address of the session's own, which they could be
+    // given and could not read: it is not run, and its place applies when the program runs again (ProgramEdits.Since).
+    private static string? AddressRefused(IRuntimeSession session, Uri procedure, Func<StaticEvaluationContext?, string?> site)
+        => SessionTrustedLibraries.RunInProcess(session) && site(SessionTrustedLibraries.ContextOf(session, procedure)) is { } found
+            ? string.Format(Resources.Host_NotRun, string.Format(Resources.Host_Edit_GivesAnAddress, found))
+            : null;
 
     // What it takes to run something in an activation of the program that waits, whichever the something is: the program waits, the activation is on its stack, what the
     // something prints is its own, and whatever it leaves on the call stack - a Stop in a procedure it calls - is let go of. The program is claimed with the lock held
@@ -1383,7 +1416,9 @@ public sealed class ProgramExecution(IEnvironmentSessionProvider provider, ILogg
             ErrorCode = error?.ToDiagnosticCode() ?? string.Empty,
             ErrorTitle = error is null ? string.Empty : error.AsErrorInfo.ToDiagnosticTitle(),
             ConditionError = session.Halt.StoppedOnCondition is { } failure
-                ? failure.Error?.Description ?? UnevaluableBecause(session, failure.Condition, failure.Scope)
+                ? failure.Error?.Description
+                    ?? AddressRefused(session, failure.Scope, context => SessionAddressSites.FirstIn(failure.Condition, context))
+                    ?? UnevaluableBecause(session, failure.Condition, failure.Scope)
                 : string.Empty,
         };
     }

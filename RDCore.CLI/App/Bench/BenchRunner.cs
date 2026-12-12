@@ -448,8 +448,9 @@ internal sealed class BenchRunner(
     public async Task<(EnvironmentSessionProvider Provider, IReadOnlyList<string> Modules, IReadOnlyList<string> Problems)> LoadProgramAsync(
         ProgramWorkspace workspace, RuntimeEnvironmentProfile? profile = null, IUserInteraction? dialogs = null, CancellationToken token = default)
     {
-        // a program reaches the outside world of the machine, as the built program does: its automation servers, its native libraries and its dialogs.
-        var outside = dialogs is null ? null : MachineExternal.World with { Interaction = dialogs };
+        // a program reaches the outside world of the machine, as the built program does: its automation servers, its native libraries and its dialogs; and it
+        // calls the libraries its policy trusts in this process, which runs it alone.
+        var outside = MachineExternal.InProcess(dialogs is null ? MachineExternal.World : MachineExternal.World with { Interaction = dialogs });
         var load = await _loader.LoadAsync(workspace, profile ?? environment, outside, token);
         return (load.Provider, [.. load.Loaded.Select(loaded => loaded.Name)], load.Problems);
     }
