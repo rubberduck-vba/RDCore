@@ -133,9 +133,14 @@ public sealed class ExecutionPolicyInterceptor(ExecutionPolicy policy, IEnumerab
             return (ExecutionTarget.Of(request, out var obtained), obtained);
         }
 
-        var kept = (object?)request.Creates ?? request.Member;
-        return _targets.TryGetValue(kept, out var targets) ? targets
-            : _targets.GetOrAdd(kept, _ => (ExecutionTarget.Of(request, out var also), also));
+        // a member bound late (of an object CreateObject or GetObject gave, or one its class does not declare) names no library a rule could: its
+        // category decides it, and nothing is kept for it, since late binding makes such members without bound.
+        if (Automation.LateBinding.IsLateBoundMember(request.Member))
+        {
+            return default;
+        }
+
+        return _targets.GetOrAdd((object?)request.Creates ?? request.Member, static (_, call) => (ExecutionTarget.Of(call, out var also), also), request);
     }
 
     private ExecutionCategory? KeptCategoryOf(IExternalCallProvider provider, ExternalCallRequest request)

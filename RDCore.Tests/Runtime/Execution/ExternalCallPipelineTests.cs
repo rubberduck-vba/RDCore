@@ -1,5 +1,6 @@
 using NSubstitute;
 using RDCore.Runtime.Execution.External;
+using RDCore.Runtime.Execution.External.Automation;
 using RDCore.SDK.Model;
 using RDCore.SDK.Model.Errors;
 using RDCore.SDK.Model.Source;
@@ -138,6 +139,29 @@ public sealed class ExternalCallPipelineTests
         Assert.Contains($"{library}!Sleep", refused.ErrorInfo.Verbose);
         Assert.IsFalse(made.IsError, made.ErrorInfo?.Verbose);
         Assert.IsTrue(other.Dispatched, "the library's other entry point reaches its provider");
+    }
+
+    // a member bound late, of an object CreateObject or GetObject gave, names no library: its category decides it, whatever rules the category has. The
+    // internal library late binding names its members with is not a key any rule matches, and no rule on the server's ProgID reaches it either.
+    [TestMethod]
+    [DataRow("Excel")]
+    [DataRow("LateBound")]
+    public void ALateBoundMember_IsDecidedByItsCategory_AndNoRuleMatchesIt(string key)
+    {
+        var options = new SdkExecutionPolicyOptions();
+        options.Automation.Rules[key] = new SdkExecutionChildRuleOptions { Mode = ExecutionPolicyMode.Block };
+        var policy = options.ToPolicy(out var issues);
+        Assert.IsEmpty(issues, string.Join("; ", issues));
+        var session = Substitute.For<IRuntimeSession>();
+        session.Environment.Returns(new RuntimeEnvironmentProfile(Is64Bit: true, 0, 1252, false) with { Policy = policy });
+        var provider = new AlwaysProvider();
+        var member = LateBinding.MemberOf(LateBinding.ClassNamed(null), "Run", RDCore.External.Automation.AutomationInvocation.Method);
+
+        var result = Invoke(session, member, provider);
+
+        Assert.IsTrue(new ExternalCallRequest(member, []).IsAutomation);
+        Assert.IsFalse(result.IsError, result.ErrorInfo?.Verbose);
+        Assert.IsTrue(provider.Dispatched, "the category allows the call");
     }
 
     [TestMethod]
