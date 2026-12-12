@@ -124,6 +124,17 @@ namespace RDCore.Diagnostics.Model {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to This statement frees or replaces the array that the place of the enclosing With block is in.
+        ///   MS-VBA raises no error here and keeps reading the memory it has freed, so what the block reads after it is not defined.
+        ///   RD-VBA keeps the old element in the block. Move the statement after End With..
+        /// </summary>
+        public static string WithPlaceFreedInsideTheBlock_Message {
+            get {
+                return ResourceManager.GetString("WithPlaceFreedInsideTheBlock_Message", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to LSet copies a record that holds a variable-length String: MS-VBAL §5.4.3.6 allows it, and MS-VBA refuses it (Compile error: Type mismatch)..
         /// </summary>
         public static string LSetOfARecordWithAString_Message {
@@ -1480,6 +1491,33 @@ namespace RDCore.Diagnostics.Model {
         public static string Win64IsABitnessTest_WindowsFix {
             get {
                 return ResourceManager.GetString("Win64IsABitnessTest_WindowsFix", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The settings trust &apos;{1}&apos;, and the calls of &apos;{0}&apos; run in the external host all the same: the program&apos;s profile does not have the bitness of the process that runs it..
+        /// </summary>
+        public static string TrustedLibraryCalledInTheExternalHost_OtherBitness_Message {
+            get {
+                return ResourceManager.GetString("TrustedLibraryCalledInTheExternalHost_OtherBitness_Message", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The settings trust &apos;{1}&apos;, and the calls of &apos;{0}&apos; run in the external host all the same: the project&apos;s code gives an address in its own memory ({2})..
+        /// </summary>
+        public static string TrustedLibraryCalledInTheExternalHost_GivesAnAddress_Message {
+            get {
+                return ResourceManager.GetString("TrustedLibraryCalledInTheExternalHost_GivesAnAddress_Message", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The settings trust &apos;{1}&apos;, and the calls of &apos;{0}&apos; run in the external host all the same: the project also declares {2}, which the settings do not trust or the policy refuses..
+        /// </summary>
+        public static string TrustedLibraryCalledInTheExternalHost_UntrustedLibraryDeclared_Message {
+            get {
+                return ResourceManager.GetString("TrustedLibraryCalledInTheExternalHost_UntrustedLibraryDeclared_Message", resourceCulture);
             }
         }
 

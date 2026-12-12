@@ -191,6 +191,7 @@ public sealed class DiagnosticDocumentationTests
         (RDCoreDiagnosticId.LineLabelNotUsed, 1016),
         (RDCoreDiagnosticId.WriteOnlyProperty, 1017),
         (RDCoreDiagnosticId.CodeLeftOutByConditionalCompilation, 1026),
+        (RDCoreDiagnosticId.TrustedLibraryCalledInTheExternalHost, 1027),
         (RDCoreDiagnosticId.SetThroughACallFails, 11012),
         (RDCoreDiagnosticId.ArgumentTypedArithmeticOverflow, 11018),
         (RDCoreDiagnosticId.IgnoredTypeCharacter, 11019),

@@ -287,7 +287,7 @@ public sealed record class AutomationInvokeParams : AutomationRequest
 public sealed record class AutomationInvokeResult : ExternalResult
 {
     /// <summary>What the member returned.</summary>
-    public ExternalValue Returned { get; init; } = new();
+    public ExternalValue Returned { get; init; } = ExternalValue.Empty;
 
     /// <summary>
     /// The arguments as the call left them: what the server wrote to an argument passed by reference; any other is not said, and is an <c>Empty</c>.
@@ -348,7 +348,7 @@ public sealed record class AutomationMoveNextResult : ExternalResult
     public bool Moved { get; init; }
 
     /// <summary>The member the enumerator moved to.</summary>
-    public ExternalValue Current { get; init; } = new();
+    public ExternalValue Current { get; init; } = ExternalValue.Empty;
 }
 
 /// <summary>Request for <see cref="ExternalProtocol.AutomationReset"/>.</summary>
@@ -442,7 +442,7 @@ public sealed record class SessionInvokeParams
 public sealed record class SessionInvokeResult : ExternalResult
 {
     /// <summary>What the member returned.</summary>
-    public ExternalValue Returned { get; init; } = new();
+    public ExternalValue Returned { get; init; } = ExternalValue.Empty;
 
     /// <summary>The arguments as the member left them, which is what the server finds in the ones it passed by reference.</summary>
     public ExternalValue[] Arguments { get; init; } = [];

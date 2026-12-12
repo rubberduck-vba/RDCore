@@ -16,6 +16,9 @@
 
 ## Static Semantics
 
+The counter is any bound variable expression (**MS-VBAL §5.6.16.6**): a variable by its name, an element of an array or a field of a record. It
+counts in its declared type, the element type of the array or the field's type.
+
 Reassigning a `For` loop counter inside the loop body is legal VBA.
 
 The declared type of the counter is a numeric type, a `Date`, an `Enum` or a `Variant`. Any other type (`Boolean`, `String`, an object, a class,
@@ -40,7 +43,7 @@ A `For` loop needs per-activation state. Its opener stores a
    `Null`.
 3. Let-assign the counter to `start-value`, through the same Let-assignment machinery a `Let` statement uses
    ([**RD-VBAL §5.4.3.8** Let Statement](rd-vbal.5.4.3.8.let-statement.md)).
-4. Store `end` and `step`, together with the counter symbol and the counter's own expression node, as a
+4. Store `end` and `step`, together with the counter symbol (none for an element or a field) and the counter's own expression node, as a
    `ForLoopState`, for every later step to reuse.
 5. Check steps 1 and 2 of the **MS-VBAL §5.4.2.3** algorithm immediately: "if step is zero or positive and the
    counter already exceeds end", and "if step is negative and the counter already falls short".
@@ -59,6 +62,11 @@ A `For` loop needs per-activation state. Its opener stores a
 4. Let-assign the sum back to the counter.
 5. Re-test the counter in the same way as `ForOpener`: branch back to the body (`Instruction.Target`) while the counter
    is still in range, and fall through past the loop otherwise.
+
+A counter that is an element of an array has its subscripts evaluated once for the `For`, which assigns the start to that element, and once
+for each `Next`, which reads, steps, assigns and tests that one element. A counter named after `Next` (`Next a(Ix())`) is not evaluated there.
+The loop does not lock the array: a `ReDim` of it in the body raises no error, and the following `Next` reads the new array (MS-VBA, observed
+in Excel).
 
 A `Variant` counter that the body sets to `Null` stays `Null`: `Null` plus the step is `Null`
 ([**MS-VBAL §5.6.9.3**](https://learn.microsoft.com/en-us/openspecs/microsoft_general_purpose_programming_languages/ms-vbal/e070115f-8d40-40cf-ac6d-ab18b9c6c906)),

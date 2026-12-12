@@ -16,12 +16,16 @@ namespace RDCore.Runtime.LanguageCore.Flow;
 /// A place in a procedure that reaches outside the program by what its code binds to, with no evaluation: what an execution policy decides before the run.
 /// </summary>
 /// <param name="Location">Where the procedure reaches it.</param>
-/// <param name="Target">What it reaches, as the program names it: the member called, or the statement.</param>
+/// <param name="Name">What it reaches, as the program names it: the member called, or the statement.</param>
 /// <param name="Categories">
 /// The categories it falls in. More than one where which one depends on the run: an <c>Open</c> for <c>Binary</c> or <c>Random</c> with <c>Access Read</c>
 /// reads a file that is there and writes one that is not.
 /// </param>
-public sealed record PolicedCallSite(SourceLocation Location, string Target, IReadOnlyList<ExecutionCategory> Categories);
+/// <param name="Target">
+/// What a policy's rules for libraries and members match: a <c>Declare</c>'s library and entry point (<see cref="ExecutionTarget.Of(VBTypeMemberSymbol)"/>);
+/// none for any other place, which its category's rule decides.
+/// </param>
+public sealed record PolicedCallSite(SourceLocation Location, string Name, IReadOnlyList<ExecutionCategory> Categories, ExecutionTarget? Target = null);
 
 /// <summary>
 /// The places of a procedure that reach outside the program by what its code binds to: a call of a <c>Declare</c>d procedure, a call of a standard-library
@@ -65,9 +69,9 @@ public static class PolicedCallSites
             foreach (var node in FlowSymbols.ExpressionsOf(statement))
             {
                 if (model.Expressions.TryGetValue(node.Identity, out var fact) && fact is { Error: null, Binding: { } binding } && reached.Add(binding)
-                    && CategoryOf(binding, scopes) is ({ } member, var category))
+                    && CategoryOf(binding, scopes) is ({ } member, var category, var target))
                 {
-                    yield return new(node.SourceLocation, member, [category]);
+                    yield return new(node.SourceLocation, member, [category], target);
                 }
             }
         }
@@ -98,13 +102,15 @@ public static class PolicedCallSites
             _ => [ExecutionCategory.FileSystemWrite],
         };
 
-    // a Declare'd procedure is a library import; a standard-library member is what its declaration states (StdLibSymbolProperties.Category).
-    private static (string Member, ExecutionCategory Category)? CategoryOf(SemanticId binding, ScopeTree scopes)
+    // a Declare'd procedure is a library import, which reaches its library's entry point; a standard-library member is what its declaration states
+    // (StdLibSymbolProperties.Category).
+    private static (string Member, ExecutionCategory Category, ExecutionTarget? Target)? CategoryOf(SemanticId binding, ScopeTree scopes)
         => FlowSymbols.SymbolOf(scopes, binding) switch
         {
-            { } import when import is VBExternalFunctionMemberSymbol or VBExternalSubMemberSymbol => (import.Name, ExecutionCategory.LibraryImports),
+            VBTypeMemberSymbol import when import is VBExternalFunctionMemberSymbol or VBExternalSubMemberSymbol
+                => (import.Name, ExecutionCategory.LibraryImports, ExecutionTarget.Of(import)),
             { } member when StdLibSymbolReader.QualifiedNameOf(binding.Uri) is { } qualified
-                && member.GetProperty(StdLibSymbolProperties.Category) is not ExecutionCategory.Workspace and var category => (qualified, category),
+                && member.GetProperty(StdLibSymbolProperties.Category) is not ExecutionCategory.Workspace and var category => (qualified, category, null),
             _ => null,
         };
 }

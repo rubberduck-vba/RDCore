@@ -67,23 +67,48 @@ public sealed class RemoteAutomationServer : IAutomationServer, Forms.IFormHost
         _host.SessionInvoke = OnSessionInvoke;
         _host.SessionRelease = released =>
         {
-            if (_sessionHosts.TryGetValue(released.SessionObject, out var owner))
+            if (!_sessionHosts.TryGetValue(released.SessionObject, out var held))
             {
-                owner.Release(released.SessionObject, released.Crossings);
+                return;
+            }
+
+            held.Host.Release(released.SessionObject, released.Crossings);
+
+            // the entry holds the session's host for as long as a crossing is not accounted for, as the session holds the object (SessionObjectHost):
+            // a crossing remembered after this release keeps it.
+            lock (_sessionHostsGate)
+            {
+                if (_sessionHosts.TryGetValue(released.SessionObject, out var current) && current.Crossings > released.Crossings)
+                {
+                    _sessionHosts[released.SessionObject] = current with { Crossings = current.Crossings - released.Crossings };
+                }
+                else
+                {
+                    _ = _sessionHosts.TryRemove(released.SessionObject, out _);
+                }
             }
         };
     }
 
-    // what answers for each object of a session this end handed over, by its identity: the sessions that share the external host each answer for their own.
-    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, ISessionObjectHost> _sessionHosts = new();
+    // what answers for each object of a session this end handed over, by its identity: the sessions that share the external host each answer for their own,
+    // and how many times the object was handed over that the stand-in's release has not accounted for.
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, HeldSessionObject> _sessionHosts = new();
+    private readonly object _sessionHostsGate = new();
+
+    private sealed record class HeldSessionObject(ISessionObjectHost Host, int Crossings);
 
     // the objects of a session among the values that cross: what answers for each is remembered, for the calls and the releases that come back.
-    private void Remember(object? value)
+    internal void Remember(object? value)
     {
         switch (value)
         {
             case SessionObjectReference reference:
-                _sessionHosts[reference.SessionObject] = reference.Host;
+                lock (_sessionHostsGate)
+                {
+                    var crossings = _sessionHosts.TryGetValue(reference.SessionObject, out var held) ? held.Crossings : 0;
+                    _sessionHosts[reference.SessionObject] = new HeldSessionObject(reference.Host, crossings + 1);
+                }
+
                 break;
             case Array elements:
                 foreach (var element in elements)
@@ -99,7 +124,7 @@ public sealed class RemoteAutomationServer : IAutomationServer, Forms.IFormHost
     // meanwhile made on the external host's waiting thread.
     private SessionInvokeResult OnSessionInvoke(Incarnation incarnation, SessionInvokeParams call)
     {
-        if (!_sessionHosts.TryGetValue(call.SessionObject, out var owner))
+        if (!_sessionHosts.TryGetValue(call.SessionObject, out var held))
         {
             return new SessionInvokeResult { Failure = new ExternalFailure { HResult = unchecked((int)0x800A01A8), Message = "The object of the session is gone." } };
         }
@@ -109,7 +134,8 @@ public sealed class RemoteAutomationServer : IAutomationServer, Forms.IFormHost
         try
         {
             var arguments = call.Arguments.Select(argument => ExternalValues.FromWire(argument, handle => ObjectOf(incarnation, handle))).ToArray();
-            var returned = owner.Invoke(new SessionObjectCall(call.SessionObject, call.Name, call.DispatchId, call.Invocation, arguments, call.IsSynchronous, Thread.Sleep));
+            var returned = held.Host.Invoke(
+                new SessionObjectCall(call.SessionObject, call.Name, call.DispatchId, call.Invocation, arguments, call.IsSynchronous, Thread.Sleep));
             Remember(returned);
             foreach (var argument in arguments)
             {

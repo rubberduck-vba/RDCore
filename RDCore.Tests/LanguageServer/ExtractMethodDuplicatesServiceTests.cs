@@ -117,7 +117,7 @@ public sealed class ExtractMethodDuplicatesServiceTests
 
     private static readonly SourceRange ClassSelection = new(8, 0, 10, 0);
 
-    private ExtractMethodService Sut() => new(_rename, _parsing, _options);
+    private ExtractMethodService Sut() => new(_rename, _parsing, _options, NoEditorDiagnostics.Service());
 
     private static RefactorAnswer Answer(string id, string value) => new() { Id = id, Value = value };
 

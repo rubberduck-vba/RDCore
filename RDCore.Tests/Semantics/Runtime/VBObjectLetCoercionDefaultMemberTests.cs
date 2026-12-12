@@ -106,7 +106,7 @@ public sealed class VBObjectLetCoercionDefaultMemberTests
         var withStatement = new WithStatementRuntimeSemantics(new SetCoercionRuntimeSemantics(formatter), letCoercion);
         var withTargets = new WithTargetEvaluator(expressionEvaluator, withStatement);
         var cases = new CaseMatchEvaluator(expressionEvaluator, operators, letCoercion);
-        var forLoop = new ForLoopEvaluator(expressionEvaluator, operators, letCoercion);
+        var forLoop = new ForLoopEvaluator(expressionEvaluator, operators, letCoercion, assignments);
         var forEach = new ForEachEvaluator(expressionEvaluator, operators, new SetCoercionRuntimeSemantics(formatter));
         var jumpTable = new JumpTableEvaluator(expressionEvaluator, letCoercion);
         var errorHandling = new ErrorHandlingEvaluator(expressionEvaluator, letCoercion);

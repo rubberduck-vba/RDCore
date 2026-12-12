@@ -507,8 +507,8 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
     private static bool IsAnObject(VBTypedValue? value) => value is VBObjectValue or VBVariantValue { TypedValue: VBObjectValue };
 
     // the declared type of an expression, as the static semantics read it - without evaluating it, which a caller that only needs to classify an
-    // expression must not do a second time (a call in it would be made twice). In a With block of a record a variable holds, nested or not, the With block
-    // variable is of the record's type: the block's own expression is, and a member with no object before the dot is a member of that type.
+    // expression must not do a second time (a call in it would be made twice). In a With block of a record, nested or not, the With block variable is of
+    // the record's type (RecordBlockTypeOf): the block's own expression is, and a member with no object before the dot is a member of that type.
     internal static VBType? DeclaredTypeOfOwner(IRuntimeSession session, RuntimeEvaluationContext context, ExpressionNode? ownerExpression)
     {
         if (ownerExpression is null)
@@ -516,7 +516,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
             return null;
         }
 
-        var blockType = context is { EnclosingWithBlock: not null, EnclosingWithTarget: VBUserDefinedTypeValue { TypeInfo: var record } } ? record : null;
+        var blockType = RecordBlockTypeOf(context);
         if (blockType is not null && ReferenceEquals(ownerExpression, context.EnclosingWithTargetExpression))
         {
             return blockType;
@@ -525,6 +525,12 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
         var scope = new LexicalScope(context.Scope, LexicalScopeKind.Procedure, null, []);
         return ExpressionStaticSemanticsEvaluator.Evaluate(new StaticEvaluationContext(session.Symbols.Resolver, scope, blockType), ownerExpression).Result;
     }
+
+    // the type of the enclosing With block when its target is a record: the record's type, which is the declared type of the block's expression. The
+    // static pass types a nested block's expression (.P) from the blocks around it; the record the block holds gives the same type without that walk.
+    // Null for any other block, and outside one.
+    internal static VBType? RecordBlockTypeOf(RuntimeEvaluationContext context)
+        => context.EnclosingWithTarget is VBUserDefinedTypeValue { TypeInfo: var record } ? record : null;
 
     // whether an expression names a control of a form, as the static semantics read it.
     private static bool IsControl(IRuntimeSession session, RuntimeEvaluationContext context, ExpressionNode? ownerExpression)
@@ -1286,6 +1292,12 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
             return null;
         }
 
+        // one reached through an expression declared as a library's class invokes that class's default member, as MS-VBA binds it early.
+        if (DeclaredLibraryClassOf(session, context, reachedThrough, instance.ClassModule) is { } declaredClass && DefaultMemberIn(declaredClass) is { } declaredDefault)
+        {
+            return (objectValue.RuntimeValue, declaredDefault);
+        }
+
         // a late-bound object's default member is whatever answers to DISPID_VALUE, if anything does.
         if (Execution.External.Automation.LateBinding.IsLateBound(instance.ClassModule))
         {
@@ -1436,6 +1448,22 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
             : null;
     }
 
+    // the library class an expression is declared as, where the late-bound object it holds is reached through that class's own members, as MS-VBA binds
+    // them early (IsLateBoundAsLibraryClass): an assignment and a default member, as a read is.
+    private static VBClassModuleSymbol? DeclaredLibraryClassOf(
+        IRuntimeSession session, RuntimeEvaluationContext context, ExpressionNode? ownerExpression, VBClassModuleSymbol actual)
+    {
+        ownerExpression ??= context.EnclosingWithTargetExpression;
+        if (ownerExpression is null || !Execution.External.Automation.LateBinding.IsLateBound(actual))
+        {
+            return null;
+        }
+
+        var scope = new LexicalScope(context.Scope, LexicalScopeKind.Procedure, null, []);
+        return ExpressionStaticSemanticsEvaluator.Evaluate(new StaticEvaluationContext(session.Symbols.Resolver, scope), ownerExpression).Result
+            is VBClassType { Symbol: var declared } && IsLateBoundAsLibraryClass(actual, declared) ? declared : null;
+    }
+
     /// <summary>
     /// What a member of an object that is assigned to is: a field, which is the storage of the object it is a field of, or a
     /// <c>Property Let</c> or <c>Property Set</c>, which the assignment invokes.
@@ -1511,6 +1539,18 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
         IRuntimeSession session, RuntimeEvaluationContext context, MemberAccessExpressionNode memberAccess, VBClassModuleSymbol actual, bool isSet)
     {
         var memberName = memberAccess.Member.IdentifierName;
+
+        // one reached through an expression declared as a library's class is assigned through that class's accessor, as it is read through its member.
+        if (DeclaredLibraryClassOf(session, context, memberAccess.Owner, actual) is { } declaredClass)
+        {
+            var declaredAccessor = PropertyBinding.Assigned(
+                declaredClass.Members.Where(candidate => string.Equals(candidate.Name, memberName, StringComparison.OrdinalIgnoreCase)).ToArray(),
+                isSet ? PropertyUse.SetTarget : PropertyUse.LetTarget);
+            if (declaredAccessor is not null)
+            {
+                return (declaredAccessor, declaredAccessor is VBPropertyLetMemberSymbol or VBPropertySetMemberSymbol);
+            }
+        }
 
         // a late-bound object's member is assigned by name: DISPATCH_PROPERTYPUT, or PROPERTYPUTREF for a Set.
         if (Execution.External.Automation.LateBinding.IsLateBound(actual))
@@ -3562,14 +3602,17 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
             return false;
         }
 
-        if (array.GetElementHandle(indices) is not { } cell)
+        // an element held as bytes keeps no cell, and any cell of it can be written: its subscripts are checked without making one.
+        var bytes = array.ElementEncoding != RecordFieldEncoding.None;
+        var cell = bytes ? null : array.GetElementHandle(indices);
+        if (bytes ? array.IndexOf(indices) < 0 : cell is null)
         {
             evaluated = RuntimeSemanticsEvaluationResult.Error(VBRuntimeErrorInfo.For(VBRuntimeErrorId.SubscriptOutOfRange, element.SourceLocation,
                 string.Join(", ", indices)));
             return false;
         }
 
-        if (!cell.BindingCapabilities.HasFlag(BindingCapabilities.SetValue))
+        if (cell is not null && !cell.BindingCapabilities.HasFlag(BindingCapabilities.SetValue))
         {
             array.TrySetElement(BindingKnowledge.NewCell(array.ItemType.DefaultValue.RuntimeValue, isKnown: true), indices);
             cell = array.GetElementHandle(indices)!;
@@ -3601,7 +3644,8 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
         // block of their own, which the element is lent in below.
         if (external && array is VBFixedSizeArrayValue && block is { } inBlock && !ReferenceEquals(inBlock, array))
         {
-            if (!session.Storage.TryAllocate(array.ItemType.DefaultValue.Size, new Execution.PlaceInVariableBinding(cell, inBlock), out var bound))
+            var place = new Execution.PlaceInVariableBinding(cell ?? array.GetElementHandle(indices)!, inBlock);
+            if (!session.Storage.TryAllocate(array.ItemType.DefaultValue.Size, place, out var bound))
             {
                 return false;
             }
@@ -3622,7 +3666,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
 
         // an element of a param array given a variable is the variable (MS-VBAL §5.3.1.5): passed on, it is the variable's declared type that what the callee
         // assigns is coerced to, as an assignment to the element is (VariantReferenceBindingHandle).
-        var itemType = VariantReferenceBindingHandle.DeclaredTypeOf(cell, array.ItemType);
+        var itemType = cell is null ? array.ItemType : VariantReferenceBindingHandle.DeclaredTypeOf(cell, array.ItemType);
         borrowed.Add(address);
         reference = external
             ? new VBRuntimeReference(address, parameter.ResolvedType is VBUnknownType ? itemType : ReferencedType(parameter, itemType),
@@ -3950,6 +3994,8 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
                 addressOf.Target.ToString()));
         }
 
+        // the address of a stub of the session's own, which native code in the process that runs the program would call into.
+        Execution.External.Native.SessionTrustedLibraries.AddressGiven(session, "AddressOf");
         return RuntimeSemanticsEvaluationResult.Success(session.Environment.Is64Bit ? new VBLongPtrValue((long)address.Value) : new VBLongPtrValue(address.Value));
     }
 

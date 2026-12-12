@@ -176,6 +176,8 @@ A built program runs under the stricter of two execution policies: the one the p
 `platform-settings.json` file in its own folder gives where it runs ([**RD-VBAL §2.3.3** Configuration](specs/rd-vbal.2.3.3.configuration.md)).
 Neither loosens the other: a call whose category either one sets to `Block` raises run-time error 70, and one whose category either sets to `Halt`
 stops the program with `VBR50003`. Without that file, the program runs under the policy it was built with.
+The rules that file gives for libraries, entry points and classes apply as the platform's own do; the program writes what is wrong with one to its error
+output when it starts ([**RD-VBAL §2.6.3** Runtime Errors](specs/rd-vbal.2.6.3.runtime-errors.md#rules-for-libraries-entry-points-and-classes)).
 
 The executable is made of the .NET application host for the program's runtime. `rdc` comes with the hosts for `win-x64`, `win-arm64`, `linux-x64`,
 `osx-x64` and `osx-arm64`, the runtimes the platform is published for, so it builds a program for any of them wherever it runs. For another runtime, it

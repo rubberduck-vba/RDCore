@@ -213,6 +213,9 @@
   <data name="ExtractMethodReason_ParamArray" xml:space="preserve">
     <value>Le ParamArray de la procédure.</value>
   </data>
+  <data name="ExtractMethodSelection_DoesNotCompile" xml:space="preserve">
+    <value>La sélection contient du code qui ne compile pas : {2} ({0}, ligne {1}). Corrigez-le d'abord.</value>
+  </data>
   <data name="ExtractMethodSelection_NoStatement" xml:space="preserve">
     <value>La sélection ne contient aucune instruction entière du corps d'une procédure.</value>
   </data>

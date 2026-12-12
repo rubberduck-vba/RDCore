@@ -138,6 +138,7 @@ public sealed class StdHidden(IRuntimeSession session) : IStdHiddenModule
             return Failed<VBLongPtrValue>(VBRuntimeErrorId.OutOfMemory, "no room for the interface of the object");
         }
 
+        Execution.External.Native.SessionTrustedLibraries.AddressGiven(session, nameof(ObjPtr));
         return RuntimeSemanticsEvaluationResult<VBLongPtrValue>.Success(
             session.Environment.Is64Bit ? new VBLongPtrValue(pointer) : new VBLongPtrValue(unchecked((int)pointer)));
     }
@@ -151,14 +152,18 @@ public sealed class StdHidden(IRuntimeSession session) : IStdHiddenModule
             return Failed<VBLongPtrValue>(VBRuntimeErrorId.OutOfMemory, "no room for the characters of the string");
         }
 
+        Execution.External.Native.SessionTrustedLibraries.AddressGiven(session, nameof(StrPtr));
         return RuntimeSemanticsEvaluationResult<VBLongPtrValue>.Success(
             session.Environment.Is64Bit ? new VBLongPtrValue(pointer) : new VBLongPtrValue(unchecked((int)pointer)));
     }
 
     /// <inheritdoc/>
     public RuntimeSemanticsEvaluationResult<VBLongPtrValue> VarPtr(VBLongLongValue ptr)
-        => RuntimeSemanticsEvaluationResult<VBLongPtrValue>.Success(
+    {
+        Execution.External.Native.SessionTrustedLibraries.AddressGiven(session, nameof(VarPtr));
+        return RuntimeSemanticsEvaluationResult<VBLongPtrValue>.Success(
             session.Environment.Is64Bit ? new VBLongPtrValue(ptr.Value) : new VBLongPtrValue(unchecked((int)ptr.Value)));
+    }
 
     /// <inheritdoc/>
     public RuntimeSemanticsEvaluationResult Width(VBIntegerValue fileNumber, VBIntegerValue width)

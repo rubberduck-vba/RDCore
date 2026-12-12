@@ -23,6 +23,7 @@ using RDCore.SDK.Runtime.Shared;
 using RDCore.Runtime.LanguageCore.Binding;
 using RDCore.Runtime.LanguageCore.Errors;
 using System.Collections.Immutable;
+using System.Runtime.CompilerServices;
 
 namespace RDCore.Runtime.Execution;
 
@@ -120,6 +121,9 @@ public sealed class ProcedureExecutor(IStatementRuntimeSemanticsProvider stateme
     // above zero while a breakpoint's condition is evaluated: a procedure the condition calls runs on this executor, and neither waits at a breakpoint nor ends a step.
     private int _conditionDepth;
 
+    // whether a breakpoint's condition gives an address of the session's own (IsMet), by the condition it is.
+    private readonly ConditionalWeakTable<ExpressionNode, StrongBox<bool>> _givesAnAddress = [];
+
     // whether a breakpoint's condition is being evaluated: an error a procedure it calls leaves unhandled is the condition's, and ends no program.
     internal bool EvaluatesACondition => _conditionDepth > 0;
 
@@ -131,6 +135,15 @@ public sealed class ProcedureExecutor(IStatementRuntimeSemanticsProvider stateme
         failure = null;
         if (condition is null)
         {
+            return true;
+        }
+
+        // a condition that gives an address of the session's own is not evaluated once its trusted libraries run in this process: it fails, with no error,
+        // for the program to wait with the reason said (ProgramExecution). Walked once per condition.
+        if (External.Native.SessionTrustedLibraries.RunInProcess(session)
+            && _givesAnAddress.GetValue(condition, _ => new(External.Native.SessionTrustedLibraries.FirstSiteIn(session, condition, scope) is not null)).Value)
+        {
+            failure = new BreakpointConditionFailure(condition, scope, null);
             return true;
         }
 
@@ -192,15 +205,10 @@ public sealed class ProcedureExecutor(IStatementRuntimeSemanticsProvider stateme
         }
 
         // a For statement whose start, end or step called a procedure that raised the error leaves its loop as one whose own header raised it does.
-        if (list.Items[frame.Pc] is
-            {
-                Kind: InstructionKind.ForOpener,
-                Node: ForStatementNode { ControlExpression: SimpleNameExpressionNode simpleName } forStatement,
-            } opener
-            && session.Symbols.Resolver.ResolveValue(simpleName, ScopeKind.Local, context.Scope).Symbol is { } counterSymbol)
+        if (list.Items[frame.Pc] is { Kind: InstructionKind.ForOpener, Node: ForStatementNode forStatement } opener
+            && TryCounterOf(session, context, forStatement.ControlExpression, out var counterSymbol, out var counterType))
         {
-            _ = Unevaluated(session, opener, frame, forStatement, counterSymbol,
-                counterSymbol is ITypedSymbol typed ? typed.ResolvedType : VBVariantType.TypeInfo, outcome);
+            _ = Unevaluated(session, opener, frame, forStatement, counterSymbol, counterType, outcome);
         }
 
         if (InterceptError(session, frame, list, frame.Pc, outcome) is { } unhandled)
@@ -1055,6 +1063,10 @@ public sealed class ProcedureExecutor(IStatementRuntimeSemanticsProvider stateme
         return null;
     }
 
+    // the With statement at instruction, run for compiled code (CompiledActivation.RunStatement): its block is opened in frame, as the interpreter opens it.
+    internal RuntimeExecutionOutcome RunWith(IRuntimeSession session, RuntimeEvaluationContext context, Instruction instruction, CallStackFrame frame)
+        => ExecuteWith(session, context, instruction, frame) ?? RuntimeExecutionOutcome.Next;
+
     private static bool IsRecord(VBTypedValue value) => value is VBUserDefinedTypeValue or VBVariantValue { TypedValue: VBUserDefinedTypeValue };
 
     // a With block opened at opener, in either engine (MS-VBAL §5.4.2.21): one entry of the frame keeps its target, and for a record a variable holds,
@@ -1167,19 +1179,13 @@ public sealed class ProcedureExecutor(IStatementRuntimeSemanticsProvider stateme
     // must stop.
     private RuntimeExecutionOutcome? ExecuteForOpener(IRuntimeSession session, RuntimeEvaluationContext context, Instruction instruction, CallStackFrame activation)
     {
-        if (instruction.Node is not ForStatementNode forStatement || forStatement.ControlExpression is not SimpleNameExpressionNode simpleName)
-        {
-            return RuntimeExecutionOutcome.InternalError;
-        }
-
-        var counterResult = session.Symbols.Resolver.ResolveValue(simpleName, ScopeKind.Local, context.Scope);
-        if (counterResult.Symbol is not { } counterSymbol)
+        if (instruction.Node is not ForStatementNode forStatement
+            || !TryCounterOf(session, context, forStatement.ControlExpression, out var counterSymbol, out var counterType))
         {
             return RuntimeExecutionOutcome.InternalError;
         }
 
         // the loop counts in one numeric type, which the start, the end and the step are Let-coerced to.
-        var counterType = counterSymbol is ITypedSymbol typed ? typed.ResolvedType : VBVariantType.TypeInfo;
         var startResult = forLoop.EvaluateOperand(session, forStatement.StartExpression, counterType, context);
         if (!startResult.IsSuccess)
         {
@@ -1219,7 +1225,7 @@ public sealed class ProcedureExecutor(IStatementRuntimeSemanticsProvider stateme
             RuntimeState = new ForLoopPayloads(),
         };
 
-        var assignResult = forLoop.AssignCounter(session, state, forStatement.StartExpression, counted.Start, context);
+        var assignResult = AssignStart(session, context, state, forStatement, counted.Start);
         if (!assignResult.IsSuccess)
         {
             return Unevaluated(session, instruction, activation, forStatement, counterSymbol, counterType, ToFailureOutcome(assignResult));
@@ -1256,12 +1262,40 @@ public sealed class ProcedureExecutor(IStatementRuntimeSemanticsProvider stateme
         return null;
     }
 
+    // MS-VBAL §5.6.16.6: the counter of a For is a variable by its name, or an element of an array or a field of a record, which the assignment statement
+    // assigns as it assigns any. The type is the one the counter is declared as; the symbol is the variable a name counts through, and none for any other
+    // place (the loop state reads it only for a name).
+    private bool TryCounterOf(IRuntimeSession session, RuntimeEvaluationContext context, ExpressionNode control, out Symbol? counter, out VBType type)
+    {
+        (counter, type) = (null, VBVariantType.TypeInfo);
+        if (control is not SimpleNameExpressionNode name)
+        {
+            return forLoop.DeclaredTypeOf(session, control, context) is { } declared && (type = declared) is not null;
+        }
+
+        if (session.Symbols.Resolver.ResolveValue(name, ScopeKind.Local, context.Scope).Symbol is not { } symbol)
+        {
+            return false;
+        }
+
+        (counter, type) = (symbol, symbol is ITypedSymbol typed ? typed.ResolvedType : VBVariantType.TypeInfo);
+        return true;
+    }
+
+    // the counter given the start: an element of an array has its subscripts evaluated once for the For, which assigns it and reads what it holds.
+    private RuntimeSemanticsEvaluationResult AssignStart(
+        IRuntimeSession session, RuntimeEvaluationContext context, ForLoopState state, ForStatementNode forStatement, VBTypedValue start)
+        => state.ControlExpression is SimpleNameExpressionNode
+            ? forLoop.AssignCounter(session, state, forStatement, forStatement.StartExpression, start, context)
+            : forLoop.AtPlace(session, context, state.ControlExpression, uses: 2,
+                () => forLoop.AssignCounter(session, state, forStatement, forStatement.StartExpression, start, context), ForLoopEvaluator.AsFailure);
+
     // MS-VBAL §5.4.4.1: a For statement whose start, end or step raised an error, or whose counter could not be given the start, keeps nothing of what it
     // evaluated - the counter is not assigned, and its loop has the end and the step it had before. Under Resume Next its body runs, untested, and its Next
     // steps the counter with them: what an earlier pass through the statement left, or, when there was none, the loop state of a For never given its
     // operands. A Variant counter's loop is given none, and its Next raises error 92 (MS-VBA, observed in Excel).
     private RuntimeExecutionOutcome Unevaluated(IRuntimeSession session, Instruction instruction, CallStackFrame activation, ForStatementNode forStatement,
-        Symbol counterSymbol, VBType counterType, RuntimeExecutionOutcome failure)
+        Symbol? counterSymbol, VBType counterType, RuntimeExecutionOutcome failure)
     {
         if (counterType is not VBVariantType && !activation.TryGetForLoopState(instruction.Offset, out _))
         {
@@ -1274,7 +1308,7 @@ public sealed class ProcedureExecutor(IStatementRuntimeSemanticsProvider stateme
     // the loop state of a For whose operands were never given to it: a 0 end, and a 0 step, or a step of 1 for a loop that writes none and counts an
     // Integer, a Long or a LongLong. MS-VBA, observed in Excel: a Byte, Single, Double, Currency or Date counter steps by 0 with no Step clause too.
     private bool TrySetUnsetState(IRuntimeSession session, int openerOffset, CallStackFrame activation, ForStatementNode forStatement,
-        Symbol counterSymbol, VBType counterType, out ForLoopState state)
+        Symbol? counterSymbol, VBType counterType, out ForLoopState state)
     {
         var stepsBy1 = forStatement.StepExpression is null && counterType is VBIntegerType or VBLongType or VBLongLongType;
         if (forLoop.Operands(session, forStatement, counterType, new VBIntegerValue(0), new VBIntegerValue(0),
@@ -1300,17 +1334,13 @@ public sealed class ProcedureExecutor(IStatementRuntimeSemanticsProvider stateme
         CallStackFrame activation, out ForLoopState state)
     {
         state = default;
-        if (instruction.Matching is { } openerOffset && list.Items.ElementAtOrDefault(openerOffset)?.Node is ForStatementNode
-            {
-                ControlExpression: SimpleNameExpressionNode simpleName,
-            } forStatement)
+        if (instruction.Matching is { } openerOffset && list.Items.ElementAtOrDefault(openerOffset)?.Node is ForStatementNode forStatement)
         {
-            if (session.Symbols.Resolver.ResolveValue(simpleName, ScopeKind.Local, context.Scope).Symbol is not { } counterSymbol)
+            if (!TryCounterOf(session, context, forStatement.ControlExpression, out var counterSymbol, out var counterType))
             {
                 return RuntimeExecutionOutcome.InternalError;
             }
 
-            var counterType = counterSymbol is ITypedSymbol typed ? typed.ResolvedType : VBVariantType.TypeInfo;
             if (counterType is not VBVariantType && TrySetUnsetState(session, openerOffset, activation, forStatement, counterSymbol, counterType, out state))
             {
                 return null;
@@ -1356,6 +1386,22 @@ public sealed class ProcedureExecutor(IStatementRuntimeSemanticsProvider stateme
             return null;
         }
 
+        if (state.ControlExpression is SimpleNameExpressionNode)
+        {
+            return StepCounter(session, context, instruction, activation, state, null);
+        }
+
+        // MS-VBAL §5.4.2.3: a counter that is an element of an array has its subscripts evaluated once for the Next, which reads it, assigns it and reads it
+        // (MS-VBA, observed in Excel).
+        var forStatement = (ForStatementNode)list.Items[instruction.Matching!.Value].Node!;
+        return forLoop.AtPlace<RuntimeExecutionOutcome?>(session, context, state.ControlExpression, uses: 3,
+            () => StepCounter(session, context, instruction, activation, state, forStatement), failed => failed);
+    }
+
+    // the counter read, given the step and tested with the end: what a Next does to it, once its place is in hand.
+    private RuntimeExecutionOutcome? StepCounter(IRuntimeSession session, RuntimeEvaluationContext context, Instruction instruction, CallStackFrame activation,
+        ForLoopState state, ForStatementNode? forStatement)
+    {
         var counterResult = forLoop.EvaluateOperand(session, state.ControlExpression, context);
         if (!counterResult.IsSuccess)
         {
@@ -1368,7 +1414,7 @@ public sealed class ProcedureExecutor(IStatementRuntimeSemanticsProvider stateme
             return AtTheNext(instruction, state, ToFailureOutcome(sumResult));
         }
 
-        var assignResult = forLoop.AssignCounter(session, state, state.ControlExpression, sumResult.Result!, context);
+        var assignResult = forLoop.AssignCounter(session, state, forStatement, state.ControlExpression, sumResult.Result!, context);
         if (!assignResult.IsSuccess)
         {
             return AtTheNext(instruction, state, ToFailureOutcome(assignResult));

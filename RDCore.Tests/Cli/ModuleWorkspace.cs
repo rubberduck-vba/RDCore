@@ -126,9 +126,13 @@ internal static class ModuleWorkspace
     /// Everything a program reaches outside the platform, for a test that brings an external host of its own - one that it takes down, which the machine's is not
     /// to be for the tests that run alongside it.
     /// </param>
+    /// <param name="InProcessLibraries">
+    /// Where the session calls the libraries its policy trusts, as an environment host started for one program sets it
+    /// (<see cref="IEnvironmentSessionProvider.InProcessLibraries"/>); none, as the language server's own host leaves it.
+    /// </param>
     public sealed record WorkspaceLibraries(
         IReadOnlyList<string> References, ILibrarySource Source, RDCore.External.Automation.IAutomationServer? Automation = null, bool AllowAutomation = true,
-        RDCore.External.ExternalWorld? Outside = null);
+        RDCore.External.ExternalWorld? Outside = null, RDCore.External.Native.INativeLibraryHost? InProcessLibraries = null);
 
     /// <summary>
     /// Loads the workspace like <see cref="LoadErrorsAsync(IReadOnlyList{ValueTuple{string, string}}, IReadOnlyList{ValueTuple{string, string}}, string)"/>,
@@ -190,6 +194,17 @@ internal static class ModuleWorkspace
     /// </summary>
     public static Task<string[]> RunAsync(IReadOnlyList<(string Name, string Source)> classes, string program, WorkspaceLibraries libraries)
         => RunCoreAsync(classes, program, errorsOnly: false, libraries: libraries);
+
+    /// <summary>
+    /// Runs <c>Program.Main</c> like <see cref="RunAsync(IReadOnlyList{ValueTuple{string, string}}, string, WorkspaceLibraries)"/>, in an environment
+    /// <paramref name="environment"/> says more of.
+    /// </summary>
+    /// <param name="program">The source of the <c>Program</c> standard module.</param>
+    /// <param name="libraries">The libraries the project references, and what reaches outside the platform.</param>
+    /// <param name="environment">What else the environment says, given the profile the other arguments make.</param>
+    public static Task<string[]> RunAsync(
+        string program, WorkspaceLibraries libraries, Func<RuntimeEnvironmentProfile, RuntimeEnvironmentProfile> environment)
+        => RunCoreAsync([], program, errorsOnly: false, libraries: libraries, environment: environment);
 
     /// <summary>
     /// Runs <c>Program.Main</c> like <see cref="RunAsync(IReadOnlyList{ValueTuple{string, string}}, string, WorkspaceLibraries)"/>, in a workspace that has forms,
@@ -350,10 +365,11 @@ internal static class ModuleWorkspace
     /// <param name="program">The source of the <c>Program</c> standard module.</param>
     /// <param name="inspect">Given the session provider and the run sessions, once every module is loaded.</param>
     /// <param name="libraries">The libraries the project references; only the standard library when omitted.</param>
+    /// <param name="classes">The class modules of the workspace; none when omitted.</param>
     public static Task WithRunSessionsAsync(
         IReadOnlyList<(string Name, string Source)> modules, string program, Func<EnvironmentSessionProvider, RunSessions, Task> inspect,
-        WorkspaceLibraries? libraries = null)
-        => RunCoreAsync([], program, errorsOnly: true, modules: modules, libraries: libraries, withRuns: inspect);
+        WorkspaceLibraries? libraries = null, IReadOnlyList<(string Name, string Source)>? classes = null)
+        => RunCoreAsync(classes ?? [], program, errorsOnly: true, modules: modules, libraries: libraries, withRuns: inspect);
 
     /// <summary>
     /// The project file of the workspace every run loads, which a client names the project by.
@@ -627,11 +643,12 @@ internal static class ModuleWorkspace
             hostProfile, moduleFiles, NullLogger<EnvironmentSessionProvider>.Instance, libraries?.Source, outside,
             // the real disk: the programs these tests run do their file I/O on real temporary files, which the modules' file system does not hold.
             sessionFileSystem: new System.IO.Abstractions.FileSystem());
+        sessionProvider.InProcessLibraries = libraries?.InProcessLibraries;
         var workspaceRoot = Wire.FileUri(Root);
         sessionProvider.Compose(project.ProjectInfo, workspaceRoot);
 
         // the run sessions of the host, given what the session is given as the environment host gives them, for a test that opens them.
-        using var runs = withRuns is null
+        await using var runs = withRuns is null
             ? null
             : new RunSessions(
                 sessionProvider, moduleFiles, NullLoggerFactory.Instance, Substitute.For<IErrorDetailsRecorder>(), libraries?.Source, outside);

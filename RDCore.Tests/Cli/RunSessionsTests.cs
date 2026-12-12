@@ -229,11 +229,11 @@ public sealed class RunSessionsTests
         {
             var session = await runs.OpenAsync(ProjectUri, CancellationToken.None);
 
-            Assert.IsTrue(runs.Close(session));
+            Assert.IsTrue(await runs.CloseAsync(session));
             var refused = await Assert.ThrowsExactlyAsync<RpcErrorException>(() => runs.ExecuteAsync(Run(session, "Show"), CancellationToken.None));
 
             Assert.AreEqual(RDCoreComponentErrors.UnknownSession, refused.Code);
-            Assert.IsFalse(runs.Close(session));
+            Assert.IsFalse(await runs.CloseAsync(session));
         });
 
     [TestMethod]

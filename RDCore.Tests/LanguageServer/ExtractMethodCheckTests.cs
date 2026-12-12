@@ -71,7 +71,7 @@ public sealed class ExtractMethodCheckTests
         var options = Options.Create(new SdkAppOptions { Workspace = new SdkWorkspaceOptions { WorkspaceUri = Root, Language = "vba" } });
         var rename = new RenameService(_documents, _parsing, OneProject.Composer(_documents, _parsing, libraries, options), libraries, options,
             NullLogger<RenameService>.Instance, OneProject.Registry());
-        _service = new ExtractMethodService(rename, _parsing, options);
+        _service = new ExtractMethodService(rename, _parsing, options, NoEditorDiagnostics.Service());
     }
 
     private static Uri Document(string fileName) => DocumentUri.From(Path.Combine(Root, fileName)).ToUri();

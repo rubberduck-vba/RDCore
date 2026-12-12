@@ -5,8 +5,8 @@
 [RDCore.HexIDE](https://github.com/rubberduck-vba/RDCore.HexIDE), y intègre RDCore.
 
 > [!NOTE]
-> **Le module d'extension est en pré-alpha.** Il fonctionne avec HexIDE v0.5.0 et les versions ultérieures, qui ont la prise en
-> charge des modules d'extension sur laquelle il repose.
+> **Le module d'extension est une version alpha.** Son [README](https://github.com/rubberduck-vba/RDCore.HexIDE#readme) indique la version de HexIDE
+> avec laquelle il fonctionne.
 
 ---
 ## Ce que fait le module d'extension
@@ -17,6 +17,8 @@
   et les autres fonctions de l'éditeur viennent de RDCore.
 - **Il offre le débogueur de RDCore à F5.** Un programme s'exécute et se débogue dans le _runtime_ de RDCore, avec points d'arrêt, exécution pas à
   pas et [Modifier et continuer](edit-and-continue.fr.md) sur les modifications enregistrées.
+  F5 est offert pour un projet RDCore, et pour un projet VB6 dont le `.vbp` nomme `RDCore` dans les `Targets` de sa section `[HexIDE]`
+  (`Targets=VB6;RDCore`), et l'exécution démarre le débogueur de RDCore sur le dossier du `.vbp`.
 - **Il installe la plateforme**, avec votre consentement : il télécharge la plateforme à partir des versions publiées de RDCore, la vérifie et la
   tient à jour.
 

@@ -141,7 +141,7 @@ public sealed class InlineMemberServiceTests
             .WithOutput(toClient.Writer)
             .WithServices(services => services
                 .AddSingleton<System.IO.Abstractions.IFileSystem>(new System.IO.Abstractions.FileSystem())
-                .AddPlatformCoordination(new Version(1, 0))
+                .AddPlatformCoordination(new Version(1, 0), runsOneProgram: false)
                 .AddSingleton(_options)
                 .AddSingleton(_documents)
                 .AddSingleton(_parsing)

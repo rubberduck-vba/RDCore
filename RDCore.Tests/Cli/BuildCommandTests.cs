@@ -524,13 +524,21 @@ public sealed class BuildCommandTests
     }
 
     // a Declare call is refused (error 70) where the policy the program was built with refuses library imports, or where the platform settings file of the
-    // folder it runs in does: the stricter of the two, which neither loosens. A folder with no such file leaves the build's policy as it is.
+    // folder it runs in does: the stricter of the two, which neither loosens. A folder with no such file leaves the build's policy as it is. A rule of the
+    // folder's for the library or its entry point decides as the platform's own does; one the policy finds wrong is written to the program's error output,
+    // once, and the rest of the policy decides.
     [TestMethod]
-    [DataRow(null, null, false, DisplayName = "built allowing, no settings file")]
-    [DataRow(null, "\"Mode\": \"Block\"", true, DisplayName = "built allowing, the folder blocking")]
-    [DataRow("Block", null, true, DisplayName = "built blocking, no settings file")]
-    [DataRow("Block", "\"Mode\": \"Allow\", \"Audit\": \"All\"", true, DisplayName = "built blocking, the folder allowing and recording")]
-    public async Task TheBuiltProgram_RunsUnderTheStricterOfItsBuildsPolicy_AndThePolicyOfItsFolder(string? built, string? deployed, bool refused)
+    [TestCategory(TestCategories.Slow)]
+    [DataRow(null, null, false, null, DisplayName = "built allowing, no settings file")]
+    [DataRow(null, "\"Mode\": \"Block\"", true, null, DisplayName = "built allowing, the folder blocking")]
+    [DataRow("Block", null, true, null, DisplayName = "built blocking, no settings file")]
+    [DataRow("Block", "\"Mode\": \"Allow\", \"Audit\": \"All\"", true, null, DisplayName = "built blocking, the folder allowing and recording")]
+    [DataRow(null, "\"Rules\": { \"no-such-library-quack!GetQuack\": { \"Mode\": \"Block\" } }", true, null,
+        DisplayName = "built allowing, the folder blocking the entry point")]
+    [DataRow(null, "\"Mode\": \"Block\", \"Rules\": { \"no-such-library-quack\": { \"Mode\": \"Allow\" } }", true, "'no-such-library-quack' of LibraryImports",
+        DisplayName = "built allowing, the folder blocking, its rule for the library less strict")]
+    public async Task TheBuiltProgram_RunsUnderTheStricterOfItsBuildsPolicy_AndThePolicyOfItsFolder(
+        string? built, string? deployed, bool refused, string? wrong)
     {
         CompiledExecutionTests.RequirePayloads();
         var fileSystem = Files(("Program.bas", Module("Program",
@@ -566,6 +574,61 @@ public sealed class BuildCommandTests
 
             Assert.AreEqual(0, exit, error.ToString());
             Assert.AreEqual(refused ? "True" : "False", output.ToString().Trim());
+            var written = error.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            Assert.HasCount(wrong is null ? 0 : 1, written, error.ToString());
+            if (wrong is not null)
+            {
+                Assert.Contains(wrong, written[0]);
+            }
+        }
+        finally
+        {
+            context.Unload();
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    // what a built program is told of a trusted library it keeps in the external host goes to its error stream: what it prints, which a script may read,
+    // is its own.
+    [TestMethod]
+    [TestCategory(TestCategories.Slow)]
+    public async Task TheBuiltProgram_IsToldOfATrustedLibraryItKeepsInTheExternalHost_OnItsErrorStream()
+    {
+        CompiledExecutionTests.RequirePayloads();
+        var library = OperatingSystem.IsWindows() ? "msvcrt" : OperatingSystem.IsMacOS() ? "libc.dylib" : "libc.so.6";
+        var entryPoint = OperatingSystem.IsWindows() ? "_getpid" : "getpid";
+        var fileSystem = Files(("Program.bas", Module("Program",
+            $"Private Declare PtrSafe Function ProcessId Lib \"{library}\" Alias \"{entryPoint}\" () As Long",
+            "Public Sub Main()",
+            "    Debug.Print ProcessId",
+            "End Sub",
+            "Private Sub NeverCalled()",
+            "    Dim x As Long",
+            "    Debug.Print VarPtr(x)",
+            "End Sub")));
+        var policy = new SdkExecutionPolicyOptions { LibraryImports = new() { TrustedLibraries = [library] } }.ToPolicy();
+        var (command, messages) = Command(fileSystem, environment: RuntimeEnvironmentProfile.Default with { Policy = policy });
+        Assert.AreEqual(0, await command.ExecuteAsync([Root, "--name", "Told", "--output", Output], CancellationToken.None),
+            string.Join("; ", messages.Select(message => message.Text)));
+
+        var folder = Directory.CreateTempSubdirectory("rdcore-built-notice-").FullName;
+        var settings = Path.Combine(folder, "platform-settings.json");
+        File.WriteAllText(settings, $$"""
+            { "Configuration": { "Environment": { "ExecutionPolicy": { "LibraryImports": { "TrustedLibraries": [ "{{library}}" ] } } } } }
+            """);
+        var context = new AssemblyLoadContext("built program", isCollectible: true);
+        try
+        {
+            var assembly = context.LoadFromStream(new MemoryStream(fileSystem.File.ReadAllBytes(Path.Combine(Output, "Told.dll"))));
+            var output = new StringWriter();
+            var error = new StringWriter();
+
+            var exit = await BuiltProgram.RunAsync(assembly, [], output, error, CancellationToken.None, settings: settings);
+
+            Assert.AreEqual(0, exit, error.ToString());
+            Assert.IsTrue(int.TryParse(output.ToString().Trim(), out _), $"the output is the program's alone: {output}");
+            StringAssert.Contains(error.ToString(), library);
+            StringAssert.Contains(error.ToString(), "VarPtr");
         }
         finally
         {

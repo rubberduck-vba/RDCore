@@ -938,6 +938,33 @@ namespace RDCore.Runtime {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to {0} is trusted, but runs in the external host: the program uses {1}, which gives addresses in the session&apos;s own memory, and native code in RDCore&apos;s process cannot read them..
+        /// </summary>
+        internal static string VBDeclare_TrustedGivesAddresses_Notice {
+            get {
+                return ResourceManager.GetString("VBDeclare_TrustedGivesAddresses_Notice", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The trusted libraries run in the external host: the program also declares what the settings do not trust or the policy refuses ({0}), and the handles a library gives out are valid only in the process that loaded it..
+        /// </summary>
+        internal static string VBDeclare_TrustedChainNotTrusted_Notice {
+            get {
+                return ResourceManager.GetString("VBDeclare_TrustedChainNotTrusted_Notice", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to {0} is trusted, but runs in the external host: the program&apos;s profile is {1}-bit, and RDCore&apos;s process is {2}-bit..
+        /// </summary>
+        internal static string VBDeclare_TrustedInExternalHost_Notice {
+            get {
+                return ResourceManager.GetString("VBDeclare_TrustedInExternalHost_Notice", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to RDCore cannot pass a procedure's address (AddressOf) to a native procedure: parameter '{1}' of '{0}' was given one, and native code would call it. The library was not the problem; nothing was called..
         /// </summary>
         internal static string VBDeclare_AddressOfNotPassed_Verbose {

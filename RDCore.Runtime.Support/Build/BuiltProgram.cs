@@ -60,10 +60,6 @@ internal sealed record class BuiltEnvironment(
         ErlAfterErrClear: ErlAfterErrClear, OperatingSystem: OperatingSystem,
         SourceLanguage: SupportedLanguages.TryGet(Language, out var language) ? language : null, RegionalSettings: Regional,
         Win64OnlySetOnWindows: Win64OnlySetOnWindows, Policy: BuildPolicy.Stricter(deployment));
-
-    // a composed program runs under the policy it was composed with: its host is where it runs. Not serialized: the profile is not encoded as JSON.
-    [System.Text.Json.Serialization.JsonIgnore]
-    public RuntimeEnvironmentProfile Profile => ProfileUnder(ExecutionPolicy.Default);
 }
 
 // a module of the project as the build read it: its name and its kind, which its source says and which the program cannot read where it runs. A file of
@@ -190,7 +186,15 @@ public static class BuiltProgram
         ILibrarySource? libraries, IReadOnlyList<LoadedExtensionLibrary>? extensions, string settings)
     {
         var image = ImageOf(program);
-        var profile = image.Environment.ProfileUnder(DeploymentPolicyIn(settings));
+        // what is wrong with a rule of the folder's settings is written once, on error, since nothing logs it here; each issue says what the policy does
+        // with it.
+        var deployment = DeploymentPolicyIn(settings, out var issues);
+        foreach (var issue in issues)
+        {
+            await error.WriteLineAsync(issue.ToString());
+        }
+
+        var profile = image.Environment.ProfileUnder(deployment);
         var errorDetails = new ErrorDetailsRecorder();
 
         var fileSystem = new FileSystem();
@@ -200,12 +204,15 @@ public static class BuiltProgram
             throw new InvalidDataException($"{program.GetName().Name} calls the library '{missing}' of an extension, which its folder does not hold.");
         }
 
-        var world = ProgramDialogs.DialogsOf(image.Project.Build, image.NativeDialogs, () => ConsoleDialogsOf(keys, output)) is { } dialogs
-            ? MachineExternal.World with { Interaction = dialogs }
-            : null;
+        // the program calls the libraries its policy trusts in its own process, which runs it alone. What it is told of them goes to its error stream, apart
+        // from what it prints, which a script may read.
+        var world = MachineExternal.InProcess(
+            ProgramDialogs.DialogsOf(image.Project.Build, image.NativeDialogs, () => ConsoleDialogsOf(keys, output)) is { } dialogs
+                ? MachineExternal.World with { Interaction = dialogs }
+                : MachineExternal.World) with { Notices = error };
         using var provider = new EnvironmentSessionProvider(profile, fileSystem, NullLogger<EnvironmentSessionProvider>.Instance,
             libraries ?? new DirectoryLibrarySource(fileSystem, Path.Combine(AppContext.BaseDirectory, LibrariesFolder)),
-            extensions.Count > 0 ? (world ?? MachineExternal.World) with { ExtensionLibraries = extensions } : world);
+            extensions.Count > 0 ? world with { ExtensionLibraries = extensions } : world);
         provider.Compose(image.Project, image.Root, BuiltModule.Known(image.Modules), image.ReferencedProjects);
         // App is the program's executable, or its assembly when it runs with dotnet; it is another instance when one of the same executable holds its name.
         var executable = ExecutableOf(program) ?? Path.Combine(AppContext.BaseDirectory, program.GetName().Name!);
@@ -253,13 +260,13 @@ public static class BuiltProgram
     }
 
     // the execution policy where the program runs: the platform settings file of its folder, which is its platform root, read as the platform reads its own
-    // (only that file sets the policy); a pass-through policy where the folder has none.
-    private static ExecutionPolicy DeploymentPolicyIn(string settings)
+    // (only that file sets the policy); a pass-through policy where the folder has none. issues: what is wrong with its rules.
+    private static ExecutionPolicy DeploymentPolicyIn(string settings, out IReadOnlyList<ExecutionPolicyIssue> issues)
     {
         var bound = new SdkAppOptions();
         new ConfigurationBuilder().AddPlatformSettings(settings, SettingsSchema.Platform).Build()
             .GetSection(SettingsSchema.Root).Bind(bound);
-        return bound.Environment.ExecutionPolicy.ToPolicy();
+        return bound.Environment.ExecutionPolicy.ToPolicy(out issues);
     }
 
     internal static BuiltProgramImage ImageOf(Assembly program)

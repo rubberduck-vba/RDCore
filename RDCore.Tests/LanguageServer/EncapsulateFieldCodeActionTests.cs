@@ -337,12 +337,14 @@ public sealed class EncapsulateFieldCodeActionTests
             new() { Id = EncapsulateFieldService.BackingFieldChoice, Value = "hidden" },
         ];
 
-        var checkedName = await new RefactorIdentifierCheckHandler(new ExtractMethodService(_rename, _parsing, _options), _capabilities, Sut()).Handle(
+        var checkedName = await new RefactorIdentifierCheckHandler(
+            new ExtractMethodService(_rename, _parsing, _options, NoEditorDiagnostics.Service()), _capabilities, Sut()).Handle(
             new RefactorCheckIdentifierRequest { Kind = RefactoringKinds.EncapsulateField, Uri = Document.ToUri(), Range = range, Answers = answers }, CancellationToken.None);
         Assert.AreEqual("encapsulateField.nameTaken", checkedName.Notices.Single().Code);
 
         answers[1] = new() { Id = EncapsulateFieldService.BackingFieldChoice, Value = "mTotal" };
-        var applied = await new RefactorApplyHandler(new ExtractMethodService(_rename, _parsing, _options), _capabilities, Sut()).Handle(
+        var applied = await new RefactorApplyHandler(
+            new ExtractMethodService(_rename, _parsing, _options, NoEditorDiagnostics.Service()), _capabilities, Sut()).Handle(
             new RefactorApplyRequest { Kind = RefactoringKinds.EncapsulateField, Uri = Document.ToUri(), Range = range, Answers = answers }, CancellationToken.None);
         Assert.IsTrue(applied.Documents.Single().Edits.Any(each => each.NewText.Contains("Private mTotal As Long")));
     }
@@ -356,16 +358,18 @@ public sealed class EncapsulateFieldCodeActionTests
         Assert.AreEqual(RefactoringCommands.Refactor, action.Command!.Name);
 
         var range = new RDCore.SDK.Model.Source.SourceRange(2, 8, 2, 8);
-        var prepared = await new RefactorPrepareHandler(new ExtractMethodService(_rename, _parsing, _options), _capabilities, Sut()).Handle(
+        var prepared = await new RefactorPrepareHandler(
+            new ExtractMethodService(_rename, _parsing, _options, NoEditorDiagnostics.Service()), _capabilities, Sut()).Handle(
             new RefactorPrepareRequest { Kind = RefactoringKinds.EncapsulateField, Uri = Document.ToUri(), Range = range }, CancellationToken.None);
         Assert.AreEqual(EncapsulateFieldService.PassedByRefCode, prepared.Notices.Single().Code);
 
-        var applied = await new RefactorApplyHandler(new ExtractMethodService(_rename, _parsing, _options), _capabilities, Sut()).Handle(
+        var applied = await new RefactorApplyHandler(
+            new ExtractMethodService(_rename, _parsing, _options, NoEditorDiagnostics.Service()), _capabilities, Sut()).Handle(
             new RefactorApplyRequest { Kind = RefactoringKinds.EncapsulateField, Uri = Document.ToUri(), Range = range, Accepted = [EncapsulateFieldService.PassedByRefCode] },
             CancellationToken.None);
         Assert.IsTrue(applied.Documents.Single().Edits.Any(each => each.NewText.Contains("Public Property Get count() As Long")));
 
-        var apply = new RefactorApplyHandler(new ExtractMethodService(_rename, _parsing, _options), _capabilities, Sut());
+        var apply = new RefactorApplyHandler(new ExtractMethodService(_rename, _parsing, _options, NoEditorDiagnostics.Service()), _capabilities, Sut());
         await Assert.ThrowsExactlyAsync<RpcErrorException>(() => apply.Handle(
             new RefactorApplyRequest { Kind = RefactoringKinds.EncapsulateField, Uri = Document.ToUri(), Range = range }, CancellationToken.None));
     }
@@ -374,7 +378,8 @@ public sealed class EncapsulateFieldCodeActionTests
 
     private CodeActionHandler Handler(bool showsDisabled = false, bool resolvesEdits = false, bool annotations = false)
     {
-        var handler = new CodeActionHandler(_rename, _documents, new System.IO.Abstractions.TestingHelpers.MockFileSystem(), new ExtractMethodService(_rename, _parsing, _options),
+        var handler = new CodeActionHandler(_rename, _documents, new System.IO.Abstractions.TestingHelpers.MockFileSystem(),
+            new ExtractMethodService(_rename, _parsing, _options, NoEditorDiagnostics.Service()),
             new MoveMemberService(_rename, _parsing), _capabilities, new OmniSharp.Extensions.LanguageServer.Protocol.Serialization.LspSerializer(), encapsulateField: Sut());
         ((IRegistration<CodeActionRegistrationOptions, CodeActionCapability>)handler).GetRegistrationOptions(new(), new ClientCapabilities
         {

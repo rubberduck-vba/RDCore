@@ -1,10 +1,12 @@
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using RDCore.Runtime.LanguageCore.StdLib;
+using RDCore.Runtime.Semantics;
 using RDCore.Runtime.Support.Host.Symbols;
 using RDCore.Runtime.Execution;
 using RDCore.Runtime.Execution.External.Application;
 using RDCore.External;
+using RDCore.External.Native;
 using RDCore.External.Settings;
 using RDCore.SDK.Extensibility.Diagnostics;
 using RDCore.SDK.Model.AST.Declarations;
@@ -107,6 +109,14 @@ public interface IEnvironmentSessionProvider
     IHostInteractionChannel? Interaction { get; set; }
 
     /// <summary>
+    /// What a session composed after it is set calls the native libraries its execution policy trusts through
+    /// (<see cref="ExternalWorld.InProcessLibraries"/>): set by a host that runs one program, as the client that started it allows (an environment host
+    /// started for one debug launch);
+    /// <see langword="null"/>, the libraries of <see cref="Outside"/>, for any other.
+    /// </summary>
+    INativeLibraryHost? InProcessLibraries { get; set; }
+
+    /// <summary>
     /// Where a handler of an event of the session that stops while no program runs is told, as the request that runs a program answers where it waits: whoever
     /// owns the connection to the language server sets it, and it answers whether somebody takes the stop. While it is <see langword="null"/>, such a handler is
     /// stopped by a <c>Stop</c> and a breakpoint, as a program that is not under a debugger is.
@@ -134,6 +144,16 @@ public interface IEnvironmentSessionProvider
     /// The owner of the program that runs in the composed session. Replaced each time the session is composed.
     /// </summary>
     ProgramExecution Execution { get; }
+
+    /// <summary>
+    /// Lets go of what the program holds, as a reset does: the objects of its module variables run their <c>Terminate</c>, while the session can still run
+    /// code, and the session is wiped. A session in which a program runs is refused, and kept.
+    /// </summary>
+    /// <param name="errorDetails">What the <c>Terminate</c> handlers record the details of their errors in.</param>
+    /// <param name="token">Cuts the release short: the session is wiped all the same, and runs no more <c>Terminate</c>.</param>
+    /// <param name="first">What the host holds of the program, let go of before the module variables; nothing when omitted.</param>
+    /// <returns>What the <c>Terminate</c> handlers printed, and the error one left unhandled; a refusal while a program is running.</returns>
+    Task<ExecuteResult> ReleaseAsync(IErrorDetailsRecorder errorDetails, CancellationToken token, Action<IRuntimeSession>? first = null);
 
     /// <summary>
     /// What a program reaches outside the platform - the automation servers that the objects of a referenced library are held by, the native libraries
@@ -198,7 +218,7 @@ public sealed class EnvironmentSessionProvider(
     // what the session's file statements act on, its current directory included; omitted, the file system the modules are read from.
     IFileSystem? sessionFileSystem = null,
     // the workspace's settings, which say the files that declare modules in blocks; omitted, the defaults.
-    IOptions<SdkAppOptions>? options = null) : IEnvironmentSessionProvider, IDisposable
+    IOptions<SdkAppOptions>? options = null) : IEnvironmentSessionProvider, IDisposable, IAsyncDisposable
 {
     private readonly SdkWorkspaceOptions _workspace = options?.Value.Workspace ?? new();
     private IRuntimeSession? _session;
@@ -212,6 +232,9 @@ public sealed class EnvironmentSessionProvider(
 
     /// <inheritdoc/>
     public IHostInteractionChannel? Interaction { get; set; }
+
+    /// <inheritdoc/>
+    public INativeLibraryHost? InProcessLibraries { get; set; }
 
     /// <inheritdoc/>
     public bool IsComposed => Composed is not null;
@@ -557,7 +580,61 @@ public sealed class EnvironmentSessionProvider(
         Image.Semantics.StopEvaluations();
     }
 
+    /// <summary>
+    /// Lets go of the session's own resources only: no <c>Terminate</c> runs for what the program holds (<see cref="DisposeAsync()"/> does that).
+    /// </summary>
     public void Dispose() => LeaveSession();
+
+    /// <summary>
+    /// Disposes the session as the host's container does at shutdown: what the program holds is let go of first, as a recorder-less dispose of a machine
+    /// is, and what a <c>Terminate</c> prints is dropped.
+    /// </summary>
+    public ValueTask DisposeAsync() => DisposeAsync(new ErrorDetailsRecorder());
+
+    /// <summary>
+    /// Lets go of what the program holds, as a reset does: the objects of its module variables run their <c>Terminate</c>, while the session can still run
+    /// code. An error one leaves unhandled ends the release there, and the wipe lets go of the rest, as a reset's does.
+    /// </summary>
+    /// <param name="errorDetails">What the <c>Terminate</c> handlers record the details of their errors in.</param>
+    /// <param name="token">Cuts the release short: the session is wiped all the same, and runs no more <c>Terminate</c>.</param>
+    /// <param name="first">What the host holds of the program, let go of before the module variables; nothing when omitted.</param>
+    /// <returns>What the <c>Terminate</c> handlers printed, and the error one left unhandled; a refusal while a program is running.</returns>
+    public Task<ExecuteResult> ReleaseAsync(IErrorDetailsRecorder errorDetails, CancellationToken token, Action<IRuntimeSession>? first = null)
+        => Execution.ResetAsync(RuntimeExecutionPipeline.Create(Session, Image, errorDetails, token, outside: Outside), token, first ?? (_ => { }));
+
+    /// <summary>
+    /// Lets go of what the program holds (<see cref="ReleaseAsync"/>), then disposes the session's own resources (<see cref="Dispose"/>), which a
+    /// session that was composed and never ran a program does too.
+    /// </summary>
+    /// <param name="errorDetails">See <see cref="ReleaseAsync"/>.</param>
+    /// <param name="first">See <see cref="ReleaseAsync"/>.</param>
+    /// <remarks>
+    /// What the <c>Terminate</c> handlers printed, and the error one left unhandled, are logged. A session in which a program runs is refused the release,
+    /// runs no <c>Terminate</c>, and is disposed all the same.
+    /// </remarks>
+    public async ValueTask DisposeAsync(IErrorDetailsRecorder errorDetails, Action<IRuntimeSession>? first = null)
+    {
+        try
+        {
+            if (IsComposed && await ReleaseAsync(errorDetails, CancellationToken.None, first) is { } released)
+            {
+                if (released.Output.Count > 0 && logger.IsEnabled(LogLevel.Information))
+                {
+                    logger.LogInformation("🧹 A session was let go of; its objects printed: {output}", string.Join(" | ", released.Output));
+                }
+
+                if (released.Outcome is ExecutionOutcome.RuntimeError && logger.IsEnabled(LogLevel.Warning))
+                {
+                    logger.LogWarning("🧹 A Terminate left error {number} unhandled as a session was let go of: {message}",
+                        released.ErrorNumber, released.ErrorMessage);
+                }
+            }
+        }
+        finally
+        {
+            Dispose();
+        }
+    }
 
     // the settings are the workspace's (RD-VBAL 2.1.1), and a dialog is the client's to answer when it shows dialogs, the platform's when it does not.
     private ExternalWorld ComposeWorld(RDCoreProject project, Uri workspaceRoot)
@@ -570,6 +647,7 @@ public sealed class EnvironmentSessionProvider(
             DialogTitle = project.Name is { Length: > 0 } name ? name : host.DialogTitle,
             WorkspaceSettings = settings,
             ProgramSettings = MachinePlatform.ProgramSettings(_environment, settings),
+            InProcessLibraries = InProcessLibraries ?? host.InProcessLibraries,
         };
     }
 }

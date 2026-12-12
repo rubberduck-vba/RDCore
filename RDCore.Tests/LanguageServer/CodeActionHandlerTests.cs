@@ -91,7 +91,8 @@ public sealed class CodeActionHandlerTests
     private CodeActionHandler Handler()
     {
         var rename = Rename();
-        return new CodeActionHandler(rename, _documents, new System.IO.Abstractions.TestingHelpers.MockFileSystem(), new ExtractMethodService(rename, _parsing, AppOptions()),
+        return new CodeActionHandler(rename, _documents, new System.IO.Abstractions.TestingHelpers.MockFileSystem(),
+            new ExtractMethodService(rename, _parsing, AppOptions(), NoEditorDiagnostics.Service()),
             new MoveMemberService(rename, _parsing), _capabilities, new OmniSharp.Extensions.LanguageServer.Protocol.Serialization.LspSerializer(), _projectFiles,
             _libraries, closerToUsage: new MoveCloserToUsageService(rename), parameterReorder: new ParameterReorderService(rename));
     }
@@ -551,9 +552,13 @@ public sealed class CodeActionHandlerTests
         var at = new RDCore.SDK.Model.Source.SourceRange(1, 12, 1, 12);
 
         var offered = await ActionsAsync(document, new Range(1, 12, 1, 12), null);
-        var prepared = await new RefactorPrepareHandler(new ExtractMethodService(rename, _parsing, AppOptions()), _capabilities, parameterReorder: new ParameterReorderService(rename)).Handle(
+        var prepared = await new RefactorPrepareHandler(
+            new ExtractMethodService(rename, _parsing, AppOptions(), NoEditorDiagnostics.Service()), _capabilities,
+            parameterReorder: new ParameterReorderService(rename)).Handle(
             new RDCore.SDK.Platform.Protocol.RefactorPrepareRequest { Kind = RefactoringKinds.ReorderParameters, Uri = document.ToUri(), Range = at }, CancellationToken.None);
-        var applied = await new RefactorApplyHandler(new ExtractMethodService(rename, _parsing, AppOptions()), _capabilities, parameterReorder: new ParameterReorderService(rename)).Handle(
+        var applied = await new RefactorApplyHandler(
+            new ExtractMethodService(rename, _parsing, AppOptions(), NoEditorDiagnostics.Service()), _capabilities,
+            parameterReorder: new ParameterReorderService(rename)).Handle(
             new RDCore.SDK.Platform.Protocol.RefactorApplyRequest
             {
                 Kind = RefactoringKinds.ReorderParameters,

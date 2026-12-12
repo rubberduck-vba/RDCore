@@ -1,10 +1,13 @@
-﻿using RDCore.External.Automation;
+﻿using RDCore.External;
+using RDCore.External.Automation;
 using RDCore.External.Native;
 using RDCore.External.Protocol;
+using RDCore.Runtime.LanguageCore.Instructions;
 using RDCore.Runtime.Execution.External.Automation;
 using RDCore.SDK;
 using RDCore.SDK.Model;
 using RDCore.SDK.Model.Errors;
+using RDCore.SDK.Model.Symbols.Abstract;
 using RDCore.SDK.Model.Symbols.VBProject;
 using RDCore.SDK.Model.Types;
 using RDCore.SDK.Model.Types.Abstract;
@@ -57,8 +60,11 @@ namespace RDCore.Runtime.Execution.External.Native;
 /// </para>
 /// </remarks>
 /// <param name="session">The session whose programs make the calls.</param>
-/// <param name="libraries">What makes the calls.</param>
-public sealed class DeclaredProcedureProvider(IRuntimeSession session, INativeLibraryHost libraries) : IExternalCallProvider
+/// <param name="world">What makes the calls: its <see cref="ExternalWorld.Libraries"/>, or for a library the policy trusts, its
+/// <see cref="ExternalWorld.InProcessLibraries"/> where the host allows them.</param>
+/// <param name="bodies">Every procedure's lowered body: what decides whether the session's trusted libraries may run in process.</param>
+public sealed class DeclaredProcedureProvider(IRuntimeSession session, ExternalWorld world, IReadOnlyDictionary<SemanticId, InstructionList> bodies)
+    : IExternalCallProvider
 {
     /// <inheritdoc/>
     public bool CanDispatch(ExternalCallRequest request) => request.IsLibraryImport;
@@ -67,12 +73,8 @@ public sealed class DeclaredProcedureProvider(IRuntimeSession session, INativeLi
     public RuntimeSemanticsEvaluationResult Dispatch(ExternalCallRequest request, IRuntimeSymbolResolver resolver)
     {
         var member = request.Member;
-        var entryPoint = member switch
-        {
-            VBExternalFunctionMemberSymbol { Alias: { Length: > 0 } alias } => alias,
-            VBExternalSubMemberSymbol { Alias: { Length: > 0 } alias } => alias,
-            _ => member.Name,
-        };
+        // as written: the binder looks the entry point up by its case.
+        var entryPoint = ExecutionTarget.EntryPointOf(member) ?? member.Name;
 
         var parameters = MemberParameters.Of(member);
         var arguments = new NativeArgument[parameters.Length];
@@ -88,7 +90,11 @@ public sealed class DeclaredProcedureProvider(IRuntimeSession session, INativeLi
             }
         }
 
-        ShareBlocks(arguments, takeBacks, places);
+        // only a place in an array's or a record's data can share a block.
+        if (Array.Exists(places, static place => place is not null))
+        {
+            ShareBlocks(arguments, takeBacks, places);
+        }
 
         var declared = member is VBExternalFunctionMemberSymbol { ResolvedType: var type } ? type : VBVoidType.TypeInfo;
         if (SlotOf(declared) is not { } returns)
@@ -99,7 +105,7 @@ public sealed class DeclaredProcedureProvider(IRuntimeSession session, INativeLi
         NativeCallResult result;
         try
         {
-            result = libraries.Call(new NativeCallParams
+            result = LibrariesOf(request).Call(new NativeCallParams
             {
                 Library = request.Library!,
                 EntryPoint = entryPoint,
@@ -143,6 +149,51 @@ public sealed class DeclaredProcedureProvider(IRuntimeSession session, INativeLi
             => RuntimeSemanticsEvaluationResult.Error(VBRuntimeErrorInfo.For(error, request.CallSite, string.Format(CultureInfo.CurrentCulture, verbose, parts)));
     }
 
+    // the process a call is made in: the one that runs the program for a library the execution policy trusts, a function of it the policy has not withdrawn,
+    // where the host allows it and the session has no reason to keep it out (SessionTrustedLibraries.WhyExternal: the profile's bitness, an address of its
+    // own, what it declares that the settings do not trust or the policy refuses); the external host for any other call. A trusted library kept out is said
+    // once a session, and what the settings do not trust once.
+    private INativeLibraryHost LibrariesOf(ExternalCallRequest request)
+    {
+        if (world.InProcessLibraries is not { } inProcess || ExecutionTarget.Of(request.Member) is not { } target
+            || !session.Environment.ExecutionPolicy.Trusts(target))
+        {
+            return world.Libraries;
+        }
+
+        var trusted = SessionTrustedLibraries.Of(session);
+        var notice = trusted.Decide(session, bodies) switch
+        {
+            null => null,
+            (TrustedDeclareHostReason.OtherBitness, _) => string.Format(CultureInfo.CurrentCulture, Exceptions.VBDeclare_TrustedInExternalHost_Notice,
+                target.Library, session.Environment.Is64Bit ? 64 : 32, Environment.Is64BitProcess ? 64 : 32),
+            (TrustedDeclareHostReason.GivesAnAddress, var site) => string.Format(CultureInfo.CurrentCulture,
+                Exceptions.VBDeclare_TrustedGivesAddresses_Notice, target.Library, site),
+            (TrustedDeclareHostReason.UntrustedLibraryDeclared, var untrusted) => string.Format(CultureInfo.CurrentCulture,
+                Exceptions.VBDeclare_TrustedChainNotTrusted_Notice, untrusted),
+            (var other, _) => throw new System.Diagnostics.UnreachableException($"no notice for {other}"),
+        };
+        if (notice is null)
+        {
+            return inProcess;
+        }
+
+        if (trusted.IsFirstNotice(notice))
+        {
+            if (world.Notices is { } notices)
+            {
+                notices.WriteLine(notice);
+            }
+            else
+            {
+                session.Output.Write(notice);
+                session.Output.WriteLine();
+            }
+        }
+
+        return world.Libraries;
+    }
+
     // places in one variable's data are places in one block, as MS-VBA passes each where it is: two elements of one array, two fields of one record, a
     // record and a field of it, a field of a record inside it, an element and a field of another element. The function copies between them in the copy of
     // the outermost variable any of them is in, given to the first of them, and what it left there is taken back once, through that one.
@@ -168,8 +219,7 @@ public sealed class DeclaredProcedureProvider(IRuntimeSession session, INativeLi
 
         for (var root = 0; root < arguments.Length; root++)
         {
-            var sharing = Enumerable.Range(0, arguments.Length).Where(index => roots[index]?.Root == root).ToArray();
-            if (sharing.Length < 2)
+            if (Sharing(roots, root) is not { } sharing)
             {
                 continue;
             }
@@ -186,10 +236,46 @@ public sealed class DeclaredProcedureProvider(IRuntimeSession session, INativeLi
 
         // how many bytes into an argument's copy a record or an array is, if it is in it.
         int? At(int index, object holder)
-            => places[index]?.FindIndex(place => ReferenceEquals(place.Holder, holder)) is { } found and >= 0 ? places[index]![found].Offset : null;
+        {
+            for (var place = 0; place < (places[index]?.Count ?? 0); place++)
+            {
+                if (ReferenceEquals(places[index]![place].Holder, holder))
+                {
+                    return places[index]![place].Offset;
+                }
+            }
+
+            return null;
+        }
 
         // whether one argument's variable holds the other's, and is not the same.
         bool Outside(int outer, int inner) => At(outer, places[inner]![0].Holder) is not null && At(inner, places[outer]![0].Holder) is null;
+    }
+
+    // the arguments whose places are in the copy of one root, in order; none when fewer than two are, which share nothing.
+    private static int[]? Sharing((int Root, int At)?[] roots, int root)
+    {
+        var count = 0;
+        foreach (var placed in roots)
+        {
+            count += placed?.Root == root ? 1 : 0;
+        }
+
+        if (count < 2)
+        {
+            return null;
+        }
+
+        var sharing = new int[count];
+        for (var (index, next) = (0, 0); index < roots.Length; index++)
+        {
+            if (roots[index]?.Root == root)
+            {
+                sharing[next++] = index;
+            }
+        }
+
+        return sharing;
     }
 
     // how an argument is handed to the function, and what takes back into the variable it names, if it names one, what the function left in it; and, for a

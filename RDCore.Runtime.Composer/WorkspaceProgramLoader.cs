@@ -73,7 +73,7 @@ internal sealed class WorkspaceProgramLoader(
         }
         catch
         {
-            provider.Dispose();
+            await provider.DisposeAsync(errorDetails);
             throw;
         }
     }

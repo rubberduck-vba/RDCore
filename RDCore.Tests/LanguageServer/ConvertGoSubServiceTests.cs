@@ -97,7 +97,7 @@ public sealed class ConvertGoSubServiceTests
 
     private static Uri Document => DocumentUri.From(Path.Combine(Root, "Main.bas")).ToUri();
 
-    private ExtractMethodService Sut() => new(_rename, _parsing, _options);
+    private ExtractMethodService Sut() => new(_rename, _parsing, _options, NoEditorDiagnostics.Service());
 
     private static SourceRange At(int line, int character) => new(line, character, line, character);
 

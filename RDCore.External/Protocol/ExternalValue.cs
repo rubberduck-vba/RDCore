@@ -154,6 +154,13 @@ public sealed record class ExternalValue
     public string[]? Texts { get; init; }
 
     /// <summary>
+    /// The memory of a record's runs that cross as their memory (<see cref="NativeField.AsBytes"/>), one after the other in the order of its fields,
+    /// beside the values of its other fields: in <see cref="NativeRecord.Values"/>, or in what the function left in them.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public byte[]? Bytes { get; init; }
+
+    /// <summary>
     /// What a <see cref="ExternalValueKind.SessionObject"/> pictures, when it is a picture of the session's (<see cref="Automation.SessionObjectReference.Picture"/>).
     /// </summary>
     public Automation.SessionPicture? Picture { get; init; }
@@ -162,6 +169,10 @@ public sealed record class ExternalValue
     /// What a <see cref="ExternalValueKind.SessionObject"/> holds, when it is a font of the session's (<see cref="Automation.SessionObjectReference.Font"/>).
     /// </summary>
     public Automation.SessionFont? Font { get; init; }
+
+    // Empty: what a message's value property starts as, and what Empty crosses as. One serves them all: its properties are init-only and its arrays and
+    // objects null, so nothing in it can be written into, and reading a message's JSON replaces a property's value with the one it reads.
+    internal static ExternalValue Empty { get; } = new();
 }
 
 /// <summary>
@@ -182,7 +193,7 @@ public static class ExternalValues
     /// <param name="handleOf">The handle of an object, which is how an object crosses.</param>
     public static ExternalValue ToWire(object? value, Func<object, long> handleOf) => value switch
     {
-        null => new() { Kind = ExternalValueKind.Empty },
+        null => ExternalValue.Empty,
         DBNull => new() { Kind = ExternalValueKind.Null },
         Missing => new() { Kind = ExternalValueKind.Missing },
         // CA1416: a DispatchWrapper is the neutral value of an object reference on both ends of the wire. Only wrapping an object asks COM for its IDispatch;
@@ -354,6 +365,26 @@ public static class ExternalValues
             array.SetValue(elements[index++], subscripts);
         }
     }
+
+    /// <summary>
+    /// Writes the values of a record's fields that cross as values, beside the memory of its runs that cross as their memory: an array of the values, or
+    /// <see cref="ExternalValueKind.Empty"/> when no field crosses as a value.
+    /// </summary>
+    /// <param name="values">The values, in the order of the record's fields.</param>
+    /// <param name="bytes">The memory of the record's runs, one after the other; none when it has none.</param>
+    /// <param name="handleOf">The handle of an object, which is how an object crosses.</param>
+    public static ExternalValue FieldsToWire(object?[] values, byte[]? bytes, Func<object, long> handleOf)
+        => values.Length == 0 ? new() { Bytes = bytes } : ToWire(values, handleOf) with { Bytes = bytes };
+
+    /// <summary>
+    /// Reads back the values of a record's fields that <see cref="FieldsToWire"/> wrote: none for <see cref="ExternalValueKind.Empty"/>.
+    /// </summary>
+    /// <param name="value">The values, as they crossed.</param>
+    /// <param name="objectOf">The object a handle is the handle of.</param>
+    /// <returns>The values, in the order of the record's fields; <see langword="null"/> when <paramref name="value"/> is neither an array
+    /// nor <see cref="ExternalValueKind.Empty"/>.</returns>
+    public static object?[]? FieldsFromWire(ExternalValue value, Func<long, object> objectOf)
+        => value.Kind == ExternalValueKind.Empty ? [] : FromWire(value, objectOf) as object?[];
 
     /// <summary>
     /// Reads a value back.

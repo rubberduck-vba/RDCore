@@ -108,8 +108,8 @@ public sealed class CompiledWithOpenerTests
             "End Function"), "Missing", "91", recoveries: 1);
 
     // a With block inside another, of what a Property Get of the outer block's object returns: compiled code opens both, the inner block holding the child,
-    // and the outer block's object found again after the inner End With. The recovery is the Let of the inner block's member, which the analysis binds
-    // late.
+    // and the outer block's object found again after the inner End With. The inner block's member is bound in both blocks, of the class .Child returns,
+    // and read by compiled code too: nothing is handed to the interpreter.
     [TestMethod]
     public async Task ANestedWith_OfWhatAMemberOfTheOuterObjectReturns_IsOpenedByCompiledCode()
         => await AssertWithAsync(Program(
@@ -126,7 +126,7 @@ public sealed class CompiledWithOpenerTests
             "        End With",
             "        Nested = Nested + .N",
             "    End With",
-            "End Function"), "Nested", "33 gone 3;gone 30;", recoveries: 1);
+            "End Function"), "Nested", "33 gone 3;gone 30;", recoveries: 0);
 
     // an Exit Function from inside a With block of an object made with New: the block holds it until the activation lets go of what it holds, as it
     // returns, where its Terminate runs, before the caller goes on. Nothing is handed to the interpreter.

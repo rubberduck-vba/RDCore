@@ -17,7 +17,8 @@ namespace RDCore.External.Native;
 /// <c>VARIANT</c> - and to say afterwards what the function left in the arguments that are variables.
 /// </para>
 /// <para>
-/// ⚠️ Native code is native code: a function declared wrongly can corrupt the process or end it. That is why this runs in the external host.
+/// ⚠️ Native code is native code: a function declared wrongly can corrupt the process or end it. That is why this runs in the external host, except for
+/// the libraries the execution policy trusts, which a host that runs one program calls in its own process (<see cref="ExternalWorld.InProcessLibraries"/>).
 /// </para>
 /// </remarks>
 /// <param name="platform">What a call needs of the platform beyond a function and its arguments.</param>
@@ -39,10 +40,18 @@ public sealed class NativeCallService(INativePlatform platform) : INativeLibrary
             return new NativeCallResult { Lookup = lookup };
         }
 
-        var frame = new Frame(platform, CodePagesEncodingProvider.Instance.GetEncoding(call.AnsiCodePage) ?? Encoding.Latin1);
+        var frame = Frame.Take(platform, CodePagesEncodingProvider.Instance.GetEncoding(call.AnsiCodePage) ?? Encoding.Latin1);
         try
         {
-            if (!call.Arguments.All(frame.TryPass) || frame.TypeOf(call.Returns) is not { } returns)
+            foreach (var argument in call.Arguments)
+            {
+                if (!frame.TryPass(argument))
+                {
+                    return new NativeCallResult { Lookup = NativeLookup.Unsupported };
+                }
+            }
+
+            if (frame.TypeOf(call.Returns) is not { } returns)
             {
                 return new NativeCallResult { Lookup = NativeLookup.Unsupported };
             }
@@ -62,27 +71,93 @@ public sealed class NativeCallService(INativePlatform platform) : INativeLibrary
         }
     }
 
-    // One call's arguments as the function takes them, the memory they live in for the length of the call, and what the function left in them.
+    // what memory the system gives is zeroed from: it is never written.
+    private static readonly byte[] Zeros = new byte[4096];
+
+    // memory the system gave, zeroed from Zeros in as many copies as its length takes: no array is made as long as it is.
+    internal static void Zero(IntPtr at, int size)
+    {
+        for (var done = 0; done < size; done += Zeros.Length)
+        {
+            Marshal.Copy(Zeros, 0, at + done, Math.Min(Zeros.Length, size - done));
+        }
+    }
+
+    // One call's arguments as the function takes them, the memory they live in for the length of the call, and what the function left in them. A thread
+    // keeps its frame for its next call, lists and cells and all; a call made while the thread's frame is in use, a callback's own, gets a frame of its own.
     private sealed class Frame(INativePlatform platform, Encoding ansi)
     {
+        [ThreadStatic]
+        private static Frame? t_kept;
+
         private readonly List<Type> _slots = [];
-        private readonly List<object?> _values = [];
         private readonly List<Func<ExternalValue>?> _written = [];
         private readonly List<Action> _free = [];
         private readonly Dictionary<int, IntPtr> _records = [];
+        private object?[] _arguments = [];
 
-        public Type[] Slots => [.. _slots];
+        // the cells of the arguments passed by their address that fit, side by side, 8 bytes apart: memory the collector never moves.
+        private readonly byte[] _cells = GC.AllocateArray<byte>(256, pinned: true);
+        private int _cellsUsed;
 
-        public object?[] Values => [.. _values];
+        public static Frame Take(INativePlatform platform, Encoding ansi)
+        {
+            var frame = t_kept ?? new Frame(platform, ansi);
+            t_kept = null;
+            frame.For(platform, ansi);
+            return frame;
+        }
 
-        public ExternalValue[] Written() => [.. _written.Select(read => read?.Invoke() ?? new ExternalValue())];
+        public ReadOnlySpan<Type> Slots => CollectionsMarshal.AsSpan(_slots);
 
+        // the arguments, from the first; what follows them is null.
+        public object?[] Values => _arguments;
+
+        public ExternalValue[] Written()
+        {
+            var written = new ExternalValue[_written.Count];
+            for (var index = 0; index < written.Length; index++)
+            {
+                written[index] = _written[index]?.Invoke() ?? new ExternalValue();
+            }
+
+            return written;
+        }
+
+        // what the call held is let go of, and the frame is the thread's again.
         public void Free()
         {
             foreach (var free in _free)
             {
                 free();
             }
+
+            _slots.Clear();
+            _written.Clear();
+            _free.Clear();
+            _records.Clear();
+            Array.Clear(_arguments);
+            _cellsUsed = 0;
+            t_kept = this;
+        }
+
+        private void For(INativePlatform calling, Encoding encoding) => (platform, ansi) = (calling, encoding);
+
+        // a cell zeroed for the length of the call: the frame's own while it has room, the system's past that.
+        private IntPtr Cell(int size)
+        {
+            var at = (_cellsUsed + 7) & ~7;
+            if (at + size <= _cells.Length)
+            {
+                _cellsUsed = at + size;
+                _cells.AsSpan(at, size).Clear();
+                return Marshal.UnsafeAddrOfPinnedArrayElement(_cells, at);
+            }
+
+            var cell = Marshal.AllocHGlobal(size);
+            _free.Add(() => Marshal.FreeHGlobal(cell));
+            Zero(cell, size);
+            return cell;
         }
 
         public bool TryPass(NativeArgument argument)
@@ -125,11 +200,17 @@ public sealed class NativeCallService(INativePlatform platform) : INativeLibrary
             }
 
             var fields = record.Fields;
-            var block = Marshal.AllocHGlobal(Math.Max(record.Size, 1));
-            Marshal.Copy(new byte[Math.Max(record.Size, 1)], 0, block, Math.Max(record.Size, 1));
+            var size = Math.Max(record.Size, 1);
+            var block = Marshal.AllocHGlobal(size);
+            Zero(block, size);
             var fieldsFreed = new List<Action>();
             try
             {
+                if (!TryCopyRunsIn(record, block))
+                {
+                    return false;
+                }
+
                 var next = 0;
                 foreach (var (field, at) in Placed(fields, block))
                 {
@@ -150,8 +231,80 @@ public sealed class NativeCallService(INativePlatform platform) : INativeLibrary
             // index is how many there are.
             _records[_written.Count] = block;
             Add(typeof(IntPtr), block + argument.Offset);
-            written = () => ExternalValues.ToWire(Placed(fields, block).Select(placed => ReadField(placed.At, placed.Field)).ToArray(), Unhandled);
+            written = () => ExternalValues.FieldsToWire(
+                [.. Placed(fields, block).Select(placed => ReadField(placed.At, placed.Field))], RunsOut(fields, block), Unhandled);
             return true;
+        }
+
+        // the runs that cross as their memory (NativeField.AsBytes), each copied in from the record's bytes with one copy, where the runtime laid it out. A
+        // run that is not numbers of a fixed width side by side, or whose bytes are not all there, cannot be passed.
+        private static bool TryCopyRunsIn(NativeRecord record, IntPtr block)
+        {
+            var bytes = record.Values.Bytes ?? [];
+            var from = 0;
+            foreach (var field in record.Fields)
+            {
+                if (!field.AsBytes)
+                {
+                    continue;
+                }
+
+                if (BytesOf(field) is not { } length || field.Offset < 0 || field.Offset + length > record.Size || from + length > bytes.Length)
+                {
+                    return false;
+                }
+
+                Marshal.Copy(bytes, from, block + field.Offset, length);
+                from += length;
+            }
+
+            return true;
+        }
+
+        // what the function left in the runs that cross as their memory, one after the other with one copy each; none for a record that has none.
+        private static byte[]? RunsOut(NativeField[] fields, IntPtr block)
+        {
+            var (any, length) = (false, 0);
+            foreach (var field in fields)
+            {
+                if (field.AsBytes)
+                {
+                    (any, length) = (true, length + (BytesOf(field) ?? 0));
+                }
+            }
+
+            if (!any)
+            {
+                return null;
+            }
+
+            var bytes = new byte[length];
+            var to = 0;
+            foreach (var field in fields)
+            {
+                if (field.AsBytes && BytesOf(field) is { } run)
+                {
+                    Marshal.Copy(block + field.Offset, bytes, to, run);
+                    to += run;
+                }
+            }
+
+            return bytes;
+        }
+
+        // how many bytes a run that crosses as its memory is: its numbers side by side, each as wide as its slot. None for a run of pointers, whose width is
+        // the platform's, of anything but numbers, or of numbers spaced apart; nor on a machine that does not hold numbers little-endian, as the bytes are.
+        private static int? BytesOf(NativeField field)
+        {
+            var width = field.Slot switch
+            {
+                NativeSlot.Byte => 1,
+                NativeSlot.Int16 => 2,
+                NativeSlot.Int32 or NativeSlot.Single => 4,
+                NativeSlot.Int64 or NativeSlot.Double => 8,
+                _ => 0,
+            };
+            return width > 0 && field.Stride == width && field.Count > 0 && BitConverter.IsLittleEndian ? field.Count * width : null;
         }
 
         // the value of each field of a record, as it crossed; none when one is an object, which has no handle here.
@@ -159,7 +312,7 @@ public sealed class NativeCallService(INativePlatform platform) : INativeLibrary
         {
             try
             {
-                return ExternalValues.FromWire(record.Values, Unhandled) as object?[];
+                return ExternalValues.FieldsFromWire(record.Values, Unhandled);
             }
             catch (NotSupportedException)
             {
@@ -167,12 +320,12 @@ public sealed class NativeCallService(INativePlatform platform) : INativeLibrary
             }
         }
 
-        // every field of a record, a run as each of its fields, and where it is in the record's memory.
+        // every field of a record that crosses as a value, a run as each of its fields, and where it is in the record's memory.
         private static IEnumerable<(NativeField Field, IntPtr At)> Placed(NativeField[] fields, IntPtr block)
         {
             foreach (var field in fields)
             {
-                for (var index = 0; index < field.Count; index++)
+                for (var index = 0; !field.AsBytes && index < field.Count; index++)
                 {
                     yield return (field, block + field.Offset + (index * field.Stride));
                 }
@@ -247,9 +400,7 @@ public sealed class NativeCallService(INativePlatform platform) : INativeLibrary
                 return true;
             }
 
-            var cell = Marshal.AllocHGlobal(8);
-            _free.Add(() => Marshal.FreeHGlobal(cell));
-            Marshal.WriteInt64(cell, 0);
+            var cell = Cell(8);
             Write(cell, value);
             Add(typeof(IntPtr), cell);
             written = () => ExternalValues.ToWire(Unpointed(Read(cell, slot)), Unhandled);
@@ -302,13 +453,9 @@ public sealed class NativeCallService(INativePlatform platform) : INativeLibrary
         // the address of a BSTR of ANSI characters, which the function may replace.
         private bool PassBstr(NativeArgument argument, out Func<ExternalValue>? written)
         {
-            var cell = Marshal.AllocHGlobal(IntPtr.Size);
+            var cell = Cell(IntPtr.Size);
             Marshal.WriteIntPtr(cell, platform.AllocateByteString(ansi.GetBytes(argument.Value.Text ?? string.Empty)));
-            _free.Add(() =>
-            {
-                platform.FreeString(Marshal.ReadIntPtr(cell));
-                Marshal.FreeHGlobal(cell);
-            });
+            _free.Add(() => platform.FreeString(Marshal.ReadIntPtr(cell)));
 
             Add(typeof(IntPtr), cell);
             written = () => ExternalValues.ToWire(ansi.GetString(platform.ReadByteString(Marshal.ReadIntPtr(cell))), Unhandled);
@@ -329,13 +476,9 @@ public sealed class NativeCallService(INativePlatform platform) : INativeLibrary
                 return false;
             }
 
-            var buffer = Marshal.AllocHGlobal(platform.VariantSize);
+            var buffer = Cell(platform.VariantSize);
             platform.WriteVariant(value, buffer);
-            _free.Add(() =>
-            {
-                platform.ClearVariant(buffer);
-                Marshal.FreeHGlobal(buffer);
-            });
+            _free.Add(() => platform.ClearVariant(buffer));
 
             if (argument.ByReference)
             {
@@ -399,7 +542,12 @@ public sealed class NativeCallService(INativePlatform platform) : INativeLibrary
         private void Add(Type slot, object? value)
         {
             _slots.Add(slot);
-            _values.Add(value);
+            if (_slots.Count > _arguments.Length)
+            {
+                Array.Resize(ref _arguments, Math.Max(8, 2 * _arguments.Length));
+            }
+
+            _arguments[_slots.Count - 1] = value;
         }
 
         // a VARIANT that holds an object holds what no handle is the handle of here: it crosses as nothing.

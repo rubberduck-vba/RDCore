@@ -5,9 +5,13 @@ using System.Collections.Immutable;
 namespace RDCore.Runtime.Compiled;
 
 // a field of a record of the activation: the slot of the record's holder - the cell its frame holds the record in - and the field's
-// position in declaration order at each level, a record's field that is a record itself first. Root is the type the holder's record is declared as.
+// position in declaration order at each level, a record's field that is a record itself first. Root is the type the holder's record is declared as. The
+// holder of a record block whose With the interpreter runs (an element's) is the block's record itself, numbered ~opener (IsBlock).
 internal sealed record class FieldPath(int Holder, ImmutableArray<int> Indexes, VBUserDefinedType Root)
 {
+    // whether the holder is the record of a block the interpreter opened (CompiledActivation.RecordOfBlock), not a slot.
+    public bool IsBlock => Holder < 0;
+
     // the field's place in the holder's record, which a field of a record it nests is read and written at in the same block, with no view made of the
     // records between (VBUserDefinedTypeValue.TryReadBytesField); -1 for a path that names no field of Root.
     public int Place => RecordShape.Of(Root).PlaceOf(Indexes.AsSpan());

@@ -1650,7 +1650,7 @@ internal sealed partial class ProcedureAnalysis
 
     // an expression bound as the interpreter binds it where it is written: in a With block, a member with no object before the dot is a member of the
     // block's object, declared as the block's expression is (ProcedureAnalysis.Members.cs).
-    private BoundNode Bind(ExpressionNode expression) => _evaluator.BindInProcedure(_session, expression, _procedure, _withExpression);
+    private BoundNode Bind(ExpressionNode expression) => _evaluator.BindInProcedure(_session, expression, _procedure, _withExpressions);
 
     // a scalar variable of the activation, by its slot in the procedure's layout; or a scalar field it reaches (ProcedureAnalysis.Fields.cs).
     private int? SlotOf(BoundVariable variable)

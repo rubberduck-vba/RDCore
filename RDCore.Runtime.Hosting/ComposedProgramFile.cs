@@ -3,6 +3,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using RDCore.Runtime.Support.Host;
 using RDCore.SDK.Extensibility.Libraries;
 using RDCore.SDK.Platform;
+using RDCore.SDK.Runtime;
 using RDCore.SDK.Runtime.Hosting;
 using RDCore.SDK.Runtime.Libraries;
 using RDCore.Symbols;
@@ -43,6 +44,13 @@ public sealed record class ComposedProgramOptions
     /// names must be given (<see cref="ComposedProgramFile.LoadAsync"/>). None when it is not given.
     /// </summary>
     public IReadOnlyList<LoadedExtensionLibrary>? ExtensionLibraries { get; init; }
+
+    /// <summary>
+    /// The host's execution policy: the machines run under the stricter of it and the policy the program was composed with
+    /// (<see cref="ExecutionPolicy.Stricter"/>), so a library is trusted only where both trust it. <see cref="ExecutionPolicy.Default"/>, which trusts
+    /// none, when it is not given.
+    /// </summary>
+    public ExecutionPolicy? Policy { get; init; }
 }
 
 /// <summary>
@@ -90,7 +98,10 @@ public static class ComposedProgramFile
         var folder = options.LibrariesFolder ?? fileSystem.Path.Combine(fileSystem.Path.GetDirectoryName(full)!, PlatformEnvironment.SymbolsDirectory);
         var services = new ProgramServices(
             fileSystem, PlatformLibraries.With(new DirectoryLibrarySource(fileSystem, folder)), options.Loggers ?? NullLoggerFactory.Instance,
-            Outside: ProgramServices.WorldOf(options.ExternalHost, options.ExtensionLibraries));
+            Outside: ProgramServices.WorldOf(options.ExternalHost, options.ExtensionLibraries))
+        {
+            Policy = options.Policy ?? ExecutionPolicy.Default,
+        };
         return new ComposedProgram(image, services);
     }
 }

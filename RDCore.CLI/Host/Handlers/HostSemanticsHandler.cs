@@ -69,6 +69,7 @@ internal sealed class HostSemanticsHandler(
                 extensionAnnotations)
             .Where(model => named.Contains(model.Module.AbsoluteUri))
             .Select(store.WithNativeCalls)
+            .Select(model => image.WithTrustedDeclaresKeptExternal(session, model))
             .Select(ModuleSemanticsDto.From);
 
         return new HostSemanticsResult { Json = PlatformJson.Serialize(new SemanticsPayload([.. models])) };

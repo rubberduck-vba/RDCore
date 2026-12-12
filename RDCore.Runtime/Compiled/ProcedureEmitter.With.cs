@@ -11,6 +11,14 @@ internal sealed partial class ProcedureEmitter
     // is the interpreter's alone too, which makes the object (WithStep.MakesObject).
     private void EmitWith(WithStep with)
     {
+        // the With of an element is the interpreter's, run as a support call, which opens the block in the frame; its record, the block's holder, is found
+        // there as each holder is found again after it (CompiledActivation.RecordOfBlock).
+        if (with.Record is { IsBlock: true })
+        {
+            EmitSupportCall(new SupportCallStep(with.Offset));
+            return;
+        }
+
         var failure = RecoverAt(with.Offset);
         if (with.Record is { } record)
         {

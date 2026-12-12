@@ -135,4 +135,50 @@ public sealed class ArrayElementBlockTests
             "    Y = Y + 1",
             "    Debug.Print X",
             "End Sub"), "200", "201", "201");
+
+    // an element given to a ParamArray (MS-VBAL §5.3.1.5) or to a ByRef parameter is the element: once both names have read it, what is assigned through
+    // one the other reads.
+    [TestMethod]
+    [DataRow("Private A(0) As Long", "F A(0)", "ParamArray P() As Variant", "P(0)", "A(0)", "A(0) = 9", DisplayName = "a ParamArray, assigned by name")]
+    [DataRow("Private A(0) As Long", "F A(0)", "ParamArray P() As Variant", "P(0)", "A(0)", "P(0) = 9", DisplayName = "a ParamArray, assigned through it")]
+    [DataRow("Private A() As Byte", "ReDim A(1): F A(1)", "ParamArray P() As Variant", "P(0)", "A(1)", "A(1) = 9",
+        DisplayName = "a ParamArray, a resizable Byte array")]
+    [DataRow("Private A(0) As Long", "F A(0)", "ByRef X As Long", "X", "A(0)", "A(0) = 9", DisplayName = "a ByRef parameter, assigned by name")]
+    [DataRow("Private A(0) As Long", "F A(0)", "ByRef X As Long", "X", "A(0)", "X = 9", DisplayName = "a ByRef parameter, assigned through it")]
+    public Task AnElementGivenToAParameter_ReadsWhatItIsAssigned_ByEitherName(
+        string declaration, string call, string signature, string parameter, string element, string assignment)
+        => AssertPrintsAsync(ProgramOf(
+            declaration,
+            "Public Sub Main()",
+            $"    {call}",
+            "End Sub",
+            $"Private Sub F({signature})",
+            "    Dim S As String",
+            $"    S = {parameter} & \"|\" & {element}",
+            $"    {assignment}",
+            $"    Debug.Print S & \"|\" & {parameter} & \"|\" & {element}",
+            "End Sub"), "0|0|9|9");
+
+    // MS-VBAL §5.4.3.3: an element of a Byte array given by reference, or a For Each over the array, locks it as one of any other type does.
+    [TestMethod]
+    public Task AByteArray_WhileAnElementOfItIsGivenByReference_OrAForEachRunsOverIt_IsLocked()
+        => AssertPrintsAsync(ProgramOf(
+            "Private B() As Byte",
+            "Public Sub Main()",
+            "    Dim Item As Variant",
+            "    ReDim B(1 To 3)",
+            "    Hold B(2)",
+            "    On Error Resume Next",
+            "    For Each Item In B",
+            "        Erase B",
+            "        Debug.Print Err.Number",
+            "        Exit For",
+            "    Next",
+            "    Debug.Print UBound(B)",
+            "End Sub",
+            "Private Sub Hold(ByRef X As Byte)",
+            "    On Error Resume Next",
+            "    ReDim B(1 To 5)",
+            "    Debug.Print Err.Number",
+            "End Sub"), "10", "10", "3");
 }

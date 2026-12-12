@@ -22,6 +22,18 @@ internal sealed partial class ProcedureEmitter
         {
             _records[slot] = _cells.TryGetValue(slot, out var held) ? held : _il.DeclareLocal(typeof(object));
         }
+
+        foreach (var holder in _analysis.BlockHolders)
+        {
+            _records[holder] = _il.DeclareLocal(typeof(object));
+        }
+    }
+
+    // each record's holder, at the entry or found again (EmitSlotCells): a variable's cell, or the record of a block the interpreter opened.
+    private void EmitRecordHolders(Label? unread)
+    {
+        EmitSlotCells(_records.Where(record => record.Key >= 0 && !_analysis.FieldSlots.Contains(record.Key)), nameof(CompiledActivation.RecordCellOf), unread);
+        EmitSlotCells(_records.Where(record => record.Key < 0), nameof(CompiledActivation.RecordOfBlock), unread);
     }
 
     // the cell of the record or array variable a call gives by reference, onto the stack: its holder, null when the frame holds it in no cell compiled code

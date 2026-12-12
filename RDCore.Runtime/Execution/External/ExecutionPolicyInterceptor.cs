@@ -35,6 +35,11 @@ namespace RDCore.Runtime.Execution.External;
 /// decides a member's category once, for the provider that runs it, unless the provider says its calls are decided one by one
 /// (<see cref="IExternalCallProvider.CategoryDependsOnArguments"/>).
 /// </para>
+/// <para>
+/// A category with rules for its libraries or members (<see cref="ExecutionPolicy.HasRules"/>) decides a call by the strictest rule that matches what it
+/// reaches (<see cref="ExecutionPolicy.RuleFor(ExecutionCategory, ExecutionTarget?, ExecutionTarget?, out string?)"/>): a <c>Declare</c>'s library and
+/// entry point, a class's library or ProgID. Any other category decides it by its own rule, and what the call reaches is never computed.
+/// </para>
 /// </remarks>
 /// <param name="policy">The session's policy, which never changes in a session.</param>
 /// <param name="implementations">The platform's own providers of a library's objects and procedures, whose calls are exempt from <c>Automation</c>.</param>
@@ -43,6 +48,11 @@ public sealed class ExecutionPolicyInterceptor(ExecutionPolicy policy, IEnumerab
 {
     private readonly bool _passThrough = policy.IsPassThrough;
     private readonly IExternalCallProvider[] _implementations = [.. implementations ?? []];
+
+    // what a call reaches, which a category's rules for libraries and members match: a Declare's and a member call's, by the member; a New's, by the
+    // class it creates, since every creation's member is the class's Initialize. Compared by reference. A CreateObject's or a GetObject's is the ProgID
+    // it is given, found per call.
+    private readonly ConcurrentDictionary<object, (ExecutionTarget? Target, ExecutionTarget? Also)> _targets = new(ReferenceEqualityComparer.Instance);
 
     // a member's category, for the provider that runs it: two providers can run a member of one name (a late-bound Folder of the file system, or of
     // a mail server), so the provider is part of the key. Compared by reference, as the pipeline's own caches are. None for a member whose calls the
@@ -70,9 +80,16 @@ public sealed class ExecutionPolicyInterceptor(ExecutionPolicy policy, IEnumerab
 
         var category = CategoryOf(request, ref runner, resolver);
         var rule = policy[category];
+        string? key = null;
+        if (policy.HasRules(category))
+        {
+            var (target, also) = TargetsOf(request);
+            rule = policy.RuleFor(category, target, also, out key);
+        }
+
         return !rule.Refuses ? ExternalCallDecision.Allow
-            : rule.Mode is ExecutionPolicyMode.Halt ? ExternalCallDecision.Halt(ReasonFor(category))
-            : ExternalCallDecision.Block(ReasonFor(category));
+            : rule.Mode is ExecutionPolicyMode.Halt ? ExternalCallDecision.Halt(ReasonFor(category, key))
+            : ExternalCallDecision.Block(ReasonFor(category, key));
     }
 
     /// <summary>
@@ -109,6 +126,23 @@ public sealed class ExecutionPolicyInterceptor(ExecutionPolicy policy, IEnumerab
             : KeptCategoryOf(runs, request) ?? (resolver is null ? runs.CategoryOf(request) : runs.CategoryOf(request, resolver));
     }
 
+    private (ExecutionTarget? Target, ExecutionTarget? Also) TargetsOf(ExternalCallRequest request)
+    {
+        if (request.Obtains is not null)
+        {
+            return (ExecutionTarget.Of(request, out var obtained), obtained);
+        }
+
+        // a member bound late (of an object CreateObject or GetObject gave, or one its class does not declare) names no library a rule could: its
+        // category decides it, and nothing is kept for it, since late binding makes such members without limit.
+        if (Automation.LateBinding.IsLateBoundMember(request.Member))
+        {
+            return default;
+        }
+
+        return _targets.GetOrAdd((object?)request.Creates ?? request.Member, static (_, call) => (ExecutionTarget.Of(call, out var also), also), request);
+    }
+
     private ExecutionCategory? KeptCategoryOf(IExternalCallProvider provider, ExternalCallRequest request)
         => _categories.TryGetValue((provider, request.Member), out var category) ? category
             : _categories.GetOrAdd((provider, request.Member), static key => key.Provider.CategoryDependsOnArguments(key.Member) ? null
@@ -128,7 +162,11 @@ public sealed class ExecutionPolicyInterceptor(ExecutionPolicy policy, IEnumerab
         return error;
     }
 
-    // the reason a refused call gives, which its error's verbose names.
+    // the reason a refused call gives, which its error's verbose names: by the key of the rule of a library or member that refused it, where one did.
+    internal static string ReasonFor(ExecutionCategory category, string? key)
+        => key is null ? ReasonFor(category) : $"the execution policy's rule '{key}' of {category} refuses it in this environment";
+
+    // the reason a call its category's rule refuses gives.
     internal static string ReasonFor(ExecutionCategory category) => category switch
     {
         ExecutionCategory.LibraryImports => "library imports are disabled for this environment",

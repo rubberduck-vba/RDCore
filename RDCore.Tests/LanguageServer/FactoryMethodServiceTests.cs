@@ -286,7 +286,8 @@ public sealed class FactoryMethodServiceTests
     private CodeActionHandler Handler(bool showsDisabled = false, bool resolvesEdits = false)
     {
         var handler = new CodeActionHandler(
-            _rename, _documents, new System.IO.Abstractions.TestingHelpers.MockFileSystem(), new ExtractMethodService(_rename, _parsing, _options),
+            _rename, _documents, new System.IO.Abstractions.TestingHelpers.MockFileSystem(),
+            new ExtractMethodService(_rename, _parsing, _options, NoEditorDiagnostics.Service()),
             new MoveMemberService(_rename, _parsing), Substitute.For<IPlatformClientCapabilitiesService>(),
             new OmniSharp.Extensions.LanguageServer.Protocol.Serialization.LspSerializer(), factoryMethod: _service);
         ((IRegistration<CodeActionRegistrationOptions, CodeActionCapability>)handler).GetRegistrationOptions(new(), new ClientCapabilities

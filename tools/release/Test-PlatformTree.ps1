@@ -204,16 +204,19 @@ if ($RequireReleaseFiles -and (Test-Path -LiteralPath $ReleasePath -PathType Lea
         if ($release.schema -ne 1) { Add-Failure "release.json: schema '$($release.schema)', expected 1." }
         if ($release.hashAlgorithm -cne "sha256") { Add-Failure "release.json: hashAlgorithm '$($release.hashAlgorithm)', expected 'sha256'." }
 
-        # the RDCore.SDK package the tree was built with: the one version its .deps.json files name
-        $sdkVersions = @(& (Join-Path $PSScriptRoot "Get-SdkPackageVersion.ps1") -PlatformRoot $Root)
-        if (-not $release.sdk) { Add-Failure "release.json has no sdk." }
-        else {
-            if ([string]$release.sdk.package -cne "RDCore.SDK") { Add-Failure "release.json: sdk.package '$($release.sdk.package)', expected 'RDCore.SDK'." }
-            if ($sdkVersions.Count -ne 1) {
-                Add-Failure "the tree's .deps.json files name $(if ($sdkVersions.Count) { "RDCore.SDK versions $($sdkVersions -join ', ')" } else { "no RDCore.SDK package" }); a release is built with exactly one."
+        # the RDCore.SDK and RDCore.SDK.Protocols packages the tree was built with: the one version of each its .deps.json files name
+        foreach ($pair in @(@("sdk", "RDCore.SDK"), @("protocols", "RDCore.SDK.Protocols"))) {
+            $member = $pair[0]
+            $package = $pair[1]
+            $entry = $release.$member
+            $packageVersions = @(& (Join-Path $PSScriptRoot "Get-SdkPackageVersion.ps1") -PlatformRoot $Root -Package $package)
+            if (-not $entry) { Add-Failure "release.json has no $member."; continue }
+            if ([string]$entry.package -cne $package) { Add-Failure "release.json: $member.package '$($entry.package)', expected '$package'." }
+            if ($packageVersions.Count -ne 1) {
+                Add-Failure "the tree's .deps.json files name $(if ($packageVersions.Count) { "$package versions $($packageVersions -join ', ')" } else { "no $package package" }); a release is built with exactly one."
             }
-            elseif ([string]$release.sdk.version -cne $sdkVersions[0]) {
-                Add-Failure "release.json: sdk.version '$($release.sdk.version)' does not match the RDCore.SDK package the tree references, $($sdkVersions[0])."
+            elseif ([string]$entry.version -cne $packageVersions[0]) {
+                Add-Failure "release.json: $member.version '$($entry.version)' does not match the $package package the tree references, $($packageVersions[0])."
             }
         }
         if ($Manifest) {

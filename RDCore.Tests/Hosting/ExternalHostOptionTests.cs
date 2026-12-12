@@ -84,7 +84,7 @@ public sealed class ExternalHostOptionTests
     {
         var composed = await ProgramComposer.ComposeImageAsync(
             WriteFormProject(root), new ProgramCompositionOptions { LibrariesFolder = ShippedLibrariesTests.Symbols }, default);
-        composed.Loaded.Dispose();
+        await composed.Loaded.DisposeAsync();
         var file = Path.Combine(host, "Forms" + ComposedProgramFile.Extension);
         await File.WriteAllTextAsync(file, composed.Image.ToJson());
         return file;

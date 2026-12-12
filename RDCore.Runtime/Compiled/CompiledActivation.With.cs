@@ -83,6 +83,17 @@ public sealed partial class CompiledActivation
     }
 
     /// <summary>
+    /// The record of a record block whose <c>With</c> the interpreter ran (MS-VBAL §5.4.2.21; an element of an array of records, or a field path through
+    /// one): the block's state, which is the element itself, whose fields compiled code reads and writes in the block.
+    /// </summary>
+    /// <param name="holder">The block's holder, numbered <c>~opener</c> from the offset of its <c>With</c> statement.</param>
+    /// <returns>
+    /// <see langword="null"/> when the block is not open: compiled code reads nothing of it, and the interpreter runs each statement that does.
+    /// </returns>
+    public object? RecordOfBlock(int holder)
+        => _frame is { } frame && frame.TryGetBlockState(~holder, out var target) ? target as VBUserDefinedTypeValue : null;
+
+    /// <summary>
     /// The <c>End With</c> of the block opened at <paramref name="opener"/> (MS-VBAL §5.4.2.21), as the interpreter runs it: the block has no object from
     /// here on, which a jump back into it finds, and what it held is let go of.
     /// </summary>

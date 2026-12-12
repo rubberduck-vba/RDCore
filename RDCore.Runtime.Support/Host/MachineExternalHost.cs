@@ -5,10 +5,8 @@ using RDCore.External.Forms;
 using RDCore.External.Forms.RDForms;
 using RDCore.External.Hosting;
 using RDCore.External.Interaction;
-using RDCore.External.Native;
 using RDCore.External.Windows.Automation;
 using RDCore.External.Windows.Forms;
-using RDCore.External.Windows.Native;
 using RDCore.SDK.Client;
 using RDCore.SDK.Server;
 using System.Runtime.CompilerServices;
@@ -47,8 +45,7 @@ public sealed class MachineExternalHost(string? logFileName, bool hostsRDForms =
         base.ConfigureAdditionalExternalServices(services, configuration);
         services
             .AddSingleton(AutomationService(configuration, hostsRDForms))
-            .AddSingleton(new NativeCallService(
-                OperatingSystem.IsWindows() ? new WindowsNativePlatform() : UnsupportedNativePlatform.Instance));
+            .AddSingleton(MachineExternal.NativeLibraries);
     }
 
     // on Windows, the servers and the UserForms' host live on one apartment: a UserForm's controls are objects of the servers, called on the thread its window is

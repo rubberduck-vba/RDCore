@@ -40,7 +40,10 @@ The reset sets each module variable and `Static` local that holds an object to i
 `Class_Terminate`. The session is then reset as `End` resets it, and its current directory goes back to the one it started in
 ([**RD-VBAL §6.1.2.5** FileSystem](rd-vbal.6.1.2.5.filesystem.md)). A `Class_Terminate` that leaves an error unhandled stops the release there: the
 reset reports the error as a run does, and the objects still held go with the session, running no `Class_Terminate`. A program that waits is ended
-first. While a program runs, the reset is refused. Objects that hold one another, and that nothing else holds, never lose their last reference,
+first. While a program runs, the reset is refused.
+A session that ends by this release runs the `Class_Terminate` of the objects it holds: a program's normal end, a run session's close, a host's shutdown,
+and the dispose of a machine that serves requests. `End`, a run-time error that reaches no handler (above), a reload of the project, and a close while a
+program runs wipe the session without running any. Objects that hold one another, and that nothing else holds, never lose their last reference,
 and run no `Class_Terminate`, as in **MS-VBA**.
 
 ## Implementation

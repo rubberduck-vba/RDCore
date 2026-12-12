@@ -114,6 +114,13 @@ internal sealed partial class SessionStorage(ISessionMemoryAllocator allocator, 
         return true;
     }
 
+    /// <summary>
+    /// Whether an element is lent at <paramref name="address"/> (<see cref="TryLendElement"/>), to a call that has not given it back: its array is held, and
+    /// is not resized or freed, until then.
+    /// </summary>
+    /// <param name="address">The address.</param>
+    public bool IsLentElement(MemoryAddress address) => _lentElements.ContainsKey(address);
+
     // whether any was freed.
     private bool FreeBlocksOfArraysThatAreGone()
     {
