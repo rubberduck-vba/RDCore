@@ -16,7 +16,8 @@ public sealed class RecordPlaceWithBlockTests
         "Public Type TP", "    A As Long", "    X As Long", "End Type",
         "Public Type TOut", "    K As Long", "    I As TP", "End Type",
         "Public Type TH", "    N As Long", "    Arr(1 To 3) As Long", "End Type",
-        "Public G As TP", "Public GA(1 To 2) As TP", "Public GO As TOut", "Public GH As TH",
+        "Public Type TD", "    N As Long", "    Items() As TP", "    Fixed(1 To 2) As TP", "End Type",
+        "Public G As TP", "Public GA(1 To 2) As TP", "Public GO As TOut", "Public GH As TH", "Public GD As TD",
         "Public Sub BumpG(ByRef N As Long)", "    N = N + 1", "    Trail = Trail & G.X & \" \"", "End Sub",
         "Public Sub BumpGA(ByRef N As Long)", "    N = N + 1", "    Trail = Trail & GA(2).X & \" \"", "End Sub",
         "Public Sub BumpGO(ByRef N As Long)", "    N = N + 1", "    Trail = Trail & GO.I.X & \" \"", "End Sub",
@@ -51,6 +52,16 @@ public sealed class RecordPlaceWithBlockTests
     [DataRow("GH.Arr(2) = 1 ;; Trail = \"\" ;; With GH ;; BumpGH .Arr(2) ;; End With ;; P Trail ;; P GH.Arr(2)", "2 |2|",
         DisplayName = "an element of a fixed-size array field")]
     public async Task AFieldNamedThroughWith_GivenByReference_IsTheFieldWhileTheCallRuns(string body, string expected)
+        => Assert.AreEqual(expected, await RunAsync(body));
+
+    // a With block nested in a With block of a record, of a field of the record or of an element of an array field of it, is that place: what the inner
+    // block assigns is the variable's.
+    [TestMethod]
+    [DataRow("With GO ;; With .I ;; .X = 7 ;; End With ;; End With ;; P GO.I.X", "7|", DisplayName = "a record field")]
+    [DataRow("With GD ;; With .Fixed(2) ;; .X = 7 ;; End With ;; End With ;; P GD.Fixed(2).X", "7|", DisplayName = "an element of a fixed-size array field")]
+    [DataRow("ReDim GD.Items(1 To 2) ;; With GD ;; With .Items(2) ;; .X = 7 ;; End With ;; End With ;; P GD.Items(2).X", "7|",
+        DisplayName = "an element of a resizable array field")]
+    public async Task AWithBlockNestedInOneOfARecord_IsThePlaceItNames(string body, string expected)
         => Assert.AreEqual(expected, await RunAsync(body));
 }
 

@@ -899,6 +899,7 @@ The language server answers `textDocument/foldingRange` (**LSP 3.17** §Folding 
 
 |What|From, to|Kind|
 |---|---|---|
+|The header of a class or form module, over more than one line: its `VERSION` line, its designer block and its leading `Attribute` lines|its first line, to its last leading `Attribute` line|`imports`, with the label `<Module header>`, in the language of the server's messages, for a client that declares `collapsedText`|
 |A `Class` or `Module` block of the file ([**RD-VBAL §5.1**](rd-vbal.5.1.module-body-structure.md))|its header, to its `End Class` or `End Module`|`region`|
 |A member declaration that spans more than one line: a procedure, a property accessor, a `Type`, an `Enum`, a `Declare` broken over lines|its first line, to its `End` statement|`region`|
 |A block that spans more than one line, however deep: `If`, `Select Case`, `For`, `For Each`, a `Do` or `While` loop, `With`|its first line, to its `End` (`End If`, `Next`, `Loop`, ...)|none|

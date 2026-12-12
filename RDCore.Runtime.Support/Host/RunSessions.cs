@@ -42,7 +42,6 @@ namespace RDCore.Runtime.Support.Host;
 /// program runs on the host at a time, in the shell's session or in a run session.
 /// </remarks>
 /// <param name="shell">The shell's session, which run sessions are composed like.</param>
-/// <param name="environment">The environment the host runs in, which the analysis sessions of the projects it does not run are composed in.</param>
 /// <param name="fileSystem">The file system the modules are read from.</param>
 /// <param name="loggers">Where what a run session does is said.</param>
 /// <param name="errorDetails">Where the details of a run's errors are recorded.</param>
@@ -51,7 +50,6 @@ namespace RDCore.Runtime.Support.Host;
 /// <param name="options">The workspace's settings; the defaults when <see langword="null"/>.</param>
 public sealed class RunSessions(
     IEnvironmentSessionProvider shell,
-    RuntimeEnvironmentProfile environment,
     IFileSystem fileSystem,
     ILoggerFactory loggers,
     IErrorDetailsRecorder errorDetails,
@@ -115,7 +113,7 @@ public sealed class RunSessions(
             // the code is defined as the language server defined it in the shell's session, by the handler that defined it there.
             var define = new DefineSymbolsHandler(
                 provider,
-                new ProjectAnalysisSessions(environment, fileSystem, loggers.CreateLogger<ProjectAnalysisSessions>(), librarySource, options),
+                new ProjectAnalysisSessions(composed.Environment, fileSystem, loggers.CreateLogger<ProjectAnalysisSessions>(), librarySource, options),
                 errorDetails,
                 loggers.CreateLogger<DefineSymbolsHandler>());
             foreach (var request in _definitions.GetOrCreateValue(from).InOrder())

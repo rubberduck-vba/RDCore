@@ -86,6 +86,34 @@ The block holds its object from its `With` statement to its `End With`, wherever
 |`Resume Next` past a `With` statement whose target raised an error: the body runs.|Runtime error 91.|
 |A `GoTo` back into the block after its `End With` ran.|Runtime error 91.|
 
+### Arrays the block locks
+
+A block of a record in an array keeps its place in that array until its `End With`, or until the procedure returns,
+wherever the program jumps in between. While it does, it locks the arrays its own expression subscripts, as MS-VBA
+does (observed in Excel):
+
+- each resizable array: `With a(0).Dyn(1)` locks `a(0).Dyn` and `a`, and leaves `a(1).Dyn` free;
+- a fixed-size array that a resizable one comes after in the expression: `With f(0).Dyn(1)` locks `f`, and
+  `With f(0).P` does not.
+
+A `ReDim`, `ReDim Preserve`, `Erase` or array assignment (`a = b`) of a locked array is runtime error 10
+([VBR00010](../diagnostics/vbr00010.md)), and leaves the array as it was
+([**RD-VBAL §5.4.3.3** ReDim Statement](rd-vbal.5.4.3.3.redim-statement.md)). An `Erase` of a fixed-size array the
+block does not lock resets its elements in place.
+
+A nested block locks what its own expression subscripts after the dot, and the outer block locks the rest:
+
+|Blocks open|Statement|Result|
+|---|---|---|
+|`With a(0)`, then `With .Dyn(1)`|`ReDim Preserve a(0).Dyn(3)` or `ReDim Preserve a(3)`|Runtime error 10: the inner block locks `a(0).Dyn`, the outer one `a`.|
+|`With f(0)`, then `With .Dyn(1)`|`Erase f`|Not refused. `f` is erased at once: by name, `f(0).N` is 0 and `f(0).Dyn` has no elements.|
+|`With a(0).Dyn(1)`|`a(0) = r`|Not refused. `a(0).Dyn` holds a copy of `r.Dyn`, which no block locks.|
+
+**RD-VBA differs from MS-VBA:** a statement that is not refused and erases or replaces the array the block's record is
+in (the last two rows) runs in RD-VBA as in MS-VBA, with no error. MS-VBA frees that array's memory while the block
+still points into it, so what a read or a write through the block does is not defined. In RD-VBA the block keeps the
+element it found: `.X` reads what the element held, and a write through the block changes only that element.
+
 ## Implementation
 
 - `RDCore.Runtime.Execution.ProcedureExecutor` dispatches `With` instructions.
@@ -98,3 +126,5 @@ The block holds its object from its `With` statement to its `End With`, wherever
   block-state value is enough for either.
 - `RuntimeExpressionEvaluator` resolves the with-expression target through its `EnclosingWithTarget`
   resolution.
+- For a record, `SetBlockState` also keeps the arrays the block's expression subscripts, found by the same walk as
+  the record's place; `CallStackFrame.LocksArray` checks them for every open block of the activation.

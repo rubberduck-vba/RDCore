@@ -114,13 +114,20 @@ public sealed class StdInteraction(
     /// <inheritdoc/>
     public RuntimeSemanticsEvaluationResult<VBVariantValue> IIf(VBVariantValue expression, VBVariantValue truePart, VBVariantValue falsePart)
     {
+        // an object is its simple data value (MS-VBAL §5.5.1.2.13): vb6.exe takes IIf(o, "t", "f") of a default 42 as True.
+        var read = ObjectDefaultMember.ValueOf(session, expression);
+        if (!read.IsSuccess)
+        {
+            return RuntimeSemanticsEvaluationResult<VBVariantValue>.Error(read.ErrorInfo!);
+        }
+
         // Null is not True: the condition of an If statement that is Null takes its Else, and so does this.
-        if (Unwrapped(expression) is VBNullValue)
+        if (Unwrapped(read.Result!) is VBNullValue)
         {
             return Succeed(falsePart);
         }
 
-        var condition = ToBoolean(expression);
+        var condition = ToBoolean(read.Result!);
         return condition.IsSuccess
             ? Succeed(IsTrue(condition.Result!) ? truePart : falsePart)
             : RuntimeSemanticsEvaluationResult<VBVariantValue>.Error(condition.ErrorInfo!);

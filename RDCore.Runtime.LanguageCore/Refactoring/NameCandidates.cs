@@ -129,7 +129,7 @@ public static class NameCandidates
         RenameContext context, RenameModule source, MemberDeclarationNode procedure, LexicalScope scope)
     {
         var block = new StatementBlock([.. procedure.Children]);
-        var options = new InstructionLoweringOptions(DrawsOnMe: GraphicsStatementStaticSemantics.DrawsOnMe(source.Designer));
+        var options = new InstructionLoweringOptions(Language: context.Language, DrawsOnMe: GraphicsStatementStaticSemantics.DrawsOnMe(source.Designer));
         var model = StatementStaticSemanticsEvaluator.Analyze(new SemanticId(scope.Uri), block, options.StaticSemantics(), procedure.MemberKind,
             new StaticEvaluationContext(context.Resolver, scope, Environment: context.Environment));
         return (model, InstructionListLowering.Lower(block, options, procedure.MemberKind).InstructionList);

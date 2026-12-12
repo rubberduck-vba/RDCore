@@ -160,7 +160,11 @@ public sealed class StdStrings(IRuntimeSession session) : IStdStringsModule
     // member returns when it is called with no arguments, read again while that is an object. Nothing is error 91; what has no value
     // is the error ObjectDefaultMember.NoValue says (438, 450, or 13 for an object a default member returned); what the default member
     // raises is its error; and a chain of default members that does not end in a value is out of stack space, as it is to Let-coercion.
-    private bool TryReadValue(VBTypedValue argument, string member, string parameter, out VBTypedValue value, [NotNullWhen(false)] out IVBRaisableError? error)
+    // refusesAnObjectResult: Len and LenB raise error 458 when a default member returns an object, where the others read on to its own default member
+    // (measured in Excel).
+    private bool TryReadValue(
+        VBTypedValue argument, string member, string parameter, out VBTypedValue value, [NotNullWhen(false)] out IVBRaisableError? error,
+        bool refusesAnObjectResult = false)
     {
         value = Unwrapped(argument);
         for (var depth = 0; value is VBObjectValue reference; depth++)
@@ -168,6 +172,12 @@ public sealed class StdStrings(IRuntimeSession session) : IStdStringsModule
             if (reference.IsNothing())
             {
                 error = Failure(VBRuntimeErrorId.ObjectVariableOrWithBlockVariableNotSet, member, $"{parameter} is Nothing");
+                return false;
+            }
+
+            if (depth > 0 && refusesAnObjectResult)
+            {
+                error = Failure(VBRuntimeErrorId.VariableUsesAutomationTypeNotSupported, member, $"{parameter}'s default member returns an object");
                 return false;
             }
 
@@ -360,7 +370,8 @@ public sealed class StdStrings(IRuntimeSession session) : IStdStringsModule
     private RuntimeSemanticsEvaluationResult<VBVariantValue> Measure(VBVariantValue expression, bool inMemory)
     {
         // an object is measured as its value, what its default member returns - not as the reference it is.
-        if (!TryReadValue(expression, inMemory ? nameof(LenB) : nameof(Len), "Expression", out var value, out var error))
+        var member = inMemory ? nameof(LenB) : nameof(Len);
+        if (!TryReadValue(expression, member, "Expression", out var value, out var error, refusesAnObjectResult: expression.ReferencedType is VBObjectType))
         {
             return RuntimeSemanticsEvaluationResult<VBVariantValue>.Error(error);
         }

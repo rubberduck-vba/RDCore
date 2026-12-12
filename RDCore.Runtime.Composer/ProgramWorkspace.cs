@@ -55,9 +55,39 @@ internal sealed record class ProgramWorkspace(string Root, RDCoreProject Project
 {
     /// <summary>
     /// The projects of the workspace the project references, in the order of its references: each one's name as the reference gives it, and its folder
-    /// read as a workspace of its own. Its own references are not read.
+    /// read as a workspace of its own, with the projects it references in turn (<see cref="ReferencedProjects"/>), those that close a circle excepted.
     /// </summary>
     public IReadOnlyList<ReferencedProgramWorkspace> ReferencedProjects { get; init; } = [];
+
+    /// <summary>
+    /// The projects the project references, and those they reference in turn, at any depth, each once by name (<strong>RD-VBAL §2.2.3.2</strong>): the
+    /// project's own references first, then each one's. A session that runs the project defines them all, each seen by the projects that reference it.
+    /// </summary>
+    public IReadOnlyList<ReferencedProgramWorkspace> ReferencedAtAnyDepth
+    {
+        get
+        {
+            var all = new List<ReferencedProgramWorkspace>();
+            Add(ReferencedProjects);
+            return all;
+
+            void Add(IReadOnlyList<ReferencedProgramWorkspace> level)
+            {
+                foreach (var each in level)
+                {
+                    if (!all.Any(known => string.Equals(known.Name, each.Name, StringComparison.OrdinalIgnoreCase)))
+                    {
+                        all.Add(each);
+                    }
+                }
+
+                foreach (var each in level)
+                {
+                    Add(each.Workspace.ReferencedProjects);
+                }
+            }
+        }
+    }
 
     /// <summary>
     /// The module of the file the workspace was loaded from, when that file is a module of the project of its folder (<see cref="LoadAsync"/>);
@@ -198,12 +228,20 @@ internal sealed record class ProgramWorkspace(string Root, RDCoreProject Project
 
     // the projects of the workspace the project references (WorkspaceProjects.ReferencedAsync): a reference that names no project, or more than one, refuses
     // the load, naming it.
+    // Each referenced project reads its own references in turn (the language server composes it with them, ReferencedProjectService), except those that
+    // are being read, which close a circle; one of its references that names no project is no refusal of the load: the language server says it.
     private static async Task<IReadOnlyList<ReferencedProgramWorkspace>> ReferencedAsync(
         IFileSystem fileSystem, IProjectFileLoader projects, string root, RDCoreProject project, int ansiCodePage, SdkWorkspaceOptions options,
         CancellationToken token)
-        => [.. (await WorkspaceProjects.ReferencedAsync(fileSystem, projects, root, project, token))
-            .Select(each => new ReferencedProgramWorkspace(
-                each.Name, Compose(fileSystem, each.Root, each.Project, each.Project.Modules, ansiCodePage, options)))];
+    {
+        return [.. (await WorkspaceProjects.ReferencedTreeAsync(fileSystem, projects, root, project, token)).Select(Workspace)];
+
+        ReferencedProgramWorkspace Workspace(ReferencedNode node)
+            => new(node.Name, Compose(fileSystem, node.Root, node.Project, node.Project.Modules, ansiCodePage, options) with
+            {
+                ReferencedProjects = [.. node.References.Select(Workspace)],
+            });
+    }
 
     // the project lists the modules by where they are, and says which are document modules; the session reads the same files, in their own encoding, a form's
     // companion file with its module as the language server reads it, and the standard library is referenced first, as it always is.

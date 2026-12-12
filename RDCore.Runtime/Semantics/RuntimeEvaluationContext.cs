@@ -30,6 +30,11 @@ namespace RDCore.Runtime.Semantics;
 /// declares none: what a <c>cc-expression</c> that names one is evaluated with, ahead of the project-level constants that the module's own shadow.
 /// <see langword="null"/> - the default - states no module: only the project's constants are there.
 /// </param>
+/// <param name="EnclosingWithBlock">
+/// When the enclosing <c>With</c> block's target is a record a variable holds, the block that record is in, as the block found it when it began: the
+/// innermost resizable array its expression subscripts, else the record or the array the variable at its root holds. A place named from the block
+/// (<c>.Y</c>) is in it, and a <c>Declare</c> is given the place where it is there. <see langword="null"/> outside such a block.
+/// </param>
 public readonly record struct RuntimeEvaluationContext(
     Uri Scope, VBTypedValue? EnclosingWithTarget = null, ExpressionNode? EnclosingWithTargetExpression = null,
-    Func<string, VBTypedValue?>? ConditionalConstant = null);
+    Func<string, VBTypedValue?>? ConditionalConstant = null, object? EnclosingWithBlock = null);

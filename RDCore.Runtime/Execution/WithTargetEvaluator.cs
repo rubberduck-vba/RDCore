@@ -21,6 +21,7 @@ using RDCore.SDK.Semantics.Context;
 using RDCore.SDK.Semantics.Facts;
 using RDCore.SDK.Semantics.Flags;
 using RDCore.Runtime.LanguageCore.Errors;
+using System.Collections.Immutable;
 
 namespace RDCore.Runtime.Execution;
 
@@ -37,9 +38,22 @@ public sealed class WithTargetEvaluator(RuntimeExpressionEvaluator expressionEva
     /// Evaluates <paramref name="node"/>'s target expression and Set/Let-coerces it, per
     /// <see cref="WithStatementRuntimeSemantics"/>.
     /// </summary>
-    public RuntimeSemanticsEvaluationResult Evaluate(IRuntimeSession session, WithStatementNode node, RuntimeEvaluationContext context)
+    /// <param name="session">The session the statement runs in.</param>
+    /// <param name="node">The <c>With</c> statement.</param>
+    /// <param name="context">The context the statement is evaluated in.</param>
+    /// <param name="block">
+    /// For a record a variable holds, the block it is in, as the evaluation found it (<see cref="RuntimeEvaluationContext.EnclosingWithBlock"/>);
+    /// otherwise <see langword="null"/>.
+    /// </param>
+    /// <param name="arrays">
+    /// With <paramref name="block"/>, the arrays the target's own expression subscripts, which the block locks while it is open
+    /// (<c>CallStackFrame.LocksArray</c>); otherwise empty.
+    /// </param>
+    public RuntimeSemanticsEvaluationResult Evaluate(IRuntimeSession session, WithStatementNode node, RuntimeEvaluationContext context, out object? block,
+        out ImmutableArray<VBArrayValue> arrays)
     {
-        var targetResult = expressionEvaluator.Evaluate(session, node.WithExpression, context);
+        (block, arrays) = (null, []);
+        var targetResult = expressionEvaluator.EvaluatePlace(session, node.WithExpression, context, out var inBlock, out var subscripted);
         if (!targetResult.IsSuccess)
         {
             return targetResult;
@@ -49,9 +63,11 @@ public sealed class WithTargetEvaluator(RuntimeExpressionEvaluator expressionEva
 
         // a record that is a variable is the block variable itself (MS-VBAL §5.4.2.21), and what the block assigns to its fields is the variable's: the
         // Let-coercion the statement applies to a record is a copy (DataValues), which only a value - a function's result - is given.
-        var result = target is VBUserDefinedTypeValue && DenotesAVariable(session, context, node.WithExpression)
+        var isVariable = target is VBUserDefinedTypeValue && DenotesAVariable(session, context, node.WithExpression);
+        var result = isVariable
             ? RuntimeSemanticsEvaluationResult.Success(target)
             : withStatement.Evaluate(session, new(), node, target);
+        (block, arrays) = isVariable ? (inBlock, subscripted) : (null, []);
         if (observation is { IsSuspended: false })
         {
             Observe(observation, session, node, target, result);

@@ -53,6 +53,17 @@ internal sealed class FoldingRangeHandler(
         // each module of the file folds: its own, and each block's with the block itself.
         var ranges = FoldingRangeProjector.Project(parseResult);
 
+        // the label of the header's fold is for a client that says it shows one.
+        if (Capability?.FoldingRange?.CollapsedText != true)
+        {
+            ranges = ranges.Select(range => new FoldingRange
+            {
+                StartLine = range.StartLine,
+                EndLine = range.EndLine,
+                Kind = range.Kind,
+            });
+        }
+
         // a program of the platform's BASIC is parsed as the body of a procedure it does not write: its folds are moved to its lines, and that procedure,
         // which begins on the header, has none.
         if (BasicProgramText.IsProgram(request.TextDocument.Uri.GetFileSystemPath()))
@@ -64,6 +75,7 @@ internal sealed class FoldingRangeHandler(
                     StartLine = range.StartLine - BasicProgramText.HeaderLines,
                     EndLine = range.EndLine - BasicProgramText.HeaderLines,
                     Kind = range.Kind,
+                    CollapsedText = range.CollapsedText,
                 });
         }
 

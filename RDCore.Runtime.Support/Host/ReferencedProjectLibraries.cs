@@ -58,8 +58,33 @@ internal static class ReferencedProjectLibraries
                 && referencedBy.TryGetValue(name, out var by)
                     ? LibraryReferences.Tagged(library, by)
                     : symbol)
+            .Concat(ProjectSymbols(project, own, referenced, seen, workspaceRoot))
             .ToArray();
         return (all, new Provided(symbols));
+    }
+
+    // MS-VBAL §4.1: the project symbol of each project of the workspace the session holds, saying which projects reference it: the session's own project
+    // when its references name it, and each referenced project whose references do. The code of a project sees the names of the projects its own references
+    // name, and none of a project only another one references. The session defines the project's modules under the symbol (DefineSymbolsParams.Library).
+    private static IEnumerable<Symbol> ProjectSymbols(
+        RDCoreProject project, ReferencedLibraries own, IReadOnlyList<ReferencedProject> referenced, Dictionary<string, ReferencedLibraries> seen,
+        Uri workspaceRoot)
+    {
+        (string Name, RDCoreProject Project)[] referencing =
+            [(LibraryReferences.SessionProject, project), .. referenced.Select(each => (each.Name, each.Project))];
+        foreach (var each in referenced)
+        {
+            var by = referencing
+                .Where(other => !string.Equals(other.Name, each.Name, StringComparison.OrdinalIgnoreCase) && other.Project.References.Any(
+                    reference => reference.IsProject && string.Equals(reference.Name, each.Name, StringComparison.OrdinalIgnoreCase)))
+                .ToImmutableDictionary(other => other.Name, other => seen[other.Name].Priorities.GetValueOrDefault(each.Name, LibraryReferences.NoPrecedence),
+                    StringComparer.Ordinal);
+            if (ReferencedProjectSymbols.Defined(workspaceRoot, each.Name, [], own.Priorities.GetValueOrDefault(each.Name, LibraryReferences.NoPrecedence))
+                .OfType<VBProjectSymbol>().FirstOrDefault() is { } symbol)
+            {
+                yield return LibraryReferences.Tagged(symbol, by);
+            }
+        }
     }
 
     private sealed class Provided(IReadOnlyList<Symbol> symbols) : ISymbolProvider

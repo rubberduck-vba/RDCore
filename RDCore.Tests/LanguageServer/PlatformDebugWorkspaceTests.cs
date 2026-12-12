@@ -35,6 +35,7 @@ public sealed class PlatformDebugWorkspaceTests : IDisposable
     private readonly IWorkspaceReloadService _reload = Substitute.For<IWorkspaceReloadService>();
     private readonly IReferencedLibraryService _libraries = Substitute.For<IReferencedLibraryService>();
     private readonly IPlatformOrchestrationService _orchestration = Substitute.For<IPlatformOrchestrationService>();
+    private readonly WorkspaceSettled _settled = new();
     private readonly IRDCoreClientApp _host = Substitute.For<IRDCoreClientApp>();
 
     // the name the module's source gives it, as it is parsed now.
@@ -153,6 +154,50 @@ public sealed class PlatformDebugWorkspaceTests : IDisposable
     [DataRow(null, "vba", DisplayName = "a project that was not imported stays RD-VBA")]
     public async Task TheLanguageTheHostIsStartedWith_IsTheProjectFiles(string? sourceProject, string expected)
     {
+        var (fs, options) = Imported(sourceProject);
+        string? started = null;
+        _host.When(host => host.RunAsync(Arg.Any<IServiceProvider>(), Arg.Any<string[]>())).Do(_ => started = options.Value.Workspace.Language);
+        var workspace = Workspace(WorkspaceLanguageTests.Service(fs, () => options.Value.Workspace.SupportedLanguage), fs, options);
+
+        await workspace.OpenAsync(CancellationToken.None);
+
+        Assert.AreEqual(expected, started, "the language the host was started with");
+    }
+
+    // what the components wait for before they are initialized (WorkspaceSettled) is settled once the workspace is loaded, before they are started: the
+    // language the project file says is the workspace's by then, and the components are initialized in it.
+    [TestMethod]
+    public async Task WhatTheComponentsWaitFor_IsSettled_InTheProjectFilesLanguage_BeforeTheyAreStarted()
+    {
+        var (fs, options) = Imported("NavalBattle.vbp");
+        var waited = _settled.WaitAsync(CancellationToken.None);
+        string? settledIn = null;
+        _host.When(host => host.RunAsync(Arg.Any<IServiceProvider>(), Arg.Any<string[]>()))
+            .Do(_ => settledIn = waited.IsCompletedSuccessfully ? options.Value.Workspace.Language : null);
+        var workspace = Workspace(WorkspaceLanguageTests.Service(fs, () => options.Value.Workspace.SupportedLanguage), fs, options);
+
+        await workspace.OpenAsync(CancellationToken.None);
+
+        Assert.AreEqual("vb6", settledIn);
+    }
+
+    // a workspace that cannot be opened settles nothing, and nothing waits for it: a component started on it is not initialized with what was never settled.
+    [TestMethod]
+    public async Task AWorkspaceThatCannotBeOpened_SettlesNothing()
+    {
+        var (fs, options) = Imported(null);
+        var service = Substitute.For<IWorkspaceService>();
+        service.LoadAsync(default!, default!, default, default, default).ReturnsForAnyArgs(Task.FromException(new IOException("the disk is gone")));
+        var workspace = Workspace(service, fs, options);
+
+        await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => workspace.OpenAsync(CancellationToken.None));
+
+        Assert.IsTrue(_settled.WaitAsync(CancellationToken.None).IsCanceled);
+    }
+
+    // a project of one module, imported from a .vbp or not, and the options of a debug adapter opened on its folder.
+    private static (System.IO.Abstractions.TestingHelpers.MockFileSystem Files, IOptions<SdkAppOptions> Options) Imported(string? sourceProject)
+    {
         var root = Path.Combine(Path.GetTempPath(), "rdcore-debug-language");
         var fs = new System.IO.Abstractions.TestingHelpers.MockFileSystem(new Dictionary<string, System.IO.Abstractions.TestingHelpers.MockFileData>
         {
@@ -164,14 +209,7 @@ public sealed class PlatformDebugWorkspaceTests : IDisposable
             }))),
             [Path.Combine(root, "Module1.bas")] = new("Attribute VB_Name = \"Module1\"\r\n"),
         });
-        var options = Options.Create(new SdkAppOptions { Workspace = new SdkWorkspaceOptions { WorkspaceUri = root } });
-        string? started = null;
-        _host.When(host => host.RunAsync(Arg.Any<IServiceProvider>(), Arg.Any<string[]>())).Do(_ => started = options.Value.Workspace.Language);
-        var workspace = Workspace(WorkspaceLanguageTests.Service(fs, () => options.Value.Workspace.SupportedLanguage), fs, options);
-
-        await workspace.OpenAsync(CancellationToken.None);
-
-        Assert.AreEqual(expected, started, "the language the host was started with");
+        return (fs, Options.Create(new SdkAppOptions { Workspace = new SdkWorkspaceOptions { WorkspaceUri = root } }));
     }
 
     // the debug adapter's workspace over the test's components, and its programs over the same.
@@ -179,7 +217,7 @@ public sealed class PlatformDebugWorkspaceTests : IDisposable
     {
         var services = Substitute.For<IServiceProvider>();
         return new PlatformDebugWorkspace(services, Substitute.For<IServerStateProvider>(), _orchestration, workspace, _parsing, _symbols,
-            new WorkspacePrograms(services, _orchestration, _documents, _parsing, _symbols, _reload, fileSystem, options, _libraries), options,
+            new WorkspacePrograms(services, _orchestration, _documents, _parsing, _symbols, _reload, fileSystem, options, _libraries), options, _settled,
             NullLogger<PlatformDebugWorkspace>.Instance);
     }
 

@@ -368,7 +368,8 @@ it is what the default member of the object returns, which MS-VBAL passes as a c
 
 A field of a variable of a user-defined type is a variable, however it is named. In a `With` block of a record, a member with no object before the dot is
 one of the With block variable (**MS-VBAL §5.4.2.21**), which is the record variable itself when the `With` expression is one, and a nested `With` block of
-a field of it holds the field's record itself. With `r` a `TOuter`, `t` an array of them, and `Sub BumpLong(ByRef n As Long)`, all of these are written
+a field of it, or of an element of an array field of it, holds that record itself. With `r` a `TOuter`, `t` an array of them, and
+`Sub BumpLong(ByRef n As Long)`, all of these are written
 (recorded in Excel, `oracle\s58` W01, `oracle\s59` M01-M03):
 
 |Argument|Where|
@@ -387,6 +388,14 @@ RD-VBA writes `r.V` too, as it writes `.V` in `With r`.
 A field of a record, or an element of a fixed-size array field, given to an `As Any` parameter of a `Declare`d procedure is passed where it is in the
 record, named in full or through a `With` block, as MS-VBA passes it (observed in Excel): the function is given the field's address, and what it writes
 past the field is in the fields after it. With `A` and `X` two `Long` fields in a row, `RtlMoveMemory r.A, src, 8` writes both.
+A field of a record that is a field or an element itself, and an element of a record's fixed-size array field, is given where it is in the variable
+that holds it: what the function writes past it is what comes after it there. With `P` a record field before the `Long` field `D`,
+`RtlMoveMemory r.P.Y, src, 8` writes `r.P.Y` and `r.D`. A field of an element of a resizable array is given where it is among the array's elements, which
+are a block of their own: with `Items()` a resizable array field of records of two `Long` fields, `RtlMoveMemory d.Items(0).Y, src, 8` writes
+`d.Items(0).Y` and `d.Items(1).X`. Named through a `With` block, nested or not, the place is where the block found it when it began.
+Places in one variable given to the same call are in the same memory: two fields of a record, the record and a field of it, two elements of an array, an
+element and a field of another. A copy between them overlaps as `memmove` does: `RtlMoveMemory a(1), a(0), 16` moves the first four elements of a
+`Long()` one place up.
 
 The `ByVal` and `ByRef`-fallback copy is made by a direct Let-coercion call, since there is no addressable
 symbol to Let-assign through. A Let-assignment to the function result variable makes the same lower-level call,

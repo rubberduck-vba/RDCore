@@ -135,6 +135,37 @@ public static class ReferencedProjectSymbols
         Symbol Tagged(Symbol symbol) => ReferencedProjectSymbols.Tagged(symbol, projectName, priority);
     }
 
+    // MS-VBAL §4.1: the projects a project references, each composed (symbolsOf, which composes the project in turn with the projects it references, by this
+    // method): the one walk of a project's references that every composition of a project makes. The reference to a project that is being composed (composing,
+    // which the project joins while its references are walked) closes a circle and gives no names, nor does one with no precedence among the project's
+    // libraries or one symbolsOf gives no symbols of.
+    public static IReadOnlyList<ComposedReference> ReferencesOf(
+        string projectName, IEnumerable<string> references, IReadOnlyDictionary<string, int> priorities, ISet<string> composing,
+        Func<string, IReadOnlyList<Symbol>?> symbolsOf)
+    {
+        ArgumentNullException.ThrowIfNull(references);
+        ArgumentNullException.ThrowIfNull(priorities);
+        ArgumentNullException.ThrowIfNull(composing);
+        ArgumentNullException.ThrowIfNull(symbolsOf);
+
+        composing.Add(projectName);
+        var composed = new List<ComposedReference>();
+        foreach (var reference in references)
+        {
+            // a project referenced twice is one (RD-VBAL §2.2.3.2).
+            if (composing.Contains(reference) || composed.Any(each => string.Equals(each.Name, reference, StringComparison.OrdinalIgnoreCase))
+                || !priorities.TryGetValue(reference, out var priority) || symbolsOf(reference) is not { } symbols)
+            {
+                continue;
+            }
+
+            composed.Add(new ComposedReference(reference, priority, symbols));
+        }
+
+        composing.Remove(projectName);
+        return composed;
+    }
+
     // a global variable named after the class, declared as the class, with the library and the precedence of the class module (as Of tags it). It is
     // addressed under its class module (SymbolUri.DefaultInstance), so a class of the same name of another project has its instance at another address,
     // and parents to the global scope, as the default instance of a class of the project itself does.
@@ -169,3 +200,8 @@ public static class ReferencedProjectSymbols
     private static Symbol Tagged(Symbol symbol, string projectName, int priority)
         => symbol.With(SymbolProperties.Library, projectName).With(SymbolProperties.LibraryPriority, priority).With(SymbolProperties.OfSourceProject, true);
 }
+
+/// <summary>
+/// A project another project references, composed: its name as the reference gives it, the precedence of the reference, and the symbols of its composition.
+/// </summary>
+public sealed record class ComposedReference(string Name, int Priority, IReadOnlyList<Symbol> Symbols);

@@ -190,6 +190,25 @@ public sealed class HostProjectReloadHandlerTests
         Assert.AreEqual(SupportedLanguages.VB6.Id, options.Workspace.Language);
     }
 
+    // the host is started before the language server is initialized, on the settings of the folder it was started on; the session is composed in the
+    // environment its settings say once the workspace is settled (another folder's code page here), and not in the one it was started with.
+    [TestMethod]
+    public async Task TheSession_IsComposedInTheEnvironmentTheSettledSettingsSay_NotTheOneTheHostWasStartedWith()
+    {
+        var options = new RDCore.SDK.Server.Configuration.SdkAppOptions();
+        var sut = new HostProjectReloadHandler(_session, TestProjectFileLoader.Of(_files), Microsoft.Extensions.Options.Options.Create(options),
+            NullLogger<HostProjectReloadHandler>.Instance);
+        await ComposeAsync("Program.bas");
+        Assert.AreEqual(1252, _session.Session.Environment.AnsiCodePage, "the environment the host was started with");
+        options.Environment.AnsiCodePage = 1251;
+
+        await sut.Handle(new HostProjectReloadParams { WorkspaceRoot = new Uri(Root), Language = SupportedLanguages.VB6.Id }, CancellationToken.None);
+
+        Assert.AreEqual(1251, _session.Session.Environment.AnsiCodePage);
+        Assert.AreEqual(1251, _session.Composed!.Environment.AnsiCodePage, "and the run sessions are composed in it");
+        Assert.AreEqual(SupportedLanguages.VB6.Id, _session.Session.Environment.Language.Id);
+    }
+
     [TestMethod]
     public async Task AReloadThatNamesALanguageThePlatformDoesNotServe_KeepsTheProjectsLanguage()
     {

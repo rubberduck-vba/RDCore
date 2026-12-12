@@ -18,6 +18,7 @@ public class RDCoreServerProxyFactoryTests
         services.AddLogging();
         services.AddSingleton<IOptions<SdkAppOptions>>(Options.Create(new SdkAppOptions()));
         services.AddSingleton(Substitute.For<IChildConnectionFactory>());
+        services.AddSingleton<WorkspaceSettled>();
         return new RDCoreServerProxyFactory(services.BuildServiceProvider());
     }
 

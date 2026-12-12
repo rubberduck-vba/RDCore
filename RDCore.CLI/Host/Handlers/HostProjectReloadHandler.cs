@@ -4,6 +4,7 @@ using RDCore.Runtime.Support.Host;
 using RDCore.Runtime.Execution;
 using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Platform.Protocol;
+using RDCore.SDK.Runtime;
 using RDCore.SDK.Server.Configuration;
 using RDCore.SDK.Workspace;
 using RDCore.SDK.Platform.Components;
@@ -68,14 +69,16 @@ internal sealed class HostProjectReloadHandler(
         // the projects it references are read again too: their own references are the libraries their code binds against.
         var referenced = await WorkspaceProjects.OfHostAsync(fileSystem ?? new FileSystem(), projectFileLoader, root, project.ProjectInfo, logger, token);
 
-        // the session that is left is wiped as an End wipes it, as a structural edit of a type does (HeldDefinitions): what it holds is freed, and no Terminate
-        // runs.
+        // the session that is left is wiped as an End wipes it, as a structural edit of a type does (HeldDefinitions): what it holds is freed, and no
+        // Terminate runs.
         if (sessionProvider.IsComposed)
         {
             SessionWipe.End(sessionProvider.Session);
         }
 
-        sessionProvider.Compose(workspace.WithDefines(project.ProjectInfo), SymbolUri.Root(project.Uri), language, referenced, request.KnownModules);
+        // in the environment the host's settings say now, in the project's language: the settings are the workspace's, settled.
+        sessionProvider.Compose(workspace.WithDefines(project.ProjectInfo), SymbolUri.Root(project.Uri), RuntimeEnvironmentProfile.Of(options.Value, language),
+            referenced, request.KnownModules);
 
         if (logger.IsEnabled(LogLevel.Information))
         {

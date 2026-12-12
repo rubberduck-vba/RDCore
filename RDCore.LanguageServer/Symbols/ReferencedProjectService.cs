@@ -41,6 +41,32 @@ internal interface IReferencedProjectService
     IReadOnlyList<ReferencedProject> ProjectsReferencedBy(string projectRoot) => [];
 
     /// <summary>
+    /// The projects a project references (<see cref="ProjectsReferencedBy"/>) and those they reference in turn, at any depth, each once by name: a
+    /// project's own references first, then each one's, at the precedence of the first reference that names it. The project itself, which a circle
+    /// of references brings back, is none of them. A session that runs the project defines them all.
+    /// </summary>
+    /// <param name="projectRoot">The folder of the project.</param>
+    IReadOnlyList<ReferencedProject> ProjectsReferencedAtAnyDepth(string projectRoot)
+    {
+        var all = new List<ReferencedProject>();
+        Add(ProjectsReferencedBy(projectRoot));
+        return all;
+
+        void Add(IReadOnlyList<ReferencedProject> level)
+        {
+            var added = level
+                .Where(each => !WorkspacePaths.Same(each.Project.Root, projectRoot)
+                    && !all.Any(known => string.Equals(known.Name, each.Name, StringComparison.OrdinalIgnoreCase)))
+                .DistinctBy(each => each.Name, StringComparer.OrdinalIgnoreCase).ToArray();
+            all.AddRange(added);
+            foreach (var each in added)
+            {
+                Add(ProjectsReferencedBy(each.Project.Root));
+            }
+        }
+    }
+
+    /// <summary>
     /// The name a project is composed under (<see cref="Compose"/>), as its project file gives it; the primary project's, which a document of no project's
     /// has too, is the server's project's. None when the file gives none.
     /// </summary>
@@ -92,16 +118,13 @@ internal sealed class ReferencedProjectService(
     private readonly Dictionary<(string Root, string Project), Combined> _combined = [];
 
     // what a project's list is made of, and the list.
-    private sealed record class Combined(IReadOnlyList<Symbol> Libraries, IReadOnlyList<Referenced> Projects, IReadOnlyList<Symbol> Symbols)
+    private sealed record class Combined(IReadOnlyList<Symbol> Libraries, IReadOnlyList<ComposedReference> Projects, IReadOnlyList<Symbol> Symbols)
     {
-        public bool IsMadeOf(IReadOnlyList<Symbol> libraries, IReadOnlyList<Referenced> projects)
+        public bool IsMadeOf(IReadOnlyList<Symbol> libraries, IReadOnlyList<ComposedReference> projects)
             => ReferenceEquals(Libraries, libraries) && Projects.Count == projects.Count
                 && Projects.Zip(projects).All(pair => ReferenceEquals(pair.First.Symbols, pair.Second.Symbols) && pair.First.Priority == pair.Second.Priority
                     && string.Equals(pair.First.Name, pair.Second.Name, StringComparison.OrdinalIgnoreCase));
     }
-
-    // a project referenced: its name, its precedence, and the symbols of its composition.
-    private sealed record class Referenced(string Name, int Priority, IReadOnlyList<Symbol> Symbols);
 
     public IReadOnlyList<Symbol> LibrariesOf(Uri workspaceRoot, string projectRoot, CancellationToken token = default)
         => LibrariesOf(workspaceRoot, projectRoot, new HashSet<string>(StringComparer.OrdinalIgnoreCase), token);
@@ -127,21 +150,9 @@ internal sealed class ReferencedProjectService(
         }
 
         var priorities = (primary ? libraries.Libraries : libraries.LibrariesOf(project)).Priorities;
-        var name = project.Name ?? string.Empty;
-        composing.Add(name);
-        var referenced = new List<Referenced>();
-        foreach (var reference in references.Where(reference => reference.IsProject))
-        {
-            if (composing.Contains(reference.Name) || !priorities.TryGetValue(reference.Name, out var priority)
-                || (given?.GetValueOrDefault(reference.Name) ?? SymbolsOf(reference.Name, composing, token)) is not { } symbols)
-            {
-                continue;
-            }
-
-            referenced.Add(new Referenced(reference.Name, priority, symbols));
-        }
-
-        composing.Remove(name);
+        var referenced = ReferencedProjectSymbols.ReferencesOf(
+            project.Name ?? string.Empty, references.Where(reference => reference.IsProject).Select(reference => reference.Name), priorities, composing,
+            reference => given?.GetValueOrDefault(reference) ?? SymbolsOf(reference, composing, token));
         if (given is not null)
         {
             return [.. own, .. referenced.SelectMany(other => ReferencedProjectSymbols.Of(workspaceRoot, other.Name, other.Symbols, other.Priority))];

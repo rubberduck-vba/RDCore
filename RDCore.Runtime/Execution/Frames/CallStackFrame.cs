@@ -37,13 +37,17 @@ public sealed record class CallStackFrame(SyntaxNodeId NodeId, StaticSymbol Stat
     private SymbolAddressTable? _addresses;
     private HashSet<SemanticId>? _declared;
 
+    // what a block keeps by its opener: a With's target, and for a record a variable holds the block of memory the record is in and the arrays its expression
+    // subscripts (LocksArray); a Select Case's value.
+    private readonly record struct BlockEntry(VBTypedValue Target, object? Block, ImmutableArray<VBArrayValue> Arrays);
+
     // what few activations have - a ByRef alias by address, a block, a loop, a GoSub, a variable declared at a stop - is kept apart, made when it is first
     // needed: an activation that has none is that much smaller, and most calls make one that has none.
     private sealed class Occasional
     {
         public Dictionary<SemanticId, MemoryAddress>? ByRefAliases;
         public Dictionary<SemanticId, VBType>? ReferencedTypes;
-        public Dictionary<int, VBTypedValue>? BlockState;
+        public Dictionary<int, BlockEntry>? BlockState;
         public Dictionary<int, ScalarPayload>? SelectorPayloads;
         public Dictionary<int, ForLoopState>? ForLoopState;
         public Dictionary<int, ForEachState>? ForEachState;
@@ -926,9 +930,19 @@ public sealed record class CallStackFrame(SyntaxNodeId NodeId, StaticSymbol Stat
     /// instruction at <paramref name="openerOffset"/> — a <c>With</c>'s target, a <c>Select Case</c>'s
     /// selector.
     /// </summary>
-    public void SetBlockState(int openerOffset, VBTypedValue value)
+    /// <param name="openerOffset">The offset of the instruction that opens the block.</param>
+    /// <param name="value">The block's target or selector.</param>
+    /// <param name="block">
+    /// For a <c>With</c> block of a record a variable holds, the block of memory the record is in (<c>RuntimeEvaluationContext.EnclosingWithBlock</c>),
+    /// kept in the same entry as the target; otherwise <see langword="null"/>.
+    /// </param>
+    /// <param name="arrays">
+    /// For a <c>With</c> block of a record a variable holds, the arrays its own expression subscripts, outermost first: what the block locks while it is
+    /// open (<see cref="LocksArray"/>).
+    /// </param>
+    public void SetBlockState(int openerOffset, VBTypedValue value, object? block = null, ImmutableArray<VBArrayValue> arrays = default)
     {
-        (Occasionally.BlockState ??= [])[openerOffset] = value;
+        (Occasionally.BlockState ??= [])[openerOffset] = new(value, block, arrays.IsDefault ? [] : arrays);
         _ = _occasional!.SelectorPayloads?.Remove(openerOffset);
     }
 
@@ -936,8 +950,18 @@ public sealed record class CallStackFrame(SyntaxNodeId NodeId, StaticSymbol Stat
     public bool TryGetBlockState(int openerOffset, [NotNullWhen(true)][MaybeNullWhen(false)] out VBTypedValue? value)
     {
         value = null;
-        return _occasional?.BlockState is { } blockState && blockState.TryGetValue(openerOffset, out value);
+        if (_occasional?.BlockState is not { } blockState || !blockState.TryGetValue(openerOffset, out var entry))
+        {
+            return false;
+        }
+
+        value = entry.Target;
+        return true;
     }
+
+    // the block of memory that the record of the With block opened at openerOffset is in, as the block found it when it began (SetBlockState).
+    internal object? BlockOf(int openerOffset)
+        => _occasional?.BlockState is { } blockState && blockState.TryGetValue(openerOffset, out var entry) ? entry.Block : null;
 
     /// <summary>
     /// Stashes a <c>Select Case</c>'s selector evaluated on payloads, in place of the value <see cref="SetBlockState"/> would stash: the
@@ -1672,6 +1696,40 @@ public sealed record class CallStackFrame(SyntaxNodeId NodeId, StaticSymbol Stat
             {
                 return true;
             }
+        }
+
+        // a With block of a record an array holds keeps a place in the array until its End With, or until the activation returns, wherever the program
+        // jumps meanwhile (MS-VBA, observed in Excel): it locks each resizable array its own expression subscripts, and a fixed-size one a resizable one
+        // comes after in that expression, whose Erase would free that one. A block nested in it locks what it subscripts after the dot, the outer block
+        // what it does. A record Let over a record that holds one gives the field another array, which no block locks.
+        if (_occasional?.BlockState is { } blockState)
+        {
+            foreach (var entry in blockState.Values)
+            {
+                if (Locks(entry.Arrays, array))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    // whether a block that subscripts arrays, outermost first, locks array: it does when one of them shares array's cells and is resizable or is
+    // followed by a resizable one.
+    private static bool Locks(ImmutableArray<VBArrayValue> arrays, VBArrayValue array)
+    {
+        var resizableAfter = false;
+        for (var at = arrays.Length - 1; at >= 0; at--)
+        {
+            var subscripted = arrays[at];
+            if ((resizableAfter || subscripted is not VBFixedSizeArrayValue) && ReferenceEquals(subscripted.CellAt(0), array.CellAt(0)))
+            {
+                return true;
+            }
+
+            resizableAfter |= subscripted is not VBFixedSizeArrayValue;
         }
 
         return false;

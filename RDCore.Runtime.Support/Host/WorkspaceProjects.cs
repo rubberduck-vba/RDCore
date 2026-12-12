@@ -7,6 +7,8 @@ namespace RDCore.Runtime.Support.Host;
 // RD-VBAL §2.2.3.2: a reference to a project names the one project of the workspace with that name (ProjectReferences), among the folders the .rdworkspace
 // lists (WorkspaceFolderList.Read); with no .rdworkspace, the project is the workspace's only one. A reference to the project itself closes a circle of
 // references, and gives no names; a project referenced twice is one. The environment host composes its session with them, and rdc loads a program with them.
+// A reference names a project of the workspace by its name, and a name two projects have refuses the load (ProjectReferences.Resolve): a project's name is
+// its identity among the projects of a workspace, which is what the session tags its names with.
 internal static class WorkspaceProjects
 {
     // the projects of the workspace that the project at root references, each with the name its reference gives it and its folder. A reference that names no
@@ -69,9 +71,32 @@ internal static class WorkspaceProjects
         return referenced;
     }
 
+    // the projects a project references, each with the projects it references in turn: the one walk of a project's references that rdc run and the environment
+    // host make. A project that closes a circle (the ones being read) is left out; a reference of a referenced project that names no project, or more
+    // than one, is no refusal of the load: the language server says it. refused: where the project's own references that name none are said; with none,
+    // they refuse.
+    public static async Task<IReadOnlyList<ReferencedNode>> ReferencedTreeAsync(
+        IFileSystem fileSystem, IProjectFileLoader projects, string root, RDCoreProject project, CancellationToken token, ICollection<string>? refused = null,
+        IReadOnlyList<string>? reading = null)
+    {
+        reading = [.. reading ?? [], root];
+        var each = new List<ReferencedNode>();
+        refused ??= reading.Count > 1 ? new List<string>() : null;
+        foreach (var (name, folder, info) in await ReferencedAsync(fileSystem, projects, root, project, token, refused))
+        {
+            if (!reading.Any(path => WorkspacePaths.Same(path, folder)))
+            {
+                each.Add(new ReferencedNode(name, folder, info, await ReferencedTreeAsync(fileSystem, projects, folder, info, token, null, reading)));
+            }
+        }
+
+        return each;
+    }
+
     // the projects the environment host composes its session with, the project at root being the one it was launched against: a reference that names no
     // project, or more than one, and a project file that cannot be read, are logged, and give no project. The session is composed all the same, and the
-    // language server says what does not bind.
+    // language server says what does not bind. Each project's own references are in the session too, at any depth and each once (ReferencedNode.AtAnyDepth):
+    // their code runs, and binds against them.
     public static async Task<IReadOnlyList<ReferencedProject>> OfHostAsync(
         IFileSystem fileSystem, IProjectFileLoader projects, string root, RDCoreProject project, ILogger logger, CancellationToken token = default)
     {
@@ -81,10 +106,10 @@ internal static class WorkspaceProjects
         }
 
         var refused = new List<string>();
-        IReadOnlyList<(string Name, string Root, RDCoreProject Project)> referenced;
+        IReadOnlyList<ReferencedNode> referenced;
         try
         {
-            referenced = await ReferencedAsync(fileSystem, projects, root, project, token, refused);
+            referenced = ReferencedNode.AtAnyDepth(await ReferencedTreeAsync(fileSystem, projects, root, project, token, refused));
         }
         catch (Exception exception) when (exception is InvalidDataException or InvalidOperationException or IOException or UnauthorizedAccessException)
         {
@@ -98,5 +123,34 @@ internal static class WorkspaceProjects
         }
 
         return [.. referenced.Select(each => new ReferencedProject(each.Name, each.Project))];
+    }
+}
+
+// a project of the workspace that another references (RD-VBAL §2.2.3.2): its name as the reference gives it, its folder and project file, and the projects it
+// references in turn.
+internal sealed record class ReferencedNode(string Name, string Root, RDCoreProject Project, IReadOnlyList<ReferencedNode> References)
+{
+    // the projects and the ones they reference in turn, at any depth, each once by name: a project's own references first, then each one's.
+    public static IReadOnlyList<ReferencedNode> AtAnyDepth(IReadOnlyList<ReferencedNode> nodes)
+    {
+        var all = new List<ReferencedNode>();
+        Add(nodes);
+        return all;
+
+        void Add(IReadOnlyList<ReferencedNode> level)
+        {
+            foreach (var each in level)
+            {
+                if (!all.Any(known => string.Equals(known.Name, each.Name, StringComparison.OrdinalIgnoreCase)))
+                {
+                    all.Add(each);
+                }
+            }
+
+            foreach (var each in level)
+            {
+                Add(each.References);
+            }
+        }
     }
 }

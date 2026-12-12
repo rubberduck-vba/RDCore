@@ -133,7 +133,7 @@ public sealed class ExtractMethodFormCodeTests
     public async Task ABareLine_IsNotDefined_OutsideTheCodeOfAVisualBasic6Form(string file, bool undefined)
     {
         var (part, module) = (await _rename.ComposeAsync(CancellationToken.None))!.DocumentOf(DocumentOf(file))!.Value;
-        var analysis = ExtractionModuleAnalysis.Of(module.Module, module.Source, module.Parse, part.Context.Resolver, part.Context.ScopeTree);
+        var analysis = ExtractionModuleAnalysis.Of(module.Module, module.Source, module.Parse, part.Context.Resolver, part.Context.ScopeTree, null);
 
         var errors = analysis.Procedure("Run", MemberKind.Procedure)!.Model.CompileErrors;
 

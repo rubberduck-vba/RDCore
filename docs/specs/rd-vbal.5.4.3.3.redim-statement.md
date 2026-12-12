@@ -138,8 +138,9 @@ An element the resized array has and the original did not is its element type's 
 index now outside the array's bounds is discarded.
 
 A `ReDim` of a variable that is currently locked is runtime error 10, `This array is fixed or temporarily locked` (**MS-VBAL §5.4.3.3**: "locked by a ByRef
-formal parameter"). An array is locked, as MS-VBA has it, while an activation on the call stack has an element of it as a `ByRef` parameter (`Hold arr(1)`), or
-while a `For Each` over it runs; the lock is gone once the call returns, or the loop is over
+formal parameter"). An array is locked, as MS-VBA has it, while an activation on the call stack has an element of it as a `ByRef` parameter (`Hold arr(1)`),
+while a `For Each` over it runs, or while a `With` block of a record in it is open
+([**RD-VBAL §5.4.2.21**](rd-vbal.5.4.2.21.with-statement.md#arrays-the-block-locks)); the lock is gone once the call returns, the loop is over, or the block ends
 ([ICallStackFrame](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Runtime.Abstract.Execution.ICallStackFrame.html)`.LocksArray`). A locked array is not erased either, nor assigned another
 array (`arr = other`): error 10 too.
 

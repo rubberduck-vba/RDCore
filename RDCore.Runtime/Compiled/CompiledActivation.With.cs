@@ -47,8 +47,38 @@ public sealed partial class CompiledActivation
         }
 
         var target = instance.Equals(VBObjectValue.Nothing.Value) ? VBObjectValue.Nothing : new VBObjectValue(instance);
-        frame.SetBlockState(opener, target);
-        ProcedureExecutor.Hold(_session, frame.BlockHolder(opener, end: null), target);
+        ProcedureExecutor.OpenBlock(_session, frame, opener, target);
+        return true;
+    }
+
+    /// <summary>
+    /// The <c>With</c> statement of the block opened at <paramref name="opener"/> of a record a variable of the activation holds, or of a field of it that is
+    /// a record (MS-VBAL §5.4.2.21), as the interpreter runs it (<c>ProcedureExecutor.ExecuteWith</c>): the block's state is the record itself, in
+    /// <paramref name="block"/>, whose fields a statement of the block the interpreter runs writes in place. Compiled code reads and writes the fields of
+    /// the subject, which is that record. An activation without a frame keeps the state, which its frame is given if it is given one.
+    /// </summary>
+    /// <param name="opener">The offset of the <c>With</c> statement.</param>
+    /// <param name="record">The record the block is of.</param>
+    /// <param name="block">The record the variable holds, which <paramref name="record"/> is, or is a field of.</param>
+    /// <returns>
+    /// <see langword="false"/> when the interpreter runs the statement: under a debugger or an analysis, or when the variable holds no record.
+    /// </returns>
+    public bool TryWithRecord(int opener, object? record, object? block)
+    {
+        if (FailsAccessAtRandom() || _executor.Observation is not null || _halt.Gate is not null || record is not VBUserDefinedTypeValue target)
+        {
+            return false;
+        }
+
+        if (_frame is null && OpenBlockAt(opener) < 0)
+        {
+            MakeRoomForBlock();
+            _blockRecords[_blocksOpen] = (target, block);
+            _blockOpeners[_blocksOpen++] = opener;
+            return true;
+        }
+
+        ProcedureExecutor.OpenBlock(_session, Frame, opener, target, block);
         return true;
     }
 
@@ -73,6 +103,14 @@ public sealed partial class CompiledActivation
         {
             if (at < 0)
             {
+                return true;
+            }
+
+            // a record block holds nothing to let go of.
+            if (_blockRecords[at] is not null)
+            {
+                _blockRecords[at] = null;
+                _blocksOpen--;
                 return true;
             }
 
@@ -102,8 +140,10 @@ public sealed partial class CompiledActivation
     // its object, as a frame's block holder does (CallStackFrame.BlockHolder). The frame is given them when it is made (GiveBlocks), in that order, which is
     // the order it lets go of them in; a block ended before one opened after it, or opened again while it is open, is the frame's. A cell is the next
     // block's once it holds Nothing again, and the activation's next call's.
+    // A record block (TryWithRecord) keeps its record and the block it is in instead, and holds nothing in its cell.
     private int[] _blockOpeners = [];
     private ValueBindingHandle?[] _blockCells = [];
+    private (VBUserDefinedTypeValue Record, object? Block)?[] _blockRecords = [];
     private int _blocksOpen;
 
     // where the block opened at opener is among the open blocks of an activation without a frame; -1 when it is not open.
@@ -123,26 +163,32 @@ public sealed partial class CompiledActivation
     // the block opened at opener, of the object reference refers to (or Nothing), held in a cell of the activation, as a frame's holder holds it.
     private void OpenBlock(int opener, IRuntimeValue reference)
     {
-        if (_blocksOpen == _blockOpeners.Length)
-        {
-            Array.Resize(ref _blockOpeners, _blocksOpen + 2);
-            Array.Resize(ref _blockCells, _blocksOpen + 2);
-        }
-
+        MakeRoomForBlock();
         var cell = _blockCells[_blocksOpen] ??= new ValueBindingHandle(VBObjectValue.Nothing.RuntimeValue);
         var before = ObjectReferences.HeldIn(_session, cell);
         cell.Store(reference, isKnown: true);
         ObjectReferences.Rebind(_session, cell, before);
+        _blockRecords[_blocksOpen] = null;
         _blockOpeners[_blocksOpen++] = opener;
     }
 
+    private void MakeRoomForBlock()
+    {
+        if (_blocksOpen == _blockOpeners.Length)
+        {
+            Array.Resize(ref _blockOpeners, _blocksOpen + 2);
+            Array.Resize(ref _blockCells, _blocksOpen + 2);
+            Array.Resize(ref _blockRecords, _blocksOpen + 2);
+        }
+    }
+
     // the reference the block opened at opener holds, as compiled code reads it: in its cell without a frame, in the frame with one; none when the block
-    // holds no object, which a block jumped into, or one whose object was in error and resumed past, holds.
+    // holds no object, which a block jumped into, or one whose object was in error and resumed past, holds, and a record block.
     private IRuntimeValue? ReferenceOfBlock(int opener)
     {
         if (_frame is null)
         {
-            return OpenBlockAt(opener) is var at and >= 0 ? _blockCells[at]!.Value : null;
+            return OpenBlockAt(opener) is var at and >= 0 && _blockRecords[at] is null ? _blockCells[at]!.Value : null;
         }
 
         return _frame.TryGetBlockState(opener, out var held) && (held is VBVariantValue { TypedValue: var inner } ? inner : held) is VBObjectValue target
@@ -150,14 +196,21 @@ public sealed partial class CompiledActivation
             : null;
     }
 
-    // the frame given the blocks the activation opened without one, as it holds them: their objects, and the cells that hold them.
+    // the frame given the blocks the activation opened without one, as it holds them: their objects, and the cells that hold them; and each record block's
+    // record, in its block.
     private void GiveBlocks(CallStackFrame frame)
     {
         for (var at = 0; at < _blocksOpen; at++)
         {
+            if (_blockRecords[at] is var (record, block))
+            {
+                ProcedureExecutor.OpenBlock(_session, frame, _blockOpeners[at], record, block);
+                _blockRecords[at] = null;
+                continue;
+            }
+
             var cell = _blockCells[at]!;
-            frame.SetBlockState(_blockOpeners[at], ObjectOperations.ValueOf(cell.Value));
-            frame.GiveBlockHolder(_blockOpeners[at], cell);
+            ProcedureExecutor.OpenBlock(_session, frame, _blockOpeners[at], ObjectOperations.ValueOf(cell.Value), given: cell);
             _blockCells[at] = null;
         }
 
@@ -168,6 +221,7 @@ public sealed partial class CompiledActivation
     private void AbandonBlocks()
     {
         Array.Clear(_blockCells);
+        Array.Clear(_blockRecords);
         _blocksOpen = 0;
     }
 
@@ -180,6 +234,12 @@ public sealed partial class CompiledActivation
         _blocksOpen = 0;
         for (var at = 0; at < open; at++)
         {
+            if (_blockRecords[at] is not null)
+            {
+                _blockRecords[at] = null;
+                continue;
+            }
+
             LetGoOf(_blockCells[at]!);
         }
     }

@@ -52,6 +52,10 @@ public sealed record class RenameContext(
     // module: null when that is not known, and a check reads every branch as an alternative of the others.
     public Func<ModuleParseResult, Func<SourceLocation, bool>?> DeadTestOf { get; init; } = static _ => null;
 
+    // the language the workspace is written in, which decides the statements that exist (a bare Print) and the rules a body is checked by; it is the value
+    // StaticSemanticsOptions.Language takes, the one source. null states none, and applies no language's rules.
+    public SDK.Workspace.SupportedLanguage? Language { get; init; }
+
     // the lower bound Option Base gives the arrays of a module (MS-VBAL §5.2.1.2): a module of parts has one, which any of its parts states (RD-VBAL §5.1),
     // and each part is one of the modules of its address here, with its own tree.
     public int OptionBaseOf(Uri module)
