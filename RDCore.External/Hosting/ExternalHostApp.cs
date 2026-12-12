@@ -10,7 +10,6 @@ using RDCore.SDK.Server;
 using RDCore.SDK.Server.Configuration;
 using RDCore.SDK.Server.Services;
 using RDCore.SDK.Server.Services.States;
-using System.IO.Pipes;
 
 namespace RDCore.External.Hosting;
 
@@ -60,30 +59,27 @@ public sealed class ExternalHostApp(
     {
     }
 
-    // the pipe the calls go over is there before the environment host is told this process is up, which is when it connects to it.
+    // the pipes the calls go over are there before the environment host is told this process is up, which is when it connects to them.
     /// <inheritdoc/>
     protected override Task BeforeRunAsync(string[] args)
     {
-        var pipe = new NamedPipeServerStream(
-            ExternalProtocol.CallsPipeName(_options.Value.Platform.Transport.PipeConfig.PipeName), PipeDirection.InOut, 1, PipeTransmissionMode.Byte,
-            PipeOptions.CurrentUserOnly | PipeOptions.Asynchronous);
-        _ = AcceptCallsAsync(pipe);
+        _ = AcceptCallsAsync(CallChannel.ListenAsync(ExternalProtocol.CallsPipeName(_options.Value.Platform.Transport.PipeConfig.PipeName)));
         return base.BeforeRunAsync(args);
     }
 
-    private async Task AcceptCallsAsync(NamedPipeServerStream pipe)
+    private async Task AcceptCallsAsync(Task<CallChannel> accepting)
     {
         try
         {
-            await pipe.WaitForConnectionAsync();
+            _calls = await accepting;
         }
-        catch (Exception exception) when (exception is IOException or ObjectDisposedException)
+        catch (Exception exception)
         {
-            LogIfEnabled(LogLevel.Warning, $"🔌 The environment host did not connect to the calls pipe: {exception.Message}");
+            // whatever failed the wait closed the pipes: the environment host finds no calls channel, and says so.
+            LogIfEnabled(LogLevel.Warning, $"🔌 The environment host did not connect to the calls pipes: {exception.Message}");
             return;
         }
 
-        _calls = new CallChannel(pipe);
         automation.ServeOn(_calls);
         libraries.ServeOn(_calls);
         _calls.Start();

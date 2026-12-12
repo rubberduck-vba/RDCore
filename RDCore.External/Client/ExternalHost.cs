@@ -103,9 +103,8 @@ public sealed class ExternalHost : IDisposable
             var incarnation = new Incarnation(++_incarnations, process);
             try
             {
-                var calls = process.Start(incarnation.MarkLost);
                 incarnation.Attach(
-                    new CallChannel(calls),
+                    process.Start(incarnation.MarkLost),
                     raised => AutomationEvent is { } handle ? handle(incarnation, raised) : new AutomationEventResult { Arguments = raised.Arguments },
                     call => SessionInvoke is { } answer
                         ? answer(incarnation, call)

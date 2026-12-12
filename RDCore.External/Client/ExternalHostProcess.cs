@@ -2,12 +2,12 @@ using RDCore.External.Protocol;
 using RDCore.SDK.Client;
 using RDCore.SDK.Client.Connection;
 using RDCore.SDK.Platform;
-using System.IO.Pipes;
+using RDCore.SDK.Platform.Channels;
 
 namespace RDCore.External.Client;
 
 /// <summary>
-/// One process of an external host, as an <see cref="ExternalHost"/> starts it: what it starts, the stream its calls go over, and how it is stopped.
+/// One process of an external host, as an <see cref="ExternalHost"/> starts it: what it starts, the channel its calls go over, and how it is stopped.
 /// </summary>
 public interface IExternalHostProcess : IDisposable
 {
@@ -17,12 +17,12 @@ public interface IExternalHostProcess : IDisposable
     int ProcessId { get; }
 
     /// <summary>
-    /// Starts the process and connects to it, and gives the stream the calls go over: the stream of a <see cref="SDK.Platform.Channels.CallChannel"/>. It
-    /// throws when the process cannot be started or does not come up.
+    /// Starts the process and connects to it, and gives the channel the calls go over, not started. It throws when the process cannot be started or does
+    /// not come up.
     /// </summary>
     /// <param name="onExited">What is told that the process stopped.</param>
-    /// <returns>The stream the calls go over.</returns>
-    Stream Start(Action onExited);
+    /// <returns>The channel the calls go over, not started.</returns>
+    CallChannel Start(Action onExited);
 
     /// <summary>
     /// Asks the process to stop, and waits at most <paramref name="timeout"/> for it to.
@@ -42,7 +42,7 @@ public sealed class ExternalHostProcess(ChildConnection connection, string execu
     public int ProcessId => connection.ProcessId;
 
     /// <inheritdoc/>
-    public Stream Start(Action onExited)
+    public CallChannel Start(Action onExited)
     {
         var pipeName = PlatformPipeName.New(CoreServerComponent.ExternalHost);
         // a call of the program into a server waits for the host to come up, as it waits for the server: the connection completes on the thread pool, and
@@ -61,11 +61,8 @@ public sealed class ExternalHostProcess(ChildConnection connection, string execu
         }, CancellationToken.None).GetAwaiter().GetResult();
 #pragma warning restore VSTHRD002
 
-        // the calls go over a pipe of their own, which the process opened before it said it was up.
-        var calls = new NamedPipeClientStream(
-            ".", ExternalProtocol.CallsPipeName(pipeName), PipeDirection.InOut, PipeOptions.CurrentUserOnly | PipeOptions.Asynchronous);
-        calls.Connect(TimeSpan.FromSeconds(30));
-        return calls;
+        // the calls go over pipes of their own, which the process opened before it said it was up.
+        return CallChannel.Connect(ExternalProtocol.CallsPipeName(pipeName), TimeSpan.FromSeconds(30));
     }
 
     // stopping is synchronous: the wait is bounded, and the shutdown never needs the thread that waits for it.
