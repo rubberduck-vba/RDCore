@@ -39,7 +39,13 @@ public sealed class ReferencedProjectDirectivesTests
     {
         var provider = new EnvironmentSessionProvider(
             new RuntimeEnvironmentProfile(Is64Bit: true, 0, 1252, false), new MockFileSystem(), NullLogger<EnvironmentSessionProvider>.Instance);
-        var own = new RDCoreProject { Name = "Project1", Modules = [new RDCoreModule { RelativeUri = "src/Mod1.bas" }] };
+        // the session's project references NavalLib, as the workspace's project file says: a project's names are seen by the projects that reference it.
+        var own = new RDCoreProject
+        {
+            Name = "Project1",
+            Modules = [new RDCoreModule { RelativeUri = "src/Mod1.bas" }],
+            References = [new RDCoreReference { Name = "NavalLib", IsProject = true }],
+        };
         foreach (var (name, value) in sessionConstants)
         {
             own.PrecompilerConstants[name] = value;

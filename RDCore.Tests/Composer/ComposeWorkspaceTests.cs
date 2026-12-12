@@ -73,7 +73,7 @@ public sealed class ComposeWorkspaceTests
         using var provider = new EnvironmentSessionProvider(
             profile, fileSystem, NullLogger<EnvironmentSessionProvider>.Instance, source, ExternalWorld.None, options: options);
         provider.Compose(workspace.Project, workspace.RootUri,
-            [.. workspace.ReferencedProjects.Select(each => new RDCore.Runtime.Support.Host.ReferencedProject(each.Name, each.Workspace.Project))]);
+            [.. workspace.ReferencedAtAnyDepth.Select(each => new RDCore.Runtime.Support.Host.ReferencedProject(each.Name, each.Workspace.Project))]);
 
         var problems = new List<string>();
         var composed = loader.ComposeWorkspace(provider, workspace, workspace.RootUri, problems, documents: null);
@@ -170,8 +170,11 @@ public sealed class ComposeWorkspaceTests
         var (composed, _) = await BothAsync();
 
         CollectionAssert.AreEquivalent(new[] { "Program", "Split" }, composed.Own.Select(module => module.Name).ToArray());
-        Assert.HasCount(1, composed.Projects);
-        Assert.AreEqual("NavalLib", composed.Projects[0].Name);
-        CollectionAssert.AreEquivalent(new[] { "Fleet", "Greetings", "GridCoord" }, composed.Projects[0].Modules.Select(module => module.Name).ToArray());
+        // the project it references and the project that one references: the session defines each, once.
+        CollectionAssert.AreEquivalent(new[] { "NavalLib", "NavalCharts" }, composed.Projects.Select(project => project.Name).ToArray());
+        var lib = composed.Projects.Single(project => project.Name == "NavalLib");
+        CollectionAssert.AreEquivalent(new[] { "Fleet", "Greetings", "GridCoord" }, lib.Modules.Select(module => module.Name).ToArray());
+        var charts = composed.Projects.Single(project => project.Name == "NavalCharts");
+        CollectionAssert.AreEquivalent(new[] { "Ship" }, charts.Modules.Select(module => module.Name).ToArray());
     }
 }

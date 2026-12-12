@@ -60,6 +60,36 @@ internal sealed record class ProgramWorkspace(string Root, RDCoreProject Project
     public IReadOnlyList<ReferencedProgramWorkspace> ReferencedProjects { get; init; } = [];
 
     /// <summary>
+    /// The projects the project references, and those they reference in turn, at any depth, each once by name (<strong>RD-VBAL §2.2.3.2</strong>): the
+    /// project's own references first, then each one's. A session that runs the project defines them all, each seen by the projects that reference it.
+    /// </summary>
+    public IReadOnlyList<ReferencedProgramWorkspace> ReferencedAtAnyDepth
+    {
+        get
+        {
+            var all = new List<ReferencedProgramWorkspace>();
+            Add(ReferencedProjects);
+            return all;
+
+            void Add(IReadOnlyList<ReferencedProgramWorkspace> level)
+            {
+                foreach (var each in level)
+                {
+                    if (!all.Any(known => string.Equals(known.Name, each.Name, StringComparison.OrdinalIgnoreCase)))
+                    {
+                        all.Add(each);
+                    }
+                }
+
+                foreach (var each in level)
+                {
+                    Add(each.Workspace.ReferencedProjects);
+                }
+            }
+        }
+    }
+
+    /// <summary>
     /// The module of the file the workspace was loaded from, when that file is a module of the project of its folder (<see cref="LoadAsync"/>);
     /// <see langword="null"/> when the workspace was loaded from a folder or its project file, or from a file that is a project of its own.
     /// </summary>
@@ -202,26 +232,15 @@ internal sealed record class ProgramWorkspace(string Root, RDCoreProject Project
     // are being read, which close a circle; one of its references that names no project is no refusal of the load: the language server says it.
     private static async Task<IReadOnlyList<ReferencedProgramWorkspace>> ReferencedAsync(
         IFileSystem fileSystem, IProjectFileLoader projects, string root, RDCoreProject project, int ansiCodePage, SdkWorkspaceOptions options,
-        CancellationToken token, IReadOnlyList<string>? reading = null)
+        CancellationToken token)
     {
-        reading = [.. reading ?? [], root];
-        var each = new List<ReferencedProgramWorkspace>();
-        ICollection<string>? refused = reading.Count > 1 ? new List<string>() : null;
-        foreach (var (name, folder, info) in await WorkspaceProjects.ReferencedAsync(fileSystem, projects, root, project, token, refused))
-        {
-            if (reading.Any(path => WorkspacePaths.Same(path, folder)))
-            {
-                continue;
-            }
+        return [.. (await WorkspaceProjects.ReferencedTreeAsync(fileSystem, projects, root, project, token)).Select(Workspace)];
 
-            var referenced = Compose(fileSystem, folder, info, info.Modules, ansiCodePage, options);
-            each.Add(new ReferencedProgramWorkspace(name, referenced with
+        ReferencedProgramWorkspace Workspace(ReferencedNode node)
+            => new(node.Name, Compose(fileSystem, node.Root, node.Project, node.Project.Modules, ansiCodePage, options) with
             {
-                ReferencedProjects = await ReferencedAsync(fileSystem, projects, folder, info, ansiCodePage, options, token, reading),
-            }));
-        }
-
-        return each;
+                ReferencedProjects = [.. node.References.Select(Workspace)],
+            });
     }
 
     // the project lists the modules by where they are, and says which are document modules; the session reads the same files, in their own encoding, a form's
