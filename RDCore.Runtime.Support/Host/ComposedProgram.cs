@@ -189,7 +189,7 @@ internal sealed class ComposedProgram(ProgramCompositionImage image, ProgramServ
         }
         catch
         {
-            provider.Dispose();
+            _ = await provider.DisposeAsync(errorDetails);
             throw;
         }
     }

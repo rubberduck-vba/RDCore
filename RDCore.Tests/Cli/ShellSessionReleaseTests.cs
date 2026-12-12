@@ -5,6 +5,7 @@ using RDCore.SDK.Platform.Components;
 using RDCore.SDK.Platform.Protocol;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Workspace;
+using RDCore.Tests.Platform;
 using System.IO.Abstractions.TestingHelpers;
 
 namespace RDCore.Tests.Cli;

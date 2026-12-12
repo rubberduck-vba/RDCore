@@ -120,7 +120,7 @@ public sealed class ProjectOwnReferenceTests
     {
         var fileSystem = Workspace(Root);
         var composed = await ProgramComposer.ComposeImageAsync(Path.Combine(Root, "NavalConsole"), options: null, default, fileSystem, Libraries);
-        composed.Loaded.Dispose();
+        await composed.Loaded.DisposeAsync();
         var image = ProgramCompositionImage.Of(composed.Image.ToJson(), "the composition");
 
         await using var program = new ComposedProgram(image, composed.Services);

@@ -56,7 +56,7 @@ internal sealed class ComposeCommand(
         {
             var composed = await ProgramComposer.ComposeImageAsync(
                 options.Path ?? fileSystem.Directory.GetCurrentDirectory(), composition, token, fileSystem, libraries);
-            composed.Loaded.Dispose();
+            _ = await composed.Loaded.DisposeAsync(new RDCore.Runtime.Semantics.ErrorDetailsRecorder());
             (image, referenced, name) = (composed.Image, composed.Libraries, composed.ProgramName);
         }
         catch (ProgramCompositionException exception)

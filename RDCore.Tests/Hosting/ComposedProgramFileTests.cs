@@ -34,7 +34,7 @@ public sealed class ComposedProgramFileTests
     private async Task<(ProgramCompositionImage Image, string File)> WriteCompositionAsync(string? program = null)
     {
         var composed = await ProgramComposer.ComposeImageAsync(Write(_root, program), options: null, default);
-        composed.Loaded.Dispose();
+        await composed.Loaded.DisposeAsync();
         var file = Path.Combine(_host, "Composed" + ComposedProgramFile.Extension);
         await File.WriteAllTextAsync(file, composed.Image.ToJson());
         return (composed.Image, file);

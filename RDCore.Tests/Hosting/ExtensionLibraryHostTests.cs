@@ -100,7 +100,7 @@ public sealed class ExtensionLibraryHostTests
     {
         var options = new ProgramCompositionOptions { LibrariesFolder = Symbols, ExtensionLibraries = new ProbeLibrary().Loaded };
         var composed = await ProgramComposer.ComposeImageAsync(WriteProject(), options, default);
-        composed.Loaded.Dispose();
+        await composed.Loaded.DisposeAsync();
         var file = Path.Combine(_host, "App" + ComposedProgramFile.Extension);
         await File.WriteAllTextAsync(file, composed.Image.ToJson());
         var symbols = Directory.CreateDirectory(Path.Combine(_host, PlatformEnvironment.SymbolsDirectory)).FullName;

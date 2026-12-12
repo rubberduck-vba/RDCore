@@ -127,7 +127,7 @@ public sealed class RunSessions(
         }
         catch
         {
-            provider.Dispose();
+            _ = await provider.DisposeAsync(errorDetails);
             throw;
         }
 
