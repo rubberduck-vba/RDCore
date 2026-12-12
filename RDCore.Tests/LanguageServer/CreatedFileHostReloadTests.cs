@@ -68,7 +68,8 @@ public sealed class CreatedFileHostReloadTests
         _session = new EnvironmentSessionProvider(new RuntimeEnvironmentProfile(Is64Bit: true, 0, 1252, false), _files,
             NullLogger<EnvironmentSessionProvider>.Instance);
         var reloading = new HostProjectReloadHandler(_session, TestProjectFileLoader.Of(_files),
-            Microsoft.Extensions.Options.Options.Create(new RDCore.SDK.Server.Configuration.SdkAppOptions()), NullLogger<HostProjectReloadHandler>.Instance);
+            Microsoft.Extensions.Options.Options.Create(new RDCore.SDK.Server.Configuration.SdkAppOptions()), NullLogger<HostProjectReloadHandler>.Instance,
+            new ErrorDetailsRecorder());
         _host.WaitForReadyAsync(Arg.Any<CancellationToken>()).Returns(Task.CompletedTask);
         _host.PlatformInfo.Returns(new PlatformInitializeResult { Provided = [nameof(ProjectReload)] });
         _host.SendRequestAsync<HostProjectReloadParams, HostProjectReloadResult>(Arg.Any<HostProjectReloadParams>(), Arg.Any<CancellationToken>())

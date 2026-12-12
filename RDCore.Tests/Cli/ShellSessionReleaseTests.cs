@@ -1,5 +1,8 @@
 using Microsoft.Extensions.Logging.Abstractions;
 using RDCore.CLI.Host.Handlers;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using RDCore.Runtime.Semantics;
 using RDCore.Runtime.Support.Host;
 using RDCore.SDK.Platform.Components;
 using RDCore.SDK.Platform.Protocol;
@@ -68,12 +71,41 @@ public sealed class ShellSessionReleaseTests
                     new(System.Text.Json.JsonSerializer.Serialize(new ProjectFile(ModuleWorkspace.Root, project))));
                 var options = Microsoft.Extensions.Options.Options.Create(new RDCore.SDK.Server.Configuration.SdkAppOptions());
                 var reload = new HostProjectReloadHandler(
-                    provider, TestProjectFileLoader.Of(files), options, NullLogger<HostProjectReloadHandler>.Instance);
+                    provider, TestProjectFileLoader.Of(files), options, NullLogger<HostProjectReloadHandler>.Instance, new ErrorDetailsRecorder());
 
                 var reloaded = await reload.Handle(new HostProjectReloadParams { WorkspaceRoot = Wire.FileUri(ModuleWorkspace.Root) }, CancellationToken.None);
 
                 Assert.IsTrue(reloaded.Composed);
                 CollectionAssert.AreEqual(new[] { "terminated" }, Marks(marks));
+            });
+        }
+        finally
+        {
+            File.Delete(marks);
+        }
+    }
+
+    // the SDK's AppHost ends its generic host with IHost.Dispose (AppHost.cs, Dispose(bool)), which disposes the container, and the container awaits the
+    // DisposeAsync of the singletons it made.
+    [TestMethod]
+    [DataRow(VBExecutionEngine.Interpreter)]
+    [DataRow(VBExecutionEngine.Compiled)]
+    public async Task TheShellsSession_RunsTheTerminateOfWhatTheProgramHolds_WhenTheHostIsDisposed(VBExecutionEngine engine)
+    {
+        var marks = NewMarks();
+        try
+        {
+            await InspectAsync(engine, marks, provider =>
+            {
+                var builder = Host.CreateApplicationBuilder();
+                _ = builder.Services.AddSingleton<IEnvironmentSessionProvider>(_ => provider);
+                var host = builder.Build();
+                _ = host.Services.GetRequiredService<IEnvironmentSessionProvider>();
+
+                host.Dispose();
+
+                CollectionAssert.AreEqual(new[] { "terminated" }, Marks(marks));
+                return Task.CompletedTask;
             });
         }
         finally

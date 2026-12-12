@@ -28,10 +28,10 @@ internal sealed class HostProjectReloadHandler(
     IProjectFileLoader projectFileLoader,
     IOptions<SdkAppOptions> options,
     ILogger<HostProjectReloadHandler> logger,
+    // what the Terminate handlers of the session that is left record their errors in: the host's.
+    IErrorDetailsRecorder errorDetails,
     // where the projects the project references are read; omitted, the machine's file system.
-    IFileSystem? fileSystem = null,
-    // what the Terminate handlers of the session that is left record their errors in; omitted, a recorder of their own.
-    IErrorDetailsRecorder? errorDetails = null) : RDCoreRequestHandler<HostProjectReloadParams, HostProjectReloadResult>
+    IFileSystem? fileSystem = null) : RDCoreRequestHandler<HostProjectReloadParams, HostProjectReloadResult>
 {
     protected override async Task<HostProjectReloadResult> HandleAsync(HostProjectReloadParams request, CancellationToken token)
     {
@@ -72,7 +72,7 @@ internal sealed class HostProjectReloadHandler(
         var referenced = await WorkspaceProjects.OfHostAsync(fileSystem ?? new FileSystem(), projectFileLoader, root, project.ProjectInfo, logger, token);
 
         // the session that is left lets go of what its program holds first, as any end of a session does: its objects run their Terminate.
-        _ = await sessionProvider.ReleaseAsync(errorDetails ?? new ErrorDetailsRecorder(), token);
+        _ = await sessionProvider.ReleaseAsync(errorDetails, token);
         sessionProvider.Compose(workspace.WithDefines(project.ProjectInfo), SymbolUri.Root(project.Uri), language, referenced, request.KnownModules);
 
         if (logger.IsEnabled(LogLevel.Information))
