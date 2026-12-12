@@ -152,7 +152,9 @@ appelle Excel quatre fois par cellule, 40 000 fois en tout, alors qu'un bloc se 
 Ces cas appellent des fonctions natives de `kernel32` par des instructions `Declare`, un cas pour chaque façon dont un argument passe au code natif,
 et chronomètrent une boucle d'appels. Ils ne font pas partie du corpus, que la machine de compilation exécute à chaque fusion : comme les cas
 d'automatisation d'Excel, ils ne sont donc mesurés que lors de l'exécution de référence, sur Excel 64 bits, et leurs badges donnent la date de cette
-exécution plutôt qu'un chiffre à jour. Ils n'ont pas de chiffres Alloué ni GC 0/1/2. Leur source est sur la
+exécution plutôt qu'un chiffre à jour. Ils n'ont pas de chiffres Alloué ni GC 0/1/2. Les badges donnent les temps d'une bibliothèque à
+laquelle la politique d'exécution ne fait pas confiance, que RD-VBA appelle dans l'[hôte externe](specs/rd-vbal.2.3.4.external-host.md); les chiffres
+de confiance suivent. Leur source est sur la
 page [Appels Declare](benchmarks/declare-calls.fr.md).
 
 | Cas | Ce qu'il mesure | RD-VBA ÷ MS-VBA |
@@ -163,6 +165,21 @@ page [Appels Declare](benchmarks/declare-calls.fr.md).
 | Deux tableaux de 16 octets, 1 000 appels | `RtlMoveMemory A(0), B(0), 16` | ![Declare.ByteArray16](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/rubberduck-vba/RDCore/badges/bench-Declare.ByteArray16.json) |
 | Deux tableaux de 4 096 octets, 100 appels | `RtlMoveMemory A(0), B(0), 4096` | ![Declare.ByteArray4096](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/rubberduck-vba/RDCore/badges/bench-Declare.ByteArray4096.json) |
 | **Total - Appels Declare** | Les cas de la section ensemble : la somme des temps de RD-VBA sur la somme de ceux de MS-VBA | ![Total - Appels Declare](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/rubberduck-vba/RDCore/badges/bench-declare-total.json) |
+
+### De confiance, dans le processus
+
+Avec `kernel32` dans `Environment.ExecutionPolicy.LibraryImports.TrustedLibraries` des paramètres de la plateforme, RD-VBA l'appelle dans son propre
+processus, sans l'hôte externe ([De confiance, dans le processus](benchmarks/declare-calls.fr.md#de-confiance-dans-le-processus),
+[**RD-VBAL §2.3.4** Trusted libraries](specs/rd-vbal.2.3.4.external-host.md#trusted-libraries)). Ces chiffres n'ont pas de badge : ils ont été
+mesurés le 2026-12-12 au commit `eb0d111b62`, par rapport aux chiffres de MS-VBA de l'exécution de référence du 2026-12-10.
+
+| Cas | De confiance, µs par appel | De confiance ÷ MS-VBA |
+|---|---|---|
+| Aucun argument, 1 000 appels | 4,70 | 4,1x |
+| Un scalaire par référence, 1 000 appels | 7,01 | 6,4x |
+| Un `String` par valeur, 1 000 appels | 8,32 | 6,3x |
+| Deux tableaux de 16 octets, 1 000 appels | 16,3 | 14,8x |
+| Deux tableaux de 4 096 octets, 100 appels | 18,5 | 16,4x |
 
 ## Comment les chiffres sont mesurés
 

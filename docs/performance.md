@@ -150,7 +150,8 @@ while a block is read in four calls and written in four.
 These cases call native functions of `kernel32` through `Declare` statements, one case for each way an argument crosses to native code, and time a
 loop of calls. They are not part of the corpus, which the build machine runs on every merge, so, like the Excel automation cases, they are measured
 in the reference run only, on 64-bit Excel: their badges give the date of that run instead of a live figure.
-They have no Allocated or GC 0/1/2 figures. Their source is on the [Declare calls](benchmarks/declare-calls.md) page.
+They have no Allocated or GC 0/1/2 figures. The badges give the times of a library the execution policy does not trust, which RD-VBA calls in
+the [external host](specs/rd-vbal.2.3.4.external-host.md); the trusted figures follow. Their source is on the [Declare calls](benchmarks/declare-calls.md) page.
 
 | Case | What it measures | RD-VBA ÷ MS-VBA |
 |---|---|---|
@@ -160,6 +161,21 @@ They have no Allocated or GC 0/1/2 figures. Their source is on the [Declare call
 | Two arrays of 16 bytes, 1,000 calls | `RtlMoveMemory A(0), B(0), 16` | ![Declare.ByteArray16](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/rubberduck-vba/RDCore/badges/bench-Declare.ByteArray16.json) |
 | Two arrays of 4,096 bytes, 100 calls | `RtlMoveMemory A(0), B(0), 4096` | ![Declare.ByteArray4096](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/rubberduck-vba/RDCore/badges/bench-Declare.ByteArray4096.json) |
 | **Total - Declare calls** | The section's cases together: the sum of RD-VBA's times over the sum of MS-VBA's | ![Total - Declare calls](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/rubberduck-vba/RDCore/badges/bench-declare-total.json) |
+
+### Trusted, in process
+
+With `kernel32` in the platform settings' `Environment.ExecutionPolicy.LibraryImports.TrustedLibraries`, RD-VBA calls it in its own process, without
+the external host ([Trusted, in process](benchmarks/declare-calls.md#trusted-in-process),
+[**RD-VBAL §2.3.4** Trusted libraries](specs/rd-vbal.2.3.4.external-host.md#trusted-libraries)). These figures have no badge: they were measured on
+2026-12-12 at commit `eb0d111b62`, against the MS-VBA figures of the reference run of 2026-12-10.
+
+| Case | Trusted, µs a call | Trusted ÷ MS-VBA |
+|---|---|---|
+| No argument, 1,000 calls | 4.70 | 4.1x |
+| A scalar by reference, 1,000 calls | 7.01 | 6.4x |
+| A `String` by value, 1,000 calls | 8.32 | 6.3x |
+| Two arrays of 16 bytes, 1,000 calls | 16.3 | 14.8x |
+| Two arrays of 4,096 bytes, 100 calls | 18.5 | 16.4x |
 
 ## How the figures are measured
 
