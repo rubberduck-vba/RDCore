@@ -1705,7 +1705,7 @@ public sealed record class CallStackFrame(SyntaxNodeId NodeId, StaticSymbol Stat
         }
 
         // a For Each that is running holds what it enumerates (ProcedureExecutor.HoldForBlock): an array that shares its elements is the one. One the program
-        // has left, by its end, Exit For or a jump, still holds it, and locks it no longer.
+        // has left, by its end, Exit For or a jump, holds it, and does not lock it.
         foreach (var (opener, (end, holder)) in _occasional?.BlockHolders ?? [])
         {
             if (end is { } blockEnd && Runs(opener, blockEnd)

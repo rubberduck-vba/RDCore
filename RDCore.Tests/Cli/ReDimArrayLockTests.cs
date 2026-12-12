@@ -97,7 +97,7 @@ public sealed class ReDimArrayLockTests
                 "Public Sub Hold(ByRef x As Long)\r\nEnd Sub",
                 "ReDim arr(1 To 3)", "Hold arr(1)", "ReDim arr(1 To 6)", "Debug.Print UBound(arr)"));
 
-    // an element given to a ParamArray, read through it first, does not lock its array, as one given to a ByRef parameter does.
+    // an element given to a ParamArray, read through it first, does not lock its array, where one given to a ByRef parameter does.
     [TestMethod]
     [DataRow("ReDim arr(1 To 5)", DisplayName = "ReDim")]
     [DataRow("ReDim Preserve arr(1 To 4)", DisplayName = "ReDim Preserve")]
