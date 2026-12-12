@@ -1587,9 +1587,11 @@ public sealed record class CallStackFrame(SyntaxNodeId NodeId, StaticSymbol Stat
     // that has - this activation's own, or the one a ByRef parameter is an alias of - and the type a Variant reference parameter reads its variable as. A
     // variable's address does not change while the activation runs (Push and PushByRef declare each variable once); the binding at the address may (a POKE
     // rebinds one that is not a cell), which is why it is read there every time rather than kept. Type: that type (IsReferenced), and at an address the type
-    // of the place a ByRef parameter reads there (ReadTypeOf), which for a Variant reference parameter is the same; a cell is read as it is.
+    // of the place a ByRef parameter reads there (ReadTypeOf), which for a Variant reference parameter is the same; a cell is read as it is. Lent: the cell
+    // read at the address of an element of an array held as bytes that was lent to this call (TryReadSlot), read in place of the address.
     private readonly record struct Slot(
-        bool IsFilled, MemoryAddress Address, IBindingHandle? Cell, VBType? Type, int Size, bool IsAlias = false, bool IsReferenced = false)
+        bool IsFilled, MemoryAddress Address, IBindingHandle? Cell, VBType? Type, int Size, bool IsAlias = false, bool IsReferenced = false,
+        IBindingHandle? Lent = null)
     {
         public VBType? ReferencedType => IsReferenced ? Type : null;
 
@@ -1597,7 +1599,15 @@ public sealed record class CallStackFrame(SyntaxNodeId NodeId, StaticSymbol Stat
     }
 
     private bool TryRead(in Slot held, [NotNullWhen(true)] out IBindingHandle? handle)
-        => held.ReadAs is { } type ? Storage.TryRead(held.Address, type, out handle) : Storage.TryRead(held.Address, out handle);
+    {
+        if (held.Lent is { } lent)
+        {
+            handle = lent;
+            return true;
+        }
+
+        return held.ReadAs is { } type ? Storage.TryRead(held.Address, type, out handle) : Storage.TryRead(held.Address, out handle);
+    }
 
     private FrameLayout? _layout;
     private Slot[] _slots = [];
@@ -1646,6 +1656,14 @@ public sealed record class CallStackFrame(SyntaxNodeId NodeId, StaticSymbol Stat
             else if (aliased || TryGetAddress(variable, out address))
             {
                 held = new Slot(true, address, null, aliased ? ReadTypeOf(variable) : referenced, 0, IsReferenced: referenced is not null);
+
+                // an element held as bytes keeps no cell, and would be given a new one at each read; one lent to this call is read through the first, for
+                // its array is locked and held until the call gives the element back, and nothing rebinds it meanwhile (SessionStorage.TryLendElement).
+                if (aliased && Storage is Memory.SessionStorage { } storage && storage.IsLentElement(address) && TryRead(held, out var lent)
+                    && lent is BlockBytesCell)
+                {
+                    held = held with { Lent = lent };
+                }
             }
             else
             {
@@ -1686,13 +1704,13 @@ public sealed record class CallStackFrame(SyntaxNodeId NodeId, StaticSymbol Stat
             }
         }
 
-        // a For Each that is running holds what it enumerates (ProcedureExecutor.HoldForBlock): an array that shares its cells is the one. One the program has
-        // left, by its end, Exit For or a jump, still holds it, and locks it no longer.
+        // a For Each that is running holds what it enumerates (ProcedureExecutor.HoldForBlock): an array that shares its elements is the one. One the program
+        // has left, by its end, Exit For or a jump, still holds it, and locks it no longer.
         foreach (var (opener, (end, holder)) in _occasional?.BlockHolders ?? [])
         {
             if (end is { } blockEnd && Runs(opener, blockEnd)
                 && holder.Value is VBRuntimeValue<VBRuntimeArrayValue> { StoredValue.Array: { Length: > 0 } enumerated }
-                && ReferenceEquals(enumerated.CellAt(0), array.CellAt(0)))
+                && enumerated.SharesElementsWith(array))
             {
                 return true;
             }
@@ -1716,7 +1734,7 @@ public sealed record class CallStackFrame(SyntaxNodeId NodeId, StaticSymbol Stat
         return false;
     }
 
-    // whether a block that subscripts arrays, outermost first, locks array: it does when one of them shares array's cells and is resizable or is
+    // whether a block that subscripts arrays, outermost first, locks array: it does when one of them shares array's elements and is resizable or is
     // followed by a resizable one.
     private static bool Locks(ImmutableArray<VBArrayValue> arrays, VBArrayValue array)
     {
@@ -1724,7 +1742,7 @@ public sealed record class CallStackFrame(SyntaxNodeId NodeId, StaticSymbol Stat
         for (var at = arrays.Length - 1; at >= 0; at--)
         {
             var subscripted = arrays[at];
-            if ((resizableAfter || subscripted is not VBFixedSizeArrayValue) && ReferenceEquals(subscripted.CellAt(0), array.CellAt(0)))
+            if ((resizableAfter || subscripted is not VBFixedSizeArrayValue) && subscripted.SharesElementsWith(array))
             {
                 return true;
             }
@@ -1735,15 +1753,13 @@ public sealed record class CallStackFrame(SyntaxNodeId NodeId, StaticSymbol Stat
         return false;
     }
 
-    // an element that is passed by reference was given its cell when it was passed: one that has no cell yet is not bound to anything.
+    // an element that is passed by reference is read at its address through a cell of it, which the array tells: a kept one, or for an element held as
+    // bytes, which keeps none, any cell of the array's block.
     private static bool IsCellOf(VBArrayValue array, IBindingHandle handle)
     {
-        foreach (var (_, cell) in array.MadeCells)
+        if (array.IsCellOfAnElement(handle))
         {
-            if (ReferenceEquals(cell, handle))
-            {
-                return true;
-            }
+            return true;
         }
 
         // a field of the record an element holds is part of the element, a field of a record field of it too: passing one by reference locks the array as

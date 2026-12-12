@@ -122,13 +122,16 @@ public sealed class ArrayBlockTests
     }
 
     [TestMethod]
-    public void AnElementsAddress_ReadsItsCell()
+    public void AnElementsAddress_ReadsACellOfIt()
     {
         var storage = Storage();
         var array = Longs(5, 6);
 
         Assert.IsTrue(storage.TryRead(new MemoryAddress(AddressOf(storage, array, 1)), out var cell));
-        Assert.AreSame(array.CellAt(1), cell);
+        Assert.IsTrue(array.IsCellOfAnElement(cell));
+        Assert.AreEqual(6, cell.Value.BoxedValue);
+        ((IKnowledgeBinding)cell).Store(new VBLongValue(8).RuntimeValue, isKnown: true);
+        Assert.AreEqual(8, ((VBLongValue)array.ElementAt(1)!).Value);
     }
 
     // an element passed by reference is lent to the call at its address, which reads its cell while nothing else holds the array: the variable that held it
@@ -138,7 +141,7 @@ public sealed class ArrayBlockTests
     public void AnElementLentToTwoCalls_IsReadAtItsAddress_UntilBothGiveItBack_WhileNothingElseHoldsTheArray()
     {
         var storage = Storage();
-        var (address, element) = LendTwice(storage);
+        var (address, block) = LendTwice(storage);
         for (var attempt = 0; attempt < 3; attempt++)
         {
             GC.Collect();
@@ -146,21 +149,22 @@ public sealed class ArrayBlockTests
         }
 
         Assert.IsTrue(storage.TryRead(address, out var cell));
-        Assert.AreSame(element, cell);
+        Assert.AreSame(block, ((BlockBytesCell)cell).Block, "a cell of the element, in the array's block");
+        Assert.AreEqual(6, cell.Value.BoxedValue);
         Assert.IsTrue(storage.TryGiveBackElement(address));
         Assert.IsTrue(storage.TryGiveBackElement(address));
         Assert.IsFalse(storage.TryGiveBackElement(address), "given back once for each call");
     }
 
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
-    private static (MemoryAddress Address, IBindingHandle Element) LendTwice(SessionStorage storage)
+    private static (MemoryAddress Address, ValueBlock Block) LendTwice(SessionStorage storage)
     {
         var array = Longs(5, 6, 7);
         Assert.IsTrue(storage.TryLendElement(array, 1, out var address));
         Assert.IsTrue(storage.TryLendElement(array, 1, out var again));
         Assert.AreEqual(address, again);
         Assert.AreEqual(AddressOf(storage, array, 1), address.Value, "where the element is");
-        return (address, array.CellAt(1)!);
+        return (address, ((BlockBytesCell)array.CellAt(1)!).Block);
     }
 
     [TestMethod]

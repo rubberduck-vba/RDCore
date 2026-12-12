@@ -460,9 +460,11 @@ public sealed class LetAssignmentEvaluator(
         }
 
         // a subscript outside the bounds is error 9 - unless it, or the array, is not known: the error is not known to happen, and there is
-        // no element to assign. A fixed-size array's bounds are its declaration's, known whatever it holds.
-        var elementCell = indicesKnown ? array.GetElementHandle(indices) : null;
-        var isElement = elementCell is not null;
+        // no element to assign. A fixed-size array's bounds are its declaration's, known whatever it holds. An element held as bytes keeps no cell, and is of
+        // the array's element type: its subscripts are checked without making one.
+        var bytes = array.ElementEncoding != RecordFieldEncoding.None;
+        var elementCell = indicesKnown && !bytes ? array.GetElementHandle(indices) : null;
+        var isElement = elementCell is not null || indicesKnown && bytes && array.IndexOf(indices) >= 0;
         if (indicesKnown && !isElement && (!array.IsIndeterminate || array is VBFixedSizeArrayValue { IsInitialized: true }))
         {
             return RuntimeExecutionOutcome.Error(VBRuntimeErrorInfo.For(

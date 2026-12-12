@@ -97,6 +97,18 @@ public sealed class ReDimArrayLockTests
                 "Public Sub Hold(ByRef x As Long)\r\nEnd Sub",
                 "ReDim arr(1 To 3)", "Hold arr(1)", "ReDim arr(1 To 6)", "Debug.Print UBound(arr)"));
 
+    // an element given to a ParamArray, read through it first, does not lock its array, as one given to a ByRef parameter does.
+    [TestMethod]
+    [DataRow("ReDim arr(1 To 5)", DisplayName = "ReDim")]
+    [DataRow("ReDim Preserve arr(1 To 4)", DisplayName = "ReDim Preserve")]
+    [DataRow("Erase arr", DisplayName = "Erase")]
+    public async Task TheArray_WhileAParamArrayHoldsAnElementOfIt_IsNotLocked(string statement)
+        => CollectionAssert.AreEqual(new[] { "0 7" },
+            await RunAsync(
+                $"Public Sub Hold(ParamArray p() As Variant)\r\nOn Error Resume Next\r\nDim before As Long\r\nbefore = p(0)\r\n{statement}\r\n"
+                    + "Debug.Print Err.Number & \" \" & before\r\nEnd Sub",
+                "ReDim arr(1 To 3)", "arr(1) = 7", "Hold arr(1)"));
+
     // MS-VBAL §5.3.1.11: an element is a variable, and what the parameter is assigned is what the element holds.
     [TestMethod]
     [DataRow("Public Sub Bump(ByRef x As Long)\r\nx = x + 1\r\nEnd Sub", DisplayName = "A Long parameter")]

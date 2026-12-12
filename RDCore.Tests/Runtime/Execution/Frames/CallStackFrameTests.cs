@@ -187,17 +187,18 @@ public sealed class CallStackFrameTests
         Assert.AreEqual(address, resolved);
     }
 
-    // MS-VBAL §5.4.3.3: an array is locked while an element of it is passed by reference. An element is given its cell when it is passed, so whether the
-    // array is locked is asked of the cells it has: the asking makes none.
+    // MS-VBAL §5.4.3.3: an array is locked while an element of it is passed by reference: the parameter reads a cell of the element, which the array tells
+    // from a cell of another variable, or of an element of a copy of it, and keeps none.
     [TestMethod]
     [DataRow(false, DisplayName = "a parameter given another variable: not locked")]
     [DataRow(true, DisplayName = "a parameter given an element: locked")]
-    public void LocksArray_AsksTheElementsThatHaveACell_AndMakesNone(bool givenAnElement)
+    public void LocksArray_TellsACellOfItsElement_AndKeepsNone(bool givenAnElement)
     {
         var storage = new SessionStorage(new SessionMemory(new FreeListManager(), PointerSize.x86));
         var caller = new CallStackFrame(NodeId, Procedure, [], storage);
         var callee = new CallStackFrame(NodeId, Procedure, [], storage);
         var array = new VBFixedSizeArrayValue([(1, 1000)], VBLongType.TypeInfo);
+        var copy = array.DataCopy();
         var argument = Local("x");
         caller.Push(argument, new VBLongValue(1));
         MemoryAddress address;
@@ -213,8 +214,8 @@ public sealed class CallStackFrameTests
         callee.PushByRef(Local("n"), address);
 
         Assert.AreEqual(givenAnElement, callee.LocksArray(array));
-        CollectionAssert.AreEqual(givenAnElement ? new[] { 4 } : Array.Empty<int>(), array.MadeCells.Select(made => made.FlatIndex).ToArray(),
-            "the cell of the element that was passed, and no other");
+        Assert.IsFalse(callee.LocksArray(copy), "a copy shares no element");
+        Assert.IsEmpty(array.MadeCells, "an element held as bytes keeps no cell");
     }
 
     [TestMethod]

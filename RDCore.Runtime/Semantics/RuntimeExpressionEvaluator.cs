@@ -3568,14 +3568,17 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
             return false;
         }
 
-        if (array.GetElementHandle(indices) is not { } cell)
+        // an element held as bytes keeps no cell, and any cell of it can be written: its subscripts are checked without making one.
+        var bytes = array.ElementEncoding != RecordFieldEncoding.None;
+        var cell = bytes ? null : array.GetElementHandle(indices);
+        if (bytes ? array.IndexOf(indices) < 0 : cell is null)
         {
             evaluated = RuntimeSemanticsEvaluationResult.Error(VBRuntimeErrorInfo.For(VBRuntimeErrorId.SubscriptOutOfRange, element.SourceLocation,
                 string.Join(", ", indices)));
             return false;
         }
 
-        if (!cell.BindingCapabilities.HasFlag(BindingCapabilities.SetValue))
+        if (cell is not null && !cell.BindingCapabilities.HasFlag(BindingCapabilities.SetValue))
         {
             array.TrySetElement(BindingKnowledge.NewCell(array.ItemType.DefaultValue.RuntimeValue, isKnown: true), indices);
             cell = array.GetElementHandle(indices)!;
@@ -3607,7 +3610,8 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
         // block of their own, which the element is lent in below.
         if (external && array is VBFixedSizeArrayValue && block is { } inBlock && !ReferenceEquals(inBlock, array))
         {
-            if (!session.Storage.TryAllocate(array.ItemType.DefaultValue.Size, new Execution.PlaceInVariableBinding(cell, inBlock), out var bound))
+            var place = new Execution.PlaceInVariableBinding(cell ?? array.GetElementHandle(indices)!, inBlock);
+            if (!session.Storage.TryAllocate(array.ItemType.DefaultValue.Size, place, out var bound))
             {
                 return false;
             }
@@ -3628,7 +3632,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
 
         // an element of a param array given a variable is the variable (MS-VBAL §5.3.1.5): passed on, it is the variable's declared type that what the callee
         // assigns is coerced to, as an assignment to the element is (VariantReferenceBindingHandle).
-        var itemType = VariantReferenceBindingHandle.DeclaredTypeOf(cell, array.ItemType);
+        var itemType = cell is null ? array.ItemType : VariantReferenceBindingHandle.DeclaredTypeOf(cell, array.ItemType);
         borrowed.Add(address);
         reference = external
             ? new VBRuntimeReference(address, parameter.ResolvedType is VBUnknownType ? itemType : ReferencedType(parameter, itemType),
