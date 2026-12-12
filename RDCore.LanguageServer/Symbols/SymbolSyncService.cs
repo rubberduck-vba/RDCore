@@ -755,7 +755,7 @@ internal sealed class SymbolSyncService(
 
     // what the host was last given of the primary project, as a whole: the parse of each of its documents then, the documents each of whose modules it
     // holds, and the host's incarnation (a host started again in place answers its initialize anew, PlatformInfo). A sync of a held document whose parse is
-    // still that one, in a workspace whose every parse is still what it was, would send the host what it holds, bound against what it is bound against.
+    // the one given, in a workspace whose every parse is the one given, would send the host what it holds, bound against what it is bound against.
     // Whatever else is sent to the host (a module defined, its code loaded, a module discarded, a session composed anew) ends the record.
     private readonly Lock _givenGate = new();
     private Dictionary<Uri, ModuleParseResult>? _givenParses;
