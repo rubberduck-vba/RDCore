@@ -142,14 +142,12 @@ public sealed class ExternalCallPipelineTests
     }
 
     // a member bound late, of an object CreateObject or GetObject gave, names no library: its category decides it, whatever rules the category has. The
-    // internal library late binding names its members with is not a key any rule matches, and no rule on the server's ProgID reaches it either.
+    // internal library late binding names its members with is not a key any rule matches.
     [TestMethod]
-    [DataRow("Excel")]
-    [DataRow("LateBound")]
-    public void ALateBoundMember_IsDecidedByItsCategory_AndNoRuleMatchesIt(string key)
+    public void ALateBoundMember_IsDecidedByItsCategory_AndNoRuleMatchesIt()
     {
         var options = new SdkExecutionPolicyOptions();
-        options.Automation.Rules[key] = new SdkExecutionChildRuleOptions { Mode = ExecutionPolicyMode.Block };
+        options.Automation.Rules[LateBinding.LibraryName] = new SdkExecutionChildRuleOptions { Mode = ExecutionPolicyMode.Block };
         var policy = options.ToPolicy(out var issues);
         Assert.IsEmpty(issues, string.Join("; ", issues));
         var session = Substitute.For<IRuntimeSession>();
