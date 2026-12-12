@@ -15,8 +15,8 @@ namespace RDCore.Tests.Cli;
 
 /// <summary>
 /// The session of the shell, which keeps what a program holds from one run to the next, ends when the project is reloaded
-/// (<see cref="HostProjectReloadHandler"/>) and when the provider is disposed at the host's shutdown: the objects its module variables hold run their
-/// <c>Class_Terminate</c> then.
+/// (<see cref="HostProjectReloadHandler"/>), wiped with no <c>Class_Terminate</c>, and when the provider is disposed at the host's shutdown, where the
+/// objects its module variables hold run their <c>Class_Terminate</c>.
 /// </summary>
 [TestClass]
 public sealed class ShellSessionReleaseTests
