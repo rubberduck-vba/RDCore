@@ -108,7 +108,7 @@ public interface IEnvironmentSessionProvider
     IHostInteractionChannel? Interaction { get; set; }
 
     /// <summary>
-    /// The native libraries a session composed after it is set calls the libraries its execution policy trusts in
+    /// What a session composed after it is set calls the native libraries its execution policy trusts through
     /// (<see cref="ExternalWorld.InProcessLibraries"/>): set by a host that runs one program, as the client that started it allows (an environment host
     /// started for one debug launch);
     /// <see langword="null"/>, the libraries of <see cref="Outside"/>, for any other.

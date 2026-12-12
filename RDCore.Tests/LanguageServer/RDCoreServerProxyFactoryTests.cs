@@ -22,7 +22,7 @@ public class RDCoreServerProxyFactoryTests
         return new RDCoreServerProxyFactory(services.BuildServiceProvider(), runsOneProgram);
     }
 
-    // only the environment host of a platform brought up for one program (a debug launch) is let call trusted libraries in its own process; the language
+    // only the environment host of a platform brought up for one program (a debug launch) is allowed to call trusted libraries in its own process; the language
     // server's own host never is, whatever client reaches it.
     [TestMethod]
     [DataRow(true, CoreServerComponent.EnvironmentHost, true)]

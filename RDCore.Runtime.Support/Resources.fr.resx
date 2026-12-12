@@ -310,7 +310,7 @@
     <value>l'interpréteur a rencontré quelque chose qu'il ne peut pas encore exécuter</value>
   </data>
   <data name="Host_Edit_GivesAnAddress" xml:space="preserve">
-    <value>{0}, qui donne une adresse propre à la session : les bibliothèques de confiance que ce programme appelle dans son propre processus pourraient la recevoir, et ne peuvent pas la lire</value>
+    <value>{0}, qui donne une adresse dans la mémoire propre à la session : une bibliothèque de confiance que ce programme appelle dans son propre processus pourrait la recevoir, et ne pourrait pas la lire</value>
     <comment>{0} : VarPtr, StrPtr, ObjPtr ou LSet</comment>
   </data>
   <data name="Host_NotRun" xml:space="preserve">

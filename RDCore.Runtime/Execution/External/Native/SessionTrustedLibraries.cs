@@ -10,7 +10,7 @@ namespace RDCore.Runtime.Execution.External.Native;
 
 // what a session's trusted libraries may do. Native code in the process that runs the program shares no addresses with the session's memory, so the
 // session's trusted libraries run there only when it never gave the program an address of its own: decided once, at its first trusted call, from what
-// its code binds to (SessionAddressSites) and from whether a run of it already gave one out. What a session cannot use is said once for each library.
+// its code binds to (SessionAddressSites) and from whether a run of it gave one out before then. What a session cannot use is said once for each library.
 internal sealed class SessionTrustedLibraries
 {
     private static readonly ConditionalWeakTable<IRuntimeSession, SessionTrustedLibraries> Sessions = [];
@@ -63,7 +63,7 @@ internal sealed class SessionTrustedLibraries
         }
     }
 
-    // whether the library, canonical, has not been said yet; it has been once this answers true.
+    // whether the library, by its canonical name, is to be said: this answers true once for each library.
     public bool IsFirstNotice(string library)
     {
         lock (_noticed)

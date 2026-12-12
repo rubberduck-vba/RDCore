@@ -142,7 +142,7 @@ namespace RDCore.Runtime.Support {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to {0}, which gives an address of the session&apos;s own: the trusted libraries this program calls in its own process could be given it, and cannot read it.
+        ///   Looks up a localized string similar to {0}, which gives an address in the session&apos;s own memory: a trusted library this program calls in its own process could be given it, and could not read it.
         /// </summary>
         public static string Host_Edit_GivesAnAddress {
             get {

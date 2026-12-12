@@ -938,7 +938,7 @@ namespace RDCore.Runtime {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to {0} is trusted, but runs in the external host: the program uses {1}, whose addresses are the session&apos;s own, which native code in RDCore&apos;s process cannot read..
+        ///   Looks up a localized string similar to {0} is trusted, but runs in the external host: the program uses {1}, which gives addresses in the session&apos;s own memory, and native code in RDCore&apos;s process cannot read them..
         /// </summary>
         internal static string VBDeclare_TrustedGivesAddresses_Notice {
             get {

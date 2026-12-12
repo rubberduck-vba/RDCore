@@ -111,7 +111,7 @@ public sealed class NativeCallServiceTests
     private static bool _nestedWrong;
 
     // a function that calls back into code that makes a call of its own through the same service, on the same thread: the nested call has arguments of its
-    // own, and the outer call's are still its own when the function returns. qsort sorts the record it was given, and each strcpy fills its own buffer.
+    // own, and the outer call's are its own when the function returns. qsort sorts the record it was given, and each strcpy fills its own buffer.
     [TestMethod]
     public void ACallMadeFromACallback_LeavesTheArgumentsOfTheCallThatCalledBack()
     {

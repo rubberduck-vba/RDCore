@@ -91,7 +91,7 @@ public sealed class DeclareInProcessTests
         Assert.IsFalse(ProcessIds(output).Contains(Environment.ProcessId));
     }
 
-    // no host allows it yet: a grant alone changes nothing.
+    // no host allows it: a grant alone changes nothing.
     [TestMethod]
     public async Task ALibraryThePolicyTrusts_WhereTheHostAllowsNoneInProcess_IsCalledInTheExternalHost()
     {

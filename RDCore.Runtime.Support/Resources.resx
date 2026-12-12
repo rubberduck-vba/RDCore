@@ -310,7 +310,7 @@
     <value>the interpreter reached something it cannot run yet</value>
   </data>
   <data name="Host_Edit_GivesAnAddress" xml:space="preserve">
-    <value>{0}, which gives an address of the session's own: the trusted libraries this program calls in its own process could be given it, and cannot read it</value>
+    <value>{0}, which gives an address in the session's own memory: a trusted library this program calls in its own process could be given it, and could not read it</value>
     <comment>{0}: VarPtr, StrPtr, ObjPtr or LSet</comment>
   </data>
   <data name="Host_NotRun" xml:space="preserve">

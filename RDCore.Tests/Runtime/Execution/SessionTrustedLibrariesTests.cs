@@ -8,8 +8,8 @@ using RDCore.SDK.Runtime.Abstract.Execution;
 namespace RDCore.Tests.Runtime.Execution;
 
 /// <summary>
-/// Whether a session's trusted libraries may run in the process that runs the program is decided once, at its first trusted call: a session that already
-/// gave the program an address of its own keeps the external host, whatever code it holds then.
+/// Whether a session's trusted libraries may run in the process that runs the program is decided once, at its first trusted call: a session that gave
+/// the program an address of its own before then keeps the external host, whatever code it holds then.
 /// </summary>
 [TestClass]
 public sealed class SessionTrustedLibrariesTests

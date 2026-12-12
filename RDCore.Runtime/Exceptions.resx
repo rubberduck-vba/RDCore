@@ -414,7 +414,7 @@
     <comment>{0}: the library, by its file name; {1}: 32 or 64, the profile's; {2}: 32 or 64, the process's.</comment>
   </data>
   <data name="VBDeclare_TrustedGivesAddresses_Notice" xml:space="preserve">
-    <value>{0} is trusted, but runs in the external host: the program uses {1}, whose addresses are the session's own, which native code in RDCore's process cannot read.</value>
+    <value>{0} is trusted, but runs in the external host: the program uses {1}, which gives addresses in the session's own memory, and native code in RDCore's process cannot read them.</value>
     <comment>{0}: the library, by its file name; {1}: VarPtr, StrPtr, ObjPtr or LSet, as written in VBA.</comment>
   </data>
   <data name="VBDeclare_ObjectNotPassed_Verbose" xml:space="preserve">
