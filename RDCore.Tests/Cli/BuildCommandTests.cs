@@ -595,7 +595,7 @@ public sealed class BuildCommandTests
     public async Task TheBuiltProgram_IsToldOfATrustedLibraryItKeepsInTheExternalHost_OnItsErrorStream()
     {
         CompiledExecutionTests.RequirePayloads();
-        var library = OperatingSystem.IsWindows() ? "msvcrt" : OperatingSystem.IsMacOS() ? "libc.dylib" : "libc.so.6";
+        var library = OperatingSystem.IsWindows() ? "ucrtbase" : OperatingSystem.IsMacOS() ? "libc.dylib" : "libc.so.6";
         var entryPoint = OperatingSystem.IsWindows() ? "_getpid" : "getpid";
         var fileSystem = Files(("Program.bas", Module("Program",
             $"Private Declare PtrSafe Function ProcessId Lib \"{library}\" Alias \"{entryPoint}\" () As Long",

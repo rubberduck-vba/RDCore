@@ -30,7 +30,7 @@ public sealed class DeclareInProcessDebugTests
     // a cap on a hang, not a budget: each wait is on the event itself.
     private static readonly TimeSpan Patience = TimeSpan.FromMinutes(5);
 
-    private static string CLibrary => OperatingSystem.IsWindows() ? "msvcrt" : OperatingSystem.IsMacOS() ? "libc.dylib" : "libc.so.6";
+    private static string CLibrary => OperatingSystem.IsWindows() ? "ucrtbase" : OperatingSystem.IsMacOS() ? "libc.dylib" : "libc.so.6";
 
     private static string EntryPoint => OperatingSystem.IsWindows() ? "_getpid" : "getpid";
 
@@ -160,7 +160,7 @@ public sealed class DeclareInProcessDebugTests
             }
         });
 
-    private static string MathLibrary => OperatingSystem.IsWindows() ? "ucrtbase" : OperatingSystem.IsMacOS() ? "libm.dylib" : "libm.so.6";
+    private static string MathLibrary => OperatingSystem.IsWindows() ? "msvcrt" : OperatingSystem.IsMacOS() ? "libm.dylib" : "libm.so.6";
 
     // a Declare of a library the settings do not trust, added while the program waits, with a call in a procedure the program is not in: the handles of the
     // trusted libraries would cross into the external host, which the run decided against.
