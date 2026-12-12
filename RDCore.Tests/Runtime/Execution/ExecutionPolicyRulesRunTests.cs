@@ -15,6 +15,7 @@ namespace RDCore.Tests.Runtime.Execution;
 /// A program under an execution policy whose category allows, with a rule of the settings for one library, entry point or class under it: that rule
 /// decides what it names, before the run where the bound code names it and when it runs otherwise, and the category decides the rest (RD-VBAL §2.3.3).
 /// </summary>
+[TestCategory(TestCategories.Slow)]
 [TestClass]
 public sealed class ExecutionPolicyRulesRunTests
 {

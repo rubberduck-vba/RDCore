@@ -528,6 +528,7 @@ public sealed class BuildCommandTests
     // folder's for the library or its entry point decides as the platform's own does; one the policy finds wrong is written to the program's error output,
     // once, and the rest of the policy decides.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow(null, null, false, null, DisplayName = "built allowing, no settings file")]
     [DataRow(null, "\"Mode\": \"Block\"", true, null, DisplayName = "built allowing, the folder blocking")]
     [DataRow("Block", null, true, null, DisplayName = "built blocking, no settings file")]
