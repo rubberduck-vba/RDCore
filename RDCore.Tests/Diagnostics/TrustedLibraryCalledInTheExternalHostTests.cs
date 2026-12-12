@@ -17,6 +17,7 @@ namespace RDCore.Tests.Diagnostics;
 /// </summary>
 [TestClass]
 [TestCategory("MS-VBAL 5.2.3.5 External Procedure Declaration")]
+[TestCategory(TestCategories.Slow)]
 public sealed class TrustedLibraryCalledInTheExternalHostTests
 {
     private const string Trusted = "kernel32";
@@ -117,6 +118,18 @@ public sealed class TrustedLibraryCalledInTheExternalHostTests
         Assert.AreEqual(TrustedDeclareHostReason.UntrustedLibraryDeclared, facts.Single().Reason);
         Assert.AreEqual("GetTickCount", TextOf(program, findings.Single()));
         Assert.Contains($"Sleep ({Trusted})", findings.Single().Message);
+    }
+
+    // a Lib that names no file is loaded as written, which the settings can't name: it is not trusted.
+    [TestMethod]
+    public async Task ADeclareWhoseLibNamesNoFile_CountsAsNotTrusted()
+    {
+        var program = Program("Debug.Print GetTickCount", "Private Declare PtrSafe Sub Nameless Lib \".dll\" ()");
+
+        var (facts, findings) = await AnalyzeAsync(program);
+
+        Assert.AreEqual(TrustedDeclareHostReason.UntrustedLibraryDeclared, facts.Single().Reason);
+        Assert.Contains(".dll", findings.Single().Message);
     }
 
     [TestMethod]

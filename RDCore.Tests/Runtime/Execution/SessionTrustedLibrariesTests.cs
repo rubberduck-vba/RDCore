@@ -1,9 +1,11 @@
 using NSubstitute;
 using RDCore.Runtime.Execution.External.Native;
 using RDCore.Runtime.LanguageCore.Instructions;
+using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Model.Symbols.Abstract;
 using RDCore.SDK.Runtime;
 using RDCore.SDK.Runtime.Abstract.Execution;
+using RDCore.SDK.Semantics;
 
 namespace RDCore.Tests.Runtime.Execution;
 
@@ -19,7 +21,8 @@ public sealed class SessionTrustedLibrariesTests
     private static IRuntimeSession Session()
     {
         var session = Substitute.For<IRuntimeSession>();
-        session.Environment.Returns(new RuntimeEnvironmentProfile(Is64Bit: true, 0, 1252, false));
+        session.Environment.Returns(new RuntimeEnvironmentProfile(Is64Bit: System.Environment.Is64BitProcess, 0, 1252, false));
+        session.Symbols.Scopes.Returns(ScopeTreeBuilder.Build([], Substitute.For<IProjectVisibility>()));
         return session;
     }
 
@@ -31,7 +34,7 @@ public sealed class SessionTrustedLibrariesTests
         SessionTrustedLibraries.AddressGiven(session, "StrPtr");
         SessionTrustedLibraries.AddressGiven(session, "VarPtr");
 
-        Assert.AreEqual("StrPtr", SessionTrustedLibraries.Of(session).ReasonForTheExternalHost(session, NoCode));
+        Assert.AreEqual((TrustedDeclareHostReason.GivesAnAddress, "StrPtr"), SessionTrustedLibraries.Of(session).Decide(session, NoCode));
     }
 
     [TestMethod]
@@ -39,7 +42,7 @@ public sealed class SessionTrustedLibrariesTests
     {
         var session = Session();
 
-        Assert.IsNull(SessionTrustedLibraries.Of(session).ReasonForTheExternalHost(session, NoCode));
+        Assert.IsNull(SessionTrustedLibraries.Of(session).Decide(session, NoCode));
     }
 
     // a library loaded in this process stays loaded: an address given after the decision does not move the session's libraries.
@@ -48,10 +51,10 @@ public sealed class SessionTrustedLibrariesTests
     {
         var session = Session();
         var libraries = SessionTrustedLibraries.Of(session);
-        Assert.IsNull(libraries.ReasonForTheExternalHost(session, NoCode));
+        Assert.IsNull(libraries.Decide(session, NoCode));
 
         SessionTrustedLibraries.AddressGiven(session, "VarPtr");
 
-        Assert.IsNull(libraries.ReasonForTheExternalHost(session, NoCode));
+        Assert.IsNull(libraries.Decide(session, NoCode));
     }
 }

@@ -150,9 +150,8 @@ public sealed class DeclaredProcedureProvider(IRuntimeSession session, ExternalW
     }
 
     // the process a call is made in: the one that runs the program for a library the execution policy trusts, a function of it the policy has not withdrawn,
-    // where the host allows it, the program's profile has this process's bitness (a program written for the other declares its handles another width),
-    // the session gives the program no address of its own, which native code here could not read, and declares nothing the settings do not trust, a library
-    // or a withdrawn function, whose handles would cross between two processes; the external host for any other call. A trusted library kept out is said
+    // where the host allows it and the session has no reason to keep it out (SessionTrustedLibraries.WhyExternal: the profile's bitness, an address of its
+    // own, what it declares that the settings do not trust or the policy refuses); the external host for any other call. A trusted library kept out is said
     // once a session, and what the settings do not trust once.
     private INativeLibraryHost LibrariesOf(ExternalCallRequest request)
     {
@@ -163,14 +162,15 @@ public sealed class DeclaredProcedureProvider(IRuntimeSession session, ExternalW
         }
 
         var trusted = SessionTrustedLibraries.Of(session);
-        var notice = session.Environment.Is64Bit != Environment.Is64BitProcess
-            ? string.Format(CultureInfo.CurrentCulture, Exceptions.VBDeclare_TrustedInExternalHost_Notice,
-                target.Library, session.Environment.Is64Bit ? 64 : 32, Environment.Is64BitProcess ? 64 : 32)
-            : trusted.ReasonForTheExternalHost(session, bodies) is { } reason
-                ? string.Format(CultureInfo.CurrentCulture, Exceptions.VBDeclare_TrustedGivesAddresses_Notice, target.Library, reason)
-                : trusted.UntrustedIn(session, bodies) is { } untrusted
-                    ? string.Format(CultureInfo.CurrentCulture, Exceptions.VBDeclare_TrustedChainNotTrusted_Notice, untrusted)
-                    : null;
+        var notice = trusted.Decide(session, bodies) switch
+        {
+            null => null,
+            (TrustedDeclareHostReason.OtherBitness, _) => string.Format(CultureInfo.CurrentCulture, Exceptions.VBDeclare_TrustedInExternalHost_Notice,
+                target.Library, session.Environment.Is64Bit ? 64 : 32, Environment.Is64BitProcess ? 64 : 32),
+            (TrustedDeclareHostReason.GivesAnAddress, var site) => string.Format(CultureInfo.CurrentCulture,
+                Exceptions.VBDeclare_TrustedGivesAddresses_Notice, target.Library, site),
+            (_, var untrusted) => string.Format(CultureInfo.CurrentCulture, Exceptions.VBDeclare_TrustedChainNotTrusted_Notice, untrusted),
+        };
         if (notice is null)
         {
             return inProcess;

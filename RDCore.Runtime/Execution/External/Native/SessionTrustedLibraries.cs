@@ -5,6 +5,7 @@ using RDCore.Runtime.LanguageCore.Static.Abstract;
 using RDCore.SDK.Model.AST.Abstract;
 using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Model.Symbols.Abstract;
+using RDCore.SDK.Model.Symbols.VBProject;
 using RDCore.SDK.Runtime;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Semantics;
@@ -22,8 +23,7 @@ internal sealed class SessionTrustedLibraries
 
     private readonly HashSet<string> _noticed = new(StringComparer.Ordinal);
     private string? _givenBy;
-    private string? _reason;
-    private IReadOnlyList<string>? _chain;
+    private (TrustedDeclareHostReason Reason, string? Detail)? _why;
     private bool _decided;
 
     public static SessionTrustedLibraries Of(IRuntimeSession session) => Sessions.GetValue(session, _ => new SessionTrustedLibraries());
@@ -38,37 +38,41 @@ internal sealed class SessionTrustedLibraries
         }
     }
 
-    // what keeps the session's trusted libraries in the external host: what its code uses that gives an address, or none. Decided once and kept, so that
-    // no library of the session is loaded in two processes.
-    public string? ReasonForTheExternalHost(IRuntimeSession session, IReadOnlyDictionary<SemanticId, InstructionList> bodies)
+    // why the session's trusted libraries run in the external host, decided at its first trusted call and kept, so that no library of the session is loaded
+    // in two processes; none when they run in the process that runs the program (WhyExternal).
+    public (TrustedDeclareHostReason Reason, string? Detail)? Decide(IRuntimeSession session, IReadOnlyDictionary<SemanticId, InstructionList> bodies)
     {
         lock (_noticed)
         {
             if (!_decided)
             {
-                _reason = _givenBy ?? FirstSiteIn(session, bodies);
+                _why = WhyExternal(session, bodies, _givenBy);
                 _decided = true;
             }
 
-            return _reason;
+            return _why;
         }
     }
 
-    // what the session declares and the settings do not trust, which keeps every trusted library of it in the external host: a handle one library gives
-    // out is valid only in the process that loaded it, and another library may be given it. Read at the session's first trusted call that gives no
-    // address, and kept with the decision; none when every library the session declares is trusted.
-    public string? UntrustedIn(IRuntimeSession session, IReadOnlyDictionary<SemanticId, InstructionList> bodies)
-    {
-        lock (_noticed)
-        {
-            _chain ??= ChainOf(session, bodies.Keys);
-            return _chain.Count == 0 ? null : string.Join(", ", _chain);
-        }
-    }
+    // why a session's trusted libraries run in the external host, in this order: the profile is of the other bitness (a program written for it declares its
+    // handles another width); its code gives an address of its own, which native code in the program's process could not read (what gave it, or
+    // what of the code gives one); or it declares what the settings do not trust or the policy refuses, whose handles would cross between two processes
+    // (ChainOf). None when they may run in the program's process.
+    public static (TrustedDeclareHostReason Reason, string? Detail)? WhyExternal(
+        IRuntimeSession session, IReadOnlyDictionary<SemanticId, InstructionList> bodies, string? givenBy = null)
+        => session.Environment.Is64Bit != Environment.Is64BitProcess ? (TrustedDeclareHostReason.OtherBitness, null)
+            : (givenBy ?? FirstSiteIn(session, bodies)) is { } site ? (TrustedDeclareHostReason.GivesAnAddress, site)
+            : ChainOf(session, bodies.Keys) is { Count: > 0 } untrusted ? (TrustedDeclareHostReason.UntrustedLibraryDeclared, string.Join(", ", untrusted))
+            : null;
+
+    // whether a call of the target may run in the program's process: the settings trust it, and the policy does not refuse it.
+    private static bool MayRunInProcess(ExecutionPolicy policy, ExecutionTarget target)
+        => policy.Trusts(target) && !policy.RuleFor(ExecutionCategory.LibraryImports, target).Refuses;
 
     // what of the session's Declares the settings do not trust, each once: a library, or a Declare of a trusted one whose trust they withdraw or that the
-    // policy refuses, as "Name (library)"; a refused call raises error 70 where it is made. A module's Declares are read from its scope, which a member of
-    // it the project sees, or a procedure of it, leads to: a module with neither cannot be called.
+    // policy refuses, as "Name (library)"; a refused call raises error 70 where it is made. A Declare whose Lib names no file is loaded by its Lib as
+    // written, which nothing here can trust: it is named by it. A module's Declares are read from its scope, which a member of it the project sees, or a
+    // procedure of it, leads to: a module with neither cannot be called.
     public static IReadOnlyList<string> ChainOf(IRuntimeSession session, IEnumerable<SemanticId> procedures)
     {
         var policy = session.Environment.ExecutionPolicy;
@@ -87,10 +91,18 @@ internal sealed class SessionTrustedLibraries
         var untrusted = new List<string>();
         foreach (var declared in modules.SelectMany(module => module.Declarations.OfType<VBTypeMemberSymbol>()))
         {
-            if (ExecutionTarget.Of(declared) is { } target
-                && (!policy.Trusts(target) || policy.RuleFor(ExecutionCategory.LibraryImports, target).Mode is not ExecutionPolicyMode.Allow)
-                && (policy.Trusts(target with { Member = null }) ? $"{declared.Name} ({target.Library})" : target.Library) is var name
-                && !untrusted.Contains(name))
+            var lib = declared switch
+            {
+                VBExternalFunctionMemberSymbol function => function.Lib,
+                VBExternalSubMemberSymbol sub => sub.Lib,
+                _ => null,
+            };
+            var name = lib is null ? null
+                : ExecutionTarget.Of(declared) is not { } target ? lib
+                : MayRunInProcess(policy, target) ? null
+                : policy.Trusts(target with { Member = null }) ? $"{declared.Name} ({target.Library})"
+                : target.Library;
+            if (name is not null && !untrusted.Contains(name))
             {
                 untrusted.Add(name);
             }
@@ -108,36 +120,12 @@ internal sealed class SessionTrustedLibraries
         var policy = session.Environment.ExecutionPolicy;
         // a function the policy refuses never runs, in process or not: it is said by the chain of the others.
         List<TrustedDeclareFact> trusted = [.. members
-            .Select(member => ExecutionTarget.Of(member) is { } target && policy.Trusts(target)
-                && policy.RuleFor(ExecutionCategory.LibraryImports, target).Mode is ExecutionPolicyMode.Allow
+            .Select(member => ExecutionTarget.Of(member) is { } target && MayRunInProcess(policy, target)
                 ? new TrustedDeclareFact(member.Uri, target.Library, default)
                 : null)
             .OfType<TrustedDeclareFact>()];
-        if (trusted.Count == 0)
-        {
-            return model;
-        }
-
-        TrustedDeclareHostReason reason;
-        string? detail = null;
-        if (session.Environment.Is64Bit != Environment.Is64BitProcess)
-        {
-            reason = TrustedDeclareHostReason.OtherBitness;
-        }
-        else if (FirstSiteIn(session, image) is { } site)
-        {
-            (reason, detail) = (TrustedDeclareHostReason.GivesAnAddress, site);
-        }
-        else if (ChainOf(session, image.Keys) is { Count: > 0 } untrusted)
-        {
-            (reason, detail) = (TrustedDeclareHostReason.UntrustedLibraryDeclared, string.Join(", ", untrusted));
-        }
-        else
-        {
-            return model;
-        }
-
-        return model with { TrustedDeclaresKeptExternal = [.. trusted.Select(fact => fact with { Reason = reason, Detail = detail })] };
+        return trusted.Count == 0 || WhyExternal(session, image) is not (var reason, var detail) ? model
+            : model with { TrustedDeclaresKeptExternal = [.. trusted.Select(fact => fact with { Reason = reason, Detail = detail })] };
     }
 
     // whether the session's trusted libraries were decided to run in the process that runs the program: code added to the session after that must give no
@@ -151,7 +139,7 @@ internal sealed class SessionTrustedLibraries
 
         lock (libraries._noticed)
         {
-            return libraries._decided && libraries._reason is null && libraries._chain is { Count: 0 };
+            return libraries._decided && libraries._why is null;
         }
     }
 
