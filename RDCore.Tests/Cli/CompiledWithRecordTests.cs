@@ -105,7 +105,7 @@ public sealed class CompiledWithRecordTests
             "    Debug.Print Acc",
             "End Sub");
 
-    // Excel writes .Y through RtlMoveMemory after r = q in With r.P, and finds it in r: the block stays on r's field, which now holds q's.
+    // Excel writes .Y through RtlMoveMemory after r = q in With r.P, and finds it in r: the block stays on r's field, which holds q's after the Let.
     [TestMethod]
     public async Task ARecordLetToTheVariableInsideTheBlock_LeavesTheBlockOnTheVariable()
         => await AssertCompiledAsync("11|12|70|14|", "Main", ["    With R.P", "        .Y = 70", "    End With"],
@@ -256,7 +256,7 @@ public sealed class CompiledWithRecordTests
             "End Sub");
 
     [TestMethod]
-    public async Task AReturnIntoTheBlock_WhileItIsOpen_StillNamesItsRecord()
+    public async Task AReturnIntoTheBlock_WhileItIsOpen_NamesItsRecord()
         => await AssertPrintsAsync("s0|back0:1|",
             "Public Sub Main()",
             "    Dim R As TP",
@@ -276,7 +276,7 @@ public sealed class CompiledWithRecordTests
 
     // the handler opens and ends a block of its own on the same record; Resume Next lands inside the first block, whose With ran.
     [TestMethod]
-    public async Task AResumeNextIntoTheBlock_FromAHandlerBeforeIt_StillNamesItsRecord()
+    public async Task AResumeNextIntoTheBlock_FromAHandlerBeforeIt_NamesItsRecord()
         => await AssertPrintsAsync("h5|in0:4:3|",
             "Public Sub Main()",
             "    Dim R As TP",
@@ -313,9 +313,9 @@ public sealed class CompiledWithRecordTests
             "    Debug.Print Acc",
             "End Sub");
 
-    // the With statement ran: a handler's Resume Next goes back into the block, which still names the record.
+    // the With statement ran: a handler's Resume Next goes back into the block, which names the record.
     [TestMethod]
-    public async Task ABlockResumedIntoFromAHandler_StillNamesItsRecord()
+    public async Task ABlockResumedIntoFromAHandler_NamesItsRecord()
         => await AssertPrintsAsync("h5|in11|after11|",
             "Public Sub Main()",
             "    Dim R As TP",
