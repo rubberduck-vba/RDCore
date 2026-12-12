@@ -358,7 +358,7 @@ public sealed class CompiledWithRecordTests
             "End Sub");
 
     [TestMethod]
-    public async Task AFieldPathThroughAnElement_AndABlockNestedInAnElements_NameTheElementsFields()
+    public async Task AFieldPathThroughAnElement_AndABlockNestedInAnElementsBlock_NameTheElementsFields()
         => await AssertCompiledAsync("1|2|3|", "Fill", ["        .A = 1", "            .X = .X + 2", "        .Y = 3"],
             "Public Sub Main()",
             "    Dim Q() As TQ",
@@ -421,7 +421,7 @@ public sealed class CompiledWithRecordTests
         .. block.Split(";;").Select(line => "    " + line.Trim()),
         "End Sub"];
 
-    // the arrays the block's subject subscripts, locked by the With compiled code runs until its End With (the object lane's rule, MS-VBAL §5.4.2.21).
+    // the arrays the block's subject subscripts, locked by its With until its End With, as for a block of an object (MS-VBAL §5.4.2.21).
     [TestMethod]
     [DataRow("With A(0) ;; .X = 5 ;; ReDim Preserve A(3) ;; End With", "10|1:5|1:1:0|1:0|", DisplayName = "ReDim Preserve of the element's array")]
     [DataRow("With A(0) ;; .X = 5 ;; ReDim A(1) ;; End With", "10|1:5|1:1:0|1:0|", DisplayName = "ReDim of the element's array")]
@@ -455,7 +455,7 @@ public sealed class CompiledWithRecordTests
             "    End With",
             "End Sub");
 
-    // a record let over the element leaves the block where its With found it: in the array the field held before, which the record no longer holds.
+    // a record let over the element leaves the block where its With found it: in the array the field held before the Let, which the record does not hold.
     [TestMethod]
     public async Task ARecordLetOverTheElement_LeavesTheBlockInTheArrayTheFieldHeld()
         => await AssertCompiledAsync("4|7|94:2|", "Keep", ["        N = .X", "        .X = 7", "        M = .X"],

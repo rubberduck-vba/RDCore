@@ -1055,7 +1055,7 @@ public sealed class ProcedureExecutor(IStatementRuntimeSemanticsProvider stateme
         return null;
     }
 
-    // the With statement at instruction run for compiled code (CompiledActivation.RunStatement): its block opened in frame, as the interpreter opens it.
+    // the With statement at instruction, run for compiled code (CompiledActivation.RunStatement): its block is opened in frame, as the interpreter opens it.
     internal RuntimeExecutionOutcome RunWith(IRuntimeSession session, RuntimeEvaluationContext context, Instruction instruction, CallStackFrame frame)
         => ExecuteWith(session, context, instruction, frame) ?? RuntimeExecutionOutcome.Next;
 
