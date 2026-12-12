@@ -5,7 +5,6 @@ using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using RDCore.Forms.Import.MSForms;
 using RDCore.Forms.Import.VB6;
 using RDCore.Forms.Model;
-using RDCore.Forms.Porting;
 using RDCore.Forms.Xaml;
 using RDCore.SDK.Model.Source;
 using RDCore.SDK.Platform.Protocol;
@@ -106,7 +105,7 @@ public static class FormPorter
         }
 
         var companion = FormDesigner.CompanionPathOf(frm, request.Text) is { } path ? new Uri(path) : null;
-        var (form, moduleText, moduleLine, findings, lost, error) = Read(kind == FormDesignerKind.MSForms,request.Form, request.Text, request.Companion);
+        var (form, moduleText, moduleLine, findings, lost, error) = Read(kind == FormDesignerKind.MSForms, request.Form, request.Text, request.Companion);
         if (form is null || moduleText.Length == 0)
         {
             return Refused("Unreadable", name, error ?? string.Empty);
