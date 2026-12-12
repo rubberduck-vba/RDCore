@@ -162,7 +162,7 @@ public sealed class DeclareInProcessDebugTests
 
     private static string MathLibrary => OperatingSystem.IsWindows() ? "ucrtbase" : OperatingSystem.IsMacOS() ? "libm.dylib" : "libm.so.6";
 
-    // a Declare of a library the settings don't trust, added while the program waits, with a call in a procedure the program is not in: the handles of the
+    // a Declare of a library the settings do not trust, added while the program waits, with a call in a procedure the program is not in: the handles of the
     // trusted libraries would cross into the external host, which the run decided against.
     [TestMethod]
     [DataRow(true)]

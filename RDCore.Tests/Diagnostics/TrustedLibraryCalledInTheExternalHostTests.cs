@@ -120,7 +120,7 @@ public sealed class TrustedLibraryCalledInTheExternalHostTests
         Assert.Contains($"Sleep ({Trusted})", findings.Single().Message);
     }
 
-    // a Lib that names no file is loaded as written, which the settings can't name: it is not trusted.
+    // a Lib that names no file is loaded as written, which the settings cannot name: it is not trusted.
     [TestMethod]
     public async Task ADeclareWhoseLibNamesNoFile_CountsAsNotTrusted()
     {
