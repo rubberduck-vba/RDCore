@@ -88,7 +88,11 @@ public sealed class DeclaredProcedureProvider(IRuntimeSession session, INativeLi
             }
         }
 
-        ShareBlocks(arguments, takeBacks, places);
+        // only a place in an array's or a record's data can share a block.
+        if (Array.Exists(places, static place => place is not null))
+        {
+            ShareBlocks(arguments, takeBacks, places);
+        }
 
         var declared = member is VBExternalFunctionMemberSymbol { ResolvedType: var type } ? type : VBVoidType.TypeInfo;
         if (SlotOf(declared) is not { } returns)
