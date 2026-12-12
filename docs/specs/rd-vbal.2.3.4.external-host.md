@@ -83,9 +83,9 @@ The run says why once: in its output, or on the error stream of a built program.
 error where it is reached, on every host ([**RD-VBAL §2.6.3**](rd-vbal.2.6.3.runtime-errors.md#run-time-errors-raised-by-the-execution-policy)).
 
 In a session whose trusted libraries run in process, code added while the program runs gives no address in the session's own memory: a watch, a hover, a debug console
-statement or a breakpoint condition that uses one of the functions above is not evaluated, and says so. An edit that adds one applies when the program
-runs again. A run of code that holds one, or that declares something the settings do not trust (a statement typed at the prompt of an
-attached session), is not started in that session.
+statement or a breakpoint condition that uses one of the functions above is not evaluated, and says so. An edit that adds one, or a `Declare` of what the
+settings do not trust or the policy refuses, applies when the program runs again. A run of code that holds one, or that declares something the settings do
+not trust (a statement typed at the prompt of an attached session), is not started in that session.
 
 ## Implementation
 

@@ -160,6 +160,30 @@ public sealed class DeclareInProcessDebugTests
             }
         });
 
+    private static string MathLibrary => OperatingSystem.IsWindows() ? "ucrtbase" : OperatingSystem.IsMacOS() ? "libm.dylib" : "libm.so.6";
+
+    // a Declare of a library the settings don't trust, added while the program waits, with a call in a procedure the program is not in: the handles of the
+    // trusted libraries would cross into the external host, which the run decided against.
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public async Task AnEditThatDeclaresALibraryNotTrusted_AppliesWhenTheProgramRunsAgain_OnlyWhereTheTrustedLibrariesRunInProcess(bool inProcess)
+        => await DebugAsync(inProcess, async provider =>
+        {
+            var edited = Program("Debug.Print Ceiling(1.5)").Replace("Public Sub Main()",
+                $"Private Declare PtrSafe Function Ceiling Lib \"{MathLibrary}\" Alias \"ceil\" (ByVal x As Double) As Double\r\nPublic Sub Main()");
+            _ = await ModuleWorkspace.ReloadOnlyAsync(provider, ["Program"], ("Program", ModuleType.StdModule, edited));
+            var edits = provider.Execution.EditStatus().Edits;
+
+            var listed = string.Join("; ", edits.Select(edit => $"{edit.Name} {edit.Kind} ({edit.Reason})"));
+            var declared = edits.Where(edit => edit.Name.EndsWith("Ceiling", StringComparison.Ordinal)).ToList();
+            Assert.AreEqual(inProcess, declared.Any(edit => edit.Kind == DebugEditKind.Restart), listed);
+            if (inProcess)
+            {
+                StringAssert.Contains(declared.Single().Reason, MathLibrary);
+            }
+        });
+
     // an edit that applies when the program runs again lands, in an attached session, in the session that runs again, as a statement typed at its prompt
     // does: a run of a program that holds an address site is not started once the trusted libraries run in process. One with none runs.
     [TestMethod]

@@ -195,6 +195,22 @@ internal sealed class ProgramEdits
                     edits.Add(new ProgramEdit(name, ProgramEditKind.Restart, reason, declared?.Module, declared?.Range));
                 }
             }
+
+            // a Declare added or edited, of what the settings do not trust or the policy refuses: the handles of its library would cross between the two
+            // processes, as at the start of a run (ProgramExecution.StartAsync). The host keeps a declaration taken out of a module defined again, so taking
+            // it back out does not clear it before the program is run again.
+            if (SessionTrustedLibraries.ChainOf(session, image.Keys) is [var untrusted, ..])
+            {
+                var reason = string.Format(Resources.Host_Edit_DeclaresUntrusted, untrusted);
+                foreach (var declared in now._declarations
+                    .Where(entry => entry.Value.Kind is SymbolDescriptorKind.ExternalProcedure or SymbolDescriptorKind.ExternalFunction
+                        && suspended._declarations.GetValueOrDefault(entry.Key)?.Whole != entry.Value.Whole)
+                    .Select(entry => entry.Value)
+                    .Where(declared => !edits.Any(edit => edit.Name == declared.Name)))
+                {
+                    edits.Add(new ProgramEdit(declared.Name, ProgramEditKind.Restart, reason, declared.Module, declared.Range));
+                }
+            }
         }
 
         // a module's options are read by its code as it is lowered: afresh at the next call, but not by a procedure the program is in. What a class implements
