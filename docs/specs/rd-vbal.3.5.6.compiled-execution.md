@@ -320,17 +320,24 @@ Compiled code also calls a member of the object of a `With` block (`.Add 1`, `N 
 variable (see Objects, above), inside an expression too (see Calls inside an expression, below). It runs the `With` statement of an object variable or
 `Me`, an object field, a `New`, or a call that returns an object: it evaluates the object and holds it for the block where the interpreter holds it
 (MS-VBAL §5.4.2.21). The block keeps the reference it read, which a `Set` of the variable inside the block does not change. The interpreter runs the
-`With` instead under a debugger, for a record, a `Variant` or any other value, and when opening the block again before its `End With` would destroy the
+`With` instead under a debugger, for a `Variant` or any other value, and when opening the block again before its `End With` would destroy the
 object it holds. The `End With` is compiled code's: the block has no object from there on, and what it held is let go of. The interpreter runs the
 `End With` instead under a debugger, and when letting go of the object destroys it, whose `Class_Terminate` then runs.
 What the block holds is also let go of when the procedure is left. Compiled code reads the object where the interpreter holds it, each time it needs it,
 so a jump out of the block and back in finds the same object. A block whose `With` statement did not run (jumped into), or whose object raised an error
 that `On Error Resume Next` went past, has no object, and neither does a block of `Nothing`: a member of it raises error 91, as in the interpreter.
 
+Compiled code also runs the `With` statement of a record: a record variable of the procedure, a `ByRef` record parameter, a record of a module, or a
+field of one of them that is a record (`With R.P`). A member of the block (`.X = 1`, `For I = .X To .Y`) is that field of the variable, read and written
+in place as compiled code reads and writes a field of the variable itself (see Records, above). The interpreter runs the `With` of a record instead under
+a debugger, for an element of an array of records (`With A(I)`), for a field of the enclosing block's record (`With .P`), and in a procedure that may
+enter the block without running its `With` statement: one with an `On Error GoTo` a label, an `On Error Resume Next`, a `Resume` or a `GoSub`, or a
+`GoTo` from outside the block to a label inside it. Such a block has no record when entered that way, and a member of it raises error 91.
+
 The interpreter keeps the rest:
 
 - a member of an object declared `Variant`, and a late-bound call compiled code does not make (see Objects, above);
-- a `With` block whose object is a record;
+- a `With` block of a record that compiled code does not run (see above);
 - a `Set` of a public field of an object (`Set .Other = Q`), and a `Set` of a variable to a member of the object of a `With` block (`Set F = .Self`),
   which it runs as a call compiled code makes (see What compiled code does itself, below);
 - a `String` assigned to a member.
