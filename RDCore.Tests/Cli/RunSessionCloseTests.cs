@@ -110,7 +110,7 @@ public sealed class RunSessionCloseTests
                 probe.Release.Set();
             }
 
-            _ = await held.WaitAsync(Patience);
+            await held.WaitAsync(Patience);
             Assert.AreEqual(0, probe.AllocatedAtMarks.Count);
         });
     }
