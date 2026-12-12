@@ -287,6 +287,6 @@ public sealed class FormPorterTests
         var weak = port.Findings.Single(finding => finding.Code == "portForm.historyWeak");
         Assert.AreEqual(RefactorNoticeKind.Note, weak.Kind);
         StringAssert.Contains(weak.Message, "git add -A");
-        StringAssert.Contains(weak.Message, "git log --follow");
+        StringAssert.Contains(weak.Message, "git follows a rename");
     }
 }
