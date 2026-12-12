@@ -27,10 +27,9 @@ public sealed class ExecutionPolicyRulesRunTests
     // the policy of settings that allow every call of the category, with a rule of the mode for the key.
     private static ExecutionPolicy Ruled(ExecutionCategory category, string key, ExecutionPolicyMode mode)
     {
-        var rule = new SdkExecutionRuleOptions();
+        var options = new SdkExecutionPolicyOptions();
+        var rule = category is ExecutionCategory.LibraryImports ? options.LibraryImports : options.Automation;
         rule.Rules[key] = new SdkExecutionChildRuleOptions { Mode = mode };
-        var options = category is ExecutionCategory.LibraryImports ? new SdkExecutionPolicyOptions { LibraryImports = rule }
-            : new SdkExecutionPolicyOptions { Automation = rule };
         var policy = options.ToPolicy(out var issues);
         Assert.IsEmpty(issues, string.Join("; ", issues));
         return policy;
