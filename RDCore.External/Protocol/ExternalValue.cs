@@ -381,7 +381,8 @@ public static class ExternalValues
     /// </summary>
     /// <param name="value">The values, as they crossed.</param>
     /// <param name="objectOf">The object a handle is the handle of.</param>
-    /// <returns>The values, in the order of the record's fields; <see langword="null"/> when <paramref name="value"/> holds neither.</returns>
+    /// <returns>The values, in the order of the record's fields; <see langword="null"/> when <paramref name="value"/> is neither an array
+    /// nor <see cref="ExternalValueKind.Empty"/>.</returns>
     public static object?[]? FieldsFromWire(ExternalValue value, Func<long, object> objectOf)
         => value.Kind == ExternalValueKind.Empty ? [] : FromWire(value, objectOf) as object?[];
 
