@@ -56,7 +56,7 @@ What reaches nothing outside the session is never refused: the rest of the stand
 
 ### Rules for Libraries, Entry Points and Classes
 
-The rule of `LibraryImports` or `Automation` can hold rules for what its calls reach, under `Rules`, each keyed by what it names. Keys are compared without regard to case.
+Each of `LibraryImports` and `Automation` can hold rules for what its calls reach, under `Rules`, each keyed by what it names. Keys are compared without regard to case.
 
 |Category|Key|Matches|
 |---|---|---|
@@ -65,7 +65,7 @@ The rule of `LibraryImports` or `Automation` can hold rules for what its calls r
 |`Automation`|A library, or a library and a class: `IWshRuntimeLibrary`, `IWshRuntimeLibrary.WshShell`.|`New` of the library's classes, and calls of their members.|
 |`Automation`|A ProgID, or its first parts: `WScript.Shell`, `Excel`.|`CreateObject` and `GetObject` of the ProgID, `New` of the class that has it, and calls of its members. `Excel.Application` also matches `Excel.Application.16`.|
 
-A rule sets `Mode`, `Audit` or both; a field it leaves out is that of the rule it is under: its library's, or its category's. A call is decided by the strictest of its category's rule and of every rule that matches it. A `Declare` called where a rule halts its entry point does not load ([`VBC08001`](../diagnostics/vbc08001.md)); an `Automation` rule is applied when the call runs.
+A rule sets `Mode`, `Audit` or both; a field it leaves out is that of the rule it is under: its library's, or its category's. A call is decided by the strictest of its category's rule and of every rule that matches it. A module that calls a `Declare` whose library or entry point a rule halts does not load ([`VBC08001`](../diagnostics/vbc08001.md)); a rule that blocks it raises error 70 when the call runs, and an `Automation` rule is applied when the call runs.
 
 ```json
 { "Configuration": { "Environment": { "ExecutionPolicy": {
