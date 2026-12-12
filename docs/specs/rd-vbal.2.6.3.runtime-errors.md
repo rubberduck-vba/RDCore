@@ -87,7 +87,7 @@ A key cannot hold a drive-letter path, because the settings read each `:` as a l
 
 `CreateObject` and `GetObject` are matched by their ProgID only, wherever the program runs. To cover an object a program can create both ways, write the ProgID's key and the library's key, as the example does. The two are separate rules and the stricter decides: under `IWshRuntimeLibrary` set to `Block`, a rule `WScript.Shell` that only sets `Audit` does not let `New IWshRuntimeLibrary.WshShell` through. The platform cannot see this when it reads the settings, since it knows no library then.
 
-The objects `CreateObject` and `GetObject` give are bound late, and so is what their members return: a call of their members is decided by the category alone, and no rule matches it. The "calls of its members" in the table above are those of an object made by `New`, or returned as its class by a library's member. To keep a program from a server's objects altogether, refuse `Automation` itself.
+The objects `CreateObject` and `GetObject` give are bound late, and so is what their members return: a call of their members is decided by the category alone, and no rule matches it. The "calls of its members" in the table above are those of an object made by `New`, or returned as its class by a library's member. To keep a program from a server's objects altogether, set the mode of `Automation` itself to `Block` or `Halt`.
 
 A library the platform implements itself is in no `Automation` rule: its calls are decided by their own categories, so a rule for it is never reached.
 

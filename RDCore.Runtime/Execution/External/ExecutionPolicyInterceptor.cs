@@ -134,7 +134,7 @@ public sealed class ExecutionPolicyInterceptor(ExecutionPolicy policy, IEnumerab
         }
 
         // a member bound late (of an object CreateObject or GetObject gave, or one its class does not declare) names no library a rule could: its
-        // category decides it, and nothing is kept for it, since late binding makes such members without bound.
+        // category decides it, and nothing is kept for it, since late binding makes such members without limit.
         if (Automation.LateBinding.IsLateBoundMember(request.Member))
         {
             return default;
