@@ -6,8 +6,8 @@ namespace RDCore.Tests.Cli;
 
 /// <summary>
 /// MS-VBAL §5.4.2.3 and §5.6.16.6: the control variable of a <c>For</c> loop is any bound variable expression, which an element of an array
-/// (§5.6.13.1) and a field of a record (§5.6.12) are. The expected output of each program is what Excel 16.0 printed, measured 2026-12-12
-/// (C:\Dev\Claude\oracle\for-element-counter\results-2026-12-12.md). Each program runs in the interpreter and in compiled code alike.
+/// (§5.6.13.1) and a field of a record (§5.6.12) are. The expected output of each program is what MS-VBA prints, observed in Excel.
+/// Each program runs in the interpreter and in compiled code alike.
 /// </summary>
 [TestClass]
 public sealed class ForElementCounterTests
@@ -76,7 +76,7 @@ public sealed class ForElementCounterTests
             "    Debug.Print t.N",
             "End Sub"), "| 4 |");
 
-    // the three below: C:\Dev\Claude\oracle\for-counter-index\README.md, Excel 16.0, 2026-12-12. The counter's place, subscript included, is evaluated once
+    // the three below, observed in Excel: the counter's place, subscript included, is evaluated once
     // for the start assignment and once for each Next, which reads, increments, writes and compares that same cell.
     [TestMethod]
     public async Task ASubscriptOfTheCounter_IsEvaluatedOnceForTheStartAndOnceForEachNext()

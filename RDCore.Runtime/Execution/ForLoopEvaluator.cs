@@ -44,15 +44,15 @@ public sealed class ForLoopEvaluator(
     LetAssignmentEvaluator assignments)
 {
     /// <summary>
-    /// The declared type of a counter that is not a variable's name - an element of an array, a field of a record: what its start, end and step are
+    /// The declared type of a counter that is not a variable's name (an element of an array, a field of a record): what its start, end and step are
     /// let-coerced to (<strong>MS-VBAL §5.6.16.6</strong>).
     /// </summary>
     public VBType? DeclaredTypeOf(IRuntimeSession session, ExpressionNode counter, RuntimeEvaluationContext context)
         => expressionEvaluator.DeclaredTypeOf(session, counter, context);
 
     /// <summary>
-    /// Runs <paramref name="step"/> - what the loop does with its counter at one statement: the <c>For</c> assigns it, a <c>Next</c> reads it, assigns it and
-    /// reads it - with the subscripts of a counter that is an element of an array evaluated once for it (<strong>MS-VBAL §5.4.2.3</strong>; MS-VBA, observed
+    /// Runs <paramref name="step"/>, what the loop does with its counter at one statement (the <c>For</c> assigns it, a <c>Next</c> reads it, assigns it and
+    /// reads it), with the subscripts of a counter that is an element of an array evaluated once for it (<strong>MS-VBAL §5.4.2.3</strong>; MS-VBA, observed
     /// in Excel: <c>For a(Ix()) = 1 To 3</c> calls <c>Ix</c> once for the <c>For</c> and once for each <c>Next</c>, and <c>Next a(Ix())</c> adds none).
     /// </summary>
     /// <param name="uses">How many times <paramref name="step"/> evaluates the counter.</param>
@@ -264,7 +264,7 @@ public sealed class ForLoopEvaluator(
         IRuntimeSession session, ForLoopState state, StatementNode? forStatement, ExpressionNode locationNode, VBTypedValue value,
         RuntimeEvaluationContext context)
     {
-        // an element of an array, a field of a record: assigned as the assignment statement assigns it, and read back as it was stored - coerced to the
+        // an element of an array, a field of a record: assigned as the assignment statement assigns it, and read back as it was stored, coerced to the
         // type of the element (MS-VBAL §5.6.16.6).
         if (state.CounterTarget is not { } counterTarget)
         {
