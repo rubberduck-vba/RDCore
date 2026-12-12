@@ -283,4 +283,29 @@ public sealed class ProgramRunnerTerminateTests
             var lines = output.ToString().Split(["\r\n", "\n"], StringSplitOptions.RemoveEmptyEntries).Select(line => line.Trim());
             CollectionAssert.AreEqual(new[] { "main", "terminated" }, lines.ToArray());
         }, engine: engine);
+
+    [TestMethod]
+    [DataRow(VBExecutionEngine.Interpreter)]
+    [DataRow(VBExecutionEngine.Compiled)]
+    public Task AProgramThatAnUnhandledErrorEnds_RunsNoTerminate(VBExecutionEngine engine)
+        => ModuleWorkspace.InspectAsync(Classes, string.Join("\r\n",
+            "Private Kept As Announcer",
+            "Public Sub Main()",
+            "If Kept Is Nothing Then Set Kept = New Announcer",
+            "Debug.Print \"main\"",
+            "Err.Raise 5",
+            "End Sub",
+            ""), async (provider, first, _) =>
+        {
+            var entry = ProgramRunner.EntryPointOf(provider.Session, ["Program"], null, out var refusal);
+            Assert.IsNotNull(entry, refusal);
+            var output = new StringWriter();
+
+            var exit = await ProgramRunner.RunAsync(provider, entry.Value.Procedure, [], NSubstitute.Substitute.For<IErrorDetailsRecorder>(),
+                output, new StringWriter(), false, CancellationToken.None);
+
+            Assert.AreEqual(ProgramRunner.Failed, exit);
+            var lines = output.ToString().Split(["\r\n", "\n"], StringSplitOptions.RemoveEmptyEntries).Select(line => line.Trim());
+            CollectionAssert.AreEqual(new[] { "main" }, lines.ToArray());
+        }, engine: engine);
 }
