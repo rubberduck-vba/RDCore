@@ -379,9 +379,8 @@ internal sealed class SymbolSyncService(
 
             // a document each of whose modules was defined and loaded holds what a sync of it would send again.
             bool Held(ParsedModule module) => loaded.Contains(module.Name) && !failed.ContainsKey(module.Name);
-            Given(host, parsesBefore.Where(each =>
-                modules.Any(module => module.Documents.Contains(each.Key))
-                && modules.Where(module => module.Documents.Contains(each.Key)).All(Held)));
+            Given(host, parsesBefore, parsesBefore.Keys.Where(file =>
+                modules.Any(module => module.Documents.Contains(file)) && modules.Where(module => module.Documents.Contains(file)).All(Held)));
 
             LogIfEnabled(LogLevel.Information, $"✅ Workspace symbols defined in the environment host ({totalDefined} total)");
             await SyncOtherProjectsAsync(host, token);
@@ -754,38 +753,51 @@ internal sealed class SymbolSyncService(
             : _analyzedFrom.TryGetValue(root, out var defined) ? defined
             : _analyzedFrom[root] = new Dictionary<string, Uri>(StringComparer.OrdinalIgnoreCase);
 
-    // the parse of each document of the primary project whose modules the host was last given, and the host: what it holds of a document whose parse is
-    // still that one is what a sync of the document would send it again, bound against the same workspace, as long as nothing else was sent since.
-    private readonly Dictionary<Uri, ModuleParseResult> _given = [];
+    // what the host was last given of the primary project, as a whole: the parse of each of its documents then, the documents each of whose modules it
+    // holds, and the host's incarnation (a host started again in place answers its initialize anew, PlatformInfo). A sync of a held document whose parse is
+    // still that one, in a workspace whose every parse is still what it was, would send the host what it holds, bound against what it is bound against.
+    // Whatever else is sent to the host (a module defined, its code loaded, a module discarded, a session composed anew) ends the record.
+    private readonly Lock _givenGate = new();
+    private Dictionary<Uri, ModuleParseResult>? _givenParses;
+    private HashSet<Uri> _held = [];
     private IRDCoreClientApp? _givenHost;
+    private PlatformInitializeResult? _givenIncarnation;
 
-    // the host is sent something: what it holds of each document is no longer what was recorded of it.
     private void Sent()
     {
-        lock (_given)
+        lock (_givenGate)
         {
-            _given.Clear();
+            _givenParses = null;
         }
     }
 
-    private void Given(IRDCoreClientApp host, IEnumerable<KeyValuePair<Uri, ModuleParseResult>> parses)
+    private void Given(IRDCoreClientApp host, Dictionary<Uri, ModuleParseResult> parses, IEnumerable<Uri> held)
     {
-        lock (_given)
+        lock (_givenGate)
         {
+            _givenParses = parses;
+            _held = [.. held];
             _givenHost = host;
-            foreach (var (file, parse) in parses)
-            {
-                _given[file] = parse;
-            }
+            _givenIncarnation = host.PlatformInfo;
         }
     }
 
     private bool IsGiven(IRDCoreClientApp host, Uri file, ModuleParseResult parse)
     {
-        lock (_given)
+        Dictionary<Uri, ModuleParseResult> given;
+        lock (_givenGate)
         {
-            return ReferenceEquals(host, _givenHost) && _given.TryGetValue(file, out var given) && ReferenceEquals(given, parse);
+            if (_givenParses is null || !ReferenceEquals(host, _givenHost) || !ReferenceEquals(host.PlatformInfo, _givenIncarnation) || !_held.Contains(file))
+            {
+                return false;
+            }
+
+            given = _givenParses;
         }
+
+        var now = ParsesNow();
+        return given.TryGetValue(file, out var held) && ReferenceEquals(held, parse)
+            && now.Count == given.Count && now.All(each => given.TryGetValue(each.Key, out var then) && ReferenceEquals(then, each.Value));
     }
 
     // the parse of each document of the primary project, as it is before its modules are collected: a parse that lands after it is not recorded as given.

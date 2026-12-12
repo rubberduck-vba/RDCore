@@ -424,31 +424,123 @@ public sealed class SymbolSyncServiceTests
             NoOtherProjects(), Composer(documents, parsing)), requests);
     }
 
-    // a document opened once the workspace was brought up with the same parse of it: the host holds what a sync of it would send.
-    [TestMethod]
-    public async Task ADocumentWhoseParseTheWorkspaceWasDefinedWith_IsNotSentAgain()
+    // a workspace of Mod1.bas and Mod2.bas, whose parses and documents the test changes as a client's edits would; the host refuses the first definition of
+    // a module named to it, once. What it is sent is recorded: each definition, and C for a code load.
+    private sealed class GivenWorkspace
     {
-        var (sut, requests) = TwoModuleWorkspace(changedParseIsCurrent: true);
-        await sut.SyncWorkspaceAsync(CancellationToken.None);
-        requests.Clear();
+        public readonly List<string> Sent = [];
+        public readonly IRDCoreClientApp Host = Substitute.For<IRDCoreClientApp>();
+        public readonly SymbolSyncService Sut;
+        public readonly Uri Mod1 = Address("Mod1");
+        private readonly Dictionary<string, ModuleParseResult> _parses = new(StringComparer.OrdinalIgnoreCase);
+        private readonly List<WorkspaceDocument> _documents = [];
 
-        await sut.SyncDocumentAsync(new Uri(Path.Combine(Root, "src", "Mod1.bas")), CancellationToken.None);
+        public GivenWorkspace(string? refusedOnce = null)
+        {
+            Host.WaitForReadyAsync(Arg.Any<CancellationToken>()).Returns(Task.CompletedTask);
+            Host.PlatformInfo.Returns(new PlatformInitializeResult { Provided = [nameof(DefineSymbols)] });
+            Host.SendRequestAsync<DefineSymbolsParams, DefineSymbolsResult>(Arg.Any<DefineSymbolsParams>(), Arg.Any<CancellationToken>())
+                .Returns(call =>
+                {
+                    var request = call.Arg<DefineSymbolsParams>();
+                    if (request.ModuleName == refusedOnce)
+                    {
+                        refusedOnce = null;
+                        return Task.FromException<DefineSymbolsResult>(new InvalidOperationException("the host refused it"));
+                    }
 
-        Assert.IsEmpty(requests);
+                    Sent.Add(request.CodeOnly ? $"C {request.ModuleName}" : request.ModuleName);
+                    return Task.FromResult(new DefineSymbolsResult { Defined = 1 });
+                });
+            var orchestration = Substitute.For<IPlatformOrchestrationService>();
+            orchestration.RuntimeEnvironment.Returns(Host);
+
+            Add("Mod1");
+            Add("Mod2");
+            var documents = Substitute.For<IWorkspaceDocumentService>();
+            documents.GetAllDocuments().Returns(_ => [.. _documents]);
+            documents.TryGetDocument(Mod1, out Arg.Any<WorkspaceDocument>()).Returns(call => { call[1] = _documents[0]; return true; });
+
+            var parsing = Substitute.For<IParsingClientService>();
+            parsing.TryGetCached(Arg.Any<Uri>(), out Arg.Any<ModuleParseResult>())
+                .Returns(call => { var found = _parses.TryGetValue(NameOf((Uri)call[0]), out var parse); call[1] = parse; return found; });
+            parsing.TryGetCached(Arg.Any<Uri>(), Arg.Any<int>(), out Arg.Any<ModuleParseResult>())
+                .Returns(call => { var found = _parses.TryGetValue(NameOf((Uri)call[0]), out var parse); call[2] = parse; return found; });
+
+            Sut = new SymbolSyncService(orchestration, parsing, documents, new IntrinsicSymbolResolver(), Options(), NullLogger<SymbolSyncService>.Instance,
+                NoOtherProjects(), Composer(documents, parsing));
+        }
+
+        private static Uri Address(string name) => new(Path.Combine(Root, "src", $"{name}.bas"));
+
+        private static string NameOf(Uri address) => Path.GetFileNameWithoutExtension(address.LocalPath);
+
+        // the document is parsed (again): the server has a parse of it that is not the one it had.
+        public void Parse(string name) => _parses[name] = new ModuleParser().Parse(Address(name), $"Public Sub {name}Go()\r\nEnd Sub");
+
+        public void Add(string name)
+        {
+            _documents.Add(new WorkspaceDocument($"src/{name}.bas", Root, "content"));
+            Parse(name);
+        }
+
+        public void Remove(string name)
+        {
+            _documents.RemoveAll(document => document.Name == name);
+            _parses.Remove(name);
+        }
     }
 
-    // what the host holds of the document is not what it was given once it was sent something else: a session composed anew holds nothing.
+    // what a document's sync would send the host is what it holds only while nothing else changed: each of these makes the workspace or the host another
+    // than the one the document was defined in, and its sync sends it again.
     [TestMethod]
-    public async Task ADocumentWhoseParseTheWorkspaceWasDefinedWith_IsSentAgain_OnceTheHostWasSentSomethingElse()
+    [DataRow("another document is parsed again")]
+    [DataRow("a document joins the project")]
+    [DataRow("a document leaves the project")]
+    [DataRow("the host is started again")]
+    [DataRow("the host refused one of its modules")]
+    [DataRow("the session is composed anew")]
+    public async Task ADocumentWhoseParseTheWorkspaceWasDefinedWith_IsSentAgain_When(string change)
     {
-        var (sut, requests) = TwoModuleWorkspace(changedParseIsCurrent: true);
-        await sut.SyncWorkspaceAsync(CancellationToken.None);
-        requests.Clear();
-        sut.SessionComposedAnew();
+        var workspace = new GivenWorkspace(refusedOnce: change == "the host refused one of its modules" ? "Mod1" : null);
+        await workspace.Sut.SyncWorkspaceAsync(CancellationToken.None);
+        workspace.Sent.Clear();
 
-        await sut.SyncDocumentAsync(new Uri(Path.Combine(Root, "src", "Mod1.bas")), CancellationToken.None);
+        switch (change)
+        {
+            case "another document is parsed again":
+                workspace.Parse("Mod2");
+                break;
+            case "a document joins the project":
+                workspace.Add("Mod3");
+                break;
+            case "a document leaves the project":
+                workspace.Remove("Mod2");
+                break;
+            case "the session is composed anew":
+                workspace.Sut.SessionComposedAnew();
+                break;
+            case "the host is started again":
+                workspace.Host.PlatformInfo.Returns(new PlatformInitializeResult { Provided = [nameof(DefineSymbols)] });
+                break;
+        }
 
-        CollectionAssert.AreEqual(new[] { ("Mod1", false, true), ("Mod1", true, false) }, requests);
+        await workspace.Sut.SyncDocumentAsync(workspace.Mod1, CancellationToken.None);
+
+        CollectionAssert.AreEqual(new[] { "Mod1", "C Mod1" }, workspace.Sent);
+    }
+
+    // the same workspace, unchanged: the premise of each row above.
+    [TestMethod]
+    public async Task ADocumentWhoseParseTheWorkspaceWasDefinedWith_IsNotSentAgain_WhenNothingChanged()
+    {
+        var workspace = new GivenWorkspace();
+        await workspace.Sut.SyncWorkspaceAsync(CancellationToken.None);
+        workspace.Sent.Clear();
+
+        await workspace.Sut.SyncDocumentAsync(workspace.Mod1, CancellationToken.None);
+
+        Assert.IsEmpty(workspace.Sent);
     }
 
     [TestMethod]
