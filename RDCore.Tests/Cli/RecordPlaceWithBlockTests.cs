@@ -63,6 +63,29 @@ public sealed class RecordPlaceWithBlockTests
         DisplayName = "an element of a resizable array field")]
     public async Task AWithBlockNestedInOneOfARecord_IsThePlaceItNames(string body, string expected)
         => Assert.AreEqual(expected, await RunAsync(body));
+
+    // a member of a With block nested in one of a record is a field of the record's type wherever it is read: an operand, an argument, what is assigned. The
+    // program prints the same in both engines.
+    [TestMethod]
+    [DataRow("With Q(0) ;; With .P ;; .X = .X + 2 ;; End With ;; End With ;; Say Q(0).P.X", "2|", DisplayName = "an element of a resizable array")]
+    [DataRow("Fill Q ;; Fill Q ;; Say Q(0).P.X", "4|", DisplayName = "an element of an array parameter")]
+    [DataRow("With F(0) ;; With .P ;; .X = .X + 2 ;; End With ;; End With ;; Say F(0).P.X", "2|", DisplayName = "an element of a fixed-size array")]
+    [DataRow("With R ;; With .P ;; .X = .X + 2 ;; End With ;; End With ;; Say R.P.X", "2|", DisplayName = "a record variable")]
+    [DataRow("With Q(0) ;; With .P ;; .X = 3 ;; .Y = .X * 2 ;; End With ;; End With ;; Say Q(0).P.Y", "6|", DisplayName = "another field assigned")]
+    [DataRow("Dim T As Long ;; With R ;; With .P ;; .X = 4 ;; T = .X + 1 ;; End With ;; End With ;; Say T", "5|", DisplayName = "a variable assigned")]
+    [DataRow("With R ;; With .P ;; .X = 4 ;; Say .X + 2 ;; End With ;; End With", "6|", DisplayName = "an argument")]
+    [DataRow("With MakeQ() ;; With .P ;; Say .X + 2 ;; End With ;; End With", "7|", DisplayName = "a function's record")]
+    public async Task AMemberOfAWithBlockNestedInOneOfARecord_InAnExpression_IsTheField(string body, string expected)
+        => await CompiledErrorHandlingTests.AssertAlikeAsync(string.Join("\r\n", [
+            "Private Type TP", "    X As Long", "    Y As Long", "End Type",
+            "Private Type TQ", "    A As Long", "    P As TP", "End Type",
+            "Private Acc As String",
+            "Private Sub Say(ByVal V As Variant)", "    Acc = Acc & CStr(V) & \"|\"", "End Sub",
+            "Private Sub Fill(Q() As TQ)", "    With Q(0)", "        With .P", "            .X = .X + 2", "        End With", "    End With", "End Sub",
+            "Private Function MakeQ() As TQ", "    MakeQ.P.X = 5", "End Function",
+            "Public Sub Main()", "    Dim Q() As TQ, R As TQ, F(1) As TQ", "    ReDim Q(1)",
+            .. body.Split(" ;; ").Select(line => "    " + line),
+            "    Debug.Print Acc", "End Sub"]) + "\r\n", expected: $"Completed | {expected} |");
 }
 
 /// <summary>

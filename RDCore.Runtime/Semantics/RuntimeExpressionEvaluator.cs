@@ -507,8 +507,8 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
     private static bool IsAnObject(VBTypedValue? value) => value is VBObjectValue or VBVariantValue { TypedValue: VBObjectValue };
 
     // the declared type of an expression, as the static semantics read it - without evaluating it, which a caller that only needs to classify an
-    // expression must not do a second time (a call in it would be made twice). In a With block of a record a variable holds, nested or not, the With block
-    // variable is of the record's type: the block's own expression is, and a member with no object before the dot is a member of that type.
+    // expression must not do a second time (a call in it would be made twice). In a With block of a record, nested or not, the With block variable is of
+    // the record's type (RecordBlockTypeOf): the block's own expression is, and a member with no object before the dot is a member of that type.
     internal static VBType? DeclaredTypeOfOwner(IRuntimeSession session, RuntimeEvaluationContext context, ExpressionNode? ownerExpression)
     {
         if (ownerExpression is null)
@@ -516,7 +516,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
             return null;
         }
 
-        var blockType = context is { EnclosingWithBlock: not null, EnclosingWithTarget: VBUserDefinedTypeValue { TypeInfo: var record } } ? record : null;
+        var blockType = RecordBlockTypeOf(context);
         if (blockType is not null && ReferenceEquals(ownerExpression, context.EnclosingWithTargetExpression))
         {
             return blockType;
@@ -525,6 +525,12 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
         var scope = new LexicalScope(context.Scope, LexicalScopeKind.Procedure, null, []);
         return ExpressionStaticSemanticsEvaluator.Evaluate(new StaticEvaluationContext(session.Symbols.Resolver, scope, blockType), ownerExpression).Result;
     }
+
+    // the type of the enclosing With block when its target is a record: the record's own, which is exactly the type it is declared as. The static pass
+    // types a nested block's expression (.P) in the blocks around it; the record the block holds says the same, with no walk to them. Null for any other
+    // block, and outside one.
+    internal static VBType? RecordBlockTypeOf(RuntimeEvaluationContext context)
+        => context.EnclosingWithTarget is VBUserDefinedTypeValue { TypeInfo: var record } ? record : null;
 
     // whether an expression names a control of a form, as the static semantics read it.
     private static bool IsControl(IRuntimeSession session, RuntimeEvaluationContext context, ExpressionNode? ownerExpression)
