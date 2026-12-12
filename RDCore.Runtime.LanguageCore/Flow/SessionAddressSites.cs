@@ -46,8 +46,11 @@ public static class SessionAddressSites
     /// What the first such place of the procedure is: the function's name, <c>AddressOf</c> or <c>LSet</c>; <see langword="null"/> where it has none.
     /// </summary>
     /// <param name="instructions">The procedure's lowered body.</param>
-    /// <param name="context">The procedure's scope, as the static pass evaluates in it.</param>
-    public static string? FirstIn(InstructionList instructions, StaticEvaluationContext context)
+    /// <param name="context">
+    /// The procedure's scope, as the static pass evaluates in it; <see langword="null"/> where it is not known, which counts every <c>LSet</c> and every name
+    /// of the three functions as such a place.
+    /// </param>
+    public static string? FirstIn(InstructionList instructions, StaticEvaluationContext? context)
     {
         foreach (var instruction in instructions.Items)
         {
@@ -56,13 +59,13 @@ public static class SessionAddressSites
                 continue;
             }
 
-            var at = WithTargetOf(instructions, instruction) is { } withTarget
-                ? context with
+            var at = context is { } known && WithTargetOf(instructions, instruction) is { } withTarget
+                ? known with
                 {
-                    EnclosingWithTargetType = ExpressionStaticSemanticsEvaluator.Evaluate(context with { Facts = null, Bindings = null }, withTarget).Result,
+                    EnclosingWithTargetType = ExpressionStaticSemanticsEvaluator.Evaluate(known with { Facts = null, Bindings = null }, withTarget).Result,
                 }
                 : context;
-            if (statement is AssignmentStatementNode { Kind: AssignmentKind.LSet } assignment && CopiesAnAddress(at, assignment))
+            if (statement is AssignmentStatementNode { Kind: AssignmentKind.LSet } assignment && (at is not { } scoped || CopiesAnAddress(scoped, assignment)))
             {
                 return "LSet";
             }
@@ -84,8 +87,8 @@ public static class SessionAddressSites
     /// <see langword="null"/> where it has none.
     /// </summary>
     /// <param name="expression">The expression.</param>
-    /// <param name="context">The scope it is evaluated in.</param>
-    public static string? FirstIn(ExpressionNode expression, StaticEvaluationContext context)
+    /// <param name="context">The scope it is evaluated in; <see langword="null"/> where it is not known, which counts every name of the three functions.</param>
+    public static string? FirstIn(ExpressionNode expression, StaticEvaluationContext? context)
         => FunctionOf(context, expression)
             ?? FlowSymbols.ExpressionsOf(expression).Select(node => FunctionOf(context, node)).FirstOrDefault(name => name is not null);
 
@@ -121,8 +124,8 @@ public static class SessionAddressSites
     }
 
     // AddressOf, or the function a name or a qualified call names, where it is one of the three; the name is looked at first, and bound only where it
-    // matches.
-    private static string? FunctionOf(StaticEvaluationContext context, SyntaxNode node)
+    // matches. A name that matches and is not bound, or has no scope to be bound in, counts as the function: what can't be told apart is taken as one.
+    private static string? FunctionOf(StaticEvaluationContext? context, SyntaxNode node)
     {
         // AddressOf gives the address of a stub of the session's, whatever it names, and needs no binding.
         if (node is AddressOfExpressionNode)
@@ -130,20 +133,35 @@ public static class SessionAddressSites
             return "AddressOf";
         }
 
+        var named = node switch
+        {
+            SimpleNameExpressionNode name => name.IdentifierName,
+            IndexExpressionNode { Callee: MemberAccessExpressionNode access } => access.Member.IdentifierName,
+            MemberAccessExpressionNode access => access.Member.IdentifierName,
+            _ => null,
+        };
+        if (named is null || !Names.TryGetValue(named.Trim('[', ']'), out var function))
+        {
+            return null;
+        }
+
+        if (context is not { } scope)
+        {
+            return function;
+        }
+
         var symbol = node switch
         {
-            SimpleNameExpressionNode name when Names.Contains(name.IdentifierName.Trim('[', ']'))
-                => context.Resolver.ResolveValue(name, ScopeKind.Local, context.Scope.Uri).Symbol,
-            IndexExpressionNode { Callee: MemberAccessExpressionNode access } call when Names.Contains(access.Member.IdentifierName.Trim('[', ']'))
-                => ExpressionBinder.Bind(context, call).NodeOf(call) is BoundCall { Procedure: var procedure } ? procedure : null,
-            MemberAccessExpressionNode access when Names.Contains(access.Member.IdentifierName.Trim('[', ']'))
-                => ExpressionBinder.Bind(context, access).NodeOf(access) is BoundQualifiedName { Member: var member } ? member : null,
+            SimpleNameExpressionNode name => scope.Resolver.ResolveValue(name, ScopeKind.Local, scope.Scope.Uri).Symbol,
+            IndexExpressionNode call => ExpressionBinder.Bind(scope, call).NodeOf(call) is BoundCall { Procedure: var procedure } ? procedure : null,
+            MemberAccessExpressionNode access
+                => ExpressionBinder.Bind(scope, access).NodeOf(access) is BoundQualifiedName { Member: var member } ? member : null,
             _ => null,
         };
 
-        return symbol is not null && StandardLibrary.IsLibraryMember(symbol)
-            && symbol.GetProperty(SymbolProperties.ExternalTarget) is { } target && Functions.Contains(target)
-            ? symbol.Name
+        return symbol is null
+            || StandardLibrary.IsLibraryMember(symbol) && symbol.GetProperty(SymbolProperties.ExternalTarget) is { } target && Functions.Contains(target)
+            ? function
             : null;
     }
 

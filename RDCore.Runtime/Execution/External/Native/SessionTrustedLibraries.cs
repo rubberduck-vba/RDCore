@@ -72,12 +72,12 @@ internal sealed class SessionTrustedLibraries
         }
     }
 
-    // the first place of the bodies that gives an address (SessionAddressSites), each read in its procedure's scope.
+    // the first place of the bodies that gives an address (SessionAddressSites), each read in its procedure's scope, or by name where it has none.
     public static string? FirstSiteIn(IRuntimeSession session, IEnumerable<KeyValuePair<SemanticId, InstructionList>> bodies)
     {
         foreach (var (procedure, body) in bodies)
         {
-            if (ContextOf(session, procedure.Uri) is { } context && SessionAddressSites.FirstIn(body, context) is { } site)
+            if (SessionAddressSites.FirstIn(body, ContextOf(session, procedure.Uri)) is { } site)
             {
                 return site;
             }

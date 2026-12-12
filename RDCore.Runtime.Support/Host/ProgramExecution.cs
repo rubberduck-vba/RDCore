@@ -810,9 +810,8 @@ public sealed class ProgramExecution(IEnvironmentSessionProvider provider, ILogg
 
     // code added to a session whose trusted libraries run in the process that runs the program gives no address of the session's own, which they could be
     // given and could not read: it is not run, and its place applies when the program runs again (ProgramEdits.Since).
-    private static string? AddressRefused(IRuntimeSession session, Uri procedure, Func<StaticEvaluationContext, string?> site)
-        => SessionTrustedLibraries.RunInProcess(session) && SessionTrustedLibraries.ContextOf(session, procedure) is { } context
-            && site(context) is { } found
+    private static string? AddressRefused(IRuntimeSession session, Uri procedure, Func<StaticEvaluationContext?, string?> site)
+        => SessionTrustedLibraries.RunInProcess(session) && site(SessionTrustedLibraries.ContextOf(session, procedure)) is { } found
             ? string.Format(Resources.Host_NotRun, string.Format(Resources.Host_Edit_GivesAnAddress, found))
             : null;
 
