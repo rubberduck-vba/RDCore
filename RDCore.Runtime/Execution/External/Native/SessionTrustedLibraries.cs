@@ -2,6 +2,7 @@ using RDCore.Runtime.LanguageCore.Flow;
 using RDCore.Runtime.LanguageCore.Instructions;
 using RDCore.Runtime.LanguageCore.Static;
 using RDCore.Runtime.LanguageCore.Static.Abstract;
+using RDCore.SDK.Model.AST.Abstract;
 using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Model.Symbols.Abstract;
 using RDCore.SDK.Runtime;
@@ -131,6 +132,10 @@ internal sealed class SessionTrustedLibraries
 
         return null;
     }
+
+    // the first place of an expression evaluated in a procedure's scope that gives an address, such as a breakpoint's condition.
+    public static string? FirstSiteIn(IRuntimeSession session, ExpressionNode expression, Uri procedure)
+        => SessionAddressSites.FirstIn(expression, ContextOf(session, procedure));
 
     // the scope of a procedure as the static pass evaluates in it; none for a procedure the session has no scope of.
     public static StaticEvaluationContext? ContextOf(IRuntimeSession session, Uri procedure)

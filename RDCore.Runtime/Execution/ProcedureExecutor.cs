@@ -23,6 +23,7 @@ using RDCore.SDK.Runtime.Shared;
 using RDCore.Runtime.LanguageCore.Binding;
 using RDCore.Runtime.LanguageCore.Errors;
 using System.Collections.Immutable;
+using System.Runtime.CompilerServices;
 
 namespace RDCore.Runtime.Execution;
 
@@ -120,6 +121,9 @@ public sealed class ProcedureExecutor(IStatementRuntimeSemanticsProvider stateme
     // above zero while a breakpoint's condition is evaluated: a procedure the condition calls runs on this executor, and neither waits at a breakpoint nor ends a step.
     private int _conditionDepth;
 
+    // whether a breakpoint's condition gives an address of the session's own (IsMet), by the condition it is.
+    private readonly ConditionalWeakTable<ExpressionNode, StrongBox<bool>> _givesAnAddress = [];
+
     // whether a breakpoint's condition is being evaluated: an error a procedure it calls leaves unhandled is the condition's, and ends no program.
     internal bool EvaluatesACondition => _conditionDepth > 0;
 
@@ -131,6 +135,15 @@ public sealed class ProcedureExecutor(IStatementRuntimeSemanticsProvider stateme
         failure = null;
         if (condition is null)
         {
+            return true;
+        }
+
+        // a condition that gives an address of the session's own is not evaluated once its trusted libraries run in this process: it fails, with no error,
+        // for the program to wait with the reason said (ProgramExecution). Walked once per condition.
+        if (External.Native.SessionTrustedLibraries.RunInProcess(session)
+            && _givesAnAddress.GetValue(condition, _ => new(External.Native.SessionTrustedLibraries.FirstSiteIn(session, condition, scope) is not null)).Value)
+        {
+            failure = new BreakpointConditionFailure(condition, scope, null);
             return true;
         }
 

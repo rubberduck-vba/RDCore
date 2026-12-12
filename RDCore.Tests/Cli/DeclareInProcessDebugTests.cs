@@ -94,6 +94,17 @@ public sealed class DeclareInProcessDebugTests
 
     private static IEnumerable<SyntaxNode> Descendants(SyntaxNode node) => node.Children.SelectMany(Descendants).Prepend(node);
 
+    // a condition reaches the host parsed, as the language server parses it: the value of an assignment in a procedure of its own.
+    private static Task<DebugBreakpointsResult> SetCondition(EnvironmentSessionProvider provider, int line, string condition)
+    {
+        var parse = new ModuleParser().Parse(new Uri("file:///c:/ws/Condition.bas"), $"Public Sub C()\r\n__e = {condition}\r\nEnd Sub\r\n");
+        Assert.IsTrue(parse.IsSuccess, string.Join("; ", parse.SyntaxErrors.Select(error => error.Verbose)));
+        var assignment = Descendants(parse.SyntaxTree!).OfType<AssignmentStatementNode>().Single();
+        var breakpoint = new HostBreakpointLine { Line = line, ConditionJson = PlatformJson.Serialize<ExpressionNode>(assignment.Value) };
+        return new HostDebugBreakpointsHandler(provider).Handle(new HostDebugBreakpointsParams { ModuleName = "Program", Breakpoints = [breakpoint] },
+            CancellationToken.None).WaitAsync(Patience);
+    }
+
     [TestMethod]
     [DataRow(true, "VarPtr(n)")]
     [DataRow(true, "VBA.VarPtr(n)")]
@@ -146,6 +157,66 @@ public sealed class DeclareInProcessDebugTests
             if (inProcess)
             {
                 StringAssert.Contains(edits.Single(edit => edit.Name == "Program.Other").Reason, "ObjPtr");
+            }
+        });
+
+    // an edit that applies when the program runs again lands, in an attached session, in the session that runs again, as a statement typed at its prompt
+    // does: a run of a program that holds an address site is not started once the trusted libraries run in process. One with none runs.
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public async Task ARunOfCodeThatTakesAnAddress_IsStartedOnlyWhereTheTrustedLibrariesRunInTheExternalHost(bool inProcess)
+        => await DebugAsync(inProcess, async provider =>
+        {
+            // at the prompt nothing waits: the program ended, and the session is kept.
+            _ = await new HostDebugTerminateHandler(provider).Handle(new HostDebugTerminateParams(), CancellationToken.None).WaitAsync(Patience);
+            var edited = Program("Debug.Print ObjPtr(Nothing)");
+            var errors = await ModuleWorkspace.ReloadOnlyAsync(provider, ["Program"], ("Program", ModuleType.StdModule, edited));
+            Assert.IsEmpty(errors, string.Join("; ", errors));
+            var uri = new Uri("file:///c:/ws/Program.bas");
+            var parse = new ModuleParser().Parse(uri, edited);
+
+            var run = await new HostExecuteHandler(provider, Substitute.For<IErrorDetailsRecorder>(),
+                    Microsoft.Extensions.Logging.Abstractions.NullLogger<HostExecuteHandler>.Instance)
+                .Handle(new HostExecuteParams
+                {
+                    Json = PlatformJson.Serialize(new HostExecutePayload(uri, parse)),
+                    ModuleName = "Program",
+                    EntryPoint = "Main",
+                    Debug = true,
+                }, CancellationToken.None).WaitAsync(Patience);
+
+            // a run that starts waits at the program's Stop.
+            Assert.AreEqual(inProcess ? ExecutionOutcome.Refused : ExecutionOutcome.Suspended, run.Outcome, run.ErrorMessage);
+            if (inProcess)
+            {
+                StringAssert.Contains(run.ErrorMessage, "ObjPtr");
+            }
+        });
+
+    // a breakpoint's condition first evaluated after the trusted libraries were decided to run in process is not evaluated: the program waits, and says
+    // why. Line 9 is Other's assignment.
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public async Task ABreakpointConditionThatTakesAnAddress_IsEvaluatedOnlyWhereTheTrustedLibrariesRunInTheExternalHost(bool inProcess)
+        => await DebugAsync(inProcess, async provider =>
+        {
+            var set = await SetCondition(provider, 9, "StrPtr(\"a\") <> 0");
+            Assert.IsNull(set.Breakpoints.Single().ConditionError);
+
+            var hit = await new HostDebugResumeHandler(provider, Microsoft.Extensions.Logging.Abstractions.NullLogger<HostDebugResumeHandler>.Instance)
+                .Handle(new HostDebugResumeParams(), CancellationToken.None).WaitAsync(Patience);
+
+            Assert.AreEqual(ExecutionOutcome.Suspended, hit.Outcome, hit.ErrorMessage);
+            Assert.AreEqual(9, hit.ErrorLine);
+            if (inProcess)
+            {
+                StringAssert.Contains(hit.ConditionError, "StrPtr");
+            }
+            else
+            {
+                Assert.AreEqual(string.Empty, hit.ConditionError, "the condition was evaluated, and was True");
             }
         });
 }

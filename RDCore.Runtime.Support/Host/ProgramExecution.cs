@@ -331,6 +331,15 @@ public sealed class ProgramExecution(IEnvironmentSessionProvider provider, ILogg
         ProgramStart? started, Func<IRuntimeSession, ExecuteResult>? invoked = null)
     {
         var session = provider.Session;
+
+        // code loaded after the session's trusted libraries were decided to run in this process - a statement at a prompt, an edit that applies when the
+        // program runs again, in a session that is run again (attach) - gives them no address of the session's own: a run of a program that holds one is not
+        // started.
+        if (SessionTrustedLibraries.RunInProcess(session) && SessionTrustedLibraries.FirstSiteIn(session, provider.Image) is { } site)
+        {
+            return Task.FromResult(Refused(string.Format(Resources.Host_NotRun, string.Format(Resources.Host_Edit_GivesAnAddress, site))));
+        }
+
         lock (_sync)
         {
             if (_state is ProgramState.Running || _alongside)
@@ -1402,7 +1411,9 @@ public sealed class ProgramExecution(IEnvironmentSessionProvider provider, ILogg
             ErrorCode = error?.ToDiagnosticCode() ?? string.Empty,
             ErrorTitle = error is null ? string.Empty : error.AsErrorInfo.ToDiagnosticTitle(),
             ConditionError = session.Halt.StoppedOnCondition is { } failure
-                ? failure.Error?.Description ?? UnevaluableBecause(session, failure.Condition, failure.Scope)
+                ? failure.Error?.Description
+                    ?? AddressRefused(session, failure.Scope, context => SessionAddressSites.FirstIn(failure.Condition, context))
+                    ?? UnevaluableBecause(session, failure.Condition, failure.Scope)
                 : string.Empty,
         };
     }
