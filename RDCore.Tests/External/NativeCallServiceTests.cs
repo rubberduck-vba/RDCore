@@ -68,6 +68,35 @@ public sealed class NativeCallServiceTests
     }
 
     [TestMethod]
+    public void APlaceInAnEarlierArgumentsRecord_IsAnAddressInItsBlock_SoTheFunctionCopiesWithinTheOneRecord()
+    {
+        var service = new NativeCallService(UnsupportedNativePlatform.Instance);
+        var quad = new NativeRecord
+        {
+            Size = 16,
+            Fields = [.. Enumerable.Range(0, 4).Select(index => new NativeField { Offset = index * 4, Slot = NativeSlot.Int32 })],
+            Values = ExternalValues.ToWire(new object?[] { 1, 2, 3, 4 }, _ => 0),
+        };
+
+        // memmove(&r.B, &r.A, 12): the two places overlap in the one record, and the copy shifts it by one field.
+        var result = service.Call(new NativeCallParams
+        {
+            Library = CLibrary, EntryPoint = "memmove", Returns = NativeSlot.Pointer,
+            Arguments =
+            [
+                new() { Slot = NativeSlot.Record, ByReference = true, Record = quad, Offset = 4, WritesBack = true },
+                new() { Slot = NativeSlot.Record, ByReference = true, RecordOf = 0 },
+                Pass(NativeSlot.Pointer, 12L),
+            ],
+            AnsiCodePage = 1252,
+        });
+
+        Assert.AreEqual(NativeLookup.Found, result.Lookup);
+        var fields = (object?[])ExternalValues.FromWire(result.Written[0], _ => new object())!;
+        CollectionAssert.AreEqual(new[] { 1L, 1L, 2L, 3L }, fields.Select(field => Convert.ToInt64(field, CultureInfo.InvariantCulture)).ToArray());
+    }
+
+    [TestMethod]
     public void ALibraryThatIsNotThere_AndAFunctionItDoesNotExport_AreToldApart()
     {
         var service = new NativeCallService(UnsupportedNativePlatform.Instance);

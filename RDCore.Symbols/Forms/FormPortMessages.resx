@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="NotAForm" xml:space="preserve">
+    <value>{0} is not a Visual Basic 6.0 form or a UserForm of the workspace, so it is not ported to RDForms.</value>
+  </data>
+  <data name="Unsaved" xml:space="preserve">
+    <value>{0} has changes that are not saved: save it, then port it.</value>
+  </data>
+  <data name="TargetExists" xml:space="preserve">
+    <value>{0} exists already, and porting {1} would replace it.</value>
+  </data>
+  <data name="RootNotForm" xml:space="preserve">
+    <value>The designer of {0} is {1}, and only a form is ported to RDForms.</value>
+  </data>
+  <data name="Unreadable" xml:space="preserve">
+    <value>{0} holds no form that can be read: {1}</value>
+  </data>
+  <data name="CompanionKept" xml:space="preserve">
+    <value>{0} is kept: part of it could not be read, and the port deletes nothing it did not carry over.</value>
+  </data>
+  <data name="HistoryWeak" xml:space="preserve">
+    <value>{0} of {1} is kept in {2}, under the {3} the port aims at for git to follow the rename. Commit the deletion of {1} and the addition of {2} together (git add -A): git follows a rename that keeps at least half of the file.</value>
+  </data>
+</root>

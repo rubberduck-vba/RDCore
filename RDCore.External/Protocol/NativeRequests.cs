@@ -1,4 +1,6 @@
-﻿namespace RDCore.External.Protocol;
+﻿using System.Text.Json.Serialization;
+
+namespace RDCore.External.Protocol;
 
 /// <summary>
 /// How a value is passed to a native function, or returned by one: the native type it is, which is what the function is called with.
@@ -159,6 +161,14 @@ public sealed record class NativeArgument
     /// an array one of whose elements is the argument.
     /// </summary>
     public int Offset { get; init; }
+
+    /// <summary>
+    /// The index of an earlier argument whose <see cref="Record"/> this one is the address of a place in, <see cref="Offset"/> bytes into it: the two
+    /// are one block of memory, as two elements of one array or two fields of one record are places in one variable's data. <see langword="null"/> for an
+    /// argument that is a place of its own.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? RecordOf { get; init; }
 }
 
 /// <summary>

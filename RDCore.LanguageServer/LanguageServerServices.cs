@@ -45,6 +45,7 @@ internal static class LanguageServerServices
         services
             .AddTransient<IHealthCheckService<RDCoreServerProxy>, HealthCheckService<RDCoreServerProxy>>()
             .AddSingleton<RDCoreServerProxyFactory>()
+            .AddSingleton<WorkspaceSettled>()
             .AddSingleton<IPlatformCompositionService, PlatformCompositionService>()
             .AddSingleton<IPlatformOrchestrationService, PlatformOrchestrationService>()
             .AddSingleton<Runtime.HostProgramLane>(_ => new Runtime.HostProgramLane())

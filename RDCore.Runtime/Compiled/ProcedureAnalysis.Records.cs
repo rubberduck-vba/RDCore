@@ -76,10 +76,12 @@ internal sealed partial class ProcedureAnalysis
 
     // a field of a record of the activation - `r.X`, `r.Inner.X` - and the type it is declared as: a member access of a record, which is bound with no
     // member (BoundMember), the field found by its name in the record's type as the interpreter finds it in the record (EvaluateInstanceField). A field
-    // declared As New is made when it is read (MS-VBAL §2.5.1), which is the interpreter's.
+    // declared As New is made when it is read (MS-VBAL §2.5.1), which is the interpreter's. A member written with no record before the dot, in a record
+    // block compiled code opened (`.X`, ProcedureAnalysis.With.cs), is that field of the block's subject: the variable itself (MS-VBAL §5.4.2.21).
     private (FieldPath Path, VBType Type)? RecordFieldOf(BoundNode node)
     {
-        if (node is not BoundMember { Owner: { } owner, DeclaredClass: null, Member: null, Arguments: null, IsLateBound: false } member)
+        if (node is not BoundMember { DeclaredClass: null, Member: null, Arguments: null, IsLateBound: false } member
+            || (member.Owner ?? SubjectOfRecordBlock()) is not { } owner)
         {
             return null;
         }

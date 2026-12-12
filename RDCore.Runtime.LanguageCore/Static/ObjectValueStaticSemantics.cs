@@ -206,9 +206,14 @@ public static class ObjectValueStaticSemantics
             return refused.ErrorInfo as VBCompileErrorInfo;
         }
 
-        if (type is VBClassType declaredClass && CurrentTypes.Of(context.Resolver, declaredClass) is { DefaultMember: { } defaultMember } classType)
+        // vb6.exe reads an object as its default member's value, taken as a Variant: Len(o) of a default Long 42 is 2 (RD-VBAL: "VB6 differs from MS-VBA").
+        // MS-VBA refuses it, as Excel reports. A default that returns an object is refused by MS-VBA too, and in a VB6 project, which has no vb6.exe
+        // measurement that differs.
+        if (type is VBClassType declaredClass
+            && CurrentTypes.Of(context.Resolver, declaredClass) is { DefaultMember: { } defaultMember } classType)
         {
-            return IsReadAsAString(defaultMember.ResolvedType) && defaultMember.ResolvedType is not (VBClassType or VBObjectType)
+            var returnsAnObject = defaultMember.ResolvedType is VBClassType or VBObjectType;
+            return !returnsAnObject && (IsReadAsAString(defaultMember.ResolvedType) || context.IsVB6)
                 ? null
                 : VBCompileErrorInfo.For(VBCompileErrorId.VariableRequired, expression.SourceLocation,
                     string.Format(Exceptions.VBCompileError_LenOfADefaultMemberValue_Verbose, classType.Name, defaultMember.Name, defaultMember.ResolvedType.Name));

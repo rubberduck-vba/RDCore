@@ -27,6 +27,7 @@ internal sealed class PlatformDebugWorkspace(
     ISymbolSyncService symbols,
     WorkspacePrograms programs,
     IOptions<SdkAppOptions> options,
+    WorkspaceSettled settled,
     ILogger<PlatformDebugWorkspace> logger) : IDebugWorkspace
 {
     private readonly TaskCompletionSource<string> _lost = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -49,10 +50,20 @@ internal sealed class PlatformDebugWorkspace(
             // a debug adapter's client is not a language client, and asks for no trace of its messages.
             serverState.OnInitialized(InitializeTrace.Off);
         }
-        catch (Exception exception) when (exception is not OperationCanceledException)
+        catch (Exception exception)
         {
+            // a workspace that could not be opened settles nothing: no child waits for it.
+            settled.Cancel();
+            if (exception is OperationCanceledException)
+            {
+                throw;
+            }
+
             throw new InvalidOperationException(string.Format(DebuggerMessages.WorkspaceCouldNotBeLoaded, root, exception.Message), exception);
         }
+
+        // the root and the language are settled: the components are initialized with them (RDCoreServerProxy).
+        settled.Settle();
 
         var parsingServer = BringUpAsync(DebuggerMessages.ComponentParsingServer, orchestration.ParsingService);
         var environmentHost = BringUpAsync(DebuggerMessages.ComponentEnvironmentHost, orchestration.RuntimeEnvironment);
@@ -102,6 +113,7 @@ internal sealed class PlatformDebugWorkspace(
 
     public async Task CloseAsync()
     {
+        settled.Cancel();
         await _lifetime.CancelAsync();
         var components = new[] { orchestration.ParsingService, orchestration.RuntimeEnvironment }.Where(component => component is not null);
         await Task.WhenAll(components.Select(component => component.ShutdownAsync()));

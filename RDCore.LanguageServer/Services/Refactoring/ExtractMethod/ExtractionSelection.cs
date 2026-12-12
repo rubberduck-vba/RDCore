@@ -165,7 +165,14 @@ internal sealed record class ExtractionSelection(SourceRange Range, ImmutableArr
                 return false;
             }
 
-            selection = new ExtractionSelection(range, statements, [.. run.Where(IsDeclaration)], RegionOf(statements, range, instructions))
+            // statements that lower to no instruction (one that holds a syntax error, or an undefined statement) run no code: there is nothing to extract.
+            var region = RegionOf(statements, range, instructions);
+            if (region.Count == 0)
+            {
+                return false;
+            }
+
+            selection = new ExtractionSelection(range, statements, [.. run.Where(IsDeclaration)], region)
             {
                 Labels = [.. run.OfType<LineLabelNode>().Select(label => label.Name)],
             };

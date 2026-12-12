@@ -262,7 +262,7 @@ internal static class ModuleWorkspace
     /// </summary>
     /// <param name="shell">The shell's session.</param>
     public static RunSessions NoRuns(IEnvironmentSessionProvider shell)
-        => new(shell, RuntimeEnvironmentProfile.Default, new MockFileSystem(), NullLoggerFactory.Instance, Substitute.For<IErrorDetailsRecorder>());
+        => new(shell, new MockFileSystem(), NullLoggerFactory.Instance, Substitute.For<IErrorDetailsRecorder>());
 
     /// <summary>
     /// Loads the workspace like <see cref="LoadErrorsAsync"/>, and asks the host what the semantic analysis pass found out about it, as the language server does.
@@ -634,7 +634,7 @@ internal static class ModuleWorkspace
         using var runs = withRuns is null
             ? null
             : new RunSessions(
-                sessionProvider, hostProfile, moduleFiles, NullLoggerFactory.Instance, Substitute.For<IErrorDetailsRecorder>(), libraries?.Source, outside);
+                sessionProvider, moduleFiles, NullLoggerFactory.Instance, Substitute.For<IErrorDetailsRecorder>(), libraries?.Source, outside);
 
         // the language server binds the workspace's names among the libraries the project references, as the host's session has them.
         var librarySymbols = libraries is null

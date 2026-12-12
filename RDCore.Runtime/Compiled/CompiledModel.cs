@@ -475,6 +475,9 @@ internal sealed record class LetStep(int Offset, int Slot, PayloadNode Value) : 
 // a ConditionalBranch: true falls through, false goes to Else. Negate for an Until.
 internal sealed record class BranchStep(int Offset, PayloadNode Condition, bool Negate, int Else) : CompiledStep(Offset);
 
+// a Debug.Assert: true falls through, false is the interpreter's, which waits at it.
+internal sealed record class AssertStep(int Offset, PayloadNode Condition) : CompiledStep(Offset);
+
 // a LoopBack: true goes back to Target, false falls through.
 internal sealed record class LoopBackStep(int Offset, PayloadNode Condition, bool Negate, int Target) : CompiledStep(Offset);
 

@@ -18,7 +18,8 @@ internal readonly record struct ProjectOrigin(Uri? Project, string? Library, IRe
 // The names of a project the session's project references are tagged with that project's name (SymbolProperties.Library), and its modules are under a
 // root of their own; a type library's are under the session's root, where every project symbol is. The session's own names are tagged with no library,
 // and the code of a referenced project sees none of them: no project references the session's (§4.1, a project's references are its own).
-// A type library is seen from the code of the projects that reference it (LibraryReferences.ReferencedBy), and ranked as each one's references rank it.
+// A type library is seen from the code of the projects that reference it (LibraryReferences.ReferencedBy), and ranked as each one's references rank it;
+// so is a referenced project, whose names a project that does not reference it does not see, however many projects the session holds.
 internal sealed class ScopeTreeProjects
 {
     private static readonly ConditionalWeakTable<ScopeTree, ScopeTreeProjects> Trees = new();
@@ -102,13 +103,22 @@ internal sealed class ScopeTreeProjects
             return true;
         }
 
-        // a type library's name, from the code of a project of the session: seen when that project references the library.
-        if (origin.Project is not null && LibraryOf(candidate) is { } library && _libraries.TryGetValue(library, out var referencedBy))
+        // a type library's name, or a referenced project's, from the code of a project of the session: seen when that project references it, and, of a
+        // referenced project, when the name is accessible.
+        // the code of a project that is looked up by the project's root, with no library of its own named, sees the project's own names.
+        var root = candidate.WorkspaceRoot.AbsoluteUri;
+        var ofReferencedProject = _referencedRoots.Contains(root);
+        if (origin.Project is { } own && ofReferencedProject && SameRoot(root, own.AbsoluteUri))
         {
-            return referencedBy.ContainsKey(origin.Library ?? LibraryReferences.SessionProject);
+            return true;
         }
 
-        var root = candidate.WorkspaceRoot.AbsoluteUri;
+        if (origin.Project is not null && LibraryOf(candidate) is { } library && _libraries.TryGetValue(library, out var referencedBy))
+        {
+            return referencedBy.ContainsKey(origin.Library ?? LibraryReferences.SessionProject)
+                && (!ofReferencedProject || IsAccessible(candidate, origin.Project));
+        }
+
         if (origin.Project is { } project && SameRoot(root, project.AbsoluteUri))
         {
             return true;

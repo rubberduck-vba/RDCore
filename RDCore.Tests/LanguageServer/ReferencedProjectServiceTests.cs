@@ -117,6 +117,30 @@ public sealed class ReferencedProjectServiceTests
             "the project is named in the one referencing it");
     }
 
+    // RD-VBAL §2.2.3.2: a project referenced twice is one, as the run has it: its names are the project's, once each.
+    [TestMethod]
+    public void AProjectTheProjectReferencesTwice_GivesItsNamesOnce()
+    {
+        ProjectsAre(Project(ConsoleRoot, "NavalConsole", "NavalLib", "NavalLib"), Project(Lib, "NavalLib"));
+
+        var names = NamesOf(Sut().LibrariesOf(SymbolUri.Root(ConsoleRoot), ConsoleRoot), "NavalLib");
+
+        CollectionAssert.AreEquivalent(new[] { "NavalLib", "Grid", "PlaceShip" }, names);
+    }
+
+    // MS-VBAL §4.1: a project named as the standard library, which is referenced before every reference and has no precedence among them, gives no names;
+    // the run gives none either (ReferencedProjectRunTests).
+    [TestMethod]
+    public void AProjectNamedAsTheStandardLibrary_GivesTheProjectThatReferencesItNoNames()
+    {
+        ProjectsAre(Project(ConsoleRoot, "NavalConsole", "VBA"), Project(Lib, "VBA"));
+
+        var symbols = Sut().LibrariesOf(SymbolUri.Root(ConsoleRoot), ConsoleRoot);
+
+        Assert.IsEmpty(NamesOf(symbols, "VBA"));
+        Assert.IsEmpty(Sut().ProjectsReferencedBy(ConsoleRoot));
+    }
+
     // an exposed class whose VB_PredeclaredId is True: its default instance is a name of the referencing project, beside the class.
     [TestMethod]
     public void TheDefaultInstanceOfAnExposedPredeclaredClass_IsANameOfTheReferencingProject()

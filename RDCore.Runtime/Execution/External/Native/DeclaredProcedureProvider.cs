@@ -77,15 +77,18 @@ public sealed class DeclaredProcedureProvider(IRuntimeSession session, INativeLi
         var parameters = MemberParameters.Of(member);
         var arguments = new NativeArgument[parameters.Length];
         var takeBacks = new Action<ExternalValue>?[parameters.Length];
+        var places = new List<(object Holder, int Offset)>?[parameters.Length];
         var pointerWidth = session.Environment.Is64Bit ? 8 : 4;
         for (var index = 0; index < parameters.Length; index++)
         {
             var argument = index < request.Arguments.Length ? request.Arguments[index] : VBEmptyValue.Empty.RuntimeValue;
-            if (!TryDescribe(parameters[index], argument, resolver, pointerWidth, out arguments[index], out takeBacks[index]))
+            if (!TryDescribe(parameters[index], argument, resolver, pointerWidth, out arguments[index], out takeBacks[index], out places[index]))
             {
                 return RuntimeSemanticsEvaluationResult.InternalError();
             }
         }
+
+        ShareBlocks(arguments, takeBacks, places);
 
         var declared = member is VBExternalFunctionMemberSymbol { ResolvedType: var type } ? type : VBVoidType.TypeInfo;
         if (SlotOf(declared) is not { } returns)
@@ -140,20 +143,78 @@ public sealed class DeclaredProcedureProvider(IRuntimeSession session, INativeLi
             => RuntimeSemanticsEvaluationResult.Error(VBRuntimeErrorInfo.For(error, request.CallSite, string.Format(CultureInfo.CurrentCulture, verbose, parts)));
     }
 
-    // how an argument is handed to the function, and what takes back into the variable it names, if it names one, what the function left in it.
-    private static bool TryDescribe(
-        VBParameterSymbol parameter, IRuntimeValue argument, IRuntimeSymbolResolver resolver, int pointerWidth, out NativeArgument described, out Action<ExternalValue>? takeBack)
+    // places in one variable's data are places in one block, as MS-VBA passes each where it is: two elements of one array, two fields of one record, a
+    // record and a field of it, a field of a record inside it, an element and a field of another element. The function copies between them in the copy of
+    // the outermost variable any of them is in, given to the first of them, and what it left there is taken back once, through that one.
+    private static void ShareBlocks(NativeArgument[] arguments, Action<ExternalValue>?[] takeBacks, List<(object Holder, int Offset)>?[] places)
+    {
+        // for each place, the first argument whose copy is of the outermost variable it is in, and where it is in that copy.
+        var roots = new (int Root, int At)?[arguments.Length];
+        for (var index = 0; index < arguments.Length; index++)
+        {
+            if (places[index] is not [var (holder, _), ..])
+            {
+                continue;
+            }
+
+            for (var other = 0; other < arguments.Length; other++)
+            {
+                if (At(other, holder) is { } at && (roots[index] is not { } best || Outside(other, best.Root)))
+                {
+                    roots[index] = (other, at);
+                }
+            }
+        }
+
+        for (var root = 0; root < arguments.Length; root++)
+        {
+            var sharing = Enumerable.Range(0, arguments.Length).Where(index => roots[index]?.Root == root).ToArray();
+            if (sharing.Length < 2)
+            {
+                continue;
+            }
+
+            var (copy, takeBack) = (arguments[root], takeBacks[root]);
+            foreach (var index in sharing)
+            {
+                var offset = roots[index]!.Value.At + arguments[index].Offset;
+                (arguments[index], takeBacks[index]) = index == sharing[0]
+                    ? (copy with { Offset = offset }, takeBack)
+                    : (arguments[index] with { Record = null, RecordOf = sharing[0], Offset = offset, WritesBack = false }, null);
+            }
+        }
+
+        // how many bytes into an argument's copy a record or an array is, if it is in it.
+        int? At(int index, object holder)
+            => places[index]?.FindIndex(place => ReferenceEquals(place.Holder, holder)) is { } found and >= 0 ? places[index]![found].Offset : null;
+
+        // whether one argument's variable holds the other's, and is not the same.
+        bool Outside(int outer, int inner) => At(outer, places[inner]![0].Holder) is not null && At(inner, places[outer]![0].Holder) is null;
+    }
+
+    // how an argument is handed to the function, and what takes back into the variable it names, if it names one, what the function left in it; and, for a
+    // place in an array's or a record's data, the records and arrays its copy holds.
+    private static bool TryDescribe(VBParameterSymbol parameter, IRuntimeValue argument, IRuntimeSymbolResolver resolver, int pointerWidth,
+        out NativeArgument described, out Action<ExternalValue>? takeBack, out List<(object Holder, int Offset)>? places)
     {
         described = new NativeArgument();
         takeBack = null;
+        places = null;
 
         // the variable an argument names, when it names one: what the function writes to is written to it.
         IBindingHandle? variable = null;
         VBType? referenced = null;
         VBArrayElementLocation? element = null;
         RecordFieldBinding? field = null;
+        object? block = null;
         while (argument is VBRuntimeReference reference && resolver.TryRead(reference, parameter.ResolvedType, out var cell))
         {
+            if (cell is PlaceInVariableBinding inVariable)
+            {
+                block ??= inVariable.Block;
+                cell = inVariable.Place;
+            }
+
             variable = cell;
             referenced ??= reference.DeclaredType;
             element ??= reference.Element;
@@ -187,20 +248,25 @@ public sealed class DeclaredProcedureProvider(IRuntimeSession session, INativeLi
         // VARIANT of its own, and an array of strings, Variant values or objects passes its element as a variable of its own.
         if (element is { } location && byReference && declared is not VBVariantType
             && NativeRecords.TryDescribeElements(location, pointerWidth, (subscripts, value) => WriteElement(resolver, location.Array, subscripts, value),
-                out var data, out var offset, out var takeData))
+                out var data, out var offset, out var takeData, out var elementPlaces))
         {
+            InVariable(block, location.Array, resolver, pointerWidth, ref data, ref offset, ref takeData, ref elementPlaces);
             described = new NativeArgument { Slot = NativeSlot.Record, ByReference = true, Record = data, Offset = offset, WritesBack = true };
             takeBack = takeData;
+            places = elementPlaces;
             return true;
         }
 
         // a field of a record given to As Any is passed where it is in the record: the function is given its address in a copy of the record, and what it
         // writes there and after it is the record's fields afterwards (MS-VBA, observed in Excel: RtlMoveMemory r.A, src, 8 writes r.A and r.X).
         if (field is { } place && byReference && declared is VBUnknownType
-            && NativeRecords.TryDescribeField(place.Record, place.Index, pointerWidth, out var fields, out var fieldOffset, out var takeFields))
+            && NativeRecords.TryDescribeField(place.Record, place.Index, pointerWidth, out var fields, out var fieldOffset, out var takeFields,
+                out var fieldPlaces))
         {
+            InVariable(block, place.Record, resolver, pointerWidth, ref fields, ref fieldOffset, ref takeFields, ref fieldPlaces);
             described = new NativeArgument { Slot = NativeSlot.Record, ByReference = true, Record = fields, Offset = fieldOffset, WritesBack = true };
             takeBack = takeFields;
+            places = fieldPlaces;
             return true;
         }
 
@@ -208,13 +274,14 @@ public sealed class DeclaredProcedureProvider(IRuntimeSession session, INativeLi
         // afterwards. MS-VBA passes one no other way.
         if (typed is VBUserDefinedTypeValue record)
         {
-            if (!byReference || !NativeRecords.TryDescribe(record, pointerWidth, out var layout, out var takeRecordBack))
+            if (!byReference || !NativeRecords.TryDescribe(record, pointerWidth, out var layout, out var takeRecordBack, out var recordPlaces))
             {
                 return false;
             }
 
             described = new NativeArgument { Slot = NativeSlot.Record, ByReference = true, Record = layout, WritesBack = true };
             takeBack = takeRecordBack;
+            places = recordPlaces;
             return true;
         }
 
@@ -271,6 +338,34 @@ public sealed class DeclaredProcedureProvider(IRuntimeSession session, INativeLi
         };
         takeBack = Into(typed.TypeInfo);
         return true;
+    }
+
+    // a place in a block (a record or an array a variable holds, or a resizable array's elements) is passed in the copy of the block, where the place is in it
+    // (PlaceInVariableBinding): what the function writes past the place is the block's. A block that cannot be described (one that holds an object, or a
+    // resizable array) leaves the place in the copy of its own record or array.
+    private static void InVariable(object? block, object holder, IRuntimeSymbolResolver resolver, int pointerWidth, ref NativeRecord copy, ref int offset,
+        ref Action<ExternalValue> takeBack, ref List<(object Holder, int Offset)> places)
+    {
+        NativeRecord whole;
+        Action<ExternalValue> takeWhole;
+        List<(object Holder, int Offset)> held;
+        switch (block)
+        {
+            case VBUserDefinedTypeValue record when NativeRecords.TryDescribe(record, pointerWidth, out whole, out takeWhole, out held):
+                break;
+            case VBArrayValue array
+                when NativeRecords.TryDescribeElements(new VBArrayElementLocation(array, [.. array.Dimensions.Select(bounds => bounds.LowerBound)]),
+                    pointerWidth, (subscripts, value) => WriteElement(resolver, array, subscripts, value), out whole, out _, out takeWhole, out held):
+                break;
+            default:
+                return;
+        }
+
+        var at = held.FindIndex(place => ReferenceEquals(place.Holder, holder));
+        if (at >= 0)
+        {
+            (copy, offset, takeBack, places) = (whole, held[at].Offset + offset, takeWhole, held);
+        }
     }
 
     // what the function left in an element is the element's: assigned to its cell, as an assignment to the element is.

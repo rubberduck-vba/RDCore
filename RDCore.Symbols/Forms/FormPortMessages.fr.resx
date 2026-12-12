@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="NotAForm" xml:space="preserve">
+    <value>{0} n'est ni un formulaire Visual Basic 6.0 ni un UserForm de l'espace de travail : il n'est pas porté vers RDForms.</value>
+  </data>
+  <data name="Unsaved" xml:space="preserve">
+    <value>{0} a des modifications non enregistrées : enregistrez-le, puis portez-le.</value>
+  </data>
+  <data name="TargetExists" xml:space="preserve">
+    <value>{0} existe déjà, et le portage de {1} le remplacerait.</value>
+  </data>
+  <data name="RootNotForm" xml:space="preserve">
+    <value>Le concepteur de {0} est {1}, et seul un formulaire est porté vers RDForms.</value>
+  </data>
+  <data name="Unreadable" xml:space="preserve">
+    <value>{0} ne contient aucun formulaire lisible : {1}</value>
+  </data>
+  <data name="CompanionKept" xml:space="preserve">
+    <value>{0} est conservé : une partie n'a pas pu être lue, et le portage ne supprime rien de ce qu'il n'a pas repris.</value>
+  </data>
+  <data name="HistoryWeak" xml:space="preserve">
+    <value>{0} de {1} est conservé dans {2}, sous les {3} que vise le portage pour que git suive le renommage. Validez ensemble la suppression de {1} et l'ajout de {2} (git add -A) : git suit un renommage qui garde au moins la moitié du fichier.</value>
+  </data>
+</root>
