@@ -82,6 +82,7 @@ public static class DeclarationUsage
                 StatementsCompiledOn = statements ?? default,
                 TypeKind = DeclaredTypeKinds.Of((symbol as ITypedSymbol)?.ResolvedType).Kind,
                 IsArray = symbol is ITypedSymbol { ResolvedType: VBArrayType },
+                IsFixedSize = DeclaredTypeKinds.IsFixedSize((symbol as ITypedSymbol)?.ResolvedType),
                 DeclaredClasses = classModuleOf is not null && ReadOrGivenAs(symbol, candidates) is { } declaredType
                     ? DeclaredClassFact.Of(declaredType, classModuleOf)
                     : default,
