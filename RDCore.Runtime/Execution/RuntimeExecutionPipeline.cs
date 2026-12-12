@@ -291,7 +291,7 @@ public sealed class RuntimeExecutionPipeline
             conditions,
             new WithTargetEvaluator(expressions, new WithStatementRuntimeSemantics(setCoercion, letCoercion), observation),
             new CaseMatchEvaluator(expressions, operators, letCoercion, observation),
-            new ForLoopEvaluator(expressions, operators, letCoercion),
+            new ForLoopEvaluator(expressions, operators, letCoercion, assignments),
             new ForEachEvaluator(expressions, operators, setCoercion),
             new JumpTableEvaluator(expressions, letCoercion),
             new ErrorHandlingEvaluator(expressions, letCoercion),

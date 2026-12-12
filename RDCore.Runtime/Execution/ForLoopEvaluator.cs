@@ -5,6 +5,7 @@ using RDCore.SDK.Model.Values.Meta;
 using RDCore.SDK.Semantics;
 using RDCore.Runtime.Semantics.Operators;
 using RDCore.Runtime.Semantics.Plans;
+using RDCore.Runtime.Semantics.Statements;
 using RDCore.SDK.Model;
 using RDCore.SDK.Model.Symbols.Abstract;
 using RDCore.SDK.Model.AST.Abstract;
@@ -39,8 +40,46 @@ namespace RDCore.Runtime.Execution;
 /// synthetic stand-in.
 /// </remarks>
 public sealed class ForLoopEvaluator(
-    RuntimeExpressionEvaluator expressionEvaluator, IOperatorRuntimeSemanticsProvider operators, ILetCoercionRuntimeSemanticsProvider letCoercion)
+    RuntimeExpressionEvaluator expressionEvaluator, IOperatorRuntimeSemanticsProvider operators, ILetCoercionRuntimeSemanticsProvider letCoercion,
+    LetAssignmentEvaluator assignments)
 {
+    /// <summary>
+    /// The declared type of a counter that is not a variable's name - an element of an array, a field of a record: what its start, end and step are
+    /// let-coerced to (<strong>MS-VBAL §5.6.16.6</strong>).
+    /// </summary>
+    public VBType? DeclaredTypeOf(IRuntimeSession session, ExpressionNode counter, RuntimeEvaluationContext context)
+        => expressionEvaluator.DeclaredTypeOf(session, counter, context);
+
+    /// <summary>
+    /// Runs <paramref name="step"/> - what the loop does with its counter at one statement: the <c>For</c> assigns it, a <c>Next</c> reads it, assigns it and
+    /// reads it - with the subscripts of a counter that is an element of an array evaluated once for it (<strong>MS-VBAL §5.4.2.3</strong>; MS-VBA, observed
+    /// in Excel: <c>For a(Ix()) = 1 To 3</c> calls <c>Ix</c> once for the <c>For</c> and once for each <c>Next</c>, and <c>Next a(Ix())</c> adds none).
+    /// </summary>
+    /// <param name="uses">How many times <paramref name="step"/> evaluates the counter.</param>
+    /// <param name="failed">What the error a subscript raised is made into.</param>
+    /// <returns>What <paramref name="failed"/> made of the error a subscript raised, or what <paramref name="step"/> returned.</returns>
+    public T AtPlace<T>(IRuntimeSession session, RuntimeEvaluationContext context, ExpressionNode counter, int uses, Func<T> step,
+        Func<RuntimeExecutionOutcome, T> failed)
+    {
+        var lists = assignments.IndexListsOf(session, context, counter, out _);
+        if (lists.IsEmpty)
+        {
+            return step();
+        }
+
+        return assignments.EvaluateIndexLists(session, context, lists, uses, out var evaluated) is { } failure
+            ? failed(failure)
+            : expressionEvaluator.WithEvaluatedSubscripts(evaluated, step);
+    }
+
+    /// <summary>
+    /// What an outcome that is not <see cref="RuntimeExecutionOutcome.Next"/> is, as the result of an evaluation.
+    /// </summary>
+    public static RuntimeSemanticsEvaluationResult AsFailure(RuntimeExecutionOutcome outcome)
+        => outcome.Kind is RuntimeExecutionOutcomeKind.Error
+            ? RuntimeSemanticsEvaluationResult.Error(outcome.ErrorInfo!)
+            : RuntimeSemanticsEvaluationResult.InternalError();
+
     /// <summary>
     /// Evaluates a single operand expression (<c>start-value</c>, <c>end-value</c>, <c>step-increment</c>).
     /// </summary>
@@ -222,8 +261,24 @@ public sealed class ForLoopEvaluator(
     /// raises its error at <paramref name="locationNode"/> - is the let-assignment operation it always was.
     /// </remarks>
     public RuntimeSemanticsEvaluationResult AssignCounter(
-        IRuntimeSession session, ForLoopState state, ExpressionNode locationNode, VBTypedValue value, RuntimeEvaluationContext context)
+        IRuntimeSession session, ForLoopState state, StatementNode? forStatement, ExpressionNode locationNode, VBTypedValue value,
+        RuntimeEvaluationContext context)
     {
+        // an element of an array, a field of a record: assigned as the assignment statement assigns it, and read back as it was stored - coerced to the
+        // type of the element (MS-VBAL §5.6.16.6).
+        if (state.CounterTarget is not { } counterTarget)
+        {
+            if (forStatement is null)
+            {
+                return RuntimeSemanticsEvaluationResult.InternalError();
+            }
+
+            var outcome = assignments.Assign(session, context, forStatement, state.ControlExpression, locationNode, value);
+            return outcome.Kind is RuntimeExecutionOutcomeKind.Next
+                ? expressionEvaluator.Evaluate(session, state.ControlExpression, context)
+                : AsFailure(outcome);
+        }
+
         // a counter of a type no plan converts to - a Variant - is not looked for on every iteration only to be declined.
         if (state.Counter is ITypedSymbol { ResolvedType: var counterType } && PlanExecutor.IsPlannedDestination(counterType)
             && expressionEvaluator.TryAssignBound(session, state.ControlExpression, value, context) is { } assigned)
@@ -236,7 +291,7 @@ public sealed class ForLoopEvaluator(
             ? state.CounterAssignment
             : new VBBinaryOperatorExpressionNode(OperatorSymbolNames.BinaryAssignmentValueOp, locationNode.Identity, locationNode.SourceLocation, locationNode,
                 locationNode);
-        return operators.EvaluateBinaryOperator(session, assignment, state.CounterTarget, value);
+        return operators.EvaluateBinaryOperator(session, assignment, counterTarget, value);
     }
 
     /// <summary>

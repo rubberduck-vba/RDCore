@@ -124,7 +124,23 @@ public sealed class LetAssignmentEvaluator(
         IRuntimeSession session, RuntimeEvaluationContext context, StatementNode statement, ExpressionNode target, ExpressionNode source, VBTypedValue value,
         System.Collections.Immutable.ImmutableArray<System.Collections.Immutable.ImmutableArray<ExpressionNode>> lists, bool isSet)
     {
-        var evaluated = new List<RuntimeExpressionEvaluator.EvaluatedSubscripts>(lists.Length);
+        if (EvaluateIndexLists(session, context, lists, uses: 1, out var evaluated) is { } failure)
+        {
+            return failure;
+        }
+
+        return expressions.WithEvaluatedSubscripts(evaluated, () => isSet
+            ? AssignObjectMember(session, context, statement, target, source, value, isSet: true)
+            : AssignTarget(session, context, statement, target, source, value));
+    }
+
+    // the index lists evaluated in the order above, each given to what navigates the path (RuntimeExpressionEvaluator.WithEvaluatedSubscripts) as many
+    // times as it uses it: a For loop's Next reads its counter, assigns it and reads it again, at the one element its subscripts name.
+    internal RuntimeExecutionOutcome? EvaluateIndexLists(IRuntimeSession session, RuntimeEvaluationContext context,
+        System.Collections.Immutable.ImmutableArray<System.Collections.Immutable.ImmutableArray<ExpressionNode>> lists, int uses,
+        out List<RuntimeExpressionEvaluator.EvaluatedSubscripts> evaluated)
+    {
+        evaluated = new List<RuntimeExpressionEvaluator.EvaluatedSubscripts>(lists.Length * uses);
         foreach (var list in lists)
         {
             if (expressions.EvaluateSubscripts(session, context, list, out var subscripts, out var isKnown) is { } failure)
@@ -132,12 +148,13 @@ public sealed class LetAssignmentEvaluator(
                 return failure.IsInternalError ? RuntimeExecutionOutcome.InternalError : RuntimeExecutionOutcome.Error(failure.ErrorInfo!);
             }
 
-            evaluated.Add(new(list, subscripts, isKnown));
+            for (var use = 0; use < uses; use++)
+            {
+                evaluated.Add(new(list, subscripts, isKnown));
+            }
         }
 
-        return expressions.WithEvaluatedSubscripts(evaluated, () => isSet
-            ? AssignObjectMember(session, context, statement, target, source, value, isSet: true)
-            : AssignTarget(session, context, statement, target, source, value));
+        return null;
     }
 
     // the index lists of a target that is an element of an array a record holds, reached from a variable through elements of arrays of records and
@@ -157,18 +174,28 @@ public sealed class LetAssignmentEvaluator(
             return known.Lists;
         }
 
+        var lists = IndexListsOf(session, context, target, out var root);
+        var path = new RecordPath(lists.Length > 1 && IsTheRootOfARecordPath(session, context, root) ? lists : null);
+        _recordPaths.AddOrUpdate(target, path);
+        return path.Lists;
+    }
+
+    // the index lists of the elements of arrays a target is reached through, the last list first, and the expression they are reached from.
+    internal System.Collections.Immutable.ImmutableArray<System.Collections.Immutable.ImmutableArray<ExpressionNode>> IndexListsOf(
+        IRuntimeSession session, RuntimeEvaluationContext context, ExpressionNode target, out ExpressionNode root)
+    {
         var lists = System.Collections.Immutable.ImmutableArray.CreateBuilder<System.Collections.Immutable.ImmutableArray<ExpressionNode>>();
-        var node = target;
+        root = target;
         while (true)
         {
-            if (node is IndexExpressionNode index && expressions.DeclaredTypeOf(session, index.Callee, context) is VBArrayType)
+            if (root is IndexExpressionNode index && expressions.DeclaredTypeOf(session, index.Callee, context) is VBArrayType)
             {
                 lists.Add(index.Arguments);
-                node = index.Callee;
+                root = index.Callee;
             }
-            else if (node is MemberAccessExpressionNode { Owner: { } owner } && expressions.DeclaredTypeOf(session, owner, context) is VBUserDefinedType)
+            else if (root is MemberAccessExpressionNode { Owner: { } owner } && expressions.DeclaredTypeOf(session, owner, context) is VBUserDefinedType)
             {
-                node = owner;
+                root = owner;
             }
             else
             {
@@ -176,9 +203,7 @@ public sealed class LetAssignmentEvaluator(
             }
         }
 
-        var path = new RecordPath(lists.Count > 1 && IsTheRootOfARecordPath(session, context, node) ? lists.ToImmutable() : null);
-        _recordPaths.AddOrUpdate(target, path);
-        return path.Lists;
+        return lists.ToImmutable();
     }
 
     // a variable, by its name or named through its module (`Module1.Records(i)`), or a field of the record a With block's target is (`.Kids(k)`).
