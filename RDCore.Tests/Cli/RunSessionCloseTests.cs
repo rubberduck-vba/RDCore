@@ -17,17 +17,13 @@ public sealed class RunSessionCloseTests
     // a cap on a hang, not a budget: each wait is on the run itself.
     private static readonly TimeSpan Patience = TimeSpan.FromMinutes(2);
 
-    // the Terminate appends its Tag to the file of its Path: what an object that held a file, or a connection, would give back.
+    // the Terminate calls the probe library, which counts its calls: what an object that held a file, or a connection, would give back. A run session's
+    // files are the workspace's, which a test cannot read, so the library is the witness.
     private static readonly (string Name, string Source)[] Classes =
     [
         ("Marker", ClassModule("Marker",
-            "Public Path As String",
             "Private Sub Class_Terminate()",
-            "Dim F As Long",
-            "F = FreeFile",
-            "Open Path For Append As #F",
-            "Print #F, \"terminated\"",
-            "Close #F",
+            "Probe.Mark \"terminated\"",
             "End Sub")),
     ];
 
@@ -35,9 +31,8 @@ public sealed class RunSessionCloseTests
     [
         ("Tests", StandardModule("Tests",
             "Private Kept As Marker",
-            "Public Sub Keep(ByVal Path As String)",
+            "Public Sub Keep()",
             "    Set Kept = New Marker",
-            "    Kept.Path = Path",
             "End Sub",
             "Public Sub Hold()",
             "    Probe.Hold",
@@ -46,20 +41,15 @@ public sealed class RunSessionCloseTests
 
     private static readonly string Program = StandardModule("Program", "Public Sub Main()", "End Sub");
 
-    private static string NewMarks() => Path.Combine(Path.GetTempPath(), $"rdcore-close-{Guid.NewGuid():N}.txt");
+    private static HostRunSessionExecuteParams Run(string session, string procedure)
+        => new() { SessionId = session, ModuleName = "Tests", EntryPoint = procedure, Arguments = [] };
 
-    private static string[] Marks(string path) => File.Exists(path) ? [.. File.ReadAllLines(path).Select(line => line.Trim())] : [];
-
-    private static HostRunSessionExecuteParams Run(string session, string procedure, params RunValue[] arguments)
-        => new() { SessionId = session, ModuleName = "Tests", EntryPoint = procedure, Arguments = arguments };
-
-    private static Task WithRunSessionsAsync(VBExecutionEngine engine, ProbeLibrary probe, Func<RunSessions, Task> inspect)
-        => RunCoreForEngineAsync(engine, probe, inspect);
-
-    private static async Task RunCoreForEngineAsync(VBExecutionEngine engine, ProbeLibrary probe, Func<RunSessions, Task> inspect)
+    private static async Task<string> KeptAsync(RunSessions runs)
     {
-        using var pinned = RDCore.Runtime.Compiled.CompiledExecution.Running(engine);
-        await ModuleWorkspace.WithRunSessionsAsync(Modules, Program, (_, runs) => inspect(runs), probe.Libraries, Classes);
+        var session = await runs.OpenAsync(ProjectUri, CancellationToken.None);
+        var kept = await runs.ExecuteAsync(Run(session, "Keep"), CancellationToken.None).WaitAsync(Patience);
+        Assert.AreEqual(ExecutionOutcome.Completed, kept.Outcome, kept.ErrorMessage);
+        return session;
     }
 
     [TestMethod]
@@ -67,52 +57,35 @@ public sealed class RunSessionCloseTests
     [DataRow(VBExecutionEngine.Compiled)]
     public async Task ARunSession_ClosedWithAnObjectAlive_RunsItsTerminate(VBExecutionEngine engine)
     {
-        var marks = NewMarks();
-        try
+        var probe = new ProbeLibrary();
+        using var pinned = RDCore.Runtime.Compiled.CompiledExecution.Running(engine);
+        await WithRunSessionsAsync(probe, async (_, runs) =>
         {
-            await WithRunSessionsAsync(engine, new ProbeLibrary(), async runs =>
-            {
-                var session = await runs.OpenAsync(ProjectUri, CancellationToken.None);
-                var kept = await runs.ExecuteAsync(Run(session, "Keep", new RunValue("String", marks)), CancellationToken.None).WaitAsync(Patience);
-                Assert.AreEqual(ExecutionOutcome.Completed, kept.Outcome, kept.ErrorMessage);
-                CollectionAssert.AreEqual(Array.Empty<string>(), Marks(marks), "nothing is let go of while the session is open");
+            var session = await KeptAsync(runs);
+            Assert.AreEqual(0, probe.AllocatedAtMarks.Count, "nothing is let go of while the session is open");
 
-                Assert.IsTrue(await runs.CloseAsync(session));
+            Assert.IsTrue(await runs.CloseAsync(session));
 
-                CollectionAssert.AreEqual(new[] { "terminated" }, Marks(marks));
-            });
-        }
-        finally
-        {
-            File.Delete(marks);
-        }
+            Assert.AreEqual(1, probe.AllocatedAtMarks.Count);
+        });
     }
 
     [TestMethod]
     [DataRow(VBExecutionEngine.Interpreter)]
     [DataRow(VBExecutionEngine.Compiled)]
-    public async Task ARunSession_OfAShellThatWasComposedAgain_RunsItsTerminate_WhenTheHostNextHearsOfRunSessions(VBExecutionEngine engine)
+    public async Task ARunSession_OfAShellComposedAgain_RunsItsTerminate_WhenTheHostNextClosesASession(VBExecutionEngine engine)
     {
-        var marks = NewMarks();
-        try
+        var probe = new ProbeLibrary();
+        using var pinned = RDCore.Runtime.Compiled.CompiledExecution.Running(engine);
+        await WithRunSessionsAsync(probe, async (shell, runs) =>
         {
-            await ModuleWorkspace.WithRunSessionsAsync(Modules, Program, async (shell, runs) =>
-            {
-                using var pinned = RDCore.Runtime.Compiled.CompiledExecution.Running(engine);
-                var session = await runs.OpenAsync(ProjectUri, CancellationToken.None);
-                var kept = await runs.ExecuteAsync(Run(session, "Keep", new RunValue("String", marks)), CancellationToken.None).WaitAsync(Patience);
-                Assert.AreEqual(ExecutionOutcome.Completed, kept.Outcome, kept.ErrorMessage);
+            _ = await KeptAsync(runs);
 
-                shell.Compose(shell.Composed!.Project, shell.Composed.WorkspaceRoot);
-                _ = await runs.CloseAsync("none");
+            shell.Compose(shell.Composed!.Project, shell.Composed.WorkspaceRoot);
+            _ = await runs.CloseAsync("none");
 
-                CollectionAssert.AreEqual(new[] { "terminated" }, Marks(marks));
-            }, new ProbeLibrary().Libraries, Classes);
-        }
-        finally
-        {
-            File.Delete(marks);
-        }
+            Assert.AreEqual(1, probe.AllocatedAtMarks.Count);
+        });
     }
 
     [TestMethod]
@@ -120,34 +93,28 @@ public sealed class RunSessionCloseTests
     [DataRow(VBExecutionEngine.Compiled)]
     public async Task ARunSession_ClosedWhileAProgramRunsInIt_RunsNoTerminate(VBExecutionEngine engine)
     {
-        var marks = NewMarks();
         var probe = new ProbeLibrary();
-        try
+        using var pinned = RDCore.Runtime.Compiled.CompiledExecution.Running(engine);
+        await WithRunSessionsAsync(probe, async (_, runs) =>
         {
-            await WithRunSessionsAsync(engine, probe, async runs =>
+            var session = await KeptAsync(runs);
+            var held = Task.Run(() => runs.ExecuteAsync(Run(session, "Hold"), CancellationToken.None));
+            try
             {
-                var session = await runs.OpenAsync(ProjectUri, CancellationToken.None);
-                var kept = await runs.ExecuteAsync(Run(session, "Keep", new RunValue("String", marks)), CancellationToken.None).WaitAsync(Patience);
-                Assert.AreEqual(ExecutionOutcome.Completed, kept.Outcome, kept.ErrorMessage);
-                var held = Task.Run(() => runs.ExecuteAsync(Run(session, "Hold"), CancellationToken.None));
-                try
-                {
-                    await probe.Held.Task.WaitAsync(Patience);
+                await probe.Held.Task.WaitAsync(Patience);
 
-                    Assert.IsTrue(await runs.CloseAsync(session));
-                }
-                finally
-                {
-                    probe.Release.Set();
-                }
+                Assert.IsTrue(await runs.CloseAsync(session));
+            }
+            finally
+            {
+                probe.Release.Set();
+            }
 
-                _ = await held.WaitAsync(Patience);
-                CollectionAssert.AreEqual(Array.Empty<string>(), Marks(marks));
-            });
-        }
-        finally
-        {
-            File.Delete(marks);
-        }
+            _ = await held.WaitAsync(Patience);
+            Assert.AreEqual(0, probe.AllocatedAtMarks.Count);
+        });
     }
+
+    private static Task WithRunSessionsAsync(ProbeLibrary probe, Func<EnvironmentSessionProvider, RunSessions, Task> inspect)
+        => ModuleWorkspace.WithRunSessionsAsync(Modules, Program, inspect, probe.Libraries, Classes);
 }
