@@ -11,8 +11,9 @@ using System.IO.Abstractions.TestingHelpers;
 namespace RDCore.Tests.Cli;
 
 /// <summary>
-/// The session of the shell, which keeps what a program holds from one run to the next, ends when the project is reloaded (<see cref="HostProjectReloadHandler"/>)
-/// and when the provider is disposed at the host's shutdown: the objects its module variables hold run their <c>Class_Terminate</c> then.
+/// The session of the shell, which keeps what a program holds from one run to the next, ends when the project is reloaded
+/// (<see cref="HostProjectReloadHandler"/>) and when the provider is disposed at the host's shutdown: the objects its module variables hold run their
+/// <c>Class_Terminate</c> then.
 /// </summary>
 [TestClass]
 public sealed class ShellSessionReleaseTests
@@ -62,10 +63,12 @@ public sealed class ShellSessionReleaseTests
             await InspectAsync(engine, marks, async provider =>
             {
                 var files = new MockFileSystem();
-                files.AddFile(Path.Combine(ModuleWorkspace.Root, ProjectFile.FileName), new(System.Text.Json.JsonSerializer.Serialize(
-                    new ProjectFile(ModuleWorkspace.Root, new RDCoreProject { Name = "Project1", Modules = [new RDCoreModule { RelativeUri = "Program.bas" }] }))));
-                var reload = new HostProjectReloadHandler(provider, TestProjectFileLoader.Of(files),
-                    Microsoft.Extensions.Options.Options.Create(new RDCore.SDK.Server.Configuration.SdkAppOptions()), NullLogger<HostProjectReloadHandler>.Instance);
+                var project = new RDCoreProject { Name = "Project1", Modules = [new RDCoreModule { RelativeUri = "Program.bas" }] };
+                files.AddFile(Path.Combine(ModuleWorkspace.Root, ProjectFile.FileName),
+                    new(System.Text.Json.JsonSerializer.Serialize(new ProjectFile(ModuleWorkspace.Root, project))));
+                var options = Microsoft.Extensions.Options.Options.Create(new RDCore.SDK.Server.Configuration.SdkAppOptions());
+                var reload = new HostProjectReloadHandler(
+                    provider, TestProjectFileLoader.Of(files), options, NullLogger<HostProjectReloadHandler>.Instance);
 
                 var reloaded = await reload.Handle(new HostProjectReloadParams { WorkspaceRoot = Wire.FileUri(ModuleWorkspace.Root) }, CancellationToken.None);
 
