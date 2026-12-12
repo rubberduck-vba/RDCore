@@ -249,6 +249,11 @@ foreach ($project in $Projects)
     if ($ReadyToRun -and $project.ReadyToRun)
     {
         $projectArguments += "-p:PublishReadyToRun=true"
+
+        # the .NET SDK reuses a compiled image (obj/.../R2R) when its input assembly is not newer than it (Microsoft.NET.CrossGen.targets, _CreateR2RImages),
+        # and a package's assemblies keep the timestamps they were packed with: a publish on another RDCore.SDK pack would ship the earlier one's code.
+        Get-ChildItem -LiteralPath (Join-Path (Split-Path $projPath) "obj") -Directory -Filter "R2R" -Recurse -ErrorAction SilentlyContinue |
+            Remove-Item -Recurse -Force
     }
     dotnet publish $projPath --output $publishPath @projectArguments
 
@@ -314,6 +319,24 @@ foreach ($project in $Projects)
 foreach ($document in $RootDocuments)
 {
     Copy-Item -LiteralPath (Join-Path $RepoRoot $document) -Destination $PlatformRoot
+}
+
+# every RDCore.SDK assembly in the tree is the one its deps.json names: a stale compiled image (ReadyToRun) carries an earlier package's version.
+foreach ($depsFile in Get-ChildItem -LiteralPath $PlatformRoot -Filter "*.deps.json" -File -Recurse)
+{
+    $deps = Get-Content -LiteralPath $depsFile.FullName -Raw
+    foreach ($match in [regex]::Matches($deps, '"(RDCore\.SDK[\w.]*)/([^"]+)": \{'))
+    {
+        $assembly = Join-Path $depsFile.DirectoryName ($match.Groups[1].Value + ".dll")
+        if (Test-Path -LiteralPath $assembly -PathType Leaf)
+        {
+            $published = ([Diagnostics.FileVersionInfo]::GetVersionInfo($assembly).ProductVersion -split '\+')[0]
+            if ($published -ne $match.Groups[2].Value)
+            {
+                throw "$assembly is $($match.Groups[1].Value) $published, but $($depsFile.Name) names $($match.Groups[2].Value): a stale compiled image was published."
+            }
+        }
+    }
 }
 
 # a JSON string literal: quotes, backslashes and control characters escaped, everything else as-is.

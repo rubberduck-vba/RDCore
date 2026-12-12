@@ -153,11 +153,18 @@ internal sealed class ComposedProgram(ProgramCompositionImage image, ProgramServ
     {
         if (Interlocked.Exchange(ref _disposed, 1) == 0)
         {
-            Interlocked.Exchange(ref _loaded, null)?.Dispose();
+            if (Interlocked.Exchange(ref _loaded, null) is { } unused)
+            {
+                await unused.DisposeAsync();
+            }
 
             // a call composing the symbols' session sees the program disposed once it has it, and this waits for it to have it.
             await _composingSymbols.WaitAsync();
-            Interlocked.Exchange(ref _symbols, null)?.Dispose();
+            if (Interlocked.Exchange(ref _symbols, null) is { } symbols)
+            {
+                await symbols.DisposeAsync();
+            }
+
             _composingSymbols.Release();
         }
     }
@@ -182,7 +189,7 @@ internal sealed class ComposedProgram(ProgramCompositionImage image, ProgramServ
         }
         catch
         {
-            provider.Dispose();
+            await provider.DisposeAsync(errorDetails);
             throw;
         }
     }

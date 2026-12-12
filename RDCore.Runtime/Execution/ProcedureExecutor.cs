@@ -1055,6 +1055,10 @@ public sealed class ProcedureExecutor(IStatementRuntimeSemanticsProvider stateme
         return null;
     }
 
+    // the With statement at instruction, run for compiled code (CompiledActivation.RunStatement): its block is opened in frame, as the interpreter opens it.
+    internal RuntimeExecutionOutcome RunWith(IRuntimeSession session, RuntimeEvaluationContext context, Instruction instruction, CallStackFrame frame)
+        => ExecuteWith(session, context, instruction, frame) ?? RuntimeExecutionOutcome.Next;
+
     private static bool IsRecord(VBTypedValue value) => value is VBUserDefinedTypeValue or VBVariantValue { TypedValue: VBUserDefinedTypeValue };
 
     // a With block opened at opener, in either engine (MS-VBAL §5.4.2.21): one entry of the frame keeps its target, and for a record a variable holds,

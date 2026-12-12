@@ -105,7 +105,7 @@ public sealed class ExtractMethodServiceTests
 
     private static Uri Document => DocumentUri.From(Path.Combine(Root, "Main.bas")).ToUri();
 
-    private ExtractMethodService Sut() => new(_rename, _parsing, _options);
+    private ExtractMethodService Sut() => new(_rename, _parsing, _options, NoEditorDiagnostics.Service());
 
     // the whole lines first to last (zero-based), as an editor selects them.
     private static SourceRange Lines(int first, int last) => new(first, 0, last + 1, 0);
@@ -390,7 +390,7 @@ public sealed class ExtractMethodServiceTests
     {
         var service = new ExtractMethodService(
             RenameOf(new WorkspaceDocument("Program.bas", Root, PlainPart, version: 2), new WorkspaceDocument("Extra.bas", Root, PartialPart, version: 5)),
-            _parsing, _options);
+            _parsing, _options, NoEditorDiagnostics.Service());
 
         var answer = await service.ApplyAsync(
             DocumentUri.From(Path.Combine(Root, "Extra.bas")).ToUri(), Lines(2, 2), [Answer(ExtractMethodService.NameChoice, "Increment")], [],
@@ -425,7 +425,8 @@ public sealed class ExtractMethodServiceTests
     // the extraction as the defaults write it, of the lines first to last of a module Main.bas of the text.
     private async Task<string> ExtractedAsync(string text, int first, int last)
     {
-        var service = new ExtractMethodService(RenameOf(new WorkspaceDocument("Main.bas", Root, text, version: Version)), _parsing, _options);
+        var service = new ExtractMethodService(
+            RenameOf(new WorkspaceDocument("Main.bas", Root, text, version: Version)), _parsing, _options, NoEditorDiagnostics.Service());
         var answer = await service.ApplyAsync(Document, Lines(first, last), [Answer(ExtractMethodService.NameChoice, "Step")], [], CancellationToken.None);
         Assert.IsNull(answer.Refusal, answer.Refusal);
         return DeclarationEdits.ApplyTo(text, answer.Edit!.Documents.Single().Edits);
@@ -463,7 +464,8 @@ public sealed class ExtractMethodServiceTests
             "    Loop\r\n" +
             "End Sub\r\n" +
             "#End If\r\n";
-        var service = new ExtractMethodService(RenameOf(new WorkspaceDocument("Main.bas", Root, text, version: Version)), _parsing, _options);
+        var service = new ExtractMethodService(
+            RenameOf(new WorkspaceDocument("Main.bas", Root, text, version: Version)), _parsing, _options, NoEditorDiagnostics.Service());
 
         var prepared = await service.PrepareAsync(Document, Lines(5, 7), CancellationToken.None);
 

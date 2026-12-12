@@ -27,11 +27,13 @@ namespace RDCore.Runtime.Compiled;
 public static class RecordOperations
 {
     /// <summary>
-    /// The record held in <paramref name="holder"/>, the cell its frame holds a record variable in; <see langword="null"/> when it holds none.
+    /// The record held in <paramref name="holder"/>, the cell its frame holds a record variable in, or the record itself, of a <c>With</c> block of an
+    /// element (<c>CompiledActivation.RecordOfBlock</c>); <see langword="null"/> when it holds none.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static object? RecordIn(object? holder)
-        => holder is IBindingHandle { Value: VBRuntimeValue<VBRuntimeUserDefinedTypeValue> boxed } ? boxed.StoredValue.UserDefinedType : null;
+        => holder is IBindingHandle { Value: VBRuntimeValue<VBRuntimeUserDefinedTypeValue> boxed } ? boxed.StoredValue.UserDefinedType
+            : holder as VBUserDefinedTypeValue;
 
     /// <summary>
     /// The record the field at <paramref name="index"/> of <paramref name="record"/> holds, a field declared as a record type: the field itself, whose own

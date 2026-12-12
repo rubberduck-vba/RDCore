@@ -322,4 +322,83 @@ public sealed class ExternalValuesTests
         Assert.AreEqual("7", reference.SessionObject);
         Assert.AreEqual(font, reference.Font);
     }
+
+    // each message type of the protocol made with no arguments, and each of its value properties that cannot be null.
+    private static (Type Message, PropertyInfo Property)[] ValuePropertiesOfMessages()
+    {
+        var nullability = new NullabilityInfoContext();
+        return
+        [
+            .. typeof(ExternalValue).Assembly.GetTypes()
+                .Where(type => type.Namespace == typeof(ExternalValue).Namespace && type.IsClass && !type.IsAbstract
+                    && type.GetConstructor(Type.EmptyTypes) is not null)
+                .SelectMany(type => type.GetProperties(BindingFlags.Public | BindingFlags.Instance), (type, property) => (type, property))
+                .Where(pair => pair.property.PropertyType == typeof(ExternalValue) && pair.property.CanWrite
+                    && nullability.Create(pair.property).WriteState == NullabilityState.NotNull),
+        ];
+    }
+
+    [TestMethod]
+    public void EveryMessageMadeWithoutItsValue_HoldsTheOneSharedEmptyValue_AsEmptyCrossesAsIt()
+    {
+        var properties = ValuePropertiesOfMessages();
+        Assert.IsTrue(properties.Any(pair => pair.Message == typeof(NativeCallResult) && pair.Property.Name == nameof(NativeCallResult.Returned)),
+            "premise: the answer to a native call is among the messages");
+
+        foreach (var (message, property) in properties)
+        {
+            Assert.AreSame(ExternalValue.Empty, property.GetValue(Activator.CreateInstance(message)), $"{message.Name}.{property.Name}");
+        }
+
+        Assert.AreSame(ExternalValue.Empty, ExternalValues.ToWire(null, _ => 0));
+        Assert.AreEqual(new ExternalValue(), ExternalValue.Empty);
+
+        // nothing in the shared value can be written into: each of its members is null, a number or a string.
+        foreach (var member in typeof(ExternalValue).GetProperties(BindingFlags.Public | BindingFlags.Instance))
+        {
+            var held = member.GetValue(ExternalValue.Empty);
+            Assert.IsTrue(held is null or string || member.PropertyType.IsValueType, $"ExternalValue.Empty.{member.Name} holds a {held?.GetType().Name}");
+        }
+    }
+
+    // both ends of a channel in the test's own process read each message: the answering end the call, the calling end the answer. Each value read is one of
+    // its own, and the shared empty value, which every value property starts as before its JSON is read, is never written through.
+    [TestMethod]
+    public void AMessageReadFromTheChannel_HoldsAValueOfItsOwn_AndTheSharedEmptyValueStaysEmpty()
+    {
+        var properties = ValuePropertiesOfMessages();
+        var name = $"RDCore.Tests.{Guid.NewGuid():N}";
+        var accepting = CallChannel.ListenAsync(name);
+        using var calling = CallChannel.Connect(name, TimeSpan.FromSeconds(30));
+        // the listening end completes on a thread of its own once both pipes are connected, and never needs this one.
+#pragma warning disable VSTHRD002
+        using var answering = accepting.GetAwaiter().GetResult();
+#pragma warning restore VSTHRD002
+        foreach (var message in properties.Select(pair => pair.Message).Distinct())
+        {
+            _ = Generic(nameof(Echo), message).Invoke(null, [answering, message.FullName]);
+        }
+
+        answering.Start();
+        calling.Start();
+
+        foreach (var (message, property) in properties)
+        {
+            var sent = Activator.CreateInstance(message)!;
+            property.SetValue(sent, ExternalValues.ToWire("quack", _ => 0));
+            var back = (ExternalValue)property.GetValue(Generic(nameof(Call), message).Invoke(null, [calling, message.FullName, sent]))!;
+
+            Assert.AreNotSame(ExternalValue.Empty, back, $"{message.Name}.{property.Name}");
+            Assert.AreEqual("quack", back.Text, $"{message.Name}.{property.Name}");
+        }
+
+        Assert.AreEqual(new ExternalValue(), ExternalValue.Empty);
+    }
+
+    private static MethodInfo Generic(string name, Type message)
+        => typeof(ExternalValuesTests).GetMethod(name, BindingFlags.NonPublic | BindingFlags.Static)!.MakeGenericMethod(message);
+
+    private static void Echo<T>(CallChannel channel, string method) => channel.Handle<T, T>(method, message => message);
+
+    private static T Call<T>(CallChannel channel, string method, T message) => channel.Call<T, T>(method, message);
 }

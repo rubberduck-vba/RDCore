@@ -147,7 +147,8 @@ public sealed class HostProjectReloadHandlerTests
             new RDCore.SDK.Server.Configuration.SdkAppOptions { Workspace = new() { FileLevelStatements = setting } });
         var session = new EnvironmentSessionProvider(
             new RuntimeEnvironmentProfile(Is64Bit: true, 0, 1252, false), _files, NullLogger<EnvironmentSessionProvider>.Instance, options: options);
-        var sut = new HostProjectReloadHandler(session, TestProjectFileLoader.Of(_files), options, NullLogger<HostProjectReloadHandler>.Instance);
+        var sut = new HostProjectReloadHandler(session, TestProjectFileLoader.Of(_files), options,
+            NullLogger<HostProjectReloadHandler>.Instance);
         WriteProject("Program.bas");
         var project = await TestProjectFileLoader.Of(_files).LoadAsync(Root);
         session.Compose(project.ProjectInfo, new Uri(project.Uri));

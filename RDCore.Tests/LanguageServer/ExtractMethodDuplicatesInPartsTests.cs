@@ -89,7 +89,7 @@ public sealed class ExtractMethodDuplicatesInPartsTests
 
     private static Uri Document(string fileName) => DocumentUri.From(Path.Combine(Root, fileName)).ToUri();
 
-    private ExtractMethodService Sut() => new(_rename, _parsing, _options);
+    private ExtractMethodService Sut() => new(_rename, _parsing, _options, NoEditorDiagnostics.Service());
 
     [TestMethod]
     public async Task ADuplicateInAnotherPartOfTheModule_IsOfferedTicked_AsOneOfTheModules()

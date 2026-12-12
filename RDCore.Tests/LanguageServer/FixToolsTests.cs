@@ -103,7 +103,8 @@ public sealed class FixToolsTests
     private FixToolEdits Fixes(AssistantDocuments documents, RenameService rename)
     {
         var options = Options.Create(new SdkAppOptions { Workspace = new SdkWorkspaceOptions { WorkspaceUri = Root, Language = "vba" } });
-        var actions = new CodeActionService(rename, _documents, new System.IO.Abstractions.TestingHelpers.MockFileSystem(), new ExtractMethodService(rename, _parsing, options),
+        var actions = new CodeActionService(rename, _documents, new System.IO.Abstractions.TestingHelpers.MockFileSystem(),
+            new ExtractMethodService(rename, _parsing, options, NoEditorDiagnostics.Service()),
             new MoveMemberService(rename, _parsing), Substitute.For<RDCore.SDK.Server.Services.IPlatformClientCapabilitiesService>(),
             new OmniSharp.Extensions.LanguageServer.Protocol.Serialization.LspSerializer());
         return new FixToolEdits(documents, _diagnostics, Substitute.For<IDocumentLifecycleService>(), actions, _documents,

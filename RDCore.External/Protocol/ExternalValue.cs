@@ -162,6 +162,10 @@ public sealed record class ExternalValue
     /// What a <see cref="ExternalValueKind.SessionObject"/> holds, when it is a font of the session's (<see cref="Automation.SessionObjectReference.Font"/>).
     /// </summary>
     public Automation.SessionFont? Font { get; init; }
+
+    // Empty: what a message's value property starts as, and what Empty crosses as. One serves them all: its properties are init-only and its arrays and
+    // objects null, so nothing in it can be written into, and reading a message's JSON replaces a property's value with the one it reads.
+    internal static ExternalValue Empty { get; } = new();
 }
 
 /// <summary>
@@ -182,7 +186,7 @@ public static class ExternalValues
     /// <param name="handleOf">The handle of an object, which is how an object crosses.</param>
     public static ExternalValue ToWire(object? value, Func<object, long> handleOf) => value switch
     {
-        null => new() { Kind = ExternalValueKind.Empty },
+        null => ExternalValue.Empty,
         DBNull => new() { Kind = ExternalValueKind.Null },
         Missing => new() { Kind = ExternalValueKind.Missing },
         // CA1416: a DispatchWrapper is the neutral value of an object reference on both ends of the wire. Only wrapping an object asks COM for its IDispatch;

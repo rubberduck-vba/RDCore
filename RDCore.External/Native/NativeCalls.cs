@@ -24,7 +24,10 @@ namespace RDCore.External.Native;
 /// </remarks>
 internal static class NativeCalls
 {
-    private static readonly ConcurrentDictionary<string, Thunk> Thunks = new(StringComparer.Ordinal);
+    private static readonly ConcurrentDictionary<Signature, Thunk> Thunks = new(new SignatureComparer());
+
+    // a call finds its thunk by its signature as it has it, and only a signature seen for the first time is copied into a key.
+    private static readonly ConcurrentDictionary<Signature, Thunk>.AlternateLookup<SignatureOf> ThunksOf = Thunks.GetAlternateLookup<SignatureOf>();
 
     private static readonly MethodInfo ClearLastError = typeof(Marshal).GetMethod(nameof(Marshal.SetLastSystemError))!;
     private static readonly MethodInfo ReadLastError = typeof(Marshal).GetMethod(nameof(Marshal.GetLastSystemError))!;
@@ -35,16 +38,60 @@ internal static class NativeCalls
     /// <param name="function">The address of the function.</param>
     /// <param name="returns">What it returns, as a blittable type, or <see cref="void"/>.</param>
     /// <param name="takes">What each argument is passed as, as a blittable type.</param>
-    /// <param name="arguments">The arguments, each a value of the type <paramref name="takes"/> says.</param>
+    /// <param name="arguments">The arguments, each a value of the type <paramref name="takes"/> says, from the first; what follows them is not read.</param>
     /// <param name="lastError">The system error code the function left.</param>
     /// <returns>What it returned, boxed; <see langword="null"/> for a function that returns nothing.</returns>
-    public static object? Invoke(IntPtr function, Type returns, Type[] takes, object?[] arguments, out int lastError) =>
-        Thunks.GetOrAdd(KeyOf(returns, takes), _ => Emit(returns, takes))(function, arguments, out lastError);
+    public static object? Invoke(IntPtr function, Type returns, ReadOnlySpan<Type> takes, object?[] arguments, out int lastError)
+    {
+        if (!ThunksOf.TryGetValue(new SignatureOf(returns, takes), out var thunk))
+        {
+            thunk = Thunks.GetOrAdd(new Signature(returns, takes.ToArray()), static signature => Emit(signature.Returns, signature.Takes));
+        }
+
+        return thunk(function, arguments, out lastError);
+    }
 
     // one emitted method per signature, called through a delegate: a reflection call would copy the arguments into an array of its own and check each one.
     private delegate object? Thunk(IntPtr function, object?[] arguments, out int lastError);
 
-    private static string KeyOf(Type returns, Type[] takes) => $"{returns.FullName}({string.Join(",", takes.Select(type => type.FullName))})";
+    // what a function returns, and what it takes, in order.
+    private sealed class Signature(Type returns, Type[] takes)
+    {
+        public Type Returns { get; } = returns;
+
+        public Type[] Takes { get; } = takes;
+    }
+
+    private readonly ref struct SignatureOf(Type returns, ReadOnlySpan<Type> takes)
+    {
+        public Type Returns { get; } = returns;
+
+        public ReadOnlySpan<Type> Takes { get; } = takes;
+    }
+
+    private sealed class SignatureComparer : IEqualityComparer<Signature>, IAlternateEqualityComparer<SignatureOf, Signature>
+    {
+        public bool Equals(Signature? x, Signature? y) =>
+            ReferenceEquals(x, y) || (x is not null && y is not null && Equals(new SignatureOf(x.Returns, x.Takes), y));
+
+        public int GetHashCode(Signature signature) => GetHashCode(new SignatureOf(signature.Returns, signature.Takes));
+
+        public bool Equals(SignatureOf alternate, Signature other) => alternate.Returns == other.Returns && alternate.Takes.SequenceEqual(other.Takes);
+
+        public int GetHashCode(SignatureOf alternate)
+        {
+            var hash = new HashCode();
+            hash.Add(alternate.Returns);
+            foreach (var type in alternate.Takes)
+            {
+                hash.Add(type);
+            }
+
+            return hash.ToHashCode();
+        }
+
+        public Signature Create(SignatureOf alternate) => new(alternate.Returns, alternate.Takes.ToArray());
+    }
 
     // (IntPtr function, object?[] arguments, out int lastError): each argument unboxed from the array, the error cleared right before the call and read
     // right after it, the result kept meanwhile and boxed.
