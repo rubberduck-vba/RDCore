@@ -541,7 +541,7 @@ internal sealed class CodeActions(
 
         // the version of the document the range belongs to, read before the refactoring is prepared: once the document changes, resolving it is refused.
         int? version = documents.TryGetDocument(documentUri, out var document) ? document.Version : null;
-        var prepared = await extractMethod.PrepareAsync(kind, documentUri, range, token);
+        var prepared = await extractMethod.PrepareOfferAsync(kind, documentUri, range, token);
         if (prepared.Notices.Where(notice => notice.Kind is RefactorNoticeKind.Refusal).ToArray() is { Length: > 0 } refused)
         {
             return (ShowsDisabled && !ExtractMethodService.FindsNothing(refused[0])
@@ -574,7 +574,7 @@ internal sealed class CodeActions(
             return (new CodeAction { Title = title, Kind = actionKind, Data = WithChanges(ResolvedData(kind, lspUri, range, version), changes) }, []);
         }
 
-        var answer = await extractMethod.ApplyAsync(kind, documentUri, range, DefaultAnswers(), CodesOf(changes), token);
+        var answer = await extractMethod.ApplyOfferAsync(kind, documentUri, range, DefaultAnswers(), CodesOf(changes), token);
         if (answer.Edit is null || ForTheClient(Confirmed(LspEditOf(answer), title, changes)) is not { } applicable)
         {
             return (null, []);
@@ -593,7 +593,7 @@ internal sealed class CodeActions(
         }
 
         var changes = client.TakesChangeAnnotations() ? ChangesOf(offered) : [];
-        var answer = await extractMethod.ApplyAsync(kind, uri, range, DefaultAnswers(), CodesOf(changes), token, invoked: true);
+        var answer = await extractMethod.ApplyAsync(kind, uri, range, DefaultAnswers(), CodesOf(changes), token);
         var refusal = answer.Edit is { } edit && edit.Documents.Any(document => document.Version != version) ? ExtractMethodService.DocumentChanged(kind) : answer.Refusal;
         if (refusal is not null || answer.Edit is null)
         {

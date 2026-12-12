@@ -202,9 +202,9 @@ public sealed class RefactoringPrecheckLanguageTests
     {
         var (rename, parsing, options) = Services[language];
         var service = new ExtractMethodService(rename, parsing, options, await EditorDiagnosticsAsync(language, ModuleUri(module), proceduresWithErrors));
-        var prepared = await service.PrepareAsync(RefactoringKinds.ExtractMethod, ModuleUri(module), range, CancellationToken.None, invoked: true);
+        var prepared = await service.PrepareAsync(RefactoringKinds.ExtractMethod, ModuleUri(module), range, CancellationToken.None);
         var applied = await service.ApplyAsync(RefactoringKinds.ExtractMethod, ModuleUri(module), range,
-            [new RefactorAnswer { Id = ExtractMethodService.NameChoice, Value = "Show" }], [], CancellationToken.None, invoked: true);
+            [new RefactorAnswer { Id = ExtractMethodService.NameChoice, Value = "Show" }], [], CancellationToken.None);
         return (service, prepared, applied);
     }
 
@@ -218,10 +218,11 @@ public sealed class RefactoringPrecheckLanguageTests
         var diagnostics = await EditorDiagnosticsAsync(language, ModuleUri("Module2"));
         var line = Array.IndexOf(Broken.Split("\r\n"), "    n = = 1");
 
-        await new ExtractMethodService(rename, parsing, options, diagnostics).PrepareAsync(
+        var offered = await new ExtractMethodService(rename, parsing, options, diagnostics).PrepareOfferAsync(
             RefactoringKinds.ExtractMethod, ModuleUri("Module2"), new SourceRange(line, 0, line + 1, 0), CancellationToken.None);
 
         await diagnostics.DidNotReceiveWithAnyArgs().GetPhaseAsync(default!, default, default);
+        CollectionAssert.DoesNotContain(offered.Notices.Select(notice => notice.Code).ToArray(), "extractMethod.doesNotCompile");
     }
 
     private static string CodeOf(VBCompileErrorId error)

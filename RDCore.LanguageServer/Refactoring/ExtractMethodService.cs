@@ -200,12 +200,26 @@ internal sealed class ExtractMethodService(
     /// <param name="documentUri">The document.</param>
     /// <param name="range">The range, in the text of the document.</param>
     /// <param name="token">A token that cancels the parses.</param>
-    /// <param name="invoked">Whether the user runs the refactoring, and not only asks whether it is offered: the range is then asked of the editor's
-    /// diagnostics for code that does not compile, which is an analysis of the document.</param>
     /// <returns>The choices and the notices.</returns>
-    public async Task<RefactorPrepareResult> PrepareAsync(string kind, Uri documentUri, SourceRange range, CancellationToken token, bool invoked = false)
+    public Task<RefactorPrepareResult> PrepareAsync(string kind, Uri documentUri, SourceRange range, CancellationToken token)
+        => PrepareAsync(kind, documentUri, range, checksCompiles: true, token);
+
+    /// <summary>
+    /// What <see cref="PrepareAsync(string, Uri, SourceRange, CancellationToken)"/> says of a range, for deciding whether the refactoring is offered
+    /// there: it does not ask the editor's diagnostics whether the range holds code that does not compile, which is an analysis of the document that
+    /// the user's running the refactoring asks for.
+    /// </summary>
+    /// <param name="kind">The refactoring: <see cref="RefactoringKinds.ExtractMethod"/> or <see cref="RefactoringKinds.ConvertGoSub"/>.</param>
+    /// <param name="documentUri">The document.</param>
+    /// <param name="range">The range, in the text of the document.</param>
+    /// <param name="token">A token that cancels the parses.</param>
+    /// <returns>The choices and the notices.</returns>
+    public Task<RefactorPrepareResult> PrepareOfferAsync(string kind, Uri documentUri, SourceRange range, CancellationToken token)
+        => PrepareAsync(kind, documentUri, range, checksCompiles: false, token);
+
+    private async Task<RefactorPrepareResult> PrepareAsync(string kind, Uri documentUri, SourceRange range, bool checksCompiles, CancellationToken token)
     {
-        if (await ExtractionOfAsync(kind, documentUri, range, invoked, token) is not { } extraction)
+        if (await ExtractionOfAsync(kind, documentUri, range, checksCompiles, token) is not { } extraction)
         {
             var refused = nameof(ExtractionSelectionRefusal.NoStatement);
             return new RefactorPrepareResult
@@ -273,7 +287,7 @@ internal sealed class ExtractMethodService(
         // the name as ApplyAsync reads it: trimmed, and one that is not answered takes its default, which raises nothing.
         // the name is checked as declared with the accessibility answered, and as Private when that is none.
         if (answers.FirstOrDefault(answer => answer.Id == NameChoice)?.Value is not { Length: > 0 } typed
-            || await ExtractionOfAsync(kind, documentUri, range, invoked: false, token) is not { Plan: { IsExtractable: true } plan } extraction)
+            || await ExtractionOfAsync(kind, documentUri, range, checksCompiles: false, token) is not { Plan: { IsExtractable: true } plan } extraction)
         {
             return new RefactorIdentifierCheckResult();
         }
@@ -302,14 +316,32 @@ internal sealed class ExtractMethodService(
     /// <param name="answers">The user's answers; a choice that is not answered takes its default.</param>
     /// <param name="accepted">The codes of the changes the user accepts.</param>
     /// <param name="token">A token that cancels the parses.</param>
-    /// <param name="invoked">Whether the user runs the refactoring, and not only asks whether it is offered: the range is then asked of the editor's
-    /// diagnostics for code that does not compile, which is an analysis of the document.</param>
     /// <returns>The edit, or why there is none, in the language of the user interface.</returns>
-    public async Task<ExtractMethodAnswer> ApplyAsync(
-        string kind, Uri documentUri, SourceRange range, IReadOnlyList<RefactorAnswer> answers, IReadOnlyList<string> accepted, CancellationToken token,
-        bool invoked = false)
+    public Task<ExtractMethodAnswer> ApplyAsync(
+        string kind, Uri documentUri, SourceRange range, IReadOnlyList<RefactorAnswer> answers, IReadOnlyList<string> accepted, CancellationToken token)
+        => ApplyAsync(kind, documentUri, range, answers, accepted, checksCompiles: true, token);
+
+    /// <summary>
+    /// The edit <see cref="ApplyAsync(string, Uri, SourceRange, IReadOnlyList{RefactorAnswer}, IReadOnlyList{string}, CancellationToken)"/> makes,
+    /// for offering the refactoring to a client that is sent the edit with the action: it does not ask the editor's diagnostics whether the range
+    /// holds code that does not compile, which the user's running the refactoring asks for.
+    /// </summary>
+    /// <param name="kind">The refactoring: <see cref="RefactoringKinds.ExtractMethod"/> or <see cref="RefactoringKinds.ConvertGoSub"/>.</param>
+    /// <param name="documentUri">The document.</param>
+    /// <param name="range">The range, in the text of the document.</param>
+    /// <param name="answers">The answers; a choice that is not answered takes its default.</param>
+    /// <param name="accepted">The codes of the changes accepted.</param>
+    /// <param name="token">A token that cancels the parses.</param>
+    /// <returns>The edit, or why there is none, in the language of the user interface.</returns>
+    public Task<ExtractMethodAnswer> ApplyOfferAsync(
+        string kind, Uri documentUri, SourceRange range, IReadOnlyList<RefactorAnswer> answers, IReadOnlyList<string> accepted, CancellationToken token)
+        => ApplyAsync(kind, documentUri, range, answers, accepted, checksCompiles: false, token);
+
+    private async Task<ExtractMethodAnswer> ApplyAsync(
+        string kind, Uri documentUri, SourceRange range, IReadOnlyList<RefactorAnswer> answers, IReadOnlyList<string> accepted, bool checksCompiles,
+        CancellationToken token)
     {
-        if (await ExtractionOfAsync(kind, documentUri, range, invoked, token) is not { } extraction)
+        if (await ExtractionOfAsync(kind, documentUri, range, checksCompiles, token) is not { } extraction)
         {
             return new(null, Format("ExtractMethodSelection_NoStatement"));
         }
@@ -690,7 +722,7 @@ internal sealed class ExtractMethodService(
 
     // the module, the procedure and the selection a range is of, or the GoSub routine for Convert GoSub; null when it is of no procedure of a module of the
     // workspace.
-    private async Task<Extraction?> ExtractionOfAsync(string kind, Uri documentUri, SourceRange range, bool invoked, CancellationToken token)
+    private async Task<Extraction?> ExtractionOfAsync(string kind, Uri documentUri, SourceRange range, bool checksCompiles, CancellationToken token)
     {
         if (await rename.ComposeAsync(token) is not { } workspace
             || workspace.DocumentAt(documentUri, new OmniSharp.Extensions.LanguageServer.Protocol.Models.Position(range.Start.Line, range.Start.Character))
@@ -728,7 +760,7 @@ internal sealed class ExtractMethodService(
         }
 
         // a selection that holds an error the editor shows holds code that does not compile: that is what is said, whatever else is wrong with it.
-        if (invoked && await UncompiledSelection.FirstErrorInAsync(diagnostics, documentUri, range, token) is { } error)
+        if (checksCompiles && await UncompiledSelection.FirstErrorInAsync(diagnostics, documentUri, range, token) is { } error)
         {
             return new Extraction(part, module, analysis, procedure, source, null, new RefactorNotice
             {
