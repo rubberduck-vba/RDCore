@@ -110,7 +110,7 @@ public sealed partial class CompiledActivation
             var omitted = _executor.Expressions.OmittedArgument(_session, called.Parameters[i]);
             if (!omitted.IsSuccess)
             {
-                Fail(omitted);
+                FailToCall(called, omitted);
                 return false;
             }
 
@@ -125,7 +125,7 @@ public sealed partial class CompiledActivation
         var result = LibraryCall(bindings, called, called.Function, arguments);
         if (!result.IsSuccess)
         {
-            Fail(result);
+            FailToCall(called, result);
             return false;
         }
 

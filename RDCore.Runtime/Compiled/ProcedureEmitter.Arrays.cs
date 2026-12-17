@@ -76,8 +76,7 @@ internal sealed partial class ProcedureEmitter
     }
 
     // whether nothing a step does can give an array slot or a Variant another array: a Let of a scalar, a String or an element, a condition, a jump that
-    // leaves no For Each, a For and its Next, none of which calls anything. Such a step keeps the arrays kept before it, and the ones it finds, until it
-    // gives a function what a Variant holds (EmitLibraryArguments). What fails in one, the interpreter runs, after which every variable is read back
+    // leaves no For Each, a For and its Next, none of which calls anything. Such a step keeps the arrays kept before it, and the ones it finds. What fails in one, the interpreter runs, after which every variable is read back
     // (EmitReload), and no array is kept.
     private bool KeepsArrays(CompiledStep step) => step switch
     {
@@ -153,16 +152,15 @@ internal sealed partial class ProcedureEmitter
     // the element a Let writes, when its value calls nothing: the element is found first and the value evaluated after it, after the calls of the subscripts,
     // as the interpreter evaluates them, where MS-VBAL §5.4.3.8 evaluates the value first (as EmitElementAndValue does for a value that calls). The same
     // element read in the value, at subscripts that are the same expressions, is then that cell. Nothing in between finds another array: the value calls
-    // nothing (pure), so no variable a subscript reads changes, and the holder holds the same array. Subscripts are compared as the nodes they are; one
+    // nothing, so no variable a subscript reads changes, and the holder holds the same array. Subscripts are compared as the nodes they are; one
     // made of a list (an element in a subscript) is never the same, and its element is found again. What the find of an element of the array a Variant
     // holds gives (ArrayOperations.HeldElement), which may be the array, is that find's alone.
     private (int Array, IReadOnlyList<PayloadNode> Subscripts, string Find, LocalBuilder Cell, LocalBuilder? Index)? _found;
 
-    private T EmitFoundIn<T>(int array, IReadOnlyList<PayloadNode> subscripts, string find, LocalBuilder cell, LocalBuilder? index, bool pure,
-        Func<T> emitValue)
+    private T EmitFoundIn<T>(int array, IReadOnlyList<PayloadNode> subscripts, string find, LocalBuilder cell, LocalBuilder? index, Func<T> emitValue)
     {
         var outer = _found;
-        _found = pure ? (array, subscripts, find, cell, index) : null;
+        _found = (array, subscripts, find, cell, index);
         try
         {
             return emitValue();
@@ -175,30 +173,22 @@ internal sealed partial class ProcedureEmitter
 
     // the element a Let writes, found by the operation of ArrayOperations named, and the value it is assigned (MS-VBAL §5.4.3.8). A value that calls is
     // evaluated first, as the interpreter evaluates the value before it finds the element (AssignValue): the subscripts are read as the call left them. A
-    // value that calls nothing is evaluated once the element is found (EmitFoundIn): after the calls of the subscripts, which the interpreter makes before it
-    // reads what the value reads. A value that gives a function what a Variant holds may run the default member of an object, which may give the array's
-    // holder another array: the element is found again after it, and before it too, so that a subscript outside its dimension gives the interpreter the Let
-    // before anything ran. When a subscript may run one too, the element is found only after the value, so that the subscript is evaluated once, and it
-    // is found in the array the holder held before the subscripts were evaluated, as the interpreter finds it.
+    // value that calls nothing is evaluated once the element is found (EmitFoundIn). When a subscript calls, only a value that is a variable is: the
+    // interpreter reads it as it assigns it, after the calls of the subscripts. Any other it evaluates before them, and one that fails makes none of them -
+    // but of an element of the array a Variant holds, whose subscripts come first (ProcedureAnalysis.CallsAsAVariantAccessor), no value here calling the
+    // workspace.
     private (LocalBuilder Cell, LocalBuilder? Index, T Value) EmitElementAndValue<T>(int array, IReadOnlyList<PayloadNode> subscripts, string find,
         ScalarKind? kind, Label failure, object value, Func<T> emitValue)
     {
-        var runsCode = ProcedureAnalysis.GivesAVariant(value);
-        var subscriptRunsCode = runsCode && subscripts.Any(ProcedureAnalysis.GivesAVariant);
-        if (ProcedureAnalysis.MakesACall(value) || subscriptRunsCode)
+        var calls = ProcedureAnalysis.MakesACall(value);
+        if (subscripts.Any(ProcedureAnalysis.MakesACall) ? !IsHeldByAVariant(array) && (calls || !ProcedureAnalysis.IsAVariable(value)) : calls)
         {
             var first = emitValue();
-            return (EmitElementOf(array, subscripts, find, kind, failure, orNone: false, out var after, arrayFirst: subscriptRunsCode), after, first);
+            return (EmitElementOf(array, subscripts, find, kind, failure, orNone: false, out var after), after, first);
         }
 
         var cell = EmitElementOf(array, subscripts, find, kind, failure, orNone: false, out var index);
-        var evaluated = EmitFoundIn(array, subscripts, find, cell, index, pure: !runsCode, emitValue);
-        if (runsCode)
-        {
-            cell = EmitElementOf(array, subscripts, find, kind, failure, orNone: false, out index);
-        }
-
-        return (cell, index, evaluated);
+        return (cell, index, EmitFoundIn(array, subscripts, find, cell, index, emitValue));
     }
 
     private void EmitArrayStep(CompiledStep step)
@@ -488,10 +478,9 @@ internal sealed partial class ProcedureEmitter
     private LocalBuilder EmitElementCellOf(int array, IReadOnlyList<PayloadNode> elementSubscripts, string find, ScalarKind? kind, Label failure, bool orNone = false)
         => EmitElementOf(array, elementSubscripts, find, kind, failure, orNone, out _);
 
-    // what the find gives, as EmitElementCellOf says: of an element of a scalar kind, the array, with the element's flat index in index. With arrayFirst, the
-    // array its holder holds is read before the subscripts are evaluated, and the element found in it (ArrayOperations.ArrayIn).
+    // what the find gives, as EmitElementCellOf says: of an element of a scalar kind, the array, with the element's flat index in index.
     private LocalBuilder EmitElementOf(int array, IReadOnlyList<PayloadNode> elementSubscripts, string find, ScalarKind? kind, Label failure, bool orNone,
-        out LocalBuilder? index, bool arrayFirst = false)
+        out LocalBuilder? index)
     {
         var heldFind = find == nameof(ArrayOperations.HeldElement);
         if (_found is { } found && found.Array == array && found.Subscripts.SequenceEqual(elementSubscripts)
@@ -501,15 +490,6 @@ internal sealed partial class ProcedureEmitter
             return found.Cell;
         }
 
-        LocalBuilder? before = null;
-        if (arrayFirst)
-        {
-            before = _il.DeclareLocal(typeof(object));
-            LoadArrayHolder(array);
-            _il.Emit(OpCodes.Call, ArraySupport.GetMethod(nameof(ArrayOperations.ArrayIn))!);
-            _il.Emit(OpCodes.Stloc, before);
-        }
-
         var subscripts = new Operand[elementSubscripts.Count];
         for (var i = 0; i < subscripts.Length; i++)
         {
@@ -517,15 +497,7 @@ internal sealed partial class ProcedureEmitter
         }
 
         var cell = _il.DeclareLocal(typeof(object));
-        var operation = find;
-        if (before is not null)
-        {
-            _il.Emit(OpCodes.Ldloc, before);
-        }
-        else
-        {
-            operation = LoadArrayFor(array, find);
-        }
+        var operation = LoadArrayFor(array, find);
         if (kind is { } scalar)
         {
             _il.Emit(OpCodes.Ldc_I4, (int)scalar);
