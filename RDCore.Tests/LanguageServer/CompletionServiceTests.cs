@@ -272,6 +272,8 @@ public sealed class CompletionServiceTests
         End Sub
         Public Function Drum() As Long
         End Function
+        Public Function Mix(ByVal First As Shade, ByVal Second As Shade) As Long
+        End Function
         """;
 
     private async Task<CompletionList> ListAsync(string line, string? triggerCharacter = null)
@@ -364,6 +366,24 @@ public sealed class CompletionServiceTests
         {
             Assert.AreEqual("Dark", items[0].Label);
         }
+    }
+
+    // the Enum's constants come first for the argument of a function too, as the ( or the , that starts it is typed: in an assignment, a condition, another
+    // call's argument, a member of a module, a With block, the second argument, and a library's function.
+    [TestMethod]
+    [DataRow("x = Mix(|", "(", "Dark")]
+    [DataRow("If Mix(|", "(", "Dark")]
+    [DataRow("Stroke Mix(|", "(", "Dark")]
+    [DataRow("x = Painter.Mix(|", "(", "Dark")]
+    [DataRow("With Painter\r\n        .Mix(|", "(", "Dark")]
+    [DataRow("x = Mix(Dark,|", ",", "Dark")]
+    [DataRow("x = Mix(Dark, |", " ", "Dark")]
+    [DataRow("x = MsgBox(\"a\",|", ",", "vbAbortRetryIgnore")]
+    public async Task AFunctionsEnumArgument_IsOfferedTheConstants_First_WhereTheTriggerCharacterStartsIt(string line, string trigger, string first)
+    {
+        var items = (await ListAsync(line, trigger)).Items.ToList();
+
+        Assert.AreEqual(first, items.FirstOrDefault()?.Label, string.Join(", ", items.Take(5).Select(item => item.Label)));
     }
 
     // a space a client asks on, after a word the statement cannot end at, lists the short set that goes on with it: the types after As, the classes after New, the
