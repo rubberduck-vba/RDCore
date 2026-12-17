@@ -68,12 +68,11 @@ public struct KeptArray
         return _array;
     }
 
-    // the array, when its elements are held as bytes, with the element's flat index; otherwise the element's cell, with index -1 (ArrayOperations.HeldElement).
-    internal object? HeldAt(object? holder, int rank, long first, long second, long third, out int index)
+    // the array, with the flat index of the element at the subscripts, as CellAt finds it (ArrayOperations.HeldElement).
+    internal object? ElementAt(object? holder, int rank, long first, long second, long third, out int index)
     {
-        var at = IndexAt(holder, rank, first, second, third);
-        index = at >= 0 && _bytesKind is not null ? at : -1;
-        return at < 0 ? null : index >= 0 ? _array : _array!.CellAt(at);
+        index = IndexAt(holder, rank, first, second, third);
+        return index < 0 ? null : _array;
     }
 
     private int IndexAt(object? holder, int rank, long first, long second, long third)
