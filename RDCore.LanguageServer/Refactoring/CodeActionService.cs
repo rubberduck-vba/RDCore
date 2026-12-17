@@ -58,7 +58,9 @@ internal sealed class CodeActionService(
 /// <para>
 /// A diagnostic fixed by edits its analyzer made is offered each fix as a quick fix, in the analyzer's order, with its edits as they are, for the version of
 /// the document they were made of: a fix of another version is not offered. Only the first is preferred, and not when it changes what the code does. A
-/// diagnostic fixed by a refactoring this server makes is offered the refactoring for its range, as a selection of that range is.
+/// diagnostic fixed by a refactoring this server makes is offered the refactoring for its range, as a selection of that range is: as a quick fix, as any other
+/// fix, and as the refactoring under its own kind to a client that asks for the refactorings only. No refactoring is offered as a fix of a split module, which the program reads from
+/// its live lines.
 /// </para>
 /// <para>
 /// A diagnostic fixed by a change of the project (<see cref="ProjectFix"/>) is offered a quick fix that is a command this server runs
@@ -144,6 +146,10 @@ internal sealed class CodeActions(
     MoveCloserToUsageService? closerToUsage = null, ParameterReorderService? parameterReorder = null, InlineMemberService? inlineMember = null,
     FactoryMethodService? factoryMethod = null, DeclareAsClassService? declareAsClass = null, GenerateFromUseService? generateFromUse = null)
 {
+    // the code of the compile error that says the interface a directive names is not implemented.
+    private static readonly string InterfaceMemberNotImplementedCode = RDCoreDiagnosticCode.CompilePrefix
+        + ((int)global::RDCore.Runtime.LanguageCore.Errors.VBCompileErrorId.InterfaceMemberNotImplemented).ToString("00000", System.Globalization.CultureInfo.InvariantCulture);
+
     // the member of an action's data that names the refactoring it resolves to.
     private const string ExtractionDataKey = "refactoring";
 
@@ -172,6 +178,17 @@ internal sealed class CodeActions(
             => !(split && (kind.ToString().StartsWith("refactor", StringComparison.Ordinal) || kind == CodeActionHandler.SourceSortMembers))
             && (only is not { Count: > 0 }
                 || only.Any(asked => kind.ToString() == asked || kind.ToString().StartsWith(asked + ".", StringComparison.Ordinal)));
+
+        // a numbered program is read as a module with a header the document does not have (BasicProgramText.HeaderLines), and what the refactorings plan is in the
+        // lines of that module: a program is offered them as it was, under their own kinds, not as the fix of a finding, until the lines are mapped.
+        var isProgram = BasicProgramText.IsProgram(request.TextDocument.Uri.GetFileSystemPath());
+
+        // the kind a refactoring that fixes a diagnostic is offered under: a quick fix, as any other fix, unless the client asks for the refactorings only.
+        CodeActionKind[] FixKind(CodeActionKind refactoring)
+            => split ? []
+             : IsAsked(CodeActionKind.QuickFix) && !isProgram ? [CodeActionKind.QuickFix]
+             : IsAsked(refactoring) ? [refactoring]
+             : [];
 
         int? version = documents.TryGetDocument(documentUri, out var held) ? held.Version : null;
         var actions = new List<CodeAction>();
@@ -205,46 +222,59 @@ internal sealed class CodeActions(
 
             // a refactoring that fixes the finding is offered for the range of the diagnostic, as it is for a selection: of the kinds this server makes.
             if (fixes?.Refactoring?.Kind is RefactoringKinds.ExtractMethod or RefactoringKinds.ConvertGoSub
-                && IsAsked(new CodeActionKind(fixes.Refactoring.Kind)))
+                && FixKind(new CodeActionKind(fixes.Refactoring.Kind)) is [var extractKind])
             {
                 var diagnosed = new SourceRange(diagnostic.Range.Start.Line, diagnostic.Range.Start.Character, diagnostic.Range.End.Line, diagnostic.Range.End.Character);
                 if (refactored.Add((fixes.Refactoring.Kind, diagnosed))
                     && (await RefactoringActionAsync(request.TextDocument.Uri, fixes.Refactoring.Kind, diagnosed, cancellationToken)).Action is { } refactoring)
                 {
-                    actions.Add(refactoring with { Diagnostics = new Container<Diagnostic>(diagnostic) });
+                    actions.Add(refactoring with { Kind = extractKind, Diagnostics = new Container<Diagnostic>(diagnostic) });
                 }
             }
 
-            // a member that the finding is fixed by moving up is offered the move, for the range of the diagnostic.
-            if (fixes?.Refactoring?.Kind is RefactoringKinds.MoveMemberUp && IsAsked(CodeActionHandler.RefactorMoveMemberUp))
+            // a member that the finding is fixed by moving up is offered the move, for the range of the diagnostic; preferred as the quick fix of it, not as a refactoring.
+            if (fixes?.Refactoring?.Kind is RefactoringKinds.MoveMemberUp && FixKind(CodeActionHandler.RefactorMoveMemberUp) is [var moveKind])
             {
                 var (start, end) = (diagnostic.Range.Start, diagnostic.Range.End);
                 var moves = await MoveMemberActionsAsync(request.TextDocument.Uri, new SourceRange(start.Line, start.Character, end.Line, end.Character), cancellationToken);
                 actions.AddRange(moves.Where(action => action.Kind == CodeActionHandler.RefactorMoveMemberUp)
-                    .Select(action => action with { Diagnostics = new Container<Diagnostic>(diagnostic) }));
+                    .Select(action => action with { Kind = moveKind, Diagnostics = new Container<Diagnostic>(diagnostic), IsPreferred = action.Disabled is null && moveKind == CodeActionKind.QuickFix }));
             }
 
             // a CreateObject call of a class the project references is declared as its class, and written as New, preferred.
-            if (fixes?.Refactoring?.Kind is RefactoringKinds.DeclareAsClass && IsAsked(CodeActionHandler.RefactorDeclareAsClass))
+            if (fixes?.Refactoring?.Kind is RefactoringKinds.DeclareAsClass
+                && FixKind(CodeActionHandler.RefactorDeclareAsClass) is [var declareKind])
             {
                 var diagnosed = new SourceRange(
                     diagnostic.Range.Start.Line, diagnostic.Range.Start.Character, diagnostic.Range.End.Line, diagnostic.Range.End.Character);
                 if (refactored.Add((RefactoringKinds.DeclareAsClass, diagnosed))
                     && await DeclareAsClassActionAsync(request.TextDocument.Uri, diagnosed, cancellationToken) is { } declaration)
                 {
-                    actions.Add(declaration with { Diagnostics = new Container<Diagnostic>(diagnostic), IsPreferred = declaration.Disabled is null });
+                    actions.Add(declaration with { Kind = declareKind, Diagnostics = new Container<Diagnostic>(diagnostic), IsPreferred = declaration.Disabled is null });
+                }
+            }
+
+            // a directive whose interface is not implemented is offered the implementation, for the range of the diagnostic; refused, disabled with why.
+            if (diagnostic.Code?.String == InterfaceMemberNotImplementedCode && FixKind(CodeActionHandler.RefactorImplementInterface) is [var implementKind])
+            {
+                var (start, end) = (diagnostic.Range.Start, diagnostic.Range.End);
+                if (await ImplementInterfaceActionAsync(request.TextDocument.Uri, new SourceRange(start.Line, start.Character, end.Line, end.Character), diagnostic, cancellationToken) is { } implemented
+                    && !actions.Any(action => action.Title == implemented.Title))
+                {
+                    actions.Add(implemented with { Kind = implementKind });
                 }
             }
 
             // a compile error that says what the code uses is not defined is offered what writes it from its use.
-            if (diagnostic.Code?.String is { } code && GeneratedFrom.Contains(code) && IsAsked(CodeActionHandler.RefactorGenerateFromUse))
+            if (diagnostic.Code?.String is { } code && GeneratedFrom.Contains(code)
+                && FixKind(CodeActionHandler.RefactorGenerateFromUse) is [var generateKind])
             {
                 var diagnosed = new SourceRange(
                     diagnostic.Range.Start.Line, diagnostic.Range.Start.Character, diagnostic.Range.End.Line, diagnostic.Range.End.Character);
                 if (refactored.Add((RefactoringKinds.GenerateFromUse, diagnosed)))
                 {
                     actions.AddRange((await GenerateFromUseActionsAsync(request.TextDocument.Uri, diagnosed, cancellationToken))
-                        .Select(generation => generation with { Diagnostics = new Container<Diagnostic>(diagnostic) }));
+                        .Select(generation => generation with { Kind = generateKind, Diagnostics = new Container<Diagnostic>(diagnostic) }));
                 }
             }
 
@@ -426,7 +456,7 @@ internal sealed class CodeActions(
         if (IsAsked(CodeActionHandler.RefactorMoveMemberUp) || IsAsked(CodeActionHandler.RefactorMoveMemberDown))
         {
             actions.AddRange((await MoveMemberActionsAsync(request.TextDocument.Uri, range, cancellationToken))
-                .Where(move => !actions.Any(action => action.Kind == move.Kind && action.Title == move.Title)).ToArray());
+                .Where(move => !actions.Any(action => action.Title == move.Title)).ToArray());
         }
 
         if (IsAsked(CodeActionHandler.SourceSortMembers) && await SortMembersActionAsync(request.TextDocument.Uri, range, cancellationToken) is { } sort)
@@ -440,7 +470,8 @@ internal sealed class CodeActions(
         }
 
         if (IsAsked(CodeActionHandler.RefactorImplementInterface)
-            && await ImplementInterfaceActionAsync(request.TextDocument.Uri, range, request.Context.Diagnostics, cancellationToken) is { } implementation)
+            && await ImplementInterfaceActionAsync(request.TextDocument.Uri, range, null, cancellationToken) is { } implementation
+            && !actions.Any(action => action.Title == implementation.Title))
         {
             actions.Add(implementation);
         }
@@ -461,7 +492,7 @@ internal sealed class CodeActions(
         // the local declared on a line, or the one a CreateObject call there is Set to: one action, whichever range asks it.
         if (range.Start.Line == range.End.Line && IsAsked(CodeActionHandler.RefactorDeclareAsClass)
             && await DeclareAsClassActionAsync(request.TextDocument.Uri, range, cancellationToken) is { } declared
-            && !actions.Any(action => action.Kind == CodeActionHandler.RefactorDeclareAsClass && action.Title == declared.Title))
+            && !actions.Any(action => action.Title == declared.Title))
         {
             actions.Add(declared);
         }
@@ -472,7 +503,7 @@ internal sealed class CodeActions(
         {
             foreach (var generated in await GenerateFromUseActionsAsync(request.TextDocument.Uri, range, cancellationToken))
             {
-                if (!actions.Any(action => action.Kind == CodeActionHandler.RefactorGenerateFromUse && action.Title == generated.Title))
+                if (!actions.Any(action => action.Title == generated.Title))
                 {
                     actions.Add(generated);
                 }
@@ -604,7 +635,7 @@ internal sealed class CodeActions(
         {
             return new CodeAction
             {
-                Title = action.Title, Kind = new CodeActionKind(kind), Data = action.Data,
+                Title = action.Title, Kind = action.Kind, Data = action.Data,
                 Edit = Sendable(Confirmed(LspEditOf(answer), ExtractMethodService.Title(kind), changes)),
             };
         }
@@ -690,7 +721,7 @@ internal sealed class CodeActions(
 
         try
         {
-            return new CodeAction { Title = action.Title, Kind = new CodeActionKind(kind), Data = action.Data, Edit = Sendable(LspEditOf(answer)) };
+            return new CodeAction { Title = action.Title, Kind = action.Kind, Data = action.Data, Edit = Sendable(LspEditOf(answer)) };
         }
         catch (WorkspaceEditNotSupportedException unsupported)
         {
@@ -819,10 +850,10 @@ internal sealed class CodeActions(
         }
     }
 
-    // the action that writes the procedures the directive or the WithEvents variable on the line a range starts on calls for, preferred, with the diagnostics
-    // of the range that say the directive's interface is not implemented; with its edit, made and verified, or without it for a client that resolves it. A
-    // refused one is offered disabled, with why, to a client that shows it so.
-    private async Task<CodeAction?> ImplementInterfaceActionAsync(DocumentUri lspUri, SourceRange range, IEnumerable<Diagnostic> diagnostics, CancellationToken token)
+    // the action that writes the procedures the directive or the WithEvents variable on the line a range starts on calls for, preferred, fixing the finding
+    // that says the directive's interface is not implemented when it is for one; with its edit, made and verified, or without it for a client that resolves
+    // it. A refused one is offered disabled, with why, to a client that shows it so.
+    private async Task<CodeAction?> ImplementInterfaceActionAsync(DocumentUri lspUri, SourceRange range, Diagnostic? finding, CancellationToken token)
     {
         var documentUri = lspUri.ToUri();
         if (implementInterface is null || await implementInterface.OfferAsync(documentUri, range, token) is not { } offer)
@@ -833,18 +864,15 @@ internal sealed class CodeActions(
         if (offer.Refusal is { } refusal)
         {
             return ShowsDisabled
-                ? new CodeAction { Title = offer.Title, Kind = CodeActionHandler.RefactorImplementInterface, Disabled = new CodeActionDisabled { Reason = refusal } }
+                ? new CodeAction { Title = offer.Title, Kind = CodeActionHandler.RefactorImplementInterface, Disabled = new CodeActionDisabled { Reason = refusal }, Diagnostics = finding is null ? null : new Container<Diagnostic>(finding) }
                 : null;
         }
 
-        var notImplemented = RDCoreDiagnosticCode.CompilePrefix + ((int)global::RDCore.Runtime.LanguageCore.Errors.VBCompileErrorId.InterfaceMemberNotImplemented).ToString("00000", System.Globalization.CultureInfo.InvariantCulture);
-        var fixes = diagnostics.Where(diagnostic => diagnostic.Code?.String == notImplemented
-            && diagnostic.Range.Start.Line >= offer.Target.Start.Line && diagnostic.Range.Start.Line <= offer.Target.End.Line).ToArray();
         var action = new CodeAction
         {
             Title = offer.Title,
             Kind = CodeActionHandler.RefactorImplementInterface,
-            Diagnostics = fixes.Length == 0 ? null : new Container<Diagnostic>(fixes),
+            Diagnostics = finding is null ? null : new Container<Diagnostic>(finding),
             IsPreferred = true,
         };
 
@@ -911,7 +939,7 @@ internal sealed class CodeActions(
 
         try
         {
-            return action with { Kind = CodeActionHandler.RefactorDeclareAsClass, Edit = Sendable(LspEditOf(answer.Document, answer.Version, answer.Edits)) };
+            return action with { Edit = Sendable(LspEditOf(answer.Document, answer.Version, answer.Edits)) };
         }
         catch (WorkspaceEditNotSupportedException unsupported)
         {
@@ -1004,7 +1032,7 @@ internal sealed class CodeActions(
 
         try
         {
-            return action with { Kind = CodeActionHandler.RefactorGenerateFromUse, Edit = Sendable(answer.Edit.ToWorkspaceEdit()) };
+            return action with { Edit = Sendable(answer.Edit.ToWorkspaceEdit()) };
         }
         catch (WorkspaceEditNotSupportedException unsupported)
         {
@@ -1030,10 +1058,7 @@ internal sealed class CodeActions(
 
         try
         {
-            return action with
-            {
-                Kind = CodeActionHandler.RefactorImplementInterface, Edit = Sendable(LspEditOf(answer.Document, answer.Version, answer.Edits)),
-            };
+            return action with { Edit = Sendable(LspEditOf(answer.Document, answer.Version, answer.Edits)) };
         }
         catch (WorkspaceEditNotSupportedException unsupported)
         {
