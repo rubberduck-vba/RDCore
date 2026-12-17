@@ -119,6 +119,8 @@ internal sealed partial class ProcedureEmitter
         _il.Emit(OpCodes.Stloc, _arrays[slot]);
     }
 
+    private bool IsHeldByAVariant(int array) => array < 0 && _analysis.HeldArrays[~array].Variant is not null;
+
     // the cell an array is held in, onto the stack: an array slot's local; the array an array field is, found through its record now, none when there is no
     // record; or the cell of the Variant that holds it. ArrayOperations finds nothing in what holds no array.
     private void LoadArrayHolder(int array)
