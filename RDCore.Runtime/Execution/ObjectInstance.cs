@@ -23,17 +23,27 @@ namespace RDCore.Runtime.Execution;
 public sealed class ObjectInstance : IObjectInstance
 {
     private readonly VBRuntimeObjectId _objectId;
-    private readonly VBClassModuleSymbol _classModule;
-    private readonly ISessionStorage _storage;
     private readonly ObjectLayout _layout;
-    private readonly SymbolTable? _table;
 
     // the slots of the layout's fields, then one for each field or Static local declared on the object since it was created (Push), whose numbers _added
-    // keeps.
-    private Slot[] _slots;
-    private Dictionary<SemanticId, int>? _added;
-    private List<Symbol>? _fields;
-    private List<Symbol>? _staticLocals;
+    // keeps. A slot is empty while its field holds what every object's starts as (ObjectLayout.StartOf); then it holds, in turn, the field's own initial
+    // value, its bytes (RecordBytes) or its cell, and the address it was given (Placed) from then on.
+    private object?[] _slots;
+    private Added? _added;
+
+    // what was declared on the object since it was created: few objects have any.
+    private sealed class Added
+    {
+        public readonly Dictionary<SemanticId, (int Slot, int Size)> Slots = [];
+        public List<Symbol>? Fields;
+        public List<Symbol>? StaticLocals;
+    }
+
+    // a field that was given an address, where its binding is read from then on.
+    private sealed class Placed(MemoryAddress address)
+    {
+        public MemoryAddress Address { get; } = address;
+    }
 
     /// <summary>
     /// An instance with no field: each is declared on it with <see cref="Push"/>.
@@ -42,73 +52,58 @@ public sealed class ObjectInstance : IObjectInstance
     /// <param name="classModule">Its class.</param>
     /// <param name="storage">The storage a field is given an address in.</param>
     public ObjectInstance(VBRuntimeObjectId objectId, VBClassModuleSymbol classModule, ISessionStorage storage)
-        : this(objectId, classModule, storage, null, ObjectLayout.Empty)
+        : this(objectId, new ObjectLayout(classModule, storage, table: null, [], static field => ((ITypedSymbol)field).ResolvedType.DefaultValue))
     {
     }
 
-    // an instance laid out as its class is in the table: each field of the layout is held in its slot once Hold gives it its initial value.
-    internal ObjectInstance(VBRuntimeObjectId objectId, VBClassModuleSymbol classModule, ISessionStorage storage, SymbolTable? table, ObjectLayout layout)
+    // an instance of the class of the layout, each of whose fields holds what it starts as.
+    internal ObjectInstance(VBRuntimeObjectId objectId, ObjectLayout layout)
     {
         _objectId = objectId;
-        _classModule = classModule;
-        _storage = storage;
-        _table = table;
         _layout = layout;
-        _slots = layout.Fields.Length == 0 ? [] : new Slot[layout.Fields.Length];
+        _slots = layout.NewSlots();
     }
 
     public VBRuntimeObjectId ObjectId => _objectId;
 
     // a class the table does not declare (the library's, a late-bound server's) is the one the object was created as. The class the table declares is
     // looked up again only after the table changes (SymbolTable.Version): a member is called on an object far more often than a module is defined.
-    public VBClassModuleSymbol ClassModule
+    public VBClassModuleSymbol ClassModule => Declared.Class;
+
+    // what its class is now (ClassTraits).
+    internal ClassTraits Traits => Declared.Traits;
+
+    // the objects of a layout are of one class, which each finds at a version as the first found it.
+    private DeclaredClass Declared
     {
         get
         {
-            if (_table is null)
+            var table = _layout.Table;
+            if (_layout.Declared is { } known && (table is null || known.Version == table.Version))
             {
-                return _classModule;
+                return known;
             }
 
-            if (_declaredClass is { } known && known.Version == _table.Version)
-            {
-                return known.Class;
-            }
-
-            // the objects of a layout are of one class, which each finds at a version as the first found it.
-            if (_layout.Declared is { } shared && ReferenceEquals(shared.Table, _table) && shared.Version == _table.Version
-                && ReferenceEquals(shared.Created, _classModule))
-            {
-                _declaredClass = shared;
-                return shared.Class;
-            }
-
-            var found = _table.TryGet(_classModule, _classModule.ScopeKind, out var current) && current is VBClassModuleSymbol declared
-                ? declared
-                : _classModule;
-            _declaredClass = _layout.Declared = new DeclaredClass(_table, _table.Version, _classModule, found);
-            return found;
+            var created = _layout.Created;
+            var found = table is not null && table.TryGet(created, created.ScopeKind, out var current) && current is VBClassModuleSymbol declared ? declared : created;
+            return _layout.Declared = new DeclaredClass(table?.Version ?? 0, found, ClassTraits.Of(found));
         }
     }
 
-    // the class a table declared, at a version, for an object created as Created, kept together so a thread that reads them while another replaces them
-    // reads them as one.
-    internal sealed record class DeclaredClass(SymbolTable Table, int Version, VBClassModuleSymbol Created, VBClassModuleSymbol Class);
-
-    private DeclaredClass? _declaredClass;
-
-    /// <inheritdoc/>
-    public IReadOnlyCollection<Symbol> StaticLocals => (IReadOnlyCollection<Symbol>?)_staticLocals ?? [];
-
-    /// <inheritdoc/>
-    public IReadOnlyList<Symbol> Fields => (IReadOnlyList<Symbol>?)_fields ?? _layout.Fields;
+    // the class the layout's table declared, at a version, kept together so a thread that reads them while another replaces them reads them as one.
+    internal sealed record class DeclaredClass(int Version, VBClassModuleSymbol Class, ClassTraits Traits);
 
     /// <summary>
-    /// Holds <paramref name="value"/>, the initial value of the field of the layout numbered <paramref name="slot"/>, in that field's slot.
+    /// Whether none of the object's variables, the <c>Static</c> locals of its members included, can hold an object: it lets go of nothing as it is destroyed.
     /// </summary>
-    /// <param name="slot">The number of the field in the layout the instance was made with.</param>
-    /// <param name="value">Its initial value.</param>
-    internal void Hold(int slot, VBTypedValue value) => _slots[slot] = Slot.Holding(value);
+    internal bool HoldsNoObject => _layout.HoldsNoObject
+        && (_added is not { } added || ObjectReferences.HoldNoObject(added.Fields ?? []) && ObjectReferences.HoldNoObject(added.StaticLocals ?? []));
+
+    /// <inheritdoc/>
+    public IReadOnlyCollection<Symbol> StaticLocals => (IReadOnlyCollection<Symbol>?)_added?.StaticLocals ?? [];
+
+    /// <inheritdoc/>
+    public IReadOnlyList<Symbol> Fields => (IReadOnlyList<Symbol>?)_added?.Fields ?? _layout.Fields;
 
     /// <inheritdoc/>
     public void Push(Symbol field, VBTypedValue value)
@@ -120,15 +115,16 @@ public sealed class ObjectInstance : IObjectInstance
 
         var slot = _slots.Length;
         Array.Resize(ref _slots, slot + 1);
-        _slots[slot] = Slot.Holding(value);
-        (_added ??= [])[field.SemanticId] = slot;
+        _slots[slot] = value;
+        var added = _added ??= new();
+        added.Slots[field.SemanticId] = (slot, value.Size);
         if (field is VBLocalVariableSymbol { IsStatic: true })
         {
-            (_staticLocals ??= []).Add(field);
+            (added.StaticLocals ??= []).Add(field);
         }
         else
         {
-            (_fields ??= [.. _layout.Fields]).Add(field);
+            (added.Fields ??= [.. _layout.Fields]).Add(field);
         }
     }
 
@@ -136,7 +132,7 @@ public sealed class ObjectInstance : IObjectInstance
     /// Whether the object holds <paramref name="local"/>, a <c>Static</c> of one of its class's members, given storage by a call of it.
     /// </summary>
     /// <param name="local">The <c>Static</c>.</param>
-    internal bool HoldsStatic(Symbol local) => _staticLocals is { } held && held.Exists(one => one.SemanticId == local.SemanticId);
+    internal bool HoldsStatic(Symbol local) => _added?.StaticLocals is { } held && held.Exists(one => one.SemanticId == local.SemanticId);
 
     /// <summary>
     /// Lets go of <paramref name="local"/>, a <c>Static</c> of one of its class's members whose edited definition declares it as another type, or no longer
@@ -147,7 +143,7 @@ public sealed class ObjectInstance : IObjectInstance
     /// <returns>Whether the object held it.</returns>
     internal bool ForgetStatic(Symbol local, Action<IBindingHandle>? letGo)
     {
-        var index = _staticLocals?.FindIndex(held => held.SemanticId == local.SemanticId) ?? -1;
+        var index = _added?.StaticLocals?.FindIndex(held => held.SemanticId == local.SemanticId) ?? -1;
         if (index < 0 || !TryGetSlot(local, out var slot))
         {
             return false;
@@ -159,9 +155,9 @@ public sealed class ObjectInstance : IObjectInstance
         }
 
         Free(_slots[slot]);
-        _slots[slot] = default;
-        _ = _added!.Remove(local.SemanticId);
-        _staticLocals!.RemoveAt(index);
+        _slots[slot] = null;
+        _ = _added!.Slots.Remove(local.SemanticId);
+        _added.StaticLocals!.RemoveAt(index);
         return true;
     }
 
@@ -188,7 +184,7 @@ public sealed class ObjectInstance : IObjectInstance
 
         // a field of the layout is held in the slot of its number; one declared since, in the slot Push gave it.
         return field < _layout.Fields.Length
-            ? IsHeld(field) && TryResolveSlot(field, out value)
+            ? field < _slots.Length && TryResolveSlot(field, out value)
             : TryGetSlot(fields[field], out var slot) && TryResolveSlot(slot, out value);
     }
 
@@ -196,35 +192,61 @@ public sealed class ObjectInstance : IObjectInstance
     public bool TryGetBinding(Symbol field, [NotNullWhen(true)][MaybeNullWhen(false)] out IBindingHandle? value)
     {
         value = null;
-        return TryGetSlot(field, out var slot) && _slots[slot].Initial is null && TryResolveSlot(slot, out value);
+        return TryGetSlot(field, out var slot) && _slots[slot] is not (null or VBTypedValue or RecordBytes { IsMade: false }) && TryResolveSlot(slot, out value);
     }
 
-    // the binding of the field in slot: the cell it holds, made of its initial value the first time it is asked for, or what is bound at the address it was
-    // given.
+    /// <summary>
+    /// What compiled code reads and writes a field of a record in, the record being the field numbered <paramref name="field"/> among <see cref="Fields"/>:
+    /// its bytes, while nothing asked for the record.
+    /// </summary>
+    /// <param name="field">The number of the field.</param>
+    /// <returns><see langword="null"/> when the field is held any other way: its binding is asked for (<see cref="TryResolve(int, out IBindingHandle?)"/>).</returns>
+    internal RecordBytes? RecordBytesOf(int field)
+    {
+        if ((uint)field >= (uint)_slots.Length || field >= _layout.Fields.Length)
+        {
+            return null;
+        }
+
+        ref var held = ref _slots[field];
+        if (held is null && _layout.StartOf(field).Record is { } start)
+        {
+            held = new RecordBytes(start);
+        }
+
+        return held as RecordBytes;
+    }
+
+    // the binding of the field in slot: the cell it holds, made the first time it is asked for, or what is bound at the address it was given.
     private bool TryResolveSlot(int slot, [NotNullWhen(true)] out IBindingHandle? value)
     {
-        ref var held = ref _slots[slot];
-        if (held.Initial is not null)
+        if (_slots[slot] is Placed placed)
         {
-            value = CellOf(ref held);
-            return true;
+            return _layout.Storage.TryRead(placed.Address, out value);
         }
 
-        if (held.Cell is { } cell)
-        {
-            value = cell;
-            return true;
-        }
-
-        return _storage.TryRead(held.Address, out value);
+        value = CellOf(slot);
+        return true;
     }
 
-    // the cell of a field that holds its initial value, which it holds from then on: a field of a scalar type (or a Variant holding one) is held as a payload,
+    // the cell of a field that was given no address, which it holds from then on: a field of a scalar type (or a Variant holding one) is held as a payload,
     // as a local is (Frames.CallStackFrame.CellFor), which the code of the class evaluates its fields on.
-    private static IBindingHandle CellOf(ref Slot held)
+    private IBindingHandle CellOf(int slot)
     {
-        var cell = Frames.CallStackFrame.CellFor(held.Initial!);
-        held = held with { Cell = cell, Initial = null };
+        ref var held = ref _slots[slot];
+        if (held is IBindingHandle known)
+        {
+            return known;
+        }
+
+        var cell = held switch
+        {
+            VBTypedValue initial => Frames.CallStackFrame.CellFor(initial),
+            RecordBytes bytes => bytes.Cell,
+            _ when _layout.StartOf(slot) is { Shared: { } shared } => Frames.CallStackFrame.CellFor(shared),
+            _ => new RecordBytes(_layout.StartOf(slot).Record!).Cell,
+        };
+        held = cell;
         return cell;
     }
 
@@ -242,26 +264,25 @@ public sealed class ObjectInstance : IObjectInstance
             return false;
         }
 
-        ref var held = ref _slots[slot];
-        var cell = held.Initial is not null ? CellOf(ref held) : held.Cell;
-        if (cell is null)
+        if (_slots[slot] is Placed placed)
         {
-            address = held.Address;
+            address = placed.Address;
             return true;
         }
 
         // the cell is bound at its address, and read there from then on: something other than a cell may be bound at an address (a POKE rebinds one that is
         // not a cell), which a slot that held the cell would not see.
+        var cell = CellOf(slot);
         if (cell is Frames.IAddressedCell { Address: { } bound })
         {
             address = bound;
         }
-        else if (!_storage.TryAllocate(held.Size, cell, out address))
+        else if (!_layout.Storage.TryAllocate(slot < _layout.Fields.Length ? _layout.StartOf(slot).Size : _added!.Slots[field.SemanticId].Size, cell, out address))
         {
             return false;
         }
 
-        held = new Slot(true, null, null, address, 0);
+        _slots[slot] = new Placed(address);
         return true;
     }
 
@@ -278,39 +299,37 @@ public sealed class ObjectInstance : IObjectInstance
         }
 
         _slots = [];
-        _added = null;
+        _added?.Slots.Clear();
     }
 
     // a field is found by its number in the layout, or among those declared since; a slot of a layout is the object's only while it holds its fields
     // (ReleaseAll).
     private bool TryGetSlot(Symbol field, out int slot)
-        => (_layout.TryGetSlot(field, out slot) || _added is { } added && added.TryGetValue(field.SemanticId, out slot)) && IsHeld(slot);
-
-    private bool IsHeld(int slot) => (uint)slot < (uint)_slots.Length && _slots[slot].IsHeld;
-
-    // the address a field was given: by the object, or by a ByRef parameter of a call that was given the field's cell and asked for its address. A field
-    // that holds its initial value was given none.
-    private void Free(in Slot held)
     {
-        if (!held.IsHeld || held.Initial is not null)
+        if (!_layout.TryGetSlot(field, out slot))
         {
-            return;
+            if (_added is not { } added || !added.Slots.TryGetValue(field.SemanticId, out var found))
+            {
+                return false;
+            }
+
+            slot = found.Slot;
         }
 
-        if (held.Cell is null)
-        {
-            _ = _storage.TryDeallocate(held.Address);
-        }
-        else if (held.Cell is Frames.IAddressedCell { Address: { } given })
-        {
-            _ = _storage.TryDeallocate(given);
-        }
+        return slot < _slots.Length;
     }
 
-    // a field of the object: its initial value until its binding is asked for, then its cell until it is given an address, and the address from then on.
-    // Size: what it is given an address for.
-    private readonly record struct Slot(bool IsHeld, IBindingHandle? Cell, VBTypedValue? Initial, MemoryAddress Address, int Size)
+    // the address a field was given: by the object, or by a ByRef parameter of a call that was given the field's cell and asked for its address. A field
+    // whose cell nothing asked for was given none.
+    private void Free(object? held)
     {
-        public static Slot Holding(VBTypedValue value) => new(true, null, value, default, value.Size);
+        if (held is Placed placed)
+        {
+            _ = _layout.Storage.TryDeallocate(placed.Address);
+        }
+        else if (held is Frames.IAddressedCell { Address: { } given })
+        {
+            _ = _layout.Storage.TryDeallocate(given);
+        }
     }
 }

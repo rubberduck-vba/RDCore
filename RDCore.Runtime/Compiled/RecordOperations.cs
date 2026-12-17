@@ -33,7 +33,16 @@ public static class RecordOperations
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static object? RecordIn(object? holder)
         => holder is IBindingHandle { Value: VBRuntimeValue<VBRuntimeUserDefinedTypeValue> boxed } ? boxed.StoredValue.UserDefinedType
-            : holder as VBUserDefinedTypeValue;
+            : holder is RecordBytes bytes ? RecordIn(bytes.Cell) : holder as VBUserDefinedTypeValue;
+
+    /// <summary>
+    /// What the scalar fields of the record held in <paramref name="holder"/> are read and written in, by their places: the record
+    /// (<see cref="RecordIn"/>), or its bytes while nothing asked for the record of an object's field (<see cref="RecordBytes"/>).
+    /// </summary>
+    /// <param name="holder">The cell of the record, its bytes, or the record itself.</param>
+    /// <returns><see langword="null"/> when the holder holds no record.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static object? PlacesIn(object? holder) => holder is RecordBytes ? holder : RecordIn(holder);
 
     /// <summary>
     /// The record the field at <paramref name="index"/> of <paramref name="record"/> holds, a field declared as a record type: the field itself, whose own
@@ -172,6 +181,17 @@ public static class RecordOperations
     private static bool TryRead(object? record, int place, ScalarKind kind, out ScalarPayload payload)
     {
         payload = default;
+        if (record is RecordBytes fresh)
+        {
+            if (fresh.TryGetBytes(out var bytes, out var shape) && shape.TryReadBytes(bytes, place, ScalarKinds.EncodingOf(kind), out var read, out var fraction))
+            {
+                payload = new ScalarPayload(ScalarKinds.TypeOf(kind), read, fraction);
+                return true;
+            }
+
+            record = RecordIn(fresh);
+        }
+
         if (record is not VBUserDefinedTypeValue held)
         {
             return false;
@@ -198,6 +218,17 @@ public static class RecordOperations
     // other is a field of the record itself, at the place of its position, as TryRead reads it.
     private static bool TryWrite(object? record, int place, ScalarKind kind, ScalarPayload payload)
     {
+        if (record is RecordBytes fresh)
+        {
+            if (fresh.TryGetBytes(out var bytes, out var shape)
+                && shape.TryWriteBytes(bytes, place, ScalarKinds.EncodingOf(kind), payload.Integral, payload.Floating))
+            {
+                return true;
+            }
+
+            record = RecordIn(fresh);
+        }
+
         if (record is not VBUserDefinedTypeValue held)
         {
             return false;

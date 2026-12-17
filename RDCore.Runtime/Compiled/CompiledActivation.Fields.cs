@@ -47,6 +47,11 @@ public sealed partial class CompiledActivation
         }
 
         var index = known.Indices[number];
+        if (index >= 0 && instance is ObjectInstance live && live.RecordBytesOf(index) is { } bytes)
+        {
+            return bytes;
+        }
+
         return (index < 0 ? instance.TryResolve(field.Symbol, out var held) : instance.TryResolve(index, out held)) ? CellOfKind(field, held) : null;
     }
 

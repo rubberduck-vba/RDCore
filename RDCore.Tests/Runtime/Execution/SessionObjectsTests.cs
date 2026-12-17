@@ -45,6 +45,20 @@ public sealed class SessionObjectsTests
     public void RemoveRef_UnknownInstance_ReturnsZero_DoesNotThrow()
         => Assert.AreEqual(0, new SessionObjects().RemoveRef(new VBRuntimeObjectId(), Handle()));
 
+    // a reference taken to an object that is gone is no reference to the one made after it.
+    [TestMethod]
+    public void AddRef_ToAnObjectThatWasRemoved_IsNotCounted()
+    {
+        var sut = new SessionObjects();
+        var gone = sut.CreateObject();
+        Assert.IsTrue(sut.TryRemoveObject(gone));
+
+        sut.AddRef(gone, Handle());
+
+        Assert.AreEqual(0, sut.RefCount(gone));
+        Assert.AreEqual(0, sut.RefCount(sut.CreateObject()));
+    }
+
     [TestMethod]
     public void RemoveRef_HandleNeverAdded_DoesNotUnderflowTheCount()
     {

@@ -38,7 +38,7 @@ internal static class ExternalObjectCreation
     public static RuntimeSemanticsEvaluationResult? Create(
         IRuntimeSession session, VBClassModuleSymbol classModule, VBRuntimeObjectId objectId, SourceLocation site)
     {
-        if (!IsExternal(classModule) || session.External is not { } external)
+        if (!ClassTraits.Of(classModule).IsExternal || session.External is not { } external)
         {
             return null;
         }

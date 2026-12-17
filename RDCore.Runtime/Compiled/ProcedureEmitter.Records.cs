@@ -60,7 +60,7 @@ internal sealed partial class ProcedureEmitter
     private void LoadPlaceOf(FieldPath field)
     {
         _il.Emit(OpCodes.Ldloc, _records[field.Holder]);
-        _il.Emit(OpCodes.Call, Records.GetMethod(nameof(RecordOperations.RecordIn))!);
+        _il.Emit(OpCodes.Call, Records.GetMethod(nameof(RecordOperations.PlacesIn))!);
         _il.Emit(OpCodes.Ldc_I4, field.Place);
     }
 
