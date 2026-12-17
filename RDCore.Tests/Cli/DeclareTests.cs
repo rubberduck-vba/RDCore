@@ -287,6 +287,7 @@ public sealed class DeclareTests
     // what MS-VBA would not survive: a function declared wrongly - here, told to copy from an address that is no memory at all - takes down the process that
     // called it. That is the external host, not the one that owns the session: the program is told, as error 49, and goes on, and the next call starts another.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AFunctionThatTakesDownTheProcessThatCalledIt_IsBadDllCallingConvention_AndTheProgramGoesOn()
     {
         using var host = RDCore.Tests.External.ExternalHosts.New();

@@ -33,6 +33,7 @@ public sealed class UserFormAutomationPolicyTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow(false, DisplayName = "in the process")]
     [DataRow(true, DisplayName = "through an external host")]
     public async Task TheFormsOwnMembers_Run(bool external)
@@ -50,6 +51,7 @@ public sealed class UserFormAutomationPolicyTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow(false, DisplayName = "in the process")]
     [DataRow(true, DisplayName = "through an external host")]
     public async Task TheDesignersControls_Run(bool external)
@@ -64,6 +66,7 @@ public sealed class UserFormAutomationPolicyTests
 
     // ExampleView has 13 controls of its designer's.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow(false, DisplayName = "in the process")]
     [DataRow(true, DisplayName = "through an external host")]
     public async Task WhatAFormHandsOutOfItsOwnLibrary_Runs(bool external)

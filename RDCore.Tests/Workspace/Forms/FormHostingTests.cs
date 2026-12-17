@@ -101,6 +101,7 @@ public sealed class FormHostingTests
 
     // the form object's Left, Top, Width and Height are its window's, which the form host has: a Single, as in Excel, read and written without an error.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow(false, DisplayName = "in the process")]
     [DataRow(true, DisplayName = "through an external host")]
     public async Task AFormsLeftTopWidthAndHeight_AreItsWindows(bool external)
@@ -177,6 +178,7 @@ public sealed class FormHostingTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AForm_ThroughAnExternalHost_IsHostedThere()
     {
         RequireMicrosoftForms();
@@ -271,6 +273,7 @@ public sealed class FormHostingTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AControlsEvent_ThroughAnExternalHost_RunsTheHandler()
     {
         RequireMicrosoftForms();
@@ -283,6 +286,7 @@ public sealed class FormHostingTests
 
     // what an object answers to is asked of it where it lives: in the external host (observed in Excel).
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AControl_ThroughAnExternalHost_IsTheExtenderItIsWrappedIn()
     {
         RequireMicrosoftForms();
@@ -296,6 +300,7 @@ public sealed class FormHostingTests
 
     // a modal Show waits; a click on the form while it does is the answer to that call, and runs UserForm_Click inside it - which hides the form, which ends the wait.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow(false, DisplayName = "in the process")]
     [DataRow(true, DisplayName = "through an external host")]
     public async Task AClickOnAModalForm_RunsItsHandler_WhichCanHideIt(bool external)
@@ -343,6 +348,7 @@ public sealed class FormHostingTests
 
     // the close button asks the form (QueryClose, vbFormControlMenu = 0), which unloads it as Unload does - which ends a modal Show; a QueryClose that cancels keeps it.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow(false, DisplayName = "in the process")]
     [DataRow(true, DisplayName = "through an external host")]
     public async Task TheCloseButton_AsksTheForm_ThenUnloadsIt(bool external)
@@ -373,6 +379,7 @@ public sealed class FormHostingTests
 
     // a class that holds the form in a WithEvents variable, assigned once the form is hosted: the close button still asks the form, which ends its Show.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow(false, DisplayName = "in the process")]
     [DataRow(true, DisplayName = "through an external host")]
     public async Task TheCloseButton_OfAFormAClassHoldsWithEvents_AsksTheForm(bool external)
@@ -593,6 +600,7 @@ public sealed class FormHostingTests
     // the Cancel argument is Microsoft Forms' object, in the external host, which the handler's assignment reaches across the process; the SetFocus whose move is
     // cancelled fails, as Excel's does.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AChangeNothingPumped_ThroughAnExternalHost_IsTheNextUpdate()
     {
         // E09 where the forms are: the external host holds their messages while the program runs, and DoEvents (Go's) dispatches them.
@@ -646,6 +654,7 @@ public sealed class FormHostingTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AChangeNothingPumped_ThroughAnExternalHostTheFirstFormStarts_IsTheNextUpdate()
     {
         // the host the session got ready as it was composed is not up when the program creates its first form, which starts it: the program runs, and the forms'
@@ -666,6 +675,7 @@ public sealed class FormHostingTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task TheExtendersEvents_ThroughAnExternalHost_AreCancelled()
     {
         RequireMicrosoftForms();
@@ -800,6 +810,7 @@ public sealed class FormHostingTests
 
     // the dispatch identifier an event is raised with crosses from the external host with it, and the sink's Cancel is Microsoft Forms' object there.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task ASinkConnectedToAControl_ThroughAnExternalHost_IsCalledByTheIdentifierTheEventIsRaisedWith()
     {
         RequireMicrosoftForms();

@@ -185,6 +185,7 @@ public sealed class SessionObjectTests
     // a server that holds what it is given and gives it back: WMI's named values, which every Windows machine has. The Scripting library's Dictionary is the
     // platform's own, which no server holds.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [OSCondition(OperatingSystems.Windows)]
     [DataRow(false, DisplayName = "in the process")]
     [DataRow(true, DisplayName = "through an external host")]

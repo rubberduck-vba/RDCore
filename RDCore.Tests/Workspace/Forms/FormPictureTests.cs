@@ -77,6 +77,7 @@ public sealed class FormPictureTests
         => Assert.IsTrue(expected.SequenceEqual(printed), $"printed [{string.Join(" | ", printed)}], expected [{string.Join(" | ", expected)}]");
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow(false, DisplayName = "in the process")]
     [DataRow(true, DisplayName = "through an external host")]
     public async Task APictureGivenToAControl_IsTheProgramsOwnWhenItIsReadBack(bool external)
@@ -88,6 +89,7 @@ public sealed class FormPictureTests
 
     // an RD-VBA addition: OLE reads no PNG, so the server is given an icon of the PNG's pixels; the program reads back its own picture, a bitmap.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow(false, DisplayName = "in the process")]
     [DataRow(true, DisplayName = "through an external host")]
     public async Task APng_IsGivenToAControl_AndToTheForm(bool external)
