@@ -693,7 +693,7 @@ public sealed partial class RuntimeExpressionEvaluator
             var effective = ScalarKinds.Of(plan.EffectiveType);
             return new(plan.OperandDestination, ScalarKinds.Of(plan.OperandDestination), plan.EffectiveType, effective,
                 effective is { } kind && PayloadOperations.IsWholeKind(kind) && PayloadOperations.IsWholeKind(left) && PayloadOperations.IsWholeKind(right)
-                    && !VariantOperators.IsLogical(@operator));
+                    && !VariantOperators.IsComparison(@operator) && !VariantOperators.IsLogical(@operator));
         }
     }
 

@@ -111,7 +111,7 @@ public sealed class CompiledVariantElementInPlaceTests
             "    Debug.Print S",
             "End Sub"),
             classes: [("Noisy", ModuleWorkspace.ClassModule("Noisy", "Private Sub Class_Terminate()", "    Debug.Print \"gone\"", "End Sub"))],
-            expected: "| gone | assigned | 10 |");
+            expected: "| gone ; assigned ; 10 |");
 
     // arithmetic on two whole numbers is done in the wider of their types, and a result past its range is the next type's (MS-VBAL §5.6.9.3); a division by
     // zero is error 11.
@@ -138,5 +138,5 @@ public sealed class CompiledVariantElementInPlaceTests
             "    On Error Resume Next",
             "    A(2) = A(2) \\ 0",
             "    Debug.Print Err.Number & TypeName(A(2))",
-            "End Sub"), expected: "| Integer300,Long233,Long7,LongLong5,Long60000,Double4900000000,Long-69700,LongLong1500, | 11Long |");
+            "End Sub"), expected: "| Integer300,Long233,Long7,LongLong5,Long60000,Double4900000000,Long-69700,LongLong1500, ; 11Long |");
 }
