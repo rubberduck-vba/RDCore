@@ -42,11 +42,9 @@ internal sealed partial class ProcedureAnalysis
     // held elsewhere (HeldArray): an array field of a record, or the array a Variant of the activation holds.
     private CompiledArray? ArrayOf(BoundNode node)
     {
-        // an array field of a record that is an element of an array is the interpreter's in an instruction that calls inside an expression: no node of the
-        // instruction has the subscripts of the record, which the call may change (ReadAndPassed).
         if (node is BoundMember && RecordFieldOf(node) is ({ } path, VBArrayType { ItemType: var fieldItem }))
         {
-            return path.Subscripts is null || _nesting is null ? HeldArrayOf(new HeldArray(path, null), fieldItem) : null;
+            return HeldArrayOf(new HeldArray(path, null), fieldItem);
         }
 
         if (node is BoundVariable held && VariantSlotOf(held) is { } variant)

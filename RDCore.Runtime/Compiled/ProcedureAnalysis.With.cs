@@ -35,8 +35,7 @@ internal sealed partial class ProcedureAnalysis
                 step = new WithStep(instruction.Offset, Source: null) { Record = subject };
             }
         }
-        // an object field of an element is the interpreter's, whose block locks the array the element is of.
-        else if (ObjectFieldOf(target) is { Subscripts: null } field)
+        else if (ObjectFieldOf(target) is { } field)
         {
             step = new WithStep(instruction.Offset, new ObjectFieldNode(field));
         }

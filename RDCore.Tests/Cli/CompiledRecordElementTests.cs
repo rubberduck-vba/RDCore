@@ -280,9 +280,9 @@ public sealed class CompiledRecordElementTests
             "    Small = Small + 5",
             "End Sub"), Classes, expected: " 2  5  102  206  10  306  614  15  714 ");
 
-    // a With of what an element's field holds locks the array until its End With, as a With of the element does (MS-VBAL §5.4.2.21).
+    // a With of the object an element's field holds is a block of that object, not of the element: the array is free to be redimensioned in it.
     [TestMethod]
-    public async Task AWithOfAnObjectAnElementsFieldHolds_LocksTheArrayAsTheInterpreterDoes()
+    public async Task AWithOfTheObjectAnElementsFieldHolds_LeavesTheArrayFree()
         => await AssertAlikeAsync(Module(
             "Public Sub Main()",
             "    Dim Items() As TItem",
@@ -294,5 +294,21 @@ public sealed class CompiledRecordElementTests
             "        ReDim Preserve Items(1 To 5)",
             "        Debug.Print Err.Number; .Size; UBound(Items)",
             "    End With",
-            "End Sub"), Classes);
+            "End Sub"), Classes, expected: " 0  3  5 ");
+
+    // a With of a record an element holds is the interpreter's to open, which locks the array (MS-VBAL §5.4.2.21); what the block reads and writes is
+    // compiled, wherever the subscript goes.
+    [TestMethod]
+    public async Task AWithOfARecordAnElementHolds_IsOfTheElementItWasOpenedWith()
+        => await AssertCompiledAsync(" 10  5  0 ", "Main",
+            "Public Sub Main()",
+            "    Dim Items(1 To 2) As TItem, K As Long",
+            "    K = 1",
+            "    With Items(K).At",
+            "        K = 2",
+            "        .X = 5",
+            "        Items(1).N = .X * 2",
+            "    End With",
+            "    Debug.Print Items(1).N; Items(1).At.X; Items(2).At.X",
+            "End Sub");
 }

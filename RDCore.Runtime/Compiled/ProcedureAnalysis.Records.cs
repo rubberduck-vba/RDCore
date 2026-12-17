@@ -152,9 +152,8 @@ internal sealed partial class ProcedureAnalysis
     }
 
     // an object field of a record of the activation (RecordFieldOf), as compiled code reads and Sets it: in the cell the record holds its object in.
-    // One of an element of an array is not, in an instruction that calls inside an expression: its subscripts are read again after the call.
     private FieldPath? ObjectFieldOf(BoundNode node)
-        => RecordFieldOf(node) is var (path, type) && IsObjectType(type) && (path.Subscripts is null || _nesting is null) ? path : null;
+        => RecordFieldOf(node) is var (path, type) && IsObjectType(type) ? path : null;
 
     // MS-VBAL §5.4.3.9 with a <member-access-expression> target whose owner is a record, as SetField assigns it: the object field Set-coerced to its
     // declared type at run time, given what TryObjectSource reads.
