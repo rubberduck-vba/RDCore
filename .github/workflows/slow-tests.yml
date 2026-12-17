@@ -1,7 +1,8 @@
 name: Slow Tests
 
-# the tests of the Slow category (RDCore.Tests/TestCategories.cs), which Build and Test, Test Modes and Release leave out: the end-to-end classes that
-# start the platform's processes, and the tests whose subject takes long to cover. Run on demand, from the Actions tab, so that they keep running.
+# the tests of the Slow category (RDCore.Tests/TestCategories.cs), which Build and Test, Test Modes and Release leave out: every test that starts a
+# process (the platform's, an external host, a built program), and the tests whose subject takes long to cover. Run on demand, on Linux and Windows,
+# from the Actions tab, so that they keep running.
 on:
  workflow_dispatch:
 
@@ -10,10 +11,18 @@ permissions:
 
 jobs:
  slow-tests:
-  runs-on: ubuntu-latest
+  runs-on: ${{ matrix.os }}
   timeout-minutes: 90
+  strategy:
+   fail-fast: false
+   matrix:
+    os: [ubuntu-latest, windows-latest]
 
   steps:
+   - name: Configure line endings
+     if: runner.os == 'Windows'
+     run: git config --global core.autocrlf true
+
    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
      with:
       persist-credentials: false
@@ -22,6 +31,12 @@ jobs:
      uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
      with:
       dotnet-version: 11.0
+
+   # ANTLR 4.6.6 (RDCore.Parsing) runs the Java tool at build time: the same Java on every system
+   - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+     with:
+      distribution: temurin
+      java-version: '21'
 
    # as Build and Test runs the others: Debug interpreted, Release compiled
    - name: Build (Debug)
@@ -42,7 +57,7 @@ jobs:
      if: failure()
      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
      with:
-      name: blame-slow-tests
+      name: blame-slow-tests-${{ matrix.os }}
       path: |
        **/TestResults/**/Sequence_*.xml
        **/TestResults/**/*.dmp
