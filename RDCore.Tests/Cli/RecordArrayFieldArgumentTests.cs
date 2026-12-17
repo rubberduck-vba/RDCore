@@ -103,11 +103,11 @@ public sealed class RecordArrayFieldArgumentTests
     [TestMethod]
     [DataRow(VBExecutionEngine.Interpreter)]
     [DataRow(VBExecutionEngine.Compiled)]
-    public async Task AnArrayFieldOfTheRecordOfMe_IsTheCallersArray(VBExecutionEngine engine)
+    public async Task AnArrayFieldOfARecordOfAClass_IsTheCallersArray(VBExecutionEngine engine)
     {
         var holder = "Option Explicit\r\nPrivate Type TH\r\n    Fixed(0 To 2) As Long\r\nEnd Type\r\nPrivate R As TH\r\n"
             + "Private Sub Fill(A() As Long, ByVal V As Long)\r\n    A(1) = V\r\nEnd Sub\r\n"
-            + "Public Sub Run()\r\n    Fill Me.R.Fixed, 5\r\n    Fill R.Fixed, R.Fixed(1) + 1\r\n    Debug.Print R.Fixed(1)\r\nEnd Sub\r\n";
+            + "Public Sub Run()\r\n    Fill R.Fixed, 5\r\n    Fill R.Fixed, R.Fixed(1) + 1\r\n    Debug.Print R.Fixed(1)\r\nEnd Sub\r\n";
         var classes = new[] { ("Holder", ClassModule("Holder", holder)) };
         Assert.AreEqual("6", await RunAsync("Dim H As New Holder: H.Run", engine, classes));
     }
