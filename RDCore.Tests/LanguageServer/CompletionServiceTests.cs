@@ -293,6 +293,8 @@ public sealed class CompletionServiceTests
         End Sub
         Public Function Drum() As Long
         End Function
+        Public Function Mix(ByVal First As Shade, ByVal Second As Shade) As Long
+        End Function
         """;
 
     private async Task<CompletionList> ListAsync(string line, string? triggerCharacter = null)
@@ -385,6 +387,60 @@ public sealed class CompletionServiceTests
         {
             Assert.AreEqual("Dark", items[0].Label);
         }
+    }
+
+    // the Enum's constants come first for the argument of a function too, as the ( or the , that starts it is typed: in an assignment, a condition, another
+    // call's argument, a member of a module, a With block, the second argument, and a library's function.
+    [TestMethod]
+    [DataRow("x = Mix(|", "(", "Dark")]
+    [DataRow("If Mix(|", "(", "Dark")]
+    [DataRow("Stroke Mix(|", "(", "Dark")]
+    [DataRow("x = Painter.Mix(|", "(", "Dark")]
+    [DataRow("x = Mix(Dark,|", ",", "Dark")]
+    [DataRow("x = Mix(Dark, |", " ", "Dark")]
+    [DataRow("x = MsgBox(\"a\",|", ",", "vbAbortRetryIgnore")]
+    public async Task AFunctionsEnumArgument_IsOfferedTheConstants_First_WhereTheTriggerCharacterStartsIt(string line, string trigger, string first)
+    {
+        var items = (await ListAsync(line, trigger)).Items.ToList();
+
+        Assert.AreEqual(first, items.FirstOrDefault()?.Label, string.Join(", ", items.Take(5).Select(item => item.Label)));
+    }
+
+    // the same in a With block is answered something else today (a gap found 12-17, not the space or the comma of this part): the call `.Mix(` is not bound to
+    // its parameters in a With block.
+    [TestMethod]
+    [Ignore("a member call in a With block is not bound for its Enum argument: card obs1212-with-block-enum-argument")]
+    public async Task AFunctionsEnumArgument_InAWithBlock_IsOfferedTheConstants_First()
+    {
+        var items = (await ListAsync("With Painter\r\n        .Mix(|", "(")).Items.ToList();
+
+        Assert.AreEqual("Dark", items.FirstOrDefault()?.Label, string.Join(", ", items.Take(5).Select(item => item.Label)));
+    }
+
+    // a space a client asks on, after a word the statement cannot end at, lists the short set that goes on with it: the types after As, the classes after New, the
+    // word after Exit and On Error. Where the line may end (Dim x |), a list would be taken on Enter, and nothing is answered.
+    [TestMethod]
+    [DataRow("Dim x As |", " ", "Long")]
+    [DataRow("Set c = New |", " ", "Collection")]
+    [DataRow("Exit |", " ", "Sub")]
+    [DataRow("On Error |", " ", "GoTo", "Resume")]
+    public async Task ASpaceAfterAWordTheStatementCannotEndAt_IsAnsweredTheWordsThatGoOn(string line, string trigger, params string[] listed)
+    {
+        var items = (await ListAsync(line, trigger)).Items.Select(item => item.Label).ToList();
+
+        Assert.IsTrue(listed.All(items.Contains), string.Join(", ", items.Take(8)));
+        if (listed.Length > 1 || listed[0] == "Sub")
+        {
+            CollectionAssert.AreEquivalent(listed, items);
+        }
+    }
+
+    [TestMethod]
+    [DataRow("Dim x |", " ")]
+    [DataRow("Dim x As,|", ",")]
+    public async Task AnArgumentTriggerCharacter_IsAnsweredNothing_WhereTheLineMayEndOrNoWordIsRequired(string line, string trigger)
+    {
+        Assert.AreEqual(0, (await ListAsync(line, trigger)).Items.Count());
     }
 
     // ---- named arguments: the parameters not given yet, as `Name:=` (MS-VBAL §5.6.13.1, §5.3.1.11) ----
