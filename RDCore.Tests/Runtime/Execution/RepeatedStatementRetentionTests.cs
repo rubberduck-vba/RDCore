@@ -1,0 +1,111 @@
+using NSubstitute;
+using RDCore.Parsing;
+using RDCore.Runtime.Execution;
+using RDCore.Runtime.LanguageCore.Instructions;
+using RDCore.Runtime.LanguageCore.StdLib;
+using RDCore.Runtime.Semantics;
+using RDCore.SDK.Model;
+using RDCore.SDK.Model.AST.Declarations;
+using RDCore.SDK.Model.AST.Statements;
+using RDCore.SDK.Model.Source;
+using RDCore.SDK.Model.Symbols;
+using RDCore.SDK.Model.Symbols.Abstract;
+using RDCore.SDK.Model.Symbols.VBProject;
+using RDCore.SDK.Model.Types;
+using RDCore.SDK.Model.Types.Abstract;
+using RDCore.SDK.Model.Types.Complex;
+using RDCore.SDK.Runtime;
+using RDCore.SDK.Runtime.Abstract.Execution;
+using RDCore.SDK.Runtime.Shared;
+
+namespace RDCore.Tests.Runtime.Execution;
+
+/// <summary>
+/// What the evaluator keeps of a statement - the bound trees of its expressions, how the arguments of its calls map to parameters - is kept once, however
+/// often the statement runs. A statement that gives the evaluator a node or a list made for the occasion is a new one to it each time: it is decided again,
+/// and what is kept of each run stays until the program ends.
+/// </summary>
+[TestClass]
+[TestCategory("RD-VBAL §5.0.3 Semantic Analysis")]
+public sealed class RepeatedStatementRetentionTests
+{
+    private static readonly Uri Root = new("file://rdcore-test");
+    private static readonly SourceRange R = SourceRange.Empty;
+
+    private sealed class Provider(IEnumerable<Symbol> symbols) : ISymbolProvider
+    {
+        public IEnumerable<Symbol> ProvideSymbols() => symbols;
+    }
+
+    private static InstructionList Lower(params string[] procedureBody)
+    {
+        var parse = new ModuleParser().Parse(new Uri("file:///c:/ws/Mod1.bas"), $"Sub Foo()\r\n{string.Join("\r\n", procedureBody)}\r\nEnd Sub\r\n");
+        Assert.IsTrue(parse.IsSuccess, string.Join("; ", parse.SyntaxErrors.Select(error => error.Verbose)));
+
+        return InstructionListLowering.Lower(new StatementBlock([.. parse.SyntaxTree!.Children.OfType<MemberDeclarationNode>().Single().Children])).InstructionList;
+    }
+
+    // a class with a default member Item(Key), a property Size with a Let, one Other with a Set, an event Changed(Value), and a Sub Go that is the statement:
+    // Main calls it on an object of its own, that many times.
+    private static (int ArgumentSites, int BoundExpressions) KeptAfter(int runs, string statement)
+    {
+        var bodies = new Dictionary<SemanticId, InstructionList>();
+        var own = new VBClassModuleSymbol(Root, Root, "Own");
+        var type = VBClassType.FromClassModule(own);
+
+        TMember Member<TMember>(TMember stub, string[] body, params (string Name, VBType Type)[] parameters) where TMember : VBTypeMemberSymbol
+        {
+            var member = (TMember)(stub with
+            {
+                Parameters = [VBParameterSymbol.ImplicitMe(Root, stub.Uri, R),
+                    .. parameters.Select(parameter => new VBParameterSymbol(Root, stub.Uri, parameter.Name, R, R, ParameterKind.ExplicitByVal, parameter.Type))],
+            });
+            bodies[member.SemanticId] = Lower(body);
+            return member;
+        }
+
+        var item = (VBTypeMemberSymbol)Member(
+            new VBPropertyGetMemberSymbol(Root, own.Uri, ScopeKind.Instance, "Item", R, R, AccessModifier.Public) with { ResolvedType = VBStringType.TypeInfo },
+            ["Item = Key"], ("Key", VBStringType.TypeInfo)).With(SymbolProperties.UserMemId, WellKnownDispIds.Value);
+        var size = Member(new VBPropertyLetMemberSymbol(Root, own.Uri, "Size", ScopeKind.Instance, SymbolKindExt.Property, VBVoidType.TypeInfo, R, R, AccessModifier.Public), [], ("Value", VBLongType.TypeInfo));
+        var other = Member(new VBPropertySetMemberSymbol(Root, own.Uri, "Other", ScopeKind.Instance, SymbolKindExt.Property, VBVoidType.TypeInfo, R, R, AccessModifier.Public), [], ("Value", type));
+        var changed = new VBEventMemberSymbol(Root, own.Uri, "Changed", ScopeKind.Instance, R, R, AccessModifier.Public);
+        changed = changed with { Parameters = [new VBParameterSymbol(Root, changed.Uri, "Value", R, R, ParameterKind.ExplicitByVal, VBLongType.TypeInfo)] };
+        var go = Member(new VBProcedureMemberSymbol(
+            Root, own.Uri, "Go", ScopeKind.Instance, SymbolKindExt.Procedure, VBVoidType.TypeInfo, R, R, AccessModifier.Public), [statement]);
+        own = own with { Members = [item, size, other, changed, go], DefaultInterfaceMembers = [item, size, other, go] };
+
+        var module = new VBStandardModuleSymbol(Root, Root, "Module1");
+        var main = new VBProcedureMemberSymbol(
+            Root, module.Uri, "Main", ScopeKind.Module, SymbolKindExt.Procedure, VBVoidType.TypeInfo, R, R, AccessModifier.Public);
+        main = main with
+        {
+            Locals = [new VBLocalVariableSymbol(main.Uri, main.Uri, "o", ScopeKind.Local, R, R, ResolvedType: VBClassType.FromClassModule(own))],
+        };
+        bodies[main.SemanticId] = Lower("Set o = New Own", "o.Go");
+
+        var session = RuntimeSessionComposer.Compose(new RuntimeEnvironmentProfile(Is64Bit: true, 0, 1252, false), [],
+            [new StdLibSymbolProvider(Root, true), new Provider([module, own, item, size, other, changed, go, main])], output: new RuntimeOutputBuffer());
+        var pipeline = RuntimeExecutionPipeline.Create(session, bodies, Substitute.For<IErrorDetailsRecorder>());
+        for (var run = 0; run < runs; run++)
+        {
+            var outcome = pipeline.Invoker.Invoke(main, session.Symbols.Resolver, []);
+            Assert.IsTrue(outcome.IsSuccess, $"{outcome.ErrorInfo?.Description} (internal error: {outcome.IsInternalError})");
+        }
+
+        return (pipeline.Expressions.ArgumentSites, pipeline.Expressions.BoundExpressions);
+    }
+
+    [TestMethod]
+    [DataRow("RaiseEvent Changed(7)", DisplayName = "an event raised with an argument (MS-VBAL 5.4.2.20)")]
+    [DataRow("Debug.Print Me!Name", DisplayName = "a dictionary access (MS-VBAL 5.6.14)")]
+    [DataRow("Size = 5", DisplayName = "a property of the class's own, let-assigned by its name (MS-VBAL 5.4.3.8)")]
+    [DataRow("Set Other = Me", DisplayName = "a property of the class's own, Set by its name (MS-VBAL 5.4.3.9)")]
+    public void AStatement_IsKeptOnce_HoweverOftenItRuns(string statement)
+    {
+        var once = KeptAfter(1, statement);
+
+        Assert.IsGreaterThan(0, once.ArgumentSites, "the statement makes a call whose arguments are mapped");
+        Assert.AreEqual(once, KeptAfter(20, statement));
+    }
+}
