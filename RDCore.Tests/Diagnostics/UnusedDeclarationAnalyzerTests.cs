@@ -758,6 +758,17 @@ public sealed class UnusedDeclarationAnalyzerTests
         CollectionAssert.AreEqual(await ModuleWorkspace.RunAsync([], program), await ModuleWorkspace.RunAsync([], fixedProgram), "the program prints the same");
     }
 
+    // MS-VBAL §5.4.2.20: the event keeps its name.
+    [TestMethod]
+    public async Task TheFix_LeavesTheNameOfAnEventOfTheParametersName()
+    {
+        string[] before = ["Public Event Changed(ByVal n As Long)", "Public Sub Go(ByVal Changed As Long)", "    Changed = 2", "    RaiseEvent Changed(Changed)", "End Sub"];
+        var fix = Assert.ContainsSingle(await ClassAsync(new AssignedByValParameterAnalyzer(), "Raiser", before)).Fixes?.Edits.SingleOrDefault();
+
+        Assert.IsNotNull(fix);
+        StringAssert.Contains(WithEdits(ModuleWorkspace.ClassModule("Raiser", before), fix), "RaiseEvent Changed(localChanged)");
+    }
+
     [TestMethod]
     [TestCategory(TestCategories.Slow)]
     public async Task TheFix_CopiesTheParameterIntoALocal_AndUsesIt()
