@@ -240,8 +240,9 @@ internal sealed partial class FormPortCode
     private bool IsGivenByValue(ExpressionNode callee, ImmutableArray<ExpressionNode> arguments, SimpleNameExpressionNode name)
     {
         var at = arguments.ToList().FindIndex(argument => ReferenceEquals(argument, name));
-        return at >= 0 && SymbolOf(callee) is VBProcedureMemberSymbol called && at < called.Parameters.Length
-            && called.Parameters[at].ParameterKind == ParameterKind.ExplicitByVal;
+        // a class's member starts with its implicit Me, which no call writes.
+        return at >= 0 && SymbolOf(callee) is VBProcedureMemberSymbol called
+            && called.Parameters.Where(parameter => !parameter.IsImplicitMe).ElementAtOrDefault(at)?.ParameterKind == ParameterKind.ExplicitByVal;
     }
 
     private bool IsCalledWithTheFormsObjects(MemberDeclarationNode procedure, string parameter)

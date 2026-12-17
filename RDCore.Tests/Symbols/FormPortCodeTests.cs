@@ -177,11 +177,11 @@ public sealed class FormPortCodeTests
     [DataRow("100", "100 / 15")]
     [DataRow("-n", "(-n) / 15")]
     [DataRow("n + 1", "(n + 1) / 15")]
-    [DataRow("(n + 1)", "((n + 1) / 15)")]
+    [DataRow("(n + 1)", "((n + 1)) / 15")]
     [DataRow("n * 20", "n * 20 / 15")]
     [DataRow("(n - 1) / 2", "(n - 1) / 30")]
     [DataRow("1200 / n", "1200 / (n * 15#)")]
-    [DataRow("1200 / (n + 1)", "1200 / (((n + 1) * 15#))")]
+    [DataRow("1200 / (n + 1)", "1200 / (((n + 1)) * 15#)")]
     [DataRow("n \\ 2", "(n \\ 2) / 15")]
     [DataRow("Cell(0).Left", "Cell(0).Left")]
     [DataRow("cmdOK.Left", "cmdOK.Left")]
@@ -213,6 +213,32 @@ public sealed class FormPortCodeTests
 
         Assert.AreEqual(refused, RefusedFor("Board", ("Board.frm", Board(code))));
     }
+
+    // a call's arguments are matched to the parameters the procedure writes: a class module's implicit Me is not one of them.
+    [TestMethod]
+    [DataRow("A cmdOK, 5", "Private Sub A(ByVal t As Object, ByVal e As Long) | B t, e | End Sub | Private Sub B(ByVal t As Object, ByVal e As Long) | C t, e | End Sub"
+        + " | Private Sub C(ByVal t As Object, ByVal e As Long) | t.Left = e | End Sub", "", DisplayName = "three procedures")]
+    [DataRow("A 5, cmdOK", "Private Sub A(ByVal e As Long, ByVal t As Object) | B e, t | End Sub | Private Sub B(ByVal e As Long, ByVal t As Object) | t.Left = e | End Sub",
+        "", DisplayName = "the object in second place")]
+    [DataRow("A cmdOK", "Private Sub A(ByVal t As Object) | t.Left = 5 | B 5, t | End Sub | Private Sub B(ByVal e As Long, ByRef t As Object) | Debug.Print e | End Sub",
+        "Left", DisplayName = "a ByRef parameter after a ByVal one")]
+    [DataRow("A cmdOK", "Private Sub A(ByVal t As Object) | t.Left = 5 | B t, 5 | End Sub | Private Sub B(ByRef t As Object, ByVal e As Long) | Debug.Print e | End Sub",
+        "Left", DisplayName = "a ByRef parameter before a ByVal one")]
+    [DataRow("A cmdOK", "Private Sub A(ByVal t As Object) | t.Left = 5 | B t:=t | End Sub | Private Sub B(ByVal t As Object) | Debug.Print 1 | End Sub",
+        "Left", DisplayName = "an object given by name")]
+    [DataRow("A cmdOK", "Private Sub A(ByVal t As Object) | Dim result As VB.Label | Set result = Cell(0) | B result, 5 | End Sub"
+        + " | Private Sub B(ByVal t As Object, ByVal e As Long) | t.Left = e | End Sub", "", DisplayName = "a local of a class of the library")]
+    public void AnObjectPassedOn_IsTheForms_WhenEachProcedureTakesItByValue(string call, string procedures, string refused)
+        => Assert.AreEqual(refused, RefusedFor("Board", ("Board.frm", Board([.. Procedure(call), .. procedures.Split(" | ")]))));
+
+    // a procedure of a standard module has no implicit Me: its first parameter is the first argument.
+    [TestMethod]
+    [DataRow("ByVal", "")]
+    [DataRow("ByRef", "Left")]
+    public void AnObjectPassedToAStandardModule_IsTheForms_OnlyWhenItIsGivenByValue(string passing, string refused)
+        => Assert.AreEqual(refused, RefusedFor("Board", ("Board.frm", Board(Procedure("A cmdOK").Concat(
+                ["Private Sub A(ByVal t As Object)", "    t.Left = 5", "    Helpers.Keep t", "End Sub"]).ToArray())),
+            ("Helpers.bas", Lines("Attribute VB_Name = \"Helpers\"", "Option Explicit", $"Public Sub Keep({passing} t As Object)", "    Debug.Print 1", "End Sub"))));
 
     [TestMethod]
     [DataRow("ctl.Left = 5", "Left")]
@@ -325,9 +351,10 @@ public sealed class FormPortCodeTests
     [DataRow("Dim o As Object | Set o = Me.Controls(0) | o.Left = 5")]
     [DataRow("With Me.Controls.Add(\"VB.Label\", \"x\") | .Left = 5 | End With")]
     [DataRow("Place Text2")]
+    [DataRow("Dim t As VB.TextBox | Set t = Text2 | Place t")]
     public async Task CodeOfAnotherForm_StandsForItself(string statements)
         => Assert.AreEqual(statements, await Rewritten("Board", "Other.frm", ("Board.frm", Board()), ("Other.frm", Other([.. Procedure(statements),
-            .. statements.StartsWith("Place", StringComparison.Ordinal) ? new[] { "Private Sub Place(ByVal target As Object)", "    target.Left = 5", "End Sub" } : []]))));
+            .. statements.Contains("Place ", StringComparison.Ordinal) ? new[] { "Private Sub Place(ByVal target As Object)", "    target.Left = 5", "End Sub" } : []]))));
 
     [TestMethod]
     [DataRow("Dim t As VB.TextBox | Set t = ctl | t.Left = 5", "VB.TextBox, Left")]

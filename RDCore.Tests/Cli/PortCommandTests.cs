@@ -9,6 +9,7 @@ using RDCore.Runtime.Composer;
 using RDCore.Runtime.Semantics;
 using RDCore.SDK.Runtime;
 using RDCore.SDK.Workspace;
+using RDCore.SDK.Workspace.Forms;
 using RDCore.Tests.Runtime.Libraries;
 
 namespace RDCore.Tests.Cli;
@@ -20,6 +21,10 @@ namespace RDCore.Tests.Cli;
 public sealed class PortCommandTests
 {
     private static readonly string Root = Path.Combine(Path.GetTempPath(), "rdcore-cli-port");
+
+    // the command loads the project again for each form, and the second load reads the first one's .rdform: `rdc` registers the reader at start.
+    [ClassInitialize]
+    public static void RegisterTheFormReader(TestContext _) => FormDesigner.Register(RDCore.Forms.Xaml.FormXamlDocumentReader.Instance);
 
     private static string Form(string name, string statement = "Caption = \"x\"") => string.Join("\r\n",
     [
@@ -100,14 +105,14 @@ public sealed class PortCommandTests
     public async Task AFoldersForms_ArePorted_ExceptTheOneThatIsRefused_AndThoseOutsideIt()
     {
         var fileSystem = Files((".rdproj", Project("\"Forms/Board.frm\", \"Forms/Moved.frm\", \"Forms/Options.frm\", \"Outside.frm\"")),
-            ("Forms/Board.frm", Form("Board")), ("Forms/Moved.frm", Form("Moved", "CallByName cmdOK, \"Left\", VbLet, 5")), ("Forms/Options.frm", Form("Options")),
+            ("Forms/Board.frm", Form("Board")), ("Forms/Moved.frm", Form("Moved", "cmdOK.Left = 5").Replace("   Caption         =   \"Moved\"", "   ScaleMode       =   3")), ("Forms/Options.frm", Form("Options")),
             ("Outside.frm", Form("Outside")));
 
         var (exitCode, errors) = await PortAsync(fileSystem, "Forms");
 
         Assert.AreEqual(1, exitCode);
-        Assert.HasCount(1, errors);
-        StringAssert.Contains(errors[0], "Moved.frm 11 (CallByName)");
+        Assert.HasCount(1, errors, string.Join(" || ", errors));
+        StringAssert.Contains(errors[0], "Moved.frm 11 (Left)");
         CollectionAssert.AreEqual(new[] { "Forms/Board.rdform", "Forms/Moved.frm", "Forms/Options.rdform", "Outside.frm" }, await ModulesAsync(fileSystem));
         CollectionAssert.AreEqual(
             new[] { ".rdproj", "Forms/Board.rdform", "Forms/Board.xaml", "Forms/Moved.frm", "Forms/Options.rdform", "Forms/Options.xaml", "Outside.frm" },
