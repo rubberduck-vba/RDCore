@@ -179,10 +179,14 @@ internal sealed class CodeActions(
             && (only is not { Count: > 0 }
                 || only.Any(asked => kind.ToString() == asked || kind.ToString().StartsWith(asked + ".", StringComparison.Ordinal)));
 
+        // a numbered program is read as a module with a header the document does not have (BasicProgramText.HeaderLines), and what the refactorings plan is in the
+        // lines of that module: a program is offered them as it was, under their own kinds, not as the fix of a finding, until the lines are mapped.
+        var isProgram = BasicProgramText.IsProgram(request.TextDocument.Uri.GetFileSystemPath());
+
         // the kind a refactoring that fixes a diagnostic is offered under: a quick fix, as any other fix, unless the client asks for the refactorings only.
         CodeActionKind[] FixKind(CodeActionKind refactoring)
             => split ? []
-             : IsAsked(CodeActionKind.QuickFix) ? [CodeActionKind.QuickFix]
+             : IsAsked(CodeActionKind.QuickFix) && !isProgram ? [CodeActionKind.QuickFix]
              : IsAsked(refactoring) ? [refactoring]
              : [];
 
