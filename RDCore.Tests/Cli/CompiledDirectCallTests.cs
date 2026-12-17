@@ -179,6 +179,43 @@ public sealed class CompiledDirectCallTests
         }
     }
 
+    // the same of the variables given for a record and an array parameter, which the parameters are second names for (MS-VBAL §5.3.1.11): the second call, in
+    // the activation of the first, reads and writes its own.
+    [TestMethod]
+    public async Task ACallMadeInTheLastCallsActivation_ReadsAndWritesTheRecordAndTheArrayItIsGiven()
+    {
+        var (observed, direct, _) = await AssertAlikeAsync(Program(
+            "Private Type Pair",
+            "    A As Long",
+            "End Type",
+            "Public Sub Main()",
+            "    Debug.Print Go()",
+            "End Sub",
+            "Private Function Go() As String",
+            "    Dim p As Pair, q As Pair, x() As Long, y() As Long, r As Long, s As Long",
+            "    ReDim x(1 To 1)",
+            "    ReDim y(1 To 1)",
+            "    p.A = 1",
+            "    q.A = 2",
+            "    x(1) = 10",
+            "    y(1) = 20",
+            "    r = Mix(p, x)",
+            "    s = Mix(q, y)",
+            "    Go = r & \" \" & s & \" \" & p.A & \" \" & q.A & \" \" & x(1) & \" \" & y(1)",
+            "End Function",
+            "Private Function Mix(ByRef t As Pair, ByRef z() As Long) As Long",
+            "    Mix = t.A + z(1)",
+            "    t.A = t.A + 100",
+            "    z(1) = z(1) + 1000",
+            "End Function"), "Go");
+
+        StringAssert.Contains(observed, "| 11 22 101 102 1010 1020 |");
+        if (!CompiledExecution.HandsOverAtRandom)
+        {
+            Assert.AreEqual(2L, direct, "Go calls Mix through its typed entry, which begins an activation again");
+        }
+    }
+
     // a procedure that calls itself calls its own typed entry.
     [TestMethod]
     public async Task AProcedureThatCallsItself_CallsItsOwnTypedEntry()
