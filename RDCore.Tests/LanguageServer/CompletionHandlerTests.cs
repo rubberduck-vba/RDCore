@@ -29,6 +29,15 @@ public sealed class CompletionHandlerTests
     public void AnAt_AsksForTheAnnotations()
         => CollectionAssert.Contains(OptionsOf(new CompletionHandler(Substitute.For<ICompletionService>())).TriggerCharacters!.ToArray(), "@");
 
+    // what a client asks on is what the server announces: a space after a word the statement cannot end at, a `,` and a `(` are asked for only if they are here.
+    [TestMethod]
+    public void ASpaceACommaAndAParenthesis_AskForTheList()
+    {
+        var triggers = OptionsOf(new CompletionHandler(Substitute.For<ICompletionService>())).TriggerCharacters!.ToArray();
+
+        CollectionAssert.AreEquivalent(new[] { ".", "(", ",", " ", "@" }, triggers);
+    }
+
     // the request that follows an incomplete list is triggerKind 3, which may still carry the earlier character: it is asked as a word is.
     [TestMethod]
     [DataRow(CompletionTriggerKind.Invoked, null, null)]

@@ -50,7 +50,8 @@ internal interface ICompletionService
     /// <param name="token">A token that cancels the request.</param>
     /// <param name="triggerCharacter">
     /// The character that had the client ask, when one did (<strong>LSP 3.17</strong> <c>CompletionContext.triggerCharacter</c>): a <c>,</c>, a <c>(</c> or a
-    /// space asks for the list of an argument whose parameter is an <c>Enum</c>, and is answered nothing elsewhere (<see cref="ArgumentTriggerCharacters"/>);
+    /// space asks for the list of an argument whose parameter is an <c>Enum</c> or, for a space, of the word a statement cannot end at, and is answered nothing
+    /// elsewhere (<see cref="ArgumentTriggerCharacters"/>);
     /// a <c>@</c> asks for the annotations legal where it starts an annotation, and is answered nothing elsewhere (<see cref="AnnotationTriggerCharacter"/>).
     /// </param>
     /// <param name="insertReplace">
@@ -104,9 +105,10 @@ internal interface ICompletionService
     Task<SignatureHelp?> SignatureHelpFragmentAsync(string moduleName, string source, Position position, CancellationToken token);
 
     /// <summary>
-    /// The characters that have a client ask for the list of an argument as it starts: after the <c>(</c> of an argument list, after a <c>,</c>, and the space
-    /// that follows either or the name of a call statement. The list is answered only for an argument whose parameter is an <c>Enum</c>; a client that asks
-    /// after any other is answered nothing, as it is not in the middle of a name.
+    /// The characters that have a client ask for a list before a name is started: after the <c>(</c> of an argument list, after a <c>,</c>, and the space
+    /// that follows either or the name of a call statement. The list is answered for an argument whose parameter is an <c>Enum</c>, and for a space after a word
+    /// the statement cannot end at and goes on with a short list (<c>As</c>, <c>New</c>, <c>Exit</c>, <c>On Error</c>: <see cref="CompletionRules.IsWordRequired"/>);
+    /// a client that asks after any other is answered nothing, as it is not in the middle of a name.
     /// </summary>
     static IReadOnlyCollection<string> ArgumentTriggerCharacters { get; } = ["(", ",", " "];
 
@@ -355,9 +357,11 @@ internal sealed class CompletionService(
         var call = context.Kind is CompletionSiteKind.Name or CompletionSiteKind.Member ? SignatureSite.Read(before) : null;
         var argument = context.Kind == CompletionSiteKind.Name ? call : null;
 
-        // asked for by a character typed, a list is only of where an argument's value starts: anywhere else - a space after an operand - it would offer nothing,
-        // and the workspace is not composed for it.
-        if (argumentTrigger && argument?.IsWhereAValueStarts(before) != true)
+        // asked for by a character typed, a list is only of where an argument's value starts, or of where a space follows a word the statement cannot end at, and
+        // goes on with one of a short list (As, New, Exit, On Error): anywhere else - a space after an operand - it would offer nothing, or the whole list at each
+        // space, and the workspace is not composed for it. A comma or a ( is never the second.
+        var required = argumentTrigger && before.EndsWith(' ') && CompletionRules.IsWordRequired(context);
+        if (argumentTrigger && !required && argument?.IsWhereAValueStarts(before) != true)
         {
             return Empty;
         }
@@ -417,8 +421,8 @@ internal sealed class CompletionService(
                 ? CompletionCandidates.ConstantsOf(tree, constantsOf)
                 : [];
         // a ( , or space asks for a list where what is most likely written there is in a tier of its own: not a whole list at each comma, where the names rank
-        // after the rest.
-        if (argumentTrigger && constants.Count == 0 && (names.Candidates.Count == 0 || names.RanksAfterTheOthers))
+        // after the rest. Where a word is required, the list is short and all of it is what can be written.
+        if (argumentTrigger && !required && constants.Count == 0 && (names.Candidates.Count == 0 || names.RanksAfterTheOthers))
         {
             return Empty;
         }
