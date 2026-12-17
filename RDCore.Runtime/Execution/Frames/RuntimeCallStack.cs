@@ -40,7 +40,7 @@ public sealed class RuntimeCallStack : StackManager<CallStackFrame>, ICallStack
     private SpareActivation[] _spares = [];
 
     // where among _spares the activation TakeSpare took last was, for the one pushed next, which goes back there when it returns: nothing else uses a place
-    // while an activation is in it. -1 when the next one pushed is no spare.
+    // while an activation is in it. -1 when the next one pushed is not a spare.
     private int _taken = -1;
 
     // how many activations were made spares so far: each is numbered by it, so the one of a place with the lowest number is the one that left it longest ago.
