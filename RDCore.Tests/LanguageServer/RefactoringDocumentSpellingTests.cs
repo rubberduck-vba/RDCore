@@ -5,6 +5,7 @@ using OmniSharp.Extensions.LanguageServer.Protocol;
 using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using RDCore.LanguageServer.Parsing;
 using RDCore.LanguageServer.Refactoring;
+using RDCore.LanguageServer.Symbols;
 using RDCore.LanguageServer.Workspace;
 using RDCore.LanguageServer.Workspace.Services;
 using RDCore.Parsing;
@@ -89,7 +90,7 @@ public sealed class RefactoringDocumentSpellingTests
     {
         var (service, rename) = Workspace();
         var request = Written(Path.Combine(Root, "Program.bas"), form);
-        var module = rename.ModulesOf(request).Single();
+        var module = (await rename.ComposeAsync(CancellationToken.None))!.ModulesOf(request).Single();
         Console.WriteLine($"SPELLING form={form} request={request.AbsoluteUri} held={module.Document.Id.Uri.ToUri().AbsoluteUri} written={module.WrittenIn.AbsoluteUri}");
 
         var answer = await service.DeclareAsync(request, new SourceRange(3, 9, 3, 9), CancellationToken.None);
