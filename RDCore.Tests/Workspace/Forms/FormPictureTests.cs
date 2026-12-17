@@ -77,10 +77,13 @@ public sealed class FormPictureTests
         => Assert.IsTrue(expected.SequenceEqual(printed), $"printed [{string.Join(" | ", printed)}], expected [{string.Join(" | ", expected)}]");
 
     [TestMethod]
+    public Task APictureGivenToAControl_IsTheProgramsOwnWhenItIsReadBack() => APictureGivenToAControl_IsTheProgramsOwnWhenItIsReadBackAsync(false);
+
+    [TestMethod]
     [TestCategory(TestCategories.Slow)]
-    [DataRow(false, DisplayName = "in the process")]
-    [DataRow(true, DisplayName = "through an external host")]
-    public async Task APictureGivenToAControl_IsTheProgramsOwnWhenItIsReadBack(bool external)
+    public Task APictureGivenToAControl_IsTheProgramsOwnWhenItIsReadBack_ThroughAnExternalHost() => APictureGivenToAControl_IsTheProgramsOwnWhenItIsReadBackAsync(true);
+
+    private async Task APictureGivenToAControl_IsTheProgramsOwnWhenItIsReadBackAsync(bool external)
         => Printed(["Nothing", "0 True True h set type 1 265x529", "True True"], await RunAsync(external,
             "Debug.Print Desc(img.Picture)",
             "Set p = LoadPicture(D & \"bmp24.bmp\")",
@@ -89,10 +92,13 @@ public sealed class FormPictureTests
 
     // an RD-VBA addition: OLE reads no PNG, so the server is given an icon of the PNG's pixels; the program reads back its own picture, a bitmap.
     [TestMethod]
+    public Task APng_IsGivenToAControl_AndToTheForm() => APng_IsGivenToAControl_AndToTheFormAsync(false);
+
+    [TestMethod]
     [TestCategory(TestCategories.Slow)]
-    [DataRow(false, DisplayName = "in the process")]
-    [DataRow(true, DisplayName = "through an external host")]
-    public async Task APng_IsGivenToAControl_AndToTheForm(bool external)
+    public Task APng_IsGivenToAControl_AndToTheForm_ThroughAnExternalHost() => APng_IsGivenToAControl_AndToTheFormAsync(true);
+
+    private async Task APng_IsGivenToAControl_AndToTheFormAsync(bool external)
         => Printed(["0 True True True h set type 1 159x106"], await RunAsync(external,
             "Set p = LoadPicture(D & \"sprite.png\"): Set img.Picture = p",
             "Set o = ExampleView.Controls.Add(\"Forms.Label.1\", \"Label1\"): Set o.Picture = p: Set ExampleView.Picture = p",

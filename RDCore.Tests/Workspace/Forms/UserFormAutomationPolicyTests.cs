@@ -33,10 +33,13 @@ public sealed class UserFormAutomationPolicyTests
     }
 
     [TestMethod]
+    public Task TheFormsOwnMembers_Run() => TheFormsOwnMembers_RunAsync(false);
+
+    [TestMethod]
     [TestCategory(TestCategories.Slow)]
-    [DataRow(false, DisplayName = "in the process")]
-    [DataRow(true, DisplayName = "through an external host")]
-    public async Task TheFormsOwnMembers_Run(bool external)
+    public Task TheFormsOwnMembers_Run_ThroughAnExternalHost() => TheFormsOwnMembers_RunAsync(true);
+
+    private async Task TheFormsOwnMembers_RunAsync(bool external)
     {
         var printed = await RunAsync(external,
             "ExampleView.Caption = \"Changed\"",
@@ -51,10 +54,13 @@ public sealed class UserFormAutomationPolicyTests
     }
 
     [TestMethod]
+    public Task TheDesignersControls_Run() => TheDesignersControls_RunAsync(false);
+
+    [TestMethod]
     [TestCategory(TestCategories.Slow)]
-    [DataRow(false, DisplayName = "in the process")]
-    [DataRow(true, DisplayName = "through an external host")]
-    public async Task TheDesignersControls_Run(bool external)
+    public Task TheDesignersControls_Run_ThroughAnExternalHost() => TheDesignersControls_RunAsync(true);
+
+    private async Task TheDesignersControls_RunAsync(bool external)
     {
         var printed = await RunAsync(external,
             "ExampleView.AmountBox.Text = \"12\"",
@@ -66,10 +72,13 @@ public sealed class UserFormAutomationPolicyTests
 
     // ExampleView has 13 controls of its designer's.
     [TestMethod]
+    public Task WhatAFormHandsOutOfItsOwnLibrary_Runs() => WhatAFormHandsOutOfItsOwnLibrary_RunsAsync(false);
+
+    [TestMethod]
     [TestCategory(TestCategories.Slow)]
-    [DataRow(false, DisplayName = "in the process")]
-    [DataRow(true, DisplayName = "through an external host")]
-    public async Task WhatAFormHandsOutOfItsOwnLibrary_Runs(bool external)
+    public Task WhatAFormHandsOutOfItsOwnLibrary_Runs_ThroughAnExternalHost() => WhatAFormHandsOutOfItsOwnLibrary_RunsAsync(true);
+
+    private async Task WhatAFormHandsOutOfItsOwnLibrary_RunsAsync(bool external)
     {
         var printed = await RunAsync(external,
             "Debug.Print ExampleView.Controls.Count",

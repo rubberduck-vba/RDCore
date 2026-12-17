@@ -19,6 +19,10 @@ jobs:
     os: [ubuntu-latest, windows-latest]
 
   steps:
+   - name: Configure line endings
+     if: runner.os == 'Windows'
+     run: git config --global core.autocrlf true
+
    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
      with:
       persist-credentials: false
@@ -27,6 +31,12 @@ jobs:
      uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
      with:
       dotnet-version: 11.0
+
+   # ANTLR 4.6.6 (RDCore.Parsing) runs the Java tool at build time: the same Java on every system
+   - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+     with:
+      distribution: temurin
+      java-version: '21'
 
    # as Build and Test runs the others: Debug interpreted, Release compiled
    - name: Build (Debug)

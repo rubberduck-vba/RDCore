@@ -185,11 +185,15 @@ public sealed class SessionObjectTests
     // a server that holds what it is given and gives it back: WMI's named values, which every Windows machine has. The Scripting library's Dictionary is the
     // platform's own, which no server holds.
     [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
+    public Task AnObjectOfTheProgram_HeldByAServer_IsItselfWhenItComesBack() => AnObjectOfTheProgram_HeldByAServer_IsItselfWhenItComesBackAsync(false);
+
+    [TestMethod]
     [TestCategory(TestCategories.Slow)]
     [OSCondition(OperatingSystems.Windows)]
-    [DataRow(false, DisplayName = "in the process")]
-    [DataRow(true, DisplayName = "through an external host")]
-    public async Task AnObjectOfTheProgram_HeldByAServer_IsItselfWhenItComesBack(bool external)
+    public Task AnObjectOfTheProgram_HeldByAServer_IsItselfWhenItComesBack_ThroughAnExternalHost() => AnObjectOfTheProgram_HeldByAServer_IsItselfWhenItComesBackAsync(true);
+
+    private async Task AnObjectOfTheProgram_HeldByAServer_IsItselfWhenItComesBackAsync(bool external)
     {
         var printed = await RunAsync(external,
             "Dim s As Object",
