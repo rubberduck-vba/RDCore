@@ -272,8 +272,7 @@ internal sealed partial class ProcedureAnalysis
     {
         var bound = Bind(assignment.Target);
         var target = FieldElementOf(bound) ?? bound;
-        if (target is BoundIndex { Callee: not BoundVariable { Variable: ITypedSymbol { ResolvedType: VBVariantType } } } called && called.Arguments.Any(Calls)
-            && IsFoundBeforeItIsRead(Bind(assignment.Value)))
+        if (target is BoundIndex called && called.Arguments.Any(Calls) && IsFoundBeforeItIsRead(Bind(assignment.Value)))
         {
             Refuse(IneligibilityKind.Element, assignment.Value.GetType().Name, assignment.SourceLocation);
             return null;
@@ -310,13 +309,13 @@ internal sealed partial class ProcedureAnalysis
         return null;
     }
 
-    // whether a value is one the interpreter finds before the subscripts of the element it is assigned to call, and reads after them: an element of an array or
-    // a public variable of an object, which may not be there; or, in parentheses, a variable, which is read before. Neither order is compiled code's
-    // (ProcedureEmitter.EmitElementAndValue). A field of a record variable is always there.
+    // whether a value is one the interpreter finds before the subscripts of the element it is assigned to call, and reads after them: an element of an array, a
+    // field of a record or a public variable of an object; or, in parentheses, a variable, which is read before. Neither order is compiled code's
+    // (ProcedureEmitter.EmitElementAndValue).
     private bool IsFoundBeforeItIsRead(BoundNode value) => value switch
     {
-        BoundUnary { Operation.Token: OperatorSymbolNames.UnaryArithmeticPrecedenceOp, Operand: BoundVariable } => true,
-        BoundIndex or BoundMember => !Calls(value) && RecordFieldOf(value) is null,
+        BoundUnary { Operation.Token: OperatorSymbolNames.UnaryArithmeticPrecedenceOp or OperatorSymbolNames.UnaryLetCoerceOp, Operand: BoundVariable } => true,
+        BoundIndex or BoundMember => !Calls(value),
         _ => false,
     };
 

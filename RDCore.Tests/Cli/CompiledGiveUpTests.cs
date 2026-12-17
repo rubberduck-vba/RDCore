@@ -55,9 +55,8 @@ public sealed class CompiledGiveUpTests
     [TestMethod]
     [DataRow("R = Abs(X) + P.V", " 7 | 1 ", DisplayName = "a Variant field that holds a String")]
     [DataRow("R = Len(CStr(X)) + P.V", " 6 | 1 ", DisplayName = "in a String")]
-    [DataRow("R = Abs(W(1)) + P.V", " 7 | 1 ", DisplayName = "an element of an array of Variants")]
+    [DataRow("R = Len(CStr(W(1))) + P.V", " 6 | 1 ", DisplayName = "an element of an array of Variants")]
     [DataRow("R = VarType(X) + P.V", " 8 | 1 ", DisplayName = "the type of what it returns")]
-    [DataRow("R = Abs(Returned()) + P.V", " 7 | 1 ", DisplayName = "what a function returns")]
     [DataRow("If Abs(X) + P.V = 7 Then R = 7", " 7 | 1 ", DisplayName = "a condition")]
     [DataRow("Take Abs(X), P.V", " 2  5  0 | 1 ", DisplayName = "an argument")]
     [DataRow("P.N = Abs(X) + P.V: R = P.N", " 7 | 1 ", DisplayName = "a Let of a field")]
@@ -72,12 +71,14 @@ public sealed class CompiledGiveUpTests
             "End Sub"]), Counter, expected: expected);
 
     [TestMethod]
-    public async Task ADefaultMember_IsReadOnce_BeforeAnElementOutsideItsArray()
+    [DataRow("Abs(X)", DisplayName = "of a variable's object")]
+    [DataRow("Len(Returned())", DisplayName = "of the object a function returns")]
+    public async Task ADefaultMember_IsReadOnce_BeforeAnElementOutsideItsArray(string read)
         => await AssertAlikeAsync(Module(
             "Private Sub Walk(ByVal X As Variant)",
             "    Dim Z(1 To 3) As Long, R As Long",
             "    On Error Resume Next",
-            "    R = Abs(X) + Z(9)",
+            $"    R = {read} + Z(9)",
             "    Debug.Print R; Err.Number;",
             "End Sub"), Counter, expected: " 0  9 | 1 ");
 
