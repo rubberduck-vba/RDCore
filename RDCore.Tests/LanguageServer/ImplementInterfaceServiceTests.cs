@@ -463,6 +463,36 @@ public sealed class ImplementInterfaceServiceTests
         Assert.IsEmpty(hidden);
     }
 
+    // the finding is fixed for its own range, whatever range the request is for: a selection of the whole module is offered the one fix of it.
+    [TestMethod]
+    public async Task TheFixOfAFinding_IsOfferedOnce_ForARequestOverAWiderRangeThanTheFinding()
+    {
+        var notImplemented = new Diagnostic { Code = "VBC09329", Range = new Range(6, 0, 6, 17), Message = "not implemented" };
+
+        var actions = await ActionsAsync(Handler(), "quickfix", Document("Square.cls"), new Range(0, 0, 12, 0), notImplemented);
+
+        var action = actions.Single(each => each.Kind == CodeActionKind.QuickFix);
+        Assert.AreSame(notImplemented, action.Diagnostics!.Single());
+        Assert.IsNotNull(action.Edit);
+    }
+
+    // a refused implementation is the disabled quick fix of its finding, with why, to a client that shows it so.
+    [TestMethod]
+    public async Task ARefusedImplementation_IsTheDisabledQuickFixOfItsFinding_ToAClientThatShowsIt()
+    {
+        var notImplemented = new Diagnostic { Code = "VBC09329", Range = new Range(6, 0, 6, 17), Message = "not implemented" };
+
+        var shown = await ActionsAsync(Handler(showsDisabled: true), "quickfix", Document("Branchy.cls"), new Range(0, 0, 12, 0), notImplemented);
+        var hidden = await ActionsAsync(Handler(), "quickfix", Document("Branchy.cls"), new Range(0, 0, 12, 0), notImplemented);
+
+        var action = shown.Single();
+        Assert.AreEqual(CodeActionKind.QuickFix, action.Kind);
+        StringAssert.Contains(action.Disabled?.Reason, "#If");
+        Assert.AreSame(notImplemented, action.Diagnostics!.Single());
+        Assert.IsNull(action.Edit);
+        Assert.IsEmpty(hidden);
+    }
+
     private CodeActionHandler Handler(bool showsDisabled = false, bool resolvesEdits = false)
     {
         var handler = new CodeActionHandler(_rename, _documents, new System.IO.Abstractions.TestingHelpers.MockFileSystem(),

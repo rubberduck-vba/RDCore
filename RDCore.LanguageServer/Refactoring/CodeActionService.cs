@@ -147,6 +147,10 @@ internal sealed class CodeActions(
     FactoryMethodService? factoryMethod = null, DeclareAsClassService? declareAsClass = null, GenerateFromUseService? generateFromUse = null)
 {
     // the member of an action's data that names the refactoring it resolves to.
+    // the code of the compile error that says the interface a directive names is not implemented.
+    private static readonly string InterfaceMemberNotImplementedCode = RDCoreDiagnosticCode.CompilePrefix
+        + ((int)global::RDCore.Runtime.LanguageCore.Errors.VBCompileErrorId.InterfaceMemberNotImplemented).ToString("00000", System.Globalization.CultureInfo.InvariantCulture);
+
     private const string ExtractionDataKey = "refactoring";
 
     // a client that sends an action's data back and resolves its edit is sent an extraction without its edit.
@@ -224,13 +228,13 @@ internal sealed class CodeActions(
                 }
             }
 
-            // a member that the finding is fixed by moving up is offered the move, for the range of the diagnostic.
+            // a member that the finding is fixed by moving up is offered the move, for the range of the diagnostic; preferred as the quick fix of it, not as a refactoring.
             if (fixes?.Refactoring?.Kind is RefactoringKinds.MoveMemberUp && FixKind(CodeActionHandler.RefactorMoveMemberUp) is [var moveKind])
             {
                 var (start, end) = (diagnostic.Range.Start, diagnostic.Range.End);
                 var moves = await MoveMemberActionsAsync(request.TextDocument.Uri, new SourceRange(start.Line, start.Character, end.Line, end.Character), cancellationToken);
                 actions.AddRange(moves.Where(action => action.Kind == CodeActionHandler.RefactorMoveMemberUp)
-                    .Select(action => action with { Kind = moveKind, Diagnostics = new Container<Diagnostic>(diagnostic), IsPreferred = action.Disabled is null }));
+                    .Select(action => action with { Kind = moveKind, Diagnostics = new Container<Diagnostic>(diagnostic), IsPreferred = action.Disabled is null && moveKind == CodeActionKind.QuickFix }));
             }
 
             // a CreateObject call of a class the project references is declared as its class, and written as New, preferred.
@@ -243,6 +247,17 @@ internal sealed class CodeActions(
                     && await DeclareAsClassActionAsync(request.TextDocument.Uri, diagnosed, cancellationToken) is { } declaration)
                 {
                     actions.Add(declaration with { Kind = declareKind, Diagnostics = new Container<Diagnostic>(diagnostic), IsPreferred = declaration.Disabled is null });
+                }
+            }
+
+            // a directive whose interface is not implemented is offered the implementation, for the range of the diagnostic; refused, disabled with why.
+            if (diagnostic.Code?.String == InterfaceMemberNotImplementedCode && FixKind(CodeActionHandler.RefactorImplementInterface) is [var implementKind])
+            {
+                var (start, end) = (diagnostic.Range.Start, diagnostic.Range.End);
+                if (await ImplementInterfaceActionAsync(request.TextDocument.Uri, new SourceRange(start.Line, start.Character, end.Line, end.Character), diagnostic, cancellationToken) is { } implementation
+                    && !actions.Any(action => action.Title == implementation.Title))
+                {
+                    actions.Add(implementation with { Kind = implementKind });
                 }
             }
 
@@ -450,13 +465,11 @@ internal sealed class CodeActions(
             actions.AddRange(await EncapsulateFieldActionsAsync(request.TextDocument.Uri, range, cancellationToken));
         }
 
-        if (FixKind(CodeActionHandler.RefactorImplementInterface).Length > 0
-            && await ImplementInterfaceActionAsync(request.TextDocument.Uri, range, request.Context.Diagnostics, cancellationToken) is { } implementation)
+        if (IsAsked(CodeActionHandler.RefactorImplementInterface)
+            && await ImplementInterfaceActionAsync(request.TextDocument.Uri, range, null, cancellationToken) is { } implementation
+            && !actions.Any(action => action.Title == implementation.Title))
         {
-            // the one that fixes the diagnostics of the range is a quick fix; one that fixes none stays the refactoring, which a client that asks for fixes only is not sent.
-            actions.Add(implementation.Diagnostics is not null && FixKind(CodeActionHandler.RefactorImplementInterface) is [var fixKind]
-                ? implementation with { Kind = fixKind }
-                : implementation);
+            actions.Add(implementation);
         }
 
         if (IsAsked(CodeActionHandler.RefactorAddFactoryMethod)
@@ -833,10 +846,10 @@ internal sealed class CodeActions(
         }
     }
 
-    // the action that writes the procedures the directive or the WithEvents variable on the line a range starts on calls for, preferred, with the diagnostics
-    // of the range that say the directive's interface is not implemented; with its edit, made and verified, or without it for a client that resolves it. A
-    // refused one is offered disabled, with why, to a client that shows it so.
-    private async Task<CodeAction?> ImplementInterfaceActionAsync(DocumentUri lspUri, SourceRange range, IEnumerable<Diagnostic> diagnostics, CancellationToken token)
+    // the action that writes the procedures the directive or the WithEvents variable on the line a range starts on calls for, preferred, fixing the finding
+    // that says the directive's interface is not implemented when it is for one; with its edit, made and verified, or without it for a client that resolves
+    // it. A refused one is offered disabled, with why, to a client that shows it so.
+    private async Task<CodeAction?> ImplementInterfaceActionAsync(DocumentUri lspUri, SourceRange range, Diagnostic? finding, CancellationToken token)
     {
         var documentUri = lspUri.ToUri();
         if (implementInterface is null || await implementInterface.OfferAsync(documentUri, range, token) is not { } offer)
@@ -847,18 +860,15 @@ internal sealed class CodeActions(
         if (offer.Refusal is { } refusal)
         {
             return ShowsDisabled
-                ? new CodeAction { Title = offer.Title, Kind = CodeActionHandler.RefactorImplementInterface, Disabled = new CodeActionDisabled { Reason = refusal } }
+                ? new CodeAction { Title = offer.Title, Kind = CodeActionHandler.RefactorImplementInterface, Disabled = new CodeActionDisabled { Reason = refusal }, Diagnostics = finding is null ? null : new Container<Diagnostic>(finding) }
                 : null;
         }
 
-        var notImplemented = RDCoreDiagnosticCode.CompilePrefix + ((int)global::RDCore.Runtime.LanguageCore.Errors.VBCompileErrorId.InterfaceMemberNotImplemented).ToString("00000", System.Globalization.CultureInfo.InvariantCulture);
-        var fixes = diagnostics.Where(diagnostic => diagnostic.Code?.String == notImplemented
-            && diagnostic.Range.Start.Line >= offer.Target.Start.Line && diagnostic.Range.Start.Line <= offer.Target.End.Line).ToArray();
         var action = new CodeAction
         {
             Title = offer.Title,
             Kind = CodeActionHandler.RefactorImplementInterface,
-            Diagnostics = fixes.Length == 0 ? null : new Container<Diagnostic>(fixes),
+            Diagnostics = finding is null ? null : new Container<Diagnostic>(finding),
             IsPreferred = true,
         };
 

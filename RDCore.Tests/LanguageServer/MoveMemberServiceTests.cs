@@ -545,7 +545,7 @@ public sealed class MoveMemberServiceTests
         var fix = actions!.Select(action => action.CodeAction!).Single(action => action.Title == "Move 'Item' up");
         Assert.AreEqual(kind, fix.Kind.ToString());
         Assert.AreEqual(diagnostic, fix.Diagnostics!.Single());
-        Assert.IsTrue(fix.IsPreferred, "the one fix of the finding");
+        Assert.AreEqual(kind == "quickfix", fix.IsPreferred == true, "preferred as the fix of the finding, not as a refactoring");
         if (resolvesEdits)
         {
             Assert.IsNull(fix.Edit, "premise: the edit is made when the action is resolved");
@@ -555,6 +555,30 @@ public sealed class MoveMemberServiceTests
 
         var edits = fix.Edit!.DocumentChanges?.Single().TextDocumentEdit!.Edits ?? fix.Edit.Changes![DocumentUri.From(AccessorsDocument)];
         Assert.HasCount(2, edits);
+    }
+
+    // a move that is refused is offered to a client that shows it so, disabled with why, as the quick fix of the finding, and never preferred.
+    [TestMethod]
+    public async Task ADiagnosticWhoseMoveUpIsRefused_IsOfferedDisabled_AsAQuickFix_NeverPreferred()
+    {
+        var fixes = new DiagnosticFixes { Refactoring = new RefactoringFix { Kind = RefactoringKinds.MoveMemberUp } };
+        var diagnostic = new Diagnostic
+        {
+            Code = "RDC00319", Range = new Range(17, 0, 17, 0), Severity = DiagnosticSeverity.Hint, Message = "out of order", Data = fixes.ToData(),
+        };
+
+        var actions = await Handler(showsDisabled: true).Handle(new CodeActionParams
+        {
+            TextDocument = new TextDocumentIdentifier(DocumentUri.From(Document)),
+            Range = diagnostic.Range,
+            Context = new CodeActionContext { Diagnostics = new Container<Diagnostic>(diagnostic), Only = new Container<CodeActionKind>(CodeActionKind.QuickFix) },
+        }, CancellationToken.None);
+
+        var refused = actions!.Select(action => action.CodeAction!).Single(action => action.Title == "Move 'Second' up");
+        Assert.AreEqual(CodeActionKind.QuickFix, refused.Kind);
+        StringAssert.StartsWith(refused.Disabled!.Reason, "'Second' is in a branch of an #If block");
+        Assert.AreNotEqual(true, refused.IsPreferred);
+        Assert.AreEqual(diagnostic, refused.Diagnostics!.Single());
     }
 
     // sorting writes the procedures in the order of their kinds and names, and keeps the accessors of a property in the order they are written in: a module

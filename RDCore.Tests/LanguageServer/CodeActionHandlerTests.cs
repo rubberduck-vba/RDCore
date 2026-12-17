@@ -577,6 +577,35 @@ public sealed class CodeActionHandlerTests
         Assert.ContainsSingle(forTheRange.Where(action => action.Title == title), "the selection is the range of the diagnostic");
     }
 
+    // the same for the conversion of a GoSub routine, which fixes a finding of its own.
+    [TestMethod]
+    [DataRow("quickfix", "quickfix", DisplayName = "asked for the fixes")]
+    [DataRow(null, "quickfix", DisplayName = "asked for everything")]
+    [DataRow("refactor", RefactoringKinds.ConvertGoSub, DisplayName = "asked for the refactorings")]
+    public async Task ADiagnosticFixedByTheConversionOfAGoSub_IsOfferedTheConversion_Once(string? asked, string kind)
+    {
+        const string text = "Attribute VB_Name = \"Gosub\"\r\nPublic Sub Run(ByVal n As Long)\r\n    Dim total As Long\r\n    total = n\r\n    GoSub Twice\r\n    Debug.Print total\r\n    Exit Sub\r\nTwice:\r\n    total = total * 2\r\n    Return\r\nEnd Sub\r\n";
+        Hold(new WorkspaceDocument("Gosub.bas", Root, text, version: 1));
+        var document = DocumentUri.From(Path.Combine(Root, "Gosub.bas"));
+        var range = new Range(7, 0, 7, 6);
+        var diagnostic = new Diagnostic
+        {
+            Range = range,
+            Code = "RDC00000",
+            Source = "RDCore",
+            Message = "GoSub",
+            Data = new DiagnosticFixes { Refactoring = new RefactoringFix { Kind = RefactoringKinds.ConvertGoSub } }.ToData(),
+        };
+        CodeActionKind[]? only = asked is null ? null : [new CodeActionKind(asked)];
+        var title = ExtractMethodService.Title(RefactoringKinds.ConvertGoSub);
+
+        var actions = await ActionsAsync(document, new Range(2, 0, 2, 0), only, diagnostic);
+
+        var conversion = Assert.ContainsSingle(actions.Where(action => action.Title == title));
+        Assert.AreEqual(kind, conversion.Kind.ToString());
+        Assert.AreEqual(diagnostic, conversion.Diagnostics!.Single());
+    }
+
     [TestMethod]
     public async Task AParameterThatIsNotUsed_IsOfferedItsRemoval_AsAPreferredFix_AndAParameterThatIsUsed_IsNot()
     {

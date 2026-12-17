@@ -364,8 +364,19 @@ public sealed class DeclareAsClassServiceTests
         var action = (await ActionsAsync(Handler(Workspace(basic, "Main.rdc")), "quickfix", "Main.rdc", new Range(1, 0, 1, 0), diagnostic)).Single();
 
         Assert.AreEqual("quickfix", action.Kind.ToString());
-        Assert.IsNotNull(action.Edit);
+        var lines = basic.Split("\r\n");
+        var edits = action.Edit!.DocumentChanges?.Single().TextDocumentEdit!.Edits.ToArray()
+            ?? action.Edit.Changes!.Single().Value.Select(edit => new OmniSharp.Extensions.LanguageServer.Protocol.Models.TextEditOrAnnotatedTextEdit(edit)).ToArray();
+        foreach (var edit in edits.Select(each => each.TextEdit!).OrderByDescending(each => each.Range.Start.Line).ThenByDescending(each => each.Range.Start.Character))
+        {
+            Assert.AreEqual(edit.Range.Start.Line, edit.Range.End.Line, "premise: each edit is within a line");
+            var line = lines[edit.Range.Start.Line];
+            lines[edit.Range.Start.Line] = line[..edit.Range.Start.Character] + edit.NewText + line[edit.Range.End.Character..];
+        }
+
+        Assert.AreEqual("10 Dim s As Lab.Shelf\r\n20 Set s = New Lab.Shelf\r\n30 Debug.Print s.Label\r\n", string.Join("\r\n", lines), "the edit is applied to the lines that are there");
     }
+
     [TestMethod]
     public async Task TheCodeAction_IsResolvedToItsEdit_ForAClientThatResolvesIt()
     {
