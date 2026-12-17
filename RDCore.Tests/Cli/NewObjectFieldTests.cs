@@ -51,7 +51,7 @@ public sealed class NewObjectFieldTests
 
     [TestMethod]
     [DataRow("This.X = N\r\nBump This.X\r\nThis.X = This.X + 1", "[7,0][0,0]", DisplayName = "a field passed by reference")]
-    [DataRow("This.X = N\r\nFix This\r\nThis.X = This.X + 1\r\nFix This", "[26,2][0,0]", DisplayName = "the record passed by reference")]
+    [DataRow("This.X = N\r\nNudge This\r\nThis.X = This.X + 1\r\nNudge This", "[26,2][0,0]", DisplayName = "the record passed by reference")]
     [DataRow("This.X = N\r\nWith This\r\n.Y = .X\r\nThis.X = 8\r\n.Y = .Y + .X\r\nEnd With\r\nThis.X = This.X + 1", "[9,13][0,0]", DisplayName = "a With block")]
     [DataRow("Dim Copy As TPoint\r\nThis.X = N\r\nCopy = This\r\nCopy.Y = 9\r\nThis = Copy\r\nCopy.X = 1", "[5,9][0,0]", DisplayName = "a copy, and a copy back")]
     [DataRow("This.X = N\r\nIf VarPtr(This.Y) - VarPtr(This) = 4 Then This.Y = This.X", "[5,5][0,0]", DisplayName = "its address")]
