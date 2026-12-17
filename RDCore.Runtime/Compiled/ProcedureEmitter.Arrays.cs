@@ -232,7 +232,7 @@ internal sealed partial class ProcedureEmitter
                     });
                 _il.Emit(OpCodes.Ldloc, array);
                 _il.Emit(OpCodes.Ldloc, index!);
-                _il.Emit(OpCodes.Ldloc, value);
+                _il.Emit(OpCodes.Ldloca, value);
                 _il.Emit(OpCodes.Call, ArraySupport.GetMethod(nameof(ArrayOperations.WriteHeld))!);
                 _il.Emit(OpCodes.Brfalse, Fail(failure));
                 break;

@@ -172,12 +172,12 @@ public static class ArrayOperations
     /// <param name="index">The flat index it found.</param>
     /// <param name="value">The payload assigned.</param>
     /// <returns>Whether the payload was assigned: when not, the interpreter runs the assignment.</returns>
-    public static bool WriteHeld(object found, int index, VariantPayload value)
+    public static bool WriteHeld(object found, int index, in VariantPayload value)
     {
         var array = Unsafe.As<VBArrayValue>(found);
         if (array.ElementEncoding == RecordFieldEncoding.None)
         {
-            return array.TryWriteVariantAt(index, value.Value.Type, value.Value.Bits) || VariantOperations.Write(VariantCellOf(array.CellAt(index)), value);
+            return array.TryWriteVariantAt(index, value.Payload.Type, value.Payload.Bits) || VariantOperations.Write(VariantCellOf(array.CellAt(index)), value);
         }
 
         return BytesKindOf(array) is { } kind && VariantOperations.Convert(value, kind, out var integral, out var floating)
