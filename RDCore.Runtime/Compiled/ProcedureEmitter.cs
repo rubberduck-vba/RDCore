@@ -2018,13 +2018,13 @@ internal sealed partial class ProcedureEmitter
     }
 
     // the array of a ParamArray, its elements given left to right, as the interpreter collects them: a variable by its cell, a value by a copy
-    // (CompiledActivation.BeginParamArray).
+    // (CompiledActivation.BeginParamArray). One it doesn't collect is the interpreter's, which makes no call of the arguments before it again (Fail).
     private void EmitParamArray(ParamArrayArgumentNode collected, Label failure)
     {
         _il.Emit(OpCodes.Ldarg_0);
         _il.Emit(OpCodes.Ldc_I4, collected.Elements.Count);
         _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.BeginParamArray))!);
-        _il.Emit(OpCodes.Brfalse, failure);
+        _il.Emit(OpCodes.Brfalse, Fail(failure));
         for (var at = 0; at < collected.Elements.Count; at++)
         {
             switch (collected.Elements[at])
@@ -2042,7 +2042,7 @@ internal sealed partial class ProcedureEmitter
                     _il.Emit(OpCodes.Ldc_I4, at);
                     _il.Emit(OpCodes.Ldloc, _variants[variant.Slot]);
                     _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.CollectVariantReference))!);
-                    _il.Emit(OpCodes.Brfalse, failure);
+                    _il.Emit(OpCodes.Brfalse, Fail(failure));
                     break;
 
                 case TextArgumentNode text:

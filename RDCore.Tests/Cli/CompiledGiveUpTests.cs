@@ -103,6 +103,26 @@ public sealed class CompiledGiveUpTests
                 "    ReDim A(1 To UBound(A) + 1)",
                 "End Property"))]);
 
+    // a ParamArray given a Variant parameter that is its caller's Long is the interpreter's to collect, once the call before it is made.
+    [TestMethod]
+    public async Task ACallBeforeAParamArrayTheInterpreterCollects_IsMadeOnce()
+        => await AssertAlikeAsync(Program(
+            "Public Sub Main()",
+            "    Dim L As Long",
+            "    L = 4",
+            "    Walk L",
+            "End Sub",
+            "Private Sub Walk(V As Variant)",
+            "    Many Called(), V",
+            "End Sub",
+            "Private Function Called() As Long",
+            "    Debug.Print \"called\";",
+            "    Called = 1",
+            "End Function",
+            "Private Sub Many(ByVal First As Long, ParamArray Rest() As Variant)",
+            "    Debug.Print First; Rest(0)",
+            "End Sub"), expected: "called 1  4 ");
+
     // a function that looks at the object, and not at its default member, is still compiled code's.
     [TestMethod]
     public async Task IsObjectAndTypeName_OfAnObject_AreCalledByCompiledCode()
