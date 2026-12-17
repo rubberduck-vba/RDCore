@@ -101,6 +101,14 @@ public static class SymbolRename
             return PrepareType(context, module, attribute.Range, self);
         }
 
+        // the event a RaiseEvent raises, which it names (MS-VBAL §5.4.2.20).
+        if (RaisedEventAt(context, source, position) is { } raised)
+        {
+            return RefusalOf(context, raised.Event) is { } refused
+                ? new(null, refused)
+                : new(new RenameTarget(raised.Event.Name, module, raised.Range, [raised.Event.SemanticId]), null);
+        }
+
         if (NameOccurrences.NameAt(source, position) is not { } name)
         {
             // the name of a type in an As clause.
@@ -211,6 +219,38 @@ public static class SymbolRename
         => procedure.Name.Length > source.Name.Length + 1 && procedure.Name[source.Name.Length] == '_'
             && procedure.Name.StartsWith(source.Name, StringComparison.OrdinalIgnoreCase);
 
+    // where a RaiseEvent names the event it raises: the event of its class by that name.
+    private static (VBEventMemberSymbol Event, SourceRange Range)? RaisedEventAt(RenameContext context, RenameModule source, SourcePosition position)
+    {
+        if (NameOccurrences.SymbolOf(context, new SemanticId(source.Module)) is not VBClassModuleSymbol owner)
+        {
+            return null;
+        }
+
+        foreach (var (name, range) in RaisedNames(source))
+        {
+            if (Contains(range, position) && owner.FindEvent(name) is { } raised)
+            {
+                return (raised, range);
+            }
+        }
+
+        return null;
+    }
+
+    // the event names the RaiseEvent statements of a module write.
+    private static IEnumerable<(string Name, SourceRange Range)> RaisedNames(RenameModule source)
+    {
+        foreach (var (node, _) in source.Syntax.WrittenNodesWithParent())
+        {
+            if (node is KeywordStatementNode { Token: Tokens.RaiseEvent, Inputs: [SimpleNameExpressionNode name, ..] })
+            {
+                var start = name.SourceLocation.Range.Start;
+                yield return (name.IdentifierName, new SourceRange(start, new SourcePosition(start.Line, start.Character + name.IdentifierName.Length)));
+            }
+        }
+    }
+
     // a Type and an Enum are module members; a module is the type of its class (MS-VBAL §5.2.3.3, §5.2.3.4, §5.2.4.1).
     private static bool IsType(Symbol symbol) => symbol is VBModuleSymbol or VBUserDefinedTypeMemberSymbol or VBEnumMemberSymbol;
 
@@ -287,11 +327,17 @@ public static class SymbolRename
         }
 
         var old = NameOccurrences.Find(context, target.Name, context.Modules);
+        var raisedNames = RaisedNamesOf(context, symbols).ToList();
 
         // a name written as the renamed one whose meaning is not known, where the symbol could be what it means.
         var inStrings = new List<NameOccurrence>();
         foreach (var unknown in old.Unknown)
         {
+            if (raisedNames.Any(raised => RenameModule.KeyOf(raised.Module, raised.Document) == unknown.Key && raised.Range.Start == unknown.Range.Start))
+            {
+                continue;
+            }
+
             if (unknown.Kind == OccurrenceKind.String)
             {
                 if (RenameBinding.IsCalledBy(context, symbols, unknown))
@@ -321,7 +367,8 @@ public static class SymbolRename
             return Refused(conflict);
         }
 
-        var named = DesignerEdits(context, symbols, newName).ToList();
+        var named = raisedNames.Select(raised => new RenameEdit(raised.Module, raised.Range, newName, Document: raised.Document))
+            .Concat(DesignerEdits(context, symbols, newName)).ToList();
         if (BindingEdits(context, symbols, newName, named) is { } taken)
         {
             return Refused(taken);
@@ -631,6 +678,31 @@ public static class SymbolRename
 
     private static IEnumerable<VBClassModuleSymbol> ClassesOf(RenameContext context)
         => context.Modules.Select(candidate => NameOccurrences.SymbolOf(context, new SemanticId(candidate.Module))).OfType<VBClassModuleSymbol>();
+
+    // the names the RaiseEvent statements of its class write, which mean a renamed event (MS-VBAL §5.4.2.20).
+    // in each part of the class (RD-VBAL §5.1), with the document of the part.
+    private static IEnumerable<(Uri Module, SourceRange Range, Uri Document)> RaisedNamesOf(RenameContext context, IReadOnlyList<Symbol> symbols)
+    {
+        foreach (var raised in symbols.OfType<VBEventMemberSymbol>())
+        {
+            var at = NameOccurrences.ModuleOf(raised.Uri);
+            if (NameOccurrences.SymbolOf(context, new SemanticId(raised.ParentUri)) is not VBClassModuleSymbol owner)
+            {
+                continue;
+            }
+
+            foreach (var source in context.Modules.Where(candidate => candidate.Is(at, null)))
+            {
+                foreach (var (name, range) in RaisedNames(source))
+                {
+                    if (owner.FindEvent(name)?.SemanticId == raised.SemanticId)
+                    {
+                        yield return (source.Module, range, source.Document);
+                    }
+                }
+            }
+        }
+    }
 
     // MS-VBAL §4.2, §5.2.3.3, §5.2.3.4: a module is named as no other module of its project, no project it is in or references, and no Public Type or Enum
     // of its project.

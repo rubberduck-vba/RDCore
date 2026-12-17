@@ -13,6 +13,7 @@ internal static class CommandNames
     public static (string Name, string Alias) RunCommand = ("run", "r");
     public static (string Name, string Alias) ConfigCommand = ("config", "configure");
     public static (string Name, string Alias) ImportProjectCommand = ("import", "i");
+    public static (string Name, string Alias) PortCommand = ("port", "p");
     public const string InstallCommand = "install";
     public const string UninstallCommand = "uninstall";
     public const string ExtensionsCommand = "extensions";

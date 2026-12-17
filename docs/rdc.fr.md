@@ -98,6 +98,7 @@ aucun de ses dossiers est refusé, avec la raison pour chacun.
 |---|---|---|
 |`rdc new <chemin>`|`n`|Fait d'un dossier un espace de travail : écrit un `.rdproj` qui nomme chaque fichier de module du dossier, et référence MSForms quand il contient un UserForm. `--name` fixe le nom du projet (celui du dossier par défaut), `--empty` écrit un projet sans fichiers, et `--force` remplace un `.rdproj` existant.|
 |`rdc import <chemin>`|`i`|Crée le `.rdproj` d'un projet VB6, à côté de son `.vbp` (voir [Projets VB6](vb6-projects.fr.md)). `--force` remplace un `.rdproj` existant.|
+|`rdc port <chemin>`|`p`|Porte un formulaire VB6 ou un UserForm vers RDForms : un formulaire, ou chaque formulaire du projet dans un dossier (ci-dessous).|
 |`rdc run [<options>] [<chemin>] [<arguments>]`|`r`|Exécute le programme de l'espace de travail (ci-dessous). Ce qui suit le chemin est la ligne de commande du programme, que retourne `Command$`.|
 |`rdc build [<chemin>]`|`bd`|Construit un programme à partir de l'espace de travail : son exécutable et le _runtime_ sur lequel il s'exécute (ci-dessous).|
 |`rdc compose [<chemin>]`|`co`|Compose l'espace de travail pour un hôte qui l'exécute sans analyseur syntaxique : écrit `bin/<configuration>/<projet>.rdcomposition`, ou le fichier que nomme `--output`, avec les descriptions des bibliothèques que son projet référence dans `Symbols` à côté. La composition nomme les bibliothèques d'extensions que le projet référence, dont l'hôte donne le code (voir [RDCore.Runtime.Hosting](https://github.com/rubberduck-vba/RDCore/blob/main/RDCore.Runtime.Hosting/README.fr.md)).|
@@ -219,6 +220,36 @@ Le dossier contient aussi les conditions de licence de ce sur quoi le programme 
 
 Transmettez-les avec le programme. `NOTICE.md` dit ce qu'elles vous demandent, et que votre propre code reste le vôtre. `rdc` les copie depuis la
 plateforme d'où il s'exécute, et avertit quand il n'en a aucune à copier.
+
+### Porter un formulaire vers RDForms
+
+`rdc port Forms/Board.frm` porte un formulaire. Si on lui donne un dossier, `rdc port` porte chaque `.frm` du projet dans ce dossier, à toute profondeur. Le
+projet est celui du dossier le plus proche, en remontant à partir de là, qui a un `.rdproj` ou un `.vbp`.
+
+|Fichier|Après le portage|
+|---|---|
+|`Board.frm`|Renommé `Board.rdform`. Il garde les lignes `Attribute` et le code tels qu'ils sont écrits, mais pas la description du formulaire qui les précède.|
+|`Board.xaml`|Nouveau, à côté : le formulaire et ses contrôles, avec les images que contenait le `.frx`.|
+|`Board.frx`|Supprimé, ou conservé si une partie n'a pas pu être lue.|
+|`.rdproj`|Liste `Board.rdform` là où il listait `Board.frm`, dans chaque projet de l'espace de travail qui liste le formulaire. Un projet sans `.rdproj` en reçoit un.|
+
+Un contrôle ou une propriété que RDForms n'a pas est conservé dans le `.xaml` sous forme de texte. `rdc port` écrit un message pour chacun, avec sa ligne dans un formulaire VB6.
+
+Le portage ne réécrit pas le code. Il refuse un formulaire quand son code, ou celui d'un autre module qui peut l'utiliser, contient un de ces éléments, et nomme
+chaque fichier et chaque ligne :
+
+- une position ou une taille, comme `Left`, `Width` ou `Move` : le code d'un formulaire RDForms les lit en pixels, celui d'un formulaire VB6 en twips et celui d'un
+  UserForm en points;
+- un autre membre dont RDForms écrit autrement le nom ou les valeurs, comme la `Value` d'une CheckBox de VB6;
+- une classe de la bibliothèque du formulaire, comme `VB.Label` ou `MSForms.TextBox`, ou son ProgID;
+- un gestionnaire dont le nom ou les paramètres sont autres dans RDForms, comme `UserForm_Initialize` ou un `DblClick` de VB6, ou qui reçoit la position du pointeur.
+
+Un nom qui n'est lié à rien, comme `Left` d'un `Object`, peut être celui du formulaire, et le fait refuser aussi. Un module qui a une erreur de syntaxe le fait
+refuser également. Un formulaire est aussi refusé quand un `.rdform` ou un `.xaml` de son nom existe. Un `MDIForm`, un `UserControl` et une `PropertyPage` ne
+sont pas portés.
+
+Chaque formulaire est porté en entier ou pas du tout, et un formulaire refusé n'empêche pas de porter les autres. Le code de sortie est 0 quand chaque formulaire a
+été porté, et 1 sinon. Aucune commande ne ramène un formulaire porté à un `.frm` : validez d'abord le projet dans votre gestionnaire de versions.
 
 ### Installer la plateforme
 

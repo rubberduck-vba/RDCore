@@ -9,34 +9,38 @@ using RDCore.SDK.Model.Types;
 using RDCore.SDK.Model.Values.Abstract;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Runtime.Shared;
+using System.Collections.Concurrent;
 using System.Collections.Immutable;
 
 namespace RDCore.Runtime.Semantics;
 
 public sealed partial class RuntimeExpressionEvaluator
 {
+    // the order the arguments mapped to the parameters of a call written with no bound arguments are evaluated in, by the map (MappedArguments).
+    private readonly ConcurrentDictionary<ExpressionNode?[], ArgumentOrder> _mappedOrders = new(ReferenceEqualityComparer.Instance);
+
     // MS-VBAL §5.3.1.11 does not say when an argument is evaluated: the order MS-VBA evaluates them in (ArgumentOrder), of the arguments as they are bound
     // with the call, or as they are mapped to the parameters.
     private ArgumentOrder OrderOf(IRuntimeSession session, RuntimeEvaluationContext context, int count, ImmutableArray<BoundArgument> given,
-        ArgumentMapResult? map, ExpressionNode? reachedThrough)
+        ExpressionNode?[]? mapped, ImmutableArray<ExpressionNode> paramArrayArguments, ExpressionNode? reachedThrough)
     {
         if (!given.IsDefault)
         {
             return ArgumentOrder.Of(given);
         }
 
-        if (map?.Mapped is not { } mapped || count < 2)
+        if (mapped is null || count < 2)
         {
             return ArgumentOrder.InPlace(count);
         }
 
         // a call bound late is ordered by ArgumentOrder.InWrittenOrder. A map is one call site's, so whether it is late-bound is asked once, with the order.
-        return map.Order ??= MappedOrder();
+        return _mappedOrders.TryGetValue(mapped, out var order) ? order : _mappedOrders[mapped] = MappedOrder();
 
         ArgumentOrder MappedOrder()
         {
             var values = new BoundNode?[count];
-            var last = map.ParamArrayArguments.IsDefaultOrEmpty ? -1 : count - 1;
+            var last = paramArrayArguments.IsDefaultOrEmpty ? -1 : count - 1;
             for (var i = 0; i < Math.Min(count, mapped.Length); i++)
             {
                 if (mapped[i] is not ({ } argument and not MissingArgumentNode))

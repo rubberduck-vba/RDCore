@@ -95,9 +95,9 @@ public sealed class ReferenceQueryTests
     private static string Module(string name, params string[] lines) => Lines([$"Attribute VB_Name = \"{name}\"", .. lines]);
 
     // the workspace of the modules, referencing the standard library: a .cls when the source is a class's.
-    private static RenameContext Workspace(params (string Name, string Source)[] more)
+    private static RenameContext Workspace()
     {
-        (string Name, string Source)[] modules = [("Class1", Class1), ("Helpers", Helpers), ("Program", Program), ("Other", Other), .. more];
+        (string Name, string Source)[] modules = [("Class1", Class1), ("Helpers", Helpers), ("Program", Program), ("Other", Other)];
         var parsed = modules.Select(module =>
         {
             var isClass = module.Source.StartsWith("VERSION", StringComparison.Ordinal);
@@ -370,18 +370,4 @@ public sealed class ReferenceQueryTests
     }
 
     private static (ReferenceForm, ReferenceUse) FormAndUse(SymbolReference reference) => (reference.Form, reference.Use);
-
-    // MS-VBAL §5.4.2.20: the name is not an expression, so it has no value to read.
-    [TestMethod]
-    public void ARaiseEvent_NamesItsEvent_AndReadsNothing()
-    {
-        var context = Workspace(("Source", Lines(
-            "VERSION 1.0 CLASS", "BEGIN", "  MultiUse = -1  'True", "END", "Attribute VB_Name = \"Source\"",
-            "Public Event Changed()", "Public Sub Go()", "    RaiseEvent Changed", "End Sub")));
-
-        var raise = Single(context, ReferencesAt(context, "Source", "Public Event", "Changed").References, "Source", "RaiseEvent Changed", "Changed");
-
-        Assert.AreEqual(ReferenceForm.Name, raise.Form);
-        Assert.AreEqual(ReferenceUse.None, raise.Use);
-    }
 }

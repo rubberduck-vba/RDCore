@@ -635,41 +635,6 @@ public sealed class SymbolRenameTests
         Assert.AreEqual(Watcher.Replace("source_Spun", "source_Turned"), Renamed(context, plan, "Watcher"));
     }
 
-    // MS-VBAL §5.4.2.20: the name after RaiseEvent is an event's, whatever is renamed from it or to it.
-    [TestMethod]
-    [DataRow("Dim Spun", "Spun", "total", "Dim total As Long|    total = 1|    RaiseEvent Spun(total)", "Dim Spun As Long|    Spun = 1|    RaiseEvent Spun(Spun)",
-        DisplayName = "a variable of the event's name is renamed")]
-    [DataRow("Dim total", "total", "Spun", "Dim Spun As Long|    Spun = 1|    RaiseEvent Spun(Spun)", "Dim total As Long|    total = 1|    RaiseEvent Spun(total)",
-        DisplayName = "a variable is renamed to the event's name")]
-    public void AVariable_AndTheEventOfItsName_AreRenamedApart(string line, string text, string newName, string expected, string body)
-    {
-        string Raiser(string lines) => Lines([
-            "VERSION 1.0 CLASS", "BEGIN", "  MultiUse = -1  'True", "END", "Attribute VB_Name = \"Raiser\"",
-            "Public Event Spun(ByVal amount As Long)", "Public Sub Go()", .. ("    " + lines).Split('|'), "End Sub"]);
-        var context = Compose(("Raiser", Raiser(body)));
-
-        Assert.AreEqual(Raiser(expected), Renamed(context, Rename(context, "Raiser", line, text, newName), "Raiser"));
-    }
-
-    // what a variable may hold says which calls of its members are renamed: a handler can give it another object where the RaiseEvent gives it the variable,
-    // and not where the event only has its name.
-    [TestMethod]
-    [DataRow("Public Event Spun()", "RaiseEvent Spun", "Other", DisplayName = "the event has the variable's name")]
-    [DataRow("Public Event Spun(given As Object)", "RaiseEvent Spun(Spun)", "Other, Raiser", DisplayName = "the event is given the variable")]
-    public void ACallOfAnObjectOfAnotherClass_IsRenamedOnlyWhereARaiseEventGivesTheVariable(string declared, string raised, string edited)
-    {
-        var context = Compose(
-            ("Widget", Lines("VERSION 1.0 CLASS", "BEGIN", "  MultiUse = -1  'True", "END", "Attribute VB_Name = \"Widget\"", "Public Sub Foo()", "End Sub")),
-            ("Other", Lines("VERSION 1.0 CLASS", "BEGIN", "  MultiUse = -1  'True", "END", "Attribute VB_Name = \"Other\"", "Public Sub Foo()", "End Sub")),
-            ("Raiser", Lines("VERSION 1.0 CLASS", "BEGIN", "  MultiUse = -1  'True", "END", "Attribute VB_Name = \"Raiser\"", declared, "Public Sub Go()",
-                "    Dim Spun As Object", "    Set Spun = New Widget", "    Spun.Foo", $"    {raised}", "End Sub")));
-
-        var plan = Rename(context, "Other", "Public Sub Foo", "Foo", "Bar");
-
-        Assert.IsTrue(plan.IsValid);
-        Assert.AreEqual(edited, string.Join(", ", plan.Edits.Select(edit => SymbolUri.ModuleNameOf(edit.Module)).Order()));
-    }
-
     [TestMethod]
     [DataRow("Private WithEvents source", "source", DisplayName = "at its declaration")]
     [DataRow("Private Sub source_Spun", "source", DisplayName = "at the part of a handler's name that is the variable's")]

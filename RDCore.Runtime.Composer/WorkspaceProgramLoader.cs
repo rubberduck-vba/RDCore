@@ -61,15 +61,11 @@ internal sealed class WorkspaceProgramLoader(
     public async Task<LoadedProgram> LoadAsync(ProgramWorkspace workspace, RuntimeEnvironmentProfile profile, ExternalWorld? outside, CancellationToken token,
         List<DefineSymbolsParams>? definitions = null)
     {
-        var root = workspace.RootUri;
-        profile = InTheLanguageOf(workspace, profile);
-        var provider = new EnvironmentSessionProvider(
-            profile, fileSystem, loggers.CreateLogger<EnvironmentSessionProvider>(), libraries, outside, options: options);
+        var provider = NewSession(workspace, profile, outside);
         try
         {
-            provider.Compose(
-                workspace.Project, root, [.. workspace.ReferencedAtAnyDepth.Select(each => new ReferencedProject(each.Name, each.Workspace.Project))]);
-            return await LoadAsync(provider, workspace, root, token, definitions);
+            ComposeSession(provider, workspace);
+            return await LoadAsync(provider, workspace, workspace.RootUri, token, definitions);
         }
         catch
         {
@@ -77,6 +73,22 @@ internal sealed class WorkspaceProgramLoader(
             throw;
         }
     }
+
+    // what the names of the workspace are bound to, with nothing defined in a session, loaded or run: the session it is composed in, which chooses the live
+    // lines of a block a #If splits, reaches nothing outside and is let go of.
+    public ComposedWorkspace Compose(ProgramWorkspace workspace, RuntimeEnvironmentProfile profile, List<string> problems)
+    {
+        using var provider = NewSession(workspace, profile, ExternalWorld.None);
+        ComposeSession(provider, workspace);
+        return ComposeWorkspace(provider, workspace, workspace.RootUri, problems, documents: null);
+    }
+
+    private EnvironmentSessionProvider NewSession(ProgramWorkspace workspace, RuntimeEnvironmentProfile profile, ExternalWorld? outside)
+        => new(InTheLanguageOf(workspace, profile), fileSystem, loggers.CreateLogger<EnvironmentSessionProvider>(), libraries, outside, options: options);
+
+    private static void ComposeSession(EnvironmentSessionProvider provider, ProgramWorkspace workspace)
+        => provider.Compose(workspace.Project, workspace.RootUri,
+            [.. workspace.ReferencedAtAnyDepth.Select(each => new ReferencedProject(each.Name, each.Workspace.Project))]);
 
     private async Task<LoadedProgram> LoadAsync(EnvironmentSessionProvider provider, ProgramWorkspace workspace, Uri root, CancellationToken token,
         List<DefineSymbolsParams>? definitions)

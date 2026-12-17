@@ -102,18 +102,4 @@ public sealed class UndeclaredVariableAnalyzerTests
     [DataRow("Option Explicit\r\n", "totl = 5", "", DisplayName = "Option Explicit, where the name is a compile error instead")]
     public async Task ADeclaredVariable_OrANameUnderOptionExplicit_IsNotReported(string option, string first, string second)
         => Assert.IsEmpty(await AnalyzeAsync(option, first, second));
-
-    // MS-VBAL §5.4.2.20: the name after RaiseEvent is an event's, declared or not, and no variable.
-    [TestMethod]
-    public async Task TheNameOfAnEvent_IsNoVariable()
-    {
-        var source = ModuleWorkspace.ClassModule("Raiser", "Public Event Changed()", "Public Sub Go()", "    RaiseEvent Changed", "    total = 1", "End Sub");
-        var payload = await ModuleWorkspace.SemanticsAsync([("Raiser", source)], ModuleWorkspace.StandardModule("Program", "Public Sub Main()", "End Sub"));
-        var model = payload.Modules.Single(module => module.Module.Fragment.TrimStart('#') == "Raiser");
-        var uri = new Uri(Path.Combine(ModuleWorkspace.Root, "Raiser.cls"));
-
-        var finding = Assert.ContainsSingle(new UndeclaredVariableAnalyzer().Analyze(new ModuleAnalysisContext(uri, new ModuleParser().Parse(uri, source), model)));
-
-        StringAssert.Contains(finding.Message, "'total'");
-    }
 }

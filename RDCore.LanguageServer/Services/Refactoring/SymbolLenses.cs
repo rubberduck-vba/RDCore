@@ -2,8 +2,6 @@ using RDCore.Runtime.LanguageCore.Refactoring;
 using RDCore.SDK.Model.AST.Abstract;
 using RDCore.SDK.Model.AST.Declarations;
 using RDCore.SDK.Model.Source;
-using RDCore.SDK.Model.Symbols;
-using RDCore.SDK.Model.Symbols.Abstract;
 using RDCore.SDK.Semantics.Refactoring;
 
 namespace RDCore.LanguageServer.Services.Refactoring;
@@ -32,52 +30,26 @@ public sealed record class SymbolLens(string Name, SourceRange NameRange)
 public static class SymbolLenses
 {
     public static IReadOnlyList<SymbolLens> In(RenameModule module)
-        => [.. MembersOf(module).Select(member => new SymbolLens(member.Name, member.NameRange!.Value))];
-
-    // the members a lens is above, in the order they are written.
-    private static IEnumerable<MemberDeclarationNode> MembersOf(RenameModule module)
-        => module.Syntax.Descendants()
+        => [.. module.Syntax.Descendants()
             .OfType<MemberDeclarationNode>()
-            .Where(member => member.MemberKind is not (MemberKind.ModuleField or MemberKind.UserDefinedTypeField) && member.NameRange is not null);
+            .Where(member => member.MemberKind is not (MemberKind.ModuleField or MemberKind.UserDefinedTypeField) && member.NameRange is not null)
+            .Select(member => new SymbolLens(member.Name, member.NameRange!.Value))];
 
     // the lenses of each member: its references, and (MS-VBAL §5.2.4.2) for a member of a class other classes implement, how many procedures implement
-    // it; for a procedure that implements members of interfaces, one lens for each member it implements. The class is asked once, and each member's symbol
-    // is the one its declaration declares: no body is analyzed.
+    // it; for a procedure that implements members of interfaces, one lens for each member it implements.
     public static IReadOnlyList<SymbolLens> In(RenameContext context, RenameModule module)
     {
-        if (NameOccurrences.SymbolOf(context, new SemanticId(module.Module)) is not VBClassModuleSymbol owner)
-        {
-            return In(module);
-        }
-
-        var isInterface = SymbolNavigation.ImplementersOf(context, owner).Any();
-        var implemented = SymbolNavigation.InterfaceMembersImplementedBy(context, owner);
-        if (!isInterface && implemented.Count == 0)
-        {
-            return In(module);
-        }
-
-        // no lens is above a field of a Type or a constant of an Enum, the declarations a parent tells apart, so the declaration of a member needs none.
         var lenses = new List<SymbolLens>();
-        foreach (var member in MembersOf(module))
+        foreach (var lens in In(module))
         {
-            var lens = new SymbolLens(member.Name, member.NameRange!.Value);
             lenses.Add(lens);
-            if (NameOccurrences.DeclaredBy(context, module, member) is not VBTypeMemberSymbol declared)
-            {
-                continue;
-            }
-
-            if (isInterface)
+            if (SymbolNavigation.IsInterfaceMemberAt(context, module.Module, lens.NameRange.Start, module.Document))
             {
                 lenses.Add(lens with { Kind = SymbolLensKind.Implementations });
             }
 
-            if (implemented.TryGetValue(declared.SemanticId, out var members))
-            {
-                lenses.AddRange(SymbolNavigation.ImplementedMembers(members)
-                    .Select(implementedMember => lens with { Kind = SymbolLensKind.Implements, Implemented = implementedMember }));
-            }
+            lenses.AddRange(SymbolNavigation.ImplementedAt(context, module.Module, lens.NameRange.Start, module.Document)
+                .Select(implemented => lens with { Kind = SymbolLensKind.Implements, Implemented = implemented }));
         }
 
         return lenses;

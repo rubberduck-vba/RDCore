@@ -1479,7 +1479,7 @@ public sealed class LetAssignmentEvaluator(
         IRuntimeValue? receiver = null;
         if (MemberParameters.Of(accessor) is [{ IsImplicitMe: true }, ..])
         {
-            var me = RuntimeExpressionEvaluator.EvaluateInstance(session, context, target);
+            var me = expressions.Evaluate(session, new InstanceExpressionNode(target.Identity, target.SourceLocation), context);
             if (!me.IsSuccess)
             {
                 return me.IsInternalError ? RuntimeExecutionOutcome.InternalError : RuntimeExecutionOutcome.Error(me.ErrorInfo!);

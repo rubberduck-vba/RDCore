@@ -934,8 +934,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
         return RuntimeSemanticsEvaluationResult.Success(ProjectConditionalConstants.ValueOf(session, context.Scope, name.Name) ?? new VBIntegerValue(0));
     }
 
-    // what Me is in the code that runs, for an expression that is Me or one that a member of the instance is reached through.
-    internal static RuntimeSemanticsEvaluationResult EvaluateInstance(IRuntimeSession session, RuntimeEvaluationContext context, ExpressionNode expression)
+    private static RuntimeSemanticsEvaluationResult EvaluateInstance(IRuntimeSession session, RuntimeEvaluationContext context, ExpressionNode expression)
     {
         // "Me" is a reserved word - the parser never produces a SimpleNameExpressionNode for it - but
         // the symbol it resolves to (the implicit parameter 0 of a class module member) really is named
@@ -2641,15 +2640,15 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
         }
 
         var given = boundArguments ?? default;
-        var mapResult = given.IsDefault ? MappedArguments(parameters, argumentNodes) : null;
-        if (mapResult?.Error is { } mappingError)
+        var mapResult = given.IsDefault ? MappedArguments(parameters, argumentNodes) : default;
+        if (mapResult.Error is { } mappingError)
         {
             return mappingError;
         }
 
         // a procedure with no parameter is given the one empty list, which has no element to write.
         IRuntimeValue[] bound = parameters.IsEmpty ? [] : new IRuntimeValue[parameters.Length];
-        var order = OrderOf(session, context, parameters.Length, given, mapResult, reachedThrough);
+        var order = OrderOf(session, context, parameters.Length, given, mapResult.Mapped, mapResult.ParamArrayArguments, reachedThrough);
         var calls = ArgumentCalls.Begin(session);
         try
         {
@@ -2673,11 +2672,11 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
     // the arguments evaluated and bound in the order MS-VBA evaluates them (ArgumentOrder): the calls among them first, left to right - those inside an
     // argument that is no call made ahead of the rest of it, and known until the call is bound - then the others, right to left.
     private RuntimeSemanticsEvaluationResult? BindArgumentsInOrder(IRuntimeSession session, RuntimeEvaluationContext context,
-        ImmutableArray<VBParameterSymbol> parameters, ArgumentOrder order, ImmutableArray<BoundArgument> given, ArgumentMapResult? mapResult,
+        ImmutableArray<VBParameterSymbol> parameters, ArgumentOrder order, ImmutableArray<BoundArgument> given, ArgumentMapResult mapResult,
         IRuntimeValue[] bound, ArgumentCalls calls, ref bool isKnown, List<MemoryAddress> borrowed, bool external, bool cellReferences, bool anyByAddress,
         ExpressionNode? dispatchedThrough, ExpressionNode? reachedThrough)
     {
-        var mapped = mapResult?.Mapped;
+        var mapped = mapResult.Mapped;
         foreach (var step in order)
         {
             var i = step.Index;
@@ -2699,7 +2698,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
             if (parameter is ParamArrayParameterSymbol)
             {
                 var collected = boundArgument is null
-                    ? CollectParamArrayArguments(session, context, parameter, borrowed, mapResult!.ParamArrayArguments)
+                    ? CollectParamArrayArguments(session, context, parameter, borrowed, mapResult.ParamArrayArguments)
                     : CollectParamArrayArguments(session, context, parameter, borrowed, default, boundArgument.Elements);
                 if (collected.Error is { } collectError)
                 {
@@ -3124,18 +3123,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
 
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<VBParameterSymbol, VBParameterSymbol> ElementParameters = [];
 
-    private sealed class ArgumentMapResult(
-        ExpressionNode?[]? mapped, ImmutableArray<ExpressionNode> paramArrayArguments, RuntimeSemanticsEvaluationResult? error)
-    {
-        public ExpressionNode?[]? Mapped => mapped;
-
-        public ImmutableArray<ExpressionNode> ParamArrayArguments => paramArrayArguments;
-
-        public RuntimeSemanticsEvaluationResult? Error => error;
-
-        // the order the arguments are evaluated in, decided at the first call the map is for (OrderOf).
-        public ArgumentOrder? Order { get; set; }
-    }
+    private readonly record struct ArgumentMapResult(ExpressionNode?[]? Mapped, ImmutableArray<ExpressionNode> ParamArrayArguments, RuntimeSemanticsEvaluationResult? Error);
 
     // which argument goes to which parameter is the call site's and the procedure's alone, and is decided once for each: a site is its
     // arguments as written, a procedure its first parameter - the parameters of a member called on an object are the ones after its Me, made again for each
@@ -3149,21 +3137,15 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
         }
 
         map = MapArguments(parameters, argumentNodes);
-        if (Volatile.Read(ref _argumentSites) < MaxArgumentSites && _argumentMaps.TryAdd(key, map))
+        if (_argumentMaps.Count < MaxArgumentSites)
         {
-            Interlocked.Increment(ref _argumentSites);
+            _argumentMaps.TryAdd(key, map);
         }
 
         return map;
     }
 
-    internal const int MaxArgumentSites = 4096;
-
-    // how many sites are remembered: the table's own Count takes every one of its locks, at each call of a site it does not remember.
-    private int _argumentSites;
-
-    // how many call sites the evaluator remembers the mapped arguments of.
-    internal int ArgumentSites => Volatile.Read(ref _argumentSites);
+    private const int MaxArgumentSites = 4096;
 
     private readonly ConcurrentDictionary<ArgumentSite, ArgumentMapResult> _argumentMaps = new();
 
@@ -4078,22 +4060,19 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
                     "The object has no default member to call with the name of the member."));
         }
 
-        var name = _accessedNames.GetOrAdd(dictionaryAccess, static access =>
-            [new LiteralExpressionNode(access.Member.Identity, access.Member.SourceLocation, new VBStringValue(access.Member.IdentifierName))]);
+        var name = new LiteralExpressionNode(
+            dictionaryAccess.Member.Identity, dictionaryAccess.Member.SourceLocation, new VBStringValue(dictionaryAccess.Member.IdentifierName));
 
         // MS-VBAL §5.6.14: the access is the index expression of the owner given the name as its argument, so a default member that takes no parameters is
         // called with none, and the name given to what it returns (§5.6.13).
-        if (ReturnsToBeIndexed(defaultMember.Member, name) && (dictionaryAccess.Owner ?? context.EnclosingWithTargetExpression) is { } callee)
+        if (ReturnsToBeIndexed(defaultMember.Member, [name]) && (dictionaryAccess.Owner ?? context.EnclosingWithTargetExpression) is { } callee)
         {
-            var index = new IndexExpressionNode(dictionaryAccess.Identity, dictionaryAccess.SourceLocation, callee, name);
+            var index = new IndexExpressionNode(dictionaryAccess.Identity, dictionaryAccess.SourceLocation, callee, [name]);
             return CallDefaultMember(session, context, expression, index, objectValue, out isRecursive);
         }
 
-        return InvokeProcedure(session, context, defaultMember.Member, name, defaultMember.Receiver, call: expression);
+        return InvokeProcedure(session, context, defaultMember.Member, [name], defaultMember.Receiver, call: expression);
     }
-
-    // the argument of the call each dictionary access is, made once for the access: a call site is known by its list of arguments (MappedArguments).
-    private readonly ConcurrentDictionary<DictionaryAccessExpressionNode, ImmutableArray<ExpressionNode>> _accessedNames = new(ReferenceEqualityComparer.Instance);
 
     private RuntimeSemanticsEvaluationResult EvaluateTypeOfIs(IRuntimeSession session, RuntimeEvaluationContext context, ExpressionNode expression, TypeOfIsExpressionNode typeOfIs)
     {

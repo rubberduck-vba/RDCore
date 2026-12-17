@@ -388,10 +388,12 @@ internal sealed class InlineMemberService(RenameService rename, IParsingClientSe
         var end = lines.PositionOf(lines.Offset(start) + difference.NewText.Length);
         var expected = names.ToLookup(name => name.Name, name => name.Binding, StringComparer.OrdinalIgnoreCase);
         var bindings = NameOccurrences.BindingsOf(after, module);
-        foreach (var name in NameOccurrences.ScopedNamesOf(module.Syntax))
+        var members = module.Syntax.Descendants().OfType<MemberAccessExpressionNode>().Select(access => (SyntaxNode)access.Member)
+            .ToHashSet(ReferenceEqualityComparer.Instance);
+        foreach (var name in module.Syntax.Descendants().OfType<SimpleNameExpressionNode>())
         {
             var range = name.SourceLocation.Range;
-            if (range.Start < start || end < range.End)
+            if (members.Contains(name) || range.Start < start || end < range.End)
             {
                 continue;
             }

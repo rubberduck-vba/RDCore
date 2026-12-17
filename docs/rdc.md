@@ -92,6 +92,7 @@ The other projects of the workspace are not loaded. A `.rdworkspace` that loads 
 |---|---|---|
 |`rdc new <path>`|`n`|Makes a workspace of a folder: writes a `.rdproj` that names each module file the folder holds, and references MSForms when it holds a UserForm. `--name` sets the project's name (the folder's by default), `--empty` writes a project with no files, and `--force` replaces an existing `.rdproj`.|
 |`rdc import <path>`|`i`|Makes the `.rdproj` of a VB6 project, next to its `.vbp` (see [VB6 projects](vb6-projects.md)). `--force` replaces an existing `.rdproj`.|
+|`rdc port <path>`|`p`|Ports a VB6 form or a UserForm to RDForms: a form, or each form of the project in a folder (below).|
 |`rdc run [<options>] [<path>] [<arguments>]`|`r`|Runs the workspace's program (below). What follows the path is the program's command line, which `Command$` returns.|
 |`rdc build [<path>]`|`bd`|Builds the workspace into a program: its executable, and the runtime it runs on (below).|
 |`rdc compose [<path>]`|`co`|Composes the workspace for a host that runs it with no parser: writes `bin/<configuration>/<project>.rdcomposition`, or the file `--output` names, with the descriptions of the libraries its project references in `Symbols` beside it. The composition names the libraries of extensions the project references, whose code the host gives (see [RDCore.Runtime.Hosting](https://github.com/rubberduck-vba/RDCore/blob/main/RDCore.Runtime.Hosting/README.md)).|
@@ -208,6 +209,33 @@ The folder also holds the license terms of what the program runs on:
 
 Pass them on with the program. `NOTICE.md` says what they ask of you, and that your own code stays yours. `rdc` copies them from the platform it runs
 from, and warns when it has none to copy.
+
+### Porting a form to RDForms
+
+`rdc port Forms/Board.frm` ports one form. Given a folder, `rdc port` ports each `.frm` of the project in that folder, at any depth. The project is the one
+of the nearest folder, from there up, that has a `.rdproj` or a `.vbp`.
+
+|File|After the port|
+|---|---|
+|`Board.frm`|Renamed `Board.rdform`. It keeps the `Attribute` lines and the code as they are written, and not the form's description above them.|
+|`Board.xaml`|New, beside it: the form and its controls, with the pictures the `.frx` held.|
+|`Board.frx`|Deleted, or kept when part of it could not be read.|
+|`.rdproj`|Lists `Board.rdform` where it listed `Board.frm`, in each project of the workspace that lists the form. A project with no `.rdproj` is given one.|
+
+A control or a property RDForms does not have is kept in the `.xaml` as text. `rdc port` writes a message for each one, with its line in a VB6 form.
+
+The port does not rewrite code. It refuses a form when its code, or code of another module that may use it, has one of these, and names each file and line:
+
+- a position or a size, such as `Left`, `Width` or `Move`: an RDForms form's code reads them in pixels, where a VB6 form's reads twips and a UserForm's points;
+- another member whose name or values RDForms writes otherwise, such as a VB6 CheckBox's `Value`;
+- a class of the form's library, such as `VB.Label` or `MSForms.TextBox`, or its ProgID;
+- a handler whose name or parameters are others in RDForms, such as `UserForm_Initialize` or a VB6 `DblClick`, or that takes the pointer's position.
+
+A name that is bound to nothing, such as `Left` of an `Object`, may be the form's, and refuses it too. So does a module with a syntax error. A form is also
+refused when a `.rdform` or a `.xaml` of its name exists. An `MDIForm`, a `UserControl` and a `PropertyPage` are not ported.
+
+Each form is ported whole or not at all, and a refused form does not keep the others from being ported. The exit code is 0 when every form was ported, and 1
+otherwise. There is no command that takes a ported form back to a `.frm`: commit the project first.
 
 ### Installing the platform
 

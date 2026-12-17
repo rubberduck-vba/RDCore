@@ -1253,6 +1253,78 @@ namespace RDCore.CLI {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Ports a VB6 form or a UserForm to RDForms: a .rdform for its code and a .xaml for its controls.
+        /// </summary>
+        public static string Port_Summary {
+            get {
+                return ResourceManager.GetString("Port_Summary", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Port to RDForms
+        /// </summary>
+        public static string Port_Title {
+            get {
+                return ResourceManager.GetString("Port_Title", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The form (.frm) to port, or a folder: each form of the project in the folder is ported.
+        /// </summary>
+        public static string Port_PathHelp {
+            get {
+                return ResourceManager.GetString("Port_PathHelp", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to &apos;{0}&apos; was not found.
+        /// </summary>
+        public static string Port_NotFound {
+            get {
+                return ResourceManager.GetString("Port_NotFound", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to &apos;{0}&apos; has no form (.frm) of the project in &apos;{1}&apos; to port.
+        /// </summary>
+        public static string Port_NoForm {
+            get {
+                return ResourceManager.GetString("Port_NoForm", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to &apos;{0}&apos; is not a module of the project in &apos;{1}&apos;.
+        /// </summary>
+        public static string Port_NotAModule {
+            get {
+                return ResourceManager.GetString("Port_NotAModule", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to {0} is ported to RDForms.
+        /// </summary>
+        public static string Port_Ported {
+            get {
+                return ResourceManager.GetString("Port_Ported", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to {0}, line {1}: {2}
+        /// </summary>
+        public static string Port_AtLine {
+            get {
+                return ResourceManager.GetString("Port_AtLine", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to READY..
         /// </summary>
         public static string Repl_Ready {

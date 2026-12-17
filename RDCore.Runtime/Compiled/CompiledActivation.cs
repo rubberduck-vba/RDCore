@@ -70,9 +70,6 @@ public sealed partial class CompiledActivation : ILightActivation
     // the interpreter, which makes the frame, so an activation without a frame never has an error to handle.
     private ErrorHandlerState _errorHandler = ErrorHandlerState.Disabled;
 
-    // whether an On Error statement set _errorHandler since the activation began.
-    private bool _errorHandlerSet;
-
     // the cell of each slot held in one (CompiledBody.CellSlots), by its number: what compiled code reads and writes the variable in, and what the frame
     // holds, given it as soon as there is one (TakeReference).
     private readonly object?[] _cells;
@@ -108,7 +105,7 @@ public sealed partial class CompiledActivation : ILightActivation
     {
         (_session, _list, _executor, _context, _body, _invoker, _procedure) = (session, list, executor, context, body, invoker, procedure);
         _halt = session.Halt;
-        (_sessionHalt, _table, _errors) = (session.Halt as SessionHalt, (session.Symbols as SessionSymbols)?.Table, session.Errors as SessionErrorState);
+        (_sessionHalt, _table) = (session.Halt as SessionHalt, (session.Symbols as SessionSymbols)?.Table);
         _stack = session.CallStack as RuntimeCallStack;
         _cells = body.CellSlots.Count == 0 ? [] : new object?[body.CellSlots.Count];
         _ownsCell = body.CellSlots.Count == 0 ? [] : new bool[body.CellSlots.Count];
@@ -121,29 +118,21 @@ public sealed partial class CompiledActivation : ILightActivation
     }
 
     // what every activation begins with, one made again too (EnterDirectly): the session's symbols as they are now, which a call made directly is given by
-    // the activation that makes it, which found them unchanged (MayEnterDirectly). What nothing reads before it is written again is left as it is:
-    // the cells of scalars (TakeReference, CellOf), and of records and arrays (TakeAlias), which the call and the entry give before anything else runs. So
-    // is the error handling of an activation that ran no On Error.
+    // the activation that makes it, which found them unchanged (MayEnterDirectly).
     private void Begin(ScopeTree? scopes = null)
     {
-        if (_texts.Length > 0)
-        {
-            Array.Clear(_texts);
-            Array.Clear(_textAliases);
-        }
-
+        Array.Clear(_cells);
+        Array.Clear(_ownsCell);
+        Array.Clear(_texts);
+        Array.Clear(_textAliases);
+        Array.Clear(_aliases);
         BeginObjects();
         (_entered, _instance, _me) = (null, null, null);
         _scopes = scopes ?? _session.Symbols.Scopes;
-
-        if (_errorHandlerSet)
-        {
-            (_errorHandler, _errorHandlerSet) = (ErrorHandlerState.Disabled, false);
-        }
-
         _directAt = -1;
         (_pc, _call, _library, _hasResult, _resultText, _failed, _unspilled) = (0, -1, -1, false, null, null, false);
         _givenCount = 0;
+        _errorHandler = ErrorHandlerState.Disabled;
         _knowns?.Clear();
         _untilPoll = PollInterval;
         _handedOver = false;
@@ -781,10 +770,7 @@ public sealed partial class CompiledActivation : ILightActivation
     /// Whether compiled code writes its variables into its frame before a call: under a debugger, which shows the frame of a caller while the program waits
     /// in its callee.
     /// </summary>
-    public bool SpillsBeforeCalls => IsDebugged;
-
-    // whether a debugger, or whatever else the program waits for, was given the session's program.
-    private bool IsDebugged => (_sessionHalt is { } halt ? halt.Gate : _halt.Gate) is not null;
+    public bool SpillsBeforeCalls => _halt.Gate is not null;
 
     /// <summary>
     /// The session the activation runs in, which compiled code gives the typed form of a function of the standard library that reads it (its locale, its
@@ -1099,7 +1085,7 @@ public sealed partial class CompiledActivation : ILightActivation
         // without one until something is to see it, in the activation of the same procedure that last left its place of the stack, begun again: a loop of
         // calls is made in one, calls of a few procedures in turn in one each, a recursion in as many as it goes deep.
         CompiledActivation activation;
-        if (IsDebugged || _stack is null)
+        if (_halt.Gate is not null || _stack is null)
         {
             if (_invoker.PushCompiledActivation(direct.Procedure, direct.List) is not { } frame)
             {
@@ -1164,7 +1150,7 @@ public sealed partial class CompiledActivation : ILightActivation
         SetCall(pc, callee);
         _failed = null;
         CompiledActivation activation;
-        if (entry.Body.EntersWithoutFrame && !IsDebugged && _stack is not null && UnboxedEvaluation.IsEnabled)
+        if (entry.Body.EntersWithoutFrame && _halt.Gate is null && _stack is not null && UnboxedEvaluation.IsEnabled)
         {
             // a member whose frame would hold nothing compiled code does not but Me is on the stack without one, as a procedure called directly is: in the
             // activation of the same member that last left its place of the stack, begun again. Me is held as the invoker
@@ -1439,7 +1425,7 @@ public sealed partial class CompiledActivation : ILightActivation
         callee.LetGoOfResult();
         callee.LetGoOfBlocks();
         callee.LetGoOfObjects(me);
-        outcome = PopOf(callee, outcome);
+        outcome = _invoker.PopCompiledActivation(outcome, light: callee._frame is null);
 
         // a cell that was let go of and given to no frame, not even by a Class_Terminate run as it was let go of, is the next activation's (_spareMe).
         if (callee._frame is null)
@@ -1474,7 +1460,7 @@ public sealed partial class CompiledActivation : ILightActivation
         callee.AbandonBlocks();
     }
 
-    private int Suspensions => _sessionHalt?.Suspensions ?? 0;
+    private int Suspensions => (_halt as SessionHalt)?.Suspensions ?? 0;
 
     /// <summary>
     /// Whether the program waited while the last call ran: a debugger may then have changed the variables of the frame, which compiled code reads back.
@@ -1508,33 +1494,26 @@ public sealed partial class CompiledActivation : ILightActivation
     // another call than the one compiled.
     private ScopeTree _scopes = null!;
 
-    // what says, as one number, whether anything a call made directly depends on changed: what the interpreter is wanted for, the session's symbols, an
-    // error nothing can trap, and the engine (CompiledExecution.EngineEpoch).
+    // what says, as one number, whether anything a call made directly depends on changed: what the interpreter is wanted for, the session's symbols, and
+    // the engine (CompiledExecution.EngineEpoch).
     private readonly SessionHalt? _sessionHalt;
     private readonly SymbolTable? _table;
-    private readonly SessionErrorState? _errors;
 
     // the number (DirectEntryEpoch) at which the activation last found that it makes the calls compiled code makes directly, and goes on after them: its
-    // symbols not defined again since it began, the interpreter not wanted, no error that can't be trapped, no analysis made, and the session's engine the
-    // compiled one. -1 when it has not, or when the session's halt, symbols or errors are not ones that number their changes. A call made directly is made at
-    // the same number (EnteredBy).
+    // symbols not defined again since it began, the interpreter not wanted, no analysis made, and the session's engine the compiled one. -1 when it has not,
+    // or when the session's halt or symbols are not ones that number their changes. A call made directly is made at the same number (EnteredBy).
     private long _directAt = -1;
 
     // the numbers only grow, so their sum is the same only while none changed.
     private long DirectEntryEpoch
-        => _sessionHalt is { } halt && _table is { } table && _errors is { } errors
-            ? (long)halt.Epoch + table.Version + errors.UntrappableRaises + CompiledExecution.EngineEpoch
-            : -1;
+        => _sessionHalt is { } halt && _table is { } table ? (long)halt.Epoch + table.Version + CompiledExecution.EngineEpoch : -1;
 
-    // whether nothing a call made directly depends on changed since the activation last found that it makes them.
-    private bool IsUnchanged => DirectEntryEpoch is var epoch and >= 0 && epoch == _directAt;
-
-    // whether calls are made directly now (EnterDirectly, EnterMemberDirectly): the run cancelled is looked at each time, since compiled code is to stop at
-    // once for it; the rest only when the number of what they depend on changed (DirectEntryEpoch), which it is read before, so a change made while they
-    // are looked at is looked at again.
+    // whether calls are made directly now (EnterDirectly, EnterMemberDirectly): an error that cannot be trapped, or the run cancelled, is looked at each
+    // time, since compiled code is to stop at once for either; the rest only when the number of what they depend on changed (DirectEntryEpoch), which it is
+    // read before, so a change made while they are looked at is looked at again.
     private bool MayEnterDirectly()
     {
-        if (_executor.IsCancellationPending)
+        if (_session.Errors.Untrappable is not null || _executor.IsCancellationPending)
         {
             return false;
         }
@@ -1545,7 +1524,7 @@ public sealed partial class CompiledActivation : ILightActivation
             return true;
         }
 
-        if (_session.Errors.Untrappable is not null || !ReferenceEquals(_session.Symbols.Scopes, _scopes) || _halt.WantsInterpreter || _executor.Observation is not null
+        if (!ReferenceEquals(_session.Symbols.Scopes, _scopes) || _halt.WantsInterpreter || _executor.Observation is not null
             || CompiledExecution.EngineFor(_session.Environment.ExecutionEngine) is not VBExecutionEngine.Compiled)
         {
             return false;
@@ -1607,10 +1586,10 @@ public sealed partial class CompiledActivation : ILightActivation
     /// An activation without a frame has no edit to go on in: the program waited in none, since what looks at the stack while it waits gives every activation
     /// its frame (<see cref="RuntimeCallStack.MaterializeLights"/>).
     /// </remarks>
-    // the error, the interpreter wanted and the symbols defined again are looked at only when the number of what they depend on changed since the activation
-    // last found none of them (MayEnterDirectly).
-    public bool WantsInterpreterAfterCall => _frame is { HasPendingRebase: true } || _executor.IsCancellationPending
-        || !IsUnchanged && (_session.Errors.Untrappable is not null || _halt.WantsInterpreter || !ReferenceEquals(_session.Symbols.Scopes, _scopes));
+    // the interpreter wanted and the symbols defined again are looked at only when the number of what they depend on changed since the activation last found
+    // neither (MayEnterDirectly).
+    public bool WantsInterpreterAfterCall => _session.Errors.Untrappable is not null || _frame is { HasPendingRebase: true } || _executor.IsCancellationPending
+        || (DirectEntryEpoch is var epoch && (epoch < 0 || epoch != _directAt) && (_halt.WantsInterpreter || !ReferenceEquals(_session.Symbols.Scopes, _scopes)));
 
     /// <summary>
     /// Hands the activation to the interpreter at the call at <paramref name="pc"/> that did not return: with the error the callee raised, which the
@@ -2162,15 +2141,9 @@ public sealed partial class CompiledActivation : ILightActivation
     /// Err object cleared.
     /// </summary>
     public bool OnError(int pc)
-    {
-        if (_frame is { } frame)
-        {
-            return ProcedureExecutor.TryApplyOnError(_session, frame, Body.Items[pc]);
-        }
-
-        _errorHandlerSet = true;
-        return ProcedureExecutor.TryApplyOnError(_session, _errorHandler, Body.Items[pc], out _errorHandler);
-    }
+        => _frame is null
+            ? ProcedureExecutor.TryApplyOnError(_session, _errorHandler, Body.Items[pc], out _errorHandler)
+            : ProcedureExecutor.TryApplyOnError(_session, _frame, Body.Items[pc]);
 
     /// <summary>
     /// A <c>GoSub</c>: <paramref name="returnPc"/> pushed onto the activation's GoSub Resumption List (MS-VBAL §5.4.2.14); <see langword="false"/> when the
@@ -2226,7 +2199,7 @@ public sealed partial class CompiledActivation : ILightActivation
 /// <param name="Directs">For each of <paramref name="Callees"/>, the compiled callee it calls directly; <see langword="null"/> for one it calls through the invoker.</param>
 /// <param name="SlotSymbols">The parameter or the variable each slot of the body's activations holds: what a cell is made for, when the activation has none yet.</param>
 internal sealed record class CompiledBody(Func<CompiledActivation, RuntimeExecutionOutcome> Run, ScalarKind? ResultKind, IReadOnlyList<CompiledForLoop> Loops,
-    string Name, CompiledCallee[] Callees, DirectCall?[] Directs, IReadOnlyDictionary<int, Symbol> SlotSymbols)
+    string Name, IReadOnlyList<CompiledCallee> Callees, IReadOnlyList<DirectCall?> Directs, IReadOnlyDictionary<int, Symbol> SlotSymbols)
 {
     private long _walkedBack;
     private int _activations;

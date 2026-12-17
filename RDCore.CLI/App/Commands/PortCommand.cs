@@ -1,0 +1,218 @@
+using CommandLine;
+using OmniSharp.Extensions.LanguageServer.Protocol;
+using RDCore.CLI.App.Bench;
+using RDCore.CLI.ConsoleIO;
+using RDCore.CLI.ConsoleIO.Model;
+using RDCore.Runtime.Composer;
+using RDCore.SDK.Client;
+using RDCore.SDK.Model.Symbols;
+using RDCore.SDK.Platform.Protocol;
+using RDCore.SDK.Workspace;
+using RDCore.Symbols;
+using System.Globalization;
+using System.IO.Abstractions;
+
+namespace RDCore.CLI.App.Commands;
+
+/// <summary>
+/// The parsed <c>port</c> verb arguments.
+/// </summary>
+internal sealed class PortCommandOptions
+{
+    [Value(0, MetaName = "path", Required = true, HelpText = nameof(Resources.Port_PathHelp), ResourceType = typeof(Resources))]
+    public string Path { get; set; } = string.Empty;
+}
+
+/// <summary>
+/// <c>rdc port &lt;path&gt;</c>: ports a form, or each form of a project in a folder, to RDForms (<see cref="FormPorter"/>), and writes what the port says.
+/// </summary>
+/// <remarks>
+/// The project is bound as <c>rdc build</c> binds it, with nothing loaded or run. Each form is ported whole or not at all, with its entry in the project
+/// files that list it, and one that is refused does not keep the next from being ported.
+/// </remarks>
+internal sealed class PortCommand(
+    IConsoleMessageWriter writer, IFileSystem fileSystem, IProjectFileLoader projects, IProjectFileWriter projectWriter, BenchRunner runner)
+    : CliCommand<PortCommandOptions>
+{
+    private const string FormExtension = ".frm";
+
+    public override string Name => CommandNames.PortCommand.Name;
+    public override IReadOnlyList<string> Aliases => [CommandNames.PortCommand.Alias];
+    public override string Summary => Resources.Port_Summary;
+
+    private static string Title => Resources.Port_Title;
+
+    protected override async Task<int> ExecuteAsync(PortCommandOptions options, CancellationToken token)
+    {
+        var given = fileSystem.Path.GetFullPath(options.Path);
+        var (folder, file) = fileSystem.Directory.Exists(given) ? (given, null)
+            : IsProjectFile(given) ? (fileSystem.Path.GetDirectoryName(given)!, null)
+            : (fileSystem.Path.GetDirectoryName(given)!, given);
+        if (!fileSystem.File.Exists(given) && !fileSystem.Directory.Exists(given))
+        {
+            return Failed(string.Format(CultureInfo.CurrentCulture, Resources.Port_NotFound, options.Path));
+        }
+
+        var (workspace, failure) = await ProgramWorkspace.TryLoadAsync(
+            fileSystem, projects, ProjectFolderOf(folder), token, runner.Environment.AnsiCodePage, inItsProject: false, runner.Workspace);
+        if (workspace is null)
+        {
+            return Failed(failure!);
+        }
+
+        var forms = workspace.Modules.Where(module => IsGiven(workspace.DocumentOf(module).LocalPath, folder, file)).ToList();
+        if (forms.Count == 0)
+        {
+            return Failed(string.Format(CultureInfo.CurrentCulture, file is null ? Resources.Port_NoForm : Resources.Port_NotAModule, given, workspace.Root));
+        }
+
+        var (composed, problems) = runner.Compose(workspace);
+        if (problems.Count > 0)
+        {
+            foreach (var problem in problems)
+            {
+                Failed(problem);
+            }
+
+            return 1;
+        }
+
+        var ported = 0;
+        foreach (var form in forms)
+        {
+            var document = workspace.DocumentOf(form);
+            var port = FormPorter.Port(
+                new FormPortRequest(SymbolUri.Module(workspace.RootUri, form.Name), document, form.Source, Unsaved: false,
+                    uri => fileSystem.File.Exists(uri.LocalPath) || fileSystem.Directory.Exists(uri.LocalPath),
+                    form.Companion.IsEmpty ? null : form.Companion.ToArray()),
+                composed.Composition, composed.Own);
+            if ((port.Refusal?.Message ?? await ApplyAsync(workspace, document.LocalPath, port, token)) is { } refused)
+            {
+                Failed(refused);
+                continue;
+            }
+
+            ported++;
+            writer.Message(MessageKind.Success, Title, string.Format(CultureInfo.CurrentCulture, Resources.Port_Ported, form.RelativePath));
+            foreach (var finding in port.Findings)
+            {
+                writer.Message(MessageKind.Warning, Title, Placed(finding));
+            }
+        }
+
+        return ported == forms.Count ? 0 : 1;
+    }
+
+    private int Failed(string message)
+    {
+        writer.Message(MessageKind.Error, Title, message);
+        return 1;
+    }
+
+    private bool IsProjectFile(string path)
+        => string.Equals(fileSystem.Path.GetFileName(path), ProjectFile.FileName, StringComparison.OrdinalIgnoreCase) || IsVbp(path);
+
+    private bool IsVbp(string path) => string.Equals(fileSystem.Path.GetExtension(path), ".vbp", StringComparison.OrdinalIgnoreCase);
+
+    // the folder of the project a form is in: the nearest one, from its own up, that has a project file; its own when none has.
+    private string ProjectFolderOf(string folder)
+    {
+        for (var at = folder; at is not null; at = fileSystem.Path.GetDirectoryName(at))
+        {
+            if (projects.TryLocate(at, out _) || fileSystem.Directory.EnumerateFiles(at).Any(IsVbp))
+            {
+                return at;
+            }
+        }
+
+        return folder;
+    }
+
+    // the module is the file that was named, or a form in the folder that was.
+    private bool IsGiven(string path, string folder, string? file)
+        => file is not null
+            ? WorkspacePaths.Same(path, file)
+            : string.Equals(fileSystem.Path.GetExtension(path), FormExtension, StringComparison.OrdinalIgnoreCase)
+                && fileSystem.Path.GetRelativePath(folder, path) is var relative && !WorkspacePaths.Climbs(relative) && !fileSystem.Path.IsPathRooted(relative);
+
+    // a finding of a line of the form's file says which; one of the file as a whole has no range.
+    private string Placed(RefactorNotice finding)
+        => finding.Location is { } at && at.Range != default
+            ? string.Format(CultureInfo.CurrentCulture, Resources.Port_AtLine, fileSystem.Path.GetFileName(at.Uri.LocalPath), at.Range.Start.Line + 1, finding.Message)
+            : finding.Message;
+
+    // the project files that list the form, then the port's edit, which is made whole or not at all; the project files are put back when it is not. Why it
+    // was not made, or null.
+    private async Task<string?> ApplyAsync(ProgramWorkspace workspace, string form, FormPort port, CancellationToken token)
+    {
+        var deleted = port.Edit.DocumentChanges!.Where(change => change.IsDeleteFile).Select(change => change.DeleteFile!.Uri.GetFileSystemPath()).ToArray();
+        var before = new List<(string Path, byte[]? Content)>();
+        var applied = false;
+        try
+        {
+            foreach (var (folder, project) in await ProjectsAsync(workspace, form, token))
+            {
+                var path = fileSystem.Path.Combine(folder, ProjectFile.FileName);
+                before.Add((path, fileSystem.File.Exists(path) ? await fileSystem.File.ReadAllBytesAsync(path, token) : null));
+                await projectWriter.SaveAsync(project with
+                {
+                    ProjectInfo = project.ProjectInfo with
+                    {
+                        Modules = [.. project.ProjectInfo.Modules.Select(module => IsAt(folder, module, form)
+                            ? module with { RelativeUri = fileSystem.Path.ChangeExtension(module.RelativeUri, ProjectModuleKinds.RDFormsModuleExtension) }
+                            : module)],
+                        OtherFiles = [.. project.ProjectInfo.OtherFiles.Where(other => !deleted.Any(path => IsAt(folder, other, path)))],
+                    },
+                }, token);
+            }
+
+            var result = await new WorkspaceEditFiles(fileSystem, runner.Environment.AnsiCodePage).ApplyAsync(port.Edit, _ => null, token);
+            applied = result.Applied;
+            return result.FailureReason;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return exception.Message;
+        }
+        finally
+        {
+            if (!applied)
+            {
+                before.ForEach(file => PutBack(file.Path, file.Content));
+            }
+        }
+    }
+
+    // the project of the form, and each other project of the workspace that lists its file (RD-VBAL §2.2.3).
+    private async Task<IReadOnlyList<(string Folder, ProjectFile Project)>> ProjectsAsync(ProgramWorkspace workspace, string form, CancellationToken token)
+    {
+        var listing = new List<(string Folder, ProjectFile Project)>
+        {
+            (workspace.Root, await projects.LoadOrSynthesizeAsync(workspace.Root, SupportedLanguages.RDVBA, token)),
+        };
+        foreach (var other in WorkspaceFolderList.Read(fileSystem, workspace.Root)?.Folders ?? [])
+        {
+            if (!WorkspacePaths.Same(other.Path, workspace.Root) && await projects.LoadIfReadableAsync(other.Path, token) is { } project
+                && project.ProjectInfo.Modules.Any(module => IsAt(other.Path, module, form)))
+            {
+                listing.Add((other.Path, project));
+            }
+        }
+
+        return listing;
+    }
+
+    private bool IsAt(string folder, RDCoreFile listed, string path) => WorkspacePaths.Same(fileSystem.Path.Combine(folder, listed.RelativeUri), path);
+
+    private void PutBack(string path, byte[]? content)
+    {
+        if (content is null)
+        {
+            fileSystem.File.Delete(path);
+        }
+        else if (!fileSystem.File.ReadAllBytes(path).AsSpan().SequenceEqual(content))
+        {
+            fileSystem.File.WriteAllBytes(path, content);
+        }
+    }
+}

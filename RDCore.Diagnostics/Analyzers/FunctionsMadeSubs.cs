@@ -71,13 +71,11 @@ internal static class FunctionsMadeSubs
             edits.Add(SyntaxEdits.Replace(range, Tokens.ExitSub));
         }
 
-        // the return value assigned is removed with its statement; it is named nowhere else, but to call the procedure, or to raise an event of its name
-        // (MS-VBAL §5.4.2.20).
+        // the return value assigned is removed with its statement; it is named nowhere else, but to call the procedure.
         var assignments = body.OfType<AssignmentStatementNode>().Where(statement => IsTheResult(statement.Target, function)).ToArray();
-        var raised = body.OfType<KeywordStatementNode>().Where(statement => statement.Token == Tokens.RaiseEvent).SelectMany(raise => raise.Inputs.Take(1));
-        var others = body.OfType<CallStatementNode>().Select(statement => statement.Callee.Identity).Concat(raised.Select(name => name.Identity)).ToHashSet();
+        var called = body.OfType<CallStatementNode>().Select(statement => statement.Callee.Identity).ToHashSet();
         if (body.OfType<SimpleNameExpressionNode>()
-            .Any(each => IsTheResult(each, function) && !others.Contains(each.Identity)
+            .Any(each => IsTheResult(each, function) && !called.Contains(each.Identity)
                 && !assignments.Any(statement => statement.Target.Identity == each.Identity)))
         {
             return null;
