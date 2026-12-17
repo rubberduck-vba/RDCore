@@ -555,7 +555,7 @@ internal static class InlineCall
         {
             var names = new List<(string Name, SemanticId? Binding)>();
             var parameters = procedure.Declaration.ParameterListRange;
-            foreach (var name in SimpleNamesOf(procedure.Declaration))
+            foreach (var name in NameOccurrences.ScopedNamesOf(procedure.Declaration))
             {
                 var range = name.SourceLocation.Range;
                 var bound = _bodyBindings(name);
@@ -568,7 +568,7 @@ internal static class InlineCall
                 names.Add((name.IdentifierName, bound));
             }
 
-            foreach (var name in SimpleNamesOf(call))
+            foreach (var name in NameOccurrences.ScopedNamesOf(call))
             {
                 if (_bindings(name) is var bound && bound != callee.SemanticId)
                 {
@@ -578,14 +578,6 @@ internal static class InlineCall
 
             names.AddRange(_qualifiers);
             return names;
-        }
-
-        // the simple names under a node, without the member names of its member accesses.
-        private static IEnumerable<SimpleNameExpressionNode> SimpleNamesOf(SyntaxNode node)
-        {
-            var members = node.Descendants().OfType<MemberAccessExpressionNode>().Select(access => (SyntaxNode)access.Member)
-                .ToHashSet(ReferenceEqualityComparer.Instance);
-            return node.Descendants().OfType<SimpleNameExpressionNode>().Where(name => !members.Contains(name));
         }
 
         // the expression form (the call replaced by its value, in parentheses), when the body is one Let of the result of a value of the function's type, and
@@ -1144,7 +1136,7 @@ internal static class InlineCall
         private InlineRefusal? Captured()
         {
             var callers = _callerScope.Declarations.ToLookup(declared => declared.Name, StringComparer.OrdinalIgnoreCase);
-            foreach (var name in procedure.Declaration.Descendants().OfType<SimpleNameExpressionNode>())
+            foreach (var name in NameOccurrences.ScopedNamesOf(procedure.Declaration))
             {
                 if (_bodyBindings(name) is not { } bound || _replacements.ContainsKey(bound) || bound == callee.SemanticId
                     || _folds.Any(fold => Within(name.SourceLocation.Range, fold.Range)))
@@ -1173,12 +1165,10 @@ internal static class InlineCall
                 return null;
             }
 
-            var members = procedure.Declaration.Descendants().OfType<MemberAccessExpressionNode>().Select(access => (SyntaxNode)access.Member)
-                .ToHashSet(ReferenceEqualityComparer.Instance);
             var project = _callerScope.SelfAndAncestors().FirstOrDefault(scope => scope.Kind == LexicalScopeKind.Project);
-            foreach (var name in procedure.Declaration.Descendants().OfType<SimpleNameExpressionNode>())
+            foreach (var name in NameOccurrences.ScopedNamesOf(procedure.Declaration))
             {
-                if (members.Contains(name) || _bodyBindings(name) is not { } bound || _replacements.ContainsKey(bound) || bound == callee.SemanticId
+                if (_bodyBindings(name) is not { } bound || _replacements.ContainsKey(bound) || bound == callee.SemanticId
                     || _folds.Any(fold => Within(name.SourceLocation.Range, fold.Range)) || NameOccurrences.SymbolOf(context, bound) is not { } symbol)
                 {
                     continue;

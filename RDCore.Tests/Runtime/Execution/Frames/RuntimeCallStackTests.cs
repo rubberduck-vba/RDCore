@@ -306,6 +306,31 @@ public sealed class RuntimeCallStackTests
         }
     }
 
+    // the place of one taken that never came back - handed to the interpreter - is the next new one's: the others of the place are kept, however long ago they
+    // left it.
+    [TestMethod]
+    public void ANewActivation_TakesThePlaceOfOneThatNeverCameBack_AndDropsNoOther()
+    {
+        var sut = new RuntimeCallStack();
+        var storage = new SessionStorage(new SessionMemory(new FreeListManager(), PointerSize.x86));
+        var lights = Enumerable.Range(0, RuntimeCallStack.SparesAPlace + 1).Select(_ => new Light(Frame(storage))).ToArray();
+        foreach (var light in lights[..^1])
+        {
+            Assert.IsTrue(sut.TryPushLight(light));
+            sut.PopLight();
+        }
+
+        Assert.IsTrue(sut.TryPushLight(sut.TakeSpare(lights[^2].Code)!));
+        Assert.IsTrue(sut.TryPopLight(lights[^2]), "an exception goes by it: it is the spare of no place");
+        Assert.IsTrue(sut.TryPushLight(lights[^1]));
+        sut.PopLight();
+
+        foreach (var light in lights.Where(light => light != lights[^2]))
+        {
+            Assert.AreSame(light, sut.TakeSpare(light.Code));
+        }
+    }
+
     // what a program a CLR exception ended leaves on the stack, without a frame or with one, is let go of when the next starts: no activation of it is there
     // to be seen, nor counted against the next one's depth.
     [TestMethod]
