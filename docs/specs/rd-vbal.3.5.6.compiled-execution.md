@@ -692,7 +692,9 @@ When an operation fails or declines, compiled code hands the activation to the i
 cell, the function result into its variable, the state of each `For` loop whose `For` statement ran, and the selector of each `Select Case` whose `Select`
 ran, into the frame. A loop that ended keeps the end and the step it last had, as it does in the interpreter: a `Resume` can go back into it, and its `For`
 statement can fail when it runs again. The interpreter then evaluates the instruction as it always does, so the error raised, its message and its location
-are the interpreter's. The rest of the activation runs in the interpreter.
+are the interpreter's. The rest of the activation runs in the interpreter, except after a `For` or a `Select Case` statement the interpreter ran
+for compiled code: compiled code goes on from there with the end and the step of the loop, or the selector, as the interpreter holds them, so its `Next`
+and its `Case`s stay compiled.
 
 A `Variant` that holds what compiled code does not evaluate is the exception: the interpreter runs that one statement, whether it assigns, tests a
 condition or ends a loop, and compiled code goes on after it, as described above.

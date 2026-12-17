@@ -216,4 +216,56 @@ public sealed class CompiledGiveUpTests
             "    End Select",
             "    Debug.Print R;",
             "End Sub"), Counter, expected: " 2 | 0 ");
+
+    // the same of a String: the selector the interpreter evaluated is "44", which the first Case is equal to, and the second is not.
+    [TestMethod]
+    public async Task ASelectTheInterpreterOpens_OfAString_IsComparedWithItsSelector()
+        => await AssertAlikeAsync(Program(
+            "Option Explicit",
+            "Private Type TItem", "    S As String", "End Type",
+            "Public Sub Main()",
+            "    Dim P As TItem, R As Long",
+            "    P.S = \"4\"",
+            "    Select Case FS(\"4\") & P.S",
+            "        Case \"44\": R = 1",
+            "        Case \"4\": R = 2",
+            "        Case Else: R = 3",
+            "    End Select",
+            "    Debug.Print R;",
+            "End Sub",
+            "Private Function FS(ByVal T As String) As String",
+            "    FS = T",
+            "End Function"), expected: " 1 ");
+
+    // a call made before the object is declined is known: the interpreter, which runs the statement, makes no call of it again.
+    [TestMethod]
+    public async Task ACallBeforeAnObjectIsDeclined_IsMadeOnce()
+        => await AssertAlikeAsync(Module(
+            "Private Sub Walk(ByVal X As Variant)",
+            "    Dim R As Long",
+            "    R = Called() + Abs(X)",
+            "    Debug.Print R;",
+            "End Sub",
+            "Private Function Called() As Long",
+            "    Debug.Print \"called\";",
+            "    Called = 1",
+            "End Function"), Counter, expected: "called 3 | 1 ");
+
+    // MS-VBAL §5.4.3.8: the subscripts of the array a Variant holds are evaluated before the value, which then reads what their calls changed.
+    [TestMethod]
+    public async Task ALetToTheArrayAVariantHolds_EvaluatesItsSubscriptsFirst()
+        => await AssertAlikeAsync(Program(
+            "Option Explicit",
+            "Private G As Long",
+            "Public Sub Main()",
+            "    Dim W As Variant",
+            "    G = 5",
+            "    W = Array(0, 0, 0, 0, 0, 0)",
+            "    W(Shrink(G)) = G + 0",
+            "    Debug.Print W(4); G;",
+            "End Sub",
+            "Private Function Shrink(ByVal N As Long) As Long",
+            "    G = G - 1",
+            "    Shrink = G",
+            "End Function"), expected: " 4  4 ");
 }

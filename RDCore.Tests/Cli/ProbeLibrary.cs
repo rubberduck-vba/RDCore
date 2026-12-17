@@ -3,8 +3,10 @@ using Microsoft.Extensions.Options;
 using NSubstitute;
 using RDCore.External;
 using RDCore.Runtime.Support.Host;
+using RDCore.Runtime.LanguageCore.Errors;
 using RDCore.SDK.Extensibility;
 using RDCore.SDK.Extensibility.Libraries;
+using RDCore.SDK.Model.Errors;
 using RDCore.SDK.Platform;
 using RDCore.SDK.Server.Configuration;
 using RDCore.SDK.Model.Symbols;
@@ -66,6 +68,7 @@ internal sealed class ProbeLibrary : IExtensionLibraryFactory
                     new MemberDescription { Name = "MakePoint", Kind = MemberKind.Method, Type = "Point", Parameters = [Text("Label")] },
                     new MemberDescription { Name = "Trace", Kind = MemberKind.Method },
                     new MemberDescription { Name = "Tally", Kind = MemberKind.Method, Type = "Long" },
+                    new MemberDescription { Name = "Refuse", Kind = MemberKind.Method, Type = "Long" },
                     new MemberDescription { Name = "Quiet", Kind = MemberKind.Method },
                     new MemberDescription { Name = "Unanswered", Kind = MemberKind.Method },
                     new MemberDescription { Name = "Matches", Kind = MemberKind.Method, Parameters = [Text("Left"), Text("Right")] },
@@ -219,6 +222,11 @@ internal sealed class ProbeLibrary : IExtensionLibraryFactory
                 case "Tally":
                     library.Counted++;
                     return RuntimeSemanticsEvaluationResult.Success(new VBLongValue(library.Counted));
+
+                // a Function that counts its call and fails it: error 5.
+                case "Refuse":
+                    library.Counted++;
+                    return RuntimeSemanticsEvaluationResult.Error(VBRuntimeErrorInfo.For(VBRuntimeErrorId.InvalidProcedureCallOrArgument, request.CallSite, "refused"));
 
                 // a Sub that counts its call.
                 case "Quiet":
