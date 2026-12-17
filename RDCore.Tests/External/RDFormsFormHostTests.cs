@@ -315,6 +315,93 @@ public sealed class RDFormsFormHostTests
         }
     }
 
+    private const string CheckBoxDesigner =
+        "VERSION 5.00\r\n" +
+        "Begin VB.Form Form1 \r\n" +
+        "   ClientHeight    =   3195\r\n" +
+        "   ClientWidth     =   4680\r\n" +
+        "   Begin VB.CheckBox Check1 \r\n" +
+        "      Caption         =   \"Check1\"\r\n" +
+        "      Height          =   255\r\n" +
+        "      Left            =   120\r\n" +
+        "      TabIndex        =   0\r\n" +
+        "      Top             =   120\r\n" +
+        "      Width           =   1215\r\n" +
+        "   End\r\n" +
+        "End\r\n" +
+        "Attribute VB_Name = \"Form1\"\r\n";
+
+    private const string CheckBoxDocument =
+        "<Form xmlns=\"https://rubberduckvba.ca/schemas/rdforms\" FormatVersion=\"1\" Name=\"Form1\" Caption=\"Ported\">\n" +
+        "  <CheckBox Name=\"Check1\" Left=\"8\" Top=\"8\" Width=\"81\" Height=\"19\" Caption=\"Check1\" TabIndex=\"0\" />\n" +
+        "  <TextBox Name=\"Text1\" Left=\"8\" Top=\"40\" Width=\"81\" Height=\"19\" Text=\"Text1\" TabIndex=\"1\" />\n" +
+        "</Form>\n";
+
+    // the value events a form's program hears when it sets a control's value, and nothing else: a ported form's is Changed alone, where a Visual Basic 6.0 form that is
+    // not ported keeps the names of its own events, Change for a TextBox and Click for a CheckBox, from the same controls.
+    private static List<string> ValueEventsHeard(RDFormsFormHost host, object form, string control, string member, object value)
+    {
+        var target = Get(host, form, control)!;
+        var sink = new Recorder();
+        host.Server.Advise(target, sink);
+        host.Show(form, modal: false);
+        host.DoEvents();
+        Let(host, target, member, value);
+        host.DoEvents();
+        lock (sink.Raised)
+        {
+            return [.. sink.Raised.Select(raised => raised.Name).Where(name => !name.EndsWith("Focus", StringComparison.Ordinal) && name != "Validate" && !name.StartsWith("Mouse", StringComparison.Ordinal))];
+        }
+    }
+
+    [TestMethod]
+    [DoNotParallelize]
+    public void AnRDFormsFormsTextBox_RaisesChanged_ToItsProgram()
+    {
+        var host = Host();
+        var form = host.Create(PortedForm(CheckBoxDocument));
+        try
+        {
+            CollectionAssert.AreEqual(new[] { "Changed" }, ValueEventsHeard(host, form, "Text1", "Text", "typed"));
+        }
+        finally
+        {
+            host.Destroy(form);
+        }
+    }
+
+    [TestMethod]
+    [DoNotParallelize]
+    public void AnRDFormsFormsCheckBox_RaisesChangedAlone_NotTheClickAVisualBasicFormGets()
+    {
+        var host = Host();
+        var form = host.Create(PortedForm(CheckBoxDocument));
+        try
+        {
+            CollectionAssert.AreEqual(new[] { "Changed" }, ValueEventsHeard(host, form, "Check1", "Value", true));
+        }
+        finally
+        {
+            host.Destroy(form);
+        }
+    }
+
+    [TestMethod]
+    [DoNotParallelize]
+    public void AVisualBasicFormsCheckBox_RaisesChange_ThenClick_AsVisualBasicDoes()
+    {
+        var host = Host();
+        var form = host.Create(VisualBasicForm(CheckBoxDesigner));
+        try
+        {
+            CollectionAssert.AreEqual(new[] { "Change", "Click" }, ValueEventsHeard(host, form, "Check1", "Value", (short)1));
+        }
+        finally
+        {
+            host.Destroy(form);
+        }
+    }
+
     // two programs in one process, whose forms share the process's one UI thread: an event of the second program's form, raised while the thread makes a
     // call of the first, is no answer to a call of the second, which is waiting on none; the first program's form's event is the answer to the first's
     // call. It runs alone: a window another test shows meanwhile can take the activation, and the focus events of the second form's Text1 are no part of this.

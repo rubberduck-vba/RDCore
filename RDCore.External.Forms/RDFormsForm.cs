@@ -4,6 +4,7 @@ using RDCore.Forms.Avalonia.Controls;
 using RDCore.Forms.Avalonia.Rendering;
 using RDCore.Forms.Menus;
 using RDCore.Forms.Model;
+using RDCore.Forms.Porting;
 using Model = RDCore.Forms.Model;
 
 namespace RDCore.External.Forms.RDForms;
@@ -187,6 +188,14 @@ internal sealed class RDFormsForm : IComponentEventSink
     // control reads back.
     public void Raise(ComponentInstance source, EventDefinition definition, FormValue[] arguments)
     {
+        // a VB6 form that is not ported is shown by the same controls, and its code names the events as VB6 does: Text1_Change for the Changed of a value, and a Click from a
+        // CheckBox or a list. An RDForms form hears the events its control's class declares, and nothing else.
+        if (!IsVisualBasic && !source.Class.Events.Any(declared => declared.Name == definition.Name))
+        {
+            return;
+        }
+
+        var name = IsVisualBasic ? FormsPortMap.VB6.LegacyNameOf(definition) : definition.Name;
         // an element of an array raises its events to the array's sink, with its index before the event's own arguments, as VB6 calls the array's handler.
         var first = 0;
         object? element = null;
@@ -204,7 +213,7 @@ internal sealed class RDFormsForm : IComponentEventSink
         }
 
         object?[] raised = [.. first == 1 ? [element] : Array.Empty<object?>(), .. arguments.Select(argument => RDFormsValues.ToNeutral(argument, HandleOf))];
-        sink.OnEvent(new AutomationEvent(definition.Name, raised, RDFormsUI.IsInCallOf(Program), _ => RDFormsUI.Serve()));
+        sink.OnEvent(new AutomationEvent(name, raised, RDFormsUI.IsInCallOf(Program), _ => RDFormsUI.Serve()));
         for (var index = 0; index < arguments.Length; index++)
         {
             arguments[index] = RDFormsValues.FromNeutral(raised[first + index], arguments[index]);
