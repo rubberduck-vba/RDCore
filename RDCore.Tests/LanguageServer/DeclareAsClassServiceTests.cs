@@ -365,9 +365,8 @@ public sealed class DeclareAsClassServiceTests
 
         Assert.AreEqual("quickfix", action.Kind.ToString());
         var lines = basic.Split("\r\n");
-        var edits = action.Edit!.DocumentChanges?.Single().TextDocumentEdit!.Edits.ToArray()
-            ?? action.Edit.Changes!.Single().Value.Select(edit => new OmniSharp.Extensions.LanguageServer.Protocol.Models.TextEditOrAnnotatedTextEdit(edit)).ToArray();
-        foreach (var edit in edits.Select(each => each.TextEdit!).OrderByDescending(each => each.Range.Start.Line).ThenByDescending(each => each.Range.Start.Character))
+        var edits = action.Edit!.DocumentChanges?.Single().TextDocumentEdit!.Edits ?? action.Edit.Changes!.Single().Value;
+        foreach (var edit in edits.OrderByDescending(each => each.Range.Start.Line).ThenByDescending(each => each.Range.Start.Character))
         {
             Assert.AreEqual(edit.Range.Start.Line, edit.Range.End.Line, "premise: each edit is within a line");
             var line = lines[edit.Range.Start.Line];
