@@ -1,4 +1,6 @@
 using RDCore.Runtime.Execution.Frames;
+using RDCore.SDK.Model.Symbols;
+using RDCore.SDK.Model.Symbols.Abstract;
 using RDCore.SDK.Model.Types;
 using RDCore.SDK.Model.Types.Abstract;
 using RDCore.SDK.Model.Types.Complex;
@@ -634,6 +636,59 @@ internal static class ObjectReferences
     /// </summary>
     public static bool CanHoldAnObject(VBType? type)
         => type is VBVariantType or VBObjectType or VBClassType or VBUserDefinedType or VBArrayType;
+
+    // whether none of the variables can hold an object; a list is read with no enumerator.
+    public static bool HoldNoObject(IReadOnlyCollection<Symbol> variables)
+    {
+        if (variables is IReadOnlyList<Symbol> list)
+        {
+            for (var i = 0; i < list.Count; i++)
+            {
+                if (!HoldsNoObject(list[i]))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        foreach (var variable in variables)
+        {
+            if (!HoldsNoObject(variable))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static bool HoldsNoObject(Symbol variable) => variable is ITypedSymbol { ResolvedType: { } type } && HoldsNoObject(type);
+
+    // a number, a String, a Boolean or a Date, or an array or a record made of them only: a Variant, an object and anything else may hold an object.
+    private static bool HoldsNoObject(VBType type) => type switch
+    {
+        VBNumericType or VBStringType or VBBooleanType or VBDateType => true,
+        VBArrayType { ItemType: var item } => HoldsNoObject(item),
+        VBUserDefinedType record => HoldNoObject(RecordShape.Of(record)),
+        _ => false,
+    };
+
+    // whether none of a record's fields can hold an object, read from its shape with no enumerator: each Set that destroys an object of a class with a record
+    // field asks it.
+    private static bool HoldNoObject(RecordShape record)
+    {
+        foreach (var field in record.Fields)
+        {
+            if (!HoldsNoObject(field.Symbol))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
 
     private static void Add(IBindingHandle cell, VBRuntimeObjectId instance, ref Collector holds)
     {

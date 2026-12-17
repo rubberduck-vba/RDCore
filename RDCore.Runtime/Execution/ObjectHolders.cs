@@ -1,4 +1,5 @@
 using RDCore.SDK.Model.Values.Bindings;
+using RDCore.SDK.Model.Values.Runtime;
 
 namespace RDCore.Runtime.Execution;
 
@@ -19,6 +20,12 @@ internal sealed class ObjectHolders
     internal const int Listed = 16;
 
     private IBindingHandle?[] _cells = [];
+
+    /// <summary>
+    /// The object whose cells the list holds.
+    /// </summary>
+    public VBRuntimeObjectId Object { get; set; }
+
     private Index? _index;
 
     /// <summary>

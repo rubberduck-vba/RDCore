@@ -49,7 +49,7 @@ internal sealed class StdCollection : IStdCollectionClass, IStdLibReceiverBound
     {
         this.session = session;
         this.enumerators = enumerators;
-        session.Objects.OnDestroying(ReleaseMembersOf);
+        SessionObjects.OnDestroyingLibraryObject(session.Objects, ReleaseMembersOf);
     }
 
     // MS-VBAL §5.3.1.10: a collection that is destroyed lets go of what its members hold, which can be what destroys those in turn.

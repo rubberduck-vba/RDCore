@@ -90,10 +90,17 @@ public sealed record class SetCoercionRuntimeSemantics(IErrorDetailsRecorder Err
             return false;
         }
 
+        // an object whose class is a module of the program, and the destination, is one, with nothing to ask a server.
+        var isLive = session.Symbols.TryGetInstance(source, out var instance);
+        if (isLive && ReferenceEquals(instance!.ClassModule, destinationClass.Symbol) && Execution.ClassTraits.Of(instance).IsVbaCode)
+        {
+            return true;
+        }
+
         // an object of a server is what it answers to (QueryInterface): a form's control is a MSForms.Control, the extender it is wrapped in.
         return Execution.External.Automation.ServerObjects.IsInstanceOf(session, source, destinationClass.Symbol)
-            ?? (session.Symbols.TryGetInstance(source, out var instance)
-                && IsCompatibleClass(VBClassType.FromClassModule(Execution.External.Automation.ServerObjects.ClassOf(session, source, instance.ClassModule)),
+            ?? (isLive
+                && IsCompatibleClass(VBClassType.FromClassModule(Execution.External.Automation.ServerObjects.ClassOf(session, source, instance!.ClassModule)),
                     destinationClass));
     }
 

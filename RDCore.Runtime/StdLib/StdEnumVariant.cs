@@ -44,7 +44,7 @@ internal sealed class StdEnumVariant : IStdEnumVariantClass, IStdLibReceiverBoun
     public StdEnumVariant(IRuntimeSession session)
     {
         this.session = session;
-        session.Objects.OnDestroying(ReleaseMembersOf);
+        SessionObjects.OnDestroyingLibraryObject(session.Objects, ReleaseMembersOf);
     }
 
     // MS-VBAL §5.3.1.10: an enumerator that is destroyed lets go of what it was to enumerate.

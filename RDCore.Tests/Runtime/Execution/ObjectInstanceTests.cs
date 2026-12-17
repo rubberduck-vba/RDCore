@@ -174,8 +174,7 @@ public sealed class ObjectInstanceTests
 
         // a field of the class's layout, then a Static local of a member and a field the class was given since: the object holds the Static, but it is
         // none of its Fields.
-        var sut = new ObjectInstance(new VBRuntimeObjectId(), classModule, storage, null, new ObjectLayout([first]));
-        sut.Hold(0, new VBLongValue(1));
+        var sut = new ObjectInstance(new VBRuntimeObjectId(), new ObjectLayout(classModule, storage, table: null, [first], _ => new VBLongValue(1)));
         sut.Push(counter, new VBLongValue(7));
         sut.Push(second, new VBLongValue(2));
 
@@ -218,7 +217,7 @@ public sealed class ObjectInstanceTests
         var created = ClassModule();
         table.TryAdd(created, created.ScopeKind);
         var storage = new SessionStorage(new SessionMemory(new FreeListManager(), PointerSize.x86));
-        var sut = new ObjectInstance(new VBRuntimeObjectId(), created, storage, table, ObjectLayout.Empty);
+        var sut = new ObjectInstance(new VBRuntimeObjectId(), new ObjectLayout(created, storage, table, [], _ => new VBLongValue(0)));
         Assert.AreSame(created, sut.ClassModule, "the class is read, and kept, before the table changes");
 
         var edited = created with { };
