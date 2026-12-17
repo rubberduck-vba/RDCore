@@ -134,7 +134,6 @@ public sealed class AssignedClasses : IPossibleClassesSource
                 ForEachStatementNode loop => [loop.ControlExpression],
                 IndexExpressionNode index => index.Arguments,
                 CallStatementNode call => call.Arguments,
-                KeywordStatementNode { Token: Tokens.RaiseEvent } raise => [.. raise.Inputs.Skip(1).OfType<ExpressionNode>()],
                 KeywordStatementNode keyword => [.. keyword.Inputs.OfType<ExpressionNode>()],
                 _ => [],
             };

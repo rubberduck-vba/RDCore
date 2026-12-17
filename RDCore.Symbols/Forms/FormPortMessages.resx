@@ -27,6 +27,12 @@
   <data name="Unreadable" xml:space="preserve">
     <value>{0} holds no form that can be read: {1}</value>
   </data>
+  <data name="NotChecked" xml:space="preserve">
+    <value>{0} is not ported: the module {1} has a syntax error, so the code that uses the form cannot be checked.</value>
+  </data>
+  <data name="CodeNotPorted" xml:space="preserve">
+    <value>{0} is not ported: the port does not rewrite code, and this code has another meaning with RDForms, or may have: {1}</value>
+  </data>
   <data name="CompanionKept" xml:space="preserve">
     <value>{0} is kept: part of it could not be read, and the port deletes nothing it did not carry over.</value>
   </data>

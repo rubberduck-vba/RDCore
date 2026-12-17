@@ -1,6 +1,4 @@
-using RDCore.SDK.Model;
 using RDCore.SDK.Model.AST.Abstract;
-using RDCore.SDK.Model.AST.Statements;
 using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Model.Symbols.Abstract;
 
@@ -30,8 +28,7 @@ internal static class FlowSymbols
     {
         foreach (var child in node?.Children ?? [])
         {
-            // the name of the event a RaiseEvent raises is not evaluated (MS-VBAL §5.4.2.20).
-            if (child is StatementNode || node is KeywordStatementNode { Token: Tokens.RaiseEvent } raise && ReferenceEquals(child, raise.Inputs[0]))
+            if (child is StatementNode)
             {
                 continue;
             }

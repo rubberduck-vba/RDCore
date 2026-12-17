@@ -5,6 +5,7 @@ using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using RDCore.Forms.Import.MSForms;
 using RDCore.Forms.Import.VB6;
 using RDCore.Forms.Model;
+using RDCore.Forms.Porting;
 using RDCore.Forms.Xaml;
 using RDCore.SDK.Model.Source;
 using RDCore.SDK.Platform.Protocol;
@@ -46,7 +47,7 @@ public sealed record FormPort(WorkspaceEdit Edit, RefactorNotice? Refusal, IRead
 /// <summary>
 /// Ports a Visual Basic 6.0 form or a UserForm to RDForms: the designer half. The <c>.frm</c> becomes a <c>.rdform</c>, which keeps what
 /// follows the designer block, and a <c>.xaml</c> of the same base name holds the form; the <c>.frx</c> is deleted when everything in it was read.
-/// The code is not rewritten here.
+/// The code is not rewritten: a form whose port needs it is refused, with the lines.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -56,7 +57,10 @@ public sealed record FormPort(WorkspaceEdit Edit, RefactorNotice? Refusal, IRead
 /// <para>
 /// The port is refused, with an empty edit, when the <c>.frm</c> has unsaved changes, when a
 /// <c>.rdform</c> or a <c>.xaml</c> of the name exists, and when the file holds no form, or a root that is not one (an <c>MDIForm</c>, a
-/// <c>UserControl</c>, a <c>PropertyPage</c>). A companion that cannot be read in full is kept, with a notice. The port runs no git.
+/// <c>UserControl</c>, a <c>PropertyPage</c>). It is refused too when the code of its module, or of another that may use it, has what
+/// <see cref="FormsPortMap"/> ports to something else, such as a position or a size, whose unit is another in RDForms (<see cref="FormPortCode"/>), and
+/// when a module of the project has a syntax error, which leaves code unchecked. A companion that cannot be read in full is kept, with a notice. The port
+/// runs no git.
 /// </para>
 /// </remarks>
 public static class FormPorter
@@ -72,11 +76,13 @@ public static class FormPorter
     /// Ports a form.
     /// </summary>
     /// <param name="request">The form and the files it reads.</param>
-    /// <param name="composition">The workspace the form is in. The designer half reads the <c>.frm</c> itself; the code half binds through it.</param>
+    /// <param name="composition">The workspace the form is in, which its code and the code that uses it are bound in.</param>
+    /// <param name="modules">The modules of the project the form is in, as the composition was made of them.</param>
     /// <returns>The edit and what it reports, or the refusal.</returns>
-    public static FormPort Port(FormPortRequest request, WorkspaceComposition composition)
+    public static FormPort Port(FormPortRequest request, WorkspaceComposition composition, IReadOnlyList<ParsedModule> modules)
     {
         ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(modules);
         var frm = request.Form.LocalPath;
         var name = Path.GetFileName(frm);
         var rdform = new Uri(Path.ChangeExtension(frm, ProjectModuleKinds.RDFormsModuleExtension));
@@ -114,6 +120,24 @@ public static class FormPorter
         if (!ReferenceEquals(form.Root.Class, ComponentClasses.Form))
         {
             return Refused("RootNotForm", name, form.Root.Class.ClassName);
+        }
+
+        // the code is checked against the project it is in: a form that is no module of it, or a module that was not read whole, leaves code unchecked.
+        if (modules.FirstOrDefault(module => module.Uri.AbsoluteUri == request.Module.AbsoluteUri) is not { } module)
+        {
+            return Refused("NotAForm", name);
+        }
+
+        if (modules.FirstOrDefault(each => !each.Parse.IsSuccess) is { } unread)
+        {
+            return Refused("NotChecked", name, unread.Name);
+        }
+
+        var map = kind == FormDesignerKind.MSForms ? FormsPortMap.MSForms : FormsPortMap.VB6;
+        var uses = FormPortCode.UsesOf(map, request.Module, module.Parse.Designer, modules, composition);
+        if (uses.Count > 0)
+        {
+            return Refused("CodeNotPorted", name, Where(uses));
         }
 
         var changes = new List<WorkspaceEditDocumentChange>
@@ -189,6 +213,12 @@ public static class FormPorter
             read.Diagnostics.Any(diagnostic => diagnostic.Kind is VB6ImportDiagnosticKind.MissingCompanion or VB6ImportDiagnosticKind.MissingRecord),
             read.Diagnostics.FirstOrDefault(diagnostic => diagnostic.Severity == VB6ImportSeverity.Error)?.Message);
     }
+
+    // each place by its file and its line, counted from 1, with what is written there: "Form1.frm 12 (Left), 14 (Move); Module1.bas 3 (Width)".
+    private static string Where(IReadOnlyList<FormCodeUse> uses)
+        => string.Join("; ", uses.GroupBy(use => use.Document.AbsoluteUri)
+            .Select(file => $"{Path.GetFileName(file.First().Document.LocalPath)} "
+                + string.Join(", ", file.Select(use => $"{use.Range.Start.Line + 1} ({use.Written})").Distinct())));
 
     private static WorkspaceEditDocumentChange EditOf(Uri document, LspRange range, string text) => new(new TextDocumentEdit
     {
