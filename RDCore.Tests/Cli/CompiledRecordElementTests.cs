@@ -30,12 +30,6 @@ public sealed class CompiledRecordElementTests
             "Attribute Value.VB_UserMemId = 0",
             "    Value = 2",
             "End Property")),
-        ("Renewer", ClassModule("Renewer",
-            "Option Explicit",
-            "Public Property Get Value() As String",
-            "Attribute Value.VB_UserMemId = 0",
-            "    Value = Space$(Renewed())",
-            "End Property")),
         ("Shelf", ClassModule("Shelf",
             "Option Explicit",
             "Private Type TItem",
@@ -249,7 +243,16 @@ public sealed class CompiledRecordElementTests
             "End Function",
             "Private Function Two() As Long",
             "    Two = 2",
-            "End Function"), Classes, expected: expected);
+            "End Function"),
+            [
+                .. Classes,
+                ("Renewer", ClassModule("Renewer",
+                    "Option Explicit",
+                    "Public Property Get Value() As String",
+                    "Attribute Value.VB_UserMemId = 0",
+                    "    Value = Space$(Renewed())",
+                    "End Property")),
+            ], expected: expected);
 
     // a subscript an object's default member gives is read once the value's call was made, which is not made again for it.
     [TestMethod]
