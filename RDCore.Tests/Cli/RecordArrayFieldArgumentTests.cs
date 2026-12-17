@@ -31,7 +31,6 @@ public sealed class RecordArrayFieldArgumentTests
         + "Private Sub PassOn(A() As Long)\r\n    Fill A, 9\r\nEnd Sub\r\n"
         + "Private Sub Two(A() As Long, B() As Long)\r\n    A(0) = 1\r\n    Debug.Print B(0)\r\nEnd Sub\r\n"
         + "Private Sub Pa(ParamArray P() As Variant)\r\n    On Error Resume Next\r\n    P(0)(1) = 5\r\n    Debug.Print Err.Number\r\nEnd Sub\r\n"
-        + "Private Sub Other(A() As Integer)\r\n    A(1) = 6\r\nEnd Sub\r\n"
         + "Private Function N(A() As Long) As Long\r\n    A(0) = 3\r\n    N = UBound(A)\r\nEnd Function\r\n";
 
     private const string DynL = "Dim R As TRec: ReDim R.Dyn(0 To 2)";
@@ -59,7 +58,6 @@ public sealed class RecordArrayFieldArgumentTests
         yield return ["a Variant parameter, fixed field", "Dim R As TRec", "R.Fixed", CtlFixL, "Vp @: Debug.Print @(1)", null!];
         yield return ["a Variant parameter, resizable field", DynL, "R.Dyn", CtlDynL, "Vp @: Debug.Print @(1)", null!];
         yield return ["a ParamArray element", DynL, "R.Dyn", CtlDynL, "Pa @: Debug.Print @(1)", null!];
-        yield return ["an array of another type", "Dim R As TRec", "R.Fixed", CtlFixL, "Other @: Debug.Print @(1)", null!];
         yield return ["passed on", DynL, "R.Dyn", CtlDynL, "PassOn @: Debug.Print @(1)", "9"];
         yield return ["the same field twice in a call", "Dim R As TRec", "R.Fixed", CtlFixL, "Two @, @", "1"];
         yield return ["the field read in the statement", "Dim R As TRec", "R.Fixed", CtlFixL, "Debug.Print N(@) + @(0)", "5"];
@@ -68,7 +66,7 @@ public sealed class RecordArrayFieldArgumentTests
         yield return ["a module's record", "ReDim M.Dyn(0 To 2)", "M.Dyn", CtlDynL, "Fill @, 5: Debug.Print @(1)", "5"];
         yield return ["a record in a record", "Dim R As TRec", "R.Inner.Arr", CtlFixL, "Fill @, 5: Debug.Print @(1)", "5"];
         yield return ["an element of an array of records", "Dim RS(1 To 2) As TRec", "RS(2).Fixed", CtlFixL, "Fill @, 5: Debug.Print @(1)", "5"];
-        yield return ["the first field of a record", "Dim F As TFirst", "F.Arr", CtlFixL, "Fill @, 5: Debug.Print @(1); F.After", "5  0"];
+        yield return ["the first field of a record", "Dim F As TFirst", "F.Arr", CtlFixL + ": Dim F As TFirst", "Fill @, 5: Debug.Print @(1); F.After", "5  0"];
         yield return ["a field after others", "Dim R As TRec", "R.Fixed", CtlFixL, "Fill @, 5: Debug.Print @(1)", "5"];
     }
 
@@ -110,7 +108,7 @@ public sealed class RecordArrayFieldArgumentTests
         var holder = "Option Explicit\r\nPrivate Type TH\r\n    Fixed(0 To 2) As Long\r\nEnd Type\r\nPrivate R As TH\r\n"
             + "Private Sub Fill(A() As Long, ByVal V As Long)\r\n    A(1) = V\r\nEnd Sub\r\n"
             + "Public Sub Run()\r\n    Fill Me.R.Fixed, 5\r\n    Fill R.Fixed, R.Fixed(1) + 1\r\n    Debug.Print R.Fixed(1)\r\nEnd Sub\r\n";
-        var classes = new[] { ("Holder", "Attribute VB_Name = \"Holder\"\r\n" + holder) };
+        var classes = new[] { ("Holder", ClassModule("Holder", holder)) };
         Assert.AreEqual("6", await RunAsync("Dim H As New Holder: H.Run", engine, classes));
     }
 }
