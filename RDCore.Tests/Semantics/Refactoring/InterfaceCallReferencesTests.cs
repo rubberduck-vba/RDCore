@@ -4,6 +4,9 @@ using RDCore.Parsing;
 using RDCore.SDK.Model.AST.Declarations;
 using RDCore.SDK.Model.Source;
 using RDCore.SDK.Model.Symbols;
+using RDCore.SDK.Model.Symbols.Abstract;
+using RDCore.SDK.Runtime.Abstract.Execution;
+using RDCore.SDK.Runtime.Shared;
 using RDCore.SDK.Runtime.Libraries;
 using RDCore.SDK.Runtime.StdLib;
 using RDCore.SDK.Semantics.Refactoring;
@@ -62,9 +65,10 @@ public sealed class InterfaceCallReferencesTests
         "    Debug.Print s.Name",
         "End Sub");
 
-    private static RenameContext Workspace()
+    private static RenameContext Workspace() => Workspace(("IShape", IShape), ("Square", Square), ("Disc", Disc), ("Program", Program));
+
+    private static RenameContext Workspace(params (string Name, string Source)[] modules)
     {
-        (string Name, string Source)[] modules = [("IShape", IShape), ("Square", Square), ("Disc", Disc), ("Program", Program)];
         var parsed = modules.Select(module =>
         {
             var isClass = module.Source.StartsWith("VERSION", StringComparison.Ordinal);
@@ -229,4 +233,232 @@ public sealed class InterfaceCallReferencesTests
     [TestMethod]
     public void AProcedureOfAClassNoClassImplements_HasALensOfItsReferences_Only()
         => CollectionAssert.AreEqual(new[] { "Public Sub Main(): References" }, LensesOf(Workspace(), "Program"));
+
+    // an interface of members written in every way: a property of two accessors, an Event, an Enum and a Type, a field and a constant.
+    private static readonly string IBase = Class("IBase", "Option Explicit",
+        "Public Event Changed()",
+        "Public Enum Colors",
+        "    Red",
+        "End Enum",
+        "Public Type Pt",
+        "    X As Long",
+        "End Type",
+        "Public Const Limit As Long = 3",
+        "Public Total As Long",
+        "Public Sub Run()",
+        "End Sub",
+        "Public Property Get Item() As Object",
+        "End Property",
+        "Public Property Set Item(ByVal v As Object)",
+        "End Property");
+
+    // implements the interface, and is implemented by the next: the lenses of both.
+    private static readonly string Mid = Class("Mid", "Option Explicit", "Implements IBase",
+        "Public Sub Own()",
+        "End Sub",
+        "Private Sub IBase_Run()",
+        "End Sub",
+        "Private Property Get IBase_Item() As Object",
+        "End Property",
+        "Private Property Set IBase_Item(ByVal v As Object)",
+        "End Property");
+
+    private static readonly string Leaf = Class("Leaf", "Option Explicit", "Implements Mid",
+        "Private Sub Mid_Own()",
+        "End Sub");
+
+    // a member written in both branches of an #If has one header the lens is above, as many as the compiled one declares.
+    private static readonly string IBranch = Class("IBranch", "Option Explicit",
+        "#If VBA7 Then",
+        "Public Sub Go()",
+        "#Else",
+        "Public Sub Go()",
+        "#End If",
+        "End Sub",
+        "Public Sub Other()",
+        "End Sub");
+
+    private static readonly string Branched = Class("Branched", "Option Explicit", "Implements IBranch",
+        "#If VBA7 Then",
+        "Private Sub IBranch_Go()",
+        "#Else",
+        "Private Sub IBranch_Go()",
+        "#End If",
+        "    Debug.Print 1",
+        "End Sub");
+
+    // a class no class implements and that implements none: Enum, Type and Event have the lenses of any member.
+    private static readonly string Plain = Class("Plain", "Option Explicit",
+        "Public Enum Kinds",
+        "    A",
+        "End Enum",
+        "Public Type T",
+        "    F As Long",
+        "End Type",
+        "Public Event E(ByVal n As Long)",
+        "Private m As Long",
+        "Public Sub Hello()",
+        "End Sub");
+
+    // two interfaces whose names make one procedure name the member of each: IA's B_X and IA_B's X are both implemented by IA_B_X.
+    private static readonly string IA = Class("IA", "Option Explicit", "Public Sub B_X()", "End Sub");
+
+    private static readonly string IAB = Class("IA_B", "Option Explicit", "Public Sub X()", "End Sub");
+
+    private static readonly string Twin = Class("Twin", "Option Explicit", "Implements IA", "Implements IA_B", "Private Sub IA_B_X()", "End Sub");
+
+    // members whose parameter or local has their own name: the name at the declaration is found as that parameter or local, not as the member, so they have no Implementations lens.
+    private static readonly string Hidden = Class("Hidden", "Option Explicit",
+        "Public Property Let Name(ByVal Name As String)",
+        "End Property",
+        "Public Sub Move()",
+        "    Dim Move As Long",
+        "End Sub",
+        "Public Sub Visible()",
+        "End Sub");
+
+    private static readonly string HiddenImpl = Class("HiddenImpl", "Option Explicit", "Implements Hidden",
+        "Private Property Let Hidden_Name(ByVal Name As String)",
+        "End Property",
+        "Private Sub Hidden_Move()",
+        "End Sub",
+        "Private Sub Hidden_Visible()",
+        "End Sub");
+
+    private static readonly (string Name, string Source)[] Hierarchy =
+        [("IBase", IBase), ("Mid", Mid), ("Leaf", Leaf), ("IBranch", IBranch), ("Branched", Branched), ("Plain", Plain), ("IA", IA), ("IA_B", IAB), ("Twin", Twin), ("Hidden", Hidden), ("HiddenImpl", HiddenImpl)];
+
+    // the lenses are written as they are, the whole list at once: a mismatch shows both.
+    private static void AreLenses(string[] expected, string[] actual)
+        => Assert.AreEqual(string.Join("\n", expected), string.Join("\n", actual));
+
+    [TestMethod]
+    public void AClassThatImplementsAnInterface_AndIsImplementedItself_HasTheLensesOfBoth()
+        => AreLenses(
+        [
+            "Public Sub Own(): References",
+            "Public Sub Own(): Implementations",
+            "Private Sub IBase_Run(): References",
+            "Private Sub IBase_Run(): Implementations",
+            "Private Sub IBase_Run(): Implements IBase.Run, at IBase: Public Sub Run()",
+            "Private Property Get IBase_Item() As Object: References",
+            "Private Property Get IBase_Item() As Object: Implementations",
+            "Private Property Get IBase_Item() As Object: Implements IBase.Item, at IBase: Public Property Get Item() As Object",
+            "Private Property Set IBase_Item(ByVal v As Object): References",
+            "Private Property Set IBase_Item(ByVal v As Object): Implementations",
+            "Private Property Set IBase_Item(ByVal v As Object): Implements IBase.Item, at IBase: Public Property Set Item(ByVal v As Object)",
+        ], LensesOf(Workspace(Hierarchy), "Mid"));
+
+    [TestMethod]
+    public void TheAccessorsOfAProperty_AndTheMembersOfAnInterface_EachHaveTheLensesOfTheirOwnSymbol()
+        => AreLenses(
+        [
+            "Public Event Changed(): References",
+            "Public Event Changed(): Implementations",
+            "Public Enum Colors: References",
+            "Public Enum Colors: Implementations",
+            "Public Type Pt: References",
+            "Public Type Pt: Implementations",
+            "Public Sub Run(): References",
+            "Public Sub Run(): Implementations",
+            "Public Property Get Item() As Object: References",
+            "Public Property Get Item() As Object: Implementations",
+            "Public Property Set Item(ByVal v As Object): References",
+            "Public Property Set Item(ByVal v As Object): Implementations",
+        ], LensesOf(Workspace(Hierarchy), "IBase"));
+
+    [TestMethod]
+    public void AMemberWrittenInEachBranchOfAnIf_HasOneSetOfLenses_AndImplementsOnce()
+        => AreLenses(
+        [
+            "Public Sub Go(): References",
+            "Public Sub Go(): Implementations",
+            "Public Sub Other(): References",
+            "Public Sub Other(): Implementations",
+            "Private Sub IBranch_Go(): References",
+            "Private Sub IBranch_Go(): Implements IBranch.Go, at IBranch: Public Sub Go()",
+        ], [.. LensesOf(Workspace(Hierarchy), "IBranch"), .. LensesOf(Workspace(Hierarchy), "Branched")]);
+
+    [TestMethod]
+    public void AClassOfNoInterface_HasALensOfItsReferencesAtEachMember_AnEnumATypeAndAnEventIncluded()
+        => AreLenses(
+        [
+            "Public Enum Kinds: References",
+            "Public Type T: References",
+            "Public Event E(ByVal n As Long): References",
+            "Public Sub Hello(): References",
+            "Private Sub Mid_Own(): References",
+            "Private Sub Mid_Own(): Implements Mid.Own, at Mid: Public Sub Own()",
+        ], [.. LensesOf(Workspace(Hierarchy), "Plain"), .. LensesOf(Workspace(Hierarchy), "Leaf")]);
+
+    // the names a body reads, resolved one by one: the static pass of a procedure looks each up.
+    private sealed class CountingResolver(ISymbolResolver resolver) : ISymbolResolver
+    {
+        public int Values { get; private set; }
+
+        public SymbolResolutionResult ResolveValue(string name, ScopeKind scope, Uri handle)
+        {
+            Values++;
+            return resolver.ResolveValue(name, scope, handle);
+        }
+
+        public SymbolResolutionResult ResolveType(string name, ScopeKind scope, Uri handle) => resolver.ResolveType(name, scope, handle);
+        public SymbolResolutionResult ResolveQualifier(string name, ScopeKind scope, Uri handle) => resolver.ResolveQualifier(name, scope, handle);
+        public SymbolResolutionResult ResolveProjectType(VBProjectSymbol project, string name) => resolver.ResolveProjectType(project, name);
+        public SymbolResolutionResult ResolveProjectType(VBProjectSymbol project, string name, Uri handle) => resolver.ResolveProjectType(project, name, handle);
+        public SymbolResolutionResult ResolveConditionalConstant(string name, ScopeKind scope, Uri handle) => resolver.ResolveConditionalConstant(name, scope, handle);
+        public SymbolResolutionResult ResolveMember(Symbol owner, string name, Uri handle) => resolver.ResolveMember(owner, name, handle);
+    }
+
+    // a Square whose procedures read several names, each statement written `times` times.
+    private static string SquareReading(int times)
+    {
+        string[] body = [.. Enumerable.Repeat("    IShape_Area = Abs(w) + Sqr(Abs(w)) + Len(s) + Total", times)];
+        return Class("Square", ["Option Explicit", "Implements IShape", "Private Total As Double",
+            "Private Function IShape_Area() As Double", "    Dim w As Double, s As String", .. body, "End Function",
+            "Private Property Get IShape_Name() As String", "    Dim s As String", .. Enumerable.Repeat("    IShape_Name = s & s", times), "End Property",
+            "Private Property Let IShape_Name(ByVal value As String)", .. Enumerable.Repeat("    Total = Len(value) + Total", times), "End Property"]);
+    }
+
+    // the lenses are at the names of the declarations: the bodies are not analyzed to make them, so what is asked of the resolver does not grow with them.
+    [TestMethod]
+    public void TheLensesOfAClass_AnalyzeNoProcedure()
+    {
+        int Lookups(int times, Func<RenameContext, RenameModule, object> ask)
+        {
+            var context = Workspace(("IShape", IShape), ("Square", SquareReading(times)), ("Disc", Disc), ("Program", Program));
+            var counting = new CountingResolver(context.Resolver);
+            var counted = context with { Resolver = counting };
+            ask(counted, counted.Modules.Single(module => SymbolUri.ModuleNameOf(module.Module) == "Square"));
+            return counting.Values;
+        }
+
+        // the premise: a name search over a module does analyze the bodies, and what it asks grows with them.
+        var searchOnce = Lookups(1, (context, module) => NameOccurrences.Find(context, "Total", [module]));
+        var searchTenfold = Lookups(10, (context, module) => NameOccurrences.Find(context, "Total", [module]));
+        Assert.IsGreaterThan(searchOnce, searchTenfold, "the control: a search analyzes each body");
+
+        var once = Lookups(1, SymbolLenses.In);
+        var tenfold = Lookups(10, SymbolLenses.In);
+        Assert.AreEqual(once, tenfold);
+    }
+
+    [TestMethod]
+    public void AProcedureThatImplementsAMemberOfEachOfTwoInterfaces_HasALensForEach_InTheOrderOfTheInterfaces()
+        => AreLenses(
+        [
+            "Private Sub IA_B_X(): References",
+            "Private Sub IA_B_X(): Implements IA.B_X, at IA: Public Sub B_X()",
+            "Private Sub IA_B_X(): Implements IA_B.X, at IA_B: Public Sub X()",
+        ], LensesOf(Workspace(Hierarchy), "Twin"));
+
+    [TestMethod]
+    public void AMemberWithAParameterOrALocalOfItsOwnName_HasNoImplementationsLens_AsTheOthersDo()
+        => AreLenses(
+        [
+            "Public Property Let Name(ByVal Name As String): References",
+            "Public Sub Move(): References",
+            "Public Sub Visible(): References",
+            "Public Sub Visible(): Implementations",
+        ], LensesOf(Workspace(Hierarchy), "Hidden"));
 }

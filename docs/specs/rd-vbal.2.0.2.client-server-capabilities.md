@@ -552,6 +552,9 @@ declarations declare are references when the client asks for them (`context.incl
 The result a `Function` or a `Property Get` assigns or reads in its own body (`Compute = n`) is a reference too: of the function, or of the
 `Property Get`.
 
+The name after `RaiseEvent` refers to the event its class declares (**MS-VBAL §5.4.2.20**), also where a variable, a procedure or a class has the same name.
+A handler of the event (`source_Changed`) is not a reference to it.
+
 Each procedure of a property is referred to by the names that call it (**MS-VBAL §5.3.1.7**), although a rename renames all of them:
 
 |The name|Refers to|

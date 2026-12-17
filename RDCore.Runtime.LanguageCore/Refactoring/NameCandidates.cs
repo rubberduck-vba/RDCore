@@ -58,7 +58,8 @@ public static class NameCandidates
         if (context.Modules.FirstOrDefault(candidate => candidate.Is(module, document)) is not { } source
             || source.Syntax.Children.OfType<MemberDeclarationNode>()
                 .FirstOrDefault(member => member is not ExternalMemberDeclarationNode && Contains(member.SourceLocation.Range, position)) is not { } procedure
-            || procedure.Descendants().OfType<SimpleNameExpressionNode>().LastOrDefault(name => Contains(name.SourceLocation.Range, position)) is not { } name)
+            || procedure.Descendants().OfType<SimpleNameExpressionNode>().LastOrDefault(name => Contains(name.SourceLocation.Range, position)) is not { } name
+            || StatementStaticSemanticsEvaluator.RaisedNamesIn(procedure.Descendants()).Contains(name))
         {
             return null;
         }

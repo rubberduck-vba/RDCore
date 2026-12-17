@@ -116,10 +116,20 @@ internal sealed class SessionErrorState(ICallStack callStack) : ISessionErrorSta
     public IVBRaisableError? Untrappable { get; private set; }
 
     /// <inheritdoc/>
-    public void RaiseUntrappable(IVBRaisableError error) => Untrappable ??= error;
+    public void RaiseUntrappable(IVBRaisableError error)
+    {
+        Untrappable ??= error;
+        UntrappableRaises++;
+    }
 
     /// <inheritdoc/>
     public void ClearUntrappable() => Untrappable = null;
+
+    /// <summary>
+    /// How many times an error nothing can trap was raised: compiled code that found no <see cref="Untrappable"/> compares this number at each call
+    /// instead of asking again, with the numbers of what else a call made directly depends on.
+    /// </summary>
+    internal int UntrappableRaises { get; private set; }
 
     // the innermost activation is located where the error was raised, at the statement or the expression that faulted; each caller at the call it is
     // suspended at, the call expression or call statement that was running. The GoSubs every activation has not returned from are its own, and are
