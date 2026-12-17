@@ -173,12 +173,12 @@ internal sealed partial class ProcedureEmitter
 
     // the element a Let writes, found by the operation of ArrayOperations named, and the value it is assigned (MS-VBAL §5.4.3.8). A value that calls is
     // evaluated first, as the interpreter evaluates the value before it finds the element (AssignValue): the subscripts are read as the call left them. A
-    // value that calls nothing is evaluated once the element is found (EmitFoundIn): after the calls of the subscripts, which the interpreter makes before it
-    // reads what the value reads.
+    // value that calls nothing is evaluated once the element is found (EmitFoundIn). When a subscript calls, only a value that is a variable is: the
+    // interpreter reads it as it assigns it, after the calls of the subscripts. Any other it evaluates before them, and one that fails makes none of them.
     private (LocalBuilder Cell, LocalBuilder? Index, T Value) EmitElementAndValue<T>(int array, IReadOnlyList<PayloadNode> subscripts, string find,
         ScalarKind? kind, Label failure, object value, Func<T> emitValue)
     {
-        if (ProcedureAnalysis.MakesACall(value))
+        if (ProcedureAnalysis.MakesACall(value) || subscripts.Any(ProcedureAnalysis.MakesACall) && !ProcedureAnalysis.IsAVariable(value))
         {
             var first = emitValue();
             return (EmitElementOf(array, subscripts, find, kind, failure, orNone: false, out var after), after, first);

@@ -31,10 +31,10 @@ public sealed class CompiledGiveUpTests
         "Option Explicit",
         "Private Type TItem", "    N As Long", "    V As Variant", "End Type",
         "Private C As Counter",
-        "Private Shared As Long",
+        "Private Common As Long",
         "Public Sub Main()",
         "    Set C = New Counter",
-        "    Shared = 4",
+        "    Common = 4",
         "    Walk C",
         "    Debug.Print \"|\"; C.Count",
         "End Sub",
@@ -138,7 +138,7 @@ public sealed class CompiledGiveUpTests
     [TestMethod]
     [DataRow("For J = CLng(Half() * 2) To P.N", DisplayName = "to a field of a record")]
     [DataRow("For J = CLng(Half() * 2) To Z(1)", DisplayName = "to an element of an array")]
-    [DataRow("For J = CLng(Half() * 2) To Shared", DisplayName = "to a variable of the module")]
+    [DataRow("For J = CLng(Half() * 2) To Common", DisplayName = "to a variable of the module")]
     [DataRow("For J = P.N - 3 To CLng(Half() * 8)", DisplayName = "from a field of a record")]
     [DataRow("For J = 1 To P.N Step CLng(Half() * 2)", DisplayName = "by what a function returns")]
     public async Task AForTheInterpreterOpens_RunsToItsEnd(string opener)
@@ -156,7 +156,7 @@ public sealed class CompiledGiveUpTests
     // MS-VBAL §5.4.2.10: the same of a Select Case, whose Cases compare the selector the interpreter evaluated.
     [TestMethod]
     [DataRow("Select Case CLng(Half() * 2) + P.N", DisplayName = "a field of a record")]
-    [DataRow("Select Case CLng(Half() * 2) + Shared", DisplayName = "a variable of the module")]
+    [DataRow("Select Case CLng(Half() * 2) + Common", DisplayName = "a variable of the module")]
     public async Task ASelectTheInterpreterOpens_IsComparedWithItsSelector(string opener)
         => await AssertAlikeAsync(Module(
             "Private Sub Walk(ByVal X As Variant)",

@@ -33,6 +33,8 @@ internal sealed partial class ProcedureAnalysis
     // call of it is made once in an instruction, and never again by the interpreter.
     private static readonly string RndFunction = Target<IStdMathModule>(nameof(IStdMathModule.Rnd));
 
+    internal static bool IsRnd(Symbol function) => function.GetProperty(SymbolProperties.ExternalTarget) == RndFunction;
+
     // the functions compiled code calls, each of parameters of the Variant type, of a scalar type or of the String type passed by value. Val (MS-VBAL
     // §6.1.2.3.1.21), Asc (MS-VBAL §6.1.2.11.1.1) and AscW (MS-VBAL §6.1.2.11.1.3) take a String; Timer (MS-VBAL §6.1.2.4.2.5) reads the session's clock.
     private static readonly ImmutableHashSet<string> CompiledLibraryFunctions = ImmutableHashSet.Create(StringComparer.Ordinal,
@@ -222,7 +224,7 @@ internal sealed partial class ProcedureAnalysis
     // and the interpreter makes it again when the instruction is handed to it.
     private static bool KeepsNothing(Symbol symbol)
         => IsVariantLibrary(symbol) || IsVariantTextLibrary(symbol) || IsChrString(symbol) || HasTypedForm(symbol)
-            || IsCompiledLibrary(symbol) && symbol.GetProperty(SymbolProperties.ExternalTarget) != RndFunction;
+            || IsCompiledLibrary(symbol) && !IsRnd(symbol);
 
     // a call of a function of the standard library (IsCompiledLibrary), written with its arguments, or by its name when it is given none, or of a function of
     // an extension's library written with its arguments, as the interpreter makes it (LibraryArgumentsOf). What it returns is a scalar of its type, or of the
@@ -234,7 +236,7 @@ internal sealed partial class ProcedureAnalysis
         var parameters = MemberParameters.Of(function);
         var syntax = _nesting is null ? -1 : KnownOperands.IndexOf(_nesting, node.Expression);
         var extension = SessionExtensionLibraries.ProvidesProcedure(_session, function);
-        var keeps = extension || function.GetProperty(SymbolProperties.ExternalTarget) == RndFunction;
+        var keeps = extension || IsRnd(function);
         if (bound is not { } arguments || ScalarKinds.Of(resultType ?? ReturnedType(function)) is not { } kind || _nesting is not null && syntax < 0 || keeps && syntax < 0
             || LibraryArgumentsOf(parameters, arguments) is not { } values)
         {

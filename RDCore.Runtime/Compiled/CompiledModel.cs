@@ -657,6 +657,12 @@ internal sealed record class CompiledLibraryCall(SDK.Model.Symbols.Abstract.VBTy
     public bool IsExtension { get; init; }
 
     /// <summary>
+    /// Whether the call keeps something from call to call, as a procedure of an extension's library and <c>Rnd</c> do: it is made once, whatever comes of it.
+    /// Any other is made again when the interpreter runs the instruction.
+    /// </summary>
+    public bool KeepsSomething => IsExtension || ProcedureAnalysis.IsRnd(Function);
+
+    /// <summary>
     /// Whether the call reads the default member of an object a <c>Variant</c> it is given holds (MS-VBAL §5.5.1.2.13), which is code of the workspace: a
     /// function of the standard library does, but for those that look at the object itself. Compiled code makes no such call of an object: the interpreter
     /// runs the statement from its start, so the member is called once, whatever fails after it, and nothing it changes was read before it.
