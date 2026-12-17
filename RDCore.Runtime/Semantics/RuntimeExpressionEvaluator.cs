@@ -3157,7 +3157,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
         return map;
     }
 
-    private const int MaxArgumentSites = 4096;
+    internal const int MaxArgumentSites = 4096;
 
     // how many sites are remembered: the table's own Count takes every one of its locks, at each call of a site it does not remember.
     private int _argumentSites;

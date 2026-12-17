@@ -37,17 +37,21 @@ public sealed class RepeatedStatementRetentionTests
         public IEnumerable<Symbol> ProvideSymbols() => symbols;
     }
 
-    private static InstructionList Lower(params string[] procedureBody)
+    private static InstructionList Lower(params string[] procedureBody) => Lower(1, procedureBody);
+
+    // the body written copies times, one after another: each copy's nodes are its own.
+    private static InstructionList Lower(int copies, params string[] procedureBody)
     {
         var parse = new ModuleParser().Parse(new Uri("file:///c:/ws/Mod1.bas"), $"Sub Foo()\r\n{string.Join("\r\n", procedureBody)}\r\nEnd Sub\r\n");
         Assert.IsTrue(parse.IsSuccess, string.Join("; ", parse.SyntaxErrors.Select(error => error.Verbose)));
 
-        return InstructionListLowering.Lower(new StatementBlock([.. parse.SyntaxTree!.Children.OfType<MemberDeclarationNode>().Single().Children])).InstructionList;
+        return InstructionListLowering.Lower(new StatementBlock([.. Enumerable.Repeat(
+            parse.SyntaxTree!.Children.OfType<MemberDeclarationNode>().Single().Children, copies).SelectMany(body => body.Select(node => node with { }))])).InstructionList;
     }
 
     // a class with a default member Item(Key), a property Size with a Let, one Other with a Set, an event Changed(Value), and a Sub Go that is the statement:
     // Main calls it on an object of its own, that many times.
-    private static (int ArgumentSites, int BoundExpressions) KeptAfter(int runs, string statement)
+    private static (int ArgumentSites, int BoundExpressions) KeptAfter(int runs, string statement, int copies = 1)
     {
         var bodies = new Dictionary<SemanticId, InstructionList>();
         var own = new VBClassModuleSymbol(Root, Root, "Own");
@@ -71,7 +75,7 @@ public sealed class RepeatedStatementRetentionTests
             Root, own.Uri, "Go", ScopeKind.Instance, SymbolKindExt.Procedure, VBVoidType.TypeInfo, R, R, AccessModifier.Public);
         go = go with { Parameters = [VBParameterSymbol.ImplicitMe(Root, go.Uri, R)] };
         (bodies[item.SemanticId], bodies[size.SemanticId], bodies[other.SemanticId], bodies[go.SemanticId])
-            = (Lower("Item = Key"), Lower(), Lower(), Lower(statement));
+            = (Lower("Item = Key"), Lower(), Lower(), Lower(copies, statement));
         own = own with { Members = [item, size, other, changed, go], DefaultInterfaceMembers = [item, size, other, go] };
 
         var module = new VBStandardModuleSymbol(Root, Root, "Module1");
@@ -106,5 +110,14 @@ public sealed class RepeatedStatementRetentionTests
 
         Assert.IsGreaterThan(0, once.ArgumentSites, "the statement makes a call whose arguments are mapped");
         Assert.AreEqual(once, KeptAfter(20, statement));
+    }
+
+    // a program of more call sites than the evaluator remembers runs the others all the same, and nothing more is kept for them.
+    [TestMethod]
+    public void TheCallSitesKept_AreNoMoreThanTheLimit()
+    {
+        var kept = KeptAfter(1, "RaiseEvent Changed(7)", RuntimeExpressionEvaluator.MaxArgumentSites + 1);
+
+        Assert.AreEqual(RuntimeExpressionEvaluator.MaxArgumentSites, kept.ArgumentSites);
     }
 }
