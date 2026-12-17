@@ -211,7 +211,8 @@ jobs:
 
  # the performance table of the README: the built-in corpus of rdc bench (no Excel), timed with the merged commit's rdc and the reference commit's
  # (the commit of the MS-VBA reference run, RDCore.CLI/Bench/Reference/msvba.json) in alternated rounds on this one runner, so that its speed
- # weighs on both alike. Windows, as the reference machine. A build or a case that fails fails the job, and its figures are not published.
+ # weighs on both alike. Windows, as the reference machine. A build or a case that fails fails the job, and its figures are not published; so does a
+ # corpus whose cases are not those of the reference data (bench-figures.ps1).
  bench:
   if: github.event_name == 'push' && github.ref == 'refs/heads/main'
   runs-on: windows-latest

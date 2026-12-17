@@ -3,9 +3,10 @@
 # this machine (ratio = rdvba / msvba * merged / reference). Writes a shields.io endpoint file per case (bench-<case>.json), the fastest case, the median
 # and the slowest case of each group (bench-<group>-best.json, bench-<group>-median.json, bench-<group>-worst.json), and bench.json with every figure. The
 # sections measured locally only, Excel automation and Declare calls, are the reference run's own figures, each labeled with the date of its own stamp: no
-# Excel runs here. A case added since the reference run has its time on this machine and no
-# ratio, and is in no group's figures; a case the merged commit no longer has is left out. A case that failed, or a report with no case in it, fails the
-# script. Where the merged commit's report gives them, bench.json also has what the case's fastest run on this machine allocated and the collections made
+# Excel runs here. Every case counts in its group's figures: a case of the merged commit that is in no group, has no figure in the reference data or is
+# not in the reference commit's report, and a case of the reference data the merged commit no longer has, fail the script, which names them. A case that
+# failed, or a report with no case in it, fails the script too.
+# Where the merged commit's report gives them, bench.json also has what the case's fastest run on this machine allocated and the collections made
 # while it ran (runnerMergedAllocatedKB, runnerMergedCollections): they do not depend on the machine's speed. They have badges of their own
 # (bench-<case>-allocated.json, bench-<case>-collections.json). Where the report gives them, bench.json has the run's fixed cost once
 # (runnerMergedFixedCostKB, the smallest over the merged reports: what a run allocates whatever its case does) and each case's allocation less it, never
@@ -213,6 +214,19 @@ function New-CaseRow([string]$name, [System.Collections.Specialized.OrderedDicti
     [pscustomobject]$row
 }
 
+# every case counts in its group's total, so the reference data and the merged commit must have the same cases, each in a group and timed on both sides.
+$unmatched = @(foreach ($name in ($merged.Keys | Sort-Object)) {
+    $measured = $data.cases.$name
+    if (-not $groups.Contains(($name -split '\.', 2)[0])) { "$name (in no group)" }
+    elseif (-not ($measured.msvba -gt 0 -and $measured.rdvba -gt 0)) { "$name (no figure in the reference data)" }
+    elseif (-not $reference.ContainsKey($name)) { "$name (not in the reference commit's report)" }
+})
+$unmatched += @($data.cases.PSObject.Properties.Name | Where-Object { -not $merged.ContainsKey($_) } |
+    ForEach-Object { "$_ (not in the merged commit's report)" })
+if ($unmatched.Count -gt 0) {
+    throw "the reference data does not match the corpus: $($unmatched -join ', ')"
+}
+
 $cases = @()
 foreach ($name in ($merged.Keys | Sort-Object)) {
     $measured = $data.cases.$name
@@ -220,15 +234,7 @@ foreach ($name in ($merged.Keys | Sort-Object)) {
         Write-CostBadges "bench-$name" $mergedCosts[$name]
     }
 
-    $module = ($name -split '\.', 2)[0]
-    $group = if ($groups.Contains($module)) { $groups[$module].Title }
-
-    # a case the reference run did not have: its time on this machine, and no ratio.
-    if (-not ($reference.ContainsKey($name) -and $measured.msvba -gt 0 -and $measured.rdvba -gt 0)) {
-        $cases += New-CaseRow $name ([ordered]@{ name = $name; group = $group; runnerMerged = $merged[$name]; ratio = $null })
-        Write-Badge "bench-$name" '' "$(Format-Time $merged[$name]) · not in the reference run" 'lightgrey'
-        continue
-    }
+    $group = $groups[($name -split '\.', 2)[0]].Title
 
     # RD-VBA's time on the reference machine, as the merged commit would take it there.
     $rdvba = $measured.rdvba * $merged[$name] / $reference[$name]
@@ -242,7 +248,7 @@ foreach ($name in ($merged.Keys | Sort-Object)) {
 
 $summary = @()
 foreach ($module in $groups.Keys) {
-    $members = @($cases | Where-Object { $null -ne $_.ratio -and $_.name.StartsWith("$module.", [StringComparison]::Ordinal) })
+    $members = @($cases | Where-Object { $_.name.StartsWith("$module.", [StringComparison]::Ordinal) })
     if ($members.Count -gt 0) {
         $summary += Add-Group $groups[$module].Title $groups[$module].Slug $members '' $members
     }
