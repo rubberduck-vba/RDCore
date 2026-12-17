@@ -76,9 +76,9 @@ internal sealed partial class ProcedureEmitter
     }
 
     // whether nothing a step does can give an array slot or a Variant another array: a Let of a scalar, a String, an element or a field of a record of one of
-    // these types, a condition, a jump that leaves no For Each, a For and its Next, none of which calls anything. Such a step keeps the arrays kept before it, and the ones it finds, until it
-    // gives a function what a Variant holds (EmitLibraryArguments). What fails in one, the interpreter runs, after which every variable is read back
-    // (EmitReload), and no array is kept.
+    // these types, a condition, a jump that leaves no For Each, a For and its Next, none of which calls anything. Such a step keeps the arrays kept before it,
+    // and the ones it finds, until it gives a function what a Variant holds (EmitLibraryArguments). What fails in one, the interpreter runs, after which every
+    // variable is read back (EmitReload), and no array is kept.
     private bool KeepsArrays(CompiledStep step) => step switch
     {
         LetStep or TextLetStep or TextAppendStep or ElementLetStep or VariantElementLetStep or TextElementLetStep or VariantElementTextLetStep or FieldLetStep

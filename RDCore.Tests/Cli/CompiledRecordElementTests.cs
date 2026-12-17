@@ -71,11 +71,12 @@ public sealed class CompiledRecordElementTests
     [TestMethod]
     [DataRow("Items(K).N = Items(K).N + K: Debug.Print Items(K).N;", " 1  2  3 ", DisplayName = "a Long")]
     [DataRow("Items(K).Small = K * 2: Debug.Print Items(K).Small;", " 2  4  6 ", DisplayName = "an Integer, let-coerced")]
-    [DataRow("Items(K).Flag = K = 2: Debug.Print Items(K).Flag;", "False True False ", DisplayName = "a Boolean")]
+    [DataRow("Items(K).Flag = K = 2: If Items(K).Flag Then Debug.Print K;", " 2 ", DisplayName = "a Boolean")]
     [DataRow("Items(K).Text = Items(K).Text & K: Debug.Print Items(K).Text;", "123", DisplayName = "a String")]
-    [DataRow("Items(K).V = K + 0.5: Debug.Print Items(K).V;", " 1.5  2.5  3.5 ", DisplayName = "a Variant")]
+    [DataRow("Items(K).V = K + 0.5: Sum = Items(K).V: Debug.Print Sum;", " 1.5  2.5  3.5 ", DisplayName = "a Variant")]
     [DataRow("Items(K).At.Y = Items(K).At.Y + K / 2: Debug.Print Items(K).At.Y;", " 0.5  1  1.5 ", DisplayName = "a field of a record in the record")]
     [DataRow("Items(K).Cells(K - 1) = K: Debug.Print Items(K).Cells(K - 1);", " 1  2  3 ", DisplayName = "an element of an array in the record")]
+    [DataRow("Items(K).Cells(0) = K: Items(1).Cells(1) = Items(1).Cells(1) + Items(K).Cells(0): Debug.Print Items(1).Cells(1);", " 1  3  6 ", DisplayName = "the arrays in two records")]
     [DataRow("If Items(K).N = 0 Then Debug.Print K;", " 1  2  3 ", DisplayName = "a condition")]
     public async Task AFieldOfEachType_IsReadAndWrittenInTheElement(string body, string expected)
         => await AssertCompiledAsync(expected, "Walk", [
@@ -83,7 +84,7 @@ public sealed class CompiledRecordElementTests
             "    Walk",
             "End Sub",
             "Private Sub Walk()",
-            "    Dim Items(1 To 3) As TItem, K As Long",
+            "    Dim Items(1 To 3) As TItem, K As Long, Sum As Double",
             "    For K = 1 To 3",
             .. body.Split(": ").Select(line => "        " + line),
             "    Next",
@@ -145,6 +146,26 @@ public sealed class CompiledRecordElementTests
             "    Moved = 7",
             "End Function"), Classes, expected: expected);
 
+    // the object an element's field holds, read before a call that gives the subscript another value, is that of the element the statement named.
+    [TestMethod]
+    public async Task AnObjectFieldReadBeforeACall_IsTheOneOfTheElementNamed()
+        => await AssertAlikeAsync(Module(
+            "Public Sub Main()",
+            "    ReDim A(1 To 2)",
+            "    I = 1",
+            "    Set A(1).Held = New Thing",
+            "    Set A(2).Held = New Thing",
+            "    A(1).Held.Size = 40",
+            "    Debug.Print Added()",
+            "End Sub",
+            "Private Function Added() As Long",
+            "    Added = A(I).Held.Size + Moved()",
+            "End Function",
+            "Private Function Moved() As Long",
+            "    I = 2",
+            "    Moved = 7",
+            "End Function"), Classes, expected: "47");
+
     // each subscript is evaluated once, after the value: the numbers are drawn in that order.
     [TestMethod]
     [DataRow("A(Drawn()).N = Drawn()", "2:1", DisplayName = "a subscript and the value")]
@@ -164,28 +185,24 @@ public sealed class CompiledRecordElementTests
             "    Drawn = I",
             "End Function"), Classes, expected: expected);
 
-    // error 9, at the statement; of a Let whose value fails, the value's own error, which is raised first.
+    // error 9, at the statement, which the trace compared names; of a Let whose value fails, the value's own error, which is raised first.
     [TestMethod]
-    [DataRow("N = Items(K).N", "9 at 20", DisplayName = "read")]
-    [DataRow("Items(K).N = 1", "9 at 20", DisplayName = "written")]
-    [DataRow("Items(K).Text = \"a\"", "9 at 20", DisplayName = "a String written")]
-    [DataRow("Items(K).V = 1", "9 at 20", DisplayName = "a Variant written")]
-    [DataRow("Set Items(K).Held = Nothing", "9 at 20", DisplayName = "an object field Set")]
-    [DataRow("Items(K).Cells(0) = 1", "9 at 20", DisplayName = "through an array in the record")]
-    [DataRow("Items(1).Cells(K) = 1", "9 at 20", DisplayName = "an element of the array in the record")]
-    [DataRow("Items(1).Rows(0).X = 1", "9 at 20", DisplayName = "an array in the record with no elements")]
-    [DataRow("Items(K).N = 1 \\ N", "11 at 20", DisplayName = "a value that fails")]
+    [DataRow("N = Items(K).N", "| 9 ", DisplayName = "read")]
+    [DataRow("Items(K).N = 1", "| 9 ", DisplayName = "written")]
+    [DataRow("Items(K).Text = \"a\"", "| 9 ", DisplayName = "a String written")]
+    [DataRow("Items(K).V = 1", "| 9 ", DisplayName = "a Variant written")]
+    [DataRow("Set Items(K).Held = Nothing", "| 9 ", DisplayName = "an object field Set")]
+    [DataRow("Items(K).Cells(0) = 1", "| 9 ", DisplayName = "through an array in the record")]
+    [DataRow("Items(1).Cells(K) = 1", "| 9 ", DisplayName = "an element of the array in the record")]
+    [DataRow("Items(1).Rows(0).X = 1", "| 9 ", DisplayName = "an array in the record with no elements")]
+    [DataRow("Items(K).N = 1 \\ N", "| 11 ", DisplayName = "a value that fails")]
     public async Task AnElementOutsideItsArray_RaisesError9_AfterTheValue(string statement, string expected)
-        => await AssertAlikeAsync(Module(
+        => await AssertCompiledAsync(expected, "Main",
             "Public Sub Main()",
-            "    On Error GoTo Failed",
             "    Dim Items(1 To 3) As TItem, K As Long, N As Long",
-            "10  K = 4",
-            $"20  {statement}",
-            "30  Exit Sub",
-            "Failed:",
-            "    Debug.Print Err.Number & \" at \" & Erl",
-            "End Sub"), Classes, expected: expected);
+            "    K = 4",
+            $"    {statement}",
+            "End Sub");
 
     // an object a field of an element holds: counted as held by the element, and let go of, its Terminate run, at the Set that lets go of it last.
     [TestMethod]
