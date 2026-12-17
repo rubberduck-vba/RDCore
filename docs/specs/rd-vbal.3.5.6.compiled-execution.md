@@ -362,9 +362,7 @@ and reads its elements as `Variant`s: an element of a scalar type as a `Variant`
 - It finds an element in the array the frame, the field, the record or the `Variant` holds (**MS-VBAL §5.6.13**). It keeps that array from one element to the
   next while nothing it runs can give the variable another array: a `Let` of a scalar, of a `String` or of an element, a branch, a loop. After a statement
   that can (a `ReDim`, an `Erase`, a `Let` of the whole array, a call, anything the interpreter runs) it finds the array again, so after a `ReDim` it
-  finds the element in the new array, and after the interpreter assigns the whole record it finds the element in the record as assigned. It also finds
-  the array again after a function of the standard library is given a `Variant`, since the function reads the default member of an object the `Variant`
-  holds. Each subscript is converted to a `Long`, and checked against its dimension at each access. The array has up to three dimensions.
+  finds the element in the new array, and after the interpreter assigns the whole record it finds the element in the record as assigned. Each subscript is converted to a `Long`, and checked against its dimension at each access. The array has up to three dimensions.
 - A `Let` whose value reads the element it writes, at the same subscripts (`V(R, C) = V(R, C) * 2`), finds that element once. An element read at
   other subscripts (`A(R) = A(R - 1) + A(R)`) is found at its own.
 - An element of an array of a scalar type is read and written as a variable of that type, and an element of an array of `Variant`s as a `Variant`,
@@ -504,10 +502,15 @@ Compiled code calls these functions of the standard library inside an expression
 Each argument is a number, a `Boolean` or a `Date` that compiled code evaluates, or a `Variant` that holds one. Compiled code calls the function as the
 interpreter does, through the same binding and with the session's locale. When a `Variant` argument that compiled code evaluates holds anything else,
 such as a `String`, the interpreter runs the statement on its own. A `Variant` parameter of the function is given what the argument holds, as the
-interpreter gives it (**MS-VBAL §5.3.1.11**), a `String`, `Empty`, `Null`, an error or an object among them, when the argument is a `Variant`
+interpreter gives it (**MS-VBAL §5.3.1.11**), a `String`, `Empty`, `Null` or an error among them, when the argument is a `Variant`
 parameter or variable of the procedure, an element of one of its arrays of `Variant`s, or an element of the array one of its `Variant`s holds. An
 element that holds an array or a record is the interpreter's. An error the function raises, such as the overflow of `CByte(300)`, is raised where the
 interpreter raises it.
+
+A function given an object reads its default member (**MS-VBAL §5.5.1.2.13**), which is code of the workspace. When a `Variant` argument holds an object,
+the interpreter runs the statement on its own from its start, so the member is called once, whatever the rest of the statement does. `IsObject` and
+`TypeName` look at the object itself, and compiled code calls them.
+
 `Abs` of the least value of a type, on which the function overflows, is the interpreter's: compiled code hands it the statement, and the interpreter
 decides the result by how the argument is written. Of the least `Long` written as a constant expression (`Abs(CLng(-2147483647) - 1)`) it is that
 `Long`, of a `Variant` it is the next wider type, and of a `Long` variable it is error 6.
@@ -525,9 +528,9 @@ them: a call in a part is not made twice.
 
 `IsEmpty`, `IsNull` and `VarType` of a `Variant` parameter or variable of the procedure, or of an element of one of its arrays of `Variant`s, are read in
 the `Variant` (**MS-VBAL §6.1.2.7.1.4**, **§6.1.2.7.1.7**, **§6.1.2.7.1.13**) when it holds a number, a `Boolean`, a `Date`, `Empty`, `Null`, a
-`String` or an error, and `IsEmpty` also when it holds an array, which is not `Empty`. For a `Variant` that holds an object, and for `IsNull` and
-`VarType` of one that holds an array, compiled code calls the standard library's function, as it calls the functions above, and an object is judged by
-its default member's value. The interpreter runs the statement where compiled code cannot, as for `IsNull` or `VarType` of an element that holds an
+`String` or an error, and `IsEmpty` also when it holds an array, which is not `Empty`. For `IsNull` and
+`VarType` of one that holds an array, compiled code calls the standard library's function, as it calls the functions above. An object is judged by its
+default member's value, which the interpreter reads: it runs the statement where compiled code cannot, as for `IsNull` or `VarType` of an element that holds an
 array. Compiled code runs a single-line `If` such as `If Not IsEmpty(V(R, C)) Then V(R, C) = V(R, C) * 2` whole.
 
 `Rnd` moves the random number generator at each call, so compiled code calls it only in a statement listed under Calls inside an expression, above. When
