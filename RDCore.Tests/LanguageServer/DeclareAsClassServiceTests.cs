@@ -364,16 +364,17 @@ public sealed class DeclareAsClassServiceTests
         var action = (await ActionsAsync(Handler(Workspace(basic, "Main.rdc")), "quickfix", "Main.rdc", new Range(1, 0, 1, 0), diagnostic)).Single();
 
         Assert.AreEqual("quickfix", action.Kind.ToString());
-        var lines = basic.Split("\r\n");
         var edits = action.Edit!.DocumentChanges?.Single().TextDocumentEdit!.Edits ?? action.Edit.Changes!.Single().Value;
-        foreach (var edit in edits.OrderByDescending(each => each.Range.Start.Line).ThenByDescending(each => each.Range.Start.Character))
+        var starts = new List<int> { 0 };
+        starts.AddRange(basic.Select((c, i) => (c, i)).Where(each => each.c == '\n').Select(each => each.i + 1));
+        int Offset(Position position) => starts[position.Line] + position.Character;
+        var applied = basic;
+        foreach (var edit in edits.OrderByDescending(each => Offset(each.Range.Start)))
         {
-            Assert.AreEqual(edit.Range.Start.Line, edit.Range.End.Line, "premise: each edit is within a line");
-            var line = lines[edit.Range.Start.Line];
-            lines[edit.Range.Start.Line] = line[..edit.Range.Start.Character] + edit.NewText + line[edit.Range.End.Character..];
+            applied = applied[..Offset(edit.Range.Start)] + edit.NewText + applied[Offset(edit.Range.End)..];
         }
 
-        Assert.AreEqual("10 Dim s As Lab.Shelf\r\n20 Set s = New Lab.Shelf\r\n30 Debug.Print s.Label\r\n", string.Join("\r\n", lines), "the edit is applied to the lines that are there");
+        Assert.AreEqual("10 Dim s As Lab.Shelf\r\n20 Set s = New Lab.Shelf\r\n30 Debug.Print s.Label\r\n", applied, "the edit is applied to the lines that are there");
     }
 
     [TestMethod]
