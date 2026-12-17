@@ -21,7 +21,7 @@ using RDCore.SDK.Runtime.Shared;
 namespace RDCore.Tests.Runtime.Execution;
 
 /// <summary>
-/// What the evaluator keeps of a statement - the bound trees of its expressions, how the arguments of its calls map to parameters - is kept once, however
+/// What the evaluator keeps of a statement (the bound trees of its expressions, how the arguments of its calls map to parameters) is kept once, however
 /// often the statement runs. A statement that gives the evaluator a node or a list made for the occasion is a new one to it each time: it is decided again,
 /// and what is kept of each run stays until the program ends.
 /// </summary>

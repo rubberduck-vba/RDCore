@@ -3162,7 +3162,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
     // how many sites are remembered: the table's own Count takes every one of its locks, at each call of a site it does not remember.
     private int _argumentSites;
 
-    /// <summary>How many call sites the evaluator remembers the mapped arguments of.</summary>
+    // how many call sites the evaluator remembers the mapped arguments of.
     internal int ArgumentSites => Volatile.Read(ref _argumentSites);
 
     private readonly ConcurrentDictionary<ArgumentSite, ArgumentMapResult> _argumentMaps = new();

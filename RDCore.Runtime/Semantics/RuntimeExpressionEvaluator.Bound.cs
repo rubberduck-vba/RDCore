@@ -40,7 +40,7 @@ public sealed partial class RuntimeExpressionEvaluator
     // with it. That is also why it is not a ConditionalWeakTable, whose lookup costs as much as what binding saves a read.
     private readonly ConcurrentDictionary<ExpressionNode, BoundRoot> _boundRoots = new(ReferenceEqualityComparer.Instance);
 
-    /// <summary>How many expressions the evaluator keeps the bound tree of.</summary>
+    // how many expressions the evaluator keeps the bound tree of.
     internal int BoundExpressions => _boundRoots.Count;
 
     // the bound tree of an expression, bound now when it is not bound yet, or was bound in scopes that are no longer the session's.
