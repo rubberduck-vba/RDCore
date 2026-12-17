@@ -2,15 +2,17 @@
 <sup>_Ce document est disponible en [français](statements.fr.md)_</sup>
 
 ---
-The statements other than the `Let` assignment of a variable. Each case runs its statement 100,000 times.
+The statements other than the `Let` assignment of a variable. Each case runs its statement 100,000 times. `BenchWithRecordInArray` runs its block on each of 1,000 records, 100 times.
 
 The source is the module [`Statements.bas`](https://github.com/rubberduck-vba/RDCore/blob/main/RDCore.CLI/Bench/Corpus/Statements.bas) of the corpus built into `rdc`. Each badge gives RD-VBA's time as a multiple of MS-VBA's ([how the figures are measured](../performance.md#how-the-figures-are-measured)).
 
 ## Declarations
 
-The module declares a user-defined type:
+The module declares two user-defined types:
 
 [!code-vb[](../../RDCore.CLI/Bench/Corpus/Statements.bas#Declarations)]
+
+[!code-vb[](../../RDCore.CLI/Bench/Corpus/Statements.bas#InvoiceLine)]
 
 ## Cases
 
@@ -72,6 +74,23 @@ A loop under `On Error Resume Next`, dividing by zero one time in ten.
 ![Statements.BenchOnErrorResumeNext](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/rubberduck-vba/RDCore/badges/bench-Statements.BenchOnErrorResumeNext.json)
 
 [!code-vb[](../../RDCore.CLI/Bench/Corpus/Statements.bas#BenchOnErrorResumeNext)]
+
+### BenchWithRecord
+
+A `With` block on a record variable, opened on every pass.
+`InvoiceLine` is in the [declarations](#declarations) of the module.
+
+![Statements.BenchWithRecord](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/rubberduck-vba/RDCore/badges/bench-Statements.BenchWithRecord.json)
+
+[!code-vb[](../../RDCore.CLI/Bench/Corpus/Statements.bas#BenchWithRecord)]
+
+### BenchWithRecordInArray
+
+The same block on each record of an array, `With Items(I)`: 1,000 records, 100 passes.
+
+![Statements.BenchWithRecordInArray](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/rubberduck-vba/RDCore/badges/bench-Statements.BenchWithRecordInArray.json)
+
+[!code-vb[](../../RDCore.CLI/Bench/Corpus/Statements.bas#BenchWithRecordInArray)]
 
 ## Class modules
 

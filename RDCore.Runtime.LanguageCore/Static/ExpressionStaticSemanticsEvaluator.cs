@@ -124,7 +124,7 @@ public static class ExpressionStaticSemanticsEvaluator
         if (memberAccess.Owner is { } namespaceExpression
             && context.NamespaceOf(namespaceExpression) is { } qualifier)
         {
-            DescribeNamespace(context, namespaceExpression, qualifier);
+            DescribeQualifier(context, namespaceExpression, qualifier);
             return EvaluateNamespaceMember(context, expression, qualifier, memberAccess);
         }
 
@@ -139,6 +139,7 @@ public static class ExpressionStaticSemanticsEvaluator
 
             // an enumeration qualifies the names of its members (`Color.Red`, `Globals.Color.Red`): as the owner of one it is the type, which by itself
             // it is no value of.
+            DescribeQualifier(context, enumeration, enumerationType.Symbol, enumerationType);
             ownerType = enumerationType;
         }
         else if (memberAccess.Owner is { } owner)
@@ -174,9 +175,10 @@ public static class ExpressionStaticSemanticsEvaluator
         return MemberAccessExpressionStaticSemantics.Instance.DetermineDeclaredType(context, expression, ownerType);
     }
 
-    // the project or the module that qualifies a member is no value, and is not evaluated: what it names is a fact all the same, of every part of it
-    // (`VBA.Strings` and `VBA`), so that the expression the member is written in is analyzed whole - written in another case than it is declared in, too.
-    private static void DescribeNamespace(StaticEvaluationContext context, ExpressionNode qualifierExpression, Symbol qualifier)
+    // the project, the module or the enumeration that qualifies a member is no value, and is not evaluated: what it names is a fact all the same, of every
+    // part of it (`VBA.Strings` and `VBA`), so that the expression the member is written in is analyzed whole - written in another case than it is declared
+    // in, too. An enumeration has a type, which its members are found in.
+    private static void DescribeQualifier(StaticEvaluationContext context, ExpressionNode qualifierExpression, Symbol qualifier, VBEnumType? type = null)
     {
         if (context.Facts is not { } facts)
         {
@@ -191,11 +193,11 @@ public static class ExpressionStaticSemanticsEvaluator
         };
         var flags = (string.Equals(qualifier.Name, written, StringComparison.Ordinal) ? 0 : ValueExpressionSemanticFlags.CaseMismatch)
             | ExpressionFactDescriber.BindingFlagsOf(qualifier);
-        facts.Record(new ExpressionFact(qualifierExpression.Identity, qualifierExpression.SourceLocation, null, ExpressionClassification.Namespace,
+        facts.Record(new ExpressionFact(qualifierExpression.Identity, qualifierExpression.SourceLocation, type, ExpressionFactDescriber.ClassificationOf(qualifier),
             qualifier.SemanticId, flags));
         if (qualifierExpression is MemberAccessExpressionNode { Owner: { } outer } && context.NamespaceOf(outer) is { } outerQualifier)
         {
-            DescribeNamespace(context, outer, outerQualifier);
+            DescribeQualifier(context, outer, outerQualifier);
         }
     }
 

@@ -13,11 +13,12 @@ namespace RDCore.Tests.Cli;
 [TestClass]
 public sealed class CompiledVariantInformationTests
 {
-    // the program run both ways, with the classes given: what it printed, the error it raised and where, alike; and each procedure named compiled, with no
-    // statement recovered, and as many calls of the library's functions made as said (CompiledBody.LibraryCallsMade). A run that hands over to the
+    // the program run both ways, with the classes given: what it printed, the error it raised and where, alike; and each procedure named compiled, with as
+    // many statements recovered as said, and as many calls of the library's functions made as said (CompiledBody.LibraryCallsMade). A run that hands over to the
     // interpreter at random makes fewer of them: it is held to none only where none is said.
     private static async Task AssertAlikeAsync(
-        string program, (string Name, long LibraryCalls)[] compiled, IReadOnlyList<(string Name, string Source)>? classes = null)
+        string program, (string Name, long LibraryCalls)[] compiled, IReadOnlyList<(string Name, string Source)>? classes = null, string? recovers = null,
+        long recoveries = 0)
     {
         CompiledExecutionTests.RequirePayloads();
         var interpreted = await RunAsync(program, VBExecutionEngine.Interpreter, classes ?? []);
@@ -30,7 +31,7 @@ public sealed class CompiledVariantInformationTests
             Assert.IsNotNull(result.Body, $"{name}: {string.Join("; ", result.Reasons.Select(reason => $"{reason.Kind} {reason.Detail}"))}");
             if (!CompiledExecution.HandsOverAtRandom)
             {
-                Assert.AreEqual(0, result.Body.Recoveries,
+                Assert.AreEqual(name == recovers ? recoveries : 0, result.Body.Recoveries,
                     $"{name}'s recoveries; stepped: {string.Join("; ", result.Stepped.Select(reason => $"{reason.Kind} {reason.Detail} {reason.Location}"))}");
                 Assert.AreEqual(libraryCalls, result.Body.LibraryCallsMade, $"{name}'s calls of the library");
             }
@@ -131,10 +132,10 @@ public sealed class CompiledVariantInformationTests
             "    ElementNames = S",
             "End Function"), [("Elements", 0), ("ElementNames", 0)]);
 
-    // a Variant that holds an object: the cell says nothing of it, and each function is the library's, called by compiled code. VarType, IsEmpty and IsNull
-    // look at its default member's value, TypeName names its class.
+    // a Variant that holds an object: the cell says nothing of it. VarType, IsEmpty and IsNull look at its default member's value, which the interpreter
+    // reads, running the statement; TypeName names its class, and is the library's, called by compiled code.
     [TestMethod]
-    public async Task TheInformationOfAnObject_IsTheLibrarys()
+    public async Task TheInformationOfAnObject_IsTheInterpreters_ButItsTypeName()
         => await AssertAlikeAsync(Program(
             "Public Sub Main()",
             "    Debug.Print Described(New Valued), Described(New Collection); Named(New Valued); Named(New Collection)",
@@ -155,10 +156,11 @@ public sealed class CompiledVariantInformationTests
             "    Next",
             "    Named = S & \" \"",
             "End Function"),
-            [("Described", 2 * 2 * 3), ("Named", 2 * 2)],
+            [("Described", 0), ("Named", 2 * 2)],
             classes:
             [
                 ("Valued", ModuleWorkspace.ClassModule("Valued",
                     "Public Property Get Value() As Long", "Attribute Value.VB_UserMemId = 0", "    Value = 100", "End Property")),
-            ]);
+            ],
+            recovers: "Described", recoveries: 2 * 2 * 3);
 }

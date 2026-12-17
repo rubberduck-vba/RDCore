@@ -263,6 +263,8 @@ public sealed class SyntaxTreeSymbolProviderTests
         Assert.HasCount(2, members);
         CollectionAssert.AreEquivalent(new[] { "Red", "Green" }, members.Select(m => m.Name).ToArray());
         Assert.AreEqual(enumSymbol.Uri, members[0].ParentUri);
+        CollectionAssert.AreEqual(members.Select(m => m.SemanticId).ToArray(), ((VBEnumType)enumSymbol.ResolvedType).Members.Select(m => m.SemanticId).ToArray(),
+            "the type has the members its name qualifies");
     }
 
     [TestMethod]

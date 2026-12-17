@@ -12,6 +12,7 @@ namespace RDCore.Tests.Hosting;
 /// </summary>
 [TestClass]
 [TestCategory("External host")]
+[TestCategory(TestCategories.Slow)]
 [OSCondition(OperatingSystems.Windows | OperatingSystems.OSX)]
 public sealed class OwnExternalHostTests
 {

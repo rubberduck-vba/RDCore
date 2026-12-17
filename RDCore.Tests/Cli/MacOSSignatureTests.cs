@@ -161,6 +161,7 @@ public sealed class MacOSSignatureTests
         => CollectionAssert.AreEqual(AppHost.Patch(AppleSiliconHost.Value, "Hello.dll"), Built("linux-x64"));
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [Ignore("macOS kills an executable whose signature it rejects before it runs: this runs only on a Mac with Apple Silicon, and CI has none yet")]
     public void TheSignedExecutable_IsRunByMacOS()
     {

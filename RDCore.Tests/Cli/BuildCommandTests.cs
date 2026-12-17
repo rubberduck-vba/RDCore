@@ -1916,11 +1916,13 @@ public sealed class BuildCommandTests
     // the program built into a folder of its own and started there, as its user starts it: the folder holds no rdc, and the program's own executable makes its
     // calls to the outside world, run as its external host.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [OSCondition(OperatingSystems.Windows)]
     public async Task TheBuiltProgram_StartedInItsOwnFolder_CallsTheFunctionADeclareNames()
         => await StartedInItsOwnFolder_PrintsAsync(CallsADeclare, "42");
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [OSCondition(OperatingSystems.Windows)]
     public async Task TheBuiltProgram_StartedInItsOwnFolder_CreatesAnObjectOfAnAutomationServerOfTheMachine()
         => await StartedInItsOwnFolder_PrintsAsync(CreatesAConnection, "0");
@@ -1963,6 +1965,7 @@ public sealed class BuildCommandTests
     // build copied, checks it and loads it as the platform does, and its call compares as the calling module does (MS-VBAL §5.6.9.5). Without the
     // extension's folder it does not run, and its error names the library.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [OSCondition(OperatingSystems.Windows)]
     public async Task TheBuiltProgram_StartedInItsOwnFolder_LoadsTheLibraryOfAnExtensionItsBuildCopied_AndDoesNotRunWithoutIt()
     {
@@ -2075,6 +2078,7 @@ public sealed class BuildCommandTests
     // runs on is copied from rdc's own folder, as from an rdc whose assemblies are files, or from a folder of a platform beside rdc, as from the runtime
     // folder a single-file rdc ships (ProgramOutput.ShippedRuntimeFolder).
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [OSCondition(OperatingSystems.Windows)]
     [DataRow(false, false, DisplayName = "no root in its environment, built from rdc's folder")]
     [DataRow(true, true, DisplayName = "a root in its environment that is not there, built from a runtime folder of a platform")]
