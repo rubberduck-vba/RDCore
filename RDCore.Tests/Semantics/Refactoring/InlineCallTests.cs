@@ -291,6 +291,20 @@ public class InlineCallTests
         Assert.AreEqual(ran, await RunAsSourceAsync(after!), after);
     }
 
+    // MS-VBAL §5.4.2.20: the event's name is none of a parameter's or a local's.
+    [TestMethod]
+    [DataRow("Dim a As Long\r\na = n\r\nNotify a", "Changed", "Notify a", DisplayName = "the member's parameter has the event's name")]
+    [DataRow("Dim Changed As Long\r\nChanged = n\r\nNotify Changed", "x", "Notify Changed", DisplayName = "the caller's local has the event's name")]
+    public void ARaiseEvent_InlinedWhereAVariableHasTheEventsName_StillNamesTheEvent(string body, string parameter, string call)
+    {
+        var (_, after, refusal) = Inlined(
+            body, $"Private Sub Notify(ByRef {parameter} As Long)\r\n    RaiseEvent Changed({parameter})\r\nEnd Sub",
+            call, classModule: true, moduleLevel: "Public Event Changed(x As Long)");
+
+        Assert.IsNull(refusal, $"refused: {refusal}");
+        StringAssert.Contains(after, $"RaiseEvent Changed({call["Notify ".Length..]})", after);
+    }
+
     [TestMethod]
     public void ACallOfAnObject_InTheMembersOwnClass_IsNotInlined()
     {

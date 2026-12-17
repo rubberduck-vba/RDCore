@@ -816,11 +816,12 @@ public sealed class SymbolBuilder(Uri workspaceRoot, Uri moduleUri, ScopeKind me
     /// from.
     /// </summary>
     /// <remarks>
-    /// Three kinds of name are deliberately not among them. A name in the <em>type</em> binding
+    /// Four kinds of name are deliberately not among them. A name in the <em>type</em> binding
     /// context (<c>New Foo</c>, <c>TypeOf x Is Foo</c>) names a type, never a variable; an <c>As</c>
     /// clause carries its type name as a string rather than an expression, so it never arrives here at
     /// all. A statement label (<c>GoTo Done</c>, <c>Resume Done</c>) is not a name expression either,
-    /// however much it looks like one. And the member half of a member or dictionary access
+    /// however much it looks like one. The name after <c>RaiseEvent</c> is an event's
+    /// (<strong>MS-VBAL §5.4.2.20</strong>). And the member half of a member or dictionary access
     /// (<c>Debug.Print</c>'s <c>Print</c>) is resolved against the owner's type, not against the
     /// enclosing scope — only the owner is a simple name in this sense.
     /// <para>
@@ -875,6 +876,13 @@ public sealed class SymbolBuilder(Uri workspaceRoot, Uri moduleUri, ScopeKind me
             case StatementNode statement when statement.JumpTargets() is { IsEmpty: false } targets:
                 var selected = statement.Children.Where(child => !targets.Any(target => ReferenceEquals(target, child)));
                 foreach (var name in selected.SelectMany(ValueContextSimpleNames))
+                {
+                    yield return name;
+                }
+                yield break;
+
+            case KeywordStatementNode { Token: Tokens.RaiseEvent } raise:
+                foreach (var name in raise.Inputs.Skip(1).SelectMany(ValueContextSimpleNames))
                 {
                     yield return name;
                 }
