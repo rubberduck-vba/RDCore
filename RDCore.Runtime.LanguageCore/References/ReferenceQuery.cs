@@ -116,14 +116,15 @@ public static class ReferenceQuery
         var form = occurrence.Kind switch
         {
             OccurrenceKind.Declaration => ReferenceForm.Declaration,
-            OccurrenceKind.Name => ReferenceForm.Name,
+            OccurrenceKind.Name or OccurrenceKind.RaisedEvent => ReferenceForm.Name,
             OccurrenceKind.Member => occurrence.Node is MemberAccessExpressionNode { Owner: null } ? ReferenceForm.WithMember : ReferenceForm.Member,
             OccurrenceKind.NamedArgument => ReferenceForm.NamedArgument,
             OccurrenceKind.Attribute => ReferenceForm.Attribute,
             _ => ReferenceForm.String,
         };
 
-        var isExpression = form is ReferenceForm.Name or ReferenceForm.Member or ReferenceForm.WithMember;
+        // the name of the event a RaiseEvent raises is not an expression, and is neither read nor assigned.
+        var isExpression = occurrence.Kind is not OccurrenceKind.RaisedEvent && form is ReferenceForm.Name or ReferenceForm.Member or ReferenceForm.WithMember;
         var reference = new SymbolReference(occurrence.Module, occurrence.Range, form, isExpression ? index.AccessOf(occurrence.Range.Start) : ReferenceUse.None)
         {
             Owner = form == ReferenceForm.Member ? occurrence.Owner : null,

@@ -737,6 +737,19 @@ public sealed class GenerateFromUseServiceTests
         Assert.IsNull(predeclared.Refusal, predeclared.Refusal);
     }
 
+    // MS-VBAL §5.4.2.20: an event is not a module, whatever the code uses the name for elsewhere.
+    [TestMethod]
+    [DataRow("    Foo.Bar", true, DisplayName = "where the name qualifies a member")]
+    [DataRow("    RaiseEvent Foo", false, DisplayName = "where it is an event's")]
+    public async Task AModule_IsOfferedForAName_ButNotWhereARaiseEventWritesIt(string written, bool isOffered)
+    {
+        var program = Program("    Foo.Bar", "    RaiseEvent Foo");
+
+        var offers = await ModuleOffersAsync(Workspace(program), At(program, written, "Foo"));
+
+        Assert.AreEqual(isOffered, offers.Length > 0);
+    }
+
     [TestMethod]
     public async Task AModuleAClassImplements_IsRefused()
     {
