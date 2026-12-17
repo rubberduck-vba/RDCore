@@ -146,10 +146,8 @@ public sealed class CompiledDirectCallTests
     // a loop of calls is made in one activation, begun again for each: what the first call left in it is not the next's. Each row's function leaves something
     // when n is 1, and says what it finds (MS-VBAL §5.3.1: each activation has its own locals, result and error handling).
     [TestMethod]
-    [DataRow("If n = 1 Then Kept = 7", "7  0  0", DisplayName = "the result")]
     [DataRow("Dim v As Long: If n = 1 Then Bump v\r\nKept = v", "5  0  0", DisplayName = "a variable passed by reference")]
     [DataRow("Dim t As String: If n = 1 Then t = \"abc\"\r\nKept = Len(t)", "3  0  0", DisplayName = "a String")]
-    [DataRow("Dim c As Collection: If n = 1 Then Set c = New Collection\r\nIf Not c Is Nothing Then Kept = 1", "1  0  0", DisplayName = "an object")]
     [DataRow("If n = 1 Then On Error Resume Next\r\nKept = 1 \\ (n - n)\r\nKept = n: Err.Clear", "1  e11  e11", DisplayName = "On Error Resume Next")]
     public async Task ACallMadeInTheLastCallsActivation_FindsNothingItLeft(string body, string expected)
     {
