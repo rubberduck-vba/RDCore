@@ -1147,7 +1147,7 @@ public sealed partial class CompiledActivation : ILightActivation
     /// The activation of the member <see cref="CanCallMember"/> found, which compiled code is about to call through its typed entry (<see cref="MemberEntry"/>)
     /// with the arguments as it holds them, on the object it found, the object its <c>Me</c>: on the stack without a frame, as
     /// <see cref="EnterDirectly"/> makes one, when the frame would hold nothing compiled code does not but <c>Me</c> (<see cref="CompiledBody.EntersWithoutFrame"/>)
-    /// and no debugger is to see it (the activation holds <c>Me</c>, and its frame, once something is to see it, is the one the invoker would have made); with
+    /// and no debugger is to see it (<c>Me</c> is in its own cell, and its frame, once something is to see it, is the one the invoker would have made); with
     /// its frame otherwise (<c>RuntimeProcedureInvoker.PushMemberActivation</c>). The instruction at <paramref name="pc"/> is the one that makes the call,
     /// which the frame says while the member runs. The call is made through its binding (<see cref="CallMember"/>) when it is not made this way, or not now, for the reasons
     /// <see cref="EnterDirectly"/> gives; or when the member is not compiled, or is not the workspace's to run.

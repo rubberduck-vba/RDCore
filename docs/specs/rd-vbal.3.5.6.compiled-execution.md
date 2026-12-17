@@ -259,10 +259,10 @@ straight into the procedure's compiled code, which holds the reference the param
 that gives an object goes through the interpreter's binding of the member.
 
 When the member is compiled too, compiled code calls the member's compiled code directly. A member that keeps nothing in its frame but `Me`, values of
-scalar types and object references runs without a frame, as a compiled procedure called directly does. Its activation still holds `Me`, so an object
-is let go of, and its `Class_Terminate` runs, exactly when the interpreter would do it. The activation gets the frame the interpreter would have made as
-soon as anything needs it: an error, a statement the interpreter runs, another object's `Class_Terminate`. Under a debugger, every member gets its frame
-when it is called.
+scalar types and object references runs without a frame, as a compiled procedure called directly does. The object it runs on lives at least until the
+member returns, even when the last variable that held it lets go of it meanwhile: it is let go of, and its `Class_Terminate` runs, exactly when the
+interpreter would do it. The activation gets the frame the interpreter would have made as soon as anything needs it: an error, a statement the
+interpreter runs, another object's `Class_Terminate`. Under a debugger, every member gets its frame when it is called.
 
 Compiled code remembers where it last found an object's fields, and looks for them again for another object. An object keeps the same place for each
 field for as long as it lives, and a procedure is compiled again when its class is edited. What compiled code remembers never keeps an object alive: once
