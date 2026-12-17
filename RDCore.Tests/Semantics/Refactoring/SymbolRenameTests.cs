@@ -635,6 +635,22 @@ public sealed class SymbolRenameTests
         Assert.AreEqual(Watcher.Replace("source_Spun", "source_Turned"), Renamed(context, plan, "Watcher"));
     }
 
+    // MS-VBAL §5.4.2.20: the name after RaiseEvent is an event's, whatever is renamed from it or to it.
+    [TestMethod]
+    [DataRow("Dim Spun", "Spun", "total", "Dim total As Long|    total = 1|    RaiseEvent Spun(total)", "Dim Spun As Long|    Spun = 1|    RaiseEvent Spun(Spun)",
+        DisplayName = "a variable of the event's name is renamed")]
+    [DataRow("Dim total", "total", "Spun", "Dim Spun As Long|    Spun = 1|    RaiseEvent Spun(Spun)", "Dim total As Long|    total = 1|    RaiseEvent Spun(total)",
+        DisplayName = "a variable is renamed to the event's name")]
+    public void AVariable_AndTheEventOfItsName_AreRenamedApart(string line, string text, string newName, string expected, string body)
+    {
+        string Raiser(string lines) => Lines([
+            "VERSION 1.0 CLASS", "BEGIN", "  MultiUse = -1  'True", "END", "Attribute VB_Name = \"Raiser\"",
+            "Public Event Spun(ByVal amount As Long)", "Public Sub Go()", .. ("    " + lines).Split('|'), "End Sub"]);
+        var context = Compose(("Raiser", Raiser(body)));
+
+        Assert.AreEqual(Raiser(expected), Renamed(context, Rename(context, "Raiser", line, text, newName), "Raiser"));
+    }
+
     [TestMethod]
     [DataRow("Private WithEvents source", "source", DisplayName = "at its declaration")]
     [DataRow("Private Sub source_Spun", "source", DisplayName = "at the part of a handler's name that is the variable's")]

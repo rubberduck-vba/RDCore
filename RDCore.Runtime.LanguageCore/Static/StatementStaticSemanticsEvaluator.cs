@@ -875,9 +875,7 @@ public static class StatementStaticSemanticsEvaluator
             argumentTypes[i] = result.IsSuccess ? result.Result : null;
         }
 
-        var declared = context.Scope.SelfAndAncestors()
-            .FirstOrDefault(scope => scope.Kind == LexicalScopeKind.Module)?
-            .DeclaredAs(eventName.IdentifierName).OfType<VBEventMemberSymbol>().FirstOrDefault();
+        var declared = RaisedEventOf(context.Scope, eventName);
 
         // a handler of the event may write to what it is given by reference, as a procedure called may: Cancel, say.
         ExpressionStaticSemanticsEvaluator.MarkPassedAsArguments(context, declared?.Parameters, arguments, recordsParameters: false);
@@ -918,6 +916,12 @@ public static class StatementStaticSemanticsEvaluator
             }
         }
     }
+
+    // MS-VBAL §5.4.2.20: what the name after RaiseEvent names, an event of its own module: never what a value of that name is.
+    internal static VBEventMemberSymbol? RaisedEventOf(LexicalScope scope, SimpleNameExpressionNode eventName)
+        => scope.SelfAndAncestors()
+            .FirstOrDefault(outer => outer.Kind == LexicalScopeKind.Module)?
+            .DeclaredAs(eventName.IdentifierName).OfType<VBEventMemberSymbol>().FirstOrDefault();
 
     // MS-VBAL §5.3.1.11, for each mapped parameter: a class or Object parameter takes an argument of a specific class or
     // Object, and a ByVal one a Variant too; a ByRef parameter of any other type but Variant takes an argument of exactly
@@ -1151,6 +1155,10 @@ public static class StatementStaticSemanticsEvaluator
     private static void FindNamesUsedBeforeTheirReDim(StaticEvaluationContext context, StatementBlock block, Walk walk)
     {
         var nodes = block.Children.SelectMany(OutsideArrayBounds).ToList();
+
+        // the name of the event a RaiseEvent raises does not use the array (MS-VBAL §5.4.2.20).
+        var raised = nodes.OfType<KeywordStatementNode>().Where(statement => statement.Token == Tokens.RaiseEvent)
+            .SelectMany(raise => raise.Inputs.Take(1)).ToHashSet(ReferenceEqualityComparer.Instance);
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var redim in nodes.OfType<RedimDeclarationNode>())
         {
@@ -1162,7 +1170,7 @@ public static class StatementStaticSemanticsEvaluator
 
             var at = redim.SourceLocation.Range.Start;
             var usedBefore = nodes.OfType<SimpleNameExpressionNode>()
-                .Where(used => used.SourceLocation.Range.Start < at && string.Equals(used.IdentifierName, name.IdentifierName,
+                .Where(used => used.SourceLocation.Range.Start < at && !raised.Contains(used) && string.Equals(used.IdentifierName, name.IdentifierName,
                     StringComparison.OrdinalIgnoreCase))
                 .ToArray();
             if (usedBefore.Length > 0)

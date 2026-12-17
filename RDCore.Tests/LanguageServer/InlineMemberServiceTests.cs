@@ -276,4 +276,20 @@ public sealed class InlineMemberServiceTests
         Assert.DoesNotContain("Add 20", text);
         StringAssert.Contains(text, "    count = count + n\r\n    Debug.Print count\r\n");
     }
+
+    // MS-VBAL §5.4.2.20: the caller's local, which has the event's name, is what the member is given, and no meaning of the name the member raises.
+    [TestMethod]
+    public async Task ACallGivenALocalOfTheNameOfTheEventTheMemberRaises_IsInlined()
+    {
+        const string Raiser =
+            "VERSION 1.0 CLASS\r\nBEGIN\r\n  MultiUse = -1  'True\r\nEND\r\nAttribute VB_Name = \"Raiser\"\r\nOption Explicit\r\n" +
+            "Public Event Changed(ByVal amount As Long)\r\n" +
+            "Private Sub Notify(ByVal x As Long)\r\n    RaiseEvent Changed(x)\r\nEnd Sub\r\n" +
+            "Public Sub Run()\r\n    Dim Changed As Long\r\n    Notify Changed\r\nEnd Sub\r\n";
+        var service = ServiceOf(new WorkspaceDocument("Raiser.cls", Root, Raiser, version: 1));
+
+        var answer = await service.ApplyAsync(Document("Raiser.cls"), new SourcePosition(12, 5), [], [], CancellationToken.None);
+
+        StringAssert.Contains(Edited(answer, "Raiser.cls", Raiser), "    x = Changed\r\n    RaiseEvent Changed(x)\r\nEnd Sub\r\n");
+    }
 }
