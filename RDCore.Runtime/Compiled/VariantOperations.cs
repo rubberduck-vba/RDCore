@@ -20,9 +20,12 @@ namespace RDCore.Runtime.Compiled;
 /// </remarks>
 public readonly struct VariantPayload
 {
-    internal VariantPayload(ScalarPayload value) => Value = value;
+    // the payload, read where it is by what is given the Variant's by reference.
+    internal readonly ScalarPayload Payload;
 
-    internal ScalarPayload Value { get; }
+    internal VariantPayload(ScalarPayload value) => Payload = value;
+
+    internal ScalarPayload Value => Payload;
 
     /// <summary>
     /// A payload of <paramref name="kind"/>, as a Variant holds it: of its own subtype (MS-VBAL §5.5.1.2.12).
@@ -364,9 +367,9 @@ public static class VariantOperations
     /// <param name="right">The right operand.</param>
     /// <param name="result">The operation's result.</param>
     /// <returns><see langword="false"/> when it is the interpreter's: it raises an error, or its result is not a payload.</returns>
-    public static bool Binary(VariantOperator @operator, VariantPayload left, VariantPayload right, out VariantPayload result)
+    public static bool Binary(VariantOperator @operator, in VariantPayload left, in VariantPayload right, out VariantPayload result)
     {
-        var done = RuntimeExpressionEvaluator.TryOperateDeferred(@operator, left.Value, right.Value, out var payload);
+        var done = RuntimeExpressionEvaluator.TryOperateDeferred(@operator, in left.Payload, in right.Payload, out var payload);
         result = new VariantPayload(payload);
         return done;
     }
@@ -379,7 +382,7 @@ public static class VariantOperations
     /// <param name="ofAConstantExpression">Whether the operation is part of a constant expression.</param>
     /// <param name="result">The operation's result.</param>
     /// <returns>
-    /// <see langword="false"/> when it is the interpreter's, as <see cref="Binary(VariantOperator, VariantPayload, VariantPayload, out VariantPayload)"/> says.
+    /// <see langword="false"/> when it is the interpreter's, as <see cref="Binary"/> says.
     /// </returns>
     public static bool Unary(string token, VariantPayload operand, bool ofAConstantExpression, out VariantPayload result)
     {

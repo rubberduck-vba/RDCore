@@ -176,13 +176,13 @@ internal readonly record struct ScalarPayload(VBType Type, long Integral, double
         : this;
 
     /// <summary>Whether the value is held in <see cref="Integral"/>: one of the integer types, a <c>Boolean</c> or a <c>Currency</c>.</summary>
-    public bool IsIntegral => Type is not (VBSingleType or VBDoubleType or VBDateType);
+    public bool IsIntegral => ScalarKinds.IsIntegral(Type);
 
     /// <summary>
     /// The payload of <paramref name="type"/> an element of an array of <c>Variant</c>s holds in place (<see cref="VBArrayValue.TryReadVariantAt"/>).
     /// </summary>
     public static ScalarPayload OfBits(VBType type, long bits)
-        => type is VBSingleType or VBDoubleType or VBDateType ? new(type, 0, BitConverter.Int64BitsToDouble(bits)) : new(type, bits, 0);
+        => ScalarKinds.IsIntegral(type) ? new(type, bits, 0) : new(type, 0, BitConverter.Int64BitsToDouble(bits));
 
     /// <summary>
     /// The value as an array of <c>Variant</c>s holds it in place (<see cref="VBArrayValue.TryWriteVariantAt"/>).

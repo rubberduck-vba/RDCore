@@ -113,6 +113,14 @@ internal static class ScalarKinds
     /// <summary>The type of a kind.</summary>
     public static VBType TypeOf(ScalarKind kind) => _types[(int)kind];
 
+    /// <summary>
+    /// Whether a value of <paramref name="type"/>, a scalar type, is held as an integer (<see cref="IsIntegral(ScalarKind)"/>). The types most values are of
+    /// are told first, by their shared instances.
+    /// </summary>
+    public static bool IsIntegral(VBType type)
+        => ReferenceEquals(type, _long) || ReferenceEquals(type, _integer)
+            || !ReferenceEquals(type, _double) && type is not (VBSingleType or VBDoubleType or VBDateType);
+
     /// <summary>Whether a value of the kind is held as a <see cref="long"/>: an integer type, a <c>Boolean</c> or a <c>Currency</c>.</summary>
     public static bool IsIntegral(ScalarKind kind) => kind is not (ScalarKind.Single or ScalarKind.Double or ScalarKind.Date);
 
