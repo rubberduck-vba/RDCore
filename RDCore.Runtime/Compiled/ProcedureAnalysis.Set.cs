@@ -44,7 +44,7 @@ internal sealed partial class ProcedureAnalysis
         switch (bound)
         {
             case not null when place is not null:
-                break;
+                break; // SetStep.Place
             case BoundName { Symbol: var function } when IsOwnObjectResult(function):
                 target = SetStep.Result;
                 break;

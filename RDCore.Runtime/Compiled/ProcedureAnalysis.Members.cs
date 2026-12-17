@@ -119,11 +119,11 @@ internal sealed partial class ProcedureAnalysis
     // called by compiled code as InvokeAssignment calls it, with the value as its last argument, given as a value whatever the parameter's passing, and the
     // activation located at its statement while it runs. The value is evaluated before the object is read, and a field's object is read where the record
     // holds it, once the value is evaluated (MS-VBAL §5.4.3.9): a call in the value may put another object in the field. It is the member
-    // of the class the object is declared as, and of an object of a class that implements it as an interface, the implementing one
-    // (CompiledActivation.MemberOf). A property indexed by arguments, and one whose value parameter compiled code passes nothing to, is the interpreter's to
-    // assign; the reasons this found are not the statement's. A property with no Property Get is bound with no class, as a member read is
-    // (ExpressionBinder.InvocableMember): its class is the one the object is declared as. An object variable declared As New is called on while it holds an
-    // object; while it holds Nothing the interpreter assigns the property, and makes the object (CompiledActivation.CanCallMember).
+    // of the class the object is declared as, and of an object of a class that implements it as an interface, the implementing one (CompiledActivation.MemberOf). A
+    // property indexed by arguments, and one whose value parameter compiled code passes nothing to, is the interpreter's to assign; the reasons this found
+    // are not the statement's. A property with no Property Get is bound with no class, as a member read is (ExpressionBinder.InvocableMember): its class is
+    // the one the object is declared as. An object variable declared As New is called on while it holds an object; while it holds Nothing the interpreter
+    // assigns the property, and makes the object (CompiledActivation.CanCallMember).
     private CallStep? AccessorCallOf(int offset, AssignmentStatementNode assignment, bool isSet)
     {
         if (Bind(assignment.Target) is not BoundMember { IsLateBound: false, Arguments: null } target

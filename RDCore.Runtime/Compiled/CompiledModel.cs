@@ -348,7 +348,7 @@ internal sealed record class VariantTypeNameTextNode(VariantNode Variant, Librar
 // arguments as IntrinsicNode gives them: what the form returns.
 internal sealed record class IntrinsicTextNode(MethodInfo Method, IReadOnlyList<PayloadNode> Arguments) : TextNode;
 
-// TypeName of the object an object field of a record of the activation holds (MS-VBAL §6.1.2.7.1.12), read where the record holds it as the call is
+// TypeName of the object an object field of a record, or an element of an array of objects, holds (MS-VBAL §6.1.2.7.1.12), read where it is held as the call is
 // made, and given to the library's function numbered Library of the body as a TypeNameTextNode gives it.
 internal sealed record class FieldTypeNameTextNode(int Library, FieldPath Place) : TextNode;
 
