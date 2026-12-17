@@ -254,10 +254,10 @@ internal sealed class CodeActions(
             if (diagnostic.Code?.String == InterfaceMemberNotImplementedCode && FixKind(CodeActionHandler.RefactorImplementInterface) is [var implementKind])
             {
                 var (start, end) = (diagnostic.Range.Start, diagnostic.Range.End);
-                if (await ImplementInterfaceActionAsync(request.TextDocument.Uri, new SourceRange(start.Line, start.Character, end.Line, end.Character), diagnostic, cancellationToken) is { } implementation
-                    && !actions.Any(action => action.Title == implementation.Title))
+                if (await ImplementInterfaceActionAsync(request.TextDocument.Uri, new SourceRange(start.Line, start.Character, end.Line, end.Character), diagnostic, cancellationToken) is { } implemented
+                    && !actions.Any(action => action.Title == implemented.Title))
                 {
-                    actions.Add(implementation with { Kind = implementKind });
+                    actions.Add(implemented with { Kind = implementKind });
                 }
             }
 
