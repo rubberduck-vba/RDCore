@@ -51,4 +51,25 @@ public sealed class ModuleLoaderFormTests
 
         CollectionAssert.Contains(provider.Image.Forms.Values.ToList(), designer);
     }
+
+    [TestMethod]
+    [DataRow(true, DisplayName = "read without its .frx: no form is defined, as before the designer was kept")]
+    [DataRow(false, DisplayName = "read with its state: the form is defined")]
+    public void AUserFormReadWithoutItsState_IsNotDefinedAsAForm(bool missingState)
+    {
+        using var provider = new EnvironmentSessionProvider(
+            new RuntimeEnvironmentProfile(Is64Bit: true, 0, 1252, false), new MockFileSystem(), NullLogger<EnvironmentSessionProvider>.Instance);
+        provider.Compose(new RDCoreProject { Modules = [new RDCoreModule { RelativeUri = "Form1.frm" }] }, WorkspaceRoot);
+        var loader = new ModuleLoader(provider.Session, provider.Image, Substitute.For<IErrorDetailsRecorder>());
+        var own = new VBClassModuleSymbol(WorkspaceRoot, SymbolUri.Member(WorkspaceRoot, "Form1"), "Form1");
+        var designer = UserForm("Own") with
+        {
+            Properties = new Dictionary<string, string> { ["OleObjectBlob"] = "\"Form1.frx\":0000" },
+            State = missingState ? ReadOnlyMemory<byte>.Empty : new byte[] { 1 },
+        };
+
+        Assert.IsEmpty(loader.Load(own, Parse(own.Uri) with { Designer = designer }));
+
+        Assert.AreEqual(missingState ? 0 : 1, provider.Image.Forms.Values.Count(form => form == designer));
+    }
 }
