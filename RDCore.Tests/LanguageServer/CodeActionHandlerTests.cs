@@ -359,7 +359,7 @@ public sealed class CodeActionHandlerTests
         Assert.AreEqual(CodeActionKind.QuickFix, resolved.Kind);
         Assert.IsNotNull(resolved.Edit);
     }
-    // MS-VBAL §3.4: a refactoring is no fix on a module the program reads from its live lines, whichever kinds the client asks for.
+    // MS-VBAL §3.4: a refactoring is not a fix on a module the program reads from its live lines, whichever kinds the client asks for.
     [TestMethod]
     [DataRow(true, 0, DisplayName = "read from its live lines: no fix")]
     [DataRow(false, 1, DisplayName = "read as written: the fix is offered")]
@@ -378,7 +378,7 @@ public sealed class CodeActionHandlerTests
         Assert.AreEqual(expected, actions.Count(action => action.Title == ExtractMethodService.Title(RefactoringKinds.ExtractMethod)));
     }
 
-    // a program of the BASIC is stored by its line numbers: what is written in new lines is no fix of it, though it is offered where a module is.
+    // a program of the BASIC is stored by its line numbers: what is written in new lines is not a fix of it, though it is offered where a module is.
     [TestMethod]
     [DataRow("Main.rdc", "10 total = 2\r\n20 Debug.Print total\r\n", 0, DisplayName = "a program: no fix that writes lines")]
     [DataRow("Gen.bas", "Public Sub Main()\r\n    total = 2\r\n    Debug.Print total\r\nEnd Sub\r\n", 1, DisplayName = "a module: the fix is offered")]

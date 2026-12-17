@@ -59,7 +59,7 @@ internal sealed class CodeActionService(
 /// A diagnostic fixed by edits its analyzer made is offered each fix as a quick fix, in the analyzer's order, with its edits as they are, for the version of
 /// the document they were made of: a fix of another version is not offered. Only the first is preferred, and not when it changes what the code does. A
 /// diagnostic fixed by a refactoring this server makes is offered the refactoring for its range, as a selection of that range is: as a quick fix, as any other
-/// fix, and as the refactoring under its own kind to a client that asks for the refactorings only. The refactorings that write lines are no fix of a program of
+/// fix, and as the refactoring under its own kind to a client that asks for the refactorings only. A refactoring that writes lines is not a fix of a program of
 /// the BASIC, which is stored by its line numbers, nor of a module the program reads from its live lines.
 /// </para>
 /// <para>
@@ -176,13 +176,13 @@ internal sealed class CodeActions(
                 || only.Any(asked => kind.ToString() == asked || kind.ToString().StartsWith(asked + ".", StringComparison.Ordinal)));
 
         // the kind a refactoring that fixes a diagnostic is offered under: a quick fix, as any other fix, unless the client asks for the refactorings only. A program
-        // of the BASIC is stored by its line numbers, so one that writes or moves lines is no fix of it.
+        // of the BASIC is stored by its line numbers, so one that writes or moves lines is not a fix of it.
         var isProgram = BasicProgramText.IsProgram(request.TextDocument.Uri.GetFileSystemPath());
-        CodeActionKind? FixKind(CodeActionKind refactoring, bool writesLines = true)
-            => split ? null
-             : IsAsked(CodeActionKind.QuickFix) && !(writesLines && isProgram) ? CodeActionKind.QuickFix
-             : IsAsked(refactoring) ? refactoring
-             : null;
+        CodeActionKind[] FixKind(CodeActionKind refactoring, bool writesLines = true)
+            => split ? []
+             : IsAsked(CodeActionKind.QuickFix) && !(writesLines && isProgram) ? [CodeActionKind.QuickFix]
+             : IsAsked(refactoring) ? [refactoring]
+             : [];
 
         int? version = documents.TryGetDocument(documentUri, out var held) ? held.Version : null;
         var actions = new List<CodeAction>();
@@ -216,7 +216,7 @@ internal sealed class CodeActions(
 
             // a refactoring that fixes the finding is offered for the range of the diagnostic, as it is for a selection: of the kinds this server makes.
             if (fixes?.Refactoring?.Kind is RefactoringKinds.ExtractMethod or RefactoringKinds.ConvertGoSub
-                && FixKind(new CodeActionKind(fixes.Refactoring.Kind)) is { } extractKind)
+                && FixKind(new CodeActionKind(fixes.Refactoring.Kind)) is [var extractKind])
             {
                 var diagnosed = new SourceRange(diagnostic.Range.Start.Line, diagnostic.Range.Start.Character, diagnostic.Range.End.Line, diagnostic.Range.End.Character);
                 if (refactored.Add((fixes.Refactoring.Kind, diagnosed))
@@ -227,7 +227,7 @@ internal sealed class CodeActions(
             }
 
             // a member that the finding is fixed by moving up is offered the move, for the range of the diagnostic.
-            if (fixes?.Refactoring?.Kind is RefactoringKinds.MoveMemberUp && FixKind(CodeActionHandler.RefactorMoveMemberUp) is { } moveKind)
+            if (fixes?.Refactoring?.Kind is RefactoringKinds.MoveMemberUp && FixKind(CodeActionHandler.RefactorMoveMemberUp) is [var moveKind])
             {
                 var (start, end) = (diagnostic.Range.Start, diagnostic.Range.End);
                 var moves = await MoveMemberActionsAsync(request.TextDocument.Uri, new SourceRange(start.Line, start.Character, end.Line, end.Character), cancellationToken);
@@ -237,7 +237,7 @@ internal sealed class CodeActions(
 
             // a CreateObject call of a class the project references is declared as its class, and written as New, preferred.
             if (fixes?.Refactoring?.Kind is RefactoringKinds.DeclareAsClass
-                && FixKind(CodeActionHandler.RefactorDeclareAsClass, writesLines: false) is { } declareKind)
+                && FixKind(CodeActionHandler.RefactorDeclareAsClass, writesLines: false) is [var declareKind])
             {
                 var diagnosed = new SourceRange(
                     diagnostic.Range.Start.Line, diagnostic.Range.Start.Character, diagnostic.Range.End.Line, diagnostic.Range.End.Character);
@@ -250,7 +250,7 @@ internal sealed class CodeActions(
 
             // a compile error that says what the code uses is not defined is offered what writes it from its use.
             if (diagnostic.Code?.String is { } code && GeneratedFrom.Contains(code)
-                && FixKind(CodeActionHandler.RefactorGenerateFromUse) is { } generateKind)
+                && FixKind(CodeActionHandler.RefactorGenerateFromUse) is [var generateKind])
             {
                 var diagnosed = new SourceRange(
                     diagnostic.Range.Start.Line, diagnostic.Range.Start.Character, diagnostic.Range.End.Line, diagnostic.Range.End.Character);
@@ -452,11 +452,11 @@ internal sealed class CodeActions(
             actions.AddRange(await EncapsulateFieldActionsAsync(request.TextDocument.Uri, range, cancellationToken));
         }
 
-        if ((IsAsked(CodeActionHandler.RefactorImplementInterface) || FixKind(CodeActionHandler.RefactorImplementInterface) is not null)
+        if (FixKind(CodeActionHandler.RefactorImplementInterface).Length > 0
             && await ImplementInterfaceActionAsync(request.TextDocument.Uri, range, request.Context.Diagnostics, cancellationToken) is { } implementation)
         {
             // the one that fixes the diagnostics of the range is a quick fix; one that fixes none stays the refactoring, which a client that asks for fixes only is not sent.
-            actions.Add(implementation.Diagnostics is not null && FixKind(CodeActionHandler.RefactorImplementInterface) is { } fixKind
+            actions.Add(implementation.Diagnostics is not null && FixKind(CodeActionHandler.RefactorImplementInterface) is [var fixKind]
                 ? implementation with { Kind = fixKind }
                 : implementation);
         }

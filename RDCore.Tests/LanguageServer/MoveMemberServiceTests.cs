@@ -545,6 +545,7 @@ public sealed class MoveMemberServiceTests
         var fix = actions!.Select(action => action.CodeAction!).Single(action => action.Title == "Move 'Item' up");
         Assert.AreEqual(kind, fix.Kind.ToString());
         Assert.AreEqual(diagnostic, fix.Diagnostics!.Single());
+        Assert.IsTrue(fix.IsPreferred, "the one fix of the finding");
         if (resolvesEdits)
         {
             Assert.IsNull(fix.Edit, "premise: the edit is made when the action is resolved");
