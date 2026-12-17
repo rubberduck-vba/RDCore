@@ -1,7 +1,9 @@
 using NSubstitute;
 using RDCore.Runtime.LanguageCore.Flow;
 using RDCore.Runtime.LanguageCore.Static.Abstract;
+using RDCore.SDK.Model;
 using RDCore.SDK.Model.AST.Expressions;
+using RDCore.SDK.Model.AST.Statements;
 using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Model.Symbols.Abstract;
 using RDCore.SDK.Runtime.Abstract.Execution;
@@ -33,5 +35,18 @@ public sealed class SessionAddressSitesTests
 
         Assert.AreEqual("ObjPtr", SessionAddressSites.FirstIn(NameOf("ObjPtr"), context));
         resolver.ReceivedWithAnyArgs().ResolveValue(default(string)!, default, default!);
+    }
+
+    // MS-VBAL §5.4.2.20: the name after RaiseEvent is an event's; its arguments are evaluated.
+    [TestMethod]
+    [DataRow("StrPtr", "Other", null, DisplayName = "an event named like the function")]
+    [DataRow("Other", "StrPtr", "StrPtr", DisplayName = "an argument that names it")]
+    public void ARaiseEvent_CountsAsTheFunctionItsArgumentsName(string raised, string argument, string? expected)
+    {
+        var raise = new KeywordStatementNode(
+            new(TestUri.TestModuleUri().AbsolutePath, [61]), TestLocations.TestLocation, Tokens.RaiseEvent, [NameOf(raised), NameOf(argument)]);
+
+        Assert.AreEqual(expected, FlowSymbols.ExpressionsOf(raise).OfType<SimpleNameExpressionNode>()
+            .Select(name => SessionAddressSites.FirstIn(name, context: null)).FirstOrDefault(name => name is not null));
     }
 }

@@ -275,7 +275,7 @@ public sealed partial class CompiledActivation
         if (callee._body.ObjectSlots.Length == 0 && !callee._body.ResultIsObject && !(callee._body.ResultIsVariant && callee._frame is not null)
             && callee._blocksOpen == 0 && callee._frame is not ({ HasBlockHolders: true } or { HoldsWhatItsBodyDoesNotLayOut: true }))
         {
-            return _invoker.PopCompiledActivation(outcome, light: callee._frame is null);
+            return PopOf(callee, outcome);
         }
 
         if (callee._frame is { Procedure: { } procedure } frame)
@@ -293,6 +293,19 @@ public sealed partial class CompiledActivation
         callee.LetGoOfResult();
         callee.LetGoOfBlocks();
         callee.LetGoOfObjects(me: null);
+        return PopOf(callee, outcome);
+    }
+
+    // the activation of a call that is over off the stack (RuntimeProcedureInvoker.PopCompiledActivation). With nothing changed since the call was made, no
+    // error was left unhandled for it to end with, and one without a frame is only taken off.
+    private RuntimeExecutionOutcome PopOf(CompiledActivation callee, RuntimeExecutionOutcome outcome)
+    {
+        if (callee._frame is null && IsUnchanged)
+        {
+            _stack!.PopLight();
+            return outcome;
+        }
+
         return _invoker.PopCompiledActivation(outcome, light: callee._frame is null);
     }
 
