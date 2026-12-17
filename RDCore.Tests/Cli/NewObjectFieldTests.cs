@@ -55,10 +55,10 @@ public sealed class NewObjectFieldTests
     [DataRow("This.X = N\r\nWith This\r\n.Y = .X\r\nThis.X = 8\r\n.Y = .Y + .X\r\nEnd With\r\nThis.X = This.X + 1", "[9,13][0,0]", DisplayName = "a With block")]
     [DataRow("Dim Copy As TPoint\r\nThis.X = N\r\nCopy = This\r\nCopy.Y = 9\r\nThis = Copy\r\nCopy.X = 1", "[5,9][0,0]", DisplayName = "a copy, and a copy back")]
     [DataRow("This.X = N\r\nIf VarPtr(This.Y) - VarPtr(This) = 4 Then This.Y = This.X", "[5,5][0,0]", DisplayName = "its address")]
-    [DataRow("Dim I As Long\r\nFor I = 1 To 4\r\nThis.X = This.X + I\r\nIf I = 2 Then Fix This\r\nThis.Y = This.Y + This.X\r\nNext", "[20,51][0,0]",
+    [DataRow("Dim I As Long\r\nFor I = 1 To 4\r\nThis.X = This.X + I\r\nIf I = 2 Then Nudge This\r\nThis.Y = This.Y + This.X\r\nNext", "[20,51][0,0]",
         DisplayName = "by reference halfway through a loop")]
     public async Task ARecordOfNumbersOfAnObject_IsTheSameRecord_HoweverItIsReached(string poke, string expected)
         => await AssertAlikeAsync(Objects, Widget(Point, poke,
-            "\"[\" & This.X & \",\" & This.Y & \"]\"\r\nEnd Function\r\nPrivate Sub Bump(ByRef N As Long)\r\nN = N + 1\r\nEnd Sub\r\nPrivate Sub Fix(ByRef P As TPoint)\r\nP.X = P.X + 10\r\nP.Y = P.Y + 1\r\nEnd Sub\r\nPrivate Function Unused() As Long"),
+            "\"[\" & This.X & \",\" & This.Y & \"]\"\r\nEnd Function\r\nPrivate Sub Bump(ByRef N As Long)\r\nN = N + 1\r\nEnd Sub\r\nPrivate Sub Nudge(ByRef P As TPoint)\r\nP.X = P.X + 10\r\nP.Y = P.Y + 1\r\nEnd Sub\r\nPrivate Function Unused() As Long"),
             expected);
 }
