@@ -95,6 +95,22 @@ public sealed class UnusedDeclarationAnalyzerTests
     }
 
     [TestMethod]
+    public async Task AVariableNeverRead_IsNotUsed_WhereTheProcedureWritesAMemberAfterItsEnum()
+    {
+        var findings = await ProgramAsync(new VariableNotUsedAnalyzer(),
+            "Option Explicit",
+            "Private Enum Color",
+            "    Red",
+            "End Enum",
+            "Public Sub Main()",
+            "    Dim unused As Long",
+            "    Debug.Print Color.Red",
+            "End Sub");
+
+        CollectionAssert.AreEqual(new[] { 6 }, Lines(findings));
+    }
+
+    [TestMethod]
     public async Task AVariableNothingRefersTo_HasItsDeclarationRemoved()
     {
         string[] lines =
