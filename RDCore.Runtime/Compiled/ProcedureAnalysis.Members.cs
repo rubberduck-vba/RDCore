@@ -66,8 +66,8 @@ internal sealed partial class ProcedureAnalysis
 
     // MS-VBAL §5.4.3.8 with a <member-access-expression> target that is a member of an object (IsMemberOfAnObject), as AssignValue assigns it: the value
     // evaluated, then the object, and the member found on it assigned the value let-coerced - a field - or called with it - a Property Let. What a call
-    // returns is assigned so once the call returned (AssignedCallOf), but to a member of an object a record in an array holds (AnalyzeFieldLet); any other
-    // value is one compiled code evaluates on payloads, of its own type.
+    // returns is assigned so once the call returned (AssignedCallOf), except to a member of an object that a field of an element of an array of records
+    // holds, for the reason given at AnalyzeFieldLet; any other value is one compiled code evaluates on payloads, of its own type.
     private CompiledStep? MemberLetOf(int offset, AssignmentStatementNode assignment)
     {
         var assigned = Bind(assignment.Value);
