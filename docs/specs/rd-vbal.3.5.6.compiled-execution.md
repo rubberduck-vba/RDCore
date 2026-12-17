@@ -413,7 +413,8 @@ Compiled code calls a function inside an expression, such as `X = F(A) + 1`, `If
   found, as the interpreter finds it: a subscript is read as the call left it. When the target cannot be assigned after the call, because a subscript
   is out of range or the object variable holds `Nothing`, the interpreter raises the error, given what was evaluated, and the call is not made again;
 - a `Let` of an element whose subscripts call, whatever the value (`this.State(Position.X, Position.Y) = Hit`). A value that calls is evaluated
-  first, as above. A value that calls nothing is read after the subscripts and their calls, as the interpreter reads it. An element of the array a
+  first, as above. A value that calls nothing is evaluated first too, as the interpreter evaluates it, but for a variable alone, which is read after the calls of
+  the subscripts. An element of the array a
   `Variant` holds is assigned as MS-VBA assigns a `Property Let`: the calls of its subscripts are made before the value is evaluated. When the value
   calls too (`V(F(1)) = G(5)`), the interpreter runs the `Let` for compiled code;
 - a call statement;
