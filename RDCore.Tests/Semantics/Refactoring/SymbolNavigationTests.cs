@@ -620,6 +620,57 @@ public sealed class SymbolNavigationTests
         Assert.IsNotNull(Candidates("RaiseEvent Other"), "the variable given to an event is the variable");
     }
 
+    // a member is named in its own signature, which its parameter may also name: the name written as the member's is the member, never what its own
+    // procedure declares by that name.
+    [TestMethod]
+    [DataRow("Public Sub Work(ByVal Work As Long)", "", "Debug.Print Work", DisplayName = "a parameter")]
+    [DataRow("Public Sub Work()", "Dim Work As Long", "Debug.Print Work", DisplayName = "a local")]
+    [DataRow("Public Sub Work()", "Static Work As Long", "Debug.Print Work", DisplayName = "a Static local")]
+    [DataRow("Public Sub Work()", "Const Work As Long = 1", "Debug.Print Work", DisplayName = "a local Const")]
+    public void AMemberNamedAsItsOwnParameterOrLocal_IsTheMember_AndTheParameterOrLocalIsNot(string header, string declaration, string use)
+    {
+        var context = Compose(("Named", Module("Named", "Option Explicit", header, declaration, use, "End Sub", "Public Sub Main()", "    Work 1", "End Sub")));
+        var declared = declaration.Length > 0 ? declaration : header;
+
+        var member = SymbolNavigation.ReferencesAt(context, ModuleUri("Named"), At(context, "Named", "Sub Work", "Work"));
+        CollectionAssert.AreEqual(new[] { "Named:" + header, "Named:Work 1" }, Referenced(context, member), "the member's name leaves its parameter or local alone");
+
+        var inner = SymbolNavigation.ReferencesAt(context, ModuleUri("Named"), At(context, "Named", use, "Work"));
+        CollectionAssert.AreEqual(new[] { "Named:" + declared, "Named:" + use }, Referenced(context, inner), "and the parameter or local's leaves the member alone");
+    }
+
+    // a Property Let whose value is named as the property: the implementations and lenses of the member are those of the interface's member.
+    [TestMethod]
+    [DataRow("Property Let", "Private Property Let IShape_Name(ByVal Name As String)", "End Property", DisplayName = "a Property Let")]
+    [DataRow("Property Set", "Private Property Set IShape_Name(ByVal Name As Object)", "End Property", DisplayName = "a Property Set")]
+    [DataRow("Sub", "Private Sub IShape_Name(ByVal Name As String)", "End Sub", DisplayName = "a Sub")]
+    public void AnInterfaceMemberNamedAsItsParameter_HasItsImplementation(string kind, string implementation, string end)
+    {
+        var type = kind == "Property Set" ? "Object" : "String";
+        var context = Compose(
+            ("IShape", Lines("VERSION 1.0 CLASS", "BEGIN", "  MultiUse = -1  'True", "END", "Attribute VB_Name = \"IShape\"", "Option Explicit",
+                $"Public {kind} Name(ByVal Name As {type})", end)),
+            ("Square", Lines("VERSION 1.0 CLASS", "BEGIN", "  MultiUse = -1  'True", "END", "Attribute VB_Name = \"Square\"", "Option Explicit",
+                "Implements IShape", implementation, end)));
+
+        var implementations = SymbolNavigation.ImplementationsAt(context, ModuleUri("IShape"), At(context, "IShape", $"{kind} Name", "Name"));
+
+        Assert.IsNotNull(implementations);
+        Assert.AreEqual("#Square", implementations.Sites.Single().Module.Fragment);
+        Assert.IsNotNull(SymbolLenses.ImplementationsOf(context, ModuleUri("IShape"), At(context, "IShape", $"{kind} Name", "Name")));
+    }
+
+    // a Function's name is also its result inside its body; that stays the function.
+    [TestMethod]
+    public void AFunctionWhoseNameIsUsedInItsBody_StaysTheFunction()
+    {
+        var context = Compose(("Named", Module("Named", "Option Explicit", "Public Function Work() As Long", "    Work = 1", "End Function", "Public Sub Main()",
+            "    Debug.Print Work", "End Sub")));
+
+        CollectionAssert.AreEqual(new[] { "Named:Public Function Work() As Long", "Named:Work = 1", "Named:Debug.Print Work" },
+            Referenced(context, SymbolNavigation.ReferencesAt(context, ModuleUri("Named"), At(context, "Named", "Function Work", "Work"))));
+    }
+
     // two procedures of one name are a compile error of their own; the editor answers all the same, also for the name both use and nothing declares.
     [TestMethod]
     [DataRow(true, "A", DisplayName = "the procedure, under Option Explicit")]

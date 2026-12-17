@@ -497,7 +497,8 @@ internal sealed record class NameOccurrences(IReadOnlyList<NameOccurrence> Occur
                     .FirstOrDefault(constant => declaredEnum is not null && constant.ParentUri.AbsoluteUri == declaredEnum.Uri.AbsoluteUri);
         }
 
-        foreach (var outer in scope.SelfAndAncestors())
+        // a member is declared by its module, never by its own procedure: a parameter or a local of the member's name is not the member.
+        foreach (var outer in (node is MemberDeclarationNode ? moduleScope : scope).SelfAndAncestors())
         {
             var declared = outer.DeclaredAs(name).ToList();
             if (declared.Count == 0)
