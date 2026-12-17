@@ -146,11 +146,11 @@ internal sealed class CodeActions(
     MoveCloserToUsageService? closerToUsage = null, ParameterReorderService? parameterReorder = null, InlineMemberService? inlineMember = null,
     FactoryMethodService? factoryMethod = null, DeclareAsClassService? declareAsClass = null, GenerateFromUseService? generateFromUse = null)
 {
-    // the member of an action's data that names the refactoring it resolves to.
     // the code of the compile error that says the interface a directive names is not implemented.
     private static readonly string InterfaceMemberNotImplementedCode = RDCoreDiagnosticCode.CompilePrefix
         + ((int)global::RDCore.Runtime.LanguageCore.Errors.VBCompileErrorId.InterfaceMemberNotImplemented).ToString("00000", System.Globalization.CultureInfo.InvariantCulture);
 
+    // the member of an action's data that names the refactoring it resolves to.
     private const string ExtractionDataKey = "refactoring";
 
     // a client that sends an action's data back and resolves its edit is sent an extraction without its edit.
