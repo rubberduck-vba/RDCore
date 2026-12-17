@@ -239,11 +239,13 @@ public sealed class CompiledGiveUpTests
 
     // a call made before the object is declined is known: the interpreter, which runs the statement, makes no call of it again.
     [TestMethod]
-    public async Task ACallBeforeAnObjectIsDeclined_IsMadeOnce()
+    [DataRow("Called() + Abs(X)", DisplayName = "before it")]
+    [DataRow("Abs(X) + Called()", DisplayName = "after it")]
+    public async Task ACallNextToAnObjectDeclined_IsMadeOnce(string sum)
         => await AssertAlikeAsync(Module(
             "Private Sub Walk(ByVal X As Variant)",
             "    Dim R As Long",
-            "    R = Called() + Abs(X)",
+            $"    R = {sum}",
             "    Debug.Print R;",
             "End Sub",
             "Private Function Called() As Long",
@@ -256,16 +258,15 @@ public sealed class CompiledGiveUpTests
     public async Task ALetToTheArrayAVariantHolds_EvaluatesItsSubscriptsFirst()
         => await AssertAlikeAsync(Program(
             "Option Explicit",
-            "Private G As Long",
             "Public Sub Main()",
-            "    Dim W As Variant",
+            "    Dim W As Variant, G As Long",
             "    G = 5",
             "    W = Array(0, 0, 0, 0, 0, 0)",
             "    W(Shrink(G)) = G + 0",
             "    Debug.Print W(4); G;",
             "End Sub",
-            "Private Function Shrink(ByVal N As Long) As Long",
-            "    G = G - 1",
-            "    Shrink = G",
+            "Private Function Shrink(ByRef N As Long) As Long",
+            "    N = N - 1",
+            "    Shrink = N",
             "End Function"), expected: " 4  4 ");
 }
