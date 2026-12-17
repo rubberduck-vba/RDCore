@@ -131,11 +131,13 @@ internal sealed class AssignedByValParameterAnalyzer : IModuleAnalyzer
             return null;
         }
 
-        // the names of the parameter in the body: no member of an object is named for it, and nothing in a procedure can declare its name again.
+        // the names of the parameter in the body: no member of an object is named for it, nor an event a RaiseEvent raises (MS-VBAL §5.4.2.20), and nothing
+        // in a procedure can declare its name again.
         var body = procedure.Descendants().Where(node => node.SourceLocation.Range.Start >= first.SourceLocation.Range.Start).ToArray();
-        var members = body.OfType<MemberAccessExpressionNode>().Select(access => access.Member.Identity).ToHashSet();
+        var events = body.OfType<KeywordStatementNode>().Where(statement => statement.Token == Tokens.RaiseEvent).SelectMany(raise => raise.Inputs.Take(1));
+        var others = body.OfType<MemberAccessExpressionNode>().Select(access => access.Member.Identity).Concat(events.Select(name => name.Identity)).ToHashSet();
         var names = body.OfType<SimpleNameExpressionNode>()
-            .Where(name => string.Equals(name.IdentifierName, parameter.Name, StringComparison.OrdinalIgnoreCase) && !members.Contains(name.Identity))
+            .Where(name => string.Equals(name.IdentifierName, parameter.Name, StringComparison.OrdinalIgnoreCase) && !others.Contains(name.Identity))
             .ToArray();
         var targets = names.Select(name => name.Identity).ToHashSet();
         var assignments = body.OfType<AssignmentStatementNode>().Where(assignment => assignment.Target is SimpleNameExpressionNode target && targets.Contains(target.Identity)).ToArray();

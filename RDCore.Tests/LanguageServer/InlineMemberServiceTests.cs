@@ -276,4 +276,70 @@ public sealed class InlineMemberServiceTests
         Assert.DoesNotContain("Add 20", text);
         StringAssert.Contains(text, "    count = count + n\r\n    Debug.Print count\r\n");
     }
+
+    // MS-VBAL §5.4.2.20: the caller's local, which has the event's name, is what the member is given, and no meaning of the name the member raises.
+    [TestMethod]
+    public async Task ACallGivenALocalOfTheNameOfTheEventTheMemberRaises_IsInlined()
+    {
+        const string Raiser =
+            "VERSION 1.0 CLASS\r\nBEGIN\r\n  MultiUse = -1  'True\r\nEND\r\nAttribute VB_Name = \"Raiser\"\r\nOption Explicit\r\n" +
+            "Public Event Changed(ByVal amount As Long)\r\n" +
+            "Private Sub Notify(ByVal x As Long)\r\n    RaiseEvent Changed(x)\r\nEnd Sub\r\n" +
+            "Public Sub Run()\r\n    Dim Changed As Long\r\n    Notify Changed\r\nEnd Sub\r\n";
+        var service = ServiceOf(new WorkspaceDocument("Raiser.cls", Root, Raiser, version: 1));
+
+        var answer = await service.ApplyAsync(Document("Raiser.cls"), new SourcePosition(12, 5), [], [], CancellationToken.None);
+
+        StringAssert.Contains(Edited(answer, "Raiser.cls", Raiser), "    x = Changed\r\n    RaiseEvent Changed(x)\r\nEnd Sub\r\n");
+    }
+
+    // the statement that holds the call raises an event: its name is not the local given to the call.
+    [TestMethod]
+    public async Task ACallGivenToAnEventOfTheNameOfALocal_IsInlined()
+    {
+        const string Raiser =
+            "VERSION 1.0 CLASS\r\nBEGIN\r\n  MultiUse = -1  'True\r\nEND\r\nAttribute VB_Name = \"Raiser\"\r\nOption Explicit\r\n" +
+            "Public Event Changed(ByVal amount As Long)\r\n" +
+            "Public Sub Run()\r\n    Dim Changed As Long\r\n    RaiseEvent Changed(F(Changed))\r\nEnd Sub\r\n" +
+            "Private Function F(ByVal x As Long) As Long\r\n    F = x + 1\r\nEnd Function\r\n";
+        var service = ServiceOf(new WorkspaceDocument("Raiser.cls", Root, Raiser, version: 1));
+
+        var answer = await service.ApplyAsync(Document("Raiser.cls"), new SourcePosition(9, 24), [], [], CancellationToken.None);
+
+        var text = Edited(answer, "Raiser.cls", Raiser);
+        StringAssert.Contains(text, "    RaiseEvent Changed(");
+        Assert.DoesNotContain("F(Changed)", text);
+    }
+
+    // the body would write the variable before the statement that also gives it to the event.
+    [TestMethod]
+    public async Task ACallWhoseBodyWritesAnArgumentOfTheRaiseEventThatHoldsIt_IsNotInlined()
+    {
+        const string Raiser =
+            "VERSION 1.0 CLASS\r\nBEGIN\r\n  MultiUse = -1  'True\r\nEND\r\nAttribute VB_Name = \"Raiser\"\r\nOption Explicit\r\n" +
+            "Public Event Changed(ByVal was As Long, ByVal amount As Long)\r\n" +
+            "Public Sub Run()\r\n    Dim i As Long\r\n    RaiseEvent Changed(i, F(i))\r\nEnd Sub\r\n" +
+            "Private Function F(ByRef x As Long) As Long\r\n    x = x + 1\r\n    F = x\r\nEnd Function\r\n";
+        var service = ServiceOf(new WorkspaceDocument("Raiser.cls", Root, Raiser, version: 1));
+
+        var answer = await service.ApplyAsync(Document("Raiser.cls"), new SourcePosition(9, 27), [], [], CancellationToken.None);
+
+        Assert.IsNull(answer.Edit);
+        Assert.IsNotNull(answer.Refusal);
+    }
+
+    // a class of two parts (RD-VBAL §5.1): the part that calls the member has a local of the name of the event the member raises.
+    [TestMethod]
+    public async Task ACallInAnotherPartOfTheClass_WhereALocalHasTheEventsName_IsInlined()
+    {
+        const string Raiser =
+            "VERSION 1.0 CLASS\r\nBEGIN\r\n  MultiUse = -1  'True\r\nEND\r\nAttribute VB_Name = \"Raiser\"\r\nOption Explicit\r\n" +
+            "Public Event Changed(ByVal amount As Long)\r\nPrivate Sub Notify(ByVal x As Long)\r\n    RaiseEvent Changed(x)\r\nEnd Sub\r\n";
+        const string Caller = "Partial Class Raiser\r\nPublic Sub Run()\r\n    Dim Changed As Long\r\n    Notify Changed\r\nEnd Sub\r\nEnd Class\r\n";
+        var service = ServiceOf(new WorkspaceDocument("Raiser.cls", Root, Raiser, version: 1), new WorkspaceDocument("Extra.bas", Root, Caller, version: 1));
+
+        var answer = await service.ApplyAsync(Document("Extra.bas"), new SourcePosition(3, 5), [], [], CancellationToken.None);
+
+        StringAssert.Contains(Edited(answer, "Extra.bas", Caller), "    RaiseEvent Changed(x)\r\n");
+    }
 }
