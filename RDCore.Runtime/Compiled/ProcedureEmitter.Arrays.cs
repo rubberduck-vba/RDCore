@@ -150,8 +150,8 @@ internal sealed partial class ProcedureEmitter
     // as the interpreter evaluates them, where MS-VBAL §5.4.3.8 evaluates the value first (as EmitElementAndValue does for a value that calls). The same
     // element read in the value, at subscripts that are the same expressions, is then that cell. Nothing in between finds another array: the value calls
     // nothing (pure), so no variable a subscript reads changes, and the holder holds the same array. Subscripts are compared as the nodes they are; one
-    // made of a list (an element in a subscript) is never the same, and its element is found again. What ArrayOperations.HeldElement gives is an array and
-    // an index, not a cell, so it is that find's alone.
+    // made of a list (an element in a subscript) is never the same, and its element is found again. What the find of an element of the array a Variant
+    // holds gives (ArrayOperations.HeldElement), which may be the array, is that find's alone.
     private (int Array, IReadOnlyList<PayloadNode> Subscripts, string Find, LocalBuilder Cell, LocalBuilder? Index)? _found;
 
     private T EmitFoundIn<T>(int array, IReadOnlyList<PayloadNode> subscripts, string find, LocalBuilder cell, LocalBuilder? index, bool pure,
