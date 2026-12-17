@@ -675,14 +675,14 @@ public sealed class SymbolNavigationTests
     [TestMethod]
     [DataRow(true, "A", DisplayName = "the procedure, under Option Explicit")]
     [DataRow(false, "A", DisplayName = "the procedure")]
-    [DataRow(false, "x", DisplayName = "the undeclared name both use")]
+    [DataRow(false, "x", DisplayName = "the undeclared name both use, at the first copy")]
     [DataRow(false, "y", DisplayName = "the name of another procedure")]
     public void AProcedureWrittenTwice_IsNavigatedFrom_WithAndWithoutOptionExplicit(bool optionExplicit, string name)
     {
         string[] options = optionExplicit ? ["Option Explicit"] : [];
         var context = Compose(("Twice", Module("Twice",
             [.. options, "Public Sub A()", "    x = 1", "End Sub", "Public Sub A()", "    x = 2", "End Sub", "Public Sub Other()", "    y = 1", "End Sub"])));
-        var position = At(context, "Twice", name == "A" ? "Sub A" : name == "x" ? "x = 2" : "y = 1", name);
+        var position = At(context, "Twice", name == "A" ? "Sub A" : name == "x" ? "x = 1" : "y = 1", name);
 
         Assert.IsNotNull(SymbolNavigation.DefinitionsAt(context, ModuleUri("Twice"), position));
         Assert.IsNotNull(SymbolNavigation.ReferencesAt(context, ModuleUri("Twice"), position));

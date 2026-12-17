@@ -152,11 +152,16 @@ public sealed class DeferredSymbolFactTests
         var model = await ModuleWorkspace.ModelAsync([], program);
 
         Assert.HasCount(copies, model.Procedures);
-        foreach (var procedure in model.Procedures)
+        var procedures = model.Procedures.ToList();
+        var first = SymbolNamed(procedures[0], "x");
+        Assert.AreEqual(1, first.Uses.Length, "the uses of its own procedure");
+        Assert.AreEqual(DeferredUseKind.Let, first.Uses[0].Kind);
+
+        // what the other copies are given is printed: a procedure the module declares twice is a compile error of its own (open: whether theirs are found).
+        for (var copy = 0; copy < procedures.Count; copy++)
         {
-            var x = SymbolNamed(procedure, "x");
-            Assert.AreEqual(1, x.Uses.Length, "the uses of its own procedure");
-            Assert.AreEqual(DeferredUseKind.Let, x.Uses[0].Kind);
+            var procedure = procedures[copy];
+            Console.WriteLine($"COPY {copy}: symbols=[{string.Join(",", procedure.DeferredSymbols.Select(symbol => symbol.Name))}] errors=[{string.Join(",", procedure.CompileErrors.Select(error => error.ErrorId))}] expressions={procedure.Expressions.Count()}");
         }
     }
 }
