@@ -884,18 +884,24 @@ public sealed class GenerateFromUseServiceTests
     };
 
     [TestMethod]
-    [DataRow(9302, "total = 2", "total", "Declare 'total' As Long", "quickfix", "quickfix", DisplayName = "Variable not defined, fixes asked for")]
-    [DataRow(9302, "total = 2", "total", "Declare 'total' As Long", RefactoringKinds.GenerateFromUse, RefactoringKinds.GenerateFromUse, DisplayName = "Variable not defined, refactorings asked for")]
-    [DataRow(9331, "Report total", "Report", "Create Sub 'Report'", null, "quickfix", DisplayName = "Sub or Function not defined, everything asked for")]
-    [DataRow(9331, "Report total", "Report", "Create Sub 'Report'", RefactoringKinds.GenerateFromUse, RefactoringKinds.GenerateFromUse, DisplayName = "Sub or Function not defined, refactorings asked for")]
-    public async Task TheCompileError_IsFixedByTheCodeAction(int number, string written, string word, string title, string? only, string kind)
+    [DataRow(9302, "total = 2", "total", "Declare 'total' As Long", "quickfix", "quickfix", false, DisplayName = "Variable not defined, fixes asked for")]
+    [DataRow(9302, "total = 2", "total", "Declare 'total' As Long", "quickfix", "quickfix", true, DisplayName = "Variable not defined, fixes asked for, edit resolved")]
+    [DataRow(9302, "total = 2", "total", "Declare 'total' As Long", RefactoringKinds.GenerateFromUse, RefactoringKinds.GenerateFromUse, false, DisplayName = "Variable not defined, refactorings asked for")]
+    [DataRow(9331, "Report total", "Report", "Create Sub 'Report'", null, "quickfix", false, DisplayName = "Sub or Function not defined, everything asked for")]
+    [DataRow(9331, "Report total", "Report", "Create Sub 'Report'", RefactoringKinds.GenerateFromUse, RefactoringKinds.GenerateFromUse, false, DisplayName = "Sub or Function not defined, refactorings asked for")]
+    public async Task TheCompileError_IsFixedByTheCodeAction(int number, string written, string word, string title, string? only, string kind, bool resolvesEdits)
     {
         var program = Program(number == 9302 ? ["    total = 2", "    Debug.Print total"] : ["    Dim total As Long", "    Report total"]);
         var at = At(program, written, word);
         var diagnostic = CompileError(at, number);
 
-        var action = (await ActionsAsync(Handler(Workspace(program)), only, new Range(at.Start.Line, at.Start.Character, at.Start.Line, at.Start.Character),
-            diagnostic)).Single();
+        var handler = Handler(Workspace(program), resolvesEdits: resolvesEdits);
+        var action = (await ActionsAsync(handler, only, new Range(at.Start.Line, at.Start.Character, at.Start.Line, at.Start.Character), diagnostic)).Single();
+        if (resolvesEdits)
+        {
+            Assert.IsNull(action.Edit, "premise: the edit is made when the action is resolved");
+            action = await handler.Handle(action, CancellationToken.None);
+        }
 
         Assert.AreEqual(title, action.Title);
         Assert.AreEqual(kind, action.Kind.ToString());

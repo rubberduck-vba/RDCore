@@ -418,14 +418,22 @@ public sealed class ImplementInterfaceServiceTests
     // the action that fixes the diagnostic is a quick fix for a client that asks for fixes, once for one that asks for everything, and the refactoring for one that
     // asks for refactorings. A client that asks for fixes is offered nothing where no diagnostic is fixed.
     [TestMethod]
-    [DataRow("quickfix", "quickfix", DisplayName = "asked for the fixes")]
-    [DataRow(null, "quickfix", DisplayName = "asked for everything")]
-    [DataRow("refactor", RefactoringKinds.ImplementInterface, DisplayName = "asked for the refactorings")]
-    public async Task TheCodeAction_FixesTheDiagnosticOfTheDirective_AsAQuickFix_UnlessOnlyRefactoringsAreAsked(string? only, string kind)
+    [DataRow("quickfix", "quickfix", false, DisplayName = "asked for the fixes")]
+    [DataRow("quickfix", "quickfix", true, DisplayName = "asked for the fixes, edit resolved")]
+    [DataRow(null, "quickfix", false, DisplayName = "asked for everything")]
+    [DataRow("refactor", RefactoringKinds.ImplementInterface, false, DisplayName = "asked for the refactorings")]
+    public async Task TheCodeAction_FixesTheDiagnosticOfTheDirective_AsAQuickFix_UnlessOnlyRefactoringsAreAsked(string? only, string kind, bool resolvesEdits)
     {
         var notImplemented = new Diagnostic { Code = "VBC09329", Range = new Range(6, 0, 6, 17), Message = "not implemented" };
 
-        var action = (await ActionsAsync(Handler(), only, Document("Square.cls"), new Range(6, 2, 6, 2), notImplemented)).Single();
+        var handler = Handler(resolvesEdits: resolvesEdits);
+        var action = (await ActionsAsync(handler, only, Document("Square.cls"), new Range(6, 2, 6, 2), notImplemented)).Single();
+        if (resolvesEdits)
+        {
+            Assert.IsNull(action.Edit, "premise: the edit is made when the action is resolved");
+            action = await handler.Handle(action, CancellationToken.None);
+        }
+
         var unfixed = await ActionsAsync(Handler(), "quickfix", Document("Square.cls"), new Range(6, 2, 6, 2));
 
         Assert.AreEqual(kind, action.Kind.ToString());

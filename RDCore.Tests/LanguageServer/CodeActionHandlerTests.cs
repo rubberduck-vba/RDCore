@@ -328,6 +328,37 @@ public sealed class CodeActionHandlerTests
     }
 
 
+
+    // the edit of the refactoring is made when the client resolves the action, which stays the quick fix it was offered as.
+    [TestMethod]
+    public async Task ARefactoringThatFixesADiagnostic_OfferedAsAQuickFix_IsResolvedAsOne()
+    {
+        _client = new ClientCapabilities
+        {
+            TextDocument = new TextDocumentClientCapabilities
+            {
+                CodeAction = new CodeActionCapability
+                {
+                    DataSupport = true, ResolveSupport = new CodeActionCapabilityResolveSupportOptions { Properties = new Container<string>("edit") },
+                },
+            },
+            Workspace = new WorkspaceClientCapabilities { WorkspaceEdit = new WorkspaceEditCapability { DocumentChanges = true } },
+        };
+        var range = new Range(2, 0, 6, 0);
+        var diagnostic = new Diagnostic
+        {
+            Range = range, Code = "RDC00000", Source = "RDCore", Message = "Too long",
+            Data = new DiagnosticFixes { Refactoring = new RefactoringFix { Kind = RefactoringKinds.ExtractMethod } }.ToData(),
+        };
+        var title = ExtractMethodService.Title(RefactoringKinds.ExtractMethod);
+
+        var offered = (await ActionsAsync(DocumentUri.From(Path.Combine(Root, "Module1.bas")), range, [CodeActionKind.QuickFix], diagnostic)).Single(action => action.Title == title);
+        var resolved = await Sut().Handle(offered, CancellationToken.None);
+
+        Assert.IsNull(offered.Edit, "premise: the edit is made when the action is resolved");
+        Assert.AreEqual(CodeActionKind.QuickFix, resolved.Kind);
+        Assert.IsNotNull(resolved.Edit);
+    }
     // MS-VBAL §3.4: a refactoring is no fix on a module the program reads from its live lines, whichever kinds the client asks for.
     [TestMethod]
     [DataRow(true, 0, DisplayName = "read from its live lines: no fix")]
