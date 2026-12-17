@@ -619,4 +619,23 @@ public sealed class SymbolNavigationTests
         Assert.IsNull(Candidates("RaiseEvent Total"));
         Assert.IsNotNull(Candidates("RaiseEvent Other"), "the variable given to an event is the variable");
     }
+
+    // two procedures of one name are a compile error of their own; the editor answers all the same, also for the name both use and nothing declares.
+    [TestMethod]
+    [DataRow(true, "A", DisplayName = "the procedure, under Option Explicit")]
+    [DataRow(false, "A", DisplayName = "the procedure")]
+    [DataRow(false, "x", DisplayName = "the undeclared name both use")]
+    [DataRow(false, "y", DisplayName = "the name of another procedure")]
+    public void AProcedureWrittenTwice_IsNavigatedFrom_WithAndWithoutOptionExplicit(bool optionExplicit, string name)
+    {
+        string[] options = optionExplicit ? ["Option Explicit"] : [];
+        var context = Compose(("Twice", Module("Twice",
+            [.. options, "Public Sub A()", "    x = 1", "End Sub", "Public Sub A()", "    x = 2", "End Sub", "Public Sub Other()", "    y = 1", "End Sub"])));
+        var position = At(context, "Twice", name == "A" ? "Sub A" : name == "x" ? "x = 2" : "y = 1", name);
+
+        Assert.IsNotNull(SymbolNavigation.DefinitionsAt(context, ModuleUri("Twice"), position));
+        Assert.IsNotNull(SymbolNavigation.ReferencesAt(context, ModuleUri("Twice"), position));
+        var preparation = SymbolRename.Prepare(context, ModuleUri("Twice"), position);
+        Assert.IsTrue(preparation.Target is not null || preparation.Refusal is not null);
+    }
 }

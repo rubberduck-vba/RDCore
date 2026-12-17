@@ -140,4 +140,23 @@ public sealed class DeferredSymbolFactTests
         Assert.AreEqual(0, x.Candidates.Length);
         Assert.IsNull(x.Resolved);
     }
+
+    // two procedures of one name are a compile error of their own, and one scope: each declares the implicit local, which has one address.
+    [TestMethod]
+    [DataRow(2, DisplayName = "twice")]
+    [DataRow(3, DisplayName = "three times")]
+    public async Task AProcedureWrittenSeveralTimes_GivesEachTheNameItUses_WithoutOptionExplicit(int copies)
+    {
+        var program = "Attribute VB_Name = \"Program\"\r\n"
+            + string.Concat(Enumerable.Range(0, copies).Select(copy => $"Public Sub A()\r\n    x = {copy}\r\nEnd Sub\r\n"));
+        var model = await ModuleWorkspace.ModelAsync([], program);
+
+        Assert.HasCount(copies, model.Procedures);
+        foreach (var procedure in model.Procedures)
+        {
+            var x = SymbolNamed(procedure, "x");
+            Assert.AreEqual(1, x.Uses.Length, "the uses of its own procedure");
+            Assert.AreEqual(DeferredUseKind.Let, x.Uses[0].Kind);
+        }
+    }
 }
