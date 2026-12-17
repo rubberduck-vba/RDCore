@@ -37,15 +37,12 @@ internal sealed record class VariantElementNode(int Array, IReadOnlyList<Payload
 // an element of an array of Strings of variable length, whose text is read in the cell the array holds it in (ArrayOperations.ElementCell).
 internal sealed record class TextElementNode(int Array, IReadOnlyList<PayloadNode> Subscripts) : TextNode;
 
-// an operand of Is or TypeOf whose reference compiled code reads, where an element of an array of objects is one, and an object field of a record
-// (ObjectFieldNode) another.
+// an operand whose reference compiled code reads: of Is or TypeOf, what a Set is given, or the object of a With. An object field of a record and an element of
+// an array of objects are ones (HeldObjectNode).
 internal abstract record class ObjectOperand;
 
 // an object variable of the activation, by its slot.
 internal sealed record class ObjectSlotOperand(int Slot) : ObjectOperand;
-
-// an element of an array of objects (ArrayOperations.ElementCell).
-internal sealed record class ObjectElementNode(int Array, IReadOnlyList<PayloadNode> Subscripts) : ObjectOperand;
 
 // a Variant of the activation, by its slot, whose cell holds the reference to the object it holds (VariantCell).
 internal sealed record class VariantObjectOperand(int Slot) : ObjectOperand;
@@ -54,7 +51,11 @@ internal sealed record class VariantObjectOperand(int Slot) : ObjectOperand;
 // own (ObjectCallNode).
 internal sealed record class ObjectCallOperand(ObjectCallNode Call) : ObjectOperand;
 
-// left Is right, where either is an element of an array of objects; an operand that is none is Nothing (ObjectOperations.Is, IsNothing).
+// the object a New makes, made where the operand is evaluated, in a cell of its own (NewNode).
+internal sealed record class NewOperand(NewNode Made) : ObjectOperand;
+
+// left Is right, where either is an element of an array of objects or an object field of a record; an operand that is none is Nothing (ObjectOperations.Is,
+// IsNothing).
 internal sealed record class ElementIsNode(ObjectOperand? Left, ObjectOperand? Right) : PayloadNode(ScalarKind.Boolean);
 
 // TypeOf of an object variable of the activation, an element of an array of objects or an object field of a record, against the class the body knows by

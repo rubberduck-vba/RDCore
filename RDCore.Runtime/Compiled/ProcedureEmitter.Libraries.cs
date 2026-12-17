@@ -76,7 +76,7 @@ internal sealed partial class ProcedureEmitter
     {
         var offset = _knowingAt;
         var receiver = _il.DeclareLocal(typeof(IObjectInstance));
-        var held = node.ReceiverField is { } path ? EmitObjectFieldCell(path, failure) : null;
+        var held = node.ReceiverField is { } path ? EmitHeldObjectCell(path, failure) : null;
         _il.Emit(OpCodes.Ldarg_0);
         var ofWith = EmitReceiver(node.WithAt, held, node.Receiver);
         _il.Emit(OpCodes.Call, Activation.GetMethod(ofWith ? nameof(CompiledActivation.LibraryReceiverOfWith) : nameof(CompiledActivation.LibraryReceiverIn))!);

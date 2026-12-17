@@ -40,8 +40,8 @@ internal sealed partial class ProcedureEmitter
     // reads.
     private void LoadAliasCell(AliasReferenceNode alias) => _il.Emit(OpCodes.Ldloc, alias.IsArray ? _arrays[alias.Slot] : _records[alias.Slot]);
 
-    // the holder of the record a path starts at, in a local: a record slot's or a record block's; or the cell of the element of an array the record is, its
-    // subscripts evaluated and the element found now (EmitElementCellOf) - none outside its dimension, which holds no record.
+    // the holder a path starts at, in a local: a record slot's or a record block's; or the cell of the element of an array the record, or the object, is in,
+    // its subscripts evaluated and the element found now (EmitElementCellOf) - none outside its dimension, which holds no record.
     private LocalBuilder HolderOf(FieldPath field, Label failure) => field.Subscripts is { } subscripts
         ? EmitElementCellOf(field.Holder, subscripts, nameof(ArrayOperations.ElementCell), null, failure, orNone: true)
         : _records[field.Holder];
@@ -104,56 +104,21 @@ internal sealed partial class ProcedureEmitter
         _il.Emit(OpCodes.Brfalse, failure);
     }
 
-    // the cell an object field of a record holds its object in, in a local: none when there is no record, which ObjectOperations reads no reference in.
-    private LocalBuilder EmitObjectFieldCell(FieldPath field, Label failure)
+    // the cell an object field of a record, or an element of an array of objects, holds its object in, in a local: none when there is no record, or no such
+    // element, which ObjectOperations reads no reference in.
+    private LocalBuilder EmitHeldObjectCell(FieldPath place, Label failure)
     {
+        var holder = HolderOf(place, failure);
+        if (place.IsElement)
+        {
+            return holder;
+        }
+
         var cell = _il.DeclareLocal(typeof(object));
-        LoadRecordOf(field, HolderOf(field, failure));
+        LoadRecordOf(place, holder);
         _il.Emit(OpCodes.Call, Records.GetMethod(nameof(RecordOperations.ObjectField))!);
         _il.Emit(OpCodes.Stloc, cell);
         return cell;
-    }
-
-    // CompiledActivation.TrySetField of the record that holds the field, given the cell of what it is Set to, or Nothing: a Set it declines is the
-    // interpreter's alone, and compiled code goes on after it, as after a Set of a variable (EmitSet).
-    private void EmitFieldSet(FieldSetStep set)
-    {
-        var failure = RecoverAt(set.Offset);
-        var source = set.Source is { } given ? EmitObjectOperand(given, failure) : null;
-        var holder = HolderOf(set.Field, failure);
-        _il.Emit(OpCodes.Ldarg_0);
-        LoadRecordOf(set.Field, holder);
-        if (source is not null)
-        {
-            _il.Emit(OpCodes.Ldloc, source);
-            _il.Emit(OpCodes.Ldc_I4_0);
-        }
-        else
-        {
-            _il.Emit(OpCodes.Ldnull);
-            _il.Emit(OpCodes.Ldc_I4_1);
-        }
-
-        _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.TrySetField))!);
-        _il.Emit(OpCodes.Brfalse, failure);
-    }
-
-    // CompiledActivation.TrySet of a variable, or TrySetResult, given the cell an object field of a record holds its object in, as EmitSet gives them a
-    // variable's: a Set it declines is the interpreter's alone, and compiled code goes on after it.
-    private void EmitSetFromField(FieldSourceSetStep set)
-    {
-        var source = EmitObjectFieldCell(set.Source, RecoverAt(set.Offset));
-        _il.Emit(OpCodes.Ldarg_0);
-        if (set.Target != SetStep.Result)
-        {
-            _il.Emit(OpCodes.Ldc_I4, set.Target);
-            _il.Emit(OpCodes.Ldloc, _objects[set.Target]);
-        }
-
-        _il.Emit(OpCodes.Ldloc, source);
-        _il.Emit(OpCodes.Ldc_I4_0);
-        _il.Emit(OpCodes.Call, Activation.GetMethod(set.Target == SetStep.Result ? nameof(CompiledActivation.TrySetResult) : nameof(CompiledActivation.TrySet))!);
-        _il.Emit(OpCodes.Brfalse, RecoverAt(set.Offset));
     }
 
     // a Let of a Variant field: what the Variant held decides it, as a Variant variable's (VariantLetStep) - over an object, the interpreter runs it alone.

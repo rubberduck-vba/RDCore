@@ -258,7 +258,7 @@ internal sealed partial class ProcedureEmitter
                 break;
 
             case FieldTypeNameTextNode fieldTypeName:
-                EmitTypeName(fieldTypeName.Library, EmitObjectFieldCell(fieldTypeName.Field, failure), text);
+                EmitTypeName(fieldTypeName.Library, EmitHeldObjectCell(fieldTypeName.Place, failure), text);
                 break;
 
             // TypeName of a Variant, in its cell: what the cell does not say is the standard library's, which compiled code calls.

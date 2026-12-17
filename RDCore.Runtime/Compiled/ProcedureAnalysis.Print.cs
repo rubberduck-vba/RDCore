@@ -145,15 +145,15 @@ internal sealed partial class ProcedureAnalysis
             && Array.IndexOf(TextLibraryFunctions, symbol.GetProperty(SymbolProperties.ExternalTarget)) >= 0;
 
     // TypeName of an object variable of the activation, of Me, or of Nothing (MS-VBAL §6.1.2.7.1.12): the library's function names it when compiled code
-    // calls it, and so does TypeName of an object field of one of its records. Any other argument is given as a call of VariantTextLibraryFunctions
-    // gives it.
+    // calls it, and so does TypeName of an object field of one of its records, or of an element of an array of objects. Any other argument is given as a call
+    // of VariantTextLibraryFunctions gives it.
     private TextNode? TypeNameOf(BoundCall call)
     {
-        if (call.BoundArguments is [{ Passing: ArgumentPassing.Value or ArgumentPassing.Reference, Value: { } argument }] && ObjectFieldOf(argument) is { } field
+        if (call.BoundArguments is [{ Passing: ArgumentPassing.Value or ArgumentPassing.Reference, Value: { } argument }] && HeldObjectOf(argument) is { } place
             && call.Procedure is VBTypeMemberSymbol typeName)
         {
             Libraries.Add(new CompiledLibraryCall(typeName, MemberParameters.Of(typeName), call.Expression.SourceLocation));
-            return new FieldTypeNameTextNode(Libraries.Count - 1, field);
+            return new FieldTypeNameTextNode(Libraries.Count - 1, place);
         }
 
         if (call.BoundArguments is [{ Passing: ArgumentPassing.Value or ArgumentPassing.Reference, Value: { } value }] && !TryHeldObject(value, out _))

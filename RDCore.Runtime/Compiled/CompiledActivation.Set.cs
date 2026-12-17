@@ -38,6 +38,18 @@ public sealed partial class CompiledActivation
         => !FailsAccessAtRandom() && record is VBUserDefinedTypeValue held && index < held.Fields.Length && held.Fields[index].ResolvedType is { } declared
             && RecordOperations.ObjectField(held, index) is ValueBindingHandle cell && TrySetIn(cell, declared, source, nothing);
 
+    /// <summary>
+    /// <c>Set</c> of the element held in <paramref name="cell"/>, of the array of objects held in <paramref name="holder"/>, to the object held in
+    /// <paramref name="source"/>, or to <c>Nothing</c> (MS-VBAL §5.4.3.9): as <c>LetAssignmentEvaluator.AssignElementOf</c> assigns it, the value Set-coerced to
+    /// the type of the array's elements, stored in the element's cell, then counted there, and what the element held before let go of.
+    /// </summary>
+    /// <returns>
+    /// <see langword="false"/> when the interpreter runs the statement, as for <see cref="TrySet"/>, or when there is no such element, which raises error 9.
+    /// </returns>
+    public bool TrySetElement(object? holder, object? cell, object? source, bool nothing)
+        => !FailsAccessAtRandom() && cell is ValueBindingHandle element && ArrayOperations.KnownArray(holder) is { ItemType: var declared }
+            && TrySetIn(element, declared, source, nothing);
+
     // the Set of what holder holds, an object's cell, to source's object, or Nothing, Set-coerced to declared.
     private bool TrySetIn(ValueBindingHandle holder, VBType declared, object? source, bool nothing)
         => HoldsAlready(holder, source, nothing) || Coerced(source, nothing, declared) is { } reference && Rebind(holder, reference);

@@ -35,9 +35,9 @@ internal sealed partial class ProcedureAnalysis
                 step = new WithStep(instruction.Offset, Source: null) { Record = subject };
             }
         }
-        else if (ObjectFieldOf(target) is { } field)
+        else if (HeldObjectOf(target) is { } place)
         {
-            step = new WithStep(instruction.Offset, new ObjectFieldNode(field));
+            step = new WithStep(instruction.Offset, new HeldObjectNode(place));
         }
         else if (_nesting is not null && ObjectCallOf(target) is { } call)
         {
@@ -51,7 +51,7 @@ internal sealed partial class ProcedureAnalysis
         {
             step = new WithStep(instruction.Offset, new ObjectSlotOperand(making)) { MakesObject = true };
         }
-        else if (target is BoundVariable or BoundInstance && TrySetSource(target, out var slot) && slot is { } held)
+        else if (target is BoundVariable or BoundInstance && TryHeldObject(target, out var slot) && slot is { } held)
         {
             step = new WithStep(instruction.Offset, new ObjectSlotOperand(held));
         }

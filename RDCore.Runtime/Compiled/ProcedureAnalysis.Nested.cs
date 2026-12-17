@@ -86,8 +86,10 @@ internal sealed partial class ProcedureAnalysis
             // a Debug.Print of an item that calls a function of the workspace.
             { Kind: InstructionKind.Simple, Node: DebugPrintStatementNode print }
                 => print.Items.Any(item => item.Value is { } value and not (PrintSpcClauseNode or PrintTabClauseNode) && CallsWorkspace(Bind(value))),
-            // a Set of an object variable, or of the function result variable, to what a call returns, or to a New, whose Initialize is a call.
-            { Kind: InstructionKind.Simple, Node: AssignmentStatementNode { Kind: AssignmentKind.Set, Target: SimpleNameExpressionNode } assignment }
+            // a Set of an object variable, of the function result variable, of an object field of a record or of an element of an array of objects, to what a
+            // call returns, or to a New, whose Initialize is a call.
+            { Kind: InstructionKind.Simple, Node: AssignmentStatementNode { Kind: AssignmentKind.Set } assignment }
+                when assignment.Target is SimpleNameExpressionNode || HeldObjectOf(Bind(assignment.Target)) is not null
                 => Bind(assignment.Value) is var value && (value is BoundNew || Calls(value)),
             // a Set of a property of an object to what a call returns, which is given to its Property Set (AccessorCallOf).
             { Kind: InstructionKind.Simple, Node: AssignmentStatementNode { Kind: AssignmentKind.Set, Target: MemberAccessExpressionNode } assignment }
@@ -406,8 +408,8 @@ internal sealed partial class ProcedureAnalysis
         ElementLetStep let => Admits(let.Value) && let.Element.Subscripts.All(Admits),
         VariantElementLetStep let => Admits(let.Value) && let.Element.Subscripts.All(Admits),
         CallStep call => call.Arguments.All(Admits) && Admits(call.ReceiverCall),
-        SetStep { SourceCall: { } source } => Admits(source),
-        SetStep { SourceNew: not null } => true,
+        SetStep { Source: ObjectCallOperand { Call: var source } } => Admits(source),
+        SetStep { Source: NewOperand } => true,
         WithStep { SourceCall: { } source } => Admits(source),
         WithStep { SourceNew: not null } or WithStep { Record.IsBlock: true } => true,
         BranchStep branch => Admits(branch.Condition),
@@ -470,8 +472,8 @@ internal sealed partial class ProcedureAnalysis
             case ChrTextNode { Code: var code }:
                 return Admits(code, ref calledAfter);
 
-            // TypeName of an object field of a record: the field is read as the call is made. One with a call right of it is the interpreter's, which reads
-            // the field before that call, since the call may put another object in it.
+            // TypeName of an object field of a record, or of an element of an array of objects: the field is read as the call is made. One with a call right of
+            // it is the interpreter's, which reads the field before that call, since the call may put another object in it.
             case FieldTypeNameTextNode:
                 return !calledAfter;
 

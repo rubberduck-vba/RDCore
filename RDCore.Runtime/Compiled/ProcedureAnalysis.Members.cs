@@ -49,9 +49,9 @@ internal sealed partial class ProcedureAnalysis
     }
 
     // whether a member access is a member of an object compiled code reaches, declared as a class, not late-bound: of an object variable it holds, of Me, of
-    // the object an object field of a record holds, of the function's own result, or of the object of the enclosing With block, whose expression is
-    // declared as a class. A record's own field, and a member of anything else, is not. A member of an object variable declared As New is one: compiled
-    // code assigns it while the variable holds an object, and while the variable holds Nothing the interpreter assigns it, which makes the object
+    // the object an object field of a record or an element of an array holds, of the function's own result, or of the object of the enclosing With block, whose
+    // expression is declared as a class. A record's own field, and a member of anything else, is not. A member of an object variable declared As New is one:
+    // compiled code assigns it while the variable holds an object, and while the variable holds Nothing the interpreter assigns it, which makes the object
     // (MS-VBAL §5.2.3.1.4).
     private bool IsMemberOfAnObject(BoundNode node)
         => node is BoundMember { IsLateBound: false, Arguments: null } member && ReceiverOf(member) is not null && member.Owner switch
@@ -59,7 +59,7 @@ internal sealed partial class ProcedureAnalysis
             null => _withExpression is { } with && _evaluator.DeclaredTypeOf(_session, with, new RuntimeEvaluationContext(_procedure.Uri)) is VBClassType,
             BoundVariable variable => variable.Variable is SDK.Model.Symbols.Abstract.ITypedSymbol { ResolvedType: VBClassType },
             BoundInstance => true,
-            BoundMember field => RecordFieldOf(field) is (_, VBClassType),
+            BoundMember or BoundIndex => PlaceTypeOf(member.Owner) is (VBClassType, _),
             BoundName => _procedure is VBReturningMemberSymbol { ResolvedType: VBClassType },
             _ => false,
         };
@@ -119,11 +119,11 @@ internal sealed partial class ProcedureAnalysis
     // called by compiled code as InvokeAssignment calls it, with the value as its last argument, given as a value whatever the parameter's passing, and the
     // activation located at its statement while it runs. The value is evaluated before the object is read, and a field's object is read where the record
     // holds it, once the value is evaluated (MS-VBAL §5.4.3.9): a call in the value may put another object in the field. It is the member
-    // of the class the object is declared as, and of an object of a class that implements it as an interface, the implementing one (CompiledActivation.MemberOf). A
-    // property indexed by arguments, and one whose value parameter compiled code passes nothing to, is the interpreter's to assign; the reasons this found
-    // are not the statement's. A property with no Property Get is bound with no class, as a member read is (ExpressionBinder.InvocableMember): its class is
-    // the one the object is declared as. An object variable declared As New is called on while it holds an object; while it holds Nothing the interpreter
-    // assigns the property, and makes the object (CompiledActivation.CanCallMember).
+    // of the class the object is declared as, and of an object of a class that implements it as an interface, the implementing one
+    // (CompiledActivation.MemberOf). A property indexed by arguments, and one whose value parameter compiled code passes nothing to, is the interpreter's to
+    // assign; the reasons this found are not the statement's. A property with no Property Get is bound with no class, as a member read is
+    // (ExpressionBinder.InvocableMember): its class is the one the object is declared as. An object variable declared As New is called on while it holds an
+    // object; while it holds Nothing the interpreter assigns the property, and makes the object (CompiledActivation.CanCallMember).
     private CallStep? AccessorCallOf(int offset, AssignmentStatementNode assignment, bool isSet)
     {
         if (Bind(assignment.Target) is not BoundMember { IsLateBound: false, Arguments: null } target

@@ -29,28 +29,22 @@ internal sealed partial class ProcedureAnalysis
     }
 
     // a Set compiled code assigns, as ExecuteSetAssignment assigns: an object variable of the activation - neither Me nor a parameter passed by reference,
-    // whose cell is its caller's - or an object field it reaches, or the function result variable of a function returning an object, given an object
-    // variable or field, Me, or Nothing. What it is given is Set-coerced to the declared type of what it is assigned to, at run time
-    // (CompiledActivation.TrySet). An object field of one of its records is assigned or given in its own cell (FieldSetStep, FieldSourceSetStep). A
-    // WithEvents variable has its handlers detached and attached again by the Set, which is the interpreter's. An object variable declared As New is
-    // assigned too: a Set does not read the variable, and reading it is what makes its object (MS-VBAL §5.2.3.1.4), so the variable holds what it is given,
-    // Nothing included, until it is next read. The default instance of a class is assigned where ObjectSlotOf finds it for a read.
-    private CompiledStep? SetOf(int offset, AssignmentStatementNode assignment)
+    // whose cell is its caller's - or an object field it reaches, or the function result variable of a function returning an object; or an object field of a
+    // record or an element of an array of objects, in its own cell (SetStep.Place), found once what it is given is evaluated, as the interpreter finds it
+    // (SetField, AssignElementOf). What it is given (TrySetSource) is Set-coerced to the declared type of what it is assigned to, at run time
+    // (CompiledActivation.TrySet). A WithEvents variable has its handlers detached and attached again by the Set, which is the interpreter's. An object
+    // variable declared As New is assigned too: a Set does not read the variable, and reading it is what makes its object (MS-VBAL §5.2.3.1.4), so the
+    // variable holds what it is given, Nothing included, until it is next read. The default instance of a class is assigned where ObjectSlotOf finds it for a
+    // read.
+    private SetStep? SetOf(int offset, AssignmentStatementNode assignment)
     {
-        if (assignment.Target is MemberAccessExpressionNode && ObjectFieldOf(Bind(assignment.Target)) is { } field)
+        int? target = null;
+        var bound = Bind(assignment.Target);
+        var place = HeldObjectOf(bound);
+        switch (bound)
         {
-            return AnalyzeFieldSet(offset, assignment, field);
-        }
-
-        if (assignment.Target is not SimpleNameExpressionNode name)
-        {
-            Refuse(IneligibilityKind.AssignmentTarget, assignment.Target.GetType().Name, assignment.SourceLocation);
-            return null;
-        }
-
-        int target;
-        switch (Bind(assignment.Target))
-        {
+            case not null when place is not null:
+                break;
             case BoundName { Symbol: var function } when IsOwnObjectResult(function):
                 target = SetStep.Result;
                 break;
@@ -59,31 +53,12 @@ internal sealed partial class ProcedureAnalysis
                 target = slot;
                 break;
             default:
-                Refuse(IneligibilityKind.AssignmentTarget, name.IdentifierName, assignment.SourceLocation);
+                Refuse(IneligibilityKind.AssignmentTarget, (assignment.Target as SimpleNameExpressionNode)?.IdentifierName ?? assignment.Target.GetType().Name,
+                    assignment.SourceLocation);
                 return null;
         }
 
-        // an object field of a record is read in its own cell, which a SetStep has no slot for.
-        if (ObjectFieldOf(Bind(assignment.Value)) is { } held)
-        {
-            return new FieldSourceSetStep(offset, target, held);
-        }
-
-        // a function, or a function or Property Get member of an object, that returns an object: compiled code makes the call (ObjectCallOf), and what it
-        // returned, held by the statement's temporaries, is what the Set is given.
-        if (_nesting is not null && ObjectCallOf(Bind(assignment.Value)) is { } call)
-        {
-            return new SetStep(offset, target, Source: null) { SourceCall = call };
-        }
-
-        // a New of a class: compiled code makes the object as the interpreter makes it (CompiledActivation.New), the statement's temporary until it is over,
-        // and the Set is given it.
-        if (Bind(assignment.Value) is BoundNew created && NewOf(created) is { } made)
-        {
-            return new SetStep(offset, target, Source: null) { SourceNew = made };
-        }
-
-        return TrySetSource(Bind(assignment.Value), out var source) ? new SetStep(offset, target, source) : null;
+        return TrySetSource(Bind(assignment.Value), out var source) ? new SetStep(offset, target, source) { Place = place } : null;
     }
 
     /// <summary>
@@ -109,11 +84,24 @@ internal sealed partial class ProcedureAnalysis
 
     private bool IsPassedByReference(int slot) => _slotSymbols[slot] is VBParameterSymbol { ParameterKind: var kind } && RuntimeProcedureInvoker.IsByRef(kind);
 
-    // what a Set is given that compiled code reads, as an object argument is (TryHeldObject); anything else is refused.
-    private bool TrySetSource(BoundNode value, out int? slot)
+    // what a Set is given: an object field of a record or an element of an array, read in its own cell; a function, or a function or Property Get member of an
+    // object, that returns an object, whose call compiled code makes (ObjectCallOf), what it returned held by the statement's temporaries; a New of a class,
+    // whose object compiled code makes as the interpreter makes it (CompiledActivation.New), the statement's temporary until it is over; or an object variable,
+    // Me, or Nothing (none), as an object argument is (TryHeldObject). Anything else is refused.
+    private bool TrySetSource(BoundNode value, out ObjectOperand? source)
     {
-        if (TryHeldObject(value, out slot))
+        source = HeldObjectOf(value) is { } place ? new HeldObjectNode(place)
+            : _nesting is not null && ObjectCallOf(value) is { } call ? new ObjectCallOperand(call)
+            : value is BoundNew created && NewOf(created) is { } made ? new NewOperand(made)
+            : null;
+        if (source is not null)
         {
+            return true;
+        }
+
+        if (TryHeldObject(value, out var slot))
+        {
+            source = slot is { } held ? new ObjectSlotOperand(held) : null;
             return true;
         }
 
@@ -123,21 +111,16 @@ internal sealed partial class ProcedureAnalysis
 }
 
 /// <summary>
-/// A <c>Set</c> of <see cref="Target"/> (an object slot, or the function result variable, <see cref="Result"/>) to the object held in the slot
-/// <see cref="Source"/>, or to what <see cref="SourceCall"/> returns, or to the object <see cref="SourceNew"/> makes, or to <c>Nothing</c> when it has
-/// none of them.
+/// A <c>Set</c> of <see cref="Target"/> (an object slot, or the function result variable, <see cref="Result"/>), or of <see cref="Place"/>, to the object
+/// <see cref="Source"/> holds, or to <c>Nothing</c> when it is none. What a call returns, or a <c>New</c> makes, is made first, and held by the statement's
+/// temporaries until the statement is over.
 /// </summary>
-internal sealed record class SetStep(int Offset, int Target, int? Source) : CompiledStep(Offset)
+internal sealed record class SetStep(int Offset, int? Target, ObjectOperand? Source) : CompiledStep(Offset)
 {
     /// <summary>
-    /// The call whose object the <c>Set</c> is given: made first, and what it returns held by the statement's temporaries until the statement is over.
+    /// The object field of a record or the element of an array that is <c>Set</c>; none for a <see cref="Target"/>.
     /// </summary>
-    public ObjectCallNode? SourceCall { get; init; }
-
-    /// <summary>
-    /// The <c>New</c> whose object the <c>Set</c> is given: made first, and held by the statement's temporaries until the statement is over.
-    /// </summary>
-    public NewNode? SourceNew { get; init; }
+    public FieldPath? Place { get; init; }
 
     /// <summary>
     /// The <see cref="Target"/> of a <c>Set</c> of the function result variable.

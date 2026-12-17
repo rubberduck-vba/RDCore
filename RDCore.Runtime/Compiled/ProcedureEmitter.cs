@@ -277,8 +277,8 @@ internal sealed partial class ProcedureEmitter
                 marked = step.Offset;
             }
 
-            // every instruction boundary is a safepoint: under the random walk-back the activation may be handed to the interpreter at any of them, and not only
-            // where it polls for a program to stop - which a step that polls already does, before it.
+            // every instruction boundary is a safepoint: under the random walk-back the activation may be handed to the interpreter at any of them, and not
+            // only where it polls for a program to stop - which a step that polls already does, before it.
             if (CompiledExecution.WalksBackAtRandom && step is not (LoopBackStep or ForNextStep or VariantForNextStep or ForEachNextStep) && !(step is JumpStep jump && jump.Target <= jump.Offset))
             {
                 EmitPoll(step.Offset);
@@ -571,14 +571,6 @@ internal sealed partial class ProcedureEmitter
 
             case SetStep set:
                 EmitSet(set);
-                break;
-
-            case FieldSetStep fieldSet:
-                EmitFieldSet(fieldSet);
-                break;
-
-            case FieldSourceSetStep fromField:
-                EmitSetFromField(fromField);
                 break;
 
             case SelectStep select:
@@ -937,11 +929,11 @@ internal sealed partial class ProcedureEmitter
     // the call made, what it returned in integral or floating, by its kind.
     private (LocalBuilder Integral, LocalBuilder Floating) EmitCallOf(CallStep call, Label failure)
     {
-        // the arguments, each held where it is - a variable, a constant - or in a local of its own; one that fails fails the instruction before anything is called.
-        // A String compiled code reads nothing of - one that ends with a lone byte, or is held in no cell of its own - is the interpreter's: the instruction
-        // is run by it alone, as a Let of one is. They are evaluated in the order of the call (CompiledCallee.Order): of one bound early, the calls first, left
-        // to right, then the others, right to left, an argument that is no call, whose calls no call follows, evaluated whole with the calls; of one bound
-        // late, left to right as written.
+        // the arguments, each held where it is - a variable, a constant - or in a local of its own; one that fails fails the instruction before anything is
+        // called. A String compiled code reads nothing of - one that ends with a lone byte, or is held in no cell of its own - is the interpreter's: the
+        // instruction is run by it alone, as a Let of one is. They are evaluated in the order of the call (CompiledCallee.Order): of one bound early, the calls
+        // first, left to right, then the others, right to left, an argument that is no call, whose calls no call follows, evaluated whole with the calls; of
+        // one bound late, left to right as written.
         var arguments = new Operand[call.Arguments.Count];
         var order = _analysis.Callees[call.Callee].Order;
         Debug.Assert(order.Count == arguments.Length, "the analysis orders every argument of the call");
@@ -985,7 +977,7 @@ internal sealed partial class ProcedureEmitter
         // a member of an object: the object a variable, Me, an object field of a record (in the cell the record holds it in, as a variable's) or the With
         // block refers to, or what a call returned, in the cell compiled code took it into, and the member its class invokes, found before anything is
         // called. Nothing is the interpreter's, given the object, which raises error 91.
-        var held = call.ReceiverField is { } field ? EmitObjectFieldCell(field, failure) : returnedTo;
+        var held = call.ReceiverField is { } field ? EmitHeldObjectCell(field, failure) : returnedTo;
         if (call.Receiver is not null || call.WithAt is not null || held is not null)
         {
             _il.Emit(OpCodes.Ldarg_0);
@@ -1297,7 +1289,7 @@ internal sealed partial class ProcedureEmitter
             _il.Emit(OpCodes.Ldloc, _objects[held]);
             _il.Emit(OpCodes.Ldc_I4_0);
         }
-        else if (given.Call is not null || given.New is not null)
+        else if (given.Call is not null || given.New is not null || given.Held is not null)
         {
             _il.Emit(OpCodes.Ldloc, argument.Local!);
             _il.Emit(OpCodes.Ldc_I4_0);
@@ -2027,6 +2019,10 @@ internal sealed partial class ProcedureEmitter
             case ObjectArgumentNode { Call: { } returned }:
                 return new Operand(EmitObjectCall(returned, failure), 0, 0);
 
+            // an object field of a record, or an element of an array: its cell, found where the argument is evaluated.
+            case ObjectArgumentNode { Held: { } place }:
+                return new Operand(EmitHeldObjectCell(place, failure), 0, 0);
+
             // the object a New makes, made where the argument is evaluated, in a cell of its own (EmitNew).
             case ObjectArgumentNode { New: { } made }:
                 return new Operand(EmitNew(made), 0, 0);
@@ -2314,7 +2310,8 @@ internal sealed partial class ProcedureEmitter
                 return new Operand(result, 0, 0);
             }
 
-            // a Variant of the subtype it is speculated to hold is converted as its payload is (TryConvertExactly's TryConvertPayload); one of another, as any is.
+            // a Variant of the subtype it is speculated to hold is converted as its payload is (TryConvertExactly's TryConvertPayload); one of another, as any
+            // is.
             case UnvariantNode unvariant:
             {
                 var integral = _il.DeclareLocal(typeof(long));

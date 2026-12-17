@@ -24,7 +24,7 @@ internal sealed partial class ProcedureEmitter
     {
         var integral = _il.DeclareLocal(typeof(long));
         var floating = _il.DeclareLocal(typeof(double));
-        var held = field.ReceiverField is { } path ? EmitObjectFieldCell(path, failure)
+        var held = field.ReceiverField is { } path ? EmitHeldObjectCell(path, failure)
             : field.ReceiverCall is { } returned ? EmitObjectCall(returned, failure)
             : null;
         _il.Emit(OpCodes.Ldarg_0);
@@ -42,7 +42,7 @@ internal sealed partial class ProcedureEmitter
     // the text of a String public variable of an object, into text, read as EmitMemberField reads a scalar one (CompiledActivation.TryReadMemberText).
     private void EmitMemberText(MemberTextNode member, LocalBuilder text, Label failure)
     {
-        var held = member.ReceiverField is { } path ? EmitObjectFieldCell(path, failure) : null;
+        var held = member.ReceiverField is { } path ? EmitHeldObjectCell(path, failure) : null;
         _il.Emit(OpCodes.Ldarg_0);
         _il.Emit(OpCodes.Ldc_I4, member.Field);
         var ofWith = EmitReceiver(member.WithAt, held, member.Receiver);

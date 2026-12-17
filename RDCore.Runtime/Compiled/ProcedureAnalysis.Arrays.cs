@@ -330,11 +330,6 @@ internal sealed partial class ProcedureAnalysis
                 ? name.IdentifierName
                 : null;
 
-    private bool IsObjectElement(BoundNode node) => ElementOf(node) is { } index && ArrayOf(index.Callee) is { Class: ElementClass.Object };
-
-    // an object held where compiled code finds its cell each time it reads it: an element of an array of objects, or an object field of a record.
-    private bool IsHeldObject(BoundNode node) => IsObjectElement(node) || ObjectFieldOf(node) is not null;
-
     // a call of a function of the workspace, or of a function or Property Get member of an object, that returns the object an operand of Is is, in an
     // instruction that calls inside an expression (ObjectCallOf): `IntersectsAny(Position) Is Nothing`.
     private bool IsReturnedObject(BoundNode node)
@@ -352,17 +347,8 @@ internal sealed partial class ProcedureAnalysis
         read = null;
         switch (operand)
         {
-            case BoundIndex or BoundMember when IsObjectElement(operand) && ElementOf(operand) is { } index:
-                if (Subscripts(index) is not { } subscripts)
-                {
-                    return false;
-                }
-
-                read = new ObjectElementNode(ArrayOf(index.Callee)!.Slot, subscripts);
-                return true;
-
-            case BoundMember when ObjectFieldOf(operand) is { } field:
-                read = new ObjectFieldNode(field);
+            case BoundIndex or BoundMember when HeldObjectOf(operand) is { } place:
+                read = new HeldObjectNode(place);
                 return true;
 
             case BoundUnary { Operation.Token: OperatorSymbolNames.UnaryArithmeticPrecedenceOp, Operand: var enclosed }:
@@ -394,10 +380,6 @@ internal sealed partial class ProcedureAnalysis
                 return true;
         }
     }
-
-    // TypeOf of an element of an array of objects (MS-VBAL §5.6.7), tested as the interpreter tests it.
-    private PayloadNode? ElementTypeOf(BoundTypeOf typeOf, BoundIndex index)
-        => Subscripts(index) is { } subscripts ? new ElementTypeOfNode(new ObjectElementNode(ArrayOf(index.Callee)!.Slot, subscripts), ClassNumberOf(typeOf.Class)) : null;
 
     // a ReDim, with Preserve or without, of an array variable or field whose bounds are payloads - which call nothing, so that nothing the statement
     // does but the array is compiled code's to read back - or an Erase of such arrays (MS-VBAL §5.4.3.3-4): the runtime's statement, run as a support call.

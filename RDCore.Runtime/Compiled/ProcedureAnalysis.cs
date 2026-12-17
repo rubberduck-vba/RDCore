@@ -341,9 +341,9 @@ internal sealed partial class ProcedureAnalysis
 
     // what compiled code does of a body that steps instructions. For each instruction it steps in a loop, the innermost loop around that instruction must
     // have compiled code do something at each pass (a Let, a call, a Property Let or Set of an object included, a condition, a Case it compares and its
-    // Select Case, the loop's back edge with its condition or a Next counting, an End With, a Debug.Print), which saves more than a step around the rest costs; a jump back
-    // saves nothing, nor does a For statement, run once, nor a For Each's Next, which the interpreter runs for compiled code. What another loop does saves
-    // nothing of this one's passes. When it steps nothing in a loop, anything at all will do.
+    // Select Case, the loop's back edge with its condition or a Next counting, an End With, a Debug.Print), which saves more than a step around the rest costs;
+    // a jump back saves nothing, nor does a For statement, run once, nor a For Each's Next, which the interpreter runs for compiled code. What another loop
+    // does saves nothing of this one's passes. When it steps nothing in a loop, anything at all will do.
     private bool GainsAnything(InstructionList list)
     {
         var loops = new List<(int First, int Last)>();
@@ -363,8 +363,7 @@ internal sealed partial class ProcedureAnalysis
         var compared = Steps.OfType<CaseStep>().Select(step => list.Items[step.Offset].Matching).ToHashSet();
         bool Gains(CompiledStep step) => step is LetStep or VariantLetStep or VariantTextLetStep or VariantNullLetStep or TextLetStep or TextAppendStep
             or TextResultLetStep or MidStep or FieldLetStep or VariantFieldLetStep or FieldTextLetStep or ElementLetStep or VariantElementLetStep
-            or TextElementLetStep or VariantElementTextLetStep or VariantResultLetStep or MemberFieldLetStep or LibraryMemberLetStep or SetStep or FieldSetStep
-            or FieldSourceSetStep
+            or TextElementLetStep or VariantElementTextLetStep or VariantResultLetStep or MemberFieldLetStep or LibraryMemberLetStep or SetStep
             or CallStep or BranchStep or AssertStep or CaseStep or LoopBackStep or ForNextStep or VariantForNextStep or WithStep or EndWithStep
             or PrintStep or LibraryCallStep
             || (step is SelectStep or TextSelectStep && compared.Contains(step.Offset));
@@ -1408,9 +1407,9 @@ internal sealed partial class ProcedureAnalysis
         }
     }
 
-    // MS-VBAL §5.3.1.11: what an optional parameter of kind the call leaves out is given, as the interpreter gives it (RuntimeExpressionEvaluator.OmittedArgument):
-    // the default the parameter declares, let-coerced to its type, or the default value of its type. One whose default is the calling module's Option
-    // Compare, and one whose default raises an error, are the interpreter's to give.
+    // MS-VBAL §5.3.1.11: what an optional parameter of kind the call leaves out is given, as the interpreter gives it
+    // (RuntimeExpressionEvaluator.OmittedArgument): the default the parameter declares, let-coerced to its type, or the default value of its type. One whose
+    // default is the calling module's Option Compare, and one whose default raises an error, are the interpreter's to give.
     private ConstantNode? OmittedArgumentOf(VBParameterSymbol parameter, ScalarKind kind)
     {
         if (parameter.TryGetProperty(SymbolProperties.DefaultsToOptionCompare, out var callers) && callers
@@ -1680,9 +1679,9 @@ internal sealed partial class ProcedureAnalysis
     // a type whose values are object references: Object, a class or an interface.
     private static bool IsObjectType(VBType? type) => type is VBObjectType or VBClassType;
 
-    // an operand of Is compiled code reads: an object variable of the activation or Me, by its slot, or Nothing, which is no slot. The default instance of a class
-    // of the workspace (MS-VBAL §5.2.4.1.2) is read in the cell the session holds it in, as an object field is (defaultInstance): it is made when it is read
-    // (MS-VBAL §5.2.3.1.4), and one that holds no object yet is the interpreter's to make. Any other is the interpreter's.
+    // an operand of Is compiled code reads: an object variable of the activation or Me, by its slot, or Nothing, which is no slot. The default instance of a
+    // class of the workspace (MS-VBAL §5.2.4.1.2) is read in the cell the session holds it in, as an object field is (defaultInstance): it is made when it is
+    // read (MS-VBAL §5.2.3.1.4), and one that holds no object yet is the interpreter's to make. Any other is the interpreter's.
     private bool TryObjectOperand(BoundNode operand, out int? slot, out bool defaultInstance)
     {
         (slot, defaultInstance) = (null, false);
@@ -1820,15 +1819,13 @@ internal sealed partial class ProcedureAnalysis
         switch (node)
         {
             // an element of an array of objects, an object field of a record, or what a call returns, compared, and tested.
-            case BoundBinary { Operation.Token: Tokens.CompareIsOp } elementCompared when IsHeldObject(elementCompared.Left) || IsHeldObject(elementCompared.Right)
+            case BoundBinary { Operation.Token: Tokens.CompareIsOp } elementCompared
+                when HeldObjectOf(elementCompared.Left) is not null || HeldObjectOf(elementCompared.Right) is not null
                 || IsReturnedObject(elementCompared.Left) || IsReturnedObject(elementCompared.Right):
                 return ElementIs(elementCompared);
 
-            case BoundTypeOf { Operand: BoundIndex or BoundMember } elementTypeOf when IsObjectElement(elementTypeOf.Operand):
-                return ElementTypeOf(elementTypeOf, ElementOf(elementTypeOf.Operand)!);
-
-            case BoundTypeOf { Operand: BoundMember tested } fieldTypeOf when ObjectFieldOf(tested) is { } field:
-                return new ElementTypeOfNode(new ObjectFieldNode(field), ClassNumberOf(fieldTypeOf.Class));
+            case BoundTypeOf { Operand: BoundIndex or BoundMember } heldTypeOf when HeldObjectOf(heldTypeOf.Operand) is { } place:
+                return new ElementTypeOfNode(new HeldObjectNode(place), ClassNumberOf(heldTypeOf.Class));
 
             // MS-VBAL §5.6.9.7: two object references compared as they are.
             case BoundBinary { Operation.Token: Tokens.CompareIsOp } compared:

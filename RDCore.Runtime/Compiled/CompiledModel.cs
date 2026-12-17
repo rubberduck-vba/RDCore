@@ -350,7 +350,7 @@ internal sealed record class IntrinsicTextNode(MethodInfo Method, IReadOnlyList<
 
 // TypeName of the object an object field of a record of the activation holds (MS-VBAL §6.1.2.7.1.12), read where the record holds it as the call is
 // made, and given to the library's function numbered Library of the body as a TypeNameTextNode gives it.
-internal sealed record class FieldTypeNameTextNode(int Library, FieldPath Field) : TextNode;
+internal sealed record class FieldTypeNameTextNode(int Library, FieldPath Place) : TextNode;
 
 // a call of a function of the standard library that returns a String, each of whose parameters it gives an argument to is a String (Replace): the texts
 // given to the library's function numbered Library of the body (CompiledActivation.TryCallLibraryText), and a parameter given none given what an omitted
@@ -387,10 +387,13 @@ internal sealed record class TextArgumentNode(TextNode Value) : PayloadNode(defa
 internal sealed record class TextReferenceNode(int Slot) : PayloadNode(default(ScalarKind));
 
 // the argument of an object parameter passed by value, or passed by reference and given no variable (CompiledCallee.ObjectParameters): the object held in
-// the object slot Slot (an object variable of the activation, an object field it reaches, or Me), or Nothing when there is none; or what the call Call
-// returns, or the object New makes, made when the argument is evaluated. Only an argument of a call; its Kind is not read.
+// the object slot Slot (an object variable of the activation, an object field it reaches, or Me), or Nothing when there is none; or what an object field of a
+// record or an element of an array holds (Held), its cell found when the argument is evaluated; or what the call Call returns, or the object New makes, made
+// when the argument is evaluated. Only an argument of a call; its Kind is not read.
 internal sealed record class ObjectArgumentNode(int? Slot) : PayloadNode(default(ScalarKind))
 {
+    public FieldPath? Held { get; init; }
+
     public ObjectCallNode? Call { get; init; }
 
     public NewNode? New { get; init; }

@@ -14,7 +14,7 @@ internal sealed partial class ProcedureEmitter
         var kind = let.Value.Kind;
         var value = _il.DeclareLocal(ClrTypeOf(kind));
         Store(EmitPayload(let.Value, FailureOf(let.Value, let.Offset)), kind, value);
-        var held = let.ReceiverField is { } path ? EmitObjectFieldCell(path, RecoverAt(let.Offset)) : null;
+        var held = let.ReceiverField is { } path ? EmitHeldObjectCell(path, RecoverAt(let.Offset)) : null;
         _il.Emit(OpCodes.Ldarg_0);
         _il.Emit(OpCodes.Ldc_I4, let.Field);
         var ofWith = EmitReceiver(let.WithAt, held, let.Receiver);

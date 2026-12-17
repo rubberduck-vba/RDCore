@@ -417,8 +417,8 @@ internal sealed partial class ProcedureEmitter
         ? EmitElementCellOf(element.Array, element.Subscripts, nameof(ArrayOperations.VariantElement), null, failure)
         : _variants[((VariantSlotNode)variant).Slot];
 
-    // the cell an object operand of Is or TypeOf is held in, in a local: an object variable's, a Variant's, or an element's, none when it is outside its
-    // dimension, which ObjectOperations reads no reference in.
+    // the cell an object operand is held in, in a local: an object variable's, a Variant's, the one of what a call returned or a New made, or a record's
+    // field's or an element's, none when there is no record or the element is outside its dimension, which ObjectOperations reads no reference in.
     private LocalBuilder EmitObjectOperand(ObjectOperand operand, Label failure)
     {
         switch (operand)
@@ -429,14 +429,14 @@ internal sealed partial class ProcedureEmitter
             case VariantObjectOperand variant:
                 return _variants[variant.Slot];
 
-            case ObjectElementNode element:
-                return EmitElementCellOf(element.Array, element.Subscripts, nameof(ArrayOperations.ElementCell), null, failure, orNone: true);
-
-            case ObjectFieldNode field:
-                return EmitObjectFieldCell(field.Field, failure);
+            case HeldObjectNode held:
+                return EmitHeldObjectCell(held.Place, failure);
 
             case ObjectCallOperand returned:
                 return EmitObjectCall(returned.Call, failure);
+
+            case NewOperand created:
+                return EmitNew(created.Made);
 
             default:
                 throw new InvalidOperationException($"No IL for {operand.GetType().Name}.");
