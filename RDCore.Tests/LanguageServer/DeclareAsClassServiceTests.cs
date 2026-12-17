@@ -365,6 +365,8 @@ public sealed class DeclareAsClassServiceTests
 
         Assert.AreEqual("quickfix", action.Kind.ToString());
         var edits = action.Edit!.DocumentChanges?.Single().TextDocumentEdit!.Edits ?? action.Edit.Changes!.Single().Value;
+        var shown = string.Join("; ", edits.Select(each => $"{each.Range.Start.Line}:{each.Range.Start.Character}-{each.Range.End.Line}:{each.Range.End.Character}='{each.NewText}'"));
+        Assert.AreEqual("0:12-0:18='Lab.Shelf'; 1:11-1:35='New Lab.Shelf'", shown, "the edits, by range");
         var starts = new List<int> { 0 };
         starts.AddRange(basic.Select((c, i) => (c, i)).Where(each => each.c == '\n').Select(each => each.i + 1));
         int Offset(Position position) => starts[position.Line] + position.Character;
