@@ -63,7 +63,7 @@ internal sealed class DeclareAsClassService(RenameService rename, IParsingClient
         }
 
         var text = DeclarationEdits.ApplyTo(module.Source, plan.Edits);
-        var parse = await module.ReparseAsync(parsing, text, token);
+        var parse = module.PartOf(await parsing.ParseFragmentAsync(module.Document.Id.Uri.ToUri(), text, token)) with { Designer = module.Parse.Designer };
         return Verified(part, module, plan, text, parse) is { } failure
             ? new DeclareAsClassAnswer(documentUri, version, null, failure)
             : new DeclareAsClassAnswer(documentUri, version, plan.Edits, null);

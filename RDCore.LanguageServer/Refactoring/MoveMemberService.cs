@@ -63,7 +63,7 @@ internal sealed class MoveMemberService(RenameService rename, IParsingClientServ
         }
 
         var edits = MemberMoves.Edits(module.Parse, module.Source, plan);
-        var moved = await parsing.ParseFragmentAsync(module.FileAddress, DeclarationEdits.ApplyTo(module.Source, edits), token);
+        var moved = await parsing.ParseFragmentAsync(module.Document.Id.Uri.ToUri(), DeclarationEdits.ApplyTo(module.Source, edits), token);
         return MemberMoves.Verify(plan, module.PartOf(moved))
             ? new MemberMoveAnswer(documentUri, version, edits, null)
             : new MemberMoveAnswer(documentUri, version, null, Format("MoveMember_VerificationFailed", plan.Units[plan.Moved].Name));
@@ -85,7 +85,7 @@ internal sealed class MoveMemberService(RenameService rename, IParsingClientServ
 
         var (document, source) = (modules[0].Document, modules[0].Source);
         var text = DeclarationEdits.ApplyTo(source, edits);
-        var sorted = await parsing.ParseFragmentAsync(modules[0].FileAddress, text, token);
+        var sorted = await parsing.ParseFragmentAsync(document.Id.Uri.ToUri(), text, token);
         return modules.All(module => MemberMoves.VerifySort(module.Parse, module.PartOf(sorted), text))
             ? new MemberMoveAnswer(documentUri, document.Version, edits, null)
             : new MemberMoveAnswer(documentUri, document.Version, null, Format("SortMembers_VerificationFailed"));

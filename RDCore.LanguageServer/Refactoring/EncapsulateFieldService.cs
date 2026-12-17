@@ -583,7 +583,7 @@ internal sealed class EncapsulateFieldService(RenameService rename, IParsingClie
 
     // a text of a module, parsed as its document is: the designer of a form is its document's, which the text of its code does not hold.
     private async Task<ModuleParseResult> ParseAsync(RenameWorkspace.DocumentModule module, string text, CancellationToken token)
-        => await module.ReparseAsync(parsing, text, token);
+        => module.PartOf(await parsing.ParseFragmentAsync(module.Document.Id.Uri.ToUri(), text, token)) with { Designer = module.Parse.Designer };
 
     // where a range of a module is, in the document that module is the text of.
     private static SourceLocation LocationOf(RenameWorkspace.ProjectPart? part, Uri module, SourceRange range)

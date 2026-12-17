@@ -114,7 +114,8 @@ internal sealed class GenerateFromUseService(RenameService rename, IParsingClien
             }
 
             var text = DeclarationEdits.ApplyTo(document.Source, edit.Edits);
-            var parse = await document.ReparseAsync(parsing, text, token);
+            var parse = document.PartOf(await parsing.ParseFragmentAsync(document.Document.Id.Uri.ToUri(), text, token))
+                with { Designer = document.Parse.Designer };
             edited.Add((document, text, parse, edit.Edits));
         }
 
