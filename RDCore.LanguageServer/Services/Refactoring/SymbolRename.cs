@@ -1016,8 +1016,25 @@ public static class SymbolRename
             }
         }
 
+        // the project's name before a name means what exactly one of its modules declares by it (MS-VBAL §5.6.12): the new name must mean nothing there yet.
+        foreach (var occurrence in renamed)
+        {
+            if (MeantInItsProject(context, occurrence, newName) is { } meant && !targets.Contains(meant.SemanticId))
+            {
+                return ConflictWith(newName, meant, occurrence);
+            }
+        }
+
         // where the code writes the new name already, the symbol must not become what it means: not nearer than what it means now, nor as near.
         var current = NameOccurrences.Find(context, newName, context.Modules);
+        foreach (var occurrence in current.Occurrences.Where(occurrence => !(occurrence.Binding is { } binding && targets.Contains(binding))))
+        {
+            if (symbols.Any(symbol => MeantInItsProject(context, occurrence, symbol.Name)?.SemanticId == symbol.SemanticId))
+            {
+                return new(RenameRefusalKind.Conflict, newName, newName, occurrence.Module, occurrence.Range.Start) { Document = occurrence.Document };
+            }
+        }
+
         foreach (var occurrence in current.Occurrences.Where(occurrence => occurrence.Kind == OccurrenceKind.Name && !(occurrence.Binding is { } binding && targets.Contains(binding))).Concat(current.Unknown))
         {
             var nearest = symbols.Min(symbol => RenameBinding.ChainIndex(occurrence.Scope, symbol));
@@ -1035,6 +1052,12 @@ public static class SymbolRename
 
         return null;
     }
+
+    // what a name would mean where an occurrence is written after its project's name (`Billing.Total`); null anywhere else.
+    private static Symbol? MeantInItsProject(RenameContext context, NameOccurrence occurrence, string name)
+        => occurrence.Owner is { } owner && NameOccurrences.SymbolOf(context, owner) is VBProjectSymbol project
+            ? context.Resolver.ResolveMember(project, name, occurrence.Scope.Uri).Symbol
+            : null;
 
     private static RenameRefusal ConflictWith(string newName, Symbol other, NameOccurrence? where = null)
     {
