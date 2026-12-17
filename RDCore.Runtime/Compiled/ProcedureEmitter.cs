@@ -2636,11 +2636,10 @@ internal sealed partial class ProcedureEmitter
 
                 // the operator is given as its code, planned for the kinds of the operands.
                 _il.Emit(OpCodes.Ldc_I4, (int)binary.Operator);
-                _il.Emit(OpCodes.Ldloc, left);
-                _il.Emit(OpCodes.Ldloc, right);
+                _il.Emit(OpCodes.Ldloca, left);
+                _il.Emit(OpCodes.Ldloca, right);
                 _il.Emit(OpCodes.Ldloca, result);
-                _il.Emit(OpCodes.Call, Variants.GetMethod(nameof(VariantOperations.Binary),
-                    [typeof(VariantOperator), typeof(VariantPayload), typeof(VariantPayload), typeof(VariantPayload).MakeByRefType()])!);
+                _il.Emit(OpCodes.Call, Variants.GetMethod(nameof(VariantOperations.Binary))!);
                 _il.Emit(OpCodes.Brfalse, Fail(failure));
                 break;
             }

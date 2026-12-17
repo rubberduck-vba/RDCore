@@ -655,11 +655,20 @@ public sealed partial class RuntimeExpressionEvaluator
     /// <param name="rhs">The payload of the right operand.</param>
     /// <param name="result">The operation's result.</param>
     /// <returns><see langword="false"/> when the operation is not done on payloads: it raises an error, or its result is not a payload.</returns>
-    internal static bool TryOperateDeferred(VariantOperator @operator, ScalarPayload lhs, ScalarPayload rhs, out ScalarPayload result)
+    internal static bool TryOperateDeferred(VariantOperator @operator, in ScalarPayload lhs, in ScalarPayload rhs, out ScalarPayload result)
     {
         if (ScalarKinds.OfShared(lhs.Type) is { } left && ScalarKinds.OfShared(rhs.Type) is { } right)
         {
             var plan = KindPlan.Of(@operator, left, right);
+
+            // the operation on two whole numbers is done in the wider of their kinds (MS-VBAL §5.6.9.3), which holds both as they are: V(I) * 2.
+            if (plan.IsOfWholeNumbers)
+            {
+                var status = PayloadOperations.OperateIntegral(@operator, plan.EffectiveKind.GetValueOrDefault(), lhs.Integral, rhs.Integral, out var whole);
+                result = new ScalarPayload(plan.Effective!, whole, 0);
+                return status is PayloadStatus.Ok;
+            }
+
             return TryOperateBinary(@operator, plan.Destination, plan.DestinationKind, plan.Effective, plan.EffectiveKind, lhs, rhs, out result);
         }
 
@@ -667,8 +676,8 @@ public sealed partial class RuntimeExpressionEvaluator
     }
 
     // the plan of an operator for a pair of kinds, made once from the plan OperationPlanner makes for the types of the kinds: the type each operand is
-    // converted to and the effective type, each with its kind.
-    private sealed record class KindPlan(VBType? Destination, ScalarKind? DestinationKind, VBType? Effective, ScalarKind? EffectiveKind)
+    // converted to and the effective type, each with its kind; and whether it is arithmetic on two whole numbers that gives one.
+    private sealed record class KindPlan(VBType? Destination, ScalarKind? DestinationKind, VBType? Effective, ScalarKind? EffectiveKind, bool IsOfWholeNumbers)
     {
         private const int Kinds = (int)ScalarKind.Date + 1;
 
@@ -676,10 +685,16 @@ public sealed partial class RuntimeExpressionEvaluator
 
         public static KindPlan Of(VariantOperator @operator, ScalarKind left, ScalarKind right)
             => _plans[((int)@operator * Kinds + (int)left) * Kinds + (int)right]
-                ??= Made(OperationPlanner.ForValues(VariantOperators.TokenOf(@operator), ScalarKinds.TypeOf(left), ScalarKinds.TypeOf(right)));
+                ??= Made(@operator, left, right);
 
-        private static KindPlan Made(OperationPlan plan)
-            => new(plan.OperandDestination, ScalarKinds.Of(plan.OperandDestination), plan.EffectiveType, ScalarKinds.Of(plan.EffectiveType));
+        private static KindPlan Made(VariantOperator @operator, ScalarKind left, ScalarKind right)
+        {
+            var plan = OperationPlanner.ForValues(VariantOperators.TokenOf(@operator), ScalarKinds.TypeOf(left), ScalarKinds.TypeOf(right));
+            var effective = ScalarKinds.Of(plan.EffectiveType);
+            return new(plan.OperandDestination, ScalarKinds.Of(plan.OperandDestination), plan.EffectiveType, effective,
+                effective is { } kind && PayloadOperations.IsWholeKind(kind) && PayloadOperations.IsWholeKind(left) && PayloadOperations.IsWholeKind(right)
+                    && !VariantOperators.IsComparison(@operator) && !VariantOperators.IsLogical(@operator));
+        }
     }
 
     /// <summary>
