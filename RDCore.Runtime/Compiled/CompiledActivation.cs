@@ -1197,8 +1197,11 @@ public sealed partial class CompiledActivation : ILightActivation
                 activation._spareMe = null;
             }
 
+            // the activation runs on the object without its cell being counted (_meLent). The object knows the outermost activation that does, which is there
+            // for as long as those made inside it: its cell counted is enough to keep the object for them all.
             (activation._entered, activation._instance, activation._me) = (member, _memberInstance, me);
-            activation.TakeMe(me);
+            activation._meLent = true;
+            ((ObjectInstance)_memberInstance!).Lent ??= activation;
         }
         else if (_invoker.PushMemberActivation(member, entry.List, (VBRuntimeValue<VBRuntimeObjectId>)_receiver) is { } frame)
         {
@@ -1221,25 +1224,10 @@ public sealed partial class CompiledActivation : ILightActivation
     private IObjectInstance? _instance;
     private ValueBindingHandle? _me;
 
-    // whether the activation runs on the object without its cell being counted among what holds it (TakeMe). What called the member holds the object, nearly
+    // whether the activation runs on the object without its cell being counted among what holds it. What called the member holds the object, nearly
     // always for as long as the member runs: the cell is counted only once that stops being so (RuntimeSession.ReleaseReference), or the activation gets a
     // frame (MakeFrame), which counts what it holds. A program sees no difference.
     private bool _meLent;
-
-    // Me in the cell of an activation that begins. The object knows the outermost activation that runs on it uncounted, which is there for as long as those
-    // made inside it: one cell counted is enough to keep the object for them all. An instance of another kind is counted from the start.
-    private void TakeMe(ValueBindingHandle me)
-    {
-        if (_instance is ObjectInstance lender)
-        {
-            _meLent = true;
-            lender.Lent ??= this;
-        }
-        else
-        {
-            ObjectReferences.HoldIn(_session, me, _instance!.ObjectId);
-        }
-    }
 
     /// <summary>
     /// Has the cell of <c>Me</c> counted among what holds the object the member runs on, if it isn't yet: the last of the others let go of the object while
@@ -1256,9 +1244,9 @@ public sealed partial class CompiledActivation : ILightActivation
     // Me let go of by the activation that returns: nothing, unless its cell was counted.
     private void LetGoOfMyself(ValueBindingHandle me)
     {
-        if (!TakeBackMe() && _session.Objects.IsHeldBy(_instance!.ObjectId, me))
+        if (!TakeBackMe())
         {
-            _ = _session.ReleaseReference(_instance.ObjectId, me);
+            _ = _session.ReleaseReference(_instance!.ObjectId, me);
         }
     }
 
