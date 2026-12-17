@@ -59,7 +59,7 @@ internal sealed class CodeActionService(
 /// A diagnostic fixed by edits its analyzer made is offered each fix as a quick fix, in the analyzer's order, with its edits as they are, for the version of
 /// the document they were made of: a fix of another version is not offered. Only the first is preferred, and not when it changes what the code does. A
 /// diagnostic fixed by a refactoring this server makes is offered the refactoring for its range, as a selection of that range is: as a quick fix, as any other
-/// fix, and as the refactoring under its own kind to a client that asks for the refactorings only. No refactoring is a fix of a module the program reads from
+/// fix, and as the refactoring under its own kind to a client that asks for the refactorings only. No refactoring is offered as a fix of a split module, which the program reads from
 /// its live lines.
 /// </para>
 /// <para>
