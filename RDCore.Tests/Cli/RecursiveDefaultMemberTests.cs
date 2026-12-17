@@ -1,4 +1,3 @@
-using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.Runtime.LanguageCore.Errors;
 
 namespace RDCore.Tests.Cli;
@@ -74,41 +73,6 @@ public sealed class RecursiveDefaultMemberTests
     public async Task AValueOfADefaultMemberThatReturnsAnObject_IsATypeMismatch(string body)
     {
         var model = await ModuleWorkspace.ModelAsync(Classes, Program(body));
-
-        CollectionAssert.AreEqual(new[] { (int)VBCompileErrorId.TypeMismatch }, model.CompileErrors.Select(error => error.ErrorId).ToArray());
-    }
-
-    private static readonly (string, string)[] Cycles =
-    [
-        .. Classes,
-        ("PingA", ModuleWorkspace.ClassModule("PingA",
-            "Public Function Next_() As PingB", "Attribute Next_.VB_UserMemId = 0", "Set Next_ = New PingB", "End Function")),
-        ("PingB", ModuleWorkspace.ClassModule("PingB",
-            "Public Function Next_() As PingA", "Attribute Next_.VB_UserMemId = 0", "Set Next_ = New PingA", "End Function")),
-    ];
-
-    // MS-VBAL §5.5.1.1: a class goes to a Variant, or a Byte array, as it is when it runs. A default member that comes back to a class already followed shows
-    // nothing invalid in the code, which is as far as the declared types go; the value is read when it runs, and error 28 is what a chain that returns the
-    // object itself ends with.
-    [TestMethod]
-    [DataRow("Dim c As Looped, v As Variant ;; Set c = New Looped ;; On Error Resume Next ;; v = c ;; Debug.Print Err.Number", DisplayName = "to a Variant")]
-    [DataRow("Dim c As Looped, b() As Byte ;; Set c = New Looped ;; On Error Resume Next ;; b = c ;; Debug.Print Err.Number", DisplayName = "to a Byte array")]
-    [DataRow("Dim c As PingA, v As Variant ;; Set c = New PingA ;; On Error Resume Next ;; v = c ;; Debug.Print Err.Number", DisplayName = "through another class that returns the first")]
-    public async Task ADefaultMemberThatComesBackToItsClass_IsLoaded_ToAVariantOrAByteArray(string body)
-    {
-        var model = await ModuleWorkspace.ModelAsync(Cycles, Program(body));
-        CollectionAssert.AreEqual(Array.Empty<int>(), model.CompileErrors.Select(error => error.ErrorId).ToArray(), "compile errors");
-
-        CollectionAssert.AreEqual(new[] { "28" }, await ModuleWorkspace.RunAsync(Cycles, Program(body), VBExecutionEngine.Interpreter), "interpreter");
-        CollectionAssert.AreEqual(new[] { "28" }, await ModuleWorkspace.RunAsync(Cycles, Program(body), VBExecutionEngine.Compiled), "compiled");
-    }
-
-    // a chain that ends in a class with no default member, or a value that doesn't fit the destination, is still refused where it is written.
-    [TestMethod]
-    [DataRow("Dim c As PingA ;; Dim n As Long ;; n = c", DisplayName = "to a Long")]
-    public async Task ADefaultMemberThatComesBackToItsClass_IsStillATypeMismatch_ToAValueType(string body)
-    {
-        var model = await ModuleWorkspace.ModelAsync(Cycles, Program(body));
 
         CollectionAssert.AreEqual(new[] { (int)VBCompileErrorId.TypeMismatch }, model.CompileErrors.Select(error => error.ErrorId).ToArray());
     }

@@ -1,11 +1,9 @@
-﻿using System.Collections.Immutable;
-using RDCore.SDK.Model.AST.Abstract;
+﻿using RDCore.SDK.Model.AST.Abstract;
 using RDCore.SDK.Model.Errors;
 using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Model.Types;
 using RDCore.SDK.Model.Types.Abstract;
 using RDCore.SDK.Model.Types.Complex;
-using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Semantics.Flags;
 using RDCore.Runtime.LanguageCore.Static.Abstract;
 using RDCore.SDK.Semantics;
@@ -70,7 +68,7 @@ public record class LetCoercionStaticSemantics : StaticSemantics
                 string.Format(Exceptions.VBCompileError_UserDefinedTypeNotCoercibleToVariant_Verbose, record)));
         }
 
-        return !IsLetCoercionInvalid(sourceType, destinationType, context.Resolver, [])
+        return !IsLetCoercionInvalid(sourceType, destinationType)
             ? StaticSemanticsEvaluationResult.Success(destinationType)
             : StaticSemanticsEvaluationResult.Error(GetStaticCoercionTypeMismatchErrorInfo(expression, operandDeclaredTypes));
     }
@@ -83,7 +81,7 @@ public record class LetCoercionStaticSemantics : StaticSemantics
     };
 
     // the double negatives follow the specification's own wording, deliberately.
-    private static bool IsLetCoercionInvalid(VBType source, VBType destination, ISymbolResolver? resolver, ImmutableHashSet<string> followed) => source switch
+    private static bool IsLetCoercionInvalid(VBType source, VBType destination) => source switch
     {
         VBType when destination is VBFixedSizeArrayType => true,
         INumericType or VBBooleanType or VBDateType when destination is VBResizableByteArrayType => true,
@@ -91,7 +89,7 @@ public record class LetCoercionStaticSemantics : StaticSemantics
         VBType and not VBUserDefinedType and not VBVariantType when destination is VBUserDefinedType => true,
         VBType and not VBVariantType when destination is VBObjectType or VBClassType => true,
         // a class to a value type is its default member's value, which ObjectValueStaticSemantics checks first, saying what MS-VBA does where it differs.
-        VBClassType type when IsDefaultMemberInvalid(type, destination, resolver, followed) => true,
+        VBClassType type when type.DefaultMember is null || IsLetCoercionInvalid(type.DefaultMember.ResolvedType, destination) => true,
         VBFixedSizeArrayType or VBResizableArrayType and not VBResizableByteArrayType
             when destination is not VBVariantType && (destination is not VBArrayType
                 || destination is VBResizableArrayType dstArray && source is VBArrayType srcArray && !IsSameItemType(dstArray.ItemType, srcArray.ItemType)) => true,
@@ -112,21 +110,6 @@ public record class LetCoercionStaticSemantics : StaticSemantics
 
         _ => false
     };
-
-    // a class's default member's value is let-coerced to the destination in turn. A type holds the classes it names as they were when it was made, a copy of
-    // its own class without the default member among them, so each class is read as the composition has it now, and followed once, by its address: a chain
-    // that comes back to a class it has been through shows nothing invalid, and is read when it runs.
-    private static bool IsDefaultMemberInvalid(VBClassType declared, VBType destination, ISymbolResolver? resolver, ImmutableHashSet<string> followed)
-    {
-        var type = CurrentTypes.Of(resolver, declared);
-        if (type.DefaultMember is not { } member)
-        {
-            return true;
-        }
-
-        var address = type.Symbol.Uri.AbsoluteUri;
-        return !followed.Contains(address) && IsLetCoercionInvalid(member.ResolvedType, destination, resolver, followed.Add(address));
-    }
 
     // the element types of two arrays are the same type when they are: a class is the same class when it is the same class module, whichever of
     // the records that describe it each array was declared with - one built when the module's symbols were read, another when a declaration's
