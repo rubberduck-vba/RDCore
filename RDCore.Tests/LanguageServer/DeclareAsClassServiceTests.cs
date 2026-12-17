@@ -332,7 +332,7 @@ public sealed class DeclareAsClassServiceTests
         };
 
         var handler = Handler(Workspace(program), resolvesEdits: resolvesEdits);
-        var action = (await ActionsAsync(handler, only, new Range(at.Start.Line, 0, at.Start.Line, 0), diagnostic)).Single();
+        var action = (await ActionsAsync(handler, only, new Range(at.Start.Line, at.Start.Character, at.Start.Line, at.Start.Character), diagnostic)).Single();
         if (resolvesEdits)
         {
             Assert.IsNull(action.Edit, "premise: the edit is made when the action is resolved");

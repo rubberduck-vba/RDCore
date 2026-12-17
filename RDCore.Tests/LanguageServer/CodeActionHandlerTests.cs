@@ -381,24 +381,25 @@ public sealed class CodeActionHandlerTests
         Assert.IsEmpty(everything.Where(action => action.Title == ExtractMethodService.Title(RefactoringKinds.ExtractMethod)));
     }
 
-    // a program of the BASIC is stored by its line numbers: what is written in new lines is not a fix of it, though it is offered where a module is.
+    // a program of the BASIC is stored by its line numbers: what is written in new lines is not a fix of it, though it is offered where a module is, and to a client
+    // that asks for the refactorings.
     [TestMethod]
-    [DataRow("Main.rdc", "10 total = 2\r\n20 Debug.Print total\r\n", 0, DisplayName = "a program: no fix that writes lines")]
-    [DataRow("Gen.bas", "Attribute VB_Name = \"Gen\"\r\nOption Explicit\r\nPublic Sub Main()\r\n    total = 2\r\n    Debug.Print total\r\nEnd Sub\r\n", 1, DisplayName = "a module: the fix is offered")]
-    public async Task ACompileErrorFixedByWritingWhatTheCodeUses_IsNoQuickFix_OnAProgram(string name, string text, int expected)
+    [DataRow("Main.rdc", "10 Foo 1\r\n", "quickfix", 0, DisplayName = "a program, asked for the fixes: none")]
+    [DataRow("Main.rdc", "10 Foo 1\r\n", RefactoringKinds.GenerateFromUse, 1, DisplayName = "a program, asked for the refactorings: offered")]
+    [DataRow("Gen.bas", "Attribute VB_Name = \"Gen\"\r\nOption Explicit\r\nPublic Sub Main()\r\n    Foo 1\r\nEnd Sub\r\n", "quickfix", 1, DisplayName = "a module, asked for the fixes: offered")]
+    public async Task ACompileErrorFixedByWritingWhatTheCodeUses_IsNoQuickFix_OnAProgram(string name, string text, string only, int expected)
     {
         _generates = true;
         Hold(new WorkspaceDocument(name, Root, text, version: 1));
-        var first = text.IndexOf("total", StringComparison.Ordinal);
+        var first = text.IndexOf("Foo", StringComparison.Ordinal);
         var line = text[..first].Count(character => character == '\n');
         var column = first - (text.LastIndexOf('\n', first) + 1);
-        var range = new Range(line, column, line, column + 5);
-        var diagnostic = new Diagnostic { Range = range, Code = "VBC09302", Source = "RDCore", Message = "not defined" };
+        var range = new Range(line, column, line, column + 3);
+        var diagnostic = new Diagnostic { Range = range, Code = "VBC09331", Source = "RDCore", Message = "not defined" };
 
-        var actions = await ActionsAsync(DocumentUri.From(Path.Combine(Root, name)), range, [CodeActionKind.QuickFix], diagnostic);
+        var actions = await ActionsAsync(DocumentUri.From(Path.Combine(Root, name)), range, [new CodeActionKind(only)], diagnostic);
 
-        Assert.AreEqual(expected, actions.Count(action => action.Kind == CodeActionKind.QuickFix && action.Title.Contains("'total'", StringComparison.Ordinal)),
-            string.Join(" | ", actions.Select(action => action.Title)));
+        Assert.AreEqual(expected, actions.Count(action => action.Title.Contains("'Foo'", StringComparison.Ordinal)), string.Join(" | ", actions.Select(action => action.Title)));
     }
 
     // the module of a document the editor reads as written, and the program from its live lines when asked to.
