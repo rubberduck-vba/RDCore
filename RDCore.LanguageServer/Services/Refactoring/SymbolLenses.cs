@@ -63,7 +63,7 @@ public static class SymbolLenses
         {
             var lens = new SymbolLens(member.Name, member.NameRange!.Value);
             lenses.Add(lens);
-            if (NameOccurrences.DeclaredBy(context, module, member) is not { } declared)
+            if (NameOccurrences.DeclaredBy(context, module, member) is not VBTypeMemberSymbol declared)
             {
                 continue;
             }

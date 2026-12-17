@@ -307,8 +307,26 @@ public sealed class InterfaceCallReferencesTests
 
     private static readonly string Twin = Class("Twin", "Option Explicit", "Implements IA", "Implements IA_B", "Private Sub IA_B_X()", "End Sub");
 
+    // members whose parameter or local has their own name: the name at the declaration is found as that parameter or local, not as the member, so they have no Implementations lens.
+    private static readonly string Hidden = Class("Hidden", "Option Explicit",
+        "Public Property Let Name(ByVal Name As String)",
+        "End Property",
+        "Public Sub Move()",
+        "    Dim Move As Long",
+        "End Sub",
+        "Public Sub Visible()",
+        "End Sub");
+
+    private static readonly string HiddenImpl = Class("HiddenImpl", "Option Explicit", "Implements Hidden",
+        "Private Property Let Hidden_Name(ByVal Name As String)",
+        "End Property",
+        "Private Sub Hidden_Move()",
+        "End Sub",
+        "Private Sub Hidden_Visible()",
+        "End Sub");
+
     private static readonly (string Name, string Source)[] Hierarchy =
-        [("IBase", IBase), ("Mid", Mid), ("Leaf", Leaf), ("IBranch", IBranch), ("Branched", Branched), ("Plain", Plain), ("IA", IA), ("IA_B", IAB), ("Twin", Twin)];
+        [("IBase", IBase), ("Mid", Mid), ("Leaf", Leaf), ("IBranch", IBranch), ("Branched", Branched), ("Plain", Plain), ("IA", IA), ("IA_B", IAB), ("Twin", Twin), ("Hidden", Hidden), ("HiddenImpl", HiddenImpl)];
 
     // the lenses are written as they are, the whole list at once: a mismatch shows both.
     private static void AreLenses(string[] expected, string[] actual)
@@ -433,4 +451,14 @@ public sealed class InterfaceCallReferencesTests
             "Private Sub IA_B_X(): Implements IA.B_X, at IA: Public Sub B_X()",
             "Private Sub IA_B_X(): Implements IA_B.X, at IA_B: Public Sub X()",
         ], LensesOf(Workspace(Hierarchy), "Twin"));
+
+    [TestMethod]
+    public void AMemberWithAParameterOrALocalOfItsOwnName_HasNoImplementationsLens_AsTheOthersDo()
+        => AreLenses(
+        [
+            "Public Property Let Name(ByVal Name As String): References",
+            "Public Sub Move(): References",
+            "Public Sub Visible(): References",
+            "Public Sub Visible(): Implementations",
+        ], LensesOf(Workspace(Hierarchy), "Hidden"));
 }
