@@ -651,6 +651,22 @@ public sealed class SymbolRenameTests
         Assert.AreEqual(Raiser(expected), Renamed(context, Rename(context, "Raiser", line, text, newName), "Raiser"));
     }
 
+    // the event's name gives no handler the variable of that name, which a call of its members is told by.
+    [TestMethod]
+    public void ACallOfAnObjectOfAnotherClass_IsNotRenamed_WhereAnEventOfTheVariablesNameIsRaised()
+    {
+        var context = Compose(
+            ("Widget", Lines("VERSION 1.0 CLASS", "BEGIN", "  MultiUse = -1  'True", "END", "Attribute VB_Name = \"Widget\"", "Public Sub Foo()", "End Sub")),
+            ("Other", Lines("VERSION 1.0 CLASS", "BEGIN", "  MultiUse = -1  'True", "END", "Attribute VB_Name = \"Other\"", "Public Sub Foo()", "End Sub")),
+            ("Raiser", Lines("VERSION 1.0 CLASS", "BEGIN", "  MultiUse = -1  'True", "END", "Attribute VB_Name = \"Raiser\"", "Public Event Spun()", "Public Sub Go()",
+                "    Dim Spun As Object", "    Set Spun = New Widget", "    Spun.Foo", "    RaiseEvent Spun", "End Sub")));
+
+        var plan = Rename(context, "Other", "Public Sub Foo", "Foo", "Bar");
+
+        Assert.IsTrue(plan.IsValid);
+        Assert.AreEqual("Other", SymbolUri.ModuleNameOf(Assert.ContainsSingle(plan.Edits).Module));
+    }
+
     [TestMethod]
     [DataRow("Private WithEvents source", "source", DisplayName = "at its declaration")]
     [DataRow("Private Sub source_Spun", "source", DisplayName = "at the part of a handler's name that is the variable's")]

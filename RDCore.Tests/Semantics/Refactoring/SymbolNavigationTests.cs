@@ -605,4 +605,17 @@ public sealed class SymbolNavigationTests
         CollectionAssert.AreEqual(new[] { "Changed", "n" },
             NameOccurrences.NamesIn(context.Modules.Single(module => module.Module.Fragment == "#Spinner"), new SourceRange(line, 0, line + 1, 0)).ToArray());
     }
+
+    // the types of a variable are none of an event's, declared or not.
+    [TestMethod]
+    public void TheNameARaiseEventWrites_HasNoCandidateTypes()
+    {
+        var context = Compose(("Source", Lines(
+            "VERSION 1.0 CLASS", "BEGIN", "  MultiUse = -1  'True", "END", "Attribute VB_Name = \"Source\"", "Public Sub Go()", "    Dim Total As Object", "    Set Total = New Source",
+            "    RaiseEvent Total", "End Sub")));
+        NameCandidate? Candidates(string line) => NameCandidates.At(context, ModuleUri("Source"), At(context, "Source", line, "Total"), document: null, described: null);
+
+        Assert.IsNotNull(Candidates("Set Total"), "the variable has some");
+        Assert.IsNull(Candidates("RaiseEvent Total"));
+    }
 }

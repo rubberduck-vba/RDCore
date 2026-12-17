@@ -758,6 +758,17 @@ public sealed class UnusedDeclarationAnalyzerTests
         CollectionAssert.AreEqual(await ModuleWorkspace.RunAsync([], program), await ModuleWorkspace.RunAsync([], fixedProgram), "the program prints the same");
     }
 
+    // MS-VBAL §5.4.2.20: an event of the function's name does not use its return value.
+    [TestMethod]
+    public async Task AFunctionThatRaisesAnEventOfItsName_CanBeMadeASub()
+    {
+        var finding = Assert.ContainsSingle(await ClassAsync(new FunctionReturnValueAlwaysDiscardedAnalyzer(), "Raiser",
+            "Public Event Changed()", "Public Sub Go()", "    Changed", "End Sub",
+            "Private Function Changed() As Long", "    RaiseEvent Changed", "    Changed = 1", "End Function"));
+
+        Assert.IsNotNull(finding.Fixes);
+    }
+
     // MS-VBAL §5.4.2.20: the event keeps its name.
     [TestMethod]
     public async Task TheFix_LeavesTheNameOfAnEventOfTheParametersName()

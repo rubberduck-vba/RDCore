@@ -271,7 +271,9 @@ internal static class InlineCall
     {
         foreach (var child in node.Children)
         {
-            if (child == call || child is StatementNode)
+            // the name of the event a RaiseEvent raises is not evaluated (MS-VBAL §5.4.2.20).
+            if (child == call || child is StatementNode
+                || node is KeywordStatementNode { Token: Tokens.RaiseEvent } raise && ReferenceEquals(child, raise.Inputs[0]))
             {
                 continue;
             }

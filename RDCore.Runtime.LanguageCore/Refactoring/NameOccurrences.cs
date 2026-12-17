@@ -175,9 +175,8 @@ internal sealed record class NameOccurrences(IReadOnlyList<NameOccurrence> Occur
     public static IEnumerable<SimpleNameExpressionNode> ScopedNamesOf(SyntaxNode node)
     {
         var nodes = node.Descendants().ToList();
-        var events = nodes.OfType<KeywordStatementNode>().Where(statement => statement.Token == Tokens.RaiseEvent).SelectMany(raise => raise.Inputs.Take(1));
-        var others = nodes.OfType<MemberAccessExpressionNode>().Select(access => (SyntaxNode)access.Member).Concat(events)
-            .ToHashSet(ReferenceEqualityComparer.Instance);
+        var others = StatementStaticSemanticsEvaluator.RaisedNamesIn(nodes.Prepend(node));
+        others.UnionWith(nodes.OfType<MemberAccessExpressionNode>().Select(access => access.Member));
         return nodes.OfType<SimpleNameExpressionNode>().Where(name => !others.Contains(name));
     }
 

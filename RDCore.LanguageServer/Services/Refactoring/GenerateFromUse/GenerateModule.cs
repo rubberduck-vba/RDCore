@@ -128,7 +128,9 @@ internal static partial class GenerateFromUsePlanner
     private static string? NameUsedAt(RenameModule source, SourcePosition position)
     {
         var nodes = source.Syntax.Descendants().Where(node => Contains(node.SourceLocation.Range, position)).ToList();
-        return nodes.OfType<SimpleNameExpressionNode>().OrderByDescending(node => node.SourceLocation.Range.Start).FirstOrDefault()?.IdentifierName
+        var raised = StatementStaticSemanticsEvaluator.RaisedNamesIn(nodes);
+        return nodes.OfType<SimpleNameExpressionNode>().Where(name => !raised.Contains(name))
+                .OrderByDescending(node => node.SourceLocation.Range.Start).FirstOrDefault()?.IdentifierName
             ?? nodes.OfType<AsTypeExpressionNode>().FirstOrDefault(node => node.QualifierName is null)?.TypeName;
     }
 

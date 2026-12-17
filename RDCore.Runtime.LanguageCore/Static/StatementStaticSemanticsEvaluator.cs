@@ -923,6 +923,11 @@ public static class StatementStaticSemanticsEvaluator
             .FirstOrDefault(outer => outer.Kind == LexicalScopeKind.Module)?
             .DeclaredAs(eventName.IdentifierName).OfType<VBEventMemberSymbol>().FirstOrDefault();
 
+    // the names among the nodes that a RaiseEvent names its event with (MS-VBAL §5.4.2.20): what reads the names of a tree as those of values leaves them out.
+    internal static HashSet<SyntaxNode> RaisedNamesIn(IEnumerable<SyntaxNode> nodes)
+        => nodes.OfType<KeywordStatementNode>().Where(statement => statement.Token == Tokens.RaiseEvent)
+            .SelectMany(raise => raise.Inputs.Take(1)).ToHashSet<SyntaxNode>(ReferenceEqualityComparer.Instance);
+
     // MS-VBAL §5.3.1.11, for each mapped parameter: a class or Object parameter takes an argument of a specific class or
     // Object, and a ByVal one a Variant too; a ByRef parameter of any other type but Variant takes an argument of exactly
     // its declared type, an Enum being the declared type Long (§5.2.3.4). Null when the argument is compatible, or not
@@ -1155,10 +1160,6 @@ public static class StatementStaticSemanticsEvaluator
     private static void FindNamesUsedBeforeTheirReDim(StaticEvaluationContext context, StatementBlock block, Walk walk)
     {
         var nodes = block.Children.SelectMany(OutsideArrayBounds).ToList();
-
-        // the name of the event a RaiseEvent raises does not use the array (MS-VBAL §5.4.2.20).
-        var raised = nodes.OfType<KeywordStatementNode>().Where(statement => statement.Token == Tokens.RaiseEvent)
-            .SelectMany(raise => raise.Inputs.Take(1)).ToHashSet(ReferenceEqualityComparer.Instance);
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var redim in nodes.OfType<RedimDeclarationNode>())
         {
@@ -1169,6 +1170,7 @@ public static class StatementStaticSemanticsEvaluator
             }
 
             var at = redim.SourceLocation.Range.Start;
+            var raised = RaisedNamesIn(nodes);
             var usedBefore = nodes.OfType<SimpleNameExpressionNode>()
                 .Where(used => used.SourceLocation.Range.Start < at && !raised.Contains(used) && string.Equals(used.IdentifierName, name.IdentifierName,
                     StringComparison.OrdinalIgnoreCase))

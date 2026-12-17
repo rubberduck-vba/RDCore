@@ -292,4 +292,24 @@ public sealed class InlineMemberServiceTests
 
         StringAssert.Contains(Edited(answer, "Raiser.cls", Raiser), "    x = Changed\r\n    RaiseEvent Changed(x)\r\nEnd Sub\r\n");
     }
+
+    // the statement that holds the call raises an event: its name is not evaluated, and is not the local given to the call.
+    [TestMethod]
+    [DataRow("    F = x + 1", DisplayName = "a function that is one value")]
+    [DataRow("    Dim y As Long\r\n    y = x + 1\r\n    F = y", DisplayName = "a function whose body runs before the statement")]
+    public async Task ACallGivenToAnEventOfTheNameOfALocal_IsInlined(string body)
+    {
+        var raiser =
+            "VERSION 1.0 CLASS\r\nBEGIN\r\n  MultiUse = -1  'True\r\nEND\r\nAttribute VB_Name = \"Raiser\"\r\nOption Explicit\r\n" +
+            "Public Event Changed(ByVal amount As Long)\r\n" +
+            "Public Sub Run()\r\n    Dim Changed As Long\r\n    RaiseEvent Changed(F(Changed))\r\nEnd Sub\r\n" +
+            $"Private Function F(ByVal x As Long) As Long\r\n{body}\r\nEnd Function\r\n";
+        var service = ServiceOf(new WorkspaceDocument("Raiser.cls", Root, raiser, version: 1));
+
+        var answer = await service.ApplyAsync(Document("Raiser.cls"), new SourcePosition(9, 24), [], [], CancellationToken.None);
+
+        var text = Edited(answer, "Raiser.cls", raiser);
+        StringAssert.Contains(text, "    RaiseEvent Changed(");
+        Assert.DoesNotContain("F(Changed)", text);
+    }
 }
