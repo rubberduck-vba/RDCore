@@ -57,7 +57,7 @@ public sealed class CompiledGiveUpTests
     [DataRow("R = Len(CStr(W(1))) + P.V", " 6 | 1 ", DisplayName = "an element of an array of Variants")]
     [DataRow("R = VarType(X) + P.V", " 8 | 1 ", DisplayName = "the type of what it returns")]
     [DataRow("If Len(CStr(X)) + P.V = 6 Then R = 7", " 7 | 1 ", DisplayName = "a condition")]
-    [DataRow("Take Len(CStr(X)), P.V", " 1  5  0 | 1 ", DisplayName = "an argument")]
+    [DataRow("Take P.V, Len(CStr(X))", " 5  1  0 | 1 ", DisplayName = "an argument")]
     [DataRow("P.N = Len(CStr(X)) + P.V: R = P.N", " 6 | 1 ", DisplayName = "a Let of a field")]
     public async Task ADefaultMemberALibraryFunctionReads_IsReadOnce(string body, string expected)
         => await AssertAlikeAsync(Module([
