@@ -134,9 +134,10 @@ public sealed class CompiledSetDestroyTests
                 "    Set Kept = Given",
                 "End Sub"))]);
 
-    // an object that handles another's events stops handling them when it is destroyed: the second event finds no handler.
+    // an object that handles another's events stops handling them when it is destroyed: the second event finds no handler. The only object the listener
+    // holds is the ticker, which the program's T holds too, so destroying the listener lets go of nothing else and compiled code runs the Set.
     [TestMethod]
-    public async Task ASetThatDestroysAWithEventsSubscriber_IsTheInterpreters()
+    public async Task ASetThatDestroysAWithEventsSubscriber_IsCompiledCodes_WhenTheTickerIsHeldElsewhere()
         => await AssertAlikeAsync(Program(
             "Public Sub Main()",
             "    Work",
@@ -151,7 +152,7 @@ public sealed class CompiledSetDestroyTests
             "    Set L = Nothing",
             "    T.Fire",
             "    Debug.Print \"end\"",
-            "End Sub"), [("Work", 1)], classes: [
+            "End Sub"), [("Work", 0)], classes: [
                 ("Ticker", ModuleWorkspace.ClassModule("Ticker", "Option Explicit",
                     "Public Event Ticked()",
                     "Public Sub Fire()",
