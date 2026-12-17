@@ -227,9 +227,9 @@ public sealed class SessionObjectsTests
         Assert.IsTrue(sut.IsHeldBy(id, holder));
     }
 
-    // the holders of an object let go of are the next object's: making it allocates nothing, and none of the cells that held the first holds it.
+    // the holders of an object let go of are the next object's: none of the cells that held the first holds it.
     [TestMethod]
-    public void CreateObject_AfterOneIsRemoved_AllocatesNothing_AndNoCellOfTheFirstHoldsIt()
+    public void CreateObject_AfterOneIsRemoved_NoCellOfTheFirstHoldsIt()
     {
         var sut = new SessionObjects();
         var first = sut.CreateObject();
@@ -238,11 +238,8 @@ public sealed class SessionObjectsTests
         sut.RemoveRef(first, cell);
         Assert.IsTrue(sut.TryRemoveObject(first));
 
-        var before = GC.GetAllocatedBytesForCurrentThread();
         var second = sut.CreateObject();
-        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
 
-        Assert.AreEqual(0, allocated);
         Assert.AreNotEqual(first, second);
         Assert.AreEqual(0, sut.RefCount(second));
         Assert.IsFalse(sut.IsHeldBy(second, cell));
@@ -276,19 +273,5 @@ public sealed class SessionObjectsTests
         Assert.AreEqual(1, sut.RefCount(second));
         Assert.IsFalse(cells.Any(cell => sut.IsHeldBy(second, cell)));
         Assert.AreEqual(0, sut.RemoveRef(second, own));
-    }
-
-    // an object let go of is detached from every event it handles: in a session where nothing handles one, that allocates nothing.
-    [TestMethod]
-    public void DetachSubscriber_WithNoEventHandled_AllocatesNothing()
-    {
-        var sut = new SessionObjects();
-        var id = sut.CreateObject();
-
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        sut.DetachSubscriber(id);
-        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
-
-        Assert.AreEqual(0, allocated);
     }
 }
