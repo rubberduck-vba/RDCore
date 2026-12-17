@@ -59,8 +59,8 @@ internal sealed class CodeActionService(
 /// A diagnostic fixed by edits its analyzer made is offered each fix as a quick fix, in the analyzer's order, with its edits as they are, for the version of
 /// the document they were made of: a fix of another version is not offered. Only the first is preferred, and not when it changes what the code does. A
 /// diagnostic fixed by a refactoring this server makes is offered the refactoring for its range, as a selection of that range is: as a quick fix, as any other
-/// fix, and as the refactoring under its own kind to a client that asks for the refactorings only. A refactoring that writes lines is not a fix of a program of
-/// the BASIC, which is stored by its line numbers, nor of a module the program reads from its live lines.
+/// fix, and as the refactoring under its own kind to a client that asks for the refactorings only. No refactoring is a fix of a module the program reads from
+/// its live lines.
 /// </para>
 /// <para>
 /// A diagnostic fixed by a change of the project (<see cref="ProjectFix"/>) is offered a quick fix that is a command this server runs
@@ -175,12 +175,10 @@ internal sealed class CodeActions(
             && (only is not { Count: > 0 }
                 || only.Any(asked => kind.ToString() == asked || kind.ToString().StartsWith(asked + ".", StringComparison.Ordinal)));
 
-        // the kind a refactoring that fixes a diagnostic is offered under: a quick fix, as any other fix, unless the client asks for the refactorings only. A program
-        // of the BASIC is stored by its line numbers, so one that writes or moves lines is not a fix of it.
-        var isProgram = BasicProgramText.IsProgram(request.TextDocument.Uri.GetFileSystemPath());
-        CodeActionKind[] FixKind(CodeActionKind refactoring, bool writesLines = true)
+        // the kind a refactoring that fixes a diagnostic is offered under: a quick fix, as any other fix, unless the client asks for the refactorings only.
+        CodeActionKind[] FixKind(CodeActionKind refactoring)
             => split ? []
-             : IsAsked(CodeActionKind.QuickFix) && !(writesLines && isProgram) ? [CodeActionKind.QuickFix]
+             : IsAsked(CodeActionKind.QuickFix) ? [CodeActionKind.QuickFix]
              : IsAsked(refactoring) ? [refactoring]
              : [];
 
@@ -237,7 +235,7 @@ internal sealed class CodeActions(
 
             // a CreateObject call of a class the project references is declared as its class, and written as New, preferred.
             if (fixes?.Refactoring?.Kind is RefactoringKinds.DeclareAsClass
-                && FixKind(CodeActionHandler.RefactorDeclareAsClass, writesLines: false) is [var declareKind])
+                && FixKind(CodeActionHandler.RefactorDeclareAsClass) is [var declareKind])
             {
                 var diagnosed = new SourceRange(
                     diagnostic.Range.Start.Line, diagnostic.Range.Start.Character, diagnostic.Range.End.Line, diagnostic.Range.End.Character);

@@ -76,9 +76,6 @@ public sealed class CodeActionHandlerTests
             .Returns(call => Task.FromResult(new ModuleParser().Parse(call.Arg<Uri>(), call.Arg<string>())));
     }
 
-    // whether the handler writes what the code uses from its use (the compile errors that say it is not defined are fixed by it).
-    private bool _generates;
-
     private CodeActionHandler Sut()
     {
         var handler = Handler();
@@ -97,8 +94,7 @@ public sealed class CodeActionHandlerTests
         return new CodeActionHandler(rename, _documents, new System.IO.Abstractions.TestingHelpers.MockFileSystem(),
             new ExtractMethodService(rename, _parsing, AppOptions(), NoEditorDiagnostics.Service()),
             new MoveMemberService(rename, _parsing), _capabilities, new OmniSharp.Extensions.LanguageServer.Protocol.Serialization.LspSerializer(), _projectFiles,
-            _libraries, closerToUsage: new MoveCloserToUsageService(rename), parameterReorder: new ParameterReorderService(rename),
-            generateFromUse: _generates ? new GenerateFromUseService(rename, _parsing, new System.IO.Abstractions.TestingHelpers.MockFileSystem()) : null);
+            _libraries, closerToUsage: new MoveCloserToUsageService(rename), parameterReorder: new ParameterReorderService(rename));
     }
 
     private static IOptions<SdkAppOptions> AppOptions()
@@ -379,27 +375,6 @@ public sealed class CodeActionHandlerTests
 
         Assert.IsEmpty(asked.Where(action => action.Title == ExtractMethodService.Title(RefactoringKinds.ExtractMethod)));
         Assert.IsEmpty(everything.Where(action => action.Title == ExtractMethodService.Title(RefactoringKinds.ExtractMethod)));
-    }
-
-    // a program of the BASIC is stored by its line numbers: what is written in new lines is not a fix of it, though it is offered where a module is, and to a client
-    // that asks for the refactorings.
-    [TestMethod]
-    [DataRow("Main.rdc", "10 Foo 1\r\n", "quickfix", 0, DisplayName = "a program, asked for the fixes: none")]
-    [DataRow("Main.rdc", "10 Foo 1\r\n", RefactoringKinds.GenerateFromUse, 1, DisplayName = "a program, asked for the refactorings: offered")]
-    [DataRow("Gen.bas", "Attribute VB_Name = \"Gen\"\r\nOption Explicit\r\nPublic Sub Main()\r\n    Foo 1\r\nEnd Sub\r\n", "quickfix", 1, DisplayName = "a module, asked for the fixes: offered")]
-    public async Task ACompileErrorFixedByWritingWhatTheCodeUses_IsNoQuickFix_OnAProgram(string name, string text, string only, int expected)
-    {
-        _generates = true;
-        Hold(new WorkspaceDocument(name, Root, text, version: 1));
-        var first = text.IndexOf("Foo", StringComparison.Ordinal);
-        var line = text[..first].Count(character => character == '\n');
-        var column = first - (text.LastIndexOf('\n', first) + 1);
-        var range = new Range(line, column, line, column + 3);
-        var diagnostic = new Diagnostic { Range = range, Code = "VBC09331", Source = "RDCore", Message = "not defined" };
-
-        var actions = await ActionsAsync(DocumentUri.From(Path.Combine(Root, name)), range, [new CodeActionKind(only)], diagnostic);
-
-        Assert.AreEqual(expected, actions.Count(action => action.Title.Contains("'Foo'", StringComparison.Ordinal)), string.Join(" | ", actions.Select(action => action.Title)));
     }
 
     // the module of a document the editor reads as written, and the program from its live lines when asked to.
