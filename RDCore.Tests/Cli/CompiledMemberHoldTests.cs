@@ -104,6 +104,35 @@ public sealed class CompiledMemberHoldTests
             "Private Sub Class_Terminate()",
             "    Closing 99",
             "End Sub")),
+        // a class with no Class_Terminate, whose record compiled code Sets by itself: the object each half of a pair holds is let go of with nothing else of
+        // the program looking at the stack.
+        ("Half", ModuleWorkspace.ClassModule("Half", "Option Explicit",
+            "Private Type State",
+            "    Id As Long",
+            "    Partner As Half",
+            "End Type",
+            "Private this As State",
+            "Public Sub Join(ByVal Other As Half, ByVal Id As Long)",
+            "    this.Id = Id",
+            "    Set this.Partner = Other",
+            "End Sub",
+            "Public Sub Cut()",
+            "    Set this.Partner = Nothing",
+            "End Sub",
+            "Public Function Number() As Long",
+            "    Number = this.Id",
+            "End Function",
+            "Public Function Ask(ByVal How As Long) As Long",
+            "    Ask = this.Partner.Answer(How)",
+            "End Function",
+            "Public Function Answer(ByVal How As Long) As Long",
+            "    If How = 1 Then Answer = Number()",
+            "    If How = 2 Then CutInside Else this.Partner.Cut",
+            "    Answer = Answer * 10 + this.Id",
+            "End Function",
+            "Private Sub CutInside()",
+            "    this.Partner.Cut",
+            "End Sub")),
         ("Listener", ModuleWorkspace.ClassModule("Listener", "Option Explicit",
             "Public WithEvents Source As Lost",
             "Private Sub Source_Gone(ByVal N As Long)",
@@ -159,6 +188,23 @@ public sealed class CompiledMemberHoldTests
     [DataRow("Lost.Id = 3: Set Holder = Lost: Set Lost = Nothing: Note 0, Holder.Direct(1): Note 1, Lost.Id", "10004 990004 4 10000", DisplayName = "it was the class's default instance")]
     public async Task AnObjectLetGoOfWhileItsMemberRuns_TerminatesOnceTheMemberReturned(string work, string expected)
         => await AssertAlikeAsync(Holding("    " + work), Classes, $"<{expected} >");
+
+    // the last holder is a field of another object's record, which compiled code lets go of while the member runs on its object: the object keeps what it
+    // holds until the member returned, also when a call of another of its members was over by then, or is the one that has it let go of.
+    [TestMethod]
+    [DataRow(0, "7", DisplayName = "by the member that was called on it")]
+    [DataRow(1, "77", DisplayName = "after another member of it ran")]
+    [DataRow(2, "7", DisplayName = "inside another member of it, which returns first")]
+    public async Task AnObjectCompiledCodeLetsGoOf_KeepsItsFieldsUntilItsMemberReturned(int how, string expected)
+        => await AssertAlikeAsync(Holding(
+            "    Dim First As Half",
+            "    Dim Second As Half",
+            "    Set First = New Half",
+            "    Set Second = New Half",
+            "    Second.Join First, 7",
+            "    First.Join Second, 5",
+            "    Set Second = Nothing",
+            $"    Note 0, First.Ask({how})"), Classes, $"<{expected} >");
 
     // the error leaves the member, which the object then goes with; the caller handles it after.
     [TestMethod]
