@@ -147,6 +147,22 @@ public sealed class SymbolNavigationTests
         Assert.AreEqual("Total", Selected(context, site));
     }
 
+    // MS-VBAL §5.6.12: the Enum, and its module, qualify a member of it.
+    [TestMethod]
+    [DataRow("Debug.Print Color.Red", DisplayName = "after its Enum")]
+    [DataRow("Debug.Print Paints.Color.Red", DisplayName = "after its module and its Enum")]
+    public void AMemberOfAnEnum_IsDefinedInTheEnum_HoweverItIsQualified(string line)
+    {
+        var context = Compose(
+            ("Paints", Module("Paints", "Public Enum Color", "    Red", "End Enum")),
+            ("Main", Module("Main", "Public Sub One()", $"    {line}", "End Sub")));
+
+        var site = SingleSite(context, "Main", line, "Red");
+
+        Assert.AreEqual("#Paints", site.Module.Fragment);
+        Assert.AreEqual(At(context, "Paints", "    Red", "Red").Line, site.SelectionRange.Start.Line);
+    }
+
     [TestMethod]
     public void AParameter_IsDefinedInTheSignature()
     {

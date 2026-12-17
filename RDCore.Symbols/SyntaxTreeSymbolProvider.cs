@@ -7,6 +7,7 @@ using RDCore.SDK.Model.Symbols.Abstract;
 using RDCore.SDK.Model.Symbols.VBProject;
 using RDCore.SDK.Model.Source;
 using RDCore.SDK.Model.Types;
+using RDCore.SDK.Model.Types.Complex;
 using RDCore.SDK.Platform;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Semantics;
@@ -342,9 +343,11 @@ public sealed class SyntaxTreeSymbolProvider(
                 }
                 break;
             case MemberKind.Enum:
-                var enumSymbol = builder.BuildEnum(member);
-                yield return enumSymbol;
-                foreach (var enumConst in builder.BuildEnumMembers(member, enumSymbol.Uri))
+                var enumSymbol = (VBEnumMemberSymbol)builder.BuildEnum(member);
+                var enumConsts = builder.BuildEnumMembers(member, enumSymbol.Uri).Cast<VBEnumConstMemberSymbol>().ToArray();
+                // the type carries its members, as a library's and the environment host's do: the name of the Enum qualifies them (MS-VBAL §5.6.12).
+                yield return enumSymbol with { ResolvedType = new VBEnumType(enumSymbol, enumConsts) };
+                foreach (var enumConst in enumConsts)
                 {
                     yield return enumConst;
                 }

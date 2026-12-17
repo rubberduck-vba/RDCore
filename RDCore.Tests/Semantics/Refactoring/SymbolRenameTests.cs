@@ -562,6 +562,81 @@ public sealed class SymbolRenameTests
     }
 
     [TestMethod]
+    [DataRow("Main", "Red = 1", "Crimson", DisplayName = "at its declaration")]
+    [DataRow("Other", "Debug.Print Billing.Main.Color.Red", "Crimson", DisplayName = "where it is qualified")]
+    [DataRow("Main", "Red = 1", "RED", DisplayName = "to its name in another case")]
+    public void AMemberOfAnEnum_IsRenamedHoweverItIsQualified(string module, string line, string newName)
+    {
+        // MS-VBAL §5.6.12: the Enum, its module and its project each qualify it.
+        static string Main(string red) => Module("Main",
+            "Public Enum Color",
+            $"    {red} = 1",
+            $"    Green = Color.{red} + 1",
+            "End Enum",
+            $"Private Const First As Long = Color.{red}");
+        static string Other(string red) => Module("Other",
+            $"Private levels(0 To Color.{red}) As Long",
+            $"Public Sub One(Optional ByVal c As Long = Main.Color.{red})",
+            "    Select Case c",
+            $"        Case {red}, Color.{red}",
+            $"            Debug.Print Main.{red}; Main.Color.{red}; COLOR.{red}",
+            "    End Select",
+            $"    Debug.Print Billing.Main.Color.{red}; Billing.{red}",
+            "End Sub");
+        var context = ComposeReferencing([], [("Main", Main("Red")), ("Other", Other("Red"))], projectName: "Billing");
+
+        var plan = Rename(context, module, line, "Red", newName);
+
+        Assert.AreEqual(Main(newName), Renamed(context, plan, "Main"));
+        Assert.AreEqual(Other(newName), Renamed(context, plan, "Other"));
+    }
+
+    [TestMethod]
+    public void AMemberOfAnEnum_IsNotRenamedAfterAnotherEnumsName_NorAfterAVariableNamedAsItsEnum()
+    {
+        static string Main(string red) => Module("Main",
+            "Public Enum Color",
+            $"    {red} = 1",
+            "End Enum",
+            "Public Enum Wine",
+            "    Red = 2",
+            "End Enum",
+            "Private Type Paint",
+            "    Red As Long",
+            "End Type",
+            "Public Sub One()",
+            $"    Debug.Print Color.{red}; Wine.Red",
+            "End Sub",
+            "Public Sub Two()",
+            "    Dim Color As Paint",
+            $"    Color.Red = Main.Color.{red}",
+            "End Sub");
+        var context = Compose(("Main", Main("Red")));
+
+        var plan = Rename(context, "Main", "Red = 1", "Red", "Crimson");
+
+        Assert.AreEqual(Main("Crimson"), Renamed(context, plan, "Main"));
+    }
+
+    [TestMethod]
+    [DataRow("Debug.Print Billing.Red", DisplayName = "the renamed member is written after its project")]
+    [DataRow("Debug.Print Billing.Rose", DisplayName = "the other is")]
+    public void AMemberOfAnEnum_IsNotRenamedToANameItsProjectHas_WhereTheProjectQualifiesEither(string line)
+    {
+        // MS-VBAL §5.6.12: a name after its project's is one that a single module of the project declares.
+        var context = ComposeReferencing([],
+        [
+            ("Main", Module("Main", "Public Enum Color", "    Red", "End Enum")),
+            ("Wines", Module("Wines", "Public Enum Wine", "    Rose", "End Enum")),
+            ("Other", Module("Other", "Public Sub One()", $"    {line}", "End Sub")),
+        ], projectName: "Billing");
+
+        var plan = Rename(context, "Main", "    Red", "Red", "Rose");
+
+        Assert.AreEqual(RenameRefusalKind.Conflict, plan.Refusal?.Kind);
+    }
+
+    [TestMethod]
     [DataRow("IShape", "Public Sub Draw", "Draw", DisplayName = "at its declaration")]
     [DataRow("Square", "Private Sub IShape_Draw", "Draw", DisplayName = "at the part of an implementation's name that is the member's")]
     [DataRow("Square", "    IShape_Draw", "Draw", DisplayName = "where an implementation is called")]
