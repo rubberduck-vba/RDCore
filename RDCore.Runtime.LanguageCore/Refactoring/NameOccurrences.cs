@@ -170,6 +170,17 @@ internal sealed record class NameOccurrences(IReadOnlyList<NameOccurrence> Occur
 
     public static LexicalScope ScopeOf(RenameContext context, RenameModule module, SourcePosition position) => ScopeAt(context, module, position);
 
+    // the names under a node that the scopes they are written in find (MS-VBAL §5.6.10): neither the member a member access names nor the event a RaiseEvent
+    // raises (MS-VBAL §5.4.2.20) is one, which no local hides.
+    public static IEnumerable<SimpleNameExpressionNode> ScopedNamesOf(SyntaxNode node)
+    {
+        var nodes = node.Descendants().ToList();
+        var events = nodes.OfType<KeywordStatementNode>().Where(statement => statement.Token == Tokens.RaiseEvent).SelectMany(raise => raise.Inputs.Take(1));
+        var others = nodes.OfType<MemberAccessExpressionNode>().Select(access => (SyntaxNode)access.Member).Concat(events)
+            .ToHashSet(ReferenceEqualityComparer.Instance);
+        return nodes.OfType<SimpleNameExpressionNode>().Where(name => !others.Contains(name));
+    }
+
     public static IEnumerable<string> NamesIn(RenameModule module, SourceRange range)
     {
         var lines = LinesOf(module.Source);
