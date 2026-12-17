@@ -26,8 +26,8 @@ public sealed partial class CompiledActivation
     }
 
     // the cell of the caller's variable each record and array parameter of an activation without a frame is a second name for (CompiledBody.AliasSlots), by
-    // its number: given by the call (TakeAlias), and to the frame when it is made (MakeFrame), or at once when the call gives it to a frame already made (a debugged run). What it holds is the caller's: the activation lets go of nothing
-    // of it when it returns.
+    // its number: given by the call (TakeAlias), and to the frame when it is made (MakeFrame), or at once when the frame is already made (a debugged run).
+    // What it holds is the caller's: the activation lets go of nothing of it when it returns.
     private readonly IBindingHandle?[] _aliases;
 
     /// <summary>
