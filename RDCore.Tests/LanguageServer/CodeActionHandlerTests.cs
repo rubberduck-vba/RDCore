@@ -76,6 +76,9 @@ public sealed class CodeActionHandlerTests
             .Returns(call => Task.FromResult(new ModuleParser().Parse(call.Arg<Uri>(), call.Arg<string>())));
     }
 
+    // whether the handler writes what the code uses from its use (the compile errors that say it is not defined are fixed by it).
+    private bool _generates;
+
     private CodeActionHandler Sut()
     {
         var handler = Handler();
@@ -94,7 +97,8 @@ public sealed class CodeActionHandlerTests
         return new CodeActionHandler(rename, _documents, new System.IO.Abstractions.TestingHelpers.MockFileSystem(),
             new ExtractMethodService(rename, _parsing, AppOptions(), NoEditorDiagnostics.Service()),
             new MoveMemberService(rename, _parsing), _capabilities, new OmniSharp.Extensions.LanguageServer.Protocol.Serialization.LspSerializer(), _projectFiles,
-            _libraries, closerToUsage: new MoveCloserToUsageService(rename), parameterReorder: new ParameterReorderService(rename));
+            _libraries, closerToUsage: new MoveCloserToUsageService(rename), parameterReorder: new ParameterReorderService(rename),
+            generateFromUse: _generates ? new GenerateFromUseService(rename, _parsing, new System.IO.Abstractions.TestingHelpers.MockFileSystem()) : null);
     }
 
     private static IOptions<SdkAppOptions> AppOptions()
@@ -323,6 +327,45 @@ public sealed class CodeActionHandlerTests
         Assert.IsEmpty(actions.Where(action => action.Kind.ToString().StartsWith("refactor", StringComparison.Ordinal)));
     }
 
+
+    // MS-VBAL §3.4: a refactoring is no fix on a module the program reads from its live lines, whichever kinds the client asks for.
+    [TestMethod]
+    [DataRow(true, 0, DisplayName = "read from its live lines: no fix")]
+    [DataRow(false, 1, DisplayName = "read as written: the fix is offered")]
+    public async Task ADiagnosticFixedByARefactoring_IsNoQuickFix_OnAModuleTheProgramReadsFromItsLiveLines(bool fromLiveLines, int expected)
+    {
+        var uri = HoldASplitModule(fromLiveLines);
+        var range = new Range(8, 8, 8, 13);
+        var diagnostic = new Diagnostic
+        {
+            Range = range, Code = "RDC00000", Source = "RDCore", Message = "Too long",
+            Data = new DiagnosticFixes { Refactoring = new RefactoringFix { Kind = RefactoringKinds.ExtractMethod } }.ToData(),
+        };
+
+        var actions = await ActionsAsync(uri, range, [CodeActionKind.QuickFix], diagnostic);
+
+        Assert.AreEqual(expected, actions.Count(action => action.Title == ExtractMethodService.Title(RefactoringKinds.ExtractMethod)));
+    }
+
+    // a program of the BASIC is stored by its line numbers: what is written in new lines is no fix of it, though it is offered where a module is.
+    [TestMethod]
+    [DataRow("Main.rdc", "10 total = 2\r\n20 Debug.Print total\r\n", 0, DisplayName = "a program: no fix that writes lines")]
+    [DataRow("Gen.bas", "Public Sub Main()\r\n    total = 2\r\n    Debug.Print total\r\nEnd Sub\r\n", 1, DisplayName = "a module: the fix is offered")]
+    public async Task ACompileErrorFixedByWritingWhatTheCodeUses_IsNoQuickFix_OnAProgram(string name, string text, int expected)
+    {
+        _generates = true;
+        Hold(new WorkspaceDocument(name, Root, text, version: 1));
+        var first = text.IndexOf("total", StringComparison.Ordinal);
+        var line = text[..first].Count(character => character == '\n');
+        var column = first - (text.LastIndexOf('\n', first) + 1);
+        var range = new Range(line, column, line, column + 5);
+        var diagnostic = new Diagnostic { Range = range, Code = "VBC09302", Source = "RDCore", Message = "not defined" };
+
+        var actions = await ActionsAsync(DocumentUri.From(Path.Combine(Root, name)), range, [CodeActionKind.QuickFix], diagnostic);
+
+        Assert.AreEqual(expected, actions.Count(action => action.Kind == CodeActionKind.QuickFix && action.Title.Contains("'total'", StringComparison.Ordinal)),
+            string.Join(" | ", actions.Select(action => action.Title)));
+    }
     // the module of a document the editor reads as written, and the program from its live lines when asked to.
     private DocumentUri HoldASplitModule(bool fromLiveLines)
     {
@@ -492,8 +535,13 @@ public sealed class CodeActionHandlerTests
             "an edit without the late-bound calls would leave o.Spin and w.Spin calling a member Widget no longer has");
     }
 
+    // a client asks for the fixes of a finding as quick fixes, and one that asks for the refactorings only is offered the same action under its own kind: once, for
+    // the range of the diagnostic, whichever it asks.
     [TestMethod]
-    public async Task ADiagnosticFixedByARefactoring_IsOfferedTheRefactoring_ForItsRange_Once()
+    [DataRow("quickfix", "quickfix", DisplayName = "asked for the fixes")]
+    [DataRow(null, "quickfix", DisplayName = "asked for everything")]
+    [DataRow("refactor", RefactoringKinds.ExtractMethod, DisplayName = "asked for the refactorings")]
+    public async Task ADiagnosticFixedByARefactoring_IsOfferedTheRefactoring_ForItsRange_Once(string? asked, string kind)
     {
         var document = DocumentUri.From(Path.Combine(Root, "Module1.bas"));
         var range = new Range(2, 0, 6, 0);
@@ -505,14 +553,17 @@ public sealed class CodeActionHandlerTests
             Message = "Too long",
             Data = new DiagnosticFixes { Refactoring = new RefactoringFix { Kind = RefactoringKinds.ExtractMethod } }.ToData(),
         };
+        CodeActionKind[]? only = asked is null ? null : [new CodeActionKind(asked)];
+        var title = ExtractMethodService.Title(RefactoringKinds.ExtractMethod);
 
-        var atAPosition = await ActionsAsync(document, new Range(1, 0, 1, 0), null, diagnostic);
-        var forTheRange = await ActionsAsync(document, range, null, diagnostic);
+        var atAPosition = await ActionsAsync(document, new Range(1, 0, 1, 0), only, diagnostic);
+        var forTheRange = await ActionsAsync(document, range, only, diagnostic);
 
-        var extraction = atAPosition.Single(action => action.Kind == CodeActionHandler.RefactorExtractMethod);
+        var extraction = atAPosition.Single(action => action.Title == title);
+        Assert.AreEqual(kind, extraction.Kind.ToString());
         Assert.AreEqual(diagnostic, extraction.Diagnostics!.Single());
         Assert.IsNotNull(extraction.Edit, "a client with no dialog is sent the edit");
-        Assert.ContainsSingle(forTheRange.Where(action => action.Kind == CodeActionHandler.RefactorExtractMethod), "the selection is the range of the diagnostic");
+        Assert.ContainsSingle(forTheRange.Where(action => action.Title == title), "the selection is the range of the diagnostic");
     }
 
     [TestMethod]

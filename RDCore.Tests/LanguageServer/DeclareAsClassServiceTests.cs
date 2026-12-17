@@ -312,8 +312,12 @@ public sealed class DeclareAsClassServiceTests
 
     // ---- the code action ----
 
+    // a client asks for the fixes of a finding as quick fixes, and one that asks for the refactorings only is offered it as its own kind.
     [TestMethod]
-    public async Task TheDiagnosticOfRDC00311_IsFixedByThePreferredCodeAction()
+    [DataRow("quickfix", "quickfix", DisplayName = "asked for the fixes")]
+    [DataRow(null, "quickfix", DisplayName = "asked for everything")]
+    [DataRow("refactor", RefactoringKinds.DeclareAsClass, DisplayName = "asked for the refactorings")]
+    public async Task TheDiagnosticOfRDC00311_IsFixedByThePreferredCodeAction(string? only, string kind)
     {
         var program = Program("    Dim s As Object", "    Set s = CreateObject(\"Lab.Shelf\")", "    Debug.Print s.Label");
         var at = At(program, "CreateObject(\"Lab.Shelf\")", "CreateObject");
@@ -326,9 +330,10 @@ public sealed class DeclareAsClassServiceTests
             Data = new DiagnosticFixes { Refactoring = new RefactoringFix { Kind = RefactoringKinds.DeclareAsClass } }.ToData(),
         };
 
-        var action = (await ActionsAsync(Handler(Workspace(program)), new Range(at.Start.Line, 0, at.Start.Line, 0), diagnostic)).Single();
+        var action = (await ActionsAsync(Handler(Workspace(program)), only, new Range(at.Start.Line, 0, at.Start.Line, 0), diagnostic)).Single();
 
         Assert.AreEqual(diagnostic, action.Diagnostics!.Single());
+        Assert.AreEqual(kind, action.Kind.ToString());
         Assert.IsTrue(action.IsPreferred);
         Assert.AreEqual(3, action.Edit!.DocumentChanges!.Single().TextDocumentEdit!.TextDocument.Version);
     }
@@ -386,7 +391,11 @@ public sealed class DeclareAsClassServiceTests
     }
 
     // the declarations a client is offered for a range of the program, among its code actions.
-    private static async Task<IReadOnlyList<CodeAction>> ActionsAsync(CodeActionHandler handler, Range range, params Diagnostic[] diagnostics)
+    private static Task<IReadOnlyList<CodeAction>> ActionsAsync(CodeActionHandler handler, Range range, params Diagnostic[] diagnostics)
+        => ActionsAsync(handler, RefactoringKinds.DeclareAsClass, range, diagnostics);
+
+    // only: the kind the client asks for, none for every kind.
+    private static async Task<IReadOnlyList<CodeAction>> ActionsAsync(CodeActionHandler handler, string? only, Range range, params Diagnostic[] diagnostics)
     {
         var actions = await handler.Handle(new CodeActionParams
         {
@@ -395,7 +404,7 @@ public sealed class DeclareAsClassServiceTests
             Context = new CodeActionContext
             {
                 Diagnostics = new Container<Diagnostic>(diagnostics),
-                Only = new Container<CodeActionKind>(CodeActionHandler.RefactorDeclareAsClass),
+                Only = only is null ? null : new Container<CodeActionKind>(new CodeActionKind(only)),
             },
         }, CancellationToken.None);
         return [.. actions!.Select(action => action.CodeAction!)];

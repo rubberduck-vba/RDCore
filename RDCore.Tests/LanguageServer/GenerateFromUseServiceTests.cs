@@ -884,18 +884,21 @@ public sealed class GenerateFromUseServiceTests
     };
 
     [TestMethod]
-    [DataRow(9302, "total = 2", "total", "Declare 'total' As Long", DisplayName = "Variable not defined")]
-    [DataRow(9331, "Report total", "Report", "Create Sub 'Report'", DisplayName = "Sub or Function not defined")]
-    public async Task TheCompileError_IsFixedByTheCodeAction(int number, string written, string word, string title)
+    [DataRow(9302, "total = 2", "total", "Declare 'total' As Long", "quickfix", "quickfix", DisplayName = "Variable not defined, fixes asked for")]
+    [DataRow(9302, "total = 2", "total", "Declare 'total' As Long", RefactoringKinds.GenerateFromUse, RefactoringKinds.GenerateFromUse, DisplayName = "Variable not defined, refactorings asked for")]
+    [DataRow(9331, "Report total", "Report", "Create Sub 'Report'", null, "quickfix", DisplayName = "Sub or Function not defined, everything asked for")]
+    [DataRow(9331, "Report total", "Report", "Create Sub 'Report'", RefactoringKinds.GenerateFromUse, RefactoringKinds.GenerateFromUse, DisplayName = "Sub or Function not defined, refactorings asked for")]
+    public async Task TheCompileError_IsFixedByTheCodeAction(int number, string written, string word, string title, string? only, string kind)
     {
         var program = Program(number == 9302 ? ["    total = 2", "    Debug.Print total"] : ["    Dim total As Long", "    Report total"]);
         var at = At(program, written, word);
         var diagnostic = CompileError(at, number);
 
-        var action = (await ActionsAsync(Handler(Workspace(program)), new Range(at.Start.Line, at.Start.Character, at.Start.Line, at.Start.Character),
+        var action = (await ActionsAsync(Handler(Workspace(program)), only, new Range(at.Start.Line, at.Start.Character, at.Start.Line, at.Start.Character),
             diagnostic)).Single();
 
         Assert.AreEqual(title, action.Title);
+        Assert.AreEqual(kind, action.Kind.ToString());
         Assert.AreEqual(diagnostic, action.Diagnostics!.Single());
         Assert.AreEqual(3, action.Edit!.DocumentChanges!.Single().TextDocumentEdit!.TextDocument.Version);
     }
@@ -1077,7 +1080,11 @@ public sealed class GenerateFromUseServiceTests
     }
 
     // the generations a client is offered for a range of the program, among its code actions.
-    private static async Task<IReadOnlyList<CodeAction>> ActionsAsync(CodeActionHandler handler, Range range, params Diagnostic[] diagnostics)
+    private static Task<IReadOnlyList<CodeAction>> ActionsAsync(CodeActionHandler handler, Range range, params Diagnostic[] diagnostics)
+        => ActionsAsync(handler, RefactoringKinds.GenerateFromUse, range, diagnostics);
+
+    // only: the kind the client asks for, none for every kind.
+    private static async Task<IReadOnlyList<CodeAction>> ActionsAsync(CodeActionHandler handler, string? only, Range range, params Diagnostic[] diagnostics)
     {
         var actions = await handler.Handle(new CodeActionParams
         {
@@ -1086,7 +1093,7 @@ public sealed class GenerateFromUseServiceTests
             Context = new CodeActionContext
             {
                 Diagnostics = new Container<Diagnostic>(diagnostics),
-                Only = new Container<CodeActionKind>(CodeActionHandler.RefactorGenerateFromUse),
+                Only = only is null ? null : new Container<CodeActionKind>(new CodeActionKind(only)),
             },
         }, CancellationToken.None);
         return [.. actions!.Select(action => action.CodeAction!)];

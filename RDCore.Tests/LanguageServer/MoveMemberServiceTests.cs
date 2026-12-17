@@ -517,28 +517,41 @@ public sealed class MoveMemberServiceTests
         Assert.HasCount(3, plan.Units[plan.Moved].Members);
     }
 
-    // a diagnostic that carries the fix of a move up is offered the move, for its range, as the refactoring it is.
+    // a diagnostic that carries the fix of a move up is offered the move, for its range: as a quick fix to a client that asks for the fixes of a finding, and as the
+    // refactoring to one that asks for the refactorings only; once to one that asks for everything.
     [TestMethod]
-    public async Task ADiagnosticWhoseFixIsAMoveUp_IsOfferedTheMove()
+    [DataRow("quickfix", "quickfix", false, DisplayName = "asked for the fixes")]
+    [DataRow(null, "quickfix", false, DisplayName = "asked for everything")]
+    [DataRow("refactor.move", RefactoringKinds.MoveMemberUp, false, DisplayName = "asked for the refactorings")]
+    [DataRow("quickfix", "quickfix", true, DisplayName = "asked for the fixes, edit resolved")]
+    public async Task ADiagnosticWhoseFixIsAMoveUp_IsOfferedTheMove(string? only, string kind, bool resolvesEdits)
     {
         var fixes = new DiagnosticFixes { Refactoring = new RefactoringFix { Kind = RefactoringKinds.MoveMemberUp } };
         var diagnostic = new Diagnostic
         {
             Code = "RDC00319", Range = new Range(11, 25, 11, 29), Severity = DiagnosticSeverity.Hint, Message = "out of order", Data = fixes.ToData(),
         };
-        var actions = await Handler().Handle(new CodeActionParams
+        var handler = Handler(resolvesEdits: resolvesEdits);
+        var actions = await handler.Handle(new CodeActionParams
         {
             TextDocument = new TextDocumentIdentifier(DocumentUri.From(AccessorsDocument)),
             Range = diagnostic.Range,
             Context = new CodeActionContext
             {
-                Diagnostics = new Container<Diagnostic>(diagnostic), Only = new Container<CodeActionKind>(new CodeActionKind("refactor.move")),
+                Diagnostics = new Container<Diagnostic>(diagnostic), Only = only is null ? null : new Container<CodeActionKind>(new CodeActionKind(only)),
             },
         }, CancellationToken.None);
 
-        var fix = actions!.Select(action => action.CodeAction!).Single(action => action.Kind == CodeActionHandler.RefactorMoveMemberUp);
-        Assert.AreEqual("Move 'Item' up", fix.Title);
+        var fix = actions!.Select(action => action.CodeAction!).Single(action => action.Title == "Move 'Item' up");
+        Assert.AreEqual(kind, fix.Kind.ToString());
         Assert.AreEqual(diagnostic, fix.Diagnostics!.Single());
+        if (resolvesEdits)
+        {
+            Assert.IsNull(fix.Edit, "premise: the edit is made when the action is resolved");
+            fix = await handler.Handle(fix, CancellationToken.None);
+            Assert.AreEqual(kind, fix.Kind.ToString(), "resolving keeps the kind the action was offered under");
+        }
+
         var edits = fix.Edit!.DocumentChanges?.Single().TextDocumentEdit!.Edits ?? fix.Edit.Changes![DocumentUri.From(AccessorsDocument)];
         Assert.HasCount(2, edits);
     }

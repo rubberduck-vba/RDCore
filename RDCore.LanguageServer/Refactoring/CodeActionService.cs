@@ -173,6 +173,15 @@ internal sealed class CodeActions(
             && (only is not { Count: > 0 }
                 || only.Any(asked => kind.ToString() == asked || kind.ToString().StartsWith(asked + ".", StringComparison.Ordinal)));
 
+        // the kind a refactoring that fixes a diagnostic is offered under: a quick fix, as any other fix, unless the client asks for the refactorings only. A program
+        // of the BASIC is stored by its line numbers, so one that writes or moves lines is no fix of it.
+        var isProgram = BasicProgramText.IsProgram(request.TextDocument.Uri.GetFileSystemPath());
+        CodeActionKind? FixKind(CodeActionKind refactoring, bool writesLines = true)
+            => split ? null
+             : IsAsked(CodeActionKind.QuickFix) && !(writesLines && isProgram) ? CodeActionKind.QuickFix
+             : IsAsked(refactoring) ? refactoring
+             : null;
+
         int? version = documents.TryGetDocument(documentUri, out var held) ? held.Version : null;
         var actions = new List<CodeAction>();
         var offered = new HashSet<Position>();
@@ -205,46 +214,48 @@ internal sealed class CodeActions(
 
             // a refactoring that fixes the finding is offered for the range of the diagnostic, as it is for a selection: of the kinds this server makes.
             if (fixes?.Refactoring?.Kind is RefactoringKinds.ExtractMethod or RefactoringKinds.ConvertGoSub
-                && IsAsked(new CodeActionKind(fixes.Refactoring.Kind)))
+                && FixKind(new CodeActionKind(fixes.Refactoring.Kind)) is { } extractKind)
             {
                 var diagnosed = new SourceRange(diagnostic.Range.Start.Line, diagnostic.Range.Start.Character, diagnostic.Range.End.Line, diagnostic.Range.End.Character);
                 if (refactored.Add((fixes.Refactoring.Kind, diagnosed))
                     && (await RefactoringActionAsync(request.TextDocument.Uri, fixes.Refactoring.Kind, diagnosed, cancellationToken)).Action is { } refactoring)
                 {
-                    actions.Add(refactoring with { Diagnostics = new Container<Diagnostic>(diagnostic) });
+                    actions.Add(refactoring with { Kind = extractKind, Diagnostics = new Container<Diagnostic>(diagnostic) });
                 }
             }
 
             // a member that the finding is fixed by moving up is offered the move, for the range of the diagnostic.
-            if (fixes?.Refactoring?.Kind is RefactoringKinds.MoveMemberUp && IsAsked(CodeActionHandler.RefactorMoveMemberUp))
+            if (fixes?.Refactoring?.Kind is RefactoringKinds.MoveMemberUp && FixKind(CodeActionHandler.RefactorMoveMemberUp) is { } moveKind)
             {
                 var (start, end) = (diagnostic.Range.Start, diagnostic.Range.End);
                 var moves = await MoveMemberActionsAsync(request.TextDocument.Uri, new SourceRange(start.Line, start.Character, end.Line, end.Character), cancellationToken);
                 actions.AddRange(moves.Where(action => action.Kind == CodeActionHandler.RefactorMoveMemberUp)
-                    .Select(action => action with { Diagnostics = new Container<Diagnostic>(diagnostic) }));
+                    .Select(action => action with { Kind = moveKind, Diagnostics = new Container<Diagnostic>(diagnostic), IsPreferred = action.Disabled is null }));
             }
 
             // a CreateObject call of a class the project references is declared as its class, and written as New, preferred.
-            if (fixes?.Refactoring?.Kind is RefactoringKinds.DeclareAsClass && IsAsked(CodeActionHandler.RefactorDeclareAsClass))
+            if (fixes?.Refactoring?.Kind is RefactoringKinds.DeclareAsClass
+                && FixKind(CodeActionHandler.RefactorDeclareAsClass, writesLines: false) is { } declareKind)
             {
                 var diagnosed = new SourceRange(
                     diagnostic.Range.Start.Line, diagnostic.Range.Start.Character, diagnostic.Range.End.Line, diagnostic.Range.End.Character);
                 if (refactored.Add((RefactoringKinds.DeclareAsClass, diagnosed))
                     && await DeclareAsClassActionAsync(request.TextDocument.Uri, diagnosed, cancellationToken) is { } declaration)
                 {
-                    actions.Add(declaration with { Diagnostics = new Container<Diagnostic>(diagnostic), IsPreferred = declaration.Disabled is null });
+                    actions.Add(declaration with { Kind = declareKind, Diagnostics = new Container<Diagnostic>(diagnostic), IsPreferred = declaration.Disabled is null });
                 }
             }
 
             // a compile error that says what the code uses is not defined is offered what writes it from its use.
-            if (diagnostic.Code?.String is { } code && GeneratedFrom.Contains(code) && IsAsked(CodeActionHandler.RefactorGenerateFromUse))
+            if (diagnostic.Code?.String is { } code && GeneratedFrom.Contains(code)
+                && FixKind(CodeActionHandler.RefactorGenerateFromUse) is { } generateKind)
             {
                 var diagnosed = new SourceRange(
                     diagnostic.Range.Start.Line, diagnostic.Range.Start.Character, diagnostic.Range.End.Line, diagnostic.Range.End.Character);
                 if (refactored.Add((RefactoringKinds.GenerateFromUse, diagnosed)))
                 {
                     actions.AddRange((await GenerateFromUseActionsAsync(request.TextDocument.Uri, diagnosed, cancellationToken))
-                        .Select(generation => generation with { Diagnostics = new Container<Diagnostic>(diagnostic) }));
+                        .Select(generation => generation with { Kind = generateKind, Diagnostics = new Container<Diagnostic>(diagnostic) }));
                 }
             }
 
@@ -426,7 +437,7 @@ internal sealed class CodeActions(
         if (IsAsked(CodeActionHandler.RefactorMoveMemberUp) || IsAsked(CodeActionHandler.RefactorMoveMemberDown))
         {
             actions.AddRange((await MoveMemberActionsAsync(request.TextDocument.Uri, range, cancellationToken))
-                .Where(move => !actions.Any(action => action.Kind == move.Kind && action.Title == move.Title)).ToArray());
+                .Where(move => !actions.Any(action => action.Title == move.Title)).ToArray());
         }
 
         if (IsAsked(CodeActionHandler.SourceSortMembers) && await SortMembersActionAsync(request.TextDocument.Uri, range, cancellationToken) is { } sort)
@@ -439,10 +450,13 @@ internal sealed class CodeActions(
             actions.AddRange(await EncapsulateFieldActionsAsync(request.TextDocument.Uri, range, cancellationToken));
         }
 
-        if (IsAsked(CodeActionHandler.RefactorImplementInterface)
+        if ((IsAsked(CodeActionHandler.RefactorImplementInterface) || FixKind(CodeActionHandler.RefactorImplementInterface) is not null)
             && await ImplementInterfaceActionAsync(request.TextDocument.Uri, range, request.Context.Diagnostics, cancellationToken) is { } implementation)
         {
-            actions.Add(implementation);
+            // the one that fixes the diagnostics of the range is a quick fix; one that fixes none stays the refactoring, which a client that asks for fixes only is not sent.
+            actions.Add(implementation.Diagnostics is not null && FixKind(CodeActionHandler.RefactorImplementInterface) is { } fixKind
+                ? implementation with { Kind = fixKind }
+                : implementation);
         }
 
         if (IsAsked(CodeActionHandler.RefactorAddFactoryMethod)
@@ -461,7 +475,7 @@ internal sealed class CodeActions(
         // the local declared on a line, or the one a CreateObject call there is Set to: one action, whichever range asks it.
         if (range.Start.Line == range.End.Line && IsAsked(CodeActionHandler.RefactorDeclareAsClass)
             && await DeclareAsClassActionAsync(request.TextDocument.Uri, range, cancellationToken) is { } declared
-            && !actions.Any(action => action.Kind == CodeActionHandler.RefactorDeclareAsClass && action.Title == declared.Title))
+            && !actions.Any(action => action.Title == declared.Title))
         {
             actions.Add(declared);
         }
@@ -472,7 +486,7 @@ internal sealed class CodeActions(
         {
             foreach (var generated in await GenerateFromUseActionsAsync(request.TextDocument.Uri, range, cancellationToken))
             {
-                if (!actions.Any(action => action.Kind == CodeActionHandler.RefactorGenerateFromUse && action.Title == generated.Title))
+                if (!actions.Any(action => action.Title == generated.Title))
                 {
                     actions.Add(generated);
                 }
@@ -604,7 +618,7 @@ internal sealed class CodeActions(
         {
             return new CodeAction
             {
-                Title = action.Title, Kind = new CodeActionKind(kind), Data = action.Data,
+                Title = action.Title, Kind = action.Kind, Data = action.Data,
                 Edit = Sendable(Confirmed(LspEditOf(answer), ExtractMethodService.Title(kind), changes)),
             };
         }
@@ -690,7 +704,7 @@ internal sealed class CodeActions(
 
         try
         {
-            return new CodeAction { Title = action.Title, Kind = new CodeActionKind(kind), Data = action.Data, Edit = Sendable(LspEditOf(answer)) };
+            return new CodeAction { Title = action.Title, Kind = action.Kind, Data = action.Data, Edit = Sendable(LspEditOf(answer)) };
         }
         catch (WorkspaceEditNotSupportedException unsupported)
         {
@@ -911,7 +925,7 @@ internal sealed class CodeActions(
 
         try
         {
-            return action with { Kind = CodeActionHandler.RefactorDeclareAsClass, Edit = Sendable(LspEditOf(answer.Document, answer.Version, answer.Edits)) };
+            return action with { Edit = Sendable(LspEditOf(answer.Document, answer.Version, answer.Edits)) };
         }
         catch (WorkspaceEditNotSupportedException unsupported)
         {
@@ -1004,7 +1018,7 @@ internal sealed class CodeActions(
 
         try
         {
-            return action with { Kind = CodeActionHandler.RefactorGenerateFromUse, Edit = Sendable(answer.Edit.ToWorkspaceEdit()) };
+            return action with { Edit = Sendable(answer.Edit.ToWorkspaceEdit()) };
         }
         catch (WorkspaceEditNotSupportedException unsupported)
         {
@@ -1030,10 +1044,7 @@ internal sealed class CodeActions(
 
         try
         {
-            return action with
-            {
-                Kind = CodeActionHandler.RefactorImplementInterface, Edit = Sendable(LspEditOf(answer.Document, answer.Version, answer.Edits)),
-            };
+            return action with { Edit = Sendable(LspEditOf(answer.Document, answer.Version, answer.Edits)) };
         }
         catch (WorkspaceEditNotSupportedException unsupported)
         {
