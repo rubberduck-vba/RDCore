@@ -3695,8 +3695,8 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
 
     // MS-VBAL §5.3.1.11: a field of a record held by a variable is a variable too, and a ByRef parameter is a second name for it: what the callee assigns is
     // the field's (MVVM's `ConnectToConnectionPoint ..., This.Cookie` reads the cookie the call wrote there). The parameter is bound where the field is, in
-    // the record, at its offset (VarPtr), and reads there the field's own cell, or a binding over a field that is a record itself or a Variant, which has
-    // no cell of its own (RecordFieldBinding, MVVM's `ConnectToConnectionPoint Me, This.RefIID, ...`). A record element of an array is lent to the call, as
+    // the record, at its offset (VarPtr), and reads there the field's own cell, or a binding over a field that is a record itself, a Variant or an array,
+    // which has no cell of its own (RecordFieldBinding, MVVM's `ConnectToConnectionPoint Me, This.RefIID, ...`). A record element of an array is lent to the call, as
     // an element passed itself is (borrowed). In a With block of a record, `.X` is the field of the With block variable (MS-VBAL §5.4.2.21), which is the
     // record variable itself when the With expression is one (MS-VBA, observed in Excel): its cell, as the cell of a field of a record that is not where a
     // variable is, is given an address for as long as the call runs, which the caller gives back (borrowed).
@@ -3740,7 +3740,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
         // field after it). The binding over the field tells the call which field it is, and the call gives the function the field's address in a copy of
         // the record (DeclaredProcedureProvider), so the binding has an address of its own, even for a record that has one in storage.
         var asAny = external && parameter.ResolvedType is VBUnknownType;
-        var overTheField = fieldType is VBUserDefinedType or VBVariantType || asAny;
+        var overTheField = Execution.RecordFieldBinding.IsFor(fieldType) || asAny;
         var cell = overTheField ? null : record.GetFieldHandle(access.Member.IdentifierName);
         if (!overTheField && (cell is null || !cell.BindingCapabilities.HasFlag(BindingCapabilities.SetValue)))
         {

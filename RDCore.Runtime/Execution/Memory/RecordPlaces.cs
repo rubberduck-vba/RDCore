@@ -25,7 +25,7 @@ internal static class RecordPlaces
     /// <param name="type">The type of the value the place holds.</param>
     /// <param name="pointerWidth">The session's pointer width, which the layout depends on.</param>
     /// <param name="fieldOfRecord">
-    /// The binding of a field that is a record or a <c>Variant</c>, which has no cell of its own (<see cref="RecordFieldBinding"/>).
+    /// The binding of a field that is a record, a <c>Variant</c> or an array, which has no cell of its own (<see cref="RecordFieldBinding"/>).
     /// </param>
     /// <param name="place">The place's binding.</param>
     /// <returns><see langword="false"/> when no place starts at the offset.</returns>
@@ -61,7 +61,7 @@ internal static class RecordPlaces
                 return false;
             }
 
-            place = declared is VBUserDefinedType or VBVariantType ? fieldOfRecord?.Invoke(record, at, declared) : held.Handle;
+            place = RecordFieldBinding.IsFor(declared) ? fieldOfRecord?.Invoke(record, at, declared) : held.Handle;
             return place is not null;
         }
 
@@ -78,7 +78,7 @@ internal static class RecordPlaces
     /// <param name="type">The type of the value the place holds.</param>
     /// <param name="pointerWidth">The session's pointer width, which a record element's layout depends on.</param>
     /// <param name="fieldOfRecord">
-    /// The binding of a field that is a record or a <c>Variant</c>, which has no cell of its own (<see cref="RecordFieldBinding"/>).
+    /// The binding of a field that is a record, a <c>Variant</c> or an array, which has no cell of its own (<see cref="RecordFieldBinding"/>).
     /// </param>
     /// <param name="place">The place's binding.</param>
     /// <returns><see langword="false"/> when no place starts at the offset.</returns>
