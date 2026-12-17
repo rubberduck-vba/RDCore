@@ -125,7 +125,7 @@ public sealed partial class CompiledActivation
     // whether an object that loses its last reference goes without running any code, so that compiled code lets go of it, and the session counts and
     // destroys it as it does for the interpreter (RuntimeSession.ReleaseReference). Its class is VBA code, of the workspace or of a source project it
     // references (a library project's, such as a Collection, lets go of what it holds), is not a form, and has no Terminate handler. Nothing outside the
-    // workspace holds it, and it is the last to hold no other object.
+    // workspace holds it, and the objects it holds, if any, are held by something else too (LetsOthersLive).
     private bool DestroysWithoutCode(VBRuntimeObjectId instance)
         => _session.Symbols.TryGetInstance(instance, out var live) && live is ObjectInstance { Traits: { IsVbaCode: true, IsForm: false, Terminate: null } } held
             && _session.Lifecycle is null or ClassLifecycle && !_session.ExternalObjects.TryGet(instance, out _, out _)
