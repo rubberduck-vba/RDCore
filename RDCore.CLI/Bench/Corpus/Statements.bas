@@ -2,6 +2,15 @@ Attribute VB_Name = "Statements"
 Option Explicit
 ' The statements that are not Let assignments of a variable: what each evaluates its target, its selector or its items with.
 
+' <InvoiceLine>
+Private Type InvoiceLine
+    Quantity As Long
+    Price As Double
+    Total As Double
+End Type
+' </InvoiceLine>
+
+
 ' <Declarations>
 Private Type Pair
     X As Long
@@ -97,3 +106,40 @@ Public Sub BenchOnErrorResumeNext()
     Next
 End Sub
 ' </BenchOnErrorResumeNext>
+
+' <BenchWithRecord>
+' a With block on a record variable, opened on every pass.
+Public Sub BenchWithRecord()
+    Dim Item As InvoiceLine
+    Dim Total As Double
+    Dim I As Long
+    For I = 1 To 100000
+        With Item
+            .Quantity = I
+            .Price = 0.5
+            .Total = .Quantity * .Price
+            Total = Total + .Total
+        End With
+    Next
+End Sub
+' </BenchWithRecord>
+
+' <BenchWithRecordInArray>
+' the same block on each record of an array: 1000 records, 100 passes.
+Public Sub BenchWithRecordInArray()
+    Dim Items(1 To 1000) As InvoiceLine
+    Dim Total As Double
+    Dim Pass As Long
+    Dim I As Long
+    For Pass = 1 To 100
+        For I = 1 To 1000
+            With Items(I)
+                .Quantity = I
+                .Price = 0.5
+                .Total = .Quantity * .Price
+                Total = Total + .Total
+            End With
+        Next
+    Next
+End Sub
+' </BenchWithRecordInArray>
