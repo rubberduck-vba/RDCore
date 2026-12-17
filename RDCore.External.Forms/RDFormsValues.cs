@@ -17,12 +17,13 @@ internal static class RDFormsValues
     // VB error 94, Invalid use of Null: a Null where a number is needed.
     private const int InvalidUseOfNull = unchecked((int)0x800A005E);
 
-    // an argument a program gives a method: a Single, String or Boolean parameter takes it let-coerced to its type (MS-VBAL §5.5.1.2); a String or Boolean one
-    // takes Null as it is, which the form's window refuses with 94. An Integer or Long parameter, a Variant one, or an argument past the parameters, takes it as
+    // an argument a program gives a method: a Single, Double, String or Boolean parameter takes it let-coerced to its type (MS-VBAL §5.5.1.2); a String
+    // or Boolean one takes Null as it is, which the form's window refuses with 94. An Integer or Long parameter, a Variant one, or an argument past the parameters, takes it as
     // it is, for the method to round and check as VB6 does.
     public static FormValue ArgumentOf(object? value, MethodParameter? parameter, CultureInfo culture) => parameter?.TypeName switch
     {
         "Single" => FormValue.FromSingle(SingleOf(value, culture)),
+        "Double" => FormValue.FromDouble(DoubleOf(value, culture)),
         "String" or "Boolean" when value is DBNull => FormValue.Null,
         "String" => FormValue.FromString((string)FromNeutral(value, typeof(string), culture)!),
         "Boolean" => FormValue.FromBoolean((bool)FromNeutral(value, typeof(bool), culture)!),
@@ -31,16 +32,18 @@ internal static class RDFormsValues
 
     public static float SingleOf(object? value, CultureInfo culture)
     {
-        var number = Unwrapped(value) switch
-        {
-            null => 0d,
-            DBNull => throw new AutomationException(InvalidUseOfNull, "Invalid use of Null"),
-            bool truth => truth ? -1d : 0d,
-            DateTime date => date.ToOADate(),
-            var other => (double)FromNeutral(other, typeof(double), culture)!,
-        };
+        var number = DoubleOf(value, culture);
         return Math.Abs(number) <= float.MaxValue ? (float)number : throw new AutomationException(Overflow, "Overflow");
     }
+
+    private static double DoubleOf(object? value, CultureInfo culture) => Unwrapped(value) switch
+    {
+        null => 0d,
+        DBNull => throw new AutomationException(InvalidUseOfNull, "Invalid use of Null"),
+        bool truth => truth ? -1d : 0d,
+        DateTime date => date.ToOADate(),
+        var other => (double)FromNeutral(other, typeof(double), culture)!,
+    };
 
     private static FormValue VariantOf(object? value) => value switch
     {

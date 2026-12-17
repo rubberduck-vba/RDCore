@@ -1,5 +1,7 @@
+using System.IO.Abstractions.TestingHelpers;
 using System.Text.RegularExpressions;
 using RDCore.Parsing;
+using RDCore.SDK.Client;
 using RDCore.SDK.Platform.Protocol;
 using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Model.Symbols.Abstract;
@@ -12,9 +14,9 @@ using RDCore.Tests.Runtime.Libraries;
 namespace RDCore.Tests.Symbols;
 
 /// <summary>
-/// The code a port to RDForms would have to rewrite, which refuses the form (<see cref="FormPorter"/>): a member, a type, a ProgID or an event handler that the
-/// port map has another name, value or unit for, however the code reaches it, in the form's module or in another that may use the form. The same names refuse
-/// nothing when they are bound to something else.
+/// The code that has another meaning once a form is ported to RDForms (<see cref="FormPorter"/>): a member, a type, a ProgID or an event handler that the port
+/// map has another name, value or unit for, however the code reaches it, in the form's module or in another that may use the form. It is rewritten where what it
+/// is of is shown to be the form's, and refuses the form elsewhere. The same names stand when they are bound to something else.
 /// </summary>
 [TestClass]
 public sealed class FormPortCodeTests
@@ -135,24 +137,106 @@ public sealed class FormPortCodeTests
             new FormPortRequest(ModuleOf(form), file, files.Single(each => each.File == $"{form}.frm").Source, false, _ => false, null), composition, modules);
     }
 
+    // the statements between the header of Run and its end, in the files the port leaves.
+    private static async Task<string> Rewritten(string form, string module, params (string File, string Source)[] files)
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "rdcore-form-porter");
+        var port = Port(form, files);
+        Assert.IsFalse(port.IsRefused, port.Refusal?.Message);
+        var fileSystem = new MockFileSystem(files.ToDictionary(file => Path.Combine(folder, file.File), file => new MockFileData(file.Source)));
+        var applied = await new WorkspaceEditFiles(fileSystem, ModuleFileText.DefaultAnsiCodePage).ApplyAsync(port.Edit, _ => null, CancellationToken.None);
+        Assert.IsTrue(applied.Applied, applied.FailureReason);
+        var lines = fileSystem.File.ReadAllText(Path.Combine(folder, module)).Split("\r\n").ToList();
+        var start = lines.FindIndex(line => line.StartsWith("Public Sub Run(", StringComparison.Ordinal)) + 1;
+        return string.Join(" | ", lines.Skip(start).TakeWhile(line => line != "End Sub"));
+    }
+
+    private static Task<string> RewrittenInBoard(string statements, params string[] more)
+        => Rewritten("Board", "Board.rdform", ("Board.frm", Board([.. Procedure(statements), .. more])));
+
     // a position or a size is in twips for a VB6 form's code and in pixels for an RDForms form's, whichever way the code reaches the control.
     [TestMethod]
-    [DataRow("cmdOK.Left = 5", "Left")]
-    [DataRow("n = Me.cmdOK.Top", "Top")]
-    [DataRow("Cell(0).Width = 5", "Width")]
-    [DataRow("cmdOK.Move 1, 2", "Move")]
-    [DataRow("Left = 5", "Left")]
-    [DataRow("Me.Height = Me.Width", "Height, Width")]
-    [DataRow("With Cell(0) | .Left = 5 | End With", "Left")]
-    [DataRow("With Me | With .cmdOK | .Left = 5 | End With | End With", "Left")]
+    [DataRow("cmdOK.Left = n", "cmdOK.Left = n / 15")]
+    [DataRow("n = Me.cmdOK.Top", "n = CSng(Me.cmdOK.Top * 15)")]
+    [DataRow("Cell(0).Width = n", "Cell(0).Width = n / 15")]
+    [DataRow("Left = n", "Left = n / 15")]
+    [DataRow("n = Width", "n = CSng(Width * 15)")]
+    [DataRow("Me!cmdOK.Left = n", "Me!cmdOK.Left = n / 15")]
+    [DataRow("Me.Controls(0).Left = n", "Me.Controls(0).Left = n / 15")]
+    [DataRow("With Cell(0) | .Left = .Top + n | End With", "With Cell(0) | .Left = (CSng(.Top * 15) + n) / 15 | End With")]
+    [DataRow("With Me | With .cmdOK | .Left = n | End With | End With", "With Me | With .cmdOK | .Left = n / 15 | End With | End With")]
+    [DataRow("Dim c As VB.Label | Set c = Cell(0) | c.Left = n", "Dim c As RDForms.Label | Set c = Cell(0) | c.Left = n / 15")]
+    [DataRow("Dim c As Object | Set c = cmdOK | c.Left = n", "Dim c As Object | Set c = cmdOK | c.Left = n / 15")]
+    [DataRow("Dim c As Object | For Each c In Me.Controls | c.Left = n | Next", "Dim c As Object | For Each c In Me.Controls | c.Left = n / 15 | Next")]
+    public async Task APositionOrASize_IsConverted(string statements, string written) => Assert.AreEqual(written, await RewrittenInBoard(statements));
+
+    // how the conversion is written: a literal gives a literal, a division takes the factor, a copy stands, and what an operation needs is in parentheses.
+    [TestMethod]
+    [DataRow("120", "8")]
+    [DataRow("36", "2.4")]
+    [DataRow("100", "100 / 15")]
+    [DataRow("-n", "(-n) / 15")]
+    [DataRow("n + 1", "(n + 1) / 15")]
+    [DataRow("(n + 1)", "((n + 1) / 15)")]
+    [DataRow("n * 20", "n * 20 / 15")]
+    [DataRow("(n - 1) / 2", "(n - 1) / 30")]
+    [DataRow("1200 / n", "1200 / (n * 15#)")]
+    [DataRow("1200 / (n + 1)", "1200 / (((n + 1) * 15#))")]
+    [DataRow("n \\ 2", "(n \\ 2) / 15")]
+    [DataRow("Cell(0).Left", "Cell(0).Left")]
+    [DataRow("cmdOK.Left", "cmdOK.Left")]
+    [DataRow("cmdOK.Left + Cell(n).Left", "(CSng(cmdOK.Left * 15) + CSng(Cell(n).Left * 15)) / 15")]
+    [DataRow("(ScaleWidth - cmdOK.Width) / 2", "(ScaleWidth - CSng(cmdOK.Width * 15)) / 30")]
+    public async Task ALengthGiven_IsWritten(string value, string written)
+        => Assert.AreEqual($"cmdOK.Left = {written}", await RewrittenInBoard($"cmdOK.Left = {value}"));
+
+    [TestMethod]
+    [DataRow("cmdOK.Move 150", "cmdOK.Move 10")]
+    [DataRow("cmdOK.Move n, , n * 2", "cmdOK.Move n / 15, , n * 2 / 15")]
+    [DataRow("cmdOK.Move Height:=n, Left:=150", "cmdOK.Move Height:=n / 15, Left:=10")]
+    [DataRow("Call cmdOK.Move(n, Cell(0).Top)", "Call cmdOK.Move(n / 15, Cell(0).Top)")]
+    [DataRow("Me.Move 150, 150", "Me.Move 10, 10")]
+    public async Task MovesArguments_AreConverted(string statement, string written) => Assert.AreEqual(written, await RewrittenInBoard(statement));
+
+    // an Object parameter is given only the form's own controls when the procedure is private and each call of it passes one.
+    [TestMethod]
+    [DataRow("Place cmdOK, 5", "Private Sub Place(ByVal target As Object, ByVal edge As Long)", "")]
+    [DataRow("Through cmdOK, 5", "Private Sub Place(ByVal target As Object, ByVal edge As Long)", "")]
+    [DataRow("Place ctl, 5", "Private Sub Place(ByVal target As Object, ByVal edge As Long)", "Left")]
+    [DataRow("Place cmdOK, 5", "Public Sub Place(ByVal target As Object, ByVal edge As Long)", "Left")]
+    [DataRow("Place cmdOK, 5", "Private Sub Place(ByRef target As Object, ByVal edge As Long)", "Left")]
+    [DataRow("Debug.Print 1", "Private Sub Place(ByVal target As Object, ByVal edge As Long)", "Left", DisplayName = "never called")]
+    public void AParameterOfAPrivateProcedure_IsTheForms_WhenEachCallGivesItOne(string call, string header, string refused)
+    {
+        string[] code = [.. Procedure(call), header, "    target.Left = edge", "End Sub", .. call.StartsWith("Through", StringComparison.Ordinal)
+            ? new[] { "Private Sub Through(ByVal target As Object, ByVal edge As Long)", "    Place target, edge", "End Sub" } : []];
+
+        Assert.AreEqual(refused, RefusedFor("Board", ("Board.frm", Board(code))));
+    }
+
+    [TestMethod]
     [DataRow("ctl.Left = 5", "Left")]
     [DataRow("With ctl | .Left = 5 | End With", "Left")]
-    [DataRow("Me.Controls(0).Left = 5", "Left")]
-    [DataRow("Me!cmdOK.Left = 5", "Left")]
+    [DataRow("Dim c As Object | Set c = cmdOK | Set c = ctl | c.Left = 5", "Left")]
     [DataRow("CallByName cmdOK, \"Left\", VbLet, 5", "CallByName")]
     [DataRow("CallByName cmdOK, s, VbLet, 5", "CallByName")]
-    public void APositionOrASize_RefusesTheForm(string statements, string written)
+    public void APositionOfWhatMayNotBeTheForms_RefusesTheForm(string statements, string written)
         => Assert.AreEqual(written, RefusedFor("Board", ("Board.frm", Board(Procedure(statements)))));
+
+    // a control's length is in its container's scale: where the code gives one another, the factor is not known. The form's own are in twips in every scale.
+    [TestMethod]
+    [DataRow("ScaleMode = vbPixels | cmdOK.Left = 5", "ScaleMode, Left")]
+    [DataRow("Scale (0, 0)-(10, 10) | cmdOK.Left = 5", "Scale, Left")]
+    [DataRow("ScaleMode = vbPixels | Me.Left = 5", "")]
+    [DataRow("ScaleMode = vbPixels", "")]
+    public void AChangeOfScale_RefusesTheForm_WhenItsControlsArePlaced(string statements, string written)
+        => Assert.AreEqual(written, RefusedFor("Board", ("Board.frm", Board(Procedure(statements)))));
+
+    [TestMethod]
+    [DataRow("cmdOK.Left = 5", "Left")]
+    [DataRow("Me.Left = 5", "")]
+    public void AFormDesignedInAnotherScale_IsRefused_WhenItsControlsArePlaced(string statements, string written)
+        => Assert.AreEqual(written, RefusedFor("Board", ("Board.frm", Board(Procedure(statements)).Replace("   Caption         =   \"Board\"", "   ScaleMode       =   3"))));
 
     // a value RDForms writes otherwise: a CheckBox's is True, False or Null, and is the control's own when the code names the control for it.
     [TestMethod]
@@ -168,18 +252,18 @@ public sealed class FormPortCodeTests
         => Assert.AreEqual(written, RefusedFor("Board", ("Board.frm", Board(Procedure(statements)))));
 
     [TestMethod]
-    [DataRow("Dim x As VB.Label", "VB.Label")]
-    [DataRow("Dim x As TextBox", "TextBox")]
-    [DataRow("If TypeOf ctl Is CheckBox Then n = 1", "CheckBox")]
-    [DataRow("If TypeOf ctl Is VB.CheckBox Then n = 1", "VB.CheckBox")]
-    [DataRow("Me.Controls.Add \"VB.Label\", \"x\"", "\"VB.Label\"")]
-    [DataRow("Me.Controls.Add s, \"x\"", "Controls.Add")]
-    public void AClassOfTheLibrary_RefusesTheForm(string statements, string written)
-        => Assert.AreEqual(written, RefusedFor("Board", ("Board.frm", Board(Procedure(statements)))));
+    [DataRow("Dim x As VB.Label", "Dim x As RDForms.Label")]
+    [DataRow("Dim x As TextBox, y As Long", "Dim x As RDForms.TextBox, y As Long")]
+    [DataRow("If TypeOf ctl Is CheckBox Then n = 1", "If TypeOf ctl Is RDForms.CheckBox Then n = 1")]
+    [DataRow("If TypeOf ctl Is VB.CheckBox Then n = 1", "If TypeOf ctl Is RDForms.CheckBox Then n = 1")]
+    [DataRow("Me.Controls.Add \"VB.Label\", \"x\"", "Me.Controls.Add \"RDForms.Label\", \"x\"")]
+    [DataRow("Me.Controls.Add s, \"x\"", "Me.Controls.Add s, \"x\"")]
+    [DataRow("s = \"VB.Label\"", "s = \"VB.Label\"")]
+    public async Task AClassOfTheLibrary_IsRDForms(string statements, string written) => Assert.AreEqual(written, await RewrittenInBoard(statements));
 
     [TestMethod]
-    [DataRow("Private Sub cmdOK_MouseMove(Button As Integer, Shift As Integer, X As Single, Y As Single)", "cmdOK_MouseMove")]
-    [DataRow("Private Sub Form_MouseDown(Button As Integer, Shift As Integer, X As Single, Y As Single)", "Form_MouseDown")]
+    [DataRow("Private Sub cmdOK_MouseMove(Button As Integer, Shift As Integer, X As Single, Y As Single)", "")]
+    [DataRow("Private Sub Form_MouseDown(Button As Integer, Shift As Integer, X As Single, Y As Single)", "")]
     [DataRow("Private Sub Text1_DblClick()", "Text1_DblClick")]
     [DataRow("Private Sub cmdOK_Click()", "")]
     [DataRow("Private Sub Form_Load()", "")]
@@ -208,15 +292,20 @@ public sealed class FormPortCodeTests
     [DataRow("Dim x As MSForms.CheckBox | Set x = ctl | x.Value = 1")]
     [DataRow("Dim x As MSForms.Label")]
     [DataRow("Dim x As Shape")]
-    public void CodeThatMeansTheSameWithRDForms_RefusesNothing(string statements)
-        => Assert.AreEqual(string.Empty, RefusedFor("Board",
+    public async Task CodeThatMeansTheSameWithRDForms_RefusesNothing(string statements)
+        => Assert.AreEqual(statements, await Rewritten("Board", "Board.rdform",
             ("Board.frm", Board(["Private Type Rect", "    Left As Long", "End Type", .. Procedure(statements)])), ("Widget.cls", Widget), ("Shape.cls", Widget.Replace("Widget", "Shape"))));
 
     [TestMethod]
-    [DataRow("Board.Left = 5", "Left")]
-    [DataRow("Board.cmdOK.Left = 5", "Left")]
-    [DataRow("With Board.cmdOK | .Left = 5 | End With", "Left")]
-    [DataRow("Dim b As Board | Set b = New Board | b.Left = 5", "Left")]
+    [DataRow("Board.Left = n", "Board.Left = n / 15")]
+    [DataRow("n = Board.cmdOK.Left", "n = CSng(Board.cmdOK.Left * 15)")]
+    [DataRow("With Board.cmdOK | .Left = n | End With", "With Board.cmdOK | .Left = n / 15 | End With")]
+    [DataRow("Dim b As Board | Set b = New Board | n = CLng(b.Cell(0).Left)", "Dim b As Board | Set b = New Board | n = CLng(CSng(b.Cell(0).Left * 15))")]
+    public async Task CodeOfAnotherModule_IsRewritten_WhereItIsOfTheForm(string statements, string written)
+        => Assert.AreEqual(written, await Rewritten("Board", "Helpers.bas", ("Board.frm", Board()),
+            ("Helpers.bas", Lines(["Attribute VB_Name = \"Helpers\"", "Option Explicit", .. Procedure(statements)]))));
+
+    [TestMethod]
     [DataRow("ctl.Left = 5", "Left")]
     [DataRow("Board.Check1 = 1", "Check1")]
     [DataRow("Other.Left = 5", "")]
@@ -226,14 +315,25 @@ public sealed class FormPortCodeTests
     [DataRow("With Other | .Left = 5 | .Text2.Top = 5 | End With", "")]
     [DataRow("Dim o As Other | Set o = New Other | o.Left = 5", "")]
     [DataRow("Board.Show", "")]
-    public void CodeOfAnotherModule_RefusesTheForm_UnlessItIsOfAnotherForm(string statements, string written)
+    public void CodeOfAnotherModule_RefusesTheForm_WhereItMayBeOfIt(string statements, string written)
         => Assert.AreEqual(written, RefusedFor("Board", ("Board.frm", Board()), ("Other.frm", Other()),
             ("Helpers.bas", Lines(["Attribute VB_Name = \"Helpers\"", "Option Explicit", .. Procedure(statements)]))));
 
     [TestMethod]
-    [DataRow("Left = 5 | Me.Top = 5 | Text2.Left = 5 | Me.Text2.Width = 5", "")]
-    [DataRow("Board.Left = 5", "Left")]
-    public void CodeOfAnotherForm_RefusesNothingForItself(string statements, string written)
+    [DataRow("Left = 5 | Me.Top = 5 | Text2.Left = 5 | Me.Text2.Width = 5")]
+    [DataRow("Dim t As VB.TextBox | Set t = Text2 | t.Left = 5")]
+    [DataRow("Dim o As Object | Set o = Me.Controls(0) | o.Left = 5")]
+    [DataRow("With Me.Controls.Add(\"VB.Label\", \"x\") | .Left = 5 | End With")]
+    [DataRow("Place Text2")]
+    public async Task CodeOfAnotherForm_StandsForItself(string statements)
+        => Assert.AreEqual(statements, await Rewritten("Board", "Other.frm", ("Board.frm", Board()), ("Other.frm", Other([.. Procedure(statements),
+            .. statements.StartsWith("Place", StringComparison.Ordinal) ? new[] { "Private Sub Place(ByVal target As Object)", "    target.Left = 5", "End Sub" } : []]))));
+
+    [TestMethod]
+    [DataRow("Dim t As VB.TextBox | Set t = ctl | t.Left = 5", "VB.TextBox, Left")]
+    [DataRow("Dim t As VB.CommandButton | Set t = Board.cmdOK | t.Left = 5", "VB.CommandButton, Left")]
+    [DataRow("ctl.Left = 5", "Left")]
+    public void CodeOfAnotherForm_RefusesTheForm_WhereItMayHoldAControlOfIt(string statements, string written)
         => Assert.AreEqual(written, RefusedFor("Board", ("Board.frm", Board()), ("Other.frm", Other(Procedure(statements)))));
 
     [TestMethod]
@@ -250,13 +350,13 @@ public sealed class FormPortCodeTests
     [TestMethod]
     public void TheRefusal_NamesEachFileAndLine_CountedFromOne()
     {
-        var board = Board(Procedure("cmdOK.Left = 5 | cmdOK.Top = 5"));
-        var helpers = Lines("Attribute VB_Name = \"Helpers\"", "Public Sub Run()", "    Board.Left = 5", "End Sub");
+        var board = Board(Procedure("Check1.Value = 1 | Text1.Appearance = 0"));
+        var helpers = Lines("Attribute VB_Name = \"Helpers\"", "Public Sub Run()", "    Board.Check1.Value = 1", "End Sub");
 
         var refusal = Port("Board", ("Board.frm", board), ("Helpers.bas", helpers)).Refusal!;
 
-        var first = Array.IndexOf(board.Split("\r\n"), "cmdOK.Left = 5") + 1;
-        StringAssert.EndsWith(refusal.Message, $"Board.frm {first} (Left), {first + 1} (Top); Helpers.bas 3 (Left)");
+        var first = Array.IndexOf(board.Split("\r\n"), "Check1.Value = 1") + 1;
+        StringAssert.EndsWith(refusal.Message, $"Board.frm {first} (Value), {first + 1} (Appearance); Helpers.bas 3 (Value)");
     }
 
     // an expression nested too deeply to be analyzed holds names that are bound to nothing.

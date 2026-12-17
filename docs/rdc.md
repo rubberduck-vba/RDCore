@@ -217,22 +217,38 @@ of the nearest folder, from there up, that has a `.rdproj` or a `.vbp`.
 
 |File|After the port|
 |---|---|
-|`Board.frm`|Renamed `Board.rdform`. It keeps the `Attribute` lines and the code as they are written, and not the form's description above them.|
+|`Board.frm`|Renamed `Board.rdform`. It keeps the `Attribute` lines and the code, rewritten where RDForms needs it (below), and not the form's description above them.|
 |`Board.xaml`|New, beside it: the form and its controls, with the pictures the `.frx` held.|
 |`Board.frx`|Deleted, or kept when part of it could not be read.|
 |`.rdproj`|Lists `Board.rdform` where it listed `Board.frm`, in each project of the workspace that lists the form. A project with no `.rdproj` is given one.|
 
 A control or a property RDForms does not have is kept in the `.xaml` as text. `rdc port` writes a message for each one, with its line in a VB6 form.
 
-The port does not rewrite code. It refuses a form when its code, or code of another module that may use it, has one of these, and names each file and line:
+An RDForms form's classes are RDForms' own, and its code reads positions and sizes in pixels, where a VB6 form's reads twips. The port rewrites a VB6 form's
+code for both, in its module and in the others that use it, and lists the lines it changed:
 
-- a position or a size, such as `Left`, `Width` or `Move`: an RDForms form's code reads them in pixels, where a VB6 form's reads twips and a UserForm's points;
-- another member whose name or values RDForms writes otherwise, such as a VB6 CheckBox's `Value`;
-- a class of the form's library, such as `VB.Label` or `MSForms.TextBox`, or its ProgID;
-- a handler whose name or parameters are others in RDForms, such as `UserForm_Initialize` or a VB6 `DblClick`, or that takes the pointer's position.
+|Code|Rewritten|
+|---|---|
+|`cmdOK.Left = 120`|`cmdOK.Left = 8`|
+|`cmdOK.Left = margin`|`cmdOK.Left = margin / 15`|
+|`cmdOK.Width + 60`|`CSng(cmdOK.Width * 15) + 60`|
+|`cmdOK.Move x, y`|`cmdOK.Move x / 15, y / 15`|
+|`Dim box As VB.Label`|`Dim box As RDForms.Label`|
+|`Controls.Add("VB.Label", "box")`|`Controls.Add("RDForms.Label", "box")`|
 
-A name that is bound to nothing, such as `Left` of an `Object`, may be the form's, and refuses it too. So does a module with a syntax error. A form is also
-refused when a `.rdform` or a `.xaml` of its name exists. An `MDIForm`, a `UserControl` and a `PropertyPage` are not ported.
+It rewrites a length only where the object is shown to be the form or a control of it. It refuses a form, and names each file and line, when the code has one of
+these:
+
+- a position or a size of an object that may not be the form's, such as an `Object` parameter of a public procedure;
+- a control's position or size, when the form or the code sets a `ScaleMode` other than twips;
+- `CallByName` with the name of such a member, or with one the code computes;
+- a VB6 CheckBox's `Value`, an `Appearance`, or an Image's `Stretch`;
+- a VB6 `DblClick` handler;
+- a class of the form's library in another module.
+
+A UserForm is refused when its code has any member, class or handler that is another in RDForms, such as `Width` or `UserForm_Initialize`. A form is also
+refused when a module of its project has a syntax error, and when a `.rdform` or a `.xaml` of its name exists. An `MDIForm`, a `UserControl` and a
+`PropertyPage` are not ported.
 
 Each form is ported whole or not at all, and a refused form does not keep the others from being ported. The exit code is 0 when every form was ported, and 1
 otherwise. There is no command that takes a ported form back to a `.frm`: commit the project first.

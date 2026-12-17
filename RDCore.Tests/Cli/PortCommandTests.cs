@@ -100,14 +100,14 @@ public sealed class PortCommandTests
     public async Task AFoldersForms_ArePorted_ExceptTheOneThatIsRefused_AndThoseOutsideIt()
     {
         var fileSystem = Files((".rdproj", Project("\"Forms/Board.frm\", \"Forms/Moved.frm\", \"Forms/Options.frm\", \"Outside.frm\"")),
-            ("Forms/Board.frm", Form("Board")), ("Forms/Moved.frm", Form("Moved", "cmdOK.Left = 5")), ("Forms/Options.frm", Form("Options")),
+            ("Forms/Board.frm", Form("Board")), ("Forms/Moved.frm", Form("Moved", "CallByName cmdOK, \"Left\", VbLet, 5")), ("Forms/Options.frm", Form("Options")),
             ("Outside.frm", Form("Outside")));
 
         var (exitCode, errors) = await PortAsync(fileSystem, "Forms");
 
         Assert.AreEqual(1, exitCode);
         Assert.HasCount(1, errors);
-        StringAssert.Contains(errors[0], "Moved.frm 11 (Left)");
+        StringAssert.Contains(errors[0], "Moved.frm 11 (CallByName)");
         CollectionAssert.AreEqual(new[] { "Forms/Board.rdform", "Forms/Moved.frm", "Forms/Options.rdform", "Outside.frm" }, await ModulesAsync(fileSystem));
         CollectionAssert.AreEqual(
             new[] { ".rdproj", "Forms/Board.rdform", "Forms/Board.xaml", "Forms/Moved.frm", "Forms/Options.rdform", "Forms/Options.xaml", "Outside.frm" },
@@ -138,6 +138,19 @@ public sealed class PortCommandTests
 
         CollectionAssert.AreEqual(new[] { ".rdproj", "Board.frm", "Board.xaml" }, FilesOf(fileSystem));
         Assert.AreEqual("theirs", fileSystem.File.ReadAllText(Path.Combine(Root, "Board.xaml")));
+    }
+
+    // a form's port rewrites the code of another that places its controls, and then that one is ported, from the code as it was rewritten.
+    [TestMethod]
+    public async Task AFormThatPlacesAnothersControls_IsPortedAfterIt_FromItsRewrittenCode()
+    {
+        var fileSystem = Files((".rdproj", Project("\"Board.frm\", \"Options.frm\"")), ("Board.frm", Form("Board")),
+            ("Options.frm", Form("Options", "Board.cmdOK.Left = cmdOK.Width")));
+
+        var (exitCode, errors) = await PortAsync(fileSystem, string.Empty);
+
+        Assert.AreEqual(0, exitCode, string.Join("; ", errors));
+        StringAssert.Contains(fileSystem.File.ReadAllText(Path.Combine(Root, "Options.rdform")), "    Board.cmdOK.Left = CSng(cmdOK.Width * 15) / 15\r\n");
     }
 
     // the .vbp lists the .frm, so the project is written to a .rdproj, as its first change in an editor writes it.

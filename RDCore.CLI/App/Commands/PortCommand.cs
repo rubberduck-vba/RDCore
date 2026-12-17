@@ -53,8 +53,7 @@ internal sealed class PortCommand(
             return Failed(string.Format(CultureInfo.CurrentCulture, Resources.Port_NotFound, options.Path));
         }
 
-        var (workspace, failure) = await ProgramWorkspace.TryLoadAsync(
-            fileSystem, projects, ProjectFolderOf(folder), token, runner.Environment.AnsiCodePage, inItsProject: false, runner.Workspace);
+        var (workspace, failure) = await LoadAsync(ProjectFolderOf(folder), token);
         if (workspace is null)
         {
             return Failed(failure!);
@@ -66,6 +65,25 @@ internal sealed class PortCommand(
             return Failed(string.Format(CultureInfo.CurrentCulture, file is null ? Resources.Port_NoForm : Resources.Port_NotAModule, given, workspace.Root));
         }
 
+        var ported = 0;
+        foreach (var path in forms.Select(form => workspace.DocumentOf(form).LocalPath).ToList())
+        {
+            // each form is bound in the project as the port of the one before left it: a port changes other modules too.
+            ported += await PortAsync(workspace.Root, path, token) ? 1 : 0;
+        }
+
+        return ported == forms.Count ? 0 : 1;
+    }
+
+    private async Task<bool> PortAsync(string root, string path, CancellationToken token)
+    {
+        var (workspace, failure) = await LoadAsync(root, token);
+        if (workspace is null)
+        {
+            Failed(failure!);
+            return false;
+        }
+
         var (composed, problems) = runner.Compose(workspace);
         if (problems.Count > 0)
         {
@@ -74,34 +92,32 @@ internal sealed class PortCommand(
                 Failed(problem);
             }
 
-            return 1;
+            return false;
         }
 
-        var ported = 0;
-        foreach (var form in forms)
+        var form = workspace.Modules.First(module => WorkspacePaths.Same(workspace.DocumentOf(module).LocalPath, path));
+        var port = FormPorter.Port(
+            new FormPortRequest(SymbolUri.Module(workspace.RootUri, form.Name), workspace.DocumentOf(form), form.Source, Unsaved: false,
+                uri => fileSystem.File.Exists(uri.LocalPath) || fileSystem.Directory.Exists(uri.LocalPath),
+                form.Companion.IsEmpty ? null : form.Companion.ToArray()),
+            composed.Composition, composed.Own);
+        if ((port.Refusal?.Message ?? await ApplyAsync(workspace, path, port, token)) is { } refused)
         {
-            var document = workspace.DocumentOf(form);
-            var port = FormPorter.Port(
-                new FormPortRequest(SymbolUri.Module(workspace.RootUri, form.Name), document, form.Source, Unsaved: false,
-                    uri => fileSystem.File.Exists(uri.LocalPath) || fileSystem.Directory.Exists(uri.LocalPath),
-                    form.Companion.IsEmpty ? null : form.Companion.ToArray()),
-                composed.Composition, composed.Own);
-            if ((port.Refusal?.Message ?? await ApplyAsync(workspace, document.LocalPath, port, token)) is { } refused)
-            {
-                Failed(refused);
-                continue;
-            }
-
-            ported++;
-            writer.Message(MessageKind.Success, Title, string.Format(CultureInfo.CurrentCulture, Resources.Port_Ported, form.RelativePath));
-            foreach (var finding in port.Findings)
-            {
-                writer.Message(MessageKind.Warning, Title, Placed(finding));
-            }
+            Failed(refused);
+            return false;
         }
 
-        return ported == forms.Count ? 0 : 1;
+        writer.Message(MessageKind.Success, Title, string.Format(CultureInfo.CurrentCulture, Resources.Port_Ported, form.RelativePath));
+        foreach (var finding in port.Findings)
+        {
+            writer.Message(MessageKind.Warning, Title, Placed(finding));
+        }
+
+        return true;
     }
+
+    private Task<(ProgramWorkspace? Workspace, string? Failure)> LoadAsync(string folder, CancellationToken token)
+        => ProgramWorkspace.TryLoadAsync(fileSystem, projects, folder, token, runner.Environment.AnsiCodePage, inItsProject: false, runner.Workspace);
 
     private int Failed(string message)
     {

@@ -228,25 +228,38 @@ projet est celui du dossier le plus proche, en remontant à partir de là, qui a
 
 |Fichier|Après le portage|
 |---|---|
-|`Board.frm`|Renommé `Board.rdform`. Il garde les lignes `Attribute` et le code tels qu'ils sont écrits, mais pas la description du formulaire qui les précède.|
+|`Board.frm`|Renommé `Board.rdform`. Il garde les lignes `Attribute` et le code, réécrit là où RDForms le demande (ci-dessous), mais pas la description du formulaire qui les précède.|
 |`Board.xaml`|Nouveau, à côté : le formulaire et ses contrôles, avec les images que contenait le `.frx`.|
 |`Board.frx`|Supprimé, ou conservé si une partie n'a pas pu être lue.|
 |`.rdproj`|Liste `Board.rdform` là où il listait `Board.frm`, dans chaque projet de l'espace de travail qui liste le formulaire. Un projet sans `.rdproj` en reçoit un.|
 
 Un contrôle ou une propriété que RDForms n'a pas est conservé dans le `.xaml` sous forme de texte. `rdc port` écrit un message pour chacun, avec sa ligne dans un formulaire VB6.
 
-Le portage ne réécrit pas le code. Il refuse un formulaire quand son code, ou celui d'un autre module qui peut l'utiliser, contient un de ces éléments, et nomme
-chaque fichier et chaque ligne :
+Les classes d'un formulaire RDForms sont celles de RDForms, et son code lit les positions et les tailles en pixels, celui d'un formulaire VB6 en twips. Le portage
+réécrit le code d'un formulaire VB6 pour les deux, dans son module et dans les autres qui l'utilisent, et liste les lignes qu'il a modifiées :
 
-- une position ou une taille, comme `Left`, `Width` ou `Move` : le code d'un formulaire RDForms les lit en pixels, celui d'un formulaire VB6 en twips et celui d'un
-  UserForm en points;
-- un autre membre dont RDForms écrit autrement le nom ou les valeurs, comme la `Value` d'une CheckBox de VB6;
-- une classe de la bibliothèque du formulaire, comme `VB.Label` ou `MSForms.TextBox`, ou son ProgID;
-- un gestionnaire dont le nom ou les paramètres sont autres dans RDForms, comme `UserForm_Initialize` ou un `DblClick` de VB6, ou qui reçoit la position du pointeur.
+|Code|Réécrit|
+|---|---|
+|`cmdOK.Left = 120`|`cmdOK.Left = 8`|
+|`cmdOK.Left = margin`|`cmdOK.Left = margin / 15`|
+|`cmdOK.Width + 60`|`CSng(cmdOK.Width * 15) + 60`|
+|`cmdOK.Move x, y`|`cmdOK.Move x / 15, y / 15`|
+|`Dim box As VB.Label`|`Dim box As RDForms.Label`|
+|`Controls.Add("VB.Label", "box")`|`Controls.Add("RDForms.Label", "box")`|
 
-Un nom qui n'est lié à rien, comme `Left` d'un `Object`, peut être celui du formulaire, et le fait refuser aussi. Un module qui a une erreur de syntaxe le fait
-refuser également. Un formulaire est aussi refusé quand un `.rdform` ou un `.xaml` de son nom existe. Un `MDIForm`, un `UserControl` et une `PropertyPage` ne
-sont pas portés.
+Il ne réécrit une longueur que là où l'objet est assurément le formulaire ou l'un de ses contrôles. Il refuse un formulaire, et nomme chaque fichier et chaque
+ligne, quand le code contient un de ces éléments :
+
+- une position ou une taille d'un objet qui peut ne pas être du formulaire, comme un paramètre `Object` d'une procédure publique;
+- la position ou la taille d'un contrôle, quand le formulaire ou le code choisit un `ScaleMode` autre que les twips;
+- `CallByName` avec le nom d'un tel membre, ou avec un nom que le code calcule;
+- la `Value` d'une CheckBox de VB6, une `Appearance` ou le `Stretch` d'une Image;
+- un gestionnaire `DblClick` de VB6;
+- une classe de la bibliothèque du formulaire dans un autre module.
+
+Un UserForm est refusé quand son code contient un membre, une classe ou un gestionnaire qui est autre dans RDForms, comme `Width` ou `UserForm_Initialize`. Un
+formulaire est aussi refusé quand un module de son projet a une erreur de syntaxe, et quand un `.rdform` ou un `.xaml` de son nom existe. Un `MDIForm`, un
+`UserControl` et une `PropertyPage` ne sont pas portés.
 
 Chaque formulaire est porté en entier ou pas du tout, et un formulaire refusé n'empêche pas de porter les autres. Le code de sortie est 0 quand chaque formulaire a
 été porté, et 1 sinon. Aucune commande ne ramène un formulaire porté à un `.frm` : validez d'abord le projet dans votre gestionnaire de versions.
