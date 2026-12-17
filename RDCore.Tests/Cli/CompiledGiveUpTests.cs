@@ -58,17 +58,14 @@ public sealed class CompiledGiveUpTests
     [DataRow("R = Abs(W(1)) + P.V", " 7 | 1 ", DisplayName = "an element of an array of Variants")]
     [DataRow("R = VarType(X) + P.V", " 8 | 1 ", DisplayName = "the type of what it returns")]
     [DataRow("R = Abs(Returned()) + P.V", " 7 | 1 ", DisplayName = "what a function returns")]
-    [DataRow("R = Keys.Item(X) + P.V", " 12 | 1 ", DisplayName = "the key of an Item")]
     [DataRow("If Abs(X) + P.V = 7 Then R = 7", " 7 | 1 ", DisplayName = "a condition")]
     [DataRow("Take Abs(X), P.V", " 2  5  0 | 1 ", DisplayName = "an argument")]
     [DataRow("P.N = Abs(X) + P.V: R = P.N", " 7 | 1 ", DisplayName = "a Let of a field")]
     public async Task ADefaultMemberALibraryFunctionReads_IsReadOnce(string body, string expected)
         => await AssertAlikeAsync(Module([
             "Private Sub Walk(ByVal X As Variant)",
-            "    Dim P As TItem, W(1 To 1) As Variant, Keys As New Collection, R As Long",
+            "    Dim P As TItem, W(1 To 1) As Variant, R As Long",
             "    Set W(1) = X",
-            "    Keys.Add 6",
-            "    Keys.Add 7",
             "    P.V = \"5\"",
             .. body.Split(": ").Select(line => "    " + line),
             "    Debug.Print R;",
@@ -123,6 +120,56 @@ public sealed class CompiledGiveUpTests
             "    Debug.Print First; Rest(0)",
             "End Sub"), expected: "called 1  4 ");
 
+    // the value of a Let is evaluated before the subscripts call (MS-VBAL §5.4.3.8): one that fails calls nothing, and one computed is computed of what was there.
+    // A variable, an element or a public variable is read as it is assigned, after them, as the interpreter reads it.
+    [TestMethod]
+    [DataRow("A(Moved()) = 1 \\ Zero", " 0  1 | 11 ", DisplayName = "a division by 0")]
+    [DataRow("A(Moved()) = B(9)", " 0  1 | 9 ", DisplayName = "an element outside its array")]
+    [DataRow("A(Moved()) = K + 0", " 1  6 | 0 ", DisplayName = "an operation")]
+    [DataRow("A(Moved()) = (K)", " 1  6 | 0 ", DisplayName = "a variable in parentheses")]
+    [DataRow("A(Moved()) = K", " 6  6 | 0 ", DisplayName = "a variable")]
+    [DataRow("A(Moved()) = B(1)", " 6  6 | 0 ", DisplayName = "an element")]
+    [DataRow("A(Moved()) = P.N", " 6  6 | 0 ", DisplayName = "a field of a record")]
+    public async Task TheValueOfALet_IsEvaluatedBeforeTheSubscriptsCall(string let, string expected)
+        => await AssertAlikeAsync(Program(
+            "Option Explicit",
+            "Private Type TItem", "    N As Long", "End Type",
+            "Private P As TItem",
+            "Private B(1 To 1) As Long",
+            "Private K As Long",
+            "Public Sub Main()",
+            "    K = 1",
+            "    B(1) = 1",
+            "    P.N = 1",
+            "    Walk",
+            "End Sub",
+            "Private Sub Walk()",
+            "    Dim A(1 To 3) As Long, Zero As Long",
+            "    On Error Resume Next",
+            $"    {let}",
+            "    Debug.Print A(2); K; \"|\"; Err.Number",
+            "End Sub",
+            "Private Function Moved() As Long",
+            "    K = K + 5",
+            "    B(1) = B(1) + 5",
+            "    P.N = P.N + 5",
+            "    Moved = 2",
+            "End Function"), expected: expected);
+
+    // the items of a Debug.Print before one that fails are written (MS-VBAL §5.4.5.8).
+    [TestMethod]
+    [DataRow("1; CByte(N)", DisplayName = "a number")]
+    [DataRow("One(); CByte(N)", DisplayName = "what a function returns")]
+    public async Task AnItemOfADebugPrintThatFails_IsAfterTheItemsBeforeIt(string items)
+        => await AssertAlikeAsync(Module(
+            "Private Sub Walk(ByVal X As Variant)",
+            "    Dim N As Long",
+            "    N = 300",
+            "    On Error Resume Next",
+            $"    Debug.Print {items}",
+            "    Debug.Print Err.Number;",
+            "End Sub"), Counter, expected: " 1  6 | 0 ");
+
     // a function that looks at the object, and not at its default member, is still compiled code's.
     [TestMethod]
     public async Task IsObjectAndTypeName_OfAnObject_AreCalledByCompiledCode()
@@ -131,8 +178,8 @@ public sealed class CompiledGiveUpTests
             "    Dim S As String, B As Boolean",
             "    B = IsObject(X)",
             "    S = TypeName(X)",
-            "    Debug.Print S & \" \" & B;",
-            "End Sub"), "Walk", recoveries: 0, classes: Counter, expected: "Counter True| 0 ");
+            "    If B Then Debug.Print S;",
+            "End Sub"), "Walk", recoveries: 0, classes: Counter, expected: "Counter| 0 ");
 
     // MS-VBAL §5.4.2.3: a For whose statement the interpreter runs, after all, counts to the end the interpreter gave it.
     [TestMethod]

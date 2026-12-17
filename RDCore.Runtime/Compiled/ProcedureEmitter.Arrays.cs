@@ -175,12 +175,13 @@ internal sealed partial class ProcedureEmitter
     // evaluated first, as the interpreter evaluates the value before it finds the element (AssignValue): the subscripts are read as the call left them. A
     // value that calls nothing is evaluated once the element is found (EmitFoundIn). When a subscript calls, only a value that is a variable is: the
     // interpreter reads it as it assigns it, after the calls of the subscripts. Any other it evaluates before them, and one that fails makes none of them -
-    // but of an element of the array a Variant holds, whose subscripts come first (ProcedureAnalysis.CallsAsAVariantAccessor).
+    // but of an element of the array a Variant holds, whose subscripts come first (ProcedureAnalysis.CallsAsAVariantAccessor), no value here calling the
+    // workspace.
     private (LocalBuilder Cell, LocalBuilder? Index, T Value) EmitElementAndValue<T>(int array, IReadOnlyList<PayloadNode> subscripts, string find,
         ScalarKind? kind, Label failure, object value, Func<T> emitValue)
     {
-        if (ProcedureAnalysis.MakesACall(value)
-            || subscripts.Any(ProcedureAnalysis.MakesACall) && !ProcedureAnalysis.IsAVariable(value) && !IsHeldByAVariant(array))
+        var calls = ProcedureAnalysis.MakesACall(value);
+        if (subscripts.Any(ProcedureAnalysis.MakesACall) ? !IsHeldByAVariant(array) && (calls || !ProcedureAnalysis.IsAVariable(value)) : calls)
         {
             var first = emitValue();
             return (EmitElementOf(array, subscripts, find, kind, failure, orNone: false, out var after), after, first);

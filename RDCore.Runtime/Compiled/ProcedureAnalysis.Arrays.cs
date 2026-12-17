@@ -272,6 +272,13 @@ internal sealed partial class ProcedureAnalysis
     {
         var bound = Bind(assignment.Target);
         var target = FieldElementOf(bound) ?? bound;
+        if (target is BoundIndex { Callee: not BoundVariable { Variable: ITypedSymbol { ResolvedType: VBVariantType } } } called && called.Arguments.Any(Calls)
+            && IsFoundBeforeItIsRead(Bind(assignment.Value)))
+        {
+            Refuse(IneligibilityKind.Element, assignment.Value.GetType().Name, assignment.SourceLocation);
+            return null;
+        }
+
         if (target is BoundIndex index && ArrayOf(index.Callee) is { Class: ElementClass.Scalar })
         {
             return Element(index) is ElementNode element && PayloadAs(Bind(assignment.Value), element.Kind) is { } value
@@ -302,6 +309,16 @@ internal sealed partial class ProcedureAnalysis
         Refuse(IneligibilityKind.AssignmentTarget, assignment.Target.GetType().Name, assignment.SourceLocation);
         return null;
     }
+
+    // whether a value is one the interpreter finds before the subscripts of the element it is assigned to call, and reads after them: an element of an array or
+    // a public variable of an object, which may not be there; or, in parentheses, a variable, which is read before. Neither order is compiled code's
+    // (ProcedureEmitter.EmitElementAndValue). A field of a record variable is always there.
+    private bool IsFoundBeforeItIsRead(BoundNode value) => value switch
+    {
+        BoundUnary { Operation.Token: OperatorSymbolNames.UnaryArithmeticPrecedenceOp, Operand: BoundVariable } => true,
+        BoundIndex or BoundMember => !Calls(value) && RecordFieldOf(value) is null,
+        _ => false,
+    };
 
     // the name of the Variant of the activation a Let assigns an element of the array of (`V(F(1)) = G(5)`), when a subscript calls and so does the value:
     // the interpreter assigns it as a call of an accessor of what the Variant holds, the calls of the subscripts made before the value, then the value
