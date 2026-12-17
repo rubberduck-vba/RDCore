@@ -16,6 +16,7 @@ using RDCore.SDK.Runtime.Libraries;
 using RDCore.SDK.Runtime.StdLib;
 using RDCore.SDK.Server.Configuration;
 using RDCore.SDK.Workspace;
+using RDCore.SDK.Workspace.Forms;
 using RDCore.Symbols;
 using RDCore.Tests.Runtime.Libraries;
 using System.IO.Abstractions;
@@ -169,6 +170,26 @@ public sealed class CompletionServiceTests
 
         CollectionAssert.Contains(labels, "Long");
         CollectionAssert.DoesNotContain(labels, "Widget");
+    }
+
+    // a UserForm whose .frx is missing is still a form: its text says the class, and Me lists the form's own members (the controls are not known).
+    [TestMethod]
+    public async Task MeInAUserFormWithoutItsFrx_ListsTheMembersOfTheForm()
+    {
+        var (text, position) = At(
+            "VERSION 5.00\r\nBegin {C62A69F0-16DC-11CE-9E98-00AA00574A4F} Form1 \r\n   Caption         =   \"Form1\"\r\n   OleObjectBlob   =   \"Form1.frx\":0000\r\nEnd\r\n" +
+            "Attribute VB_Name = \"Form1\"\r\nOption Explicit\r\nPrivate Sub UserForm_Click()\r\n    Me.|\r\nEnd Sub\r\n");
+        var form = new WorkspaceDocument("Form1.frm", Root, text);
+        WorkspaceHas(form);
+        var uri = form.Id.Uri.ToUri();
+        var designer = FormDesigner.Read(text, ReadOnlyMemory<byte>.Empty, out _)!;
+        var parse = new ModuleParser().Parse(uri, ParsingClientService.ModuleSourceOf(form)) with { Designer = designer };
+        _parsing.TryGetCached(uri, out Arg.Any<ModuleParseResult>()).Returns(call => { call[1] = parse; return true; });
+
+        var list = await Sut(source: ShippedLibrariesTests.Platform, references: "MSForms").CompleteDocumentAsync(uri, position, CancellationToken.None);
+
+        var labels = list.Items.Select(item => item.Label).ToList();
+        CollectionAssert.IsSubsetOf(new[] { "Caption", "Hide" }, labels);
     }
 
     // a client may start a server on no folder (rootUri null): a document it opens is completed all the same, where it was an internal error.

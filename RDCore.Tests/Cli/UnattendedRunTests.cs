@@ -196,4 +196,25 @@ public sealed class UnattendedRunTests
         FailedWithNobodyToAnswer(result);
         Assert.IsEmpty(forms.Asked, string.Join(", ", forms.Asked));
     }
+
+    // a UserForm whose .frx is missing is a form of the project (Me lists its members), and cannot be hosted: a program that uses it fails when it needs the form, the host
+    // is never asked for one, and no blank form is shown in place of the failure. Before, the module was no form and the program did not load (Variable not defined).
+    [TestMethod]
+    public async Task AFormWithoutItsFrx_FailsTheProgram_WhereItIsUsed_AndTheHostIsNeverAsked()
+    {
+        var forms = new NoFormMade();
+        var world = MachineExternal.World with { Forms = forms };
+        var (name, source, _) = ExampleView();
+        var unreadable = FormDesigner.Read(source, ReadOnlyMemory<byte>.Empty, out var problem)!;
+        Assert.AreEqual(FormDesignerFormatProblem.MissingCompanion, problem!.Problem);
+        Assert.IsTrue(unreadable.IsMissingState);
+
+        var printed = await ModuleWorkspace.RunAsync([], Program(
+            "On Error Resume Next", "ExampleView.Show vbModeless", "Debug.Print \"shown \" & Err.Number & \" \" & Err.Description"),
+            new ModuleWorkspace.WorkspaceLibraries(["MSForms"], Shipped, Outside: world), [(name, source, unreadable)]);
+
+        Assert.HasCount(1, printed, string.Join(" | ", printed));
+        Assert.AreEqual("shown -1 Application-defined or object-defined error", printed[0].Trim());
+        Assert.IsEmpty(forms.Asked, string.Join(", ", forms.Asked));
+    }
 }
