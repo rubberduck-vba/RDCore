@@ -24,6 +24,12 @@ public sealed class CompiledRecordElementTests
             "Public Sub Grow(ByVal By As Long)",
             "    Size = Size + By",
             "End Sub")),
+        ("Two", ClassModule("Two",
+            "Option Explicit",
+            "Public Property Get Value() As Long",
+            "Attribute Value.VB_UserMemId = 0",
+            "    Value = 2",
+            "End Property")),
         ("Shelf", ClassModule("Shelf",
             "Option Explicit",
             "Private Type TItem",
@@ -213,6 +219,23 @@ public sealed class CompiledRecordElementTests
             "    I = I + 1",
             "    Drawn = I",
             "End Function"), Classes, expected: expected);
+
+    // a subscript an object's default member gives is read once the value's call was made, which is not made again for it.
+    [TestMethod]
+    public async Task ASubscriptADefaultMemberGives_MakesTheCallOfTheValueOnce()
+        => await AssertAlikeAsync(Module(
+            "Public Sub Main()",
+            "    Dim Items(1 To 2) As TItem, V As Variant, K As Long",
+            "    Set V = New Two",
+            "    K = 2",
+            "    On Error Resume Next",
+            "    Items(V).Cells(K) = 1 + Lowered(K)",
+            "    Debug.Print Err.Number; K; Items(2).Cells(1)",
+            "End Sub",
+            "Private Function Lowered(N As Long) As Long",
+            "    N = N - 1",
+            "    Lowered = 100",
+            "End Function"), Classes, expected: " 0  1  101 ");
 
     // error 9, at the statement, which the trace compared names; of a Let whose value fails, the value's own error, which is raised first.
     [TestMethod]

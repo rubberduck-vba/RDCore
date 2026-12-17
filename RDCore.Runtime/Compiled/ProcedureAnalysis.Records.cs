@@ -119,7 +119,8 @@ internal sealed partial class ProcedureAnalysis
     // an element of an array of records compiled code finds (`a(i)`, `r.Items(i)`, `a(i).Items(j)`), as the record a path of fields starts at: found in its
     // array each time a field of it is read or written, as any element is (ArrayOperations.ElementCell), once the value a Let assigns the field is
     // evaluated, as the interpreter finds it (AssignField). One with a subscript that calls, or that may run a default member, is the interpreter's, which
-    // evaluates each subscript once: the order it evaluates them in is not that of a path compiled code finds anew.
+    // evaluates each subscript once: the order it evaluates them in is not that of a path compiled code finds anew. So is one, in an instruction that calls
+    // inside an expression, that the interpreter would read again after the call (Admits).
     private (FieldPath Path, VBUserDefinedType Type)? RecordElementOf(BoundNode node)
     {
         if (ElementOf(node) is not { } index || PlaceTypeOf(index.Callee) is not (VBArrayType { ItemType: VBUserDefinedType type }, _)
@@ -129,7 +130,8 @@ internal sealed partial class ProcedureAnalysis
         }
 
         var mark = _reasons.Count;
-        if (Subscripts(index) is { } subscripts && !subscripts.Any(static subscript => MakesACall(subscript) || GivesAVariant(subscript)))
+        if (Subscripts(index) is { } subscripts && !subscripts.Any(static subscript => MakesACall(subscript) || GivesAVariant(subscript))
+            && (_nesting is null || subscripts.All(Admits)))
         {
             return (new FieldPath(array.Slot, [], type) { Subscripts = subscripts }, type);
         }

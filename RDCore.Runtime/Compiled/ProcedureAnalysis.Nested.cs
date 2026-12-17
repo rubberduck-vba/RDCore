@@ -397,8 +397,8 @@ internal sealed partial class ProcedureAnalysis
         SupportCallStep => true,
         LetStep let => Admits(let.Value),
         VariantLetStep let => Admits(let.Value),
-        FieldLetStep let => Admits(let.Value) && Admits(let.Field),
-        VariantFieldLetStep let => Admits(let.Value) && Admits(let.Field),
+        FieldLetStep let => Admits(let.Value),
+        VariantFieldLetStep let => Admits(let.Value),
         VariantResultLetStep let => Admits(let.Value),
         LibraryMemberLetStep let => Admits(let.Call),
         MemberFieldLetStep let => Admits(let.Value),
@@ -508,7 +508,6 @@ internal sealed partial class ProcedureAnalysis
         KnownNode { Value: MemberFieldNode { ReceiverCall: { } returned } } => Admits(returned),
         // an element, read once its subscripts are evaluated, calls among them.
         KnownNode { Value: ElementNode element } => element.Subscripts.All(Admits),
-        KnownNode { Value: FieldNode field } => Admits(field.Field),
         ObjectArgumentNode { Call: { } returned } => Admits(returned),
         // the selector of a Select Case is what its Select evaluated, which no call changes.
         KnownNode or ConstantNode or ReferenceNode or VariantReferenceNode or ObjectArgumentNode or ObjectReferenceNode or AliasReferenceNode or SelectorNode
@@ -538,9 +537,6 @@ internal sealed partial class ProcedureAnalysis
         ParamArrayArgumentNode collected => collected.Elements.All(Admits),
         _ => false,
     };
-
-    // a field of a record: of one that is an element of an array, found at subscripts that are.
-    private static bool Admits(FieldPath field) => field.Subscripts?.All(Admits) ?? true;
 
     private static bool CallsNothing(TextNode text)
     {
