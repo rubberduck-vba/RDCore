@@ -146,6 +146,35 @@ public sealed class CompiledRecordElementTests
             "    Moved = 7",
             "End Function"), Classes, expected: expected);
 
+    // what a call returns, assigned whole: the element is the one a local variable names, which no frame has been given while compiled code runs.
+    [TestMethod]
+    [DataRow("Items(K).N = Seven()", "Items(K).N", DisplayName = "a Long")]
+    [DataRow("Items(K).Small = Seven()", "Items(K).Small", DisplayName = "an Integer")]
+    [DataRow("Items(K).Text = Seven()", "Items(K).Text", DisplayName = "a String")]
+    [DataRow("Items(K).V = Seven()", "Items(K).V", DisplayName = "a Variant")]
+    [DataRow("Items(K).At.X = Seven()", "Items(K).At.X", DisplayName = "a field of a record in the record")]
+    [DataRow("Items(K).N = Twice(Twice(Seven())) \\ 4", "Items(K).N", DisplayName = "calls inside the value")]
+    [DataRow("Items(K).N = Twice(Seven()) - Seven()", "Items(K).N", DisplayName = "a call given what a call returns")]
+    [DataRow("Items(K).Held.Size = Seven()", "Items(K).Held.Size", DisplayName = "a member of an object the record holds")]
+    public async Task WhatACallReturns_IsAssignedInTheElementALocalVariableNames(string let, string read)
+        => await AssertAlikeAsync(Module(
+            "Public Sub Main()",
+            "    Dim Items(0 To 2) As TItem, K As Long",
+            "    Set Items(0).Held = New Thing",
+            "    Set Items(2).Held = New Thing",
+            "    K = 2",
+            $"    {let}",
+            $"    Debug.Print \"[\" & {read} & \"]\";",
+            "    K = 0",
+            $"    Debug.Print \"[\" & {read} & \"]\";",
+            "End Sub",
+            "Private Function Seven() As Long",
+            "    Seven = 7",
+            "End Function",
+            "Private Function Twice(ByVal Value As Long) As Long",
+            "    Twice = Value * 2",
+            "End Function"), Classes, expected: read.EndsWith(".Text") || read.EndsWith(".V") ? "[7][]--" : "[7][0]--");
+
     // the object an element's field holds, read before a call that gives the subscript another value, is that of the element the statement named.
     [TestMethod]
     public async Task AnObjectFieldReadBeforeACall_IsTheOneOfTheElementNamed()

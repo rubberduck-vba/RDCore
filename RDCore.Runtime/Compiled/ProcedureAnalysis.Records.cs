@@ -181,7 +181,9 @@ internal sealed partial class ProcedureAnalysis
     }
 
     // MS-VBAL §5.4.3.8 with a <member-access-expression> target whose owner is a record, as AssignField assigns it: the value let-coerced to the field's
-    // declared type, and the field holding it. What a call returns is assigned so once the call returned (AssignedCallOf), as a member of an object is.
+    // declared type, and the field holding it. What a call returns is assigned so once the call returned (AssignedCallOf), as a member of an object is - but
+    // in an element of an array: the interpreter's assignment would read its subscripts in the frame, where compiled code has not written the variables it
+    // holds.
     private CompiledStep? AnalyzeFieldLet(int offset, AssignmentStatementNode assignment)
     {
         var target = (MemberAccessExpressionNode)assignment.Target;
@@ -191,7 +193,7 @@ internal sealed partial class ProcedureAnalysis
             return null;
         }
 
-        if (AssignedCallOf(Bind(assignment.Value), offset) is { } call)
+        if (path.Subscripts is null && AssignedCallOf(Bind(assignment.Value), offset) is { } call)
         {
             return call;
         }
