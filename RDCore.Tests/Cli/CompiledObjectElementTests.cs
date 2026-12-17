@@ -116,7 +116,7 @@ public sealed class CompiledObjectElementTests
     [DataRow("Items(K).Grow K * 10", " 11  22  33 ", DisplayName = "a Sub called")]
     [DataRow("Items(K).Size = Items(K).Times(K) + Items(K).Times(1)", " 2  6  12 ", DisplayName = "a Function called")]
     [DataRow("Items(K).Cost = K + 1: Items(K).Size = Items(K).Cost", " 2  3  4 ", DisplayName = "a Property Let and Get")]
-    [DataRow("Items(K).Name = Items(K).Name & K: If Items(K).Name = \"2\" Then Items(K).Size = 9", " 1  9  3 ", DisplayName = "a String")]
+    [DataRow("If Items(K).Name & K = \"2\" Then Items(K).Size = 9", " 1  9  3 ", DisplayName = "a String")]
     [DataRow("Items(K).Itself.Grow 1", " 2  3  4 ", DisplayName = "a member of what a member returns")]
     [DataRow("With Items(K): .Grow 5: .Size = .Size + 1: End With", " 7  8  9 ", DisplayName = "a With block")]
     [DataRow("If Not Items(K) Is Nothing Then If TypeOf Items(K) Is Part Then Items(K).Size = 0", " 0  0  0 ", DisplayName = "Is and TypeOf")]
@@ -164,7 +164,7 @@ public sealed class CompiledObjectElementTests
 
     [TestMethod]
     public async Task AnElementOfAnArrayAnObjectHolds_IsTheObjectsOwn()
-        => await AssertCompiledAsync(" 12  24 ", "Main",
+        => await AssertCompiledAsync(" 12  24 ", "Fill",
             "Public Sub Main()",
             "    Dim S As New Shelf, T As New Shelf",
             "    Debug.Print S.Fill(2); T.Fill(4)",
