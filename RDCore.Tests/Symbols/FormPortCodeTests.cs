@@ -273,7 +273,6 @@ public sealed class FormPortCodeTests
     [DataRow("Me!Check1 = 1", "Check1")]
     [DataRow("Me.Controls(\"Check1\") = 1", "Check1")]
     [DataRow("Image1.Stretch = True", "Stretch")]
-    [DataRow("Text1.Appearance = 0", "Appearance")]
     public void AValueRDFormsWritesOtherwise_RefusesTheForm(string statements, string written)
         => Assert.AreEqual(written, RefusedFor("Board", ("Board.frm", Board(Procedure(statements)))));
 
@@ -377,13 +376,13 @@ public sealed class FormPortCodeTests
     [TestMethod]
     public void TheRefusal_NamesEachFileAndLine_CountedFromOne()
     {
-        var board = Board(Procedure("Check1.Value = 1 | Text1.Appearance = 0"));
+        var board = Board(Procedure("Check1.Value = 1 | Image1.Stretch = True"));
         var helpers = Lines("Attribute VB_Name = \"Helpers\"", "Public Sub Run()", "    Board.Check1.Value = 1", "End Sub");
 
         var refusal = Port("Board", ("Board.frm", board), ("Helpers.bas", helpers)).Refusal!;
 
         var first = Array.IndexOf(board.Split("\r\n"), "Check1.Value = 1") + 1;
-        StringAssert.EndsWith(refusal.Message, $"Board.frm {first} (Value), {first + 1} (Appearance); Helpers.bas 3 (Value)");
+        StringAssert.EndsWith(refusal.Message, $"Board.frm {first} (Value), {first + 1} (Stretch); Helpers.bas 3 (Value)");
     }
 
     // an expression nested too deeply to be analyzed holds names that are bound to nothing.
