@@ -1,7 +1,8 @@
 name: Slow Tests
 
-# the tests of the Slow category (RDCore.Tests/TestCategories.cs), which Build and Test, Test Modes and Release leave out: the end-to-end classes that
-# start the platform's processes, and the tests whose subject takes long to cover. Run on demand, from the Actions tab, so that they keep running.
+# the tests of the Slow category (RDCore.Tests/TestCategories.cs), which Build and Test, Test Modes and Release leave out: every test that starts a
+# process (the platform's, an external host, a built program), and the tests whose subject takes long to cover. Run on demand, on Linux and Windows,
+# from the Actions tab, so that they keep running.
 on:
  workflow_dispatch:
 
