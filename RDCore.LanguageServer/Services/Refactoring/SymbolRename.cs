@@ -145,7 +145,7 @@ public static class SymbolRename
         }
 
         // a procedure bound to what it implements or handles: the part of its name the position is in names what is renamed.
-        if (BoundPartAt(context, module, symbol, here.Range, position) is { } part)
+        if (BoundPartAt(context, module, symbol, here.NameRange, position) is { } part)
         {
             return part;
         }
@@ -378,14 +378,14 @@ public static class SymbolRename
             .DistinctBy(occurrence => (occurrence.Key, occurrence.Range))
             .OrderBy(occurrence => occurrence.Key, StringComparer.Ordinal)
             .ThenBy(occurrence => occurrence.Range.Start)
-            .Select(occurrence => new RenameEdit(occurrence.Module, occurrence.Range, newName, Document: occurrence.Document))
+            .Select(occurrence => new RenameEdit(occurrence.Module, occurrence.NameRange, newName, Document: occurrence.Document))
             .Concat(inStrings
                 .DistinctBy(occurrence => (occurrence.Key, occurrence.Range))
                 .Select(occurrence => new RenameEdit(occurrence.Module, occurrence.Range, newName, IsInString: true, Document: occurrence.Document)))
             .Concat(lateBound
                 .DistinctBy(site => (site.Occurrence.Key, site.Occurrence.Range))
                 .Select(site => new RenameEdit(
-                    site.Occurrence.Module, site.Occurrence.Range, newName, IsLateBound: true, IsBacked: site.Match == RenameBinding.LateBoundMatch.Backed,
+                    site.Occurrence.Module, site.Occurrence.NameRange, newName, IsLateBound: true, IsBacked: site.Match == RenameBinding.LateBoundMatch.Backed,
                     Document: site.Occurrence.Document)))
             .Concat(named)
             .DistinctBy(edit => (edit.Key, edit.Range))
@@ -471,12 +471,12 @@ public static class SymbolRename
             {
                 if (type is not null && (binding == type.SemanticId || IsDefaultInstanceOf(context, binding, type)))
                 {
-                    yield return (occurrence.Module, occurrence.Range, occurrence.Scope, occurrence.Kind is OccurrenceKind.Name, occurrence.Document);
+                    yield return (occurrence.Module, occurrence.NameRange, occurrence.Scope, occurrence.Kind is OccurrenceKind.Name, occurrence.Document);
                 }
             }
             else if (occurrence.Kind is OccurrenceKind.Name && occurrence.Scope is { } scope && Means(scope))
             {
-                yield return (occurrence.Module, occurrence.Range, scope, true, occurrence.Document);
+                yield return (occurrence.Module, occurrence.NameRange, scope, true, occurrence.Document);
             }
         }
 
@@ -624,7 +624,7 @@ public static class SymbolRename
         foreach (var occurrence in NameOccurrences.Find(context, procedure.Name, context.Modules).Occurrences
             .Where(occurrence => occurrence.Binding is { } binding && accessors.Contains(binding)))
         {
-            var start = occurrence.Range.Start;
+            var start = occurrence.NameRange.Start;
             edits.Add(new RenameEdit(
                 occurrence.Module, new SourceRange(start.Line, start.Character + offset, start.Line, start.Character + offset + length), part,
                 Document: occurrence.Document));
@@ -809,9 +809,10 @@ public static class SymbolRename
                 if (name is not null && string.Equals(name.IdentifierName, module.Name, StringComparison.OrdinalIgnoreCase)
                     && RenameBinding.IsTheType(context, module, NameOccurrences.ScopeOf(context, source, directive.SourceLocation.Range.Start).Uri))
                 {
-                    var start = name.SourceLocation.Range.Start;
-                    var end = new SourcePosition(start.Line, start.Character + name.IdentifierName.Length);
-                    yield return (source.Module, new SourceRange(start, end), source.Document);
+                    // the brackets the name is written in stay.
+                    var (line, start) = name.SourceLocation.Range.Start;
+                    start += name.IsBracketed ? 1 : 0;
+                    yield return (source.Module, new SourceRange(line, start, line, start + name.IdentifierName.Length), source.Document);
                 }
             }
         }

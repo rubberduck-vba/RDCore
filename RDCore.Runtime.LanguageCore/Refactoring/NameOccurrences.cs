@@ -59,6 +59,14 @@ internal readonly record struct NameOccurrence(
 {
     // what names the part of its module it is written in (RenameModule.Key): its range is a position of that part's document.
     public string Key => RenameModule.KeyOf(Module, Document ?? Module);
+
+    // MS-VBAL §3.3.5.3: whether the name is written in brackets, which the range covers and which are not part of the name.
+    public bool IsBracketed { get; init; }
+
+    // the name without its brackets: what a rename replaces.
+    public SourceRange NameRange => IsBracketed
+        ? new(new(Range.Start.Line, Range.Start.Character + 1), new(Range.End.Line, Range.End.Character - 1))
+        : Range;
 }
 
 internal sealed record class NameOccurrences(IReadOnlyList<NameOccurrence> Occurrences, IReadOnlyList<NameOccurrence> Unknown)
@@ -260,7 +268,10 @@ internal sealed record class NameOccurrences(IReadOnlyList<NameOccurrence> Occur
                 var fact = facts.GetValueOrDefault(node.Identity);
                 var owner = node is MemberAccessExpressionNode { Owner: { } before } ? FactOf(context, before, facts, scope)?.Binding : null;
                 var occurrence = new NameOccurrence(
-                    module.Module, written.Range, binding, written.Kind, scope, Node: node, Fact: fact, Owner: owner, Document: module.Document);
+                    module.Module, written.Range, binding, written.Kind, scope, Node: node, Fact: fact, Owner: owner, Document: module.Document)
+                {
+                    IsBracketed = IsBracketed(lines, written.Range.Start),
+                };
                 (known ? occurrences : unknown).Add(occurrence);
             }
         }
@@ -475,8 +486,17 @@ internal sealed record class NameOccurrences(IReadOnlyList<NameOccurrence> Occur
         return null;
     }
 
-    // the name a node writes, and where: none for a node that writes no name, and none for the key of a dictionary access, which is a string written as a name.
+    // the name a node writes, and where, with the brackets it is written in (MS-VBAL §3.3.5.3).
     private static (string Name, SourceRange Range, OccurrenceKind Kind)? WrittenName(SyntaxNode node, SyntaxNode? parent, IReadOnlyList<string> lines)
+        => NameWrittenBy(node, parent, lines) is not { } written ? null
+            : IsBracketed(lines, written.Range.Start) ? written with { Range = NameRange(written.Range.Start, $"[{written.Name}]") }
+            : written;
+
+    private static bool IsBracketed(IReadOnlyList<string> lines, SourcePosition start) => TextAt(lines, start, 1) == "[";
+
+    // the name a node writes, and where it starts: none for a node that writes no name, and none for the key of a dictionary access, which is a string written
+    // as a name.
+    private static (string Name, SourceRange Range, OccurrenceKind Kind)? NameWrittenBy(SyntaxNode node, SyntaxNode? parent, IReadOnlyList<string> lines)
     {
         switch (node)
         {
@@ -486,8 +506,8 @@ internal sealed record class NameOccurrences(IReadOnlyList<NameOccurrence> Occur
             case MemberAccessExpressionNode access:
                 return (access.Member.IdentifierName, NameRange(access.Member.SourceLocation.Range.Start, access.Member.IdentifierName), OccurrenceKind.Member);
 
-            case NamedArgumentNode argument when TextAt(lines, argument.SourceLocation.Range.Start, argument.Name.Length) is { } written
-                && string.Equals(written, argument.Name, StringComparison.OrdinalIgnoreCase):
+            case NamedArgumentNode argument when IsWrittenAt(lines, argument.SourceLocation.Range.Start, argument.Name)
+                || IsWrittenAt(lines, argument.SourceLocation.Range.Start, $"[{argument.Name}]"):
                 return (argument.Name, NameRange(argument.SourceLocation.Range.Start, argument.Name), OccurrenceKind.NamedArgument);
 
             case AttributeDirectiveNode { Binding: { } member } attribute
@@ -527,6 +547,9 @@ internal sealed record class NameOccurrences(IReadOnlyList<NameOccurrence> Occur
         var group = match.Groups[1];
         return new SourceRange(line, group.Index, line, group.Index + group.Length);
     }
+
+    private static bool IsWrittenAt(IReadOnlyList<string> lines, SourcePosition start, string text)
+        => string.Equals(TextAt(lines, start, text.Length), text, StringComparison.OrdinalIgnoreCase);
 
     private static string? TextAt(IReadOnlyList<string> lines, SourcePosition start, int length)
         => start.Line >= 0 && start.Line < lines.Count && start.Character + length <= lines[start.Line].Length

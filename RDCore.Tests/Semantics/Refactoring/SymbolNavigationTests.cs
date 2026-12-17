@@ -516,6 +516,17 @@ public sealed class SymbolNavigationTests
     }
 
     [TestMethod]
+    public void ANameWrittenInBrackets_IsReferredToWithThem()
+    {
+        var context = Compose(("Main", Module("Main", "Public Sub Run()", "    Dim Moved As Long", "    [Moved] = 1", "End Sub")));
+
+        var target = SymbolNavigation.OccurrencesAt(context, ModuleUri("Main"), At(context, "Main", "Dim Moved", "Moved"));
+
+        Assert.IsNotNull(target);
+        CollectionAssert.AreEqual(new[] { "Moved", "[Moved]" }, target.Sites.Select(site => Selected(context, site)).ToArray());
+    }
+
+    [TestMethod]
     public void AClass_IsReferredTo_WhereATypeNamesIt()
     {
         var context = Workspace();
