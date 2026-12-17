@@ -326,16 +326,21 @@ public sealed class StatementRuntimeSemanticsProvider : IStatementRuntimeSemanti
         return arguments.MoveToImmutable();
     }
 
+    // the arguments of each RaiseEvent statement, made once for the statement, as _graphicsArguments: the evaluator knows a call site by its list of them.
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<KeywordStatementNode, ImmutableArray<ExpressionNode>> _eventArguments =
+        new(ReferenceEqualityComparer.Instance);
+
     // the parser gives the event's name as the first input, a bare name that is not an expression to evaluate, and the
     // arguments after it.
     private RuntimeExecutionOutcome ExecuteRaiseEvent(IRuntimeSession session, RuntimeEvaluationContext context, KeywordStatementNode raise)
     {
-        if (raise.Inputs is not [SimpleNameExpressionNode eventName, ..var arguments])
+        if (raise.Inputs is not [SimpleNameExpressionNode eventName, ..])
         {
             return RuntimeExecutionOutcome.InternalError;
         }
 
-        var result = _expressionEvaluator.RaiseEvent(session, context, eventName.IdentifierName, [.. arguments.OfType<ExpressionNode>()]);
+        var result = _expressionEvaluator.RaiseEvent(session, context, eventName.IdentifierName,
+            _eventArguments.GetOrAdd(raise, static raise => [.. raise.Inputs.Skip(1).OfType<ExpressionNode>()]));
         return result.IsSuccess
             ? RuntimeExecutionOutcome.Next
             : result.IsInternalError ? RuntimeExecutionOutcome.InternalError : RuntimeExecutionOutcome.Error(result.ErrorInfo!);
@@ -637,7 +642,7 @@ public sealed class StatementRuntimeSemanticsProvider : IStatementRuntimeSemanti
         IRuntimeValue? receiver = null;
         if (MemberParameters.Of(setter) is [{ IsImplicitMe: true }, ..])
         {
-            var me = _expressionEvaluator.Evaluate(session, new InstanceExpressionNode(assignment.Target.Identity, assignment.Target.SourceLocation), context);
+            var me = RuntimeExpressionEvaluator.EvaluateInstance(session, context, assignment.Target);
             if (!me.IsSuccess)
             {
                 return me.IsInternalError ? RuntimeExecutionOutcome.InternalError : RuntimeExecutionOutcome.Error(me.ErrorInfo!);
