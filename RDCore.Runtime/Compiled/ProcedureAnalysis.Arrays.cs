@@ -42,9 +42,11 @@ internal sealed partial class ProcedureAnalysis
     // held elsewhere (HeldArray): an array field of a record, or the array a Variant of the activation holds.
     private CompiledArray? ArrayOf(BoundNode node)
     {
+        // an array field of a record that is an element of an array is the interpreter's in an instruction that calls inside an expression: no node of the
+        // instruction has the subscripts of the record, which the call may change (ReadAndPassed).
         if (node is BoundMember && RecordFieldOf(node) is ({ } path, VBArrayType { ItemType: var fieldItem }))
         {
-            return HeldArrayOf(new HeldArray(path, null), fieldItem);
+            return path.Subscripts is null || _nesting is null ? HeldArrayOf(new HeldArray(path, null), fieldItem) : null;
         }
 
         if (node is BoundVariable held && VariantSlotOf(held) is { } variant)
@@ -115,8 +117,8 @@ internal sealed partial class ProcedureAnalysis
     // elements are of no type the analysis knows, and are read as the Variants they are, or not at all.
     private CompiledArray HeldArrayOf(HeldArray held, VBType item)
     {
-        var at = _heldArrays.FindIndex(known => known.Variant == held.Variant && known.Field?.Holder == held.Field?.Holder
-            && (known.Field?.Indexes ?? []).SequenceEqual(held.Field?.Indexes ?? []));
+        var at = _heldArrays.FindIndex(known => known.Variant == held.Variant
+            && (held.Field is { } field ? known.Field?.NamesTheSameAs(field) is true : known.Field is null));
         if (at < 0)
         {
             at = _heldArrays.Count;

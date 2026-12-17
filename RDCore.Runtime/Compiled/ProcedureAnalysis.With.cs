@@ -35,7 +35,8 @@ internal sealed partial class ProcedureAnalysis
                 step = new WithStep(instruction.Offset, Source: null) { Record = subject };
             }
         }
-        else if (ObjectFieldOf(target) is { } field)
+        // an object field of an element is the interpreter's, whose block locks the array the element is of.
+        else if (ObjectFieldOf(target) is { Subscripts: null } field)
         {
             step = new WithStep(instruction.Offset, new ObjectFieldNode(field));
         }
@@ -93,7 +94,7 @@ internal sealed partial class ProcedureAnalysis
             return (new FieldPath(slot, [], declared), declared);
         }
 
-        return target is BoundMember && RecordFieldOf(target) is ({ IsBlock: false } path, VBUserDefinedType type) ? (path, type) : null;
+        return target is BoundMember && RecordFieldOf(target) is ({ IsBlock: false, Subscripts: null } path, VBUserDefinedType type) ? (path, type) : null;
     }
 
     // MS-VBAL §5.4.2.21: the subject of a record block that is an element of an array of records, or a field path through one (`With a(i)`, `With a(i).P`,

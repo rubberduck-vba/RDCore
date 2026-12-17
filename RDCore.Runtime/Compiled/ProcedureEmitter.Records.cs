@@ -40,11 +40,17 @@ internal sealed partial class ProcedureEmitter
     // reads.
     private void LoadAliasCell(AliasReferenceNode alias) => _il.Emit(OpCodes.Ldloc, alias.IsArray ? _arrays[alias.Slot] : _records[alias.Slot]);
 
-    // the record whose field a path names, onto the stack: the one its holder holds, then each field of it that is a record, in turn. Null when there is none,
-    // which each operation of a field declines.
-    private void LoadRecordOf(FieldPath field)
+    // the holder of the record a path starts at, in a local: a record slot's or a record block's; or the cell of the element of an array the record is, its
+    // subscripts evaluated and the element found now (EmitElementCellOf) - none outside its dimension, which holds no record.
+    private LocalBuilder HolderOf(FieldPath field, Label failure) => field.Subscripts is { } subscripts
+        ? EmitElementCellOf(field.Holder, subscripts, nameof(ArrayOperations.ElementCell), null, failure, orNone: true)
+        : _records[field.Holder];
+
+    // the record whose field a path names, onto the stack: the one its holder (HolderOf) holds, then each field of it that is a record, in turn. Null when
+    // there is none, which each operation of a field declines.
+    private void LoadRecordOf(FieldPath field, LocalBuilder holder)
     {
-        _il.Emit(OpCodes.Ldloc, _records[field.Holder]);
+        _il.Emit(OpCodes.Ldloc, holder);
         _il.Emit(OpCodes.Call, Records.GetMethod(nameof(RecordOperations.RecordIn))!);
         for (var level = 0; level < field.Indexes.Length - 1; level++)
         {
@@ -57,9 +63,9 @@ internal sealed partial class ProcedureEmitter
 
     // the record its holder holds, onto the stack, then the place of the field the path names in it, folded as the procedure is compiled: a field of a
     // scalar type, of a record in a record too, is read and written in the holder's record, with no view made of the records between.
-    private void LoadPlaceOf(FieldPath field)
+    private void LoadPlaceOf(FieldPath field, LocalBuilder holder)
     {
-        _il.Emit(OpCodes.Ldloc, _records[field.Holder]);
+        _il.Emit(OpCodes.Ldloc, holder);
         _il.Emit(OpCodes.Call, Records.GetMethod(nameof(RecordOperations.RecordIn))!);
         _il.Emit(OpCodes.Ldc_I4, field.Place);
     }
@@ -68,7 +74,7 @@ internal sealed partial class ProcedureEmitter
     private Operand EmitField(FieldNode field, Label failure)
     {
         var read = _il.DeclareLocal(ClrTypeOf(field.Kind));
-        LoadPlaceOf(field.Field);
+        LoadPlaceOf(field.Field, HolderOf(field.Field, failure));
         _il.Emit(OpCodes.Ldc_I4, (int)field.Kind);
         _il.Emit(OpCodes.Ldloca, read);
         _il.Emit(OpCodes.Call, Records.GetMethod(ScalarKinds.IsIntegral(field.Kind) ? nameof(RecordOperations.ReadIntegral) : nameof(RecordOperations.ReadFloating))!);
@@ -82,7 +88,7 @@ internal sealed partial class ProcedureEmitter
     {
         var failure = FailureAt(let.Offset);
         var value = EmitPayload(let.Value, failure);
-        LoadPlaceOf(let.Field);
+        LoadPlaceOf(let.Field, HolderOf(let.Field, failure));
         _il.Emit(OpCodes.Ldc_I4, (int)let.Value.Kind);
         Load(value, let.Value.Kind);
         _il.Emit(OpCodes.Call, Records.GetMethod(ScalarKinds.IsIntegral(let.Value.Kind) ? nameof(RecordOperations.WriteIntegral) : nameof(RecordOperations.WriteFloating))!);
@@ -92,17 +98,17 @@ internal sealed partial class ProcedureEmitter
     // a Variant field, read into result; one that holds no payload goes to failure.
     private void EmitVariantField(VariantFieldNode field, LocalBuilder result, Label failure)
     {
-        LoadRecordOf(field.Field);
+        LoadRecordOf(field.Field, HolderOf(field.Field, failure));
         _il.Emit(OpCodes.Ldloca, result);
         _il.Emit(OpCodes.Call, Records.GetMethod(nameof(RecordOperations.ReadVariant))!);
         _il.Emit(OpCodes.Brfalse, failure);
     }
 
     // the cell an object field of a record holds its object in, in a local: none when there is no record, which ObjectOperations reads no reference in.
-    private LocalBuilder EmitObjectFieldCell(ObjectFieldNode field)
+    private LocalBuilder EmitObjectFieldCell(FieldPath field, Label failure)
     {
         var cell = _il.DeclareLocal(typeof(object));
-        LoadRecordOf(field.Field);
+        LoadRecordOf(field, HolderOf(field, failure));
         _il.Emit(OpCodes.Call, Records.GetMethod(nameof(RecordOperations.ObjectField))!);
         _il.Emit(OpCodes.Stloc, cell);
         return cell;
@@ -114,8 +120,9 @@ internal sealed partial class ProcedureEmitter
     {
         var failure = RecoverAt(set.Offset);
         var source = set.Source is { } given ? EmitObjectOperand(given, failure) : null;
+        var holder = HolderOf(set.Field, failure);
         _il.Emit(OpCodes.Ldarg_0);
-        LoadRecordOf(set.Field);
+        LoadRecordOf(set.Field, holder);
         if (source is not null)
         {
             _il.Emit(OpCodes.Ldloc, source);
@@ -135,7 +142,7 @@ internal sealed partial class ProcedureEmitter
     // variable's: a Set it declines is the interpreter's alone, and compiled code goes on after it.
     private void EmitSetFromField(FieldSourceSetStep set)
     {
-        var source = EmitObjectFieldCell(new ObjectFieldNode(set.Source));
+        var source = EmitObjectFieldCell(set.Source, RecoverAt(set.Offset));
         _il.Emit(OpCodes.Ldarg_0);
         if (set.Target != SetStep.Result)
         {
@@ -155,7 +162,7 @@ internal sealed partial class ProcedureEmitter
         var failure = RecoverAt(let.Offset);
         var value = _il.DeclareLocal(typeof(VariantPayload));
         EmitVariantInto(let.Value, value, failure);
-        LoadRecordOf(let.Field);
+        LoadRecordOf(let.Field, HolderOf(let.Field, failure));
         _il.Emit(OpCodes.Ldloc, value);
         _il.Emit(OpCodes.Call, Records.GetMethod(nameof(RecordOperations.WriteVariant))!);
         _il.Emit(OpCodes.Brfalse, Fail(failure));
@@ -164,7 +171,7 @@ internal sealed partial class ProcedureEmitter
     // a String field, read into text; one that holds no known text goes to failure.
     private void EmitFieldText(FieldTextNode field, LocalBuilder text, Label failure)
     {
-        LoadRecordOf(field.Field);
+        LoadRecordOf(field.Field, HolderOf(field.Field, failure));
         _il.Emit(OpCodes.Ldloca, text);
         _il.Emit(OpCodes.Call, Records.GetMethod(nameof(RecordOperations.ReadText))!);
         _il.Emit(OpCodes.Brfalse, failure);
@@ -176,7 +183,7 @@ internal sealed partial class ProcedureEmitter
     {
         var failure = RecoverAt(let.Offset);
         var text = EmitTextInto(let.Value, failure);
-        LoadRecordOf(let.Field);
+        LoadRecordOf(let.Field, HolderOf(let.Field, failure));
         _il.Emit(OpCodes.Ldloc, text);
         _il.Emit(OpCodes.Call, Records.GetMethod(nameof(RecordOperations.WriteText))!);
         _il.Emit(OpCodes.Brfalse, failure);

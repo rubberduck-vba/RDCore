@@ -1,0 +1,252 @@
+using static RDCore.Tests.Cli.CompiledDirectCallTests;
+using static RDCore.Tests.Cli.CompiledErrorHandlingTests;
+using static RDCore.Tests.Cli.ModuleWorkspace;
+
+namespace RDCore.Tests.Cli;
+
+/// <summary>
+/// A field of a record that is an element of an array (<c>A(I).X</c>), compiled: the element found in its array each time, and its field read and written
+/// as the field of a record variable is, whatever the field's type and wherever the array is held. The value a Let assigns is evaluated before the element
+/// is found (MS-VBAL §5.4.3.8), and an element outside its array raises error 9. A program runs the same either way.
+/// </summary>
+[TestClass]
+public sealed class CompiledRecordElementTests
+{
+    private static readonly (string Name, string Source)[] Classes =
+    [
+        ("Thing", ClassModule("Thing",
+            "Option Explicit",
+            "Public Name As String",
+            "Public Size As Long",
+            "Private Sub Class_Terminate()",
+            "    Debug.Print \"-\"; Name;",
+            "End Sub",
+            "Public Sub Grow(ByVal By As Long)",
+            "    Size = Size + By",
+            "End Sub")),
+        ("Shelf", ClassModule("Shelf",
+            "Option Explicit",
+            "Private Type TItem",
+            "    N As Long",
+            "    Name As String",
+            "End Type",
+            "Private Type TShelf",
+            "    Items(1 To 3) As TItem",
+            "End Type",
+            "Private this As TShelf",
+            "Private Items(1 To 3) As TItem",
+            "Public Function Fill(ByVal By As Long) As String",
+            "    Dim I As Long",
+            "    For I = 1 To 3",
+            "        this.Items(I).N = this.Items(I).N + By * I",
+            "        Items(I).N = this.Items(I).N + 1",
+            "        Items(I).Name = Items(I).Name & \"i\"",
+            "    Next",
+            "    Fill = this.Items(3).N & \" \" & Items(3).N & \" \" & Items(2).Name",
+            "End Function")),
+    ];
+
+    private static string Module(params string[] lines) => Program([
+        "Option Explicit",
+        "Private Type TPoint", "    X As Long", "    Y As Double", "End Type",
+        "Private Type TItem",
+        "    N As Long", "    Small As Integer", "    Flag As Boolean", "    Text As String", "    V As Variant", "    At As TPoint", "    Held As Thing",
+        "    Cells(0 To 2) As Long", "    Rows() As TPoint",
+        "End Type",
+        "Private Stock(1 To 3) As TItem",
+        "Private I As Long",
+        "Private A() As TItem",
+        .. lines]);
+
+    // the program run both ways, printing expected; and procedure compiled, each of its statements run by compiled code.
+    private static async Task AssertCompiledAsync(string expected, string procedure, params string[] lines)
+    {
+        var compiled = await AssertAlikeAsync(Module(lines), Classes, expected: expected);
+        Assert.IsTrue(compiled.TryGetValue(procedure, out var result), $"{procedure} was not called");
+        Assert.IsNotNull(result.Body, $"{procedure}: {string.Join("; ", result.Reasons.Select(reason => $"{reason.Kind} {reason.Detail}"))}");
+        Assert.AreEqual(string.Empty, string.Join("; ", result.Stepped.Select(reason => $"{reason.Kind} {reason.Detail} {reason.Location?.Range.Start.Line}")),
+            $"what of {procedure} the interpreter runs alone");
+    }
+
+    [TestMethod]
+    [DataRow("Items(K).N = Items(K).N + K: Debug.Print Items(K).N;", " 1  2  3 ", DisplayName = "a Long")]
+    [DataRow("Items(K).Small = K * 2: Debug.Print Items(K).Small;", " 2  4  6 ", DisplayName = "an Integer, let-coerced")]
+    [DataRow("Items(K).Flag = K = 2: Debug.Print Items(K).Flag;", "False True False ", DisplayName = "a Boolean")]
+    [DataRow("Items(K).Text = Items(K).Text & K: Debug.Print Items(K).Text;", "123", DisplayName = "a String")]
+    [DataRow("Items(K).V = K + 0.5: Debug.Print Items(K).V;", " 1.5  2.5  3.5 ", DisplayName = "a Variant")]
+    [DataRow("Items(K).At.Y = Items(K).At.Y + K / 2: Debug.Print Items(K).At.Y;", " 0.5  1  1.5 ", DisplayName = "a field of a record in the record")]
+    [DataRow("Items(K).Cells(K - 1) = K: Debug.Print Items(K).Cells(K - 1);", " 1  2  3 ", DisplayName = "an element of an array in the record")]
+    [DataRow("If Items(K).N = 0 Then Debug.Print K;", " 1  2  3 ", DisplayName = "a condition")]
+    public async Task AFieldOfEachType_IsReadAndWrittenInTheElement(string body, string expected)
+        => await AssertCompiledAsync(expected, "Walk", [
+            "Public Sub Main()",
+            "    Walk",
+            "End Sub",
+            "Private Sub Walk()",
+            "    Dim Items(1 To 3) As TItem, K As Long",
+            "    For K = 1 To 3",
+            .. body.Split(": ").Select(line => "        " + line),
+            "    Next",
+            "End Sub"]);
+
+    [TestMethod]
+    [DataRow("Stock(K).N", "Stock(K).N", DisplayName = "an array of a module")]
+    [DataRow("Given(K).N", "Given(K).N", DisplayName = "an array parameter")]
+    [DataRow("Grid(K, 2).N", "Grid(K, 2).N", DisplayName = "an array of two dimensions")]
+    [DataRow("Given(1).Rows(K).X", "Given(1).Rows(K).X", DisplayName = "an array field of an element")]
+    public async Task AnElement_IsFoundWhereverItsArrayIsHeld(string written, string read)
+        => await AssertCompiledAsync(" 1  3  6 ", "Walk",
+            "Public Sub Main()",
+            "    Dim Mine() As TItem",
+            "    ReDim Mine(1 To 3)",
+            "    ReDim Mine(1).Rows(0 To 3)",
+            "    Walk Mine",
+            "End Sub",
+            "Private Sub Walk(Given() As TItem)",
+            "    Dim Grid(1 To 3, 1 To 2) As TItem, K As Long, Sum As Long",
+            "    For K = 1 To 3",
+            $"        {written} = Sum + K",
+            $"        Sum = {read}",
+            "        Debug.Print Sum;",
+            "    Next",
+            "End Sub");
+
+    [TestMethod]
+    public async Task AnElementOfAnArrayAnObjectHolds_IsTheObjectsOwn()
+        => await AssertCompiledAsync("6 7 i,18 19 ii", "Main",
+            "Public Sub Main()",
+            "    Dim S As New Shelf, First As String, Second As String",
+            "    First = S.Fill(2)",
+            "    Second = S.Fill(4)",
+            "    Debug.Print First & \",\" & Second",
+            "End Sub");
+
+    // the value is evaluated before the element is found: what its call changes - the subscript, the array itself - the element is found with.
+    [TestMethod]
+    [DataRow("A(I).N = Moved()", "0 0 7 0 | 3", DisplayName = "the value a call")]
+    [DataRow("A(I).N = 1 + Moved()", "0 0 8 0 | 3", DisplayName = "a call inside the value")]
+    [DataRow("A(I).N = A(I).N + Moved()", "0 0 7 0 | 3", DisplayName = "the field read before a call")]
+    [DataRow("A(I).Cells(I - 2) = Moved()", "0 0 0 7 | 3", DisplayName = "an element of an array in the record")]
+    [DataRow("A(I).Cells(I - 2) = A(I).Cells(0) + Moved()", "0 0 0 7 | 3", DisplayName = "an element of an array in the record, after a call")]
+    public async Task AValueThatMovesTheSubscriptAndTheArray_IsAssignedToTheElementFoundAfterIt(string let, string expected)
+        => await AssertAlikeAsync(Module(
+            "Public Sub Main()",
+            "    ReDim A(1 To 2)",
+            "    I = 1",
+            "    Assign",
+            "    Debug.Print A(1).N & \" \" & A(2).N & \" \" & A(3).N & \" \" & A(3).Cells(1) & \" | \" & I",
+            "End Sub",
+            "Private Sub Assign()",
+            $"    {let}",
+            "End Sub",
+            "Private Function Moved() As Long",
+            "    I = 3",
+            "    ReDim Preserve A(1 To 4)",
+            "    Moved = 7",
+            "End Function"), Classes, expected: expected);
+
+    // each subscript is evaluated once, after the value: the numbers are drawn in that order.
+    [TestMethod]
+    [DataRow("A(Drawn()).N = Drawn()", "2:1", DisplayName = "a subscript and the value")]
+    [DataRow("A(2).N = A(Drawn()).N + A(Drawn()).N + 5", "2:5", DisplayName = "two subscripts read")]
+    public async Task ASubscriptThatCalls_IsEvaluatedOnce(string let, string expected)
+        => await AssertAlikeAsync(Module(
+            "Public Sub Main()",
+            "    ReDim A(1 To 4)",
+            "    Assign",
+            "    Debug.Print I & \":\" & A(2).N",
+            "End Sub",
+            "Private Sub Assign()",
+            $"    {let}",
+            "End Sub",
+            "Private Function Drawn() As Long",
+            "    I = I + 1",
+            "    Drawn = I",
+            "End Function"), Classes, expected: expected);
+
+    // error 9, at the statement; of a Let whose value fails, the value's own error, which is raised first.
+    [TestMethod]
+    [DataRow("N = Items(K).N", "9 at 20", DisplayName = "read")]
+    [DataRow("Items(K).N = 1", "9 at 20", DisplayName = "written")]
+    [DataRow("Items(K).Text = \"a\"", "9 at 20", DisplayName = "a String written")]
+    [DataRow("Items(K).V = 1", "9 at 20", DisplayName = "a Variant written")]
+    [DataRow("Set Items(K).Held = Nothing", "9 at 20", DisplayName = "an object field Set")]
+    [DataRow("Items(K).Cells(0) = 1", "9 at 20", DisplayName = "through an array in the record")]
+    [DataRow("Items(1).Cells(K) = 1", "9 at 20", DisplayName = "an element of the array in the record")]
+    [DataRow("Items(1).Rows(0).X = 1", "9 at 20", DisplayName = "an array in the record with no elements")]
+    [DataRow("Items(K).N = 1 \\ N", "11 at 20", DisplayName = "a value that fails")]
+    public async Task AnElementOutsideItsArray_RaisesError9_AfterTheValue(string statement, string expected)
+        => await AssertAlikeAsync(Module(
+            "Public Sub Main()",
+            "    On Error GoTo Failed",
+            "    Dim Items(1 To 3) As TItem, K As Long, N As Long",
+            "10  K = 4",
+            $"20  {statement}",
+            "30  Exit Sub",
+            "Failed:",
+            "    Debug.Print Err.Number & \" at \" & Erl",
+            "End Sub"), Classes, expected: expected);
+
+    // an object a field of an element holds: counted as held by the element, and let go of, its Terminate run, at the Set that lets go of it last.
+    [TestMethod]
+    public async Task AnObjectFieldOfAnElement_HoldsItsObject_UntilASetLetsGoOfIt()
+        => await AssertAlikeAsync(Module(
+            "Public Sub Main()",
+            "    Dim Items(1 To 2) As TItem, T As Thing, K As Long",
+            "    For K = 1 To 2",
+            "        Set T = New Thing",
+            "        T.Name = \"t\" & K",
+            "        Set Items(K).Held = T",
+            "        Items(K).Held.Grow K",
+            "        Items(K).Held.Size = Items(K).Held.Size * 10",
+            "    Next",
+            "    Set T = Items(1).Held",
+            "    Debug.Print T Is Items(1).Held; Items(2).Held Is Nothing; TypeName(Items(2).Held); Items(2).Held.Size;",
+            "    Set Items(1).Held = Nothing",
+            "    Debug.Print \"kept\";",
+            "    Set T = Nothing",
+            "    Debug.Print \"gone\";",
+            "    Set Items(2).Held = Items(1).Held",
+            "    Debug.Print \"end\"",
+            "End Sub"), Classes, expected: "TrueFalseThing 20 kept-t1gone-t2end");
+
+    // the element is the caller's variable: a record parameter given it by reference writes it, and so do a Let of the whole record and a ReDim Preserve
+    // that keeps it, wherever compiled code read it before.
+    [TestMethod]
+    public async Task AnElementWrittenWhole_OrThroughAParameter_IsTheOneItsFieldsAreReadIn()
+        => await AssertAlikeAsync(Module(
+            "Public Sub Main()",
+            "    Dim Items() As TItem, Other As TItem, K As Long",
+            "    ReDim Items(1 To 2)",
+            "    For K = 1 To 3",
+            "        Items(1).N = Items(1).N + 1",
+            "        Touch Items(1), Items(1).Small",
+            "        Other = Items(1)",
+            "        Other.N = Other.N + 100",
+            "        Items(2) = Other",
+            "        ReDim Preserve Items(1 To 2 + K)",
+            "        Debug.Print Items(1).N; Items(1).Small; Items(2).N;",
+            "        Items(1) = Items(2)",
+            "    Next",
+            "End Sub",
+            "Private Sub Touch(ByRef Item As TItem, ByRef Small As Integer)",
+            "    Item.N = Item.N * 2",
+            "    Small = Small + 5",
+            "End Sub"), Classes, expected: " 2  5  102  206  10  306  614  15  714 ");
+
+    // a With of what an element's field holds locks the array until its End With, as a With of the element does (MS-VBAL §5.4.2.21).
+    [TestMethod]
+    public async Task AWithOfAnObjectAnElementsFieldHolds_LocksTheArrayAsTheInterpreterDoes()
+        => await AssertAlikeAsync(Module(
+            "Public Sub Main()",
+            "    Dim Items() As TItem",
+            "    ReDim Items(1 To 2)",
+            "    Set Items(1).Held = New Thing",
+            "    On Error Resume Next",
+            "    With Items(1).Held",
+            "        .Grow 3",
+            "        ReDim Preserve Items(1 To 5)",
+            "        Debug.Print Err.Number; .Size; UBound(Items)",
+            "    End With",
+            "End Sub"), Classes);
+}
