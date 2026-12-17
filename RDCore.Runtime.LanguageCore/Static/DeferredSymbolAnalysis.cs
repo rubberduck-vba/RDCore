@@ -59,6 +59,8 @@ public static class DeferredSymbolAnalysis
     internal static Dictionary<SemanticId, VBLocalVariableSymbol> ImplicitLocalsOf(LexicalScope? scope)
         => scope?.Declarations.OfType<VBLocalVariableSymbol>()
             .Where(local => local.DeclaredBy is LocalDeclarationKind.Implicit)
+            // two procedures of one name (a compile error of its own) share a scope, so declare the one implicit local twice: the first answers for both.
+            .DistinctBy(local => local.SemanticId)
             .ToDictionary(local => local.SemanticId)
             ?? [];
 
