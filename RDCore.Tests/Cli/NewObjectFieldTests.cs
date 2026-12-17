@@ -84,6 +84,14 @@ public sealed class NewObjectFieldTests
             "On Error Resume Next", "For I = 1 To 2", "Set H = New Holder", give, "Debug.Print I", "Next", "Set H = Nothing", "Debug.Print \"after\"", "End Sub"),
             Family, expected);
 
+    // an error in a Terminate that a Set runs, of the object it lets go of or of the one that object was the last to hold, is raised at the Set.
+    [TestMethod]
+    [DataRow("Dim H As Child\r\nSet H = New Child", DisplayName = "the object's own Terminate")]
+    [DataRow("Dim H As Holder\r\nSet H = New Holder\r\nSet H.Kid = New Child", DisplayName = "the Terminate of what it holds")]
+    public async Task AnErrorInTheTerminateASetRuns_IsRaisedAtTheSet(string make)
+        => await AssertAlikeAsync(Program("Public Sub Main()", "Drop", "End Sub", "Private Sub Drop()", make, "Debug.Print 1", "Set H = Nothing",
+            "Debug.Print 2", "End Sub"), Family, "| 1 ; child 0 | 5 VBA00005");
+
     // two objects a function returns to one statement: each lives until the statement is over.
     [TestMethod]
     public async Task TwoObjectsAFunctionReturnsToOneStatement_AreHeldUntilItIsOver()
