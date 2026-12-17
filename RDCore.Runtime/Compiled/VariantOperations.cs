@@ -369,9 +369,9 @@ public static class VariantOperations
     /// <returns><see langword="false"/> when it is the interpreter's: it raises an error, or its result is not a payload.</returns>
     public static bool Binary(VariantOperator @operator, in VariantPayload left, in VariantPayload right, out VariantPayload result)
     {
-        var done = RuntimeExpressionEvaluator.TryOperateDeferred(@operator, in left.Payload, in right.Payload, out var payload);
-        result = new VariantPayload(payload);
-        return done;
+        // the result is written where it is read: a payload copied right after it is written has to wait for what was written.
+        Unsafe.SkipInit(out result);
+        return RuntimeExpressionEvaluator.TryOperateDeferred(@operator, in left.Payload, in right.Payload, out Unsafe.AsRef(in result.Payload));
     }
 
     /// <summary>

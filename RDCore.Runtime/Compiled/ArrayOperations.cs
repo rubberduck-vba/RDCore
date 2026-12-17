@@ -143,6 +143,8 @@ public static class ArrayOperations
         return ReadHeldElsewhere(array, index, out value);
     }
 
+    // apart from the read in place, which most are: so is the write.
+    [MethodImpl(MethodImplOptions.NoInlining)]
     private static bool ReadHeldElsewhere(VBArrayValue array, int index, out VariantPayload value)
     {
         if (BytesKindOf(array) is { } kind)
@@ -175,9 +177,15 @@ public static class ArrayOperations
     public static bool WriteHeld(object found, int index, in VariantPayload value)
     {
         var array = Unsafe.As<VBArrayValue>(found);
+        return array.TryWriteVariantAt(index, value.Payload.Type, value.Payload.Bits) || WriteHeldElsewhere(array, index, value);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static bool WriteHeldElsewhere(VBArrayValue array, int index, VariantPayload value)
+    {
         if (array.ElementEncoding == RecordFieldEncoding.None)
         {
-            return array.TryWriteVariantAt(index, value.Payload.Type, value.Payload.Bits) || VariantOperations.Write(VariantCellOf(array.CellAt(index)), value);
+            return VariantOperations.Write(VariantCellOf(array.CellAt(index)), value);
         }
 
         return BytesKindOf(array) is { } kind && VariantOperations.Convert(value, kind, out var integral, out var floating)
