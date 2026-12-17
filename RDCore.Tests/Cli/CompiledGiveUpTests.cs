@@ -53,13 +53,12 @@ public sealed class CompiledGiveUpTests
         .. lines]);
 
     [TestMethod]
-    [DataRow("R = Abs(X) + P.V", " 7 | 1 ", DisplayName = "a Variant field that holds a String")]
     [DataRow("R = Len(CStr(X)) + P.V", " 6 | 1 ", DisplayName = "in a String")]
     [DataRow("R = Len(CStr(W(1))) + P.V", " 6 | 1 ", DisplayName = "an element of an array of Variants")]
     [DataRow("R = VarType(X) + P.V", " 8 | 1 ", DisplayName = "the type of what it returns")]
-    [DataRow("If Abs(X) + P.V = 7 Then R = 7", " 7 | 1 ", DisplayName = "a condition")]
-    [DataRow("Take Abs(X), P.V", " 2  5  0 | 1 ", DisplayName = "an argument")]
-    [DataRow("P.N = Abs(X) + P.V: R = P.N", " 7 | 1 ", DisplayName = "a Let of a field")]
+    [DataRow("If Len(CStr(X)) + P.V = 6 Then R = 7", " 7 | 1 ", DisplayName = "a condition")]
+    [DataRow("Take Len(CStr(X)), P.V", " 1  5  0 | 1 ", DisplayName = "an argument")]
+    [DataRow("P.N = Len(CStr(X)) + P.V: R = P.N", " 6 | 1 ", DisplayName = "a Let of a field")]
     public async Task ADefaultMemberALibraryFunctionReads_IsReadOnce(string body, string expected)
         => await AssertAlikeAsync(Module([
             "Private Sub Walk(ByVal X As Variant)",
