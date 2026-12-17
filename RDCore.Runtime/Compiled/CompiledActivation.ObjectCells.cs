@@ -148,10 +148,20 @@ public sealed partial class CompiledActivation
     {
         if (_body.ResultIsObject)
         {
-            ObjectReferences.HoldTemporarily(_session, OwnReference());
-            if (_resultCell is { } cell)
+            if (_resultCell is { } held && _session.Objects is SessionObjects objects && ObjectOperations.TryRead(held, out var instance)
+                && objects.IsHeldBy(instance, held))
             {
-                LetGoOf(cell);
+                // the cell of the result is the temporary from here on, and what it holds is not counted again; the next result is held in a spare one.
+                objects.PushTemporary(held);
+                _resultCell = objects.TakeSpareTemporary();
+            }
+            else
+            {
+                ObjectReferences.HoldTemporarily(_session, OwnReference());
+                if (_resultCell is { } cell)
+                {
+                    LetGoOf(cell);
+                }
             }
 
             _resultLetGo = true;
