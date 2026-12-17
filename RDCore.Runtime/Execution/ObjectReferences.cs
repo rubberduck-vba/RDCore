@@ -33,7 +33,8 @@ namespace RDCore.Runtime.Execution;
 /// The value of an expression is a holder too, for as long as the statement that evaluates it runs (<see cref="HoldTemporarily"/>): the object
 /// <c>New</c> made, what a call returned - taken from the function result variable (<see cref="AssignResult"/>) before the function's locals let go
 /// of what they held. The object of a <c>With</c> block that is not a variable, and what a <c>For Each</c> enumerates, are held by the block until it
-/// is over; <c>Me</c> is held by the member it is the object of, as any parameter is.
+/// is over; <c>Me</c> is held by the member it is the object of, as any parameter is - a member compiled code calls is counted once nothing else holds
+/// the object (<see cref="ObjectInstance.Lent"/>).
 /// </para>
 /// </remarks>
 internal static class ObjectReferences

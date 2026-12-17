@@ -225,7 +225,7 @@ public sealed partial class CompiledActivation
 
         if (me is not null)
         {
-            ObjectReferences.Release(_session, me);
+            LetGoOfMyself(me);
         }
 
         for (var number = 0; number < _objects.Length; number++)

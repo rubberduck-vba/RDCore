@@ -215,7 +215,9 @@ public sealed partial class CompiledActivation : ILightActivation
 
     CallStackFrame ILightActivation.MakeFrame()
     {
-        // a member of a class entered on an object (EnterMemberDirectly): its frame holds Me in the cell the activation held it in, which lets go of it.
+        // a member of a class entered on an object (EnterMemberDirectly): its frame holds Me in the cell the activation has it in, which lets go of it. An
+        // activation that let go of Me already (LetGoOfMyself) counts nothing here.
+        HoldMe();
         var frame = _entered is { } member && _me is { } me
             ? _invoker.CreateMemberFrame(member, _list, _instance!.ObjectId, me)
             : _invoker.CreateCompiledFrame(_procedure!, _list);
@@ -1167,9 +1169,8 @@ public sealed partial class CompiledActivation : ILightActivation
         if (entry.Body.EntersWithoutFrame && !IsDebugged && _stack is not null && UnboxedEvaluation.IsEnabled)
         {
             // a member whose frame would hold nothing compiled code does not but Me is on the stack without one, as a procedure called directly is: in the
-            // activation of the same member that last left its place of the stack, begun again. Me is held as the invoker
-            // holds it, by a cell of the activation's own, for as long as the activation is: two activations of the member on the stack - a recursion, a
-            // call on another object - each hold their own.
+            // activation of the same member that last left its place of the stack, begun again. Me is in a cell of the activation's own: two activations of
+            // the member on the stack - a recursion, a call on another object - each have theirs.
             if (SpareOf(_stack, member, entry.List, entry.Body, _invoker) is { } spare)
             {
                 spare._frame = null;
@@ -1197,7 +1198,7 @@ public sealed partial class CompiledActivation : ILightActivation
             }
 
             (activation._entered, activation._instance, activation._me) = (member, _memberInstance, me);
-            ObjectReferences.HoldIn(_session, me, _memberInstance!.ObjectId);
+            activation.TakeMe(me);
         }
         else if (_invoker.PushMemberActivation(member, entry.List, (VBRuntimeValue<VBRuntimeObjectId>)_receiver) is { } frame)
         {
@@ -1215,10 +1216,69 @@ public sealed partial class CompiledActivation : ILightActivation
         return activation;
     }
 
-    // the object an activation of a member of a class entered without a frame is on (EnterMemberDirectly), and the cell it holds Me in: the frame it is given
+    // the object an activation of a member of a class entered without a frame is on (EnterMemberDirectly), and the cell Me is in: the frame it is given
     // later holds Me in that cell (MakeFrame), and the activation lets go of it as the frame would have, when it returns (ReturnedDirectly).
     private IObjectInstance? _instance;
     private ValueBindingHandle? _me;
+
+    // whether the activation runs on the object without its cell being counted among what holds it (TakeMe). What called the member holds the object, nearly
+    // always for as long as the member runs: the cell is counted only once that stops being so (RuntimeSession.ReleaseReference), or the activation gets a
+    // frame (MakeFrame), which counts what it holds. A program sees no difference.
+    private bool _meLent;
+
+    // Me in the cell of an activation that begins. The object knows the outermost activation that runs on it uncounted, which is there for as long as those
+    // made inside it: one cell counted is enough to keep the object for them all. An instance of another kind is counted from the start.
+    private void TakeMe(ValueBindingHandle me)
+    {
+        if (_instance is ObjectInstance lender)
+        {
+            _meLent = true;
+            lender.Lent ??= this;
+        }
+        else
+        {
+            ObjectReferences.HoldIn(_session, me, _instance!.ObjectId);
+        }
+    }
+
+    /// <summary>
+    /// Has the cell of <c>Me</c> counted among what holds the object the member runs on, if it isn't yet: the last of the others let go of the object while
+    /// the member runs, which keeps it until it returns, or the activation is given its frame.
+    /// </summary>
+    internal void HoldMe()
+    {
+        if (TakeBackMe())
+        {
+            ObjectReferences.HoldIn(_session, _me!, _instance!.ObjectId);
+        }
+    }
+
+    // Me let go of by the activation that returns: nothing, unless its cell was counted.
+    private void LetGoOfMyself(ValueBindingHandle me)
+    {
+        if (!TakeBackMe() && _session.Objects.IsHeldBy(_instance!.ObjectId, me))
+        {
+            _ = _session.ReleaseReference(_instance.ObjectId, me);
+        }
+    }
+
+    // ends the activation's running on the object uncounted: whether it was.
+    private bool TakeBackMe()
+    {
+        if (!_meLent)
+        {
+            return false;
+        }
+
+        _meLent = false;
+        var lender = (ObjectInstance)_instance!;
+        if (ReferenceEquals(lender.Lent, this))
+        {
+            lender.Lent = null;
+        }
+
+        return true;
+    }
 
     // the cell this activation held Me in the last time it ran a member, let go of when that member returned without a frame: no frame, and so nothing
     // but the activation, ever held it, and no object is counted in it. The next member this activation runs holds Me in it (EnterMemberDirectly).
@@ -1451,7 +1511,12 @@ public sealed partial class CompiledActivation : ILightActivation
     }
 
     // an activation off the stack is the spare of its place (RuntimeCallStack.TakeSpare) until it is begun again: it keeps no object alive meanwhile.
-    private void LetGoOfMe() => (_instance, _me) = (null, null);
+    // One a .NET exception went by is still uncounted on the object (AbandonDirectCall), which must not keep it as the one to count (ObjectInstance.Lent).
+    private void LetGoOfMe()
+    {
+        _ = TakeBackMe();
+        (_instance, _me) = (null, null);
+    }
 
     /// <summary>
     /// Takes <paramref name="callee"/>, the activation of a call compiled code made through the callee's typed entry (<see cref="EnterDirectly"/>), off the
