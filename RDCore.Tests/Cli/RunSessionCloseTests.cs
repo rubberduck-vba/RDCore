@@ -62,11 +62,11 @@ public sealed class RunSessionCloseTests
         await WithRunSessionsAsync(probe, async (_, runs) =>
         {
             var session = await KeptAsync(runs);
-            Assert.AreEqual(0, probe.AllocatedAtMarks.Count, "nothing is let go of while the session is open");
+            Assert.AreEqual(0, probe.Marked, "nothing is let go of while the session is open");
 
             Assert.IsTrue(await runs.CloseAsync(session));
 
-            Assert.AreEqual(1, probe.AllocatedAtMarks.Count);
+            Assert.AreEqual(1, probe.Marked);
         });
     }
 
@@ -84,7 +84,7 @@ public sealed class RunSessionCloseTests
             shell.Compose(shell.Composed!.Project, shell.Composed.WorkspaceRoot);
             _ = await runs.CloseAsync("none");
 
-            Assert.AreEqual(1, probe.AllocatedAtMarks.Count);
+            Assert.AreEqual(1, probe.Marked);
         });
     }
 
@@ -111,7 +111,7 @@ public sealed class RunSessionCloseTests
             }
 
             await held.WaitAsync(Patience);
-            Assert.AreEqual(0, probe.AllocatedAtMarks.Count);
+            Assert.AreEqual(0, probe.Marked);
         });
     }
 

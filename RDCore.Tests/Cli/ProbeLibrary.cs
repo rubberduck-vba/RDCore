@@ -77,8 +77,8 @@ internal sealed class ProbeLibrary : IExtensionLibraryFactory
     // the calls of Probe.Tally, Probe.Quiet and Probe.Unanswered made so far, which Tally returns, its own call counted.
     public int Counted { get; private set; }
 
-    // the bytes the thread of the run had allocated at each call of Probe.Mark, in order: what the program allocates between two calls is their difference.
-    public List<long> AllocatedAtMarks { get; } = [];
+    // the calls of Probe.Mark made so far.
+    public int Marked { get; private set; }
 
     // the depth of the stack at each call of Probe.Trace, which looks at every activation on it, as a debugger's view of the stack or an error's trace does.
     public List<int> Traced { get; } = [];
@@ -200,7 +200,7 @@ internal sealed class ProbeLibrary : IExtensionLibraryFactory
                     return ObjectOf(resolver, new Point(TextOf(request.Arguments[0]), new Point("next", null)));
 
                 case "Mark":
-                    library.AllocatedAtMarks.Add(GC.GetAllocatedBytesForCurrentThread());
+                    library.Marked++;
                     runtime.Report("Passed", TextOf(request.Arguments[0]), request.CallSite);
                     return RuntimeSemanticsEvaluationResult.Success(new VBEmptyValue());
 
