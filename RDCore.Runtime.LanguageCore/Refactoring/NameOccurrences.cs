@@ -430,6 +430,12 @@ internal sealed record class NameOccurrences(IReadOnlyList<NameOccurrence> Occur
         return evaluated.TryGet(expression.Identity, out var standalone) ? standalone : null;
     }
 
+    // the symbol a member's declaration declares, from the scope tree: no body is analyzed. It is the one RenameBinding.SymbolAt finds at the member's name.
+    public static Symbol? DeclaredBy(RenameContext context, RenameModule module, MemberDeclarationNode member, SyntaxNode? parent)
+        => member.NameRange is { } name && DeclaredSymbol(context, module, member, parent, ScopeAt(context, module, name.Start)) is { } declared
+            ? SymbolOf(context, declared.SemanticId)
+            : null;
+
     // the symbol a declaration declares: the one its scope declares by the name whose definition is where the declaration is.
     private static Symbol? DeclaredSymbol(RenameContext context, RenameModule module, SyntaxNode node, SyntaxNode? parent, LexicalScope scope)
     {
