@@ -194,7 +194,7 @@ internal sealed class ImplementInterfaceService(RenameService rename, IParsingCl
     }
 
     private async Task<ModuleParseResult> ParseAsync(RenameWorkspace.DocumentModule module, string text, CancellationToken token)
-        => module.PartOf(await parsing.ParseFragmentAsync(module.Document.Id.Uri.ToUri(), text, token)) with { Designer = module.Parse.Designer };
+        => await module.ReparseAsync(parsing, text, token);
 
     private static string Title(ImplementationTarget target)
         => Format(target.IsVariable ? "ImplementInterface_EventsTitle" : "ImplementInterface_Title", target.Name);

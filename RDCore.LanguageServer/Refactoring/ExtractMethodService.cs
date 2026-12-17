@@ -718,7 +718,7 @@ internal sealed class ExtractMethodService(
 
     // a text of a module, parsed as its document is: the designer of a form is its document's, which the text of its code does not hold.
     private async Task<SDK.Model.AST.ModuleParseResult> ParseAsync(RenameWorkspace.DocumentModule module, string text, CancellationToken token)
-        => module.PartOf(await parsing.ParseFragmentAsync(module.Document.Id.Uri.ToUri(), text, token)) with { Designer = module.Parse.Designer };
+        => await module.ReparseAsync(parsing, text, token);
 
     // the module, the procedure and the selection a range is of, or the GoSub routine for Convert GoSub; null when it is of no procedure of a module of the
     // workspace.

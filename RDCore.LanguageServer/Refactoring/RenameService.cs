@@ -250,7 +250,7 @@ internal sealed class RenameService(
                     var nameRange = module.Range is { } block ? parse.BlockModules.FirstOrDefault(written => written.Range == block)?.NameRange : null;
                     modules.Add(new(document, module.Uri, module.Kind, module.Parse, source)
                     {
-                        Range = module.Range, NameRange = nameRange, Part = part, Split = chosen.First is not null,
+                        Range = module.Range, NameRange = nameRange, Part = part, Split = chosen.First is not null, FileAddress = parse.SyntaxTree.SourceLocation.Uri,
                     });
                     parts.Add(part);
                 }
@@ -1121,6 +1121,16 @@ internal sealed class RenameWorkspace
         // (SplitRefusal).
         public bool Split { get; init; }
 
+        // the address the parser wrote the document under: the parse of the document as it first came (a client writes a file's address in several ways, and the
+        // one held for the document is another spelling of it), which an edited text is parsed at again, so that every name keeps the address it is compared by.
+        public Uri FileAddress { get => _fileAddress ?? Document.Id.Uri.ToUri(); init => _fileAddress = value; }
+
+        private Uri? _fileAddress;
+
+        // the edited text of the module, parsed again at the document's address: the part of it that the module is, with the designer the module has.
+        public async Task<SDK.Model.AST.ModuleParseResult> ReparseAsync(IParsingClientService parsing, string text, CancellationToken token)
+            => PartOf(await parsing.ParseFragmentAsync(FileAddress, text, token)) with { Designer = Parse.Designer };
+
         // the document the part is written in, as its nodes name it (RenameModule.Document).
         public Uri WrittenIn => Parse.SyntaxTree!.SourceLocation.Uri;
 
@@ -1135,7 +1145,7 @@ internal sealed class RenameWorkspace
         // (RDCoreDocument.ParseOf), as the module's own parse is.
         public SDK.Model.AST.ModuleParseResult PartOf(SDK.Model.AST.ModuleParseResult reparse)
         {
-            var file = Document.Id.Uri.ToUri();
+            var file = FileAddress;
             var document = new RDCoreDocument(file, reparse);
             return document.ParseOf(Range is null ? file : RDCoreDocument.BlockUri(file, SymbolUri.ModuleNameOf(Module))) ?? reparse;
         }

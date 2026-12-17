@@ -582,7 +582,7 @@ internal sealed class InlineMemberService(RenameService rename, IParsingClientSe
 
     // a text of a module, parsed as its document is: the designer of a form is its document's, which the text of its code does not hold.
     private async Task<ModuleParseResult> ParseAsync(RenameWorkspace.DocumentModule module, string text, CancellationToken token)
-        => module.PartOf(await parsing.ParseFragmentAsync(module.Document.Id.Uri.ToUri(), text, token)) with { Designer = module.Parse.Designer };
+        => await module.ReparseAsync(parsing, text, token);
 
     // where a range of a module is, in the text of the document that module is.
     private static SourceLocation? LocationOf(RenameWorkspace.ProjectPart? part, Uri module, SourceRange range)

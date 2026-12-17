@@ -163,7 +163,7 @@ internal sealed class FactoryMethodService(RenameService rename, IParsingClientS
     }
 
     private async Task<ModuleParseResult> ParseAsync(RenameWorkspace.DocumentModule module, string text, CancellationToken token)
-        => module.PartOf(await parsing.ParseFragmentAsync(module.Document.Id.Uri.ToUri(), text, token)) with { Designer = module.Parse.Designer };
+        => await module.ReparseAsync(parsing, text, token);
 
     private static string RefusalOf(FactoryMethodPlan plan, FactoryMethodRefusalKind refusal)
         => Format($"FactoryMethodRefusal_{refusal}", plan.ClassName, plan.Clash ?? FactoryMethod.Name);
