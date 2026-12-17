@@ -30,6 +30,12 @@ public sealed class CompiledRecordElementTests
             "Attribute Value.VB_UserMemId = 0",
             "    Value = 2",
             "End Property")),
+        ("Renewer", ClassModule("Renewer",
+            "Option Explicit",
+            "Public Property Get Value() As String",
+            "Attribute Value.VB_UserMemId = 0",
+            "    Value = Space$(Renewed())",
+            "End Property")),
         ("Shelf", ClassModule("Shelf",
             "Option Explicit",
             "Private Type TItem",
@@ -218,6 +224,31 @@ public sealed class CompiledRecordElementTests
             "Private Function Drawn() As Long",
             "    I = I + 1",
             "    Drawn = I",
+            "End Function"), Classes, expected: expected);
+
+    // a subscript that redimensions the array, in a call or in a default member a function runs: the element is that of the array there was before it.
+    [TestMethod]
+    [DataRow("A(Renewed()).N = 1 + Two()", " 5  40 ", DisplayName = "written, a call")]
+    [DataRow("A(Len(CStr(V))).N = 5", " 5  40 ", DisplayName = "written, a default member")]
+    [DataRow("A(2).N = A(Renewed()).N + Two()", " 5  9 ", DisplayName = "read, a call")]
+    [DataRow("A(2).N = A(Len(CStr(V))).N", " 5  7 ", DisplayName = "read, a default member")]
+    public async Task ASubscriptThatRedimensionsTheArray_IsOfTheArrayThereWas(string let, string expected)
+        => await AssertAlikeAsync(Module(
+            "Public Sub Main()",
+            "    Dim V As Variant",
+            "    Set V = New Renewer",
+            "    ReDim A(1 To 3)",
+            "    A(2).N = 7",
+            $"    {let}",
+            "    Debug.Print UBound(A); A(2).N",
+            "End Sub",
+            "Public Function Renewed() As Long",
+            "    ReDim A(1 To 5)",
+            "    A(2).N = 40",
+            "    Renewed = 2",
+            "End Function",
+            "Private Function Two() As Long",
+            "    Two = 2",
             "End Function"), Classes, expected: expected);
 
     // a subscript an object's default member gives is read once the value's call was made, which is not made again for it.

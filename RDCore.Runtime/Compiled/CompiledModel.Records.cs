@@ -10,7 +10,8 @@ namespace RDCore.Runtime.Compiled;
 // that is an element of an array is the element's cell: Holder is then the number of the array (CompiledArray.Slot), and Subscripts the element's.
 internal sealed record class FieldPath(int Holder, ImmutableArray<int> Indexes, VBUserDefinedType Root)
 {
-    // the subscripts of the element the path starts at, each let-coerced to a Long, none of which calls; none for a path from a record a cell holds.
+    // the subscripts of the element the path starts at, each let-coerced to a Long; none for a path from a record a cell holds. None of them runs code
+    // (ProcedureAnalysis.RecordElementOf), which is all the parts of a step are walked for (ProcedureAnalysis.ChildrenOf): the walk leaves them out.
     public IReadOnlyList<PayloadNode>? Subscripts { get; init; }
 
     // whether the holder is the record of a block the interpreter opened (CompiledActivation.RecordOfBlock), not a slot.
