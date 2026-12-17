@@ -139,4 +139,25 @@ public sealed class CompiledVariantElementInPlaceTests
             "    A(2) = A(2) \\ 0",
             "    Debug.Print Err.Number & TypeName(A(2))",
             "End Sub"), expected: "| Integer300,Long233,Long7,LongLong5,Long60000,Double4900000000,Long-69700,LongLong1500, ; 11Long |");
+
+    // a fraction on either side of an integer division or a Mod is rounded first (MS-VBAL §5.6.9.3.6), and the quotient of two whole numbers is a Double:
+    // compiled code does each on what the two elements hold.
+    [TestMethod]
+    public async Task ArithmeticOnAFraction_OrThatGivesOne_IsDoneInCompiledCode()
+        => await AssertAlikeAsync(Program(
+            "Public Sub Main()",
+            "    Dim A(0 To 7) As Variant",
+            "    Work A",
+            "    Debug.Print A(4) & \",\" & A(5) & \",\" & A(6) & \",\" & A(7)",
+            "End Sub",
+            "Private Sub Work(ByRef A() As Variant)",
+            "    A(0) = 7.5",
+            "    A(1) = 2",
+            "    A(2) = 7",
+            "    A(3) = 2.5",
+            "    A(4) = A(0) \\ A(1)",
+            "    A(5) = A(2) \\ A(3)",
+            "    A(6) = A(2) / A(1)",
+            "    A(7) = A(0) Mod A(2)",
+            "End Sub"), "Work", recoveries: 0, expected: "| 4,3,3.5,1 |");
 }
