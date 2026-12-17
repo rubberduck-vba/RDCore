@@ -87,6 +87,13 @@ internal sealed partial class ProcedureAnalysis
         }.Select(name => Target<IStdDateTimeModule>(name)),
     ]);
 
+    // IsObject and TypeName (MS-VBAL §6.1.2.7.1.9, §6.1.2.7.1.12), which look at the object they are given, and not at its default member (StdInformation).
+    private static readonly ImmutableHashSet<string> FunctionsOfTheObject = ImmutableHashSet.Create(StringComparer.Ordinal,
+        Target<IStdInformationModule>(nameof(IStdInformationModule.IsObject)), Target<IStdInformationModule>(nameof(IStdInformationModule.TypeName)));
+
+    internal static bool LooksAtTheObject(Symbol function)
+        => function.GetProperty(SymbolProperties.ExternalTarget) is { } target && FunctionsOfTheObject.Contains(target);
+
     // whether symbol is a function of the standard library compiled code calls for the Variant it returns, or a property it reads (Now, a Property Get of
     // the library).
     private static bool IsVariantLibrary(Symbol symbol)

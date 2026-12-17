@@ -232,6 +232,14 @@ public static class VariantOperations
     }
 
     /// <summary>
+    /// Whether <paramref name="value"/>, which an argument of a function of the standard library is given (<see cref="ValueOf"/>), is an object,
+    /// <c>Nothing</c> included.
+    /// </summary>
+    /// <param name="value">The value.</param>
+    public static bool IsAnObject(IRuntimeValue? value)
+        => value is VBRuntimeValue<VBRuntimeObjectId> || value is VBRuntimeVariantValue { WrappedValue: var held } && StdInformation.Unwrapped(held) is VBObjectValue;
+
+    /// <summary>
     /// The text the Variant held in <paramref name="cell"/> is let-coerced to as a <c>String</c>, as the interpreter's let-coercion writes it
     /// (<see cref="TextOf"/>).
     /// </summary>

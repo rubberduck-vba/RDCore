@@ -107,7 +107,6 @@ internal sealed partial class ProcedureAnalysis
     private readonly List<Ineligibility> _reasons = [];
     private readonly Dictionary<int, ScalarKind> _slots = [];
     private readonly List<CompiledForLoop> _loops = [];
-    private readonly Dictionary<int, int> _loopOfOpener = [];
 
     private ProcedureAnalysis(IRuntimeSession session, RuntimeExpressionEvaluator evaluator, VBTypeMemberSymbol procedure)
     {
@@ -257,6 +256,10 @@ internal sealed partial class ProcedureAnalysis
 
     /// <summary>The instructions, compiled.</summary>
     public List<CompiledStep> Steps { get; } = [];
+
+    // what compiled code does of the instruction at offset, analyzed already: the Next of a For and the Cases of a Select go by the step their opener was
+    // given, since one the interpreter runs after all gives compiled code no loop, or no selector.
+    private CompiledStep? StepAt(int offset) => Steps.Find(step => step.Offset == offset);
 
     /// <summary>The instruction count of the body: the offset its end is at.</summary>
     public int Length { get; private set; }
@@ -674,14 +677,15 @@ internal sealed partial class ProcedureAnalysis
                 && _variantLoops.TryGetValue(variantOpener, out var variantCounter):
                 return new VariantForNextStep(instruction.Offset, variantOpener, variantBody, variantCounter);
 
-            case InstructionKind.ForNext when instruction.Matching is { } opener && instruction.Target is { } body && _loopOfOpener.TryGetValue(opener, out var loop):
+            case InstructionKind.ForNext when instruction.Matching is { } opener && instruction.Target is { } body
+                && StepAt(opener) is ForOpenStep { Loop: var loop }:
                 return new ForNextStep(instruction.Offset, loop, CounterSlotOf(loop), _loops[loop].Kind, body);
 
             case InstructionKind.Select when instruction.Node is SelectCaseStatementNode selectCase && instruction.End is { } end:
                 return AnalyzeSelect(instruction.Offset, selectCase, end);
 
             case InstructionKind.ConditionalBranch when instruction.Matching is { } select && instruction.Else is { } next
-                && instruction.Node is CaseExpressionStatementNode caseBlock && _selectOfOpener.TryGetValue(select, out var selectNumber):
+                && instruction.Node is CaseExpressionStatementNode caseBlock && SelectedAt(select) is { } selectNumber:
                 return AnalyzeCase(instruction.Offset, caseBlock, selectNumber, next);
 
             // an Exit goes through the End statement, as the interpreter's does.
@@ -1490,7 +1494,6 @@ internal sealed partial class ProcedureAnalysis
 
         var loop = _loops.Count;
         _loops.Add(new CompiledForLoop(offset, counter.Variable, forStatement.ControlExpression, kind));
-        _loopOfOpener[offset] = loop;
         _counterSlots.Add(slot);
         return new ForOpenStep(offset, loop, slot, kind, start, end, step, past);
     }
@@ -1513,7 +1516,14 @@ internal sealed partial class ProcedureAnalysis
     public IReadOnlyList<CompiledSelect> Selects => _selects;
 
     private readonly List<CompiledSelect> _selects = [];
-    private readonly Dictionary<int, int> _selectOfOpener = [];
+
+    // the number of the Select Case at offset, whose selector compiled code evaluates; none of one the interpreter runs.
+    private int? SelectedAt(int offset) => StepAt(offset) switch
+    {
+        SelectStep select => select.Select,
+        TextSelectStep select => select.Select,
+        _ => null,
+    };
 
     // MS-VBAL §5.4.2.10, as ProcedureExecutor.ExecuteSelect does it on payloads (TryEvaluateSelectorUnboxed): a selector of a scalar type, evaluated once. A
     // selector declared Variant is compared as a Variant, its Case values not converted to its type (RD-VBAL §5.4.2.10): the interpreter's. So is one of
@@ -1537,7 +1547,6 @@ internal sealed partial class ProcedureAnalysis
             }
 
             NeedsFrame = true;
-            _selectOfOpener[offset] = _selects.Count;
             _selects.Add(new CompiledSelect(offset, end, default, IsText: true));
             return new TextSelectStep(offset, _selects.Count - 1, text);
         }
@@ -1547,7 +1556,6 @@ internal sealed partial class ProcedureAnalysis
             return null;
         }
 
-        _selectOfOpener[offset] = _selects.Count;
         _selects.Add(new CompiledSelect(offset, end, selector.Kind));
         return new SelectStep(offset, _selects.Count - 1, selector);
     }

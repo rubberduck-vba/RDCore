@@ -655,6 +655,13 @@ internal sealed record class CompiledLibraryCall(SDK.Model.Symbols.Abstract.VBTy
     /// it is made once, and its request carries <see cref="Site"/>, as the interpreter's does.
     /// </summary>
     public bool IsExtension { get; init; }
+
+    /// <summary>
+    /// Whether the call reads the default member of an object a <c>Variant</c> it is given holds (MS-VBAL §5.5.1.2.13), which is code of the workspace: a
+    /// function of the standard library does, but for those that look at the object itself. Compiled code makes no such call of an object: the interpreter
+    /// runs the statement from its start, so the member is called once, whatever fails after it, and nothing it changes was read before it.
+    /// </summary>
+    public bool ReadsDefaultMembers => !IsExtension && !ProcedureAnalysis.LooksAtTheObject(Function);
 }
 
 /// <summary>

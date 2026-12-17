@@ -1,0 +1,152 @@
+using static RDCore.Tests.Cli.CompiledDirectCallTests;
+using static RDCore.Tests.Cli.CompiledErrorHandlingTests;
+using static RDCore.Tests.Cli.ModuleWorkspace;
+
+namespace RDCore.Tests.Cli;
+
+/// <summary>
+/// A statement compiled code gives up on halfway, which the interpreter runs from its start: nothing a program can see ran before that, and no loop or
+/// selector is compiled code's that the statement didn't give it.
+/// </summary>
+[TestClass]
+public sealed class CompiledGiveUpTests
+{
+    // the default member is 2 the first time it is read, then 3: one read twice gives another answer.
+    private static readonly (string Name, string Source)[] Counter =
+    [
+        ("Counter", ClassModule("Counter",
+            "Option Explicit",
+            "Private mCount As Long",
+            "Public Property Get Value() As Long",
+            "Attribute Value.VB_UserMemId = 0",
+            "    mCount = mCount + 1",
+            "    Value = mCount + 1",
+            "End Property",
+            "Public Property Get Count() As Long",
+            "    Count = mCount",
+            "End Property")),
+    ];
+
+    private static string Module(params string[] lines) => Program([
+        "Option Explicit",
+        "Private Type TItem", "    N As Long", "    V As Variant", "End Type",
+        "Private C As Counter",
+        "Private Shared As Long",
+        "Public Sub Main()",
+        "    Set C = New Counter",
+        "    Shared = 4",
+        "    Walk C",
+        "    Debug.Print \"|\"; C.Count",
+        "End Sub",
+        "Private Function Returned() As Variant",
+        "    Set Returned = C",
+        "End Function",
+        "Private Function Half() As Double",
+        "    Half = 0.5",
+        "End Function",
+        "Private Function One() As Long",
+        "    One = 1",
+        "End Function",
+        "Private Sub Take(ByVal N As Long, ByVal M As Long)",
+        "    Debug.Print N; M;",
+        "End Sub",
+        .. lines]);
+
+    [TestMethod]
+    [DataRow("R = Abs(X) + P.V", " 7 | 1 ", DisplayName = "a Variant field that holds a String")]
+    [DataRow("R = Len(CStr(X)) + P.V", " 6 | 1 ", DisplayName = "in a String")]
+    [DataRow("R = Abs(W(1)) + P.V", " 7 | 1 ", DisplayName = "an element of an array of Variants")]
+    [DataRow("R = VarType(X) + P.V", " 8 | 1 ", DisplayName = "the type of what it returns")]
+    [DataRow("R = Abs(Returned()) + P.V", " 7 | 1 ", DisplayName = "what a function returns")]
+    [DataRow("R = Keys.Item(X) + P.V", " 12 | 1 ", DisplayName = "the key of an Item")]
+    [DataRow("If Abs(X) + P.V = 7 Then R = 7", " 7 | 1 ", DisplayName = "a condition")]
+    [DataRow("Take Abs(X), P.V", " 2  5  0 | 1 ", DisplayName = "an argument")]
+    [DataRow("P.N = Abs(X) + P.V: R = P.N", " 7 | 1 ", DisplayName = "a Let of a field")]
+    public async Task ADefaultMemberALibraryFunctionReads_IsReadOnce(string body, string expected)
+        => await AssertAlikeAsync(Module([
+            "Private Sub Walk(ByVal X As Variant)",
+            "    Dim P As TItem, W(1 To 1) As Variant, Keys As New Collection, R As Long",
+            "    Set W(1) = X",
+            "    Keys.Add 6",
+            "    Keys.Add 7",
+            "    P.V = \"5\"",
+            .. body.Split(": ").Select(line => "    " + line),
+            "    Debug.Print R;",
+            "End Sub"]), Counter, expected: expected);
+
+    [TestMethod]
+    public async Task ADefaultMember_IsReadOnce_BeforeAnElementOutsideItsArray()
+        => await AssertAlikeAsync(Module(
+            "Private Sub Walk(ByVal X As Variant)",
+            "    Dim Z(1 To 3) As Long, R As Long",
+            "    On Error Resume Next",
+            "    R = Abs(X) + Z(9)",
+            "    Debug.Print R; Err.Number;",
+            "End Sub"), Counter, expected: " 0  9 | 1 ");
+
+    // the array the default member redimensions is the one there was before: the element is found after the value, and its subscript before the member runs.
+    [TestMethod]
+    public async Task ADefaultMemberThatRedimensionsTheArray_WritesTheElementTheInterpreterWrites()
+        => await AssertAlikeAsync(Program(
+            "Option Explicit",
+            "Public A() As Long",
+            "Public Sub Main()",
+            "    Dim X As Variant",
+            "    ReDim A(1 To 3)",
+            "    Set X = New Renewer",
+            "    A(Len(CStr(X))) = Len(CStr(X)) + 4",
+            "    Debug.Print UBound(A); A(1)",
+            "End Sub"), [("Renewer", ClassModule("Renewer",
+                "Option Explicit",
+                "Public Property Get Value() As Long",
+                "Attribute Value.VB_UserMemId = 0",
+                "    ReDim A(1 To UBound(A) + 1)",
+                "End Property"))]);
+
+    // a function that looks at the object, and not at its default member, is still compiled code's.
+    [TestMethod]
+    public async Task IsObjectAndTypeName_OfAnObject_AreCalledByCompiledCode()
+        => await AssertAlikeAsync(Module(
+            "Private Sub Walk(ByVal X As Variant)",
+            "    Dim S As String, B As Boolean",
+            "    B = IsObject(X)",
+            "    S = TypeName(X)",
+            "    Debug.Print S & \" \" & B;",
+            "End Sub"), "Walk", recoveries: 0, classes: Counter, expected: "Counter True| 0 ");
+
+    // MS-VBAL §5.4.2.3: a For whose statement the interpreter runs, after all, counts to the end the interpreter gave it.
+    [TestMethod]
+    [DataRow("For J = CLng(Half() * 2) To P.N", DisplayName = "to a field of a record")]
+    [DataRow("For J = CLng(Half() * 2) To Z(1)", DisplayName = "to an element of an array")]
+    [DataRow("For J = CLng(Half() * 2) To Shared", DisplayName = "to a variable of the module")]
+    [DataRow("For J = P.N - 3 To CLng(Half() * 8)", DisplayName = "from a field of a record")]
+    [DataRow("For J = 1 To P.N Step CLng(Half() * 2)", DisplayName = "by what a function returns")]
+    public async Task AForTheInterpreterOpens_RunsToItsEnd(string opener)
+        => await AssertAlikeAsync(Module(
+            "Private Sub Walk(ByVal X As Variant)",
+            "    Dim P As TItem, Z(1 To 1) As Long, J As Long, R As Long",
+            "    P.N = 4",
+            "    Z(1) = 4",
+            $"    {opener}",
+            "        R = R + J",
+            "    Next",
+            "    Debug.Print R; J;",
+            "End Sub"), Counter, expected: " 10  5 | 0 ");
+
+    // MS-VBAL §5.4.2.10: the same of a Select Case, whose Cases compare the selector the interpreter evaluated.
+    [TestMethod]
+    [DataRow("Select Case CLng(Half() * 2) + P.N", DisplayName = "a field of a record")]
+    [DataRow("Select Case CLng(Half() * 2) + Shared", DisplayName = "a variable of the module")]
+    public async Task ASelectTheInterpreterOpens_IsComparedWithItsSelector(string opener)
+        => await AssertAlikeAsync(Module(
+            "Private Sub Walk(ByVal X As Variant)",
+            "    Dim P As TItem, R As Long",
+            "    P.N = 4",
+            $"    {opener}",
+            "        Case 0: R = 1",
+            "        Case 5: R = 2",
+            "        Case Else: R = 3",
+            "    End Select",
+            "    Debug.Print R;",
+            "End Sub"), Counter, expected: " 2 | 0 ");
+}
