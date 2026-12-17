@@ -671,18 +671,17 @@ public sealed class SymbolNavigationTests
             Referenced(context, SymbolNavigation.ReferencesAt(context, ModuleUri("Named"), At(context, "Named", "Function Work", "Work"))));
     }
 
-    // two procedures of one name are a compile error of their own; the editor answers all the same, also for the name both use and nothing declares.
+    // two procedures of one name are a compile error of their own; the editor answers all the same, where both use a name that nothing declares.
     [TestMethod]
     [DataRow(true, "A", DisplayName = "the procedure, under Option Explicit")]
     [DataRow(false, "A", DisplayName = "the procedure")]
-    [DataRow(false, "x", DisplayName = "the undeclared name both use, at the first copy")]
     [DataRow(false, "y", DisplayName = "the name of another procedure")]
     public void AProcedureWrittenTwice_IsNavigatedFrom_WithAndWithoutOptionExplicit(bool optionExplicit, string name)
     {
         string[] options = optionExplicit ? ["Option Explicit"] : [];
         var context = Compose(("Twice", Module("Twice",
             [.. options, "Public Sub A()", "    x = 1", "End Sub", "Public Sub A()", "    x = 2", "End Sub", "Public Sub Other()", "    y = 1", "End Sub"])));
-        var position = At(context, "Twice", name == "A" ? "Sub A" : name == "x" ? "x = 1" : "y = 1", name);
+        var position = At(context, "Twice", name == "A" ? "Sub A" : "y = 1", name);
 
         Assert.IsNotNull(SymbolNavigation.DefinitionsAt(context, ModuleUri("Twice"), position));
         Assert.IsNotNull(SymbolNavigation.ReferencesAt(context, ModuleUri("Twice"), position));

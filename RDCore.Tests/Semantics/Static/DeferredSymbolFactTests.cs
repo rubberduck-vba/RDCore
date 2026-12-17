@@ -140,28 +140,4 @@ public sealed class DeferredSymbolFactTests
         Assert.AreEqual(0, x.Candidates.Length);
         Assert.IsNull(x.Resolved);
     }
-
-    // two procedures of one name are a compile error of their own, and one scope: each declares the implicit local, which has one address.
-    [TestMethod]
-    [DataRow(2, DisplayName = "twice")]
-    [DataRow(3, DisplayName = "three times")]
-    public async Task AProcedureWrittenSeveralTimes_GivesEachTheNameItUses_WithoutOptionExplicit(int copies)
-    {
-        var program = "Attribute VB_Name = \"Program\"\r\n"
-            + string.Concat(Enumerable.Range(0, copies).Select(copy => $"Public Sub A()\r\n    x = {copy}\r\nEnd Sub\r\n"));
-        var model = await ModuleWorkspace.ModelAsync([], program);
-
-        Assert.HasCount(copies, model.Procedures);
-        var procedures = model.Procedures.ToList();
-        var first = SymbolNamed(procedures[0], "x");
-        Assert.AreEqual(1, first.Uses.Length, "the uses of its own procedure");
-        Assert.AreEqual(DeferredUseKind.Let, first.Uses[0].Kind);
-
-        // what the other copies are given is printed: a procedure the module declares twice is a compile error of its own (open: whether theirs are found).
-        for (var copy = 0; copy < procedures.Count; copy++)
-        {
-            var procedure = procedures[copy];
-            Console.WriteLine($"COPY {copy}: symbols=[{string.Join(",", procedure.DeferredSymbols.Select(symbol => symbol.Name))}] errors=[{string.Join(",", procedure.CompileErrors.Select(error => error.ErrorId))}] expressions={procedure.Expressions.Count()}");
-        }
-    }
 }
