@@ -1,4 +1,6 @@
+using RDCore.Runtime.Compiled;
 using RDCore.SDK.Platform.Protocol;
+using RDCore.SDK.Runtime.Abstract.Execution;
 using static RDCore.Tests.Cli.ModuleWorkspace;
 
 namespace RDCore.Tests.Cli;
@@ -67,6 +69,44 @@ public sealed class TerminateErrorTests
         => EndsTheProgramWith(5, await Run(
             "Private Sub MakeAndDrop()\r\nDim d As Doomed\r\nSet d = New Doomed\r\nd.Name = \"L\"\r\nEnd Sub",
             "On Error Resume Next", "TermErr = 5", "MakeAndDrop", "Debug.Print \"back\""), "TL");
+
+    // the procedure whose end lets go of the object was called by one that had made a call already, which left no error: the program ends where the
+    // interpreter ends it, whichever engine runs it.
+    [TestMethod]
+    public async Task ATerminateThatRaises_AsACalledProcedureEnds_EndsTheProgram_AfterACallThatRaisedNothing()
+    {
+        async Task<string> ObservedWith(VBExecutionEngine engine)
+        {
+            var observed = string.Empty;
+            using var running = CompiledExecution.Running(engine);
+            await InspectAsync(Classes, CompiledDirectCallTests.Program(
+                "Public TermErr As Long",
+                "Public Sub Main()",
+                "    Dim r As Long",
+                "    r = Quiet(1)",
+                "    r = Drops(2)",
+                "    Debug.Print \"went on\"; r",
+                "End Sub",
+                "Private Function Quiet(ByVal n As Long) As Long",
+                "    Quiet = n",
+                "End Function",
+                "Private Function Drops(ByVal n As Long) As Long",
+                "    Dim o As Doomed",
+                "    Set o = New Doomed",
+                "    TermErr = 5",
+                "    Drops = n",
+                "End Function"), (_, result, _) =>
+                {
+                    observed = CompiledDirectCallTests.Observed(result);
+                    return Task.CompletedTask;
+                }, engine: engine);
+            return observed;
+        }
+
+        var interpreted = await ObservedWith(VBExecutionEngine.Interpreter);
+        StringAssert.StartsWith(interpreted, "RuntimeError | T | 5 ");
+        Assert.AreEqual(interpreted, await ObservedWith(VBExecutionEngine.Compiled));
+    }
 
     [TestMethod]
     public async Task ATerminateThatRaises_AsAnArrayIsErased_EndsTheProgram()

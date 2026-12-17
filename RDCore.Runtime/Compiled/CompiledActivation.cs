@@ -121,34 +121,20 @@ public sealed partial class CompiledActivation : ILightActivation
     }
 
     // what every activation begins with, one made again too (EnterDirectly): the session's symbols as they are now, which a call made directly is given by
-    // the activation that makes it, which found them unchanged (MayEnterDirectly). What the last call it ran can't have changed is left as it is: the cells
-    // of a body that has none, the scopes while they are the same, the error handling of one that ran no On Error.
+    // the activation that makes it, which found them unchanged (MayEnterDirectly). What nothing reads before it is written again is left as it is:
+    // the cells of scalars (TakeReference, CellOf), and of records and arrays (TakeAlias), which the call and the entry give before anything else runs. So
+    // is the error handling of an activation that ran no On Error.
     private void Begin(ScopeTree? scopes = null)
     {
-        if (_cells.Length > 0)
-        {
-            Array.Clear(_cells);
-            Array.Clear(_ownsCell);
-        }
-
         if (_texts.Length > 0)
         {
             Array.Clear(_texts);
             Array.Clear(_textAliases);
         }
 
-        if (_aliases.Length > 0)
-        {
-            Array.Clear(_aliases);
-        }
-
         BeginObjects();
         (_entered, _instance, _me) = (null, null, null);
-        scopes ??= _session.Symbols.Scopes;
-        if (!ReferenceEquals(_scopes, scopes))
-        {
-            _scopes = scopes;
-        }
+        _scopes = scopes ?? _session.Symbols.Scopes;
 
         if (_errorHandlerSet)
         {
