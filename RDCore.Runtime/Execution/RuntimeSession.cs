@@ -130,6 +130,13 @@ internal sealed class RuntimeSession(
 
         _ = Symbols.TryGetInstance(instance, out var live);
 
+        // a member compiled code runs on the object holds it through Me, which is counted from here on: the member's end lets go of it.
+        if (live is ObjectInstance { Lent: { } running })
+        {
+            running.HoldMe();
+            return false;
+        }
+
         // MS-VBAL §5.3.1.10: Terminate runs while the object is still whole, and may give it a reference again; an
         // object that has one is not destroyed, and is a candidate again when it next loses its last. An error the
         // handler leaves unhandled ends the program, whatever handler the code that let go of the object has (MS-VBA,

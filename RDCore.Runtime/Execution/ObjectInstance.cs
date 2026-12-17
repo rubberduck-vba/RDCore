@@ -31,6 +31,10 @@ public sealed class ObjectInstance : IObjectInstance
     private object?[] _slots;
     private Added? _added;
 
+    // the outermost activation that runs a member on the object without being counted among its holders; none when there is none. It is counted once nothing
+    // else holds the object (RuntimeSession.ReleaseReference).
+    internal Compiled.CompiledActivation? Lent { get; set; }
+
     // what was declared on the object since it was created: few objects have any.
     private sealed class Added
     {
