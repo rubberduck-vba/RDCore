@@ -53,26 +53,25 @@ public sealed class RepeatedStatementRetentionTests
         var own = new VBClassModuleSymbol(Root, Root, "Own");
         var type = VBClassType.FromClassModule(own);
 
-        TMember Member<TMember>(TMember stub, string[] body, params (string Name, VBType Type)[] parameters) where TMember : VBTypeMemberSymbol
-        {
-            var member = (TMember)(stub with
-            {
-                Parameters = [VBParameterSymbol.ImplicitMe(Root, stub.Uri, R),
-                    .. parameters.Select(parameter => new VBParameterSymbol(Root, stub.Uri, parameter.Name, R, R, ParameterKind.ExplicitByVal, parameter.Type))],
-            });
-            bodies[member.SemanticId] = Lower(body);
-            return member;
-        }
+        static VBParameterSymbol[] Parameters(VBTypeMemberSymbol member, string name, VBType type)
+            => [VBParameterSymbol.ImplicitMe(Root, member.Uri, R), new VBParameterSymbol(Root, member.Uri, name, R, R, ParameterKind.ExplicitByVal, type)];
 
-        var item = (VBTypeMemberSymbol)Member(
-            new VBPropertyGetMemberSymbol(Root, own.Uri, ScopeKind.Instance, "Item", R, R, AccessModifier.Public) with { ResolvedType = VBStringType.TypeInfo },
-            ["Item = Key"], ("Key", VBStringType.TypeInfo)).With(SymbolProperties.UserMemId, WellKnownDispIds.Value);
-        var size = Member(new VBPropertyLetMemberSymbol(Root, own.Uri, "Size", ScopeKind.Instance, SymbolKindExt.Property, VBVoidType.TypeInfo, R, R, AccessModifier.Public), [], ("Value", VBLongType.TypeInfo));
-        var other = Member(new VBPropertySetMemberSymbol(Root, own.Uri, "Other", ScopeKind.Instance, SymbolKindExt.Property, VBVoidType.TypeInfo, R, R, AccessModifier.Public), [], ("Value", type));
+        var get = new VBPropertyGetMemberSymbol(Root, own.Uri, ScopeKind.Instance, "Item", R, R, AccessModifier.Public);
+        var item = (VBTypeMemberSymbol)(get with { ResolvedType = VBStringType.TypeInfo, Parameters = [.. Parameters(get, "Key", VBStringType.TypeInfo)] })
+            .With(SymbolProperties.UserMemId, WellKnownDispIds.Value);
+        var size = new VBPropertyLetMemberSymbol(
+            Root, own.Uri, "Size", ScopeKind.Instance, SymbolKindExt.Property, VBVoidType.TypeInfo, R, R, AccessModifier.Public);
+        size = size with { Parameters = [.. Parameters(size, "Value", VBLongType.TypeInfo)] };
+        var other = new VBPropertySetMemberSymbol(
+            Root, own.Uri, "Other", ScopeKind.Instance, SymbolKindExt.Property, VBVoidType.TypeInfo, R, R, AccessModifier.Public);
+        other = other with { Parameters = [.. Parameters(other, "Value", type)] };
         var changed = new VBEventMemberSymbol(Root, own.Uri, "Changed", ScopeKind.Instance, R, R, AccessModifier.Public);
         changed = changed with { Parameters = [new VBParameterSymbol(Root, changed.Uri, "Value", R, R, ParameterKind.ExplicitByVal, VBLongType.TypeInfo)] };
-        var go = Member(new VBProcedureMemberSymbol(
-            Root, own.Uri, "Go", ScopeKind.Instance, SymbolKindExt.Procedure, VBVoidType.TypeInfo, R, R, AccessModifier.Public), [statement]);
+        var go = new VBProcedureMemberSymbol(
+            Root, own.Uri, "Go", ScopeKind.Instance, SymbolKindExt.Procedure, VBVoidType.TypeInfo, R, R, AccessModifier.Public);
+        go = go with { Parameters = [VBParameterSymbol.ImplicitMe(Root, go.Uri, R)] };
+        (bodies[item.SemanticId], bodies[size.SemanticId], bodies[other.SemanticId], bodies[go.SemanticId])
+            = (Lower("Item = Key"), Lower(), Lower(), Lower(statement));
         own = own with { Members = [item, size, other, changed, go], DefaultInterfaceMembers = [item, size, other, go] };
 
         var module = new VBStandardModuleSymbol(Root, Root, "Module1");
