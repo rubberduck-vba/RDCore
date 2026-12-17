@@ -633,17 +633,7 @@ internal sealed class SessionObjects : ISessionObjects
 internal sealed class SessionSymbols(ISessionStorage storage, RuntimeCallStack callStack, SymbolTable table) : ISessionSymbols
 {
     /// <inheritdoc/>
-    public IVariableDefaults? Defaults
-    {
-        get;
-
-        // what a field starts as is in the layout of its class.
-        set
-        {
-            field = value;
-            _layouts.Clear();
-        }
-    }
+    public IVariableDefaults? Defaults { get; set; }
 
     private VBTypedValue DefaultValueOf(Symbol variable)
         => Defaults?.DefaultValueOf(variable) ?? ((ITypedSymbol)variable).ResolvedType.DefaultValue;

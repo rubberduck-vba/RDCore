@@ -45,6 +45,8 @@ public sealed class NewObjectFieldTests
         DisplayName = "a record that holds a String and an array")]
     [DataRow("Private Type U\r\nY As Double\r\nEnd Type\r\nPrivate Type T\r\nX As Long\r\nI As U\r\nEnd Type\r\nPrivate F As T", "F.X = N\r\nF.I.Y = N / 2", "\"[\" & F.X & \";\" & F.I.Y & \"]\"", "[5;2.5][0;0]",
         DisplayName = "a record in a record")]
+    [DataRow("Private Type T\r\nX As Long\r\nEnd Type\r\nPrivate Type U\r\nY As Double\r\nEnd Type\r\nPrivate F As T\r\nPrivate G As U", "F.X = N\r\nG.Y = N / 2", "\"[\" & F.X & \";\" & G.Y & \"]\"", "[5;2.5][0;0]",
+        DisplayName = "two records")]
     [DataRow("Private F As Variant", "F = N", "\"[\" & F & \"]\"", "[5][]", DisplayName = "a Variant")]
     public async Task AFieldOfANewObject_StartsAsItsTypeDoes_WhateverAnotherObjectsHolds(string declarations, string poke, string peek, string expected)
         => await AssertAlikeAsync(Objects, Widget(declarations, poke, peek), expected);
@@ -61,4 +63,31 @@ public sealed class NewObjectFieldTests
         => await AssertAlikeAsync(Objects, Widget(Point, poke,
             "\"[\" & This.X & \",\" & This.Y & \"]\"\r\nEnd Function\r\nPrivate Sub Bump(ByRef N As Long)\r\nN = N + 1\r\nEnd Sub\r\nPrivate Sub Nudge(ByRef P As TPoint)\r\nP.X = P.X + 10\r\nP.Y = P.Y + 1\r\nEnd Sub\r\nPrivate Function Unused() As Long"),
             expected);
+
+    private static (string Name, string Source)[] Family =>
+    [
+        ("Child", ModuleWorkspace.ClassModule("Child", "Option Explicit", "Public Id As Long",
+            "Private Sub Class_Terminate()", "    Debug.Print \"child \" & Id", "    If Id = 0 Then Err.Raise 5", "End Sub")),
+        ("Holder", ModuleWorkspace.ClassModule("Holder", "Option Explicit", "Private Type THolder", "    Kid As Child", "End Type", "Private This As THolder",
+            "Public Property Set Kid(ByVal Value As Child)", "    Set This.Kid = Value", "End Property")),
+    ];
+
+    private static string Program(params string[] lines) => string.Join("\r\n", lines) + "\r\n";
+
+    // an object let go of by a Set, the last to hold another whose Terminate raises an error: the program ends there (MS-VBAL §5.3.1.10), whatever handler
+    // the Set has. One whose child something else holds is let go of alone.
+    [TestMethod]
+    [DataRow("Set H.Kid = New Child", "| 1 | child 0", DisplayName = "the last to hold it")]
+    [DataRow("Set Kept = New Child\r\nKept.Id = 3\r\nSet H.Kid = Kept", "| 1 | child 3 | 2 | after | child 3 |", DisplayName = "held by a variable too")]
+    public async Task AnObjectASetLetsGoOf_LetsGoOfWhatItHolds(string give, string expected)
+        => await AssertAlikeAsync(Program("Public Sub Main()", "Replace", "End Sub", "Private Sub Replace()", "Dim H As Holder, Kept As Child, I As Long",
+            "On Error Resume Next", "For I = 1 To 2", "Set H = New Holder", give, "Debug.Print I", "Next", "Set H = Nothing", "Debug.Print \"after\"", "End Sub"),
+            Family, expected);
+
+    // two objects a function returns to one statement: each lives until the statement is over.
+    [TestMethod]
+    public async Task TwoObjectsAFunctionReturnsToOneStatement_AreHeldUntilItIsOver()
+        => await AssertAlikeAsync(Program("Public Sub Main()", "Report", "End Sub", "Private Sub Report()", "Dim Total As Long", "Total = Made(1).Id + Made(2).Id",
+            "Debug.Print \"total \" & Total", "End Sub", "Private Function Made(ByVal Id As Long) As Child", "Set Made = New Child", "Made.Id = Id", "End Function"),
+            Family, "| child 1 | child 2 | total 3 |");
 }
