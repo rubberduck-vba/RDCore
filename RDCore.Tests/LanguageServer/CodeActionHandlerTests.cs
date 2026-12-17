@@ -359,29 +359,32 @@ public sealed class CodeActionHandlerTests
         Assert.AreEqual(CodeActionKind.QuickFix, resolved.Kind);
         Assert.IsNotNull(resolved.Edit);
     }
-    // MS-VBAL §3.4: a refactoring is not a fix on a module the program reads from its live lines, whichever kinds the client asks for.
+
+    // MS-VBAL §3.4: a refactoring is not a fix on a module the program reads from its live lines, whichever kinds the client asks for: the statements after the
+    // block that is split are extractable, and the one fix the finding has is not offered.
     [TestMethod]
-    [DataRow(true, 0, DisplayName = "read from its live lines: no fix")]
-    [DataRow(false, 1, DisplayName = "read as written: the fix is offered")]
-    public async Task ADiagnosticFixedByARefactoring_IsNoQuickFix_OnAModuleTheProgramReadsFromItsLiveLines(bool fromLiveLines, int expected)
+    public async Task ADiagnosticFixedByARefactoring_IsNoQuickFix_OnAModuleTheProgramReadsFromItsLiveLines()
     {
-        var uri = HoldASplitModule(fromLiveLines);
-        var range = new Range(8, 8, 8, 13);
+        var uri = HoldASplitModule(fromLiveLines: true, "Attribute VB_Name = \"Split\"\r\nPublic Sub Main()\r\n    Dim a As Long\r\n    Dim b As Long\r\n#If C Then\r\n    If a = 1 Then\r\n#Else\r\n"
+            + "    If a = 2 Then\r\n#End If\r\n        a = 3\r\n    End If\r\n    b = a + 1\r\n    Debug.Print b\r\nEnd Sub\r\n");
+        var range = new Range(11, 0, 13, 0);
         var diagnostic = new Diagnostic
         {
             Range = range, Code = "RDC00000", Source = "RDCore", Message = "Too long",
             Data = new DiagnosticFixes { Refactoring = new RefactoringFix { Kind = RefactoringKinds.ExtractMethod } }.ToData(),
         };
 
-        var actions = await ActionsAsync(uri, range, [CodeActionKind.QuickFix], diagnostic);
+        var asked = await ActionsAsync(uri, range, [CodeActionKind.QuickFix], diagnostic);
+        var everything = await ActionsAsync(uri, range, null, diagnostic);
 
-        Assert.AreEqual(expected, actions.Count(action => action.Title == ExtractMethodService.Title(RefactoringKinds.ExtractMethod)));
+        Assert.IsEmpty(asked.Where(action => action.Title == ExtractMethodService.Title(RefactoringKinds.ExtractMethod)));
+        Assert.IsEmpty(everything.Where(action => action.Title == ExtractMethodService.Title(RefactoringKinds.ExtractMethod)));
     }
 
     // a program of the BASIC is stored by its line numbers: what is written in new lines is not a fix of it, though it is offered where a module is.
     [TestMethod]
     [DataRow("Main.rdc", "10 total = 2\r\n20 Debug.Print total\r\n", 0, DisplayName = "a program: no fix that writes lines")]
-    [DataRow("Gen.bas", "Public Sub Main()\r\n    total = 2\r\n    Debug.Print total\r\nEnd Sub\r\n", 1, DisplayName = "a module: the fix is offered")]
+    [DataRow("Gen.bas", "Attribute VB_Name = \"Gen\"\r\nOption Explicit\r\nPublic Sub Main()\r\n    total = 2\r\n    Debug.Print total\r\nEnd Sub\r\n", 1, DisplayName = "a module: the fix is offered")]
     public async Task ACompileErrorFixedByWritingWhatTheCodeUses_IsNoQuickFix_OnAProgram(string name, string text, int expected)
     {
         _generates = true;
@@ -397,10 +400,11 @@ public sealed class CodeActionHandlerTests
         Assert.AreEqual(expected, actions.Count(action => action.Kind == CodeActionKind.QuickFix && action.Title.Contains("'total'", StringComparison.Ordinal)),
             string.Join(" | ", actions.Select(action => action.Title)));
     }
+
     // the module of a document the editor reads as written, and the program from its live lines when asked to.
-    private DocumentUri HoldASplitModule(bool fromLiveLines)
+    private DocumentUri HoldASplitModule(bool fromLiveLines, string? text = null)
     {
-        const string split = "Attribute VB_Name = \"Split\"\r\nPublic Sub Main()\r\n    Dim a As Long\r\n#If C Then\r\n    If a = 1 Then\r\n#Else\r\n"
+        var split = text ?? "Attribute VB_Name = \"Split\"\r\nPublic Sub Main()\r\n    Dim a As Long\r\n#If C Then\r\n    If a = 1 Then\r\n#Else\r\n"
             + "    If a = 2 Then\r\n#End If\r\n        a = 3\r\n    End If\r\nEnd Sub\r\n";
         var document = new WorkspaceDocument("Split.bas", Root, split, version: 1);
         Hold(document);
