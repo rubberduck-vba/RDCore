@@ -57,13 +57,13 @@ public static class SymbolLenses
             return In(module);
         }
 
-        var parents = module.Syntax.WrittenParents();
+        // no lens is above a field of a Type or a constant of an Enum, the declarations a parent tells apart, so the declaration of a member needs none.
         var lenses = new List<SymbolLens>();
         foreach (var member in MembersOf(module))
         {
             var lens = new SymbolLens(member.Name, member.NameRange!.Value);
             lenses.Add(lens);
-            if (NameOccurrences.DeclaredBy(context, module, member, parents.GetValueOrDefault(member)) is not { } declared)
+            if (NameOccurrences.DeclaredBy(context, module, member) is not { } declared)
             {
                 continue;
             }

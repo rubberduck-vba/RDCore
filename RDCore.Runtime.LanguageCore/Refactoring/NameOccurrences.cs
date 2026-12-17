@@ -430,9 +430,9 @@ internal sealed record class NameOccurrences(IReadOnlyList<NameOccurrence> Occur
         return evaluated.TryGet(expression.Identity, out var standalone) ? standalone : null;
     }
 
-    // the symbol a member's declaration declares, from the scope tree: no body is analyzed. It is the one RenameBinding.SymbolAt finds at the member's name.
-    public static Symbol? DeclaredBy(RenameContext context, RenameModule module, MemberDeclarationNode member, SyntaxNode? parent)
-        => member.NameRange is { } name && DeclaredSymbol(context, module, member, parent, ScopeAt(context, module, name.Start)) is { } declared
+    // the symbol a member of a module declares, from the scope tree: no body is analyzed. It is the one RenameBinding.SymbolAt finds at the member's name. A field of a Type has a parent that tells it apart, which this takes none of: it is for the members of a module.
+    public static Symbol? DeclaredBy(RenameContext context, RenameModule module, MemberDeclarationNode member)
+        => member.NameRange is { } name && DeclaredSymbol(context, module, member, null, ScopeAt(context, module, name.Start)) is { } declared
             ? SymbolOf(context, declared.SemanticId)
             : null;
 
