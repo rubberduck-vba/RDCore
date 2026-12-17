@@ -128,7 +128,7 @@ public sealed class CompiledMemberHoldTests
             "Public Function Answer(ByVal How As Long) As Long",
             "    If How = 1 Then Answer = Number()",
             "    If How = 2 Then CutInside Else this.Partner.Cut",
-            "    Answer = Answer * 10 + this.Id",
+            "    Answer = Answer * 10 + Number()",
             "End Function",
             "Private Sub CutInside()",
             "    this.Partner.Cut",
