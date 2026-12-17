@@ -11,7 +11,8 @@ namespace RDCore.Runtime.Compiled;
 internal sealed record class FieldPath(int Holder, ImmutableArray<int> Indexes, VBUserDefinedType Root)
 {
     // the subscripts of the element the path starts at, each let-coerced to a Long; none for a path from a record a cell holds. None of them runs code
-    // (ProcedureAnalysis.RecordElementOf), which is all the parts of a step are walked for (ProcedureAnalysis.ChildrenOf): the walk leaves them out.
+    // (ProcedureAnalysis.RecordElementOf), and a field a call may change is the interpreter's whatever its subscripts are (ReadAndPassed): the walk of what a
+    // step is made of (ChildrenOf) leaves them out.
     public IReadOnlyList<PayloadNode>? Subscripts { get; init; }
 
     // whether the holder is the record of a block the interpreter opened (CompiledActivation.RecordOfBlock), not a slot.
