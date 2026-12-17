@@ -77,8 +77,8 @@ public sealed class NewObjectFieldTests
     // an object let go of by a Set, the last to hold another whose Terminate raises an error: the program ends there (MS-VBAL §5.3.1.10), whatever handler
     // the Set has. One whose child something else holds is let go of alone.
     [TestMethod]
-    [DataRow("Set H.Kid = New Child", "| 1 | child 0", DisplayName = "the last to hold it")]
-    [DataRow("Set Kept = New Child\r\nKept.Id = 3\r\nSet H.Kid = Kept", "| 1 | child 3 | 2 | after | child 3 |", DisplayName = "held by a variable too")]
+    [DataRow("Set H.Kid = New Child", "| 1 ; child 0 | 5 VBA00005", DisplayName = "the last to hold it")]
+    [DataRow("Set Kept = New Child\r\nKept.Id = 3\r\nSet H.Kid = Kept", "| 1 ; child 3 ; 2 ; after ; child 3 |", DisplayName = "held by a variable too")]
     public async Task AnObjectASetLetsGoOf_LetsGoOfWhatItHolds(string give, string expected)
         => await AssertAlikeAsync(Program("Public Sub Main()", "Replace", "End Sub", "Private Sub Replace()", "Dim H As Holder, Kept As Child, I As Long",
             "On Error Resume Next", "For I = 1 To 2", "Set H = New Holder", give, "Debug.Print I", "Next", "Set H = Nothing", "Debug.Print \"after\"", "End Sub"),
@@ -89,5 +89,5 @@ public sealed class NewObjectFieldTests
     public async Task TwoObjectsAFunctionReturnsToOneStatement_AreHeldUntilItIsOver()
         => await AssertAlikeAsync(Program("Public Sub Main()", "Report", "End Sub", "Private Sub Report()", "Dim Total As Long", "Total = Made(1).Id + Made(2).Id",
             "Debug.Print \"total \" & Total", "End Sub", "Private Function Made(ByVal Id As Long) As Child", "Set Made = New Child", "Made.Id = Id", "End Function"),
-            Family, "| child 1 | child 2 | total 3 |");
+            Family, "| child 1 ; child 2 ; total 3 |");
 }
