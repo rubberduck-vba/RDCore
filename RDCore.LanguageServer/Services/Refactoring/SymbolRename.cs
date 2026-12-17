@@ -807,7 +807,7 @@ public static class SymbolRename
 
         var qualifiers = NameOccurrences.Find(context, project.Name, context.Modules).Occurrences
             .Where(occurrence => occurrence.Binding == project.SemanticId && occurrence.Kind is not OccurrenceKind.Declaration)
-            .Select(occurrence => new RenameEdit(occurrence.Module, occurrence.Range, newName, Document: occurrence.Document));
+            .Select(occurrence => new RenameEdit(occurrence.Module, occurrence.NameRange, newName, Document: occurrence.Document));
         return new([.. qualifiers.OrderBy(edit => edit.Key, StringComparer.Ordinal).ThenBy(edit => edit.Range.Start)], null) { Project = project.Name };
     }
 

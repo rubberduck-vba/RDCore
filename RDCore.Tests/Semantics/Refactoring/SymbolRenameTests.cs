@@ -1890,6 +1890,23 @@ public sealed class SymbolRenameTests
             "End Sub"), Renamed(context, plan, "Main"));
     }
 
+    // MS-VBAL §3.3.5.3: the brackets are how the name is written, so a project written in them keeps them.
+    [TestMethod]
+    public void AProject_WrittenInBrackets_IsRenamedInsideThem()
+    {
+        var context = ComposeReferencing([], [Qualified[0], ("Main", Module("Main",
+            "Public Sub Main()",
+            "    [Billing].Tools.Go",
+            "End Sub"))], projectName: "Billing");
+
+        var plan = Rename(context, "Main", "[Billing].Tools.Go", "Billing", "Invoicing");
+
+        Assert.AreEqual(Module("Main",
+            "Public Sub Main()",
+            "    [Invoicing].Tools.Go",
+            "End Sub"), Renamed(context, plan, "Main"));
+    }
+
     [TestMethod]
     public void AProject_IsNotRenamedTo_TheNameOfOneOfItsModules()
     {
