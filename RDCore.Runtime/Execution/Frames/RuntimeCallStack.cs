@@ -1,5 +1,6 @@
 using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Runtime.Shared;
+using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 
 namespace RDCore.Runtime.Execution.Frames;
@@ -28,15 +29,38 @@ public sealed class RuntimeCallStack : StackManager<CallStackFrame>, ICallStack
 
     // the activations compiled code made of the calls it made directly that have no frame yet, bottom first: all of them above every
     // frame, since a frame pushed above one makes the frames of them all first.
-    private ILightActivation[] _lights = [];
+    private Light[] _lights = [];
     private int _lightCount;
     private bool _materializing;
 
-    // the activations that last left each place of the stack an activation without a frame can be put in, a few a place (SparesAPlace), the one that left
-    // last first, each of which the next one put there that runs the same code may be made of again (TakeSpare): procedures called in turn at one place, the
-    // members a factory calls, are each made again in their own. As many places as the stack was ever deep in them, whatever many calls were made, not one
-    // for each call of a recursion. Let go of when the program ends (OnFramePopped).
-    private ILightActivation?[] _spares = [];
+    // the activations that last left each place of the stack an activation without a frame can be put in, a few a place (SparesAPlace), each of which the
+    // next one put there that runs the same code may be made of again (TakeSpare): procedures called in turn at one place, the members a factory calls, are
+    // each made again in their own. As many places as the stack was ever deep in them, whatever many calls were made, not one for each call of a recursion.
+    // Let go of when the program ends (OnFramePopped).
+    private SpareActivation[] _spares = [];
+
+    // where among _spares the activation TakeSpare took last was, for the one pushed next, which goes back there when it returns: nothing else uses a place
+    // while an activation is in it. -1 when the next one pushed is no spare.
+    private int _taken = -1;
+
+    // how many activations were made spares so far: each is numbered by it, so the one of a place with the lowest number is the one that left it longest ago.
+    private long _left;
+
+    // an activation on the stack without a frame, and where among _spares it goes when it returns; -1 for one that was not a spare. A struct, as the next one
+    // is: an array of references checks the type of each reference stored in it.
+    private struct Light
+    {
+        public ILightActivation Activation;
+        public int Spare;
+    }
+
+    // a spare of a place (none while it is taken, when Activation is null), the code it runs, and the number it left the place at.
+    private struct SpareActivation
+    {
+        public ILightActivation? Activation;
+        public object? Code;
+        public long Left;
+    }
 
     /// <summary>
     /// How many spare activations each place of the stack keeps (<see cref="TakeSpare"/>): the activations of as many procedures called in turn at one place
@@ -111,11 +135,15 @@ public sealed class RuntimeCallStack : StackManager<CallStackFrame>, ICallStack
     /// <returns>Whether there was room for it, as for a frame (<see cref="OnBeforeTryPush"/>).</returns>
     internal bool TryPushLight(ILightActivation activation)
     {
-        if (Depth >= MaxDepth || !System.Runtime.CompilerServices.RuntimeHelpers.TryEnsureSufficientExecutionStack())
+        var spare = _taken;
+        _taken = -1;
+        var depth = Depth;
+        if (depth >= MaxDepth || !System.Runtime.CompilerServices.RuntimeHelpers.TryEnsureSufficientExecutionStack())
         {
             return false;
         }
 
+        Debug.Assert(spare < 0 || spare / SparesAPlace == depth, "the spare taken was one of the place the activation goes in");
         if (_lightCount == _lights.Length)
         {
             Array.Resize(ref _lights, Math.Max(16, _lights.Length * 2));
@@ -123,12 +151,13 @@ public sealed class RuntimeCallStack : StackManager<CallStackFrame>, ICallStack
 
         // the activation's place is the depth it is pushed at, frames under it counted (TakeSpare, Spare): an activation given its frame is at that depth when
         // it returns.
-        if ((Depth + 1) * SparesAPlace > _spares.Length)
+        if ((depth + 1) * SparesAPlace > _spares.Length)
         {
-            Array.Resize(ref _spares, Math.Max((Depth + 1) * SparesAPlace, _spares.Length * 2));
+            Array.Resize(ref _spares, Math.Max((depth + 1) * SparesAPlace, _spares.Length * 2));
         }
 
-        _lights[_lightCount++] = activation;
+        ref var light = ref _lights[_lightCount++];
+        (light.Activation, light.Spare) = (activation, spare);
         return true;
     }
 
@@ -149,10 +178,12 @@ public sealed class RuntimeCallStack : StackManager<CallStackFrame>, ICallStack
 
         for (var at = first; at < first + SparesAPlace; at++)
         {
-            if (_spares[at] is { } spare && ReferenceEquals(spare.Code, code))
+            ref var spare = ref _spares[at];
+            if (ReferenceEquals(spare.Code, code) && spare.Activation is { } activation)
             {
-                _spares[at] = null;
-                return spare;
+                spare.Activation = null;
+                _taken = at;
+                return activation;
             }
         }
 
@@ -165,9 +196,18 @@ public sealed class RuntimeCallStack : StackManager<CallStackFrame>, ICallStack
     /// </summary>
     internal void PopLight()
     {
-        var top = --_lightCount;
-        Spare(_lights[top]);
-        _lights[top] = null!;
+        ref var light = ref _lights[--_lightCount];
+        if (light.Spare >= 0)
+        {
+            ref var spare = ref _spares[light.Spare];
+            (spare.Activation, spare.Left) = (light.Activation, ++_left);
+        }
+        else
+        {
+            Spare(light.Activation);
+        }
+
+        light.Activation = null!;
     }
 
     /// <summary>
@@ -178,12 +218,18 @@ public sealed class RuntimeCallStack : StackManager<CallStackFrame>, ICallStack
     /// <param name="activation">The activation.</param>
     internal void Spare(ILightActivation activation)
     {
-        // first among the place's spares, the others moved down into the place of one taken, or the oldest dropped when none was.
+        // where one was taken from, or where none ever was; else in place of the one that left longest ago.
         var first = Depth * SparesAPlace;
-        var free = Array.IndexOf(_spares, null, first, SparesAPlace);
-        var last = free < 0 ? first + SparesAPlace - 1 : free;
-        Array.Copy(_spares, first, _spares, first + 1, last - first);
-        _spares[first] = activation;
+        var at = first;
+        for (var other = first; other < first + SparesAPlace && _spares[at].Activation is not null; other++)
+        {
+            if (_spares[other].Activation is null || _spares[other].Left < _spares[at].Left)
+            {
+                at = other;
+            }
+        }
+
+        _spares[at] = new SpareActivation { Activation = activation, Code = activation.Code, Left = ++_left };
     }
 
     /// <summary>
@@ -193,12 +239,12 @@ public sealed class RuntimeCallStack : StackManager<CallStackFrame>, ICallStack
     /// <returns>Whether it was on top.</returns>
     internal bool TryPopLight(ILightActivation activation)
     {
-        if (_lightCount == 0 || !ReferenceEquals(_lights[_lightCount - 1], activation))
+        if (_lightCount == 0 || !ReferenceEquals(_lights[_lightCount - 1].Activation, activation))
         {
             return false;
         }
 
-        _lights[--_lightCount] = null!;
+        _lights[--_lightCount].Activation = null!;
         return true;
     }
 
@@ -221,7 +267,7 @@ public sealed class RuntimeCallStack : StackManager<CallStackFrame>, ICallStack
         var frames = new CallStackFrame[_lightCount];
         for (var i = 0; i < frames.Length; i++)
         {
-            frames[i] = _lights[i].MakeFrame();
+            frames[i] = _lights[i].Activation.MakeFrame();
         }
 
         _materializing = true;
@@ -231,8 +277,8 @@ public sealed class RuntimeCallStack : StackManager<CallStackFrame>, ICallStack
             for (var i = 0; i < frames.Length; i++)
             {
                 _ = base.TryPush(frames[i]);
-                _lights[i].HeldIn(frames[i]);
-                _lights[i] = null!;
+                _lights[i].Activation.HeldIn(frames[i]);
+                _lights[i].Activation = null!;
             }
         }
         finally
@@ -266,11 +312,11 @@ public sealed class RuntimeCallStack : StackManager<CallStackFrame>, ICallStack
     /// The procedure of the activation <see cref="Current"/> is, without making a frame of any activation that has none: the light on top, which is above
     /// every frame, or else the current frame's.
     /// </summary>
-    internal SDK.Model.Symbols.Abstract.VBTypeMemberSymbol? CurrentProcedure => _lightCount > 0 ? _lights[_lightCount - 1].Procedure : Current?.Procedure;
+    internal SDK.Model.Symbols.Abstract.VBTypeMemberSymbol? CurrentProcedure => _lightCount > 0 ? _lights[_lightCount - 1].Activation.Procedure : Current?.Procedure;
 
     // the directives of the activation that runs, read as CurrentProcedure reads its procedure (the top light's, else the current frame's): what every
     // comparison made while compiled code runs reads (SDK RuntimeSessionExtensions.CurrentCompareMode), without making a frame.
-    SDK.Model.Symbols.ModuleDirectives? ICallStack.Directives => _lightCount > 0 ? _lights[_lightCount - 1].Directives : Current?.Directives;
+    SDK.Model.Symbols.ModuleDirectives? ICallStack.Directives => _lightCount > 0 ? _lights[_lightCount - 1].Activation.Directives : Current?.Directives;
 
     /// <summary>
     /// Makes an activation the current one, for as long as the scope lives and until something is called: whatever runs meanwhile sees that activation's variables as if

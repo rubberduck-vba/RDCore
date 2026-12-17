@@ -143,6 +143,44 @@ public sealed class CompiledDirectCallTests
         AssertCalls(300, (direct, indirect));
     }
 
+    // a loop of calls is made in one activation, begun again for each: what the first call left in it is not the next's. Each row's function leaves something
+    // when n is 1, and says what it finds (MS-VBAL §5.3.1: each activation has its own locals, result and error handling).
+    [TestMethod]
+    [DataRow("If n = 1 Then Kept = 7", "7  0  0", DisplayName = "the result")]
+    [DataRow("Dim v As Long: If n = 1 Then Bump v\r\nKept = v", "5  0  0", DisplayName = "a variable passed by reference")]
+    [DataRow("Dim t As String: If n = 1 Then t = \"abc\"\r\nKept = Len(t)", "3  0  0", DisplayName = "a String")]
+    [DataRow("Dim c As Collection: If n = 1 Then Set c = New Collection\r\nIf Not c Is Nothing Then Kept = 1", "1  0  0", DisplayName = "an object")]
+    [DataRow("If n = 1 Then On Error Resume Next\r\nKept = 1 \\ (n - n)\r\nKept = n: Err.Clear", "1  e11  e11", DisplayName = "On Error Resume Next")]
+    public async Task ACallMadeInTheLastCallsActivation_FindsNothingItLeft(string body, string expected)
+    {
+        var (observed, direct, _) = await AssertAlikeAsync(Program(
+            "Public Sub Main()",
+            "    Debug.Print Go()",
+            "End Sub",
+            "Private Function Go() As String",
+            "    Dim i As Long, r As Long, s As String",
+            "    On Error Resume Next",
+            "    For i = 1 To 3",
+            "        r = Kept(i)",
+            "        If Err.Number <> 0 Then s = s & \"e\" & Err.Number & \"  \" Else s = s & r & \"  \"",
+            "        Err.Clear",
+            "    Next",
+            "    Go = s",
+            "End Function",
+            "Private Sub Bump(ByRef x As Long)",
+            "    x = x + 5",
+            "End Sub",
+            "Private Function Kept(ByVal n As Long) As Long",
+            body,
+            "End Function"), "Go");
+
+        StringAssert.Contains(observed, $"| {expected} |");
+        if (!CompiledExecution.HandsOverAtRandom)
+        {
+            Assert.AreEqual(3L, direct, "Go calls Kept through its typed entry, which begins an activation again");
+        }
+    }
+
     // a procedure that calls itself calls its own typed entry.
     [TestMethod]
     public async Task AProcedureThatCallsItself_CallsItsOwnTypedEntry()

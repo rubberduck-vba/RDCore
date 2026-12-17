@@ -358,7 +358,7 @@ internal sealed class ProcedureCompiler(PersistTarget? persist = null)
     private static CompiledBody Finish(Func<CompiledActivation, RuntimeExecutionOutcome> run, MethodInfo body, MethodInfo self, ProcedureAnalysis analysis,
         VBTypeMemberSymbol procedure, DirectCall?[] directs)
     {
-        var compiled = new CompiledBody(run, analysis.ResultKind, analysis.Loops, procedure.Name, analysis.Callees, directs, analysis.SlotSymbols)
+        var compiled = new CompiledBody(run, analysis.ResultKind, analysis.Loops, procedure.Name, [.. analysis.Callees], directs, analysis.SlotSymbols)
         {
             Entry = body, CellSlots = analysis.CellSlots, Fields = analysis.Fields, NeedsFrame = analysis.NeedsFrame, Selects = analysis.Selects,
             Classes = analysis.Classes, News = analysis.News, EntersWithoutFrame = analysis.EntersWithoutFrame, MeSlot = analysis.MeSlot ?? -1, MemberFields = analysis.MemberFields,
