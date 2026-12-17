@@ -45,14 +45,6 @@ public static class RecordOperations
     public static object? PlacesIn(object? holder) => holder is RecordBytes ? holder : RecordIn(holder);
 
     /// <summary>
-    /// The cell of the record held in <paramref name="holder"/>, which a call gives a parameter passed by reference: the holder itself, or the cell made of
-    /// the bytes of an object's field.
-    /// </summary>
-    /// <param name="holder">The holder.</param>
-    /// <returns>The cell.</returns>
-    public static object? CellIn(object? holder) => holder is RecordBytes bytes ? bytes.Cell : holder;
-
-    /// <summary>
     /// The record the field at <paramref name="index"/> of <paramref name="record"/> holds, a field declared as a record type: the field itself, whose own
     /// fields are written in place (MS-VBAL §2.1). <see langword="null"/> when it holds none.
     /// </summary>
