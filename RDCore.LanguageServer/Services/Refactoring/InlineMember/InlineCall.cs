@@ -271,9 +271,7 @@ internal static class InlineCall
     {
         foreach (var child in node.Children)
         {
-            // the name of the event a RaiseEvent raises is not evaluated (MS-VBAL §5.4.2.20).
-            if (child == call || child is StatementNode
-                || node is KeywordStatementNode { Token: Tokens.RaiseEvent } raise && ReferenceEquals(child, raise.Inputs[0]))
+            if (child == call || child is StatementNode)
             {
                 continue;
             }
@@ -1167,12 +1165,10 @@ internal static class InlineCall
                 return null;
             }
 
-            var members = procedure.Declaration.Descendants().OfType<MemberAccessExpressionNode>().Select(access => (SyntaxNode)access.Member)
-                .ToHashSet(ReferenceEqualityComparer.Instance);
             var project = _callerScope.SelfAndAncestors().FirstOrDefault(scope => scope.Kind == LexicalScopeKind.Project);
-            foreach (var name in procedure.Declaration.Descendants().OfType<SimpleNameExpressionNode>())
+            foreach (var name in NameOccurrences.ScopedNamesOf(procedure.Declaration))
             {
-                if (members.Contains(name) || _bodyBindings(name) is not { } bound || _replacements.ContainsKey(bound) || bound == callee.SemanticId
+                if (_bodyBindings(name) is not { } bound || _replacements.ContainsKey(bound) || bound == callee.SemanticId
                     || _folds.Any(fold => Within(name.SourceLocation.Range, fold.Range)) || NameOccurrences.SymbolOf(context, bound) is not { } symbol)
                 {
                     continue;

@@ -612,10 +612,11 @@ public sealed class SymbolNavigationTests
     {
         var context = Compose(("Source", Lines(
             "VERSION 1.0 CLASS", "BEGIN", "  MultiUse = -1  'True", "END", "Attribute VB_Name = \"Source\"", "Public Sub Go()", "    Dim Total As Object", "    Set Total = New Source",
-            "    RaiseEvent Total", "End Sub")));
+            "    RaiseEvent Total", "    RaiseEvent Other(Total)", "End Sub")));
         NameCandidate? Candidates(string line) => NameCandidates.At(context, ModuleUri("Source"), At(context, "Source", line, "Total"), document: null, described: null);
 
         Assert.IsNotNull(Candidates("Set Total"), "the variable has some");
         Assert.IsNull(Candidates("RaiseEvent Total"));
+        Assert.IsNotNull(Candidates("RaiseEvent Other"), "the variable given to an event is the variable");
     }
 }

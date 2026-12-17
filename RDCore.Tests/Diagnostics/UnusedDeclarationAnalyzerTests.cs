@@ -760,13 +760,15 @@ public sealed class UnusedDeclarationAnalyzerTests
 
     // MS-VBAL §5.4.2.20: an event of the function's name does not use its return value.
     [TestMethod]
-    public async Task AFunctionThatRaisesAnEventOfItsName_CanBeMadeASub()
+    [DataRow("Public Event Changed()", "    RaiseEvent Changed", true, DisplayName = "the event has the function's name")]
+    [DataRow("Public Event Changed(ByVal amount As Long)", "    RaiseEvent Changed(Changed)", false, DisplayName = "the event is given the return value")]
+    public async Task AFunctionThatRaisesAnEventOfItsName_CanBeMadeASub_UnlessItGivesItItsValue(string declared, string raised, bool canBe)
     {
         var finding = Assert.ContainsSingle(await ClassAsync(new FunctionReturnValueAlwaysDiscardedAnalyzer(), "Raiser",
-            "Public Event Changed()", "Public Sub Go()", "    Changed", "End Sub",
-            "Private Function Changed() As Long", "    RaiseEvent Changed", "    Changed = 1", "End Function"));
+            declared, "Public Sub Go()", "    Changed", "End Sub",
+            "Private Function Changed() As Long", raised, "    Changed = 1", "End Function"));
 
-        Assert.IsNotNull(finding.Fixes);
+        Assert.AreEqual(canBe, finding.Fixes is not null);
     }
 
     // MS-VBAL §5.4.2.20: the event keeps its name.

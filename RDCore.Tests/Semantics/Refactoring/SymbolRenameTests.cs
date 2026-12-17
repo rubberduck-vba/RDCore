@@ -651,20 +651,23 @@ public sealed class SymbolRenameTests
         Assert.AreEqual(Raiser(expected), Renamed(context, Rename(context, "Raiser", line, text, newName), "Raiser"));
     }
 
-    // the event's name gives no handler the variable of that name, which a call of its members is told by.
+    // what a variable may hold says which calls of its members are renamed: a handler can give it another object where the RaiseEvent gives it the variable,
+    // and not where the event only has its name.
     [TestMethod]
-    public void ACallOfAnObjectOfAnotherClass_IsNotRenamed_WhereAnEventOfTheVariablesNameIsRaised()
+    [DataRow("Public Event Spun()", "RaiseEvent Spun", "Other", DisplayName = "the event has the variable's name")]
+    [DataRow("Public Event Spun(given As Object)", "RaiseEvent Spun(Spun)", "Other, Raiser", DisplayName = "the event is given the variable")]
+    public void ACallOfAnObjectOfAnotherClass_IsRenamedOnlyWhereARaiseEventGivesTheVariable(string declared, string raised, string edited)
     {
         var context = Compose(
             ("Widget", Lines("VERSION 1.0 CLASS", "BEGIN", "  MultiUse = -1  'True", "END", "Attribute VB_Name = \"Widget\"", "Public Sub Foo()", "End Sub")),
             ("Other", Lines("VERSION 1.0 CLASS", "BEGIN", "  MultiUse = -1  'True", "END", "Attribute VB_Name = \"Other\"", "Public Sub Foo()", "End Sub")),
-            ("Raiser", Lines("VERSION 1.0 CLASS", "BEGIN", "  MultiUse = -1  'True", "END", "Attribute VB_Name = \"Raiser\"", "Public Event Spun()", "Public Sub Go()",
-                "    Dim Spun As Object", "    Set Spun = New Widget", "    Spun.Foo", "    RaiseEvent Spun", "End Sub")));
+            ("Raiser", Lines("VERSION 1.0 CLASS", "BEGIN", "  MultiUse = -1  'True", "END", "Attribute VB_Name = \"Raiser\"", declared, "Public Sub Go()",
+                "    Dim Spun As Object", "    Set Spun = New Widget", "    Spun.Foo", $"    {raised}", "End Sub")));
 
         var plan = Rename(context, "Other", "Public Sub Foo", "Foo", "Bar");
 
         Assert.IsTrue(plan.IsValid);
-        Assert.AreEqual("Other", SymbolUri.ModuleNameOf(Assert.ContainsSingle(plan.Edits).Module));
+        Assert.AreEqual(edited, string.Join(", ", plan.Edits.Select(edit => SymbolUri.ModuleNameOf(edit.Module)).Order()));
     }
 
     [TestMethod]
