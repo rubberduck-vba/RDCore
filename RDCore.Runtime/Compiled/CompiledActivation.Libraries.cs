@@ -444,7 +444,7 @@ public sealed partial class CompiledActivation
     // Count and Item of a Collection, given what compiled code evaluated, without the arguments array, the Variant of the result and the dispatcher: the
     // call as the dispatcher makes it (StdCollection.CountOf, ItemAt, ItemOf), when the pipeline would give the library the call itself (CanCallLibraryMemberDirectly) and the
     // receiver's class has the member (MemberOn); the same bookkeeping as MadeLibraryCall's. A key or position the collection has no member for, and a member
-    // that is no value of a scalar type, are the interpreter's: it makes the call again and raises what Locate raises (5, 9 or 13), or assigns the value.
+    // that is not a value of a scalar type, are the interpreter's: it makes the call again and raises what Locate raises (5, 9 or 13), or assigns the value.
     private CollectionCall CollectionMemberDirectly(
         int pc, int library, IObjectInstance? receiver, int count, VariantPayload first, IRuntimeValue? firstValue, out VariantPayload value)
     {
