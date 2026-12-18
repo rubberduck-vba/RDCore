@@ -71,6 +71,42 @@ public sealed class NativeCallService(INativePlatform platform) : INativeLibrary
         }
     }
 
+    /// <inheritdoc/>
+    public NativeFunction? TryBind(string library, string entryPoint, NativeSlot returns, NativeSlot[] takes)
+    {
+        var types = new Type[takes.Length];
+        for (var index = 0; index < takes.Length; index++)
+        {
+            if (WordTypeOf(takes[index]) is not { } type)
+            {
+                return null;
+            }
+
+            types[index] = type;
+        }
+
+        var returned = returns is NativeSlot.Void ? typeof(void) : WordTypeOf(returns);
+        if (returned is null || !_libraries.TryResolve(library, entryPoint, out var function, out _))
+        {
+            return null;
+        }
+
+        return new NativeFunction(function, returns, [.. takes], NativeCalls.WordThunkOf(returned, types));
+    }
+
+    // what a number or a pointer is passed as, natively; none of anything else, which no word holds.
+    private static Type? WordTypeOf(NativeSlot slot) => slot switch
+    {
+        NativeSlot.Byte => typeof(byte),
+        NativeSlot.Int16 => typeof(short),
+        NativeSlot.Int32 => typeof(int),
+        NativeSlot.Int64 => typeof(long),
+        NativeSlot.Pointer => typeof(IntPtr),
+        NativeSlot.Single => typeof(float),
+        NativeSlot.Double => typeof(double),
+        _ => null,
+    };
+
     // what memory the system gives is zeroed from: it is never written.
     private static readonly byte[] Zeros = new byte[4096];
 
