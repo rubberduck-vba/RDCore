@@ -36,10 +36,10 @@ public sealed partial class CompiledActivation
     }
 
     /// <summary>
-    /// Gives the object parameter in <paramref name="slot"/> of a call compiled code makes directly (<see cref="EnterDirectly"/>, <see cref="EnterMemberDirectly"/>)
-    /// the argument <paramref name="caller"/> Set-coerced for it (<see cref="SetObject"/>), at <paramref name="index"/>: a cell of the activation's own holds
-    /// it, and counts it for as long as the callee runs, as the interpreter's callee holds an object given by value, or a value given to a parameter passed
-    /// by reference (MS-VBAL §5.3.1.11).
+    /// Gives the object parameter in <paramref name="slot"/> of a call compiled code makes directly (<see cref="EnterDirectly"/>,
+    /// <see cref="EnterMemberDirectly"/>) the argument <paramref name="caller"/> Set-coerced for it (<see cref="SetObject"/>), at <paramref name="index"/>: a
+    /// cell of the activation's own holds it, and counts it for as long as the callee runs, as the interpreter's callee holds an object given by value, or a
+    /// value given to a parameter passed by reference (MS-VBAL §5.3.1.11).
     /// </summary>
     /// <param name="slot">The parameter's slot (<see cref="CompiledCallee.ObjectSlots"/>).</param>
     /// <param name="caller">The activation that makes the call.</param>
