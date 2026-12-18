@@ -50,9 +50,9 @@ public sealed class LibraryDefaultMemberCycleTests
 
     [TestMethod]
     public async Task AnObjectOfAClassWhoseDefaultMemberReturnsItself_LoadsToAnArrayOfBytes()
-        => await Load(new WorkspaceLibraries(["Lab"], new InMemoryLibrarySource(Lab)),
+        => CollectionAssert.AreEqual(Array.Empty<string>(), await Load(new WorkspaceLibraries(["Lab"], new InMemoryLibrarySource(Lab)),
             "Dim n As Lab.Node, b() As Byte",
-            "b = n");
+            "b = n"));
 
     [TestMethod]
     public async Task ObjectsOfTwoClassesWhoseDefaultMembersReturnEachOther_LoadToAVariant()
