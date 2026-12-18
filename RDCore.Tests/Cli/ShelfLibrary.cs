@@ -176,7 +176,7 @@ internal sealed class ShelfLibrary : IExtensionLibraryFactory
         private static int Number(ExtensionCall call, int position)
             => call.Coerce(position, VBLongType.TypeInfo) is { IsSuccess: true, Result: VBLongValue number } ? number.Value : 0;
 
-        // an Optional Variant left out is no text at all, which the runtime fills in.
+        // an Optional Variant left out holds no text: the runtime gives its own description or source.
         private static string? Optional(ExtensionCall call, int position)
             => call.Value(position) is VBStringValue text ? text.Value : null;
 
