@@ -60,6 +60,7 @@ internal sealed class ShelfLibrary : IExtensionLibraryFactory
                     new MemberDescription { Name = "Witness", Kind = MemberKind.Method },
                     new MemberDescription { Name = "Run", Kind = MemberKind.Method, Parameters = [Sql] },
                     new MemberDescription { Name = "Break", Kind = MemberKind.Method },
+                    new MemberDescription { Name = "Spin", Kind = MemberKind.Method, Type = "Boolean" },
                     new MemberDescription
                     {
                         Name = "Fail", Kind = MemberKind.Method,
@@ -90,6 +91,12 @@ internal sealed class ShelfLibrary : IExtensionLibraryFactory
 
     // for each call of Shelf.Witness, whether the thread that made it ran an event of the program: code that runs with the turn while the program gave it up.
     public List<bool> Witnessed { get; } = [];
+
+    // the cancellation each call of Shelf.Spin was given (ExternalCallRequest.Cancellation).
+    public List<CancellationToken> Given { get; } = [];
+
+    // a call of Shelf.Spin was made: where a test stops the run.
+    public TaskCompletionSource Spun { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     public ModuleWorkspace.WorkspaceLibraries Libraries => new(
         [Name], new InMemoryLibrarySource(Description),
@@ -128,6 +135,7 @@ internal sealed class ShelfLibrary : IExtensionLibraryFactory
                 ("Shelf", "Witness") => Witness(),
                 ("Shelf", "Run") => Success(VBEmptyValue.Empty),
                 ("Shelf", "Break") => Break(call),
+                ("Shelf", "Spin") => Spin(request),
                 ("Shelf", "Fail") => runtime.Error(Number(call, 0), Optional(call, 1), Optional(call, 2), request.CallSite, "the shelf failed"),
                 ("Shelf", "Json") => runtime.Json.ToJson(call.Value(0) ?? VBEmptyValue.Empty, typedLeaves: false, request.CallSite, out var json) is { } error
                     ? RuntimeSemanticsEvaluationResult.Error(error)
@@ -147,6 +155,14 @@ internal sealed class ShelfLibrary : IExtensionLibraryFactory
                 },
                 _ => call.NotSupported(),
             };
+        }
+
+        // a call that waits on the run as a library's does: True for as long as it is given a cancellation to wait on.
+        private RuntimeSemanticsEvaluationResult Spin(ExternalCallRequest request)
+        {
+            library.Given.Add(request.Cancellation);
+            library.Spun.TrySetResult();
+            return Success(new VBBooleanValue(request.Cancellation.CanBeCanceled));
         }
 
         private RuntimeSemanticsEvaluationResult Witness()

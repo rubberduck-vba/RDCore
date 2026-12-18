@@ -1,3 +1,4 @@
+using RDCore.CLI.Host.Handlers;
 using RDCore.Runtime.Semantics;
 using RDCore.Runtime.Support.Host;
 using RDCore.SDK.Platform.Components;
@@ -200,5 +201,36 @@ public sealed class ExtensionLibraryObjectTests
             "Debug.Print a.Name"), new ShelfLibrary().Libraries);
 
         CollectionAssert.AreEqual(new[] { "{\"a\":1}", "Date 12/18/2026 2:30:15 PM", "x" }, output);
+    }
+
+    // a library's call is given the run's cancellation, which ending the run cancels: a call that waits on a server ends with the run.
+    [TestMethod]
+    [DataRow(VBExecutionEngine.Interpreter)]
+    [DataRow(VBExecutionEngine.Compiled)]
+    public Task ALibrarysCall_IsGivenTheRunsCancellation(VBExecutionEngine engine)
+    {
+        var shelf = new ShelfLibrary();
+        return InspectAsync([], Program("Do While Shelf.Spin()", "Loop"), (_, first, _) =>
+        {
+            Assert.AreEqual(ExecutionOutcome.Interrupted, first.Outcome, first.ErrorMessage);
+            Assert.IsTrue(shelf.Given.All(token => token.CanBeCanceled), "each call is given the run's");
+            Assert.IsTrue(shelf.Given[^1].IsCancellationRequested, "the run's, which ending the run cancelled");
+            return Task.CompletedTask;
+        }, cancelWhen: _ => shelf.Spun.Task, libraries: shelf.Libraries, engine: engine);
+    }
+
+    // under a debugger, the cancellation of the request is a pause, a step the program takes at its next instruction: a library's call is given no
+    // cancellation, and nothing ends it.
+    [TestMethod]
+    public Task ALibrarysCall_UnderADebugger_IsGivenNoCancellation()
+    {
+        var shelf = new ShelfLibrary();
+        return InspectAsync([], Program("Do While Shelf.Spin() Or True", "Loop"), async (provider, first, _) =>
+        {
+            Assert.AreEqual(ExecutionOutcome.Suspended, first.Outcome, first.ErrorMessage);
+            Assert.IsTrue(shelf.Given.Count > 0 && shelf.Given.All(token => !token.CanBeCanceled));
+            var ended = await new HostDebugTerminateHandler(provider).Handle(new HostDebugTerminateParams(), CancellationToken.None).WaitAsync(AnswerGuard);
+            Assert.IsTrue(ended.Acted);
+        }, cancelWhen: _ => shelf.Spun.Task, debug: true, libraries: shelf.Libraries);
     }
 }

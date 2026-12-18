@@ -107,6 +107,12 @@ public sealed class ProcedureExecutor(IStatementRuntimeSemanticsProvider stateme
     /// </summary>
     internal bool IsCancellationPending => cancellation.IsCancellationRequested && !_cancellationAcknowledged;
 
+    /// <summary>
+    /// What a call the program makes outside it is given to wait on (<see cref="ExternalCallRequest.Cancellation"/>): what stops the program, and none
+    /// once the program was resumed from the break it made, which the call is not to end again.
+    /// </summary>
+    internal CancellationToken CallCancellation => _cancellationAcknowledged ? CancellationToken.None : cancellation;
+
     /// <summary>The observation of the analysis the instructions are evaluated for, if they are: an analysis runs no compiled code.</summary>
     internal AnalysisObservation? Observation => observation;
 
