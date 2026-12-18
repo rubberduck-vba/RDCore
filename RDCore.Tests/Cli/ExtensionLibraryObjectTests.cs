@@ -310,6 +310,42 @@ public sealed class ExtensionLibraryObjectTests
         }, debug: true, libraries: shelf.Libraries, engine: engine);
     }
 
+    // a program the debugger's End ends there, once its library's call raised an error for its cancellation, keeps what it made of the session, or is
+    // wiped as an End wipes it, as the End asked: the error is not the program's, and does not wipe it of its own.
+    [TestMethod]
+    [DataRow(VBExecutionEngine.Interpreter, true, "1")]
+    [DataRow(VBExecutionEngine.Interpreter, false, "3")]
+    [DataRow(VBExecutionEngine.Compiled, true, "1")]
+    [DataRow(VBExecutionEngine.Compiled, false, "3")]
+    public Task ALibrarysCallInProgress_ThatRaisesAnErrorWhenTheDebuggerEndsTheProgram_WipesTheSessionAsTheEndAsked(
+        VBExecutionEngine engine, bool wipe, string third)
+    {
+        var shelf = new ShelfLibrary { OnCancelled = WaitEnd.RaisesAnError };
+        var program = StandardModule("Program",
+            ["Option Explicit", "Public Runs As Long", "Public Sub Main()", "Runs = Runs + 1", "Debug.Print Runs", "Shelf.Wait", "End Sub"]);
+        return InspectAsync([], program, async (provider, first, runAgain) =>
+        {
+            Assert.AreEqual(ExecutionOutcome.Completed, first.Outcome, first.ErrorMessage);
+            shelf.Holds = true;
+            var running = runAgain();
+            try
+            {
+                await shelf.Waiting.Task.WaitAsync(AnswerGuard);
+                _ = await new HostDebugTerminateHandler(provider).Handle(new HostDebugTerminateParams { Wipe = wipe }, CancellationToken.None).WaitAsync(AnswerGuard);
+                Assert.AreEqual(ExecutionOutcome.Halted, (await running.WaitAsync(AnswerGuard)).Outcome);
+            }
+            finally
+            {
+                shelf.Let.Set();
+            }
+
+            shelf.Holds = false;
+            var after = await runAgain().WaitAsync(AnswerGuard);
+            Assert.AreEqual(ExecutionOutcome.Completed, after.Outcome, after.ErrorMessage);
+            Assert.AreEqual(third, string.Join("|", after.Output.Select(line => line.Trim())));
+        }, debug: true, libraries: shelf.Libraries, engine: engine);
+    }
+
     // a pause of a program under a debugger is not its end: the library's call the program is in goes on until its server answers, and the program then
     // waits.
     [TestMethod]
