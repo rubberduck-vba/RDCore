@@ -3,6 +3,7 @@ using RDCore.Runtime.Execution.External;
 using RDCore.Runtime.Execution.Frames;
 using RDCore.Runtime.LanguageCore.Errors;
 using RDCore.Runtime.Semantics.Statements;
+using RDCore.Runtime.StdLib;
 using RDCore.SDK.Model.AST.Statements;
 using RDCore.SDK.Model.Symbols.Abstract;
 using RDCore.SDK.Model.Types;
@@ -411,6 +412,15 @@ public sealed partial class CompiledActivation
         VariantPayload third, IRuntimeValue? firstValue, IRuntimeValue? secondValue, IRuntimeValue? thirdValue, out VariantPayload value)
     {
         value = default;
+        switch (CollectionMemberDirectly(pc, library, receiver, count, first, firstValue, out var direct))
+        {
+            case CollectionCall.Made:
+                value = direct;
+                return true;
+            case CollectionCall.Declined:
+                return false;
+        }
+
         if (!TryCallLibrary(pc, library, receiver, count, first, second, third, firstValue, secondValue, thirdValue, out var payload))
         {
             return false;
@@ -418,6 +428,64 @@ public sealed partial class CompiledActivation
 
         value = new VariantPayload(payload);
         return true;
+    }
+
+    // what the direct call of a member of a Collection came to: not made (the call is made as any other is), made and returned a value of a scalar
+    // type, or made and returned anything else, or nothing where the position or the key is not (the call is the interpreter's, which makes it again).
+    private enum CollectionCall
+    {
+        NotMade,
+        Made,
+        Declined,
+    }
+
+    private StdCollection? _collections;
+
+    // Count and Item of a Collection, given what compiled code evaluated, without the arguments array, the Variant of the result and the dispatcher: the
+    // call as the dispatcher makes it (StdCollection.CountOf, ItemAt, ItemOf), when the pipeline would give the library the call itself (CanCallLibraryMemberDirectly) and the
+    // receiver's class has the member (MemberOn); the same bookkeeping as MadeLibraryCall's. A key or position the collection has no member for, and a member
+    // that is no value of a scalar type, are the interpreter's: it makes the call again and raises what Locate raises (5, 9 or 13), or assigns the value.
+    private CollectionCall CollectionMemberDirectly(
+        int pc, int library, IObjectInstance? receiver, int count, VariantPayload first, IRuntimeValue? firstValue, out VariantPayload value)
+    {
+        value = default;
+        var called = _body.Libraries[library];
+        if (receiver is null || !called.OnAnObject || called.IsExtension
+            || called.Function.GetProperty(SymbolProperties.ExternalTarget) is not { } key
+            || !(count == 0 && key == StdCollection.CountKey || count == 1 && key == StdCollection.ItemKey)
+            || MemberOn(called, receiver) is null
+            || _executor.Expressions.Bindings is not RuntimeCallableBindingFactory { External: ExternalCallPipeline pipeline }
+            || !pipeline.CanCallLibraryMemberDirectly(called.Function, receiver.ObjectId))
+        {
+            return CollectionCall.NotMade;
+        }
+
+        var collections = _collections ??= SessionLibraryObjects.Of(_session).Collections;
+        if (count == 0)
+        {
+            SetLibraryCall(pc, library);
+            (_failed, _suspensionsBeforeCall) = (null, Suspensions);
+            _body.CountLibraryCall();
+            value = VariantPayload.Of(ScalarKind.Long, collections.CountOf(receiver), 0);
+            return CollectionCall.Made;
+        }
+
+        var item = firstValue is null ? collections.ItemAt(receiver, first.Value, out var handled) : collections.ItemOf(receiver, firstValue, out handled);
+        if (!handled)
+        {
+            return CollectionCall.NotMade;
+        }
+
+        SetLibraryCall(pc, library);
+        (_failed, _suspensionsBeforeCall) = (null, Suspensions);
+        _body.CountLibraryCall();
+        if (item is null || ScalarKinds.Of(item.TypeInfo) is null || !ScalarPayload.TryOf(item.TypeInfo, item.RuntimeValue, out var payload))
+        {
+            return CollectionCall.Declined;
+        }
+
+        value = new VariantPayload(payload);
+        return CollectionCall.Made;
     }
 
     /// <summary>
