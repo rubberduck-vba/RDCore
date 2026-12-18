@@ -139,7 +139,7 @@ Annotation comments are not intended to be executable.
 
 ```antlr
 annotationArgList :
-    {IsAnnotationArgListInParenthesesAhead()}? whiteSpace? LPAREN whiteSpace? annotationArgs? (whiteSpace? RPAREN)?
+    whiteSpace? LPAREN whiteSpace? annotationArgs? (whiteSpace? RPAREN)?
     | whiteSpace annotationArgs
 ;
 annotationArgs :
@@ -156,7 +156,7 @@ whiteSpace : (WS | LINE_CONTINUATION)+;
 
 |Alternative|Form|
 |---|---|
-|1|The arguments in parentheses, right after the name or after a blank. After a blank, only when what follows the closing parenthesis, or a comma after it, ends the arguments: the end of the line, a `'` or `:` comment, or another annotation.|
+|1|The arguments in parentheses, right after the name or after a blank. Where both alternatives read the line, this one does: `'@A ("x")` has the argument `"x"`.|
 |2|The arguments after a blank, without parentheses. A first argument can begin with a parenthesis: `'@TestCase (1), 2` has two arguments, as a call statement would.|
 
 Whitespace around the parentheses and the commas is optional. A closing parenthesis left out ends the arguments where the next token does not continue

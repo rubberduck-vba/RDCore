@@ -1016,9 +1016,9 @@ annotationList : SINGLEQUOTE AT annotation (whiteSpace? COMMA? whiteSpace? AT an
 annotation : annotationName annotationArgList?;
 annotationName : unrestrictedIdentifier;
 // the arguments, in parentheses or after a blank; a closing parenthesis left out ends them where the next token does not continue them. Parentheses
-// after a blank enclose the arguments only when what follows them ends the arguments (IsAnnotationArgListInParenthesesAhead).
+// after a blank enclose the arguments where the line ends after them ('@A ("x")), and begin the first argument where it goes on ('@TestCase (1), 2).
 annotationArgList :
-    {IsAnnotationArgListInParenthesesAhead()}? whiteSpace? LPAREN whiteSpace? annotationArgs? (whiteSpace? RPAREN)?
+    whiteSpace? LPAREN whiteSpace? annotationArgs? (whiteSpace? RPAREN)?
     | whiteSpace annotationArgs
 ;
 // an argument can be left out before a later one ('@Service , "T"); a comma after the last argument writes none.
