@@ -92,8 +92,8 @@ The line is a comment. A `'` or `:` comment after its annotations is the rest of
 comment.
 
 > [!NOTE]
-> **Not implemented.** Any other token after the annotations (`'@Authorize "Admins" "Editors"`, `'@Authorize "Admins" admins only`) makes the whole line
-> a plain comment, with no annotation.
+> **Not implemented.** A token after the arguments that begins no `'` or `:` comment (`'@Authorize "Admins" "Editors"`, `'@Authorize "Admins" admins only`)
+> is part of the comment and leaves the annotation valid with the arguments before it. The parser makes the whole line a plain comment, with no annotation.
 
 ### 3.0.1.1.2 Annotation
 
