@@ -693,6 +693,10 @@ internal sealed partial class ProcedureEmitter
                 EmitLibraryStatement(libraryCall);
                 break;
 
+            case NativeCallStep native:
+                EmitNativeCall(native);
+                break;
+
             case WithStep with:
                 EmitWith(with);
                 break;

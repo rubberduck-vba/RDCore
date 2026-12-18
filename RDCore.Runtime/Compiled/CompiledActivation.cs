@@ -2396,6 +2396,26 @@ internal sealed record class CompiledBody(Func<CompiledActivation, RuntimeExecut
 
     internal void CountLibraryCall() => Interlocked.Increment(ref _libraryCallsMade);
 
+    private long _nativeCallsMade;
+
+    /// <summary>
+    /// How many calls of a procedure declared with <c>Declare</c> the body made itself, in the process that runs the program
+    /// (<see cref="CompiledActivation.CallNative"/>). One the interpreter made is not counted.
+    /// </summary>
+    public long NativeCallsMade => Interlocked.Read(ref _nativeCallsMade);
+
+    internal void CountNativeCall() => Interlocked.Increment(ref _nativeCallsMade);
+
+    /// <summary>
+    /// The calls of procedures declared with <c>Declare</c> the body makes itself, by the number its steps know each by (<see cref="NativeCallStep"/>).
+    /// </summary>
+    public IReadOnlyList<CompiledNativeCall> Natives { get; init; } = [];
+
+    // each of Natives as a session found it: the function, and what its calls are given and given back in (NativeSite); none until its first call.
+    internal NativeSite?[] NativeSites => _nativeSites ??= new NativeSite?[Natives.Count];
+
+    private NativeSite?[]? _nativeSites;
+
     /// <summary>The typed entry of the body: its compiled activation, then each parameter. Set once the body's type is created.</summary>
     public System.Reflection.MethodInfo? Entry { get; init; }
 
