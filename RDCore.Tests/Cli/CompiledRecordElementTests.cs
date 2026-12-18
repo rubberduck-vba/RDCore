@@ -460,7 +460,7 @@ public sealed class CompiledRecordElementTests
             $"    Debug.Print \"[\" & A(1).{field} & \"]\" & UBound(A)",
             "End Sub",
             "Private Sub Assign()",
-            "    Dim R As Variant",
+            "    Dim R As Long",
             $"    R = A(1).{field}",
             $"    A(1).{field} = {value}",
             "End Sub",
