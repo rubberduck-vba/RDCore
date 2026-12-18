@@ -368,4 +368,104 @@ public sealed class CompiledRecordElementTests
             "    End With",
             "    Debug.Print Items(1).N; Items(1).At.X; Items(2).At.X",
             "End Sub");
+
+    // a default member a function of the library reads (MS-VBAL §5.5.1.2.13), in a statement that names a field of an element: called once, whatever fails
+    // after it, and the element is the one the interpreter finds, whether the member moves the subscript (mode 1) or redimensions the array (mode 2).
+    [TestMethod]
+    [DataRow(0, "A(1).V = \"5\"", "R = Len(CStr(X)) + A(1).V", "R", " 0  1 |7", DisplayName = "read after it")]
+    [DataRow(0, "A(1).V = \"5\"", "A(2).N = Len(CStr(X)) + A(1).V", "A(2).N", " 0  1 |7", DisplayName = "written, read after it")]
+    [DataRow(0, "Set A(1).V = New Thing", "A(1).V = Len(CStr(X))", "A(1).V", " 0  1 |2", DisplayName = "a Variant field holding an object written")]
+    [DataRow(1, "", "A(I).At.Y = Len(CStr(X)) / 3", "A(1).At.Y & \",\" & A(2).At.Y", " 0  1 |0,0.666666666666667", DisplayName = "a Double, the subscript moved")]
+    [DataRow(2, "Set A(1).Held = Nothing", "A(1).Held.Grow Len(CStr(X))", "UBound(A)", " 91  1 |", DisplayName = "an object field holding Nothing, the array redimensioned")]
+    [DataRow(0, "", "R = Len(CStr(X)) + A(9).N", "R", " 9  1 |", DisplayName = "an element outside its array")]
+    [DataRow(1, "", "R = A(I).Cells(Len(CStr(X)))", "R", " 0  1 |102", DisplayName = "the subscript of an array in the element")]
+    [DataRow(1, "", "A(I).N = IIf(Len(CStr(X)) = 2, A(I).N, 3)", "A(1).N & \",\" & A(2).N", " 0  1 |", DisplayName = "the field read in the value")]
+    [DataRow(1, "", "A(I).Held.Grow Len(CStr(X))", "A(1).Held.Size & \",\" & A(2).Held.Size", " 0  1 |", DisplayName = "a member of the object of the element")]
+    [DataRow(1, "", "R = A(I).N + Seven() + Len(CStr(X))", "R", " 0  1 |19", DisplayName = "after a call")]
+    public async Task ADefaultMemberAFunctionReads_IsCalledOnce_InTheElementTheInterpreterFinds(int mode, string setup, string statement, string read,
+        string expected)
+        => await AssertAlikeAsync(Module(
+            "Private Mode As Long",
+            "Public Sub Main()",
+            "    Dim X As Variant, R As Variant",
+            "    ReDim A(1 To 2)",
+            "    I = 1",
+            "    A(1).N = 10: A(2).N = 20",
+            "    A(1).Cells(2) = 102: A(2).Cells(2) = 202",
+            "    Set A(1).Held = New Thing: A(1).Held.Name = \"a\"",
+            "    Set A(2).Held = New Thing: A(2).Held.Name = \"b\"",
+            "    Set X = New Counter",
+            $"    Mode = {mode}",
+            "    On Error Resume Next",
+            $"    {setup}",
+            $"    {statement}",
+            $"    Debug.Print Err.Number; X.N; \"|\" & {read}",
+            "End Sub",
+            "Public Sub Moved()",
+            "    If Mode = 1 Then I = 2",
+            "    If Mode = 2 Then ReDim A(1 To 3): Set A(1).Held = New Thing",
+            "End Sub",
+            "Private Function Seven() As Long",
+            "    Seven = 7",
+            "End Function"),
+            [
+                .. Classes,
+                ("Counter", ClassModule("Counter",
+                    "Option Explicit",
+                    "Public N As Long",
+                    "Public Property Get Value() As String",
+                    "Attribute Value.VB_UserMemId = 0",
+                    "    N = N + 1",
+                    "    Value = String$(N + 1, \"x\")",
+                    "    Moved",
+                    "End Property")),
+            ], expected: expected);
+
+    // a For or a Select Case whose opener reads a field of an element and calls: the interpreter opens it, and the loop runs to the end it set, the Case it
+    // chose is taken.
+    [TestMethod]
+    [DataRow("For J = CLng(F() * 0.5) To A(1).N + 3: Debug.Print J;: Next", " 1  2  3  4 ", DisplayName = "a Long field in the end")]
+    [DataRow("For J = Int(Rnd() * 1) + 1 To A(1).N + 3: Debug.Print J;: Next", " 1  2  3  4 ", DisplayName = "Rnd in the start")]
+    [DataRow("For J = A(1).N To F() + 2: Debug.Print J;: Next", " 1  2  3  4 ", DisplayName = "the field as the start")]
+    [DataRow("For J = CLng(F() * 0.5) To A(1).At.Y + 3: Debug.Print J;: Next", " 1  2  3  4 ", DisplayName = "a Double field in the end")]
+    [DataRow("Select Case F() + A(1).N: Case 3: Debug.Print \"three\": Case Else: Debug.Print \"else\": End Select", "three", DisplayName = "a Select Case")]
+    public async Task AnOpenerThatCallsAndReadsAField_RunsAsTheInterpreterOpensIt(string block, string expected)
+        => await AssertAlikeAsync(Module(
+            "Public Sub Main()",
+            "    ReDim A(1 To 2)",
+            "    A(1).N = 1",
+            "    A(1).At.Y = 1",
+            "    Walk",
+            "End Sub",
+            "Private Sub Walk()",
+            "    Dim J As Long",
+            .. block.Split(": ").Select(line => "    " + line),
+            "End Sub",
+            "Private Function F() As Long",
+            "    F = 2",
+            "End Function"), Classes, expected: expected);
+
+    // an element's field read, then a field of it written with a value that calls what redimensions the array: the write reaches the new array, not the one
+    // found for the read.
+    [TestMethod]
+    [DataRow("N", "1 + Renewed()", "[3]3", DisplayName = "a Long")]
+    [DataRow("Text", "\"x\" & Renewed()", "[x2]3", DisplayName = "a String")]
+    [DataRow("V", "1 + Renewed()", "[3]3", DisplayName = "a Variant")]
+    public async Task AFieldWrittenWithACallThatRedimensionsTheArray_IsWrittenInTheNewArray(string field, string value, string expected)
+        => await AssertCompiledAsync(expected, "Assign",
+            "Public Sub Main()",
+            "    ReDim A(1 To 2)",
+            $"    A(1).{field} = 60",
+            "    Assign",
+            $"    Debug.Print \"[\" & A(1).{field} & \"]\" & UBound(A)",
+            "End Sub",
+            "Private Sub Assign()",
+            "    Dim R As Variant",
+            $"    R = A(1).{field}",
+            $"    A(1).{field} = {value}",
+            "End Sub",
+            "Private Function Renewed() As Long",
+            "    ReDim A(1 To 3)",
+            "    Renewed = 2",
+            "End Function");
 }
