@@ -1,264 +1,292 @@
 {
   "reference": {
-    "commit": "8a7107fe4ae6f40e7bf40498e4f755403018a9a5",
-    "date": "2026-11-20",
-    "excel": "16.0 build 20527 (64-bit)",
+    "commit": "2b3a01cee54738a499d258be5b943dbbe334584c",
+    "date": "2026-12-17",
+    "excel": "16.0 build 20625 (64-bit)",
     "os": "Windows 11 x64",
     "cores": 12,
     "method": "alternated rounds on one machine: 5 rounds (MS-VBA first in odd rounds, RD-VBA first in even rounds); 7 runs a case, fastest run; corpus cases warmed up first: RD-VBA by untimed runs of each case first, at least 31, until the JIT compiles nothing for 250 ms, for 5 s at the most, MS-VBA by 2 untimed runs"
   },
   "cases": {
     "Arrays.BenchArrayFillAndSum": {
-      "msvba": 0.665,
+      "msvba": 0.687,
       "rdvba": 1.3
     },
     "Arrays.BenchVariantArray2D": {
-      "msvba": 1.153,
-      "rdvba": 2.8
+      "msvba": 1.365,
+      "rdvba": 4
     },
     "Arrays.BenchVariantHeldArray2D": {
-      "msvba": 2.54,
-      "rdvba": 4.2
+      "msvba": 2.419,
+      "rdvba": 6
+    },
+    "Arrays.BenchRecordArray": {
+      "msvba": 1.636,
+      "rdvba": 654.1
+    },
+    "Arrays.BenchObjectArray": {
+      "msvba": 6.046,
+      "rdvba": 268.2
     },
     "Calls.BenchRecursion": {
-      "msvba": 9.646,
-      "rdvba": 15.8
+      "msvba": 8.747,
+      "rdvba": 18.9
     },
     "Calls.BenchProcedureCalls": {
-      "msvba": 3.488,
-      "rdvba": 5.3
+      "msvba": 3.336,
+      "rdvba": 6.7
     },
     "Calls.BenchByRefCalls": {
-      "msvba": 4.218,
-      "rdvba": 5.6
+      "msvba": 4.235,
+      "rdvba": 7.3
     },
     "Calls.BenchClassMemberCalls": {
-      "msvba": 6.027,
-      "rdvba": 11.9
+      "msvba": 6.266,
+      "rdvba": 20.7
     },
     "Calls.BenchInterfaceMemberCalls": {
-      "msvba": 5.954,
-      "rdvba": 12.2
+      "msvba": 6.01,
+      "rdvba": 20.9
     },
     "Calls.BenchStandardLibraryCalls": {
-      "msvba": 4.211,
-      "rdvba": 1.3
+      "msvba": 4.034,
+      "rdvba": 1.6
     },
     "Calls.BenchFactoryCalls": {
-      "msvba": 93.086,
-      "rdvba": 241
+      "msvba": 91.16,
+      "rdvba": 399.6
     },
     "Calls.BenchDefaultInstanceCalls": {
-      "msvba": 9.767,
-      "rdvba": 12.2
+      "msvba": 9.739,
+      "rdvba": 19.1
     },
     "Calls.BenchSiblingCalls": {
-      "msvba": 14.638,
-      "rdvba": 24
+      "msvba": 14.056,
+      "rdvba": 44.8
+    },
+    "Calls.BenchRaiseEvent": {
+      "msvba": 51.469,
+      "rdvba": 359.5
+    },
+    "Calls.BenchBangAccess": {
+      "msvba": 14.537,
+      "rdvba": 475.8
+    },
+    "Calls.BenchFactoryWithFields": {
+      "msvba": 141.058,
+      "rdvba": 811.5
     },
     "Numeric.BenchLongCounterDoubleSum": {
-      "msvba": 12.231,
-      "rdvba": 2.5
+      "msvba": 12.031,
+      "rdvba": 4.2
     },
     "Numeric.BenchDoubleSum": {
-      "msvba": 14.329,
-      "rdvba": 3
+      "msvba": 15.344,
+      "rdvba": 4.6
     },
     "Numeric.BenchLongArithmetic": {
-      "msvba": 10.522,
-      "rdvba": 3.2
+      "msvba": 10.481,
+      "rdvba": 5.3
     },
     "Numeric.BenchVariantSum": {
-      "msvba": 10.874,
-      "rdvba": 10.3
+      "msvba": 9.339,
+      "rdvba": 13.8
     },
     "Numeric.BenchCurrencyAndDate": {
-      "msvba": 15.361,
-      "rdvba": 14.5
+      "msvba": 13.883,
+      "rdvba": 23.5
     },
     "Numeric.BenchVariantTypedMix": {
-      "msvba": 17.372,
-      "rdvba": 5.2
+      "msvba": 17.17,
+      "rdvba": 6.7
     },
     "Slots.BenchWideActivations": {
-      "msvba": 4.889,
-      "rdvba": 5.6
+      "msvba": 4.83,
+      "rdvba": 6.7
     },
     "Slots.BenchModuleVariableLoop": {
-      "msvba": 0.626,
-      "rdvba": 0.8
+      "msvba": 0.641,
+      "rdvba": 0.7
     },
     "Slots.BenchLocalVariableLoop": {
-      "msvba": 0.63,
+      "msvba": 0.635,
       "rdvba": 0.4
     },
     "Slots.BenchStaticVariableLoop": {
       "msvba": 0.683,
-      "rdvba": 0.8
+      "rdvba": 0.7
     },
     "Slots.BenchCurrencySum": {
-      "msvba": 0.342,
-      "rdvba": 0.4
+      "msvba": 0.35,
+      "rdvba": 0.5
     },
     "Slots.BenchBooleanFlag": {
       "msvba": 0.918,
-      "rdvba": 0.5
+      "rdvba": 0.6
     },
     "Statements.BenchSetAssignment": {
-      "msvba": 0.977,
-      "rdvba": 1.3
+      "msvba": 1.012,
+      "rdvba": 2.1
     },
     "Statements.BenchMemberAssignment": {
-      "msvba": 1.8,
-      "rdvba": 1.3
+      "msvba": 1.979,
+      "rdvba": 2.6
     },
     "Statements.BenchRecordFieldAssignment": {
       "msvba": 0.278,
-      "rdvba": 1.2
+      "rdvba": 1.7
     },
     "Statements.BenchSelectCase": {
-      "msvba": 1.438,
+      "msvba": 1.581,
       "rdvba": 0.6
     },
     "Statements.BenchConditions": {
-      "msvba": 2.101,
-      "rdvba": 0.7
+      "msvba": 2.121,
+      "rdvba": 0.8
     },
     "Statements.BenchMidStatement": {
-      "msvba": 0.796,
-      "rdvba": 1
+      "msvba": 0.833,
+      "rdvba": 1.5
     },
     "Statements.BenchOnErrorResumeNext": {
-      "msvba": 8.611,
-      "rdvba": 8.7
+      "msvba": 8.458,
+      "rdvba": 8.3
+    },
+    "Statements.BenchWithRecord": {
+      "msvba": 3.339,
+      "rdvba": 13.4
+    },
+    "Statements.BenchWithRecordInArray": {
+      "msvba": 3.595,
+      "rdvba": 114
     },
     "StdLib.BenchCLng": {
       "msvba": 0.449,
       "rdvba": 0.4
     },
     "StdLib.BenchCDbl": {
-      "msvba": 1.053,
-      "rdvba": 0.8
+      "msvba": 1.048,
+      "rdvba": 1
     },
     "StdLib.BenchCStr": {
-      "msvba": 3.379,
-      "rdvba": 2
+      "msvba": 3.328,
+      "rdvba": 1.8
     },
     "StdLib.BenchVal": {
-      "msvba": 5.678,
-      "rdvba": 4.4
+      "msvba": 5.478,
+      "rdvba": 8.2
     },
     "StdLib.BenchLen": {
-      "msvba": 0.392,
-      "rdvba": 0.7
+      "msvba": 0.342,
+      "rdvba": 0.9
     },
     "StdLib.BenchLeft": {
-      "msvba": 2.601,
-      "rdvba": 2.5
+      "msvba": 2.631,
+      "rdvba": 2.1
     },
     "StdLib.BenchMidFunction": {
-      "msvba": 3.382,
-      "rdvba": 2.9
+      "msvba": 3.328,
+      "rdvba": 2.4
     },
     "StdLib.BenchInStr": {
-      "msvba": 1.434,
-      "rdvba": 1.1
+      "msvba": 1.267,
+      "rdvba": 1.7
     },
     "StdLib.BenchReplace": {
-      "msvba": 44.1,
+      "msvba": 26.454,
       "rdvba": 3.4
     },
     "StdLib.BenchTrim": {
-      "msvba": 2.8,
-      "rdvba": 3.3
+      "msvba": 2.845,
+      "rdvba": 3.1
     },
     "StdLib.BenchUCase": {
-      "msvba": 3.856,
-      "rdvba": 3.3
+      "msvba": 4.052,
+      "rdvba": 3.6
     },
     "StdLib.BenchStrComp": {
-      "msvba": 7.578,
-      "rdvba": 6
+      "msvba": 7.526,
+      "rdvba": 9.7
     },
     "StdLib.BenchAsc": {
-      "msvba": 1.415,
-      "rdvba": 1.1
+      "msvba": 1.388,
+      "rdvba": 1.5
     },
     "StdLib.BenchChr": {
-      "msvba": 3.005,
+      "msvba": 3.224,
       "rdvba": 1.3
     },
     "StdLib.BenchFormat": {
-      "msvba": 48.301,
-      "rdvba": 29.5
+      "msvba": 48.232,
+      "rdvba": 44.2
     },
     "StdLib.BenchIsNumeric": {
-      "msvba": 3.823,
-      "rdvba": 3.6
+      "msvba": 3.76,
+      "rdvba": 6.6
     },
     "StdLib.BenchIsEmpty": {
-      "msvba": 0.833,
-      "rdvba": 1.5
-    },
-    "StdLib.BenchVarType": {
-      "msvba": 0.858,
-      "rdvba": 0.7
-    },
-    "StdLib.BenchTypeName": {
-      "msvba": 3.066,
+      "msvba": 0.804,
       "rdvba": 1.6
     },
+    "StdLib.BenchVarType": {
+      "msvba": 0.747,
+      "rdvba": 1.6
+    },
+    "StdLib.BenchTypeName": {
+      "msvba": 2.995,
+      "rdvba": 2
+    },
     "StdLib.BenchAbs": {
-      "msvba": 0.588,
+      "msvba": 0.513,
       "rdvba": 0.6
     },
     "StdLib.BenchRound": {
-      "msvba": 3.775,
-      "rdvba": 1.9
+      "msvba": 3.808,
+      "rdvba": 3
     },
     "StdLib.BenchSqr": {
-      "msvba": 2.774,
-      "rdvba": 0.9
+      "msvba": 2.721,
+      "rdvba": 0.8
     },
     "StdLib.BenchInt": {
       "msvba": 1.302,
       "rdvba": 0.4
     },
     "StdLib.BenchDateAdd": {
-      "msvba": 46.826,
-      "rdvba": 1.9
+      "msvba": 45.308,
+      "rdvba": 2.9
     },
     "StdLib.BenchYear": {
-      "msvba": 5.18,
-      "rdvba": 1.5
+      "msvba": 5.353,
+      "rdvba": 2.3
     },
     "StdLib.BenchNow": {
-      "msvba": 8.339,
-      "rdvba": 5.3
+      "msvba": 7.988,
+      "rdvba": 7.9
     },
     "StdLib.BenchUBound": {
-      "msvba": 0.449,
-      "rdvba": 0.5
+      "msvba": 0.428,
+      "rdvba": 0.4
     },
     "Strings.BenchStringAssignment": {
-      "msvba": 2.372,
-      "rdvba": 1
+      "msvba": 2.159,
+      "rdvba": 0.7
     },
     "Strings.BenchStringConcatenation": {
-      "msvba": 0.67,
+      "msvba": 0.64,
       "rdvba": 0.4
     },
     "Strings.BenchStringComparison": {
-      "msvba": 4.529,
-      "rdvba": 2.3
+      "msvba": 4.381,
+      "rdvba": 4.7
     },
     "Strings.BenchStringBuilding": {
-      "msvba": 3.938,
+      "msvba": 4.048,
       "rdvba": 0.5
     },
     "Strings.BenchStringArguments": {
-      "msvba": 78.197,
-      "rdvba": 37.1
+      "msvba": 84.385,
+      "rdvba": 32
     }
   },
   "excel": {

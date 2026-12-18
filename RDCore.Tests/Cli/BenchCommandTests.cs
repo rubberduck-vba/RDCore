@@ -694,6 +694,51 @@ public sealed class BenchCommandTests
     [DoNotParallelize]
     public async Task TheBuiltInCorpus_LoadsWithoutAProblem_AndHasTheCasesThePlanNames()
     {
+        var text = await ListTheBuiltInCorpus();
+        foreach (var expected in new[]
+        {
+            "Numeric.BenchLongCounterDoubleSum", "Numeric.BenchDoubleSum", "Numeric.BenchLongArithmetic", "Numeric.BenchVariantSum",
+            "Strings.BenchStringAssignment", "Strings.BenchStringConcatenation", "Arrays.BenchArrayFillAndSum",
+            "Calls.BenchProcedureCalls", "Calls.BenchClassMemberCalls", "Calls.BenchStandardLibraryCalls",
+            "Calls.BenchFactoryCalls", "Calls.BenchDefaultInstanceCalls", "Calls.BenchSiblingCalls",
+            "Calls.BenchRecursion", "Strings.BenchStringBuilding", "Strings.BenchStringArguments", "Statements.BenchOnErrorResumeNext",
+            "Numeric.BenchVariantTypedMix", "StdLib.BenchCStr", "StdLib.BenchLen", "StdLib.BenchFormat", "StdLib.BenchDateAdd",
+            "Arrays.BenchRecordArray", "Arrays.BenchObjectArray", "Statements.BenchWithRecord", "Statements.BenchWithRecordInArray",
+            "Calls.BenchRaiseEvent", "Calls.BenchBangAccess", "Calls.BenchFactoryWithFields",
+        })
+        {
+            StringAssert.Contains(text, expected);
+        }
+    }
+
+    // the bench job counts every case of the corpus in its group's total, so the reference data has the corpus's cases, each timed on both sides, and no
+    // other (.github/scripts/bench-figures.ps1 fails the job otherwise).
+    [TestMethod]
+    [DoNotParallelize]
+    public async Task TheReferenceData_HasAFigureOnBothSidesForEveryCaseOfTheBuiltInCorpus_AndNoOtherCase()
+    {
+        var listed = BenchFigures.CaseList(await ListTheBuiltInCorpus());
+        var root = new DirectoryInfo(AppContext.BaseDirectory);
+        while (root is not null && !File.Exists(Path.Combine(root.FullName, "RDCore.slnx")))
+        {
+            root = root.Parent;
+        }
+
+        Assert.IsNotNull(root, "the repository root, where RDCore.slnx is");
+        using var reference = JsonDocument.Parse(File.ReadAllText(Path.Combine(root.FullName, "RDCore.CLI", "Bench", "Reference", "msvba.json")));
+        var figures = reference.RootElement.GetProperty("cases");
+
+        static bool Timed(JsonElement figure, string side) => figure.TryGetProperty(side, out var time) && time.GetDouble() > 0;
+        var missing = listed.Where(name => !(figures.TryGetProperty(name, out var figure) && Timed(figure, "msvba") && Timed(figure, "rdvba")));
+        var other = figures.EnumerateObject().Select(figure => figure.Name).Except(listed);
+        Assert.IsNotEmpty(listed);
+        Assert.AreEqual(string.Empty, string.Join(", ", missing), "cases of the corpus with no figure on both sides");
+        Assert.AreEqual(string.Empty, string.Join(", ", other), "cases of the reference data the corpus does not have");
+    }
+
+    // rdc bench --list on the built-in corpus: what it wrote.
+    private static async Task<string> ListTheBuiltInCorpus()
+    {
         // the corpus is extracted to the real file system, as rdc does it.
         var fileSystem = new System.IO.Abstractions.FileSystem();
         var output = new StringWriter();
@@ -716,21 +761,7 @@ public sealed class BenchCommandTests
             Directory.SetCurrentDirectory(saved);
         }
 
-        var text = output.ToString();
-        foreach (var expected in new[]
-        {
-            "Numeric.BenchLongCounterDoubleSum", "Numeric.BenchDoubleSum", "Numeric.BenchLongArithmetic", "Numeric.BenchVariantSum",
-            "Strings.BenchStringAssignment", "Strings.BenchStringConcatenation", "Arrays.BenchArrayFillAndSum",
-            "Calls.BenchProcedureCalls", "Calls.BenchClassMemberCalls", "Calls.BenchStandardLibraryCalls",
-            "Calls.BenchFactoryCalls", "Calls.BenchDefaultInstanceCalls", "Calls.BenchSiblingCalls",
-            "Calls.BenchRecursion", "Strings.BenchStringBuilding", "Strings.BenchStringArguments", "Statements.BenchOnErrorResumeNext",
-            "Numeric.BenchVariantTypedMix", "StdLib.BenchCStr", "StdLib.BenchLen", "StdLib.BenchFormat", "StdLib.BenchDateAdd",
-            "Arrays.BenchRecordArray", "Arrays.BenchObjectArray", "Statements.BenchWithRecord", "Statements.BenchWithRecordInArray",
-            "Calls.BenchRaiseEvent", "Calls.BenchBangAccess", "Calls.BenchFactoryWithFields",
-        })
-        {
-            StringAssert.Contains(text, expected);
-        }
+        return output.ToString();
     }
 
     // ---- rdc compilation ----
