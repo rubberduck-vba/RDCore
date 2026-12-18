@@ -379,8 +379,8 @@ public sealed class CompiledRecordElementTests
     [DataRow(2, "Set A(1).Held = Nothing", "A(1).Held.Grow Len(CStr(X))", "UBound(A)", " 91  1 |", DisplayName = "an object field holding Nothing, the array redimensioned")]
     [DataRow(0, "", "R = Len(CStr(X)) + A(9).N", "R", " 9  1 |", DisplayName = "an element outside its array")]
     [DataRow(1, "", "R = A(I).Cells(Len(CStr(X)))", "R", " 0  1 |102", DisplayName = "the subscript of an array in the element")]
-    [DataRow(1, "", "A(I).N = IIf(Len(CStr(X)) = 2, A(I).N, 3)", "A(1).N & \",\" & A(2).N", " 0  1 |", DisplayName = "the field read in the value")]
-    [DataRow(1, "", "A(I).Held.Grow Len(CStr(X))", "A(1).Held.Size & \",\" & A(2).Held.Size", " 0  1 |", DisplayName = "a member of the object of the element")]
+    [DataRow(1, "", "A(I).N = IIf(Len(CStr(X)) = 2, A(I).N, 3)", "A(1).N & \",\" & A(2).N", " 0  1 |10,10", DisplayName = "the field read in the value")]
+    [DataRow(1, "", "A(I).Held.Grow Len(CStr(X))", "A(1).Held.Size & \",\" & A(2).Held.Size", " 0  1 |2,0", DisplayName = "a member of the object of the element")]
     [DataRow(1, "", "R = A(I).N + Seven() + Len(CStr(X))", "R", " 0  1 |19", DisplayName = "after a call")]
     public async Task ADefaultMemberAFunctionReads_IsCalledOnce_InTheElementTheInterpreterFinds(int mode, string setup, string statement, string read,
         string expected)
@@ -430,7 +430,7 @@ public sealed class CompiledRecordElementTests
     [DataRow("For J = CLng(F() * 0.5) To A(1).At.Y + 3: Debug.Print J;: Next", " 1  2  3  4 ", DisplayName = "a Double field in the end")]
     [DataRow("Select Case F() + A(1).N: Case 3: Debug.Print \"three\": Case Else: Debug.Print \"else\": End Select", "three", DisplayName = "a Select Case")]
     public async Task AnOpenerThatCallsAndReadsAField_RunsAsTheInterpreterOpensIt(string block, string expected)
-        => await AssertAlikeAsync(Module(
+        => await AssertAlikeAsync(Module([
             "Public Sub Main()",
             "    ReDim A(1 To 2)",
             "    A(1).N = 1",
@@ -443,13 +443,13 @@ public sealed class CompiledRecordElementTests
             "End Sub",
             "Private Function F() As Long",
             "    F = 2",
-            "End Function"), Classes, expected: expected);
+            "End Function"]), Classes, expected: expected);
 
     // an element's field read, then a field of it written with a value that calls what redimensions the array: the write reaches the new array, not the one
     // found for the read.
     [TestMethod]
     [DataRow("N", "1 + Renewed()", "[3]3", DisplayName = "a Long")]
-    [DataRow("Text", "\"x\" & Renewed()", "[x2]3", DisplayName = "a String")]
+    [DataRow("Text", "\"x\" & RenewedText()", "[x2]3", DisplayName = "a String")]
     [DataRow("V", "1 + Renewed()", "[3]3", DisplayName = "a Variant")]
     public async Task AFieldWrittenWithACallThatRedimensionsTheArray_IsWrittenInTheNewArray(string field, string value, string expected)
         => await AssertCompiledAsync(expected, "Assign",
@@ -467,5 +467,8 @@ public sealed class CompiledRecordElementTests
             "Private Function Renewed() As Long",
             "    ReDim A(1 To 3)",
             "    Renewed = 2",
+            "End Function",
+            "Private Function RenewedText() As String",
+            "    RenewedText = CStr(Renewed())",
             "End Function");
 }
