@@ -511,11 +511,15 @@ public sealed partial class CompiledActivation : ILightActivation
         return cell is not null;
     }
 
-    /// <summary>The bits of a floating-point result, the way a procedure's answer carries it.</summary>
+    /// <summary>
+    /// The bits of a floating-point result, the way a procedure's answer carries it.
+    /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static long BitsOf(double value) => BitConverter.DoubleToInt64Bits(value);
 
-    /// <summary>The floating-point result whose bits <see cref="BitsOf"/> gave.</summary>
+    /// <summary>
+    /// The floating-point result whose bits <see cref="BitsOf"/> gave.
+    /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static double FromBits(long bits) => BitConverter.Int64BitsToDouble(bits);
 
