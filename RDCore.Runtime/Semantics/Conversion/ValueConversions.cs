@@ -2,6 +2,7 @@ using RDCore.SDK.Model.Errors;
 using RDCore.SDK.Model.Types;
 using RDCore.SDK.Model.Types.Abstract;
 using RDCore.SDK.Model.Values.Abstract;
+using RDCore.SDK.Model.Values.Bindings;
 using RDCore.SDK.Model.Values.Intrinsic;
 using RDCore.SDK.Model.Values.Runtime;
 using RDCore.SDK.Runtime;
@@ -161,26 +162,101 @@ public static partial class ValueConversions
     /// </summary>
     /// <param name="value">The whole number.</param>
     /// <param name="destination">The numeric type to convert to.</param>
-    public static ValueConversionResult FromWhole(long value, VBNumericType destination) => destination switch
-    {
-        VBByteType => value is >= byte.MinValue and <= byte.MaxValue ? ValueConversionResult.Success(new VBByteValue((byte)value)) : Overflow,
-        VBIntegerType => value is >= short.MinValue and <= short.MaxValue ? ValueConversionResult.Success(new VBIntegerValue((short)value)) : Overflow,
-        VBLongType => value is >= int.MinValue and <= int.MaxValue ? ValueConversionResult.Success(new VBLongValue((int)value)) : Overflow,
-        VBLongLongType => ValueConversionResult.Success(new VBLongLongValue(value)),
-        IFixedPointNumericType => FromFixed(value, destination),
-        _ => Ranged(value, destination) ? ValueConversionResult.Success(destination.CreateValue(value)) : Overflow,
-    };
+    public static ValueConversionResult FromWhole(long value, VBNumericType destination)
+        => destination is VBDecimalType
+            ? ValueConversionResult.Success(new VBDecimalValue(value))
+            : ValueOfPayload(WholeTo(value, destination, out var integral, out var floating), destination, integral, floating);
 
-    // a decimal number to a numeric type: for an integral type, it is rounded to a whole number by Banker's rounding, and that is the number that must be
-    // within the range (a Currency of -32768.5 is the Integer -32768, observed in Excel).
-    private static ValueConversionResult FromFixed(decimal value, VBNumericType destination) => destination switch
+    // a decimal number to a numeric type (FixedTo); a Decimal is the number itself.
+    private static ValueConversionResult FromFixed(decimal value, VBNumericType destination)
+        => destination is VBDecimalType
+            ? ValueConversionResult.Success(new VBDecimalValue(value))
+            : ValueOfPayload(FixedTo(value, destination, out var integral, out var floating), destination, integral, floating);
+
+    // The conversions to a numeric type other than a Decimal are made as the payload of the value (ScalarPayload): an integral type's and a Currency's in
+    // integral, a Currency as its ten-thousandths, and a Single's and a Double's in floating, a Single as the Double it is made of; or as the error the
+    // conversion raises. The interpreter makes the value of the payload (ValueOfPayload); compiled code holds the payload as it is, a Single's made one
+    // (StdConversion's typed forms).
+
+    // a whole number (FromWhole): an integral type's when its range holds it, a Currency's as a decimal number (FixedTo), and a floating-point type's when it
+    // is within its range.
+    private static VBRuntimeErrorId? WholeTo(long value, VBNumericType destination, out long integral, out double floating)
     {
-        IIntegralNumericType when WholeRangeOf(destination) is var (lowest, highest) && Math.Round(value, MidpointRounding.ToEven) is var whole
-            => whole >= lowest && whole <= highest ? FromWhole((long)whole, destination) : Overflow,
-        VBCurrencyType => value >= CurrencyMinValue && value <= CurrencyMaxValue ? ValueConversionResult.Success(new VBCurrencyValue(value)) : Overflow,
-        VBDecimalType => ValueConversionResult.Success(new VBDecimalValue(value)),
-        _ => Ranged((double)value, destination) ? ValueConversionResult.Success(destination.CreateValue((double)value)) : Overflow,
-    };
+        (integral, floating) = (value, 0);
+        return destination switch
+        {
+            VBByteType => value is >= byte.MinValue and <= byte.MaxValue ? null : VBRuntimeErrorId.Overflow,
+            VBIntegerType => value is >= short.MinValue and <= short.MaxValue ? null : VBRuntimeErrorId.Overflow,
+            VBLongType => value is >= int.MinValue and <= int.MaxValue ? null : VBRuntimeErrorId.Overflow,
+            VBLongLongType => null,
+            VBCurrencyType => FixedTo(value, destination, out integral, out floating),
+            _ => FloatingTo(value, destination, out integral, out floating),
+        };
+    }
+
+    // a decimal number: for an integral type, it is rounded to a whole number by Banker's rounding, and that is the number that must be within the range (a
+    // Currency of -32768.5 is the Integer -32768, observed in Excel). A Currency is its ten-thousandths, rounded half to even (VBRuntimeCurrencyValue).
+    private static VBRuntimeErrorId? FixedTo(decimal value, VBNumericType destination, out long integral, out double floating)
+    {
+        (integral, floating) = (0, 0);
+        switch (destination)
+        {
+            case IIntegralNumericType:
+                var (lowest, highest) = WholeRangeOf(destination);
+                var whole = Math.Round(value, MidpointRounding.ToEven);
+                return whole >= lowest && whole <= highest ? WholeTo((long)whole, destination, out integral, out floating) : VBRuntimeErrorId.Overflow;
+            case VBCurrencyType:
+                if (value < CurrencyMinValue || value > CurrencyMaxValue)
+                {
+                    return VBRuntimeErrorId.Overflow;
+                }
+
+                integral = new VBRuntimeCurrencyValue(value).StoredValue;
+                return null;
+            default:
+                return FloatingTo((double)value, destination, out integral, out floating);
+        }
+    }
+
+    // a number read as a Double, scaled by its exponent: within the range of the type, an integral type's is the whole number it rounds to by Banker's
+    // rounding, a Currency's the ten-thousandths the type makes of it (VBCurrencyType), and a floating-point type's the value; a NaN is an overflow.
+    private static VBRuntimeErrorId? ScaledTo(double value, VBNumericType destination, out long integral, out double floating)
+    {
+        (integral, floating) = (0, 0);
+        if (double.IsNaN(value) || !Ranged(value, destination))
+        {
+            return VBRuntimeErrorId.Overflow;
+        }
+
+        if (destination is VBCurrencyType)
+        {
+            integral = ((VBCurrencyValue)destination.CreateValue(value)).Value.StoredValue;
+            return null;
+        }
+
+        return destination is IIntegralNumericType ? WholeTo((long)VBNumericType.BankersRounding(value), destination, out integral, out floating)
+            : FloatingTo(value, destination, out integral, out floating);
+    }
+
+    // a number to a Single or a Double, when it is within the type's range: the Double, which the type makes its value of.
+    private static VBRuntimeErrorId? FloatingTo(double value, VBNumericType destination, out long integral, out double floating)
+    {
+        integral = 0;
+        floating = value;
+        return Ranged(value, destination) ? null : VBRuntimeErrorId.Overflow;
+    }
+
+    // the value of the numeric type a payload is, made as the type's constructor makes it; or the error.
+    private static ValueConversionResult ValueOfPayload(VBRuntimeErrorId? error, VBNumericType destination, long integral, double floating)
+        => error is { } failed ? ValueConversionResult.Failure(failed) : ValueConversionResult.Success(destination switch
+        {
+            VBByteType => new VBByteValue((byte)integral),
+            VBIntegerType => new VBIntegerValue((short)integral),
+            VBLongType => new VBLongValue((int)integral),
+            VBLongLongType => new VBLongLongValue(integral),
+            VBCurrencyType => new VBCurrencyValue(new ValueBindingHandle(new VBRuntimeValue<VBRuntimeCurrencyValue>(new VBRuntimeCurrencyValue(integral)))),
+            _ => destination.CreateValue(floating),
+        });
 
     private static ValueConversionResult Overflow => ValueConversionResult.Failure(VBRuntimeErrorId.Overflow);
 
@@ -231,18 +307,52 @@ public static partial class ValueConversions
         _ => null,
     };
 
-    // MS-VBAL 5.5.1.2.4, as MS-VBA reads it (NumberGrammar).
+    // MS-VBAL 5.5.1.2.4, as MS-VBA reads it (NumberGrammar): a Decimal, the number read as it is; any other numeric type, the payload compiled code reads
+    // the text as too (TextToNumber), made a value.
     private static ValueConversionResult StringToNumeric(string? text, VBNumericType destination, RegionalSettings? regional = null)
-        => ReadNumber(text, regional ?? RegionalSettings.Default, out var bits, out var writtenValue, out var scaledValue) switch
+    {
+        if (destination is not VBDecimalType)
+        {
+            var error = TextToNumber(text, destination, regional ?? RegionalSettings.Default, out var integral, out var floating);
+            return ValueOfPayload(error, destination, integral, floating);
+        }
+
+        return ReadNumber(text, regional ?? RegionalSettings.Default, out var bits, out var writtenValue, out var scaledValue) switch
         {
             NumberRead.None => ValueConversionResult.Failure(VBRuntimeErrorId.TypeMismatch),
-            NumberRead.Overflow => ValueConversionResult.Failure(VBRuntimeErrorId.Overflow),
-            NumberRead.Radix => FromRadix(bits, destination),
-            NumberRead.Written => FromFixed(writtenValue, destination),
+            NumberRead.Overflow => Overflow,
+            NumberRead.Radix => ValueConversionResult.Success(new VBDecimalValue(RadixWholeOf(bits))),
+            NumberRead.Written => ValueConversionResult.Success(new VBDecimalValue(writtenValue)),
             _ => !double.IsNaN(scaledValue) && Ranged(scaledValue, destination)
                 ? ValueConversionResult.Success(destination.CreateValue(scaledValue))
-                : ValueConversionResult.Failure(VBRuntimeErrorId.Overflow),
+                : Overflow,
         };
+    }
+
+    /// <summary>
+    /// A <c>String</c> Let-coerced to a numeric type other than <c>Decimal</c> (<strong>MS-VBAL §5.5.1.2.4</strong>, as MS-VBA reads it), as the payload of
+    /// the number: the one reading of a text both the interpreter's conversion and compiled code's typed forms of the conversion functions make.
+    /// </summary>
+    /// <param name="text">The text; <see langword="null"/> for <c>vbNullString</c>.</param>
+    /// <param name="destination">The numeric type: <c>Byte</c>, <c>Integer</c>, <c>Long</c>, <c>LongLong</c>, <c>Single</c>, <c>Double</c> or
+    /// <c>Currency</c>.</param>
+    /// <param name="regional">The regional settings the number is written by.</param>
+    /// <param name="integral">The number, of an integral type; a <c>Currency</c> as its ten-thousandths.</param>
+    /// <param name="floating">The number, of a <c>Double</c>; of a <c>Single</c>, the <c>Double</c> whose nearest <c>Single</c> it is.</param>
+    /// <returns><see langword="null"/>; or error 13 (<em>Type mismatch</em>) for a text that is no number, and error 6 (<em>Overflow</em>) for one out of
+    /// the type's range.</returns>
+    internal static VBRuntimeErrorId? TextToNumber(string? text, VBNumericType destination, RegionalSettings regional, out long integral, out double floating)
+    {
+        (integral, floating) = (0, 0);
+        return ReadNumber(text, regional, out var bits, out var writtenValue, out var scaledValue) switch
+        {
+            NumberRead.None => VBRuntimeErrorId.TypeMismatch,
+            NumberRead.Overflow => VBRuntimeErrorId.Overflow,
+            NumberRead.Radix => RadixTo(bits, destination, out integral, out floating),
+            NumberRead.Written => FixedTo(writtenValue, destination, out integral, out floating),
+            _ => ScaledTo(scaledValue, destination, out integral, out floating),
+        };
+    }
 
     /// <summary>
     /// Whether a <c>String</c> Let-coerces to a <c>Double</c> (<strong>MS-VBAL §5.5.1.2.4</strong>), which is what <c>IsNumeric</c> says of it: as
@@ -326,11 +436,18 @@ public static partial class ValueConversions
     // a Long when 32 bits hold them (&HFFFF is 65535, &HFFFFFFFF is -1) and as a LongLong (two's complement) when they do not, and then converted to the
     // destination. A Long takes only the first, and a LongLong past 63 bits is a Type mismatch to it (13), not an Overflow. An Integer takes up to 16 bits as
     // the Integer they are, and more as that Long or LongLong, which may not fit (an Overflow).
-    private static ValueConversionResult FromRadix(ulong bits, VBNumericType destination) => destination switch
+    private static VBRuntimeErrorId? RadixTo(ulong bits, VBNumericType destination, out long integral, out double floating)
     {
-        VBIntegerType or VBByteType when bits <= ushort.MaxValue => FromWhole((short)(ushort)bits, destination),
-        VBLongType when bits > long.MaxValue => ValueConversionResult.Failure(VBRuntimeErrorId.TypeMismatch),
-        VBLongType => bits <= uint.MaxValue ? FromWhole((int)(uint)bits, destination) : Overflow,
-        _ => FromWhole(bits <= uint.MaxValue ? (int)(uint)bits : unchecked((long)bits), destination),
-    };
+        (integral, floating) = (0, 0);
+        return destination switch
+        {
+            VBIntegerType or VBByteType when bits <= ushort.MaxValue => WholeTo((short)(ushort)bits, destination, out integral, out floating),
+            VBLongType when bits > long.MaxValue => VBRuntimeErrorId.TypeMismatch,
+            VBLongType => bits <= uint.MaxValue ? WholeTo((int)(uint)bits, destination, out integral, out floating) : VBRuntimeErrorId.Overflow,
+            _ => WholeTo(RadixWholeOf(bits), destination, out integral, out floating),
+        };
+    }
+
+    // the whole number the bits of a radix literal are, to any type but an Integer, a Byte or a Long that reads them its own way (RadixTo).
+    private static long RadixWholeOf(ulong bits) => bits <= uint.MaxValue ? (int)(uint)bits : unchecked((long)bits);
 }

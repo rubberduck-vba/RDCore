@@ -206,6 +206,57 @@ public sealed class CompiledIntrinsicTests
             "    Overflowed = Err.Number + K",
             "End Function"), [("Rounded", 0), ("Overflowed", 1)]);
 
+    // MS-VBAL §6.1.2.3.1 and §5.5.1.2.4: a conversion of a String to a numeric type or a Date is the String let-coerced, read by the session's regional
+    // settings, held in a variable of the type and in a Variant of it, rounded half to even to an integral type. A String that is no number raises 13, and
+    // one out of the type's range 6, where CDate raises 13 for either: the interpreter's, given the statement, which Resume Next goes on after.
+    [TestMethod]
+    [DataRow(1033, DisplayName = "en-US")]
+    [DataRow(1036, DisplayName = "fr-FR")]
+    public async Task AConversionOfAString_IsItsTypedForm(int lcid)
+        => await AssertAlikeAsync(Program(
+            "Public Sub Main()",
+            "    Dim K As Long",
+            "    Debug.Print Read(\"123.5\"), Read(\"2,5\"), Read(\"&H10\"), Dated(\"1/2/2000\"), Dated(\"45000\")",
+            "    For K = 1 To 8",
+            "        Debug.Print Held(\"123.5\", K), VarType(Held(\"123.5\", K)), Wrong(\"abc\", K), Wrong(\"1E999\", K)",
+            "    Next",
+            "End Sub",
+            "Private Function Read(ByVal S As String) As String",
+            "    Dim B As Byte, I As Integer, L As Long, LL As LongLong, G As Single, D As Double, C As Currency, E As Double",
+            "    B = CByte(S): I = CInt(S): L = CLng(S): LL = CLngLng(S): G = CSng(S): D = CDbl(S): C = CCur(S): E = C",
+            "    Read = B & \" \" & I & \" \" & L & \" \" & LL & \" \" & G & \" \" & D & \" \" & E",
+            "End Function",
+            "Private Function Dated(ByVal S As String) As Date",
+            "    Dated = CDate(S)",
+            "End Function",
+            "Private Function Held(ByVal S As String, ByVal K As Long) As Variant",
+            "    Select Case K",
+            "        Case 1: Held = CByte(Left$(S, 3))",
+            "        Case 2: Held = CInt(S)",
+            "        Case 3: Held = CLng(S)",
+            "        Case 4: Held = CLngLng(S)",
+            "        Case 5: Held = CSng(S)",
+            "        Case 6: Held = CDbl(S)",
+            "        Case 7: Held = CCur(S)",
+            "        Case Else: Held = CDate(S)",
+            "    End Select",
+            "End Function",
+            "Private Function Wrong(ByVal S As String, ByVal K As Long) As Long",
+            "    Dim B As Byte, I As Integer, L As Long, LL As LongLong, G As Single, D As Double, C As Currency, T As Date",
+            "    On Error Resume Next",
+            "    Select Case K",
+            "        Case 1: B = CByte(S)",
+            "        Case 2: I = CInt(S)",
+            "        Case 3: L = CLng(S)",
+            "        Case 4: LL = CLngLng(S)",
+            "        Case 5: G = CSng(S)",
+            "        Case 6: D = CDbl(S)",
+            "        Case 7: C = CCur(S)",
+            "        Case Else: T = CDate(S)",
+            "    End Select",
+            "    Wrong = Err.Number",
+            "End Function"), [("Read", 0), ("Dated", 0), ("Held", 0), ("Wrong", 16)], lcid);
+
     // MS-VBAL §6.1.2.10.1.1: Abs of an Integer, a Long and a Double is of the same type. The smallest Long and the smallest Integer have no absolute value of
     // their types and raise 6 (Overflow): the interpreter's, given the statement, which Resume Next goes on after.
     [TestMethod]

@@ -58,6 +58,9 @@ public sealed class VBNumericLetCoercionTests : LetCoercionRuntimeSemanticsTests
     // MS-VBAL 5.5.1.2.1.1: integral destinations still apply Banker's Rounding to the parsed value.
     [DataRow("2.5", (short)2)]
     [DataRow("3.5", (short)4)]
+    [DataRow("25E-1", (short)2, DisplayName = "read with an exponent, 2.5")]
+    [DataRow("35E-1", (short)4, DisplayName = "read with an exponent, 3.5")]
+    [DataRow("-25E-1", (short)-2, DisplayName = "read with an exponent, -2.5")]
     public void StringToInteger_RoundsBankers(string source, short expected)
         => AssertCoercedTo<VBIntegerValue>(Coerce(Sut(), new VBStringValue(source), VBIntegerType.TypeInfo), expected);
 
