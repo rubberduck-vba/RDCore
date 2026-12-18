@@ -4078,8 +4078,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
                     "The object has no default member to call with the name of the member."));
         }
 
-        var name = _accessedNames.GetOrAdd(dictionaryAccess, static access =>
-            [new LiteralExpressionNode(access.Member.Identity, access.Member.SourceLocation, new VBStringValue(access.Member.IdentifierName))]);
+        var name = AccessedNameOf(dictionaryAccess);
 
         // MS-VBAL §5.6.14: the access is the index expression of the owner given the name as its argument, so a default member that takes no parameters is
         // called with none, and the name given to what it returns (§5.6.13).
@@ -4091,6 +4090,14 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
 
         return InvokeProcedure(session, context, defaultMember.Member, name, defaultMember.Receiver, call: expression);
     }
+
+    /// <summary>
+    /// The argument of the call a dictionary access is (MS-VBAL §5.6.14): the name after the bang, a String literal, made once for the access, which compiled
+    /// code calls the default member with too (<c>ProcedureAnalysis.LibraryMemberCallOf</c>, <c>ProcedureAnalysis.DefaultCallOf</c>).
+    /// </summary>
+    internal ImmutableArray<ExpressionNode> AccessedNameOf(DictionaryAccessExpressionNode dictionaryAccess)
+        => _accessedNames.GetOrAdd(dictionaryAccess, static access =>
+            [new LiteralExpressionNode(access.Member.Identity, access.Member.SourceLocation, new VBStringValue(access.Member.IdentifierName))]);
 
     // the argument of the call each dictionary access is, made once for the access: a call site is known by its list of arguments (MappedArguments).
     private readonly ConcurrentDictionary<DictionaryAccessExpressionNode, ImmutableArray<ExpressionNode>> _accessedNames = new(ReferenceEqualityComparer.Instance);

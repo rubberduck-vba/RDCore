@@ -943,7 +943,8 @@ internal sealed partial class ProcedureAnalysis
     // whether the whole value a Variant (a variable of the activation, or the result of its own function) is assigned is a call of a member of a class of
     // the standard library compiled code calls (LibraryMemberCallOf): what it returns is assigned whatever it is, an array or a String included, as the
     // interpreter assigns it (LibraryMemberLetStep).
-    private bool IsLibraryMemberCall(BoundNode assigned) => assigned is BoundMember or BoundIndex && LibraryMemberCallOf(assigned) is not null;
+    private bool IsLibraryMemberCall(BoundNode assigned)
+        => assigned is BoundMember or BoundIndex or BoundDictionaryAccess && LibraryMemberCallOf(assigned) is not null;
 
     // a member of the class whose code runs, named bare (`Helper`, `Twice(3)`), is a member of the current instance (MS-VBAL §5.6.10), called on the
     // activation's own Me, as the interpreter calls it (InvokeProcedureFrom): the Me slot is the object it is called on. A member of another module, named
@@ -958,7 +959,7 @@ internal sealed partial class ProcedureAnalysis
     private CallStep? CallFor(BoundNode node, int offset, CallUse use, bool defaultMembers, ScalarKind? resultKind = null)
         => node switch
         {
-            BoundIndex or BoundMember when defaultMembers && DefaultCallOf(node) is not null
+            BoundIndex or BoundMember or BoundDictionaryAccess when defaultMembers && DefaultCallOf(node) is not null
                 => DefaultMemberCallOf(node, CallStep.NoResult, offset, use, resultKind),
             BoundCall call => CallOf(call, CallStep.NoResult, offset, use, resultKind),
             BoundMember { Member: VBFunctionMemberSymbol or VBPropertyGetMemberSymbol } member when LibraryMemberCallOf(member) is null
@@ -1759,7 +1760,8 @@ internal sealed partial class ProcedureAnalysis
     // a function or a Property Get of the workspace that returns a Variant, called inside an expression of an instruction that calls (ValueCallOf).
     private bool CallsForAVariant(BoundNode node) => _nesting is not null && node switch
     {
-        BoundIndex or BoundMember when DefaultCallOf(node) is ({ } defaultMember, _, _, _, _) => ReturnedType(defaultMember) is VBVariantType,
+        BoundIndex or BoundMember or BoundDictionaryAccess when DefaultCallOf(node) is ({ } defaultMember, _, _, _, _)
+            => ReturnedType(defaultMember) is VBVariantType,
         BoundCall { Procedure: VBTypeMemberSymbol called } => !IsCalledOnPayloads(called) && ReturnedType(called) is VBVariantType,
         BoundMember { Member: (VBFunctionMemberSymbol or VBPropertyGetMemberSymbol) and VBTypeMemberSymbol called } member
             => LibraryMemberCallOf(member) is null && ReturnedType(called) is VBVariantType,
@@ -1895,7 +1897,7 @@ internal sealed partial class ProcedureAnalysis
                 return LibraryMemberOf(node) is { } libraryCall ? new UnvariantNode(libraryCall, returned) : null;
 
             // the default member of an object of a class of the workspace, called inside an expression (ProcedureAnalysis.DefaultMembers.cs).
-            case BoundMember or BoundIndex when _nesting is not null && DefaultCallOf(node) is ({ } defaultMember, _, _, _, _):
+            case BoundMember or BoundIndex or BoundDictionaryAccess when _nesting is not null && DefaultCallOf(node) is ({ } defaultMember, _, _, _, _):
                 return NestedCall(node, defaultMember);
 
             // an element of an array field of a record of the activation.
@@ -1987,7 +1989,7 @@ internal sealed partial class ProcedureAnalysis
                 return new VariantResultNode();
 
             // a pure member of a class of the standard library called on an object (ProcedureAnalysis.LibraryMembers.cs).
-            case BoundMember or BoundIndex when LibraryMemberCallOf(node) is not null:
+            case BoundMember or BoundIndex or BoundDictionaryAccess when LibraryMemberCallOf(node) is not null:
                 return LibraryMemberOf(node);
 
             case BoundIndex or BoundMember when IsVariantElement(node):
@@ -2034,7 +2036,7 @@ internal sealed partial class ProcedureAnalysis
 
             // a function of the workspace that returns a Variant, called inside an expression: what it returns, of its own subtype, known once it is made
             // (CompiledActivation.TakeReturnedPayload).
-            case BoundCall or BoundMember or BoundName or BoundIndex when CallsForAVariant(node) && ValueCallOf(node) is { } called:
+            case BoundCall or BoundMember or BoundName or BoundIndex or BoundDictionaryAccess when CallsForAVariant(node) && ValueCallOf(node) is { } called:
                 return called;
 
             default:
