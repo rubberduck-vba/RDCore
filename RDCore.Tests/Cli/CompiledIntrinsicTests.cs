@@ -1,5 +1,6 @@
 using RDCore.Runtime.Support.Host;
 using RDCore.Runtime.Compiled;
+using RDCore.SDK.Runtime;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using static RDCore.Tests.Cli.CompiledDirectCallTests;
 
@@ -12,14 +13,15 @@ namespace RDCore.Tests.Cli;
 [TestClass]
 public sealed class CompiledIntrinsicTests
 {
-    // the program run both ways, in the session's locale lcid: what it printed, the error it raised and where, alike; and each procedure named compiled,
-    // with as many statements recovered as said, and no call of the library's binding. Answers what was compiled, by name.
+    // the program run both ways, in the session's locale lcid and by its regional settings (the profile's, en-US, when none are given): what it printed, the
+    // error it raised and where, alike; and each procedure named compiled, with as many statements recovered as said, and no call of the library's binding.
+    // Answers what was compiled, by name.
     internal static async Task<IReadOnlyDictionary<string, CompilationResult>> AssertAlikeAsync(
-        string program, (string Name, long Recoveries)[] compiled, int lcid = 0)
+        string program, (string Name, long Recoveries)[] compiled, int lcid = 0, RegionalSettings? regional = null)
     {
         CompiledExecutionTests.RequirePayloads();
-        var interpreted = await RunAsync(program, VBExecutionEngine.Interpreter, lcid);
-        var run = await RunAsync(program, VBExecutionEngine.Compiled, lcid);
+        var interpreted = await RunAsync(program, VBExecutionEngine.Interpreter, lcid, regional);
+        var run = await RunAsync(program, VBExecutionEngine.Compiled, lcid, regional);
         Assert.AreEqual(interpreted.Observed, run.Observed);
 
         foreach (var (name, recoveries) in compiled)
@@ -39,7 +41,7 @@ public sealed class CompiledIntrinsicTests
     }
 
     private static async Task<(string Observed, IReadOnlyDictionary<string, CompilationResult> Compiled)> RunAsync(
-        string program, VBExecutionEngine engine, int lcid)
+        string program, VBExecutionEngine engine, int lcid, RegionalSettings? regional)
     {
         (string Observed, IReadOnlyDictionary<string, CompilationResult> Compiled) made = default;
         using var running = CompiledExecution.Running(engine);
@@ -47,7 +49,11 @@ public sealed class CompiledIntrinsicTests
         {
             made = (Observed(run), CompiledExecutionTests.ByName(provider));
             return Task.CompletedTask;
-        }, engine: engine, environment: lcid == 0 ? null : profile => profile with { Lcid = lcid });
+        }, engine: engine, environment: lcid == 0 && regional is null ? null : profile => profile with
+        {
+            Lcid = lcid == 0 ? profile.Lcid : lcid,
+            RegionalSettings = regional ?? profile.RegionalSettings,
+        });
         return made;
     }
 
@@ -207,18 +213,20 @@ public sealed class CompiledIntrinsicTests
             "End Function"), [("Rounded", 0), ("Overflowed", 1)]);
 
     // MS-VBAL §6.1.2.3.1 and §5.5.1.2.4: a conversion of a String to a numeric type or a Date is the String let-coerced, read by the session's regional
-    // settings, held in a variable of the type and in a Variant of it, rounded half to even to an integral type. A String that is no number raises 13, and
-    // one out of the type's range 6, where CDate raises 13 for either: the interpreter's, given the statement, which Resume Next goes on after.
+    // settings, held in a variable of the type and in a Variant of it, rounded half to even to an integral type. A String that is no number raises 13, "True"
+    // and "False" included (MS-VBA, Excel, confirmed by the author 12-18), and one out of the type's range 6, where CDate raises 13 for either: the
+    // interpreter's, given the statement, which Resume Next goes on after.
     [TestMethod]
-    [DataRow(1033, DisplayName = "en-US")]
-    [DataRow(1036, DisplayName = "fr-FR")]
-    public async Task AConversionOfAString_IsItsTypedForm(int lcid)
+    [DataRow(".", ",", DisplayName = "en-US")]
+    [DataRow(",", ".", DisplayName = "a comma for the decimal symbol, a dot for the grouping one")]
+    public async Task AConversionOfAString_IsItsTypedForm(string decimalSymbol, string groupingSymbol)
         => await AssertAlikeAsync(Program(
             "Public Sub Main()",
-            "    Dim K As Long",
-            "    Debug.Print Read(\"123.5\"), Read(\"2,5\"), Read(\"&H10\"), Dated(\"1/2/2000\"), Dated(\"45000\")",
+            "    Dim K As Long, T As String",
+            "    Debug.Print Read(\"2.5\"), Read(\"2,5\"), Read(\"&H10\"), Dated(\"1/2/2000\"), Dated(\"45000\"), Wrong(\"True\", 2), Wrong(\"False\", 2)",
             "    For K = 1 To 8",
-            "        Debug.Print Held(\"123.5\", K), VarType(Held(\"123.5\", K)), Wrong(\"abc\", K), Wrong(\"1E999\", K)",
+            "        T = \"2,5\": If K = 8 Then T = \"1/2/2000\"",
+            "        Debug.Print Held(T, K), VarType(Held(T, K)), Wrong(\"abc\", K), Wrong(\"1E999\", K)",
             "    Next",
             "End Sub",
             "Private Function Read(ByVal S As String) As String",
@@ -255,7 +263,8 @@ public sealed class CompiledIntrinsicTests
             "        Case Else: T = CDate(S)",
             "    End Select",
             "    Wrong = Err.Number",
-            "End Function"), [("Read", 0), ("Dated", 0), ("Held", 0), ("Wrong", 16)], lcid);
+            "End Function"), [("Read", 0), ("Dated", 0), ("Held", 0), ("Wrong", 18)],
+            regional: RegionalSettings.Default with { DecimalSymbol = decimalSymbol, DigitGroupingSymbol = groupingSymbol });
 
     // MS-VBAL §6.1.2.10.1.1: Abs of an Integer, a Long and a Double is of the same type. The smallest Long and the smallest Integer have no absolute value of
     // their types and raise 6 (Overflow): the interpreter's, given the statement, which Resume Next goes on after.
