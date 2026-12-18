@@ -290,7 +290,7 @@ internal sealed class ProcedureCompiler(PersistTarget? persist = null)
         foreach (var callee in analysis.Callees)
         {
             Append($"{callee.Procedure.SemanticId}|{string.Join(',', callee.Parameters)}|{callee.Result}|{callee.CallsOwnMember}"
-                + $"|{callee.DefaultOf is not null}|{string.Join(',', callee.TextSlots)}|{string.Join(',', callee.ObjectSlots)}");
+                + $"|{callee.DefaultOf is not null}|{string.Join(',', callee.TextSlots)}");
         }
 
         foreach (var library in analysis.Libraries)
