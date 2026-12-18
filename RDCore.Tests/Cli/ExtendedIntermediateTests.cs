@@ -1,3 +1,4 @@
+using RDCore.SDK.Runtime.Abstract.Execution;
 using static RDCore.Tests.Cli.ModuleWorkspace;
 
 namespace RDCore.Tests.Cli;
@@ -11,7 +12,7 @@ namespace RDCore.Tests.Cli;
 public sealed class ExtendedIntermediateTests
 {
     // the program of a case: its declarations, P - which writes what it is given, as a Variant - and Bits, which writes the 8 bytes of a Double in hex.
-    private static async Task<string> Run(string declarations, string body)
+    private static async Task<string> Run(string declarations, string body, VBExecutionEngine? engine = null)
     {
         string[] lines =
         [
@@ -34,7 +35,8 @@ public sealed class ExtendedIntermediateTests
             "    Debug.Print acc",
             "End Sub",
         ];
-        return string.Join("/", await RunAsync([], string.Join("\r\n", lines) + "\r\n"));
+        var program = string.Join("\r\n", lines) + "\r\n";
+        return string.Join("/", engine is { } asked ? await RunAsync([], program, asked) : await RunAsync([], program));
     }
     // An intermediate past the range of a Double overflows only where it is stored as one; one past the extended range overflows where it is computed; a division by zero is error 11, before an overflow.
     [TestMethod]
@@ -142,6 +144,35 @@ public sealed class ExtendedIntermediateTests
     [DataRow("", "Dim s As Single, e As Double ;; s = 0.1 ;; e = s + 0.5 ;; P e", "0.600000001490116|", DisplayName = "a Single plus 0.5")]
     public async Task EachOperation_IsRoundedToSixtyFourBits_AndTheValueAgainWhereItIsStored(string declarations, string body, string printed)
         => Assert.AreEqual(printed, await Run(declarations, body));
+
+    // A sum or a difference stored in a Double or a Date is the extended value rounded a second time, in both engines alike: compiled code takes the
+    // nearest Double when that is what the second rounding gives, and the extended format otherwise. The lines are the interpreter's: ExtendedTests checks
+    // its operations against the 80-bit format, and this class's rows above against Excel.
+    [TestMethod]
+    [DataRow("Dim d As Date, n As Long ;; d = #1/1/2000# ;; For n = 1 To 100 ;; d = d + 0.001 ;; Next ;; P Bits(d)"
+        + " ;; For n = 1 To 100 ;; d = d - 0.0007 ;; Next ;; P Bits(d)",
+        "40E1D5C333333304|40E1D5C0F5C28F58|", DisplayName = "a Date plus 0.001, less 0.0007")]
+    [DataRow("Dim d As Double, n As Long ;; For d = 0 To 0.1 Step 0.001 ;; n = n + 1 ;; Next ;; P n ;; P Bits(d)", "100|3FB999999999999F|",
+        DisplayName = "a Double counter, step 0.001")]
+    [DataRow("Dim d As Double, n As Long, s As Single ;; s = 0.1 ;; For n = 1 To 3 ;; d = n + 0.001 ;; d = d - s ;; Next ;; P Bits(d)", "4007353F7CBA5E35|",
+        DisplayName = "a Long plus a Double, less a Single")]
+    [DataRow("Dim d As Double, b As Double ;; d = 1 ;; b = 1 / 2 ^ 53 + 1 / 2 ^ 78 ;; d = d + b ;; P Bits(d)", "3FF0000000000000|",
+        DisplayName = "rounded to 64 bits onto a midpoint, then to even")]
+    [DataRow("Dim d As Date, b As Double ;; d = 36526 ;; b = 1 / 2 ^ 38 + 1 / 2 ^ 63 ;; d = d + b ;; P Bits(d)", "40E1D5C000000000|",
+        DisplayName = "a Date rounded to 64 bits onto a midpoint")]
+    [DataRow("Dim d As Double, b As Double ;; d = 1 ;; b = 1 / 2 ^ 54 + 1 / 2 ^ 80 ;; d = d - b ;; P Bits(d)", "3FF0000000000000|",
+        DisplayName = "onto the midpoint below a power of two")]
+    [DataRow("Dim d As Double, b As Double ;; d = (2 - 2 ^ -52) * 2 ^ 1023 ;; b = 2 ^ 970 ;; d = d + b ;; P Err.Number ;; P Bits(d)", "6|7FF0000000000000|",
+        DisplayName = "the greatest Double plus a half unit")]
+    [DataRow("Dim d As Date ;; d = #12/31/9999 11:59:00 PM# ;; d = d + 0.001 ;; P Err.Number ;; P Bits(d)", "6|41469240FFE93E94|",
+        DisplayName = "a Date past 9999-12-31")]
+    public async Task ASumStoredInADoubleOrADate_IsRoundedTwiceInBothEngines(string body, string printed)
+    {
+        foreach (var engine in new[] { VBExecutionEngine.Interpreter, VBExecutionEngine.Compiled })
+        {
+            Assert.AreEqual(printed, await Run("", body, engine), $"{engine}");
+        }
+    }
 
     // Let-coerced to a numeric type - a variable, an element, a field, a For bound, a subscript, a ReDim bound, an operand of \, Mod, And, Or, Not - the value is converted from its 80 bits; written as a String, made a Decimal or held by a Variant, it is stored as its own type first.
     [TestMethod]

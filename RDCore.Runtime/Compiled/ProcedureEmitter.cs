@@ -2677,8 +2677,9 @@ internal sealed partial class ProcedureEmitter
     // a payload of a kind whose every value is a Double: what an extended operation of two of them is computed in Double for, when its result is exact.
     private static bool IsExactlyDouble(ScalarKind kind) => kind is not (ScalarKind.LongLong or ScalarKind.Currency);
 
-    // one operation of two payloads stored as a Double or a Date: computed in Double when its result is exact (Extended.TryAddExactly), which is what the
-    // extended format stores; in the extended format otherwise, from the same operands.
+    // one operation of two payloads stored as a Double or a Date: computed in Double when that is what the extended format stores - a product or a quotient
+    // that is exact (Extended.TryMultiplyExactly, TryDivideExactly), a sum or a difference stored as its nearest Double (Extended.TryAddStored); in the
+    // extended format otherwise, from the same operands.
     private Operand EmitExactOperation(string token, PayloadNode left, PayloadNode right, ScalarKind kind, Label failure, int site = -1,
         Action<Operand>? assign = null)
     {
@@ -2693,8 +2694,8 @@ internal sealed partial class ProcedureEmitter
         _il.Emit(OpCodes.Ldloca, result);
         _il.Emit(OpCodes.Call, typeof(Extended).GetMethod(token switch
         {
-            Tokens.AdditionOp => nameof(Compiled.Extended.TryAddExactly),
-            Tokens.SubtractionOp => nameof(Compiled.Extended.TrySubtractExactly),
+            Tokens.AdditionOp => nameof(Compiled.Extended.TryAddStored),
+            Tokens.SubtractionOp => nameof(Compiled.Extended.TrySubtractStored),
             Tokens.MultiplicationOp => nameof(Compiled.Extended.TryMultiplyExactly),
             _ => nameof(Compiled.Extended.TryDivideExactly),
         })!);
