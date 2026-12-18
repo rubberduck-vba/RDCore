@@ -37,6 +37,14 @@ public sealed class CompiledMemberArgumentTests
             "    Dim L As Thing", "    Set L = New Thing", "    L.Id = 3", "    Set Program.G = Nothing", "    Set Program.MO = Nothing", "End Sub",
             "Private Function IGive_Give(ByVal Text As String, ByVal Item As Thing) As Long",
             "    IGive_Give = Len(Text)", "    If Not Item Is Nothing Then IGive_Give = IGive_Give + 10 * Item.Id", "End Function")),
+
+        // two classes with members of the same names, the first's given a String, the second's a Variant: a call bound late finds either.
+        ("LbA", ClassModule("LbA", "Option Explicit",
+            "Public Function LenOf(ByVal S As String) As Long", "    S = S & \"+\"", "    LenOf = Len(S)", "End Function",
+            "Public Sub Bang(S As String)", "    S = S & \"!\"", "End Sub")),
+        ("LbB", ClassModule("LbB", "Option Explicit",
+            "Public Function LenOf(ByVal S As Variant) As Long", "    LenOf = 100 + Len(S)", "End Function",
+            "Public Sub Bang(S As Variant)", "    S = S & \"?\"", "End Sub")),
     ];
 
     private static string Program(params string[] lines)
@@ -160,4 +168,56 @@ public sealed class CompiledMemberArgumentTests
             "    G.DropMe MO",
             "    Debug.Print (G Is Nothing); (MO Is Nothing)",
             "End Sub"), direct: 1, expected: "TrueTrue ;");
+
+    // elements of arrays given by reference to procedures, which give their parameters on by reference to a member: a parameter bound to an element is
+    // in no cell a call made directly gives the member, which is given the element's address through its binding (MS-VBAL §5.3.1.11), and what the
+    // member assigns is what the element holds.
+    [TestMethod]
+    public async Task ElementsGivenOnByReferenceToAMember_AreAssignedByTheMember()
+    {
+        var compiled = await AssertAlikeAsync(Program(
+            "Private Sub Go()",
+            "    Dim A(1 To 2) As String, OA(1 To 2) As Thing",
+            "    Set G = New Taker",
+            "    A(1) = \"e\"",
+            "    Set OA(1) = New Thing",
+            "    OA(1).Id = 1",
+            "    Passed A(1)",
+            "    PassedO OA(1)",
+            "    Debug.Print A(1); OA(1).Id",
+            "End Sub",
+            "Private Sub Passed(T As String)",
+            "    G.Bang T",
+            "    G.Bang T",
+            "End Sub",
+            "Private Sub PassedO(O As Thing)",
+            "    G.Swap O",
+            "    Debug.Print O.Id",
+            "End Sub"), Classes, expected: "| ~1 ; 7 ; e!! 7 ;");
+        Assert.IsTrue(compiled.TryGetValue("Passed", out var passed) && passed.Body is not null, "Passed is compiled");
+        Assert.IsTrue(compiled.TryGetValue("PassedO", out var passedO) && passedO.Body is not null, "PassedO is compiled");
+        CompiledDirectCallTests.AssertCalls(2, (passed.Body.DirectCalls, passed.Body.IndirectCalls), indirect: 2);
+    }
+
+    // a call bound late (MS-VBAL §5.6.12) of members of the same name, of an object of a class whose member takes a String, then of one whose member
+    // takes a Variant: the first is entered through its typed entry, given the String; the second, whose activation holds no String for it, through
+    // its binding.
+    [TestMethod]
+    public async Task ACallBoundLate_OfAMemberGivenAStringOrAVariant_IsMadeAsEachMemberTakesIt()
+    {
+        var compiled = await AssertAlikeAsync(Program(
+            "Private Sub Go()",
+            "    Dim X As Object, S As String, K As Long, A As Long, B As Long",
+            "    For K = 1 To 4",
+            "        S = \"s\"",
+            "        If K Mod 2 = 0 Then Set X = New LbB Else Set X = New LbA",
+            "        A = X.LenOf(S)",
+            "        B = X.LenOf(\"ab\")",
+            "        X.Bang S",
+            "        Debug.Print A; B; S",
+            "    Next",
+            "End Sub"), Classes, expected: "| 2  3 s! ; 101  102 s? ; 2  3 s! ; 101  102 s? ;");
+        Assert.IsTrue(compiled.TryGetValue("Go", out var go) && go.Body is not null, "Go is compiled");
+        CompiledDirectCallTests.AssertCalls(12, (go.Body.DirectCalls, go.Body.IndirectCalls), indirect: 6);
+    }
 }
