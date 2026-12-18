@@ -199,6 +199,28 @@ public sealed class CompiledWithElementTests
     public async Task AnElementOutsideItsArray_RaisesError9AtTheWith(string block, string expected)
         => await AssertCompiledAsync(expected, "Grow", Growing(block));
 
+    // a subscript that calls is the interpreter's to evaluate, which reads the array before the call resizes it: the block names the element it found there.
+    [TestMethod]
+    public async Task ASubscriptThatResizesTheArray_FindsTheElementWhereTheInterpreterFindsIt()
+        => await AssertCompiledAsync("3|", "Touch",
+            "Public Sub Main()",
+            "    ReDim MR(1)",
+            "    MR(1).X = 4",
+            "    Touch",
+            "    Debug.Print Acc",
+            "End Sub",
+            "Private Sub Touch()",
+            "    With MR(Grown())",
+            "        .X = .X + 10",
+            "    End With",
+            "    Say UBound(MR)",
+            "    Say MR(1).X",
+            "End Sub",
+            "Private Function Grown() As Long",
+            "    ReDim Preserve MR(3)",
+            "    Grown = 1",
+            "End Function");
+
     // a block left by Exit For or GoTo is opened again on the next pass, on the element of that pass.
     [TestMethod]
     public async Task ABlockLeftByAJump_IsOpenedAgainOnTheNextElement()
