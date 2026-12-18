@@ -179,5 +179,6 @@ public sealed class CompiledMemberArgumentTests
             "    Debug.Print A(1); T.IdOf(OA(1))",
             "End Sub"), Classes, expected: "| ~1 ; a! 7 ;");
         Assert.IsTrue(compiled.TryGetValue("Relay", out var relay) && relay.Body is not null, "Relay is compiled");
+        CompiledDirectCallTests.AssertCalls(2, (relay.Body.DirectCalls, relay.Body.IndirectCalls), indirect: 2);
     }
 }
