@@ -973,7 +973,7 @@ internal sealed partial class ProcedureEmitter
         // a member of an object: the object a variable, Me, an object field of a record (in the cell the record holds it in, as a variable's) or the With
         // block refers to, or what a call returned, in the cell compiled code took it into, and the member its class invokes, found before anything is
         // called. Nothing is the interpreter's, given the object, which raises error 91.
-        var held = call.ReceiverField is { } field ? EmitObjectFieldCell(new ObjectFieldNode(field)) : returnedTo;
+        var held = call.ReceiverField is { } field ? EmitObjectFieldCell(field, failure) : returnedTo;
         if (call.Receiver is not null || call.WithAt is not null || held is not null)
         {
             _il.Emit(OpCodes.Ldarg_0);

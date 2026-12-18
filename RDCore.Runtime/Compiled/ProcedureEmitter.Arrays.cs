@@ -51,16 +51,16 @@ internal sealed partial class ProcedureEmitter
     // what an element is found in, onto the stack, for the operation of ArrayOperations named: the array compiled code keeps (by reference) and its holder,
     // for the operation's twin that finds it there (KeptOperations); or the holder alone. A step that may give a holder another array finds each in its
     // holder. The name of the operation to call is returned.
-    private string LoadArrayFor(int array, string operation)
+    private string LoadArrayFor(int array, string operation, Label failure)
     {
         if (!_keepsArrays || !_knownArrays.TryGetValue(array, out var known))
         {
-            LoadArrayHolder(array);
+            LoadArrayHolder(array, failure);
             return operation;
         }
 
         _il.Emit(OpCodes.Ldloca, known);
-        LoadArrayHolder(array);
+        LoadArrayHolder(array, failure);
         return KeptOperations[operation];
     }
 
@@ -74,13 +74,13 @@ internal sealed partial class ProcedureEmitter
         }
     }
 
-    // whether nothing a step does can give an array slot or a Variant another array: a Let of a scalar, a String or an element, a condition, a jump that
-    // leaves no For Each, a For and its Next, none of which calls anything. Such a step keeps the arrays kept before it, and the ones it finds. What fails in one, the interpreter runs, after which every variable is read back
-    // (EmitReload), and no array is kept.
+    // whether nothing a step does can give an array slot or a Variant another array: a Let of a scalar, a String, an element or a field of a record of one of
+    // these types, a condition, a jump that leaves no For Each, a For and its Next, none of which calls anything. Such a step keeps the arrays kept before it,
+    // and the ones it finds. What fails in one, the interpreter runs, after which every variable is read back (EmitReload), and no array is kept.
     private bool KeepsArrays(CompiledStep step) => step switch
     {
-        LetStep or TextLetStep or TextAppendStep or ElementLetStep or VariantElementLetStep or TextElementLetStep or VariantElementTextLetStep or BranchStep
-            or AssertStep or LoopBackStep or ForOpenStep => !ProcedureAnalysis.MakesACall(step),
+        LetStep or TextLetStep or TextAppendStep or ElementLetStep or VariantElementLetStep or TextElementLetStep or VariantElementTextLetStep or FieldLetStep
+            or VariantFieldLetStep or FieldTextLetStep or BranchStep or AssertStep or LoopBackStep or ForOpenStep => !ProcedureAnalysis.MakesACall(step),
         JumpStep jump => !_analysis.LeavesForEach(jump.Offset, jump.Target),
         ForNextStep => true,
         _ => false,
@@ -122,8 +122,9 @@ internal sealed partial class ProcedureEmitter
     private bool IsHeldByAVariant(int array) => array < 0 && _analysis.HeldArrays[~array].Variant is not null;
 
     // the cell an array is held in, onto the stack: an array slot's local; the array an array field is, found through its record now, none when there is no
-    // record; or the cell of the Variant that holds it. ArrayOperations finds nothing in what holds no array.
-    private void LoadArrayHolder(int array)
+    // record; or the cell of the Variant that holds it. ArrayOperations finds nothing in what holds no array. An array field is loaded with nothing under it
+    // on the stack: the subscripts of the element its record may be can go to failure.
+    private void LoadArrayHolder(int array, Label failure)
     {
         if (array >= 0)
         {
@@ -134,7 +135,7 @@ internal sealed partial class ProcedureEmitter
         switch (_analysis.HeldArrays[~array])
         {
             case { Field: { } field }:
-                LoadRecordOf(field);
+                LoadRecordOf(field, HolderOf(field, failure));
                 _il.Emit(OpCodes.Call, Records.GetMethod(nameof(RecordOperations.ArrayField))!);
                 break;
 
@@ -305,7 +306,7 @@ internal sealed partial class ProcedureEmitter
             {
                 var dimension = bound.Dimension is { } given ? EmitPayload(given, failure) : new Operand(null, 1, 0);
                 var result = _il.DeclareLocal(typeof(long));
-                var operation = LoadArrayFor(bound.Array, nameof(ArrayOperations.Bound));
+                var operation = LoadArrayFor(bound.Array, nameof(ArrayOperations.Bound), failure);
                 _il.Emit(bound.Upper ? OpCodes.Ldc_I4_1 : OpCodes.Ldc_I4_0);
                 Load(dimension, ScalarKind.Long);
                 _il.Emit(OpCodes.Ldloca, result);
@@ -432,7 +433,7 @@ internal sealed partial class ProcedureEmitter
                 return EmitElementCellOf(element.Array, element.Subscripts, nameof(ArrayOperations.ElementCell), null, failure, orNone: true);
 
             case ObjectFieldNode field:
-                return EmitObjectFieldCell(field);
+                return EmitObjectFieldCell(field.Field, failure);
 
             case ObjectCallOperand returned:
                 return EmitObjectCall(returned.Call, failure);
@@ -475,7 +476,7 @@ internal sealed partial class ProcedureEmitter
         }
 
         var cell = _il.DeclareLocal(typeof(object));
-        var operation = LoadArrayFor(array, find);
+        var operation = LoadArrayFor(array, find, failure);
         if (kind is { } scalar)
         {
             _il.Emit(OpCodes.Ldc_I4, (int)scalar);

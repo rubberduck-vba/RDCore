@@ -19,8 +19,9 @@ namespace RDCore.Runtime.Compiled;
 /// (<see cref="Fields"/>), and its fields read and written there alike: a field of a scalar type, read as a payload of its kind and let-assigned one; a
 /// <c>Variant</c> field, read and let-assigned as a Variant variable is; a <c>String</c> field of variable length, read and let-assigned the text as a String
 /// variable is; an object field, held in its own cell, which compiled code compares, tests and Sets there as it does an object variable's
-/// (<see cref="ObjectFieldOf"/>). A field of a record that is a record itself is a field too, through it. What is any other type (a fixed-length
-/// <c>String</c>, an array, an enumeration) the interpreter reads and writes, and runs each statement that does.
+/// (<see cref="ObjectFieldOf"/>). A field of a record that is a record itself is a field too, through it, and so is a field of a record that is an element
+/// of an array, held by the element's cell (<see cref="RecordElementOf"/>). What is any other type (a fixed-length <c>String</c>, an array, an
+/// enumeration) the interpreter reads and writes, and runs each statement that does.
 /// </remarks>
 internal sealed partial class ProcedureAnalysis
 {
@@ -85,30 +86,58 @@ internal sealed partial class ProcedureAnalysis
             return null;
         }
 
-        (int Holder, ImmutableArray<int> Indexes, VBUserDefinedType Type, VBUserDefinedType Root) record;
+        FieldPath record;
+        VBUserDefinedType recordType;
         switch (member.Owner)
         {
             case null when RecordBlock() is var (subject, subjectType):
-                record = (subject.Holder, subject.Indexes, subjectType, subject.Root);
+                (record, recordType) = (subject, subjectType);
                 break;
             case BoundVariable { Variable: ITypedSymbol { ResolvedType: VBUserDefinedType declared } } variable when RecordSlotOf(variable) is { } slot:
-                record = (slot, [], declared, declared);
+                (record, recordType) = (new FieldPath(slot, [], declared), declared);
                 break;
             case BoundMember owner when RecordFieldOf(owner) is ({ } outer, VBUserDefinedType inner):
-                record = (outer.Holder, outer.Indexes, inner, outer.Root);
+                (record, recordType) = (outer, inner);
+                break;
+            case BoundIndex or BoundMember when RecordElementOf(member.Owner) is var (element, elementType):
+                (record, recordType) = (element, elementType);
                 break;
             default:
                 return null;
         }
 
-        var fields = record.Type.Fields().ToList();
+        var fields = recordType.Fields().ToList();
         var index = fields.FindIndex(field => field.Name.Equals(member.Access.Member.IdentifierName, StringComparison.OrdinalIgnoreCase));
         if (index < 0 || fields[index] is not { ResolvedType: { } type } found || found.GetProperty(SymbolProperties.AutoInstantiated))
         {
             return null;
         }
 
-        return (new FieldPath(record.Holder, record.Indexes.Add(index), record.Root), type);
+        return (record with { Indexes = record.Indexes.Add(index) }, type);
+    }
+
+    // an element of an array of records compiled code finds (`a(i)`, `r.Items(i)`, `a(i).Items(j)`), as the record a path of fields starts at: found in its
+    // array each time a field of it is read or written, as any element is (ArrayOperations.ElementCell), once the value a Let assigns the field is
+    // evaluated, as the interpreter finds it (AssignField). One with a subscript that calls is the interpreter's, which
+    // finds it in the array there was before the subscript ran. So is one, in an instruction that calls inside an expression, whose subscript the
+    // interpreter would read again after the call (Admits).
+    private (FieldPath Path, VBUserDefinedType Type)? RecordElementOf(BoundNode node)
+    {
+        if (ElementOf(node) is not { } index || PlaceTypeOf(index.Callee) is not (VBArrayType { ItemType: VBUserDefinedType type }, _)
+            || ArrayOf(index.Callee) is not { } array)
+        {
+            return null;
+        }
+
+        var mark = _reasons.Count;
+        if (Subscripts(index) is { } subscripts && !subscripts.Any(MakesACall)
+            && (_nesting is null || subscripts.All(Admits)))
+        {
+            return (new FieldPath(array.Slot, [], type) { Subscripts = subscripts }, type);
+        }
+
+        ForgetReasonsSince(mark);
+        return null;
     }
 
     // a field read on payloads: one of a scalar type is its payload; one of any other type is not compiled code's to read.
@@ -152,7 +181,9 @@ internal sealed partial class ProcedureAnalysis
     }
 
     // MS-VBAL §5.4.3.8 with a <member-access-expression> target whose owner is a record, as AssignField assigns it: the value let-coerced to the field's
-    // declared type, and the field holding it. What a call returns is assigned so once the call returned (AssignedCallOf), as a member of an object is.
+    // declared type, and the field holding it. What a call returns is assigned so once the call returned (AssignedCallOf), as a member of an object is, except
+    // in an element of an array: the interpreter's assignment would read its subscripts in the frame, where compiled code has not written the variables it
+    // holds.
     private CompiledStep? AnalyzeFieldLet(int offset, AssignmentStatementNode assignment)
     {
         var target = (MemberAccessExpressionNode)assignment.Target;
@@ -162,7 +193,7 @@ internal sealed partial class ProcedureAnalysis
             return null;
         }
 
-        if (AssignedCallOf(Bind(assignment.Value), offset) is { } call)
+        if (path.Subscripts is null && AssignedCallOf(Bind(assignment.Value), offset) is { } call)
         {
             return call;
         }

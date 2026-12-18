@@ -115,8 +115,8 @@ internal sealed partial class ProcedureAnalysis
     // elements are of no type the analysis knows, and are read as the Variants they are, or not at all.
     private CompiledArray HeldArrayOf(HeldArray held, VBType item)
     {
-        var at = _heldArrays.FindIndex(known => known.Variant == held.Variant && known.Field?.Holder == held.Field?.Holder
-            && (known.Field?.Indexes ?? []).SequenceEqual(held.Field?.Indexes ?? []));
+        var at = _heldArrays.FindIndex(known => known.Variant == held.Variant
+            && (held.Field is { } field ? known.Field?.NamesTheSameAs(field) is true : known.Field is null));
         if (at < 0)
         {
             at = _heldArrays.Count;
