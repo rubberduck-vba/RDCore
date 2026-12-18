@@ -876,6 +876,14 @@ public sealed partial class CompiledActivation : ILightActivation
         }
 
         var actual = target.ClassModule;
+
+        // an object a server holds, called late-bound, is called by the member's name with its arguments as they are written, whatever its class declares of
+        // the member: that is the interpreter's call to make (RuntimeExpressionEvaluator.TryResolveInvocableMember).
+        if (called.Site is { IsLateBound: true } && Execution.External.Automation.LateBinding.IsHeldByAServer(_session, actual, target.ObjectId))
+        {
+            return null;
+        }
+
         if (called.Invoked is { } invoked && ReferenceEquals(invoked.Class, actual))
         {
             return invoked.Member;
