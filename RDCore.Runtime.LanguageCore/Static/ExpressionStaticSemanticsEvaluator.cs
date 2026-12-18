@@ -381,7 +381,7 @@ public static class ExpressionStaticSemanticsEvaluator
             var parameter = own is { } ownParameters ? ObjectVariableArgumentStaticSemantics.ParameterOf(ownParameters, index, name) : null;
             if (parameter is not null)
             {
-                context.ArgumentFacts?.Record(ArgumentFactOf(passed, parameter, isExternal, isLibrary));
+                context.ArgumentFacts?.Record(ArgumentFactOf(context, passed, parameter, isExternal, isLibrary));
             }
 
             if (passed is ByValArgumentExpressionNode or AddressOfExpressionNode)
@@ -415,11 +415,21 @@ public static class ExpressionStaticSemanticsEvaluator
 
     // what the procedure called declares of the parameter an argument is mapped to. A library's procedure takes an argument by reference where its type
     // library declares the parameter so (SymbolProperties.TypeLibraryByRef), and by value otherwise, whatever keyword the declaration it is read from has.
-    private static ArgumentFact ArgumentFactOf(ExpressionNode argument, VBParameterSymbol parameter, bool isExternal, bool isLibrary)
-        => new(argument.Identity, parameter.Uri,
+    // A parameter its library marks constant-only (SymbolProperties.ConstantOnly) is given whether the argument is a constant expression (MS-VBAL
+    // §5.6.16.1), which is decided for no other.
+    private static ArgumentFact ArgumentFactOf(
+        StaticEvaluationContext context, ExpressionNode argument, VBParameterSymbol parameter, bool isExternal, bool isLibrary)
+    {
+        var constantOnly = parameter.GetProperty(SymbolProperties.ConstantOnly);
+        return new(argument.Identity, parameter.Uri,
             !isLibrary ? parameter.ParameterKind
                 : parameter.GetProperty(SymbolProperties.TypeLibraryByRef) ? ParameterKind.ExplicitByRef : ParameterKind.ExplicitByVal,
-            parameter.ResolvedType.Name, parameter.IsOptional, parameter.DefaultValue is not null, parameter is ParamArrayParameterSymbol, isExternal, isLibrary);
+            parameter.ResolvedType.Name, parameter.IsOptional, parameter.DefaultValue is not null, parameter is ParamArrayParameterSymbol, isExternal, isLibrary)
+        {
+            IsConstantOnly = constantOnly,
+            IsConstantExpression = constantOnly && ConstantExpressionStaticSemantics.IsConstantExpression(context.Resolver, context.Scope.Uri, argument),
+        };
+    }
 
     // the Function or Property Get a callee names, by its bare name, qualified by the project or module that declares it, or as a member of an object
     // of a class; null for anything that is not one (an array, a variable that holds an object, a Sub).
