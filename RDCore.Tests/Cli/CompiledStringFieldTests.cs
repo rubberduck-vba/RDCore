@@ -133,6 +133,7 @@ public sealed class CompiledStringFieldTests
             "Public Sub Main()",
             "    Dim T As New Ticket",
             "    Debug.Print T.Mixed()",
+            "    T.Fresh",
             "End Sub"), [("Ticket", [.. Ticket,
             "Private Function Bump() As String",
             "    mTitle = mTitle & \"b\"",
@@ -148,7 +149,11 @@ public sealed class CompiledStringFieldTests
             "    Mixed = Mixed & \";\" & Echo(mTitle, Bump())",
             "    mTitle = Bump()",
             "    Mixed = Mixed & \";\" & mTitle",
-            "End Function"])], "", "Bump");
+            "End Function",
+            "Public Sub Fresh()",
+            "    mTitle = \"<\" & Bump() & \">\"",
+            "    Debug.Print mTitle",
+            "End Sub"])], "", "Bump", "Fresh");
 
     // MS-VBAL §5.3.1.11: a field given by reference is the callee's second name; what it assigns is read back at once.
     [TestMethod]
