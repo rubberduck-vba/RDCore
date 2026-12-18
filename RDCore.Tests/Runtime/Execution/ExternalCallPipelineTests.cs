@@ -421,4 +421,23 @@ public sealed class ExternalCallPipelineTests
     [TestMethod]
     public void WithAnInterceptorBesideThePolicy_NoLibraryFunctionIsCalledDirectly()
         => Assert.IsFalse(IsCalledDirectly("Len", ExecutionPolicy.Default, new RecordingInterceptor(ExternalCallDecision.Allow)));
+
+    // the Item of the library's Collection, which compiled code calls without the dispatcher when the pipeline would give the call to the library.
+    private static bool IsMemberCalledDirectly(params IExternalCallInterceptor[] interceptors)
+    {
+        var item = new RDCore.Runtime.LanguageCore.StdLib.StdLibSymbolReader(Root).Read().OfType<VBClassModuleSymbol>()
+            .Single(library => library.Name == "Collection").DefaultInterfaceMembers.OfType<VBTypeMemberSymbol>()
+            .Single(member => member.GetProperty(SymbolProperties.ExternalTarget) == RDCore.Runtime.StdLib.StdCollection.ItemKey);
+        return ExternalCallPipeline.For(Session(ExecutionPolicy.Default), [new RDCore.Runtime.StdLib.StdLibDispatcher(new Dictionary<Type, object>())], interceptors)
+            .CanCallLibraryMemberDirectly(item, default);
+    }
+
+    [TestMethod]
+    public void AMemberOfTheCollection_IsCalledDirectly_WhenNothingNeedsToSeeTheCall()
+        => Assert.IsTrue(IsMemberCalledDirectly());
+
+    // the gate of the direct path of Collection.Item and Count: an interceptor beside the platform's policy sees every call, so it keeps the pipeline.
+    [TestMethod]
+    public void WithAnInterceptorBesideThePolicy_NoMemberOfTheCollectionIsCalledDirectly()
+        => Assert.IsFalse(IsMemberCalledDirectly(new RecordingInterceptor(ExternalCallDecision.Allow)));
 }
