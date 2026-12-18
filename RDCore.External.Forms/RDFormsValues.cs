@@ -95,6 +95,12 @@ internal static class RDFormsValues
                 return Convert.ToString(value, culture) ?? string.Empty;
             }
 
+            // a Nullable property, such as a CheckBox's Value (True, False or Null): Null is null, and any other value is the underlying type's.
+            if (Nullable.GetUnderlyingType(type) is { } underlying)
+            {
+                return Unwrapped(value) is null or DBNull ? null : FromNeutral(value, underlying, culture);
+            }
+
             if (type.IsEnum)
             {
                 var number = Convert.ChangeType(Unwrapped(value), Enum.GetUnderlyingType(type), culture);
