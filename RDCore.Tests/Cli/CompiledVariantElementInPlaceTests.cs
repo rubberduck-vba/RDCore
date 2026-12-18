@@ -4,6 +4,7 @@ using RDCore.Runtime.Semantics;
 using RDCore.SDK.Model.Types;
 using RDCore.SDK.Model.Types.Abstract;
 using RDCore.SDK.Model.Values.Intrinsic;
+using RDCore.SDK.Model.Values.Runtime;
 using static RDCore.Tests.Cli.CompiledDirectCallTests;
 using static RDCore.Tests.Cli.CompiledErrorHandlingTests;
 
@@ -41,10 +42,19 @@ public sealed class CompiledVariantElementInPlaceTests
         Assert.IsTrue(ArrayOperations.ReadHeld(array, 1, out var held));
         Assert.AreEqual(payload, held.Value);
 
-        Assert.IsTrue(((VariantCell)array.CellAt(1)!).TryRead(out var inCell));
-        Assert.AreEqual(payload, inCell);
-        Assert.IsTrue(ArrayOperations.ReadHeld(array, 1, out held));
-        Assert.AreEqual(payload, held.Value);
+        // the cell holds it as a Variant whichever way values are held: a Variant's cell where they are unboxed, the cell the array makes otherwise. An
+        // element held in place is reached boxed too (AutomationMarshaller, a block of cells).
+        var inCell = (VBRuntimeVariantValue)array.CellAt(1)!.Value;
+        Assert.AreEqual(payload.Type, inCell.WrappedValue.TypeInfo);
+        Assert.IsTrue(ScalarPayload.TryOf(payload.Type, inCell.WrappedValue.RuntimeValue, out var read));
+        Assert.AreEqual(payload, read);
+
+        // compiled code reads it back from the cell: it runs only where values are unboxed (CompiledExecutionTests.RequirePayloads).
+        if (UnboxedEvaluation.IsEnabled)
+        {
+            Assert.IsTrue(ArrayOperations.ReadHeld(array, 1, out held));
+            Assert.AreEqual(payload, held.Value);
+        }
     }
 
     // a ByRef parameter given an element is the element, whoever writes it, and the elements beside it stay as they are.
