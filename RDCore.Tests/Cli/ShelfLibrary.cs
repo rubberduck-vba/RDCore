@@ -54,6 +54,7 @@ internal sealed class ShelfLibrary : IExtensionLibraryFactory
                     new MemberDescription { Name = "Twin", Kind = MemberKind.Method, Type = "Box" },
                     new MemberDescription { Name = "Crate", Kind = MemberKind.Method, Type = "Object" },
                     new MemberDescription { Name = "Witness", Kind = MemberKind.Method },
+                    new MemberDescription { Name = "Break", Kind = MemberKind.Method },
                 ],
             },
         ],
@@ -103,6 +104,7 @@ internal sealed class ShelfLibrary : IExtensionLibraryFactory
                 ("Shelf", "Twin") => Wrapped(new Box("twin", VBEmptyValue.Empty)),
                 ("Shelf", "Crate") => Success(runtime.Wrap(new object(), "Crate")),
                 ("Shelf", "Witness") => Witness(),
+                ("Shelf", "Break") => Break(call),
                 ("Box", var member) when call.Receiver is { } receiver && runtime.TryUnwrap<Box>(receiver, out var self) => member switch
                 {
                     "Label" => Success(new VBStringValue(self.Label)),
@@ -117,6 +119,13 @@ internal sealed class ShelfLibrary : IExtensionLibraryFactory
         {
             library.Witnessed.Add(session.Turn.RunsAnEventOfTheProgram);
             return Success(VBEmptyValue.Empty);
+        }
+
+        // what a library does on the run's deadline: the program breaks where it called, and no handler of it runs.
+        private RuntimeSemanticsEvaluationResult Break(ExtensionCall call)
+        {
+            session.Halt.Request(RuntimeHaltKind.Break);
+            return call.InvalidArgument("the run's deadline passed");
         }
 
         private RuntimeSemanticsEvaluationResult Wrapped(Box box) => Success(runtime.Wrap(box, "Box", library.Released.Add));

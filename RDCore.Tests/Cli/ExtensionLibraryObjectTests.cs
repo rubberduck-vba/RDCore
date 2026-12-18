@@ -1,5 +1,10 @@
+using RDCore.Runtime.Semantics;
+using RDCore.Runtime.Support.Host;
 using RDCore.SDK.Platform.Components;
 using RDCore.SDK.Platform.Protocol;
+using RDCore.SDK.Runtime.Abstract.Execution;
+using RDCore.SDK.Runtime.Hosting;
+using System.Text.Json.Nodes;
 using static RDCore.Tests.Cli.ModuleWorkspace;
 
 namespace RDCore.Tests.Cli;
@@ -98,6 +103,49 @@ public sealed class ExtensionLibraryObjectTests
             "Debug.Print Err.Description = Error(438)"), new ShelfLibrary().Libraries);
 
         CollectionAssert.AreEqual(new[] { "438", "True" }, output);
+    }
+
+    // a machine a host leaves after a break (the run's deadline) is disposed: what its program held, in a local of the activation the break left on the
+    // stack or in a module variable, is let go of then, so that a library's object (a transaction, a connection) is given back. Before the dispose, the
+    // break lets go of nothing: the session stays as the program made it.
+    [TestMethod]
+    [DataRow("Local", VBExecutionEngine.Interpreter)]
+    [DataRow("Local", VBExecutionEngine.Compiled)]
+    [DataRow("Kept", VBExecutionEngine.Interpreter)]
+    [DataRow("Kept", VBExecutionEngine.Compiled)]
+    public async Task AnObjectOfTheLibrary_HeldByAMachineLeftAfterABreak_IsLetGoOfWhenTheMachineIsDisposed(string procedure, VBExecutionEngine engine)
+    {
+        var shelf = new ShelfLibrary();
+        var program = StandardModule("Program", [
+            "Option Explicit",
+            "Private Held As Shelf.Box",
+            "Public Sub Main()",
+            "End Sub",
+            "Public Sub Local()",
+            "Dim box As Shelf.Box",
+            "Set box = Shelf.Labelled(\"local\")",
+            "Shelf.Break",
+            "Debug.Print \"not reached\"",
+            "End Sub",
+            "Public Sub Kept()",
+            "Set Held = Shelf.Labelled(\"kept\")",
+            "Shelf.Break",
+            "End Sub"]);
+
+        await InspectAsync([], program, async (provider, first, _) =>
+        {
+            Assert.AreEqual(ExecutionOutcome.Completed, first.Outcome, first.ErrorMessage);
+            var machine = new ProgramMachine(provider, NSubstitute.Substitute.For<IErrorDetailsRecorder>(), ownsSession: true);
+
+            var invocation = new ProgramInvocation("Program", procedure, new Dictionary<string, JsonNode?>());
+            var broken = await machine.InvokeAsync(invocation, CancellationToken.None).WaitAsync(AnswerGuard);
+            Assert.AreEqual(ExecutionOutcome.Interrupted, broken.Outcome, broken.ErrorMessage);
+            Assert.IsEmpty(shelf.Released, "a break lets go of nothing");
+
+            await machine.DisposeAsync();
+
+            Assert.HasCount(1, shelf.Released);
+        }, libraries: shelf.Libraries, engine: engine);
     }
 
     // a class the library does not have is the provider's defect: the call fails as a call that throws does, naming the library.
