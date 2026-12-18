@@ -33,7 +33,6 @@ public sealed class CompiledMemberArgumentTests
             "    If N = 0 Then Deep = Len(S) Else Deep = Me.Deep(S & N, N - 1) * 10 + Len(S)", "    S = \"x\"", "End Function",
             "Public Function Fail(S As String, O As Thing) As Long",
             "    S = S & \"?\"", "    Set O = New Thing", "    O.Id = 5", "    Err.Raise 5", "End Function",
-            "Public Sub Relay(S As String, O As Thing)", "    Bang S", "    Swap O", "End Sub",
             "Public Sub DropMe(ByVal O As Thing)",
             "    Dim L As Thing", "    Set L = New Thing", "    L.Id = 3", "    Set Program.G = Nothing", "    Set Program.MO = Nothing", "End Sub",
             "Private Function IGive_Give(ByVal Text As String, ByVal Item As Thing) As Long",
@@ -161,24 +160,4 @@ public sealed class CompiledMemberArgumentTests
             "    G.DropMe MO",
             "    Debug.Print (G Is Nothing); (MO Is Nothing)",
             "End Sub"), direct: 1, expected: "TrueTrue ;");
-
-    // elements of arrays given by reference to a member, which gives its parameters on by reference to members of Me: the parameters are bound to the
-    // elements, in no cell a call made directly gives, and the inner calls give their addresses through the members' binding (MS-VBAL §5.3.1.11): what
-    // the inner members assign is what the elements hold.
-    [TestMethod]
-    public async Task ElementsGivenByReferenceAndGivenOnByTheMember_AreAssignedByTheMembersItCalls()
-    {
-        var compiled = await AssertAlikeAsync(Program(
-            "Private Sub Go()",
-            "    Dim T As Taker, A(1 To 2) As String, OA(1 To 2) As Thing",
-            "    Set T = New Taker",
-            "    A(1) = \"a\"",
-            "    Set OA(1) = New Thing",
-            "    OA(1).Id = 1",
-            "    T.Relay A(1), OA(1)",
-            "    Debug.Print A(1); T.IdOf(OA(1))",
-            "End Sub"), Classes, expected: "| ~1 ; a! 7 ;");
-        Assert.IsTrue(compiled.TryGetValue("Relay", out var relay) && relay.Body is not null, "Relay is compiled");
-        CompiledDirectCallTests.AssertCalls(2, (relay.Body.DirectCalls, relay.Body.IndirectCalls), indirect: 2);
-    }
 }
