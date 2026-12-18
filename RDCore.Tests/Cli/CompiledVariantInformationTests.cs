@@ -209,6 +209,8 @@ public sealed class CompiledVariantInformationTests
         "End Function",
     ];
 
+    // pins the answers of the whole rewritten program and that the two engines agree on them. The object and array rows keep some reads off the cell, so this test
+    // does not detect a subtype the cell kept across a write; the scalar test below does.
     [TestMethod]
     public async Task TheInformationOfAVariantRewrittenBetweenReads_IsOfWhatItHoldsNow()
     {
