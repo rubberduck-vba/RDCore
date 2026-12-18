@@ -1,4 +1,5 @@
 using RDCore.Runtime.Execution;
+using RDCore.SDK.Model.Values.Bindings;
 using System.Reflection.Emit;
 
 namespace RDCore.Runtime.Compiled;
@@ -12,11 +13,15 @@ internal sealed partial class ProcedureEmitter
     private readonly Dictionary<int, LocalBuilder> _appenders = [];
     private static readonly Type Strings = typeof(StringOperations);
 
+    // the two forms of StringOperations.TryRead: of the cell of a String variable, held in a local typed as it; of the cell of an array's element, an object.
+    private static readonly Type[] TryReadCell = [typeof(ValueBindingHandle), typeof(string).MakeByRefType()];
+    private static readonly Type[] TryReadObject = [typeof(object), typeof(string).MakeByRefType()];
+
     private void DeclareTextCells()
     {
         foreach (var slot in _analysis.TextSlots)
         {
-            _texts[slot] = _il.DeclareLocal(typeof(object));
+            _texts[slot] = _il.DeclareLocal(typeof(ValueBindingHandle));
         }
 
         foreach (var slot in _analysis.AppendedTextSlots)
@@ -159,7 +164,7 @@ internal sealed partial class ProcedureEmitter
                 EmitWriteAppended(slot.Slot);
                 _il.Emit(OpCodes.Ldloc, _texts[slot.Slot]);
                 _il.Emit(OpCodes.Ldloca, text);
-                _il.Emit(OpCodes.Call, Strings.GetMethod(nameof(StringOperations.TryRead))!);
+                _il.Emit(OpCodes.Call, Strings.GetMethod(nameof(StringOperations.TryRead), TryReadCell)!);
                 _il.Emit(OpCodes.Brfalse, Fail(failure));
                 break;
 
@@ -197,7 +202,7 @@ internal sealed partial class ProcedureEmitter
             case TextElementNode element:
                 _il.Emit(OpCodes.Ldloc, EmitElementCellOf(element.Array, element.Subscripts, nameof(ArrayOperations.ElementCell), null, failure));
                 _il.Emit(OpCodes.Ldloca, text);
-                _il.Emit(OpCodes.Call, Strings.GetMethod(nameof(StringOperations.TryRead))!);
+                _il.Emit(OpCodes.Call, Strings.GetMethod(nameof(StringOperations.TryRead), TryReadObject)!);
                 _il.Emit(OpCodes.Brfalse, Fail(failure));
                 break;
 

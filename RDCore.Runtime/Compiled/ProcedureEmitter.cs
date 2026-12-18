@@ -1,5 +1,6 @@
 using RDCore.Runtime.Execution;
 using RDCore.SDK.Model;
+using RDCore.SDK.Model.Values.Bindings;
 using System.Diagnostics;
 using System.Reflection;
 using System.Reflection.Emit;
@@ -375,22 +376,22 @@ internal sealed partial class ProcedureEmitter
         }
 
         EmitRecordHolders(unread: null);
-        EmitSlotCells(_texts, nameof(CompiledActivation.StringCellOf));
+        EmitSlotCells(_texts, nameof(CompiledActivation.StringCellOf), castTo: typeof(ValueBindingHandle));
         EmitArrayEntry();
     }
 
     // the cell of each slot, as the frame holds it (cellOf), into its local: at the entry, or found again after the interpreter ran an instruction or the
     // program waited, when unread is given (EmitSlotCell).
-    private void EmitSlotCells(IEnumerable<KeyValuePair<int, LocalBuilder>> cells, string cellOf, Label? unread = null)
+    private void EmitSlotCells(IEnumerable<KeyValuePair<int, LocalBuilder>> cells, string cellOf, Label? unread = null, Type? castTo = null)
     {
         foreach (var (slot, cell) in cells)
         {
-            EmitSlotCell(slot, cell, cellOf, unread);
+            EmitSlotCell(slot, cell, cellOf, unread, castTo);
         }
     }
 
     // the cell of slot, as the frame holds it (cellOf), into cell. Found again, a reload that fails (CompiledActivation.FailsReload) goes to unread first.
-    private void EmitSlotCell(int slot, LocalBuilder cell, string cellOf, Label? unread)
+    private void EmitSlotCell(int slot, LocalBuilder cell, string cellOf, Label? unread, Type? castTo = null)
     {
         if (unread is { } failed)
         {
@@ -402,6 +403,12 @@ internal sealed partial class ProcedureEmitter
         _il.Emit(OpCodes.Ldarg_0);
         _il.Emit(OpCodes.Ldc_I4, slot);
         _il.Emit(OpCodes.Call, Activation.GetMethod(cellOf)!);
+        if (castTo is not null)
+        {
+            // a local typed as the cell it holds is read without a type test on every read: the cell is cast once, here (null when the frame holds none of that type).
+            _il.Emit(OpCodes.Isinst, castTo);
+        }
+
         _il.Emit(OpCodes.Stloc, cell);
     }
 
@@ -1479,7 +1486,7 @@ internal sealed partial class ProcedureEmitter
 
         // each record's holder, each String's cell and each array's, found again: what the interpreter ran may have bound the slot to another.
         EmitRecordHolders(unread);
-        EmitSlotCells(_texts, nameof(CompiledActivation.StringCellOf), unread);
+        EmitSlotCells(_texts, nameof(CompiledActivation.StringCellOf), unread, typeof(ValueBindingHandle));
         EmitArrayCells(unread);
 
         // the function result variable too, which the spill before the call wrote.
